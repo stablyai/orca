@@ -1,4 +1,4 @@
-import { RotateCcw, Trash2 } from 'lucide-react'
+import { FileCode2, History, RotateCcw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
@@ -10,6 +10,10 @@ import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosu
 import { SettingsSyncFirstSyncDialog } from './SettingsSyncFirstSyncDialog'
 import { SettingsSyncStatusCard } from './SettingsSyncStatusCard'
 import { SettingsSyncConfirmDialogs } from './SettingsSyncConfirmDialogs'
+import { SettingsSyncConflictsSheet } from './SettingsSyncConflictsSheet'
+import { SettingsSyncHistorySheet } from './SettingsSyncHistorySheet'
+import { SettingsSyncInspectDialog } from './SettingsSyncInspectDialog'
+import { SettingsSyncDeviceAndLocalOverrides } from './SettingsSyncIgnoredKeysSection'
 import { getSyncCategoryLabel } from './settings-sync-format'
 import { getSettingsSyncSearchParts } from './settings-sync-search'
 import { useSettingsSyncPaneState } from './use-settings-sync-pane-state'
@@ -54,7 +58,7 @@ export function SettingsSyncPane({
       label: getSyncCategoryLabel('appearance', t),
       description: t(
         'settings.settingsSync.category.appearanceDesc',
-        'Theme, sidebar layout, app icon, status bar, and worktree cards.'
+        'Theme, sidebar layout, app icon, status bar items, workspace statuses, and cards.'
       )
     },
     {
@@ -62,7 +66,7 @@ export function SettingsSyncPane({
       label: getSyncCategoryLabel('terminal', t),
       description: t(
         'settings.settingsSync.category.terminalDesc',
-        'Font size, cursor, built-in and custom terminal themes, opacity, and scrollback.'
+        'Font size, cursor, built-in and custom terminal themes, scrollback, and per-OS input feel.'
       )
     },
     {
@@ -70,7 +74,7 @@ export function SettingsSyncPane({
       label: getSyncCategoryLabel('editor', t),
       description: t(
         'settings.settingsSync.category.editorDesc',
-        'Auto-save, word wrap, minimap, diff view, source control, and branch naming.'
+        'Auto-save, word wrap, minimap, diff view, source control, PR refresh, and branch naming.'
       )
     },
     {
@@ -78,7 +82,7 @@ export function SettingsSyncPane({
       label: getSyncCategoryLabel('agents', t),
       description: t(
         'settings.settingsSync.category.agentsDesc',
-        'Default agent surface, chat preferences, cache timer, and commit instructions.'
+        'Default agent surface, provider overrides, chat appearance, cache timer, and prompts.'
       )
     },
     {
@@ -86,7 +90,7 @@ export function SettingsSyncPane({
       label: getSyncCategoryLabel('workflows', t),
       description: t(
         'settings.settingsSync.category.workflowsDesc',
-        'Link routing, notifications, dictation preferences, and UI experiments.'
+        'Link routing, new tab menus, notifications, dictation vocabulary, and UI experiments.'
       )
     },
     {
@@ -107,17 +111,26 @@ export function SettingsSyncPane({
     }
   ]
 
+  const policyDisabled =
+    state.status?.disabledByTeamPolicy === true || state.status?.state === 'policy-disabled'
   const search = getSettingsSyncSearchParts()
   const matchesOverview = matchesSettingsSearch(searchQuery, search.overview)
   const matchesCategories = matchesSettingsSearch(searchQuery, search.categories)
+  const matchesIgnoredKeys = matchesSettingsSearch(searchQuery, search.ignoredKeys)
   const matchesLocalOnly = matchesSettingsSearch(searchQuery, search.localOnly)
+  const matchesHistory = matchesSettingsSearch(searchQuery, search.history)
   const matchesUndo = matchesSettingsSearch(searchQuery, search.undo)
   const matchesClearCloud = matchesSettingsSearch(searchQuery, search.clearCloud)
-  const showUndoRow =
-    state.statusReady && state.connected && Boolean(state.status?.canUndoLastSync) && matchesUndo
+  const showUndoRow = state.statusReady && Boolean(state.status?.canUndoLastSync) && matchesUndo
+  // Keep local backup history accessible even when team policy disables cloud sync.
+  const showHistoryRow =
+    state.statusReady &&
+    ((state.connected && !policyDisabled) || (state.status?.backupCount ?? 0) > 0) &&
+    matchesHistory
   const showClearRow = state.statusReady && state.connected && matchesClearCloud
-  const showRecoveryGroup = showUndoRow || showClearRow
-  const anySubgroupMatches = matchesCategories || matchesLocalOnly || showRecoveryGroup
+  const showRecoveryGroup = showHistoryRow || showUndoRow || showClearRow
+  const anySubgroupMatches =
+    matchesCategories || matchesIgnoredKeys || matchesLocalOnly || showRecoveryGroup
   const showOverviewGroup = matchesOverview || !anySubgroupMatches
 
   return (
@@ -157,10 +170,12 @@ export function SettingsSyncPane({
           onSyncNow={() => void state.runSyncNow()}
           onEnable={() => void state.runEnable()}
           onDisable={() => void state.runDisable()}
+          onOpenConflicts={() => state.setConflictsOpen(true)}
+          onOpenInspect={() => void state.openInspect()}
         />
       ) : null}
 
-      {matchesCategories ? (
+      {matchesCategories || matchesIgnoredKeys ? (
         <SettingsGroup
           title={t('settings.settingsSync.categoriesHeading', 'What to sync')}
           description={t(
@@ -168,47 +183,77 @@ export function SettingsSyncPane({
             'Choose which portable categories sync on this computer. Turning one off keeps your cloud copy intact.'
           )}
         >
-          {state.statusReady && state.connected && state.allCategoriesOff ? (
+          {matchesCategories && state.statusReady && state.connected && state.allCategoriesOff ? (
             <p role="status" className="py-2.5 text-xs text-muted-foreground">
               {t(
                 'settings.settingsSync.allCategoriesOffNotice',
-                'All categories are off — nothing is syncing. Turn on at least one category below.'
+                'All categories are off — syncing is paused. Turn on at least one category below.'
               )}
             </p>
           ) : null}
-          {categoryRows.map((row) => (
-            <SettingsSwitchRow
-              key={row.key}
-              label={row.label}
-              description={row.description}
-              checked={state.categories[row.key]}
-              disabled={
-                !state.statusReady ||
-                !state.connected ||
-                state.busyAction !== null ||
-                state.pendingCategory !== null
-              }
-              onChange={() => void state.toggleCategory(row.key)}
+          {matchesCategories
+            ? categoryRows.map((row) => (
+                <SettingsSwitchRow
+                  key={row.key}
+                  label={row.label}
+                  description={row.description}
+                  checked={state.categories[row.key]}
+                  disabled={
+                    !state.statusReady ||
+                    !state.connected ||
+                    policyDisabled ||
+                    state.busyAction !== null ||
+                    state.pendingCategory !== null
+                  }
+                  onChange={() => void state.toggleCategory(row.key)}
+                />
+              ))
+            : null}
+          {matchesIgnoredKeys && state.statusReady && state.connected && !policyDisabled ? (
+            <SettingsSyncDeviceAndLocalOverrides
+              deviceLabel={state.status?.deviceLabel ?? null}
+              ignoredKeys={state.status?.ignoredKeys ?? []}
+              disabled={state.isBusy}
+              onSaveDeviceLabel={state.runSetDeviceLabel}
+              onSetIgnoredKeys={state.runSetIgnoredKeys}
             />
-          ))}
+          ) : null}
         </SettingsGroup>
       ) : null}
 
       {matchesLocalOnly ? (
         <SettingsGroup
-          title={t('settings.settingsSync.localOnlyHeading', 'What stays on this computer')}
+          title={t('settings.settingsSync.localOnlyHeading', 'Privacy & what stays local')}
         >
+          <SettingsRow
+            label={t('settings.settingsSync.inspectLabel', 'Synced payload preview')}
+            description={t(
+              'settings.settingsSync.inspectDesc',
+              'Inspect the exact portable JSON and per-category size that Orca uploads to Orca Cloud.'
+            )}
+            control={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void state.openInspect()}
+              >
+                <FileCode2 aria-hidden="true" className="size-3.5" />
+                {t('settings.settingsSync.inspectButton', 'Inspect synced data')}
+              </Button>
+            }
+          />
           <SettingsGroupDisclosure
             label={t(
               'settings.settingsSync.localOnlyToggle',
-              'Paths, secrets, accounts, permissions, and OS-specific settings never sync'
+              'Paths, secrets, accounts, permissions, and hardware settings never sync'
             )}
           >
             <div className="space-y-2 pb-3 text-xs leading-5 text-muted-foreground">
               <p>
                 {t(
                   'settings.settingsSync.localOnlyDetail1',
-                  'Never uploaded: workspace folders, projects and repos, shell paths, WSL distros, proxy URLs, API keys, cookies, AI provider accounts, and device names.'
+                  'Never uploaded: workspace folders, projects and repos, shell paths, WSL distros, proxy URLs, API keys, cookies, AI provider accounts, and your computer hostname.'
                 )}
               </p>
               <p>
@@ -223,7 +268,28 @@ export function SettingsSyncPane({
       ) : null}
 
       {showRecoveryGroup ? (
-        <SettingsGroup title={t('settings.settingsSync.recoveryHeading', 'Backup & cloud data')}>
+        <SettingsGroup title={t('settings.settingsSync.recoveryHeading', 'Backups & cloud data')}>
+          {showHistoryRow ? (
+            <SettingsRow
+              label={t('settings.settingsSync.historyLabel', 'Backups & cloud history')}
+              description={t(
+                'settings.settingsSync.historyDescription',
+                'Browse automatic local snapshots and recent cloud versions to restore earlier settings.'
+              )}
+              control={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!state.statusReady || state.isBusy}
+                  onClick={() => void state.openHistory()}
+                >
+                  <History aria-hidden="true" className="size-3.5" />
+                  {t('settings.settingsSync.historyButton', 'View history')}
+                </Button>
+              }
+            />
+          ) : null}
           {showUndoRow ? (
             <SettingsRow
               label={t('settings.settingsSync.undoLabel', 'Undo last sync')}
@@ -253,7 +319,7 @@ export function SettingsSyncPane({
               label={t('settings.settingsSync.clearCloudLabel', 'Delete cloud copy')}
               description={t(
                 'settings.settingsSync.clearCloudDescription',
-                'Remove your synced snapshot from Orca Cloud and turn off sync here. Local settings stay intact.'
+                'Remove your synced snapshot and cloud history from Orca Cloud and turn off sync across your computers. Local settings stay intact.'
               )}
               control={
                 <Button
@@ -280,6 +346,37 @@ export function SettingsSyncPane({
         busy={state.busyAction === 'enable' || state.busyAction === 'cancel'}
         onSelectStrategy={state.runEnable}
         onCancel={() => void state.handleCancelFirstSync()}
+      />
+
+      <SettingsSyncConflictsSheet
+        open={state.conflictsOpen}
+        onOpenChange={state.setConflictsOpen}
+        conflicts={state.status?.pendingConflicts ?? null}
+        busy={state.busyAction === 'resolve'}
+        onResolve={state.runResolveConflicts}
+      />
+
+      <SettingsSyncHistorySheet
+        open={state.historyOpen}
+        onOpenChange={state.setHistoryOpen}
+        loading={state.historyLoading}
+        busy={state.busyAction === 'restore'}
+        cloudDisabled={!state.connected || policyDisabled}
+        currentClientId={state.status?.clientId ?? null}
+        backups={state.backups}
+        backupsError={state.backupsError}
+        cloudHistory={state.cloudHistory}
+        cloudHistoryError={state.cloudHistoryError}
+        onRetry={() => void state.openHistory()}
+        onRestoreBackup={state.runRestoreBackup}
+        onRestoreCloudRevision={state.runRestoreCloudRevision}
+      />
+
+      <SettingsSyncInspectDialog
+        open={state.inspectOpen}
+        onOpenChange={state.setInspectOpen}
+        loading={state.inspectLoading}
+        data={state.inspectData}
       />
 
       <SettingsSyncConfirmDialogs

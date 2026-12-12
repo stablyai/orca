@@ -1,26 +1,24 @@
-import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
-import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
 import type {
   SettingsSyncActionResult,
   SettingsSyncCategories,
   SettingsSyncPendingChoice,
+  SettingsSyncPendingConflicts,
   SettingsSyncSnapshot,
   SettingsSyncState,
   SettingsSyncStatus
 } from '../../shared/settings-sync/settings-sync-types'
-import { filterPayloadByCategories } from '../../shared/settings-sync/settings-sync-merge'
 import {
   createDefaultPersistedSyncState,
-  readPersistedSettingsSyncState,
   writePersistedSettingsSyncState,
   type PersistedSettingsSyncState
 } from './settings-sync-state-store'
+import { listSettingsSyncBackups } from './settings-sync-backups'
 import {
   buildSettingsSyncStatus,
   classifySyncError,
   extractLocalSyncPayload,
   hasAnyEnabledCategory,
-  mergeBaselinePreservingSkipped,
+  isTerminalSyncErrorCode,
   payloadSha256,
   SettingsSyncAbortedError
 } from './settings-sync-status-and-errors'
@@ -29,6 +27,16 @@ import {
   type ConnectedCloudContext,
   type SettingsSyncSessionHost
 } from './settings-sync-session'
+import { isSyncAccountConnected, type CloudProbeState } from './settings-sync-status'
+import { flushSyncStoreOrThrow } from './settings-sync-apply'
+import {
+  buildClearedRemotelyState,
+  buildCommittedPersistedState,
+  hasProfileOrUserDrifted,
+  loadProfileSyncState,
+  runFencedAccountOperation
+} from './settings-sync-commit'
+
 import type { SettingsSyncServiceOptions } from './settings-sync-service'
 
 export class SettingsSyncStateController {
@@ -40,9 +48,14 @@ export class SettingsSyncStateController {
   errorMessage: string | null = null
   errorCode: string | null = null
   pendingFirstSyncChoice: SettingsSyncPendingChoice | null = null
+  backupCount = 0
+  cloudProbe: CloudProbeState = { available: false, updatedAt: null, updatedBy: null }
   isApplyingRemote = false
+  isApplyingKeybindings = false
+  pendingDiskFlush = false
+  pendingDeleteRetryTarget: { syncGeneration: number; revision: number } | null = null
   accountEpoch = 0
-  rateLimitUntil = 0
+  private expectedActionEpoch: number | null = null
   disposed = false
   private queueTail: Promise<void> = Promise.resolve()
 
@@ -50,22 +63,31 @@ export class SettingsSyncStateController {
 
   constructor(
     readonly options: SettingsSyncServiceOptions,
-    private readonly onUiFingerprintRefreshed: () => void
+    private readonly onUiFingerprintRefreshed: () => void,
+    private readonly onPauseAutoTimers: () => void,
+    private readonly onRateLimitUpdated?: () => void
   ) {
     this.sessionHost = {
       orcaAccount: options.orcaAccount,
       userDataPath: options.userDataPath,
       isPackaged: options.isPackaged,
       getAccountEpoch: () => this.accountEpoch,
+      isActionEpochStale: () =>
+        this.expectedActionEpoch !== null && this.accountEpoch !== this.expectedActionEpoch,
       isDisposed: () => this.disposed
     }
+  }
+
+  get rateLimitUntil(): number {
+    return this.persisted.rateLimitUntil
   }
 
   extractLocalPayload() {
     return extractLocalSyncPayload({
       store: this.options.store,
       keybindings: this.options.keybindings,
-      categories: this.persisted.categories
+      categories: this.persisted.categories,
+      ignoredKeys: this.persisted.ignoredKeys
     })
   }
 
@@ -76,13 +98,14 @@ export class SettingsSyncStateController {
       runtimeState: this.runtimeState,
       errorMessage: this.errorMessage,
       errorCode: this.errorCode,
-      pendingFirstSyncChoice: this.pendingFirstSyncChoice
+      pendingFirstSyncChoice: this.pendingFirstSyncChoice,
+      backupCount: this.backupCount,
+      cloudProbe: this.cloudProbe
     })
   }
 
   isConnected(): boolean {
-    const auth = this.options.orcaAccount.getAuthStatus()
-    return auth.state === 'connected' && Boolean(auth.cloud?.userId) && !isManagedAuthBlocked(auth)
+    return isSyncAccountConnected(this.options.orcaAccount)
   }
 
   canAutoSync(): boolean {
@@ -90,7 +113,9 @@ export class SettingsSyncStateController {
       !this.disposed &&
       this.persisted.enabled &&
       this.isConnected() &&
-      hasAnyEnabledCategory(this.persisted.categories)
+      hasAnyEnabledCategory(this.persisted.categories) &&
+      this.persisted.pendingConflicts === null &&
+      !isTerminalSyncErrorCode(this.errorCode)
     )
   }
 
@@ -102,9 +127,9 @@ export class SettingsSyncStateController {
   }
 
   setSyncing(): void {
-    this.runtimeState = 'syncing'
     this.errorMessage = null
     this.errorCode = null
+    this.runtimeState = 'syncing'
     this.emitStatus()
   }
 
@@ -115,35 +140,55 @@ export class SettingsSyncStateController {
   }
 
   async ensureLoaded(): Promise<void> {
-    if (this.loaded) {
+    if (
+      this.loaded &&
+      !hasProfileOrUserDrifted(
+        this.profileId,
+        this.persisted.userId,
+        this.options.orcaAccount.getAuthStatus()
+      )
+    ) {
       return
     }
-    if (!this.loadPromise) {
-      this.loadPromise = this.reloadForActiveProfile().finally(() => {
-        this.loadPromise = null
-      })
-    }
+    this.loadPromise ??= this.reloadForActiveProfile().finally(() => {
+      this.loadPromise = null
+    })
     await this.loadPromise
   }
 
+  async refreshBackupCount(): Promise<void> {
+    if (!this.profileId || !this.persisted.userId) {
+      this.backupCount = 0
+      return
+    }
+    const backups = await listSettingsSyncBackups(
+      this.options.userDataPath,
+      this.profileId,
+      this.persisted.userId
+    ).catch(() => [])
+    this.backupCount = backups.length
+  }
+
   async reloadForActiveProfile(): Promise<void> {
-    const active = ensureActiveOrcaProfile(this.options.userDataPath)
-    const nextProfileId = active.profile.id
-    if (!this.loaded || this.profileId !== nextProfileId) {
-      this.profileId = nextProfileId
-      this.persisted = await readPersistedSettingsSyncState(
-        this.options.userDataPath,
-        nextProfileId
-      )
-      this.loaded = true
+    const auth = this.options.orcaAccount.getAuthStatus()
+    const { persisted, switchedUser } = await loadProfileSyncState({
+      userDataPath: this.options.userDataPath,
+      nextProfileId: auth.activeProfileId,
+      userId: auth.cloud?.userId ?? null,
+      loaded: this.loaded,
+      currentProfileId: this.profileId,
+      currentPersisted: this.persisted
+    })
+    this.profileId = auth.activeProfileId
+    this.persisted = persisted
+    this.loaded = true
+    if (switchedUser) {
+      this.resetTransientState('idle')
+      this.onPauseAutoTimers()
     }
-    const userId = active.profile.cloud?.userId ?? null
-    if (userId && this.persisted.userId && this.persisted.userId !== userId) {
-      this.persisted = createDefaultPersistedSyncState(userId)
-      await this.savePersistedState()
-    } else if (userId && this.persisted.userId === null) {
-      this.persisted = { ...this.persisted, userId }
-    }
+    this.cloudProbe = { available: false, updatedAt: null, updatedBy: null }
+    this.pendingDeleteRetryTarget = null
+    await this.refreshBackupCount()
     this.onUiFingerprintRefreshed()
   }
 
@@ -151,15 +196,7 @@ export class SettingsSyncStateController {
     if (this.disposed || !this.profileId) {
       return
     }
-    try {
-      await writePersistedSettingsSyncState(
-        this.options.userDataPath,
-        this.profileId,
-        this.persisted
-      )
-    } catch (error) {
-      console.error('[settings-sync] Failed to persist sync state:', error)
-    }
+    await writePersistedSettingsSyncState(this.options.userDataPath, this.profileId, this.persisted)
   }
 
   async commitSyncSuccess(
@@ -168,42 +205,62 @@ export class SettingsSyncStateController {
     etag: string | null,
     enabled: boolean,
     precomputedLocalHash: string | null = null,
-    appliedCategories?: SettingsSyncCategories
+    appliedCategories?: SettingsSyncCategories,
+    skippedKeys: readonly string[] = []
   ): Promise<void> {
     assertSameAccount(this.sessionHost, ctx)
+    if (this.pendingDiskFlush) {
+      await flushSyncStoreOrThrow(this.options.store)
+      this.pendingDiskFlush = false
+    }
     const postApplyLocalHash =
       precomputedLocalHash ?? payloadSha256(this.extractLocalPayload().payload)
-    const enabledBaseline = mergeBaselinePreservingSkipped(
-      this.persisted.baseSnapshot,
-      snapshot.payload,
-      this.persisted.categories,
-      appliedCategories ?? this.persisted.categories
-    )
-    const cleanFullRemote = filterPayloadByCategories(snapshot.payload, {
-      appearance: true,
-      terminal: true,
-      editor: true,
-      agents: true,
-      workflows: true,
-      keybindings: true
-    })
-    this.persisted = {
-      ...this.persisted,
+    this.persisted = buildCommittedPersistedState({
+      prev: this.persisted,
       userId: ctx.userId,
+      snapshot,
+      etag,
       enabled,
-      lastSyncedRevision: snapshot.revision,
-      lastSyncedAt: Date.now(),
-      lastSyncedHash: postApplyLocalHash,
-      lastEtag: etag,
-      lastRemoteUpdatedAt: snapshot.updatedAt,
-      lastRemoteUpdatedBy: snapshot.updatedBy,
-      baseSnapshot: enabledBaseline,
-      lastRemoteSnapshot: cleanFullRemote
-    }
+      postApplyLocalHash,
+      appliedCategories,
+      skippedKeys
+    })
+    this.cloudProbe = { available: false, updatedAt: null, updatedBy: null }
+    this.pendingDeleteRetryTarget = null
     await this.savePersistedState()
     this.runtimeState = 'synced'
     this.errorMessage = null
     this.errorCode = null
+    this.emitStatus()
+  }
+
+  async recordPendingConflicts(
+    ctx: ConnectedCloudContext,
+    conflicts: SettingsSyncPendingConflicts
+  ): Promise<void> {
+    assertSameAccount(this.sessionHost, ctx)
+    this.persisted = { ...this.persisted, pendingConflicts: conflicts }
+    await this.savePersistedState()
+    this.onPauseAutoTimers()
+    this.runtimeState = 'has-conflicts'
+    this.errorMessage = null
+    this.errorCode = null
+    this.emitStatus()
+  }
+
+  async handleCloudClearedRemotely(
+    ctx: ConnectedCloudContext,
+    syncGeneration: number,
+    revision: number
+  ): Promise<void> {
+    assertSameAccount(this.sessionHost, ctx)
+    this.onPauseAutoTimers()
+    this.persisted = buildClearedRemotelyState(this.persisted, syncGeneration, revision)
+    await this.savePersistedState()
+    this.runtimeState = 'cleared-remotely'
+    this.errorCode = 'cleared_remotely'
+    this.errorMessage =
+      'Cloud settings were deleted from another computer. Sync was turned off here; your local settings are intact.'
     this.emitStatus()
   }
 
@@ -217,25 +274,47 @@ export class SettingsSyncStateController {
     this.errorCode = classified.errorCode
     this.errorMessage = classified.errorMessage
     if (classified.retryAfterMs) {
-      this.rateLimitUntil = Date.now() + classified.retryAfterMs
+      this.persisted = { ...this.persisted, rateLimitUntil: Date.now() + classified.retryAfterMs }
+      void this.savePersistedState().catch(() => undefined)
+      this.onRateLimitUpdated?.()
+    }
+    if (isTerminalSyncErrorCode(classified.errorCode)) {
+      this.onPauseAutoTimers()
     }
     this.emitStatus()
     return { ok: false, status: this.getStatus(), error: classified.errorMessage }
   }
 
+  waitForIdle(): Promise<void> {
+    return this.queueTail.catch(() => undefined)
+  }
+
   runExclusive<T>(fn: () => Promise<T>): Promise<T> {
-    const previous = this.queueTail
-    let release = (): void => undefined
-    this.queueTail = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    return (async () => {
-      await previous
-      try {
-        return await fn()
-      } finally {
-        release()
-      }
-    })()
+    const done = this.queueTail.then(fn, fn)
+    this.queueTail = done.then(
+      () => undefined,
+      () => undefined
+    )
+    return done
+  }
+
+  runForCurrentAccount<T>(fn: () => Promise<T>, onStale: () => T): Promise<T> {
+    const enqueuedEpoch = this.accountEpoch
+    const enqueuedAuth = this.options.orcaAccount.getAuthStatus()
+    return this.runExclusive(() =>
+      runFencedAccountOperation({
+        enqueuedEpoch,
+        enqueuedAuth,
+        isDisposed: () => this.disposed,
+        getAccountEpoch: () => this.accountEpoch,
+        getAuthStatus: () => this.options.orcaAccount.getAuthStatus(),
+        ensureLoaded: () => this.ensureLoaded(),
+        setExpectedEpoch: (epoch) => {
+          this.expectedActionEpoch = epoch
+        },
+        fn,
+        onStale
+      })
+    )
   }
 }

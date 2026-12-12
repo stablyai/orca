@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useOrcaProfileAuthStatusRefresh } from '@/components/orca-profiles/use-orca-profile-auth-status-refresh'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -9,19 +9,19 @@ import {
   SETTINGS_SYNC_CATEGORIES,
   type SettingsSyncActionResult,
   type SettingsSyncCategory,
+  type SettingsSyncConflictChoice,
   type SettingsSyncStatus,
   type SettingsSyncStrategy
 } from '../../../../../shared/settings-sync/settings-sync-types'
+import { useSettingsSyncLiveStatus } from './use-settings-sync-ambient-status'
+import { useSettingsSyncHistoryAndInspect } from './use-settings-sync-history-state'
+import {
+  executeCategoryToggle,
+  executeSyncAction,
+  type SettingsSyncBusyAction
+} from './settings-sync-pane-actions'
 
-export type SettingsSyncBusyAction =
-  | 'enable'
-  | 'cancel'
-  | 'disable'
-  | 'sync'
-  | 'undo'
-  | 'clear'
-  | null
-
+export type { SettingsSyncBusyAction } from './settings-sync-pane-actions'
 export { useDelayedFlag } from './use-delayed-flag'
 
 export function useSettingsSyncPaneState(initialStatus?: SettingsSyncStatus) {
@@ -31,80 +31,27 @@ export function useSettingsSyncPaneState(initialStatus?: SettingsSyncStatus) {
   const isFixture = initialStatus !== undefined
   const api = window.api?.settingsSync
 
-  const [liveStatus, setLiveStatus] = useState<SettingsSyncStatus | null>(null)
-  const [loadFailed, setLoadFailed] = useState(false)
+  const { liveStatus, loadFailed, applyAuthoritativeStatus, loadInitialStatus } =
+    useSettingsSyncLiveStatus(isFixture)
   const [busyAction, setBusyAction] = useState<SettingsSyncBusyAction>(null)
   const [pendingCategory, setPendingCategory] = useState<SettingsSyncCategory | null>(null)
   const [confirmUndoOpen, setConfirmUndoOpen] = useState(false)
   const [undoDialogError, setUndoDialogError] = useState<string | null>(null)
   const [confirmClearOpen, setConfirmClearOpen] = useState(false)
   const [clearDialogError, setClearDialogError] = useState<string | null>(null)
-
-  const statusEpochRef = useRef(0)
-
-  const applyAuthoritativeStatus = useCallback((next: SettingsSyncStatus) => {
-    statusEpochRef.current += 1
-    setLiveStatus(next)
-    setLoadFailed(false)
-  }, [])
+  const [conflictsOpenFor, setConflictsOpenFor] = useState<string | null>(null)
 
   useOrcaProfileAuthStatusRefresh()
 
-  const loadInitialStatus = useCallback(() => {
-    if (isFixture || !api) {
-      return
-    }
-    const requestEpoch = statusEpochRef.current
-    setLoadFailed(false)
-    void api
-      .getStatus()
-      .then((next) => {
-        if (mountedRef.current && statusEpochRef.current === requestEpoch) {
-          applyAuthoritativeStatus(next)
-        }
-      })
-      .catch(() => {
-        if (mountedRef.current && statusEpochRef.current === requestEpoch) {
-          setLoadFailed(true)
-        }
-      })
-  }, [api, applyAuthoritativeStatus, isFixture, mountedRef])
-
-  useEffect(() => {
-    if (isFixture) {
-      return
-    }
-    const syncApi = window.api?.settingsSync
-    if (!syncApi) {
-      return
-    }
-    let active = true
-    const requestEpoch = statusEpochRef.current
-    const unsubscribe = syncApi.onStatusChanged((next) => {
-      if (active) {
-        applyAuthoritativeStatus(next)
-      }
-    })
-    void syncApi
-      .getStatus()
-      .then((next) => {
-        if (active && statusEpochRef.current === requestEpoch) {
-          applyAuthoritativeStatus(next)
-        }
-      })
-      .catch(() => {
-        if (active && statusEpochRef.current === requestEpoch) {
-          setLoadFailed(true)
-        }
-      })
-    return () => {
-      active = false
-      unsubscribe()
-    }
-  }, [applyAuthoritativeStatus, isFixture])
-
   const status = initialStatus ?? liveStatus
   const statusReady = status !== null
+  const conflictToken = status?.pendingConflicts
+    ? `${status.pendingConflicts.remoteSyncGeneration}:${status.pendingConflicts.remoteRevision}:${status.pendingConflicts.detectedAt}`
+    : null
+  const conflictsOpen = conflictToken !== null && conflictsOpenFor === conflictToken
+  const setConflictsOpen = (open: boolean): void => {
+    setConflictsOpenFor(open ? conflictToken : null)
+  }
   const isLoadingStatus = !isFixture && Boolean(api) && !statusReady && !loadFailed
   const connected = statusReady ? status.accountConnected : false
   const canConnect = statusReady ? status.accountConfigured : authStatus?.configured === true
@@ -118,35 +65,42 @@ export function useSettingsSyncPaneState(initialStatus?: SettingsSyncStatus) {
     'Settings Sync could not complete that action. Try again.'
   )
 
+  const runAction = (
+    action: Exclude<SettingsSyncBusyAction, null>,
+    invoke: () => Promise<SettingsSyncActionResult>
+  ): Promise<{ result: SettingsSyncActionResult | null; thrown: boolean }> =>
+    executeSyncAction({
+      action,
+      invoke,
+      mountedRef,
+      setBusyAction,
+      applyAuthoritativeStatus
+    })
+
   const runToastAction = async (
     action: Exclude<SettingsSyncBusyAction, null>,
     invoke: () => Promise<SettingsSyncActionResult>,
     successMessage?: string
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     if (!api || busyAction !== null) {
-      return
+      return false
     }
-    setBusyAction(action)
-    try {
-      const result = await invoke()
-      if (!mountedRef.current) {
-        return
-      }
-      applyAuthoritativeStatus(result.status)
-      if (!result.ok) {
-        toast.error(result.error ?? fallbackError)
-      } else if (successMessage) {
-        toast.success(successMessage)
-      }
-    } catch {
-      if (mountedRef.current) {
-        toast.error(fallbackError)
-      }
-    } finally {
-      if (mountedRef.current) {
-        setBusyAction(null)
-      }
+    const { result, thrown } = await runAction(action, invoke)
+    if (thrown) {
+      toast.error(fallbackError)
+      return false
     }
+    if (!result) {
+      return false
+    }
+    if (!result.ok) {
+      toast.error(result.error ?? fallbackError)
+      return false
+    }
+    if (successMessage) {
+      toast.success(successMessage)
+    }
+    return true
   }
 
   const runDialogAction = async (
@@ -159,126 +113,123 @@ export function useSettingsSyncPaneState(initialStatus?: SettingsSyncStatus) {
     if (!api || busyAction !== null) {
       return
     }
-    setBusyAction(action)
     setError(null)
-    try {
-      const result = await invoke()
-      if (!mountedRef.current) {
-        return
-      }
-      applyAuthoritativeStatus(result.status)
-      if (!result.ok) {
-        setError(result.error ?? fallbackError)
-      } else {
-        setOpen(false)
-        toast.success(successMessage)
-      }
-    } catch {
-      if (mountedRef.current) {
-        setError(fallbackError)
-      }
-    } finally {
-      if (mountedRef.current) {
-        setBusyAction(null)
-      }
+    const { result, thrown } = await runAction(action, invoke)
+    if (thrown) {
+      setError(fallbackError)
+      return
+    }
+    if (!result) {
+      return
+    }
+    if (!result.ok) {
+      setError(result.error ?? fallbackError)
+    } else {
+      setOpen(false)
+      toast.success(successMessage)
     }
   }
 
-  const runEnable = async (strategy?: SettingsSyncStrategy): Promise<string | null> => {
+  const runEnable = async (
+    strategy?: SettingsSyncStrategy,
+    resolutions?: Record<string, SettingsSyncConflictChoice>
+  ): Promise<string | null> => {
     if (!api || busyAction !== null) {
       return null
     }
-    setBusyAction('enable')
-    try {
-      const result = await api.enable(strategy ? { strategy } : undefined)
-      if (!mountedRef.current) {
-        return null
-      }
-      applyAuthoritativeStatus(result.status)
-      if (!result.ok) {
-        const message = result.error ?? fallbackError
-        if (!strategy || !result.status.pendingFirstSyncChoice) {
-          toast.error(message)
-        }
-        return message
-      }
-      if (!result.needsFirstSyncChoice) {
-        toast.success(t('settings.settingsSync.toast.enabled', 'Settings Sync enabled'))
-      }
-      return null
-    } catch {
-      if (mountedRef.current && (!strategy || !status?.pendingFirstSyncChoice)) {
+    const { result, thrown } = await runAction('enable', () =>
+      api.enable(strategy || resolutions ? { strategy, resolutions } : undefined)
+    )
+    if (thrown) {
+      if (!strategy || !status?.pendingFirstSyncChoice) {
         toast.error(fallbackError)
       }
       return fallbackError
-    } finally {
-      if (mountedRef.current) {
-        setBusyAction(null)
-      }
     }
+    if (!result) {
+      return null
+    }
+    if (!result.ok) {
+      const message = result.error ?? fallbackError
+      if (!strategy || !result.status.pendingFirstSyncChoice) {
+        toast.error(message)
+      }
+      return message
+    }
+    if (!result.needsFirstSyncChoice) {
+      toast.success(t('settings.settingsSync.toast.enabled', 'Settings Sync enabled'))
+    }
+    return null
   }
 
-  const runDisable = () =>
-    runToastAction(
-      'disable',
-      () => api!.disable(),
-      t('settings.settingsSync.toast.disabled', 'Settings Sync turned off on this computer')
+  const runResolveConflicts = async (
+    resolutions: Record<string, SettingsSyncConflictChoice>
+  ): Promise<boolean> => {
+    const ok = await runToastAction(
+      'resolve',
+      () => api!.resolveConflicts(resolutions),
+      t('settings.settingsSync.toast.conflictsResolved', 'Conflicts resolved and synced')
     )
+    if (ok && mountedRef.current) {
+      setConflictsOpenFor(null)
+    }
+    return ok
+  }
 
-  const runSyncNow = () =>
-    runToastAction(
-      'sync',
-      () => api!.syncNow(),
-      t('settings.settingsSync.toast.synced', 'Settings synced')
-    )
-
-  const handleCancelFirstSync = () => runToastAction('cancel', () => api!.cancelFirstSync())
-
-  const runUndo = () =>
-    runDialogAction(
-      'undo',
-      () => api!.undoLastSync(),
-      setConfirmUndoOpen,
-      setUndoDialogError,
-      t(
-        'settings.settingsSync.toast.undone',
-        'Previous settings restored and sync paused on this computer'
+  const runSyncNow = async (): Promise<boolean> => {
+    if (!api || busyAction !== null) {
+      return false
+    }
+    const { result, thrown } = await runAction('sync', () => api.syncNow())
+    if (thrown) {
+      toast.error(fallbackError)
+      return false
+    }
+    if (!result) {
+      return false
+    }
+    if (!result.ok) {
+      toast.error(result.error ?? fallbackError)
+      return false
+    }
+    if (result.hasConflicts) {
+      toast.warning(
+        t(
+          'settings.settingsSync.toast.conflictsFound',
+          'Sync paused — review conflicting settings to continue.'
+        )
       )
-    )
-
-  const runClearCloud = () =>
-    runDialogAction(
-      'clear',
-      () => api!.clearCloud(),
-      setConfirmClearOpen,
-      setClearDialogError,
-      t('settings.settingsSync.toast.cleared', 'Cloud settings deleted; local settings kept')
-    )
+      return true
+    }
+    if (result.status.state === 'synced') {
+      toast.success(t('settings.settingsSync.toast.synced', 'Settings synced'))
+    }
+    return true
+  }
 
   const toggleCategory = async (category: SettingsSyncCategory): Promise<void> => {
     if (!api || !statusReady || pendingCategory !== null || busyAction !== null) {
       return
     }
-    setPendingCategory(category)
-    try {
-      const result = await api.setCategories({ [category]: !categories[category] })
-      if (!mountedRef.current) {
-        return
-      }
-      applyAuthoritativeStatus(result.status)
-      if (!result.ok) {
-        toast.error(result.error ?? fallbackError)
-      }
-    } catch {
-      if (mountedRef.current) {
-        toast.error(fallbackError)
-      }
-    } finally {
-      if (mountedRef.current) {
-        setPendingCategory(null)
-      }
-    }
+    await executeCategoryToggle({
+      category,
+      nextValue: !categories[category],
+      invoke: (patch) => api.setCategories(patch),
+      mountedRef,
+      setPendingCategory,
+      applyAuthoritativeStatus,
+      fallbackError
+    })
   }
+
+  const historyAndInspect = useSettingsSyncHistoryAndInspect({
+    api,
+    isFixture,
+    mountedRef,
+    fallbackError,
+    applyAuthoritativeStatus,
+    runToastAction
+  })
 
   return {
     api,
@@ -304,13 +255,39 @@ export function useSettingsSyncPaneState(initialStatus?: SettingsSyncStatus) {
     setConfirmClearOpen,
     clearDialogError,
     setClearDialogError,
+    conflictsOpen,
+    setConflictsOpen,
+    ...historyAndInspect,
     loadInitialStatus,
     runEnable,
-    runDisable,
+    runDisable: () =>
+      runToastAction(
+        'disable',
+        () => api!.disable(),
+        t('settings.settingsSync.toast.disabled', 'Settings Sync turned off on this computer')
+      ),
     runSyncNow,
+    runResolveConflicts,
     toggleCategory,
-    runUndo,
-    runClearCloud,
-    handleCancelFirstSync
+    runUndo: () =>
+      runDialogAction(
+        'undo',
+        () => api!.undoLastSync(),
+        setConfirmUndoOpen,
+        setUndoDialogError,
+        t(
+          'settings.settingsSync.toast.undone',
+          'Previous settings restored and sync paused on this computer'
+        )
+      ),
+    runClearCloud: () =>
+      runDialogAction(
+        'clear',
+        () => api!.clearCloud(),
+        setConfirmClearOpen,
+        setClearDialogError,
+        t('settings.settingsSync.toast.cleared', 'Cloud settings deleted; local settings kept')
+      ),
+    handleCancelFirstSync: () => runToastAction('cancel', () => api!.cancelFirstSync())
   }
 }

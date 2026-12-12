@@ -1,191 +1,157 @@
 import type {
-  SettingsSyncCategories,
-  SettingsSyncPayload,
+  SettingsSyncConflictChoice,
+  SettingsSyncConflictItem,
   SettingsSyncSnapshot
 } from '../../shared/settings-sync/settings-sync-types'
+import { threeWayMergePayloads } from '../../shared/settings-sync/settings-sync-merge'
+import { fetchSyncedSettings, SettingsSyncRequestError } from './settings-sync-client'
+import { payloadSha256 } from './settings-sync-status-and-errors'
+import { withFencedSession, type ConnectedCloudContext } from './settings-sync-session'
+import { applyAndCommitMergedSnapshot, holdPendingConflicts } from './settings-sync-commit'
 import {
-  filterPayloadByCategories,
-  threeWayMergePayloads
-} from '../../shared/settings-sync/settings-sync-merge'
-import {
-  fetchSyncedSettings,
-  uploadSyncedSettings,
-  type UploadSyncedSettingsResult
-} from './settings-sync-client'
-import type { PersistedSettingsSyncState } from './settings-sync-state-store'
-import { currentPlatform, payloadSha256 } from './settings-sync-status-and-errors'
-import {
-  withFencedSession,
-  type ConnectedCloudContext,
-  type SettingsSyncSessionHost
-} from './settings-sync-session'
-import type { ApplyPayloadResult } from './settings-sync-apply'
+  collectCompleteConflictSet,
+  filterValidResolutionsOnRetry,
+  MAX_CONFLICT_RETRIES,
+  sleepWithJitter,
+  uploadPayload,
+  uploadPayloadOrConflict,
+  type ReconcileHost
+} from './settings-sync-upload'
 
-export const MAX_CONFLICT_RETRIES = 3
-
-export type ReconcileHost = {
-  readonly sessionHost: SettingsSyncSessionHost
-  readonly fetchImpl?: typeof fetch
-  readonly getPersisted: () => PersistedSettingsSyncState
-  readonly extractLocal: () => {
-    payload: SettingsSyncPayload
-    effectiveCategories: SettingsSyncCategories
-  }
-  readonly applyLocally: (
-    ctx: ConnectedCloudContext,
-    payload: SettingsSyncPayload,
-    options: {
-      saveBackup: boolean
-      revision?: number
-      expectedLocalBefore?: SettingsSyncPayload
-    }
-  ) => Promise<ApplyPayloadResult>
-  readonly commitSuccess: (
-    ctx: ConnectedCloudContext,
-    snapshot: SettingsSyncSnapshot,
-    etag: string | null,
-    enabled: boolean,
-    precomputedLocalHash: string | null,
-    appliedCategories?: SettingsSyncCategories
-  ) => Promise<void>
-  readonly markSilentNoOpSynced: (args: { silent: boolean; nextLocalHash?: string }) => void
-  readonly scheduleLocalPush: () => void
-}
-
-export async function uploadPayloadOrConflict(
-  host: ReconcileHost,
-  ctx: ConnectedCloudContext,
-  expectedRevision: number,
-  payload: SettingsSyncPayload
-): Promise<UploadSyncedSettingsResult> {
-  return withFencedSession(host.sessionHost, ctx, (session) =>
-    uploadSyncedSettings(
-      ctx.cloudConfig,
-      session,
-      {
-        expectedRevision,
-        // Never upload local hostnames / machineName to protect privacy.
-        machineLabel: null,
-        platform: currentPlatform(),
-        payload
-      },
-      { fetchImpl: host.fetchImpl }
-    )
-  )
-}
-
-export async function uploadPayload(
-  host: ReconcileHost,
-  ctx: ConnectedCloudContext,
-  expectedRevision: number,
-  payload: SettingsSyncPayload
-): Promise<{ snapshot: SettingsSyncSnapshot; etag: string | null; unchanged: boolean }> {
-  const res = await uploadPayloadOrConflict(host, ctx, expectedRevision, payload)
-  if (res.status !== 'ok') {
-    throw new Error('Cloud settings changed concurrently. Please retry.')
-  }
-  return { snapshot: res.snapshot, etag: res.etag, unchanged: res.unchanged }
-}
+export { MAX_CONFLICT_RETRIES, uploadPayload, uploadPayloadOrConflict, type ReconcileHost }
 
 export async function reconcileWithRemoteSnapshot(
   host: ReconcileHost,
   ctx: ConnectedCloudContext,
-  initialRemote: SettingsSyncSnapshot | null,
-  initialEtag: string | null
-): Promise<{ appliedKeys: string[]; pushed: boolean }> {
+  initialRemote: SettingsSyncSnapshot,
+  initialEtag: string | null,
+  options: {
+    resolutions?: Readonly<Record<string, SettingsSyncConflictChoice>>
+    reviewedConflicts?: readonly SettingsSyncConflictItem[]
+    holdOnConflicts?: boolean
+  } = {}
+): Promise<{ appliedKeys: string[]; pushed: boolean; hasConflicts?: boolean }> {
   let remote = initialRemote
   let etag = initialEtag
-  for (let attempt = 0; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
-    const { payload: localPayload, effectiveCategories } = host.extractLocal()
-    const localHash = payloadSha256(localPayload)
+  const expectedGen = host.getPersisted().lastSyncGeneration
+  const reviewedById = new Map((options.reviewedConflicts ?? []).map((item) => [item.id, item]))
 
-    if (!remote) {
-      const upload = await uploadPayloadOrConflict(host, ctx, 0, localPayload)
-      if (upload.status === 'ok') {
-        await host.commitSuccess(
-          ctx,
-          upload.snapshot,
-          upload.etag,
-          true,
-          localHash,
-          effectiveCategories
-        )
-        return { appliedKeys: [], pushed: !upload.unchanged }
-      }
-      if (attempt === MAX_CONFLICT_RETRIES) {
-        throw new Error('Could not complete Settings Sync due to concurrent changes.')
-      }
-      remote = upload.snapshot
-      etag = upload.etag
-      continue
+  for (let attempt = 0; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
+    if (expectedGen > 0 && remote.syncGeneration !== expectedGen) {
+      await host.handleCloudClearedRemotely(ctx, remote.syncGeneration, remote.revision)
+      return { appliedKeys: [], pushed: false }
     }
 
+    const persisted = host.getPersisted()
+    const {
+      payload: localPayload,
+      effectiveCategories,
+      unsyncableKeybindingPaths
+    } = host.extractLocal()
+    const localHash = payloadSha256(localPayload)
+    const combinedIgnored = [...persisted.ignoredKeys, ...unsyncableKeybindingPaths]
+    const ignoredSet = combinedIgnored.length ? new Set(combinedIgnored) : undefined
+
+    // After a 409 retry, invalidate any reviewed resolution whose (base, local, remote) tuple changed.
+    const activeResolutions =
+      attempt > 0 && options.resolutions
+        ? filterValidResolutionsOnRetry({
+            base: persisted.baseSnapshot,
+            local: localPayload,
+            remote: remote.payload,
+            categories: effectiveCategories,
+            ignoredKeys: ignoredSet,
+            resolutions: options.resolutions,
+            reviewedById
+          })
+        : options.resolutions
+
     const merge = threeWayMergePayloads({
-      base: host.getPersisted().baseSnapshot,
+      base: persisted.baseSnapshot,
       local: localPayload,
       remote: remote.payload,
       categories: effectiveCategories,
-      conflictPolicy: 'prefer-remote'
+      conflictPolicy: 'prefer-remote',
+      ignoredKeys: ignoredSet,
+      resolutions: activeResolutions
     })
-    if (!merge.shouldPushToRemote) {
-      const applied = merge.shouldApplyToLocal
-        ? await host.applyLocally(ctx, merge.merged, {
-            saveBackup: true,
-            revision: remote.revision
-          })
-        : {
-            appliedKeys: [],
-            postApplyHash: localHash,
-            appliedCategories: effectiveCategories,
-            hadConcurrentLocalEdit: false
-          }
-      await host.commitSuccess(
-        ctx,
-        remote,
-        etag,
-        true,
-        applied.postApplyHash,
-        applied.appliedCategories
+
+    if (options.holdOnConflicts && merge.conflicts.length > 0) {
+      // Never allow incompatible explicit choices that still cause a keybinding collision to bypass conflict hold.
+      const unresolved = merge.conflicts.filter(
+        (c) => c.isKeybindingCollision || !activeResolutions?.[c.id]
       )
-      return { appliedKeys: applied.appliedKeys, pushed: false }
-    }
-    const upload = await uploadPayloadOrConflict(host, ctx, remote.revision, merge.merged)
-    if (upload.status === 'ok') {
-      const applied = merge.shouldApplyToLocal
-        ? await host.applyLocally(ctx, upload.snapshot.payload, {
-            saveBackup: true,
-            revision: upload.snapshot.revision,
-            expectedLocalBefore: localPayload
-          })
-        : {
-            appliedKeys: [],
-            postApplyHash: localHash,
-            appliedCategories: effectiveCategories,
-            hadConcurrentLocalEdit: false
-          }
-      const committedHash = applied.hadConcurrentLocalEdit
-        ? payloadSha256(
-            filterPayloadByCategories(upload.snapshot.payload, applied.appliedCategories, false)
-          )
-        : applied.postApplyHash
-      await host.commitSuccess(
-        ctx,
-        upload.snapshot,
-        upload.etag,
-        true,
-        committedHash,
-        applied.appliedCategories
-      )
-      if (applied.hadConcurrentLocalEdit) {
-        host.scheduleLocalPush()
+      if (unresolved.length > 0) {
+        const fullConflicts = collectCompleteConflictSet({
+          base: persisted.baseSnapshot,
+          local: localPayload,
+          remote: remote.payload,
+          categories: effectiveCategories,
+          ignoredKeys: ignoredSet,
+          activeResolutions,
+          currentConflicts: merge.conflicts
+        })
+        return holdPendingConflicts({
+          host,
+          ctx,
+          localPayload,
+          localHash,
+          effectiveCategories,
+          ignoredKeys: persisted.ignoredKeys,
+          remoteSyncGeneration: remote.syncGeneration,
+          remoteRevision: remote.revision,
+          items: fullConflicts
+        })
       }
-      return { appliedKeys: applied.appliedKeys, pushed: !upload.unchanged }
     }
-    if (attempt === MAX_CONFLICT_RETRIES) {
+
+    if (!merge.shouldPushToRemote) {
+      const appliedKeys = await applyAndCommitMergedSnapshot({
+        host,
+        ctx,
+        snapshot: remote,
+        applyPayload: merge.merged,
+        etag,
+        shouldApplyToLocal: merge.shouldApplyToLocal,
+        localPayload,
+        localHash,
+        effectiveCategories
+      })
+      return { appliedKeys, pushed: false }
+    }
+
+    const upload = await uploadPayloadOrConflict(host, ctx, {
+      expectedRevision: remote.revision,
+      expectedSyncGeneration: remote.syncGeneration,
+      payload: merge.merged
+    })
+    if (upload.status === 'cleared') {
+      await host.handleCloudClearedRemotely(ctx, upload.syncGeneration, upload.revision)
+      return { appliedKeys: [], pushed: false }
+    }
+    if (upload.status === 'corrupt') {
+      throw new SettingsSyncRequestError(409, 'cloud_corrupt')
+    }
+    if (upload.status === 'ok') {
+      const appliedKeys = await applyAndCommitMergedSnapshot({
+        host,
+        ctx,
+        snapshot: upload.snapshot,
+        applyPayload: upload.snapshot.payload,
+        etag: upload.etag,
+        shouldApplyToLocal: merge.shouldApplyToLocal,
+        localPayload,
+        localHash,
+        effectiveCategories
+      })
+      return { appliedKeys, pushed: !upload.unchanged }
+    }
+    if (!upload.snapshot || attempt === MAX_CONFLICT_RETRIES) {
       throw new Error('Could not complete Settings Sync due to concurrent changes.')
     }
     remote = upload.snapshot
     etag = upload.etag
+    await sleepWithJitter(attempt)
   }
   throw new Error('Could not complete Settings Sync.')
 }
@@ -194,8 +160,11 @@ export async function performSteadyStateSync(
   host: ReconcileHost,
   ctx: ConnectedCloudContext,
   silent: boolean
-): Promise<{ appliedKeys: string[]; pushed: boolean }> {
+): Promise<{ appliedKeys: string[]; pushed: boolean; hasConflicts?: boolean }> {
   const persisted = host.getPersisted()
+  if (persisted.pendingConflicts) {
+    return { appliedKeys: [], pushed: false, hasConflicts: true }
+  }
   const fetched = await withFencedSession(host.sessionHost, ctx, (session) =>
     fetchSyncedSettings(ctx.cloudConfig, session, {
       etag: persisted.lastEtag,
@@ -203,8 +172,14 @@ export async function performSteadyStateSync(
     })
   )
 
-  const { payload: localPayload, effectiveCategories } = host.extractLocal()
+  const {
+    payload: localPayload,
+    effectiveCategories,
+    unsyncableKeybindingPaths
+  } = host.extractLocal()
   const localHash = payloadSha256(localPayload)
+  const combinedIgnored = [...persisted.ignoredKeys, ...unsyncableKeybindingPaths]
+  const ignoredSet = combinedIgnored.length ? new Set(combinedIgnored) : undefined
 
   if (fetched.status === 'not-modified') {
     if (localHash === persisted.lastSyncedHash) {
@@ -217,18 +192,39 @@ export async function performSteadyStateSync(
       local: localPayload,
       remote: remoteBaseline ?? { settings: {} },
       categories: effectiveCategories,
-      conflictPolicy: 'prefer-local'
+      conflictPolicy: 'prefer-local',
+      ignoredKeys: ignoredSet
     })
+    if (merged.conflicts.length > 0) {
+      return holdPendingConflicts({
+        host,
+        ctx,
+        localPayload,
+        localHash,
+        effectiveCategories,
+        ignoredKeys: persisted.ignoredKeys,
+        remoteSyncGeneration: persisted.lastSyncGeneration,
+        remoteRevision: persisted.lastSyncedRevision,
+        items: merged.conflicts
+      })
+    }
     if (!merged.shouldPushToRemote) {
       host.markSilentNoOpSynced({ silent, nextLocalHash: localHash })
       return { appliedKeys: [], pushed: false }
     }
-    const upload = await uploadPayloadOrConflict(
-      host,
-      ctx,
-      persisted.lastSyncedRevision,
-      merged.merged
-    )
+    const upload = await uploadPayloadOrConflict(host, ctx, {
+      expectedRevision: persisted.lastSyncedRevision,
+      expectedSyncGeneration:
+        persisted.lastSyncGeneration > 0 ? persisted.lastSyncGeneration : undefined,
+      payload: merged.merged
+    })
+    if (upload.status === 'cleared') {
+      await host.handleCloudClearedRemotely(ctx, upload.syncGeneration, upload.revision)
+      return { appliedKeys: [], pushed: false }
+    }
+    if (upload.status === 'corrupt') {
+      throw new SettingsSyncRequestError(409, 'cloud_corrupt')
+    }
     if (upload.status === 'ok') {
       await host.commitSuccess(
         ctx,
@@ -240,11 +236,32 @@ export async function performSteadyStateSync(
       )
       return { appliedKeys: [], pushed: !upload.unchanged }
     }
-    return reconcileWithRemoteSnapshot(host, ctx, upload.snapshot, upload.etag)
+    if (!upload.snapshot) {
+      await host.handleCloudClearedRemotely(ctx, upload.syncGeneration, upload.revision)
+      return { appliedKeys: [], pushed: false }
+    }
+    return reconcileWithRemoteSnapshot(host, ctx, upload.snapshot, upload.etag, {
+      holdOnConflicts: true
+    })
   }
 
+  if (fetched.state === 'cleared') {
+    await host.handleCloudClearedRemotely(ctx, fetched.syncGeneration, fetched.revision)
+    return { appliedKeys: [], pushed: false }
+  }
+  if (fetched.state === 'corrupt') {
+    throw new SettingsSyncRequestError(409, 'cloud_corrupt')
+  }
   if (!fetched.exists || !fetched.snapshot) {
-    const uploaded = await uploadPayload(host, ctx, 0, localPayload)
+    if (persisted.lastSyncedRevision > 0 || persisted.lastSyncGeneration > 0) {
+      await host.handleCloudClearedRemotely(ctx, fetched.syncGeneration, fetched.revision)
+      return { appliedKeys: [], pushed: false }
+    }
+    const uploaded = await uploadPayload(host, ctx, {
+      expectedRevision: 0,
+      expectedSyncGeneration: 0,
+      payload: localPayload
+    })
     await host.commitSuccess(
       ctx,
       uploaded.snapshot,
@@ -256,5 +273,7 @@ export async function performSteadyStateSync(
     return { appliedKeys: [], pushed: !uploaded.unchanged }
   }
 
-  return reconcileWithRemoteSnapshot(host, ctx, fetched.snapshot, fetched.etag)
+  return reconcileWithRemoteSnapshot(host, ctx, fetched.snapshot, fetched.etag, {
+    holdOnConflicts: true
+  })
 }

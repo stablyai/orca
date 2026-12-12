@@ -1,5 +1,4 @@
-import { AlertCircle, Check, Cloud, CloudOff, RefreshCw } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { AlertCircle, AlertTriangle, Cloud, CloudOff, FileCode2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
@@ -7,10 +6,12 @@ import {
   OrcaSignInWaitNotice
 } from '@/components/orca-profiles/OrcaSignInProgress'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
 import type { OrcaProfileAuthStatus } from '../../../../../shared/orca-profiles/orca-profiles'
 import type { SettingsSyncStatus } from '../../../../../shared/settings-sync/settings-sync-types'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { formatSyncDeviceLine, formatSyncTimestamp } from './settings-sync-format'
+import { SettingsSyncStatusBadge } from './SettingsSyncStatusBadge'
 import { useDelayedFlag, type SettingsSyncBusyAction } from './use-settings-sync-pane-state'
 
 export function SettingsSyncStatusCard({
@@ -28,7 +29,9 @@ export function SettingsSyncStatusCard({
   onRetryLoad,
   onSyncNow,
   onEnable,
-  onDisable
+  onDisable,
+  onOpenConflicts,
+  onOpenInspect
 }: {
   authStatus: OrcaProfileAuthStatus | null
   status: SettingsSyncStatus | null
@@ -45,6 +48,8 @@ export function SettingsSyncStatusCard({
   onSyncNow: () => void
   onEnable: () => void
   onDisable: () => void
+  onOpenConflicts: () => void
+  onOpenInspect: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
@@ -55,75 +60,20 @@ export function SettingsSyncStatusCard({
 
   const lastSyncedTimestamp = formatSyncTimestamp(status?.lastSyncedAt, locale)
   const lastSyncedLine = lastSyncedTimestamp
-    ? t('settings.settingsSync.lastSyncedAt', 'Last synced {{time}}', {
-        time: lastSyncedTimestamp
-      })
+    ? t('settings.settingsSync.lastSyncedAt', 'Last synced {{time}}', { time: lastSyncedTimestamp })
     : null
   const remoteDeviceLine = status
-    ? formatSyncDeviceLine(status.lastRemoteUpdatedBy, status.lastRemoteUpdatedAt, locale)
+    ? formatSyncDeviceLine(
+        status.lastRemoteUpdatedBy,
+        status.lastRemoteUpdatedAt,
+        locale,
+        status.clientId,
+        t
+      )
     : null
 
-  const statusBadge = (() => {
-    if (!statusReady || !status) {
-      if (loadFailed) {
-        return (
-          <Badge variant="destructive">
-            <AlertCircle aria-hidden="true" className="size-3" />
-            {t('settings.settingsSync.badge.error', 'Sync error')}
-          </Badge>
-        )
-      }
-      if (!showLoadingVisual) {
-        return null
-      }
-      return (
-        <Badge variant="compactMuted">
-          <LoadingSpinner className="size-3" />
-          {t('settings.settingsSync.badge.loading', 'Checking…')}
-        </Badge>
-      )
-    }
-    if (!connected) {
-      return (
-        <Badge variant="compactMuted">
-          {t('settings.settingsSync.badge.signInRequired', 'Orca account required')}
-        </Badge>
-      )
-    }
-    if (status.state === 'syncing') {
-      return (
-        <Badge variant="compactMuted">
-          <LoadingSpinner className="size-3" />
-          {t('settings.settingsSync.badge.syncing', 'Syncing…')}
-        </Badge>
-      )
-    }
-    if (!enabled) {
-      return <Badge variant="compactMuted">{t('settings.settingsSync.badge.off', 'Off')}</Badge>
-    }
-    if (status.state === 'offline') {
-      return (
-        <Badge variant="compactMuted">
-          <CloudOff aria-hidden="true" className="size-3" />
-          {t('settings.settingsSync.badge.offline', 'Offline')}
-        </Badge>
-      )
-    }
-    if (status.state === 'error') {
-      return (
-        <Badge variant="destructive">
-          <AlertCircle aria-hidden="true" className="size-3" />
-          {t('settings.settingsSync.badge.error', 'Sync error')}
-        </Badge>
-      )
-    }
-    return (
-      <Badge variant="compactMuted">
-        <Check aria-hidden="true" className="size-3" />
-        {t('settings.settingsSync.badge.synced', 'On')}
-      </Badge>
-    )
-  })()
+  const policyDisabled =
+    status?.state === 'policy-disabled' || status?.disabledByTeamPolicy === true
 
   const accountEmail = (status?.accountEmail ?? authStatus?.cloud?.email ?? '').trim()
   const subtitleLine = (() => {
@@ -147,30 +97,35 @@ export function SettingsSyncStatusCard({
         'Sign in to an Orca account to sync portable preferences across computers.'
       )
     }
+    if (policyDisabled) {
+      return t(
+        'settings.settingsSync.policyDisabledLine',
+        'Settings Sync is turned off by your organization’s team policy.'
+      )
+    }
     if (enabled) {
-      return [
-        accountEmail || null,
-        status.lastSyncedRevision
-          ? t('settings.settingsSync.revision', 'Rev {{rev}}', {
-              rev: status.lastSyncedRevision
-            })
-          : null
-      ]
-        .filter(Boolean)
-        .join(' · ')
+      return (
+        accountEmail || t('settings.settingsSync.enabledLine', 'Syncing with your Orca account.')
+      )
     }
     if (accountEmail) {
       return t(
         'settings.settingsSync.readyLine',
-        'Signed in as {{email}}. Turn on Settings Sync to align portable preferences across computers.',
+        'Signed in as {{email}}. Turn on Settings Sync to keep portable preferences aligned across computers.',
         { email: accountEmail }
       )
     }
     return t(
       'settings.settingsSync.readyLineNoEmail',
-      'Turn on Settings Sync to align portable preferences across computers.'
+      'Turn on Settings Sync to keep portable preferences aligned across computers.'
     )
   })()
+
+  const isOffline = status?.state === 'offline'
+  const isSizeError =
+    status?.errorCode === 'payload_too_large' ||
+    status?.errorCode === 'payload_too_many_keys' ||
+    status?.errorCode === 'payload_too_many_nodes'
 
   return (
     <SettingsGroup bodyClassName="py-4">
@@ -184,7 +139,16 @@ export function SettingsSyncStatusCard({
               <p className="text-sm font-medium text-foreground">
                 {t('settings.settingsSync.headerTitle', 'Orca Settings Sync')}
               </p>
-              {statusBadge}
+              <SettingsSyncStatusBadge
+                status={status}
+                statusReady={statusReady}
+                loadFailed={loadFailed}
+                showLoadingVisual={showLoadingVisual}
+                connected={connected}
+                policyDisabled={policyDisabled}
+                enabled={enabled}
+                allCategoriesOff={allCategoriesOff}
+              />
             </div>
             <p className="text-xs text-muted-foreground">{subtitleLine}</p>
             {statusReady && connected && enabled && (lastSyncedLine || remoteDeviceLine) ? (
@@ -216,7 +180,7 @@ export function SettingsSyncStatusCard({
                   ? t('auto.components.settings.orcaAccount.signInAgain', 'Sign in again')
                   : t('auto.components.settings.orcaAccount.signIn', 'Sign in to Orca')}
               </OrcaSignInButton>
-            ) : enabled ? (
+            ) : policyDisabled ? null : enabled ? (
               <>
                 <Button
                   type="button"
@@ -261,16 +225,105 @@ export function SettingsSyncStatusCard({
           {statusReady && !connected ? <OrcaSignInWaitNotice className="basis-full" /> : null}
         </div>
 
-        {statusReady && status && connected && status.errorMessage ? (
+        {statusReady &&
+        status &&
+        connected &&
+        !enabled &&
+        !policyDisabled &&
+        status.cloudSnapshotAvailable ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5 text-xs">
+            <div className="min-w-0 space-y-0.5">
+              <p className="font-medium text-foreground">
+                {t(
+                  'settings.settingsSync.cloudFoundTitle',
+                  'Synced settings found in your Orca account'
+                )}
+              </p>
+              <p className="text-muted-foreground">
+                {formatSyncDeviceLine(
+                  status.cloudSnapshotUpdatedBy,
+                  status.cloudSnapshotUpdatedAt,
+                  locale,
+                  status.clientId,
+                  t
+                ) ??
+                  t(
+                    'settings.settingsSync.cloudFoundDesc',
+                    'Review and bring over your portable settings from Orca Cloud.'
+                  )}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isBusy || allCategoriesOff}
+              onClick={onEnable}
+            >
+              {t('settings.settingsSync.reviewAndTurnOn', 'Review & turn on')}
+            </Button>
+          </div>
+        ) : null}
+
+        {statusReady && status && connected && status.pendingConflicts ? (
           <div
             role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-warning-border bg-status-warning-background px-3.5 py-2.5 text-xs"
+          >
+            <div className="flex min-w-0 items-center gap-2 text-status-warning-text">
+              <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+              <span>
+                {t(
+                  'settings.settingsSync.conflictsBanner',
+                  '{{count}} setting conflicts need your choice before syncing can continue.',
+                  {
+                    count: status.pendingConflicts.items.length,
+                    defaultValue_one:
+                      '1 setting conflict needs your choice before syncing can continue.'
+                  }
+                )}
+              </span>
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={onOpenConflicts}>
+              {t('settings.settingsSync.reviewConflicts', 'Review conflicts')}
+            </Button>
+          </div>
+        ) : null}
+
+        {statusReady && status && connected && status.errorMessage ? (
+          <div
+            role={isOffline ? 'status' : 'alert'}
             className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-xs"
           >
             <div className="flex min-w-0 items-center gap-2 text-foreground">
-              <AlertCircle aria-hidden="true" className="size-4 shrink-0 text-destructive" />
+              {isOffline ? (
+                <CloudOff aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              ) : (
+                <AlertCircle aria-hidden="true" className="size-4 shrink-0 text-destructive" />
+              )}
               <span className="wrap-anywhere">{status.errorMessage}</span>
             </div>
-            {enabled && !allCategoriesOff ? (
+            {status.errorCode === 'auth_required' ? (
+              <OrcaSignInButton size="sm">
+                {t('auto.components.settings.orcaAccount.signInAgain', 'Sign in again')}
+              </OrcaSignInButton>
+            ) : status.errorCode === 'upgrade_required' ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  useAppStore.getState().openSettingsTarget({ pane: 'general', repoId: null })
+                }
+              >
+                {t('settings.settingsSync.checkUpdates', 'Check for updates')}
+              </Button>
+            ) : isSizeError ? (
+              <Button type="button" variant="outline" size="sm" onClick={onOpenInspect}>
+                <FileCode2 aria-hidden="true" className="size-3.5" />
+                {t('settings.settingsSync.inspectButton', 'Inspect synced data')}
+              </Button>
+            ) : enabled && !allCategoriesOff && !policyDisabled ? (
               <Button
                 type="button"
                 variant="outline"

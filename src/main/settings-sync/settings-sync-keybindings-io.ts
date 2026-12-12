@@ -8,7 +8,9 @@ import {
   isJsonObject,
   type JsonObject
 } from '../keybindings/keybinding-file-parser'
+import { isKeybindingActionId } from '../../shared/keybindings/definitions'
 import { sanitizeKeybindingsPayload } from '../../shared/settings-sync/settings-sync-allowlist'
+import { normalizeKeybindingValue } from '../../shared/settings-sync/settings-sync-sanitizers'
 import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import type { SettingsSyncKeybindingsPayload } from '../../shared/settings-sync/settings-sync-types'
@@ -33,20 +35,68 @@ function toStringArrayMap(
   return Object.keys(out).length > 0 ? out : undefined
 }
 
+function isUnsyncableOverrideValue(value: unknown): boolean {
+  if (normalizeKeybindingValue(value) === null) {
+    return true
+  }
+  // A comma-separated string encoding >8 chords is valid locally but exceeds sync chord caps.
+  if (typeof value === 'string' && value.split(',').filter((part) => part.trim()).length > 8) {
+    return true
+  }
+  return false
+}
+
+function preserveUnknownLocalActions(
+  existingSection: unknown,
+  nextKnown: Record<string, unknown> | undefined
+): JsonObject {
+  const out: JsonObject = {}
+  if (nextKnown) {
+    for (const [actionId, value] of Object.entries(nextKnown)) {
+      out[actionId] = value
+    }
+  }
+  if (isJsonObject(existingSection)) {
+    // Preserved unknown v(N+1) action IDs AND valid local overrides exceeding sync caps (e.g. >8 chords)
+    // take precedence over incoming values so sync never overwrites unsyncable local bindings.
+    for (const [actionId, value] of Object.entries(existingSection)) {
+      if (!isKeybindingActionId(actionId) || isUnsyncableOverrideValue(value)) {
+        out[actionId] = value
+      }
+    }
+  }
+  return out
+}
+
 export type ReadSyncableKeybindingsResult =
-  | { readonly ok: true; readonly payload: SettingsSyncKeybindingsPayload | undefined }
+  | {
+      readonly ok: true
+      readonly payload: SettingsSyncKeybindingsPayload | undefined
+      readonly unsyncableActionPaths: string[]
+    }
   | { readonly ok: false; readonly reason: 'unreadable' }
 
-/**
- * Reads cross-platform keybinding buckets from KeybindingService's in-memory snapshot so
- * debounced sync checks perform zero synchronous disk reads. Refuses to treat an unreadable
- * user file as empty so syntax errors never wipe cloud keybindings.
- */
+function collectUnsyncableActionPaths(
+  bucket: 'common' | 'mac' | 'windows' | 'linux',
+  rawMap: Record<string, string[]> | undefined
+): string[] {
+  if (!rawMap) {
+    return []
+  }
+  const out: string[] = []
+  for (const [actionId, value] of Object.entries(rawMap)) {
+    if (isKeybindingActionId(actionId) && isUnsyncableOverrideValue(value)) {
+      out.push(`keybindings.${bucket}:${actionId}`)
+    }
+  }
+  return out
+}
+
 export function readSyncableKeybindings(
   keybindings: Pick<KeybindingService, 'getSnapshot'> | undefined
 ): ReadSyncableKeybindingsResult {
   if (!keybindings) {
-    return { ok: true, payload: undefined }
+    return { ok: true, payload: undefined, unsyncableActionPaths: [] }
   }
   const snapshot = keybindings.getSnapshot()
   if (
@@ -59,13 +109,19 @@ export function readSyncableKeybindings(
   const mac = toStringArrayMap(snapshot.platformOverrides.darwin)
   const windows = toStringArrayMap(snapshot.platformOverrides.win32)
   const linux = toStringArrayMap(snapshot.platformOverrides.linux)
+  const unsyncableActionPaths = [
+    ...collectUnsyncableActionPaths('common', common),
+    ...collectUnsyncableActionPaths('mac', mac),
+    ...collectUnsyncableActionPaths('windows', windows),
+    ...collectUnsyncableActionPaths('linux', linux)
+  ]
   const payload = sanitizeKeybindingsPayload({
     ...(common ? { common } : {}),
     ...(mac ? { mac } : {}),
     ...(windows ? { windows } : {}),
     ...(linux ? { linux } : {})
   })
-  return { ok: true, payload }
+  return { ok: true, payload, unsyncableActionPaths }
 }
 
 export async function writeSyncedKeybindings(
@@ -81,7 +137,6 @@ export async function writeSyncedKeybindings(
     const raw = await readFile(filePath, 'utf8')
     const parsed: unknown = JSON.parse(withoutByteOrderMark(raw))
     if (!isJsonObject(parsed)) {
-      // Never overwrite an unreadable user-owned keybindings file.
       return null
     }
     baseDoc = { ...parsed }
@@ -89,21 +144,38 @@ export async function writeSyncedKeybindings(
     if (hasErrnoCode(error, 'ENOENT')) {
       baseDoc = createEmptyDocument()
     } else {
-      // Syntax error or permission error on existing user file: fail safe without overwriting.
       return null
     }
   }
 
   const sanitized = sanitizeKeybindingsPayload(payload) ?? {}
+  const existingPlatforms = isJsonObject(baseDoc.platforms) ? baseDoc.platforms : {}
+  // Fold legacy root-level action overrides into keybindings so rewriting into v1 never orphans them.
+  const legacyRootBindings: JsonObject = {}
+  const preservedRootFields: JsonObject = {}
+  for (const [k, v] of Object.entries(baseDoc)) {
+    if (k === 'version' || k === 'keybindings' || k === 'platforms') {
+      continue
+    }
+    if (isKeybindingActionId(k)) {
+      legacyRootBindings[k] = v
+    } else {
+      preservedRootFields[k] = v
+    }
+  }
+  const existingCommon: JsonObject = {
+    ...legacyRootBindings,
+    ...(isJsonObject(baseDoc.keybindings) ? baseDoc.keybindings : {})
+  }
   const nextDoc: JsonObject = {
+    ...preservedRootFields,
     version: FILE_VERSION,
-    ...(typeof baseDoc.$schema === 'string' ? { $schema: baseDoc.$schema } : {}),
-    ...(isJsonObject(baseDoc.migrations) ? { migrations: baseDoc.migrations } : {}),
-    keybindings: sanitized.common ?? {},
+    keybindings: preserveUnknownLocalActions(existingCommon, sanitized.common),
     platforms: {
-      darwin: sanitized.mac ?? {},
-      linux: sanitized.linux ?? {},
-      win32: sanitized.windows ?? {}
+      ...existingPlatforms,
+      darwin: preserveUnknownLocalActions(existingPlatforms.darwin, sanitized.mac),
+      linux: preserveUnknownLocalActions(existingPlatforms.linux, sanitized.linux),
+      win32: preserveUnknownLocalActions(existingPlatforms.win32, sanitized.windows)
     }
   }
 

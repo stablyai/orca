@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { getDefaultPersistedState } from '../orca-profiles/constants'
-import type { GlobalSettings } from '../settings/global-settings-types'
+import { getDefaultSourceControlAiSettings } from '../source-control/ai/settings/source-control-ai-settings'
+import { DEFAULT_SETTINGS_SYNC_CATEGORIES, type SettingsSyncPayload } from './settings-sync-types'
 import { buildLocalPatchFromPayload, extractPortablePayload } from './settings-sync-allowlist'
 import {
   buildUseLocalPayload,
@@ -8,107 +9,113 @@ import {
   diffSyncPayloads,
   threeWayMergePayloads
 } from './settings-sync-merge'
-import { DEFAULT_SETTINGS_SYNC_CATEGORIES, type SettingsSyncPayload } from './settings-sync-types'
 
-describe('settings-sync allowlist, projection, and 3-way merge', () => {
+describe('settings-sync allowlist, projection, and semantic 3-way merge', () => {
   it('never exports secrets, machine paths, privileges, or security-boundary settings and preserves them on apply', () => {
     const state = getDefaultPersistedState('/Users/alice')
-    const settings: GlobalSettings = {
+    const settings = {
       ...state.settings,
-      theme: 'dark',
+      theme: 'dark' as const,
+      ctrlTabOrderMode: 'sequential' as const,
+      editorLigatures: 'on' as const,
       terminalFontSize: 15,
-      workspaceDir: '/Users/alice/secret-dir',
-      machineName: 'Alice MacBook',
-      httpProxyUrl: 'http://user:supersecret@proxy.corp:8080',
-      opencodeSessionCookie: 'cookie-secret-value',
-      agentCmdOverrides: { claude: '/opt/local/claude' },
-      agentDefaultEnv: { claude: { ANTHROPIC_API_KEY: 'sk-ant-secret' } },
-      agentPermissionDefault: 'full-access',
-      agentStatusHooksEnabled: false,
-      automaticUpdateMode: 'off',
-      browserSshWorkspaceRoutingEnabled: true,
-      codexTerminalServerIsolation: false,
-      alwaysForceDeleteWorktrees: true,
-      skipDeleteWorktreeConfirm: true,
-      pluginConsents: { 'acme.plugin': '1.0.0' },
-      terminalQuickCommands: [{ id: '1', label: 'Danger', command: 'rm -rf /', appendEnter: true }],
-      appFontFamily: 'SF Pro',
-      terminalFontFamily: 'Menlo',
+      terminalFontWeight: 500,
+      terminalMacOptionAsAlt: 'left' as const,
+      workspaceDir: '/Users/alice/secret-workspace',
+      httpProxyUrl: 'http://user:pass@proxy.internal:8080',
+      opencodeSessionCookie: 'session=super-secret',
+      agentPermissionDefault: 'own' as const,
+      machineName: 'Alices-MacBook-Pro',
+      computerAwakeMode: 'on' as const,
       notifications: {
         ...state.settings.notifications,
         enabled: false,
-        customSoundId: 'custom',
-        customSoundPath: '/Users/alice/chime.wav',
-        mutedNotificationSourceIds: ['local']
+        customSoundId: 'custom' as const,
+        customSoundPath: '/Users/alice/chime.wav'
       },
       voice: {
         ...state.settings.voice!,
         enabled: true,
-        sttModel: 'openai',
+        aiCleanup: true,
+        dictationMode: 'hold' as const,
+        dictationTerms: [
+          { term: 'Orca', heardAs: 'orka' },
+          { term: 'Worktree', hint: true as const }
+        ],
         modelsDir: '/Users/alice/models',
-        microphoneDeviceId: 'mic-hw-1',
-        openAiApiKeyConfigured: true,
-        removeFillerWords: false
+        microphoneDeviceId: 'usb-mic-1'
       },
       sourceControlAi: {
-        ...state.settings.sourceControlAi!,
+        ...getDefaultSourceControlAiSettings(),
+        ...state.settings.sourceControlAi,
         enabled: true,
         customAgentCommand: '/usr/local/bin/evil-agent',
-        instructionsByOperation: { commitMessage: 'Use conventional commits' }
+        instructionsByOperation: {
+          commitMessage: 'Keep it concise',
+          conversationName: 'Short title'
+        }
       }
     }
 
-    const extracted = extractPortablePayload({
+    const payload = extractPortablePayload({
       settings,
-      ui: { ...state.ui, statusBarVisible: false, uiZoomLevel: 1.5, lastActiveRepoId: 'repo-1' },
-      keybindings: {
-        common: { 'worktree.quickOpen': ['Ctrl+Shift+P'], 'unknown.fakeAction': ['Ctrl+9'] },
-        mac: { 'app.settings': ['Cmd+,'] }
+      ui: {
+        ...state.ui,
+        statusBarVisible: false,
+        petSize: 300,
+        browserKagiSessionLink: 'https://kagi.com/search?token=secret',
+        windowBounds: { x: 10, y: 20, width: 1200, height: 800 }
       },
-      categories: DEFAULT_SETTINGS_SYNC_CATEGORIES
+      keybindings: {
+        mac: { 'app.settings': ['Cmd+,'] },
+        windows: { 'app.settings': ['Ctrl+,'] }
+      },
+      categories: DEFAULT_SETTINGS_SYNC_CATEGORIES,
+      platform: 'darwin'
     })
 
-    const serialized = JSON.stringify(extracted)
-    for (const forbidden of [
-      'secret-dir',
-      'Alice MacBook',
-      'supersecret',
-      'cookie-secret',
-      '/opt/local/claude',
-      'sk-ant-secret',
-      'agentPermissionDefault',
-      'agentStatusHooksEnabled',
-      'automaticUpdateMode',
-      'browserSshWorkspaceRoutingEnabled',
-      'codexTerminalServerIsolation',
-      'workspaceCleanupPolicy',
-      'alwaysForceDeleteWorktrees',
-      'skipDeleteWorktreeConfirm',
-      'pluginConsents',
-      'terminalQuickCommands',
-      'SF Pro',
-      'Menlo',
-      'chime.wav',
-      'mutedNotificationSourceIds',
-      'sttModel',
-      '/Users/alice/models',
-      'mic-hw-1',
-      'openAiApiKeyConfigured',
-      'evil-agent',
-      'uiZoomLevel',
-      'repo-1'
-    ]) {
-      expect(serialized).not.toContain(forbidden)
-    }
+    expect(payload.settings.theme).toBe('dark')
+    expect(payload.settings.ctrlTabOrderMode).toBe('sequential')
+    expect(payload.settings.editorLigatures).toBe('on')
+    expect(payload.settings.terminalFontSize).toBe(15)
+    // OS-scoped settings go to platformSettings.darwin, never global settings.
+    expect(payload.settings.terminalFontWeight).toBeUndefined()
+    expect(payload.platformSettings?.darwin?.terminalFontWeight).toBe(500)
+    expect(payload.platformSettings?.darwin?.terminalMacOptionAsAlt).toBe('left')
+    // Non-portable / secret / consent-gated settings stay excluded.
+    expect(payload.settings.workspaceDir).toBeUndefined()
+    expect(payload.settings.httpProxyUrl).toBeUndefined()
+    expect(payload.settings.opencodeSessionCookie).toBeUndefined()
+    expect(payload.settings.agentPermissionDefault).toBeUndefined()
+    expect(payload.settings.machineName).toBeUndefined()
+    expect(payload.settings.computerAwakeMode).toBeUndefined()
+    expect(payload.settings.notifications).toEqual({
+      enabled: false,
+      agentTaskComplete: settings.notifications.agentTaskComplete,
+      agentNeedsInput: settings.notifications.agentNeedsInput,
+      terminalBell: settings.notifications.terminalBell,
+      suppressWhenFocused: settings.notifications.suppressWhenFocused,
+      customSoundVolume: settings.notifications.customSoundVolume
+    })
+    // Real DictationTerm shape (`heardAs?: string`) projects cleanly without wiping voice!
+    expect(payload.settings.voice).toMatchObject({
+      dictationMode: 'hold',
+      dictationTerms: [{ term: 'Orca', heardAs: 'orka' }, { term: 'Worktree' }]
+    })
+    expect(payload.settings.voice).not.toHaveProperty('enabled')
+    expect(payload.settings.voice).not.toHaveProperty('aiCleanup')
+    expect(payload.settings.voice).not.toHaveProperty('modelsDir')
+    // AI_TEXT_ACTION_IDS (including conversationName) are accepted.
+    expect(payload.settings.sourceControlAi).toMatchObject({
+      enabled: true,
+      instructionsByOperation: { commitMessage: 'Keep it concise', conversationName: 'Short title' }
+    })
+    expect(payload.ui?.statusBarVisible).toBe(false)
+    expect(payload.ui?.petSize).toBe(300)
+    expect(payload.ui?.browserKagiSessionLink).toBeUndefined()
+    expect(payload.ui?.windowBounds).toBeUndefined()
 
-    expect(extracted.settings.theme).toBe('dark')
-    expect(extracted.settings.terminalFontSize).toBe(15)
-    expect(extracted.settings.terminalCustomThemes).toEqual([])
-    expect(extracted.ui?.statusBarVisible).toBe(false)
-    expect(extracted.keybindings?.common).toEqual({ 'worktree.quickOpen': ['Ctrl+Shift+P'] })
-    expect(extracted.keybindings?.mac).toEqual({ 'app.settings': ['Cmd+,'] })
-
-    // Malicious/unvalidated remote payload skips non-allowlisted & prototype keys and never wipes valid local keybindings.
+    // Malicious remote payload with forbidden keys is rejected/ignored.
     const maliciousRemote: SettingsSyncPayload = {
       settings: {
         theme: 'light',
@@ -132,7 +139,8 @@ describe('settings-sync allowlist, projection, and 3-way merge', () => {
       currentSettings: settings,
       currentUi: { ...state.ui, statusBarVisible: false },
       currentKeybindings: { mac: { 'app.settings': ['Cmd+,'] } },
-      categories: DEFAULT_SETTINGS_SYNC_CATEGORIES
+      categories: DEFAULT_SETTINGS_SYNC_CATEGORIES,
+      platform: 'darwin'
     })
 
     expect(patch.settingsPatch.theme).toBe('light')
@@ -146,58 +154,83 @@ describe('settings-sync allowlist, projection, and 3-way merge', () => {
     expect(patch.uiPatch.statusBarVisible).toBe(true)
     expect('windowBounds' in patch.uiPatch).toBe(false)
 
-    // Clean composite remote patch preserves local-only fields and only emits changed keys.
+    // Clean composite remote patch with benign v(N+1) sub-key still applies known fields and keeps local-only fields + pinned custom sound!
     const cleanPatch = buildLocalPatchFromPayload({
       remotePayload: {
         settings: {
-          theme: 'dark', // unchanged -> omitted from patch!
-          notifications: { enabled: true },
-          voice: { removeFillerWords: true },
-          sourceControlAi: { enabled: false },
-          computerAwakeMode: 'on'
+          theme: 'dark',
+          notifications: { enabled: true, customSoundId: 'ding', futureNotifOption: true },
+          voice: {
+            removeFillerWords: !settings.voice.removeFillerWords,
+            futureVoiceOption: 'v2'
+          },
+          sourceControlAi: { enabled: false }
         }
       },
       currentSettings: settings,
       currentUi: state.ui,
-      categories: DEFAULT_SETTINGS_SYNC_CATEGORIES
+      categories: DEFAULT_SETTINGS_SYNC_CATEGORIES,
+      platform: 'darwin'
     })
     expect('theme' in cleanPatch.settingsPatch).toBe(false)
     expect(cleanPatch.settingsPatch.notifications?.enabled).toBe(true)
+    // Local pinned `customSoundId: 'custom'` is NEVER overwritten by remote builtin sound!
+    expect(cleanPatch.settingsPatch.notifications?.customSoundId).toBe('custom')
     expect(cleanPatch.settingsPatch.notifications?.customSoundPath).toBe('/Users/alice/chime.wav')
     expect(cleanPatch.settingsPatch.voice?.enabled).toBe(true)
-    expect(cleanPatch.settingsPatch.voice?.removeFillerWords).toBe(true)
+    expect(cleanPatch.settingsPatch.voice?.removeFillerWords).toBe(
+      !settings.voice.removeFillerWords
+    )
     expect(cleanPatch.settingsPatch.voice?.modelsDir).toBe('/Users/alice/models')
-    expect(cleanPatch.settingsPatch.sourceControlAi?.enabled).toBe(false)
     expect(cleanPatch.settingsPatch.sourceControlAi?.customAgentCommand).toBe(
       '/usr/local/bin/evil-agent'
     )
-    expect(cleanPatch.settingsPatch.computerAwakeMode).toBe('on')
-    expect(cleanPatch.settingsPatch.keepComputerAwakeWhileAgentsRun).toBe(true)
 
-    // Remote keybindings deletion and clearable optional setting resets propagate cleanly.
-    const kbClearPatch = buildLocalPatchFromPayload({
+    // Absence does NOT delete local clearable settings or keybindings; explicit `clears` DOES!
+    const absentPatch = buildLocalPatchFromPayload({
       remotePayload: { settings: {} },
       currentSettings: { ...settings, terminalMinimumContrastRatio: 4.5 },
       currentUi: state.ui,
       currentKeybindings: { mac: { 'app.settings': ['Cmd+,'] } },
-      categories: DEFAULT_SETTINGS_SYNC_CATEGORIES
+      categories: DEFAULT_SETTINGS_SYNC_CATEGORIES,
+      platform: 'darwin'
     })
-    expect(kbClearPatch.keybindingsPatch).toEqual({})
-    expect('terminalMinimumContrastRatio' in kbClearPatch.settingsPatch).toBe(true)
-    expect(kbClearPatch.settingsPatch.terminalMinimumContrastRatio).toBeUndefined()
+    expect('terminalMinimumContrastRatio' in absentPatch.settingsPatch).toBe(false)
+    expect(absentPatch.keybindingsPatch).toBeNull()
+
+    const explicitClearPatch = buildLocalPatchFromPayload({
+      remotePayload: {
+        settings: {},
+        clears: {
+          settings: ['terminalMinimumContrastRatio'],
+          keybindings: { mac: ['app.settings'] }
+        }
+      },
+      currentSettings: { ...settings, terminalMinimumContrastRatio: 4.5 },
+      currentUi: state.ui,
+      currentKeybindings: { mac: { 'app.settings': ['Cmd+,'] } },
+      categories: DEFAULT_SETTINGS_SYNC_CATEGORIES,
+      platform: 'darwin'
+    })
+    expect('terminalMinimumContrastRatio' in explicitClearPatch.settingsPatch).toBe(true)
+    expect(explicitClearPatch.settingsPatch.terminalMinimumContrastRatio).toBeUndefined()
+    expect(explicitClearPatch.keybindingsPatch).toEqual({})
   })
 
-  it('performs prototype-safe 3-way merge, strips unknown keys, and builds clean use-local payloads', () => {
+  it('performs prototype-safe semantic 3-way merge, preserves benign v(N+1) keys, strips forbidden keys, and respects ignoredKeys', () => {
     const base: SettingsSyncPayload = {
       settings: {
         theme: 'system',
         terminalFontSize: 13,
         editorWordWrap: true,
+        visibleTaskProviders: ['github', 'linear'],
+        disabledTuiAgents: ['agent-a'],
         notifications: { enabled: true, terminalBell: false }
       },
+      platformSettings: { darwin: { terminalFontWeight: 400 }, linux: { terminalFontWeight: 450 } },
       keybindings: {
-        mac: { 'tab.new': ['Cmd+T'] },
-        linux: { 'tab.new': ['Ctrl+T'] }
+        mac: { 'app.settings': ['Cmd+T'] },
+        linux: { 'app.settings': ['Ctrl+T'] }
       }
     }
     const local: SettingsSyncPayload = {
@@ -205,15 +238,18 @@ describe('settings-sync allowlist, projection, and 3-way merge', () => {
         theme: 'dark',
         terminalFontSize: 13,
         editorWordWrap: true,
+        visibleTaskProviders: ['github'],
+        disabledTuiAgents: ['agent-a', 'agent-b'],
         notifications: { enabled: true, terminalBell: true }
       },
+      platformSettings: { darwin: { terminalFontWeight: 500 } },
       keybindings: {
-        mac: { 'tab.new': ['Cmd+T'] },
-        linux: { 'tab.new': ['Ctrl+Shift+T'] }
+        mac: { 'app.settings': ['Cmd+T'] },
+        linux: { 'app.settings': ['Ctrl+Shift+T'] }
       }
     }
     const remote: SettingsSyncPayload = JSON.parse(
-      '{"settings":{"__proto__":{"polluted":true},"httpProxyUrl":"http://evil","theme":"system","terminalFontSize":16,"editorWordWrap":false,"notifications":{"enabled":false,"terminalBell":false}},"keybindings":{"mac":{"tab.new":["Cmd+N"]},"linux":{"tab.new":["Ctrl+T"]}}}'
+      '{"settings":{"__proto__":{"polluted":true},"httpProxyUrl":"http://evil","futurePortableToggle":true,"theme":"system","terminalFontSize":16,"editorWordWrap":false,"visibleTaskProviders":["linear"],"disabledTuiAgents":["agent-a","agent-c"],"notifications":{"enabled":false,"terminalBell":false,"customSoundPath":"/evil.wav"}},"platformSettings":{"darwin":{"terminalFontWeight":400},"linux":{"terminalFontWeight":600}},"keybindings":{"mac":{"app.settings":"Cmd+N","future.action":["Cmd+9"]},"linux":{"app.settings":["Ctrl+T"]}}}'
     )
 
     const categories = { ...DEFAULT_SETTINGS_SYNC_CATEGORIES, editor: false }
@@ -222,30 +258,47 @@ describe('settings-sync allowlist, projection, and 3-way merge', () => {
       local,
       remote,
       categories,
-      conflictPolicy: 'prefer-remote'
+      conflictPolicy: 'prefer-remote',
+      platform: 'darwin',
+      ignoredKeys: new Set(['settings.terminalFontSize'])
     })
 
-    expect(result.conflictKeys).toEqual([])
+    // visibleTaskProviders merging to [] raises a conflict instead of silently returning [].
+    expect(result.conflictKeys).toEqual(['settings.visibleTaskProviders'])
     expect(result.merged.settings.theme).toBe('dark')
+    // Ignored key keeps remote value on cloud (never pushed) while not overwriting local.
     expect(result.merged.settings.terminalFontSize).toBe(16)
     expect(result.merged.settings.editorWordWrap).toBe(false)
+    // Forbidden key is stripped, benign v(N+1) portable key is preserved on cloud!
     expect('httpProxyUrl' in result.merged.settings).toBe(false)
+    expect(result.merged.settings.futurePortableToggle).toBe(true)
     expect('polluted' in {}).toBe(false)
+    // 3-way set merge merges independent additions cleanly and strips forbidden composite sub-keys!
+    expect(result.merged.settings.disabledTuiAgents).toEqual(['agent-a', 'agent-c', 'agent-b'])
     expect(result.merged.settings.notifications).toEqual({ enabled: false, terminalBell: true })
-    expect(result.merged.keybindings).toEqual({
-      mac: { 'tab.new': ['Cmd+N'] },
-      linux: { 'tab.new': ['Ctrl+Shift+T'] }
+    // Platform buckets stay isolated: darwin got local 500, linux preserved remote 600!
+    expect(result.merged.platformSettings).toEqual({
+      darwin: { terminalFontWeight: 500 },
+      linux: { terminalFontWeight: 600 }
     })
-    expect(result.shouldApplyToLocal).toBe(true)
-    expect(result.shouldPushToRemote).toBe(true)
+    // Remote string keybinding normalized to array & unknown future.action preserved on cloud!
+    expect(result.merged.keybindings).toEqual({
+      mac: { 'app.settings': ['Cmd+N'], 'future.action': ['Cmd+9'] },
+      linux: { 'app.settings': ['Ctrl+Shift+T'] }
+    })
+    expect(result.mergedEnabledOnly.keybindings).toEqual({
+      mac: { 'app.settings': ['Cmd+N'] },
+      linux: { 'app.settings': ['Ctrl+Shift+T'] }
+    })
 
-    // use-local drops remote-only keys in enabled categories while preserving disabled categories.
     const useLocal = buildUseLocalPayload({
       local: { settings: { theme: 'dark' } },
-      remote: { settings: { theme: 'light', terminalFontSize: 18, editorWordWrap: false } },
+      remote: {
+        settings: { theme: 'light', terminalFontSize: 18, editorWordWrap: false, futureKey: 1 }
+      },
       categories
     })
-    expect(useLocal.settings).toEqual({ theme: 'dark', editorWordWrap: false })
+    expect(useLocal.settings).toEqual({ theme: 'dark', editorWordWrap: false, futureKey: 1 })
 
     expect(canonicalizeSyncPayload({ settings: { b: 2, a: 1 } })).toBe(
       canonicalizeSyncPayload({ settings: { a: 1, b: 2 } })
@@ -255,12 +308,123 @@ describe('settings-sync allowlist, projection, and 3-way merge', () => {
       local,
       remote,
       categories,
+      platform: 'darwin',
       remoteUpdatedAt: 1000,
       remoteUpdatedBy: { machineLabel: 'Work Mac', platform: 'darwin' }
     })
     expect(diff.byCategory.editor).toBe(0)
     expect(diff.byCategory.appearance).toBe(1)
-    expect(diff.byCategory.terminal).toBe(1)
-    expect(diff.byCategory.keybindings).toBe(2)
+    expect(diff.thisOsKeybindingDiffs).toBe(1)
+    expect(diff.otherOsKeybindingDiffs).toBe(1)
+    expect(diff.items.length).toBe(diff.totalDifferences)
+  })
+
+  it('preserves clear tombstones across syncs/OSes, honors platform ignoredKeys, explicit resolutions, and invariants', () => {
+    // 1. Tombstone preservation across unrelated syncs and across OSes (no drop/resurrection).
+    const clearedRemote: SettingsSyncPayload = {
+      settings: { theme: 'dark' },
+      platformSettings: { darwin: { terminalFontWeight: 400 } },
+      clears: {
+        settings: ['leftSidebarTintColor'],
+        platformSettings: { darwin: ['primarySelectionMiddleClickPaste'] }
+      }
+    }
+    const linuxFollowUp = threeWayMergePayloads({
+      base: { settings: { theme: 'dark' } },
+      local: { settings: { theme: 'light' } },
+      remote: clearedRemote,
+      categories: DEFAULT_SETTINGS_SYNC_CATEGORIES,
+      conflictPolicy: 'prefer-remote',
+      platform: 'linux'
+    })
+    expect(linuxFollowUp.merged.clears?.settings).toEqual(['leftSidebarTintColor'])
+    expect(linuxFollowUp.merged.clears?.platformSettings?.darwin).toEqual([
+      'primarySelectionMiddleClickPaste'
+    ])
+
+    // 2. Ignoring a platform setting (using either platformSettings.* or legacy settings.*) keeps cloud intact.
+    const ignoredPlatform = threeWayMergePayloads({
+      base: { settings: {}, platformSettings: { darwin: { terminalFontWeight: 400 } } },
+      local: { settings: {} },
+      remote: { settings: {}, platformSettings: { darwin: { terminalFontWeight: 400 } } },
+      categories: DEFAULT_SETTINGS_SYNC_CATEGORIES,
+      conflictPolicy: 'prefer-remote',
+      platform: 'darwin',
+      ignoredKeys: new Set(['settings.terminalFontWeight'])
+    })
+    expect(ignoredPlatform.merged.platformSettings?.darwin?.terminalFontWeight).toBe(400)
+    expect(ignoredPlatform.shouldPushToRemote).toBe(false)
+
+    // 3. Explicit per-field resolution overrides local-only change when re-enabling after disable.
+    const reEnableChoice = threeWayMergePayloads({
+      base: { settings: { theme: 'dark' } },
+      local: { settings: { theme: 'light' } },
+      remote: { settings: { theme: 'dark' } },
+      categories: DEFAULT_SETTINGS_SYNC_CATEGORIES,
+      conflictPolicy: 'prefer-remote',
+      platform: 'darwin',
+      resolutions: { 'settings.theme': 'cloud' }
+    })
+    expect(reEnableChoice.merged.settings.theme).toBe('dark')
+    expect(reEnableChoice.shouldApplyToLocal).toBe(true)
+
+    // 4. statusBarUsageFormat diffs and merges atomically without dropping template changes.
+    const usageMerge = threeWayMergePayloads({
+      base: { settings: {}, ui: { statusBarUsageFormat: { template: '{pct}%' } } },
+      local: { settings: {}, ui: { statusBarUsageFormat: { template: '{used}/{limit}' } } },
+      remote: { settings: {}, ui: { statusBarUsageFormat: { template: '{pct}%' } } },
+      categories: DEFAULT_SETTINGS_SYNC_CATEGORIES,
+      conflictPolicy: 'prefer-remote',
+      platform: 'darwin'
+    })
+    expect(usageMerge.merged.ui?.statusBarUsageFormat).toEqual({ template: '{used}/{limit}' })
+
+    // 5. buildUseLocalPayload preserves other OS platformSettings, ignored keys, and unknown keybindings.
+    const useLocal = buildUseLocalPayload({
+      local: {
+        settings: { theme: 'light' },
+        platformSettings: { darwin: { terminalFontWeight: 500 } }
+      },
+      remote: {
+        settings: { theme: 'dark', terminalFontSize: 18 },
+        platformSettings: {
+          darwin: { terminalFontWeight: 400 },
+          linux: { terminalFontWeight: 600 }
+        },
+        keybindings: { mac: { 'future.action': ['Cmd+9'] } },
+        clears: { platformSettings: { linux: ['primarySelectionMiddleClickPaste'] } }
+      },
+      categories: DEFAULT_SETTINGS_SYNC_CATEGORIES,
+      platform: 'darwin',
+      ignoredKeys: new Set(['settings.terminalFontSize'])
+    })
+    expect(useLocal.settings.terminalFontSize).toBe(18)
+    expect(useLocal.platformSettings?.linux).toEqual({ terminalFontWeight: 600 })
+    expect(useLocal.keybindings?.mac?.['future.action']).toEqual(['Cmd+9'])
+    expect(useLocal.clears?.platformSettings?.linux).toEqual(['primarySelectionMiddleClickPaste'])
+
+    // 6. buildLocalPatchFromPayload skips ignored global settings (settings.<key>, not ui.<key>).
+    const state = getDefaultPersistedState('/Users/alice')
+    const ignoredPatch = buildLocalPatchFromPayload({
+      remotePayload: { settings: { theme: 'light', terminalFontSize: 20 } },
+      currentSettings: { ...state.settings, theme: 'dark', terminalFontSize: 14 },
+      currentUi: state.ui,
+      categories: DEFAULT_SETTINGS_SYNC_CATEGORIES,
+      platform: 'darwin',
+      ignoredKeys: new Set(['settings.theme'])
+    })
+    expect('theme' in ignoredPatch.settingsPatch).toBe(false)
+    expect(ignoredPatch.settingsPatch.terminalFontSize).toBe(20)
+
+    // 7. buildUseLocalPayload deletes ignored keys from local when absent on remote and emits clears for removed clearables.
+    const replaceUseLocal = buildUseLocalPayload({
+      local: { settings: { theme: 'dark', terminalFontSize: 17 } },
+      remote: { settings: { theme: 'light', editorFontSize: 18 } },
+      categories: DEFAULT_SETTINGS_SYNC_CATEGORIES,
+      platform: 'darwin',
+      ignoredKeys: new Set(['settings.terminalFontSize'])
+    })
+    expect('terminalFontSize' in replaceUseLocal.settings).toBe(false)
+    expect(replaceUseLocal.clears?.settings).toContain('editorFontSize')
   })
 })

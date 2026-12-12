@@ -1,5 +1,6 @@
 import type {
   SettingsSyncCategories,
+  SettingsSyncConflictChoice,
   SettingsSyncPayload,
   SettingsSyncSnapshot,
   SettingsSyncStrategy
@@ -11,13 +12,10 @@ import {
   filterPayloadByCategories,
   threeWayMergePayloads
 } from '../../shared/settings-sync/settings-sync-merge'
+import { SettingsSyncRequestError } from './settings-sync-client'
 import { payloadSha256 } from './settings-sync-status-and-errors'
 import type { ConnectedCloudContext } from './settings-sync-session'
-import {
-  MAX_CONFLICT_RETRIES,
-  uploadPayloadOrConflict,
-  type ReconcileHost
-} from './settings-sync-reconcile'
+import { uploadPayloadOrConflict, type ReconcileHost } from './settings-sync-reconcile'
 
 const ALL_CATEGORIES_ENABLED: SettingsSyncCategories = {
   appearance: true,
@@ -33,131 +31,152 @@ export async function applyFirstSyncStrategy(
   ctx: ConnectedCloudContext,
   initialRemote: SettingsSyncSnapshot,
   initialEtag: string | null,
-  strategy: SettingsSyncStrategy
+  strategy: SettingsSyncStrategy,
+  resolutions?: Readonly<Record<string, SettingsSyncConflictChoice>>
 ): Promise<{ appliedKeys: string[]; pushed: boolean }> {
-  let remote: SettingsSyncSnapshot | null = initialRemote
-  let etag = initialEtag
+  const remote = initialRemote
+  const etag = initialEtag
+  const persisted = host.getPersisted()
+  const {
+    payload: localPayload,
+    effectiveCategories,
+    unsyncableKeybindingPaths
+  } = host.extractLocal()
+  const combinedIgnored = [...persisted.ignoredKeys, ...unsyncableKeybindingPaths]
+  const ignoredSet = combinedIgnored.length ? new Set(combinedIgnored) : undefined
+  const localHash = payloadSha256(localPayload)
 
-  for (let attempt = 0; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
-    const { payload: localPayload, effectiveCategories } = host.extractLocal()
-    const localHash = payloadSha256(localPayload)
+  let targetMerged: SettingsSyncPayload
+  let shouldApply = false
+  let shouldPush = false
+  let replaceAll = false
 
-    if (!remote) {
-      const upload = await uploadPayloadOrConflict(host, ctx, 0, localPayload)
-      if (upload.status === 'ok') {
-        await host.commitSuccess(
-          ctx,
-          upload.snapshot,
-          upload.etag,
-          true,
-          localHash,
-          effectiveCategories
-        )
-        return { appliedKeys: [], pushed: !upload.unchanged }
-      }
-      remote = upload.snapshot
-      etag = upload.etag
-      continue
-    }
-
-    let targetMerged: SettingsSyncPayload
-    let shouldApply = false
-    let shouldPush = false
-
-    if (strategy === 'use-cloud') {
-      targetMerged = remote.payload
-      shouldApply =
-        diffSyncPayloads({
-          local: localPayload,
-          remote: remote.payload,
-          categories: effectiveCategories,
-          remoteUpdatedAt: remote.updatedAt,
-          remoteUpdatedBy: remote.updatedBy
-        }).totalDifferences > 0
-      shouldPush = false
-    } else if (strategy === 'use-local') {
-      targetMerged = buildUseLocalPayload({
-        local: localPayload,
-        remote: remote.payload,
-        categories: effectiveCategories
-      })
-      shouldApply = false
-      shouldPush =
-        canonicalizeSyncPayload(targetMerged) !==
-        canonicalizeSyncPayload(filterPayloadByCategories(remote.payload, ALL_CATEGORIES_ENABLED))
-    } else {
-      const merged = threeWayMergePayloads({
-        base: null,
+  if (strategy === 'use-cloud') {
+    targetMerged = remote.payload
+    replaceAll = true
+    shouldApply =
+      diffSyncPayloads({
         local: localPayload,
         remote: remote.payload,
         categories: effectiveCategories,
-        conflictPolicy: strategy === 'merge-prefer-local' ? 'prefer-local' : 'prefer-remote'
-      })
-      targetMerged = merged.merged
-      shouldApply = merged.shouldApplyToLocal
-      shouldPush = merged.shouldPushToRemote
-    }
-
-    if (!shouldPush) {
-      const applied = shouldApply
-        ? await host.applyLocally(ctx, targetMerged, {
-            saveBackup: true,
-            revision: remote.revision
-          })
-        : {
-            appliedKeys: [],
-            postApplyHash: localHash,
-            appliedCategories: effectiveCategories,
-            hadConcurrentLocalEdit: false
-          }
-      await host.commitSuccess(
-        ctx,
-        remote,
-        etag,
-        true,
-        applied.postApplyHash,
-        applied.appliedCategories
+        ignoredKeys: ignoredSet,
+        remoteUpdatedAt: remote.updatedAt,
+        remoteUpdatedBy: remote.updatedBy
+      }).totalDifferences > 0
+    shouldPush = false
+  } else if (strategy === 'use-local') {
+    targetMerged = buildUseLocalPayload({
+      local: localPayload,
+      remote: remote.payload,
+      categories: effectiveCategories,
+      ignoredKeys: ignoredSet
+    })
+    shouldApply = false
+    shouldPush =
+      canonicalizeSyncPayload(targetMerged) !==
+      canonicalizeSyncPayload(
+        filterPayloadByCategories(remote.payload, ALL_CATEGORIES_ENABLED, false)
       )
-      return { appliedKeys: applied.appliedKeys, pushed: false }
+  } else {
+    const merged = threeWayMergePayloads({
+      base: persisted.baseSnapshot,
+      local: localPayload,
+      remote: remote.payload,
+      categories: effectiveCategories,
+      conflictPolicy: strategy === 'merge-prefer-local' ? 'prefer-local' : 'prefer-remote',
+      ignoredKeys: ignoredSet,
+      resolutions
+    })
+    // Never write merge-introduced cross-action keybinding collisions (even if incompatible explicit choices were picked).
+    const hasRemainingKbCollision = merged.conflicts.some((c) => c.path.section === 'keybindings')
+    if (hasRemainingKbCollision) {
+      throw new SettingsSyncRequestError(409, 'revision_conflict')
     }
-
-    const upload = await uploadPayloadOrConflict(host, ctx, remote.revision, targetMerged)
-    if (upload.status === 'ok') {
-      const applied = shouldApply
-        ? await host.applyLocally(ctx, upload.snapshot.payload, {
-            saveBackup: true,
-            revision: upload.snapshot.revision,
-            expectedLocalBefore: localPayload
-          })
-        : {
-            appliedKeys: [],
-            postApplyHash: localHash,
-            appliedCategories: effectiveCategories,
-            hadConcurrentLocalEdit: false
-          }
-      const committedHash = applied.hadConcurrentLocalEdit
-        ? payloadSha256(
-            filterPayloadByCategories(upload.snapshot.payload, applied.appliedCategories, false)
-          )
-        : applied.postApplyHash
-      await host.commitSuccess(
-        ctx,
-        upload.snapshot,
-        upload.etag,
-        true,
-        committedHash,
-        applied.appliedCategories
-      )
-      if (applied.hadConcurrentLocalEdit) {
-        host.scheduleLocalPush()
-      }
-      return { appliedKeys: applied.appliedKeys, pushed: !upload.unchanged }
-    }
-    if (attempt === MAX_CONFLICT_RETRIES) {
-      throw new Error('Could not complete Settings Sync due to concurrent changes.')
-    }
-    remote = upload.snapshot
-    etag = upload.etag
+    targetMerged = merged.merged
+    shouldApply = merged.shouldApplyToLocal
+    shouldPush = merged.shouldPushToRemote
   }
-  throw new Error('Could not complete Settings Sync.')
+
+  if (!shouldPush) {
+    const applied = shouldApply
+      ? await host.applyLocally(ctx, targetMerged, {
+          saveBackup: true,
+          revision: remote.revision,
+          syncGeneration: remote.syncGeneration,
+          expectedLocalBefore: localPayload,
+          replaceAll
+        })
+      : {
+          appliedKeys: [],
+          skippedKeys: [],
+          postApplyHash: localHash,
+          appliedCategories: effectiveCategories,
+          hadConcurrentLocalEdit: false
+        }
+    const committedHash = applied.hadConcurrentLocalEdit
+      ? payloadSha256(filterPayloadByCategories(remote.payload, applied.appliedCategories, false))
+      : applied.postApplyHash
+    await host.commitSuccess(
+      ctx,
+      remote,
+      applied.hadConcurrentLocalEdit ? null : etag,
+      true,
+      committedHash,
+      applied.appliedCategories,
+      applied.skippedKeys
+    )
+    if (applied.hadConcurrentLocalEdit) {
+      host.scheduleLocalPush()
+    }
+    return { appliedKeys: applied.appliedKeys, pushed: false }
+  }
+
+  const upload = await uploadPayloadOrConflict(host, ctx, {
+    expectedRevision: remote.revision,
+    expectedSyncGeneration: remote.syncGeneration,
+    payload: targetMerged
+  })
+  if (upload.status === 'cleared') {
+    throw new SettingsSyncRequestError(409, 'cloud_cleared')
+  }
+  if (upload.status === 'corrupt') {
+    throw new SettingsSyncRequestError(409, 'cloud_corrupt')
+  }
+  if (upload.status === 'ok') {
+    const applied = shouldApply
+      ? await host.applyLocally(ctx, upload.snapshot.payload, {
+          saveBackup: true,
+          revision: upload.snapshot.revision,
+          syncGeneration: upload.snapshot.syncGeneration,
+          expectedLocalBefore: localPayload,
+          replaceAll
+        })
+      : {
+          appliedKeys: [],
+          skippedKeys: [],
+          postApplyHash: localHash,
+          appliedCategories: effectiveCategories,
+          hadConcurrentLocalEdit: false
+        }
+    const committedHash = applied.hadConcurrentLocalEdit
+      ? payloadSha256(
+          filterPayloadByCategories(upload.snapshot.payload, applied.appliedCategories, false)
+        )
+      : applied.postApplyHash
+    await host.commitSuccess(
+      ctx,
+      upload.snapshot,
+      applied.hadConcurrentLocalEdit ? null : upload.etag,
+      true,
+      committedHash,
+      applied.appliedCategories,
+      applied.skippedKeys
+    )
+    if (applied.hadConcurrentLocalEdit) {
+      host.scheduleLocalPush()
+    }
+    return { appliedKeys: applied.appliedKeys, pushed: !upload.unchanged }
+  }
+  // Never silently replay a reviewed first-sync decision against a newer unreviewed cloud revision.
+  throw new SettingsSyncRequestError(409, 'revision_conflict')
 }

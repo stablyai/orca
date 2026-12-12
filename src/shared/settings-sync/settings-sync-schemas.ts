@@ -5,21 +5,34 @@ import { TERMINAL_COLOR_KEYS } from '../terminal-themes/terminal-custom-themes'
 import { APP_ICON_OPTIONS } from '../app-lifecycle/identity/app-icon'
 import { TASK_PROVIDERS } from '../work-items/task-providers'
 import { GIT_DIFF_ENCODINGS } from '../git/diff/git-diff-encoding'
-import { WORKTREE_CARD_PROPERTIES } from '../worktree/row-display/card-properties'
 import { TUI_AGENT_AUTO_PICK_ORDER } from '../agent-launch/catalog/tui-agent-selection'
-import { SOURCE_CONTROL_TEXT_ACTION_IDS } from '../source-control/ai/recipes/source-control-ai-actions'
+import { AI_TEXT_ACTION_IDS } from '../source-control/ai/recipes/source-control-ai-actions'
+import {
+  MAX_DICTATION_TERM_LENGTH,
+  MAX_DICTATION_TERMS
+} from '../speech/dictation/dictation-dictionary'
+import { isStructuredAgentId } from '../agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { SettingsSyncCategory } from './settings-sync-types'
-import { buildPortableGlobalSettingRules } from './settings-sync-global-rules'
+import {
+  buildPlatformSettingRules,
+  buildPortableGlobalSettingRules
+} from './settings-sync-global-rules'
+import {
+  buildPortableUiSettingRules,
+  PORTABLE_UI_SETTING_KEYS,
+  STATUS_BAR_USAGE_PROVIDER_IDS
+} from './settings-sync-ui-rules'
+
+export { PORTABLE_UI_SETTING_KEYS }
 
 export const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 export const APP_ICON_IDS = new Set<string>(APP_ICON_OPTIONS.map((o) => o.id))
 export const TASK_PROVIDER_IDS = new Set<string>(TASK_PROVIDERS)
 export const GIT_DIFF_ENCODING_IDS = new Set<string>(GIT_DIFF_ENCODINGS)
-export const WORKTREE_CARD_PROP_IDS = new Set<string>(WORKTREE_CARD_PROPERTIES)
 export const TUI_AGENT_IDS = new Set<string>(TUI_AGENT_AUTO_PICK_ORDER)
 export const BUILTIN_TERMINAL_THEME_IDS = new Set<string>(Object.keys(TERMINAL_THEME_CATALOG))
 export const TERMINAL_COLOR_KEY_SET = new Set<string>(TERMINAL_COLOR_KEYS)
-export const AI_TEXT_OPERATION_SET = new Set<string>(SOURCE_CONTROL_TEXT_ACTION_IDS)
+export const AI_TEXT_OPERATION_SET = new Set<string>(AI_TEXT_ACTION_IDS)
 
 export const MAX_KEYBINDINGS_PER_BUCKET = 256
 export const MAX_CUSTOM_THEMES = 200
@@ -52,63 +65,57 @@ export const PORTABLE_NOTIFICATION_KEYS = [
   'customSoundVolume'
 ] as const
 
+// `voice.enabled`, `voice.unloadModelAfterMinutes`, and `voice.aiCleanup` (consent-gated) stay local.
 export const PORTABLE_VOICE_KEYS = [
-  'enabled',
   'dictationLanguage',
   'dictationMode',
   'dictationHoldToRecord',
   'removeFillerWords',
   'terminalConfirmBeforeInsert',
-  'unloadModelAfterMinutes',
   'stopAfterSilenceSeconds',
   'dictationTerms',
   'dictationRepoNameHint',
-  'aiCleanup',
   'aiCleanupInstructions',
   'dictationCorrectionWord'
 ] as const
 
-export const OPTIONAL_CLEARABLE_VOICE_KEYS = new Set<string>([
-  'stopAfterSilenceSeconds',
-  'dictationTerms',
-  'dictationRepoNameHint',
-  'aiCleanup',
-  'aiCleanupInstructions',
-  'dictationCorrectionWord'
-])
+export const PORTABLE_NATIVE_CHAT_APPEARANCE_KEYS = [
+  'fontSize',
+  'codeFontSize',
+  'lineHeight',
+  'width',
+  'contrast',
+  'matchTerminalInterface'
+] as const
 
-// Optional GlobalSettings keys where `undefined` means "automatic / no override".
 export const CLEARABLE_GLOBAL_SETTING_KEYS = new Set<string>([
   'leftSidebarTintColor',
   'leftSidebarTintOpacity',
-  'terminalBackgroundOpacity',
   'terminalMinimumContrastRatio',
   'terminalPaddingX',
   'terminalPaddingY',
   'terminalCursorOpacity',
   'terminalColorOverrides',
-  'terminalColorOverridesLight'
+  'terminalColorOverridesLight',
+  'terminalWordSeparator',
+  'editorFontSize',
+  'editorFontWeight',
+  'editorLineHeight',
+  'editorLigatures',
+  'nativeChatAppearance',
+  'nativeChatProviders',
+  'newTabMenuLayout',
+  'floatingTerminalNewTabMenuLayout',
+  'projectGroupingMode'
 ])
 
-export const PORTABLE_UI_SETTING_KEYS = [
-  'statusBarVisible',
-  'usagePercentageDisplay',
-  'statusBarUsageMode',
-  'worktreeCardProperties',
-  'showAgentModels',
-  'agentActivityDisplayMode',
-  'activityBarPosition',
-  'groupBy',
-  'sortBy',
-  'projectOrderBy',
-  'sidebarProjectsFirst',
-  'hideSleepingWorkspaces',
-  'hideDefaultBranchWorkspace',
-  'alwaysShowDefaultBranchWorkspace',
-  'petVisible',
-  'petSize',
-  'browserDefaultSearchEngine'
-] as const
+export const CLEARABLE_UI_SETTING_KEYS = new Set<string>([
+  'statusBarUsageFormat',
+  'activityBarOrder',
+  'activityBarHidden'
+])
+
+export const CLEARABLE_PLATFORM_SETTING_KEYS = new Set<string>(['primarySelectionMiddleClickPaste'])
 
 export type SettingRule = {
   readonly category: SettingsSyncCategory
@@ -135,68 +142,81 @@ function buildAllowlistSchemas() {
     .record(z.string().min(1).max(40), hexColorString)
     .refine((rec) => Object.keys(rec).every((k) => TERMINAL_COLOR_KEY_SET.has(k)))
 
-  const notificationsPortableSchema = z
-    .object({
-      enabled: z.boolean().optional(),
-      agentTaskComplete: z.boolean().optional(),
-      agentNeedsInput: z.boolean().optional(),
-      terminalBell: z.boolean().optional(),
-      suppressWhenFocused: z.boolean().optional(),
-      customSoundId: z.enum(BUILTIN_NOTIFICATION_SOUNDS).optional(),
-      customSoundVolume: finiteNumber(0, 100).optional()
-    })
-    .strict()
+  // Composite schemas intentionally omit `.strict()` so v(N+1) sub-keys never break vN clients.
+  const notificationsPortableSchema = z.object({
+    enabled: z.boolean().optional(),
+    agentTaskComplete: z.boolean().optional(),
+    agentNeedsInput: z.boolean().optional(),
+    terminalBell: z.boolean().optional(),
+    suppressWhenFocused: z.boolean().optional(),
+    customSoundId: z.enum(BUILTIN_NOTIFICATION_SOUNDS).optional(),
+    customSoundVolume: finiteNumber(0, 100).optional()
+  })
 
-  const dictationTermSchema = z
-    .object({
-      term: z.string().min(1).max(120),
-      heardAs: z.array(z.string().min(1).max(120)).max(20).optional(),
-      hint: z.string().max(240).optional()
-    })
-    .strict()
+  const dictationTermSchema = z.object({
+    term: z.string().min(1).max(MAX_DICTATION_TERM_LENGTH),
+    heardAs: z.string().min(1).max(MAX_DICTATION_TERM_LENGTH).optional(),
+    hint: z.literal(true).optional()
+  })
 
-  const voicePortableSchema = z
-    .object({
-      enabled: z.boolean().optional(),
-      dictationLanguage: boundedString(32).optional(),
-      dictationMode: z.enum(['toggle', 'hold']).optional(),
-      dictationHoldToRecord: z.boolean().optional(),
-      removeFillerWords: z.boolean().optional(),
-      terminalConfirmBeforeInsert: z.boolean().optional(),
-      unloadModelAfterMinutes: finiteNumber(0, 1440).nullable().optional(),
-      stopAfterSilenceSeconds: finiteNumber(0, 600).nullable().optional(),
-      dictationTerms: z.array(dictationTermSchema).max(200).optional(),
-      dictationRepoNameHint: z.boolean().optional(),
-      aiCleanup: z.boolean().optional(),
-      aiCleanupInstructions: boundedString(2_000).optional(),
-      dictationCorrectionWord: boundedString(64).optional()
-    })
-    .strict()
+  const voicePortableSchema = z.object({
+    dictationLanguage: boundedString(32).optional(),
+    dictationMode: z.enum(['toggle', 'hold']).optional(),
+    dictationHoldToRecord: z.boolean().optional(),
+    removeFillerWords: z.boolean().optional(),
+    terminalConfirmBeforeInsert: z.boolean().optional(),
+    stopAfterSilenceSeconds: finiteNumber(0, 600).nullable().optional(),
+    dictationTerms: z.array(dictationTermSchema).max(MAX_DICTATION_TERMS).optional(),
+    dictationRepoNameHint: z.boolean().optional(),
+    aiCleanupInstructions: boundedString(2_000).optional(),
+    dictationCorrectionWord: boundedString(64).optional()
+  })
 
-  const sourceControlAiPortableSchema = z
-    .object({
-      enabled: z.boolean().optional(),
-      instructionsByOperation: z
-        .record(z.string().min(1).max(64), boundedString(2_000))
-        .refine((rec) => Object.keys(rec).every((k) => AI_TEXT_OPERATION_SET.has(k)))
-        .optional(),
-      prCreationDefaults: z
-        .object({
-          draft: z.boolean().optional(),
-          useTemplate: z.boolean().optional(),
-          generateDetailsOnOpen: z.boolean().optional(),
-          openAfterCreate: z.boolean().optional()
-        })
-        .strict()
-        .optional()
-    })
-    .strict()
+  const sourceControlAiPortableSchema = z.object({
+    enabled: z.boolean().optional(),
+    instructionsByOperation: z
+      .record(z.string().min(1).max(64), boundedString(2_000))
+      .refine((rec) => Object.keys(rec).every((k) => AI_TEXT_OPERATION_SET.has(k)))
+      .optional(),
+    prCreationDefaults: z
+      .object({
+        draft: z.boolean().optional(),
+        useTemplate: z.boolean().optional(),
+        generateDetailsOnOpen: z.boolean().optional(),
+        openAfterCreate: z.boolean().optional()
+      })
+      .optional()
+  })
 
-  const commitMessageAiPortableSchema = z
-    .object({
-      customPrompt: boundedString(2_000).optional()
-    })
-    .strict()
+  const commitMessageAiPortableSchema = z.object({
+    customPrompt: boundedString(2_000).optional()
+  })
+
+  const nativeChatAppearancePortableSchema = z.object({
+    fontSize: finiteNumber(12, 28).optional(),
+    codeFontSize: finiteNumber(10, 24).optional(),
+    lineHeight: finiteNumber(1.2, 2.2).optional(),
+    width: z.enum(['comfortable', 'wide', 'full']).optional(),
+    contrast: finiteNumber(50, 150).optional(),
+    matchTerminalInterface: z.boolean().optional()
+  })
+
+  const nativeChatProvidersPortableSchema = z
+    .record(z.string().min(1).max(64), z.boolean())
+    .refine((rec) => Object.keys(rec).every((k) => isStructuredAgentId(k)))
+
+  const newTabMenuLayoutSchema = z.object({
+    order: z.array(z.string().min(1).max(120)).max(128),
+    hidden: z.array(z.string().min(1).max(120)).max(128)
+  })
+
+  const statusBarUsageFormatSchema = z.object({
+    template: boundedString(200),
+    byProvider: z
+      .record(z.string().min(1).max(40), boundedString(200))
+      .refine((rec) => Object.keys(rec).every((k) => STATUS_BAR_USAGE_PROVIDER_IDS.has(k)))
+      .optional()
+  })
 
   const globalRules = buildPortableGlobalSettingRules({
     finiteNumber,
@@ -207,6 +227,9 @@ function buildAllowlistSchemas() {
     voicePortableSchema,
     sourceControlAiPortableSchema,
     commitMessageAiPortableSchema,
+    nativeChatAppearancePortableSchema,
+    nativeChatProvidersPortableSchema,
+    newTabMenuLayoutSchema,
     isAllowedUiLanguage: (v) => !isPluginUiLanguage(v) && normalizeUiLanguage(v) === v,
     appIconIds: APP_ICON_IDS,
     taskProviderIds: TASK_PROVIDER_IDS,
@@ -215,44 +238,23 @@ function buildAllowlistSchemas() {
     maxCustomThemes: MAX_CUSTOM_THEMES
   })
 
-  const uiRules: Record<string, SettingRule> = {
-    statusBarVisible: { category: 'appearance', schema: z.boolean() },
-    usagePercentageDisplay: { category: 'appearance', schema: z.enum(['used', 'remaining']) },
-    statusBarUsageMode: { category: 'appearance', schema: z.enum(['verbose', 'compact']) },
-    worktreeCardProperties: {
-      category: 'appearance',
-      schema: z.array(z.string().refine((v) => WORKTREE_CARD_PROP_IDS.has(v))).max(32)
-    },
-    showAgentModels: { category: 'appearance', schema: z.boolean() },
-    agentActivityDisplayMode: { category: 'appearance', schema: z.enum(['compact', 'full']) },
-    activityBarPosition: { category: 'appearance', schema: z.enum(['top', 'side']) },
-    groupBy: {
-      category: 'appearance',
-      schema: z.enum(['none', 'workspace-status', 'repo', 'pr-status'])
-    },
-    sortBy: {
-      category: 'appearance',
-      schema: z.enum(['name', 'smart', 'recent', 'repo', 'manual'])
-    },
-    projectOrderBy: { category: 'appearance', schema: z.enum(['manual', 'recent']) },
-    sidebarProjectsFirst: { category: 'appearance', schema: z.boolean() },
-    hideSleepingWorkspaces: { category: 'appearance', schema: z.boolean() },
-    hideDefaultBranchWorkspace: { category: 'appearance', schema: z.boolean() },
-    alwaysShowDefaultBranchWorkspace: { category: 'appearance', schema: z.boolean() },
-    petVisible: { category: 'appearance', schema: z.boolean() },
-    petSize: { category: 'appearance', schema: finiteNumber(16, 256) },
-    browserDefaultSearchEngine: {
-      category: 'workflows',
-      schema: z.enum(['google', 'duckduckgo', 'bing', 'kagi']).nullable()
-    }
-  }
+  const platformRules = buildPlatformSettingRules(finiteNumber)
+  const uiRules = buildPortableUiSettingRules({
+    finiteNumber,
+    boundedString,
+    statusBarUsageFormatSchema
+  })
 
   return {
     notificationsPortableSchema,
     voicePortableSchema,
     sourceControlAiPortableSchema,
     commitMessageAiPortableSchema,
+    nativeChatAppearancePortableSchema,
+    nativeChatProvidersPortableSchema,
+    statusBarUsageFormatSchema,
     globalRules,
+    platformRules,
     uiRules
   }
 }
@@ -266,3 +268,42 @@ export function getAllowlistSchemas(): AllowlistSchemas {
   }
   return cachedAllowlistSchemas
 }
+
+export function isSyncKeyIgnored(
+  ignoredKeys: ReadonlySet<string> | undefined,
+  scope: 'settings' | 'ui' | 'platformSettings' | 'keybindings',
+  key: string,
+  options: { platform?: string; parentKey?: string } = {}
+): boolean {
+  if (!ignoredKeys || ignoredKeys.size === 0) {
+    return false
+  }
+  if (scope === 'keybindings') {
+    return ignoredKeys.has('keybindings') || ignoredKeys.has(key)
+  }
+  if (scope === 'ui') {
+    if (options.parentKey && ignoredKeys.has(`ui.${options.parentKey}`)) {
+      return true
+    }
+    return ignoredKeys.has(`ui.${key}`)
+  }
+  if (scope === 'platformSettings') {
+    if (options.platform && ignoredKeys.has(`platformSettings.${options.platform}.${key}`)) {
+      return true
+    }
+    // Check legacy `settings.<key>` for backwards compatibility with previously persisted ignore lists.
+    return ignoredKeys.has(`platformSettings.${key}`) || ignoredKeys.has(`settings.${key}`)
+  }
+  if (options.parentKey) {
+    const topParent = options.parentKey.split('.')[0]!
+    if (
+      ignoredKeys.has(`settings.${topParent}`) ||
+      ignoredKeys.has(`settings.${options.parentKey}`)
+    ) {
+      return true
+    }
+    return ignoredKeys.has(`settings.${options.parentKey}.${key}`)
+  }
+  return ignoredKeys.has(`settings.${key}`)
+}
+export { isKeybindingActionIgnored, stripIgnoredKeybindings } from './settings-sync-forbidden'

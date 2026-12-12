@@ -90,7 +90,7 @@ export function SettingsSyncConfirmDialogs({
             <DialogDescription>
               {t(
                 'settings.settingsSync.clearConfirmDescription',
-                'This permanently removes your synced snapshot from Orca Cloud and turns off sync on this computer. Local settings stay untouched.'
+                'This permanently removes your synced settings and revision history from Orca Cloud and turns off sync on this and your other computers. Every computer keeps its local settings untouched.'
               )}
             </DialogDescription>
           </DialogHeader>

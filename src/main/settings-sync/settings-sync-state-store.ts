@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { chmod, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
@@ -8,53 +8,73 @@ import {
   SETTINGS_SYNC_CATEGORIES,
   type SettingsSyncCategories,
   type SettingsSyncPayload,
+  type SettingsSyncPendingConflicts,
   type SettingsSyncUpdatedBy
 } from '../../shared/settings-sync/settings-sync-types'
 
 const MAX_VALID_TIMESTAMP_MS = 8.64e15
+const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/
+const IGNORED_KEY_RE = /^[A-Za-z0-9_.:/-]{1,450}$/
 
 export type SettingsSyncBackupRecord = {
   createdAt: number
   revision: number
+  syncGeneration?: number
   payload: SettingsSyncPayload
   categories?: SettingsSyncCategories
+  ignoredKeys?: string[]
 }
 
 export type PersistedSettingsSyncState = {
   version: 1
   userId: string | null
+  clientId: string
+  deviceLabel: string | null
   enabled: boolean
   categories: SettingsSyncCategories
+  ignoredKeys: string[]
+  lastSyncGeneration: number
   lastSyncedRevision: number
   lastSyncedAt: number | null
   lastSyncedHash: string | null
   lastEtag: string | null
   lastRemoteUpdatedAt: number | null
   lastRemoteUpdatedBy: SettingsSyncUpdatedBy | null
+  clearedRemotelyAt: number | null
+  rateLimitUntil: number
   /** Enabled-category baseline actually synced on this computer. */
   baseSnapshot: SettingsSyncPayload | null
-  /** Last full cloud snapshot (used to preserve disabled categories on 304 pushes). */
+  /** Last full unfiltered (prototype-stripped) cloud snapshot to preserve disabled & v(N+1) keys. */
   lastRemoteSnapshot: SettingsSyncPayload | null
   lastBackupBeforePull: SettingsSyncBackupRecord | null
+  pendingConflicts: SettingsSyncPendingConflicts | null
 }
 
 export function createDefaultPersistedSyncState(
-  userId: string | null = null
+  userId: string | null = null,
+  clientId: string = randomUUID()
 ): PersistedSettingsSyncState {
   return {
     version: 1,
     userId,
+    clientId,
+    deviceLabel: null,
     enabled: false,
     categories: { ...DEFAULT_SETTINGS_SYNC_CATEGORIES },
+    ignoredKeys: [],
+    lastSyncGeneration: 0,
     lastSyncedRevision: 0,
     lastSyncedAt: null,
     lastSyncedHash: null,
     lastEtag: null,
     lastRemoteUpdatedAt: null,
     lastRemoteUpdatedBy: null,
+    clearedRemotelyAt: null,
+    rateLimitUntil: 0,
     baseSnapshot: null,
     lastRemoteSnapshot: null,
-    lastBackupBeforePull: null
+    lastBackupBeforePull: null,
+    pendingConflicts: null
   }
 }
 
@@ -80,6 +100,22 @@ function normalizeCategories(raw: unknown): SettingsSyncCategories {
   return result
 }
 
+function normalizeIgnoredKeys(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (typeof item === 'string' && IGNORED_KEY_RE.test(item)) {
+      seen.add(item)
+    }
+    if (seen.size >= 256) {
+      break
+    }
+  }
+  return Array.from(seen).sort()
+}
+
 function isPayloadRecord(raw: unknown): raw is SettingsSyncPayload {
   return isRecord(raw) && isRecord(raw.settings)
 }
@@ -91,6 +127,23 @@ function validTimestamp(raw: unknown): number | null {
     raw <= MAX_VALID_TIMESTAMP_MS
     ? raw
     : null
+}
+
+function parsePendingConflicts(raw: unknown): SettingsSyncPendingConflicts | null {
+  if (!isRecord(raw) || !Array.isArray(raw.items) || raw.items.length === 0) {
+    return null
+  }
+  const detectedAt = validTimestamp(raw.detectedAt)
+  if (
+    detectedAt === null ||
+    typeof raw.remoteSyncGeneration !== 'number' ||
+    typeof raw.remoteRevision !== 'number' ||
+    typeof raw.localFingerprint !== 'string'
+  ) {
+    return null
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Verified persisted conflict envelope structure.
+  return raw as SettingsSyncPendingConflicts
 }
 
 export async function readPersistedSettingsSyncState(
@@ -122,8 +175,16 @@ export async function readPersistedSettingsSyncState(
         lastBackupBeforePull = {
           createdAt,
           revision: backupRaw.revision,
+          ...(typeof backupRaw.syncGeneration === 'number'
+            ? { syncGeneration: backupRaw.syncGeneration }
+            : {}),
           payload: backupRaw.payload,
-          ...(backupRaw.categories ? { categories: normalizeCategories(backupRaw.categories) } : {})
+          ...(backupRaw.categories
+            ? { categories: normalizeCategories(backupRaw.categories) }
+            : {}),
+          ...(Array.isArray(backupRaw.ignoredKeys)
+            ? { ignoredKeys: normalizeIgnoredKeys(backupRaw.ignoredKeys) }
+            : {})
         }
       }
     }
@@ -131,6 +192,9 @@ export async function readPersistedSettingsSyncState(
     let lastRemoteUpdatedBy: SettingsSyncUpdatedBy | null = null
     if (isRecord(updatedByRaw)) {
       lastRemoteUpdatedBy = {
+        ...(typeof updatedByRaw.clientId === 'string' && CLIENT_ID_RE.test(updatedByRaw.clientId)
+          ? { clientId: updatedByRaw.clientId }
+          : {}),
         machineLabel:
           typeof updatedByRaw.machineLabel === 'string'
             ? updatedByRaw.machineLabel.slice(0, 80)
@@ -144,11 +208,27 @@ export async function readPersistedSettingsSyncState(
             : null
       }
     }
+    const clientId =
+      typeof obj.clientId === 'string' && CLIENT_ID_RE.test(obj.clientId)
+        ? obj.clientId
+        : randomUUID()
     return {
       version: 1,
       userId: typeof obj.userId === 'string' ? obj.userId : null,
+      clientId,
+      deviceLabel:
+        typeof obj.deviceLabel === 'string' && obj.deviceLabel.trim().length > 0
+          ? obj.deviceLabel.trim().slice(0, 60)
+          : null,
       enabled: obj.enabled === true,
       categories: normalizeCategories(obj.categories),
+      ignoredKeys: normalizeIgnoredKeys(obj.ignoredKeys),
+      lastSyncGeneration:
+        typeof obj.lastSyncGeneration === 'number' &&
+        Number.isSafeInteger(obj.lastSyncGeneration) &&
+        obj.lastSyncGeneration >= 0
+          ? obj.lastSyncGeneration
+          : 0,
       lastSyncedRevision:
         typeof obj.lastSyncedRevision === 'number' &&
         Number.isSafeInteger(obj.lastSyncedRevision) &&
@@ -160,9 +240,12 @@ export async function readPersistedSettingsSyncState(
       lastEtag: typeof obj.lastEtag === 'string' ? obj.lastEtag : null,
       lastRemoteUpdatedAt: validTimestamp(obj.lastRemoteUpdatedAt),
       lastRemoteUpdatedBy,
+      clearedRemotelyAt: validTimestamp(obj.clearedRemotelyAt),
+      rateLimitUntil: validTimestamp(obj.rateLimitUntil) ?? 0,
       baseSnapshot: isPayloadRecord(obj.baseSnapshot) ? obj.baseSnapshot : null,
       lastRemoteSnapshot: isPayloadRecord(obj.lastRemoteSnapshot) ? obj.lastRemoteSnapshot : null,
-      lastBackupBeforePull
+      lastBackupBeforePull,
+      pendingConflicts: parsePendingConflicts(obj.pendingConflicts)
     }
   } catch {
     return createDefaultPersistedSyncState()

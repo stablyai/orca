@@ -1,17 +1,13 @@
 import type { Store } from '../persistence/loading-store/store'
 import type { KeybindingService } from '../keybindings/keybinding-service'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import type { KeybindingFileSnapshot } from '../../shared/keybindings/types'
 import type {
+  SettingsSyncBackupSummary,
   SettingsSyncCategories,
   SettingsSyncPayload
 } from '../../shared/settings-sync/settings-sync-types'
-import {
-  buildLocalPatchFromPayload,
-  extractPortablePayload
-} from '../../shared/settings-sync/settings-sync-allowlist'
-import { deepEqualSyncValue } from '../../shared/settings-sync/settings-sync-merge'
+import { buildLocalPatchFromPayload } from '../../shared/settings-sync/settings-sync-allowlist'
 import { readSyncableKeybindings, writeSyncedKeybindings } from './settings-sync-keybindings-io'
 import type { SettingsSyncBackupRecord } from './settings-sync-state-store'
 import { extractLocalSyncPayload, payloadSha256 } from './settings-sync-status-and-errors'
@@ -20,6 +16,7 @@ import {
   type ConnectedCloudContext,
   type SettingsSyncSessionHost
 } from './settings-sync-session'
+import { filterConcurrentEdits } from './settings-sync-concurrent-filter'
 
 export type SettingsSyncSideEffectApplier = (args: {
   patch: Partial<GlobalSettings>
@@ -29,175 +26,233 @@ export type SettingsSyncSideEffectApplier = (args: {
 }) => Promise<void>
 
 export type ApplyPayloadHost = {
-  readonly store: Pick<Store, 'getSettings' | 'updateSettings' | 'getUI' | 'updateUI'>
+  readonly store: Pick<Store, 'getSettings' | 'updateSettings' | 'getUI' | 'updateUI'> & {
+    readonly flushPendingOrThrowAsync?: (options?: {
+      drainToStableGeneration?: boolean
+      trackedOnly?: boolean
+    }) => Promise<void>
+    readonly flushOrThrow?: () => void | Promise<void>
+  }
   readonly keybindings?: Pick<KeybindingService, 'getSnapshot' | 'getPath' | 'reload'>
   readonly sessionHost: SettingsSyncSessionHost
   readonly getCategories: () => SettingsSyncCategories
-  readonly saveBackupRecord: (backup: SettingsSyncBackupRecord) => Promise<void>
+  readonly getIgnoredKeys: () => readonly string[]
+  readonly getLocalChangeGeneration: () => number
+  readonly hasPendingDiskFlush?: () => boolean
+  readonly setPendingDiskFlush?: (pending: boolean) => void
+  readonly saveBackupRecord: (
+    backup: SettingsSyncBackupRecord,
+    meta: { reason: SettingsSyncBackupSummary['reason']; pinned: boolean; changedKeyCount: number }
+  ) => Promise<void>
   readonly setApplyingRemote: (applying: boolean) => void
+  readonly setApplyingKeybindings?: (applying: boolean) => void
   readonly refreshUiFingerprint: () => void
   readonly applySideEffects?: SettingsSyncSideEffectApplier
 }
 
 export type ApplyPayloadResult = {
   readonly appliedKeys: string[]
+  readonly skippedKeys: string[]
   readonly postApplyHash: string | null
   readonly appliedCategories: SettingsSyncCategories
   readonly hadConcurrentLocalEdit: boolean
 }
 
+export async function flushSyncStoreOrThrow(store: ApplyPayloadHost['store']): Promise<void> {
+  if (store.flushPendingOrThrowAsync) {
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+  } else if (store.flushOrThrow) {
+    await store.flushOrThrow()
+  }
+}
+
 export async function applyPayloadLocally(
   host: ApplyPayloadHost,
-  ctx: ConnectedCloudContext,
+  ctx: ConnectedCloudContext | null,
   remotePayload: SettingsSyncPayload,
   options: {
     saveBackup: boolean
+    backupReason?: SettingsSyncBackupSummary['reason']
+    pinnedBackup?: boolean
     revision?: number
+    syncGeneration?: number
     categoriesOverride?: SettingsSyncCategories
+    ignoredKeysOverride?: readonly string[]
     expectedLocalBefore?: SettingsSyncPayload
+    replaceAll?: boolean
   }
 ): Promise<ApplyPayloadResult> {
-  assertSameAccount(host.sessionHost, ctx)
-  const currentSettings = host.store.getSettings()
-  const currentUi = host.store.getUI()
-  const kbRead = readSyncableKeybindings(host.keybindings)
+  if (ctx) {
+    assertSameAccount(host.sessionHost, ctx)
+  }
+  const ignoredKeys = options.ignoredKeysOverride ?? host.getIgnoredKeys()
   const baseCategories = options.categoriesOverride ?? host.getCategories()
-  const effectiveCategories: SettingsSyncCategories = kbRead.ok
-    ? { ...baseCategories }
-    : { ...baseCategories, keybindings: false }
 
-  const patch = buildLocalPatchFromPayload({
-    remotePayload,
-    currentSettings,
-    currentUi,
-    currentKeybindings: kbRead.ok ? kbRead.payload : undefined,
-    categories: effectiveCategories
-  })
-
-  let hadConcurrentLocalEdit = false
-  let settingsPatch = patch.settingsPatch
-  let uiPatch = patch.uiPatch
-  let keybindingsPatch = patch.keybindingsPatch
-  let appliedKeys = patch.appliedKeys
-
-  if (options.expectedLocalBefore) {
-    const currentExtracted = extractPortablePayload({
-      settings: currentSettings,
-      ui: currentUi,
-      keybindings: kbRead.ok ? kbRead.payload : undefined,
-      categories: effectiveCategories
+  const computePatch = (expectedBefore?: SettingsSyncPayload) => {
+    const currentSettings = host.store.getSettings()
+    const currentUi = host.store.getUI()
+    const kbRead = readSyncableKeybindings(host.keybindings)
+    const effectiveCategories: SettingsSyncCategories = kbRead.ok
+      ? { ...baseCategories }
+      : { ...baseCategories, keybindings: false }
+    const patch = buildLocalPatchFromPayload({
+      remotePayload,
+      currentSettings,
+      currentUi,
+      currentKeybindings: kbRead.ok ? kbRead.payload : undefined,
+      categories: effectiveCategories,
+      ignoredKeys: ignoredKeys.length ? new Set(ignoredKeys) : undefined,
+      replaceAll: options.replaceAll === true
     })
-    const filteredSettings: Record<string, unknown> = {}
-    const skippedConcurrent = new Set<string>()
-    for (const [k, v] of Object.entries(settingsPatch)) {
-      const compareKey = k === 'keepComputerAwakeWhileAgentsRun' ? 'computerAwakeMode' : k
-      const beforeVal = options.expectedLocalBefore.settings[compareKey]
-      const nowVal = currentExtracted.settings[compareKey]
-      if (!deepEqualSyncValue(beforeVal, nowVal)) {
-        hadConcurrentLocalEdit = true
-        skippedConcurrent.add(`settings.${compareKey}`)
-        continue
+    if (!expectedBefore) {
+      return {
+        currentSettings,
+        effectiveCategories,
+        settingsPatch: patch.settingsPatch,
+        uiPatch: patch.uiPatch,
+        keybindingsPatch: patch.keybindingsPatch,
+        appliedKeys: patch.appliedKeys,
+        skippedKeys: patch.skippedKeys,
+        hadConcurrentLocalEdit: false
       }
-      filteredSettings[k] = v
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: filteredSettings is a strict subset of already-validated settingsPatch.
-    settingsPatch = filteredSettings as Partial<GlobalSettings>
-
-    const filteredUi: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(uiPatch)) {
-      const beforeVal = options.expectedLocalBefore.ui?.[k]
-      const nowVal = currentExtracted.ui?.[k]
-      if (!deepEqualSyncValue(beforeVal, nowVal)) {
-        hadConcurrentLocalEdit = true
-        skippedConcurrent.add(`ui.${k}`)
-        continue
-      }
-      filteredUi[k] = v
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: filteredUi is a strict subset of already-validated uiPatch.
-    uiPatch = filteredUi as Partial<PersistedUIState>
-
-    if (
-      keybindingsPatch !== null &&
-      !deepEqualSyncValue(options.expectedLocalBefore.keybindings, currentExtracted.keybindings)
-    ) {
-      hadConcurrentLocalEdit = true
-      keybindingsPatch = null
-      skippedConcurrent.add('keybindings')
-    }
-    if (skippedConcurrent.size > 0) {
-      appliedKeys = appliedKeys.filter((key) => !skippedConcurrent.has(key))
-    }
+    const filtered = filterConcurrentEdits({
+      patch,
+      currentSettings,
+      currentUi,
+      currentKeybindings: kbRead.ok ? kbRead.payload : undefined,
+      effectiveCategories,
+      ignoredKeys,
+      expectedLocalBefore: expectedBefore
+    })
+    return { currentSettings, effectiveCategories, ...filtered }
   }
 
-  const hasSettingsPatch = Object.keys(settingsPatch).length > 0
-  const hasUiPatch = Object.keys(uiPatch).length > 0
-  const hasKeybindingsPatch = keybindingsPatch !== null
-  if (!hasSettingsPatch && !hasUiPatch && !hasKeybindingsPatch) {
+  let plan = computePatch(options.expectedLocalBefore)
+  if (
+    Object.keys(plan.settingsPatch).length === 0 &&
+    Object.keys(plan.uiPatch).length === 0 &&
+    plan.keybindingsPatch === null
+  ) {
+    // If a prior pull mutated in-memory state before a disk flush failed, retry flush before advancing baseline.
+    if (host.hasPendingDiskFlush?.()) {
+      await flushSyncStoreOrThrow(host.store)
+      host.setPendingDiskFlush?.(false)
+    }
     return {
       appliedKeys: [],
+      skippedKeys: plan.skippedKeys,
       postApplyHash: null,
-      appliedCategories: effectiveCategories,
-      hadConcurrentLocalEdit
+      appliedCategories: plan.effectiveCategories,
+      hadConcurrentLocalEdit: plan.hadConcurrentLocalEdit
     }
   }
 
+  // Fail closed: save durable backup using the exact scope being overwritten before mutating local settings.
   if (options.saveBackup) {
+    const genBeforeBackup = host.getLocalChangeGeneration()
     const { payload: prePullLocal, effectiveCategories: backupCategories } =
       extractLocalSyncPayload({
         store: host.store,
         keybindings: host.keybindings,
-        categories: host.getCategories()
+        categories: baseCategories,
+        ignoredKeys
       })
-    await host.saveBackupRecord({
-      createdAt: Date.now(),
-      revision: options.revision ?? 0,
-      payload: prePullLocal,
-      categories: { ...backupCategories }
-    })
-    assertSameAccount(host.sessionHost, ctx)
+    await host.saveBackupRecord(
+      {
+        createdAt: Date.now(),
+        revision: options.revision ?? 0,
+        syncGeneration: options.syncGeneration ?? 0,
+        payload: prePullLocal,
+        categories: { ...backupCategories },
+        ignoredKeys: [...ignoredKeys]
+      },
+      {
+        reason: options.backupReason ?? 'pre-pull',
+        pinned: options.pinnedBackup === true,
+        changedKeyCount: plan.appliedKeys.length
+      }
+    )
+    if (ctx) {
+      assertSameAccount(host.sessionHost, ctx)
+    }
+    if (host.getLocalChangeGeneration() !== genBeforeBackup) {
+      plan = computePatch(options.expectedLocalBefore ?? prePullLocal)
+      if (
+        Object.keys(plan.settingsPatch).length === 0 &&
+        Object.keys(plan.uiPatch).length === 0 &&
+        plan.keybindingsPatch === null
+      ) {
+        return {
+          appliedKeys: [],
+          skippedKeys: plan.skippedKeys,
+          postApplyHash: null,
+          appliedCategories: plan.effectiveCategories,
+          hadConcurrentLocalEdit: true
+        }
+      }
+    }
   }
 
-  const before = currentSettings
+  const before = plan.currentSettings
   let after = before
   let keybindingSnapshot: KeybindingFileSnapshot | null = null
+  let finalAppliedCategories = plan.effectiveCategories
+  let finalAppliedKeys = plan.appliedKeys
+  const finalSkippedKeys = [...plan.skippedKeys]
 
+  // Suppress store notifications ONLY during synchronous store mutations so any user store edit
+  // occurring during async keybinding I/O or disk flush still bumps localChangeGeneration.
+  const genBeforeAsyncApply = host.getLocalChangeGeneration()
   host.setApplyingRemote(true)
   try {
-    if (hasSettingsPatch) {
-      after = host.store.updateSettings(settingsPatch, { notifyListeners: true })
+    if (Object.keys(plan.settingsPatch).length > 0) {
+      after = host.store.updateSettings(plan.settingsPatch, { notifyListeners: true })
+      host.setPendingDiskFlush?.(true)
     }
-    if (hasUiPatch) {
-      host.store.updateUI(uiPatch)
+    if (Object.keys(plan.uiPatch).length > 0) {
+      host.store.updateUI(plan.uiPatch)
       host.refreshUiFingerprint()
+      host.setPendingDiskFlush?.(true)
     }
   } finally {
-    // Clear immediately after synchronous store mutations so user edits during async disk I/O are never dropped.
     host.setApplyingRemote(false)
   }
 
-  let finalAppliedCategories = effectiveCategories
-  let finalAppliedKeys = appliedKeys
-  if (keybindingsPatch !== null) {
-    keybindingSnapshot = await writeSyncedKeybindings(host.keybindings, keybindingsPatch)
-    if (keybindingSnapshot === null) {
-      // File became unreadable on disk: do not record unapplied cloud keybindings in baseSnapshot.
-      finalAppliedCategories = { ...effectiveCategories, keybindings: false }
-      finalAppliedKeys = finalAppliedKeys.filter((key) => key !== 'keybindings')
+  if (plan.keybindingsPatch) {
+    host.setApplyingKeybindings?.(true)
+    try {
+      keybindingSnapshot = await writeSyncedKeybindings(host.keybindings, plan.keybindingsPatch)
+      if (keybindingSnapshot === null) {
+        finalAppliedCategories = { ...plan.effectiveCategories, keybindings: false }
+        finalAppliedKeys = finalAppliedKeys.filter((key) => key !== 'keybindings')
+        finalSkippedKeys.push('keybindings')
+      }
+    } finally {
+      host.setApplyingKeybindings?.(false)
     }
   }
+
+  // Ensure settings/UI disk persistence is durable before baseline advances; retain pending flag on failure.
+  await flushSyncStoreOrThrow(host.store)
+  host.setPendingDiskFlush?.(false)
+
+  // Detect any local edits made while awaiting keybindings write or disk flush.
+  const hadConcurrentLocalEdit =
+    plan.hadConcurrentLocalEdit || host.getLocalChangeGeneration() !== genBeforeAsyncApply
 
   const postApplyHash = payloadSha256(
     extractLocalSyncPayload({
       store: host.store,
       keybindings: host.keybindings,
-      categories: host.getCategories()
+      categories: host.getCategories(),
+      ignoredKeys
     }).payload
   )
 
   if (host.applySideEffects && !host.sessionHost.isDisposed()) {
     await host.applySideEffects({
-      patch: settingsPatch,
+      patch: plan.settingsPatch,
       before,
       after,
       keybindingSnapshot
@@ -205,6 +260,7 @@ export async function applyPayloadLocally(
   }
   return {
     appliedKeys: finalAppliedKeys,
+    skippedKeys: finalSkippedKeys,
     postApplyHash,
     appliedCategories: finalAppliedCategories,
     hadConcurrentLocalEdit

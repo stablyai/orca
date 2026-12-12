@@ -3,27 +3,37 @@ import type { KeybindingService } from '../keybindings/keybinding-service'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type {
   SettingsSyncActionResult,
+  SettingsSyncBackupSummary,
   SettingsSyncCategories,
+  SettingsSyncConflictChoice,
+  SettingsSyncHistoryEntry,
+  SettingsSyncInspectResult,
   SettingsSyncStatus,
   SettingsSyncStrategy
 } from '../../shared/settings-sync/settings-sync-types'
-import { createDefaultPersistedSyncState } from './settings-sync-state-store'
-import {
-  applyPayloadLocally,
-  type ApplyPayloadHost,
-  type SettingsSyncSideEffectApplier
-} from './settings-sync-apply'
-import type { ReconcileHost } from './settings-sync-reconcile'
+import { sanitizeDisplayLabel } from './settings-sync-client-http'
+import type { SettingsSyncSideEffectApplier } from './settings-sync-apply'
 import {
   runClearCloud,
   runEnableSync,
+  runResolveConflicts,
   runSetCategories,
+  runSignOutReset,
   runSyncNow,
-  runUndoLastSync,
   type SettingsSyncActionContext
 } from './settings-sync-actions'
+import {
+  runInspectPayload,
+  runListBackups,
+  runListCloudHistory,
+  runProbeCloudOnboarding,
+  runRestoreBackup,
+  runRestoreCloudRevision,
+  runUndoLastSync
+} from './settings-sync-history-actions'
 import { SettingsSyncScheduler } from './settings-sync-scheduler'
 import { SettingsSyncStateController } from './settings-sync-controller'
+import { buildSettingsSyncActionContext } from './settings-sync-wiring'
 
 export type { SettingsSyncSideEffectApplier }
 
@@ -31,7 +41,13 @@ export type SettingsSyncServiceOptions = {
   readonly store: Pick<
     Store,
     'getSettings' | 'updateSettings' | 'getUI' | 'updateUI' | 'onStateWritten'
-  >
+  > & {
+    readonly flushPendingOrThrowAsync?: (options?: {
+      drainToStableGeneration?: boolean
+      trackedOnly?: boolean
+    }) => Promise<void>
+    readonly flushOrThrow?: () => void | Promise<void>
+  }
   readonly orcaAccount: Pick<OrcaAccountService, 'getAuthStatus'>
   readonly userDataPath: string
   readonly keybindings?: Pick<KeybindingService, 'getSnapshot' | 'getPath' | 'reload'>
@@ -39,6 +55,7 @@ export type SettingsSyncServiceOptions = {
   readonly fetchImpl?: typeof fetch
   readonly applySideEffects?: SettingsSyncSideEffectApplier
   readonly onStatusChanged?: (status: SettingsSyncStatus) => void
+  readonly onDispose?: () => void
 }
 
 export class SettingsSyncService {
@@ -46,9 +63,12 @@ export class SettingsSyncService {
   private readonly scheduler: SettingsSyncScheduler
   private readonly actionCtx: SettingsSyncActionContext
 
-  constructor(options: SettingsSyncServiceOptions) {
-    this.state = new SettingsSyncStateController(options, () =>
-      this.scheduler.refreshUiFingerprint()
+  constructor(private readonly options: SettingsSyncServiceOptions) {
+    this.state = new SettingsSyncStateController(
+      options,
+      () => this.scheduler.refreshUiFingerprint(),
+      () => this.scheduler.clearTimers(),
+      () => this.scheduler.scheduleRateLimitWake()
     )
     this.scheduler = new SettingsSyncScheduler({
       store: options.store,
@@ -61,89 +81,15 @@ export class SettingsSyncService {
       getLastSyncedHash: () => this.state.persisted.lastSyncedHash,
       extractLocalPayload: () => this.state.extractLocalPayload().payload,
       ensureLoaded: () => this.state.ensureLoaded(),
-      triggerSilentSync: () => {
-        void this.syncNow({ silent: true })
-      }
+      triggerSilentSync: () => this.syncNow({ silent: true }),
+      waitForInFlight: () => this.state.waitForIdle(),
+      probeCloudOnStartup: () => this.probeCloudOnboarding()
     })
-    const applyHost: ApplyPayloadHost = {
-      store: options.store,
-      keybindings: options.keybindings,
-      sessionHost: this.state.sessionHost,
-      getCategories: () => this.state.persisted.categories,
-      saveBackupRecord: async (backup) => {
-        this.state.persisted = { ...this.state.persisted, lastBackupBeforePull: backup }
-        await this.state.savePersistedState()
-      },
-      setApplyingRemote: (applying) => {
-        this.state.isApplyingRemote = applying
-      },
-      refreshUiFingerprint: () => this.scheduler.refreshUiFingerprint(),
-      applySideEffects: options.applySideEffects
-    }
-    const reconcileHost: ReconcileHost = {
-      sessionHost: this.state.sessionHost,
-      fetchImpl: options.fetchImpl,
-      getPersisted: () => this.state.persisted,
-      extractLocal: () => this.state.extractLocalPayload(),
-      applyLocally: (ctx, payload, applyOptions) =>
-        applyPayloadLocally(applyHost, ctx, payload, applyOptions),
-      commitSuccess: (ctx, snapshot, etag, enabled, precomputedLocalHash, appliedCategories) =>
-        this.state.commitSyncSuccess(
-          ctx,
-          snapshot,
-          etag,
-          enabled,
-          precomputedLocalHash,
-          appliedCategories
-        ),
-      markSilentNoOpSynced: ({ silent, nextLocalHash }) => {
-        const hadError = this.state.errorMessage !== null || this.state.runtimeState === 'offline'
-        this.state.persisted = {
-          ...this.state.persisted,
-          lastSyncedAt: Date.now(),
-          ...(nextLocalHash !== undefined ? { lastSyncedHash: nextLocalHash } : {})
-        }
-        this.state.runtimeState = 'synced'
-        this.state.errorMessage = null
-        this.state.errorCode = null
-        if (!silent || hadError) {
-          this.state.emitStatus()
-        }
-      },
-      scheduleLocalPush: () => this.scheduler.scheduleLocalPush()
-    }
-    this.actionCtx = {
-      sessionHost: this.state.sessionHost,
-      applyHost,
-      reconcileHost,
-      fetchImpl: options.fetchImpl,
-      ensureLoaded: () => this.state.ensureLoaded(),
-      getPersisted: () => this.state.persisted,
-      setPersisted: (next) => {
-        this.state.persisted = next
-      },
-      savePersistedState: () => this.state.savePersistedState(),
-      getStatus: () => this.state.getStatus(),
-      isConnected: () => this.state.isConnected(),
-      setSyncing: () => this.state.setSyncing(),
-      setPendingFirstSyncChoice: (choice) => {
-        this.state.pendingFirstSyncChoice = choice
-      },
-      resetTransientState: (state) => this.state.resetTransientState(state),
-      clearTimers: () => this.scheduler.clearTimers(),
-      refreshTimers: () => this.scheduler.refreshTimers(),
-      emitStatus: () => this.state.emitStatus(),
-      commitSyncSuccess: (ctx, snapshot, etag, enabled, precomputedLocalHash, appliedCategories) =>
-        this.state.commitSyncSuccess(
-          ctx,
-          snapshot,
-          etag,
-          enabled,
-          precomputedLocalHash,
-          appliedCategories
-        ),
-      handleOperationError: (error) => this.state.handleOperationError(error)
-    }
+    this.actionCtx = buildSettingsSyncActionContext({
+      options,
+      state: this.state,
+      scheduler: this.scheduler
+    })
   }
 
   start(): void {
@@ -154,12 +100,21 @@ export class SettingsSyncService {
     this.state.disposed = true
     this.state.accountEpoch += 1
     this.scheduler.dispose()
+    this.options.onDispose?.()
+  }
+
+  flushBeforeQuit(): Promise<void> {
+    return this.scheduler.flushBeforeQuit()
   }
 
   notifyKeybindingsChanged(): void {
+    const applyingKb = this.state.isApplyingRemote || this.state.isApplyingKeybindings
+    if (!applyingKb) {
+      this.scheduler.bumpLocalChangeGeneration()
+    }
     if (
       !this.state.disposed &&
-      !this.state.isApplyingRemote &&
+      !applyingKb &&
       this.state.persisted.enabled &&
       this.state.persisted.categories.keybindings
     ) {
@@ -184,6 +139,8 @@ export class SettingsSyncService {
       this.state.emitStatus()
       if (this.state.canAutoSync()) {
         void this.syncNow({ silent: true })
+      } else if (this.state.isConnected() && !this.state.persisted.enabled) {
+        void this.probeCloudOnboarding()
       }
     })
   }
@@ -199,27 +156,27 @@ export class SettingsSyncService {
     this.state.accountEpoch += 1
     this.scheduler.clearTimers()
     return this.state.runExclusive(async () => {
-      if (this.state.disposed) {
-        return
+      if (!this.state.disposed) {
+        await runSignOutReset(this.actionCtx)
       }
-      await this.state.ensureLoaded()
-      const p = this.state.persisted
-      const hadSyncData =
-        p.enabled ||
-        p.baseSnapshot !== null ||
-        p.lastRemoteSnapshot !== null ||
-        p.lastBackupBeforePull !== null ||
-        p.lastSyncedRevision > 0
-      this.state.persisted = {
-        ...createDefaultPersistedSyncState(null),
-        categories: { ...p.categories }
-      }
-      this.state.resetTransientState('idle')
-      if (hadSyncData) {
-        await this.state.savePersistedState()
-      }
-      this.state.emitStatus()
     })
+  }
+
+  private runAccountAction(
+    fn: () => Promise<SettingsSyncActionResult>
+  ): Promise<SettingsSyncActionResult> {
+    return this.state.runForCurrentAccount(fn, () => ({
+      ok: false,
+      status: this.state.getStatus(),
+      error: 'Orca account changed while Settings Sync was in progress.'
+    }))
+  }
+
+  private probeCloudOnboarding(): Promise<void> {
+    return this.state.runForCurrentAccount(
+      () => runProbeCloudOnboarding(this.actionCtx),
+      () => undefined
+    )
   }
 
   async getStatusAsync(): Promise<SettingsSyncStatus> {
@@ -231,12 +188,21 @@ export class SettingsSyncService {
     return this.state.getStatus()
   }
 
-  enable(strategy?: SettingsSyncStrategy): Promise<SettingsSyncActionResult> {
-    return this.state.runExclusive(() => runEnableSync(this.actionCtx, strategy))
+  enable(
+    strategyOrOpts?:
+      | SettingsSyncStrategy
+      | {
+          strategy?: SettingsSyncStrategy
+          resolutions?: Readonly<Record<string, SettingsSyncConflictChoice>>
+        }
+  ): Promise<SettingsSyncActionResult> {
+    const opts =
+      typeof strategyOrOpts === 'string' ? { strategy: strategyOrOpts } : (strategyOrOpts ?? {})
+    return this.runAccountAction(() => runEnableSync(this.actionCtx, opts))
   }
 
   cancelFirstSync(): Promise<SettingsSyncActionResult> {
-    return this.state.runExclusive(async () => {
+    return this.runAccountAction(async () => {
       await this.state.ensureLoaded()
       this.state.pendingFirstSyncChoice = null
       if (this.state.runtimeState !== 'syncing') {
@@ -248,7 +214,7 @@ export class SettingsSyncService {
   }
 
   disable(): Promise<SettingsSyncActionResult> {
-    return this.state.runExclusive(async () => {
+    return this.runAccountAction(async () => {
       await this.state.ensureLoaded()
       this.scheduler.clearTimers()
       this.state.persisted = { ...this.state.persisted, enabled: false }
@@ -260,21 +226,87 @@ export class SettingsSyncService {
   }
 
   async setCategories(patch: Partial<SettingsSyncCategories>): Promise<SettingsSyncActionResult> {
-    const { result, shouldTriggerSync } = await this.state.runExclusive(() =>
-      runSetCategories(this.actionCtx, patch)
+    const outcome = await this.state.runForCurrentAccount(
+      () => runSetCategories(this.actionCtx, patch),
+      () => ({
+        result: {
+          ok: false,
+          status: this.state.getStatus(),
+          error: 'Orca account changed while Settings Sync was in progress.'
+        },
+        shouldTriggerSync: false
+      })
     )
-    return shouldTriggerSync ? this.syncNow({ silent: true }) : result
+    return outcome.shouldTriggerSync ? this.syncNow({ silent: true }) : outcome.result
+  }
+
+  setIgnoredKeys(keys: string[]): Promise<SettingsSyncActionResult> {
+    return this.runAccountAction(async () => {
+      await this.state.ensureLoaded()
+      const clean = Array.from(
+        new Set(keys.filter((k) => typeof k === 'string' && /^[A-Za-z0-9_.:/-]{1,450}$/.test(k)))
+      )
+        .slice(0, 256)
+        .sort()
+      this.state.persisted = { ...this.state.persisted, ignoredKeys: clean, lastEtag: null }
+      await this.state.savePersistedState()
+      this.state.emitStatus()
+      return { ok: true, status: this.state.getStatus() }
+    })
+  }
+
+  setDeviceLabel(label: string | null): Promise<SettingsSyncActionResult> {
+    return this.runAccountAction(async () => {
+      await this.state.ensureLoaded()
+      const sanitized = label ? (sanitizeDisplayLabel(label)?.slice(0, 60) ?? null) : null
+      this.state.persisted = { ...this.state.persisted, deviceLabel: sanitized }
+      await this.state.savePersistedState()
+      this.state.emitStatus()
+      return { ok: true, status: this.state.getStatus() }
+    })
   }
 
   syncNow(options: { silent?: boolean } = {}): Promise<SettingsSyncActionResult> {
-    return this.state.runExclusive(() => runSyncNow(this.actionCtx, options.silent === true))
+    return this.runAccountAction(() => runSyncNow(this.actionCtx, options.silent === true))
+  }
+
+  resolveConflicts(
+    resolutions: Readonly<Record<string, SettingsSyncConflictChoice>>
+  ): Promise<SettingsSyncActionResult> {
+    return this.runAccountAction(() => runResolveConflicts(this.actionCtx, resolutions))
   }
 
   undoLastSync(): Promise<SettingsSyncActionResult> {
-    return this.state.runExclusive(() => runUndoLastSync(this.actionCtx))
+    return this.runAccountAction(() => runUndoLastSync(this.actionCtx))
+  }
+
+  listBackups(): Promise<SettingsSyncBackupSummary[]> {
+    return this.state.runExclusive(() => runListBackups(this.actionCtx))
+  }
+
+  restoreBackup(args: {
+    backupId: string
+    mode: 'pause' | 'push'
+  }): Promise<SettingsSyncActionResult> {
+    return this.runAccountAction(() => runRestoreBackup(this.actionCtx, args))
+  }
+
+  listCloudHistory(): Promise<SettingsSyncHistoryEntry[]> {
+    return this.state.runExclusive(() => runListCloudHistory(this.actionCtx))
+  }
+
+  restoreCloudRevision(args: {
+    revision: number
+    mode: 'pause' | 'push'
+  }): Promise<SettingsSyncActionResult> {
+    return this.runAccountAction(() => runRestoreCloudRevision(this.actionCtx, args))
+  }
+
+  inspectPayload(): Promise<SettingsSyncInspectResult> {
+    return this.state.runExclusive(() => runInspectPayload(this.actionCtx))
   }
 
   clearCloud(): Promise<SettingsSyncActionResult> {
-    return this.state.runExclusive(() => runClearCloud(this.actionCtx))
+    return this.runAccountAction(() => runClearCloud(this.actionCtx))
   }
 }

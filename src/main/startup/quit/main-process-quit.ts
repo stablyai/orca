@@ -158,6 +158,15 @@ function installWillQuitHandler(): void {
         const { teardownsFulfilled } = await finishQuitTeardown({
           teardowns: [
             ...coreTeardowns,
+            {
+              name: 'settings-sync',
+              promise: state.settingsSync
+                ? state.settingsSync.flushBeforeQuit().finally(() => {
+                    state.settingsSync?.dispose()
+                    state.settingsSync = null
+                  })
+                : Promise.resolve()
+            },
             // Set by afterPushStopped above; quit observes the helper's exit.
             { name: 'menu-bar-helper', promise: waitForMacMenuBarRetirement() },
             {

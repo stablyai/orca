@@ -3,30 +3,30 @@ import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types
 import type { TerminalCustomTheme } from '../terminal-themes/terminal-custom-themes'
 import { normalizeTerminalLineHeight } from '../terminal/appearance/terminal-line-height-settings'
 import { normalizeDesktopTerminalScrollbackRows } from '../terminal/replay/terminal-scrollback-policy'
-import {
-  computerAwakeSettingsForMode,
-  normalizeComputerAwakeMode
-} from '../app-lifecycle/computer-awake-mode'
 import type {
   SettingsSyncCategories,
   SettingsSyncKeybindingsPayload,
-  SettingsSyncPayload
+  SettingsSyncPayload,
+  SettingsSyncPlatformBucket
 } from './settings-sync-types'
 import {
   CLEARABLE_GLOBAL_SETTING_KEYS,
+  CLEARABLE_PLATFORM_SETTING_KEYS,
+  CLEARABLE_UI_SETTING_KEYS,
   getAllowlistSchemas,
   isPlainObject,
-  OPTIONAL_CLEARABLE_VOICE_KEYS,
-  PORTABLE_VOICE_KEYS,
+  isSyncKeyIgnored,
   PROTOTYPE_KEYS,
   readOwnField
 } from './settings-sync-schemas'
 import {
+  isLocallyPinnedGlobalValue,
   isPortableTerminalThemeSelection,
+  projectStatusBarUsageFormat,
   sanitizeCustomThemes,
-  sanitizeKeybindingsPayload,
   stableEqual
 } from './settings-sync-sanitizers'
+import { applyCompositeGlobalSetting, mergeKeybindingPatch } from './settings-sync-composite-patch'
 
 export type LocalSyncPatch = {
   readonly settingsPatch: Partial<GlobalSettings>
@@ -42,15 +42,13 @@ export function buildLocalPatchFromPayload(args: {
   currentUi: PersistedUIState
   currentKeybindings?: SettingsSyncKeybindingsPayload | null
   categories: SettingsSyncCategories
+  platform?: SettingsSyncPlatformBucket | null
+  ignoredKeys?: ReadonlySet<string>
+  /** True only for wholesale replace (`use-cloud` / backup restore); otherwise absence never deletes. */
+  replaceAll?: boolean
 }): LocalSyncPatch {
-  const {
-    notificationsPortableSchema,
-    voicePortableSchema,
-    sourceControlAiPortableSchema,
-    commitMessageAiPortableSchema,
-    globalRules,
-    uiRules
-  } = getAllowlistSchemas()
+  const { globalRules, platformRules, uiRules } = getAllowlistSchemas()
+  const ignored = args.ignoredKeys
   const settingsPatch: Record<string, unknown> = {}
   const uiPatch: Record<string, unknown> = {}
   const appliedKeys: string[] = []
@@ -59,9 +57,14 @@ export function buildLocalPatchFromPayload(args: {
   const incomingSettings = isPlainObject(args.remotePayload.settings)
     ? args.remotePayload.settings
     : {}
+  const clears = args.remotePayload.clears
 
   let incomingCustomThemes: TerminalCustomTheme[] | null = null
-  if (args.categories.terminal && Object.hasOwn(incomingSettings, 'terminalCustomThemes')) {
+  if (
+    args.categories.terminal &&
+    !isSyncKeyIgnored(ignored, 'settings', 'terminalCustomThemes') &&
+    Object.hasOwn(incomingSettings, 'terminalCustomThemes')
+  ) {
     if (Array.isArray(incomingSettings.terminalCustomThemes)) {
       incomingCustomThemes = sanitizeCustomThemes(incomingSettings.terminalCustomThemes)
     } else {
@@ -73,84 +76,30 @@ export function buildLocalPatchFromPayload(args: {
   )
 
   for (const [key, value] of Object.entries(incomingSettings)) {
+    const qKey = `settings.${key}`
     if (PROTOTYPE_KEYS.has(key) || !Object.hasOwn(globalRules, key)) {
-      skippedKeys.push(`settings.${key}`)
+      skippedKeys.push(qKey)
       continue
     }
     const rule = globalRules[key]!
-    if (!args.categories[rule.category]) {
-      skippedKeys.push(`settings.${key}`)
+    if (!args.categories[rule.category] || isSyncKeyIgnored(ignored, 'settings', key)) {
+      skippedKeys.push(qKey)
       continue
     }
-
-    if (key === 'notifications') {
-      const parsed = notificationsPortableSchema.safeParse(value)
-      if (!parsed.success) {
-        skippedKeys.push(`settings.${key}`)
-        continue
-      }
-      const next = { ...args.currentSettings.notifications, ...parsed.data }
-      if (!stableEqual(next, args.currentSettings.notifications)) {
-        settingsPatch.notifications = next
-        appliedKeys.push(`settings.${key}`)
-      }
+    if (isLocallyPinnedGlobalValue(key, readOwnField(args.currentSettings, key))) {
+      skippedKeys.push(qKey)
       continue
     }
-    if (key === 'voice') {
-      const parsed = voicePortableSchema.safeParse(value)
-      if (!parsed.success) {
-        skippedKeys.push(`settings.${key}`)
-        continue
-      }
-      const next: Record<string, unknown> = { ...args.currentSettings.voice }
-      for (const field of PORTABLE_VOICE_KEYS) {
-        if (Object.hasOwn(parsed.data, field)) {
-          next[field] = readOwnField(parsed.data, field)
-        } else if (OPTIONAL_CLEARABLE_VOICE_KEYS.has(field)) {
-          delete next[field]
-        }
-      }
-      if (!stableEqual(next, args.currentSettings.voice)) {
-        settingsPatch.voice = next
-        appliedKeys.push(`settings.${key}`)
-      }
-      continue
-    }
-    if (key === 'sourceControlAi') {
-      const parsed = sourceControlAiPortableSchema.safeParse(value)
-      if (!parsed.success) {
-        skippedKeys.push(`settings.${key}`)
-        continue
-      }
-      const next = {
-        ...args.currentSettings.sourceControlAi,
-        ...parsed.data,
-        ...(parsed.data.prCreationDefaults
-          ? {
-              prCreationDefaults: {
-                ...args.currentSettings.sourceControlAi?.prCreationDefaults,
-                ...parsed.data.prCreationDefaults
-              }
-            }
-          : {})
-      }
-      if (!stableEqual(next, args.currentSettings.sourceControlAi)) {
-        settingsPatch.sourceControlAi = next
-        appliedKeys.push(`settings.${key}`)
-      }
-      continue
-    }
-    if (key === 'commitMessageAi') {
-      const parsed = commitMessageAiPortableSchema.safeParse(value)
-      if (!parsed.success) {
-        skippedKeys.push(`settings.${key}`)
-        continue
-      }
-      const next = { ...args.currentSettings.commitMessageAi, ...parsed.data }
-      if (!stableEqual(next, args.currentSettings.commitMessageAi)) {
-        settingsPatch.commitMessageAi = next
-        appliedKeys.push(`settings.${key}`)
-      }
+    if (
+      applyCompositeGlobalSetting({
+        key,
+        value,
+        currentSettings: args.currentSettings,
+        settingsPatch,
+        appliedKeys,
+        skippedKeys
+      })
+    ) {
       continue
     }
     if (key === 'terminalCustomThemes') {
@@ -159,7 +108,7 @@ export function buildLocalPatchFromPayload(args: {
         !stableEqual(incomingCustomThemes, args.currentSettings.terminalCustomThemes ?? [])
       ) {
         settingsPatch.terminalCustomThemes = incomingCustomThemes
-        appliedKeys.push(`settings.${key}`)
+        appliedKeys.push(qKey)
       }
       continue
     }
@@ -167,113 +116,155 @@ export function buildLocalPatchFromPayload(args: {
       if (isPortableTerminalThemeSelection(value, availableCustomIds)) {
         if (readOwnField(args.currentSettings, key) !== value) {
           settingsPatch[key] = value
-          appliedKeys.push(`settings.${key}`)
+          appliedKeys.push(qKey)
         }
       } else {
-        skippedKeys.push(`settings.${key}`)
+        skippedKeys.push(qKey)
       }
       continue
     }
-    if (key === 'terminalLineHeight') {
-      const parsed = rule.schema.safeParse(value)
-      if (!parsed.success) {
-        skippedKeys.push(`settings.${key}`)
-        continue
-      }
-      const normalized = normalizeTerminalLineHeight(parsed.data)
-      if (readOwnField(args.currentSettings, key) !== normalized) {
-        settingsPatch[key] = normalized
-        appliedKeys.push(`settings.${key}`)
-      }
-      continue
-    }
-    if (key === 'terminalScrollbackRows') {
-      const parsed = rule.schema.safeParse(value)
-      if (!parsed.success) {
-        skippedKeys.push(`settings.${key}`)
-        continue
-      }
-      const normalized = normalizeDesktopTerminalScrollbackRows(parsed.data)
-      if (readOwnField(args.currentSettings, key) !== normalized) {
-        settingsPatch[key] = normalized
-        appliedKeys.push(`settings.${key}`)
-      }
-      continue
-    }
-    if (key === 'computerAwakeMode') {
-      const parsed = rule.schema.safeParse(value)
-      if (!parsed.success) {
-        skippedKeys.push(`settings.${key}`)
-        continue
-      }
-      const paired = computerAwakeSettingsForMode(normalizeComputerAwakeMode(parsed.data))
-      if (
-        args.currentSettings.computerAwakeMode !== paired.computerAwakeMode ||
-        args.currentSettings.keepComputerAwakeWhileAgentsRun !==
-          paired.keepComputerAwakeWhileAgentsRun
-      ) {
-        settingsPatch.computerAwakeMode = paired.computerAwakeMode
-        settingsPatch.keepComputerAwakeWhileAgentsRun = paired.keepComputerAwakeWhileAgentsRun
-        appliedKeys.push('settings.computerAwakeMode')
-      }
-      continue
-    }
-
     const parsed = rule.schema.safeParse(value)
     if (!parsed.success) {
-      skippedKeys.push(`settings.${key}`)
+      skippedKeys.push(qKey)
       continue
     }
-    if (!stableEqual(readOwnField(args.currentSettings, key), parsed.data)) {
-      settingsPatch[key] = parsed.data
-      appliedKeys.push(`settings.${key}`)
+    const finalValue =
+      key === 'terminalLineHeight'
+        ? normalizeTerminalLineHeight(parsed.data)
+        : key === 'terminalScrollbackRows'
+          ? normalizeDesktopTerminalScrollbackRows(parsed.data)
+          : parsed.data
+    if (!stableEqual(readOwnField(args.currentSettings, key), finalValue)) {
+      settingsPatch[key] = finalValue
+      appliedKeys.push(qKey)
     }
   }
 
+  const clearedGlobal = new Set(clears?.settings ?? [])
   for (const clearableKey of CLEARABLE_GLOBAL_SETTING_KEYS) {
     const rule = globalRules[clearableKey]
-    if (!rule || !args.categories[rule.category]) {
+    if (
+      !rule ||
+      !args.categories[rule.category] ||
+      isSyncKeyIgnored(ignored, 'settings', clearableKey)
+    ) {
       continue
     }
-    if (
-      !Object.hasOwn(incomingSettings, clearableKey) &&
-      readOwnField(args.currentSettings, clearableKey) !== undefined
-    ) {
+    const shouldClear =
+      (clearedGlobal.has(clearableKey) || args.replaceAll === true) &&
+      !Object.hasOwn(incomingSettings, clearableKey)
+    if (shouldClear && readOwnField(args.currentSettings, clearableKey) !== undefined) {
       settingsPatch[clearableKey] = undefined
       appliedKeys.push(`settings.${clearableKey}`)
     }
   }
 
+  const platformBucket =
+    args.platform ??
+    (process.platform === 'darwin' || process.platform === 'win32' || process.platform === 'linux'
+      ? process.platform
+      : null)
+  if (platformBucket) {
+    const incomingPlatform = args.remotePayload.platformSettings?.[platformBucket]
+    if (isPlainObject(incomingPlatform)) {
+      for (const [key, value] of Object.entries(incomingPlatform)) {
+        const qKey = `platformSettings.${platformBucket}.${key}`
+        if (PROTOTYPE_KEYS.has(key) || !Object.hasOwn(platformRules, key)) {
+          skippedKeys.push(qKey)
+          continue
+        }
+        const rule = platformRules[key]!
+        if (
+          !args.categories[rule.category] ||
+          isSyncKeyIgnored(ignored, 'platformSettings', key, { platform: platformBucket })
+        ) {
+          skippedKeys.push(qKey)
+          continue
+        }
+        const parsed = rule.schema.safeParse(value)
+        if (!parsed.success) {
+          skippedKeys.push(qKey)
+          continue
+        }
+        if (!stableEqual(readOwnField(args.currentSettings, key), parsed.data)) {
+          settingsPatch[key] = parsed.data
+          appliedKeys.push(qKey)
+        }
+      }
+    }
+    const clearedPlatform = new Set(clears?.platformSettings?.[platformBucket] ?? [])
+    for (const clearableKey of CLEARABLE_PLATFORM_SETTING_KEYS) {
+      const rule = platformRules[clearableKey]
+      if (
+        !rule ||
+        !args.categories[rule.category] ||
+        isSyncKeyIgnored(ignored, 'platformSettings', clearableKey, { platform: platformBucket })
+      ) {
+        continue
+      }
+      if (
+        (clearedPlatform.has(clearableKey) || args.replaceAll === true) &&
+        !(isPlainObject(incomingPlatform) && Object.hasOwn(incomingPlatform, clearableKey)) &&
+        readOwnField(args.currentSettings, clearableKey) !== undefined
+      ) {
+        settingsPatch[clearableKey] = undefined
+        appliedKeys.push(`platformSettings.${platformBucket}.${clearableKey}`)
+      }
+    }
+  }
+
   const incomingUi = isPlainObject(args.remotePayload.ui) ? args.remotePayload.ui : {}
   for (const [key, value] of Object.entries(incomingUi)) {
+    const qKey = `ui.${key}`
     if (PROTOTYPE_KEYS.has(key) || !Object.hasOwn(uiRules, key)) {
-      skippedKeys.push(`ui.${key}`)
+      skippedKeys.push(qKey)
       continue
     }
     const rule = uiRules[key]!
-    if (!args.categories[rule.category]) {
-      skippedKeys.push(`ui.${key}`)
+    if (!args.categories[rule.category] || isSyncKeyIgnored(ignored, 'ui', key)) {
+      skippedKeys.push(qKey)
       continue
     }
-    const parsed = rule.schema.safeParse(value)
+    const normalizedVal =
+      key === 'statusBarUsageFormat' ? projectStatusBarUsageFormat(value) : value
+    const parsed = rule.schema.safeParse(normalizedVal)
     if (!parsed.success) {
-      skippedKeys.push(`ui.${key}`)
+      skippedKeys.push(qKey)
       continue
     }
     if (!stableEqual(readOwnField(args.currentUi, key), parsed.data)) {
       uiPatch[key] = parsed.data
-      appliedKeys.push(`ui.${key}`)
+      appliedKeys.push(qKey)
+    }
+  }
+
+  const clearedUi = new Set(clears?.ui ?? [])
+  for (const clearableKey of CLEARABLE_UI_SETTING_KEYS) {
+    const rule = uiRules[clearableKey]
+    if (!rule || !args.categories[rule.category] || isSyncKeyIgnored(ignored, 'ui', clearableKey)) {
+      continue
+    }
+    const shouldClear =
+      (clearedUi.has(clearableKey) || args.replaceAll === true) &&
+      !Object.hasOwn(incomingUi, clearableKey)
+    if (shouldClear && readOwnField(args.currentUi, clearableKey) !== undefined) {
+      uiPatch[clearableKey] = undefined
+      appliedKeys.push(`ui.${clearableKey}`)
     }
   }
 
   let keybindingsPatch: SettingsSyncKeybindingsPayload | null = null
-  if (args.categories.keybindings) {
+  if (args.categories.keybindings && !ignored?.has('keybindings')) {
     const rawKb = args.remotePayload.keybindings
     if (rawKb === undefined || isPlainObject(rawKb)) {
-      const targetKb = rawKb === undefined ? {} : (sanitizeKeybindingsPayload(rawKb) ?? {})
-      const currentKb = sanitizeKeybindingsPayload(args.currentKeybindings) ?? {}
-      if (!stableEqual(targetKb, currentKb)) {
-        keybindingsPatch = targetKb
+      keybindingsPatch = mergeKeybindingPatch({
+        remoteKb: rawKb,
+        currentKb: args.currentKeybindings ?? undefined,
+        kbClears: clears?.keybindings,
+        ignoredKeys: ignored,
+        replaceAll: args.replaceAll === true
+      })
+      if (keybindingsPatch !== null) {
         appliedKeys.push('keybindings')
       }
     } else {

@@ -1,17 +1,14 @@
 import { createHash } from 'node:crypto'
 import type { Store } from '../persistence/loading-store/store'
 import type { KeybindingService } from '../keybindings/keybinding-service'
-import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import { isAmbiguousCloudRequestFailure } from '../orca-profiles/cloud-auth/profile-cloud-client'
-import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
 import {
   SETTINGS_SYNC_CATEGORIES,
+  SETTINGS_SYNC_PLATFORM_BUCKETS,
   type SettingsSyncCategories,
   type SettingsSyncPayload,
-  type SettingsSyncPendingChoice,
   type SettingsSyncPlatform,
-  type SettingsSyncState,
-  type SettingsSyncStatus
+  type SettingsSyncPlatformSettingsPayload
 } from '../../shared/settings-sync/settings-sync-types'
 import {
   extractPortablePayload,
@@ -22,8 +19,8 @@ import {
   filterPayloadByCategories
 } from '../../shared/settings-sync/settings-sync-merge'
 import { SettingsSyncRequestError } from './settings-sync-client'
-import type { PersistedSettingsSyncState } from './settings-sync-state-store'
 import { readSyncableKeybindings } from './settings-sync-keybindings-io'
+export { buildSettingsSyncStatus } from './settings-sync-status'
 
 export class SettingsSyncAbortedError extends Error {
   constructor(message: string) {
@@ -51,11 +48,23 @@ export function hasAnyEnabledCategory(categories: SettingsSyncCategories): boole
   return SETTINGS_SYNC_CATEGORIES.some((cat) => categories[cat])
 }
 
+export function isTerminalSyncErrorCode(errorCode: string | null): boolean {
+  return (
+    errorCode === 'auth_required' ||
+    errorCode === 'account_frozen' ||
+    errorCode === 'upgrade_required' ||
+    errorCode === 'disabled_by_team_policy' ||
+    errorCode === 'cleared_remotely' ||
+    errorCode === 'cloud_corrupt'
+  )
+}
+
 export function mergeBaselinePreservingSkipped(
   previousBase: SettingsSyncPayload | null,
   remotePayload: SettingsSyncPayload,
   configuredCategories: SettingsSyncCategories,
-  appliedCategories: SettingsSyncCategories
+  appliedCategories: SettingsSyncCategories,
+  skippedKeys: readonly string[] = []
 ): SettingsSyncPayload {
   const fromRemote = filterPayloadByCategories(remotePayload, appliedCategories, false)
   const skippedCategories: SettingsSyncCategories = {
@@ -66,22 +75,78 @@ export function mergeBaselinePreservingSkipped(
     workflows: configuredCategories.workflows && !appliedCategories.workflows,
     keybindings: configuredCategories.keybindings && !appliedCategories.keybindings
   }
-  if (!previousBase || !hasAnyEnabledCategory(skippedCategories)) {
-    return fromRemote
-  }
-  const preserved = filterPayloadByCategories(previousBase, skippedCategories, false)
+  const preserved =
+    previousBase && hasAnyEnabledCategory(skippedCategories)
+      ? filterPayloadByCategories(previousBase, skippedCategories, false)
+      : { settings: {} }
+
   const mergedSettings = { ...preserved.settings, ...fromRemote.settings }
-  const mergedUi = preserved.ui || fromRemote.ui ? { ...preserved.ui, ...fromRemote.ui } : undefined
-  const mergedKb = fromRemote.keybindings ?? preserved.keybindings
+  const mergedUi: Record<string, unknown> = { ...preserved.ui, ...fromRemote.ui }
+  const mergedPlatform: SettingsSyncPlatformSettingsPayload = {}
+  for (const bucket of SETTINGS_SYNC_PLATFORM_BUCKETS) {
+    const combined = {
+      ...preserved.platformSettings?.[bucket],
+      ...fromRemote.platformSettings?.[bucket]
+    }
+    if (Object.keys(combined).length > 0) {
+      mergedPlatform[bucket] = combined
+    }
+  }
+  let mergedKb = fromRemote.keybindings ?? preserved.keybindings
+
+  // Never advance baseline over individual keys that failed validation or were skipped.
+  for (const qKey of skippedKeys) {
+    if (qKey === 'keybindings') {
+      mergedKb = previousBase?.keybindings
+    } else if (qKey.startsWith('settings.')) {
+      const k = qKey.slice('settings.'.length)
+      if (previousBase && Object.hasOwn(previousBase.settings, k)) {
+        mergedSettings[k] = previousBase.settings[k]
+      } else {
+        delete mergedSettings[k]
+      }
+    } else if (qKey.startsWith('ui.')) {
+      const k = qKey.slice('ui.'.length)
+      if (previousBase?.ui && Object.hasOwn(previousBase.ui, k)) {
+        mergedUi[k] = previousBase.ui[k]
+      } else {
+        delete mergedUi[k]
+      }
+    } else if (qKey.startsWith('platformSettings.')) {
+      const rest = qKey.slice('platformSettings.'.length)
+      const dot = rest.indexOf('.')
+      if (dot > 0) {
+        const rawBucket = rest.slice(0, dot)
+        const k = rest.slice(dot + 1)
+        const bucket = SETTINGS_SYNC_PLATFORM_BUCKETS.find((b) => b === rawBucket)
+        if (bucket) {
+          const prevBucket = previousBase?.platformSettings?.[bucket]
+          if (prevBucket && Object.hasOwn(prevBucket, k)) {
+            mergedPlatform[bucket] = { ...mergedPlatform[bucket], [k]: prevBucket[k] }
+          } else if (mergedPlatform[bucket]) {
+            const copy = { ...mergedPlatform[bucket] }
+            delete copy[k]
+            if (Object.keys(copy).length > 0) {
+              mergedPlatform[bucket] = copy
+            } else {
+              delete mergedPlatform[bucket]
+            }
+          }
+        }
+      }
+    }
+  }
+
   return {
     settings: mergedSettings,
-    ...(mergedUi && Object.keys(mergedUi).length > 0 ? { ui: mergedUi } : {}),
+    ...(Object.keys(mergedUi).length > 0 ? { ui: mergedUi } : {}),
+    ...(Object.keys(mergedPlatform).length > 0 ? { platformSettings: mergedPlatform } : {}),
     ...(mergedKb ? { keybindings: mergedKb } : {})
   }
 }
 
 export function classifySyncError(error: unknown): {
-  state: 'offline' | 'error'
+  state: 'offline' | 'error' | 'policy-disabled'
   errorCode: string
   errorMessage: string
   retryAfterMs?: number
@@ -103,6 +168,13 @@ export function classifySyncError(error: unknown): {
         errorMessage: 'Sign in to your Orca account again to resume Settings Sync.'
       }
     }
+    if (error.statusCode === 403 && error.errorCode === 'disabled_by_team_policy') {
+      return {
+        state: 'policy-disabled',
+        errorCode: 'disabled_by_team_policy',
+        errorMessage: 'Settings Sync is disabled by your organization’s team policy.'
+      }
+    }
     if (error.statusCode === 403 && error.errorCode === 'account_frozen') {
       return {
         state: 'error',
@@ -114,7 +186,7 @@ export function classifySyncError(error: unknown): {
       return {
         state: 'error',
         errorCode: 'desktop_session_required',
-        errorMessage: 'Only Orca desktop sessions can modify synced settings.'
+        errorMessage: 'Only Orca desktop sessions can use Settings Sync.'
       }
     }
     if (error.statusCode === 400 && error.errorCode === 'upgrade_required') {
@@ -124,11 +196,24 @@ export function classifySyncError(error: unknown): {
         errorMessage: 'Update Orca to sync with settings saved by a newer version.'
       }
     }
-    if (error.statusCode === 413) {
+    if (
+      error.statusCode === 413 ||
+      error.errorCode === 'payload_too_large' ||
+      error.errorCode === 'payload_too_many_keys' ||
+      error.errorCode === 'payload_too_many_nodes'
+    ) {
       return {
         state: 'error',
-        errorCode: 'payload_too_large',
-        errorMessage: 'Your portable settings exceed the 240 KB cloud sync size limit.'
+        errorCode: error.errorCode ?? 'payload_too_large',
+        errorMessage: 'Your portable settings exceed the 240 KB cloud sync limit.'
+      }
+    }
+    if (error.statusCode === 409 && error.errorCode === 'cloud_corrupt') {
+      return {
+        state: 'error',
+        errorCode: 'cloud_corrupt',
+        errorMessage:
+          'Your cloud copy could not be read. Delete the cloud copy or turn sync back on to reset it.'
       }
     }
     if (error.statusCode === 404) {
@@ -163,9 +248,11 @@ export function extractLocalSyncPayload(args: {
   store: Pick<Store, 'getSettings' | 'getUI'>
   keybindings?: Pick<KeybindingService, 'getSnapshot'>
   categories: SettingsSyncCategories
+  ignoredKeys?: readonly string[]
 }): {
   payload: SettingsSyncPayload
   effectiveCategories: SettingsSyncCategories
+  unsyncableKeybindingPaths: string[]
 } {
   const kbRead = readSyncableKeybindings(args.keybindings)
   const effectiveCategories: SettingsSyncCategories = kbRead.ok
@@ -175,9 +262,14 @@ export function extractLocalSyncPayload(args: {
     settings: args.store.getSettings(),
     ui: args.store.getUI(),
     keybindings: kbRead.ok ? kbRead.payload : undefined,
-    categories: effectiveCategories
+    categories: effectiveCategories,
+    ignoredKeys: args.ignoredKeys?.length ? new Set(args.ignoredKeys) : undefined
   })
-  return { payload, effectiveCategories }
+  return {
+    payload,
+    effectiveCategories,
+    unsyncableKeybindingPaths: kbRead.ok ? kbRead.unsyncableActionPaths : []
+  }
 }
 
 export function computePortableUiFingerprint(store: Pick<Store, 'getUI'>): string {
@@ -192,53 +284,4 @@ export function computePortableUiFingerprint(store: Pick<Store, 'getUI'>): strin
     }
   }
   return JSON.stringify(portable)
-}
-
-export function buildSettingsSyncStatus(args: {
-  orcaAccount: Pick<OrcaAccountService, 'getAuthStatus'>
-  persisted: PersistedSettingsSyncState
-  runtimeState: SettingsSyncState
-  errorMessage: string | null
-  errorCode: string | null
-  pendingFirstSyncChoice: SettingsSyncPendingChoice | null
-}): SettingsSyncStatus {
-  const auth = args.orcaAccount.getAuthStatus()
-  const connected =
-    auth.state === 'connected' && Boolean(auth.cloud?.userId) && !isManagedAuthBlocked(auth)
-  let state: SettingsSyncState
-  if (!connected) {
-    state = 'account-required'
-  } else if (args.runtimeState === 'syncing') {
-    state = 'syncing'
-  } else if (args.runtimeState === 'offline') {
-    state = 'offline'
-  } else if (args.errorMessage) {
-    state = 'error'
-  } else if (!args.persisted.enabled) {
-    state = 'disabled'
-  } else if (args.persisted.lastSyncedAt !== null) {
-    state = 'synced'
-  } else {
-    state = 'idle'
-  }
-  return {
-    accountConnected: connected,
-    accountConfigured: auth.configured,
-    accountEmail: auth.cloud?.email ?? null,
-    enabled: connected && args.persisted.enabled,
-    state,
-    categories: { ...args.persisted.categories },
-    lastSyncedAt: args.persisted.lastSyncedAt,
-    lastSyncedRevision: args.persisted.lastSyncedRevision,
-    lastRemoteUpdatedAt: args.persisted.lastRemoteUpdatedAt,
-    lastRemoteUpdatedBy: args.persisted.lastRemoteUpdatedBy,
-    canUndoLastSync:
-      connected &&
-      args.persisted.lastBackupBeforePull !== null &&
-      args.persisted.userId === auth.cloud?.userId,
-    lastBackupAt: args.persisted.lastBackupBeforePull?.createdAt ?? null,
-    errorMessage: connected ? args.errorMessage : null,
-    errorCode: connected ? args.errorCode : null,
-    pendingFirstSyncChoice: connected ? args.pendingFirstSyncChoice : null
-  }
 }

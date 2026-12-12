@@ -4,9 +4,12 @@ import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud
 import {
   SETTINGS_SYNC_PLATFORMS,
   SETTINGS_SYNC_SCHEMA_VERSION,
+  type SettingsSyncCloudState,
+  type SettingsSyncHistoryEntry,
   type SettingsSyncPayload,
   type SettingsSyncPlatform,
-  type SettingsSyncSnapshot
+  type SettingsSyncSnapshot,
+  type SettingsSyncUpdatedBy
 } from '../../shared/settings-sync/settings-sync-types'
 
 export const SETTINGS_SYNC_PATH = '/v1/desktop/settings-sync'
@@ -17,6 +20,7 @@ export const MAX_ERROR_BODY_BYTES = 16 * 1024
 
 const MAX_VALID_TIMESTAMP_MS = 8.64e15
 const ERROR_CODE_RE = /^[a-z0-9_.-]{1,64}$/i
+const CLIENT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/
 const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 export class SettingsSyncRequestError extends OrcaCloudRequestError {
@@ -35,7 +39,7 @@ export function isPlainRecord(value: unknown): value is Record<string, unknown> 
 }
 
 function stripPrototypeKeysDeep(value: unknown, depth = 0): unknown {
-  if (depth > 12) {
+  if (depth > 14) {
     throw new Error('invalid_settings_sync_snapshot')
   }
   if (value === null || typeof value !== 'object') {
@@ -59,7 +63,7 @@ function stripPrototypeKeysDeep(value: unknown, depth = 0): unknown {
   return out
 }
 
-function sanitizeDisplayLabel(raw: unknown): string | null {
+export function sanitizeDisplayLabel(raw: unknown): string | null {
   if (typeof raw !== 'string') {
     return null
   }
@@ -86,9 +90,10 @@ function sanitizeDisplayLabel(raw: unknown): string | null {
 
 export function settingsSyncUrl(
   config: Pick<OrcaCloudAuthConfig, 'apiBaseUrl'>,
+  subPath = '',
   query?: Record<string, string>
 ): string {
-  const url = new URL(SETTINGS_SYNC_PATH, `${config.apiBaseUrl}/`)
+  const url = new URL(`${SETTINGS_SYNC_PATH}${subPath}`, `${config.apiBaseUrl}/`)
   if (query) {
     for (const [k, v] of Object.entries(query)) {
       url.searchParams.set(k, v)
@@ -104,6 +109,24 @@ function parsePlatform(raw: unknown): SettingsSyncPlatform | null {
     }
   }
   return null
+}
+
+export function parseCloudState(raw: unknown, existsFallback: boolean): SettingsSyncCloudState {
+  if (raw === 'never_initialized' || raw === 'active' || raw === 'cleared' || raw === 'corrupt') {
+    return raw
+  }
+  return existsFallback ? 'active' : 'never_initialized'
+}
+
+export function normalizeUpdatedBy(raw: unknown): SettingsSyncUpdatedBy {
+  const rec = isPlainRecord(raw) ? raw : {}
+  const clientId =
+    typeof rec.clientId === 'string' && CLIENT_ID_RE.test(rec.clientId) ? rec.clientId : null
+  return {
+    ...(clientId ? { clientId } : {}),
+    machineLabel: sanitizeDisplayLabel(rec.machineLabel),
+    platform: parsePlatform(rec.platform)
+  }
 }
 
 export async function readBoundedJson(response: Response, maxBytes: number): Promise<unknown> {
@@ -164,10 +187,13 @@ export function normalizeSnapshot(raw: unknown): SettingsSyncSnapshot | null {
     throw new SettingsSyncRequestError(400, 'upgrade_required')
   }
   const revision = Number(raw.revision)
+  const syncGeneration = raw.syncGeneration === undefined ? 1 : Number(raw.syncGeneration)
   const updatedAt = Number(raw.updatedAt)
   if (
     !Number.isSafeInteger(revision) ||
     revision < 1 ||
+    !Number.isSafeInteger(syncGeneration) ||
+    syncGeneration < 0 ||
     typeof raw.contentHash !== 'string' ||
     !Number.isSafeInteger(updatedAt) ||
     updatedAt < 0 ||
@@ -180,10 +206,15 @@ export function normalizeSnapshot(raw: unknown): SettingsSyncSnapshot | null {
   if (raw.payload.ui !== undefined && !isPlainRecord(raw.payload.ui)) {
     throw new Error('invalid_settings_sync_snapshot')
   }
+  if (raw.payload.platformSettings !== undefined && !isPlainRecord(raw.payload.platformSettings)) {
+    throw new Error('invalid_settings_sync_snapshot')
+  }
   if (raw.payload.keybindings !== undefined && !isPlainRecord(raw.payload.keybindings)) {
     throw new Error('invalid_settings_sync_snapshot')
   }
-  const updatedByRaw = isPlainRecord(raw.updatedBy) ? raw.updatedBy : {}
+  if (raw.payload.clears !== undefined && !isPlainRecord(raw.payload.clears)) {
+    throw new Error('invalid_settings_sync_snapshot')
+  }
   const cleanedRaw = stripPrototypeKeysDeep(raw.payload)
   if (!isPlainRecord(cleanedRaw) || !isPlainRecord(cleanedRaw.settings)) {
     throw new Error('invalid_settings_sync_snapshot')
@@ -191,18 +222,52 @@ export function normalizeSnapshot(raw: unknown): SettingsSyncSnapshot | null {
   const cleanedPayload: SettingsSyncPayload = {
     settings: cleanedRaw.settings,
     ...(isPlainRecord(cleanedRaw.ui) ? { ui: cleanedRaw.ui } : {}),
-    ...(isPlainRecord(cleanedRaw.keybindings) ? { keybindings: cleanedRaw.keybindings } : {})
+    ...(isPlainRecord(cleanedRaw.platformSettings)
+      ? { platformSettings: cleanedRaw.platformSettings }
+      : {}),
+    ...(isPlainRecord(cleanedRaw.keybindings) ? { keybindings: cleanedRaw.keybindings } : {}),
+    ...(isPlainRecord(cleanedRaw.clears) ? { clears: cleanedRaw.clears } : {})
   }
   return {
     schemaVersion,
+    syncGeneration,
     revision,
     contentHash: raw.contentHash.slice(0, 128),
     updatedAt,
-    updatedBy: {
-      machineLabel: sanitizeDisplayLabel(updatedByRaw.machineLabel),
-      platform: parsePlatform(updatedByRaw.platform)
-    },
+    updatedBy: normalizeUpdatedBy(raw.updatedBy),
     payload: cleanedPayload
+  }
+}
+
+export function normalizeHistoryEntry(raw: unknown): SettingsSyncHistoryEntry | null {
+  if (!isPlainRecord(raw)) {
+    return null
+  }
+  const schemaVersion = Number(raw.schemaVersion)
+  const syncGeneration = Number(raw.syncGeneration ?? 1)
+  const revision = Number(raw.revision)
+  const updatedAt = Number(raw.updatedAt)
+  const byteSize = Number(raw.byteSize ?? 0)
+  if (
+    !Number.isSafeInteger(schemaVersion) ||
+    !Number.isSafeInteger(syncGeneration) ||
+    !Number.isSafeInteger(revision) ||
+    revision < 1 ||
+    typeof raw.contentHash !== 'string' ||
+    !Number.isSafeInteger(updatedAt) ||
+    updatedAt < 0 ||
+    updatedAt > MAX_VALID_TIMESTAMP_MS
+  ) {
+    return null
+  }
+  return {
+    schemaVersion,
+    syncGeneration,
+    revision,
+    contentHash: raw.contentHash.slice(0, 128),
+    updatedAt,
+    updatedBy: normalizeUpdatedBy(raw.updatedBy),
+    byteSize: Number.isSafeInteger(byteSize) && byteSize >= 0 ? byteSize : 0
   }
 }
 

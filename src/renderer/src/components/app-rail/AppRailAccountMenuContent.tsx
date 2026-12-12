@@ -1,5 +1,5 @@
 import React from 'react'
-import { Loader2, LogIn, LogOut, Settings } from 'lucide-react'
+import { Cloud, Loader2, LogIn, LogOut, Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -15,6 +15,10 @@ import {
   type HelpMenuController,
   type SetupMilestones
 } from '@/components/sidebar/chrome/help-menu-controller'
+import {
+  getSettingsSyncAmbientDisplay,
+  useSettingsSyncAmbientStatus
+} from '@/components/settings/settings-sync/use-settings-sync-ambient-status'
 import { refocusTriggerIfFocusLost } from './app-rail-menu-focus'
 import type { AppRailAccount } from './AppRailAccountMenu'
 
@@ -42,6 +46,8 @@ export function AppRailAccountMenuContent({
   viewAtOpenRef
 }: AppRailAccountMenuContentProps): React.JSX.Element {
   const t = useTranslate()
+  const syncStatus = useSettingsSyncAmbientStatus(Boolean(account))
+  const syncDisplay = getSettingsSyncAmbientDisplay(syncStatus, t)
   const canSignIn = useAppStore((s) => s.orcaProfileAuthStatus?.configured === true)
   const reconnect = useAppStore((s) => s.orcaProfileAuthStatus?.state === 'reconnect-required')
   const signingIn = useAppStore((s) => Boolean(s.orcaProfileSignInProgress))
@@ -116,6 +122,19 @@ export function AppRailAccountMenuContent({
         {settingsLabel}
         {settingsShortcut ? <DropdownMenuShortcut>{settingsShortcut}</DropdownMenuShortcut> : null}
       </DropdownMenuItem>
+      {account && syncStatus && !syncStatus.disabledByTeamPolicy && syncDisplay ? (
+        <DropdownMenuItem
+          onSelect={() =>
+            useAppStore.getState().openSettingsTarget({ pane: 'settings-sync', repoId: null })
+          }
+        >
+          <Cloud className="size-3.5" />
+          <span className="flex-1 truncate">
+            {t('auto.components.settings.orcaAccount.settingsSyncTitle', 'Settings Sync')}
+          </span>
+          <span className={cn('text-2xs', syncDisplay.textClass)}>{syncDisplay.label}</span>
+        </DropdownMenuItem>
+      ) : null}
       <DropdownMenuSeparator />
       {help.items}
       {account ? (
