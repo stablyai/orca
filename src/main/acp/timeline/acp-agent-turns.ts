@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type {
+  ProviderTimelineEvent,
+  ProviderTimelineJoin
+} from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import type { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
@@ -11,6 +14,8 @@ const STOP_GRACE_MS = 5_000
 /** Work the agent resumes unprompted gets its own turn; nothing from the agent ends it. */
 export class AcpAgentTurns {
   private open?: string
+  private candidate?: string
+  private settlingWakeTurn?: string
   private stoppedAt = Number.NEGATIVE_INFINITY
 
   constructor(
@@ -19,9 +24,9 @@ export class AcpAgentTurns {
     private readonly backgroundTasks: AcpBackgroundTaskTimeline
   ) {}
 
-  /** A new turn for substantive frames arriving while none is open; a backgrounded call's
-   *  own report updates its task in place. */
+  /** Candidate id for substantive frames arriving while no turn is open; commits only on `commitWake`. */
   mint(opens: boolean, at: number, update?: SessionUpdate): string | undefined {
+    this.candidate = undefined
     if (
       !opens ||
       !this.dialect.reactiveWakeups ||
@@ -31,8 +36,21 @@ export class AcpAgentTurns {
     ) {
       return undefined
     }
-    this.open = `agent:${randomUUID()}`
-    return this.open
+    this.candidate = `agent:${randomUUID()}`
+    return this.candidate
+  }
+
+  /** Commit a newly opened wake turn; unconfirmed wake-pinned tasks settle when it ends. */
+  commitWake(turn: string | undefined, opened: boolean): void {
+    const candidate = this.candidate
+    this.candidate = undefined
+    if (!opened || candidate === undefined || turn !== candidate) {
+      return
+    }
+    this.open = candidate
+    if (this.dialect.wakeSettlesBackgroundTasks) {
+      this.settlingWakeTurn = candidate
+    }
   }
 
   /** Releases the agent turn if it is the active one; a Stop holds off new ones briefly. */
@@ -67,11 +85,18 @@ export class AcpAgentTurns {
    *  work still running in the agent; concurrent steers transfer live-dock ownership. */
   background(turn: string, ending: AcpTurnEnding, thread: string): ProviderTimelineEvent[] {
     const join = { thread, turn }
+    const wakeTurn = this.settlingWakeTurn === turn
+    if (wakeTurn) {
+      this.settlingWakeTurn = undefined
+    }
     if (ending.cancel !== undefined || ending.stopReason === 'cancelled') {
-      return this.backgroundTasks.translate(
-        this.tools.backgrounded.settleInTurn(turn, 'idle', ending.at),
-        join
-      )
+      return [
+        ...(wakeTurn ? this.settleWakePinned(turn, ending.at, join) : []),
+        ...this.backgroundTasks.translate(
+          this.tools.backgrounded.settleInTurn(turn, 'idle', ending.at),
+          join
+        )
+      ]
     }
     if (ending.stopReason !== 'end_turn') {
       const settled = this.backgroundTasks.translate(
@@ -98,6 +123,7 @@ export class AcpAgentTurns {
     if (!this.dialect.reactiveWakeups) {
       return []
     }
+    const wakeSettled = wakeTurn ? this.settleWakePinned(turn, ending.at, join) : []
     const liveInTurn = nextTurn !== undefined && this.dialect.inTurnBackgroundExecute === true
     const { events, tasks } = this.tools.background(
       turn,
@@ -106,7 +132,22 @@ export class AcpAgentTurns {
         ? { liveInTurn: true, liveExecuteOnly: true, ownerTurn: nextTurn, at: ending.at }
         : undefined
     )
-    return [...events, ...this.backgroundTasks.translate(tasks, join)]
+    return [...wakeSettled, ...events, ...this.backgroundTasks.translate(tasks, join)]
+  }
+
+  private settleWakePinned(
+    turn: string,
+    at: number,
+    join: ProviderTimelineJoin
+  ): ProviderTimelineEvent[] {
+    // OpenCode v2 sends no per-shell completion notice (anomalyco/opencode#67647); settle on wake end.
+    const updates = this.backgroundTasks
+      .wakePinnedUnconfirmed(turn)
+      .map((taskId) => ({ taskId, state: 'unverifiable' as const, settledAt: at }))
+    for (const settled of updates) {
+      this.tools.backgrounded.settleExternal(settled)
+    }
+    return this.backgroundTasks.translate(updates, join)
   }
 
   /** Hand off still-running calls when a new turn preempts an active turn. */

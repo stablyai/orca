@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   beginAgentSessionRuntimeRecord,
+  previousAgentSessionRuntimeStartedAt,
   readAgentSessionRuntimeEnds,
   recordAgentSessionRuntimeEndAsync
 } from './agent-session-runtime-end-record'
@@ -88,4 +89,12 @@ describe('runtime ends across an OS reboot', () => {
     const ends = readAgentSessionRuntimeEnds(directory, BOOTED_AT)
     expect(ends?.get('runtime-async-1')).toBe('update')
   })
+})
+
+it('tells no earlier run apart from one whose record cannot be read', async () => {
+  expect(await previousAgentSessionRuntimeStartedAt(stateWith({}), 'this')).toBeUndefined()
+  const state = stateWith({ last: { startedAt: BOOTED_AT } })
+  expect(await previousAgentSessionRuntimeStartedAt(state, 'this')).toBe(BOOTED_AT)
+  writeFileSync(join(state, 'agent-session-runtimes', 'torn.json'), '{')
+  expect(await previousAgentSessionRuntimeStartedAt(state, 'this')).toBeNull()
 })

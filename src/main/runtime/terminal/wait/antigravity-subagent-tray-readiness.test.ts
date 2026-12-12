@@ -4,6 +4,11 @@ import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { evaluateTuiIdle } from './tui-idle-evidence'
 import { ptyTuiIdleEvidence, type TuiIdleEvidenceSource } from './tui-idle-evidence-source'
+import {
+  evaluateHookTurn,
+  hasFreshHookPermissionState,
+  readTuiIdleHookTurn
+} from './tui-idle-hook-lane'
 
 const FIXED_NOW = 1_700_000_000_000
 const RULE = '─'.repeat(80)
@@ -245,5 +250,129 @@ describe('Antigravity subagent tray and turn-end hook readiness (#54976)', () =>
         )
       )
     ).toEqual({ kind: 'ready-strong' })
+  })
+
+  it('preserves Antigravity turn-end permission blocks while keeping working non-blocking, launchToken-scoped, and Codex/DSH done-only (#61854)', () => {
+    expect(
+      evaluateHookTurn('antigravity', () => ({
+        state: 'permission',
+        blockedReason: 'agent-interactive-prompt'
+      }))
+    ).toEqual({ kind: 'blocked', reason: 'agent-interactive-prompt' })
+    expect(
+      evaluateHookTurn('antigravity', () => ({ state: 'permission', blockedReason: null }))
+    ).toEqual({ kind: 'pending', quietForeground: 'closed' })
+    // A lingering tail prompt on a working turn-end row must not wedge Antigravity.
+    expect(
+      evaluateHookTurn('antigravity', () => ({
+        state: 'working',
+        blockedReason: 'agent-approval-prompt'
+      }))
+    ).toBeNull()
+    expect(
+      evaluateHookTurn('antigravity', () => ({ state: 'working', blockedReason: null }))
+    ).toBeNull()
+
+    // Codex and DSH stay strictly done-only under turn-end authority.
+    for (const agent of ['codex', 'dsh'] as const) {
+      expect(
+        evaluateHookTurn(agent, () => ({
+          state: 'permission',
+          blockedReason: 'agent-interactive-prompt'
+        }))
+      ).toBeNull()
+      expect(
+        evaluateHookTurn(agent, () => ({ state: 'permission', blockedReason: null }))
+      ).toBeNull()
+    }
+
+    // Incarnation scoping: rows stamped by a previous launchToken or before respawnedAt are ignored.
+    const baseRow = {
+      paneKey: 'tab-1:11111111-1111-4111-8111-111111111111',
+      connectionId: null,
+      receivedAt: FIXED_NOW,
+      stateStartedAt: FIXED_NOW,
+      state: 'waiting' as const,
+      prompt: 'Pick',
+      agentType: 'antigravity' as const,
+      launchToken: 'tok-old'
+    }
+    expect(
+      readTuiIdleHookTurn({
+        agent: 'antigravity',
+        handles: [],
+        paneKeys: [baseRow.paneKey],
+        hookRows: [baseRow],
+        launchToken: 'tok-new',
+        resolveBlockedText: () => null
+      })
+    ).toBeNull()
+    expect(
+      readTuiIdleHookTurn({
+        agent: 'antigravity',
+        handles: [],
+        paneKeys: [baseRow.paneKey],
+        hookRows: [baseRow],
+        launchToken: 'tok-old',
+        resolveBlockedText: () => null
+      })
+    ).toEqual({ state: 'permission', blockedReason: 'agent-interactive-prompt' })
+
+    // OSC 7501 blocked:auth rows stay owned by tui-idle's sign-in grace lane, not hook permission waits.
+    const authBlockRow = {
+      ...baseRow,
+      state: 'blocked' as const,
+      programStatus: {
+        state: 'blocked' as const,
+        kind: 'auth' as const,
+        app: 'antigravity',
+        observedAt: FIXED_NOW
+      }
+    }
+    expect(
+      readTuiIdleHookTurn({
+        agent: 'antigravity',
+        handles: [],
+        paneKeys: [authBlockRow.paneKey],
+        hookRows: [authBlockRow],
+        launchToken: 'tok-old',
+        resolveBlockedText: () => null
+      })
+    ).toBeNull()
+    expect(
+      hasFreshHookPermissionState({
+        agent: 'antigravity',
+        handles: [],
+        paneKeys: [authBlockRow.paneKey],
+        hookRows: [authBlockRow],
+        launchToken: 'tok-old'
+      })
+    ).toBe(false)
+
+    // Bypass-launched agy auto-approves ask_permission without a dialog, while ask_question still blocks.
+    const askPermissionRow = { ...baseRow, toolName: 'ask_permission' }
+    const askQuestionRow = { ...baseRow, toolName: 'ask_question' }
+    expect(
+      readTuiIdleHookTurn({
+        agent: 'antigravity',
+        handles: [],
+        paneKeys: [askPermissionRow.paneKey],
+        hookRows: [askPermissionRow],
+        launchToken: 'tok-old',
+        launchArgs: '--dangerously-skip-permissions',
+        resolveBlockedText: () => null
+      })
+    ).toBeNull()
+    expect(
+      readTuiIdleHookTurn({
+        agent: 'antigravity',
+        handles: [],
+        paneKeys: [askQuestionRow.paneKey],
+        hookRows: [askQuestionRow],
+        launchToken: 'tok-old',
+        launchArgs: '--dangerously-skip-permissions',
+        resolveBlockedText: () => null
+      })
+    ).toEqual({ state: 'permission', blockedReason: 'agent-interactive-prompt' })
   })
 })

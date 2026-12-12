@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { canRevealRightSidebar } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { getSelectedTextForFileSearch } from '../../lib/files/search/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-commands/app-command-dispatch'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
@@ -20,7 +20,12 @@ import type {
   KeybindingActionId,
   PhysicalModifierToken
 } from '../../../../shared/keybindings/types'
-import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../../../../shared/plugins/contributions/plugin-command-actions'
+import {
+  DEFERRED_APP_ACTIONS_NO_PLUGINS,
+  DEFERRED_APP_ACTIONS_WITH_PLUGINS,
+  createBareOrShiftOnlyKeybindingMatcher,
+  dispatchLazyAppActions
+} from './global-keybinding-fast-path'
 import {
   ModifierDoubleTapDetector,
   toModifierDoubleTapEvent
@@ -75,6 +80,7 @@ export function useGlobalKeybindings(args: {
 
   useEffect(() => {
     const doubleTapDetector = new ModifierDoubleTapDetector()
+    const canSkipPlainKeystroke = createBareOrShiftOnlyKeybindingMatcher(shortcutPlatform)
 
     // The active worktree is read at dispatch: App deliberately does not re-render on workspace switches.
     const readShortcutState = (): AppShortcutState => ({
@@ -110,7 +116,12 @@ export function useGlobalKeybindings(args: {
       } = state
 
       // Other routed owners may run first; never act twice on prevented input.
-      if (input.defaultPrevented || input.isComposing || input.key === 'Process') {
+      if (
+        input.defaultPrevented ||
+        input.isComposing ||
+        input.key === 'Process' ||
+        canSkipPlainKeystroke(input, keybindings, pluginCommands)
+      ) {
         return
       }
       // Let the focused Settings recorder capture shortcuts without executing them.
@@ -140,9 +151,9 @@ export function useGlobalKeybindings(args: {
         })
       }
 
-      const canRevealRightSidebar = !creationLayoutActive && canShowRightSidebarForView(activeView)
+      const rightSidebarRevealable = canRevealRightSidebar({ activeView, creationLayoutActive })
 
-      if (matchShortcut('sidebar.search.toggle') && canRevealRightSidebar) {
+      if (matchShortcut('sidebar.search.toggle') && rightSidebarRevealable) {
         // Find in Folder uses the selected folder as an include pattern.
         const includePattern = selectedExplorerFolderIncludeGlob(document.activeElement)
         if (includePattern !== null && activeWorktreeId) {
@@ -228,28 +239,18 @@ export function useGlobalKeybindings(args: {
         }
       }
 
-      const handlers = createAppCommandHandlers(state, input, context)
+      const deferredActions =
+        input.key !== 'Dead' ? DEFERRED_APP_ACTIONS_WITH_PLUGINS : DEFERRED_APP_ACTIONS_NO_PLUGINS
       if (
-        matchAppShortcut('sidebar.childWorkspaces.toggle') &&
-        handlers.get('sidebar.childWorkspaces.toggle')?.()
+        dispatchLazyAppActions(deferredActions, matchAppShortcut, () =>
+          createAppCommandHandlers(state, input, context)
+        )
       ) {
         return
-      }
-      if (
-        input.key !== 'Dead' &&
-        matchAppShortcut('view.plugins') &&
-        handlers.get('view.plugins')?.()
-      ) {
-        return
-      }
-      for (const actionId of PLUGIN_COMMAND_ALIAS_ACTION_IDS) {
-        if (matchAppShortcut(actionId) && handlers.get(actionId)?.()) {
-          return
-        }
       }
 
       // Run this unbound alias after built-ins; claim it only when unsent review notes exist.
-      if (canRevealRightSidebar && matchAppShortcut('sourceControl.sendReviewNotes')) {
+      if (rightSidebarRevealable && matchAppShortcut('sourceControl.sendReviewNotes')) {
         if (actions.openDiffNotesSendMenuForActiveWorktree()) {
           input.preventDefault()
           notifyTerminalCapture('sourceControl.sendReviewNotes')

@@ -3,6 +3,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-la
 import { useAppStore } from '@/store/index'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
+import { wasLastSleptByUser } from '@/lib/workspace/sleep/workspace-sleep-cause'
 import { followWorkspaceSleep } from './workspace-sleep-follower'
 
 const WT = 'repo-1::/work/wt-sleep'
@@ -78,5 +79,14 @@ describe('followWorkspaceSleep reopen during sleep', () => {
 
     expect(useAppStore.getState().tabsByWorktree).toBe(tabsBefore)
     expect(useAppStore.getState().tabsByWorktree[WT]?.[0]?.generation).toBe(0)
+  })
+})
+
+describe('followWorkspaceSleep notes who slept a workspace', () => {
+  it("tells the user's Sleep from a project move's pause", () => {
+    followWorkspaceSleep({ worktreeId: WT, phase: 'started' })
+    expect(wasLastSleptByUser(WT)).toBe(true)
+    followWorkspaceSleep({ worktreeId: WT, phase: 'started', projectMovePauseId: 'pause-1' })
+    expect(wasLastSleptByUser(WT)).toBe(false)
   })
 })

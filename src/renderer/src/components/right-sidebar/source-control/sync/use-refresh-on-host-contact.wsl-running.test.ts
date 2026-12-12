@@ -2,11 +2,7 @@
 import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useWslStatusRecovery } from './use-refresh-on-host-contact'
-import {
-  resetWslStatusRefusalsForTests,
-  trackWslStatusRead,
-  trackedWslStatusRefusalCountForTests
-} from './wsl-status-refusals'
+import { wslStatusRefusals } from './wsl-status-refusals'
 import { wslDistroStoppedMessage } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 const listeners = new Set<(distro: string) => void>()
@@ -27,7 +23,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   listeners.clear()
-  resetWslStatusRefusalsForTests()
+  wslStatusRefusals.resetForTests()
 })
 
 const stopped = (distro: string): Error => new Error(wslDistroStoppedMessage(distro))
@@ -40,22 +36,24 @@ const NATIVE = 'C:\\Users\\qa\\proj'
 const PATHS: Record<string, string> = { a: WSL_A, b: WSL_B, c: UBUNTU, n: NATIVE }
 
 async function read(id: string, error: Error | null): Promise<void> {
-  await trackWslStatusRead(id, PATHS[id], () =>
-    error ? Promise.reject(error) : Promise.resolve()
-  ).catch(() => {})
+  await wslStatusRefusals
+    .track(id, PATHS[id], () => (error ? Promise.reject(error) : Promise.resolve()))
+    .catch(() => {})
 }
 
 /** A read held open until the test settles it with an error, or null to answer. */
 function readInFlight(id: string) {
   let settle: (error: Error | null) => void = () => {}
-  const done = trackWslStatusRead(
-    id,
-    PATHS[id],
-    () =>
-      new Promise<void>((resolve, reject) => {
-        settle = (error) => (error ? reject(error) : resolve())
-      })
-  ).catch(() => {})
+  const done = wslStatusRefusals
+    .track(
+      id,
+      PATHS[id],
+      () =>
+        new Promise<void>((resolve, reject) => {
+          settle = (error) => (error ? reject(error) : resolve())
+        })
+    )
+    .catch(() => {})
   return { settle: (error: Error | null) => settle(error), done }
 }
 
@@ -137,11 +135,11 @@ it("replays its own distro's mid-read signal after any failure, but not after an
 
 it('keeps no refusal for a worktree no observer watches, or once its observer goes', async () => {
   await read('c', stopped('Ubuntu'))
-  expect(trackedWslStatusRefusalCountForTests()).toBe(0)
+  expect(wslStatusRefusals.trackedCountForTests()).toBe(0)
 
   const { hook } = observe('a')
   await read('a', stopped('orca-qa-f4'))
-  expect(trackedWslStatusRefusalCountForTests()).toBe(1)
+  expect(wslStatusRefusals.trackedCountForTests()).toBe(1)
   hook.unmount()
-  expect(trackedWslStatusRefusalCountForTests()).toBe(0)
+  expect(wslStatusRefusals.trackedCountForTests()).toBe(0)
 })

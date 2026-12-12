@@ -1,5 +1,4 @@
 import type {
-  AgentStatusCacheIdentity,
   AgentStatusClearIpcPayload,
   AgentStatusIpcPayload,
   MigrationUnsupportedPtyEntry
@@ -38,9 +37,6 @@ export type AgentStatusApi = {
   getMigrationUnsupportedSnapshot: () => Promise<MigrationUnsupportedPtyEntry[]>
   /** Drop a paneKey from the main-process hook cache and on-disk last-status file. Fire-and-forget. */
   drop: (paneKey: string) => void
-  /** Evict a previously-cleared status only when its identity still matches the main-process cache. */
-  dropPersisted: (identity: AgentStatusCacheIdentity) => void
-  dropPersistedBatch?: (identities: readonly AgentStatusCacheIdentity[]) => void
   /** Proven process exit also clears per-pane caches that a user dismissal retains. */
   reconcileEndedProcess: (paneKey: string) => void
   /** Drop every cached hook status under one terminal tab prefix. Fire-and-forget. */

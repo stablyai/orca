@@ -4,6 +4,11 @@ import {
   isPluginCommandUnavailableBoardAlias,
   useWorkspaceBoardAvailable
 } from '@/lib/plugins/commands/plugin-command-board-alias'
+import {
+  isRightSidebarAction,
+  isRightSidebarActionUnavailable
+} from '@/lib/plugins/commands/plugin-command-right-sidebar-alias'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PluginDeclarativeIconGlyph } from '@/components/plugins/declarative/plugin-declarative-icons'
@@ -31,13 +36,21 @@ function runItemCommand(item: ActivePluginStatusBarItem): void {
   })
 }
 
-function PluginStatusBarItem({ item }: { item: ActivePluginStatusBarItem }): React.JSX.Element {
+function PluginStatusBarItem({
+  item,
+  unavailableOnPage = false
+}: {
+  item: ActivePluginStatusBarItem
+  unavailableOnPage?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
   // Why: palette and shortcuts skip workspace commands with no workspace; pressing must too.
-  const unavailable = item.command
-    ? pluginCommandUnavailableReason(item.command, activeWorktreeId, t)
-    : null
+  const unavailable =
+    item.command &&
+    (unavailableOnPage
+      ? t('statusBar.plugins.unavailableOnPage', 'Not available on this page')
+      : pluginCommandUnavailableReason(item.command, activeWorktreeId, t))
   const tooltip = unavailable ? `${item.tooltip} · ${unavailable}` : item.tooltip
   const content = (
     <>
@@ -77,6 +90,24 @@ function PluginStatusBarItem({ item }: { item: ActivePluginStatusBarItem }): Rea
   )
 }
 
+// Why: stays visible (keeping its live text) but disabled where the right sidebar can't open.
+// Only these items subscribe to the page, so a view switch re-renders just them.
+function RightSidebarAliasStatusBarItem({
+  item,
+  action
+}: {
+  item: ActivePluginStatusBarItem
+  action: string
+}): React.JSX.Element {
+  const unavailableOnPage = useAppStore((state) =>
+    isRightSidebarActionUnavailable(action, {
+      activeView: state.activeView,
+      creationLayoutActive: selectWorktreeCreationSurfaceShown(state)
+    })
+  )
+  return <PluginStatusBarItem item={item} unavailableOnPage={unavailableOnPage} />
+}
+
 /** Items enabled plugins declare in `contributes.statusBarItems`. */
 export function PluginStatusBarItems({
   alignment = 'right'
@@ -100,7 +131,14 @@ export function PluginStatusBarItems({
   if (visibleItems.length === 0) {
     return null
   }
-  const segments = visibleItems.map((item) => <PluginStatusBarItem key={item.key} item={item} />)
+  const segments = visibleItems.map((item) => {
+    const handler = item.command?.handler
+    return handler?.type === 'built-in' && isRightSidebarAction(handler.action) ? (
+      <RightSidebarAliasStatusBarItem key={item.key} item={item} action={handler.action} />
+    ) : (
+      <PluginStatusBarItem key={item.key} item={item} />
+    )
+  })
   if (alignment === 'left') {
     return (
       // Why: gives way before right-side segments once usage reaches its floor; inner end padding stands in for the row gap.

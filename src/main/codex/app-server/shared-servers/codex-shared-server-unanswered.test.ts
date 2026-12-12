@@ -14,6 +14,7 @@ import {
   withKnownVersion
 } from './codex-shared-server-pool-fixture'
 import { CodexSharedServerPool } from './codex-shared-server-pool'
+import { CodexSharedServerUnanswered } from './codex-shared-server-unanswered'
 import {
   relayedPool,
   resetScriptedRelays,
@@ -44,6 +45,56 @@ async function openPair(pool: CodexSharedServerPool) {
     threadB: await startThread(connB)
   }
 }
+
+it('bounds rechecks while paused and retires an open only after its reading budget', () => {
+  vi.useFakeTimers()
+  let pausedSince: number | null = null
+  let totalPausedMs = 0
+  let reads = 0
+  const retired: string[] = []
+  const unanswered = new CodexSharedServerUnanswered(
+    (method) => retired.push(method),
+    () => {
+      reads += 1
+      return pausedSince === null ? totalPausedMs : performance.now() - pausedSince
+    }
+  )
+  unanswered.watch('thread/start', null, new Promise(() => {}))
+  vi.advanceTimersByTime(119_999)
+  pausedSince = performance.now()
+  const readsBeforePause = reads
+  vi.advanceTimersByTime(180_001)
+  expect(retired).toEqual([])
+  expect(reads - readsBeforePause).toBeLessThanOrEqual(38)
+
+  totalPausedMs = 180_001
+  pausedSince = null
+  vi.advanceTimersByTime(4_999)
+  expect(retired).toEqual([])
+  vi.advanceTimersByTime(1)
+  expect(retired).toEqual(['thread/start'])
+})
+
+it('ends the generic watch after activity even if reading stays paused', async () => {
+  vi.useFakeTimers()
+  const { pool, servers } = fakeCodex()
+  const { connA, connB, threadA } = await openPair(pool)
+  await expect(
+    connA.request('turn/start', { threadId: threadA, timesOut: true })
+  ).rejects.toBeInstanceOf(CodexAppServerTimeoutError)
+  await vi.advanceTimersByTimeAsync(119_999)
+  connA.pauseReading?.()
+  connB.pauseReading?.()
+  const server = servers[0]!
+  server.handlers.onNotification?.('item/agentMessage/delta', { threadId: threadA, delta: 'ok' })
+  expect(server.readingPaused).toBe(true)
+  expect(vi.getTimerCount()).toBe(1)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(vi.getTimerCount()).toBe(0)
+  await vi.advanceTimersByTimeAsync(86_400_000)
+  expect(vi.getTimerCount()).toBe(0)
+  expect(connA.closed).toBe(false)
+})
 
 it.each(['turn/start', 'thread/resume'])(
   'retires an unanswered %s while another chat streams and reopens on a new server',
@@ -78,7 +129,7 @@ it.each(['turn/start', 'thread/resume'])(
 it.each(['turn/started', 'approval', 'late error', 'oversized reply'] as const)(
   'keeps the shared server after %s even when turn/start timed out',
   async (evidence) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     const { a, b, connA, threadA, threadB } = await openPair(relayedPool(async () => true))
     const relay = scriptedRelays()[0]!
     const answer = Promise.withResolvers<void | { code: number; message: string }>()
@@ -249,7 +300,7 @@ it('clears both watchdog timers when closing a silent process that never reports
 })
 
 it('keeps a newer unanswered retry pending when an older timed-out turn/start replies and completes', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   const { connA, threadA } = await openPair(relayedPool(async () => true))
   const relay = scriptedRelays()[0]!
   const replyA = Promise.withResolvers<void>()
@@ -284,7 +335,7 @@ it('keeps a newer unanswered retry pending when an older timed-out turn/start re
 })
 
 it('bounds transport waiters for heard-but-unanswered turn/starts at 120 s', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   const { a, connA, threadA } = await openPair(relayedPool(async () => true))
   const relay = scriptedRelays()[0]!
   const never = Promise.withResolvers<void>()
@@ -307,7 +358,7 @@ it('bounds transport waiters for heard-but-unanswered turn/starts at 120 s', asy
 })
 
 it('never closes a shared server during quit hand-off when open-work read spans 120 s', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   const pool = relayedPool(async () => true)
   const { a, b, connA, connB, threadA, threadB } = await openPair(pool)
   const relay = scriptedRelays()[0]!
