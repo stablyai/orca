@@ -141,7 +141,8 @@ export async function resolveSymbolDefinitions(
       host.pathsExist,
       host.readFile,
       request.signal,
-      cacheScopeKey
+      cacheScopeKey,
+      importAtCursor.packageMode
     )
     if (request.signal?.aborted) {
       return []
