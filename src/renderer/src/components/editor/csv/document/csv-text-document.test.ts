@@ -30,6 +30,21 @@ describe('CSV text mutations', () => {
       ['a;b']
     ])
   })
+  it.each(['Price, EUR', 'City, State, Zip'])(
+    'keeps a semicolon file semicolon-separated after a header edit adds %s',
+    (header) => {
+      const document = parseCsvTextDocument('Item;Price\nTea;1,50\nCoffee;2,75\n', ';')
+      const result = mutateCsvTextDocument(document, {
+        kind: 'cells',
+        edits: [{ row: 0, column: 1, value: header }]
+      })
+      expect(parseCsv(result, detectCsvDelimiter('orders.csv', result)).rows).toEqual([
+        ['Item', header],
+        ['Tea', '1,50'],
+        ['Coffee', '2,75']
+      ])
+    }
+  )
   it('retains other tokens, BOM, mixed record endings and absent final newline', () => {
     const source = '\ufeff"name",note\r\n"Ada","a""b"\nBob,"two\r\nlines"\rEnd,last'
     const document = parseCsvTextDocument(source, ',')
