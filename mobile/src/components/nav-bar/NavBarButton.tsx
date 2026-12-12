@@ -25,6 +25,7 @@ type NavBarButtonProps = {
   icon: ComponentType<IconProps>
   accessibilityLabel: string
   onPress: () => void
+  /** Drawn size. The header stays at 36; a Duo rail control passes the 44pt target. */
   size?: number
   /** The screen or panel this button opens is showing. */
   active?: boolean
@@ -59,6 +60,7 @@ export function NavBarButton({
       // Keep opacity on Pressable (collapsable={false}) so pressing never reparents children during Android Fabric screen pops.
       style={({ pressed }) => [
         styles.target,
+        size >= 44 && styles.targetExact,
         pressed && styles.pressed,
         disabled && styles.disabled
       ]}
@@ -79,7 +81,7 @@ export function NavBarButton({
         ]}
       >
         <Icon
-          size={18}
+          size={size / 2}
           color={active ? colors.bgBase : (iconColor ?? colors.textPrimary)}
           strokeWidth={2.1}
         />
@@ -129,6 +131,8 @@ export function NavBarBadge({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   target: { padding: TARGET_PAD, margin: -TARGET_PAD },
+  // A 44pt Duo rail control is already the hit target; the header pad would grow it.
+  targetExact: { padding: 0, margin: 0 },
   button: {
     width: NAV_BAR_BUTTON_SIZE,
     height: NAV_BAR_BUTTON_SIZE,
