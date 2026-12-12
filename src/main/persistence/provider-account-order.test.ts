@@ -231,4 +231,65 @@ describe('provider account order', () => {
       )
     ).toEqual(result)
   })
+
+  it('persists pausedAccounts per provider across reopen, preserves them on manual select, and rejects unknown providers', async () => {
+    const personal = claude('personal')
+    const work = claude('work')
+    const first = codex('first')
+    writeDataFile({
+      schemaVersion: 1,
+      settings: {
+        claudeManagedAccounts: [personal, work],
+        codexManagedAccounts: [first],
+        activeClaudeManagedAccountId: 'personal'
+      }
+    })
+    const store = createStore()
+    store.updateSettings({
+      pausedAccounts: SettingsUpdate.parse({ pausedAccounts: { claude: ['work', 'work', ''] } })
+        .pausedAccounts
+    })
+    store.updateSettings({
+      pausedAccounts: SettingsUpdate.parse({ pausedAccounts: { codex: ['first'] } }).pausedAccounts
+    })
+    expect(store.getSettings().pausedAccounts).toEqual({
+      claude: ['work'],
+      codex: ['first']
+    })
+
+    // Manual selection of a paused account succeeds and does not resume it.
+    store.updateSettings({ activeClaudeManagedAccountId: 'work' })
+    expect(store.getSettings().activeClaudeManagedAccountId).toBe('work')
+    expect(store.getSettings().pausedAccounts).toEqual({
+      claude: ['work'],
+      codex: ['first']
+    })
+
+    // No-op and undefined writes preserve the existing reference.
+    const beforeNoop = store.getSettings()
+    expect(store.updateSettings({ pausedAccounts: { claude: ['work'] } })).toBe(beforeNoop)
+    expect(store.updateSettings({ pausedAccounts: undefined })).toBe(beforeNoop)
+
+    await store.flushAsync()
+    await closeTestStores()
+
+    const reopened = createStore()
+    const projected = projectHostOwnedSettings(reopened.getSettings())
+    expect(projected.pausedAccounts).toEqual({ claude: ['work'], codex: ['first'] })
+    expect(projected.hostSettingWrites).toContain('pausedAccounts')
+    expect(SettingsUpdate.safeParse({ pausedAccounts: { future: ['x'] } }).success).toBe(false)
+
+    // Resuming claude clears only claude and keeps codex.
+    reopened.updateSettings({ pausedAccounts: { claude: [] } })
+    expect(reopened.getSettings().pausedAccounts).toEqual({ codex: ['first'] })
+
+    // Repeated pause-and-delete cycles prune deleted IDs while preserving live paused accounts.
+    for (let i = 0; i < 100; i += 1) {
+      const temp = claude(`temp-${i}`)
+      reopened.updateSettings({ claudeManagedAccounts: [personal, work, temp] })
+      reopened.updateSettings({ pausedAccounts: { claude: ['work', temp.id] } })
+      reopened.updateSettings({ claudeManagedAccounts: [personal, work] })
+    }
+    expect(reopened.getSettings().pausedAccounts).toEqual({ claude: ['work'], codex: ['first'] })
+  })
 })

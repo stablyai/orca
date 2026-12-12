@@ -1,3 +1,6 @@
+import type { ClaudeRateLimitResetOutcome, ClaudeResetGrantsState } from './claude-reset-grants'
+export type * from './claude-reset-grants'
+
 export type RateLimitWindow = {
   /** Percentage of the window consumed (0–100). */
   usedPercent: number
@@ -82,7 +85,7 @@ export type UsageRateLimitFailureKind =
 /** Renderer-only: why a provider set up on this device shows no usage under the owning host. */
 export type OwnerNotSetUpPlaceholder =
   | { kind: 'not-configured'; ownerLabel: string; signInSavedHereOnly: boolean }
-  /** The host reports Claude on API-key billing and with no login alike, so it cannot say which. */
+  /** Hosts before API-key detection report Claude on API-key billing and with no login alike. */
   | { kind: 'claude-unknown'; ownerLabel: string }
 
 /** The account and runtime slot whose credentials a reading used; a null id is System default. */
@@ -113,6 +116,24 @@ export type UsageRateLimitMetadata = {
   authFailureAccount?: UsageReadingAccount & { accountId: string }
   /** Antigravity: the active login that produced this reading, when known without prompting. */
   account?: { id: string | null; email: string | null }
+  /** True when signed in with a session whose usage endpoint is not yet supported (e.g. Grok Build 2.0). */
+  unsupportedUsage?: boolean
+  /** When this login was last seen signed out, kept through later non-sign-in failures; not shown. */
+  signedOutAt?: number
+  /** Claude/Codex/Muse: this login bills an API key or custom endpoint, so it has no plan windows. */
+  apiKeyBilling?: true
+}
+
+/** Today's local usage for an API-key-billed reading; costUsd is null when nothing was priced. */
+export type ProviderApiSpend = {
+  /** Local calendar day (YYYY-MM-DD) on the host that read the logs. */
+  day: string
+  costUsd: number | null
+  /** Some of today's usage has no list price, so costUsd is a lower bound. */
+  partlyUnpriced: boolean
+  tokens: number
+  /** False when the agent's logs carry no prices at all (Muse). */
+  pricesKnown: boolean
 }
 
 export type ProviderRateLimits = {
@@ -144,7 +165,7 @@ export type ProviderRateLimits = {
   prepaidBalance?: PrepaidAccountBalance | null
   /** Named per-model buckets (Gemini models, Cursor plan pools). */
   buckets?: RateLimitBucket[]
-  /** Available earned Codex rate-limit reset credits, if reported. */
+  /** Available earned rate-limit reset credits (Codex) or summary of usable Claude grants. */
   rateLimitResetCredits?: {
     availableCount: number
     /** Total earned reset credits, including spent or expired credits, if reported. */
@@ -157,6 +178,8 @@ export type ProviderRateLimits = {
       grantedAt: number | null
     }[]
   } | null
+  /** Active-account Claude reset grants read while a usage window is at 100%. */
+  claudeResetGrants?: ClaudeResetGrantsState | null
   /** Subscription plan tier for the active account (Codex `plan_type`, e.g. "plus"). */
   planType?: string | null
   /** Unix ms timestamp of the last successful data update. */
@@ -165,6 +188,8 @@ export type ProviderRateLimits = {
   error: string | null
   status: ProviderRateLimitStatus
   usageMetadata?: UsageRateLimitMetadata
+  /** Today's estimated spend from local logs; set only on API-key-billed readings while usage tracking is on. */
+  apiSpend?: ProviderApiSpend | null
 }
 
 export type CodexRateLimitResetOutcome = 'reset' | 'nothingToReset' | 'noCredit' | 'alreadyRedeemed'
@@ -172,6 +197,11 @@ export type CodexRateLimitResetOutcome = 'reset' | 'nothingToReset' | 'noCredit'
 export type CodexRateLimitResetResult = {
   outcome: CodexRateLimitResetOutcome
   state: RateLimitState
+}
+
+export type ClaudeRateLimitResetResult = {
+  outcome: ClaudeRateLimitResetOutcome
+  state?: RateLimitState
 }
 
 export type RateLimitRuntimeTarget = {
@@ -198,11 +228,28 @@ export type AntigravityAccountUsage = {
   rateLimits: ProviderRateLimits | null
 }
 
+/** Why an inactive Antigravity account has no reading, or that its read is in flight. */
+export type InactiveAntigravityReadStatus =
+  | 'reading'
+  | 'failed'
+  | 'sign-in-hold'
+  | 'unsupported-sign-in'
+  | 'old-agy'
+  /** This host never reads inactive accounts (Windows, or a non-host target). */
+  | 'not-read'
+
+export type InactiveAntigravityRead = {
+  accountId: string
+  status: InactiveAntigravityReadStatus
+}
+
 export type GrokAccountStatus = {
   signedIn: boolean
   email: string | null
   teamId: string | null
   tokenFresh: boolean
+  /** False when signed in via Grok Build 2.0 (`cursor::session`), whose usage endpoint is not yet supported. */
+  usageSupported?: boolean
   error: string | null
 }
 
@@ -266,6 +313,8 @@ export type RateLimitState = {
   inactiveCodexAccounts: InactiveAccountUsage[]
   /** Saved Antigravity accounts for `antigravityTarget` with last-known cached readings. */
   antigravityAccounts?: AntigravityAccountUsage[]
+  /** Last inactive-read outcome per saved Antigravity account without a reading; absent on older hosts. */
+  inactiveAntigravityReads?: InactiveAntigravityRead[]
 }
 
 export type RuntimeTargetUsageProvider = 'claude' | 'codex'
@@ -276,9 +325,12 @@ export type AttributedProviderUsage = {
   reading: ProviderRateLimits | null
 }
 
+/** Providers a runtime-target read covers; Copilot has no Orca-selected account, so it is always the System default. */
+export type TargetUsageReadProvider = RuntimeTargetUsageProvider | 'copilot'
+
 /** One runtime target's selected-account usage; a provider is absent when its account is unknown. */
 export type RuntimeTargetUsageRead = Partial<
-  Record<RuntimeTargetUsageProvider, AttributedProviderUsage>
+  Record<TargetUsageReadProvider, AttributedProviderUsage>
 >
 
 /** One runtime target's Antigravity reading and saved-account cache; `switched` flags a mid-read login change. */

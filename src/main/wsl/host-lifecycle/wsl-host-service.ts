@@ -8,6 +8,7 @@ import { wakeWslHost } from './wsl-host-focus-reachability'
 import { connectWslHostsAtLaunch } from './wsl-host-launch-connect'
 import { ensureWslHostForRuntimeCall } from './wsl-host-runtime-call'
 import { forgetWslHostSwitchOffStateRead, wslHostFocusRefused } from './wsl-host-switch-off-gate'
+import { closeWslHostsOnSwitchOff } from './wsl-host-switch-off-disconnect'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type {
   WslHostAddResult,
@@ -82,7 +83,8 @@ export class WslHostService {
     }
     if (status.state === 'distro-stopped') {
       this.parked.add(record.environmentId)
-    } else if (status.state === 'ready') {
+    } else if (status.state === 'ready' || status.state === 'idle') {
+      // Idle (a restarted distro with nothing visible) runs; like an idle stop, it parks nothing.
       this.parked.delete(record.environmentId)
     }
     this.setStatus(record, status, connection)
@@ -169,11 +171,11 @@ export class WslHostService {
   /**
    * The setting governs new work only (Stage 1): turning it off refuses an add still in flight,
    * but saved hosts keep serving their projects, as in serve-only. Turning it on boots nothing.
+   * Once the bridge is offline, off means off (decision 4): connected hosts disconnect.
    */
   async enabledChanged(enabled: boolean): Promise<void> {
-    if (!enabled) {
-      this.disableGeneration += 1
-    }
+    this.disableGeneration += enabled ? 0 : 1
+    await closeWslHostsOnSwitchOff(enabled, this.connector, await this.records(), this.board)
   }
 
   /**

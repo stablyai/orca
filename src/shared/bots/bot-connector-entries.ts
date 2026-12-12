@@ -2,11 +2,17 @@
 // Google, Webhooks, the apps it signed in to through Composio, and the apps it has as tools. The
 // desktop and the phone both list these rows, each from what its own reads say of every service.
 import {
+  botDiscordServers,
+  botLarkApps,
   botLinearWorkspaces,
   botMembersFrom,
   botSlackApps,
+  botTelegramBots,
   type Bot,
-  type BotLinear
+  type BotDiscordServer,
+  type BotLarkApp,
+  type BotLinear,
+  type BotTelegramLink
 } from '../bot-types'
 import type { BotOwnTool, BotToolProblem } from '../bot-tools'
 import { COMPOSIO_SESSION_MCP_URL, type ComposioConnection } from '../composio/composio-apps'
@@ -50,6 +56,9 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
       /** Its app is installed but needs Slack's update, not a sign-in. */ updateNeeded?: true
     }
   | { kind: 'linear'; linear: BotLinear }
+  | { kind: 'discord'; discord: BotDiscordServer }
+  | { kind: 'telegram'; telegram: BotTelegramLink }
+  | { kind: 'lark'; lark: BotLarkApp }
   | {
       kind: 'github'
       /** None: GitHub as a whole, until it is linked and installed. */ installation?: ConnectorGitHubInstallation
@@ -77,6 +86,9 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
     updateNeeded: boolean
   }
   linearNeedsOwner: (workspace: BotLinear) => boolean
+  discordNeedsOwner?: (server: BotDiscordServer) => boolean
+  telegramNeedsOwner?: (tg: BotTelegramLink) => boolean
+  larkNeedsOwner?: (app: BotLarkApp) => boolean
   github: {
     /** The orgs Orca is installed in where the host is linked; none until read. */
     installations: readonly ConnectorGitHubInstallation[]
@@ -101,7 +113,16 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
 
 type ConnectorBot = Pick<
   Bot,
-  'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'members' | 'github' | 'google'
+  | 'slack'
+  | 'slackApps'
+  | 'linear'
+  | 'linearWorkspaces'
+  | 'discordServers'
+  | 'telegramBots'
+  | 'larkApps'
+  | 'members'
+  | 'github'
+  | 'google'
 >
 
 /** URL servers other than Composio's own, which is drawn as its apps. */
@@ -182,6 +203,42 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         needsOwner: facts.linearNeedsOwner(workspace)
       },
       { service: 'Linear', place: workspace.workspaceName }
+    )
+  }
+  for (const server of botDiscordServers(bot)) {
+    add(
+      {
+        kind: 'discord',
+        key: `discord:${server.guildId}`,
+        discord: server,
+        needsOwner: facts.discordNeedsOwner?.(server) ?? false
+      },
+      { service: 'Discord', place: server.guildName }
+    )
+  }
+  for (const tg of botTelegramBots(bot)) {
+    add(
+      {
+        kind: 'telegram',
+        key: `telegram:${tg.telegramBotId}`,
+        telegram: tg,
+        needsOwner: facts.telegramNeedsOwner?.(tg) ?? false
+      },
+      { service: 'Telegram', place: `@${tg.botUsername.replace(/^@+/, '')}` }
+    )
+  }
+  for (const app of botLarkApps(bot)) {
+    add(
+      {
+        kind: 'lark',
+        key: `lark:${app.appId}`,
+        lark: app,
+        needsOwner: facts.larkNeedsOwner?.(app) ?? false
+      },
+      {
+        service: app.region === 'feishu' ? 'Feishu' : 'Lark',
+        place: app.tenantName ?? app.botName ?? app.appId
+      }
     )
   }
   if (bot.github) {

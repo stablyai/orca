@@ -433,3 +433,37 @@ it('answers a teammate’s agent update with their own copy, never the share lis
   expect(answer.bot).not.toHaveProperty('shares')
   expect(answer.bot.chatSessionId).toBe('mates-home')
 })
+
+it('holds a teammate’s Slack member lookup to the shared agent’s own Slack workspaces', async () => {
+  expect(
+    await refusalOf('bots.slack.members', { botId: AGENT.id, teamId: 'T-OTHER', query: 'a' })
+  ).toBe('refused')
+  for (const teamId of ['T1', 'T2', undefined]) {
+    expect(
+      await refusalOf('bots.slack.members', { botId: AGENT.id, teamId, query: 'a' })
+    ).toBeNull()
+  }
+})
+
+it('refuses a teammate’s bots.update changes to Who can ask removals, mirrors, or connector bindings', async () => {
+  const updateSpy = vi.spyOn(runtime.bots, 'update')
+  const forbidden: Record<string, unknown>[] = [
+    { removeMember: { id: 'U1', source: 'slack' } },
+    { removeMembers: [{ id: 'U1', source: 'slack' }] },
+    { slackMirror: true },
+    { telegramMirror: true },
+    { slack: { appId: 'A1', teamId: 'T-OTHER' } },
+    { slackApps: [{ appId: 'A1', teamId: 'T-OTHER' }] },
+    { linear: { workspaceId: 'W-OTHER', workspaceName: 'Other' } },
+    { linearWorkspaces: [{ workspaceId: 'W-OTHER', workspaceName: 'Other' }] },
+    { github: { removedInstallationIds: [] } },
+    { discordServers: [{ guildId: '123456789012345678', guildName: 'Other' }] },
+    { larkApps: [{ appId: 'L1', region: 'lark' }] }
+  ]
+  for (const updates of forbidden) {
+    await expect(call(TEAMMATE, 'bots.update', { botId: AGENT.id, updates })).rejects.toThrow(
+      /Only (?:the|your) owner/
+    )
+  }
+  expect(updateSpy).not.toHaveBeenCalled()
+})

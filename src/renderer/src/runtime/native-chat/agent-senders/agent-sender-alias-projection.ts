@@ -28,7 +28,6 @@ type AliasPart = {
 type Memo = { owner: readonly unknown[]; hosts: Map<string, string | null>; part: AliasPart }
 const memo = new WeakMap<object, Memo>()
 const lastByBucket = new Map<string, AliasPart>()
-let aliasVisits = 0
 
 function part(
   id: string,
@@ -51,7 +50,6 @@ function part(
       return cached.part
     }
   }
-  aliasVisits += tabs.length
   const hosts = new Map<string, string | null>()
   const built = build((worktreeId) => {
     if (!hosts.has(worktreeId)) {

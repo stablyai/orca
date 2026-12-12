@@ -160,7 +160,6 @@ export type IGitProvider = {
     branchName: string,
     expectedHead: string
   ): Promise<void>
-  isGitRepo(path: string): boolean
   isGitRepoAsync(dirPath: string): Promise<{ isRepo: boolean; rootPath: string | null }>
   exec(
     args: string[],

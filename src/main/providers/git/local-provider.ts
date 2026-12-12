@@ -12,7 +12,6 @@ import {
   getRemoteFileUrl,
   getRemoteRepoLink
 } from '../../git/remotes/repo-remote-queries'
-import { isGitRepo } from '../../git/repositories/discovery/repo-detection'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
@@ -170,7 +169,6 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       getCommitDiff(worktreePath, args, { ...interactive, ...diffEncoding }),
     listWorktrees: (repoPath, listOptions) =>
       listWorktrees(repoPath, listOptions?.signal ? { ...base, signal: listOptions.signal } : base),
-    isGitRepo: (path) => isGitRepo(path),
     exec: (args, cwd, execOptions) =>
       gitExecFileAsync(args, {
         ...base,

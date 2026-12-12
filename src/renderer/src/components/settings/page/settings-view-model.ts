@@ -1,6 +1,7 @@
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { useCallback, useEffect, useRef } from 'react'
 import type { SettingsNavGroup } from '@/components/settings/navigation/settings-navigation-types'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsStoreModel } from './use-settings-store-model'
@@ -106,7 +107,9 @@ export function useSettingsNavigationActions(
       setHighlightedSettingsTarget(null)
       setGeneralSubPage(null)
       setMcpServerSubPage(null)
-      setProjectSubPage(null)
+      if (!(checkout && sectionId === activeSectionId)) {
+        setProjectSubPage(null)
+      }
       releaseNativeAccounts()
       if (checkout) {
         setSettingsProjectHostSelection(checkout.selectionKey, checkout.hostId, checkout.setupId)
@@ -196,14 +199,17 @@ export type SettingsNavigationActions = ReturnType<typeof useSettingsNavigationA
 export function buildSettingsViewModel(
   model: Pick<
     SettingsStoreModel,
-    | 'repos'
     | 'settingsSearchQuery'
     | 'activeSectionId'
     | 'settingsProjectList'
     | 'settingsProjectHostSelection'
     | 'settingsProjectSetupSelection'
+    | 'settingsHostScope'
   >,
-  navigation: Pick<SettingsNavigationModel, 'visibleNavSections' | 'neededSectionIds'>,
+  navigation: Pick<
+    SettingsNavigationModel,
+    'projectNavSections' | 'projectTree' | 'visibleNavSections' | 'neededSectionIds'
+  >,
   t: Translate = translate
 ) {
   const generalNavSections = navigation.visibleNavSections.filter(
@@ -220,10 +226,9 @@ export function buildSettingsViewModel(
       sections: generalNavSections.filter((section) => section.group === group.id)
     }))
     .filter((group) => group.sections.length > 0 || group.id === 'setup')
-  const projectBySection = new Map(
-    model.settingsProjectList.map((project) => [`repo-${project.representativeRepoId}`, project])
+  const activeProject = model.settingsProjectList.find(
+    (project) => `repo-${project.representativeRepoId}` === model.activeSectionId
   )
-  const activeProject = projectBySection.get(model.activeSectionId)
   const selection = activeProject
     ? getSettingsEntryHostSelection(
         activeProject,
@@ -231,22 +236,15 @@ export function buildSettingsViewModel(
         model.settingsProjectSetupSelection
       )
     : undefined
+  const fallbackHostId = getRuntimeTargetHostId(model.settingsHostScope.target)
   const activeCheckout = activeProject
-    ? getSettingsProjectSelectedSetup(activeProject.setups, selection?.hostId, selection?.setupId)
+    ? getSettingsProjectSelectedSetup(
+        activeProject.setups,
+        selection?.hostId,
+        selection?.setupId,
+        fallbackHostId
+      )
     : undefined
-  const repoNavSections = navigation.visibleNavSections
-    .filter((section) => section.group === 'repositories')
-    .map((section) => {
-      const repo = model.repos.find((entry) => entry.id === section.id.replace('repo-', ''))
-      return {
-        ...section,
-        badgeColor: repo?.badgeColor,
-        repoIcon: repo?.repoIcon,
-        upstream: repo?.upstream,
-        project: projectBySection.get(section.id),
-        activeCheckout: section.id === model.activeSectionId ? activeCheckout : undefined
-      }
-    })
   const isSectionMounted = (sectionId: string): boolean =>
     navigation.neededSectionIds.has(sectionId)
   const isFocusedShortcutsPane =
@@ -258,7 +256,10 @@ export function buildSettingsViewModel(
 
   return {
     generalNavGroups,
-    repoNavSections,
+    repoNavSections: navigation.projectNavSections,
+    projectTree: navigation.projectTree,
+    activeProject,
+    activeCheckout,
     isSectionMounted,
     isFocusedShortcutsPane,
     isFocusedSetupGuidePane,

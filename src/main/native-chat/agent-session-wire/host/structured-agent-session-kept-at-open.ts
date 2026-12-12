@@ -18,11 +18,11 @@ const KEPT_LISTING_OPEN_WAIT_MS = 1_500
 export async function structuredAgentSessionKeptAtOpen(
   record: Pick<
     AgentSessionConversationView,
-    'sessionId' | 'provider' | 'location' | 'lastRunPlacement'
+    'sessionId' | 'provider' | 'location' | 'lastRunPlacement' | 'ownerObservation'
   >,
   waitMs = KEPT_LISTING_OPEN_WAIT_MS
 ): Promise<boolean> {
-  return (await providerRelayRunLiveness(record, { waitMs, restart: true })) !== 'gone'
+  return (await providerRelayRunLiveness(record, { waitMs })) !== 'gone'
 }
 
 /**
@@ -40,5 +40,5 @@ export async function recoverStructuredAgentSessionKeptOpen(
   if (result !== null && typeof result === 'object' && 'failure' in result) {
     throw restoreJournalSqlFailure(result.failure)
   }
-  await journal.markQueueReopen(fence, openedSince)
+  await journal.markQueueReopen(fence, 'restart', openedSince)
 }

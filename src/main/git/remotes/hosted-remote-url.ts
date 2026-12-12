@@ -108,7 +108,8 @@ export function buildHostedRemoteFileUrl(
   relativePath: string,
   branch: string,
   line: number,
-  endLine?: number
+  endLine?: number,
+  atBranch?: string
 ): string | null {
   const remote = parseHostedRemote(remoteUrl)
   if (!remote) {
@@ -130,7 +131,8 @@ export function buildHostedRemoteFileUrl(
     const rangeSuffix = rangeEnd === undefined ? '' : `-${rangeEnd}`
     return `${baseUrl}/-/blob/${encodedBranch}${filePathSuffix}#L${line}${rangeSuffix}`
   }
-  return `${baseUrl}/src/${encodedBranch}${filePathSuffix}${encodeBitbucketFileLineFragment(relativePath, line, rangeEnd)}`
+  const atQuery = atBranch ? `?at=${encodeURIComponent(atBranch)}` : ''
+  return `${baseUrl}/src/${encodedBranch}${filePathSuffix}${atQuery}${encodeBitbucketFileLineFragment(relativePath, line, rangeEnd)}`
 }
 
 export function buildHostedRemoteCommitUrl(remoteUrl: string, sha: string): string | null {

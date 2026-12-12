@@ -5,6 +5,7 @@ import type {
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
+import { forgetProviderRelayOutputEnded } from './provider-relay-agent-capabilities'
 import { keepListedProviderRelays } from './provider-relay-listing-cleanup'
 import {
   bumpProviderRelayListingEpoch,
@@ -25,6 +26,8 @@ export type InstanceListing = {
   answered: boolean
   /** This daemon emits `outputEnded` on finished relays (`closesFinishedRelays: true`). */
   reportsOutputEnded: boolean
+  /** Reply authenticated the requested daemon start (`daemonInstance === instance` and hello matches). */
+  sameStart?: boolean
   listing: Promise<ReadonlyMap<string, ProviderRelayInfo> | null>
   /** The answer's cleanup, run once by the first ask that acts on it; an observer never runs it. */
   kept: Promise<void> | null
@@ -130,6 +133,9 @@ export function noteTargetedProviderRelayObservation(
     set.add(relayId)
     touchBoundedEntry(idleStoppedRelays, instance, set)
   } else {
+    if (!info) {
+      forgetProviderRelayOutputEnded(instance, relayId)
+    }
     const set = idleStoppedRelays.get(instance)
     if (set) {
       set.delete(relayId)
@@ -243,6 +249,8 @@ export function startProviderRelayInstanceListing(
       entry.keep = () => keepListedProviderRelays(channel, instance, result.relays)
       entry.answered = true
       entry.reportsOutputEnded = result.closesFinishedRelays === true
+      entry.sameStart =
+        result.daemonInstance === instance && client.getDaemonIdentity()?.launchNonce === instance
       noteReportsOutputEnded(instance, entry.reportsOutputEnded)
       replaceIdleStoppedRelays(instance, result.relays)
       entry.answer = new Map(result.relays.map((info) => [info.relayId, info]))
@@ -262,7 +270,8 @@ export function adoptProviderRelayFullListing(
   instance: string,
   result: ProviderRelayListResult,
   listingBefore: InstanceListing | undefined,
-  epochBefore?: number
+  epochBefore?: number,
+  sameStart = false
 ): InstanceListing {
   const reportsOutputEnded = result.closesFinishedRelays === true
   const startedAtEpoch = epochBefore ?? currentProviderRelayListingEpoch()
@@ -273,6 +282,7 @@ export function adoptProviderRelayFullListing(
     settledAt: Date.now(),
     answered: true,
     reportsOutputEnded,
+    sameStart,
     listing: Promise.resolve(answer),
     kept: null,
     cleaning: false,
@@ -322,6 +332,7 @@ export function providerRelayInstanceReportsOutputEnded(instance: string): boole
 
 export function forgetProviderRelayListingEntry(instance: string, relayId: string): void {
   instanceListings.get(instance)?.answer?.delete(relayId)
+  forgetProviderRelayOutputEnded(instance, relayId)
   const set = idleStoppedRelays.get(instance)
   if (set) {
     set.delete(relayId)
