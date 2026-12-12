@@ -79,12 +79,13 @@ function verifySavedPartitionRead(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   actual: LoadedWorkspaceLayoutRead,
-  source: 'session-cache' | 'incremental-reload'
+  source: 'session-cache' | 'incremental-reload',
+  allowLargePartition = false
 ): void {
   if (
     !(import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') ||
     !isMainLayoutCacheOracleEnabled() ||
-    workspaceKeys(session).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+    (!allowLargePartition && workspaceKeys(session).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)
   ) {
     return
   }
@@ -309,7 +310,7 @@ export function advanceSavedPartitionForViewWrite(args: SavedPartitionViewAdvanc
   recordLoadDelta(nextLoad, previous.load, built.deltaKeys, false)
   storeSessionRead(hostId, nextSession, nextLoad)
   hosts!.set(hostId, { session: nextSession, load: nextLoad })
-  verifySavedPartitionRead(hostId, nextSession, built.nextLoaded, 'incremental-reload')
+  verifySavedPartitionRead(hostId, nextSession, built.nextLoaded, 'incremental-reload', true)
   return true
 }
 

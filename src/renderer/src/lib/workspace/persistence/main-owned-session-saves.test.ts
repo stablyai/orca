@@ -1,16 +1,18 @@
 // A window's debounced saves send only the fields that changed. On a main-owned layout each one becomes a view record,
 // and main must keep every view fact the save did not change, and every one it did.
 
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import * as windowViewRecordModule from '../../../../../shared/workspace-layout/persistence/window-view-record'
 import {
   viewRecordWorkspacesOf,
   windowViewRecordOf,
   type WindowViewRecord
 } from '../../../../../shared/workspace-layout/persistence/window-view-record'
+import { verifyWindowViewRecordOracle } from './main-owned-session-view-dedup'
 import { PartitionSaveIndex } from './partition-save-index'
 import { buildWindowViewRecordFromCopy } from './window-view-record-from-copy'
 import {
@@ -511,7 +513,22 @@ describe('sparse window saves on a main-owned layout', () => {
       edited.unifiedTabs![key(2)]![1]!.label = 'Renamed 2'
       edited.lastVisitedAtByWorktreeId = { ...edited.lastVisitedAtByWorktreeId, [key(6)]: 1234 }
       const diff = acknowledged.diff(host, edited)
+      const oracleSpy = vi.spyOn(windowViewRecordModule, 'windowViewRecordOf')
       const mapped = entriesWithMainOwnedView(host, edited, diff.patch)
+      // The full extraction oracle must run on the seeded initial save (not skip it).
+      expect(oracleSpy).toHaveBeenCalled()
+      oracleSpy.mockRestore()
+      expect(() =>
+        verifyWindowViewRecordOracle(
+          host,
+          stored,
+          edited,
+          diff.patch,
+          new Set(['unifiedTabs', 'lastVisitedAtByWorktreeId']),
+          { ...mapped.view!, workspaces: [key(1)] },
+          new Set([key(6)])
+        )
+      ).toThrow(/renderer-window-view-record-parity/)
       expect(diff.patch.fields).toEqual({})
       expect(mapped.view).toBeDefined()
       expect(new Set(mapped.view!.workspaces)).toEqual(new Set([key(1), key(2), key(6)]))

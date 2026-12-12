@@ -256,15 +256,21 @@ function buildMainOwnedEntriesResult(
     isInitialSeeded && rawWorkspaces
       ? filterInitialSeededWorkspaces(rawWorkspaces, windowState, changedVisitWorkspaces)
       : rawWorkspaces
-  let rawView: WindowViewRecord | undefined
-  if (workspaces?.size !== 0) {
-    rawView =
-      buildWindowViewRecordFromCopy(windowState, workspaces, changed, index) ??
-      windowViewRecordOf(hostId, windowState, workspaces && [...workspaces], changed)
-  }
-  if (!isInitialSeeded) {
-    verifyWindowViewRecordOracle(hostId, previous, windowState, patch, changed, rawView)
-  }
+  const rawView =
+    workspaces?.size === 0
+      ? undefined
+      : (buildWindowViewRecordFromCopy(windowState, workspaces, changed, index) ??
+        windowViewRecordOf(hostId, windowState, workspaces && [...workspaces], changed))
+  const initialVisits = isInitialSeeded ? changedVisitWorkspaces : undefined
+  verifyWindowViewRecordOracle(
+    hostId,
+    previous,
+    windowState,
+    patch,
+    changed,
+    rawView,
+    initialVisits
+  )
   if (!rawView || (!hasVisitChange && !hasWindowViewRecordMaps(rawView))) {
     if (hasEmptiedCopy) {
       emptiedViewHosts.delete(hostId)
@@ -278,9 +284,7 @@ function buildMainOwnedEntriesResult(
   if (!pruned) {
     return { patch: stripped }
   }
-  return workspaces === null
-    ? { patch: stripped, view: pruned, isWholeView: true }
-    : { patch: stripped, view: pruned }
+  return { patch: stripped, view: pruned, ...(workspaces === null ? { isWholeView: true } : {}) }
 }
 
 /** An entries patch without layout fields, with the view of the workspaces whose layout records changed. */

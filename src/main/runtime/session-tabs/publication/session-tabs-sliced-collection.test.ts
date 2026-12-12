@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../../../../shared/remote-runtime/protocol/protocol-version'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import * as eventLoopYield from '../../../../shared/concurrency/event-loop-yield'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
@@ -9,7 +11,10 @@ import {
   listSessionTabsInventory,
   subscribeSessionTabsInventory
 } from '../../rpc/methods/session-tabs/session-tabs-inventory'
-import { MAX_SYNC_TAIL_REPROJECTS } from './collect-session-tabs-frames'
+import {
+  collectSlicedMobileSessionTabsFrames,
+  MAX_SYNC_TAIL_REPROJECTS
+} from './collect-session-tabs-frames'
 
 class SlicedCollectionRuntime extends OrcaRuntimeService {
   projectedCount = 0
@@ -459,5 +464,355 @@ describe('sliced session-tabs frame collection', () => {
     // Initial pass yields (count - 1) times plus sliced catch-up pass yields (count - 1) times;
     // an unbounded synchronous redo tail would only yield during the initial pass.
     expect(yieldCalls).toBeGreaterThanOrEqual((count - 1) * 2)
+  })
+
+  it('revalidates already-projected owed/live chat frames for a late phone caller joining an in-flight pass', async () => {
+    const chatStatusByPane = new Map<string, AgentStatusIpcPayload[]>()
+    const chatPane = chatPaneKey('chat-1')
+    const makeRow = (state: 'working' | 'done', receivedAt: number): AgentStatusIpcPayload => ({
+      connectionId: 'conn-chat',
+      paneKey: chatPane,
+      worktreeId: 'repo::/wt-1',
+      agentType: 'codex',
+      state,
+      prompt: '',
+      stateStartedAt: receivedAt,
+      receivedAt
+    })
+    chatStatusByPane.set(chatPane, [makeRow('working', 100)])
+
+    class RealProjectorRuntime extends OrcaRuntimeService {
+      protected override async refreshMobileSessionPtyInventory(): Promise<PtyControllerInventory> {
+        return {
+          livePtyIds: new Set(),
+          allLivePtyIds: new Set(),
+          terminalIdentityByPtyId: new Map(),
+          queriedHostIds: new Set([LOCAL_EXECUTION_HOST_ID])
+        }
+      }
+
+      seedChatWorktree(worktreeId: string, sessionId: string, version = 1): void {
+        this.storeMobileSessionSnapshot(worktreeId, {
+          worktree: worktreeId,
+          publicationEpoch: 'epoch-1',
+          snapshotVersion: version,
+          activeGroupId: 'group-1',
+          activeTabId: `chat:${sessionId}`,
+          activeTabType: 'agent-session',
+          tabs: [
+            {
+              type: 'agent-session',
+              id: `chat:${sessionId}`,
+              sessionId,
+              agent: 'codex',
+              isActive: true,
+              title: 'Chat'
+            }
+          ]
+        })
+      }
+    }
+
+    const runtime = new RealProjectorRuntime(null, undefined, {
+      getAgentProviderSessionRowsForPane: (paneKey) => chatStatusByPane.get(paneKey) ?? [],
+      getPublicAgentStatusSnapshotForPane: (paneKey) => chatStatusByPane.get(paneKey) ?? []
+    })
+    await runtime.syncWindowGraph(0, { tabs: [], leaves: [], mobileSessionTabs: [] })
+    runtime.seedChatWorktree('repo::/wt-1', 'chat-1', 1)
+    runtime.seedChatWorktree('repo::/wt-2', 'chat-2', 1)
+    runtime.seedChatWorktree('repo::/wt-3', 'chat-3', 1)
+
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => {
+      clock += 9
+      return clock
+    })
+    let releaseYield!: () => void
+    const firstYieldGate = new Promise<void>((resolve) => {
+      releaseYield = resolve
+    })
+    let markEnteredYield!: () => void
+    const enteredFirstYield = new Promise<void>((resolve) => {
+      markEnteredYield = resolve
+    })
+    const realYield = eventLoopYield.yieldToEventLoop
+    let yieldCount = 0
+    vi.spyOn(eventLoopYield, 'yieldToEventLoop').mockImplementation(async () => {
+      yieldCount += 1
+      if (yieldCount === 1) {
+        markEnteredYield()
+        await firstYieldGate
+      }
+      await realYield()
+    })
+
+    const desktopReq = listSessionTabsInventory({
+      runtime,
+      clientId: 'desktop-renderer',
+      caller: { kind: 'desktop' },
+      requestId: 'req-desktop-late-join'
+    })
+    // Wait until the first slice projected repo::/wt-1 as working v1 and paused at yield.
+    await enteredFirstYield
+    expect(yieldCount).toBe(1)
+
+    // Chat finishes while yielded; with no phone listening yet, touch owes an unpublished version without bumping sequence.
+    chatStatusByPane.set(chatPane, [makeRow('done', 200)])
+    runtime.touchSessionTabList(
+      { workspaceId: 'repo::/wt-1', holder: undefined },
+      { statusPaneKeys: [chatPane] }
+    )
+
+    const phoneReq = listSessionTabsInventory({
+      runtime,
+      clientId: 'phone-1',
+      caller: { kind: 'paired-device', deviceId: 'phone-1' },
+      requestId: 'req-phone-late-join'
+    })
+    releaseYield()
+
+    await desktopReq
+    const phoneReply = await phoneReq
+    const wt1 = phoneReply.snapshots.find((frame) => frame.worktree === 'repo::/wt-1')
+    expect(wt1?.snapshotVersion).toBe(2)
+    expect(wt1?.tabs[0]?.type === 'agent-session' ? wt1.tabs[0].chatStatus?.state : undefined).toBe(
+      'done'
+    )
+  })
+
+  it('starts a fresh pass cleanly when a new caller connects after the sole caller cancels at a yield', async () => {
+    const runtime = await createRuntime()
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => {
+      clock += 9
+      return clock
+    })
+    let releaseYield!: () => void
+    const yieldGate = new Promise<void>((resolve) => {
+      releaseYield = resolve
+    })
+    let markPaused!: () => void
+    const enteredYield = new Promise<void>((resolve) => {
+      markPaused = resolve
+    })
+    const realYield = eventLoopYield.yieldToEventLoop
+    let paused = false
+    vi.spyOn(eventLoopYield, 'yieldToEventLoop').mockImplementation(async () => {
+      if (!paused) {
+        paused = true
+        markPaused()
+        await yieldGate
+      }
+      await realYield()
+    })
+
+    const soleAbort = new AbortController()
+    const canceledReq = listSessionTabsInventory({
+      runtime,
+      clientId: 'desktop-renderer',
+      caller: { kind: 'desktop' },
+      requestId: 'req-sole-cancel',
+      signal: soleAbort.signal
+    })
+    await enteredYield
+    expect(paused).toBe(true)
+
+    soleAbort.abort()
+    await expect(canceledReq).rejects.toThrow('client_disconnected')
+
+    // Reconnect BEFORE the aborted pass resumes from its yield.
+    const freshReq = listSessionTabsInventory({
+      runtime,
+      clientId: 'desktop-renderer',
+      caller: { kind: 'desktop' },
+      requestId: 'req-fresh-reconnect'
+    })
+    releaseYield()
+
+    const freshReply = await freshReq
+    expect(freshReply.snapshots.map((frame) => frame.worktree)).toEqual([
+      'repo::/wt-1',
+      'repo::/wt-2',
+      'repo::/wt-3'
+    ])
+  })
+
+  it('uses chatPaneKey with its leaf suffix so active chat hook status changes never serve stale cached frames under oracle', async () => {
+    const prevOracle = process.env.ORCA_LAYOUT_CACHE_ORACLE
+    process.env.ORCA_LAYOUT_CACHE_ORACLE = '1'
+    try {
+      const chatPane = chatPaneKey('chat-active')
+      const chatStatusByPane = new Map<string, AgentStatusIpcPayload[]>([
+        [
+          chatPane,
+          [
+            {
+              connectionId: 'conn-chat',
+              paneKey: chatPane,
+              worktreeId: 'repo::/wt-chat',
+              agentType: 'codex',
+              state: 'working',
+              prompt: '',
+              stateStartedAt: 100,
+              receivedAt: 100
+            }
+          ]
+        ]
+      ])
+      // Do NOT override toMobileSessionTabsResult so the real layout-cache oracle runs.
+      const runtime = new OrcaRuntimeService(null, undefined, {
+        getAgentProviderSessionRowsForPane: (paneKey) => chatStatusByPane.get(paneKey) ?? [],
+        getPublicAgentStatusSnapshotForPane: (paneKey) => chatStatusByPane.get(paneKey) ?? []
+      })
+      await runtime.syncWindowGraph(0, {
+        tabs: [],
+        leaves: [],
+        mobileSessionTabs: [
+          {
+            worktree: 'repo::/wt-chat',
+            publicationEpoch: 'epoch-1',
+            snapshotVersion: 1,
+            activeGroupId: 'group-1',
+            activeTabId: 'chat:chat-active',
+            activeTabType: 'agent-session',
+            tabs: [
+              {
+                type: 'agent-session',
+                id: 'chat:chat-active',
+                sessionId: 'chat-active',
+                agent: 'codex',
+                isActive: true,
+                title: 'Active Chat'
+              }
+            ]
+          }
+        ]
+      })
+
+      const first = await listSessionTabsInventory({
+        runtime,
+        clientId: 'desktop-renderer',
+        caller: { kind: 'desktop' },
+        requestId: 'req-chat-1'
+      })
+      expect(
+        first.snapshots[0]?.tabs[0]?.type === 'agent-session'
+          ? first.snapshots[0].tabs[0].chatStatus?.state
+          : undefined
+      ).toBe('working')
+
+      // Mutate only the hook row at chatPaneKey without bumping snapshotVersion or changeSequence.
+      chatStatusByPane.set(chatPane, [
+        {
+          connectionId: 'conn-chat',
+          paneKey: chatPane,
+          worktreeId: 'repo::/wt-chat',
+          agentType: 'codex',
+          state: 'done',
+          prompt: '',
+          stateStartedAt: 200,
+          receivedAt: 200
+        }
+      ])
+
+      const second = await listSessionTabsInventory({
+        runtime,
+        clientId: 'phone-1',
+        caller: { kind: 'paired-device', deviceId: 'phone-1' },
+        requestId: 'req-chat-2'
+      })
+      expect(
+        second.snapshots[0]?.tabs[0]?.type === 'agent-session'
+          ? second.snapshots[0].tabs[0].chatStatus?.state
+          : undefined
+      ).toBe('done')
+    } finally {
+      if (prevOracle === undefined) {
+        delete process.env.ORCA_LAYOUT_CACHE_ORACLE
+      } else {
+        process.env.ORCA_LAYOUT_CACHE_ORACLE = prevOracle
+      }
+    }
+  })
+
+  it('keeps the synchronous tail limit enforced on the final attempt under sustained churn across 100 uncacheable worktrees', async () => {
+    const snapshots = new Map<string, RuntimeMobileSessionTabsSnapshot>()
+    for (let i = 0; i < 100; i += 1) {
+      const wt = `repo::/wt-${i}`
+      snapshots.set(wt, {
+        worktree: wt,
+        publicationEpoch: 'epoch-1',
+        snapshotVersion: 1,
+        activeGroupId: 'group-1',
+        activeTabId: `${wt}:tab-1`,
+        activeTabType: 'terminal',
+        tabs: [
+          {
+            type: 'terminal',
+            id: `${wt}:tab-1`,
+            parentTabId: `${wt}:tab-1`,
+            leafId: `${wt}:leaf-1`,
+            isActive: true,
+            title: `Worktree ${i}`
+          }
+        ]
+      })
+    }
+
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => {
+      clock += 9
+      return clock
+    })
+    let changeSequence = 1
+    const realYield = eventLoopYield.yieldToEventLoop
+    vi.spyOn(eventLoopYield, 'yieldToEventLoop').mockImplementation(async () => {
+      changeSequence += 1
+      await realYield()
+    })
+
+    let inSyncTail = false
+    let syncTailProjections = 0
+    let maxSyncTailProjections = 0
+
+    const result = await collectSlicedMobileSessionTabsFrames({
+      readSnapshots: () => snapshots.values(),
+      readCurrentSnapshot: (wt) => snapshots.get(wt),
+      readFreshnessToken: () => undefined,
+      readChangeSequence: () => changeSequence,
+      projectFrame: (snapshot) => {
+        if (inSyncTail) {
+          syncTailProjections += 1
+        }
+        return {
+          worktree: snapshot.worktree,
+          publicationEpoch: snapshot.publicationEpoch,
+          snapshotVersion: snapshot.snapshotVersion,
+          activeGroupId: snapshot.activeGroupId,
+          activeTabId: snapshot.activeTabId,
+          activeTabType: snapshot.activeTabType,
+          tabs: []
+        }
+      },
+      finalize: (frames) => frames,
+      withSyncTail: (consume) => {
+        syncTailProjections = 0
+        inSyncTail = true
+        try {
+          return consume()
+        } finally {
+          inSyncTail = false
+          maxSyncTailProjections = Math.max(maxSyncTailProjections, syncTailProjections)
+        }
+      },
+      redoOnChange: true,
+      frameCache: new Map()
+    })
+
+    expect(result.snapshots).toHaveLength(100)
+    expect(result.snapshots.map((frame) => frame.worktree)).toEqual(
+      Array.from({ length: 100 }, (_, i) => `repo::/wt-${i}`)
+    )
+    expect(maxSyncTailProjections).toBeLessThanOrEqual(MAX_SYNC_TAIL_REPROJECTS)
   })
 })

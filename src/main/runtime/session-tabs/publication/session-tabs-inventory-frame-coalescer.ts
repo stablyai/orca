@@ -238,7 +238,7 @@ export class SessionTabsInventoryFrameCoalescer {
       assertActive(deps.signal)
     }
     const callerStartSequence = deps.readChangeSequence()
-    const shared = await this.joinOrStartSharedPass(deps)
+    const { result: shared, joinedExisting } = await this.joinOrStartSharedPass(deps)
     assertActive(deps.signal)
     const fullDeps: SlicedFrameCollectionDeps = {
       ...deps,
@@ -246,8 +246,9 @@ export class SessionTabsInventoryFrameCoalescer {
       pruneFrameCache: true
     }
     const projectedByWorktree = new Map<string, CachedSessionTabsFrame>()
+    // Revalidate already-projected workspaces for late joiners (owed versions and uncacheable live frames).
     const pass: SlicedBasePassResult =
-      shared.changeSequence >= callerStartSequence
+      !joinedExisting && shared.changeSequence >= callerStartSequence
         ? { projected: [...shared.projected], changeSequence: shared.changeSequence }
         : await runSlicedProjectionPass(fullDeps, projectedByWorktree)
     return await finishWithBoundedSyncTail(fullDeps, pass, projectedByWorktree)
@@ -255,9 +256,10 @@ export class SessionTabsInventoryFrameCoalescer {
 
   private async joinOrStartSharedPass(
     deps: Omit<SlicedFrameCollectionDeps, 'frameCache' | 'pruneFrameCache'>
-  ): Promise<SlicedBasePassResult> {
+  ): Promise<{ result: SlicedBasePassResult; joinedExisting: boolean }> {
     let entry = this.inFlight
-    if (!entry) {
+    const joinedExisting = Boolean(entry && !entry.controller.signal.aborted)
+    if (!joinedExisting) {
       const controller = new AbortController()
       const sharedLocal = new Map<string, CachedSessionTabsFrame>()
       const created: SharedInFlightCollection = {
@@ -279,25 +281,30 @@ export class SessionTabsInventoryFrameCoalescer {
           }
         })
       }
+      void created.promise.catch(() => undefined)
       this.inFlight = created
       entry = created
     }
-    entry.waiters += 1
+    const active = entry!
+    active.waiters += 1
     let settledWaiter = false
     const releaseWaiter = (): void => {
       if (settledWaiter) {
         return
       }
       settledWaiter = true
-      entry.waiters -= 1
-      if (entry.waiters <= 0) {
-        entry.controller.abort()
+      active.waiters -= 1
+      if (active.waiters <= 0) {
+        if (this.inFlight === active) {
+          this.inFlight = null
+        }
+        active.controller.abort()
       }
     }
     const onAbort = (): void => releaseWaiter()
     deps.signal?.addEventListener('abort', onAbort, { once: true })
     try {
-      return await waitUnlessAborted(entry.promise, deps.signal)
+      return { result: await waitUnlessAborted(active.promise, deps.signal), joinedExisting }
     } finally {
       deps.signal?.removeEventListener('abort', onAbort)
       releaseWaiter()

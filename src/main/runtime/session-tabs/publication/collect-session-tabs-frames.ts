@@ -220,19 +220,19 @@ export async function finishWithBoundedSyncTail(
             retry: false
             result: { snapshots: RuntimeMobileSessionTabsResult[]; changeSequence: number }
           }
+      const finish = (
+        frames: RuntimeMobileSessionTabsResult[],
+        changeSequence: number
+      ): TailOutcome => {
+        deps.signal?.removeEventListener('abort', releaseProjected)
+        return { retry: false, result: { snapshots: deps.finalize(frames), changeSequence } }
+      }
       const outcome = await deps.withSyncTail<TailOutcome>(() => {
         assertActive(deps.signal)
         const didRedo =
           Boolean(deps.redoOnChange) && deps.readChangeSequence() !== pass.changeSequence
         if (!didRedo) {
-          deps.signal?.removeEventListener('abort', releaseProjected)
-          return {
-            retry: false,
-            result: {
-              snapshots: deps.finalize(pass.projected),
-              changeSequence: pass.changeSequence
-            }
-          }
+          return finish(pass.projected, pass.changeSequence)
         }
         deps.beginSlice?.()
         const currentSnapshots = [...deps.readSnapshots()]
@@ -256,8 +256,11 @@ export async function finishWithBoundedSyncTail(
             missIndices.push(i)
           }
         }
-        if (missIndices.length > MAX_SYNC_TAIL_REPROJECTS && redoPass < MAX_SLICED_REDO_PASSES) {
-          return { retry: true }
+        if (missIndices.length > MAX_SYNC_TAIL_REPROJECTS) {
+          // Under sustained churn, keep the sync tail bounded and return the latest sliced pass.
+          return redoPass < MAX_SLICED_REDO_PASSES
+            ? { retry: true }
+            : finish(pass.projected, pass.changeSequence)
         }
         for (const missIndex of missIndices) {
           const snapshot = currentSnapshots[missIndex]!
@@ -278,15 +281,8 @@ export async function finishWithBoundedSyncTail(
         if (deps.frameCache && deps.pruneFrameCache) {
           pruneStaleCacheEntries(deps.frameCache, currentSnapshots)
         }
-        deps.signal?.removeEventListener('abort', releaseProjected)
-        return {
-          retry: false,
-          result: {
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every slot is filled from cache or missIndices.
-            snapshots: deps.finalize(baseFrames as RuntimeMobileSessionTabsResult[]),
-            changeSequence: deps.readChangeSequence()
-          }
-        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every slot is filled from cache or missIndices.
+        return finish(baseFrames as RuntimeMobileSessionTabsResult[], deps.readChangeSequence())
       })
       if (!outcome.retry) {
         return outcome.result

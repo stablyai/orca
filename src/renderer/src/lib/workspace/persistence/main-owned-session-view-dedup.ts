@@ -281,7 +281,8 @@ export function verifyWindowViewRecordOracle(
   windowState: WorkspaceSessionState,
   patch: WorkspaceSessionEntriesPatch,
   changed: ReadonlySet<string>,
-  rawView: WindowViewRecord | undefined
+  rawView: WindowViewRecord | undefined,
+  initialSeededVisitWorkspaces?: ReadonlySet<string>
 ): void {
   if (
     (import.meta.env.MODE !== 'e2e' && import.meta.env.MODE !== 'test') ||
@@ -290,7 +291,15 @@ export function verifyWindowViewRecordOracle(
   ) {
     return
   }
-  const expectedWorkspaces = viewRecordWorkspacesOf([previous ?? {}, windowState], patch)
+  const rawExpectedWorkspaces = viewRecordWorkspacesOf([previous ?? {}, windowState], patch)
+  const expectedWorkspaces =
+    initialSeededVisitWorkspaces && rawExpectedWorkspaces
+      ? filterInitialSeededWorkspaces(
+          rawExpectedWorkspaces,
+          windowState,
+          initialSeededVisitWorkspaces
+        )
+      : rawExpectedWorkspaces
   const expectedView =
     expectedWorkspaces?.size === 0
       ? undefined

@@ -278,7 +278,8 @@ describe('a window view record on a main-owned layout', () => {
       }
 
       // Subsequent reads hit the owner cache without loadWholePartition, and row refresh stays dirty-scoped.
-      expect(readSavedPartition(host, currentSession, storeOwner).source).toBe('owner-cache')
+      const cachedAfterAdvance = readSavedPartition(host, currentSession, storeOwner)
+      expect(cachedAfterAdvance.source).toBe('owner-cache')
       expect(publisher.refreshOwnedRows(undefined, true)).toBe(true)
       expect(fallbackTracker.read()).toBeNull()
       expect(replacedWorktrees).toHaveLength(70)
@@ -286,8 +287,48 @@ describe('a window view record on a main-owned layout', () => {
         new Set(Array.from({ length: 70 }, (_, i) => key(i)))
       )
 
-      // Exact layout parity with a full merge.
+      // Exact cache-content parity with a fresh load of the persisted session, and exact layout parity with a full merge.
+      const freshLoaded = loadWorkspaceLayoutWithoutReport(
+        host,
+        currentSession,
+        nameBasedLoadContext()
+      )
+      expect(cachedAfterAdvance.load.loaded.layout.workspaces).toEqual(
+        freshLoaded.layout.workspaces
+      )
+      expect(cachedAfterAdvance.load.loaded.desktopView).toEqual(freshLoaded.desktopView)
+      expect({
+        tabLabels: cachedAfterAdvance.load.loaded.facts.tabLabels,
+        terminalRows: cachedAfterAdvance.load.loaded.facts.terminalRows,
+        scrollback: cachedAfterAdvance.load.loaded.facts.scrollback,
+        browserTabs: cachedAfterAdvance.load.loaded.facts.browserTabs
+      }).toEqual({
+        tabLabels: freshLoaded.facts.tabLabels,
+        terminalRows: freshLoaded.facts.terminalRows,
+        scrollback: freshLoaded.facts.scrollback,
+        browserTabs: freshLoaded.facts.browserTabs
+      })
       expect(layoutOf(currentSession)).toEqual(layoutOf(mergedWindowSave(stored, window)))
+
+      // The oracle must verify large-partition (> 64 workspaces) advances and throw on cache drift.
+      const driftedFacts = {
+        ...partitionAdvance!.facts,
+        tabLabels: {
+          ...partitionAdvance!.facts.tabLabels,
+          [key(0)]: { 'chat-0': 'CORRUPTED' }
+        }
+      }
+      expect(() =>
+        advanceSavedPartitionForViewWrite({
+          hostId: host,
+          previousSession: currentSession,
+          nextSession: { ...currentSession },
+          owner: storeOwner,
+          desktopViewMaps: partitionAdvance!.desktopViewMaps,
+          facts: driftedFacts,
+          changedWorkspaces: [key(0)]
+        })
+      ).toThrow(/saved-partition-layout-cache/)
     } finally {
       if (prevOracle === undefined) {
         delete process.env.ORCA_LAYOUT_CACHE_ORACLE

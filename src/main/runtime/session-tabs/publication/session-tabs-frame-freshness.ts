@@ -13,7 +13,7 @@ import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
 } from '../../terminal/surface/layout-cache-oracle-gate'
-import { CHAT_PANE_ADDRESS_PREFIX } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { mobileTerminalTabPaneKey } from '../../session-lifecycle/projection/mobile-terminal-tab-pane-key'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
@@ -142,9 +142,9 @@ export function computeSessionTabsFreshnessToken(
       continue
     }
     if (tab.type === 'agent-session') {
-      const paneKey = `${CHAT_PANE_ADDRESS_PREFIX}${tab.sessionId}`
+      const paneKey = chatPaneKey(tab.sessionId)
       const hookRows = deps.getProviderSessionRows(paneKey)
-      if (hookRows && hookRows.length > 0) {
+      if ((hookRows && hookRows.length > 0) || deps.getStatusRows(paneKey, null).length > 0) {
         return undefined
       }
       if (!checkedSavedTabs) {
