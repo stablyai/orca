@@ -1,5 +1,4 @@
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { useAppStore } from '../../store/index'
 import TabGroupPanel from './TabGroupPanel'
 import {
   ALL_OUTER_EDGES,
@@ -14,6 +13,7 @@ import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/pers
 
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
 import { MIN_SPLIT_RATIO } from '../pane-resize/pane-split-drag-ratio'
+import { appStoreActions } from '@/store/actions'
 
 // A tab floor, both scroll buttons, + and pane actions.
 const STRIP_FLOOR_WIDTH = 160
@@ -45,8 +45,8 @@ function SplitNode({
   isTabDragActive: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
 }): React.JSX.Element {
-  const setTabGroupSplitRatio = useAppStore((state) => state.setTabGroupSplitRatio)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
+  const setTabGroupSplitRatio = appStoreActions.setTabGroupSplitRatio
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   if (node.type === 'leaf') {
     const edges = edgesByGroupId.get(node.groupId) ?? ALL_OUTER_EDGES

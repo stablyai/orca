@@ -8,6 +8,7 @@ import type { Bot } from '../../shared/bot-types'
 import { starterSoul } from '../../shared/bot-soul'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import { getDiskBaselineSignature } from '../../shared/file-write/disk-baseline-signature'
 import { writeLocalTextFileWithDiskPrecondition } from '../filesystem/local-file-io/local-disk-write-precondition'
@@ -25,6 +26,8 @@ export type BotHomeFilesystem = {
   listNames(path: string): Promise<string[]>
   /** A file's size and last change; null when it is missing or unreadable. */
   statFile(path: string): Promise<{ size: number; mtimeMs: number } | null>
+  /** True only when the file is known not to exist (`isDefinitiveAbsence`), not merely unreadable. */
+  fileMissing(path: string): Promise<boolean>
   writeBytes(path: string, bytes: Uint8Array): Promise<void>
   /** Replaces the file whole or not at all: a crash mid-write leaves the old one. */
   replaceBytes(path: string, bytes: Uint8Array): Promise<void>
@@ -47,6 +50,7 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
       ({ size, mtimeMs }) => ({ size, mtimeMs }),
       () => null
     ),
+  fileMissing: (path) => stat(path).then(() => false, isDefinitiveAbsence),
   writeBytes: (path, bytes) => writeFile(path, bytes),
   replaceBytes: (path, bytes) => writeFileDurable(durableWriteTempPath(path), path, bytes),
   writeText: async (path, text, options) => {
