@@ -26,6 +26,8 @@ export type KeybindingMatchOptions = {
 
 export type AgentTabActionId = `tab.newAgent.${TuiAgent}`
 export type PluginKeybindingActionId = `plugin:${string}`
+/** One user-configured Open in application; its id comes from settings, not the static registry. */
+export type OpenInKeybindingActionId = `openIn:${string}`
 
 export type KeybindingActionId =
   | 'worktree.quickOpen'
@@ -138,6 +140,7 @@ export type KeybindingActionId =
   | 'botItem.previous'
   | 'botItem.next'
   | PluginKeybindingActionId
+  | OpenInKeybindingActionId
 
 export type KeybindingOverrides = Partial<Record<KeybindingActionId, string[]>>
 

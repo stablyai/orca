@@ -3,6 +3,7 @@ import type {
   AgentTabActionId,
   KeybindingActionId,
   KeybindingDefinition,
+  OpenInKeybindingActionId,
   PluginKeybindingActionId
 } from '../../../../../shared/keybindings/types'
 import {
@@ -14,7 +15,7 @@ import { translateSearchKeyword, uniqueKeywords } from '../search/settings-searc
 
 type StaticKeybindingActionId = Exclude<
   KeybindingActionId,
-  AgentTabActionId | PluginKeybindingActionId
+  AgentTabActionId | PluginKeybindingActionId | OpenInKeybindingActionId
 >
 
 // Literal keys keep extraction and coverage gates aware of every shortcut title.
@@ -221,7 +222,7 @@ const FORMER_TITLE_KEYWORDS_BY_ID = new Map<string, () => string[]>([
   ]
 ])
 
-// Plugin and unknown actions keep their registry title.
+// Plugin, Open in and unknown actions keep their registry title.
 export function localizedKeybindingTitle(
   definition: Pick<KeybindingDefinition, 'id' | 'title'>
 ): string {

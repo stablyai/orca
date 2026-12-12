@@ -29247,6 +29247,7 @@
       "terminalSplitDown": "Split terminal down",
       "terminalSwitchInputSource": "Switch input source / language (native)",
       "newAgentTab": "New {{agent}} tab",
+      "openWorkspaceInApp": "Open workspace in {{app}}",
       "tabNewBrowserSplitRight": "New browser tab in right split",
       "eca3c9fdd7": "Select tab 1–9",
       "53ae577e44": "Go forward in browser",

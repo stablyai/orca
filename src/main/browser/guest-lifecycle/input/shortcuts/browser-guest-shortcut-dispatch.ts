@@ -12,7 +12,8 @@ import type { BrowserPageTabShortcut } from '../../../../../shared/browser/guest
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import {
   matchesGuestTabShortcut,
-  matchesGuestReboundWorktreeChord
+  matchesGuestReboundWorktreeChord,
+  matchesGuestOpenInChord
 } from './browser-guest-tab-shortcut'
 import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
 
@@ -87,6 +88,10 @@ export function forwardGuestShortcutInput(
       const renderer = resolveRenderer(browserTabId)
       return renderer !== null && isLocalRenderer?.(renderer) === true
     })()
+  // The floating panel runs its own workspace, so its pages keep Open in chords like its terminal does.
+  const matchesOpenIn =
+    matchesGuestOpenInChord(input, process.platform, keybindings) &&
+    resolveWorktreeId?.(browserTabId) !== FLOATING_TERMINAL_WORKTREE_ID
   if (action?.type === 'zoom') {
     if (!page && !ctx.ownsPageZoom) {
       // Why: a plugin frame has no page zoom; Orca zooms what it would with focus outside a pane.
@@ -101,6 +106,7 @@ export function forwardGuestShortcutInput(
     if (
       forwardsDictation ||
       matchesPlugins ||
+      matchesOpenIn ||
       action?.type === 'toggleLeftSidebar' ||
       // Why: Orca claims a held tab or worktree chord on every repeat but acts once, so repeats never reach the page.
       matchesGuestTabShortcut(
@@ -253,6 +259,7 @@ export function forwardGuestShortcutInput(
     renderer.send('ui:dictationKeyDown')
   } else if (
     matchesPlugins ||
+    matchesOpenIn ||
     matchesGuestTabShortcut(
       input,
       process.platform,
