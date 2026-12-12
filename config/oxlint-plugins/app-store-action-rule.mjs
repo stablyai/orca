@@ -75,12 +75,20 @@ function variableFor(node, sourceCode) {
   return null
 }
 
+function hasExternalWrite(variable) {
+  return variable.references.some((ref) => ref.isWrite() && !ref.init)
+}
+
 function resolveSelector(argument, sourceCode) {
   const unwrapped = unwrapExpression(argument)
   if (functionNode(unwrapped)) {
     return unwrapped
   }
-  const definition = variableFor(unwrapped, sourceCode)?.defs[0]
+  const variable = variableFor(unwrapped, sourceCode)
+  if (!variable || variable.defs.length !== 1 || hasExternalWrite(variable)) {
+    return null
+  }
+  const definition = variable.defs[0]
   const declaration = definition?.node
   if (
     definition?.type === 'FunctionName' &&
@@ -91,6 +99,7 @@ function resolveSelector(argument, sourceCode) {
   }
   return definition?.type === 'Variable' &&
     declaration.type === 'VariableDeclarator' &&
+    declaration.parent?.kind === 'const' &&
     isModuleScope(declaration.parent)
     ? functionNode(unwrapExpression(declaration.init))
     : null
@@ -164,7 +173,8 @@ function isActionOnlyExpression(rawExpression, selector, sourceCode) {
     return expression.properties.every(
       (prop) =>
         prop.type === 'Property' &&
-        !prop.computed &&
+        prop.kind === 'init' &&
+        (!prop.computed || staticStringValue(prop.key) !== null) &&
         stateMemberActionKey(prop.value, selector, sourceCode) !== null
     )
   }
@@ -220,26 +230,31 @@ export function createNoActionSelectorRule(context) {
       }
     },
     CallExpression(node) {
-      if (
-        node.callee.type === 'Identifier' &&
-        trackedNames.has(node.callee.name) &&
-        appStoreVars.has(variableFor(node.callee, sourceCode)) &&
-        node.optional !== true &&
-        node.arguments.length >= 1
-      ) {
-        deferredCalls.push(node)
+      if (node.optional !== true && node.arguments.length >= 1) {
+        const callee = unwrapExpression(node.callee)
+        if (callee?.type === 'Identifier') {
+          deferredCalls.push({ node, callee })
+        }
       }
     },
     'Program:exit'() {
-      for (const node of deferredCalls) {
+      if (appStoreVars.size === 0) {
+        return
+      }
+      for (const { node, callee } of deferredCalls) {
+        if (!trackedNames.has(callee.name) || !appStoreVars.has(variableFor(callee, sourceCode))) {
+          continue
+        }
         let arg = unwrapExpression(node.arguments[0])
-        if (
-          arg?.type === 'CallExpression' &&
-          arg.callee.type === 'Identifier' &&
-          trackedNames.has(arg.callee.name) &&
-          shallowVars.has(variableFor(arg.callee, sourceCode))
-        ) {
-          arg = arg.arguments[0]
+        if (arg?.type === 'CallExpression' && arg.arguments.length >= 1) {
+          const argCallee = unwrapExpression(arg.callee)
+          if (
+            argCallee?.type === 'Identifier' &&
+            trackedNames.has(argCallee.name) &&
+            shallowVars.has(variableFor(argCallee, sourceCode))
+          ) {
+            arg = arg.arguments[0]
+          }
         }
         const selector = resolveSelector(arg, sourceCode)
         if (!selector) {

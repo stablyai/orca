@@ -128,5 +128,8 @@ export const appStoreActions = new Proxy(Object.create(null) as AppStoreActions,
   },
   setPrototypeOf() {
     return false
+  },
+  preventExtensions() {
+    return false
   }
 })
