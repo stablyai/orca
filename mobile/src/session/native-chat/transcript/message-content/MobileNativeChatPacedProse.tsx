@@ -12,8 +12,11 @@ import {
 import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
 import { NATIVE_CHAT_QUOTE_SOURCE_DATASET } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { NATIVE_CHAT_SELECT_ALL_BOUNDARY_DATASET } from '../../../../../../src/shared/native-chat/input/selection/native-chat-select-all-boundary'
 
-const QUOTE_SOURCE_PROPS = { dataSet: NATIVE_CHAT_QUOTE_SOURCE_DATASET }
+const PROSE_BOUNDARY_PROPS = {
+  dataSet: { ...NATIVE_CHAT_QUOTE_SOURCE_DATASET, ...NATIVE_CHAT_SELECT_ALL_BOUNDARY_DATASET }
+}
 
 // Keep frame-driven reveal renders inside this message’s prose subtree.
 export function MobileNativeChatPacedProse({
@@ -46,7 +49,7 @@ export function MobileNativeChatPacedProse({
   })
   // A paced (agent) reply is one quote source, as desktop's message row is, so a selection may span its blocks.
   return paced && blocks.length > 0 ? (
-    <View style={styles.content} {...QUOTE_SOURCE_PROPS}>
+    <View style={styles.content} {...PROSE_BOUNDARY_PROPS}>
       {rows}
     </View>
   ) : (
