@@ -125,7 +125,7 @@ function PullRequestTabNarrowBadgesContent({
               tone="panel"
               align="start"
               sideOffset={6}
-              className="w-[min(360px,calc(100vw-32px))] p-0"
+              className="w-[min(360px,calc(100vw-32px))]"
             >
               <PullRequestTabStatusPopoverContent
                 model={model}
@@ -177,7 +177,7 @@ function PullRequestTabNarrowBadgesContent({
                 tone="panel"
                 align="start"
                 sideOffset={6}
-                className="w-[min(340px,calc(100vw-32px))] p-0"
+                className="w-[min(340px,calc(100vw-32px))]"
                 onOpenAutoFocus={(event) => {
                   event.preventDefault()
                 }}

@@ -66,7 +66,8 @@ export function PullRequestTabView({
     repo,
     setAgentComposerState,
     settings,
-    sourceControlAiActionsVisible
+    sourceControlAiActionsVisible,
+    titleInputRef
   } = model
 
   const headBranch = activeWorktree?.branch?.replace(/^refs\/heads\//, '') ?? null
@@ -291,7 +292,7 @@ export function PullRequestTabView({
                   editingTitle={model.editingTitle}
                   titleDraft={model.titleDraft}
                   titleSaving={model.titleSaving}
-                  titleInputRef={model.titleInputRef}
+                  titleInputRef={titleInputRef}
                   onTitleDraftChange={model.setTitleDraft}
                   onTitleKeyDown={model.handleTitleKeyDown}
                   onStartEdit={model.handleStartEdit}
