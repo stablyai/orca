@@ -32,6 +32,8 @@ export type TaskNotStartableDetail = {
   retryOf?: string
   /** Set when the Task's circuit breaker tripped; an older client ignores it. */
   failureCount?: number
+  /** Explicit refusal reason when a circuit breaker tripped without a local failure count. */
+  reason?: 'circuit_broken'
 }
 
 export function taskNotStartableRefusal(
@@ -46,9 +48,13 @@ export function taskNotStartableRefusal(
 }
 
 function taskNotStartableNextSteps(detail: TaskNotStartableDetail): string[] {
-  if (detail.retryOf && detail.failureCount !== undefined) {
+  if (detail.retryOf && (detail.failureCount !== undefined || detail.reason === 'circuit_broken')) {
+    const failedText =
+      detail.failureCount !== undefined
+        ? `it failed ${detail.failureCount} times`
+        : 'it failed repeatedly on its paired server'
     return [
-      `Do not retry this Task or start a replacement for it: it failed ${detail.failureCount} times. Report the failure to the user.`,
+      `Do not retry this Task or start a replacement for it: ${failedText}. Report the failure to the user.`,
       `Read what the last attempt showed with orca orchestration worker-read --dispatch ${detail.retryOf} --json. If its terminal is still open, it stays for the user until orca orchestration worker-release --dispatch ${detail.retryOf} --json.`
     ]
   }
