@@ -14,6 +14,8 @@ import { HiddenExperimentalGroup } from './HiddenExperimentalGroup'
 import { NumberField } from '../form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
+import { BotDockExperimentalSetting } from '../../bot-dock/BotDockExperimentalSetting'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
 import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSetting'
 import { AppRailExperimentalSetting } from '../../app-rail/AppRailExperimentalSetting'
@@ -44,6 +46,10 @@ export function ExperimentalPane({
   const t = useTranslate()
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
   const showPet = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().pet])
+  // A web client's dock would sit on the browser's computer, not the host's.
+  const showBotDock =
+    !isWebClientLocation() &&
+    matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().botDock])
   const showAgentDashboard =
     optInOnlyExperimentRows.agentDashboard &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().agentDashboard])
@@ -69,6 +75,10 @@ export function ExperimentalPane({
       <SettingsGroup>
         {showAgentDashboard ? (
           <AgentDashboardExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {showBotDock ? (
+          <BotDockExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
         {showPet ? (

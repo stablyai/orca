@@ -102,6 +102,27 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           )
         ]
       },
+      botDock: {
+        title: translate('components.botDock.setting.title', 'Bot Dock'),
+        description: translate(
+          'components.botDock.setting.description',
+          'Bots at the edge of the screen, above other apps.'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.0d24759f14',
+            'experimental'
+          ),
+          ...translateSearchKeyword('components.botDock.search.bots', 'bots'),
+          ...translateSearchKeyword('components.botDock.search.dock', 'dock'),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.9f5609bfb8',
+            'overlay'
+          ),
+          ...translateSearchKeyword('components.botDock.search.alwaysOnTop', 'always on top'),
+          ...translateSearchKeyword('components.botDock.search.desktop', 'desktop')
+        ]
+      },
       sharedCodexServers: {
         title: translate(
           'auto.components.settings.experimental.search.sharedCodexServers.title',

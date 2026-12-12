@@ -1,0 +1,73 @@
+// What the Bot Dock draws: each bot the main window's Bots sidebar lists, with the state that sidebar
+// shows, and the pictures of bots whose picture is an upload. Main admits both from the main window
+// before the dock sees them, and admits the dock's open request before the main window acts on it.
+import * as z from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { BotAvatarColorSchema } from './bot-avatar-color'
+import { BotStoredOutfitSchema } from './bot-avatar-outfit'
+
+/** Pictures past this many fold into the dock's scroll; a host never lists more than this. */
+export const BOT_DOCK_MAX_BOTS = 64
+
+/** An uploaded picture as a data URL; anything larger is left out and the dock draws the initial. */
+export const BOT_DOCK_MAX_PICTURE_LENGTH = 512 * 1024
+
+export type BotDockSide = 'left' | 'right'
+
+const BotDockBotSchema = lazyZodSchema(() =>
+  z.object({
+    hostId: z.string().min(1).max(200),
+    id: z.string().min(1).max(200),
+    name: z.string().max(200),
+    avatar: z.string().max(400).nullable(),
+    avatarColor: BotAvatarColorSchema.nullable().optional(),
+    avatarOutfit: BotStoredOutfitSchema.nullable().optional(),
+    /** The sidebar's signal: attention (Needs you, a permission or a paired server's ask), unread
+     *  replies, or working; null when quiet. */
+    signal: z.enum(['attention', 'unread', 'working']).nullable(),
+    paused: z.boolean()
+  })
+)
+
+export type BotDockBot = z.infer<typeof BotDockBotSchema>
+
+const BotDockSnapshotSchema = lazyZodSchema(() =>
+  z.object({ bots: z.array(BotDockBotSchema).max(BOT_DOCK_MAX_BOTS) })
+)
+
+export type BotDockSnapshot = z.infer<typeof BotDockSnapshotSchema>
+
+const BotDockPicturesSchema = lazyZodSchema(() =>
+  z
+    .record(
+      z.string().max(400),
+      z.string().startsWith('data:image/').max(BOT_DOCK_MAX_PICTURE_LENGTH)
+    )
+    .refine((pictures) => Object.keys(pictures).length <= BOT_DOCK_MAX_BOTS)
+)
+
+/** By `botDockPictureKey`: the uploaded pictures the main window has loaded. */
+export type BotDockPictures = z.infer<typeof BotDockPicturesSchema>
+
+const BotDockOpenRequestSchema = lazyZodSchema(() =>
+  z.object({ hostId: z.string().min(1).max(200), id: z.string().min(1).max(200) })
+)
+
+export type BotDockOpenRequest = z.infer<typeof BotDockOpenRequestSchema>
+
+/** A bot's picture is bound to its host, the bot and the picture's version. */
+export function botDockPictureKey(bot: Pick<BotDockBot, 'hostId' | 'id' | 'avatar'>): string {
+  return `${bot.hostId}/${bot.id}|${bot.avatar ?? ''}`
+}
+
+export function admitBotDockSnapshot(value: unknown): BotDockSnapshot | null {
+  return BotDockSnapshotSchema.safeParse(value).data ?? null
+}
+
+export function admitBotDockPictures(value: unknown): BotDockPictures | null {
+  return BotDockPicturesSchema.safeParse(value).data ?? null
+}
+
+export function admitBotDockOpenRequest(value: unknown): BotDockOpenRequest | null {
+  return BotDockOpenRequestSchema.safeParse(value).data ?? null
+}

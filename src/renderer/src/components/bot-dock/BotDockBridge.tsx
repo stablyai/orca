@@ -1,0 +1,108 @@
+// Feeds the Bot Dock from the main window while its setting is on: each bot the Bots sidebar lists,
+// in the sidebar's order and with the state the sidebar shows, plus the uploaded pictures, and opens a
+// bot the dock is clicked on as a click on its sidebar row would.
+import { useEffect, useMemo } from 'react'
+import { readBots } from '@/lib/bot-catalog-snapshot'
+import { parseBotAvatar } from '../../../../shared/bot-avatar'
+import {
+  BOT_DOCK_MAX_BOTS,
+  BOT_DOCK_MAX_PICTURE_LENGTH,
+  botDockPictureKey,
+  type BotDockSnapshot
+} from '../../../../shared/bots/bot-dock-snapshot'
+import { readBotUploadSrc } from '../bots/bot-avatar-image'
+import { botSidebarEntryKey } from '../bots/bot-sidebar-entry-keys'
+import { openBotFromSidebar } from '../bots/BotRow'
+import { useBotSidebarArrangement } from '../bots/use-bot-sidebar-arrangement'
+import { useBotSidebarFacts } from '../bots/use-bot-sidebar-facts'
+
+/** The dock shows every bot, sleeping ones too. */
+const NONE_ASLEEP: ReadonlySet<string> = new Set()
+
+export default function BotDockBridge(): null {
+  const { savedEntries, savedHomeWorkers, savedFacts, sortSignals } = useBotSidebarFacts()
+  const arranged = useBotSidebarArrangement(
+    savedEntries,
+    savedHomeWorkers,
+    NONE_ASLEEP,
+    sortSignals
+  )
+  const facts = useMemo(() => {
+    const byKey = new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
+    return arranged.flatMap((entry) => byKey.get(entry.id) ?? []).slice(0, BOT_DOCK_MAX_BOTS)
+  }, [savedFacts, arranged])
+  const snapshot: BotDockSnapshot = useMemo(
+    () => ({
+      bots: facts.map(({ bot, sortSignal, paused }) => ({
+        hostId: bot.hostId,
+        id: bot.id,
+        name: bot.name,
+        avatar: bot.avatar,
+        avatarColor: bot.avatarColor ?? null,
+        avatarOutfit: bot.avatarOutfit ?? null,
+        signal: sortSignal,
+        paused
+      }))
+    }),
+    [facts]
+  )
+  // Facts rebuild on unrelated changes; the dock hears only a real one.
+  const serialized = JSON.stringify(snapshot)
+
+  useEffect(() => {
+    void window.api.botDock?.open()
+    return () => void window.api.botDock?.close()
+  }, [])
+
+  useEffect(() => {
+    void window.api.botDock?.publishSnapshot(snapshot)
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed by content, not identity.
+  }, [serialized])
+
+  // The dock has no bot list of its own to read an uploaded picture with, so it gets them from here.
+  const uploads = useMemo(
+    () =>
+      facts.flatMap(({ bot }) => {
+        const parsed = parseBotAvatar(bot.avatar)
+        return parsed?.kind === 'upload' ? [{ bot, version: parsed.version }] : []
+      }),
+    [facts]
+  )
+  const uploadKeys = uploads.map(({ bot }) => botDockPictureKey(bot)).join('\n')
+  useEffect(() => {
+    let live = true
+    void Promise.all(
+      uploads.map(async ({ bot, version }) => {
+        const src = await readBotUploadSrc(bot, version)
+        return [botDockPictureKey(bot), src] as const
+      })
+    ).then((entries) => {
+      if (!live) {
+        return
+      }
+      const pictures: Record<string, string> = {}
+      for (const [key, src] of entries) {
+        if (src?.startsWith('data:image/') && src.length <= BOT_DOCK_MAX_PICTURE_LENGTH) {
+          pictures[key] = src
+        }
+      }
+      void window.api.botDock?.publishPictures(pictures)
+    })
+    return () => {
+      live = false
+    }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed by which pictures, not identity.
+  }, [uploadKeys])
+
+  useEffect(
+    () =>
+      window.api.botDock?.onOpenBot(({ hostId, id }) => {
+        const bot = readBots().find((entry) => entry.hostId === hostId && entry.id === id)
+        if (bot) {
+          openBotFromSidebar(bot, () => {})
+        }
+      }),
+    []
+  )
+  return null
+}

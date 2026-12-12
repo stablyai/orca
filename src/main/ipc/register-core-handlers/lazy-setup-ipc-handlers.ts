@@ -4,6 +4,7 @@ import type { KeybindingService } from '../../keybindings/keybinding-service'
 import type { Store } from '../../persistence/loading-store/store'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
+import { BOT_DOCK_IPC_CHANNELS } from '../bot-dock/bot-dock-channels'
 
 export const CLI_IPC_CHANNELS = [
   'cli:getInstallStatus',
@@ -123,5 +124,9 @@ export function registerLazySetupIpcHandlers(
   registerLazyIpcHandleGroup(DASHBOARD_POPOUT_IPC_CHANNELS, async (ipc) => {
     const { registerDashboardPopoutHandlers } = await import('../dashboard/dashboard-popout')
     registerDashboardPopoutHandlers(store, keybindings, ipc)
+  })
+  registerLazyIpcHandleGroup(BOT_DOCK_IPC_CHANNELS, async (ipc) => {
+    const { registerBotDockHandlers } = await import('../bot-dock/bot-dock')
+    registerBotDockHandlers(store, ipc)
   })
 }
