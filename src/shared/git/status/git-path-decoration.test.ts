@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { buildFolderStatusMap, buildStatusMap, getPathDecoration } from './git-path-decoration'
+import {
+  buildFolderStatusMap,
+  buildStatusMap,
+  getPathDecoration,
+  listedPathSpelling
+} from './git-path-decoration'
 import type { GitFileStatus } from './git-status-types'
 
 describe('git path decoration for decomposed names', () => {
@@ -32,5 +37,23 @@ describe('git path decoration for backslash names', () => {
     ]
     expect(getPathDecoration(buildStatusMap(entries), 'docs\\guide.md')).toBe('untracked')
     expect(getPathDecoration(buildFolderStatusMap(entries), 'docs')).toBeNull()
+  })
+})
+
+describe('listed path spelling', () => {
+  const composed = 'café.txt'.normalize('NFC')
+  const decomposed = composed.normalize('NFD')
+  const listedIn = (paths: string[]) => (path: string) => paths.includes(path)
+
+  it('finds the other spelling only where the host reads both as one file', () => {
+    expect(listedPathSpelling(decomposed, listedIn([composed]), () => true)).toBe(composed)
+    expect(listedPathSpelling(composed, listedIn([decomposed]), () => true)).toBe(decomposed)
+    expect(listedPathSpelling(decomposed, listedIn([composed]), () => false)).toBe(decomposed)
+  })
+
+  it('keeps the given spelling when it is listed beside its twin', () => {
+    expect(listedPathSpelling(decomposed, listedIn([composed, decomposed]), () => true)).toBe(
+      decomposed
+    )
   })
 })

@@ -72,7 +72,6 @@ function FileExplorerFiles(): React.JSX.Element {
   )
   const collapseAllDirs = useAppStore((s) => s.collapseAllDirs)
   const activeFileId = useAppStore((s) => s.activeFileId)
-  const openFiles = useAppStore((s) => s.openFiles)
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
   const showDotfiles = useAppStore((s) =>
     activeWorktreeId ? (s.showDotfilesByWorktree[activeWorktreeId] ?? true) : true
@@ -217,7 +216,6 @@ function FileExplorerFiles(): React.JSX.Element {
     effectiveExpanded,
     expanded,
     activeFileId,
-    openFiles,
     hasNameFilterQuery: searchActive,
     clearNameFilter: clearSearch,
     onOpenSearch: openSearch,

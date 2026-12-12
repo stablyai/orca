@@ -9,6 +9,7 @@ import type { ClaudeAgentViewSettings } from '../agent-hook-listener/providers/c
 import type { WorktreeCardDisplaySettings } from '../worktree/card-display-settings-types'
 import type { BrowserLinkOpeningSettings } from '../browser/navigation/browser-link-opening-settings'
 import type { BrowserPasswordsGlobalSettings } from '../browser/passwords/browser-passwords-types'
+import type { BrowserSignInImportGlobalSettings } from '../browser/cookies/browser-sign-in-import-offer'
 import type { BrowserMemorySaverGlobalSettings } from '../browser/guest-lifecycle/browser-memory-saver'
 import type { BrowserUseGlobalSettings } from '../browser/browser-use-settings'
 import type { PerfNoticeGlobalSettings } from '../perf-notices/perf-notice-settings'
@@ -59,7 +60,7 @@ import type { DefaultWorktreeHostSettings } from '../execution-host/default-work
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
 
 type DesktopWindowSettings = {
-  /** Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless. */
+  /** Windows/Linux: close (X) hides to tray instead of quitting; Linux falls back to minimizing if no tray host is confirmed. */
   minimizeToTrayOnClose?: boolean
   /** macOS: toggles the additive menu-bar entry (Orca survives last-window close); doesn't change Dock behavior. */
   showMenuBarIcon?: boolean
@@ -106,6 +107,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   EditorSaveSettings &
   BotsGlobalSettings &
   BrowserPasswordsGlobalSettings &
+  BrowserSignInImportGlobalSettings &
   BrowserMemorySaverGlobalSettings &
   BrowserUseGlobalSettings &
   PerfNoticeGlobalSettings &

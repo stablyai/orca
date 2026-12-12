@@ -1,4 +1,5 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { openWslHostFileInPlace, wslHostDefaultAppOwner } from './runtime-file-wsl-host-open'
 import { basename } from '@/lib/path'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeFileDownloadResult, RuntimeFileReadArgs } from '../runtime-file-client-types'
@@ -25,6 +26,13 @@ export function isClientLocalRuntimeFile(
   return source.target.kind === 'local' && !source.connectionId
 }
 
+/** True when this client's default app opens the file without downloading a copy first. */
+export function opensRuntimeFileInPlace(
+  source: Pick<RuntimeFileReadArgs, 'target' | 'connectionId'>
+): boolean {
+  return isClientLocalRuntimeFile(source) || wslHostDefaultAppOwner(source) !== null
+}
+
 /** Saves an SSH or paired-host file to a path the user picks; null for a file already on this client. */
 export async function downloadRuntimeFileToClient(
   source: RuntimeFileReadArgs
@@ -39,13 +47,18 @@ export async function downloadRuntimeFileToClient(
 
 /**
  * Opens a file with this client's default app, on the route it was read from. The OS can only
- * launch a local file, so an SSH or paired-host file is downloaded to a path the user picks first.
+ * launch a local file, so an SSH or paired-host file is downloaded to a path the user picks first;
+ * a WSL host's file on this Windows desktop opens in place.
  * False when no app opened it; a cancelled save dialog counts as handled.
  */
 export async function openRuntimeFileWithDefaultApp(
   source: RuntimeFileReadArgs,
   { isCurrent = () => true }: { isCurrent?: () => boolean } = {}
 ): Promise<boolean> {
+  const openedInPlace = await openWslHostFileInPlace(source)
+  if (openedInPlace !== null) {
+    return openedInPlace
+  }
   const download = await downloadRuntimeFileToClient(source)
   if (!isCurrent()) {
     return true

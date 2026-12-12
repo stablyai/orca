@@ -1,7 +1,10 @@
 import type { ModelInfo, SessionConfigOption } from '../generated/acp-protocol.generated'
 import { groupedSelectorVariants } from '../options/acp-option-write-resolution'
 import { acpSelectChoices } from '../options/acp-select-choices'
-import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
+import type {
+  StructuredAgentListedSelection,
+  StructuredAgentSwitchedEffort
+} from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type {
   AcpAdvertisedEfforts,
@@ -154,7 +157,7 @@ export function antigravityFamilyEfforts(
   // Colon variants outrank hyphen variants for the same family.
   for (const [family, levels] of colonByFamily) {
     if (levels.size > 1) {
-      result.set(family, { efforts: collectOrderedEfforts(levels) })
+      result.set(family, { efforts: collectOrderedEfforts(levels), levelVariants: true })
     }
   }
   if (!modelOption) {
@@ -229,6 +232,20 @@ export const antigravityListedFamilySelection: StructuredAgentListedSelection = 
     : null
 }
 
+/** agy keeps a built-in model's level across a model switch, stepping down to the nearest lower one
+ *  the new model offers (probed on agy 1.5.28). None where nothing at or below is offered, which is
+ *  unprobed, for a gateway's `:<level>` models, which carry no level, or for an unobserved menu. */
+export const antigravitySwitchedEffort: StructuredAgentSwitchedEffort = (recorded, row) => {
+  const ran = parseAntigravityLevelModelId(recorded)
+  if (ran?.separator !== '-' || row.levelVariants || row.effortsKnown === false) {
+    return undefined
+  }
+  return ANTIGRAVITY_EFFORT_LEVELS.slice(
+    0,
+    ANTIGRAVITY_EFFORT_LEVELS.indexOf(ran.level) + 1
+  ).findLast((level) => row.efforts.some(({ value }) => value === level))
+}
+
 /** agy acp groups built-in `-<level>` models itself, but exposes custom `:<level>` gateway models
  *  flatly on the `model` select with no `thought_level` option. */
 export const ANTIGRAVITY_MODEL_VARIANT_FAMILIES: AcpModelVariantFamilies = {
@@ -242,11 +259,14 @@ export const ANTIGRAVITY_MODEL_VARIANT_FAMILIES: AcpModelVariantFamilies = {
           collapsed.set(parsed.family, {
             id: parsed.family,
             label: familyLabel(model.label, ':', parsed.level),
+            levelVariants: true,
             ...(model.description ? { description: model.description } : {})
           })
         }
       } else {
-        collapsed.set(model.id, model)
+        // A gateway family's base id is its row too.
+        const variants = (counts.get(model.id) ?? 0) > 1
+        collapsed.set(model.id, variants ? { ...model, levelVariants: true } : model)
       }
     }
     return [...collapsed.values()]

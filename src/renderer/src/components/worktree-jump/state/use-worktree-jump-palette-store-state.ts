@@ -53,7 +53,7 @@ export function useWorktreeJumpPaletteStoreState({
 }) {
   useTranslation()
   // Freeze age labels for one palette session; live status dots own their clock separately.
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- visibility intentionally starts a new session clock.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps, react/purity -- visibility intentionally starts a new session clock.
   const paletteNowMs = useMemo(() => Date.now(), [visible])
   const closeModal = useAppStore((state) => state.closeModal)
   const openModal = useAppStore((state) => state.openModal)
@@ -179,6 +179,7 @@ export function useWorktreeJumpPaletteStoreState({
   )
   const sshTargetLabels = useAppStore((state) => state.sshTargetLabels)
   const sshConnectionStates = useAppStore((state) => state.sshConnectionStates)
+  const sshStateByEnvironment = useAppStore((state) => state.sshStateByEnvironment)
   const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const hideDefaultBranchWorkspace = useAppStore((state) => state.hideDefaultBranchWorkspace)
@@ -270,6 +271,7 @@ export function useWorktreeJumpPaletteStoreState({
     worktreeVisibilityDefaultsByHost,
     sshTargetLabels,
     sshConnectionStates,
+    sshStateByEnvironment,
     runtimeEnvironments,
     runtimeStatusByEnvironmentId,
     hideDefaultBranchWorkspace,

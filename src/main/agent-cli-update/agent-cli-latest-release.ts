@@ -19,6 +19,7 @@ import {
   claudeUpdateChannel
 } from '../claude/managed-runtime/claude-managed-runtime'
 import { isMuslHost } from '../node-runtime/linux-libc-probe'
+import { createAgentCliCachedLookup } from './agent-cli-cached-lookup'
 
 /** Where an agent publishes the release its own update command installs. */
 export type AgentCliReleaseSource =
@@ -41,7 +42,6 @@ export type AgentCliReleaseSource =
 const ACP_REGISTRY = 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json'
 const AGY_MANIFESTS =
   'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests'
-const REFRESH_MS = 60 * 60_000
 /** No single release lookup waits longer than this, so a version check always settles. */
 export const RELEASE_LOOKUP_TIMEOUT_MS = 10_000
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
@@ -56,36 +56,12 @@ const acpRegistrySchema = lazyZodSchema(() =>
   })
 )
 
-/** Asks at most hourly with one request in flight; a failure waits out the hour on the last answer. */
-function hourly<T>(name: string, fetchValue: () => Promise<T>): () => Promise<T | null> {
-  let last: { value: T | null; at: number } | null = null
-  let lookup: Promise<void> | null = null
-  return async () => {
-    if (!last || Date.now() - last.at >= REFRESH_MS) {
-      lookup ??= fetchValue()
-        .then((value) => {
-          last = { value, at: Date.now() }
-        })
-        .catch((error: unknown) => {
-          // Waits out the hour too, so an offline host isn't asked again on every chat start.
-          last = { value: last?.value ?? null, at: Date.now() }
-          console.warn(`[agent-cli-update] ${name} release lookup failed:`, error)
-        })
-        .finally(() => {
-          lookup = null
-        })
-      await lookup
-    }
-    return last?.value ?? null
-  }
-}
-
 const versionLookups = new Map<string, () => Promise<string | null>>()
 
 function lookUpVersion(key: string, fetchVersion: () => Promise<string>): Promise<string | null> {
   let lookup = versionLookups.get(key)
   if (!lookup) {
-    lookup = hourly(key, fetchVersion)
+    lookup = createAgentCliCachedLookup(`${key} release`, fetchVersion)
     versionLookups.set(key, lookup)
   }
   return lookup()
@@ -142,7 +118,7 @@ async function acpRegistryVersions(): Promise<Map<string, string>> {
   return versions
 }
 
-const acpRegistryLookup = hourly('ACP registry', acpRegistryVersions)
+const acpRegistryLookup = createAgentCliCachedLookup('ACP registry release', acpRegistryVersions)
 
 /** The manifest naming this host's agy build; null where Google ships none. */
 export function agyManifestPlatform(

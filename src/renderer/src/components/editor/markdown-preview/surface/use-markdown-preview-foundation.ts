@@ -11,6 +11,7 @@ import { getMarkdownDocumentIndex } from '../../markdown/documents/markdown-doc-
 import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
 import { previewHasAnnotationBlockKey } from '../review/markdown-preview-annotation-shortcut'
 import { selectMarkdownTableOfContents } from '../../markdown/navigation/markdown-toc-visibility-gate'
+import { buildMarkdownPreviewTableOfContents } from '../../markdown/navigation/markdown-preview-table-of-contents'
 import type { NotesSendMenuScope } from '../../review-note-delivery/NotesSendMenu'
 import { useMarkdownPreviewSourceFoundation } from './use-markdown-preview-source-foundation'
 
@@ -58,7 +59,8 @@ export function useMarkdownPreviewFoundation({
     () =>
       selectMarkdownTableOfContents(
         showTableOfContents && !exceedsMarkdownRichModeSizeLimit(renderedContent),
-        renderedContent
+        renderedContent,
+        buildMarkdownPreviewTableOfContents
       ),
     [renderedContent, showTableOfContents]
   )

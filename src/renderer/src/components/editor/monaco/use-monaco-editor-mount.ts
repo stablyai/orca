@@ -104,10 +104,12 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         updateAutoHeight()
         autoHeightSub = editorInstance.onDidContentSizeChange(updateAutoHeight)
       }
-      markdownDocLinkDecorationsRef.current = createMarkdownDocLinkDecorationController(
+      markdownDocLinkDecorationsRef.current?.dispose()
+      const markdownDocLinkDecorations = createMarkdownDocLinkDecorationController(
         editorInstance,
         () => languageRef.current
       )
+      markdownDocLinkDecorationsRef.current = markdownDocLinkDecorations
       ensureMarkdownDocCompletionProvider(monaco)
       updateMarkdownCompletionDocuments()
 
@@ -166,6 +168,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       const { disposeInputBindings } = installMonacoEditorInputBindings({
         editorInstance,
         worktreeId,
+        passiveMirror,
         editorContainerRef,
         propsRef,
         readOnlyRef,
@@ -211,6 +214,10 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         }
         conflictDecorationsRef.current?.clear()
         conflictDecorationsRef.current = null
+        markdownDocLinkDecorations.dispose()
+        if (markdownDocLinkDecorationsRef.current === markdownDocLinkDecorations) {
+          markdownDocLinkDecorationsRef.current = null
+        }
         uninstallE2EProbe()
         editorRef.current = null
         setMountedEditor(null)

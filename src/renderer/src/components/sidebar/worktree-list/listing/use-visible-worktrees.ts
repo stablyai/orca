@@ -21,7 +21,8 @@ import {
 import {
   getVisibleWorktreeBrowserActivityTabs,
   getVisibleWorktreeTerminalActivityTabs,
-  getStructuredChatWorktreeIds
+  getStructuredChatWorktreeIds,
+  getWorktreeIdsWithLivePty
 } from './visible-worktree-activity-inputs'
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import type { SidebarWorktreeFilters } from './use-filters'
@@ -35,6 +36,7 @@ import {
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 
 const EMPTY_WORKTREE_ID_SET: ReadonlySet<string> = new Set()
+const EMPTY_WORKTREE_IDS: readonly string[] = []
 
 function createSidebarPairedDeviceIdsSelector(enabled: boolean) {
   let inputs: readonly unknown[] = []
@@ -101,7 +103,11 @@ export function useVisibleSidebarWorktrees(args: {
   const tabsByWorktree = useAppStore((s) =>
     needsActivityMaps ? getVisibleWorktreeTerminalActivityTabs(s.tabsByWorktree) : null
   )
-  const ptyIdsByTabId = useAppStore((s) => (needsActivityMaps ? s.ptyIdsByTabId : null))
+  const worktreeIdsWithLivePty = useAppStore((s) =>
+    needsActivityMaps
+      ? getWorktreeIdsWithLivePty(s.tabsByWorktree, s.ptyIdsByTabId)
+      : EMPTY_WORKTREE_ID_SET
+  )
   const browserTabsByWorktree = useAppStore((s) =>
     !showSleepingWorkspaces ? getVisibleWorktreeBrowserActivityTabs(s.browserTabsByWorktree) : null
   )
@@ -120,11 +126,17 @@ export function useVisibleSidebarWorktrees(args: {
       ? EMPTY_WORKTREE_ID_SET
       : selectLiveAgentWorktreeIds(s, tabsByWorktree, agentStatusNow)
   )
+  const restoringWorktreeIds = useAppStore((s) =>
+    !showSleepingWorkspaces && !s.workspaceSessionReady
+      ? s.pendingReconnectWorktreeIds
+      : EMPTY_WORKTREE_IDS
+  )
   const sleepingSweepExemptWorktreeIds = useSleepingSweepRetention({
     enabled: !showSleepingWorkspaces,
     worktreesByRepo,
+    restoringWorktreeIds,
     tabsByWorktree,
-    ptyIdsByTabId,
+    worktreeIdsWithLivePty,
     browserTabsByWorktree,
     worktreeIdsWithLiveAgent,
     worktreeIdsWithStructuredChat
@@ -146,7 +158,7 @@ export function useVisibleSidebarWorktrees(args: {
           filterRepoIds,
           showSleepingWorkspaces,
           tabsByWorktree,
-          ptyIdsByTabId,
+          worktreeIdsWithLivePty,
           browserTabsByWorktree,
           worktreeIdsWithStructuredChat,
           worktreeIdsWithLiveAgent,
@@ -202,7 +214,7 @@ export function useVisibleSidebarWorktrees(args: {
       repoMap,
       hiddenProjects,
       tabsByWorktree,
-      ptyIdsByTabId,
+      worktreeIdsWithLivePty,
       browserTabsByWorktree,
       sortedIds,
       preserveLineageParentOrder,

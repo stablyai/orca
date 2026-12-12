@@ -90,6 +90,27 @@ describe('terminal path helpers', () => {
     expect(isPathInsideWorktree('E:\\notes\\a.md', 'D:\\')).toBe(false)
   })
 
+  describe('Unicode spellings of a worktree path', () => {
+    const nfc = '/Users/\uD55C\uAE00/repo'
+    const nfd = nfc.normalize('NFD')
+    const fold = { foldUnicode: true }
+
+    it('folds NFC and NFD spellings only when the host asks and keeps the real suffix', () => {
+      const suffixNfc = '\uD55C\uAE00/a.ts'
+      const suffixNfd = suffixNfc.normalize('NFD')
+      expect(suffixNfd.length).toBe(suffixNfc.length + 4)
+      for (const [file, root, suffix] of [
+        [`${nfd}/${suffixNfd}`, nfc, suffixNfd],
+        [`${nfc}/${suffixNfc}`, nfd, suffixNfc]
+      ]) {
+        expect(isPathInsideWorktree(file, root, fold)).toBe(true)
+        expect(toWorktreeRelativePath(file, root, fold)).toBe(suffix)
+        expect(isPathInsideWorktree(file, root)).toBe(false)
+        expect(toWorktreeRelativePath(file, root, { foldUnicode: false })).toBeNull()
+      }
+    })
+  })
+
   describe('extractTerminalFileLinks bare-filename tokens', () => {
     it('does not treat regular URL hosts as local file paths', () => {
       expect(

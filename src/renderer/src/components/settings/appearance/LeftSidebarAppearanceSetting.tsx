@@ -93,7 +93,11 @@ export function LeftSidebarAppearanceSetting({
             min={0}
             max={MAX_LEFT_SIDEBAR_TINT_OPACITY}
             step={0.01}
-            suffix={`0 to ${MAX_LEFT_SIDEBAR_TINT_OPACITY}`}
+            suffix={t(
+              'auto.components.settings.AppearancePane.leftSidebarAppearance.tintOpacityRange',
+              '0 to {{max}}',
+              { max: MAX_LEFT_SIDEBAR_TINT_OPACITY }
+            )}
             onChange={(leftSidebarTintOpacity) => updateSettings({ leftSidebarTintOpacity })}
           />
         </div>
