@@ -24,6 +24,8 @@ import { openAnnotationLocation } from '@/components/editor/check-details/action
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { ChecksPanelReviewHeader } from './review-header'
+import { ChecksPanelPRDescription } from './pr-description-section'
+import { invalidateWorkItemDetailsCacheByMatch } from '@/components/github-item-dialog/load-item-details/work-item-details-cache'
 
 export function ChecksPanelActiveContent({
   model,
@@ -136,7 +138,17 @@ export function ChecksPanelActiveContent({
           isRefreshing={isRefreshing}
           canUnlinkReview={activeReview.provider === 'github' ? true : linkedGitLabMR !== null}
           modifierHintDestination={hostedReviewModifierHintDestination}
-          onRefresh={() => void handleRefresh()}
+          onRefresh={() => {
+            if (activeReview.provider === 'github' && pr && repo) {
+              invalidateWorkItemDetailsCacheByMatch({
+                repoPath: repo.path,
+                repoId: repo.id,
+                type: 'pr',
+                number: pr.number
+              })
+            }
+            void handleRefresh()
+          }}
           onOpenReview={handleOpenPR}
           onUnlinkReview={handleUnlinkReview}
           onLinkAnotherReview={handleLinkAnotherReview}
@@ -212,6 +224,9 @@ export function ChecksPanelActiveContent({
         )}
       </div>
 
+      {activeReview.provider === 'github' && pr && repo ? (
+        <ChecksPanelPRDescription key={pr.url} pr={pr} repo={repo} />
+      ) : null}
       {shouldShowReviewTriageStrip && sourceControlAiActionsVisible && (
         <PRTriageStrip
           review={activeConflictReview ?? activeReview}
