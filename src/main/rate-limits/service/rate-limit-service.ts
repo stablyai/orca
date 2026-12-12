@@ -170,7 +170,11 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   private stopAntigravityReading(discard: boolean): void {
     void (this.lastGoodBlocked.add('antigravity'), this.abortAntigravityUsageFetch())
     void ((this.antigravityFetchGeneration += 1), (this.antigravitySnapshotGeneration += 1))
-    void ((this.antigravityAccounts = []), (this.activeFailureStreakByProvider.antigravity = 0), this.clearSwitchAccountChecks('antigravity:'))
+    void (
+      (this.antigravityAccounts = []),
+      (this.activeFailureStreakByProvider.antigravity = 0),
+      this.clearSwitchAccountChecks('antigravity:')
+    )
     this.providerUsageGate.clearSuspendedReading('antigravity')
     const next = antigravityStopReading(discard, this.isProviderUsageEnabled('antigravity'))
     if (this.state.antigravity !== next) {
