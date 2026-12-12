@@ -18,6 +18,7 @@ import { moveOrcaChatToWorkspace } from '@/lib/agent-session/chat-move/orca-chat
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
@@ -31,7 +32,10 @@ export function AiVaultSessionMoveDialog({
   open,
   onOpenChange
 }: {
-  session: Pick<AiVaultSession, 'agent' | 'executionHostId' | 'hostPairingRevision'>
+  session: Pick<
+    AiVaultSession,
+    'agent' | 'executionHostId' | 'hostPairingRevision' | 'accountWslDistro'
+  >
   sessionId: string
   /** Where the chat is filed now; shown, not pickable. */
   currentWorkspaceId: string | null
@@ -48,10 +52,17 @@ export function AiVaultSessionMoveDialog({
   const options = useMemo((): MoveOption[] => {
     const onChatHost = (hostId: string | undefined): boolean =>
       (hostId ?? LOCAL_EXECUTION_HOST_ID) === session.executionHostId
+    // The host refuses another WSL distro (or native vs WSL), so it is never offered.
+    const chatDistro = session.accountWslDistro?.toLowerCase() ?? null
+    const inChatDistro = (path: string): boolean =>
+      (parseWslUncPath(path)?.distro.toLowerCase() ?? null) === chatDistro
     const fromWorktrees = worktrees
       .filter(
         (worktree) =>
-          onChatHost(worktree.hostId) && !worktree.isArchived && !isFloatingWorkspaceId(worktree.id)
+          onChatHost(worktree.hostId) &&
+          inChatDistro(worktree.path) &&
+          !worktree.isArchived &&
+          !isFloatingWorkspaceId(worktree.id)
       )
       .map((worktree) => {
         const project = repoMap.get(worktree.repoId)?.displayName
@@ -66,7 +77,12 @@ export function AiVaultSessionMoveDialog({
         }
       })
     const fromFolders = folderWorkspaces
-      .filter((workspace) => onChatHost(getFolderWorkspaceHostId(workspace, projectGroups)))
+      .filter(
+        (workspace) =>
+          onChatHost(getFolderWorkspaceHostId(workspace, projectGroups)) &&
+          inChatDistro(workspace.folderPath) &&
+          !workspace.isArchived
+      )
       .map((workspace) => ({
         workspaceId: folderWorkspaceKey(workspace.id),
         label: workspace.name,
@@ -89,6 +105,7 @@ export function AiVaultSessionMoveDialog({
     folderWorkspaces,
     projectGroups,
     repoMap,
+    session.accountWslDistro,
     session.executionHostId,
     worktrees
   ])

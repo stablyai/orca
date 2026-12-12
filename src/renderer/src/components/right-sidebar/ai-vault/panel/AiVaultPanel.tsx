@@ -262,7 +262,7 @@ export default function AiVaultPanel({
     searchInputRef
   })
 
-  useAiVaultRefreshOnChatMoved(refresh)
+  useAiVaultRefreshOnChatMoved(() => (searching ? search.retry() : void refresh({ force: true })))
   const requestDelete = useAiVaultSessionDeleteAction({
     refresh,
     onDeleted: search.onDeleted

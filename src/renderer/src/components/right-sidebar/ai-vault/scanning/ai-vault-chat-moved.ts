@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 
 const movedListeners = new Set<() => void>()
 
@@ -9,13 +9,15 @@ export function notifyAiVaultChatMoved(): void {
   }
 }
 
-/** A moved chat leaves its old group, so the list re-reads at once. */
-export function useAiVaultRefreshOnChatMoved(
-  refresh: (options: { force: boolean }) => Promise<void>
-): void {
+/** A moved chat leaves its old group, so the list (or the active search) re-reads at once. */
+export function useAiVaultRefreshOnChatMoved(reread: () => void): void {
+  const latest = useRef(reread)
   useEffect(() => {
-    const listener = (): void => void refresh({ force: true })
+    latest.current = reread
+  })
+  useEffect(() => {
+    const listener = (): void => latest.current()
     movedListeners.add(listener)
     return () => void movedListeners.delete(listener)
-  }, [refresh])
+  }, [])
 }
