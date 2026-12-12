@@ -22244,6 +22244,7 @@
         "expand": "展开"
       },
       "question": {
+        "addNote": "添加备注",
         "otherPlaceholder": "输入你的回答",
         "cancel": "取消",
         "send": "提交",

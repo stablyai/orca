@@ -22614,6 +22614,7 @@
         "expand": "Expandir"
       },
       "question": {
+        "addNote": "Añadir una nota",
         "otherPlaceholder": "Escribe tu respuesta",
         "cancel": "Cancelar",
         "send": "Enviar",

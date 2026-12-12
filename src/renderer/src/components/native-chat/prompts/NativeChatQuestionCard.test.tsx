@@ -113,15 +113,17 @@ describe('NativeChatQuestionCard', () => {
     container.setAttribute('data-native-chat-root', 'true')
     act(() => {
       root.render(
-        <NativeChatQuestionCard
-          prompt={{
-            questions: [{ ...tabsOrSpaces.questions[0]!, question: '- [ ] Tabs or spaces?' }]
-          }}
-          onAnswer={() => {}}
-          onCancel={() => {}}
-          freeTextInputs={[{ multiline: true }]}
-          shouldFocus
-        />
+        <TooltipProvider>
+          <NativeChatQuestionCard
+            prompt={{
+              questions: [{ ...tabsOrSpaces.questions[0]!, question: '- [ ] Tabs or spaces?' }]
+            }}
+            onAnswer={() => {}}
+            onCancel={() => {}}
+            freeTextInputs={[{ multiline: true }]}
+            shouldFocus
+          />
+        </TooltipProvider>
       )
     })
     const field = container.querySelector('textarea')!
@@ -197,12 +199,14 @@ describe('NativeChatQuestionCard', () => {
     const onAnswer = vi.fn()
     act(() => {
       root.render(
-        <NativeChatQuestionCard
-          prompt={tabsOrSpaces}
-          onAnswer={onAnswer}
-          onCancel={() => {}}
-          shouldFocus
-        />
+        <TooltipProvider>
+          <NativeChatQuestionCard
+            prompt={tabsOrSpaces}
+            onAnswer={onAnswer}
+            onCancel={() => {}}
+            shouldFocus
+          />
+        </TooltipProvider>
       )
     })
     const rows = container.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')

@@ -22378,6 +22378,7 @@
         "expand": "확장"
       },
       "question": {
+        "addNote": "메모 추가",
         "otherPlaceholder": "답변을 입력하세요",
         "cancel": "취소",
         "send": "제출",
