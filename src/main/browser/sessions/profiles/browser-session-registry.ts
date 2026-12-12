@@ -114,9 +114,7 @@ class BrowserSessionRegistry {
     const hydrated = this.hydrateFromPersisted(meta.profiles)
 
     // Hydration skips the default profile, so install its policies separately.
-    const defaultProfile = this.getDefaultProfile()
-    restoreBrowserSessionPartitionPolicies(defaultProfile)
-    this.profiles.indexSession(defaultProfile.id, session.fromPartition(defaultProfile.partition))
+    restoreBrowserSessionPartitionPolicies(this.getDefaultProfile())
     return hydrated && didReadBrowserSessionMeta(this.metadataPath)
   }
 
@@ -256,7 +254,6 @@ class BrowserSessionRegistry {
       throw error
     }
     this.profiles.set(id, profile)
-    this.profiles.indexSession(id, session.fromPartition(partition))
     this.persistProfiles()
     void import('../../cookies/session-restore/browser-session-cookie-restore')
       .then(({ trackBrowserSessionCookies }) => trackBrowserSessionCookies(profile))
@@ -344,7 +341,6 @@ class BrowserSessionRegistry {
       this.profiles.set(profile.id, profile)
       if (profile.partition !== this.defaultPartition) {
         restoreBrowserSessionPartitionPolicies(profile)
-        this.profiles.indexSession(profile.id, session.fromPartition(profile.partition))
       }
     }
     return valid.length === profiles.length

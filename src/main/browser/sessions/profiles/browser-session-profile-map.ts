@@ -1,49 +1,40 @@
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 
-/** Profiles by id, with partition and Electron.Session indexes invalidated on mutation. */
+/** Profiles by id, with lazy partition and session indexes invalidated on mutation. */
 export class BrowserSessionProfileMap extends Map<string, BrowserSessionProfile> {
+  private idsBySession: WeakMap<Electron.Session, string> | null = null
   private idsByPartition: Map<string, string> | null = null
-  private idsBySession = new WeakMap<Electron.Session, string>()
-  private readonly indexedSessionProfileIds = new Set<string>()
 
   override set(id: string, profile: BrowserSessionProfile): this {
     this.idsByPartition = null
+    this.idsBySession = null
     return super.set(id, profile)
   }
 
   override delete(id: string): boolean {
     this.idsByPartition = null
-    this.indexedSessionProfileIds.delete(id)
+    this.idsBySession = null
     return super.delete(id)
   }
 
   override clear(): void {
     this.idsByPartition = null
-    this.idsBySession = new WeakMap<Electron.Session, string>()
-    this.indexedSessionProfileIds.clear()
+    this.idsBySession = null
     super.clear()
-  }
-
-  indexSession(profileId: string, sess: Electron.Session): void {
-    this.idsBySession.set(sess, profileId)
-    this.indexedSessionProfileIds.add(profileId)
   }
 
   idForSession(
     candidate: Electron.Session,
     fromPartition: (partition: string) => Electron.Session
   ): string | null {
-    const cached = this.idsBySession.get(candidate)
+    const cached = this.idsBySession?.get(candidate)
     if (cached !== undefined) {
-      return this.has(cached) ? cached : null
+      return cached
     }
     for (const profile of this.values()) {
-      if (this.indexedSessionProfileIds.has(profile.id)) {
-        continue
-      }
-      const sess = fromPartition(profile.partition)
-      this.indexSession(profile.id, sess)
-      if (sess === candidate) {
+      if (fromPartition(profile.partition) === candidate) {
+        this.idsBySession ??= new WeakMap()
+        this.idsBySession.set(candidate, profile.id)
         return profile.id
       }
     }

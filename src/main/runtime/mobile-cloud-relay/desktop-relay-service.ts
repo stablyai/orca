@@ -93,12 +93,18 @@ export class DesktopRelayService {
     })
   }
 
-  start = (): void => this.refreshDemand()
-  authMutated = (): void => this.refreshDemand()
-  ensureLive = (): void => {
+  start(): void {
+    this.refreshDemand()
+  }
+
+  ensureLive(): void {
     if (!this.stopped) {
       this.coordinator.ensureLive()
     }
+  }
+
+  authMutated(): void {
+    this.refreshDemand()
   }
 
   fenceAndCloseNow(hostCloseReason?: RelayHostCloseReason): void {
@@ -307,12 +313,8 @@ export class DesktopRelayService {
     if (this.stopped) {
       return
     }
-    if (this.demandLedger.hasAnyDemand()) {
-      this.livenessTimer ??= setInterval(() => this.ensureLive(), RELAY_LIVENESS_INTERVAL_MS)
-      this.livenessTimer.unref?.()
-    } else if (this.livenessTimer) {
-      clearInterval(this.livenessTimer)
-      this.livenessTimer = null
+    if (!this.livenessTimer) {
+      this.livenessTimer = setInterval(() => this.ensureLive(), RELAY_LIVENESS_INTERVAL_MS)
     }
     if (this.demandExpiryTimer) {
       clearTimeout(this.demandExpiryTimer)

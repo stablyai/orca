@@ -36,19 +36,6 @@ export class RelayDemandLedger {
     }
   }
 
-  hasAnyDemand(): boolean {
-    if (this.transientRefs.size > 0 || this.options.revokeOutbox.hasPending?.() === true) {
-      return true
-    }
-    const now = (this.options.now ?? Date.now)()
-    return this.relayClients().some(({ relayBinding: binding }) => {
-      if (!binding || binding.relayHostId !== this.options.relayHostId) {
-        return false
-      }
-      return binding.inviteExpiresAt === undefined || binding.inviteExpiresAt > now
-    })
-  }
-
   hasDemand(ownerIdentityKey: string): boolean {
     if (this.transientRefs.size > 0) {
       return true

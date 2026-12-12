@@ -33,26 +33,6 @@ export type RelayHost = {
   stop: () => void
 }
 
-function hasBootRelayDemand(runtimeRpc: OrcaRuntimeRpcServer): boolean {
-  if (runtimeRpc.getRelayRevokeOutbox?.()?.hasPending?.() === true) {
-    return true
-  }
-  const hasDeviceBinding =
-    runtimeRpc
-      .getDeviceRegistry()
-      ?.listDevices()
-      .some((device) => Boolean(device.relayBinding)) ?? false
-  if (hasDeviceBinding) {
-    return true
-  }
-  return (
-    runtimeRpc
-      .getBotShareDevices()
-      ?.list()
-      .some((device) => Boolean(device.relayBinding)) ?? false
-  )
-}
-
 /** Starts once RPC has its pairing identity; installs lazily again on pairing demand or sign-in. */
 export function installRelayHost(options: RelayHostOptions): RelayHost {
   let service: DesktopRelayService | null = null
@@ -92,10 +72,7 @@ export function installRelayHost(options: RelayHostOptions): RelayHost {
     }
   )
   options.runtimeRpc.setMobileRelayPairingProviderInstaller(() => installer.ensure())
-  // Defer loading DesktopRelayService on boot when no paired device, bot share, or revoke needs Relay.
-  if (hasBootRelayDemand(options.runtimeRpc)) {
-    void installer.ensure()
-  }
+  void installer.ensure()
   return {
     accountChanged: () => {
       signingOut = false
