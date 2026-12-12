@@ -107,8 +107,9 @@ async function assertProjectHostSetupRuntimeCapability(target: RuntimeClientTarg
 
 export async function fetchProjectHostSetupCompatibility(
   target: RuntimeClientTarget,
-  repos: readonly Repo[]
-): Promise<ProjectHostSetupProjection> {
+  repos: readonly Repo[] | Promise<readonly Repo[]>,
+  deferInlineIcons = false
+): Promise<ProjectHostSetupProjection & { inlineIconsDeferred?: true }> {
   try {
     if (target.kind === 'local') {
       const projectsApi = (
@@ -129,18 +130,27 @@ export async function fetchProjectHostSetupCompatibility(
       )
     }
     await assertProjectHostSetupRuntimeCapability(target)
+    const params = deferInlineIcons ? { deferInlineIcons: true as const } : undefined
     const [projectResponse, setupResponse] = await Promise.all([
-      callRuntimeRpc<{ projects: Project[] }>(target, 'project.list', undefined, {
-        timeoutMs: 15_000
-      }),
+      callRuntimeRpc<{ projects: Project[]; inlineIconsDeferred?: true }>(
+        target,
+        'project.list',
+        params,
+        {
+          timeoutMs: 15_000
+        }
+      ),
       callRuntimeRpc<{ setups: ProjectHostSetup[] }>(target, 'projectHostSetup.list', undefined, {
         timeoutMs: 15_000
       })
     ])
-    return adoptEndpointProjectCatalog(target, projectResponse.projects, setupResponse.setups)
+    return {
+      ...adoptEndpointProjectCatalog(target, projectResponse.projects, setupResponse.setups),
+      inlineIconsDeferred: projectResponse.inlineIconsDeferred
+    }
   } catch {
     // Why: newer clients must hydrate against older runtimes that only know repo.list; derive the transitional model locally.
-    return projectHostSetupProjectionFromRepos(repos)
+    return projectHostSetupProjectionFromRepos(await repos)
   }
 }
 

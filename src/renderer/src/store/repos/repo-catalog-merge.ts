@@ -24,6 +24,7 @@ import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-ide
 import { withoutPendingRuntimeRepoRemovals } from './pending-runtime-repo-removals'
 
 export type FetchedRepoCatalog = {
+  inlineIconsDeferred?: true
   repos: readonly Repo[]
   projectHostSetupCompatibility: ProjectHostSetupProjection
   hostId: ReturnType<typeof getRuntimeTargetHostId>
@@ -36,22 +37,35 @@ export type FetchedRepoCatalog = {
 export async function fetchRepoCatalogForTarget(
   target: RuntimeClientTarget,
   reposAtRequest: readonly Repo[],
-  sourceOwner?: AppState['githubSourceCollections']
+  sourceOwner?: AppState['githubSourceCollections'],
+  deferInlineIcons = false
 ): Promise<FetchedRepoCatalog> {
   const sourceWrites = sourceOwner?.catalogSnapshot()
-  const fetchedRepos =
+  const listing: Promise<{ repos: Repo[]; inlineIconsDeferred?: true }> =
     target.kind === 'local'
-      ? await window.api.repos.list()
-      : (
-          await callRuntimeRpc<{ repos: Repo[] }>(target, 'repo.list', undefined, {
+      ? window.api.repos.list().then((repos) => ({ repos }))
+      : callRuntimeRpc(
+          target,
+          'repo.list',
+          deferInlineIcons ? { deferInlineIcons: true } : undefined,
+          {
             timeoutMs: 15_000,
             reuseRecentCompatibilityFailure: true
-          })
-        ).repos
-  const repos = fetchedRepos.map((repo) => adoptFromEndpoint(target, { kind: 'repo', row: repo }))
+          }
+        )
+  const adopted = listing.then(({ repos }) =>
+    repos.map((row) => adoptFromEndpoint(target, { kind: 'repo', row }))
+  )
+  const [repos, projectHostSetupCompatibility, reply] = await Promise.all([
+    adopted,
+    fetchProjectHostSetupCompatibility(target, adopted, deferInlineIcons),
+    listing
+  ])
   return {
     repos,
-    projectHostSetupCompatibility: await fetchProjectHostSetupCompatibility(target, repos),
+    projectHostSetupCompatibility,
+    inlineIconsDeferred:
+      reply.inlineIconsDeferred || projectHostSetupCompatibility.inlineIconsDeferred,
     hostId: getRuntimeTargetHostId(target),
     reposAtRequest,
     sourceOwner,

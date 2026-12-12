@@ -10,7 +10,10 @@ import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/rem
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { evaluateHostDetails, type RuntimeHostDetails } from './runtime-environment-host-details'
 import { LOCAL_RUNTIME_VALUE, NO_RUNTIME_VALUE } from './runtime-environment-selection'
-import { refreshRuntimeProjectWorktreesAndLineage } from '@/hooks/ipc-events/workspace-catalog/runtime-project-refresh-scheduler'
+import {
+  refreshRuntimeProjectWorktreesAndLineage,
+  withRuntimeSidebarRepos
+} from '@/hooks/ipc-events/workspace-catalog/runtime-project-refresh-scheduler'
 
 type RuntimeEnvironmentConnectionActionParams = {
   allowLocalRuntime: boolean
@@ -118,12 +121,13 @@ export function useRuntimeEnvironmentConnectionActions({
       }
       const store = useAppStore.getState()
       // Connected hosts contribute projects even when they are not the default server.
-      const repos = await store.fetchRuntimeEnvironmentRepos(environment.id)
-      await refreshRuntimeProjectWorktreesAndLineage(
-        environment.id,
-        repos,
-        (repoId, options) => useAppStore.getState().fetchWorktrees(repoId, options),
-        (options) => useAppStore.getState().fetchWorktreeLineage(options)
+      await withRuntimeSidebarRepos(environment.id, store.fetchRuntimeEnvironmentRepos, (repos) =>
+        refreshRuntimeProjectWorktreesAndLineage(
+          environment.id,
+          repos,
+          (repoId, options) => useAppStore.getState().fetchWorktrees(repoId, options),
+          (options) => useAppStore.getState().fetchWorktreeLineage(options)
+        )
       )
       if (mountedRef.current) {
         toast.success(

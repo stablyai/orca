@@ -7,6 +7,7 @@ import { readHostActivityMarks } from '@/runtime/activity-marks/activity-mark-ho
 import {
   createRuntimeProjectRefreshScheduler,
   refreshRuntimeProjectWorktreesAndLineage,
+  withRuntimeSidebarRepos,
   type RuntimeProjectRefreshScheduler
 } from './runtime-project-refresh-scheduler'
 
@@ -24,22 +25,27 @@ export function createRuntimeProjectCatalogRefreshScheduler(): RuntimeProjectRef
       refreshRemoteAgentOrchestration(environmentId)
       // Marks other devices set while this window was away.
       readHostActivityMarks(environmentId)
-      const repos = await useAppStore.getState().fetchRuntimeEnvironmentRepos(environmentId)
-      // Group/folder edits share reposChanged; refresh groups before folders to resolve their owners.
-      const runtimeOwner = { runtimeEnvironmentId: environmentId }
-      // Refresh catalogs/worktrees independently so two catalog RPC timeouts cannot delay lineage convergence.
-      await Promise.all([
-        (async () => {
-          await useAppStore.getState().fetchProjectGroups(runtimeOwner)
-          await useAppStore.getState().fetchFolderWorkspaces(runtimeOwner)
-        })(),
-        refreshRuntimeProjectWorktreesAndLineage(
-          environmentId,
-          repos,
-          (repoId, options) => useAppStore.getState().fetchWorktrees(repoId, options),
-          (options) => useAppStore.getState().fetchWorktreeLineage(options)
-        )
-      ])
+      await withRuntimeSidebarRepos(
+        environmentId,
+        useAppStore.getState().fetchRuntimeEnvironmentRepos,
+        async (repos) => {
+          // Group/folder edits share reposChanged; refresh groups before folders to resolve their owners.
+          const runtimeOwner = { runtimeEnvironmentId: environmentId }
+          // Refresh catalogs/worktrees independently so two catalog RPC timeouts cannot delay lineage convergence.
+          await Promise.all([
+            (async () => {
+              await useAppStore.getState().fetchProjectGroups(runtimeOwner)
+              await useAppStore.getState().fetchFolderWorkspaces(runtimeOwner)
+            })(),
+            refreshRuntimeProjectWorktreesAndLineage(
+              environmentId,
+              repos,
+              (repoId, options) => useAppStore.getState().fetchWorktrees(repoId, options),
+              (options) => useAppStore.getState().fetchWorktreeLineage(options)
+            )
+          ])
+        }
+      )
     },
     onError: (error) => {
       console.error('Failed to refresh runtime projects:', error)

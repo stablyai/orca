@@ -1,7 +1,10 @@
 import { toast } from 'sonner'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { refreshRuntimeProjectWorktreesAndLineage } from '@/hooks/ipc-events/workspace-catalog/runtime-project-refresh-scheduler'
+import {
+  refreshRuntimeProjectWorktreesAndLineage,
+  withRuntimeSidebarRepos
+} from '@/hooks/ipc-events/workspace-catalog/runtime-project-refresh-scheduler'
 import { translate } from '@/i18n/i18n'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '../../../store/index'
@@ -28,7 +31,10 @@ export async function connectRuntimeEnvironmentAndRecordStatus(
 export async function connectRuntimeHostForNavigation(args: {
   environmentId: string
   refreshStatus: (environmentId: string, timeoutMs: number) => Promise<boolean>
-  fetchRepos: (environmentId: string) => Promise<{ id: string }[]>
+  fetchRepos: (
+    environmentId: string,
+    onDeferredIcons: (restore: () => Promise<void>) => void
+  ) => Promise<{ id: string }[]>
   fetchWorktrees: (
     repoId: string,
     options: { executionHostId: ExecutionHostId; suppressRemoteLineageRefresh: true }
@@ -38,12 +44,13 @@ export async function connectRuntimeHostForNavigation(args: {
   if (!(await args.refreshStatus(args.environmentId, 5_000))) {
     return false
   }
-  const repos = await args.fetchRepos(args.environmentId)
-  await refreshRuntimeProjectWorktreesAndLineage(
-    args.environmentId,
-    repos,
-    args.fetchWorktrees,
-    args.fetchLineage
+  await withRuntimeSidebarRepos(args.environmentId, args.fetchRepos, (repos) =>
+    refreshRuntimeProjectWorktreesAndLineage(
+      args.environmentId,
+      repos,
+      args.fetchWorktrees,
+      args.fetchLineage
+    )
   )
   return true
 }

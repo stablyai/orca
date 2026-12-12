@@ -4,6 +4,7 @@ import { refuseWindowsDriveGitMembers } from '../../../repositories/windows-driv
 import { projectRepoResultVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
 import { getHostProjectSecretBindingStore } from '../../../../credentials/project-secrets/host-project-secret-binding-store'
 import {
+  CatalogIconOptions,
   ProjectHostSetupClone,
   ProjectHostSetupCreate,
   ProjectHostSetupDelete,
@@ -16,15 +17,21 @@ import {
   ProjectUpdate
 } from '../../../../../shared/rpc-contract/projects/project-runtime-params'
 
+import { deferInlineCatalogIcons } from '../../workspace-client-views/deferred-catalog-icons'
+
 export const PROJECT_RUNTIME_METHODS = [
   defineMethod({
     name: 'project.list',
     permission: 'workspace',
     share: 'not-shared',
-    params: null,
-    handler: (_params, { runtime }) => {
+    params: CatalogIconOptions,
+    handler: (params, { runtime }) => {
       runtime.enrichMissingRepoGitRemoteIdentities?.()
-      return { projects: runtime.listProjects() }
+      const { rows, inlineIconsDeferred } = deferInlineCatalogIcons(
+        runtime.listProjects(),
+        params.deferInlineIcons
+      )
+      return { projects: rows, ...(inlineIconsDeferred ? { inlineIconsDeferred } : {}) }
     }
   }),
   defineMethod({

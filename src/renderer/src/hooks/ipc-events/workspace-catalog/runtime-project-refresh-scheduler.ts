@@ -1,3 +1,4 @@
+import { visibleRuntimeProjectIds } from './runtime-project-viewport'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -29,6 +30,22 @@ const DEFAULT_REFRESH_CONCURRENCY = 5
 /** Connect is one-shot and the user is waiting, so it cannot storm the way the coalesced event lane can. */
 export const INTERACTIVE_CONNECT_REFRESH_CONCURRENCY = 15
 
+export async function withRuntimeSidebarRepos<T extends { id: string }>(
+  environmentId: string,
+  fetchRepos: (id: string, onDeferredIcons: (restore: () => Promise<void>) => void) => Promise<T[]>,
+  discover: (repos: T[]) => Promise<void>
+): Promise<void> {
+  let restoreIcons: (() => Promise<void>) | undefined
+  const repos = await fetchRepos(environmentId, (restore) => {
+    restoreIcons = restore
+  })
+  try {
+    await discover(repos)
+  } finally {
+    await restoreIcons?.()
+  }
+}
+
 export async function refreshRuntimeProjectWorktrees(
   environmentId: string,
   repos: readonly { id: string }[],
@@ -47,21 +64,41 @@ export async function refreshRuntimeProjectWorktrees(
   const workerCount = Math.min(concurrency, repoIds.length)
   const executionHostId = toRuntimeExecutionHostId(environmentId)
 
-  // Why: one coalesced event can represent many repos; bound probes without dropping host identity.
+  async function fetchRepo(repoId: string): Promise<void> {
+    try {
+      await fetchWorktrees(repoId, { executionHostId, suppressRemoteLineageRefresh: true })
+    } catch (error) {
+      failures.push({ repoId, error })
+    }
+  }
+
+  // A large off-screen reply on the shared socket can hold up every visible row behind it.
+  // Re-read the viewport as each project's workspaces displace the headers below it.
+  const pending = new Set(repoIds)
+  const foregroundConcurrency = Math.min(5, workerCount)
+  while (pending.size > 0 && foregroundConcurrency > 0) {
+    const visible = visibleRuntimeProjectIds(executionHostId)
+    const next = Array.from(visible ?? [])
+      .filter((id) => pending.has(id))
+      .slice(0, foregroundConcurrency)
+    // Catalog publication can precede React's first layout. Start with the leading projects.
+    if (next.length === 0 && pending.size === repoIds.length) {
+      next.push(...repoIds.slice(0, foregroundConcurrency))
+    }
+    if (next.length === 0) {
+      break
+    }
+    for (const id of next) {
+      pending.delete(id)
+    }
+    await Promise.all(next.map(fetchRepo))
+  }
+  const remaining = Array.from(pending)
   await Promise.all(
-    Array.from({ length: workerCount }, async () => {
-      while (nextIndex < repoIds.length) {
-        const index = nextIndex
-        nextIndex += 1
-        const repoId = repoIds[index]
-        try {
-          await fetchWorktrees(repoId, {
-            executionHostId,
-            suppressRemoteLineageRefresh: true
-          })
-        } catch (error) {
-          failures.push({ repoId, error })
-        }
+    Array.from({ length: Math.min(workerCount, remaining.length) }, async () => {
+      while (nextIndex < remaining.length) {
+        const repoId = remaining[nextIndex++]
+        await fetchRepo(repoId)
       }
     })
   )

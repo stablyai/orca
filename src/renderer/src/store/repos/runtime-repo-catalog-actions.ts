@@ -37,14 +37,14 @@ export function createRuntimeRepoCatalogActions(
   get: Parameters<StateCreator<AppState>>[1]
 ): Pick<RepoSlice, 'fetchRuntimeEnvironmentRepos'> {
   return {
-    fetchRuntimeEnvironmentRepos: async (environmentId) => {
+    fetchRuntimeEnvironmentRepos: async (environmentId, onDeferredIcons) => {
       set((s) => ({ reposFetchGeneration: s.reposFetchGeneration + 1 }))
       const target = { kind: 'environment' as const, environmentId }
       const targetHostId = getRuntimeTargetHostId(target)
       const fence = claimHostCatalogFence(get, 'repos', target)
       try {
         const [catalog, visibilitySnapshot] = await Promise.all([
-          fetchRepoCatalogForTarget(target, get().repos),
+          fetchRepoCatalogForTarget(target, get().repos, undefined, Boolean(onDeferredIcons)),
           readRuntimeWorktreeVisibilitySnapshot(environmentId)
         ])
         const visibilityDefaults = visibilitySnapshot.defaults
@@ -147,6 +147,13 @@ export function createRuntimeRepoCatalogActions(
         noteLiveRepoCatalogApplied(get, targetHostId)
         dropReplacedDistroSessionBindings(set, get, targetHostId, catalog.repos)
         scheduleSafeAutoForkSync(finalizedHostRepos)
+        if (catalog.inlineIconsDeferred) {
+          onDeferredIcons?.(async () => {
+            if (isHostCatalogFenceCurrent(get, fence)) {
+              await get().fetchRuntimeEnvironmentRepos(environmentId)
+            }
+          })
+        }
         return finalizedHostRepos
       } catch (err) {
         console.error(`Failed to fetch repos for runtime environment ${environmentId}:`, err)

@@ -264,3 +264,7 @@ export const ProjectSecretsReadinessCheck = lazyZodSchema(() =>
     fresh: z.boolean().optional()
   })
 )
+
+export const CatalogIconOptions = lazyZodSchema(() =>
+  z.object({ deferInlineIcons: z.literal(true).optional() })
+)
