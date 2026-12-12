@@ -19,6 +19,8 @@ export type LanguageImportMatch = {
   isModuleTarget?: boolean
   /** True for PHP `require_once` lists where multiple distinct existing files should be searched. */
   searchAllExisting?: boolean
+  /** True for wildcard imports (`import q.*;`) that have lower precedence than same-package siblings. */
+  isWildcard?: boolean
 }
 
 const MAX_LANGUAGE_CANDIDATES = 32

@@ -25,9 +25,6 @@ import {
 import { workspaceHostScopeForVisibleHosts } from '../../../shared/workspace-view/workspace-host-visibility'
 import { normalizeManualRepoOrder } from '../../../shared/repository/manual-repo-order'
 import { normalizeBrowserPageZoomLevel } from '../../../shared/browser/site-settings/browser-page-zoom'
-import { normalizeFeatureTipIds } from '../../../shared/feature-education/feature-tips'
-import { normalizeContextualTourIds } from '../../../shared/feature-education/contextual-tours/contextual-tours'
-import { normalizeFeatureInteractions } from '../../../shared/feature-education/interactions/feature-interactions'
 import { mergeWorkspaceCleanupUIState } from '../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
 import { persistedUIValuesEqual } from '../../../shared/collections/persisted-ui-equality'
 import {
@@ -118,11 +115,11 @@ export function updatePersistedUI(
             operations.state.ui?.rightSidebarExplorerView,
             nextRightSidebarTab
           )
-  const nextVisibleWorkspaceHostIds = normalizeVisibleExecutionHostIds(
+  // getUI already normalized untouched collections for this comparison.
+  const nextVisibleWorkspaceHostIds =
     sanitizedUpdates.visibleWorkspaceHostIds !== undefined
-      ? sanitizedUpdates.visibleWorkspaceHostIds
-      : operations.state.ui?.visibleWorkspaceHostIds
-  )
+      ? normalizeVisibleExecutionHostIds(sanitizedUpdates.visibleWorkspaceHostIds)
+      : (previousUI.visibleWorkspaceHostIds ?? null)
   const nextUI = {
     ...currentUI,
     ...durableUpdates,
@@ -145,7 +142,7 @@ export function updatePersistedUI(
     worktreeCardProperties:
       sanitizedUpdates.worktreeCardProperties !== undefined
         ? normalizeWorktreeCardProperties(sanitizedUpdates.worktreeCardProperties)
-        : normalizeWorktreeCardProperties(operations.state.ui?.worktreeCardProperties),
+        : previousUI.worktreeCardProperties,
     agentActivityDisplayMode:
       sanitizedUpdates.agentActivityDisplayMode !== undefined
         ? normalizeAgentActivityDisplayMode(sanitizedUpdates.agentActivityDisplayMode)
@@ -153,7 +150,7 @@ export function updatePersistedUI(
     workspaceStatuses:
       sanitizedUpdates.workspaceStatuses !== undefined
         ? normalizeWorkspaceStatuses(sanitizedUpdates.workspaceStatuses)
-        : normalizeWorkspaceStatuses(operations.state.ui?.workspaceStatuses),
+        : previousUI.workspaceStatuses,
     workspaceBoardOpacity: clampWorkspaceBoardOpacity(
       sanitizedUpdates.workspaceBoardOpacity ?? operations.state.ui?.workspaceBoardOpacity
     ),
@@ -208,28 +205,26 @@ export function updatePersistedUI(
     agentsVisibleHostIds:
       sanitizedUpdates.agentsVisibleHostIds !== undefined
         ? normalizeVisibleExecutionHostIds(sanitizedUpdates.agentsVisibleHostIds)
-        : normalizeVisibleExecutionHostIds(operations.state.ui?.agentsVisibleHostIds),
+        : previousUI.agentsVisibleHostIds,
     botsVisibleHostIds:
       sanitizedUpdates.botsVisibleHostIds !== undefined
         ? normalizeVisibleExecutionHostIds(sanitizedUpdates.botsVisibleHostIds)
-        : normalizeVisibleExecutionHostIds(operations.state.ui?.botsVisibleHostIds),
+        : previousUI.botsVisibleHostIds,
     workspaceHostOrder:
       sanitizedUpdates.workspaceHostOrder !== undefined
         ? normalizeExecutionHostOrder(sanitizedUpdates.workspaceHostOrder)
-        : normalizeExecutionHostOrder(operations.state.ui?.workspaceHostOrder),
+        : previousUI.workspaceHostOrder,
     manualRepoOrder:
       sanitizedUpdates.manualRepoOrder !== undefined
         ? normalizeManualRepoOrder(sanitizedUpdates.manualRepoOrder)
-        : normalizeManualRepoOrder(operations.state.ui?.manualRepoOrder),
+        : previousUI.manualRepoOrder,
     browserDefaultZoomLevel: normalizeBrowserPageZoomLevel(
       sanitizedUpdates.browserDefaultZoomLevel ?? operations.state.ui?.browserDefaultZoomLevel
     ),
     explorerDisplayRootByWorktree:
       sanitizedUpdates.explorerDisplayRootByWorktree !== undefined
         ? normalizeExplorerDisplayRootByWorktree(sanitizedUpdates.explorerDisplayRootByWorktree)
-        : normalizeExplorerDisplayRootByWorktree(
-            operations.state.ui?.explorerDisplayRootByWorktree
-          ),
+        : previousUI.explorerDisplayRootByWorktree,
     gitGraphFiltersByWorktree:
       sanitizedUpdates.gitGraphFiltersByWorktree !== undefined
         ? normalizeGitGraphFilters(sanitizedUpdates.gitGraphFiltersByWorktree)
@@ -237,11 +232,11 @@ export function updatePersistedUI(
     showDotfilesByWorktree:
       sanitizedUpdates.showDotfilesByWorktree !== undefined
         ? normalizeShowDotfilesByWorktree(sanitizedUpdates.showDotfilesByWorktree)
-        : normalizeShowDotfilesByWorktree(operations.state.ui?.showDotfilesByWorktree),
+        : previousUI.showDotfilesByWorktree,
     notificationsMutedByWorktree:
       sanitizedUpdates.notificationsMutedByWorktree !== undefined
         ? normalizeNotificationsMutedByWorktree(sanitizedUpdates.notificationsMutedByWorktree)
-        : normalizeNotificationsMutedByWorktree(operations.state.ui?.notificationsMutedByWorktree),
+        : previousUI.notificationsMutedByWorktree,
     // Union dismissals so stale clients cannot revive one-time tips.
     featureTipsSeenIds:
       sanitizedUpdates.featureTipsSeenIds !== undefined
@@ -249,7 +244,7 @@ export function updatePersistedUI(
             operations.state.ui?.featureTipsSeenIds,
             sanitizedUpdates.featureTipsSeenIds
           )
-        : normalizeFeatureTipIds(operations.state.ui?.featureTipsSeenIds),
+        : previousUI.featureTipsSeenIds,
     // Union seen tours across stale renderer and paired-client snapshots.
     contextualToursSeenIds:
       sanitizedUpdates.contextualToursSeenIds !== undefined
@@ -257,7 +252,7 @@ export function updatePersistedUI(
             operations.state.ui?.contextualToursSeenIds,
             sanitizedUpdates.contextualToursSeenIds
           )
-        : normalizeContextualTourIds(operations.state.ui?.contextualToursSeenIds),
+        : previousUI.contextualToursSeenIds,
     // Merge runtime interactions so stale renderer saves cannot erase them.
     featureInteractions:
       sanitizedUpdates.featureInteractions !== undefined
@@ -265,7 +260,7 @@ export function updatePersistedUI(
             operations.state.ui?.featureInteractions,
             sanitizedUpdates.featureInteractions
           )
-        : normalizeFeatureInteractions(operations.state.ui?.featureInteractions)
+        : previousUI.featureInteractions
   }
   // A sealed secret looks empty in memory; an explicit clear must still reach disk.
   if (!clearsProtectedSecret && persistedUIValuesEqual(previousUI, nextUI)) {

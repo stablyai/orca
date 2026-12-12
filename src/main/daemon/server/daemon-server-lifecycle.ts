@@ -20,6 +20,7 @@ type DaemonServerLifecycleOptions = {
   onIdleShutdown: () => void
   onRpcShutdown: () => void
   onShutdownRequested: () => void
+  onParkWithoutExit?: () => void
 }
 
 export class DaemonServerLifecycle {
@@ -209,6 +210,13 @@ export class DaemonServerLifecycle {
   finishRpcShutdownWithoutReply(serverClose: Promise<void>): void {
     this.shutdownPromise ??= this.finishRpcShutdown(serverClose)
   }
+  parkAfterFailedJobRelease(serverClose: Promise<void>): void {
+    this.shutdownPromise = new Promise<void>(() => {})
+    this.options.onParkWithoutExit?.()
+    void serverClose.finally(() => this.options.endpoint.unlinkOwnedArtifacts())
+    const hold = (): void => void setTimeout(hold, 2_147_483_647)
+    hold()
+  }
 
   retireAfterIdleReply(clientId: string, requestId: string, socket: Socket): void {
     this.options.onShutdownRequested()
@@ -223,7 +231,7 @@ export class DaemonServerLifecycle {
   }
 
   startPendingShutdownReply(clientId: string, requestId: string): void {
-    this.pendingShutdownReplies.get(this.shutdownReplyKey(clientId, requestId))?.start()
+    this.pendingShutdownReplies.get(`${clientId}\u0000${requestId}`)?.start()
   }
 
   private armInitialAdoptionTimeout(): void {
@@ -269,9 +277,7 @@ export class DaemonServerLifecycle {
   }
 
   private async finishIdleShutdown(serverClose: Promise<void>): Promise<void> {
-    this.options.endpoint.unlinkOwnedArtifacts()
-    await this.disposeResources()
-    await serverClose
+    await this.finishOrdinaryShutdown(serverClose)
     this.options.onIdleShutdown()
   }
 
@@ -295,7 +301,7 @@ export class DaemonServerLifecycle {
     socket: Socket,
     finish: () => Promise<void>
   ): void {
-    const key = this.shutdownReplyKey(clientId, requestId)
+    const key = `${clientId}\u0000${requestId}`
     let started = false
     let timer: ReturnType<typeof setTimeout>
     const start = (): void => {
@@ -314,9 +320,5 @@ export class DaemonServerLifecycle {
     socket.once('close', start)
     socket.once('error', start)
     this.pendingShutdownReplies.set(key, { start })
-  }
-
-  private shutdownReplyKey(clientId: string, requestId: string): string {
-    return `${clientId}\u0000${requestId}`
   }
 }

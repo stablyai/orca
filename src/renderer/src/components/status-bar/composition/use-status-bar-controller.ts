@@ -82,10 +82,13 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     }
   }, [])
   useEffect(() => {
+    if (!menuOpen) {
+      return
+    }
     const closeMenu = (): void => setMenuOpen(false)
     window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
     return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [])
+  }, [menuOpen])
   useEffect(() => {
     void ensureDetectedAgents()
   }, [ensureDetectedAgents])

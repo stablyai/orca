@@ -83,12 +83,11 @@
       "updateAvailable": "Update available"
     },
     "nativeChatSettingsScreen": {
-      "defaultViewFooter": "Switch one session from its long-press menu.",
       "openInChat": "Open agent sessions in chat"
     },
     "nativeChatText": {
       "heading": "Text",
-      "footer": "Pinch in a chat to change it; it saves here.",
+      "footer": "Pinch to resize text in chat.",
       "size": "Text size",
       "sizeDefault": "Default",
       "sizePoints": "{{size}} pt",
@@ -103,10 +102,7 @@
       "spacingCompact": "Compact",
       "spacingDefault": "Default",
       "spacingRelaxed": "Relaxed",
-      "reset": "Reset text settings",
-      "previewQuestion": "Why is the resume test flaky?",
-      "previewTools": "Read 3 files · Ran pnpm test",
-      "previewAnswer": "The test waits on `setTimeout(0)` while the stream is still flushing, so it passes only when the flush wins."
+      "reset": "Reset text settings"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Could not load delivery settings. Reopen this screen to retry.",
@@ -446,7 +442,7 @@
       "offline": "Offline",
       "fontAndSize": "Font and size",
       "keyRow": "Key row",
-      "leaveAppFooter": "Phone size keeps CLI tools from redrawing.",
+      "leaveAppFooter": "Timers restore desktop size.",
       "noComputers": "No computers paired yet.",
       "pinchFooter": "Pinch in a terminal to change the size.",
       "reorderKeys": "Reorder keys",
@@ -461,7 +457,7 @@
       "predictiveEchoStyleDim": "Dim",
       "predictiveEchoStyleNone": "None",
       "typingHeading": "Typing",
-      "predictiveEchoFooter": "Predictive local echo shows typed characters immediately on slow connections. Passwords and hidden-cursor screens stay hidden.",
+      "predictiveEchoFooter": "Shows typing before the host replies.",
       "predictiveEcho": "Predictive local echo",
       "predictiveEchoStyle": "Predicted text style"
     },
@@ -1872,6 +1868,23 @@
       "viewedFile": "{{path}} viewed"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} updates",
+        "memoryUpdated": "Memory updated",
+        "toolAdded": "Tool added",
+        "importDone": "Import finished",
+        "ran": "Ran",
+        "automationCreated": "Automation created",
+        "automationUpdated": "Automation updated",
+        "waitOver": "Wait over"
+      },
+      "botRequest": {
+        "asked": "Asked",
+        "handedTo": "Handed to"
+      },
+      "clientAsk": {
+        "pairedComputer": "Paired computer"
+      },
       "turnDiff": {
         "partial": "Partial diff",
         "changed_one": "Changed {{count}} file",

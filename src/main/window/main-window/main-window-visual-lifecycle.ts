@@ -1,6 +1,9 @@
 import { ipcMain, nativeTheme, type BrowserWindow } from 'electron'
 import { isMacosTahoeOrNewer } from '../desktop-integration/macos-tahoe-release'
-import { titleBarOverlayOptions } from '../presentation/window-title-bar-overlay'
+import {
+  titleBarOverlayOptions,
+  type TitleBarOverlayColors
+} from '../presentation/window-title-bar-overlay'
 
 const activeRepaintJiggles = new WeakSet<BrowserWindow>()
 export function forceRepaint(window: BrowserWindow): void {
@@ -101,19 +104,36 @@ export const MIN_WIDTH = 600
 export const MIN_HEIGHT = 400
 
 const windowChromeZoomFactors = new WeakMap<BrowserWindow, number>()
+const windowChromeOverlayColors = new WeakMap<BrowserWindow, TitleBarOverlayColors>()
 const titleBarOverlayWindows = new WeakSet<BrowserWindow>()
 
 /** Native window controls do not scale with webFrame zoom; keep them aligned with the zoomed CSS titlebar. */
-export function syncWindowChrome(win: BrowserWindow, zoomFactor: number): void {
+export function syncWindowChrome(
+  win: BrowserWindow,
+  zoomFactor: number,
+  colors?: TitleBarOverlayColors
+): void {
   if (win.isDestroyed() || !Number.isFinite(zoomFactor) || zoomFactor <= 0) {
     return
   }
   windowChromeZoomFactors.set(win, zoomFactor)
+  if (colors !== undefined) {
+    windowChromeOverlayColors.set(win, {
+      color: colors.color,
+      symbolColor: colors.symbolColor
+    })
+  }
   if (process.platform === 'darwin') {
     const y = Math.round(TITLEBAR_CSS_CENTER * zoomFactor - TRAFFIC_LIGHT_RADIUS)
     win.setWindowButtonPosition({ x: TRAFFIC_LIGHT_X, y })
   } else if (titleBarOverlayWindows.has(win)) {
-    win.setTitleBarOverlay(titleBarOverlayOptions(nativeTheme.shouldUseDarkColors, zoomFactor))
+    win.setTitleBarOverlay(
+      titleBarOverlayOptions(
+        nativeTheme.shouldUseDarkColors,
+        zoomFactor,
+        windowChromeOverlayColors.get(win)
+      )
+    )
   }
 }
 
