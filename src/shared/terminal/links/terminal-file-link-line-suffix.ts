@@ -39,9 +39,10 @@ function withQuotedLineSuffix(
 }
 
 // .NET prints `Program.cs:line 12`, bash `a.sh: line 12`, Perl `a.pl line 12`, PHP `a.php on line 12`;
-// Maven's javac prints `Foo.java:[12,5]` and kotlinc `A.kt: (12, 5)` (as VS Code reads).
+// Maven's javac prints `Foo.java:[12,5]` and kotlinc `A.kt: (12, 5)` (as VS Code reads); webpack prints
+// `ERROR in ./a.js 12:5-9` with a 0-based column, so only its line is read.
 const TOOL_LINE_SUFFIX_REGEX =
-  /(?:: ?| on | )line (\d+)(?!\w)|:\[(\d+)(?:,(\d+))?\]|: \((\d+), (\d+)\)/y
+  /(?:: ?| on | )line (\d+)(?!\w)|:\[(\d+)(?:,(\d+))?\]|: \((\d+), (\d+)\)| (\d+):\d+(?=[-\s]|$)/y
 const LINE_WORD = ':line'
 
 function withToolLineSuffix(
@@ -55,7 +56,10 @@ function withToolLineSuffix(
   const swallowed = link.pathText.endsWith(LINE_WORD) ? LINE_WORD.length : 0
   TOOL_LINE_SUFFIX_REGEX.lastIndex = link.endIndex - swallowed
   const match = TOOL_LINE_SUFFIX_REGEX.exec(lineText)
-  const location = parseLineColumn(match?.[1] ?? match?.[2] ?? match?.[4], match?.[3] ?? match?.[5])
+  const location = parseLineColumn(
+    match?.[1] ?? match?.[2] ?? match?.[4] ?? match?.[6],
+    match?.[3] ?? match?.[5]
+  )
   return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
 }
 
