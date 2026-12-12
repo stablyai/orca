@@ -244,6 +244,7 @@ export function SidebarBackgroundImageSetting({
             options={[
               {
                 value: 'shared',
+                disabled: saving,
                 label: t(
                   'auto.components.settings.AppearancePane.sidebarBackgroundImage.shared',
                   'Same image'
@@ -251,6 +252,7 @@ export function SidebarBackgroundImageSetting({
               },
               {
                 value: 'separate',
+                disabled: saving,
                 label: t(
                   'auto.components.settings.AppearancePane.sidebarBackgroundImage.separate',
                   'Separate images'
