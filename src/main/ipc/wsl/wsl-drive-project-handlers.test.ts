@@ -113,5 +113,9 @@ describe('acknowledging "runs on Windows" notices', () => {
     registerWslDriveProjectHandlers(noticeStore as never, {} as never)
     state.handlers.get('wslDriveProject:ackRetiredNotices')!({}, ['shown'])
     expect(saved).toEqual(['queued-meanwhile'])
+    expect(noticeStore.updateSettings).toHaveBeenCalledWith(
+      { wslRuntimeRetiredNoticeRepoIds: ['queued-meanwhile'] },
+      { notifyListeners: true }
+    )
   })
 })

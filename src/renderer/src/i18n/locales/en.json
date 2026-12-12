@@ -29484,7 +29484,7 @@
   },
   "wslRuntimeRetired": {
     "hint": "To run agents in WSL, add the project on its WSL host instead.",
-    "addedTitle": "This project runs on Windows",
+    "addedTitle": "{{name}} runs on Windows",
     "leaveProject": "WSL can't be selected again; you can add the project on its WSL host instead.",
     "leaveDefault": "WSL can't be selected again; you can add projects on their WSL host instead. Projects that use the default also leave WSL."
   },

@@ -79,7 +79,8 @@ function registerWindowsTargetHandlers(store: Store): void {
     const ids = Array.isArray(repoIds) ? repoIds.filter((id) => typeof id === 'string') : []
     const update = withoutWslRuntimeRetiredNotices(store.getSettings(), ids)
     if (update) {
-      store.updateSettings(update)
+      // Broadcast, so every window's copy drops the ids now rather than at relaunch.
+      store.updateSettings(update, { notifyListeners: true })
     }
   })
   // Never reads a drive: reading one mapped to a distro share would boot the distro.

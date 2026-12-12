@@ -48,7 +48,7 @@ describe('the notice after a drive add under a WSL default', () => {
       deps: injected
     })
     const [title, options] = toastInfo.mock.calls[0]
-    expect(title).toBe('This project runs on Windows')
+    expect(title).toBe('app runs on Windows')
     expect(options.action.label).toBe('Keep on C:\\, run agents in Ubuntu')
     expect(injected.addRepoPath).not.toHaveBeenCalled()
 
@@ -65,10 +65,24 @@ describe('the notice after a drive add under a WSL default', () => {
   it('without a host, still tells the user, with how to get one', () => {
     showWslRuntimeRetiredNotice({ repo, host: null, deps: deps() })
     const [title, options] = toastInfo.mock.calls[0]
-    expect(title).toBe('This project runs on Windows')
+    expect(title).toBe('app runs on Windows')
     expect(options.action).toBeUndefined()
     expect(options.description).toBe(
       'To run agents in WSL, add the project on its WSL host instead.'
     )
+  })
+
+  it('names each project, so stacked notices say which folder each offer adds', () => {
+    const host = { id: 'env-ubuntu', distro: 'Ubuntu' }
+    showWslRuntimeRetiredNotice({ repo, host, deps: deps() })
+    showWslRuntimeRetiredNotice({
+      repo: { path: 'C:\\code\\api', displayName: 'api' },
+      host,
+      deps: deps()
+    })
+    expect(toastInfo.mock.calls.map(([title]) => title)).toEqual([
+      'app runs on Windows',
+      'api runs on Windows'
+    ])
   })
 })

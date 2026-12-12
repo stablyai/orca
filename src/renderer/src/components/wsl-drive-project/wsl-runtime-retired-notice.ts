@@ -43,7 +43,10 @@ export function showWslRuntimeRetiredNotice(args: {
   deps: AddWslHostWindowsDriveFolderDeps
 }): void {
   const { repo, host } = args
-  const title = translate('wslRuntimeRetired.addedTitle', 'This project runs on Windows')
+  // Named, so notices queued together (a CLI batch, a relaunch) say which folder each offer adds.
+  const title = translate('wslRuntimeRetired.addedTitle', '{{name}} runs on Windows', {
+    name: repo.displayName
+  })
   const linuxPath = windowsDrivePathToLinux(repo.path)
   if (!host || !linuxPath) {
     toast.info(title, { description: wslRuntimeRetiredHint() })
