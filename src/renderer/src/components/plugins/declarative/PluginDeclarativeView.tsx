@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
@@ -93,6 +93,29 @@ function renderChildren(children: PluginDeclarativeChild[], context: RenderConte
   })
 }
 
+function TruncatedTextTooltip({ children }: { children: React.JSX.Element }): React.JSX.Element {
+  const trigger = useRef<React.ComponentRef<typeof TooltipTrigger>>(null)
+  const [text, setText] = useState<string | null>(null)
+  return (
+    <Tooltip
+      open={Boolean(text)}
+      onOpenChange={(open) => {
+        const element = trigger.current
+        setText(
+          open && element && element.scrollWidth > element.clientWidth ? element.textContent : null
+        )
+      }}
+    >
+      <TooltipTrigger asChild ref={trigger}>
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4} className="max-w-80 break-all" wrap="normal">
+        {text}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 function PluginDeclarativeNodeView({
   node,
   context
@@ -156,8 +179,8 @@ function PluginDeclarativeNodeView({
           {children}
         </div>
       )
-    case 'Text':
-      return (
+    case 'Text': {
+      const text = (
         <span
           data-tone={node.props.muted ? 'muted' : (node.props.tone ?? 'neutral')}
           data-size={node.props.size ?? 'sm'}
@@ -169,6 +192,12 @@ function PluginDeclarativeNodeView({
           {children}
         </span>
       )
+      return node.props.truncate && !context.inline ? (
+        <TruncatedTextTooltip>{text}</TruncatedTextTooltip>
+      ) : (
+        text
+      )
+    }
     case 'Heading':
       // Under the panel's own title, so plugin levels 1–3 are document levels 2–4.
       if (node.props.level === 3) {
