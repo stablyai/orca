@@ -45,7 +45,7 @@ export const CLAUDE_APPLY_FLAG_SETTINGS_CONTROL: ClaudeCliFlag = {
   firstVersion: '2.1.50'
 }
 
-/** Suggestions are enabled only where they can be paused; each one costs a model request. */
+/** Suggestions need the first CLI with a pause control, though through 2.1.346 a pause stops nothing. */
 export const CLAUDE_PROMPT_SUGGESTIONS_PAUSE_CONTROL: ClaudeCliFlag = {
   option: 'set_prompt_suggestions_paused',
   firstVersion: '2.1.280'
