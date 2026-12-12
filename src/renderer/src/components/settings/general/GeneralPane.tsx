@@ -65,6 +65,13 @@ export function getTabOrderControlSearchKeywords(
   return entry ? [entry.title, entry.description ?? '', ...(entry.keywords ?? [])] : []
 }
 
+function getSortTabsSearchKeywords(
+  entries: ReturnType<typeof getGeneralNavigationSearchEntries>
+): string[] {
+  const entry = entries[1]
+  return entry ? [entry.title, entry.description ?? '', ...(entry.keywords ?? [])] : []
+}
+
 const EMPTY_WSL_DISTROS: string[] = []
 
 type GeneralPaneProps = {
@@ -177,6 +184,26 @@ function GeneralRootSettings({
             keywords={getTabOrderControlSearchKeywords(tabsEntries)}
             updateSettings={updateSettings}
           />
+          <SearchableSetting
+            title={t('settings.general.sortTabs.title', 'Sort tabs alphabetically')}
+            description={t(
+              'settings.general.sortTabs.description',
+              'Keep tabs in each pane sorted A-Z by title. Dragging tabs within a pane snaps back.'
+            )}
+            keywords={getSortTabsSearchKeywords(tabsEntries)}
+          >
+            <SettingsSwitchRow
+              label={t('settings.general.sortTabs.title', 'Sort tabs alphabetically')}
+              description={t(
+                'settings.general.sortTabs.description',
+                'Keep tabs in each pane sorted A-Z by title. Dragging tabs within a pane snaps back.'
+              )}
+              checked={settings.sortTabsAlphabetically === true}
+              onChange={() =>
+                updateSettings({ sortTabsAlphabetically: settings.sortTabsAlphabetically !== true })
+              }
+            />
+          </SearchableSetting>
           <SearchableSetting
             title={t('settings.general.previewTabs.title', 'Preview tabs')}
             description={t(
