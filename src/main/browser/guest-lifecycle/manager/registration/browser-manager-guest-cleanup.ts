@@ -55,7 +55,6 @@ export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavi
       this.siteDisplayController?.onGuestRetired(guestWebContentsId)
     )
     this.completeGuestCleanup('policies', () => policyCleanup?.())
-    this.loadStallPageIdByGuestId.delete(guestWebContentsId)
     this.completeGuestCleanup('popup opener', () => {
       const opener = openerId === undefined ? null : webContents.fromId(openerId)
       if (opener) {

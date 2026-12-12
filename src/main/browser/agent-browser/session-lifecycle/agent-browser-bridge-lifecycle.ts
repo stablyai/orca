@@ -30,11 +30,6 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
   async onPageClosed(browserPageId: string): Promise<void> {
     // Routes outlive a freed guest but not a closed page.
     this.retargetRouting(browserPageId, null)
-    for (const [worktreeId, refPageId] of this.refPageByWorktree) {
-      if (refPageId === browserPageId) {
-        this.refPageByWorktree.delete(worktreeId)
-      }
-    }
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${browserPageId}`
     await this.destroySession(sessionName)
     this.pendingInterceptRestore.delete(sessionName)

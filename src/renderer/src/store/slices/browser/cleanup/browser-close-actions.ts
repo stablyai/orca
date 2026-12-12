@@ -18,7 +18,6 @@ import {
 import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
 import { destroyWorkspaceWebviews } from './browser-webview-cleanup'
-import { forgetRemoteMuteGenerations } from '../audio/browser-audio-actions'
 import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import { landOnEmptiedWorktree } from '../../tabs/tabs-empty-workspace'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
@@ -72,7 +71,6 @@ export function createBrowserCloseActions(
           for (const page of closedPages) {
             discardKagiPrivateInitialNavigation(page.id)
           }
-          const closedPageIdList = closedPages.map((page) => page.id)
           const nextBrowserPagesByWorkspace = omitRecordKeys(s.browserPagesByWorkspace, [tabId])
           docPageIdsToRelease = closedPages
             .filter((page) => page.docLocation)
@@ -83,10 +81,14 @@ export function createBrowserCloseActions(
                 const handle = s.remoteBrowserPageHandlesByPageId[page.id]
                 return handle ? [{ worktreeId: page.worktreeId, handle }] : []
               })
-          const nextRemoteBrowserPageHandlesByPageId = omitRecordKeys(
-            copyBrowserPageHandles(s.remoteBrowserPageHandlesByPageId, closedPageIdList),
-            closedPageIdList
+          const closedPageIds = closedPages.map((page) => page.id)
+          const nextRemoteBrowserPageHandlesByPageId = copyBrowserPageHandles(
+            s.remoteBrowserPageHandlesByPageId,
+            closedPageIds
           )
+          for (const page of closedPages) {
+            delete nextRemoteBrowserPageHandlesByPageId[page.id]
+          }
 
           const remainingBrowserTabs = nextBrowserTabsByWorktree[owningWorktreeId] ?? []
           const nextActiveBrowserTabIdByWorktree = { ...s.activeBrowserTabIdByWorktree }
@@ -156,7 +158,6 @@ export function createBrowserCloseActions(
           delete nextRecentlyClosedBrowserPagesByWorkspace[tabId]
 
           // Omit only closed IDs; avoid rebuilding every pending entry and preserve no-op identity.
-          const closedPageIds = closedPages.map((page) => page.id)
           const nextPendingAddressBarFocusByPageId = omitRecordKeys(
             s.pendingAddressBarFocusByPageId,
             closedPageIds
@@ -185,22 +186,18 @@ export function createBrowserCloseActions(
             remoteBrowserPageHandlesByPageId: nextRemoteBrowserPageHandlesByPageId,
             browserCertificateFailuresByPageId: omitRecordKeys(
               s.browserCertificateFailuresByPageId,
-              closedPageIdList
+              closedPageIds
             ),
-            browserAudiblePageIds: omitRecordKeys(s.browserAudiblePageIds, closedPageIdList),
+            browserAudiblePageIds: omitRecordKeys(s.browserAudiblePageIds, closedPageIds),
             browserAudioMutedTabIds: omitRecordKeys(s.browserAudioMutedTabIds, [tabId]),
-            browserAnnotationsByPageId: omitRecordKeys(
-              s.browserAnnotationsByPageId,
-              closedPageIdList
-            ),
+            browserAnnotationsByPageId: omitRecordKeys(s.browserAnnotationsByPageId, closedPageIds),
             browserAnnotationMarkerIdsByPageId: omitRecordKeys(
               s.browserAnnotationMarkerIdsByPageId,
-              closedPageIdList
+              closedPageIds
             )
           }
         })
 
-        forgetRemoteMuteGenerations([tabId])
         for (const remotePage of remotePagesToClose) {
           closeRemoteBrowserPageInOwningEnvironment(
             remotePage.worktreeId,

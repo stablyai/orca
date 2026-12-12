@@ -36,15 +36,6 @@ export class PushRegisterThrottle {
       return false
     }
     this.buckets.set(deviceId, { tokens: refilled - 1, updatedAt: now })
-    if (this.buckets.size > 256) {
-      for (const [entryDeviceId, entry] of this.buckets) {
-        const entryRefilled =
-          entry.tokens + Math.max(0, ((now - entry.updatedAt) * this.capacity) / this.windowMs)
-        if (entryRefilled >= this.capacity) {
-          this.buckets.delete(entryDeviceId)
-        }
-      }
-    }
     return true
   }
 }
