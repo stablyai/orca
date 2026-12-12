@@ -3,6 +3,7 @@ import { terminalPendingLabel } from '../../agent/launch-menu/new-tab-agent-menu
 import React, { useEffect, useRef, useState } from 'react'
 import {
   FilePlus,
+  FileDiff,
   FileText,
   GitCompare,
   Globe,
@@ -293,6 +294,8 @@ function getActionPresentation(
         />
       ) : option.option.kind === 'open-markdown' ? (
         <FileText className="size-3.5 shrink-0" aria-hidden="true" />
+      ) : option.option.kind === 'view-all-changes' ? (
+        <FileDiff className="size-3.5 shrink-0" aria-hidden="true" />
       ) : option.option.kind === 'new-simulator' || option.option.kind === 'go-to-simulator' ? (
         <Smartphone className="size-3.5 shrink-0" aria-hidden="true" />
       ) : (

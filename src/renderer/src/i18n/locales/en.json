@@ -27304,7 +27304,11 @@
       "failedTitle": "{{count}} required secret(s) failed to resolve",
       "attentionTitle": "{{count}} required secret(s) need attention",
       "configure": "Configure"
-    }
+    },
+    "openingAllChanges": "Loading changes…",
+    "openAllChangesFailed": "Could not load changes",
+    "changesOwnerChanged": "The workspace changed while loading changes. Try again.",
+    "viewAllChanges": "View all changes"
   },
   "agentsSidebarIntro": {
     "migrated": {
@@ -34364,6 +34368,13 @@
       "featureOff": "Off",
       "turnOn": "Turned off. Show it to turn it back on.",
       "moreOptions": "More options"
+    },
+    "createMenu": {
+      "gitKeyword": "git",
+      "diffKeyword": "diff",
+      "changesKeyword": "changes",
+      "reviewKeyword": "review",
+      "sourceControlKeyword": "source control"
     }
   },
   "emulatorPane": {
