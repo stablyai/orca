@@ -3,8 +3,10 @@
 // hands each match to the same event path the cloud's Slack, GitHub and Linear deliveries take, which
 // drops repeats.
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
+import { mapWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
 import { calendarChangedSince, upcomingEvents, type UpcomingEvent } from './google-calendar-changes'
+import { GoogleTriggerCaches } from './google-trigger-caches'
 import { runCurrentCalendarTimer, timerTarget } from './google-calendar-timers'
 import { gmailChangesSince, gmailHistoryNow, gmailLabelIds } from './google-gmail-changes'
 import {
@@ -46,9 +48,7 @@ export type GoogleTriggerCheckerDeps = GoogleRuleSources & {
 export class GoogleTriggerChecker {
   private checking = false
   private stopped = false
-  private readonly backoff = new Map<string, { until: number; failures: number }>()
-  private readonly schedules = new Map<string, { builtAt: number; events: UpcomingEvent[] }>()
-  private readonly seedFailedAt = new Map<string, number>()
+  private readonly caches = new GoogleTriggerCaches()
   /** Each pending Calendar timer, with the rule and account it was set for. */
   private readonly timers = new Map<string, { timer: Timer; target: string }>()
   private readonly fired = new Set<string>()
@@ -75,6 +75,8 @@ export class GoogleTriggerChecker {
       ;(this.deps.clearTimer ?? clearTimeout)(timer)
     }
     this.timers.clear()
+    this.caches.clear()
+    this.fired.clear()
   }
 
   private async check(): Promise<void> {
@@ -97,19 +99,22 @@ export class GoogleTriggerChecker {
         delete state.accounts[account]
       }
     }
-    for (const account of accounts) {
+    this.caches.pruneAccounts(accounts)
+    await mapWithConcurrency([...accounts], 4, async (account) => {
       const mine = targets.filter((target) => target.account === account)
       const gmail = mine.filter(isGmailTarget)
       const calendar = mine.filter(isCalendarTarget)
       if (gmail.length === 0) {
         delete state.accounts[account]?.historyId
-      } else {
-        await this.guarded(account, 'gmail', now, () => this.checkGmail(account, gmail, state, now))
       }
-      await this.guarded(account, 'calendar', now, () =>
-        this.checkCalendar(account, calendar, state, now)
-      )
-    }
+      await Promise.all([
+        gmail.length > 0 &&
+          this.guarded(account, 'gmail', now, () => this.checkGmail(account, gmail, state, now)),
+        this.guarded(account, 'calendar', now, () =>
+          this.checkCalendar(account, calendar, state, now)
+        )
+      ])
+    })
     if (JSON.stringify(state) !== before) {
       this.deps.writeState(state)
     }
@@ -146,18 +151,18 @@ export class GoogleTriggerChecker {
     check: () => Promise<void>
   ): Promise<void> {
     const key = `${account} ${service}`
-    const paused = this.backoff.get(key)
+    const paused = this.caches.backoff.get(key)
     if (paused && now < paused.until) {
       return
     }
     try {
       await check()
-      this.backoff.delete(key)
+      this.caches.backoff.delete(key)
     } catch (error) {
       const failures = (paused?.failures ?? 0) + 1
       const limited = error instanceof GoogleToolError && error.status === 429
       const base = limited ? RATE_LIMIT_BACKOFF_MS : ERROR_BACKOFF_MS
-      this.backoff.set(key, {
+      this.caches.backoff.set(key, {
         failures,
         until: now + Math.min(base * 2 ** (failures - 1), MAX_BACKOFF_MS)
       })
@@ -218,13 +223,14 @@ export class GoogleTriggerChecker {
         delete saved?.[id]
       }
     }
+    this.caches.pruneCalendars(account, ids)
     if (ids.size === 0) {
       delete state.accounts[account]?.calendars
       return
     }
     const api = await this.deps.api(account)
     const calendars = ((state.accounts[account] ??= {}).calendars ??= {})
-    for (const calendarId of ids) {
+    await mapWithConcurrency([...ids], 4, async (calendarId) => {
       const events = await this.schedule(
         api,
         account,
@@ -232,13 +238,14 @@ export class GoogleTriggerChecker {
         (calendars[calendarId] ??= {}),
         now
       )
-      const mine = targets.filter((target) => (target.rule.calendar ?? 'primary') === calendarId)
-      for (const target of mine) {
+      for (const target of targets.filter(
+        (candidate) => (candidate.rule.calendar ?? 'primary') === calendarId
+      )) {
         for (const event of events) {
           await this.fireWhenDue(target, event, now)
         }
       }
-    }
+    })
   }
 
   private async schedule(
@@ -251,22 +258,25 @@ export class GoogleTriggerChecker {
     const key = `${account} ${calendarId}`
     let changed = false
     // A calendar too big to seed a token for is kept fresh by the schedule's age alone.
-    if (saved.syncToken || now - (this.seedFailedAt.get(key) ?? -Infinity) >= SEED_RETRY_MS) {
+    if (
+      saved.syncToken ||
+      now - (this.caches.seedFailedAt.get(key) ?? -Infinity) >= SEED_RETRY_MS
+    ) {
       const synced = await calendarChangedSince(api, calendarId, saved.syncToken)
       changed = synced.changed
       saved.syncToken = synced.syncToken
       if (!synced.syncToken) {
-        this.seedFailedAt.set(key, now)
+        this.caches.seedFailedAt.set(key, now)
       }
     }
-    const built = this.schedules.get(key)
+    const built = this.caches.schedules.get(key)
     if (built && !changed && now - built.builtAt < SCHEDULE_MAX_AGE_MS) {
       return built.events
     }
     // A failed refresh must not make the old schedule reusable with the advanced sync token.
-    this.schedules.delete(key)
+    this.caches.schedules.delete(key)
     const events = await upcomingEvents(api, calendarId, now)
-    this.schedules.set(key, { builtAt: now, events })
+    this.caches.schedules.set(key, { builtAt: now, events })
     return events
   }
 

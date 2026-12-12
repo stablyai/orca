@@ -1,4 +1,5 @@
 import { sortByUpdatedAtDescending } from '../../shared/collections/updated-at-order'
+import { mapWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
 import type {
   JiraIssue,
   JiraIssueFilter,
@@ -77,22 +78,22 @@ async function readIssuesForClient(
     return searchIssuesForClient(entry, jql, limit, agileFields, signal)
   }
   const projectIds = uniqueProjectIds(await readProjectsForClient(entry, signal, true))
-  const issues: JiraIssue[] = []
   // Cloud requires a search restriction; project bounds preserve older open work.
+  const chunks: string[][] = []
   for (let start = 0; start < projectIds.length; start += PROJECTS_PER_QUERY) {
-    const ids = projectIds.slice(start, start + PROJECTS_PER_QUERY).map((id) => JSON.stringify(id))
-    issues.push(
-      ...(await searchIssuesForClient(
-        entry,
-        `project in (${ids.join(', ')}) AND ${jql}`,
-        limit,
-        agileFields,
-        signal,
-        true
-      ))
-    )
+    chunks.push(projectIds.slice(start, start + PROJECTS_PER_QUERY).map((id) => JSON.stringify(id)))
   }
-  return sortAndLimitIssues(issues, limit)
+  const batches = await mapWithConcurrency(chunks, 4, (ids) =>
+    searchIssuesForClient(
+      entry,
+      `project in (${ids.join(', ')}) AND ${jql}`,
+      limit,
+      agileFields,
+      signal,
+      true
+    )
+  )
+  return sortAndLimitIssues(batches.flat(), limit)
 }
 
 function isUnboundedJqlError(error: unknown): boolean {
