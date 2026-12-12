@@ -106,18 +106,24 @@ function unwrapShallowSelector(selector, state) {
   return { selector, shallow: false }
 }
 
+function unwrapParam(param) {
+  return param?.type === 'AssignmentPattern' ? param.left : param
+}
+
 function isIdentitySelector(selector) {
-  const parameter = functionNode(selector)?.params[0]
+  const parameter = unwrapParam(functionNode(selector)?.params[0])
   if (parameter?.type !== 'Identifier') {
     return false
   }
-  return returnedExpressions(selector).some(
-    (expression) => expression.type === 'Identifier' && expression.name === parameter.name
-  )
+  return returnedExpressions(selector).some((raw) => {
+    const expression = unwrapExpression(raw)
+    return expression?.type === 'Identifier' && expression.name === parameter.name
+  })
 }
 
 // Inline selectors flag ANY allocating branch; delegated helpers require EVERY branch so cache.get(k) ?? build(state) remains valid.
-function allocates(expression, everyBranch) {
+function allocates(rawExpression, everyBranch) {
+  const expression = unwrapExpression(rawExpression)
   const branches =
     expression?.type === 'ConditionalExpression'
       ? [expression.consequent, expression.alternate]
@@ -139,11 +145,12 @@ function allocates(expression, everyBranch) {
   if (expression?.type !== 'CallExpression') {
     return false
   }
-  const callee = expression.callee
+  const callee = unwrapExpression(expression.callee)
   const method = propertyName(callee)
   return (
     ALLOCATING_METHODS.has(method) ||
-    (identifierName(callee.object) === 'Object' && ALLOCATING_OBJECT_STATICS.has(method))
+    (identifierName(unwrapExpression(callee?.object)) === 'Object' &&
+      ALLOCATING_OBJECT_STATICS.has(method))
   )
 }
 
@@ -203,11 +210,10 @@ function resolveSelector(argument, state) {
 }
 
 // Inspect one delegated module helper hop to catch hidden allocations; leave unresolved helpers alone.
-function expandThroughNamedHelper(expression, state) {
-  const helper =
-    expression?.type === 'CallExpression' && expression.callee.type === 'Identifier'
-      ? resolveSelector(expression.callee, state)
-      : undefined
+function expandThroughNamedHelper(rawExpression, state) {
+  const expression = unwrapExpression(rawExpression)
+  const callee = expression?.type === 'CallExpression' ? unwrapExpression(expression.callee) : null
+  const helper = callee?.type === 'Identifier' ? resolveSelector(callee, state) : undefined
   const returned = helper ? returnedExpressions(helper) : []
   return returned.length > 0 && returned.every((entry) => allocates(entry, true))
     ? returned
@@ -431,14 +437,44 @@ function noWholeHotMapSelectorRule(sourceCode, filename) {
 }
 
 /** useShallow compares one level deep, so a fresh reference nested inside its result never matches. */
-function nestedFreshValues(expression) {
-  if (expression?.type === 'ObjectExpression') {
+function nestedFreshValues(rawExpression, state) {
+  const expression = unwrapExpression(rawExpression)
+  if (!expression) {
+    return []
+  }
+  if (expression.type === 'ConditionalExpression') {
+    return [
+      ...nestedFreshValues(expression.consequent, state),
+      ...nestedFreshValues(expression.alternate, state)
+    ]
+  }
+  if (expression.type === 'LogicalExpression') {
+    return [
+      ...nestedFreshValues(expression.left, state),
+      ...nestedFreshValues(expression.right, state)
+    ]
+  }
+  if (expression.type === 'ObjectExpression') {
     return expression.properties
       .map((property) => (property.type === 'Property' ? property.value : null))
       .filter(Boolean)
   }
-  if (expression?.type === 'ArrayExpression') {
+  if (expression.type === 'ArrayExpression') {
     return expression.elements.filter(Boolean)
+  }
+  if (expression.type === 'CallExpression') {
+    const callee = unwrapExpression(expression.callee)
+    const method = propertyName(callee)
+    if (method === 'map' || method === 'flatMap') {
+      const mapper = resolveSelector(unwrapExpression(expression.arguments[0]), state)
+      if (mapper) {
+        const mapped = returnedExpressions(mapper)
+        // flatMap flattens one array level: `flatMap(x => [x.id])` yields flat elements, while `flatMap(x => [{ id: x.id }])` still allocates per element.
+        return method === 'flatMap'
+          ? mapped.flatMap((expr) => nestedFreshValues(expr, state))
+          : mapped
+      }
+    }
   }
   return []
 }
@@ -450,7 +486,7 @@ function noNestedFreshUnderShallowRule(sourceCode, filename) {
     }
     const nestedFresh = returnedExpressions(selector)
       .flatMap((expression) => expandThroughNamedHelper(expression, state))
-      .flatMap(nestedFreshValues)
+      .flatMap((expression) => nestedFreshValues(expression, state))
       .flatMap((expression) => expandThroughNamedHelper(expression, state))
       .find(isAllocatingExpression)
     return nestedFresh

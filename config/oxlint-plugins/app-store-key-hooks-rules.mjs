@@ -100,7 +100,9 @@ export function isStoreKeyHooksSource(source, filename) {
     const marker = '/src/renderer/src/'
     const idx = norm.lastIndexOf(marker)
     if (idx !== -1) {
-      const relDir = norm.slice(idx + marker.length).replace(/\/[^/]*$/, '')
+      const relFile = norm.slice(idx + marker.length)
+      const slash = relFile.lastIndexOf('/')
+      const relDir = slash === -1 ? '' : relFile.slice(0, slash)
       return normalizePosix(relDir ? `${relDir}/${clean}` : clean) === 'store/use-app-store-keys'
     }
   }

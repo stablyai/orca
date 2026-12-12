@@ -55,6 +55,17 @@ function selectorLocalConstant(variable, selector) {
   return null
 }
 
+function unwrapParam(param) {
+  return param?.type === 'AssignmentPattern' ? param.left : param
+}
+
+function isUndefinedLiteral(rawNode, state, variableFor) {
+  const node = unwrapExpression(rawNode)
+  return (
+    node?.type === 'Identifier' && node.name === 'undefined' && variableFor(node, state) === null
+  )
+}
+
 // Resolve only the selector parameter and its local const aliases, never a same-named outer value.
 function selectorValue(expression, selector, state, variableFor, seen = new Set()) {
   if (expression?.type === 'MemberExpression') {
@@ -69,7 +80,7 @@ function selectorValue(expression, selector, state, variableFor, seen = new Set(
     return null
   }
   seen.add(variable)
-  const parameter = selector.params[0]
+  const parameter = unwrapParam(selector.params[0])
   if (parameter?.type === 'Identifier' && variableFor(parameter, state) === variable) {
     return 'state'
   }
@@ -206,7 +217,9 @@ export function inspectWholeHotMapSelector(
   { returnedExpressions, variableFor }
 ) {
   if (keyHookSpec && !selector) {
-    if (keyHookSpec.optionalSelector) {
+    const selectorArg = node.arguments[keyHookSpec.selectorIndex]
+    const selectorOmitted = !selectorArg || isUndefinedLiteral(selectorArg, state, variableFor)
+    if (keyHookSpec.optionalSelector && selectorOmitted) {
       const keyArg = node.arguments[keyHookSpec.keyIndices[0]]
       const field = staticStringValue(keyArg)
       if (field && HOT_STORE_FIELDS.has(field)) {
@@ -227,7 +240,7 @@ export function inspectWholeHotMapSelector(
     const hotFieldByParamVar = new Map()
     for (let i = 0; i < keyHookSpec.keyIndices.length; i += 1) {
       const field = staticStringValue(node.arguments[keyHookSpec.keyIndices[i]])
-      const param = selector.params[i]
+      const param = unwrapParam(selector.params[i])
       if (field && HOT_STORE_FIELDS.has(field) && param?.type === 'Identifier') {
         const paramVar = variableFor(param, state)
         if (paramVar) {

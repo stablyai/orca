@@ -210,4 +210,80 @@ export function Card({ id }: { id: string }) {
       'app-store-performance(prefer-key-scoped-selector)'
     ])
   })
+
+  it('handles casts, optional chaining, conditional/map nested shallow, default params, renderer-root imports, destructured slices, and React dispatchers', () => {
+    // 1) Casts, optional chaining, nested shallow in conditional & .map, default param on hot map, renderer-root relative import
+    const rootBad = lintSnippet(
+      'src/renderer/src/App.tsx',
+      `
+import { shallow } from './store/shallow'
+import { useAppStoreKey, useAppStoreKeys2 } from './store/use-app-store-keys'
+
+export function Root({ enabled }: { enabled: boolean }) {
+  const a = useAppStoreKeys2('settings', 'activeModal', (s, m) => [s, m] as const)
+  const b = useAppStoreKey('repos', (r) => r?.map((x) => x.id))
+  const c = useAppStoreKeys2('repos', 'settings', (repos, s) => (s ? { ids: repos.map((r) => r.id) } : null), shallow)
+  const d = useAppStoreKeys2('repos', 'settings', (repos) => repos.map((r) => ({ id: r.id })), shallow)
+  const d2 = useAppStoreKeys2('repos', 'settings', (repos) => repos.flatMap((r) => [{ id: r.id }]), shallow)
+  const e = useAppStoreKey('tabsByWorktree', (map = {}) => map)
+  const f = useAppStoreKey('openModal')
+  return [a, b, c, d, d2, e, f]
+}
+`
+    )
+    expect(rootBad.map((d) => d.code).toSorted()).toEqual(
+      [
+        'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(no-whole-hot-map-selector)',
+        'app-store-performance(no-action-selector)'
+      ].toSorted()
+    )
+
+    // 2) Valid derived hot-map selector wrapped in useCallback / imported helper must NOT false-positive
+    const derivedOk = lintSnippet(
+      'src/renderer/src/components/derived-hot-map.tsx',
+      `
+import { useCallback } from 'react'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectCount } from './helpers'
+
+export function Derived({ id }: { id: string }) {
+  const a = useAppStoreKey('tabsByWorktree', useCallback((map) => map[id]?.length ?? 0, [id]))
+  const b = useAppStoreKey('tabsByWorktree', selectCount)
+  const c = useAppStoreKey('repos', useShallow((repos) => repos.flatMap((r) => (r.id ? [r.id] : []))))
+  return [a, b, c]
+}
+`
+    )
+    expect(derivedOk).toEqual([])
+
+    // 3) Destructured { set, get } + default param (s = get()) flagged; destructured const { settings } = get() & React Dispatch allowed
+    const spreadEdge = lintSnippet(
+      'src/renderer/src/store/slices/edge-spread.ts',
+      `
+import type { Dispatch, SetStateAction } from 'react'
+
+export function teardown(args: { set: any; get: any }) {
+  const { set, get } = args
+  set((s: any) => ({ ...s, sortEpoch: 1 }))
+  set((s = get()) => ({ ...s, sortEpoch: 2 }))
+  const { settings } = get()
+  set({ settings: { ...settings, theme: 'dark' } })
+}
+
+export function reactHelper(setState: Dispatch<SetStateAction<{ flag: boolean }>>) {
+  setState((prev) => ({ ...prev, flag: true }))
+}
+`
+    )
+    expect(spreadEdge.map((d) => d.code)).toEqual([
+      'app-store-performance(no-full-state-spread-in-set)',
+      'app-store-performance(no-full-state-spread-in-set)'
+    ])
+  })
 })

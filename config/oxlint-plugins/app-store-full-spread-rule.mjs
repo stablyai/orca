@@ -71,7 +71,12 @@ function resolveLocalConstInit(id, boundaryNode, sourceCode) {
     return null
   }
   const def = variable.defs[0]
-  if (def.type !== 'Variable' || def.node.parent?.kind !== 'const' || !def.node.init) {
+  if (
+    def.type !== 'Variable' ||
+    def.node.id?.type !== 'Identifier' ||
+    def.node.parent?.kind !== 'const' ||
+    !def.node.init
+  ) {
     return null
   }
   if (boundaryNode) {
@@ -184,18 +189,99 @@ function findFullStateSpread(objects, matchers, boundaryNode, sourceCode) {
   return null
 }
 
+const REACT_DISPATCH_TYPE = /\b(?:Dispatch|SetStateAction)\b/
+const STORE_SETTER_TYPE = /\b(?:StateCreator|StoreApi|AppState|SliceSet|SetState)\b/
+
+function unwrapParam(param) {
+  return param?.type === 'AssignmentPattern' ? param.left : param
+}
+
+function typeAnnotationText(node, sourceCode) {
+  return node?.typeAnnotation ? sourceCode.getText(node.typeAnnotation) : ''
+}
+
+function findSiblingGetInPattern(pattern, sourceCode) {
+  for (const prop of pattern.properties) {
+    if (prop.type !== 'Property' || prop.computed) {
+      continue
+    }
+    const keyName = identifierName(prop.key)
+    if (keyName === 'get' || keyName === 'getState') {
+      const value = unwrapParam(prop.value)
+      if (value?.type === 'Identifier') {
+        return variableFor(value, sourceCode)
+      }
+    }
+  }
+  return null
+}
+
+function findEnclosingFunction(node) {
+  for (let current = node?.parent; current; current = current.parent) {
+    if (FUNCTION_NODES.has(current.type)) {
+      return current
+    }
+  }
+  return null
+}
+
 function findEnclosingSliceSetter(callee, sourceCode) {
   const setVar = variableFor(callee, sourceCode)
-  if (!setVar || setVar.defs.length !== 1 || setVar.defs[0].type !== 'Parameter') {
+  if (!setVar || setVar.defs.length !== 1) {
     return null
   }
-  const fn = setVar.defs[0].node
-  if (!FUNCTION_NODES.has(fn.type) || fn.params[0] !== setVar.defs[0].name) {
-    return null
+  const def = setVar.defs[0]
+  if (def.type === 'Parameter') {
+    const fn = def.node
+    if (!FUNCTION_NODES.has(fn.type)) {
+      return null
+    }
+    const paramText = typeAnnotationText(def.name, sourceCode)
+    if (REACT_DISPATCH_TYPE.test(paramText)) {
+      return null
+    }
+    // Destructured parameter: `({ set, get }) => ...`
+    if (def.name.parent?.type === 'Property' && def.name.parent.parent?.type === 'ObjectPattern') {
+      const getParamVar = findSiblingGetInPattern(def.name.parent.parent, sourceCode)
+      const patternText = typeAnnotationText(def.name.parent.parent, sourceCode)
+      if (getParamVar || STORE_SETTER_TYPE.test(patternText)) {
+        return { fn, getParamVar }
+      }
+      return null
+    }
+    const firstParam = unwrapParam(fn.params[0])
+    if (firstParam !== def.name) {
+      return null
+    }
+    const secondParam = unwrapParam(fn.params[1])
+    const secondName = identifierName(secondParam)
+    const hasGetSibling = secondName === 'get' || secondName === 'getState' || secondName === '_get'
+    const getParamVar = hasGetSibling ? variableFor(secondParam, sourceCode) : null
+    const declType =
+      fn.parent?.type === 'VariableDeclarator' ? typeAnnotationText(fn.parent.id, sourceCode) : ''
+    if (!hasGetSibling && !STORE_SETTER_TYPE.test(paramText) && !STORE_SETTER_TYPE.test(declType)) {
+      return null
+    }
+    return { fn, getParamVar }
   }
-  const getParam = fn.params[1]
-  const getParamVar = getParam?.type === 'Identifier' ? variableFor(getParam, sourceCode) : null
-  return { fn, getParamVar }
+  // Destructured local: `const { set, get } = args`
+  if (
+    def.type === 'Variable' &&
+    def.node.id?.type === 'ObjectPattern' &&
+    def.name.parent?.type === 'Property'
+  ) {
+    const keyName = identifierName(def.name.parent.key)
+    if (keyName !== 'set' && keyName !== 'setState') {
+      return null
+    }
+    const getParamVar = findSiblingGetInPattern(def.node.id, sourceCode)
+    const initText = typeAnnotationText(def.node.id, sourceCode)
+    if (!getParamVar && !STORE_SETTER_TYPE.test(initText)) {
+      return null
+    }
+    return { fn: findEnclosingFunction(def.node), getParamVar }
+  }
+  return null
 }
 
 /**
@@ -287,7 +373,7 @@ export function createNoFullStateSpreadInSetRule(context) {
           continue
         }
         if (FUNCTION_NODES.has(firstArg.type)) {
-          const param = firstArg.params[0]
+          const param = unwrapParam(firstArg.params[0])
           const stateParamVar = param?.type === 'Identifier' ? variableFor(param, sourceCode) : null
           const objects = collectReturnedExpressions(firstArg).flatMap((expr) =>
             collectObjectExpressions(expr, firstArg, sourceCode)
