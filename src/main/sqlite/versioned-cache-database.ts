@@ -53,8 +53,7 @@ function openExisting(path: string, schema: VersionedCacheDatabaseSchema): SyncD
   // Null closed handles so cleanup cannot mask the real failure with ERR_INVALID_STATE.
   let db: SyncDatabase | null = openWithPragmas(path, schema)
   try {
-    const schemaState = inspectSchemaState(db, schema.version)
-    if (schemaState === 'stale') {
+    if (isStaleSchema(db, schema.version)) {
       // Unlink stale caches; dropping multi-GB tables can exceed scanner readiness deadlines.
       db.close()
       db = null
@@ -64,12 +63,10 @@ function openExisting(path: string, schema: VersionedCacheDatabaseSchema): SyncD
     }
     db.exec(schema.sql)
     schema.afterSchema?.(db)
-    if (schemaState !== 'current') {
-      db.prepare('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)').run(
-        'schema_version',
-        String(schema.version)
-      )
-    }
+    db.prepare(
+      `INSERT INTO meta(key, value) VALUES (?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE meta.value <> excluded.value`
+    ).run('schema_version', String(schema.version))
     return db
   } catch (error) {
     db?.close()
@@ -113,9 +110,7 @@ function openWithPragmas(
     db.pragma('journal_mode = WAL')
     const autoCheckpoint =
       walAutocheckpoint === undefined ? '' : ` PRAGMA wal_autocheckpoint = ${walAutocheckpoint};`
-    db.exec(
-      `PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA journal_size_limit = 8388608;${autoCheckpoint}`
-    )
+    db.exec(`PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = 8388608;${autoCheckpoint}`)
     return db
   } catch (error) {
     db?.close()
@@ -140,15 +135,13 @@ export function removeVersionedCacheDatabase(
 }
 
 /** No meta table is a fresh database; missing/unparseable version rows in existing meta indicate stale data and must rebuild rather than seed over it. */
-function inspectSchemaState(db: SyncDatabase, version: number): 'fresh' | 'current' | 'stale' {
+function isStaleSchema(db: SyncDatabase, version: number): boolean {
   const table = db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'meta'")
     .get()
   if (!table) {
-    return 'fresh'
+    return false
   }
   const row = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()
-  return (typeof row?.value === 'string' ? Number(row.value) : Number.NaN) === version
-    ? 'current'
-    : 'stale'
+  return (typeof row?.value === 'string' ? Number(row.value) : Number.NaN) !== version
 }
