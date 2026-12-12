@@ -122,7 +122,6 @@ export function hasOpenChildBotRequest(
   if (input.fromHandles.length === 0) {
     return false
   }
-  const placeholders = input.fromHandles.map(() => '?').join(', ')
   // CROSS JOIN forces lookup from open_bot_requests's (from_handle, message_id) PK instead of
   // scanning idx_bot_requests_pair across settled history. Group handoffs settle passively without
   // waking the sender, so they must not hold a parent open.
@@ -133,7 +132,7 @@ export function hasOpenChildBotRequest(
          SELECT 1 FROM open_bot_requests obr
          CROSS JOIN bot_requests br ON br.message_id = obr.message_id
          LEFT JOIN bot_request_outcomes o ON o.message_id = br.message_id
-         WHERE obr.from_handle IN (${placeholders})
+         WHERE obr.from_handle IN (SELECT value FROM json_each(?))
            AND br.from_bot_id = ?
            AND br.purpose IN ('question', 'handoff')
            AND json_extract(br.record, '$.answersRequest') = ?
@@ -141,7 +140,9 @@ export function hasOpenChildBotRequest(
            AND o.message_id IS NULL
        ) AS has_child`
     )
-    .get(...input.fromHandles, input.fromBotId, input.parentId) as { has_child: number } | undefined
+    .get(JSON.stringify(input.fromHandles), input.fromBotId, input.parentId) as
+    | { has_child: number }
+    | undefined
   return row?.has_child === 1
 }
 

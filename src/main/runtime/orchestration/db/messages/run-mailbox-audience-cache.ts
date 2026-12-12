@@ -255,17 +255,14 @@ export function schedulePruneReadMessagesFromAudienceCache(
     }
     try {
       const confirmed: string[] = []
-      for (let offset = 0; offset < copy.length; offset += 50) {
-        const slice = copy.slice(offset, offset + 50)
-        const rows = db.db
-          .prepare(
-            `SELECT id FROM messages WHERE id IN (${slice.map(() => '?').join(',')}) AND read = 1`
-          )
-          .all(...slice)
-        for (const row of rows) {
-          if (typeof row?.id === 'string') {
-            confirmed.push(row.id)
-          }
+      const rows = db.db
+        .prepare(
+          'SELECT id FROM messages WHERE id IN (SELECT value FROM json_each(?)) AND read = 1'
+        )
+        .all(JSON.stringify(copy))
+      for (const row of rows) {
+        if (typeof row?.id === 'string') {
+          confirmed.push(row.id)
         }
       }
       pruneReadMessagesFromAudienceCache(db, confirmed)

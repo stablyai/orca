@@ -77,17 +77,20 @@ export function stampQuestionTakes(
   ids: readonly string[],
   taker: MailTaker
 ): void {
+  if (ids.length === 0) {
+    return
+  }
   const key = mailTakerKey(taker)
-  const placeholders = ids.map(() => '?').join(',')
+  const idsJson = JSON.stringify(ids)
   let taken = false
   for (const [table, scope, awaiting] of QUESTION_TAKE_TABLES) {
     const changes = db.db
       .prepare(
         `UPDATE ${table} SET taken_by = ?, awaiting = ${awaiting}
          WHERE ${scope}taken_by IS NULL AND message_id IN (
-           SELECT id FROM messages WHERE id IN (${placeholders}) AND read = 0)`
+           SELECT id FROM messages WHERE id IN (SELECT value FROM json_each(?)) AND read = 0)`
       )
-      .run(key, ...ids).changes
+      .run(key, idsJson).changes
     taken ||= changes > 0
   }
   if (taken) {
