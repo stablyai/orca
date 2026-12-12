@@ -128,7 +128,6 @@ function finalizePtyExitForRenderer(
   // Release pause bookkeeping so reused IDs cannot inherit it.
   session.producerFlowControl.release(payload.id)
   session.pendingOverflowMarkedPtys.delete(payload.id)
-  session.pendingDataDropWarnedPtys.delete(payload.id)
   session.rendererDeliveryRestoreNeededPtys.delete(payload.id)
   lastInputAtByPty.delete(payload.id)
   interactiveOutputCharsByPty.delete(payload.id)
@@ -162,6 +161,7 @@ export function sendPtyExitToRenderer(
   session: PtyIpcSession,
   payload: { id: string; code: number; incarnationId?: string; hostLost?: true }
 ): void {
+  session.pendingDataDropWarnedPtys.delete(payload.id)
   session.options?.onPtyExit?.(payload.id, allocatePtyLifecycleSequence())
   if (!windowHearsPty(payload.id)) {
     return

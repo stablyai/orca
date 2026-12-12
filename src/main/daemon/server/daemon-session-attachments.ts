@@ -45,7 +45,6 @@ export class DaemonSessionAttachments {
     }
     this.clientIdBySessionId.delete(sessionId)
     this.tokenBySessionId.delete(sessionId)
-    this.lastInputAtBySessionId.delete(sessionId)
   }
 
   detachClientSessions(clientId: string): void {
@@ -60,7 +59,6 @@ export class DaemonSessionAttachments {
       }
       this.clientIdBySessionId.delete(sessionId)
       this.tokenBySessionId.delete(sessionId)
-      this.lastInputAtBySessionId.delete(sessionId)
     }
     if (attachments.length > 0) {
       this.host.detachClients(attachments)

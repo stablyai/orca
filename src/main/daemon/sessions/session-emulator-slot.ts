@@ -6,13 +6,13 @@ import {
   enqueuePacedSuspend
 } from './idle-emulator-suspend-pacer'
 import {
+  EXITED_SESSION_IDLE_SUSPEND_MS,
   disposeEmulatorSafely,
   evaluateCanSuspend,
   normalizeIdleSuspendMs,
   projectResidentVisibleProjection,
   readSuspendedSnapshot,
   rehydrateOrFallbackEmulator,
-  resolveIdleSuspendDelayMs,
   tryCaptureSuspendedCheckpoint,
   tryDecompressSuspendedVisibleProjection,
   type BaseVisibleProjectionSnapshot,
@@ -21,16 +21,12 @@ import {
   type SuspendedEmulatorCheckpoint
 } from './suspended-emulator-checkpoint'
 
-import {
-  exportSlotCheckpoint,
-  readSlotAppliedSize,
-  readSlotCwd,
-  readSlotDiagnostics,
-  readSlotPartialEscapeTailAnsi,
-  type EmulatorSlotState
-} from './session-emulator-slot-readers'
-
 const MAX_DEFERRED_SUSPEND_RETRIES = 5
+
+type EmulatorSlotState =
+  | { kind: 'resident'; emulator: HeadlessEmulator }
+  | { kind: 'suspended'; checkpoint: SuspendedEmulatorCheckpoint }
+  | { kind: 'disposed' }
 
 export type SessionEmulatorSlotOptions = {
   emulator?: HeadlessEmulator
@@ -44,10 +40,7 @@ export class SessionEmulatorSlot {
   private state: EmulatorSlotState
   private readonly recreateOptions: EmulatorRecreateOptions
   private readonly canSuspend: () => boolean
-  private readonly foregroundDelayMs: number | null
   private currentDelayMs: number | null
-  private backgrounded = false
-  private exited = false
   private idleTimer: ReturnType<typeof setTimeout> | null = null
   private lastActivityAt = Date.now()
   private activitySinceArm = false
@@ -61,15 +54,22 @@ export class SessionEmulatorSlot {
       : { kind: 'resident', emulator: opts.emulator! }
     this.recreateOptions = opts.recreateOptions
     this.canSuspend = opts.canSuspend
-    this.foregroundDelayMs = normalizeIdleSuspendMs(opts.idleSuspendMs)
-    this.currentDelayMs = this.foregroundDelayMs
+    this.currentDelayMs = normalizeIdleSuspendMs(opts.idleSuspendMs)
     this.armTimerIfNeeded()
   }
 
-  exportCheckpoint = (): SuspendedEmulatorCheckpoint | null => exportSlotCheckpoint(this.state)
+  exportCheckpoint(): SuspendedEmulatorCheckpoint | null {
+    return this.state.kind === 'suspended'
+      ? this.state.checkpoint
+      : this.state.kind === 'resident'
+        ? tryCaptureSuspendedCheckpoint(this.state.emulator)
+        : null
+  }
 
   get diagnostics(): EmulatorSuspendDiagnostics {
-    return readSlotDiagnostics(this.state)
+    const suspendedBytes =
+      this.state.kind === 'suspended' ? this.state.checkpoint.compressedPayloadJson.byteLength : 0
+    return { emulatorState: this.state.kind, suspendedBytes }
   }
 
   get responderParser(): HeadlessEmulator['responderParser'] {
@@ -101,33 +101,18 @@ export class SessionEmulatorSlot {
     this.armTimerIfNeeded()
   }
 
-  setBackgrounded(background: boolean): void {
-    if (!this.readOnlyDisposed && this.backgrounded !== background) {
-      this.backgrounded = background
-      this.updateDelayMs()
-    }
-  }
-
   noteSessionExited(): void {
-    if (!this.readOnlyDisposed && !this.exited) {
-      this.exited = true
-      this.updateDelayMs()
-    }
-  }
-
-  private updateDelayMs(): void {
-    const nextDelay = resolveIdleSuspendDelayMs(this.foregroundDelayMs, this.currentDelayMs, {
-      exited: this.exited,
-      backgrounded: this.backgrounded
-    })
-    if (nextDelay === this.currentDelayMs) {
+    if (this.readOnlyDisposed || this.currentDelayMs === null) {
       return
     }
     this.deferredRetries = 0
-    this.currentDelayMs = nextDelay
-    if (this.state.kind === 'resident') {
-      this.cancelTimer()
-      this.armTimerIfNeeded()
+    const nextDelay = Math.min(this.currentDelayMs, EXITED_SESSION_IDLE_SUSPEND_MS)
+    if (nextDelay < this.currentDelayMs) {
+      this.currentDelayMs = nextDelay
+      if (this.state.kind === 'resident') {
+        this.cancelTimer()
+        this.armTimerIfNeeded()
+      }
     }
   }
 
@@ -211,9 +196,27 @@ export class SessionEmulatorSlot {
     return emulator.isCursorOnEmptyPromptLine()
   }
 
-  getCwd = (): string | null => readSlotCwd(this.state, this.lastDisposedCwd)
-  getPartialEscapeTailAnsi = (): string => readSlotPartialEscapeTailAnsi(this.state)
-  getAppliedSize = (): { cols: number; rows: number } | null => readSlotAppliedSize(this.state)
+  getCwd(): string | null {
+    return this.state.kind === 'suspended'
+      ? this.state.checkpoint.cwd
+      : this.state.kind === 'resident'
+        ? this.state.emulator.getCwd()
+        : this.lastDisposedCwd
+  }
+
+  getPartialEscapeTailAnsi = (): string =>
+    this.state.kind === 'suspended'
+      ? this.state.checkpoint.partialEscapeTailAnsi
+      : this.state.kind === 'resident'
+        ? this.state.emulator.partialEscapeTailAnsi
+        : ''
+
+  getAppliedSize = (): { cols: number; rows: number } | null =>
+    this.state.kind === 'suspended'
+      ? { cols: this.state.checkpoint.cols, rows: this.state.checkpoint.rows }
+      : this.state.kind === 'resident'
+        ? this.state.emulator.getAppliedSize()
+        : null
 
   flushParsedWrites = (): Promise<void> =>
     this.state.kind === 'resident' ? this.state.emulator.write('') : Promise.resolve()

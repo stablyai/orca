@@ -37,18 +37,6 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
       const scrollbackRows = opts.visibleProjection
         ? 0
         : normalizeDesktopTerminalSnapshotRows(opts.scrollbackRows)
-      // When durable history overlay applies, take the checkpoint snapshot directly to avoid double serialization.
-      if (
-        this.historyManager &&
-        this.historyReader &&
-        !visibleProjection &&
-        (scrollbackRows === undefined || scrollbackRows > DAEMON_SESSION_SCROLLBACK_ROWS)
-      ) {
-        const durableSnapshot = await this.tryDurableRestoreSnapshotDirect(id, scrollbackRows)
-        if (durableSnapshot && typeof durableSnapshot.outputSequence === 'number') {
-          return this.toProviderBufferSnapshot(durableSnapshot)
-        }
-      }
       const { snapshot } = await this.client.request<
         GetSnapshotResult<TerminalSnapshot | TerminalVisibleProjectionSnapshot>
       >('getSnapshot', {
@@ -63,7 +51,13 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
       if ('visibleProjection' in snapshot) {
         return visibleProjection ? this.toProviderBufferSnapshot(snapshot) : null
       }
-      return this.toProviderBufferSnapshot(snapshot)
+      const restored =
+        this.historyManager &&
+        this.historyReader &&
+        (scrollbackRows === undefined || scrollbackRows > DAEMON_SESSION_SCROLLBACK_ROWS)
+          ? await this.overlayDurableRestoreSnapshot(id, snapshot, scrollbackRows)
+          : snapshot
+      return this.toProviderBufferSnapshot(restored)
     } catch {
       return null
     }
@@ -99,59 +93,6 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
       ...(kittyKeyboardFlags !== undefined ? { kittyKeyboardFlags } : {}),
       ...(snapshot.terminalOwner ? { terminalOwner: snapshot.terminalOwner } : {})
     }
-  }
-
-  protected async tryDurableRestoreSnapshotDirect(
-    sessionId: string,
-    scrollbackRows?: number
-  ): Promise<NonNullable<GetSnapshotResult['snapshot']> | null> {
-    if (
-      !this.historyManager ||
-      !this.historyReader ||
-      this.checkpointQueue.isSaturated(sessionId) ||
-      !this.tryAdmitNonFinalCheckpoint(sessionId)
-    ) {
-      return null
-    }
-    return await this.checkpointQueue.runWithDeadline(
-      sessionId,
-      async () => {
-        try {
-          const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
-            teardown: false,
-            forceLiveSnapshot: this.sessionsNeedingLiveCheckpoint.has(sessionId),
-            requireContinuityProof: this.sessionsNeedingContinuityCheckpoint.has(sessionId)
-          })
-          if (checkpoint.checkpoint === 'committed') {
-            this.sessionsNeedingFullCheckpoint.delete(sessionId)
-          }
-          if (!checkpoint.snapshot) {
-            return null
-          }
-          return checkpoint.checkpoint === 'committed' &&
-            scrollbackRows !== undefined &&
-            checkpoint.snapshot.scrollbackLines > scrollbackRows
-            ? await boundSnapshot(checkpoint.snapshot, scrollbackRows)
-            : checkpoint.snapshot
-        } catch (error) {
-          console.warn('[history] durable snapshot overlay failed:', sessionId, error)
-          return null
-        } finally {
-          this.releaseNonFinalCheckpointAdmission(sessionId)
-          this.overlayDeadlineWarnedSessionIds.delete(sessionId)
-        }
-      },
-      DURABLE_HISTORY_OVERLAY_DEADLINE_MS,
-      null,
-      {
-        onDeadline: () => {
-          if (!this.overlayDeadlineWarnedSessionIds.has(sessionId)) {
-            this.overlayDeadlineWarnedSessionIds.add(sessionId)
-            console.warn('[history] durable snapshot overlay deadline exceeded:', sessionId)
-          }
-        }
-      }
-    )
   }
 
   protected async overlayDurableRestoreSnapshot(
