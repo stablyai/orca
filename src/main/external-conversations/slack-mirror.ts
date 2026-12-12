@@ -254,7 +254,16 @@ export class SlackMirror extends SlackMirrorLinks {
     if (!read || !current) {
       return read
     }
-    this.statusCache.set(key, { at: Date.now(), status: read })
+    const now = Date.now()
+    // Refreshes move to the end so only the expired prefix needs visiting.
+    this.statusCache.delete(key)
+    for (const [id, entry] of this.statusCache) {
+      if (now - entry.at < STATUS_TTL_MS) {
+        break
+      }
+      this.statusCache.delete(id)
+    }
+    this.statusCache.set(key, { at: now, status: read })
     this.keepStatus(current, read)
     return read
   }
