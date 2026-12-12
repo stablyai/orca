@@ -1,6 +1,7 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { stubBots } from '../../component-fixtures/fixture-bots'
 import { fixtureCos } from '../../component-fixtures/fixture-bot-panel'
+import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import type { Bot } from '../../../../shared/bot-types'
@@ -260,3 +261,66 @@ function groupRows(width: number): React.JSX.Element {
     </ConfirmationDialogProvider>
   )
 }
+
+function groupChatMenu(open: boolean) {
+  const threads = ['Shipping checklist', 'Mobile launch notes', undefined].map((title, i) => ({
+    id: `thread-${i}`,
+    createdAt: 1_790_000_000_000 + i * 3_600_000,
+    members: [{ botId: fixtureCos.id, sessionId: `room-${i}` }],
+    title
+  }))
+  const workspace = `folder:${CREW.folderWorkspaceId}`
+  return defineFixture({
+    width: 392,
+    store: {
+      activeView: 'terminal',
+      activeWorktreeId: workspace,
+      activeWorkspaceKey: null,
+      folderWorkspaces: [
+        makeFolderWorkspace({
+          id: CREW.folderWorkspaceId,
+          name: CREW.name,
+          executionHostId: CREW.hostId
+        })
+      ],
+      fetchFolderWorkspaces: async () => {}
+    },
+    setup: () => {
+      stubBots([fixtureCos])
+      useAppStore.getState().createUnifiedTab(workspace, 'room', {
+        entityId: 'thread-0',
+        executionHostId: CREW.hostId,
+        label: 'Shipping checklist'
+      })
+    },
+    render: () => (
+      <ConfirmationDialogProvider>
+        <div className="h-64 bg-sidebar">
+          <PanelFrame width={360}>
+            <BotGroupPanelHeader
+              group={{ ...CREW, threads }}
+              members={[fixtureCos]}
+              needsYou={0}
+              working={0}
+              next={null}
+              now={now}
+              filter={filterButton}
+            />
+          </PanelFrame>
+        </div>
+      </ConfirmationDialogProvider>
+    ),
+    interact: async (frame: HTMLElement) => {
+      if (open) {
+        const trigger = frame.querySelector<HTMLButtonElement>(
+          `button[aria-haspopup=menu][aria-label^="${CREW.name}"]`
+        )
+        trigger?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+        await new Promise((resolve) => setTimeout(resolve, 200))
+      }
+    }
+  })
+}
+
+export const groupChatTitle = groupChatMenu(false)
+export const groupChatList = groupChatMenu(true)
