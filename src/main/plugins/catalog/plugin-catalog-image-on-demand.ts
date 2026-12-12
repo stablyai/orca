@@ -227,9 +227,14 @@ async function readCatalogCommitBlobs(
   const read = readPluginGitCommit(
     { url, ref: commit, workingDirectory: tmpdir(), maxDownloadBytes, blobless: true },
     async (repository, resolved, blobFetcher) => {
+      // Why none, not a fallback: a host refusing the filter or blob fetches, or ignoring the filter,
+      // keeps doing so, and one image never justifies downloading the whole catalog, again after each eviction.
+      if (!blobFetcher) {
+        return null
+      }
       const objects = await listCatalogObjects(repository, resolved, paths)
       const refused = await blobFetcher
-        ?.fetchObjects([...objects.values()].filter((object) => object !== null))
+        .fetchObjects([...objects.values()].filter((object) => object !== null))
         .then(
           // Why: blobs already here mean the host ignored the filter and sent the whole catalog.
           (local) => local > 0,
@@ -240,8 +245,6 @@ async function readCatalogCommitBlobs(
             throw error
           }
         )
-      // Why none, not a fallback: a host refusing blob fetches or ignoring the filter keeps doing
-      // so, and one image never justifies downloading the whole catalog, again after each eviction.
       if (refused) {
         return null
       }

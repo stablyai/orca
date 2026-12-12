@@ -8,6 +8,7 @@ import {
 } from '@/lib/project-secrets/project-secret-host-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { appStoreActions } from '@/store/actions'
 
 type ProjectSecretsMissingBannerProps = {
   repoId: string
@@ -23,7 +24,7 @@ export function ProjectSecretsMissingBanner({
   const t = useTranslate()
   const projects = useAppStore((s) => s.projects)
   const projectHostSetups = useAppStore((s) => s.projectHostSetups)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
 
   const project = useMemo(() => {
     if (projectId) {

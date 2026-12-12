@@ -6,6 +6,7 @@ import type { DirCache } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { useFileExplorerAutoReveal } from '../navigation/useFileExplorerAutoReveal'
 import { useFileExplorerReveal } from '../navigation/useFileExplorerReveal'
+import { appStoreActions } from '@/store/actions'
 
 const estimateFileExplorerRowHeight = (): number => 26
 
@@ -60,7 +61,7 @@ export function useFileExplorerRowScrolling({
   hasNameFilterQuery
 }: UseFileExplorerRowScrollingParams): UseFileExplorerRowScrollingResult {
   const pendingExplorerReveal = useAppStore((s) => s.pendingExplorerReveal)
-  const clearPendingExplorerReveal = useAppStore((s) => s.clearPendingExplorerReveal)
+  const clearPendingExplorerReveal = appStoreActions.clearPendingExplorerReveal
   const [flashingPath, setFlashingPath] = useState<string | null>(null)
   /** Include the scrollbar, which is outside Radix’s viewport. */
   const explorerShellRef = useRef<HTMLDivElement | null>(null)
