@@ -3,6 +3,40 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 
+export const getLeftSidebarPlacementEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate(
+    'auto.components.settings.appearance.search.leftSidebarPlacement.title',
+    'Left sidebar position'
+  ),
+  description: translate(
+    'auto.components.settings.appearance.search.leftSidebarPlacement.description',
+    'Dock the workspace and bot list on the left edge or in a strip above the content so chats use the full width.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.leftSidebarPlacement.top',
+      'top'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.leftSidebarPlacement.left',
+      'left'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.leftSidebarPlacement.position',
+      'position'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.leftSidebarPlacement.dock',
+      'dock'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.leftSidebarPlacement.horizontal',
+      'horizontal'
+    )
+  ]
+}))
+
 export const getLeftSidebarAppearanceEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate(
     'auto.components.settings.appearance.search.leftSidebarAppearance.0a5d3677f0',

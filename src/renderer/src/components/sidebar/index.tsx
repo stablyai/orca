@@ -89,11 +89,14 @@ const WORKTREE_SIDEBAR_RESIZE_HANDLE_UNDER_DRAWER_CLASS_NAME = '-right-1.5 w-3'
 type SidebarProps = {
   worktreeScrollOffsetRef: React.MutableRefObject<number>
   worktreeScrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
+  /** 'top' fills a fixed-height strip above the content instead of a full-height left panel. */
+  placement?: 'left' | 'top'
 }
 
 function Sidebar({
   worktreeScrollOffsetRef,
-  worktreeScrollAnchorRef
+  worktreeScrollAnchorRef,
+  placement = 'left'
 }: SidebarProps): React.JSX.Element {
   // Whether the list shows: collapsed on a rail page (rail on) while the saved choice stays.
   const sidebarOpen = useAppStore(selectWorkspaceListOpen)
@@ -311,14 +314,22 @@ function Sidebar({
   return (
     <TooltipProvider>
       {/* Why: the handle lives outside the clipped sidebar so its outer half isn't cut off. */}
-      <div className="relative flex min-h-0 flex-shrink-0 scrollbar-sleek-parent">
+      <div
+        className={cn(
+          'relative flex min-h-0 flex-shrink-0 scrollbar-sleek-parent',
+          placement === 'top' && 'h-full'
+        )}
+      >
         <div
           ref={sidebarRef}
           data-sidebar-content-shell=""
           // Lets the app-rail shell fill the content panel's rounded corners with the tint (main.css).
           data-sidebar-tinted={leftSidebarStyle ? '' : undefined}
           id={WORKSPACE_LIST_REGION_ID}
-          className="relative min-h-0 flex-shrink-0 bg-worktree-sidebar flex flex-col overflow-hidden"
+          className={cn(
+            'relative min-h-0 flex-shrink-0 bg-worktree-sidebar flex flex-col overflow-hidden',
+            placement === 'top' && 'h-full'
+          )}
           style={leftSidebarStyle}
           // Hidden rows stay mounted but out of the tab order, pointer and accessibility tree.
           inert={hiddenByRailPage || undefined}

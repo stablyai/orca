@@ -8,6 +8,7 @@ type LeftColumnLayout = Pick<
   | 'showSidebar'
   | 'sidebarOpen'
   | 'listHiddenByRailPage'
+  | 'leftSidebarPlacement'
   | 'leftTitlebarChromeLayout'
   | 'leftSidebarStyle'
 >
@@ -36,45 +37,47 @@ export function AppShellLeftColumn({
 }): React.JSX.Element {
   const railOn = layout.appRailVisible
   const { shouldMount, isFloating } = layout.leftTitlebarChromeLayout
-  const listInColumn = layout.showSidebar && (railOn || shouldMount)
-  const listDirect = layout.showSidebar && !railOn && !shouldMount
+  const listOnTop = layout.leftSidebarPlacement === 'top'
+  // A top-docked list renders above the row, so the column keeps only the header and rail.
+  const listInColumn = !listOnTop && layout.showSidebar && (railOn || shouldMount)
+  const listDirect = !listOnTop && layout.showSidebar && !railOn && !shouldMount
+  const showHeader = layout.showSidebar && shouldMount
   // The header follows the chrome layout, not the list's slot: with the rail on the list is always in the column.
-  const header =
-    listInColumn && shouldMount ? (
-      <div
-        key="titlebar-left"
-        // The floating header covers the center border; restore the seam and size to its own controls.
-        className={
-          railOn
-            ? // Why: first in the DOM so Tab follows the screen (titlebar, rail, list); spans rail and list from this
-              // column's live width, so drag resizes still track.
-              `titlebar-left absolute top-0 left-0 z-10${
-                isFloating ? ' titlebar-left-floating w-max border-r border-border' : ' right-0'
-              }`
-            : `titlebar-left${
-                isFloating
-                  ? ' titlebar-left-floating absolute top-0 left-0 z-10 w-max border-r border-border'
-                  : ''
-              }`
-        }
-        style={
-          railOn
-            ? layout.sidebarOpen
-              ? layout.leftSidebarStyle
-              : undefined
-            : {
-                // Why: custom sidebar appearances are scoped to the sidebar root; mirror those vars onto the header in the same left-column panel.
-                ...(layout.sidebarOpen ? layout.leftSidebarStyle : undefined),
-                // Why: size from the wrapper's live width so the header tracks in-flight drag resizes (persisted to Zustand only on mouseup).
-                width: layout.sidebarOpen ? '100%' : undefined
-              }
-        }
-      >
-        {titlebarLeftControls}
-      </div>
-    ) : null
+  const header = showHeader ? (
+    <div
+      key="titlebar-left"
+      // The floating header covers the center border; restore the seam and size to its own controls.
+      className={
+        railOn
+          ? // Why: first in the DOM so Tab follows the screen (titlebar, rail, list); spans rail and list from this
+            // column's live width, so drag resizes still track.
+            `titlebar-left absolute top-0 left-0 z-10${
+              isFloating ? ' titlebar-left-floating w-max border-r border-border' : ' right-0'
+            }`
+          : `titlebar-left${
+              isFloating
+                ? ' titlebar-left-floating absolute top-0 left-0 z-10 w-max border-r border-border'
+                : ''
+            }`
+      }
+      style={
+        railOn
+          ? layout.sidebarOpen
+            ? layout.leftSidebarStyle
+            : undefined
+          : {
+              // Why: custom sidebar appearances are scoped to the sidebar root; mirror those vars onto the header in the same left-column panel.
+              ...(layout.sidebarOpen ? layout.leftSidebarStyle : undefined),
+              // Why: size from the wrapper's live width so the header tracks in-flight drag resizes (persisted to Zustand only on mouseup).
+              width: layout.sidebarOpen ? '100%' : undefined
+            }
+      }
+    >
+      {titlebarLeftControls}
+    </div>
+  ) : null
   const column =
-    railOn || listInColumn ? (
+    railOn || (listOnTop ? showHeader : listInColumn) ? (
       // Remove the collapsed header from flex layout so panes reclaim the left edge.
       <div
         key="left-column"

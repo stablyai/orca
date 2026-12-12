@@ -20,6 +20,7 @@ import { TerminalWorkbenchContainer } from '../components/terminal/workbench/Ter
 import type { VirtualizedScrollAnchor } from '../lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { TitlebarLeftControls } from './chrome/TitlebarLeftControls'
 import { AppShellLeftColumn } from './chrome/AppShellLeftColumn'
+import { TopSidebarStrip } from './chrome/TopSidebarStrip'
 import { useRailPageFocusRecovery } from './chrome/use-rail-page-focus-recovery'
 import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
@@ -70,10 +71,12 @@ type WorktreeSidebarScrollRefs = {
 
 function WorktreeSidebar({
   layout,
-  scrollRefs
+  scrollRefs,
+  placement = 'left'
 }: {
   layout: AppChromeLayout
   scrollRefs: WorktreeSidebarScrollRefs
+  placement?: 'left' | 'top'
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -97,6 +100,7 @@ function WorktreeSidebar({
       <Sidebar
         worktreeScrollOffsetRef={scrollRefs.scrollOffsetRef}
         worktreeScrollAnchorRef={scrollRefs.scrollAnchorRef}
+        placement={placement}
       />
     </RecoverableRenderErrorBoundary>
   )
@@ -191,6 +195,7 @@ export function AppWorkspaceShell(props: {
 }): React.JSX.Element {
   const t = useTranslate()
   const { layout, floatingWorkspace } = props
+  const sidebarOnTop = layout.leftSidebarPlacement === 'top'
   const titlebarLeftControls = <TitlebarLeftControls layout={layout} />
   const pageColumnRef = useRef<HTMLDivElement | null>(null)
   useRailPageFocusRecovery(pageColumnRef)
@@ -260,6 +265,11 @@ export function AppWorkspaceShell(props: {
               </div>
               {titlebarMainStrip}
             </div>
+          ) : null}
+          {sidebarOnTop && layout.showSidebar && layout.sidebarOpen ? (
+            <TopSidebarStrip>
+              <WorktreeSidebar layout={layout} scrollRefs={sidebarScrollRefs} placement="top" />
+            </TopSidebarStrip>
           ) : null}
           <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
             <AppShellLeftColumn
