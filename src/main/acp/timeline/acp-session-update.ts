@@ -33,15 +33,10 @@ function advancesPastRunningExecute(update: SessionUpdate, dialect: AcpDialect):
 }
 
 /** Marks the plan checklist. Unknown statuses stay open so a newer word is not shown as done or cancelled. */
-const PLAN_CHECKBOX = {
-  completed: 'x',
-  in_progress: '~',
-  cancelled: '-',
-  canceled: '-',
-  deleted: '-'
-} as const
+// prettier-ignore
+const PLAN_CHECKBOX: Record<string, 'x' | '~' | '-'> = { completed: 'x', in_progress: '~', cancelled: '-', canceled: '-', deleted: '-' }
 export function planCheckbox(status: string): 'x' | '~' | '-' | ' ' {
-  return status in PLAN_CHECKBOX ? PLAN_CHECKBOX[status as keyof typeof PLAN_CHECKBOX] : ' '
+  return PLAN_CHECKBOX[status] ?? ' '
 }
 
 /** Updates that open the turn they belong to. */
