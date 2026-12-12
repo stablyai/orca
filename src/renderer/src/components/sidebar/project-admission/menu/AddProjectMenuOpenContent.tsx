@@ -1,9 +1,10 @@
 import React, { useCallback, useRef, useState } from 'react'
-import { FolderOpen, Globe, Plus, type LucideIcon } from 'lucide-react'
+import { FolderOpen, FolderTree, Globe, Plus, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuShortcut
 } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -48,6 +49,7 @@ const ACTION_ITEMS: readonly {
 export function AddProjectMenuOpenContent({
   defaultHostId,
   onOpenEntryRequest,
+  onCreateProjectGroup,
   onBeforeLaunchAction,
   onOpenRemoteHostDialog,
   onNavigateBack,
@@ -62,6 +64,7 @@ export function AddProjectMenuOpenContent({
 }: {
   defaultHostId: ExecutionHostId | null
   onOpenEntryRequest: (request: AddRepoDialogEntryRequest) => void
+  onCreateProjectGroup?: (hostId: ExecutionHostId) => void
   onBeforeLaunchAction?: () => void
   onOpenRemoteHostDialog: (mode: AddRemoteHostMode) => void
   onNavigateBack?: () => void
@@ -178,6 +181,27 @@ export function AddProjectMenuOpenContent({
           {showShortcut ? <DropdownMenuShortcut>↵</DropdownMenuShortcut> : null}
         </DropdownMenuItem>
       ))}
+      {onCreateProjectGroup ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant={isComboboxRows ? 'combobox' : 'default'}
+            disabled={actionsDisabled}
+            onPointerMove={closeHostSubmenu}
+            onSelect={() => {
+              if (hostSelection.selectedHostId) {
+                onCloseMenu()
+                onCreateProjectGroup(hostSelection.selectedHostId)
+              }
+            }}
+          >
+            <FolderTree />
+            <span className="truncate">
+              {t('auto.components.sidebar.AddProjectMenu.newProjectGroup', 'New project group…')}
+            </span>
+          </DropdownMenuItem>
+        </>
+      ) : null}
     </DropdownMenuContent>
   )
 }

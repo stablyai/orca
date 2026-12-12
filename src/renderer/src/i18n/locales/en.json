@@ -9012,7 +9012,8 @@
           "92154beb7e": "New workspace",
           "addProject": "Add project",
           "expandAllProjects": "Expand all projects",
-          "collapseAllProjects": "Collapse all projects"
+          "collapseAllProjects": "Collapse all projects",
+          "newProjectGroupDesc": "Create an empty group, then add projects with Move to group."
         },
         "SidebarNav": {
           "80611a8b10": "Search",
@@ -10108,7 +10109,8 @@
           "addRemoteHost": "Add remote host…",
           "browseFolder": "Browse folder…",
           "cloneFromUrl": "Clone from URL…",
-          "createNewProject": "Create new project…"
+          "createNewProject": "Create new project…",
+          "newProjectGroup": "New project group…"
         },
         "AutoNameFailed": {
           "naming": "Naming this workspace…",
