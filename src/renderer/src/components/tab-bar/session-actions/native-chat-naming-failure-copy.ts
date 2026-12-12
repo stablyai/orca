@@ -11,6 +11,7 @@ const COPY: Record<ChatNamingFailureCode, () => string> = {
   noAgentAvailable: () =>
     translate('tabHoverCard.namingFailure.errors.noAgentAvailable', EN.noAgentAvailable),
   grokFailed: () => translate('tabHoverCard.namingFailure.errors.grokFailed', EN.grokFailed),
+  dshFailed: () => translate('tabHoverCard.namingFailure.errors.dshFailed', EN.dshFailed),
   antigravityFailed: () =>
     translate('tabHoverCard.namingFailure.errors.antigravityFailed', EN.antigravityFailed)
 }

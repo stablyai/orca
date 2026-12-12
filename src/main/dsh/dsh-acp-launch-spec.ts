@@ -12,6 +12,7 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
+import { dshChatNamingHome } from './dsh-chat-naming-home'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -146,5 +147,6 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   sessionHistory: DSH_SESSION_HISTORY,
   // DSH ACP implements session/resume without transcript replay and has no session/delete.
   resumePreference: 'resume',
-  keepsEverySession: true
+  keepsEverySession: true,
+  textTaskHome: (chatHome, folder) => dshChatNamingHome(DSH_LAUNCH_SPEC, chatHome, folder)
 }

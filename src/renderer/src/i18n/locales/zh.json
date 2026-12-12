@@ -28459,7 +28459,8 @@
         "agentNotRun": "Orca 无法运行聊天命名智能体",
         "noAgentAvailable": "此工作区中没有可运行的聊天命名智能体",
         "grokFailed": "Grok 无法为此聊天命名。请尝试重新生成名称",
-        "antigravityFailed": "Antigravity 无法为此聊天命名。请尝试重新生成名称"
+        "antigravityFailed": "Antigravity 无法为此聊天命名。请尝试重新生成名称",
+        "dshFailed": "DeepSeek Harness 无法为此聊天命名。请尝试重新生成名称"
       }
     }
   },

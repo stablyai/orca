@@ -22,6 +22,10 @@ import { CODEX_DISABLE_PLUGINS_ARGS } from '../../codex-cli/codex-read-only-app-
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { guestUncPath, wslGuestShellPaths } from '../../wsl/filesystem/wsl-guest-drive-path'
 import { TEXT_TASK_DIRECTORY } from '../prompts/source-control-prompt-files'
+import {
+  buildDshTextTaskIsolationPatch,
+  buildDshToolsGuardModule
+} from '../../dsh/dsh-text-task-patch'
 import { runSourceControlPolicyProbe } from './source-control-policy-probe'
 import type {
   LocalGenerationTarget,
@@ -71,11 +75,22 @@ async function recipeFile(
 }
 
 function dshPolicy(
-  plan: CommitMessagePlan<GenerationArgument>
+  plan: CommitMessagePlan<GenerationArgument>,
+  toolFree: boolean
 ): CommitMessagePlan<GenerationArgument> {
-  const plugin = `export const inject = ['tools']\nexport function apply(ctx) {\n  ctx.tools.guard(exec => exec.name === 'read' ? undefined : 'This text task permits only file reads')\n  ctx.provide('orcaTextReadPolicy', Object.freeze({}))\n}\n`
+  const plugin = buildDshToolsGuardModule({
+    allowReadOnly: !toolFree,
+    provideName: 'orcaTextReadPolicy',
+    denialMessage: toolFree
+      ? 'This text task does not permit tool use'
+      : 'This text task permits only file reads'
+  })
   const patch = JSON.stringify([
-    { id: 'tools', config: { mode: 'native' } },
+    ...buildDshTextTaskIsolationPatch({
+      rootDirectory: TEXT_TASK_DIRECTORY,
+      disableAgentHooks: true,
+      disableTools: toolFree
+    }),
     {
       insert: [{ id: 'orca-text-read-policy', name: `${TEXT_TASK_DIRECTORY}/text-task-policy.mjs` }]
     },
@@ -175,7 +190,7 @@ export function prepareSourceControlReadOnlyPlan(input: {
       return prepareKimiTextTaskPolicy(plan, (file) => recipeFile(file, target, signal, plan.env))
     }
     if (input.agentId === 'dsh') {
-      return dshPolicy(plan)
+      return dshPolicy(plan, toolFree)
     }
     if (input.agentId !== 'codex') {
       return plan

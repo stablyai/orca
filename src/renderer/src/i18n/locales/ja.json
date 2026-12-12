@@ -28459,7 +28459,8 @@
         "agentNotRun": "Orca はチャット名 Agent を実行できませんでした。",
         "noAgentAvailable": "このワークスペースで実行できるチャット名 Agent はありません。",
         "grokFailed": "Grok はこのチャットに名前を付けられませんでした。もう一度名前を生成してください。",
-        "antigravityFailed": "Antigravity はこのチャットに名前を付けられませんでした。もう一度名前を生成してください。"
+        "antigravityFailed": "Antigravity はこのチャットに名前を付けられませんでした。もう一度名前を生成してください。",
+        "dshFailed": "DeepSeek Harness はこのチャットに名前を付けられませんでした。もう一度名前を生成してください。"
       }
     }
   },

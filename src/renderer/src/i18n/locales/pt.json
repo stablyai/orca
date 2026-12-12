@@ -28971,7 +28971,8 @@
         "agentNotRun": "O Orca não conseguiu executar o agente que nomeia os chats.",
         "noAgentAvailable": "Nenhum agente que nomeia os chats pode ser executado neste espaço de trabalho.",
         "grokFailed": "Grok não conseguiu dar um nome a este chat. Tente gerar o nome novamente.",
-        "antigravityFailed": "Antigravity não conseguiu dar um nome a este chat. Tente gerar o nome novamente."
+        "antigravityFailed": "Antigravity não conseguiu dar um nome a este chat. Tente gerar o nome novamente.",
+        "dshFailed": "DeepSeek Harness não conseguiu dar um nome a este chat. Tente gerar o nome novamente."
       }
     }
   },
