@@ -14,6 +14,7 @@ export type PersistedSetupAutoCloseGuard = {
   leafId: string
   ptyId: string
   isPinned?: (parentTabId: string) => boolean
+  hasUserDrivenInput?: () => boolean
   hasOtherNonTerminalSurface?: () => boolean
 }
 
@@ -38,7 +39,12 @@ export function assertSetupTabMayClose(
     (only.ptyId == null || only.ptyId === guard.ptyId)
   const surfaces = new Set(rows.map((row) => (row.type === 'terminal' ? row.parentTabId : row.id)))
   surfaces.delete(parentTabId)
-  if (!stillItsOnlyPane || guard.isPinned(parentTabId) || surfaces.size < 1) {
+  if (
+    !stillItsOnlyPane ||
+    guard.isPinned(parentTabId) ||
+    guard.hasUserDrivenInput?.() ||
+    surfaces.size < 1
+  ) {
     throw new Error('setup_tab_kept')
   }
 }
@@ -53,7 +59,7 @@ export function refusePersistedSetupAutoClose(
   worktreeId: string,
   tabId: string
 ): Error | undefined {
-  if (guard.isPinned?.(tabId)) {
+  if (guard.isPinned?.(tabId) || guard.hasUserDrivenInput?.()) {
     return new Error('setup_tab_kept')
   }
   let hasOtherSurface = guard.hasOtherNonTerminalSurface?.() === true

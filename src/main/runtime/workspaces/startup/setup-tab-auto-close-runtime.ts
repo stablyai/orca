@@ -1,4 +1,9 @@
 import { OrcaRuntimeWithClosedTabReopen } from '../../session-tabs/reopen/closed-tab-reopen-runtime'
+import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type {
+  LayoutCommandRunOptions,
+  WindowLayoutCommand
+} from '../../terminal/layout/runtime-layout-apply'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { closeInMainLayout } from '../../session-tabs/layout/main-layout-close-command'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -7,13 +12,16 @@ import { closeFinishedSetupTab } from './setup-tab-close'
 
 /** Closes a Setup tab whose setup ended with exit 0, in whichever layout owner holds the workspace. */
 export abstract class OrcaRuntimeWithSetupTabAutoClose extends OrcaRuntimeWithClosedTabReopen {
+  abstract override applyLayoutCommand(
+    command: WindowLayoutCommand,
+    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility'>
+  ): Promise<LayoutApplyReply>
+
   protected readonly setupTabAutoClose = new SetupTabAutoClose({
     isEnabled: () => this.isSetupTabAutoCloseEnabled(),
     subscribeToData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener),
     readRecentOutput: (ptyId) => this.recentPtyOutputById.get(ptyId)?.read(),
-    hasUserDrivenInput: (ptyId) =>
-      this.terminalRunFacts.read(ptyId, this.ptysById.get(ptyId)?.incarnationId)
-        .firstUserInputAt !== null || this.terminalRunFacts.readLastDrivingInputAt(ptyId) !== null,
+    hasUserDrivenInput: (ptyId) => this.hasSetupTabUserDrivenInput(ptyId),
     isFreshProcess: (ptyId) =>
       this.terminalRunFacts.read(ptyId, this.ptysById.get(ptyId)?.incarnationId).freshSpawn,
     onUserInput: (listener) => {
@@ -68,6 +76,13 @@ export abstract class OrcaRuntimeWithSetupTabAutoClose extends OrcaRuntimeWithCl
     return this.store?.getSettings?.()?.autoCloseSetupTerminalOnSuccess === true
   }
 
+  private hasSetupTabUserDrivenInput(ptyId: string): boolean {
+    return (
+      this.terminalRunFacts.read(ptyId, this.ptysById.get(ptyId)?.incarnationId)
+        .firstUserInputAt !== null || this.terminalRunFacts.readLastDrivingInputAt(ptyId) !== null
+    )
+  }
+
   /** Closes a finished Setup tab if it is single-pane, unpinned and not the workspace's last tab. */
   private closeSetupTabAfterSuccess(ptyId: string): Promise<unknown> {
     const mainSurfaces = startedMainTerminalSurfaces(this)
@@ -91,8 +106,8 @@ export abstract class OrcaRuntimeWithSetupTabAutoClose extends OrcaRuntimeWithCl
               }) === 'last-pane',
         isPinned: (at) => this.isTabPinnedInAnySession(at.worktreeId, at.tabId),
         countOtherTabs: (at) => {
-          // A window shows its own tabs and re-checks them before closing.
-          if (!mainSurfaces && this.hasAuthoritativeWindow()) {
+          // Main-owned layouts (including rooms) and desktop windows re-check remaining surfaces at close time.
+          if (mainSurfaces || this.hasAuthoritativeWindow()) {
             return Number.POSITIVE_INFINITY
           }
           this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(at.worktreeId)
@@ -117,7 +132,10 @@ export abstract class OrcaRuntimeWithSetupTabAutoClose extends OrcaRuntimeWithCl
             await closeInMainLayout(
               {
                 panesOfTab: (id) => mainSurfaces.panesOfTab(id),
-                applyLayoutCommand: (command) => this.applyLayoutCommand(command),
+                applyLayoutCommand: (command) =>
+                  this.applyLayoutCommand(command, {
+                    admit: () => !this.hasSetupTabUserDrivenInput(ptyId)
+                  }),
                 stop: (ptyIds, addressed) => this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
                 remoteSessionIdOf: (id) =>
                   this.getWorkspaceSessionForWorktree(at.worktreeId)?.remoteSessionIdsByTabId?.[id]
@@ -140,6 +158,7 @@ export abstract class OrcaRuntimeWithSetupTabAutoClose extends OrcaRuntimeWithCl
               reason: 'user',
               autoCloseSetup: {
                 isPinned: (tabId) => this.isTabPinnedInAnySession(at.worktreeId, tabId),
+                hasUserDrivenInput: () => this.hasSetupTabUserDrivenInput(ptyId),
                 leafId: at.leafId,
                 ptyId
               }

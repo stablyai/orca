@@ -18,9 +18,10 @@ export type MobileSessionTabCloseOptions = {
   localPtyTeardownOwnedExternally?: boolean
   expectedPtyCloseAuthority?: RuntimePtyTabCloseAuthority
   force?: boolean
-  /** A finished Setup tab: refuse (`setup_tab_kept`) at the close decision unless it is still alone-in-tab, unpinned, and not the last tab. */
+  /** A finished Setup tab: refuse (`setup_tab_kept`) at the close decision unless it is still alone-in-tab, unpinned, untouched by driving input, and not the last tab. */
   autoCloseSetup?: {
     isPinned: (parentTabId: string) => boolean
+    hasUserDrivenInput?: () => boolean
     /** The pane and process whose Setup finished; the tab must still hold only it. */
     leafId: string
     ptyId: string

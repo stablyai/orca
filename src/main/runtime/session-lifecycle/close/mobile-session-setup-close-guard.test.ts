@@ -172,4 +172,55 @@ describe('durable headless Setup auto-close guard', () => {
     expect(outcome.value).toBeUndefined()
     expect(session.tabsByWorktree.wt?.map((tab) => tab.id)).toEqual(['tab-shell'])
   })
+
+  it('refuses at both snapshot check and durable commit if driving input arrived after dispatch', () => {
+    let typed = false
+    const guard = {
+      isPinned: () => false,
+      hasUserDrivenInput: () => typed,
+      leafId: 'leaf-setup',
+      ptyId: 'pty-setup'
+    }
+    typed = true
+    expect(() =>
+      assertSetupTabMayClose(
+        { autoCloseSetup: guard },
+        [
+          {
+            type: 'terminal',
+            id: 'tab-setup::leaf-setup',
+            parentTabId: 'tab-setup',
+            leafId: 'leaf-setup',
+            ptyId: 'pty-setup'
+          },
+          {
+            type: 'terminal',
+            id: 'tab-shell::leaf-shell',
+            parentTabId: 'tab-shell',
+            leafId: 'leaf-shell',
+            ptyId: 'pty-shell'
+          }
+        ],
+        'tab-setup'
+      )
+    ).toThrow('setup_tab_kept')
+
+    let session = persistedSession(['tab-setup', 'tab-shell'])
+    const outcome = terminalSurfaceCloseMutation({
+      worktreeId: 'wt',
+      target: { kind: 'tab', tabId: 'tab-setup' },
+      options: { reason: 'user', autoCloseSetup: guard },
+      requestedSession: session,
+      ownerMatches: () => true,
+      hostIds: () => ['local'],
+      getSession: () => session,
+      setSession: (next) => {
+        session = next
+      },
+      onClosed: () => {}
+    })()
+    expect(outcome.value?.message).toBe('setup_tab_kept')
+    expect(outcome.persist).toBe(false)
+    expect(session.tabsByWorktree.wt?.map((tab) => tab.id)).toEqual(['tab-setup', 'tab-shell'])
+  })
 })
