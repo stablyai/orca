@@ -34260,6 +34260,13 @@
     }
   },
   "usage": {
+    "antigravity": {
+      "beforeFilters": "篩選前",
+      "logs": "從記錄統計的工作階段數（{{value}}）",
+      "conflicts": "計數衝突的工作階段數（{{value}}），僅計入可確認的用量",
+      "undated": "已排除的無日期事件數（{{value}}）",
+      "reasoningIncomplete": "部分事件未回報推理 Token 數，這裡僅顯示已回報的數量。"
+    },
     "measured": {
       "noCostNote": "此處顯示 Token 用量，不估算費用。",
       "title": "{{provider}} 用量追蹤",

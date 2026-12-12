@@ -34255,6 +34255,13 @@
     }
   },
   "usage": {
+    "antigravity": {
+      "beforeFilters": "필터 적용 전",
+      "logs": "로그에서 집계한 세션 수({{value}})",
+      "conflicts": "집계가 일치하지 않는 세션 수({{value}}), 확인된 사용량만 포함",
+      "undated": "날짜가 없어 제외한 이벤트 수({{value}})",
+      "reasoningIncomplete": "일부 이벤트에서 추론 토큰 수를 보고하지 않았습니다. 보고된 수치만 표시합니다."
+    },
     "measured": {
       "noCostNote": "이 화면에는 예상 비용 없이 토큰 사용량이 표시됩니다.",
       "title": "{{provider}} 사용량 추적",

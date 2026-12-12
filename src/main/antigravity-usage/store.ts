@@ -17,7 +17,7 @@ import {
   filterUsageSessions
 } from '../usage/reporting/range-query/usage-scope-filters'
 import {
-  scanTokenUsageViaWorker,
+  scanAntigravityUsageViaWorker,
   splitUsageCacheFileViaWorker
 } from '../usage/scan-worker/usage-scan-worker-spawn'
 import {
@@ -36,14 +36,14 @@ import type {
   AntigravityUsageSession
 } from './types'
 
-type ScanResult = Awaited<ReturnType<typeof scanTokenUsageViaWorker>>
+type ScanResult = Awaited<ReturnType<typeof scanAntigravityUsageViaWorker>>
 
 export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
   'processedFiles',
   AntigravityUsagePersistedState,
   'hasAnyAntigravityData'
 > {
-  private readonly partialSnapshotListeners = new Set<() => void>()
+  private readonly partialSnapshotListeners = new Map<() => void, boolean>()
 
   constructor(host: UsageStoreHost) {
     super(host, {
@@ -53,22 +53,30 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
       normalizeState: normalizeAntigravityUsageState,
       sourceKey: 'processedFiles',
       dataPresenceKey: 'hasAnyAntigravityData',
-      scan: async (worktrees, sourceCache, signal) => {
-        const result = await this.scanSources(signal, (wsl) =>
-          scanTokenUsageViaWorker({
+      forceRereadsSources: true,
+      scan: async (worktrees, sourceCache, signal, force) => {
+        const result = await this.scanSources(signal, force, (wsl) =>
+          scanAntigravityUsageViaWorker({
             operation: 'scan',
             providerId: 'antigravity',
             worktrees,
             sourceCache,
             userData: host.userDataPath,
+            force,
+            signal,
             wsl
           })
         )
         signal.throwIfAborted()
-        if (result.wslReadFailed) {
+        if (result.incomplete || result.wslReadFailed) {
           this.keepPartial(result)
-          throw new Error('Could not read all Antigravity usage in WSL. Refresh to retry.')
+          throw new Error(
+            result.wslReadFailed
+              ? 'Could not read all Antigravity usage in WSL. Refresh to retry.'
+              : 'Could not read all Antigravity usage. Refresh to retry.'
+          )
         }
+        this.state.scanState.coverage = result.coverage
         return result
       },
       splitCacheFile: splitUsageCacheFileViaWorker
@@ -77,7 +85,7 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
 
   override async refresh(force = false) {
     const partial = Promise.withResolvers<void>()
-    this.partialSnapshotListeners.add(partial.resolve)
+    this.partialSnapshotListeners.set(partial.resolve, force)
     try {
       // The first refresh can publish local totals while the same scan continues in WSL.
       await Promise.race([super.refresh(force), partial.promise])
@@ -139,6 +147,7 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
   }
 
   private keepPartial(result: ScanResult) {
+    this.state.scanState.coverage = result.coverage
     this.state.sessions = result.sessions
     this.state.dailyAggregates = result.dailyAggregates
     // A previous successful scan cannot vouch for this partial snapshot.
@@ -147,6 +156,7 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
 
   private async scanSources(
     signal: AbortSignal,
+    force: boolean,
     scan: (wsl: AntigravityWslSources) => Promise<ScanResult>
   ) {
     const { host } = this
@@ -169,28 +179,35 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
     })
     signal.throwIfAborted()
     this.keepPartial(available)
-    for (const publish of this.partialSnapshotListeners) {
-      publish()
+    for (const [publish, requiresForce] of this.partialSnapshotListeners) {
+      if (!requiresForce || force) {
+        publish()
+      }
     }
     const ready = await host.antigravityWslSources(true, signal)
     signal.throwIfAborted()
     if (!ready.confirmed) {
       throw new Error('Could not confirm running WSL distributions. Refresh to retry.')
     }
+    // A pending distro can disappear between discovery and reader setup.
+    for (const home of ready.homes) {
+      waiting.delete(parseWslUncPath(home)?.distro.toLowerCase() ?? '')
+    }
     if (!ready.homes.length) {
-      return available
+      return waiting.size ? { ...available, wslReadFailed: true } : available
     }
     const fallback = new Map(
       pending
         .filter((reader) => reader.executable)
         .map((reader) => [reader.distro.toLowerCase(), reader])
     )
-    return scan({
+    const result = await scan({
       ...ready,
       readers: ready.readers.map((reader) =>
         reader.executable ? reader : (fallback.get(reader.distro.toLowerCase()) ?? reader)
       )
     })
+    return waiting.size ? { ...result, wslReadFailed: true } : result
   }
 
   private buildSummary(
@@ -201,6 +218,7 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
   ): AntigravityUsageSummary {
     return {
       ...buildTokenUsageSummary(scope, range, daily, sessions, 'key'),
+      reasoningIncomplete: daily.some((row) => row.reasoningIncomplete),
       hasAnyAntigravityData: daily.length > 0 || sessions.length > 0
     }
   }

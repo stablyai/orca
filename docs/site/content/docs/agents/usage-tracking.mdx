@@ -71,7 +71,9 @@ On the companion app, open the host **Accounts** screen for the same switcher/us
 
 In **Settings → Stats & Usage**, turn on **Antigravity** to see daily token counts and explore usage by model, project, or session. Tracking is off by default. This setting is independent of the subscription limits shown in the status bar.
 
-Orca reads token counts from Antigravity's conversation databases and transcript files on the selected host. Orca uses measured database steps first and fills gaps from the logs. Copies of a response in a forked conversation count once. Separately metered attempts contribute their own tokens. Sessions without recorded token counts won't appear. Antigravity contributes tokens to the overview without a cost estimate.
+Orca reads the selected host's local conversation databases. A response copied into a fork counts once when it has a stable response ID. Orca keeps independently measured retries and flags ambiguous records. Reasoning tokens are part of output. If some responses omit their reasoning count, Orca indicates how much is known.
+
+When a conversation has no usable database history, Orca can use a single transcript instead. These estimates can include copied history or omit retries. Orca reports fallback sessions, conflicts and records excluded for missing dates. It doesn't combine transcript totals with database totals for the same conversation. Antigravity contributes tokens to the overview without a cost estimate.
 
 On Windows, local totals can appear while Orca prepares to read history from running WSL distributions. The view updates when the reader is ready. If a source is temporarily unavailable, its last readable counts can remain visible. Use **Refresh** after reconnecting.
 

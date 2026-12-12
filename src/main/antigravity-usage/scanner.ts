@@ -25,65 +25,79 @@ import {
   fallbackChunks,
   fingerprint,
   type ConversationRoots,
+  type CachedConversation,
   type Source
 } from './conversation-sources'
 import { readConversationDatabase } from './conversation-database'
 import { validCall, type ConversationReadings } from './measured-calls'
-import { orderConversations } from './conversation-links'
-import { indexCoverage, createClaims } from './generation-coverage'
-import { resolveConversation } from './merge-measured-calls'
+import { conversationUsage, sourcePriority } from './conversation-links'
 import { readTranscript } from './transcript'
 
-export type CachedConversation = Awaited<ReturnType<typeof fingerprint>> &
-  Source &
-  ConversationReadings & { incomplete?: boolean }
+export type { CachedConversation } from './conversation-sources'
 
-const aggregation = createUsageEventAggregation<UsageAttributedEventFields, Record<never, never>>({
-  metric: { empty: () => ({}), fromEvent: () => ({}), fold: () => {} },
+type ReasoningCoverage = { reasoningIncomplete?: boolean }
+
+const aggregation = createUsageEventAggregation<
+  UsageAttributedEventFields & ReasoningCoverage,
+  ReasoningCoverage
+>({
+  metric: {
+    empty: () => ({}),
+    fromEvent: (event) => (event.reasoningIncomplete ? { reasoningIncomplete: true } : {}),
+    fold: (target, source) => {
+      if (source.reasoningIncomplete) {
+        target.reasoningIncomplete = true
+      }
+    }
+  },
   cloneSessionForMerge: (session) => structuredClone(session)
 })
+
+type ReadOptions = { budget: UsageScanReadBudget; force: boolean; signal?: AbortSignal }
 
 async function readSource(
   source: Source,
   cached: CachedConversation | undefined,
-  budget: UsageScanReadBudget
+  { budget, force, signal }: ReadOptions
 ): Promise<CachedConversation | null> {
   const stamp = await fingerprint(source)
   if (!stamp) {
     return null
   }
   if (
+    !force &&
     cached &&
     !cached.incomplete &&
-    cached.chunkFingerprint === stamp.chunkFingerprint &&
+    cached.fileIdentity === stamp.fileIdentity &&
     cached.mtimeMs === stamp.mtimeMs &&
     cached.size === stamp.size &&
     cached.walSize === stamp.walSize &&
     cached.walMtimeMs === stamp.walMtimeMs
   ) {
-    return { ...cached, ...source, cwd: source.cwd ?? cached.cwd }
+    return { ...cached, ...source }
   }
   const wsl = source.database ? openCodeWslPath(source.path) : null
   let readings: ConversationReadings
   if (wsl) {
-    const client = await openCodeWslClient(wsl.distro, source.path)
-    readings = await client.readAntigravityUsage(wsl.linuxPath)
+    const client = await openCodeWslClient(wsl.distro, source.path, signal)
+    readings = await client.readAntigravityUsage(wsl.linuxPath, signal)
   } else if (source.database) {
     readings = readConversationDatabase(source.path)
   } else {
     readings = { ...(await readTranscript(source)), ancestorIds: [] }
   }
+  signal?.throwIfAborted()
   await budget.consume(stamp.size + stamp.walSize)
   return { ...source, ...stamp, ...readings }
 }
 
-async function conversationCwd(source: Source): Promise<string | null> {
+async function conversationCwd(source: Source, previous: string | null): Promise<string | null> {
   let cwd = source.cwd
   if (!cwd) {
     try {
       const directory = join(source.root, 'conversations')
       if (!(await wslGatedLstat(directory, 'scan')).isDirectory()) {
-        return null
+        return source.workspaceUnavailable ? previous : null
       }
       const meta = join(directory, `${source.id}.meta`)
       const stat = await wslGatedLstat(meta, 'scan')
@@ -93,12 +107,14 @@ async function conversationCwd(source: Source): Promise<string | null> {
           cwd = value
         }
       }
-    } catch {
-      /* A transcript can outlive its workspace metadata. */
+    } catch (error) {
+      if (source.workspaceUnavailable || !isMissingTranscriptPathError(error)) {
+        return previous
+      }
     }
   }
   if (!cwd) {
-    return null
+    return source.workspaceUnavailable ? previous : null
   }
   const share = parseWslUncPath(source.root)
   if (share && cwd.startsWith('/')) {
@@ -109,12 +125,18 @@ async function conversationCwd(source: Source): Promise<string | null> {
 
 function validSnapshot(entry: CachedConversation) {
   return (
+    !!entry &&
     typeof entry.path === 'string' &&
     typeof entry.root === 'string' &&
     typeof entry.id === 'string' &&
     typeof entry.database === 'boolean' &&
     (entry.cwd === null || typeof entry.cwd === 'string') &&
-    Number.isFinite(new Date(Math.max(entry.mtimeMs, entry.walMtimeMs)).getTime()) &&
+    [entry.mtimeMs, entry.walMtimeMs].every(
+      (value) => Number.isFinite(value) && Math.abs(value) <= 8.64e15
+    ) &&
+    [entry.size, entry.walSize].every((value) => Number.isSafeInteger(value) && value >= 0) &&
+    (entry.fileIdentity === undefined || typeof entry.fileIdentity === 'string') &&
+    (entry.incomplete === undefined || typeof entry.incomplete === 'boolean') &&
     Array.isArray(entry.ancestorIds) &&
     entry.ancestorIds.every((id) => typeof id === 'string') &&
     Array.isArray(entry.calls) &&
@@ -124,30 +146,22 @@ function validSnapshot(entry: CachedConversation) {
 
 type SourceRead =
   | { status: 'complete'; record: CachedConversation }
-  | { status: 'absent'; record?: undefined }
   | { status: 'partial'; record?: CachedConversation }
 
 async function readCandidate(
   source: Source,
   cached: CachedConversation | undefined,
-  budget: UsageScanReadBudget
+  options: ReadOptions
 ): Promise<SourceRead> {
   try {
-    const record = await readSource(source, cached, budget)
-    if (!record) {
-      return { status: 'absent' }
-    }
-    if (!record.incomplete) {
+    const record = await readSource(source, cached, options)
+    if (record && !record.incomplete) {
       return { status: 'complete', record }
     }
-    // A valid prefix is useful on first read, but cannot replace a complete snapshot.
-    if (!cached || cached.incomplete) {
-      return { status: 'partial', record }
-    }
-  } catch (error) {
-    if (isMissingTranscriptPathError(error)) {
-      return { status: 'absent' }
-    }
+    return { status: 'partial', record: cached && !cached.incomplete ? cached : (record ?? cached) }
+  } catch {
+    // Discovery saw this source. Even ENOENT here can be a replacement in progress.
+    options.signal?.throwIfAborted()
   }
   return { status: 'partial', record: cached }
 }
@@ -155,9 +169,9 @@ async function readCandidate(
 async function readWithFallback(
   source: Source,
   cached: Map<string, CachedConversation>,
-  budget: UsageScanReadBudget
+  options: ReadOptions
 ): Promise<SourceRead> {
-  const primary = await readCandidate(source, cached.get(source.path), budget)
+  const primary = await readCandidate(source, cached.get(source.path), options)
   if (primary.status === 'complete') {
     return primary
   }
@@ -168,28 +182,16 @@ async function readWithFallback(
   const backup: SourceRead =
     'unavailablePath' in chunks
       ? { status: 'partial', record: cached.get(chunks.unavailablePath) }
-      : await readCandidate(chunks, cached.get(chunks.path), budget)
-  // A stale chunk series must not roll back a newer complete standalone snapshot.
+      : await readCandidate(chunks, cached.get(chunks.path), options)
+  const prior = primary.record
   if (
-    primary.status === 'partial' &&
-    primary.record &&
-    !primary.record.incomplete &&
-    backup.status === 'complete' &&
-    backup.record.mtimeMs < primary.record.mtimeMs
+    prior &&
+    !prior.incomplete &&
+    (!backup.record || backup.record.incomplete || backup.record.mtimeMs < prior.mtimeMs)
   ) {
     return primary
   }
-  if (primary.status === 'absent' || backup.status === 'complete') {
-    return backup
-  }
-  if (
-    backup.status === 'partial' &&
-    backup.record &&
-    (!primary.record || (primary.record.incomplete && !backup.record.incomplete))
-  ) {
-    return backup
-  }
-  return primary
+  return backup.record ? backup : primary
 }
 
 export async function scanAntigravityUsage(
@@ -197,14 +199,20 @@ export async function scanAntigravityUsage(
   worktrees: UsageScanWorktreeRef[],
   previous: CachedConversation[],
   progress: (count: number) => void,
-  checkpoint: (sources: CachedConversation[]) => Promise<void>
+  checkpoint: (sources: CachedConversation[]) => Promise<void>,
+  force = false,
+  signal?: AbortSignal
 ) {
   const unavailable = new Set(unavailableSlotParents)
-  const groups = await discoverSources(roots, unavailable)
+  const groups = await discoverSources(roots, unavailable, signal)
   const cached = new Map(previous.filter(validSnapshot).map((entry) => [entry.path, entry]))
+  const pastWorkspaces = new Map<string, string>()
   const offline = new Set<string>()
   const onlineRoots = new Set(roots)
   for (const entry of cached.values()) {
+    if (entry.cwd) {
+      pastWorkspaces.set(join(entry.root, entry.id), entry.cwd)
+    }
     if (!onlineRoots.has(entry.root) && listedSlotParents.has(dirname(entry.root))) {
       continue
     }
@@ -220,15 +228,19 @@ export async function scanAntigravityUsage(
   }
   const current = new Map<string, CachedConversation>()
   const resolver = await createUsageWorktreeResolver(worktrees)
-  const budget = new UsageScanReadBudget()
+  const options = { budget: new UsageScanReadBudget(), force, signal }
   const due = createUsageScanCheckpointClock()
-  const accumulator = aggregation.createAccumulator()
   for (const sources of groups.values()) {
     const workspaces = new Map<string, string | null>()
-    for (const source of sources) {
+    let hasDatabase = false
+    for (const source of sources.sort(sourcePriority)) {
+      signal?.throwIfAborted()
+      if (hasDatabase && !source.database) {
+        break
+      }
       let record = cached.get(source.path)
       if (!offline.has(source.path)) {
-        const result = await readWithFallback(source, cached, budget)
+        const result = await readWithFallback(source, cached, options)
         if (result.status === 'partial') {
           unavailable.add(source.path)
         }
@@ -237,38 +249,56 @@ export async function scanAntigravityUsage(
       if (!record) {
         continue
       }
-      if (record.calls.length && record !== cached.get(record.path)) {
+      if (record.calls.length && !offline.has(source.path)) {
         if (!workspaces.has(source.root)) {
-          workspaces.set(source.root, await conversationCwd(source))
+          const prior =
+            cached.get(record.path)?.cwd ?? pastWorkspaces.get(join(record.root, record.id)) ?? null
+          workspaces.set(source.root, await conversationCwd(source, prior))
         }
-        record.cwd = workspaces.get(source.root) ?? record.cwd
+        record = { ...record, cwd: workspaces.get(source.root) ?? null }
       }
       current.set(record.path, record)
+      if (record.database && record.calls.length) {
+        hasDatabase = true
+      }
     }
     progress(1)
     if (due()) {
+      signal?.throwIfAborted()
       await checkpoint([...new Map([...cached, ...current]).values()])
     }
   }
 
-  const conversations = orderConversations(current.values())
-  const coverage = indexCoverage(conversations.flatMap(({ records }) => records))
-  const claim = createClaims(coverage)
-  for (const { sessionId, records } of conversations) {
-    const fallbackCwd = records.find((record) => record.cwd)?.cwd ?? null
-    for (const call of resolveConversation(records, coverage, claim)) {
-      const event = attributeUsageEvent(
-        { ...call, sessionId, cwd: call.cwd ?? fallbackCwd },
-        resolver
-      )
-      if (event) {
-        accumulator.add(event)
-      }
+  const { owned, coverage } = conversationUsage(current.values(), signal)
+  const accumulator = aggregation.createAccumulator()
+  // Only finalize after copies have supplied any missing model, time or reasoning.
+  for (const { call, sessionId, cwd } of owned) {
+    const timestamp = call.timestamp ?? call.trajectoryTimestamp
+    if (!timestamp) {
+      coverage.undated++
+      continue
+    }
+    const event = attributeUsageEvent(
+      {
+        ...call,
+        timestamp,
+        sessionId,
+        cwd,
+        reasoningIncomplete: call.reasoningOutputTokens === null && call.outputTokens > 0,
+        reasoningOutputTokens: call.reasoningOutputTokens ?? call.knownReasoning,
+        totalTokens: call.inputTokens + call.outputTokens
+      },
+      resolver
+    )
+    if (event) {
+      accumulator.add(event)
     }
   }
   return {
     ...accumulator.finalize(),
     sources: [...current.values()],
+    coverage,
+    incomplete: unavailable.size > 0,
     wslReadFailed: [...unavailable].some((path) => openCodeWslPath(path) !== null)
   }
 }

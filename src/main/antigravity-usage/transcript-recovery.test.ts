@@ -21,8 +21,10 @@ function fixture() {
   return { logs, file: join(logs, 'transcript.jsonl'), scan }
 }
 
-const first = '{"type":"PLANNER_RESPONSE","source":"MODEL","step_index":1,"input_tokens":10}'
-const second = '{"type":"PLANNER_RESPONSE","source":"MODEL","step_index":2,"input_tokens":20}'
+const first =
+  '{"created_at":"2024-01-01T12:00:00Z","type":"PLANNER_RESPONSE","source":"MODEL","step_index":1,"input_tokens":10}'
+const second =
+  '{"created_at":"2024-01-01T12:00:00Z","type":"PLANNER_RESPONSE","source":"MODEL","step_index":2,"input_tokens":20}'
 
 it('keeps the last complete transcript across an interrupted rewrite', async () => {
   const { file, logs, scan } = fixture()
@@ -73,6 +75,7 @@ it('retains a fallback chunk series on I/O failure and releases it on confirmed 
 it('takes the final measurement for a response within a single transcript', async () => {
   const { file, scan } = fixture()
   const row = {
+    created_at: '2024-01-01T12:00:00Z',
     type: 'PLANNER_RESPONSE',
     source: 'MODEL',
     status: 'DONE',
@@ -84,4 +87,28 @@ it('takes the final measurement for a response within a single transcript', asyn
     [20, 30].map((output_tokens) => JSON.stringify({ ...row, output_tokens })).join('\n')
   )
   expect((await scan()).sessions).toMatchObject([{ totalTokens: 30, eventCount: 1 }])
+})
+
+it('retains a chunk series if an enumerated member disappears before it can be opened', async () => {
+  const { logs, scan } = fixture()
+  const dir = join(logs, 'chunks', 'transcript')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, '1.jsonl'), `${first}\n`)
+  const member = join(dir, '2.jsonl')
+  writeFileSync(member, second)
+  const initial = await scan()
+  writeFileSync(member, `${second}\n`)
+  const stat = transcriptFs.wslGatedLstat
+  const fault = vi
+    .spyOn(transcriptFs, 'wslGatedLstat')
+    .mockImplementation(async (path, ...args) => {
+      if (path === member) {
+        throw Object.assign(new Error('replaced'), { code: 'ENOENT' })
+      }
+      return stat(path, ...args)
+    })
+  const raced = await scan(initial.sources).finally(() => fault.mockRestore())
+  expect(raced.incomplete).toBe(true)
+  expect(raced.sessions[0]?.totalTokens).toBe(30)
+  expect((await scan(raced.sources)).incomplete).toBe(false)
 })

@@ -4,7 +4,7 @@ import { threadId } from 'node:worker_threads'
 import {
   durableWriteTempPath,
   removeStaleDurableWriteTempFiles,
-  writeFileDurable,
+  writeFileDurableIfCurrent,
   type DurableFilePayload
 } from '../../filesystem/durable-file-write'
 import { encodeUsageCacheJson, parseUsageCacheJson, readUsageCacheJson } from './usage-cache-json'
@@ -61,16 +61,18 @@ function isSourceRecord(source: unknown): boolean {
 
 export async function writeUsageSourceCache(
   ref: UsageSourceCacheRef,
-  sources: readonly unknown[]
+  sources: readonly unknown[],
+  signal?: AbortSignal
 ): Promise<void> {
+  signal?.throwIfAborted()
   const encode = () =>
     encodeUsageCacheJson({
       schemaVersion: ref.schemaVersion,
       worktreeFingerprint: ref.worktreeFingerprint,
       sources
     })
-  if (!(await publishGzipUsageCache(ref.path, encode()))) {
-    await writeUsageSourceCacheData(ref, encode())
+  if (!(await publishGzipUsageCache(ref.path, encode(), undefined, signal))) {
+    await writeUsageSourceCacheData(ref, encode(), signal)
   }
 }
 
@@ -83,17 +85,21 @@ export async function writeUsageSourceCacheText(
 
 export async function writeUsageSourceCacheData(
   ref: UsageSourceCacheRef,
-  data: DurableFilePayload
+  data: DurableFilePayload,
+  signal?: AbortSignal
 ): Promise<void> {
+  signal?.throwIfAborted()
   await mkdir(dirname(ref.path), { recursive: true }).catch(() => {})
   // Reclaim old durable-write temps left by workers terminated mid-write.
   await removeStaleDurableWriteTempFiles(ref.path)
-  await writeFileDurable(
+  await writeFileDurableIfCurrent(
     durableWriteTempPath(ref.path, threadId > 0 ? String(threadId) : undefined),
     ref.path,
     data,
+    () => !signal?.aborted,
     0o600
   )
+  signal?.throwIfAborted()
 }
 
 /** Move legacy inline source records to the sidecar so main parses only the compact report. */

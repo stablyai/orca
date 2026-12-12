@@ -1,3 +1,4 @@
+import { transferableAbortSignal } from 'node:util'
 import { LazyWorkerThreadHost } from '../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
 import {
@@ -12,6 +13,7 @@ type ScanCall = {
   request: UsageScanWorkerRequest
   timeoutMs: number
   timer: NodeJS.Timeout | null
+  removeAbortListener?: () => void
   resolve: (response: UsageScanWorkerResponse) => void
   reject: (error: Error) => void
 }
@@ -57,13 +59,25 @@ export class UsageScanRequestScheduler {
       if (this.active.size === 0 && this.pending.length === 0) {
         this.consecutiveDeaths = 0
       }
-      this.pending.push({
+      const call: ScanCall = {
         request: { ...body, id: this.nextId++ },
         timeoutMs,
         timer: null,
         resolve,
         reject
-      })
+      }
+      if (body.operation === 'scan' && body.providerId === 'antigravity') {
+        const { signal } = body
+        signal.throwIfAborted()
+        const cancelQueued = () => {
+          this.pending = this.pending.filter((item) => item !== call)
+          this.settle(call, () => reject(signal.reason))
+          this.pump()
+        }
+        signal.addEventListener('abort', cancelQueued, { once: true })
+        call.removeAbortListener = () => signal.removeEventListener('abort', cancelQueued)
+      }
+      this.pending.push(call)
       this.pump()
     })
   }
@@ -111,7 +125,14 @@ export class UsageScanRequestScheduler {
       this.host.clearIdleTimer()
       this.armDeadline(call)
       try {
-        worker.postMessage(call.request)
+        const { request } = call
+        call.removeAbortListener?.()
+        // Active scans keep their provider slot until outstanding cache writes drain.
+        if (request.operation === 'scan' && request.providerId === 'antigravity') {
+          worker.postMessage(request, [transferableAbortSignal(request.signal)])
+        } else {
+          worker.postMessage(request)
+        }
       } catch (error) {
         this.onFault(error instanceof Error ? error : new Error(String(error)))
         return
@@ -214,6 +235,7 @@ export class UsageScanRequestScheduler {
       call.timer = null
     }
     this.active.delete(call.request.id)
+    call.removeAbortListener?.()
     finish()
   }
 }

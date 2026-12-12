@@ -16,8 +16,9 @@ import type {
 import {
   scanClaudeUsageOnWorker,
   scanCodexUsageOnWorker,
-  scanTokenUsageOnWorker,
-  type TokenUsageScanRequest,
+  scanMuseUsageOnWorker,
+  scanAntigravityUsageOnWorker,
+  type AntigravityUsageScanRequest,
   scanOpenCodeUsageOnWorker,
   UsageScanWorkerClient,
   UsageScanWorkerUnavailableError
@@ -113,11 +114,15 @@ export function scanMuseUsageFilesViaWorker(
   worktrees: UsageScanWorktreeRef[],
   sourceCache: UsageSourceCacheRef
 ) {
-  return scanTokenUsageViaWorker({ operation: 'scan', providerId: 'muse', worktrees, sourceCache })
+  return scanMuseUsageOnWorker(
+    async (body) => (await getSharedClient()).scan(body),
+    worktrees,
+    sourceCache
+  )
 }
 
-export function scanTokenUsageViaWorker(request: TokenUsageScanRequest) {
-  return scanTokenUsageOnWorker(async (body) => (await getSharedClient()).scan(body), request)
+export function scanAntigravityUsageViaWorker(request: AntigravityUsageScanRequest) {
+  return scanAntigravityUsageOnWorker(async (body) => (await getSharedClient()).scan(body), request)
 }
 
 /** Split source records on the worker; return only report JSON and whether migration occurred. */

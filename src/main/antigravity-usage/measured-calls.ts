@@ -13,6 +13,7 @@ export type MeasuredCall = {
   index?: number
   stepIndices?: number[]
   timestamp: string | null
+  trajectoryTimestamp?: string
   model: string | null
   primary: UsageReading | null
   attempts: UsageReading[]
@@ -44,6 +45,14 @@ function validReading(reading: UsageReading) {
   )
 }
 
+function validTimestamp(value: string) {
+  return (
+    typeof value === 'string' &&
+    Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString() === value
+  )
+}
+
 export function validCall(row: MeasuredCall) {
   return (
     !!row &&
@@ -51,8 +60,8 @@ export function validCall(row: MeasuredCall) {
     (row.index === undefined || count(row.index)) &&
     (row.stepIndices === undefined ||
       (Array.isArray(row.stepIndices) && row.stepIndices.every(count))) &&
-    (row.timestamp === null ||
-      (typeof row.timestamp === 'string' && Number.isFinite(Date.parse(row.timestamp)))) &&
+    (row.timestamp === null || validTimestamp(row.timestamp)) &&
+    (row.trajectoryTimestamp === undefined || validTimestamp(row.trajectoryTimestamp)) &&
     (row.model === null || typeof row.model === 'string') &&
     Array.isArray(row.attempts) &&
     row.attempts.every(validReading) &&

@@ -1,4 +1,4 @@
-type Field = number | Uint8Array
+type Field = number | Uint8Array | 'fixed'
 export type Fields = Map<number, Field[]>
 const decoder = new TextDecoder()
 
@@ -40,10 +40,8 @@ export function fields(bytes?: Uint8Array): Fields {
       }
       const start = cursor.offset
       cursor.offset += size
-      if (wire !== 2) {
-        continue
-      }
-      value = bytes.subarray(start, cursor.offset)
+      // Reject unsupported wire types only when the decoder consumes that field.
+      value = wire === 2 ? bytes.subarray(start, cursor.offset) : 'fixed'
     }
     const bucket = result.get(field)
     if (bucket) {
@@ -58,6 +56,9 @@ export function fields(bytes?: Uint8Array): Fields {
 export function repeatedNumbers(message: Fields, key: number): number[] {
   const numbers: number[] = []
   for (const field of message.get(key) ?? []) {
+    if (field === 'fixed') {
+      throw new Error('Invalid Antigravity step index wire type')
+    }
     if (typeof field === 'number') {
       numbers.push(field)
     } else {
@@ -74,26 +75,26 @@ export function repeatedNumbers(message: Fields, key: number): number[] {
 }
 
 export function numberAt(message: Fields, key: number): number {
-  const value = message.get(key)?.[0] ?? 0
-  if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
+  const values = message.get(key) ?? []
+  if (!values.every((value) => typeof value === 'number') || !values.every(Number.isSafeInteger)) {
     throw new Error('Invalid Antigravity numeric field')
   }
-  return value
+  return values[0] ?? 0
 }
 
-function bytesAt(message: Fields, key: number): Uint8Array | undefined {
-  const value = message.get(key)?.[0]
-  if (typeof value === 'number') {
+export function repeatedBytes(message: Fields, key: number): Uint8Array[] {
+  const values = message.get(key) ?? []
+  if (!values.every((value) => value instanceof Uint8Array)) {
     throw new Error('Invalid Antigravity binary field')
   }
-  return value
+  return values
 }
 
 export function textAt(message: Fields, key: number): string | null {
-  const value = bytesAt(message, key)
+  const value = repeatedBytes(message, key)[0]
   return value && value.length <= 512 ? decoder.decode(value).trim() || null : null
 }
 
 export function child(message: Fields, key: number): Fields {
-  return fields(bytesAt(message, key))
+  return fields(repeatedBytes(message, key)[0])
 }

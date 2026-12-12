@@ -30,7 +30,7 @@ export abstract class UsageProviderStoreLifecycle<
   private loadPromise: Promise<void> | null = null
   private readonly schemaVersion: number
   private tracking = new AbortController()
-  private activeScan: { signal: AbortSignal; promise: Promise<void> } | null = null
+  private activeScan: { signal: AbortSignal; force: boolean; promise: Promise<void> } | null = null
   private stopping = false
   private tokenReporter: AgentTokenUsageReporter | null = null
   private readonly writer: UsageCacheSnapshotWriter
@@ -41,9 +41,8 @@ export abstract class UsageProviderStoreLifecycle<
     private readonly config: UsageProviderStoreLifecycleConfig<SourceKey, State, DataPresenceKey>
   ) {
     this.writer = new UsageCacheSnapshotWriter(config.logTag, config.resolveCacheFile)
-    const defaults = config.createDefaultState()
-    this.schemaVersion = defaults.schemaVersion
-    this.state = defaults
+    this.state = config.createDefaultState()
+    this.schemaVersion = this.state.schemaVersion
   }
 
   /** Lazily loads persisted state once; unqueried providers never read disk. */
@@ -105,9 +104,11 @@ export abstract class UsageProviderStoreLifecycle<
     }
     const signal = AbortSignal.any([this.tracking.signal, this.host.signal])
     const catalog = await this.host.readCatalog()
-    // A new opt-in must wait for the cancelled worker to drain before reading its cache.
-    if (this.activeScan?.signal.aborted) {
-      await this.activeScan.promise
+    // Drain cancelled work, or one cached scan before callers join a forced reread.
+    const previous = this.activeScan
+    const bypass = force && this.config.forceRereadsSources
+    if (previous && (previous.signal.aborted || (bypass && !previous.force))) {
+      await previous.promise
     }
     if (signal.aborted) {
       return this.getScanState()
@@ -123,7 +124,7 @@ export abstract class UsageProviderStoreLifecycle<
         return this.getScanState()
       }
     }
-    await this.runScan(catalog, signal)
+    await this.runScan(catalog, signal, force)
     return this.getScanState()
   }
 
@@ -250,7 +251,8 @@ export abstract class UsageProviderStoreLifecycle<
 
   private async runScan(
     catalog: Awaited<ReturnType<UsageStoreHost['readCatalog']>>,
-    signal: AbortSignal
+    signal: AbortSignal,
+    force: boolean
   ): Promise<void> {
     this.state.scanState.lastScanStartedAt = Date.now()
     this.state.scanState.lastScanError = null
@@ -262,17 +264,16 @@ export abstract class UsageProviderStoreLifecycle<
         const { repoIds, worktreesByRepo: entries } = catalog
         const worktreesByRepo = new Map(entries)
         const worktreeFingerprint = getUsageWorktreeFingerprint(worktreesByRepo)
+        const repos = repoIds.map((id) => ({ id }))
         const result = await this.config.scan(
-          createWorktreeRefs(
-            repoIds.map((id) => ({ id })),
-            worktreesByRepo
-          ),
+          createWorktreeRefs(repos, worktreesByRepo),
           {
             path: usageSourceCachePath(this.config.resolveCacheFile()),
             schemaVersion: this.schemaVersion,
             worktreeFingerprint
           },
-          signal
+          signal,
+          force
         )
         signal.throwIfAborted()
         this.state.sessions = result.sessions
@@ -295,7 +296,7 @@ export abstract class UsageProviderStoreLifecycle<
         this.activeScan = null
       }
     })
-    this.activeScan = { signal, promise }
+    this.activeScan = { signal, force, promise }
     await promise
   }
 

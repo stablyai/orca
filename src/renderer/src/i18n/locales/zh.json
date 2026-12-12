@@ -34244,6 +34244,13 @@
     "rerunUnsuccessful": "重新运行未成功的检查"
   },
   "usage": {
+    "antigravity": {
+      "beforeFilters": "筛选前",
+      "logs": "从日志统计的会话数（{{value}}）",
+      "conflicts": "计数冲突的会话数（{{value}}），仅计入可确认的用量",
+      "undated": "已排除的无日期事件数（{{value}}）",
+      "reasoningIncomplete": "部分事件未报告思考 token 数，此处仅显示已报告的数量。"
+    },
     "measured": {
       "noCostNote": "此处显示 token 用量，不估算费用。",
       "title": "{{provider}} 使用情况跟踪",

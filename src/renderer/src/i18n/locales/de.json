@@ -34241,6 +34241,13 @@
     }
   },
   "usage": {
+    "antigravity": {
+      "beforeFilters": "Vor dem Filtern",
+      "logs": "Aus Protokollen erfasste Sitzungen ({{value}})",
+      "conflicts": "Sitzungen mit widersprüchlichen Angaben ({{value}}), nur bestätigte Nutzung berücksichtigt",
+      "undated": "Ausgeschlossene Ereignisse ohne Datum ({{value}})",
+      "reasoningIncomplete": "Für einige Ereignisse fehlen Angaben zu Reasoning-Tokens. Nur gemeldete Werte werden angezeigt."
+    },
     "measured": {
       "noCostNote": "Diese Ansicht zeigt den Tokenverbrauch ohne Kostenschätzung.",
       "title": "Erfassung der {{provider}}-Nutzung",

@@ -230,11 +230,11 @@ export class OpenCodeSqliteWorkerClient {
     return value as string[]
   }
 
-  async readAntigravityUsage(dbPath: string): Promise<ConversationReadings> {
+  async readAntigravityUsage(dbPath: string, signal?: AbortSignal): Promise<ConversationReadings> {
     const value = await this.dispatch(
       (id) => ({ id, kind: 'antigravity-usage', dbPath }),
       PARSE_TIMEOUT_MS,
-      undefined,
+      signal,
       'antigravity'
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This build's bundled reader returns the measured calls from readConversationDatabase.

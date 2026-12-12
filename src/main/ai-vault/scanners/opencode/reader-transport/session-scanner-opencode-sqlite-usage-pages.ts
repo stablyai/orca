@@ -28,7 +28,7 @@ export function sendUsagePages(
     if (!page.length) {
       return
     }
-    send(`{"id":${id},"usageOffset":${offset},"calls":[${page.join(',')}]}\n`)
+    send(`{"id":${id},"usageOffset":${offset},"items":[${page.join(',')}]}\n`)
     offset += page.length
     page = []
     bytes = 0
@@ -37,42 +37,53 @@ export function sendUsagePages(
   const budget =
     limit -
     Buffer.byteLength(
-      encodeOpenCodeSqliteFrame({ id, usageOffset: value.calls.length, calls: [] }, limit)
+      encodeOpenCodeSqliteFrame(
+        { id, usageOffset: value.calls.length + value.ancestorIds.length, items: [] },
+        limit
+      )
     )
-  for (const call of value.calls) {
-    const line = JSON.stringify(call)
-    const size = Buffer.byteLength(line)
-    if (size > budget) {
-      throw new Error('Antigravity reading exceeds the SQLite frame limit.')
+  for (const items of [value.calls, value.ancestorIds]) {
+    for (const item of items) {
+      const line = JSON.stringify(item)
+      const size = Buffer.byteLength(line)
+      if (size > budget) {
+        throw new Error('Antigravity reading exceeds the SQLite frame limit.')
+      }
+      if (bytes + size > budget) {
+        flush()
+      }
+      page.push(line)
+      bytes += size + 1
     }
-    if (bytes + size > budget) {
-      flush()
-    }
-    page.push(line)
-    bytes += size + 1
   }
   flush()
-  return { usageCount: offset, ancestorIds: value.ancestorIds }
+  return { usageCount: value.calls.length, ancestorCount: value.ancestorIds.length }
 }
 
 export function createUsagePageReader(id: number) {
   const calls: unknown[] = []
+  const ancestorIds: string[] = []
   return (frame: unknown) => {
     if (!frame || typeof frame !== 'object' || !('id' in frame) || frame.id !== id) {
       throw new Error('Unexpected Antigravity response ID.')
     }
     if ('usageOffset' in frame) {
       if (
-        frame.usageOffset !== calls.length ||
-        !('calls' in frame) ||
-        !Array.isArray(frame.calls) ||
-        !frame.calls.length ||
-        !frame.calls.every(validCall)
+        frame.usageOffset !== calls.length + ancestorIds.length ||
+        !('items' in frame) ||
+        !Array.isArray(frame.items) ||
+        !frame.items.length
       ) {
         throw new Error('Invalid Antigravity usage page.')
       }
-      for (const call of frame.calls) {
-        calls.push(call)
+      for (const item of frame.items) {
+        if (typeof item === 'string') {
+          ancestorIds.push(item)
+        } else if (!ancestorIds.length && validCall(item)) {
+          calls.push(item)
+        } else {
+          throw new Error('Invalid Antigravity usage item.')
+        }
       }
       return null
     }
@@ -87,12 +98,11 @@ export function createUsagePageReader(id: number) {
       typeof value !== 'object' ||
       !('usageCount' in value) ||
       value.usageCount !== calls.length ||
-      !('ancestorIds' in value) ||
-      !Array.isArray(value.ancestorIds) ||
-      !value.ancestorIds.every((item) => typeof item === 'string')
+      !('ancestorCount' in value) ||
+      value.ancestorCount !== ancestorIds.length
     ) {
       throw new Error('Incomplete Antigravity usage response.')
     }
-    return { id, ok: true, value: { calls, ancestorIds: value.ancestorIds } }
+    return { id, ok: true, value: { calls, ancestorIds } }
   }
 }

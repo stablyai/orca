@@ -7,7 +7,8 @@ import {
   readUsageSourceCache,
   splitUsageCacheFile,
   usageSourceCachePath,
-  writeUsageSourceCache
+  writeUsageSourceCache,
+  writeUsageSourceCacheData
 } from './usage-source-cache-file'
 
 describe('usage source cache file', () => {
@@ -44,6 +45,27 @@ describe('usage source cache file', () => {
       worktreeFingerprint: '[]',
       sources: [{ path: 'a.jsonl' }]
     })
+  })
+
+  it('keeps the previous sidecar if a scan is cancelled mid-write', async () => {
+    const ref = {
+      path: join(directory, 'sources.json'),
+      schemaVersion: 7,
+      worktreeFingerprint: null
+    }
+    await writeUsageSourceCache(ref, [{ totalTokens: 29 }])
+    const owner = new AbortController()
+    function* replacement() {
+      yield '{"sources":[]}'
+      owner.abort()
+    }
+    await expect(writeUsageSourceCacheData(ref, replacement(), owner.signal)).rejects.toMatchObject(
+      {
+        name: 'AbortError'
+      }
+    )
+    expect(await readUsageSourceCache(ref)).toEqual([{ totalTokens: 29 }])
+    expect(readdirSync(directory)).toEqual(['sources.json'])
   })
 
   it('gzips large ownership records and still reads plain files, preserving JSON values and Unicode', async () => {

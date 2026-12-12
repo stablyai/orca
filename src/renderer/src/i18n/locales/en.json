@@ -34297,6 +34297,13 @@
     }
   },
   "usage": {
+    "antigravity": {
+      "beforeFilters": "Before filters",
+      "logs": "Sessions counted from logs ({{value}})",
+      "conflicts": "Sessions with conflicting counts ({{value}}), confirmed usage only",
+      "undated": "Undated events excluded ({{value}})",
+      "reasoningIncomplete": "Some events did not report reasoning tokens. Only reported counts are shown."
+    },
     "measured": {
       "noCostNote": "This view shows token usage without a cost estimate.",
       "title": "{{provider}} Usage Tracking",

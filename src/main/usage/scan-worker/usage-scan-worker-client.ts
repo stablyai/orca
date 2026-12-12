@@ -3,10 +3,6 @@ import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-tra
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude-usage/types'
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from '../../opencode-usage/types'
-import type {
-  TokenUsageSession,
-  TokenUsageDailyAggregate
-} from '../rollups/token-usage-projections'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import type {
   UsageScanWorkerProviderId,
@@ -134,24 +130,30 @@ export async function scanOpenCodeUsageOnWorker(
   return { sessions: value.sessions, dailyAggregates: value.dailyAggregates }
 }
 
-export type TokenUsageScanRequest = Extract<
+export async function scanMuseUsageOnWorker(
+  scan: (body: UsageScanWorkerScanBody) => Promise<UsageScanWorkerValue>,
+  worktrees: UsageScanWorktreeRef[],
+  sourceCache: UsageSourceCacheRef
+) {
+  const value = await scan({ operation: 'scan', providerId: 'muse', worktrees, sourceCache })
+  if (value.operation !== 'scan' || value.providerId !== 'muse') {
+    throw wrongProvider('muse', value)
+  }
+  return { sessions: value.sessions, dailyAggregates: value.dailyAggregates }
+}
+
+export type AntigravityUsageScanRequest = Extract<
   UsageScanWorkerScanBody,
-  { providerId: 'muse' | 'antigravity' }
+  { providerId: 'antigravity' }
 >
 
-export async function scanTokenUsageOnWorker(
+export async function scanAntigravityUsageOnWorker(
   scan: (body: UsageScanWorkerScanBody) => Promise<UsageScanWorkerValue>,
-  request: TokenUsageScanRequest
-): Promise<
-  ProviderScanResult<TokenUsageSession, TokenUsageDailyAggregate> & { wslReadFailed?: boolean }
-> {
+  request: AntigravityUsageScanRequest
+) {
   const value = await scan(request)
-  if (value.operation !== 'scan' || value.providerId !== request.providerId) {
-    throw wrongProvider(request.providerId, value)
+  if (value.operation !== 'scan' || value.providerId !== 'antigravity') {
+    throw wrongProvider('antigravity', value)
   }
-  return {
-    sessions: value.sessions,
-    dailyAggregates: value.dailyAggregates,
-    ...(value.providerId === 'antigravity' ? { wslReadFailed: value.wslReadFailed } : {})
-  }
+  return value
 }

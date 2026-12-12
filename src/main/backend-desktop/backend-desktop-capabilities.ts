@@ -96,7 +96,8 @@ export function createBackendDesktopCapabilities(
       }
       const { readRunningWslHomeDirsUnlessStopped } =
         await import('../wsl/discovery/wsl-home-unless-stopped')
-      const { homes, confirmed } = await readRunningWslHomeDirsUnlessStopped()
+      const { homes, confirmed: listed, missingHomes } = await readRunningWslHomeDirsUnlessStopped()
+      const confirmed = listed && !missingHomes
       if (!homes.length) {
         return { confirmed, homes, readers: [] }
       }

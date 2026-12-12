@@ -34819,6 +34819,13 @@
     }
   },
   "usage": {
+    "antigravity": {
+      "beforeFilters": "Antes de aplicar filtros",
+      "logs": "Sesiones contabilizadas a partir de registros ({{value}})",
+      "conflicts": "Sesiones con cifras contradictorias ({{value}}), solo se incluye el uso confirmado",
+      "undated": "Eventos sin fecha excluidos ({{value}})",
+      "reasoningIncomplete": "Algunos eventos no indicaron cuántos tokens de razonamiento usaron. Solo se muestran las cifras registradas."
+    },
     "measured": {
       "noCostNote": "Esta vista muestra el uso de tokens sin estimar el coste.",
       "title": "Seguimiento de uso de {{provider}}",

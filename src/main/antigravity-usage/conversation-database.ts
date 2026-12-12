@@ -1,9 +1,9 @@
 import { openOpenCodeDatabaseReadonly } from '../ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open'
 import { tableExists, columnExists } from '../opencode-usage/schema-helpers'
 import { isSqliteAvailable } from '../sqlite/sync-database'
-import { decodeMetadata } from './database-metadata'
+import { decodeMetadata, timestamp } from './database-metadata'
 import type { ConversationReadings, MeasuredCall } from './measured-calls'
-import { fields, textAt } from './usage-protobuf'
+import { child, fields, textAt } from './usage-protobuf'
 
 function binary(value: unknown): Uint8Array {
   if (!(value instanceof Uint8Array)) {
@@ -47,6 +47,22 @@ export function readConversationDatabase(path: string): ConversationReadings {
     }
     if (!supported) {
       throw new Error('Unrecognized Antigravity conversation schema')
+    }
+    if (calls.some((call) => !call.timestamp) && tableExists(db, 'trajectory_metadata_blob')) {
+      for (const row of db
+        .prepare('SELECT data FROM trajectory_metadata_blob WHERE data IS NOT NULL ORDER BY rowid')
+        .iterate()) {
+        const date = timestamp(child(fields(binary(row.data)), 2))
+        if (!date) {
+          continue
+        }
+        for (const call of calls) {
+          if (!call.timestamp) {
+            call.trajectoryTimestamp = date
+          }
+        }
+        break
+      }
     }
     const ancestors = new Set<string>()
     if (tableExists(db, 'parent_references') && columnExists(db, 'parent_references', 'data')) {

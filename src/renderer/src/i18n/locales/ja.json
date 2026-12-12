@@ -34244,6 +34244,13 @@
     }
   },
   "usage": {
+    "antigravity": {
+      "beforeFilters": "絞り込み前",
+      "logs": "ログから集計したセッション数（{{value}}）",
+      "conflicts": "カウントが一致しないセッション数（{{value}}）、確認済みの使用量のみ集計",
+      "undated": "日付がないため除外したイベント数（{{value}}）",
+      "reasoningIncomplete": "一部のイベントでは推論トークン数が報告されていません。報告された数値のみを表示しています。"
+    },
     "measured": {
       "noCostNote": "ここではトークン使用量を表示し、費用の見積もりは表示しません。",
       "title": "{{provider}} 使用状況のトラッキング",

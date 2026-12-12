@@ -24,11 +24,18 @@ async function homesOf(distros: readonly string[]): Promise<string[]> {
 export async function readRunningWslHomeDirsUnlessStopped(): Promise<{
   homes: string[]
   confirmed: boolean
+  missingHomes?: boolean
 }> {
   const read = await readSettledConfirmedRunningWslDistroList()
-  return read.status === 'confirmed'
-    ? { homes: await homesOf(read.distros), confirmed: true }
-    : { homes: [], confirmed: false }
+  if (read.status !== 'confirmed') {
+    return { homes: [], confirmed: false }
+  }
+  const homes = await homesOf(read.distros)
+  return {
+    homes,
+    confirmed: true,
+    ...(homes.length < read.distros.length ? { missingHomes: true } : {})
+  }
 }
 
 export async function listRunningWslHomeDirsUnlessStopped(): Promise<string[]> {

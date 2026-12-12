@@ -1,11 +1,20 @@
 import type { MeasuredCall, UsageReading } from './measured-calls'
-import { child, fields, numberAt, repeatedNumbers, textAt, type Fields } from './usage-protobuf'
+import {
+  child,
+  fields,
+  numberAt,
+  repeatedBytes,
+  repeatedNumbers,
+  textAt,
+  type Fields
+} from './usage-protobuf'
 
 function usage(message: Fields): UsageReading | null {
   const cachedInputTokens = numberAt(message, 5)
   const inputTokens = numberAt(message, 2) + numberAt(message, 4) + cachedInputTokens
   const reasoningOutputTokens = message.has(9) ? numberAt(message, 9) : null
-  const outputTokens = numberAt(message, 3) || (reasoningOutputTokens ?? 0) + numberAt(message, 10)
+  const responseTokens = numberAt(message, 10)
+  const outputTokens = numberAt(message, 3) || (reasoningOutputTokens ?? 0) + responseTokens
   if (
     !Number.isSafeInteger(inputTokens + outputTokens) ||
     (reasoningOutputTokens ?? 0) > outputTokens
@@ -26,7 +35,7 @@ function usage(message: Fields): UsageReading | null {
   }
 }
 
-function timestamp(message: Fields): string | null {
+export function timestamp(message: Fields): string | null {
   const seconds = numberAt(message, 1)
   const nanos = numberAt(message, 2)
   return seconds > 0 && seconds < 253402300800 && nanos < 1e9
@@ -44,10 +53,7 @@ export function decodeMetadata(
   const data = generation ? child(root, 1) : root
   const primary = usage(child(data, generation ? 4 : 9))
   const attempts: UsageReading[] = []
-  for (const retry of data.get(generation ? 17 : 28) ?? []) {
-    if (typeof retry === 'number') {
-      throw new Error('Invalid Antigravity retry metadata')
-    }
+  for (const retry of repeatedBytes(data, generation ? 17 : 28)) {
     const attempt = usage(child(fields(retry), 2))
     if (attempt) {
       attempts.push(attempt)

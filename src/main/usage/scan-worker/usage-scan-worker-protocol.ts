@@ -1,3 +1,4 @@
+import type { AntigravityUsageCoverage } from '../../../shared/agent-usage/analytics/antigravity-usage-types'
 import type { AntigravityWslSources } from '../usage-store-host'
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude-usage/types'
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
@@ -52,6 +53,8 @@ export type UsageScanWorkerScanBody =
       providerId: 'antigravity'
       userData: string
       wsl: AntigravityWslSources
+      force: boolean
+      signal: AbortSignal
       worktrees: UsageScanWorktreeRef[]
       sourceCache: UsageSourceCacheRef
     }
@@ -92,6 +95,8 @@ export type UsageScanWorkerScanValue =
       operation: 'scan'
       providerId: 'antigravity'
       wslReadFailed: boolean
+      incomplete: boolean
+      coverage: AntigravityUsageCoverage
       sessions: AntigravityUsageSession[]
       dailyAggregates: AntigravityUsageDailyAggregate[]
     }

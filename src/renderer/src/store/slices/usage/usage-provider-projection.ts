@@ -67,10 +67,15 @@ export function createUsageProjection<T extends UsageProviderTypes<string, strin
     return undefined
   }
   const joinScan = async () => {
-    const active = () => current.projectSelection === preview && !ended()
+    let selection = 0
     const preview = async () => {
+      const request = ++selection
+      const active = () => request === selection && current.projectSelection === preview && !ended()
       try {
-        await project(false, active)
+        const projected = await project(false, active)
+        if (projected && active()) {
+          updateFailure(current.view, { read: false })
+        }
       } catch (error) {
         if (active()) {
           updateFailure(current.view, { read: true })

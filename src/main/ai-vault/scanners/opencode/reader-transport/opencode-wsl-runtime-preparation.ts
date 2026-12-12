@@ -196,6 +196,7 @@ async function prepare(
     const result = await runWslProcess({
       ...spec,
       distro,
+      signal,
       timeoutMs: Math.max(1, Math.min(timeoutMs, deadline - Date.now())),
       maxOutputBytes: 16 * 1024
     })

@@ -1,3 +1,4 @@
+import type { AntigravityUsageCoverage } from '../../../../shared/agent-usage/analytics/antigravity-usage-types'
 import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
 import { Activity, Brain, DatabaseZap, FolderKanban, Sigma, Sparkles } from 'lucide-react'
@@ -32,6 +33,34 @@ const RANGE_LABELS: Record<TokenUsageRange, string> = {
   }
 }
 
+function ScanCoverage({ logSessions, conflicts, undated }: AntigravityUsageCoverage) {
+  const t = useTranslate()
+  const locale = useIntlLocale()
+  if (!logSessions && !conflicts && !undated) {
+    return null
+  }
+  const details = [
+    t('usage.antigravity.beforeFilters', 'Before filters'),
+    logSessions > 0 &&
+      t('usage.antigravity.logs', 'Sessions counted from logs ({{value}})', {
+        value: logSessions.toLocaleString(locale)
+      }),
+    conflicts > 0 &&
+      t(
+        'usage.antigravity.conflicts',
+        'Sessions with conflicting counts ({{value}}), confirmed usage only',
+        {
+          value: conflicts.toLocaleString(locale)
+        }
+      ),
+    undated > 0 &&
+      t('usage.antigravity.undated', 'Undated events excluded ({{value}})', {
+        value: undated.toLocaleString(locale)
+      })
+  ]
+  return <span className="mt-1 block">{details.filter(Boolean).join(' • ')}</span>
+}
+
 export function TokenUsagePane({
   provider
 }: {
@@ -60,6 +89,7 @@ export function TokenUsagePane({
   const recentSessions = useAppStore((state) => state[`${prefix}UsageRecentSessions`])
   const scope = useAppStore((state) => state[`${prefix}UsageScope`])
   const range = useAppStore((state) => state[`${prefix}UsageRange`])
+  const supportUnknown = useAppStore((state) => state.statsHostUsageSupport === 'unknown')
   const observeUsage = appStoreActions[`observe${provider}Usage`]
   const setUsageEnabled = appStoreActions[`set${provider}UsageEnabled`]
   const refreshUsage = appStoreActions[`refresh${provider}Usage`]
@@ -68,6 +98,18 @@ export function TokenUsagePane({
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeUsage)
+
+  const handleRefresh = (): void => {
+    if (provider === 'Antigravity' && supportUnknown) {
+      appStoreActions.renewStatsHostView((supportsAntigravity) => {
+        if (supportsAntigravity) {
+          void refreshUsage()
+        }
+      })
+    } else {
+      void refreshUsage()
+    }
+  }
 
   const handleSetEnabled = (enabled: boolean): void => {
     recordFeatureInteraction('usage-tracking')
@@ -85,7 +127,7 @@ export function TokenUsagePane({
         enabled={false}
         failure={failureMessage}
         stateKnown={scanState !== null}
-        retry={{ label: t('usage.failure.retry', 'Refresh'), onRefresh: refreshUsage }}
+        retry={{ label: t('usage.failure.retry', 'Refresh'), onRefresh: handleRefresh }}
         title={title}
         disabledDescription={t(
           'usage.measured.disabledDescription',
@@ -112,6 +154,13 @@ export function TokenUsagePane({
     )
   }
 
+  const coverage = provider === 'Antigravity' && 'coverage' in scanState && scanState.coverage
+  const incompleteReasoning =
+    provider === 'Antigravity' &&
+    summary &&
+    'reasoningIncomplete' in summary &&
+    summary.reasoningIncomplete
+  const reasoningTokens = summary?.reasoningOutputTokens ?? 0
   const hasAnyData = summary
     ? summary.sessions > 0 || summary.events > 0
     : 'hasAnyMuseData' in scanState
@@ -133,6 +182,7 @@ export function TokenUsagePane({
                 { value0: scanState.lastScanError }
               )
             : ''}
+          {coverage && <ScanCoverage {...coverage} />}
         </>
       }
       isRefreshing={scanState.isScanning}
@@ -171,7 +221,7 @@ export function TokenUsagePane({
         { provider }
       )}
       onEnabledChange={handleSetEnabled}
-      onRefresh={() => void refreshUsage()}
+      onRefresh={handleRefresh}
     >
       <>
         <div className="grid gap-3 md:grid-cols-3">
@@ -192,7 +242,13 @@ export function TokenUsagePane({
           />
           <StatCard
             label={t('auto.components.stats.OpenCodeUsagePane.5a65d68b77', 'Reasoning output')}
-            value={formatTokens(summary?.reasoningOutputTokens ?? 0, intlLocale)}
+            value={
+              incompleteReasoning
+                ? reasoningTokens > 0
+                  ? `≥ ${reasoningTokens.toLocaleString(intlLocale)}`
+                  : t('auto.components.stats.OpenCodeUsagePane.362231082f', 'Unknown')
+                : formatTokens(reasoningTokens, intlLocale)
+            }
             icon={<Brain className="size-4" />}
           />
           <StatCard
@@ -207,6 +263,14 @@ export function TokenUsagePane({
           />
         </div>
         <p className="px-1 text-xs text-muted-foreground">
+          {incompleteReasoning && (
+            <span className="block">
+              {t(
+                'usage.antigravity.reasoningIncomplete',
+                'Some events did not report reasoning tokens. Only reported counts are shown.'
+              )}
+            </span>
+          )}
           {t('usage.measured.noCostNote', 'This view shows token usage without a cost estimate.')}
         </p>
 

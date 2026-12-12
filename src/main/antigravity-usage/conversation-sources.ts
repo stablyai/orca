@@ -1,3 +1,4 @@
+import type { ConversationReadings } from './measured-calls'
 import { createHash } from 'node:crypto'
 import { isMissingTranscriptPathError } from '../ai-vault/discovery/session-path-absence'
 import {
@@ -99,6 +100,10 @@ export async function conversationRoots(
   return { roots: [...new Set(roots)], listedSlotParents, unavailableSlotParents: unavailable }
 }
 
+export type CachedConversation = Awaited<ReturnType<typeof fingerprint>> &
+  Source &
+  ConversationReadings & { incomplete?: boolean }
+
 export type Source = {
   id: string
   root: string
@@ -106,6 +111,7 @@ export type Source = {
   database: boolean
   cwd: string | null
   chunks?: string[]
+  workspaceUnavailable?: boolean
 }
 
 async function transcriptSources(
@@ -173,10 +179,12 @@ export async function fallbackChunks(
 
 export async function discoverSources(
   roots: string[],
-  unavailable: Set<string>
+  unavailable: Set<string>,
+  signal?: AbortSignal
 ): Promise<Map<string, Source[]>> {
   const sources = new Map<string, Source[]>()
   for (const root of roots) {
+    signal?.throwIfAborted()
     if (!(await isDirectory(root, unavailable))) {
       continue
     }
@@ -198,9 +206,11 @@ export async function discoverSources(
       if (!entry.isDirectory()) {
         continue
       }
+      signal?.throwIfAborted()
       candidates.push(...(await transcriptSources(root, entry.name, unavailable)))
     }
     const ids = [...new Set(candidates.map((source) => source.id))]
+    let workspaceUnavailable = false
     let workspaces = new Map<string, string>()
     const dbPath = join(root, 'conversation_summaries.db')
     const wsl = openCodeWslPath(dbPath)
@@ -210,13 +220,19 @@ export async function discoverSources(
           throw new Error('Expected a regular summary database')
         }
         if (wsl) {
-          const client = await openCodeWslClient(wsl.distro, dbPath)
+          const client = await openCodeWslClient(wsl.distro, dbPath, signal)
           try {
             for (let offset = 0; offset < ids.length; offset += 2000) {
-              const rows = await client.readAntigravitySummaryWorkspaces({
-                dbPath: wsl.linuxPath,
-                conversationIds: ids.slice(offset, offset + 2000)
-              })
+              const rows = await client.readAntigravitySummaryWorkspaces(
+                {
+                  dbPath: wsl.linuxPath,
+                  conversationIds: ids.slice(offset, offset + 2000)
+                },
+                signal
+              )
+              if (!rows) {
+                workspaceUnavailable = true
+              }
               for (const [id, cwd] of rows ?? []) {
                 workspaces.set(id, cwd)
               }
@@ -225,13 +241,17 @@ export async function discoverSources(
             await client.closeAntigravitySummaryWorkspaces(wsl.linuxPath)
           }
         } else {
-          workspaces = new Map(readAntigravitySummaryWorkspacesByIds(dbPath, ids))
+          const rows = readAntigravitySummaryWorkspacesByIds(dbPath, ids)
+          workspaceUnavailable = rows === null
+          workspaces = new Map(rows)
         }
-      } catch {
-        /* The summaries index is optional. */
+      } catch (error) {
+        signal?.throwIfAborted()
+        workspaceUnavailable = !isMissingTranscriptPathError(error)
       }
     }
     for (const source of candidates) {
+      source.workspaceUnavailable = workspaceUnavailable
       source.cwd = workspaces.get(source.id) ?? null
       const group = sources.get(source.id) ?? []
       group.push(source)
@@ -259,7 +279,7 @@ export async function fingerprint(source: Source) {
       mtimeMs = Math.max(mtimeMs, file.mtimeMs)
       size += file.size
     }
-    return { mtimeMs, size, walSize: 0, walMtimeMs: 0, chunkFingerprint: hash.digest('hex') }
+    return { mtimeMs, size, walSize: 0, walMtimeMs: 0, fileIdentity: hash.digest('hex') }
   }
   if (!main.isFile()) {
     return null
@@ -280,6 +300,6 @@ export async function fingerprint(source: Source) {
     size: main.size,
     walSize: wal?.size ?? 0,
     walMtimeMs: wal?.size ? wal.mtimeMs : 0,
-    chunkFingerprint: null
+    fileIdentity: JSON.stringify([main.dev, main.ino, main.ctimeMs, wal?.ino, wal?.ctimeMs])
   }
 }

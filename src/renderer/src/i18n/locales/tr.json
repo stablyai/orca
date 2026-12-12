@@ -34165,6 +34165,13 @@
     }
   },
   "usage": {
+    "antigravity": {
+      "beforeFilters": "Filtrelemeden önce",
+      "logs": "Günlüklerden sayılan oturumlar ({{value}})",
+      "conflicts": "Sayımları çelişen oturumlar ({{value}}), yalnızca doğrulanan kullanım dahil",
+      "undated": "Hariç tutulan tarihsiz olaylar ({{value}})",
+      "reasoningIncomplete": "Bazı olaylar akıl yürütme token sayısını bildirmedi. Yalnızca bildirilen sayılar gösterilir."
+    },
     "measured": {
       "noCostNote": "Bu görünümde token kullanımı maliyet tahmini olmadan gösterilir.",
       "title": "{{provider}} Kullanım Takibi",
