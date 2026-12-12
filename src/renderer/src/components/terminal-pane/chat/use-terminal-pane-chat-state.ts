@@ -4,14 +4,18 @@ import { useAppStore } from '../../../store/index'
 import { resolveNativeChatLeafTitleAgent } from './native-chat-leaf-title-agent'
 import { useTerminalPaneStoreActions } from '../controller/use-terminal-pane-store-actions'
 import { selectUnifiedTerminalTabFields } from '../controller/tab-state/terminal-unified-tab-lookup'
-import { canToggleNativeChat } from '../../../../../shared/native-chat/native-chat-availability'
 import {
-  nativeChatLaunchAgentForLeaf,
+  applyNativeChatLeafRouteEffects,
+  nativeChatLeafCanToggle,
   resolveNativeChatLeafRoute,
   type NativeChatLeafRoute
 } from '../../native-chat/pane/routing/native-chat-leaf-routing'
 import type { TerminalPaneTitleController } from '../titles/use-terminal-pane-title-state'
 import { readTerminalComposerDraft } from './terminal-composer-draft-read'
+import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { recordRendererCrashBreadcrumb } from '@/lib/crash-breadcrumb-recorder'
+import { shouldSuppressNativeChatExitForPane } from '../../native-chat/session/terminal/delivery/native-chat-pending'
+import { scheduleNativeChatExitRecheckAfterSuppression } from '../../native-chat/native-chat-exit-suppress'
 
 export function useTerminalPaneChatState(controller: TerminalPaneTitleController) {
   const {
@@ -89,22 +93,16 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
     [getNativeChatLeafIds, getTabWideAgentHintLeafId, paneAgents, tabAgent, managerRef]
   )
   const isChatEligibleForLeaf = useCallback(
-    (leafId: string | null): boolean => {
-      const detectedAgent = leafId ? (tabAgentTypeByLeaf[leafId] ?? null) : null
-      const launchAgent = nativeChatLaunchAgentForLeaf({
+    (leafId: string | null): boolean =>
+      nativeChatLeafCanToggle({
+        leafId,
+        detectedAgent: leafId ? (tabAgentTypeByLeaf[leafId] ?? null) : null,
         launchAgent: terminalTab?.launchAgent,
         launchAgentLeafId: getTabWideAgentHintLeafId(),
-        leafId,
-        leafIds: getNativeChatLeafIds()
-      })
-      return canToggleNativeChat({
-        contentType: 'terminal',
-        launchAgent: detectedAgent ? null : launchAgent,
-        detectedAgent,
-        resolvedAgent: detectedAgent ? null : resolveTitleAgentForLeaf(leafId),
+        leafIds: getNativeChatLeafIds(),
+        resolveTitleAgentForLeaf,
         nativeChatTranscriptIsLocalReadable
-      })
-    },
+      }),
     [
       tabAgentTypeByLeaf,
       nativeChatTranscriptIsLocalReadable,
@@ -114,35 +112,33 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
       resolveTitleAgentForLeaf
     ]
   )
+  const isChatEligibleForLeafRef = useRef(isChatEligibleForLeaf)
+  const pendingConfirmedExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const applyNativeChatLeafRoute = useCallback(
-    (route: NativeChatLeafRoute): void => {
-      const state = useAppStore.getState()
-      const currentMode = selectUnifiedTerminalTabFields(
-        state.unifiedTabsByWorktree,
-        worktreeId,
-        tabId
-      ).isChatViewMode
-      if (!isChatViewMode && currentMode && chatLeafId && route.chatLeafId === null) {
-        // Keep the owner through the batched toggle that turns chat mode on.
-        return
-      }
-      if (route.chatLeafId !== chatLeafId) {
-        setChatLeafId(route.chatLeafId)
-      }
-      const existingLayout = useAppStore.getState().terminalLayoutsByTabId[tabId]
-      if (existingLayout && existingLayout.chatLeafId !== (route.chatLeafId ?? undefined)) {
-        if (route.chatLeafId) {
-          setTabLayout(tabId, { ...existingLayout, chatLeafId: route.chatLeafId })
-        } else if (existingLayout?.chatLeafId) {
-          const nextLayout = { ...existingLayout }
-          delete nextLayout.chatLeafId
-          setTabLayout(tabId, nextLayout)
+    (route: NativeChatLeafRoute): void =>
+      applyNativeChatLeafRouteEffects({
+        route,
+        chatLeafId,
+        isChatViewMode,
+        currentMode: selectUnifiedTerminalTabFields(
+          useAppStore.getState().unifiedTabsByWorktree,
+          worktreeId,
+          tabId
+        ).isChatViewMode,
+        existingLayout: useAppStore.getState().terminalLayoutsByTabId[tabId],
+        tabId,
+        unifiedTabId,
+        setChatLeafId,
+        setTabLayout,
+        setTabViewMode,
+        onChatExit: (preRouteChatLeafId) => {
+          // Why: exit routes null the leaf — record the pre-route owner for triage (#10098).
+          recordRendererCrashBreadcrumb('native_chat_exit_to_terminal', {
+            reason: 'leaf_route',
+            chatLeafId: preRouteChatLeafId
+          })
         }
-      }
-      if (route.exitChat && unifiedTabId) {
-        setTabViewMode(unifiedTabId, 'terminal')
-      }
-    },
+      }),
     [
       chatLeafId,
       isChatViewMode,
@@ -161,6 +157,21 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
       }
       const panes = managerRef.current?.getPanes() ?? []
       const activeLeafId = managerRef.current?.getActivePane()?.leafId ?? null
+      const paneKey = makePaneKey(tabId, leafId)
+      const suppressExitChat = shouldSuppressNativeChatExitForPane(paneKey)
+      if (suppressExitChat) {
+        recordRendererCrashBreadcrumb('native_chat_agent_exit_suppressed', {
+          reason: 'recent_chat_send',
+          paneKey
+        })
+        scheduleNativeChatExitRecheckAfterSuppression({
+          paneKey,
+          leafId,
+          timerRef: pendingConfirmedExitTimerRef,
+          isChatEligibleForLeafRef,
+          onAgentExitedRef
+        })
+      }
       applyNativeChatLeafRoute(
         resolveNativeChatLeafRoute({
           isChatViewMode,
@@ -168,15 +179,33 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
           activeLeafId,
           chatLeafStillMounted: panes.some((pane) => pane.leafId === chatLeafId),
           activeLeafIsEligible: isChatEligibleForLeaf(activeLeafId),
-          chatLeafHasConfirmedAgentExit: true
+          chatLeafHasConfirmedAgentExit: true,
+          suppressExitChat
         })
       )
     },
-    [applyNativeChatLeafRoute, chatLeafId, isChatEligibleForLeaf, isChatViewMode, managerRef]
+    [
+      applyNativeChatLeafRoute,
+      chatLeafId,
+      isChatEligibleForLeaf,
+      isChatViewMode,
+      managerRef,
+      onAgentExitedRef,
+      tabId
+    ]
   )
   useEffect(() => {
+    isChatEligibleForLeafRef.current = isChatEligibleForLeaf
     onAgentExitedRef.current = handleConfirmedAgentExit
-  }, [handleConfirmedAgentExit, onAgentExitedRef])
+  }, [handleConfirmedAgentExit, isChatEligibleForLeaf, onAgentExitedRef])
+  useEffect(() => {
+    return () => {
+      if (pendingConfirmedExitTimerRef.current) {
+        clearTimeout(pendingConfirmedExitTimerRef.current)
+        pendingConfirmedExitTimerRef.current = null
+      }
+    }
+  }, [])
   const canToggleChatForLeaf = useCallback(
     (leafId: string | null): boolean => {
       // Scope the "always allow toggling back" rule to the leaf showing chat; must not make an unsupported sibling look eligible.
