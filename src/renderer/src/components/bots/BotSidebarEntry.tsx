@@ -36,6 +36,7 @@ import { useBotSidebarPaging } from './bot-sidebar-paging'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useBotsRevealSettle } from './bots-sidebar-reveal-context'
+import { appStoreActions } from '@/store/actions'
 
 // The bot row's status lane and gap, so a line's status glyph lands under the bot's avatar.
 export const BOT_WORKSPACE_LINE_INDENT = 19
@@ -52,6 +53,54 @@ export type BotSidebarEntryDrag = {
   /** How far this row slides to open the drop gap. */
   offset: number
   onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
+}
+
+type SleepingStateInput = Parameters<typeof selectIsSleepingWorktree>[0]
+
+function createSleepingIdsSelector(
+  hideSleeping: boolean,
+  ordered: readonly Worktree[],
+  activeLine: Worktree | undefined
+): (s: SleepingStateInput) => string {
+  let prevUnified: unknown
+  let prevSleptAt: unknown
+  let prevTabs: unknown
+  let prevPtys: unknown
+  let prevBrowser: unknown
+  let prevStatus: unknown
+  let prevEpoch: number | undefined
+  let cached = ''
+  return (s: SleepingStateInput): string => {
+    if (!hideSleeping) {
+      return ''
+    }
+    if (
+      s.unifiedTabsByWorktree === prevUnified &&
+      s.structuredChatSleptAtByPaneKey === prevSleptAt &&
+      s.tabsByWorktree === prevTabs &&
+      s.ptyIdsByTabId === prevPtys &&
+      s.browserTabsByWorktree === prevBrowser &&
+      s.agentStatusEpoch === prevEpoch &&
+      s.agentStatusByPaneKey === prevStatus
+    ) {
+      return cached
+    }
+    prevUnified = s.unifiedTabsByWorktree
+    prevSleptAt = s.structuredChatSleptAtByPaneKey
+    prevTabs = s.tabsByWorktree
+    prevPtys = s.ptyIdsByTabId
+    prevBrowser = s.browserTabsByWorktree
+    prevStatus = s.agentStatusByPaneKey
+    prevEpoch = s.agentStatusEpoch
+    let result = ''
+    for (const worktree of ordered) {
+      if (worktree !== activeLine && selectIsSleepingWorktree(s, worktree.id)) {
+        result = result ? `${result}\n${worktree.id}` : worktree.id
+      }
+    }
+    cached = result
+    return cached
+  }
 }
 
 export function BotSidebarEntry({
@@ -76,7 +125,7 @@ export function BotSidebarEntry({
   const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
   const groupKey = getLineageGroupKey(folderWorkspaceKey(home.id))
   const folded = useAppStore((s) => s.collapsedGroups.has(groupKey))
-  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   // Full-page Tasks/Activity views have no open workspace line, as in AttachedWorktreeCards.
   const activeWorktreeId = useAppStore((s) =>
@@ -99,15 +148,12 @@ export function BotSidebarEntry({
       : undefined
   }, [ordered, lineageChildrenByParentIdentity, activeWorktreeId, activeHostId])
   const hideSleeping = useAppStore((s) => s.botSidebarView.hideSleepingWorkers)
-  // Joined ids keep the selector's result stable between unrelated store writes.
-  const sleepingIds = useAppStore((s) =>
-    hideSleeping
-      ? ordered
-          .filter((worktree) => worktree !== activeLine && selectIsSleepingWorktree(s, worktree.id))
-          .map((worktree) => worktree.id)
-          .join('\n')
-      : ''
+  // Memoize against the sleep-state slices so unrelated store writes return in O(1) without allocating.
+  const selectSleepingIds = useMemo(
+    () => createSleepingIdsSelector(hideSleeping, ordered, activeLine),
+    [hideSleeping, ordered, activeLine]
   )
+  const sleepingIds = useAppStore(selectSleepingIds)
   const workspaces = useMemo(() => {
     if (!sleepingIds) {
       return ordered

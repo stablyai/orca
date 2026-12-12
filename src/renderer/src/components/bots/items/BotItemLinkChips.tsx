@@ -26,13 +26,14 @@ import {
   WorkerStateIcon
 } from '../BotChatTreeWorkerRow'
 import { useWorkerStop, WorkerActivityDetails } from '../WorkerActivityRow'
-import { openBotItemFile, type BotItemFileContext } from './bot-item-file-open'
+import type { BotItemFileContext } from './bot-item-file-open'
 import { BotItemChipButton as ChipButton } from './BotItemChipButton'
 import { BotItemGitHubChip as GitHubChip } from './BotItemGitHubChip'
 import {
   BotItemLinkRowList,
   useBotItemFileContext,
   useLinearTitle,
+  useOpenBotItemFile,
   useOpenWeb
 } from './BotItemLinks'
 import { useBotItemPrWorkspacesVisible } from './use-bot-item-live-pr'
@@ -270,17 +271,14 @@ function FileChip({
   row: Extract<BotItemLinkRow, { kind: 'file' }>
   fileContext: BotItemFileContext | undefined
 }): React.JSX.Element {
+  const openFile = useOpenBotItemFile(fileContext)
   return (
     <ChipButton
       icon={<FileText className="size-3.5 text-muted-foreground" />}
       label={row.name}
       tip={row.path}
       disabled={!fileContext}
-      onClick={() => {
-        if (fileContext) {
-          void openBotItemFile(row.path, fileContext)
-        }
-      }}
+      onClick={(event) => openFile(row.path, event)}
     />
   )
 }

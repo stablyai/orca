@@ -105,7 +105,9 @@ const HEADER_MAX_CHARS = 2_000
 
 function clipHeader(value: string | undefined): string {
   const text = value ?? ''
-  return text.length > HEADER_MAX_CHARS ? `${text.slice(0, HEADER_MAX_CHARS)} (cut)` : text
+  return text.length > HEADER_MAX_CHARS
+    ? `${sliceAtCodeUnitLimit(text, HEADER_MAX_CHARS)} (cut)`
+    : text
 }
 
 async function gmailAttachmentData(

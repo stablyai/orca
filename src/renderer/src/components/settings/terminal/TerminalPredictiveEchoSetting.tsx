@@ -35,6 +35,7 @@ import {
   type HostSettingScope
 } from '../workspaces/directory/host-scoped-setting-scope'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type TerminalPredictiveEchoSettingProps = {
   settings: GlobalSettings
@@ -54,8 +55,8 @@ export function TerminalPredictiveEchoSetting({
   const t = useTranslate()
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const storeUpdateSettings = useAppStore((s) => s.updateSettings)
-  const storeUpdateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
+  const storeUpdateSettings = appStoreActions.updateSettings
+  const storeUpdateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const [scope, setScope] = useState<HostSettingScope>(CLIENT_DEFAULT_SCOPE)
 
   const defaultScopeLabel = t(

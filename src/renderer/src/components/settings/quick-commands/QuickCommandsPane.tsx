@@ -27,6 +27,7 @@ import {
   getTerminalQuickCommandHostOptions,
   shouldShowTerminalQuickCommandHostOwnership
 } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
+import { appStoreActions } from '@/store/actions'
 
 type QuickCommandsPaneProps = {
   settings: GlobalSettings
@@ -95,7 +96,7 @@ export function QuickCommandsPane({
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const runtimeStatuses = useRuntimeStatusByEnvironmentId()
   const runtimeCommands = useAppStore((s) => s.runtimeTerminalQuickCommands)
-  const loadRuntimeCommands = useAppStore((s) => s.loadRuntimeTerminalQuickCommands)
+  const loadRuntimeCommands = appStoreActions.loadRuntimeTerminalQuickCommands
   const ownership = getSettingOwnershipSummary('terminalQuickCommands', t)
   const confirm = useConfirmationDialog()
   const [selectedHostId, setSelectedHostId] = useState<ExecutionHostId>(LOCAL_EXECUTION_HOST_ID)
@@ -254,7 +255,7 @@ export function QuickCommandsPane({
     const confirmed = await confirm({
       title: t('common.delete', 'Delete'),
       description: [
-        command.label || 'Untitled',
+        command.label || t('auto.components.settings.QuickCommandsPane.untitled', 'Untitled'),
         t(
           'auto.components.settings.QuickCommandsPane.3d9dc558e8',
           'This quick command will be removed from your saved list.'

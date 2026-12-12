@@ -1,4 +1,5 @@
 import { describePluginErrorForLog } from './declarative-error-location'
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 import { PLUGIN_DECLARATIVE_MESSAGES } from '../plugin-declarative-message-names'
 import { hostAtom, read, subscribeAtom, trackAtomReads, type OrcaAtom } from './declarative-atoms'
 import type { OrcaComponent } from './declarative-elements'
@@ -89,7 +90,8 @@ export function createOrcaDeclarativeRuntime(options: OrcaRuntimeOptions): OrcaD
   function report(error: unknown): void {
     // Main routes guest console errors to `orca plugin logs`; this text is located like the banner.
     console.error(describePluginErrorForLog(error))
-    const stack = error instanceof Error && error.stack ? error.stack.slice(0, 8192) : undefined
+    const stack =
+      error instanceof Error && error.stack ? sliceAtCodeUnitLimit(error.stack, 8192) : undefined
     post(PLUGIN_DECLARATIVE_MESSAGES.error, {
       document,
       revision,

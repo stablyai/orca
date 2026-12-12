@@ -5,6 +5,11 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { NativeChatSubagentState } from '../../shared/native-chat/native-chat-types'
 import { isMissingFsError } from './antigravity-brain-paths'
+import {
+  classifyReadAgainstCache,
+  isStatCleanUnchanged,
+  type CachedFileStat
+} from './antigravity-racy-stat'
 
 const MAX_MEMBERS_BYTES = 256 * 1024
 
@@ -35,18 +40,20 @@ export type SwarmMemberSnapshot = {
 }
 
 export type SwarmMembersReadResult =
-  | { kind: 'unchanged' | 'missing' | 'invalid' | 'error' }
+  | { kind: 'missing' | 'invalid' | 'error' }
+  | { kind: 'unchanged'; stat?: CachedFileStat }
   | {
       kind: 'snapshot'
-      stat: { mtimeMs: number; size: number }
+      stat: CachedFileStat
       members: SwarmMemberSnapshot[]
     }
 
 export async function readSwarmMembersFile(
   membersPath: string,
-  prevStat: { mtimeMs: number; size: number },
+  prevStat: CachedFileStat,
   forceRead = false
 ): Promise<SwarmMembersReadResult> {
+  const statStartedAt = Date.now()
   let st
   try {
     st = await stat(membersPath)
@@ -56,7 +63,7 @@ export async function readSwarmMembersFile(
   if (!st.isFile()) {
     return { kind: 'missing' }
   }
-  if (!forceRead && st.mtimeMs === prevStat.mtimeMs && st.size === prevStat.size) {
+  if (!forceRead && isStatCleanUnchanged(st, prevStat)) {
     return { kind: 'unchanged' }
   }
   if (st.size > MAX_MEMBERS_BYTES) {
@@ -67,6 +74,15 @@ export async function readSwarmMembersFile(
     text = await readFile(membersPath, 'utf8')
   } catch {
     return { kind: 'error' }
+  }
+  const cacheCheck = classifyReadAgainstCache(
+    st,
+    forceRead ? undefined : prevStat,
+    text,
+    statStartedAt
+  )
+  if (cacheCheck.kind === 'unchanged') {
+    return cacheCheck
   }
   let raw: unknown
   try {
@@ -106,5 +122,5 @@ export async function readSwarmMembersFile(
     const model = member.applied_model || member.model || member.desired_model
     members.push({ id, label: model ? `${name} (${model})` : name, state })
   }
-  return { kind: 'snapshot', stat: { mtimeMs: st.mtimeMs, size: st.size }, members }
+  return { kind: 'snapshot', stat: cacheCheck.stat, members }
 }
