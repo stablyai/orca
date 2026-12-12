@@ -1,3 +1,5 @@
+import { Suspense } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { toast } from 'sonner'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -17,7 +19,6 @@ import { TaskPageJiraBoardView } from '@/components/task-page/jira/boards/task-p
 import { TaskPageJiraViewControls } from '@/components/task-page/jira/task-page-jira-view-controls'
 import { formatRelativeTime } from '../task-page-source-context'
 import { getJiraStatusTone } from '@/components/task-page/jira/listing/task-page-jira-status-tone'
-import JiraIssueWorkspace from '@/components/task-page/jira/issue-workspace/JiraIssueWorkspace'
 import { TaskPageLinearContent } from '../linear/Content'
 import {
   ipcOrRuntimeTargetForHostId,
@@ -25,6 +26,11 @@ import {
 } from '@/runtime/rpc/targets/runtime-client-target'
 import { useEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { getJiraBoardColumnOrderScopeKey } from './boards/task-page-jira-board-column-order'
+
+const JiraIssueWorkspace = lazyWithRetry(
+  () => import('@/components/task-page/jira/issue-workspace/JiraIssueWorkspace')
+)
+
 export function TaskPageJiraContent({
   model
 }: {
@@ -255,12 +261,16 @@ export function TaskPageJiraContent({
             />
           )}
         </RailPageScroll>
-        <JiraIssueWorkspace
-          issue={selectedJiraIssue}
-          onUse={handleUseJiraItem}
-          onClose={closeTaskDetailPage}
-          sourceContext={jiraDetailSourceContext}
-        />
+        {selectedJiraIssue ? (
+          <Suspense fallback={null}>
+            <JiraIssueWorkspace
+              issue={selectedJiraIssue}
+              onUse={handleUseJiraItem}
+              onClose={closeTaskDetailPage}
+              sourceContext={jiraDetailSourceContext}
+            />
+          </Suspense>
+        ) : null}
       </div>
     )
   ) : (

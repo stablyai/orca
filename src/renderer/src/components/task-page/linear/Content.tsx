@@ -1,5 +1,6 @@
+import { Suspense } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
-import LinearIssueWorkspace from '@/components/task-page/linear/issue-workspace/LinearIssueWorkspace'
 import { LoaderCircle } from 'lucide-react'
 import { LinearIcon } from '@/components/task-page/task-page-localized-options'
 import { useTranslate } from '@/i18n/use-translate'
@@ -9,6 +10,11 @@ import { TaskPageLinearProjectList } from './projects/ProjectList'
 import { TaskPageLinearCustomViewList } from './views/CustomViewList'
 import { TaskPageLinearCustomViewProjects } from './views/CustomViewProjects'
 import { TaskPageLinearIssueList } from './issues/IssueList'
+
+const LinearIssueWorkspace = lazyWithRetry(
+  () => import('@/components/task-page/linear/issue-workspace/LinearIssueWorkspace')
+)
+
 export function TaskPageLinearContent({
   model
 }: {
@@ -32,17 +38,25 @@ export function TaskPageLinearContent({
     handleUseLinearItem
   } = model
   return taskSource === 'linear' && selectedLinearIssue ? (
-    <LinearIssueWorkspace
-      issue={selectedLinearIssue}
-      variant="page"
-      backLabel={
-        activeLinearIssueContextLabel ?? t('taskProviders.linear.listLabel', 'Linear list')
+    <Suspense
+      fallback={
+        <div className="mt-4 flex items-center justify-center py-14">
+          <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
+        </div>
       }
-      onUse={handleUseLinearItem}
-      onOpenIssue={openRelatedLinearIssue}
-      onClose={closeTaskDetailPage}
-      sourceContext={linearDetailSourceContext}
-    />
+    >
+      <LinearIssueWorkspace
+        issue={selectedLinearIssue}
+        variant="page"
+        backLabel={
+          activeLinearIssueContextLabel ?? t('taskProviders.linear.listLabel', 'Linear list')
+        }
+        onUse={handleUseLinearItem}
+        onOpenIssue={openRelatedLinearIssue}
+        onClose={closeTaskDetailPage}
+        sourceContext={linearDetailSourceContext}
+      />
+    </Suspense>
   ) : !linearStatusReady ? (
     <div className="mt-4 flex items-center justify-center py-14">
       <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
