@@ -5,12 +5,10 @@ export class RouteDiscovery {
   private startedAt = -Infinity
 
   cancel(): void {
-    if (this.current) {
-      this.current.abort()
-      this.current = undefined
-      this.pending = undefined
-      this.startedAt = -Infinity
-    }
+    this.current?.abort()
+    this.current = undefined
+    this.pending = undefined
+    this.startedAt = -Infinity
   }
 
   refresh(
@@ -21,12 +19,12 @@ export class RouteDiscovery {
     if (this.pending) {
       return this.pending
     }
-    if (!force && Date.now() - this.startedAt < 30_000) {
+    if (!force && performance.now() - this.startedAt < 30_000) {
       return Promise.resolve()
     }
     const controller = new AbortController()
     this.current = controller
-    this.startedAt = Date.now()
+    this.startedAt = performance.now()
     this.pending = discover(controller.signal)
       .then((endpoints) => merge(endpoints, controller.signal))
       .finally(() => {

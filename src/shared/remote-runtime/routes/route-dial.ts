@@ -42,7 +42,7 @@ export async function firstVerifiedRoute<T>(options: {
   probe: DirectRouteProbe<T>
   signal: AbortSignal
   trying: (id: string | null) => void
-  result: (id: string, elapsedMs: number, error?: RouteError) => void
+  result: (endpoint: string, elapsedMs: number, error?: RouteError) => void
 }): Promise<RouteAttempt<T>> {
   const { paired, candidates, quick, probe, signal, trying, result } = options
   let lastError = new RouteError('unreachable')
@@ -50,7 +50,7 @@ export async function firstVerifiedRoute<T>(options: {
     for (const { id, url } of candidates) {
       ensureRouteCurrent(signal)
       const endpoint = url ?? paired
-      const start = Date.now()
+      const start = performance.now()
       trying(id)
       try {
         const verified = await probe(
@@ -62,7 +62,7 @@ export async function firstVerifiedRoute<T>(options: {
           verified.close?.()
           throw new RouteError('cancelled')
         }
-        result(id, Date.now() - start)
+        result(endpoint, Math.round(performance.now() - start))
         return { id, endpoint, verified }
       } catch (err) {
         ensureRouteCurrent(signal)
@@ -70,7 +70,7 @@ export async function firstVerifiedRoute<T>(options: {
         if (lastError.problem === 'cancelled') {
           throw lastError
         }
-        result(id, Date.now() - start, lastError)
+        result(endpoint, Math.round(performance.now() - start), lastError)
         if (lastError.problem === 'authorization') {
           throw lastError
         }
@@ -100,7 +100,7 @@ export class RouteSelection<T> {
   constructor(
     private readonly probe: DirectRouteProbe<T>,
     private readonly trying: (id: string | null) => void,
-    private readonly onResult: (id: string, elapsedMs: number, error?: RouteError) => void
+    private readonly onResult: (endpoint: string, elapsedMs: number, error?: RouteError) => void
   ) {}
 
   get running(): boolean {

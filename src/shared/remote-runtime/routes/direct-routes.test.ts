@@ -169,7 +169,8 @@ it('does not interrupt a healthy stream to pin its current address, even with co
 })
 
 it('requires repeat success and a cooldown before returning to LAN without stealing a manual choice', async () => {
-  const clock = vi.spyOn(Date, 'now').mockReturnValue(0)
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+  const wall = vi.spyOn(Date, 'now').mockReturnValue(0)
   let online = true
   const routes = new DirectRouteController(paired, discovered(), {
     probe: async (endpoint) => {
@@ -185,6 +186,7 @@ it('requires repeat success and a cooldown before returning to LAN without steal
   try {
     routes.connected('paired')
     await routes.considerReturn()
+    wall.mockReturnValue(60_000)
     await routes.considerReturn()
     expect(routes.endpoint()).toBe(paired)
     online = false
@@ -208,6 +210,7 @@ it('requires repeat success and a cooldown before returning to LAN without steal
     expect(routes.endpoint()).toBe(replacement)
   } finally {
     clock.mockRestore()
+    wall.mockRestore()
   }
 })
 
@@ -280,10 +283,86 @@ it('keeps selection alive during an independent test and ignores discovery from 
   slow.resolve(lan)
   await expect(selecting).resolves.toBe(lan)
   const refreshing = routes.refresh()
+  const explicit = runRouteCommand(routes, { kind: 'refreshRoutes' })
   await routes.connectVia('paired')
   report.resolve([paired])
-  await refreshing
+  await expect(refreshing).rejects.toMatchObject({ problem: 'cancelled' })
+  await expect(explicit).resolves.toEqual({ ok: false, problem: 'cancelled' })
   expect(routes.snapshot().routes.map((r) => r.address)).toEqual([lan, paired, other])
+})
+
+it('can discover a new interface immediately after changing the active connection', async () => {
+  let advertised = [paired, lan]
+  const routes = new DirectRouteController(paired, routePreferences(paired), {
+    probe: async (value) => ({ value }),
+    discover: async () => advertised,
+    save: async () => {},
+    changed: () => {}
+  })
+  routes.connected('paired')
+  await routes.refresh()
+  advertised = [lan, other]
+  await routes.refresh()
+  expect(routes.prefs.revision).toBe(1)
+  await routes.connectVia(routes.prefs.routes[0]!.id)
+  await routes.refresh()
+  expect(routes.snapshot().routes.map((r) => r.address)).toContain(other)
+})
+
+it('keeps a failed replacement separate from the live session even if rollback fails', async () => {
+  let reachable = false
+  const offline = new RouteError('unreachable')
+  const routes = new DirectRouteController(paired, routePreferences(paired), {
+    probe: async (value) => {
+      if (!reachable) {
+        throw offline
+      }
+      return {
+        value,
+        activate: async () => {
+          throw offline
+        }
+      }
+    },
+    discover: async () => [],
+    save: async (_prefs, _paired, revision) => {
+      if (revision > 0) {
+        throw new Error('Storage unavailable')
+      }
+    },
+    changed: () => {}
+  })
+  routes.connected('paired')
+  const edit = { kind: 'save' as const, id: 'paired', address: lan }
+  await expect(routes.edit(edit, 0)).rejects.toThrow('route_unreachable')
+  expect(routes.snapshot().routes[0]!.problem).toBeUndefined()
+  reachable = true
+  await expect(routes.edit(edit, 0)).resolves.toBe('switchPending')
+  expect(routes.endpoint()).toBe(paired)
+  expect(routes.snapshot()).toMatchObject({ activeId: null, routes: [{ address: lan }] })
+  routes.disconnected()
+  expect(routes.endpoint()).toBe(lan)
+})
+
+it('finds a verified legacy address when removing the original while disconnected', async () => {
+  let stored: string | undefined
+  const routes = new DirectRouteController(paired, discovered(), {
+    probe: async (value) => {
+      if (value !== other) {
+        throw new RouteError('unreachable')
+      }
+      return { value }
+    },
+    discover: async () => [],
+    save: async (_prefs, endpoint) => {
+      stored = endpoint
+    },
+    changed: () => {}
+  })
+  await routes.edit({ kind: 'remove', id: 'paired' }, 1)
+  expect(stored).toBe(other)
+  expect(routes.activeId).toBeNull()
+  expect(routes.snapshot().routes.map((r) => r.address)).toEqual([lan, other])
 })
 
 it('restores the previous durable preference when a verified session drops during a pin', async () => {

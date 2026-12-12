@@ -139,8 +139,13 @@ export function routePreferences(
   }
 }
 
-export function routeRows(prefs: RoutePreferences, paired: string): RouteRow[] {
+export function routeRows(
+  prefs: RoutePreferences,
+  paired: string,
+  health?: ReadonlyMap<string, RouteHealth>
+): RouteRow[] {
   return prefs.routes.map((r) => ({
+    ...health?.get(r.url ?? paired),
     id: r.id,
     source: r.source,
     stale: !!r.missing,

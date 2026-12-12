@@ -187,9 +187,9 @@ export class MobileHostRoutes implements HostDirectEndpointFollower {
             routes.noteAttempt(id)
           }
         },
-        result: (id, _elapsed, error) => {
+        result: (endpoint, _elapsed, error) => {
           if (error) {
-            routes.noteAttempt(null, id)
+            routes.noteAttempt(null, endpoint, error.problem === 'trust' ? 'trust' : 'unreachable')
           }
         }
       })

@@ -33,7 +33,8 @@ const RETURN_COOLDOWN_MS = 30_000
 
 /** One per pairing on this client. Socket ownership and retry scheduling stay with each transport. */
 export class DirectRouteController<T> {
-  private active: string | null = null
+  // An edit can change a row's URL before the verified session takes over.
+  private liveEndpoint: string | null = null
   private temporary = false
   private trying: string | null = null
   private readonly health = new Map<string, RouteHealth>()
@@ -51,8 +52,10 @@ export class DirectRouteController<T> {
     public prefs: RoutePreferences,
     private readonly deps: Dependencies<T>
   ) {
-    const result = (id: string, elapsedMs: number, error?: RouteError): void => {
-      this.health.set(id, error ? { problem: error.problem } : { elapsedMs })
+    const result = (endpoint: string, elapsedMs: number, error?: RouteError): void => {
+      if (this.idFor(endpoint)) {
+        this.health.set(endpoint, error ? { problem: error.problem } : { elapsedMs })
+      }
     }
     this.selection = new RouteSelection(deps.probe, (id) => this.noteAttempt(id), result)
     this.testing = new RouteSelection(
@@ -65,22 +68,24 @@ export class DirectRouteController<T> {
     )
   }
 
+  private idFor(endpoint: string): string | null {
+    return this.prefs.routes.find((r) => (r.url ?? this.paired) === endpoint)?.id ?? null
+  }
+
   get activeId(): string | null {
-    return this.active
+    return this.liveEndpoint === null ? null : this.idFor(this.liveEndpoint)
   }
 
   endpoint(): string {
-    const route =
-      this.prefs.routes.find((r) => r.id === this.active) ?? routeCandidates(this.prefs)[0]!
-    return route.url ?? this.paired
+    return this.liveEndpoint ?? routeCandidates(this.prefs)[0]!.url ?? this.paired
   }
 
   snapshot(): RouteSnapshot {
     return {
       revision: this.prefs.revision,
-      routes: routeRows(this.prefs, this.paired).map((r) => ({ ...r, ...this.health.get(r.id) })),
+      routes: routeRows(this.prefs, this.paired, this.health),
       pinnedId: this.prefs.pinnedId,
-      activeId: this.active,
+      activeId: this.activeId,
       tryingId: this.testId ?? this.trying,
       temporary: this.temporary,
       hasHidden: this.prefs.hiddenKeys.length > 0,
@@ -90,34 +95,35 @@ export class DirectRouteController<T> {
 
   noteAttempt(
     id: string | null,
-    failedId?: string,
+    failedEndpoint?: string,
     problem: 'unreachable' | 'trust' = 'unreachable'
   ): void {
-    if (failedId) {
-      this.health.set(failedId, { problem })
+    if (failedEndpoint && this.idFor(failedEndpoint)) {
+      this.health.set(failedEndpoint, { problem })
     }
     this.trying = id
     this.deps.changed()
   }
 
-  connected(id: string, temporary = false, replace = false): void {
-    if (replace || this.active !== id) {
+  connected(id: string, temporary = false): void {
+    const endpoint = findRoute(this.prefs, id).url ?? this.paired
+    if (this.liveEndpoint !== endpoint) {
       this.discovery.cancel()
-      this.switchedAt = Date.now()
+      this.switchedAt = performance.now()
       this.returnId = undefined
     }
-    this.active = id
+    this.liveEndpoint = endpoint
     this.temporary = temporary
     this.trying = null
-    if (this.health.get(id)?.problem) {
-      this.health.delete(id)
+    if (this.health.get(endpoint)?.problem) {
+      this.health.delete(endpoint)
     }
     this.deps.changed()
   }
 
   disconnected(): void {
     this.discovery.cancel()
-    this.active = null
+    this.liveEndpoint = null
     if (!this.selection.running) {
       this.trying = null
     }
@@ -156,10 +162,8 @@ export class DirectRouteController<T> {
     }
     return this.discovery.refresh(force, this.deps.discover, (endpoints, signal) =>
       this.write(async () => {
-        if (signal.aborted) {
-          return
-        }
-        const prefs = mergeDirectRoutes(this.prefs, this.paired, endpoints, this.active)
+        ensureRouteCurrent(signal)
+        const prefs = mergeDirectRoutes(this.prefs, this.paired, endpoints, this.activeId)
         if (prefs !== this.prefs) {
           await this.save(prefs, this.paired)
         }
@@ -172,9 +176,9 @@ export class DirectRouteController<T> {
     this.prefs = prefs
     this.paired = paired
     this.returnId = undefined
-    for (const id of this.health.keys()) {
-      if (!prefs.routes.some((r) => r.id === id)) {
-        this.health.delete(id)
+    for (const endpoint of this.health.keys()) {
+      if (!this.idFor(endpoint)) {
+        this.health.delete(endpoint)
       }
     }
     this.deps.changed()
@@ -195,20 +199,19 @@ export class DirectRouteController<T> {
     attempt: RouteAttempt<T>,
     signal: AbortSignal,
     temporary: boolean,
-    notify: boolean,
-    replace = false
+    notify: boolean
   ): Promise<T> {
     ensureRouteCurrent(signal)
     const { id, endpoint, verified } = attempt
     if ((findRoute(this.prefs, id).url ?? this.paired) !== endpoint) {
       throw new RouteError('cancelled')
     }
-    const switching = replace || this.active !== id
+    const switching = this.liveEndpoint !== endpoint
     if (switching) {
       await verified.activate?.(signal)
       ensureRouteCurrent(signal)
     }
-    this.connected(id, temporary, replace)
+    this.connected(id, temporary)
     if (notify && switching) {
       this.deps.switched?.(endpoint, verified.value)
     }
@@ -217,7 +220,7 @@ export class DirectRouteController<T> {
 
   async select(quick: boolean, notify = false): Promise<T> {
     await this.writes
-    const active = notify ? null : this.active
+    const active = notify ? null : this.activeId
     const candidates = [...routeCandidates(this.prefs)]
     if (active) {
       candidates.sort((a, b) => Number(b.id === active) - Number(a.id === active))
@@ -247,17 +250,20 @@ export class DirectRouteController<T> {
 
   /** Only on a foreground/network event. Two successful checks, never a background polling loop. */
   async considerReturn(): Promise<void> {
-    const candidates = automaticReturnCandidates(this.prefs, this.active)
+    const candidates = automaticReturnCandidates(this.prefs, this.activeId)
     if (this.selection.running || this.temporary || !candidates.length) {
       return
     }
-    const active = this.active
+    const active = this.liveEndpoint
     try {
       await this.attempt(candidates, true, async (attempt, signal) => {
-        if (active !== this.active) {
+        if (active !== this.liveEndpoint) {
           return
         }
-        if (attempt.id === this.returnId && Date.now() - this.switchedAt >= RETURN_COOLDOWN_MS) {
+        if (
+          attempt.id === this.returnId &&
+          performance.now() - this.switchedAt >= RETURN_COOLDOWN_MS
+        ) {
           await this.activate(attempt, signal, false, true)
         } else {
           this.returnId = attempt.id
@@ -274,7 +280,7 @@ export class DirectRouteController<T> {
       if (this.prefs.revision !== revision) {
         throw new RouteError('conflict')
       }
-      const active = this.active
+      const active = this.activeId
       const change = editDirectRoutes(this.prefs, this.paired, edit, active)
       if (change.prefs === this.prefs) {
         return
@@ -283,9 +289,6 @@ export class DirectRouteController<T> {
       this.testing.cancel()
       this.testId = null
       this.trying = null
-      if (edit.kind === 'save' && edit.id && !change.verifyId) {
-        this.health.delete(edit.id)
-      }
       notice = await commitRouteChange({
         previous: { prefs: this.prefs, paired: this.paired },
         change,
@@ -293,8 +296,7 @@ export class DirectRouteController<T> {
         active,
         selection: this.selection,
         save: (prefs, paired) => this.save(prefs, paired),
-        activate: (attempt, signal) =>
-          this.activate(attempt, signal, false, true, edit.kind === 'save')
+        activate: (attempt, signal) => this.activate(attempt, signal, false, true)
       })
     })
     if (edit.kind === 'restore') {

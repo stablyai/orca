@@ -11,7 +11,11 @@ import type { RpcResponse } from '../rpc/rpc-wire-types'
 type DialSource = {
   paired: string
   prefs: RoutePreferences
-  noteAttempt: (id: string | null, failedId?: string, problem?: 'unreachable' | 'trust') => void
+  noteAttempt: (
+    id: string | null,
+    failedEndpoint?: string,
+    problem?: 'unreachable' | 'trust'
+  ) => void
 }
 
 /** One cursor per physical client. Only the existing RPC reconnect schedule owns a timer. */
@@ -137,7 +141,7 @@ export class MobileDirectDial {
     ) {
       this.tried.add(failed.id)
     }
-    this.source.noteAttempt(null, failed?.id, this.unverified ? 'trust' : 'unreachable')
+    this.source.noteAttempt(null, failed?.endpoint, this.unverified ? 'trust' : 'unreachable')
     if (candidates.some((r) => !this.tried.has(r.id))) {
       return true
     }

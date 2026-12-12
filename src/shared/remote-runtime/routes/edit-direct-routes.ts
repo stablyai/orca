@@ -165,9 +165,11 @@ export async function commitRouteChange<T>(options: {
     await save(change.prefs, change.paired)
     return undefined
   }
-  const replacing = edit.kind === 'remove' && change.switchActive
+  const replacing = edit.kind === 'remove'
   const candidates = replacing
-    ? routeCandidates(change.prefs).map((r) => findRoute(previous.prefs, r.id))
+    ? routeCandidates(change.prefs)
+        .map((r) => findRoute(previous.prefs, r.id))
+        .sort((a, b) => Number(b.id === change.verifyId) - Number(a.id === change.verifyId))
     : [findRoute(change.prefs, change.verifyId)]
   return selection.run(
     replacing ? previous.paired : change.paired,
