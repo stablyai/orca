@@ -21,15 +21,22 @@ export function readShellApprovalDetail(
   if (!isRecord(input)) {
     return null
   }
-  const { command, dangerouslyDisableSandbox, description: modelDescription, ...rest } = input
-  if (typeof command !== 'string') {
+  const commandKey =
+    typeof input.command === 'string' ? 'command' : typeof input.cmd === 'string' ? 'cmd' : null
+  if (commandKey === null) {
+    return null
+  }
+  const rawCommand = input[commandKey]
+  if (typeof rawCommand !== 'string') {
     return null
   }
   // Trimmed so leading blank lines cannot push the command below the collapsed clamp.
-  const shownCommand = command.trim()
+  const shownCommand = rawCommand.trim()
   if (!shownCommand) {
     return null
   }
+  const { dangerouslyDisableSandbox, description: modelDescription, ...rest } = input
+  delete rest[commandKey]
   // The card already shows the prompt's description; the model's is dropped only when that text contains it.
   const keep = !(typeof modelDescription === 'string' && description?.includes(modelDescription))
   const otherArguments = JSON.stringify({
