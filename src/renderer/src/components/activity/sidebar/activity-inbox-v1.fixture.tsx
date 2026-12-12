@@ -167,7 +167,7 @@ function InboxPreview({
 }
 
 function TodayBadge({ counts }: { counts: SidebarActivityCounts }) {
-  return <SidebarActivityBadge summary={useSidebarActivitySummary(counts)} />
+  return <SidebarActivityBadge summary={useSidebarActivitySummary(counts)} counts={counts} />
 }
 
 function SidebarFrame({ children }: { children: React.ReactNode }) {
