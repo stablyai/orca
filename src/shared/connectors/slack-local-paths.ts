@@ -7,7 +7,7 @@ import {
   isPathContinuation,
   markdownReferenceEnd,
   remoteUrlEnd,
-  stripMarkdownTitle,
+  targetOf,
   type MarkdownValidation
 } from './markdown-reference-bounds'
 import {
@@ -15,6 +15,7 @@ import {
   escapeDisplayLineBreaks,
   FILE_URL_PREFIX,
   formatLocalReference,
+  mapFileUrlSuffix,
   splitFileUrlParts,
   WSL_DECODED_PATH
 } from './slack-file-link-format'
@@ -60,11 +61,6 @@ const ROOT_AFTER_SPACE = new RegExp(
 )
 const TRAILING_PUNCTUATION = /[.,;:!?]+$/
 
-function targetOf(raw: string): string {
-  const trimmed = stripMarkdownTitle(raw.trim())
-  return trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed
-}
-
 function encodeWhitespaceBeforeRoot(path: string): string {
   return path.replace(ROOT_AFTER_SPACE, (spaces) =>
     spaces.replace(/ /g, '%20').replace(/\t/g, '%09')
@@ -88,8 +84,18 @@ function homePrefixOf(decoded: string, mode: 'bare' | 'link' | 'fileUrl'): strin
 function displayFileUrl(target: string): string {
   const { path, suffix } = splitFileUrlParts(target)
   return encodeWhitespaceBeforeRoot(
-    escapeDisplayLineBreaks(path + (suffix ? redactText(suffix, false) : ''))
+    escapeDisplayLineBreaks(path + redactFileUrlSuffix(suffix, false))
   )
+}
+
+function redactFileUrlSuffix(suffix: string, inCode: boolean): string {
+  return mapFileUrlSuffix(suffix, (decoded, raw) => {
+    const home =
+      /%(?:20|09)/i.test(raw) && !/\s/.test(raw) ? homePrefixOf(decoded, 'fileUrl') : undefined
+    const path =
+      home && /[ \t]/.test(home) ? foldHomePath(decoded, { allowSpacedProfile: true }) : null
+    return redactText(path ?? decoded, inCode)
+  })
 }
 
 /** Folds a user home directory prefix to `~` (e.g. `/Users/ada/a.conf` -> `~/a.conf`); null if not under home. */
@@ -107,7 +113,7 @@ function foldHomePath(
     return null
   }
   const rest = decoded.slice(home.length)
-  const safeSuffix = suffix ? redactText(suffix, options?.inCode ?? false) : ''
+  const safeSuffix = redactFileUrlSuffix(suffix, options?.inCode ?? false)
   const folded = (/^[\\/]*$/.test(rest) ? '~' : `~${rest}`) + safeSuffix
   if (!isFileUrl) {
     return folded

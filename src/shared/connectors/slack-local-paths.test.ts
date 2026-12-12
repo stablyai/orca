@@ -636,6 +636,16 @@ describe('redactLocalPaths', () => {
       'x (`/etc/hosts?source=~/private.txt`)'
     )
     expect(redactLocalPaths('file:///tmp/r.md?source=/Users/bob')).toBe('r.md')
+    expect(
+      redactLocalPaths(
+        '[x](file:///Users/ada/r.md?source=/Users/Ada%20Lovelace/a.txt&other=/Users/carol/b.txt#L10)'
+      )
+    ).toBe('x (`~/r.md?source=~/a.txt&other=~/b.txt#L10`)')
+    expect(
+      redactLocalPaths(
+        '[x](file:///etc/hosts?source=C:/Users/Ada%20Lovelace/a%26b.txt&x=/home/bob)'
+      )
+    ).toBe('x (`/etc/hosts?source=~/a&b.txt&x=~`)')
     expect(redactLocalPaths('[ov.conf](file:///Users/ada/ov.conf#L10-L20)')).toBe(
       '`~/ov.conf#L10-L20`'
     )

@@ -56,8 +56,31 @@ export function splitFileUrlParts(target: string): { path: string; suffix: strin
   }
   return {
     path: decodedPathOf(target.slice(0, match.index)),
-    suffix: decodePercentSequences(target.slice(match.index))
+    suffix: target.slice(match.index)
   }
+}
+
+export function mapFileUrlSuffix(
+  suffix: string,
+  mapComponent: (decoded: string, raw: string) => string
+): string {
+  const map = (raw: string): string => mapComponent(decodePercentSequences(raw), raw)
+  if (!suffix.startsWith('?')) {
+    return suffix ? `#${map(suffix.slice(1))}` : ''
+  }
+  const fragmentStart = suffix.indexOf('#')
+  const query = suffix.slice(1, fragmentStart === -1 ? undefined : fragmentStart)
+  const safeQuery = query
+    .split('&')
+    .map((parameter) => {
+      const separator = parameter.indexOf('=')
+      return separator === -1
+        ? map(parameter)
+        : `${map(parameter.slice(0, separator))}=${map(parameter.slice(separator + 1))}`
+    })
+    .join('&')
+  const fragment = fragmentStart === -1 ? '' : `#${map(suffix.slice(fragmentStart + 1))}`
+  return `?${safeQuery}${fragment}`
 }
 
 function basenameOfPath(path: string): string {

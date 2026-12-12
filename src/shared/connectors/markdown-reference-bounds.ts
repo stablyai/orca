@@ -167,7 +167,12 @@ export function escapedAt(text: string, index: number): boolean {
   return backslashes % 2 !== 0
 }
 
-export function stripMarkdownTitle(target: string): string {
+export function targetOf(raw: string): string {
+  const trimmed = stripMarkdownTitle(raw.trim())
+  return trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed
+}
+
+function stripMarkdownTitle(target: string): string {
   const close = target.at(-1)
   const open = close === '"' ? '"' : close === "'" ? "'" : close === ')' ? '(' : null
   if (open === null || escapedAt(target, target.length - 1)) {
