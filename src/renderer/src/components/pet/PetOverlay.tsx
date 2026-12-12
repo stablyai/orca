@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { usePetUrl } from './usePetUrl'
 import type { DetectedSpriteCacheEntry } from './pet-blob-cache'
@@ -236,7 +236,7 @@ function clampToViewport(pos: Position, size: number = SIZE): Position {
   })
 }
 
-function loadStoredPosition(size: number = SIZE): Position | null {
+function loadStoredPosition(): Position | null {
   if (typeof window === 'undefined') {
     return null
   }
@@ -259,8 +259,7 @@ function loadStoredPosition(size: number = SIZE): Position | null {
         window.localStorage.setItem(POSITION_STORAGE_KEY, raw)
       } catch {}
     }
-    // Clamp retained positions against the current size to keep the pet within viewport bounds.
-    return clampToViewport({ x: parsed.x, y: parsed.y }, size)
+    return { x: parsed.x, y: parsed.y }
   } catch {
     return null
   }
@@ -280,6 +279,20 @@ function defaultPosition(size: number = SIZE): Position {
   )
 }
 
+function useViewportSize(): { width: number; height: number } {
+  const [viewport, setViewport] = useState(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight
+  }))
+  useEffect(() => {
+    const onResize = (): void =>
+      setViewport({ width: window.innerWidth, height: window.innerHeight })
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  return viewport
+}
+
 // Keep runtime CSS keywords outside translation so locales cannot invalidate animation.
 const PET_BOB_KEYFRAMES_CSS =
   '@keyframes pet-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }'
@@ -289,55 +302,25 @@ export function PetOverlay(): React.JSX.Element {
   const { url, sprite, detected } = usePetUrl()
   const size = useAppStore((s) => s.petSize)
 
-  const [positionState, setPositionState] = useState<{
-    size: number
-    position: Position
-  }>(() => {
-    // Read persisted size before initial clamping; the fallback size could clip a restored position.
-    const currentSize = useAppStore.getState().petSize ?? SIZE
-    return {
-      size: currentSize,
-      position: loadStoredPosition(currentSize) ?? defaultPosition(currentSize)
-    }
-  })
-  let position = positionState.position
-  if (positionState.size !== size) {
-    position = clampToViewport(positionState.position, size)
-    setPositionState({ size, position })
-  }
-  const setPosition = useCallback(
-    (nextPosition: Position | ((current: Position) => Position)): void => {
-      setPositionState((current) => {
-        const currentPosition =
-          current.size === size ? current.position : clampToViewport(current.position, size)
-        return {
-          size,
-          position:
-            typeof nextPosition === 'function' ? nextPosition(currentPosition) : nextPosition
-        }
-      })
-    },
-    [size]
+  // Keep the chosen position unclamped so a temporarily small window cannot overwrite it.
+  const [chosenPosition, setChosenPosition] = useState<Position>(
+    () => loadStoredPosition() ?? defaultPosition(useAppStore.getState().petSize ?? SIZE)
   )
+  const viewport = useViewportSize()
+  const position = clampPositionToViewport(chosenPosition, size, viewport)
   const { dragging, dragAnimation, hovering, dragGeneration, handlers } = usePetPointerInteraction(
     position,
-    (next) => setPosition(clampToViewport(next, size))
+    (next) => setChosenPosition(clampToViewport(next, size))
   )
-
-  useEffect(() => {
-    const onResize = (): void => setPosition((prev) => clampToViewport(prev, size))
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [setPosition, size])
 
   useEffect(() => {
     if (dragging) {
       return
     }
     try {
-      window.localStorage.setItem(POSITION_STORAGE_KEY, JSON.stringify(position))
+      window.localStorage.setItem(POSITION_STORAGE_KEY, JSON.stringify(chosenPosition))
     } catch {}
-  }, [dragging, position])
+  }, [dragging, chosenPosition])
 
   const motionAllowed = documentVisible && !reducedMotion
   // Stationary/vertical grabs pause at frame 0; horizontal drags animate running rows, while bob always pauses.
