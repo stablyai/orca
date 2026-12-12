@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
+  retireMobileStructuredAgentSwitchPick,
   setMobileStructuredAgentSwitchPick,
   useMobileStructuredAgentSwitchPick
 } from '../../agent-session/mobile-structured-agent-switch-picks'
@@ -29,7 +30,34 @@ export function useMobileStructuredAgentSwitch(args: {
   const [wantsAgents, setWantsAgents] = useState(false)
   const read = useMobileRegisteredAgentsRead(client, supported && connected && wantsAgents)
   const chatAgents = read.rows
-  const loadAgents = useCallback(() => setWantsAgents(true), [])
+  const failedRef = useRef(read.failed)
+  useLayoutEffect(() => {
+    failedRef.current = read.failed
+  }, [read.failed])
+  // A read that gave up starts again on the page's next visit.
+  const loadAgents = useCallback(() => {
+    setWantsAgents(true)
+    return () => {
+      if (failedRef.current) {
+        setWantsAgents(false)
+      }
+    }
+  }, [])
+  // A pick another client carried out is spent: kept, it would silently undo a later switch.
+  const seen = useRef({ sessionId, activeAgent })
+  useEffect(() => {
+    const before = seen.current
+    seen.current = { sessionId, activeAgent }
+    if (
+      sessionId &&
+      activeAgent &&
+      before.sessionId === sessionId &&
+      before.activeAgent !== activeAgent &&
+      picked === activeAgent
+    ) {
+      retireMobileStructuredAgentSwitchPick(sessionId, activeAgent)
+    }
+  }, [sessionId, activeAgent, picked])
   const pick = useCallback(
     (agent: string) => {
       if (sessionId) {

@@ -148,7 +148,7 @@ async function writesHostTabsInOwnHome(
 }
 
 /** Rule 1, for every teammate, before their tier's own rules: an account-wide agent method is refused,
- *  a shared-agent-only one that names another agent, and a message that switches the chat's agent. */
+ *  and a shared-agent-only one that names another agent. */
 export function teammateAgentRefusal(
   context: RpcContext,
   scope: BotShareCallerScope,
@@ -156,10 +156,19 @@ export function teammateAgentRefusal(
   params: unknown
 ): BotShareRefusal | null {
   return TEAMMATE_ACCOUNT_WIDE.has(methodName) ||
-    switchesAgent(scope, methodName, params) ||
     namesAnotherAgent(context, scope, methodName, params)
     ? 'method_not_found'
     : null
+}
+
+/** Rule 1's switch half, after the tier admitted the session: run earlier, a foreign session's
+ *  refusal would tell whether it exists and which agent it runs. */
+export function teammateSwitchRefusal(
+  scope: BotShareCallerScope,
+  methodName: string,
+  params: unknown
+): BotShareRefusal | null {
+  return switchesAgent(scope, methodName, params) ? 'method_not_found' : null
 }
 
 export async function admitTeammateCall<A extends Admitted>(

@@ -20,7 +20,7 @@ import {
 } from './mobile-native-chat-in-flight-sends'
 import type { MobileStructuredSends } from './use-mobile-structured-sends'
 import { structuredSessionOperationId } from '../../agent-session/structured-session-operation-id'
-import { restoreMobileStructuredAgentSwitchPick } from '../../agent-session/mobile-structured-agent-switch-picks'
+import { settleMobileStructuredAgentSwitchPick } from '../../agent-session/mobile-structured-agent-switch-picks'
 import { isSlashCommandDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
 import { UNCONFIRMED_SEND_RESTORED_MESSAGE } from './use-mobile-native-chat-unconfirmed-sends'
 
@@ -121,7 +121,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               const sentId = created.clientMessageId
               holdUnconfirmed(sentId, () => {
                 handBack()
-                restoreMobileStructuredAgentSwitchPick(sentId)
+                settleMobileStructuredAgentSwitchPick(sentId, false)
                 intent?.onHandBack?.()
                 onSendError(UNCONFIRMED_SEND_RESTORED_MESSAGE)
                 settleMobileNativeChatInFlightSend(inFlightId)

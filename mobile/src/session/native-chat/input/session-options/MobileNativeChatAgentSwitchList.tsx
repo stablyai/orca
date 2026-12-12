@@ -27,7 +27,8 @@ export type MobileNativeChatAgentSwitch = {
   chatAgents: readonly string[] | undefined
   /** The read of `chatAgents` gave up for this connection. */
   chatAgentsFailed: boolean
-  loadAgents: () => void
+  /** Reads `chatAgents` for an open Agent page; the cleanup lets a failed read retry next visit. */
+  loadAgents: () => () => void
   client: RpcClient | null
   connected: boolean
   hostId: string
@@ -181,7 +182,9 @@ function MobileNativeChatAgentSwitchList({
   const detected = detection.data
   // A failed or empty cached detection is read again on each visit, as the "+" sheet does.
   const rereads =
-    detection.isError || (detected?.kind === 'detected' && detected.detectedAgents.length === 0)
+    detection.isError ||
+    detected?.kind === 'other-runtime' ||
+    (detected?.kind === 'detected' && detected.detectedAgents.length === 0)
   const { refetch } = detection
   // Once per visit: a reread that fails again shows its notice instead of looping.
   const reread = useRef(false)
@@ -238,6 +241,7 @@ function MobileNativeChatAgentSwitchList({
         ? t('chat.agentSwitch.offline', 'Connect to this computer to list its agents.')
         : loadState === 'error' ||
             (detection.isError && !detection.isFetching) ||
+            (settings.isError && !settings.isFetching) ||
             agentSwitch.chatAgentsFailed
           ? t('chat.agentSwitch.loadFailed', 'Could not list the other agents on this computer.')
           : !loading && rows.length === 1

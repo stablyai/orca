@@ -53,6 +53,7 @@ export function ModelPill({
   warning,
   icon: Icon,
   leading,
+  marker,
   accessibleName,
   disabled,
   onPress
@@ -62,6 +63,8 @@ export function ModelPill({
   icon?: LucideIcon
   /** Shown before the label, unlike `icon`, which replaces it. */
   leading?: LucideIcon
+  /** Shown before the label even over the shield, which then tints it amber instead. */
+  marker?: LucideIcon
   accessibleName: string
   disabled: boolean
   onPress: () => void
@@ -69,7 +72,7 @@ export function ModelPill({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   // A held pick's clock never hides the full-access warning.
-  const PillIcon = Icon ?? (warning ? ShieldAlert : leading)
+  const PillIcon = Icon ?? marker ?? (warning ? ShieldAlert : leading)
   return (
     <Pressable
       accessibilityLabel={accessibleName}

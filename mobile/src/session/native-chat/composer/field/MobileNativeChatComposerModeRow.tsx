@@ -41,6 +41,7 @@ export function MobileNativeChatComposerModeRow({
   const keepsFocus = useKeyboardPersistingTaps('handled')
   // A request the sheet can't show (nothing it lists is settable) never opens it, so nothing would clear it.
   const hasControls =
+    sessionOptions?.controller.agentSwitch != null ||
     sessionOptions?.controller.snapshot.some(
       (entry) => entry.id !== 'interactionMode' && entry.settable
     ) === true

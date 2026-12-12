@@ -95,7 +95,8 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   }
   const target = input.targetSelection?.agent
   // Spent once the host takes it (a queued card carries its own target) or refuses the pick itself,
-  // which would refuse every later message. Any other refusal hands the draft back with it.
+  // which would refuse every later message. Any other refusal hands the draft back with it, and an
+  // unconfirmed send keeps it until the journal records the message.
   if (
     target &&
     (outcome.outcome === 'accepted' || outcome.outcome === 'queued' || refusesPick(result))

@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { RpcContext } from '../../runtime/rpc/core'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { teammateAgentRefusal } from './teammate-call-admission'
+import { teammateSwitchRefusal } from './teammate-call-admission'
 
 /** A partial fake: only the fields the code under test reads. */
 function fake<T>(value: unknown): T {
@@ -11,12 +10,11 @@ function fake<T>(value: unknown): T {
   return value as T
 }
 
-const context = fake<RpcContext>({})
 const scope = fake<BotShareCallerScope>({ botId: 'bot-1' })
 const envelope = { sessionId: 's1', clientOperationId: 'op1', expectedRuntimeFence: 1 }
 const body = { type: 'message', blocks: [{ type: 'text', text: 'hi' }] }
 const send = (targetSelection?: { agent: string }) =>
-  teammateAgentRefusal(context, scope, 'agentSession.send', {
+  teammateSwitchRefusal(scope, 'agentSession.send', {
     envelope,
     body,
     ...(targetSelection ? { targetSelection } : {})
@@ -41,6 +39,6 @@ describe('a teammate message and the chat agent', () => {
       viewedBy: 'owner'
     })
     const params = { envelope, body, targetSelection: { agent: 'codex' } }
-    expect(teammateAgentRefusal(context, owner, 'agentSession.send', params)).toBeNull()
+    expect(teammateSwitchRefusal(owner, 'agentSession.send', params)).toBeNull()
   })
 })

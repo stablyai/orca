@@ -124,6 +124,7 @@ export function useMobileRegisteredAgentsRead(
   }, [client, wanted, update])
   return {
     rows: learned ? agents.rows : undefined,
-    failed: wanted && discovery.failures > AGENTS_READ_RETRIES_MS.length
+    // Said at the first failure; the spaced retries still fill the list if one succeeds.
+    failed: wanted && !learned && discovery.failures > 0
   }
 }
