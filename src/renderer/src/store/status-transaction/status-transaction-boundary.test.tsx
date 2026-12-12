@@ -495,7 +495,7 @@ describe('withStatusTransaction invariants', () => {
       foreignMutB
     ])
 
-    // Throwing titleRevision Proxy getter fails during staging with zero row or projection mutations
+    // Proxy wrapping a pending draft fails cleanly during staging with zero row or projection mutations (private slots unreachable)
     const proxyKey = 'tab-proxy-rev:90909090-9090-4909-8909-909090909090'
     const rawProxyDraft = useAppStore
       .getState()
@@ -511,11 +511,36 @@ describe('withStatusTransaction invariants', () => {
     })
     expect(() => {
       useAppStore.setState({ agentStatusByPaneKey: throwingRevProxy })
-    }).toThrow('titleRevision boom')
+    }).toThrow()
     expect(useAppStore.getState().agentStatusByPaneKey.has(proxyKey)).toBe(false)
     expect(
       useAppStore.getState().agentStatusByPaneKey.projection.terminalLeafAgentTypes('tab-proxy-rev')
     ).toEqual({})
+
+    // Deep read-only Proxy forwarding methods to target cannot intercept #internal/#ownerHead during finalization
+    const deepProxyKey = 'tab-deep-proxy:13131313-1313-4131-8131-131313131313'
+    const rawDeepDraft = useAppStore
+      .getState()
+      .agentStatusByPaneKey.replace([[deepProxyKey, { ...entry, paneKey: deepProxyKey }]])
+    const deepReadonlyProxy = new Proxy(rawDeepDraft, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop, target)
+        if (typeof value === 'function') {
+          return value.bind(target)
+        }
+        if (value && typeof value === 'object') {
+          return new Proxy(value, {
+            set() {
+              throw new Error('readonly nested trap')
+            }
+          })
+        }
+        return value
+      }
+    })
+    useAppStore.setState({ agentStatusByPaneKey: deepReadonlyProxy })
+    expect(useAppStore.getState().agentStatusByPaneKey.has(deepProxyKey)).toBe(true)
+    expect(useAppStore.getState().agentStatusByPaneKey.hasPendingChanges()).toBe(false)
 
     // Refresh keys with throwing second element fail before commit without queueing notices for the first element
     const refreshKey1 = 'tab-refresh-throw:abababab-abab-4aba-8aba-abababababab'

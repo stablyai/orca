@@ -7,50 +7,6 @@ import type { AgentStatusChange } from '../contracts/agent-status-contract'
 
 const EMPTY_KEYS: readonly string[] = []
 
-export const EMPTY_AGENT_STATUS_REFRESHES: readonly string[] = []
-
-export type AcceptedAgentStatusInternalState = {
-  titleRevision: number
-  sessionRevision: number
-  commitSeq: number
-  draftVersion: number
-  sessionTabCursor: number
-  pending: Map<string, AgentStatusEntry | null> | null
-  operations: (readonly [string, AgentStatusEntry | null])[]
-  moved: Set<string>
-  refreshes: readonly string[]
-  count: number
-}
-
-export function createAcceptedAgentStatusInternalState(
-  count: number,
-  sessionTabCursor: number
-): AcceptedAgentStatusInternalState {
-  return {
-    titleRevision: 0,
-    sessionRevision: 0,
-    commitSeq: 0,
-    draftVersion: 0,
-    sessionTabCursor,
-    pending: null,
-    operations: [],
-    moved: new Set(),
-    refreshes: EMPTY_AGENT_STATUS_REFRESHES,
-    count
-  }
-}
-
-export function initDraftInternalState(
-  dst: AcceptedAgentStatusInternalState,
-  src: AcceptedAgentStatusInternalState
-): void {
-  dst.titleRevision = src.titleRevision
-  dst.sessionRevision = src.sessionRevision
-  dst.commitSeq = src.commitSeq
-  dst.sessionTabCursor = src.sessionTabCursor
-  dst.pending = new Map()
-}
-
 export function sessionTabIdOf(entry: Pick<AgentStatusEntry, 'paneKey' | 'tabId'>): string | null {
   return entry.tabId?.trim() || parsePaneKey(entry.paneKey)?.tabId || null
 }
