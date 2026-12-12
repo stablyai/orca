@@ -13,9 +13,9 @@ import {
   mapAzureDevOpsReview,
   mapBitbucketReview,
   mapGiteaReview,
-  mapGitHubReview,
-  mapGitLabReview
+  mapGitHubReview
 } from './forge-review-mappers'
+import type { withGitLabMergeMethodSettings as withGitLabMergeMethodSettingsEager } from './gitlab-review-merge-settings'
 import { hostedReviewSshConnectionId } from './hosted-review-execution-host'
 import {
   hasHostedReviewLocalGitOptions,
@@ -72,6 +72,14 @@ function hostedReviewExecutionArgs(
     : []
 }
 
+type GitLabMergeMethodSettingsArgs = Parameters<typeof withGitLabMergeMethodSettingsEager>
+
+async function withGitLabMergeMethodSettings(
+  ...args: GitLabMergeMethodSettingsArgs
+): Promise<HostedReviewInfo> {
+  return (await import('./gitlab-review-merge-settings')).withGitLabMergeMethodSettings(...args)
+}
+
 const gitLabForgeProvider = {
   id: 'gitlab',
   supportsReviewCreation: true,
@@ -94,7 +102,7 @@ const gitLabForgeProvider = {
       forgeConnectionId(input),
       { ...input, currentHeadOid: input.currentHeadOid }
     )
-    return mr ? mapGitLabReview(mr) : null
+    return mr ? withGitLabMergeMethodSettings(mr, input) : null
   },
   async getReviewByNumber(input) {
     const { getMergeRequest } = await import('../gitlab/merge-requests/merge-request-lookup')
@@ -104,7 +112,7 @@ const gitLabForgeProvider = {
       forgeConnectionId(input),
       ...hostedReviewExecutionArgs(input)
     )
-    return mr ? mapGitLabReview(mr) : null
+    return mr ? withGitLabMergeMethodSettings(mr, input) : null
   },
   createReview: async (...args) =>
     (await import('../gitlab/merge-requests/merge-request-creation')).createGitLabMergeRequest(
