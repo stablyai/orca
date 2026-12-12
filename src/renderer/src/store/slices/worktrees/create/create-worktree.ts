@@ -139,7 +139,12 @@ export function createCreateWorktree(
         request.branchIntent = options.branchIntent
       }
       // Why outside the retry loop: a branch-name conflict retry must not re-warn about the same dropped pick.
-      const parent = resolveWorktreeCreateParent(get(), options?.parentWorktreeId, creationHostId)
+      const parent = resolveWorktreeCreateParent(
+        get(),
+        options?.parentWorktreeId,
+        creationHostId,
+        repoId
+      )
       let warnedParentDropped = false
       const warnParentDroppedOnce = (): void => {
         if (warnedParentDropped) {
