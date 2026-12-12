@@ -108,6 +108,7 @@ export class ClaudeAccountService {
         ),
       router.systemDefaultLoginAsync()
     ])
+    await this.selection.logins.verify(this.selection.list().accounts)
     return this.selection.list()
   }
 

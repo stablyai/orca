@@ -44,7 +44,7 @@ export async function readRuntimeAccountsSnapshot(
       const generations = rateLimits.getAccountRefreshGenerations()
       const accounts = {
         ...dataAccounts(),
-        claude: claudeAccounts.listAccounts(),
+        claude: await claudeAccounts.listAccountsAsync(),
         codex: await codexAccounts.listAccounts()
       }
       const { rateLimits: usage, usageRevision } = await rateLimits.getStateForAccountStream()
