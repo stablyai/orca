@@ -28,6 +28,7 @@ import { useSidebarProjectDrop } from './project-admission/drop/useSidebarProjec
 import { useWorkspaceBoardPanel } from './workspace-board/surface/useWorkspaceBoardPanel'
 import { useWorkspaceRevealBodyRedirect } from './worktree-list/navigation/use-workspace-reveal-body-redirect'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { SidebarActivityBody } from './sidebar-activity-body'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
@@ -247,8 +248,12 @@ function Sidebar({
         collapsible={botsShown}
         projectsCollapseTarget={setProjectsCollapseTarget}
       />
-      <SeveredTerminalDaemonBanner />
-      <StalledTerminalDaemonBanner />
+      {!isPairedWebClientWindow() && (
+        <>
+          <SeveredTerminalDaemonBanner />
+          <StalledTerminalDaemonBanner />
+        </>
+      )}
       <React.Suspense
         fallback={sidebarBody === 'agents' ? <div className="min-h-0 flex-1" /> : null}
       >
