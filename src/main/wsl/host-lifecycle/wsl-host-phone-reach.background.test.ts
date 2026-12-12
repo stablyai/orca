@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { noteWslHostIdleStop } from './wsl-host-idle-stop'
 import { phoneWakeFor, WslHostPhoneGate } from './wsl-host-phone-reach'
+import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 
 vi.mock('../../ipc/runtime-environments/status/runtime-environment-contact-loss', () => ({
   clearRuntimeEnvironmentContactLoss: () => {}
@@ -42,5 +43,49 @@ describe('a relayed request a paired client tagged a poll', () => {
     const { environmentId, gate, wakeIdleStopped } = idleStoppedHost()
     await gate.requireRunningWithoutStart(environmentId, phoneWakeFor('repo.list'))
     expect(wakeIdleStopped).toHaveBeenCalledWith(environmentId)
+  })
+})
+
+describe('a stream a paired client reopens on its own the moment its host stops', () => {
+  it.each(['agentSession.subscribeStatus', 'agentSession.subscribeTurnCompletions'])(
+    'never wakes an idle-stopped host for %s, tagged or not',
+    async (method) => {
+      const { environmentId, gate, wakeIdleStopped } = idleStoppedHost()
+      await expect(
+        gate.requireRunningWithoutStart(environmentId, phoneWakeFor(method))
+      ).rejects.toMatchObject({ code: 'remote_runtime_unavailable' })
+      expect(wakeIdleStopped).not.toHaveBeenCalled()
+    }
+  )
+
+  it('refuses without probing the distro, even with a bridge that still answers', async () => {
+    const environmentId = `wsl-idle-bg-${++next}`
+    noteWslHostIdleStop(environmentId)
+    const reachability = vi.fn(async () => 'available' as const)
+    const bridged: WslOrcadConnection = {
+      distro: 'Ubuntu',
+      environmentId,
+      localPort: 4000,
+      remotePort: 5000,
+      fullVersion: '1.0.0',
+      pid: 1,
+      linuxUser: null,
+      defaultLinuxUser: null,
+      pairingOffer: '',
+      deferredUpdate: null,
+      close: async () => {}
+    }
+    const gate = new WslHostPhoneGate({
+      statuses: () => [],
+      records: () => [{ environmentId, distro: 'Ubuntu' }],
+      connector: { get: () => bridged, reachability },
+      isEnabled: () => true,
+      hasServerFiles: () => true,
+      wakeIdleStopped: async () => true
+    })
+    await expect(
+      gate.requireRunningWithoutStart(environmentId, phoneWakeFor('repo.list', true))
+    ).rejects.toMatchObject({ code: 'remote_runtime_unavailable' })
+    expect(reachability).not.toHaveBeenCalled()
   })
 })
