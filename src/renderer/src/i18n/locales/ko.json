@@ -2598,6 +2598,9 @@
           "removeProjectFailed": "프로젝트를 삭제하지 못했습니다.",
           "wslFilesystemBoundaryTitle": "이 프로젝트는 Windows 드라이브에 저장되어 있습니다.",
           "wslFilesystemBoundaryDescription": "이 프로젝트의 Git은 WSL 파일 시스템 브리지를 통해 Windows 드라이브에 연결되는 {{distro}}에서 실행됩니다. git은 {{distro}}에 저장된 복사본에 비해 약 20배 느릴 것으로 예상됩니다.",
+          "wslMappedDriveBoundaryTitle": "{{name}}은(는) 드라이브 문자를 통해 열린 {{distro}} 자체 파일입니다",
+          "wslMappedDriveBoundaryDescription": "{{drive}}는 네트워크 공유를 통해 {{distro}}에 매핑됩니다. 이 프로젝트의 Git은 {{gitDistro}}에서 /mnt/{{letter}}를 통해 실행되므로 느리며, 해당 드라이브가 거기에 마운트되어 있지 않으면 실패합니다.",
+          "wslMappedDriveBoundaryNoHost": "Git을 자체 경로에서 실행하려면 대신 \\\\wsl.localhost\\{{distro}}에서 추가하세요.",
           "moveProjectFailed": "프로젝트를 이동할 수 없습니다",
           "moveToGroupOtherHost": "프로젝트를 그룹으로 이동할 수 없습니다",
           "moveToGroupOtherHostDesc": "이 프로젝트가 실행되는 컴퓨터에 이 그룹이 없습니다. 프로젝트는 같은 컴퓨터에 저장된 그룹에만 참여할 수 있습니다.",
@@ -15439,7 +15442,8 @@
         },
         "PluginSettingsSection": {
           "reset": "초기화",
-          "title": "설정"
+          "title": "설정",
+          "resetSetting": "{{title}}을(를) 기본값으로 재설정"
         },
         "FontAutocomplete": {
           "installedFontsUnavailable": "설치된 글꼴 목록을 가져올 수 없습니다. 사용할 설치된 글꼴 이름을 직접 입력하세요."
@@ -29142,6 +29146,13 @@
     "choice": "{{drive}}에 두고 {{distro}}에서 에이전트 실행",
     "updateHost": "Windows 드라이브의 폴더에서 에이전트를 실행하려면 {{distro}}의 Orca를 업데이트하세요.",
     "warning": "에이전트와 터미널 전용입니다. 소스 제어, 워크트리, 브랜치는 Windows 항목에 남습니다. Windows에서 한 편집은 새로 고칠 때 나타납니다. 큰 폴더에서는 검색과 빠른 열기가 느리거나 시간 초과될 수 있습니다. 에이전트가 그곳에서 직접 실행하는 Git은 잘못된 줄 끝 변경을 보고하거나 느릴 수 있습니다."
+  },
+  "wslRuntimeRetired": {
+    "hint": "WSL에서 에이전트를 실행하려면 대신 해당 WSL 호스트에 프로젝트를 추가하세요.",
+    "addedTitle": "{{name}}은(는) Windows에서 실행됩니다",
+    "pinnedBody": "Orca는 더 이상 Windows 드라이브에 저장된 프로젝트를 WSL에서 실행하지 않으므로, 이 프로젝트의 Git, 터미널 및 에이전트는 Windows에서 실행됩니다. {{distro}}에서도 에이전트를 실행하려면 폴더를 {{distro}}에도 추가하세요.",
+    "leaveProject": "WSL은 다시 선택할 수 없습니다. 대신 해당 WSL 호스트에 프로젝트를 추가할 수 있습니다.",
+    "leaveDefault": "WSL은 다시 선택할 수 없습니다. 대신 각 프로젝트를 WSL 호스트에 추가할 수 있습니다. 기본값을 사용하는 프로젝트도 WSL에서 제외됩니다."
   },
   "wslDriveUnc": {
     "label": "위치",

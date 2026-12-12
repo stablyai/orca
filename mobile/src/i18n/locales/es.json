@@ -2511,6 +2511,7 @@
     "setup": {
       "alreadyActive": "El dictado ya se está usando en el ordenador o en otro teléfono. Actualiza Orca en el ordenador para dictar desde varios dispositivos a la vez.",
       "cloudModelNeedsKey": "Requiere una clave de OpenAI",
+      "openAiCompatibleLabel": "Compatible con OpenAI",
       "inUseNeedsUpdate": "El dictado ya se está usando en otro dispositivo. Para dictar desde ambos, actualiza Orca ({{update}}).",
       "deleteFailed": "No se pudo eliminar el modelo",
       "desktopUpdateRequired": "Actualiza la app de Orca en el escritorio emparejado para usar los ajustes de voz del móvil.",
@@ -6623,6 +6624,7 @@
       "botFolderMissing": "La carpeta del bot ya no está disponible.",
       "botPaused": "{{bot}} está en pausa, así que Orca omitió esta ejecución.",
       "earlierRunQueued": "Una ejecución programada anterior aún esperaba para iniciarse, así que Orca omitió esta.",
+      "sessionBusy": "Sesión ocupada",
       "precheckDidNotExit": "La comprobación previa no terminó en {{seconds}} s.",
       "newWorkspaceDidNotStart": "El nuevo espacio de trabajo y su agente no se iniciaron en {{seconds}} s.",
       "chatDidNotTakeRun": "El chat del agente no aceptó esta ejecución en {{seconds}} s.",
