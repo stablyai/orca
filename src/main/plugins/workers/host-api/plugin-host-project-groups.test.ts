@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 import { listPluginProjectGroups, listPluginProjects } from './plugin-host-workspace-list'
+import { PLUGIN_HOST_API_1_11_SINCE } from '../../../../shared/plugins/workers/plugin-host-api-1-11'
+import { PLUGIN_HOST_API_MINOR_SINCE } from '../../../../shared/plugins/workers/plugin-host-api-releases'
+import { PLUGIN_PROJECT_GROUP_API } from '../../../../shared/plugins/workers/plugin-host-api-project-groups'
+import { pluginHostMethodRelease } from '../../../../shared/plugins/workers/plugin-host-api-releases'
 
 function callWith(answer: (method: string, params: unknown) => unknown): PluginRuntimeRpc {
   return async (method, params) => answer(method, params)
@@ -51,5 +55,31 @@ describe('listPluginProjects', () => {
       projectGroupId: 'group-a',
       projectGroupOrder: 4
     })
+  })
+
+  it('normalizes a project without a stored group to projectGroupId null', async () => {
+    const call = callWith(async (method) => {
+      expect(method).toBe('repo.list')
+      return {
+        repos: [
+          { id: 'repo-b', displayName: 'B', path: '/repo/b' },
+          { id: 'repo-c', displayName: 'C', path: '/repo/c', projectGroupId: null }
+        ]
+      }
+    })
+
+    const result = await listPluginProjects(call)
+    // Both ungrouped shapes present the same row: the field is always a string or null.
+    expect(result.projects[0].projectGroupId).toBeNull()
+    expect(result.projects[1].projectGroupId).toBeNull()
+    expect('projectGroupOrder' in result.projects[0]).toBe(false)
+  })
+})
+
+describe('host api 1.11 release', () => {
+  it('registers the Orca release an unguarded projectGroup.list call needs', () => {
+    const spec = PLUGIN_PROJECT_GROUP_API['projectGroup.list']
+    expect(pluginHostMethodRelease(spec, 'worker')).toBe(PLUGIN_HOST_API_1_11_SINCE)
+    expect(PLUGIN_HOST_API_MINOR_SINCE[11]).toBe(PLUGIN_HOST_API_1_11_SINCE)
   })
 })

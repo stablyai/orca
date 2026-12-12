@@ -289,7 +289,8 @@ export async function listPluginProjects(
     hostId: projectHostId(repo),
     path: repo.path,
     hidden: isRepoHidden(repo),
-    ...(repo.projectGroupId !== undefined ? { projectGroupId: repo.projectGroupId } : {}),
+    // A group deletion stores null while a fresh registration omits the field; both are ungrouped.
+    projectGroupId: repo.projectGroupId ?? null,
     ...(repo.projectGroupOrder !== undefined ? { projectGroupOrder: repo.projectGroupOrder } : {})
   }))
   const projects = candidates.filter((project) => project.id.length > 0 && fitsBounds(project))
