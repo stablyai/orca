@@ -17,6 +17,7 @@ import type { ComposerDecisions } from '../composer-decisions'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
+import { appStoreActions } from '@/store/actions'
 
 export type ComposerStateInput = {
   initialRepoId?: string
@@ -67,21 +68,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialProjectGroupId
   } = options
 
-  const actions = useAppStore(
-    useShallow((s) => ({
-      setNewWorkspaceDraft: s.setNewWorkspaceDraft,
-      clearNewWorkspaceDraft: s.clearNewWorkspaceDraft,
-      updateRepo: s.updateRepo,
-      createFolderWorkspace: s.createFolderWorkspace,
-      closeModal: s.closeModal,
-      openSettingsPage: s.openSettingsPage,
-      openSettingsTarget: s.openSettingsTarget,
-      setActiveRuntimeEnvironmentPreference: s.setActiveRuntimeEnvironmentPreference,
-      prefetchWorktreeCreateBase: s.prefetchWorktreeCreateBase,
-      prefetchWorkItems: s.prefetchWorkItems,
-      fetchSparsePresets: s.fetchSparsePresets
-    }))
-  )
+  const actions = appStoreActions
 
   const {
     setNewWorkspaceDraft,
