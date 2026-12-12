@@ -1,7 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import type { BrowserExtensionInstallStore } from './installation/browser-extension-install-store'
 
-const mocks = vi.hoisted(() => ({
+type MockState = {
+  supportEnabled: boolean
+  store: BrowserExtensionInstallStore | null
+  unloadEverywhere: Mock<(extensionId: string) => Promise<void>>
+}
+
+const mocks = vi.hoisted((): MockState => ({
   supportEnabled: false,
+  store: null,
   unloadEverywhere: vi.fn<(extensionId: string) => Promise<void>>()
 }))
 
@@ -25,13 +36,15 @@ vi.mock('../sessions/profiles/browser-session-registry', () => ({
 vi.mock('./tabs-and-windows/browser-extension-options-page', () => ({
   openBrowserExtensionOptionsPage: vi.fn()
 }))
-vi.mock('./installation/browser-extension-install-store', () => ({
-  getBrowserExtensionInstallStore: () => ({
-    get: vi.fn(),
-    getForWrite: vi.fn(),
-    list: vi.fn(() => []),
-    remove: vi.fn()
-  })
+vi.mock('./installation/browser-extension-install-store', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getBrowserExtensionInstallStore: () =>
+    mocks.store ?? {
+      get: vi.fn(),
+      getForWrite: vi.fn(),
+      list: vi.fn(() => []),
+      remove: vi.fn()
+    }
 }))
 vi.mock('./profile-sessions/browser-extension-profile-reload', () => ({
   reloadBrowserExtensionWhereEnabled: vi.fn()
@@ -103,6 +116,7 @@ const { removeBrowserExtension } = await import('./browser-extension-management'
 describe('settle-backed Settings actions', () => {
   beforeEach(() => {
     mocks.supportEnabled = false
+    mocks.store = null
     mocks.unloadEverywhere.mockReset()
   })
 
@@ -120,5 +134,21 @@ describe('settle-backed Settings actions', () => {
     const result = await removeBrowserExtension('abc')
     expect(result).toEqual({ ok: false, error: 'disk full' })
     expect('failure' in result).toBe(false)
+  })
+
+  it('preserves the unreadable install-list reason when removal is refused before changing state', async () => {
+    const { BrowserExtensionInstallStore } =
+      await import('./installation/browser-extension-install-store')
+    const directory = mkdtempSync(join(tmpdir(), 'orca-extension-remove-'))
+    try {
+      writeFileSync(join(directory, 'installed.json'), '{"broken"')
+      mocks.store = new BrowserExtensionInstallStore(directory)
+      mocks.supportEnabled = true
+      const result = await removeBrowserExtension('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+      expect(result).toMatchObject({ ok: false, failure: { reason: 'install-list-unreadable' } })
+      expect(mocks.store.listIfReadable()).toBeNull()
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
   })
 })

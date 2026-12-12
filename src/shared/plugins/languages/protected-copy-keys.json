@@ -1998,6 +1998,7 @@
     "settings.browser.extensions.empty",
     "settings.browser.extensions.enabledToggleLabel",
     "settings.browser.extensions.failure.alreadyAdded",
+    "settings.browser.extensions.failure.installListUnreadable",
     "settings.browser.extensions.failure.invalidWebStoreInput",
     "settings.browser.extensions.failure.profileUnavailable",
     "settings.browser.extensions.failure.supportDisabled",

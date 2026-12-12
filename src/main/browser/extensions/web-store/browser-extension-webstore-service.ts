@@ -7,7 +7,10 @@ import {
 } from '../../../../shared/browser/extensions/browser-extension-webstore'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
-import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
+import {
+  BrowserExtensionInstallListUnreadableError,
+  getBrowserExtensionInstallStore
+} from '../installation/browser-extension-install-store'
 import { requestBrowserExtensionInstallPrompt } from '../permissions/browser-extension-install-prompt'
 import { removeBrowserExtension } from '../browser-extension-management'
 import { readBrowserExtensionIconDataUrl } from '../installation/browser-extension-manifest'
@@ -195,6 +198,9 @@ export async function installBrowserExtensionFromWebStore(
       return { status: 'installed', name: installed.name } as const
     })
   } catch (error) {
+    if (error instanceof BrowserExtensionInstallListUnreadableError) {
+      return { status: 'failed', error: error.message, failure: error.failure }
+    }
     return { status: 'failed', error: errorMessage(error) }
   }
 }

@@ -8,7 +8,10 @@ import type {
 } from '../../../shared/browser/extensions/browser-extension-types'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { openBrowserExtensionOptionsPage } from './tabs-and-windows/browser-extension-options-page'
-import { getBrowserExtensionInstallStore } from './installation/browser-extension-install-store'
+import {
+  BrowserExtensionInstallListUnreadableError,
+  getBrowserExtensionInstallStore
+} from './installation/browser-extension-install-store'
 import { reloadBrowserExtensionWhereEnabled } from './profile-sessions/browser-extension-profile-reload'
 import {
   readBrowserExtensionIconDataUrl,
@@ -73,6 +76,9 @@ async function settle(action: () => Promise<void>): Promise<BrowserExtensionActi
     await action()
     return { ok: true }
   } catch (error) {
+    if (error instanceof BrowserExtensionInstallListUnreadableError) {
+      return { ok: false, error: error.message, failure: error.failure }
+    }
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
 }
