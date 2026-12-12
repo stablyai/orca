@@ -137,3 +137,54 @@ it('hands the pane only to the current launch and the turn its user opened', () 
   expect(send('notification', r2, { notification_type: 'turn_completed' }, 't1')).toBeNull()
   expect(send('session_start', r1, { source: 'startup' }, 't1')).toBeNull()
 })
+
+it('takes a late startup hook from another folder as the cwd, not as the end of an open turn', () => {
+  const state = createHookListenerState()
+  const paneKey = 'tab-a:33333333-3333-4333-8333-333333333333'
+  const id = 'e3632f7b-aa8a-4492-b79f-db479043aa36'
+  const send = (event: string, cwd: string, fields: Record<string, unknown> = {}) => {
+    const row = normalizeHookPayload(
+      state,
+      'mistral-vibe',
+      {
+        paneKey,
+        env: 'test-env',
+        launchToken: 't1',
+        payload: {
+          hook_event_name: event,
+          session_id: id,
+          parent_session_id: null,
+          cwd,
+          transcript_path: `/a/unified/${id}`,
+          ...fields
+        }
+      },
+      'test-env',
+      {}
+    )
+    if (row) {
+      admitLegacyAgentStatus(state, 'main-status-update', row, {
+        kind: 'current-producer',
+        servingReadiness: { servingReady: true }
+      })
+    }
+    return row
+  }
+  const shown = () => {
+    const row = state.lastStatusByPaneKey.get(paneKey)
+    return [row?.payload.state, row?.payload.prompt, row?.providerSession?.cwd]
+  }
+  send('session_start', '/old', { source: 'startup' })
+  send('pre_agent', '/old', { prompt: 'one', input_kind: 'user' })
+  send('notification', '/old', { notification_type: 'turn_completed' })
+  send('session_start', '/new', { source: 'resume' })
+  expect(shown()).toEqual(['done', 'one', '/new'])
+
+  send('pre_agent', '/next', { prompt: 'two', input_kind: 'user' })
+  send('pre_tool', '/next', { tool_name: 'bash' })
+  send('notification', '/next', { notification_type: 'approval_requested', tool_name: 'bash' })
+  send('session_start', '/next', { source: 'resume' })
+  expect(shown()).toEqual(['waiting', 'two', '/next'])
+  send('pre_llm', '/next')
+  expect(shown()).toEqual(['working', 'two', '/next'])
+})

@@ -187,12 +187,14 @@ export function normalizeVibeTerminalEvent(
       ? previous.payload
       : undefined
   // A startup hook can arrive after pre_agent; it must not finish that turn.
-  if (
-    event === 'session_start' &&
-    same &&
-    previous?.providerSession?.cwd === readPathFromKeys(hook, ['cwd'])
-  ) {
-    return null
+  if (event === 'session_start' && same) {
+    if (previous?.providerSession?.cwd === readPathFromKeys(hook, ['cwd'])) {
+      return null
+    }
+    // Resumed from another folder: the row still refreshes the cwd, keeping an open turn's status.
+    if (same.state !== 'done') {
+      return { ...same, sessionBoundary: undefined }
+    }
   }
   // A denied tool runs no post_tool: the main agent's next model call ends the wait.
   if (event === 'model_call' && (same?.mainAgent?.state ?? same?.state) !== 'waiting') {
