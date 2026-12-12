@@ -34640,6 +34640,8 @@
       "unavailableOnPage": "Bu sayfada kullanılamaz"
     },
     "usage": {
+      "blockedUntilReset": "Sınır ({{window}}) {{duration}} içinde sıfırlanana kadar engellendi",
+      "blockedUntilResetUnknown": "Sınır ({{window}}) sıfırlanana kadar engellendi",
       "cursorModelsPool": "Cursor Modelleri"
     }
   },
