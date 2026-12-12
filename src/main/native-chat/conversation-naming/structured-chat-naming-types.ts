@@ -25,7 +25,7 @@ export type StructuredChatNamingDeps = {
   now?: () => number
   workerTaskTitle: (record: AgentSessionRecord) => { title: string } | null
   isWorkerChat?: (record: AgentSessionRecord) => boolean
-  isBotHome?: (workspaceId: string) => boolean
+  isBotHomeChat?: (record: AgentSessionRecord) => boolean
   generate: (
     record: AgentSessionRecord,
     firstPrompt: string,
