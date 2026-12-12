@@ -91,7 +91,14 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         )
         onboardingPromise.catch(() => {})
         // Hydrate saved view settings before catalog/session work so first paint reflects them.
-        const persistedUI = await timeRendererStartupStep('ui-get', () => window.api.ui.get())
+        const persistedUIPromise = timeRendererStartupStep('ui-get', () => window.api.ui.get())
+        // Runtime session hosts need no UI or repo state; overlap their IPC and handle rejection until the later await.
+        const runtimeHostsPromise = timeRendererStartupStep(
+          'list-runtime-session-hosts',
+          listRuntimeSessionHostsForStartup
+        )
+        runtimeHostsPromise.catch(() => {})
+        const persistedUI = await persistedUIPromise
         uiHydrated = timeRendererStartupSyncStep('hydrate-persisted-ui', () =>
           hydratePersistedUIAfterStartupRead({
             persistedUI,
@@ -99,12 +106,6 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
             hydratePersistedUI: actions.hydratePersistedUI
           })
         )
-        // Runtime session hosts need no repo state; overlap their IPC and handle rejection until the later await.
-        const runtimeHostsPromise = timeRendererStartupStep(
-          'list-runtime-session-hosts',
-          listRuntimeSessionHostsForStartup
-        )
-        runtimeHostsPromise.catch(() => {})
         // Before the session read: a moved project's local rows must leave before the host's merge in.
         // Started before the repo list too; this startup load does not prune, so it need not wait.
         const wslMovedProjectsPromise = useAppStore.getState().fetchWslMovedProjects()
@@ -144,6 +145,11 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
             )
           )
         )
+        // Main already starts PATH/WSL setup. Overlap the barrier IPC with session reads.
+        const gitEnvironmentPromise = timeRendererStartupStep('git-environment-barrier-await', () =>
+          window.api.app.awaitGitEnvironmentStartupBarrier()
+        )
+        gitEnvironmentPromise.catch(() => {})
         const hydrationSessionChain = sessionReadPromise.then(async (sessionRead) => {
           const hydrationRepoIds = collectWorktreeHydrationRepoIdsFromSession(
             sessionRead.session,
@@ -156,10 +162,7 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
               // Disconnected SSH restores local metadata; only runtime-owned repos need placeholders.
               parseExecutionHostId(getRepoExecutionHostId(repo))?.kind !== 'runtime'
           )
-          // Git refresh needs shell PATH/WSL CLI readiness, not PTY/hook services. prepare-terminal-startup-restoration fences those later.
-          await timeRendererStartupStep('git-environment-barrier-await', () =>
-            window.api.app.awaitGitEnvironmentStartupBarrier()
-          )
+          await gitEnvironmentPromise
           await timeRendererStartupStep('fetch-hydration-worktrees', () =>
             mapWithConcurrency(hydrationRepos, WORKTREE_REFRESH_CONCURRENCY, (repo) =>
               actions.fetchWorktrees(repo.id, { executionHostId: getRepoExecutionHostId(repo) })
