@@ -8,6 +8,8 @@ import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projec
 import { useFileExplorerAutoReveal } from '../navigation/useFileExplorerAutoReveal'
 import { useFileExplorerReveal } from '../navigation/useFileExplorerReveal'
 
+const estimateFileExplorerRowHeight = (): number => 26
+
 type UseFileExplorerRowScrollingParams = {
   visibleRowCount: number
   inlineInputIndex: number
@@ -68,13 +70,9 @@ export function useFileExplorerRowScrolling({
   const flashTimeoutRef = useRef<number | null>(null)
 
   const totalCount = visibleRowCount + (inlineInputIndex >= 0 ? 1 : 0)
-
-  const virtualizer = useVirtualizer({
-    count: totalCount,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => 26,
-    overscan: 20,
-    getItemKey: (index) => {
+  const getScrollElement = useCallback(() => scrollRef.current, [scrollRef])
+  const getItemKey = useCallback(
+    (index: number) => {
       if (inlineInputIndex >= 0) {
         if (index === inlineInputIndex) {
           return '__inline_input__'
@@ -83,7 +81,16 @@ export function useFileExplorerRowScrolling({
         return rowProjection.getRowAtIndex(rowIndex)?.path ?? `__fallback_${index}`
       }
       return rowProjection.getRowAtIndex(index)?.path ?? `__fallback_${index}`
-    }
+    },
+    [inlineInputIndex, rowProjection]
+  )
+
+  const virtualizer = useVirtualizer({
+    count: totalCount,
+    getScrollElement,
+    estimateSize: estimateFileExplorerRowHeight,
+    overscan: 20,
+    getItemKey
   })
 
   const cancelRevealTimers = useFileExplorerReveal({
