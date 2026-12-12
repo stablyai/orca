@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { ChevronDown, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -21,6 +21,12 @@ import {
   type SourceControlFileFilterProps
 } from './file-filter-controls'
 import { useSourceControlScope } from './worktree-scope'
+import {
+  adjacentCommitScope,
+  commitStepShortcutKey,
+  commitStepShortcutLabel,
+  pickedCommitInPage
+} from './commit-step'
 
 function fileCountLabel(t: Translate, count: number): string {
   return t('auto.components.right.sidebar.SourceControl.scopeFileCount', '{{count}} files', {
@@ -147,11 +153,24 @@ export function SourceControlChangeScopeBar({
   const commitMeta =
     changeScope.kind === 'commit' ? commitMetaLine(changeScope.commit, intlLocale) : null
   const countTitle = scoped ? scopeCountTitle(t, scoped.files, scoped.lines, intlLocale) : null
+  const historyCommits = gitHistoryState.result?.items ?? []
+  const commitPickInPage = pickedCommitInPage(changeScope, historyCommits)
+  const olderScope = adjacentCommitScope(changeScope, historyCommits, 'older')
+  const newerScope = adjacentCommitScope(changeScope, historyCommits, 'newer')
+  const olderCommitLabel = t(
+    'auto.components.right.sidebar.SourceControl.scopeOlderCommit',
+    'Older commit'
+  )
+  const newerCommitLabel = t(
+    'auto.components.right.sidebar.SourceControl.scopeNewerCommit',
+    'Newer commit'
+  )
   return (
     <DropdownMenu open={changeScopeMenuOpen} onOpenChange={setChangeScopeMenuOpen}>
       <div
         className="@container/change-scope flex h-[34px] shrink-0 items-center px-3"
         data-testid="source-control-change-scope"
+        tabIndex={-1}
       >
         {filter?.filterExpanded ? (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -181,6 +200,48 @@ export function SourceControlChangeScopeBar({
                 {countTitle ? <div>{countTitle}</div> : null}
               </TooltipContent>
             </Tooltip>
+            {commitPickInPage ? (
+              <div className="flex shrink-0 items-center">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      className="size-5"
+                      aria-label={olderCommitLabel}
+                      aria-keyshortcuts={commitStepShortcutKey('older')}
+                      disabled={!olderScope}
+                      onClick={() => olderScope && setChangeScope(olderScope)}
+                    >
+                      <ChevronLeft className="size-3" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {olderCommitLabel} ({commitStepShortcutLabel('older')})
+                  </TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      className="size-5"
+                      aria-label={newerCommitLabel}
+                      aria-keyshortcuts={commitStepShortcutKey('newer')}
+                      disabled={!newerScope}
+                      onClick={() => newerScope && setChangeScope(newerScope)}
+                    >
+                      <ChevronRight className="size-3" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {newerCommitLabel} ({commitStepShortcutLabel('newer')})
+                  </TooltipContent>
+                </Tooltip>
+              </div>
+            ) : null}
             {/* Hidden when narrow: the scope menu's All changes item does the same, and the label needs the room. */}
             {changeScope.kind !== 'all' ? (
               <span className="contents @max-[200px]/change-scope:hidden">

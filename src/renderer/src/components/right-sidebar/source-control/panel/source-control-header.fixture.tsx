@@ -8,7 +8,6 @@ import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/u
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { BranchPicker } from '../branches/BranchPicker'
-import type { PrimaryAction } from '../review/source-control-primary-action-types'
 import { GitGraphOpenButton } from '../sync/git-graph-open-button'
 import { SourceControlChangeScopeBar } from './change-scope-bar'
 import { ALL_CHANGES_SCOPE, type SourceControlChangeScope } from './change-scope'
@@ -25,6 +24,7 @@ import {
   PR_REVIEW_STATE_KEYS,
   type HostedReviewFixtureKey
 } from './source-control-header-fixture-layout'
+import { COMMIT, createPrAction, HISTORY_PAGE } from './source-control-header-fixture-stubs'
 
 type Scenario = {
   branch?: string
@@ -51,25 +51,6 @@ const FILES: GitStatusEntry[] = [
   { path: 'src/settings/use-settings.ts', status: 'modified', area: 'unstaged' },
   { path: 'src/panel/header-toolbar.tsx', status: 'added', area: 'unstaged' }
 ]
-
-const COMMIT = {
-  id: '4be1f02000000000000000000000000000000000',
-  displayId: '4be1f02',
-  parentIds: [],
-  subject: 'Move settings sections into tabs',
-  message: 'Move settings sections into tabs',
-  author: 'Sam Rivera',
-  timestamp: 1_763_000_000_000
-}
-
-function createPrAction(disabled: boolean): PrimaryAction {
-  return {
-    kind: 'create_pr',
-    label: 'Create PR',
-    title: disabled ? 'Push this branch before creating a PR' : 'Create a pull request',
-    disabled
-  }
-}
 
 function summaryFor(scenario: Scenario): GitBranchCompareSummary {
   const base = {
@@ -143,7 +124,7 @@ function Panel(scenario: Scenario) {
     compareBaseRef: 'origin/main',
     entries: files.map((entry) => ({ ...entry, added: 12, removed: 3 })),
     gitHistoryContextKey: 'fixture-history',
-    gitHistoryState: { status: 'ready', result: null },
+    gitHistoryState: { status: 'ready', result: HISTORY_PAGE },
     openAllDiffs: () => {},
     openHistoryCommitDiff: async () => {},
     refreshGitHistory: async () => {},
@@ -372,14 +353,13 @@ export const noGitNarrow = noGit.narrow
 export const noGitStandard = noGit.standard
 export const noGitWide = noGit.wide
 
-export const commitScope = defineFixture({
-  width: panelWidth(240),
-  render: () => (
-    <Panel
-      scope={{ kind: 'commit', commit: COMMIT, pickedBaseOid: 'b1', pickedFromBranchPage: true }}
-    />
-  )
+const commitScopeVariants = variants({
+  scope: { kind: 'commit', commit: COMMIT, pickedBaseOid: 'b1', pickedFromBranchPage: true }
 })
+export const commitScope = commitScopeVariants.narrow
+export const commitScopeMinimum = commitScopeVariants.minimum
+export const commitScopeStandard = commitScopeVariants.standard
+export const commitScopeWide = commitScopeVariants.wide
 function openOverflowMenu(frame: HTMLElement): void {
   frame
     .querySelector('button[aria-label="More source control actions"]')
