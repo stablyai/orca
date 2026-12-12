@@ -23010,7 +23010,7 @@
       },
       "tool": {
         "result": "Résultat",
-        "exitCode": "quitter {{value0}}",
+        "exitCode": "code de sortie {{value0}}",
         "milliseconds": "{{value0}}ms",
         "failedCount": "{{value0}} a échoué",
         "failedCallsLabel": "Appels d'outil ayant échoué : {{value0}}",
