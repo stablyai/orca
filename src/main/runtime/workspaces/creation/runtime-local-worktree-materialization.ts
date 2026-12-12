@@ -26,8 +26,8 @@ import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
 import {
-  cleanupCompanionMembersForWorktree,
   materializeCompanionMembersForWorktree,
+  rollbackCreatedCompanionMembers,
   type ProjectMultiMemberWorktreePlan
 } from '../task-folder/project-worktree-companion-members'
 
@@ -185,19 +185,20 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     )
   } catch (error) {
     if (materializedTaskFolder) {
-      await removeWorktree(repo.path, created.path, true, {
-        ...localWorktreeGitOptions,
-        deleteBranch: !checkoutExistingBranch,
-        forceBranchDelete: !checkoutExistingBranch
-      }).catch(() => undefined)
-      await cleanupCompanionMembersForWorktree({
+      await rollbackCreatedCompanionMembers({
         taskFolderRoot: materializedTaskFolder.taskFolderRoot,
         members: materializedTaskFolder.members,
         anchorCheckoutPath: created.path,
         force: true,
         forceBranchDelete: !checkoutExistingBranch,
-        deleteBranch: !checkoutExistingBranch
-      }).catch(() => undefined)
+        deleteBranch: !checkoutExistingBranch,
+        removeAnchor: () =>
+          removeWorktree(repo.path, created.path, true, {
+            ...localWorktreeGitOptions,
+            deleteBranch: !checkoutExistingBranch,
+            forceBranchDelete: !checkoutExistingBranch
+          })
+      })
     }
     throw error
   }

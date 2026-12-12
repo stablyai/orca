@@ -10,7 +10,12 @@ import type {
 import { planTaskFolderLayout } from '../../../../shared/project/task-folder/task-folder-layout-plan'
 import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
-import { isTaskFolderGitDirty, runTaskFolderGit, taskFolderBranchExists } from './task-folder-git'
+import {
+  isTaskFolderGitDirty,
+  runTaskFolderGit,
+  sortDeepestFirst,
+  taskFolderBranchExists
+} from './task-folder-git'
 
 export type CreateTaskFolderOptions = {
   id?: string
@@ -118,7 +123,7 @@ async function rollbackCreatedItems(
   items: readonly CreatedRollbackItem[],
   taskRootPath: string
 ): Promise<void> {
-  for (const item of items.toReversed()) {
+  for (const item of sortDeepestFirst(items.toReversed(), (entry) => entry.checkoutPath)) {
     if (item.kind === 'git') {
       try {
         await runTaskFolderGit(item.sourcePath, [
@@ -307,7 +312,8 @@ export async function removeTaskFolderWorkspace(
     }
   }
 
-  for (const member of record.members) {
+  // Why: removing a containing checkout first would delete a nested member's folder before git unregisters it.
+  for (const member of sortDeepestFirst(record.members, (entry) => entry.checkoutPath)) {
     if (member.kind === 'git') {
       const removeArgs = options.force
         ? ['worktree', 'remove', '--force', member.checkoutPath]
