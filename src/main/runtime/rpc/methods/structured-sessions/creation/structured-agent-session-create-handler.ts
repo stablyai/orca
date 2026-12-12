@@ -13,6 +13,7 @@ import { agentSessionRefusalError } from '../../../../../../shared/agent-session
 import { agentSessionFingerprintConflict } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import type { RpcContext } from '../../../core'
+import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
 import {
   ensureStructuredHostInstalled as ensureHostInstalled,
   requireStructuredHost as requireHost,
@@ -32,6 +33,7 @@ import {
   structuredAgentSessionCreateIntentFingerprint
 } from './structured-agent-session-create'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
+import { expectCreatorToReadPromptSuggestions } from './structured-agent-session-creator-reads'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { projectReceiptDeviceAttach } from '../subscriptions/structured-agent-session-receipt-devices'
 import {
@@ -161,6 +163,12 @@ async function resolveAndCommitStructuredAgentSessionCreate(
         ctx.callerScope,
         homeTabListOf(callerTabPerson(ctx.callerScope), workspaceId, ctx.runtime.bots.list())
       )
+    if (isPersonRpcCaller(ctx) && (!prepared.atRest || prepared.atRest.firstMessage)) {
+      expectCreatorToReadPromptSuggestions(prepared.host, {
+        sessionId: params.envelope.sessionId,
+        agent: prepared.attachParams.agent
+      })
+    }
     const created = await commitStructuredAgentSessionCreate({
       runtime: ctx.runtime,
       caller: callerFor(ctx),

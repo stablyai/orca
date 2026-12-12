@@ -30,6 +30,8 @@ export type ClaudeStructuredSpawnOptions = {
   fastModeAtStart: boolean
   /** The chat was saved in Plan; a kept agent may still be in it. */
   savedPlan: boolean
+  /** The setting and CLI allow suggestions; a kept agent may run with them whatever this launch asks. */
+  suggestionsAllowed?: boolean
 } & Partial<Pick<ClaudeSession, 'cliFlag' | 'flagSettingsControl'>>
 
 /** Pass SDK-valid saved choices through; let the installed CLI reject unsupported values. */
@@ -78,7 +80,8 @@ export function claudeStructuredSpawnOptions(input: {
     sdkOptions,
     options,
     fastModeAtStart,
-    savedPlan: input.saved?.interactionMode === 'plan'
+    savedPlan: input.saved?.interactionMode === 'plan',
+    suggestionsAllowed: sdkOptions.promptSuggestions === true
   }
 }
 
@@ -116,7 +119,7 @@ export function adoptClaudeStructuredSpawnOptions(
   session.savedPlan = spawn.savedPlan
   session.cliFlag = spawn.cliFlag
   session.flagSettingsControl = spawn.flagSettingsControl
-  session.promptSuggestionPause = spawn.sdkOptions.promptSuggestions
+  session.promptSuggestionPause = spawn.suggestionsAllowed
     ? claudePromptSuggestionPause()
     : undefined
   const fastMode = spawn.options.get('fastMode')
