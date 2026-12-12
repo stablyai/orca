@@ -1,4 +1,5 @@
 import { it, expect, vi } from 'vitest'
+import { StructuredAgentSessionLaunchContinuationOnce } from '../runtime/agent-session/lifecycle/structured-agent-session-launch-continuation'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   setStructuredAgentSessionHost,
@@ -19,7 +20,10 @@ it('defers during recovery and distinguishes starts and children from saved reco
   const rig = await createRestTestRig()
   try {
     setStructuredAgentSessionHost(null)
-    expect(structuredAgentIdle('claude', true)).toBe(false)
+    expect(structuredAgentIdle('claude', false)).toBe(false)
+    const launch = new StructuredAgentSessionLaunchContinuationOnce()
+    launch.start(undefined)
+    expect(structuredAgentIdle('claude', (await launch.continued).noHost === true)).toBe(true)
     setStructuredAgentSessionHost(rig.host)
     expect(structuredAgentIdle('claude', false)).toBe(false)
     await foundRestTestChat(rig)
@@ -51,6 +55,13 @@ it('ignores plain shells but counts local team launches', async () => {
     terminalHandle: 'term_shell'
   })
   expect(runtime.hasLocalAgentPty('claude')).toBe(false)
+  const shell = runtime.ptysVisibleTo('owner').get('shell')
+  if (!shell) {
+    throw new Error('missing shell')
+  }
+  shell.foregroundAgent = 'claude'
+  expect(runtime.hasLocalAgentPty('claude')).toBe(true)
+  shell.foregroundAgent = null
   runtime.registerPty('teams', 'repo::/wt', null, {
     tabId: 'tab_teams',
     leafId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',

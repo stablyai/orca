@@ -7,6 +7,7 @@ import { readDesktopCoreOwner } from '../../../shared/backend/desktop-core-owner
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { structuredAgentIdle } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { structuredAgentSessionHostRefusal } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
 
 export function registerAgentCliAutoUpdate(store: Store, runtime: OrcaRuntimeService): void {
   let state: AgentCliAutoUpdateState = { agent: 'claude', status: 'idle' }
@@ -47,8 +48,10 @@ export function registerAgentCliAutoUpdate(store: Store, runtime: OrcaRuntimeSer
     }
   })
   void runtime.structuredAgentSessionLaunchContinuation.continued
-    .then(() => {
-      recovered = true
+    .then(async (outcome) => {
+      await outcome.goneCut
+      recovered =
+        !outcome.cutUnknown || (outcome.noHost === true && !structuredAgentSessionHostRefusal())
       return evaluate()
     })
     .catch((error) => console.warn('[agent-cli-update] Startup evaluation failed', error))

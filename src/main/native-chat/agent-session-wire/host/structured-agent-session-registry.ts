@@ -79,5 +79,5 @@ export function getStructuredAgentSessionHost(): StructuredAgentSessionHost | nu
 }
 
 export function structuredAgentIdle(agent: string, recovered: boolean): boolean {
-  return recovered && host?.reads.hasRunningAgent(agent) === false
+  return recovered && !host?.reads.hasRunningAgent(agent)
 }

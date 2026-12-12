@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
+  expire,
   findOwnAgentCli,
   invalidateAgentCliReleaseCache,
   latestAgentCliRelease,
@@ -9,6 +10,7 @@ const {
   refreshModelRequirementsOnDemand,
   runProcess
 } = vi.hoisted(() => ({
+  expire: vi.fn(),
   findOwnAgentCli: vi.fn(),
   invalidateAgentCliReleaseCache: vi.fn(),
   latestAgentCliRelease: vi.fn(),
@@ -26,7 +28,7 @@ vi.mock('../native-chat/agent-model-catalog/agent-model-catalog-input-stamp', ()
   agentModelCatalogInputStamp: async () => 'launcher'
 }))
 vi.mock('../native-chat/agent-model-catalog/agent-model-catalog-store', () => ({
-  agentModelCatalogStore: { expireLaunchScopes: () => {} }
+  agentModelCatalogStore: { expireLaunchScopes: expire }
 }))
 vi.mock('./agent-cli-latest-release', () => ({
   invalidateAgentCliReleaseCache,
@@ -264,6 +266,7 @@ function unattended() {
     cli: cliAt(found),
     targetVersion: '2.0.0',
     signal: new AbortController().signal,
+    onStart: vi.fn(),
     admit: async () => true
   }
 }
@@ -281,6 +284,7 @@ it.each([null, '1.9.0', '2.0.0', '2.0.1'])(
       }
     }
     const result = await runAgentCliUpdate('claude', {}, unattended())
+    expect(expire).toHaveBeenCalledOnce()
     expect(result.ok).toBe(after === '2.0.0' || after === '2.0.1')
     if (!after) {
       expect(result).toMatchObject({ output: "Couldn't verify update" })
@@ -333,5 +337,44 @@ it.each([false, true])(
     slots.resolve()
     await Promise.all([...active, auto, manual, first.promise])
     expect(order[3]).toBe(promote ? '/bin/claude' : '/bin/antigravity')
+  }
+)
+
+it.each(['busy', 'opt-out', 'admitted'])(
+  'preserves a manual request joining during automatic admission (%s)',
+  async (reason) => {
+    found = `/native/promote-${reason}`
+    onDisk = new Map([[found, '1.0.0']])
+    update = () => {
+      onDisk.set(found, '2.0.0')
+    }
+    const queued = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const controller = new AbortController()
+    const onStart = vi.fn()
+    const auto = runAgentCliUpdate(
+      'claude',
+      {},
+      {
+        ...unattended(),
+        onStart,
+        signal: controller.signal,
+        admit: async () => {
+          queued.resolve()
+          await resume.promise
+          return reason !== 'busy'
+        }
+      }
+    )
+    await queued.promise
+    const manual = runAgentCliUpdate('claude', {})
+    if (reason === 'opt-out') {
+      controller.abort()
+    }
+    resume.resolve()
+    expect(await manual).toEqual({ ok: true })
+    await auto
+    expect(onStart).not.toHaveBeenCalled()
+    expect(runProcess).toHaveBeenCalledOnce()
   }
 )

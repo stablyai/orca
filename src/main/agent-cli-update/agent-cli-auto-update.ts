@@ -19,6 +19,7 @@ import {
 import { findOwnAgentCli } from './agent-cli-own-install'
 import { isAgentCliAutoUpdateEligible } from './agent-cli-auto-update-admission'
 import {
+  releaseAgentCliReservation,
   canRecordAgentCliAttempt,
   readAgentCliAutoUpdateAttempt,
   recordAgentCliAutoUpdateAttempt,
@@ -102,7 +103,10 @@ export function createAgentCliAutoUpdate(
     controller = new AbortController()
     const { signal } = controller
     try {
-      recovery ??= reconcileAgentCliAutoUpdateAttempts()
+      recovery ??= reconcileAgentCliAutoUpdateAttempts().catch((error) => {
+        recovery = undefined
+        throw error
+      })
       await recovery
       if (signal.aborted || busy() || !automatic()) {
         return
@@ -125,13 +129,12 @@ export function createAgentCliAutoUpdate(
         attemptedAt: Date.now(),
         noticeShown: false
       }
-      if (
-        !canRecordAgentCliAttempt(await readAgentCliAutoUpdateAttempt(install), attempt) ||
-        !valid()
-      ) {
+      const previous = await readAgentCliAutoUpdateAttempt(install)
+      if (!canRecordAgentCliAttempt(previous, attempt) || !valid()) {
         return
       }
       let reserved = false
+      let started = false
       const result = await runAgentCliUpdate('claude', candidate.settings, {
         cli,
         targetVersion,
@@ -150,14 +153,16 @@ export function createAgentCliAutoUpdate(
             return false
           }
           reserved = await recordAgentCliAutoUpdateAttempt(install, attempt)
-          if (!reserved || !valid()) {
-            return false
-          }
+          return reserved && valid()
+        },
+        onStart: () => {
+          started = true
           changed({ agent: 'claude', status: 'running', targetVersion })
-          return true
         }
       }).catch(() => ({ ok: false as const, output: 'Update failed' }))
-      if (reserved) {
+      if (reserved && !started) {
+        await releaseAgentCliReservation(install, attempt, previous)
+      } else if (started) {
         const outcome = result.ok ? 'succeeded' : 'failed'
         const detail =
           !result.ok && result.output === "Couldn't verify update" ? result.output : 'Update failed'

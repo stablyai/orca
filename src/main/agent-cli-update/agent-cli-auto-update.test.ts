@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
@@ -9,6 +9,7 @@ import {
   readAgentCliAutoUpdateAttempt,
   recordAgentCliAutoUpdateAttempt
 } from './agent-cli-auto-update-attempts'
+import * as attempts from './agent-cli-auto-update-attempts'
 import { runAgentCliUpdate } from './agent-cli-update-service'
 
 const { find, eligible, refresh, policy, pin, run } = vi.hoisted(() => ({
@@ -76,6 +77,7 @@ beforeEach(async () => {
     if (!auto || !(await auto.admit(cli, '1.0.0'))) {
       return { ok: false, output: 'deferred' }
     }
+    auto.onStart()
     return { ok: false, output: "Couldn't verify update" }
   })
 })
@@ -178,6 +180,7 @@ it.skipIf(process.platform === 'win32')('finishes a started mutation after opt-o
     if (!auto || !(await auto.admit(cli, '1.0.0'))) {
       return { ok: false, output: 'deferred' }
     }
+    auto.onStart()
     settings.agentCliUpdateMode = 'off'
     runner.cancel()
     return { ok: true }
@@ -186,3 +189,57 @@ it.skipIf(process.platform === 'win32')('finishes a started mutation after opt-o
   expect(changed).toHaveBeenLastCalledWith({ agent: 'claude', targetVersion, status: 'succeeded' })
   expect(await readAgentCliAutoUpdateAttempt(install)).toMatchObject({ outcome: 'succeeded' })
 })
+
+it.skipIf(process.platform === 'win32')(
+  'retries transient startup reconciliation and memoizes success',
+  async () => {
+    const { runner } = setup()
+    const file = join(root, 'agent-cli-auto-update-attempts.json')
+    const reconcile = vi.spyOn(attempts, 'reconcileAgentCliAutoUpdateAttempts')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await writeFile(file, '{')
+      await runner.evaluate()
+      expect(run).not.toHaveBeenCalled()
+      await rm(file)
+      await runner.evaluate()
+      await runner.evaluate()
+      expect(run).toHaveBeenCalledOnce()
+      expect(reconcile).toHaveBeenCalledTimes(2)
+    } finally {
+      warn.mockRestore()
+      reconcile.mockRestore()
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'restores prior history when a child starts during reservation and retries the same target',
+  async () => {
+    const { runner, busy, changed } = setup()
+    const prior = { highestTargetVersion: '1.9.0', attemptedAt: 100, noticeShown: false } as const
+    await recordAgentCliAutoUpdateAttempt(install, { ...prior, outcome: 'pending' })
+    await recordAgentCliAutoUpdateAttempt(install, { ...prior, outcome: 'succeeded' })
+    const record = attempts.recordAgentCliAutoUpdateAttempt
+    const spy = vi
+      .spyOn(attempts, 'recordAgentCliAutoUpdateAttempt')
+      .mockImplementationOnce(async (...args) => {
+        const reserved = await record(...args)
+        busy.mockReturnValue(true)
+        return reserved
+      })
+    try {
+      await runner.evaluate()
+      expect(changed).not.toHaveBeenCalled()
+      expect(await readAgentCliAutoUpdateAttempt(install)).toEqual({
+        ...prior,
+        outcome: 'succeeded'
+      })
+      busy.mockReturnValue(false)
+      await runner.evaluate()
+      expect(changed).toHaveBeenCalledTimes(2)
+    } finally {
+      spy.mockRestore()
+    }
+  }
+)

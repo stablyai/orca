@@ -106,6 +106,34 @@ export function recordAgentCliAutoUpdateAttempt(
   })
 }
 
+export function releaseAgentCliReservation(
+  install: Install,
+  attempt: Attempt,
+  previous: Attempt | undefined
+): Promise<void> {
+  const file = ledgerPath()
+  const key = installKey(install)
+  return runKeyedSerializedOperation(writes, file, async () => {
+    const ledger = await readLedger(file)
+    const current = ledger[key]
+    if (
+      current?.outcome !== 'pending' ||
+      current.highestTargetVersion !== attempt.highestTargetVersion ||
+      current.attemptedAt !== attempt.attemptedAt
+    ) {
+      return
+    }
+    if (previous) {
+      ledger[key] = previous
+    } else {
+      delete ledger[key]
+    }
+    if (!(await writeDurableSecureJsonFile(file, ledger))) {
+      throw new Error('Could not release CLI update reservation')
+    }
+  })
+}
+
 export function reconcileAgentCliAutoUpdateAttempts(): Promise<void> {
   const file = ledgerPath()
   return runKeyedSerializedOperation(writes, file, async () => {

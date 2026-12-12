@@ -55,9 +55,10 @@ type AutoUpdate = {
   cli: OwnAgentCli
   targetVersion: string
   signal: AbortSignal
+  onStart: () => void
   admit: (cli: OwnAgentCli, version: string) => Promise<boolean>
 }
-type Run = { rank: number; auto?: AutoUpdate; started: boolean }
+type Run = { manual?: AgentCliUpdateSettings; auto?: AutoUpdate; started: boolean }
 const runs = new Map<AgentCliUpdateAgent, { run: Run; result: Promise<AgentCliUpdateRunResult> }>()
 // Calls of checkAgentCliUpdates not yet answered, with the agents updated while they were out.
 const answering = new Set<{
@@ -215,9 +216,8 @@ async function updateAgentCli(
   if (!cli) {
     return { ok: false, output: `No ${agent} command of your own was found on this computer.` }
   }
-  const { auto } = run
-  const version = await installedVersion(agent, cli, auto ? 'fresh' : false)
-  if (auto && (!version || !isValidAppVersion(version))) {
+  const version = await installedVersion(agent, cli, run.auto ? 'fresh' : false)
+  if (run.auto && (!version || !isValidAppVersion(version))) {
     return { ok: false, output: "Couldn't verify update" }
   }
   // An unread version compares equal to every gate, so the agent's own update still runs.
@@ -227,8 +227,9 @@ async function updateAgentCli(
   }
   const command = planCommand(cli, plan)
   let result: UpdaterRun
-  const release = await installers.acquire(() => run.rank, auto?.signal)
+  const release = await installers.acquire(() => (run.manual ? 0 : 1), run.auto?.signal)
   try {
+    const { auto } = run
     if (
       auto &&
       (!version || auto.signal.aborted || !(await auto.admit(cli, version)) || auto.signal.aborted)
@@ -236,6 +237,7 @@ async function updateAgentCli(
       return { ok: false, output: 'Update deferred' }
     }
     run.started = true
+    run.auto?.onStart()
     result = await runAgentCliUpdater({
       program: cli.program,
       args: plan.args,
@@ -249,22 +251,19 @@ async function updateAgentCli(
     return { ok: false, output: error instanceof Error ? error.message : String(error), command }
   } finally {
     release()
-  }
-  // New chats and the model list read the replaced binary.
-  const expire = () =>
-    agentModelCatalogStore.expireLaunchScopes((catalogAgent) => catalogAgent === agent)
-  if (!auto) {
-    expire()
+    if (run.started) {
+      agentModelCatalogStore.expireLaunchScopes((catalogAgent) => catalogAgent === agent)
+    }
   }
   // The update may move the binary or leave its launcher untouched, so the CLI a new chat finds is read anew.
   const updated = (await findOwnAgentCli(agent, settings).catch(() => null)) ?? cli
   forgetInstalledVersion(cli)
   const after = await installedVersion(agent, updated, 'fresh')
-  if (auto) {
-    if (!after || !isValidAppVersion(after) || compareAppVersions(after, auto.targetVersion) < 0) {
+  const target = run.auto?.targetVersion
+  if (target) {
+    if (!after || !isValidAppVersion(after) || compareAppVersions(after, target) < 0) {
       return { ok: false, output: "Couldn't verify update", command }
     }
-    expire()
     return { ok: true }
   }
   // Spinners and colours mean nothing outside a terminal; every client shows this as plain text.
@@ -300,12 +299,13 @@ export function runAgentCliUpdate(
 ): Promise<AgentCliUpdateRunResult> {
   const existing = runs.get(agent)
   if (existing) {
-    if (!auto) {
-      existing.run.rank = 0
+    if (!auto && existing.run.auto && !existing.run.started) {
+      existing.run.manual = settings
+      existing.run.auto = undefined
     }
     return existing.result
   }
-  const run: Run = { rank: auto ? 1 : 0, auto, started: false }
+  const run: Run = { manual: auto ? undefined : settings, auto, started: false }
   // Later checks start their own read behind the update, and calls already out read this agent again.
   checks.delete(agent)
   for (const call of answering) {
@@ -313,14 +313,20 @@ export function runAgentCliUpdate(
       call.updated.add(agent)
     }
   }
-  const result = updateThroughGate(agent, () => updateAgentCli(agent, settings, run)).finally(
-    () => {
-      runs.delete(agent)
-      if (!auto || run.started) {
-        notifyAgentCliUpdateFinished(agent)
-      }
+  const result = updateThroughGate(agent, async () => {
+    const first = updateAgentCli(agent, run.manual ?? settings, run)
+    if (!run.auto) {
+      return first
     }
-  )
+    // Opt-out can cancel the queued permit while a manual caller is joining.
+    const answer = await first.catch(() => ({ ok: false as const, output: 'Update deferred' }))
+    return run.manual && !run.started ? updateAgentCli(agent, run.manual, run) : answer
+  }).finally(() => {
+    runs.delete(agent)
+    if (!auto || run.started) {
+      notifyAgentCliUpdateFinished(agent)
+    }
+  })
   runs.set(agent, { run, result })
   return result
 }

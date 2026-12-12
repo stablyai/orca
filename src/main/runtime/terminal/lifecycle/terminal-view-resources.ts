@@ -44,9 +44,9 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
       if (
         !pty.connectionId &&
         !pty.isWsl &&
-        pty.launchAgent &&
-        optionCatalogAgent(pty.launchAgent) === agent &&
-        pty.connected
+        pty.connected &&
+        ((pty.launchAgent && optionCatalogAgent(pty.launchAgent) === agent) ||
+          (pty.foregroundAgent && optionCatalogAgent(pty.foregroundAgent) === agent))
       ) {
         return true
       }
