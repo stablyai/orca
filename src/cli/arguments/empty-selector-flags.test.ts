@@ -162,6 +162,34 @@ describe('empty selector flags', () => {
         ['body', 'x']
       ]
     ],
+    ['reference add', 'url', ['reference', 'add'], [['worktree', 'name:api']]],
+    // A blank entry among --url/--key values used to attach or detach fewer links than named.
+    [
+      'reference add (blank among urls)',
+      'url',
+      ['reference', 'add'],
+      [['worktree', 'name:api']],
+      `https://github.com/acme/api/pull/1${REPEATED_FLAG_SEPARATOR}`
+    ],
+    ['reference remove', 'key', ['reference', 'remove'], [['worktree', 'name:api']]],
+    [
+      'reference remove (blank among keys)',
+      'key',
+      ['reference', 'remove'],
+      [
+        ['worktree', 'name:api'],
+        ['url', 'https://github.com/acme/api/pull/1']
+      ],
+      `key-1${REPEATED_FLAG_SEPARATOR}`
+    ],
+    ['worktree create', 'reference', ['worktree', 'create'], [['name', 'api']]],
+    [
+      'worktree create (blank among references)',
+      'reference',
+      ['worktree', 'create'],
+      [['name', 'api']],
+      `https://github.com/acme/api/pull/1${REPEATED_FLAG_SEPARATOR}`
+    ],
     [
       'reference add',
       'reference-site',
