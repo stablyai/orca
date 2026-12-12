@@ -48,6 +48,7 @@ export type RuntimeRepositoryCommandSurface = {
   deleteFolderWorkspace: RuntimeProjectGroupController['deleteFolderWorkspace']
   scanNestedRepos: RuntimeNestedRepoImport['scan']
   importNestedRepos: RuntimeNestedRepoImport['import']
+  createServerDirectory: RuntimeServerEnvironmentCommands['createDirectory']
   browseServerDir: RuntimeServerEnvironmentCommands['browseDirectory']
   isGitAvailable: RuntimeServerEnvironmentCommands['isGitAvailable']
   listSparsePresets: RuntimeRepositorySparsePresets['list']
@@ -168,6 +169,7 @@ export function installRuntimeRepositoryCommandSurface(
       }),
     scanNestedRepos: nested.scan.bind(nested),
     importNestedRepos: nested.import.bind(nested),
+    createServerDirectory: server.createDirectory.bind(server),
     browseServerDir: server.browseDirectory.bind(server),
     isGitAvailable: server.isGitAvailable.bind(server),
     listSparsePresets: sparse.list.bind(sparse),

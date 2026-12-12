@@ -6,11 +6,12 @@ import type { SidebarHostOption } from '../../worktree-list/controls/sidebar-hos
 import { canConnectAddRepoHost, canSelectAddRepoHost } from './add-repo-host-availability'
 
 /**
- * The host Add project opens on: the host it was opened for, then the contextual host, then the
+ * The host Add project opens on: the host it was opened for, then the remembered host, then the contextual host, then the
  * Windows runtime's default WSL host, then the focused host, then this computer (or the paired web runtime).
  */
 export function addRepoOpenTargetHostId({
   preferredHost,
+  rememberedHost,
   defaultHost,
   defaultWslHost,
   focusedHost,
@@ -19,6 +20,7 @@ export function addRepoOpenTargetHostId({
   isWebClient
 }: {
   preferredHost: SidebarHostOption | undefined
+  rememberedHost?: SidebarHostOption
   defaultHost: SidebarHostOption | undefined
   defaultWslHost: SidebarHostOption | undefined
   focusedHost: SidebarHostOption | undefined
@@ -29,6 +31,9 @@ export function addRepoOpenTargetHostId({
   // A dropped folder's WSL host may still be starting; do not require canSelectAddRepoHost yet.
   if (preferredHost && selectableHosts.includes(preferredHost)) {
     return preferredHost.id
+  }
+  if (rememberedHost && selectableHosts.includes(rememberedHost)) {
+    return rememberedHost.id
   }
   if (
     defaultHost &&

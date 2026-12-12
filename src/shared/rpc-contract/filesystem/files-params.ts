@@ -107,6 +107,10 @@ export const FileDirRead = lazyZodSchema(() =>
   })
 )
 
+export const ServerDirectoryCreate = lazyZodSchema(() =>
+  z.object({ parent: z.string().min(1), name: z.string().min(1) })
+)
+
 export const ServerDirectoryBrowse = lazyZodSchema(() =>
   z.object({
     path: z
