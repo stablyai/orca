@@ -12,7 +12,6 @@ import type { SkippedTranscriptRecord } from '../transcripts/session-transcript-
 export const MAX_UNLISTED_ENTRIES = 512
 // Dropping heavy parser state rereads only changed files; persisted session rows survive in cold tier.
 export const MAX_RESUME_ENTRIES = 128
-const IDLE_LISTED_ENTRIES = 512
 const IDLE_UNLISTED_ENTRIES = 64
 const IDLE_RESUME_ENTRIES = 32
 
@@ -124,9 +123,6 @@ export function trimSessionParseCacheForIdle(): void {
   }
   readScopeCwds.clear()
   scopeKnowledge.clear()
-  if (listedPaths.size > IDLE_LISTED_ENTRIES) {
-    trimOldestTranscripts(listedPaths, IDLE_LISTED_ENTRIES, dropRow)
-  }
   if (unlistedPaths.size > IDLE_UNLISTED_ENTRIES) {
     trimOldestTranscripts(unlistedPaths, IDLE_UNLISTED_ENTRIES, dropRow)
   }
@@ -166,7 +162,6 @@ export function sessionParseCacheTranscriptPath(key: string): string {
 // Invalidate both tiers so later lookups cannot resurrect deleted or forcibly reparsed rows.
 export function invalidateSessionParseCacheEntry(path: string): void {
   for (const key of [path, ...[...SHARED_TRANSCRIPT_AGENTS].map((agent) => `${path}#${agent}`)]) {
-    listedPaths.delete(key)
     unlistedPaths.delete(key)
     resumePaths.delete(key)
     cache.delete(key)

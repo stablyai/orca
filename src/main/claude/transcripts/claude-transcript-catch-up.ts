@@ -28,25 +28,9 @@ import {
 const DEFAULT_CLAUDE_CATCH_UP_TIMEOUT_MS = 30_000
 /** What an import too big to land throws: retrying it unchanged lands nothing either. */
 const OVER_CAPS = new Set(['too-large', 'history-workspace-too-large'])
-const MAX_SETTLED_FIRST_TURNS = 1024
 /** Per chat with no saved turn end, for this app run: null when it isn't on its first turn (it never
  *  imports), else the transcript state its first turn was last imported or found over the caps at. */
 const settledFirstTurns = new Map<string, { filePath: string; key: string } | null>()
-
-function recordSettledFirstTurn(
-  sessionId: string,
-  entry: { filePath: string; key: string } | null
-): void {
-  settledFirstTurns.delete(sessionId)
-  settledFirstTurns.set(sessionId, entry)
-  while (settledFirstTurns.size > MAX_SETTLED_FIRST_TURNS) {
-    const oldest = settledFirstTurns.keys().next().value
-    if (oldest === undefined) {
-      break
-    }
-    settledFirstTurns.delete(oldest)
-  }
-}
 
 /** What would change a first-turn import's outcome: the transcript's size and write time. */
 async function transcriptKey(filePath: string): Promise<string | undefined> {
@@ -170,7 +154,7 @@ export async function catchUpClaudeTranscript(input: {
       input.leafUuid === '' && !planned.covered && !!input.fromFirstPrompt && planned.turns === 1
     if (input.leafUuid === '' && !planned.covered && !afterFirstPrompt) {
       if (input.fromFirstPrompt && planned.turns > 1) {
-        recordSettledFirstTurn(input.sessionId, null)
+        settledFirstTurns.set(input.sessionId, null)
       }
       return null
     }
@@ -192,7 +176,7 @@ export async function catchUpClaudeTranscript(input: {
     const key = afterFirstPrompt ? await transcriptKey(filePath) : undefined
     const settleHere = () => {
       if (key !== undefined) {
-        recordSettledFirstTurn(input.sessionId, { filePath, key })
+        settledFirstTurns.set(input.sessionId, { filePath, key })
       }
     }
     settle = settleHere

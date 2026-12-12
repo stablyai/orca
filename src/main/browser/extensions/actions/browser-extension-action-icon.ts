@@ -93,7 +93,6 @@ export function pickToolbarSize<T>(entries: { size: number; value: T }[]): T | n
   return (sorted.find((entry) => entry.size >= TOOLBAR_ICON_PIXELS) ?? sorted.at(-1))?.value ?? null
 }
 
-const MAX_ICON_CACHE_ENTRIES = 256
 const iconCache = new Map<string, Promise<string | null>>()
 
 async function readIconFile(directory: string, relativePath: string): Promise<string | null> {
@@ -135,26 +134,9 @@ export function resolveActionIconDataUrl(
   }
   const key = `${extensionDirectory}\0${path}`
   let cached = iconCache.get(key)
-  if (cached) {
-    iconCache.delete(key)
+  if (!cached) {
+    cached = readIconFile(extensionDirectory, path)
     iconCache.set(key, cached)
-  } else {
-    const pending = readIconFile(extensionDirectory, path).then((dataUrl) => {
-      // Drop failed reads so transient errors are not permanently cached.
-      if (dataUrl === null && iconCache.get(key) === pending) {
-        iconCache.delete(key)
-      }
-      return dataUrl
-    })
-    iconCache.set(key, pending)
-    while (iconCache.size > MAX_ICON_CACHE_ENTRIES) {
-      const oldestKey = iconCache.keys().next().value
-      if (oldestKey === undefined) {
-        break
-      }
-      iconCache.delete(oldestKey)
-    }
-    cached = pending
   }
   return cached
 }

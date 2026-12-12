@@ -82,10 +82,7 @@ export type PdfStreamChunk = {
 }
 
 export class CdpPdfStreamStore {
-  private static readonly MAX_STREAMS = 8
-  private static readonly MAX_TOTAL_BYTES = 64 * 1024 * 1024
   private readonly streams = new Map<string, PdfStream>()
-  private totalBytes = 0
   // Random prefixes avoid collisions with Chromium streams and other store instances.
   private readonly handlePrefix = `${PDF_STREAM_HANDLE_PREFIX}${randomUUID()}-`
   private nextId = 0
@@ -96,23 +93,12 @@ export class CdpPdfStreamStore {
   }
 
   create(data: Buffer): string {
-    while (
-      this.streams.size >= CdpPdfStreamStore.MAX_STREAMS ||
-      (this.streams.size > 0 && this.totalBytes + data.length > CdpPdfStreamStore.MAX_TOTAL_BYTES)
-    ) {
-      const oldestHandle = this.streams.keys().next().value
-      if (oldestHandle === undefined) {
-        break
-      }
-      this.delete(oldestHandle)
-    }
     const handle = `${this.handlePrefix}${++this.nextId}`
     this.streams.set(handle, {
       data,
       offset: 0,
       cleanupTimer: this.scheduleCleanup(handle)
     })
-    this.totalBytes += data.length
     return handle
   }
 
@@ -152,7 +138,6 @@ export class CdpPdfStreamStore {
       clearTimeout(stream.cleanupTimer)
     }
     this.streams.clear()
-    this.totalBytes = 0
   }
 
   private scheduleCleanup(handle: string): ReturnType<typeof setTimeout> {
@@ -177,6 +162,5 @@ export class CdpPdfStreamStore {
     }
     clearTimeout(stream.cleanupTimer)
     this.streams.delete(handle)
-    this.totalBytes = Math.max(0, this.totalBytes - stream.data.length)
   }
 }
