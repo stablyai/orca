@@ -1,5 +1,4 @@
 import { nativeChatApprovalAcceptKey } from '../../native-chat-agent-support'
-import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 
 /** The facts in a status row's `{ approval: { tool, summary } }` envelope; callers own labels. */
 export type NativeChatApprovalEnvelope = {
@@ -101,8 +100,7 @@ export function buildNativeChatStartupMenuPrompt(menu: {
   description?: string
   choices: NativeChatStartupMenuChoice[]
 }): string {
-  const description =
-    menu.description && sliceAtCodeUnitLimit(menu.description, STARTUP_MENU_DESCRIPTION_MAX)
+  const description = menu.description?.slice(0, STARTUP_MENU_DESCRIPTION_MAX)
   return JSON.stringify({ startupMenu: { ...menu, ...(description ? { description } : {}) } })
 }
 
