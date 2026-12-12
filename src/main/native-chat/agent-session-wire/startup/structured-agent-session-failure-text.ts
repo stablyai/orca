@@ -41,6 +41,7 @@ const TYPED_START_REFUSALS = [
   'cliMissing',
   'historyTooLarge',
   'managedAccountEnvOverride',
+  'projectAgentAccessDenied',
   'accountSwitchInProgress',
   'managedAccountUnsupported',
   'launchFolderMissing',

@@ -218,7 +218,7 @@ export class CodexSharedServerPool {
       windowsJob ? windowsJob.connect(connect) : connect,
       this.sweep,
       this.relaying && !windowsJob && !spec.key.endsWith(':app')
-        ? { chatKey: codexSharedRelayChatKey(spec.key) }
+        ? { chatKey: codexSharedRelayChatKey(spec.key, spec.retainedLaunchKey) }
         : undefined
     )
     this.track(server)

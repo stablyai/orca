@@ -13,6 +13,7 @@ import type { CodexSharedServerProcessSweep } from './codex-shared-server-chat-w
 import {
   codexPooledRunGate,
   codexSharedRelayServerKey,
+  codexSharedRelayRetainedLaunchKey,
   type CodexPooledRun,
   type CodexPooledServerPlacement
 } from './codex-shared-server-kept-runs'
@@ -32,9 +33,14 @@ export class CodexKeptServers {
   constructor(private readonly host: PoolHost) {
     this.servers = new PooledRelayServers({
       reattach: (spec, relay, run) => this.reattachServer(spec, relay, run),
-      validate: (spec, server) => this.assertLaunchMatches(spec, server.spec.key),
+      validate: (spec, server) =>
+        this.assertLaunchMatches(spec, server.spec.key, server.spec.retainedLaunchKey),
       validateRelay: (spec, relay) =>
-        this.assertLaunchMatches(spec, codexSharedRelayServerKey(relay.info.chatKey))
+        this.assertLaunchMatches(
+          spec,
+          codexSharedRelayServerKey(relay.info.chatKey),
+          codexSharedRelayRetainedLaunchKey(relay.info.chatKey)
+        )
     })
   }
 
@@ -117,11 +123,12 @@ export class CodexKeptServers {
     run: CodexPooledRun
   ): CodexSharedServer {
     const originalKey = codexSharedRelayServerKey(relay.info.chatKey)
-    this.assertLaunchMatches(spec, originalKey)
+    const retainedLaunchKey = codexSharedRelayRetainedLaunchKey(relay.info.chatKey)
+    this.assertLaunchMatches(spec, originalKey, retainedLaunchKey)
     const key = originalKey ?? spec.key
     const server = this.host.track(
       new CodexSharedServer(
-        { ...spec, key },
+        { ...spec, key, retainedLaunchKey },
         (freed) => this.host.freed(freed),
         undefined,
         this.host.sweep(),
@@ -132,11 +139,19 @@ export class CodexKeptServers {
     return server
   }
 
-  private assertLaunchMatches(spec: CodexSharedServer['spec'], originalKey: string | null): void {
-    if (spec.enforceAccountAccess && originalKey !== spec.key) {
+  private assertLaunchMatches(
+    spec: CodexSharedServer['spec'],
+    originalKey: string | null,
+    retainedLaunchKey?: string
+  ): void {
+    if (
+      spec.enforceAccountAccess &&
+      originalKey !== spec.key &&
+      (!retainedLaunchKey || retainedLaunchKey !== spec.retainedLaunchKey)
+    ) {
       throw new AgentSessionPreSpawnError(
         new ProjectAgentAccessError(
-          'Agent access: the kept Codex process has a different launch identity. Close its previous run before restarting this chat.'
+          'Agent access: the kept Codex process has a different launch identity. If its original account is allowed, restore that account and its launch settings, reopen this chat, then stop the earlier run.'
         ),
         { reason: 'projectAgentAccessDenied' }
       )

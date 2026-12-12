@@ -12,7 +12,10 @@ import type { PtyIpcSpawnState } from './spawn-state'
 import { localPtySpawnCwd } from '../host-env/spawn-cwd'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
-export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promise<void> {
+export async function preparePtyIpcSpawnPreflight(
+  ctx: PtyIpcSpawnState,
+  accessOnly = false
+): Promise<void> {
   const args = ctx.args
   // Establish local daemon identity before yielding so early output can be hidden; SSH execution is rejected here.
   ctx.provider = getProvider(getConnectionExecutionHostId(args.connectionId))
@@ -24,7 +27,10 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
   ctx.effectiveSessionAppId = ctx.effectiveSessionId
   ctx.initiallyHidden = args.initiallyHidden === true
   ctx.preSpawnHiddenMarkId =
-    ctx.initiallyHidden && ctx.isDaemonHostSpawn && ctx.effectiveSessionAppId !== undefined
+    !accessOnly &&
+    ctx.initiallyHidden &&
+    ctx.isDaemonHostSpawn &&
+    ctx.effectiveSessionAppId !== undefined
       ? ctx.effectiveSessionAppId
       : null
   if (ctx.preSpawnHiddenMarkId !== null) {
@@ -70,7 +76,10 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
       args.sessionId ?? (ctx.isDaemonHostSpawn ? mintPtySessionId(args.worktreeId) : undefined)
     ctx.effectiveSessionAppId = ctx.effectiveSessionId
     ctx.preSpawnHiddenMarkId =
-      ctx.initiallyHidden && ctx.isDaemonHostSpawn && ctx.effectiveSessionAppId !== undefined
+      !accessOnly &&
+      ctx.initiallyHidden &&
+      ctx.isDaemonHostSpawn &&
+      ctx.effectiveSessionAppId !== undefined
         ? ctx.effectiveSessionAppId
         : null
     if (previousHiddenMarkId !== ctx.preSpawnHiddenMarkId) {

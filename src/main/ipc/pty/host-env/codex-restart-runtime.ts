@@ -9,6 +9,8 @@ import type { RuntimePtyController } from '../../../runtime/terminal/lifecycle/r
 import type { RuntimePtySpawnState } from '../runtime/spawn-state'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { tryGetProviderForPty } from '../provider/registry'
+import { agentPaneReplacementAccessCheck } from '../runtime/replacement-agent-access'
+import { ProjectAgentAccessError } from '../../../agent-launch/access/project-agent-access-error'
 import {
   CODEX_WINDOWS_RESTART_KEPT_RUNNING,
   CODEX_WINDOWS_RESTART_UNAVAILABLE,
@@ -74,13 +76,14 @@ export async function prepareWindowsCodexAccountRestart(args: {
   shareHistoryAcrossAccounts: boolean
   prepareCodexResumeHome: (args: PrepareCodexResumeHomeArgs) => PreparedCodexResumeHome | null
   beforeStop?: () => void
-  stop: () => Promise<void>
+  assertAgentAccess?: (candidateHomes?: readonly string[]) => Promise<void>
+  stop: (candidateHomes?: readonly string[]) => Promise<void>
   hasStopResult: () => boolean
 }): Promise<{ prepared: PreparedCodexResumeHome | null; keptOldAccount?: boolean } | null> {
   let stopStarted = false
-  const runStop = async () => {
+  const runStop = async (candidateHomes?: readonly string[]) => {
     stopStarted = true
-    await args.stop()
+    await args.stop(candidateHomes)
   }
   const providerSession = normalizeAgentProviderSession(args.resumeProviderSession)
   const owner =
@@ -116,13 +119,18 @@ export async function prepareWindowsCodexAccountRestart(args: {
     ptyId: args.replacesPtyId,
     homeRoute: owner.record?.homeRoute,
     allowIdlePreStopCheck: windowsFallbackLockProvenPtyIds.has(args.replacesPtyId),
-    stop: async () => {
+    stop: async (candidateHomes) => {
+      if (args.assertAgentAccess) {
+        await args.assertAgentAccess(candidateHomes)
+      }
       if (!owner.isCurrent()) {
         throw new Error('terminal_pane_owner_changed')
       }
       args.beforeStop?.()
-      windowsFallbackLockProvenPtyIds.delete(args.replacesPtyId)
-      await runStop()
+      await runStop(candidateHomes)
+      if (args.hasStopResult()) {
+        windowsFallbackLockProvenPtyIds.delete(args.replacesPtyId)
+      }
     }
   })
   const fallbackOldSession = () => ({ keptOldAccount: true as const, prepared: prepareHome(false) })
@@ -162,18 +170,40 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   command: string | undefined
   launchEnv?: NodeJS.ProcessEnv
   checkBeforeStop: () => Refusal | null
+  replacementAccess?: {
+    store: Parameters<typeof agentPaneReplacementAccessCheck>[0]
+    request: Parameters<typeof agentPaneReplacementAccessCheck>[2]
+    prepare: Parameters<typeof agentPaneReplacementAccessCheck>[3]
+  }
 }) {
   const { ptyController, pty, tabId, leafId, paneKey, providerSession, checkBeforeStop } = args
+  const pane = { worktreeId: pty.worktreeId, connectionId: null, tabId, leafId }
+  const assertAgentAccess =
+    args.replacementAccess &&
+    agentPaneReplacementAccessCheck(
+      args.replacementAccess.store,
+      ptyController,
+      {
+        ...args.replacementAccess.request,
+        ...pane,
+        ...(providerSession && { resumeProviderSession: providerSession })
+      },
+      args.replacementAccess.prepare,
+      args.useCodexAccountPrep
+    )
   let preStopRefusal: Refusal | null = null
   let stopAttempted = false
   let stopped = false
   let releasePaneCreate: (() => void) | undefined
   let releaseCodexRestart: (() => void) | undefined
+  let accessChecked = false
   const release = () => {
     releaseCodexRestart?.()
     releasePaneCreate?.()
   }
-  const fail = (refusal: Refusal | 'busy' | 'stop_failed' | 'create_failed') => ({
+  const fail = (
+    refusal: Refusal | 'busy' | 'stop_failed' | 'create_failed' | 'project_agent_access_denied'
+  ) => ({
     ok: false as const,
     refusal,
     stopped,
@@ -185,18 +215,22 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     ...(keptOldAccount && { keptOldAccount: true as const }),
     release
   })
-  const runStop = async () => {
+  const claimPane = () => (releasePaneCreate ??= ptyController.claimStablePaneCreate?.(pane))
+  const checkAccess = async (candidateHomes?: readonly string[]) => {
+    claimPane()
+    await assertAgentAccess?.(candidateHomes)
+    accessChecked = true
+  }
+  const runStop = async (candidateHomes?: readonly string[]) => {
+    if (assertAgentAccess && !accessChecked) {
+      await checkAccess(candidateHomes)
+    }
     const refusal = checkBeforeStop()
     if (refusal) {
       preStopRefusal = refusal
       return false
     }
-    releasePaneCreate = ptyController.claimStablePaneCreate?.({
-      worktreeId: pty.worktreeId,
-      connectionId: null,
-      tabId,
-      leafId
-    })
+    claimPane()
     const settleStop = args.intentionalPtyStops.mark(
       pty.ptyId,
       providerSession ? 'replaced-resume' : 'replaced',
@@ -219,6 +253,9 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     try {
       return (await runStop()) ? okResult() : fail(preStopRefusal ?? 'stop_failed')
     } catch (error) {
+      if (error instanceof ProjectAgentAccessError && !stopped) {
+        return fail('project_agent_access_denied')
+      }
       release()
       throw error
     }
@@ -230,6 +267,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
       resumeProviderSession: providerSession,
       command: args.command,
       launchEnv: args.launchEnv,
+      ...(assertAgentAccess && { assertAgentAccess: checkAccess }),
       beforeStop: () => {
         const refusal = checkBeforeStop()
         if (refusal) {
@@ -237,8 +275,8 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
           throw new Error(refusal)
         }
       },
-      stop: async () => {
-        if (!(await runStop())) {
+      stop: async (candidateHomes) => {
+        if (!(await runStop(candidateHomes))) {
           throw new Error(preStopRefusal ?? 'stop_failed')
         }
       },
@@ -246,7 +284,10 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     })
     releaseCodexRestart = prepared.release
     return stopped ? okResult(prepared.keptOldAccount) : fail(preStopRefusal ?? 'stop_failed')
-  } catch {
+  } catch (error) {
+    if (error instanceof ProjectAgentAccessError && !stopped) {
+      return fail('project_agent_access_denied')
+    }
     return fail(
       stopped ? 'create_failed' : (preStopRefusal ?? (stopAttempted ? 'stop_failed' : 'busy'))
     )

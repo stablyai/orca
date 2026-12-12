@@ -104,11 +104,14 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     // Refuse unreadable selections before provenance matching can choose another account.
     const selectedAccountCodexHome = runtimeHome.resolveSelectedHostAccountCodexHomePathForResume()
     const targetHome = selectedAccountCodexHome ?? systemHomePath
-    await settleLegacySessionCopyBeforeResume(
-      args.providerSession.transcriptPath,
-      resolveOrcaManagedCodexHomePath()
-    )
+    if (!args.accessCheckOnly) {
+      await settleLegacySessionCopyBeforeResume(
+        args.providerSession.transcriptPath,
+        resolveOrcaManagedCodexHomePath()
+      )
+    }
     let keptOldAccount = false
+    let accessCheckHomes: string[] | undefined
     const preparation = await prepareCodexSessionResume({
       sessionId: args.providerSession.id,
       transcriptPath: args.providerSession.transcriptPath,
@@ -117,6 +120,19 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       systemCodexHomePath: systemHomePath,
       sharedRuntimeCodexHomePath: getOrcaManagedCodexHomePath(),
       resolveVerifiedResumeHome: async (sessionSource) => {
+        if (args.accessCheckOnly) {
+          const home = args.useSelectedAccount ? targetHome : sessionSource.homePath
+          accessCheckHomes = [home]
+          if (
+            !args.useSelectedAccount &&
+            runtimeHome.isHostSystemDefaultRealHomeSelected() &&
+            normalizeRuntimePathForComparison(sessionSource.homePath) ===
+              normalizeRuntimePathForComparison(resolveOrcaManagedCodexHomePath())
+          ) {
+            accessCheckHomes.push(systemHomePath)
+          }
+          return home
+        }
         if (args.accountRestart) {
           const { ptyId, homeRoute, stop } = args.accountRestart
           const rollout = parseCodexRolloutThreadId(sessionSource.transcriptPath)
@@ -148,7 +164,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           if (!(await resolveWriterLockDirs(destinationHomes, true).catch(() => null))) {
             throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
           }
-          await stop()
+          await stop([targetHome, oldHome, sessionSource.homePath])
           // The existing probe watchdog bounds the wait after the PTY stop.
           const writerDirs = await resolveWriterLockDirs(
             [...originalHomes, ...destinationHomes],
@@ -208,6 +224,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     return preparation.outcome === 'resume'
       ? {
           ...preparation,
+          ...(accessCheckHomes && { accessCheckHomes }),
           ...(keptOldAccount ? { windowsRestartKeptOldAccount: true } : {}),
           reconcileSharedRuntimeAuth:
             normalizeRuntimePathForComparison(preparation.codexHomePath) ===

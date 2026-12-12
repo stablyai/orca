@@ -15,7 +15,7 @@ export async function assertKeptCodexAccountAccess(
   ) {
     throw new AgentSessionPreSpawnError(
       new Error(
-        'The kept Codex account could not be verified. Close its previous run before restarting this chat.'
+        'The kept Codex account could not be verified. If its original account is allowed, restore that account and its launch settings, reopen this chat, then stop the earlier run.'
       ),
       { reason: 'projectAgentAccessDenied' }
     )

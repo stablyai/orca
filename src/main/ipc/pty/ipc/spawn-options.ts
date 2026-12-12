@@ -5,10 +5,13 @@ import { assemblePtySpawnLaunchOptions, seedPtySpawnSize } from '../spawn/spawn-
 import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
 import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/native-account-launch'
 import type { PtyIpcSpawnState } from './spawn-state'
-import { preparedPtyAgentAccess } from '../../../agent-launch/access/project-agent-access-pty'
+import { ptyAgentAccessCheck } from '../spawn/agent-access-check'
 
 /** Carries deletions to provider-owned environments, including persistent older daemons. */
-export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<void> {
+export async function buildPtyIpcSpawnOptions(
+  ctx: PtyIpcSpawnState,
+  accessOnly = false
+): Promise<void> {
   const args = ctx.args
   const settings = ctx.deps.getSettings?.()
   const deletions = assemblePtySpawnEnvDeletions({
@@ -25,6 +28,19 @@ export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<vo
     settings
   })
   ctx.combinedEnvToDelete = deletions.envToDelete
+  const checkAccess = ptyAgentAccessCheck({
+    store: ctx.deps.store,
+    workspaceId: args.worktreeId,
+    cwd: ctx.cwd,
+    agent: args.launchAgent ?? (ctx.isClaudeLaunch ? 'claude' : undefined),
+    command: args.command,
+    connectionId: args.connectionId,
+    wsl: ctx.codexSelectionTarget.runtime === 'wsl',
+    selectedCodexHomePath: ctx.selectedCodexHomePath,
+    skipCodexHomeEnv: ctx.skipCodexHomeEnv,
+    stripInheritedOrcaCodexHome: ctx.stripInheritedOrcaCodexHome,
+    cleanupSessionId: ctx.ownsNewIncarnation ? ctx.effectiveSessionId : undefined
+  })
   const launch = await assemblePtySpawnLaunchOptions({
     args,
     env: deletions.env,
@@ -49,22 +65,20 @@ export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<vo
     store: ctx.deps.store,
     assertAgentAccess: ctx.preAdoptedStablePane
       ? undefined
-      : preparedPtyAgentAccess({
-          store: ctx.deps.store,
-          workspaceId: args.worktreeId,
-          cwd: ctx.cwd,
-          agent: args.launchAgent ?? (ctx.isClaudeLaunch ? 'claude' : undefined),
-          command: args.command,
-          connectionId: args.connectionId,
-          wsl: ctx.codexSelectionTarget.runtime === 'wsl',
-          selectedCodexHomePath: ctx.selectedCodexHomePath,
-          skipCodexHomeEnv: ctx.skipCodexHomeEnv,
-          stripInheritedOrcaCodexHome: ctx.stripInheritedOrcaCodexHome,
-          cleanupSessionId: ctx.ownsNewIncarnation ? ctx.effectiveSessionId : undefined
-        }),
+      : async (spawn, shell) => {
+          await checkAccess(spawn, shell)
+          ctx.recheckAgentAccess = (codexHomes) =>
+            !ctx.spawnOptions.command && !ctx.spawnOptions.launchAgent
+              ? Promise.resolve()
+              : checkAccess(ctx.spawnOptions, shell, codexHomes)
+        },
     claudeAuth: ctx.claudeAuth
   })
   ctx.spawnOptions = launch.spawnOptions
+  if (accessOnly) {
+    await ctx.recheckAgentAccess?.(ctx.codexResumeLaunch.codexResumeHome?.accessCheckHomes)
+    return
+  }
   if (args.wslPassiveRestore === true) {
     ctx.spawnOptions.wslPassiveRestore = true
   }

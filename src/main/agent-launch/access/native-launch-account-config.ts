@@ -20,8 +20,17 @@ export function nativeLaunchAccountConfiguration(
   const args = stringArgs(provider === 'codex' ? value.args : value.prefixArgs)
   const options = isRecord(value.options) ? value.options : {}
   const extra = isRecord(options.extraArgs) ? options.extraArgs : {}
+  const sources =
+    provider === 'claude' && options.settingSources !== undefined
+      ? stringArgs(options.settingSources)
+      : undefined
   return {
-    args,
+    args:
+      sources === undefined
+        ? args
+        : args && sources
+          ? [...args, `--setting-sources=${sources.join(',')}`]
+          : null,
     settings: [options.settings, ...(Object.hasOwn(extra, 'settings') ? [extra.settings] : [])]
   }
 }

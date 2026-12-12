@@ -1,5 +1,6 @@
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
+import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
 
 export class AgentSessionAcquisitionRefusal extends Error {
@@ -74,6 +75,13 @@ export function isAgentSessionPreSpawnError(error: unknown): error is AgentSessi
 
 /** Orca's own launch preparation on the host failed; a refusal it already named keeps its reason. */
 export function launchPreparationFailure(error: unknown): AgentSessionPreSpawnError {
+  if (
+    isAgentSessionRefusalError(error) &&
+    error.refusal.code === 'agent_session_operation_invalid' &&
+    error.refusal.details?.reason === 'projectAgentAccessDenied'
+  ) {
+    return new AgentSessionPreSpawnError(error, { reason: 'projectAgentAccessDenied' })
+  }
   return isAgentSessionPreSpawnError(error) && error.reason
     ? error
     : new AgentSessionPreSpawnError(error, { reason: 'launchPreparationFailed' })

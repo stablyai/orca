@@ -1,12 +1,12 @@
 import { normalizeAgentAccessEnvironment } from './project-agent-access-environment'
 import {
   claudeEnvironmentOverridesAccount,
-  claudeSettingsOverrideAccount
+  claudeLaunchLogin
 } from './claude-settings-account-access'
 import { recognizeAgentLaunchCommand } from '../../../shared/agent-launch/startup/agent-command-line-intent'
-import { readFile } from 'node:fs/promises'
+import { readAgentAccessFile } from './agent-access-settings-reader'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join, win32 } from 'node:path'
 import {
   accountProvider,
   agentAccessDenial,
@@ -15,16 +15,12 @@ import {
   AgentAccessPolicySchema
 } from '../../../shared/agent-accounts/access/agent-access-policy'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import {
-  claudeStateFileAsync,
-  readClaudeFolderLoginAsync
-} from '../../claude-accounts/sign-in/claude-account-folder'
 import { readCodexAuthIdentity } from '../../codex-accounts/credentials/codex-auth-identity'
 import { isCodexSubscriptionAuth } from '../../codex-accounts/credentials/codex-account-identity'
 import { projectAgentAccessScope, type AgentAccessScopeStore } from './project-agent-access-scope'
 import { ProjectAgentAccessError } from './project-agent-access-error'
 import { codexSettingsOverrideAccount } from './codex-settings-account-access'
-import { agentAccessCommandArgs } from './agent-access-command-args'
+import { agentAccessCommandAgent, agentAccessCommandContext } from './agent-access-command-args'
 import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 
 type AccountAccessSettings = Partial<
@@ -60,12 +56,28 @@ function readAccessPolicy(store: AgentAccessStore) {
 
 async function resolveAccess(input: ProjectAgentAccessInput) {
   const { store } = input
-  const agent = recognizeAgentLaunchCommand(input.command)?.agent ?? input.agent
-  if (!store || !agent) {
+  if (
+    !store ||
+    (!input.agent && !input.command) ||
+    store.getSettings().agentAccessPolicy === undefined
+  ) {
     return
   }
-  const policy = readAccessPolicy(store)
-  if (!policy || !hasAgentAccessRules(policy)) {
+  const commandContext = agentAccessCommandContext(
+    input.command,
+    input.env ?? process.env,
+    input.cwd,
+    input.shell
+  )
+  const recognized =
+    recognizeAgentLaunchCommand(commandContext?.command ?? input.command, {
+      includeHeadlessOneShot: true
+    })?.agent ?? agentAccessCommandAgent(input.command, input.shell)
+  const agent = recognized ?? input.agent
+  if (!agent) {
+    return
+  }
+  if (!hasAgentAccessRules(readAccessPolicy(store))) {
     return
   }
   if (input.connectionId) {
@@ -76,12 +88,34 @@ async function resolveAccess(input: ProjectAgentAccessInput) {
   if (!input.cwd) {
     throw new ProjectAgentAccessError('Agent access: the launch directory could not be verified.')
   }
-  const scope = await projectAgentAccessScope(store, input.workspaceId ?? '', input.cwd).catch(
-    () => {
-      throw new ProjectAgentAccessError('Agent access: project ownership could not be verified.')
+  const directories = [...new Set([input.cwd, ...(commandContext?.scopeCwds ?? [])])]
+  const scopes = await Promise.all(
+    directories.map((cwd) => projectAgentAccessScope(store, input.workspaceId ?? '', cwd))
+  ).catch(() => {
+    throw new ProjectAgentAccessError('Agent access: project ownership could not be verified.')
+  })
+  const scope = {
+    projectIds: [...new Set(scopes.flatMap((scope) => scope.projectIds))],
+    ancestorProjectScopes: [
+      ...scopes.flatMap((scope) => scope.ancestorProjectScopes),
+      ...(scopes.length > 1 ? scopes.map((scope) => scope.projectIds) : [])
+    ]
+  }
+  if (
+    input.command &&
+    (!commandContext || (accountProvider(agent) === 'codex' && commandContext.args === null))
+  ) {
+    const policy = readAccessPolicy(store)
+    if (!hasAgentAccessRules(policy)) {
+      return
     }
-  )
-  return { store, agent, policy, scope }
+    // An opaque setup or Codex --cd expansion could move the launch outside the checked project.
+    const reason = agentAccessDenial({ policy, ...scope, agent })
+    throw new ProjectAgentAccessError(
+      `Agent access: ${reason ?? 'the launch directory could not be verified.'}`
+    )
+  }
+  return { store, agent, scope, commandContext, recognized }
 }
 
 /** Reject prohibited agents before creating a surface; final spawn still verifies the account. */
@@ -110,9 +144,15 @@ export async function checkProjectAgentAccess(input: ProjectAgentAccessInput): P
   if (!access) {
     return false
   }
-  const { store, agent, policy, scope } = access
+  const { store, agent, scope, commandContext } = access
+  // Ownership resolution can yield while the project gains or loses an account allowlist.
+  const policy = readAccessPolicy(store)
   const enforceAccountAccess = agentNeedsAccountVerification(policy, scope.projectIds, agent)
-  const args = input.args ?? agentAccessCommandArgs(input.command, input.shell)
+  const args = input.command
+    ? access.recognized
+      ? (commandContext?.args ?? null)
+      : null
+    : (input.args ?? [])
   const accountId = input.identity
     ? input.identity.accountId
     : enforceAccountAccess
@@ -121,12 +161,12 @@ export async function checkProjectAgentAccess(input: ProjectAgentAccessInput): P
         : await verifiedLaunchAccount(
             store,
             accountProvider(agent),
-            input.env ?? process.env,
-            input.cwd,
+            commandContext?.env ?? input.env ?? process.env,
+            commandContext?.cwd ?? input.cwd,
             args
           )
       : undefined
-  const currentPolicy = readAccessPolicy(store)
+  const currentPolicy = enforceAccountAccess && !input.identity ? readAccessPolicy(store) : policy
   if (!currentPolicy || !hasAgentAccessRules(currentPolicy)) {
     return false
   }
@@ -149,20 +189,37 @@ export async function verifiedLaunchAccount(
   if (!env || args === null) {
     return undefined
   }
+  const selectedHome = provider === 'claude' ? env.CLAUDE_CONFIG_DIR : env.CODEX_HOME
+  const absolute =
+    process.platform === 'win32'
+      ? (path: string) => win32.isAbsolute(path) && !/^[\\/]$/.test(win32.parse(path).root)
+      : isAbsolute
+  if (selectedHome !== undefined && (provider !== 'claude' || selectedHome !== '')) {
+    if (!absolute(selectedHome)) {
+      return undefined
+    }
+  } else if (
+    [env.HOME, ...(process.platform === 'win32' ? [env.USERPROFILE] : [])].some(
+      (home) => home !== undefined && !absolute(home)
+    ) ||
+    (process.platform === 'win32' &&
+      env.HOME !== undefined &&
+      win32.normalize(env.HOME).toLowerCase() !==
+        win32.normalize(env.USERPROFILE ?? homedir()).toLowerCase())
+  ) {
+    return undefined
+  }
+  const home = (process.platform === 'win32' ? env.USERPROFILE : env.HOME) ?? homedir()
+  const verificationEnv = { ...env, HOME: home }
   const settings = store.getSettings()
   if (provider === 'claude') {
     if (!settings.claudeManagedAccounts?.length) {
       return undefined
     }
-    if (
-      claudeEnvironmentOverridesAccount(env) ||
-      (await claudeSettingsOverrideAccount(env, cwd, args, additionalSettings))
-    ) {
+    if (claudeEnvironmentOverridesAccount(verificationEnv)) {
       return undefined
     }
-    const login = await readClaudeFolderLoginAsync(
-      await claudeStateFileAsync(env.CLAUDE_CONFIG_DIR, env.HOME ?? homedir())
-    )
+    const login = await claudeLaunchLogin(verificationEnv, cwd, args, additionalSettings)
     if (!login) {
       return undefined
     }
@@ -177,11 +234,11 @@ export async function verifiedLaunchAccount(
     if (!settings.codexManagedAccounts?.length) {
       return undefined
     }
-    if (env.OPENAI_API_KEY || (await codexSettingsOverrideAccount(env, args))) {
+    if (await codexSettingsOverrideAccount(verificationEnv, args, cwd)) {
       return undefined
     }
-    const home = env.CODEX_HOME ?? join(env.HOME ?? homedir(), '.codex')
-    const auth = await readFile(join(home, 'auth.json'), 'utf8').catch(() => null)
+    const codexHome = env.CODEX_HOME ?? join(home, '.codex')
+    const auth = await readAgentAccessFile(join(codexHome, 'auth.json')).catch(() => null)
     if (!auth) {
       return undefined
     }

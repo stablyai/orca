@@ -67,6 +67,7 @@ export type PtySpawnExecutionFacts = {
   launchConfig?: SleepingAgentLaunchConfig
   suppressRefusedLaunch?: () => void
   validateDispatch?: () => void
+  assertAgentAccess?: () => Promise<void> | undefined
   beforeProviderSpawn?: () => void
   reportPtySpawnCommitted?: () => void
 }

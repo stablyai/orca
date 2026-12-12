@@ -1,10 +1,18 @@
-import { hasAgentAccessRules } from '../../../shared/agent-accounts/access/agent-access-policy'
+import { accountProvider } from '../../../shared/agent-accounts/access/agent-access-policy'
 import { recognizeAgentLaunchCommand } from '../../../shared/agent-launch/startup/agent-command-line-intent'
-import { CLAUDE_AUTH_ENV_VARS } from '../../claude-accounts/runtime-auth/environment'
+import { CLAUDE_PROFILE_POINTER_ENV } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { buildInheritedLocalPtyEnvironment } from '../../providers/local-pty/local-pty-spawn-environment'
 import { stripInheritedOrcaCodexHomeOverride } from '../../ipc/pty/host-env/codex-home'
 import { clearProviderPtyState } from '../../ipc/pty/provider/state-cleanup'
-import { assertProjectAgentAccess } from './project-agent-access'
+import { checkProjectAgentAccess } from './project-agent-access'
+import { agentAccessCommandContext } from './agent-access-command-args'
+import { ProjectAgentAccessError } from './project-agent-access-error'
+import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
+import {
+  CLAUDE_ACCESS_ENV_KEYS,
+  CODEX_ACCESS_ENV_KEYS,
+  normalizeAgentAccessEnvironment
+} from './project-agent-access-environment'
 import type { PtySpawnOptions } from '../../providers/pty/provider-contract'
 import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 
@@ -28,7 +36,7 @@ export function preparedPtyAgentAccess(input: Omit<PreparedAccessInput, 'env' | 
 }
 
 export async function assertPreparedPtyAgentAccess(
-  input: Parameters<typeof assertProjectAgentAccess>[0] & {
+  input: Parameters<typeof checkProjectAgentAccess>[0] & {
     envToDelete?: string[]
     selectedCodexHomePath: string | null
     skipCodexHomeEnv: boolean
@@ -38,10 +46,9 @@ export async function assertPreparedPtyAgentAccess(
 ): Promise<{ env: Record<string, string>; envToDelete: string[] } | undefined> {
   try {
     if (
-      !hasAgentAccessRules(input.store?.getSettings().agentAccessPolicy) ||
-      !(recognizeAgentLaunchCommand(input.command)?.agent ?? input.agent)
+      (!input.agent && !input.command) ||
+      input.store?.getSettings().agentAccessPolicy === undefined
     ) {
-      await assertProjectAgentAccess(input)
       return undefined
     }
     const explicit = input.env
@@ -52,6 +59,11 @@ export async function assertPreparedPtyAgentAccess(
         )
       : undefined
     const env = buildInheritedLocalPtyEnvironment(explicit, input.envToDelete)
+    for (const key of input.envToDelete ?? []) {
+      if (key !== 'TERM' || !explicit?.TERM) {
+        delete explicit?.[key]
+      }
+    }
     if (input.skipCodexHomeEnv) {
       delete env.CODEX_HOME
       delete env.ORCA_CODEX_HOME
@@ -61,23 +73,96 @@ export async function assertPreparedPtyAgentAccess(
     } else if (input.stripInheritedOrcaCodexHome) {
       stripInheritedOrcaCodexHomeOverride(env)
     }
-    await assertProjectAgentAccess({ ...input, env })
-    const authKeys = [
-      'OPENAI_API_KEY',
-      'CODEX_HOME',
-      'ORCA_CODEX_HOME',
-      ...CLAUDE_AUTH_ENV_VARS,
-      'ANTHROPIC_CUSTOM_HEADERS',
-      'CLAUDE_CODE_USE_BEDROCK',
-      'CLAUDE_CODE_USE_VERTEX',
-      'CLAUDE_CODE_USE_FOUNDRY'
-    ]
+    const enforced = await checkProjectAgentAccess({ ...input, env })
+    if (!enforced) {
+      return { env: explicit ?? {}, envToDelete: input.envToDelete ?? [] }
+    }
+    const checkedEnv = normalizeAgentAccessEnvironment(env)
+    const normalizedExplicit = normalizeAgentAccessEnvironment(explicit ?? {})
+    if (!checkedEnv || !normalizedExplicit) {
+      throw new ProjectAgentAccessError(
+        'Agent access: the launch environment could not be verified.'
+      )
+    }
+    const context = agentAccessCommandContext(input.command, checkedEnv, input.cwd, input.shell)
+    const agent =
+      recognizeAgentLaunchCommand(context?.command ?? input.command, {
+        includeHeadlessOneShot: true
+      })?.agent ?? input.agent
+    const provider = accountProvider(agent ?? '')
+    const claude = provider === 'claude'
+    const homeDeletions = new Set(
+      (input.envToDelete ?? []).map((key) =>
+        process.platform === 'win32' ? key.toUpperCase() : key
+      )
+    )
+    if (
+      provider === 'codex' &&
+      ((input.selectedCodexHomePath &&
+        (homeDeletions.has('CODEX_HOME') || homeDeletions.has('ORCA_CODEX_HOME'))) ||
+        (!homeDeletions.has('ORCA_CODEX_HOME') &&
+          checkedEnv.ORCA_CODEX_HOME &&
+          (homeDeletions.has('CODEX_HOME') ||
+            checkedEnv.CODEX_HOME !== checkedEnv.ORCA_CODEX_HOME)) ||
+        (homeDeletions.has('CODEX_HOME') && checkedEnv.CODEX_HOME !== undefined))
+    ) {
+      throw new ProjectAgentAccessError(
+        'Agent access: conflicting Codex home selectors could not be verified.'
+      )
+    }
+    const authKeys = claude ? CLAUDE_ACCESS_ENV_KEYS : CODEX_ACCESS_ENV_KEYS
+    const identityKeys = claude
+      ? ['HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR']
+      : ['HOME', 'USERPROFILE', 'CODEX_HOME', 'ORCA_CODEX_HOME']
+    const projected: Record<string, string> = { ...explicit }
+    if (process.platform === 'win32') {
+      for (const name of [...identityKeys, ...authKeys, CLAUDE_PROFILE_POINTER_ENV]) {
+        deleteEnvKeys(projected, [name])
+        const value = normalizedExplicit[name]
+        if (value !== undefined) {
+          projected[name] = value
+        }
+      }
+    }
+    for (const key of identityKeys) {
+      if (checkedEnv[key] === undefined) {
+        delete projected[key]
+      } else {
+        projected[key] = checkedEnv[key]
+      }
+    }
+    if (
+      provider === 'codex' &&
+      homeDeletions.has('ORCA_CODEX_HOME') &&
+      projected.CODEX_HOME !== undefined
+    ) {
+      // Older daemons delete after merging, so mask their marker before cleanup can remove CODEX_HOME.
+      projected.ORCA_CODEX_HOME = ''
+    }
+    const defaultResume = claude && context?.env[CLAUDE_PROFILE_POINTER_ENV] === '/dev/null'
+    // Keep the default-home wrapper installed without forwarding a mutable profile pointer.
+    if (claude) {
+      if (defaultResume) {
+        projected[CLAUDE_PROFILE_POINTER_ENV] = '/dev/null'
+      } else {
+        delete projected[CLAUDE_PROFILE_POINTER_ENV]
+      }
+    }
     return {
-      env,
+      env: projected,
       envToDelete: [
         ...new Set([
-          ...(input.envToDelete ?? []),
-          ...authKeys.filter((key) => env[key] === undefined)
+          // Canonical Windows home pins must survive inherited-alias deletion requests.
+          ...(input.envToDelete ?? []).filter(
+            (key) =>
+              process.platform !== 'win32' ||
+              key.toUpperCase() === 'ORCA_CODEX_HOME' ||
+              !identityKeys.includes(key.toUpperCase()) ||
+              projected[key.toUpperCase()] === undefined
+          ),
+          ...authKeys.filter((key) => projected[key] === undefined),
+          ...identityKeys.filter((key) => projected[key] === undefined),
+          ...(claude && !defaultResume ? [CLAUDE_PROFILE_POINTER_ENV] : [])
         ])
       ]
     }

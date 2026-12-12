@@ -5,9 +5,10 @@ import type {
   StructuredAgentSessionDeliveryLoopDeps
 } from './structured-agent-session-delivery-loop-deps'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
-import type {
-  StructuredAgentSessionAdmitHostInput,
-  StructuredAgentSessionInputAdmission
+import {
+  StructuredAgentSessionInputNotAdmitted,
+  type StructuredAgentSessionAdmitHostInput,
+  type StructuredAgentSessionInputAdmission
 } from './structured-agent-session-input-admission'
 
 export async function accountSwitchRefreshDue(
@@ -79,7 +80,12 @@ export function createFreshInputAdmission(
       if (admission?.kind === 'sent') {
         return admission
       }
-      await validate(signal)
+      if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {
+        throw error
+      }
+      if (!signal?.aborted) {
+        await deps.serialize(sessionId, () => validate(signal))
+      }
       throw error
     }
   }

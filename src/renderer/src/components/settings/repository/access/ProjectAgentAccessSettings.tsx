@@ -205,6 +205,7 @@ export function ProjectAgentAccessSettings({
             (agent.accounts ?? []).map((account) => (
               <AccountProjectLimitRow
                 key={`${agent.id}:${account.id}`}
+                agentLabel={agent.label}
                 account={account}
                 projects={projects}
                 projectId={projectId}

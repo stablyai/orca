@@ -8,6 +8,8 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { ProjectAgentAccessError } from '../../../../agent-launch/access/project-agent-access-error'
+import { dispatchRejectedByTransientStartFailure } from '../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 
 it.each(['queued', 'queued with failure', 'no more input'] as const)(
   'preserves accepted work and retires the denied child after the turn: %s',
@@ -18,7 +20,7 @@ it.each(['queued', 'queued with failure', 'no more input'] as const)(
       hostDeps: {
         assertAgentAccess: async () => {
           if (!allowed) {
-            throw new Error('access denied')
+            throw new ProjectAgentAccessError('synthetic project access denied')
           }
         }
       }
@@ -48,8 +50,12 @@ it.each(['queued', 'queued with failure', 'no more input'] as const)(
       await denied.result
       expect(await rig.sendNow(denied.id)).toMatchObject({ ok: true })
       await eventually(async () =>
-        expect((await rig.handoff(denied.id))?.dispatchState).toBe('rejected')
+        expect(await rig.handoff(denied.id)).toMatchObject({
+          dispatchState: 'rejected',
+          rejection: { kind: 'projectAgentAccessDenied', neverReachedAgent: true }
+        })
       )
+      expect(dispatchRejectedByTransientStartFailure((await rig.handoff(denied.id))!)).toBe(false)
       expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child).toBe(child)
       expect(child?.close).toBeFalsy()
       const queued =

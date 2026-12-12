@@ -7,7 +7,6 @@ import {
   verifiedLaunchAccount,
   checkProjectAgentAccess
 } from '../../../agent-launch/access/project-agent-access'
-import { hasAgentAccessRules } from '../../../../shared/agent-accounts/access/agent-access-policy'
 import type {
   VerifiedAgentLaunchAccess,
   AgentLaunchAccessConfiguration
@@ -15,7 +14,7 @@ import type {
 
 export abstract class OrcaRuntimeWithStructuredSessionProjectAccess extends OrcaRuntimeWithStructuredSessionCliWriterHost {
   assertStructuredAgentAccess(record: AgentSessionRecord): Promise<void> | undefined {
-    if (!hasAgentAccessRules(this.requireStore().getSettings().agentAccessPolicy)) {
+    if (this.requireStore().getSettings().agentAccessPolicy === undefined) {
       return
     }
     return this.checkStructuredAgentAccess(record)
@@ -43,7 +42,7 @@ export abstract class OrcaRuntimeWithStructuredSessionProjectAccess extends Orca
     record: AgentSessionRecord,
     cwd: string,
     env: Record<string, string>,
-    configuration?: AgentLaunchAccessConfiguration
+    configuration: AgentLaunchAccessConfiguration
   ): Promise<VerifiedAgentLaunchAccess> {
     const accountId =
       (await verifiedLaunchAccount(
@@ -51,8 +50,8 @@ export abstract class OrcaRuntimeWithStructuredSessionProjectAccess extends Orca
         record.provider,
         env,
         cwd,
-        configuration?.args,
-        configuration?.settings
+        configuration.args,
+        configuration.settings
       )) ?? null
     const enforceAccountAccess = await assertChatAgentAccess({
       store: this.requireStore(),

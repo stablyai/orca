@@ -16,17 +16,24 @@ import {
 } from '../../../agent-launch/access/project-agent-access'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
 import { accountAccessConfigFixture } from '../../../agent-launch/access/account-access-config.test-fixture'
-import type * as FsPromises from 'node:fs/promises'
+import { isolateAccessSettings } from '../../../agent-launch/access/project-agent-access-settings.test-fixture'
+import {
+  CLAUDE_ACCESS_ENV_KEYS,
+  CODEX_ACCESS_ENV_KEYS
+} from '../../../agent-launch/access/project-agent-access-environment'
 
-vi.mock('node:fs/promises', async (original) => {
-  const fs = await original<typeof FsPromises>()
-  return { ...fs, readFile: vi.fn(fs.readFile) }
-})
+vi.mock('../../../agent-launch/access/agent-access-settings-reader', () => ({
+  readAgentAccessFile: vi.fn()
+}))
 
 it('refuses a cold launch using the final per-session environment before it can return a process launch', async () => {
   const root = await mkdtemp(join(tmpdir(), 'access-cold-'))
-  vi.stubEnv('OPENAI_API_KEY', undefined)
   try {
+    await isolateAccessSettings(root)
+    for (const key of CODEX_ACCESS_ENV_KEYS) {
+      vi.stubEnv(key, undefined)
+    }
+    vi.stubEnv('ORCA_TEST_PRIVATE_PARENT', 'synthetic-host-only')
     const cwd = join(root, 'project'),
       home = join(root, 'account')
     await mkdir(cwd)
@@ -88,7 +95,7 @@ it('refuses a cold launch using the final per-session environment before it can 
             cwd: launchCwd,
             agent: 'codex',
             env,
-            args: configuration?.args ?? undefined
+            args: configuration.args ?? undefined
           })
           return { accountId: 'saved', enforceAccountAccess: true }
         }
@@ -114,6 +121,8 @@ it('refuses a cold launch using the final per-session environment before it can 
     const launch = await resolve(request)
     expect(launch.accessAccountId).toBe('saved')
     expect(launch.env.CODEX_HOME).toBe(home)
+    expect(launch.env.ORCA_TEST_PRIVATE_PARENT).toBeUndefined()
+    expect(launch.envToDelete).toContain('OPENAI_API_KEY')
     launchArgs = ['-c', 'model_provider=custom']
     await expect(resolve(request)).rejects.toThrow('could not be verified')
     launchArgs = []
@@ -179,6 +188,10 @@ it('refuses a conversation copy launch for a blocked agent and admits it once al
 it('checks Claude SDK settings and command arguments before returning a cold native launch', async () => {
   const f = await accountAccessConfigFixture()
   try {
+    for (const key of CLAUDE_ACCESS_ENV_KEYS) {
+      vi.stubEnv(key, undefined)
+    }
+    vi.stubEnv('ORCA_TEST_PRIVATE_PARENT', 'synthetic-host-only')
     const record = {
       ...agentSessionRecordFixture(),
       provider: 'claude' as const,
@@ -187,6 +200,8 @@ it('checks Claude SDK settings and command arguments before returning a cold nat
       launchDirectory: f.cwd
     }
     let settings: Record<string, unknown> = { apiKeyHelper: 'never-execute-this' }
+    let claudeConfigDir = f.claude
+    let env: Record<string, string> = f.env
     let prefixArgs: string[] = []
     const resolve = composeStructuredLaunch(
       CLAUDE_STRUCTURED_AGENT,
@@ -205,8 +220,8 @@ it('checks Claude SDK settings and command arguments before returning a cold nat
             'claude',
             env,
             cwd,
-            configuration?.args,
-            configuration?.settings
+            configuration.args,
+            configuration.settings
           )
           await assertProjectAgentAccess({
             store: f.store,
@@ -218,8 +233,8 @@ it('checks Claude SDK settings and command arguments before returning a cold nat
         }
       },
       async () => ({
-        launch: { prefixArgs, options: { settings } },
-        env: f.env,
+        launch: { prefixArgs, claudeConfigDir, options: { settings } },
+        env,
         inheritedEnvToDelete: []
       })
     )
@@ -235,10 +250,32 @@ it('checks Claude SDK settings and command arguments before returning a cold nat
     }
     await expect(resolve(request)).rejects.toThrow('could not be verified')
     settings = { fastMode: false }
-    expect((await resolve(request)).accessAccountId).toBe('claude-saved')
+    const allowed = await resolve(request)
+    expect(allowed.accessAccountId).toBe('claude-saved')
+    expect(allowed.env.ORCA_TEST_PRIVATE_PARENT).toBeUndefined()
+    expect(allowed.envToDelete).toContain('ANTHROPIC_API_KEY')
+    if (process.platform === 'win32') {
+      expect(allowed.env.CLAUDE_SECURESTORAGE_CONFIG_DIR).toBe(f.claude)
+    } else {
+      expect(allowed.envToDelete).toContain('CLAUDE_SECURESTORAGE_CONFIG_DIR')
+    }
+    vi.stubEnv('CLAUDE_SECURESTORAGE_CONFIG_DIR', join(f.root, 'other'))
+    await expect(resolve(request)).rejects.toThrow('could not be verified')
+    vi.stubEnv('CLAUDE_SECURESTORAGE_CONFIG_DIR', undefined)
+    claudeConfigDir = join(f.root, 'other')
+    await expect(resolve(request)).rejects.toThrow('could not be verified')
+    claudeConfigDir = f.claude
+    vi.stubEnv('ANTHROPIC_API_KEY', 'synthetic-parent-key')
+    // The Claude transport strips inherited auth. An explicit launch credential survives.
+    expect((await resolve(request)).env.ANTHROPIC_API_KEY).toBeUndefined()
+    env = { ...f.env, ANTHROPIC_API_KEY: 'synthetic-explicit-key' }
+    await expect(resolve(request)).rejects.toThrow('could not be verified')
+    env = f.env
+    vi.stubEnv('ANTHROPIC_API_KEY', undefined)
     prefixArgs = ['--settings', '{"env":{"ANTHROPIC_API_KEY":"synthetic"}}']
     await expect(resolve(request)).rejects.toThrow('could not be verified')
   } finally {
+    vi.unstubAllEnvs()
     await f.dispose()
   }
 })

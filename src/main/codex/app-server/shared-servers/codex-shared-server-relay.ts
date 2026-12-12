@@ -28,8 +28,8 @@ registerReattachableProviderRelayAgent(CODEX_SHARED_RELAY_AGENT, {
 })
 
 /** The relay's own key: the server's launch key, and a part unique to this server. */
-export function codexSharedRelayChatKey(serverKey: string): string {
-  return `codex-pool:${serverKey}:${randomUUID()}`
+export function codexSharedRelayChatKey(serverKey: string, retainedLaunchKey?: string): string {
+  return `codex-pool:${serverKey}:${randomUUID()}${retainedLaunchKey ? `:${retainedLaunchKey}` : ''}`
 }
 
 /** The parts of a shared server its relay's acks wait on. */

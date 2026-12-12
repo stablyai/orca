@@ -277,7 +277,6 @@ export function composeStructuredLaunch<L>(
       ...resolved.launch,
       cwd: resolved.cwd,
       ...access,
-      envToDelete: child.envToDelete,
       commandEnv: { ...resolved.commandEnv, ...child.commandEnv }
     }
   }
@@ -302,7 +301,7 @@ export function composeStructuredLaunchRead<L>(
     const child = { env, envToDelete: [...inheritedEnvToDelete] }
     const access = await verifiedStructuredLaunchAccess(sources, record, cwd, child, launch)
     admittedRecord(definition, sources.store, identity.sessionId)
-    return { ...launch, cwd, ...access, envToDelete: child.envToDelete }
+    return { ...launch, cwd, ...access }
   }
 }
 

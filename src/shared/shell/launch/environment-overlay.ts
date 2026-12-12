@@ -24,6 +24,34 @@ export function readEnvironmentVariable(
   return undefined
 }
 
+/** Let explicit account-home selectors replace inherited Windows aliases without rewriting their spelling. */
+export function removeInheritedHomeEnvironmentAliases(
+  inherited: NodeJS.ProcessEnv,
+  explicit: Readonly<NodeJS.ProcessEnv> | undefined,
+  platform: NodeJS.Platform = process.platform
+): void {
+  if (platform !== 'win32' || !explicit) {
+    return
+  }
+  const homes = new Set([
+    'HOME',
+    'USERPROFILE',
+    'CLAUDE_CONFIG_DIR',
+    'CODEX_HOME',
+    'ORCA_CODEX_HOME'
+  ])
+  const overridden = new Set(
+    Object.keys(explicit)
+      .map((key) => key.toUpperCase())
+      .filter((key) => homes.has(key))
+  )
+  for (const key of Object.keys(inherited)) {
+    if (overridden.has(key.toUpperCase())) {
+      delete inherited[key]
+    }
+  }
+}
+
 /** Windows children select the first sorted alias, so configured names must replace every alias. */
 export function overlayEnvironmentVariables<T extends string | undefined>(
   base: Readonly<Record<string, T>>,

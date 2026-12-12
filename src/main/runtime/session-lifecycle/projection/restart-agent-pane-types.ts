@@ -5,6 +5,7 @@ export type AgentPaneRestartRefusal =
   | 'viewer_cannot_follow'
   | 'no_resume_command'
   | 'busy'
+  | 'project_agent_access_denied'
   /** The saved layout gives the pane to another terminal or lacks its tab: the binding retire after
    *  the stop would refuse, leaving no replacement. */
   | 'saved_layout_differs'

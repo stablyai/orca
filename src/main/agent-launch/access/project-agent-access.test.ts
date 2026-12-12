@@ -3,7 +3,6 @@ import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type * as FsPromises from 'node:fs/promises'
 import { isolateAccessSettings } from './project-agent-access-settings.test-fixture'
 import type {
   ClaudeManagedAccount,
@@ -13,10 +12,7 @@ import type { AgentAccessPolicy } from '../../../shared/agent-accounts/access/ag
 import { assertProjectAgentAccess } from './project-agent-access'
 import { projectAgentAccessScope, type AgentAccessScopeStore } from './project-agent-access-scope'
 
-vi.mock('node:fs/promises', async (original) => {
-  const fs = await original<typeof FsPromises>()
-  return { ...fs, readFile: vi.fn(fs.readFile) }
-})
+vi.mock('./agent-access-settings-reader', () => ({ readAgentAccessFile: vi.fn() }))
 
 const roots: string[] = []
 afterEach(async () => {
@@ -162,6 +158,7 @@ it('inherits restrictions through child worktrees and folder workspaces', async 
 
 it('rejects Codex API authentication and workspace mismatches even with cached subscription claims', async () => {
   const { root, alpha, store } = await catalog()
+  await isolateAccessSettings(root)
   const home = join(root, 'codex')
   await mkdir(home)
   const account: CodexManagedAccount = {

@@ -13,6 +13,7 @@ import {
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import {
   claudeConfigDirEnvPatch,
+  withClaudeConfigDirEnv,
   withoutInheritedClaudeConfigDir
 } from '../structured/launch/claude-config-dir-pin'
 import { buildClaudeChildProcessEnv } from '../child-process/claude-child-process-environment'
@@ -86,17 +87,12 @@ export function claudeNamingInvocation(
 /** Owned contexts always use their actual launch, including its account and configured args. */
 export function claudeNamingLaunchInputs(launch: ClaudeStructuredLaunch): ClaudeNamingInputs {
   const env = buildClaudeChildProcessEnv(
+    withClaudeConfigDirEnv(launch.env, launch.claudeConfigDir),
     {
-      ...launch.env,
-      ...claudeConfigDirEnvPatch(launch.claudeConfigDir, { env: launch.env })
-    },
-    {
-      inheritedEnv: withoutInheritedClaudeConfigDir(process.env)
+      inheritedEnv: withoutInheritedClaudeConfigDir(process.env),
+      envToDelete: launch.envToDelete
     }
   )
-  for (const key of launch.envToDelete ?? []) {
-    delete env[key]
-  }
   return {
     command: launch.pathToClaudeCodeExecutable,
     cwd: launch.cwd,

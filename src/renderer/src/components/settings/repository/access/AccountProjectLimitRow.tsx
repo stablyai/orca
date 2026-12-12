@@ -14,6 +14,7 @@ export type AccessAccount = { id: string; email: string; organization?: string |
 export type AccessProject = { id: string; label: string }
 
 export function AccountProjectLimitRow({
+  agentLabel,
   account,
   projects,
   projectId,
@@ -21,6 +22,7 @@ export function AccountProjectLimitRow({
   disabled,
   onChange
 }: {
+  agentLabel: string
   account: AccessAccount
   projects: readonly AccessProject[]
   projectId: string
@@ -33,14 +35,13 @@ export function AccountProjectLimitRow({
   return (
     <div data-settings-row="" className="space-y-3 py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <Label htmlFor={id} className="break-all">
-            {account.email}
-          </Label>
-          {account.organization ? (
-            <p className="text-xs text-muted-foreground">{account.organization}</p>
-          ) : null}
-        </div>
+        <Label id={`${id}-name`} htmlFor={id} className="min-w-0 flex-col items-start break-all">
+          <span>{account.email}</span>{' '}
+          <span className="text-xs font-normal text-muted-foreground">
+            {agentLabel}
+            {account.organization ? <> · {account.organization}</> : null}
+          </span>
+        </Label>
         <Select
           value={selected === undefined ? 'all' : 'selected'}
           disabled={disabled}
@@ -60,8 +61,13 @@ export function AccountProjectLimitRow({
         </Select>
       </div>
       {selected !== undefined ? (
-        <fieldset className="space-y-2" disabled={disabled}>
-          <legend className="mb-2 text-xs text-muted-foreground">
+        <fieldset
+          aria-labelledby={`${id}-name`}
+          aria-describedby={`${id}-help`}
+          className="space-y-2"
+          disabled={disabled}
+        >
+          <legend id={`${id}-help`} className="mb-2 text-xs text-muted-foreground">
             {t(
               'settings.project.agentAccess.projectLimitHelp',
               'This account is blocked in projects that are not selected.'

@@ -1,5 +1,5 @@
-import { writeFile } from 'node:fs/promises'
-import type * as FsPromises from 'node:fs/promises'
+import { mkdir, unlink, writeFile } from 'node:fs/promises'
+import { runProcess } from '@orca/process-host'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { accountAccessConfigFixture } from './account-access-config.test-fixture'
@@ -22,9 +22,33 @@ function verifyNative(
   )
 }
 
-vi.mock('node:fs/promises', async (original) => {
-  const fs = await original<typeof FsPromises>()
-  return { ...fs, readFile: vi.fn(fs.readFile) }
+vi.mock('./agent-access-settings-reader', () => ({ readAgentAccessFile: vi.fn() }))
+
+it('checks managed Claude overrides even when the base file is empty and user settings are disabled', async () => {
+  const f = await accountAccessConfigFixture()
+  try {
+    const verify = () =>
+      verifiedLaunchAccount(f.store, 'claude', f.env, f.cwd, ['--setting-sources', ''])
+    const dir = join(f.root, 'managed-settings.d')
+    await mkdir(dir)
+    const helper = '{"customHeadersHelper":"never-run-this"}'
+    await writeFile(join(f.root, 'managed-settings.json'), '')
+    await writeFile(join(dir, '.ignored.json'), helper)
+    await writeFile(join(dir, 'ignored.json.bak'), helper)
+    await expect(verify()).resolves.toBe('claude-saved')
+    const override = join(dir, '10-policy.json')
+    for (const contents of [
+      helper,
+      '{"env":{"ANTHROPIC_API_KEY":"synthetic"}}',
+      '{"policyHelper":"never-run-this"}',
+      '{broken'
+    ]) {
+      await writeFile(override, contents)
+      await expect(verify()).resolves.toBeUndefined()
+    }
+  } finally {
+    await f.dispose()
+  }
 })
 
 it('checks Claude inline, file and SDK settings without trusting the saved login alone', async () => {
@@ -32,11 +56,24 @@ it('checks Claude inline, file and SDK settings without trusting the saved login
   try {
     const input = { store: f.store, cwd: f.cwd, env: f.env, agent: 'claude' }
     await expect(assertProjectAgentAccess(input)).resolves.toBeUndefined()
+    const gateway = { ANTHROPIC_BASE_URL: 'https://proxy.example.org' }
+    await expect(
+      assertProjectAgentAccess({ ...input, env: { ...f.env, ...gateway } })
+    ).rejects.toThrow('could not be verified')
+    await expect(
+      assertProjectAgentAccess({
+        ...input,
+        env: { ...f.env, ANTHROPIC_BASE_URL: 'https://api.anthropic.com/' }
+      })
+    ).resolves.toBeUndefined()
     const credential = JSON.stringify({ env: { ANTHROPIC_API_KEY: 'synthetic' } })
     await writeFile(join(f.cwd, 'credential.json'), credential)
     await writeFile(join(f.cwd, 'clean.json'), '{"effortLevel":"high"}')
     for (const args of [
       ['--settings', credential],
+      ['--settings', JSON.stringify({ env: gateway })],
+      ['--settings', JSON.stringify({ env: { CLAUDE_SECURESTORAGE_CONFIG_DIR: '' } })],
+      ['--settings', JSON.stringify({ env: { CLAUDE_CONFIG_DIR: 'another-home' } })],
       [`--settings=${credential}`],
       ['--settings', 'credential.json'],
       ['--settings', join(f.cwd, 'credential.json')],
@@ -75,10 +112,107 @@ it('checks Claude inline, file and SDK settings without trusting the saved login
   }
 })
 
+it('uses the effective Claude setting sources while always checking explicit settings', async () => {
+  const f = await accountAccessConfigFixture()
+  try {
+    const input = { store: f.store, cwd: f.cwd, env: f.env, agent: 'claude' }
+    const helper = '{"apiKeyHelper":"never-run-this"}'
+    await mkdir(join(f.cwd, '.claude'))
+    await writeFile(join(f.cwd, '.claude', 'settings.json'), helper)
+    await expect(assertProjectAgentAccess(input)).rejects.toThrow('could not be verified')
+    await expect(
+      assertProjectAgentAccess({ ...input, command: 'claude --setting-sources user' })
+    ).resolves.toBeUndefined()
+    await expect(
+      verifyNative(f, 'claude', { options: { settingSources: ['user', 'local'] } })
+    ).resolves.toBe('claude-saved')
+    for (const args of [
+      ['--setting-sources=user,project'],
+      ['--setting-sources', 'user', '--settings', helper],
+      ['--system-prompt', '--setting-sources=user'],
+      ['--', '--setting-sources=user']
+    ]) {
+      await expect(assertProjectAgentAccess({ ...input, args })).rejects.toThrow(
+        'could not be verified'
+      )
+    }
+    await writeFile(join(f.cwd, '.claude', 'settings.local.json'), helper)
+    await expect(
+      verifyNative(f, 'claude', { options: { settingSources: ['local'] } })
+    ).resolves.toBeUndefined()
+    await expect(verifyNative(f, 'claude', { options: { settingSources: [] } })).resolves.toBe(
+      'claude-saved'
+    )
+  } finally {
+    await f.dispose()
+  }
+})
+
+it.skipIf(process.platform === 'win32')(
+  'refuses config and identity pipes without waiting for a writer',
+  async () => {
+    const f = await accountAccessConfigFixture()
+    try {
+      const input = { store: f.store, cwd: f.cwd, env: f.env }
+      const claude = { ...input, agent: 'claude' }
+      const codex = { ...input, agent: 'codex' }
+      const pipe = async (path: string) => {
+        const result = await runProcess({ program: 'mkfifo', args: [path], timeoutMs: 2000 })
+        expect(result.code).toBe(0)
+      }
+      await expect(assertProjectAgentAccess(claude)).resolves.toBeUndefined()
+      await expect(assertProjectAgentAccess(codex)).resolves.toBeUndefined()
+      await pipe(join(f.cwd, 'explicit.json'))
+      await expect(
+        assertProjectAgentAccess({ ...claude, args: ['--settings', 'explicit.json'] })
+      ).rejects.toThrow('could not be verified')
+      await mkdir(join(f.cwd, '.claude'))
+      await pipe(join(f.cwd, '.claude', 'settings.json'))
+      await expect(assertProjectAgentAccess(claude)).rejects.toThrow('could not be verified')
+      await mkdir(join(f.cwd, '.codex'))
+      const config = join(f.cwd, '.codex', 'config.toml')
+      await pipe(config)
+      await expect(assertProjectAgentAccess(codex)).rejects.toThrow('could not be verified')
+      await unlink(config)
+      await expect(assertProjectAgentAccess(codex)).resolves.toBeUndefined()
+      const auth = join(f.codex, 'auth.json')
+      await unlink(auth)
+      await pipe(auth)
+      await expect(assertProjectAgentAccess(codex)).rejects.toThrow('could not be verified')
+    } finally {
+      await f.dispose()
+    }
+  }
+)
+
+it('verifies a newly allowed account when limits are added during project resolution', async () => {
+  const f = await accountAccessConfigFixture()
+  try {
+    f.settings.agentAccessPolicy.projects.project = { agents: { codex: {} } }
+    const store = {
+      ...f.store,
+      getProjects: () => {
+        f.settings.agentAccessPolicy.projects.project = {
+          agents: { codex: { accountIds: ['codex-saved'] } }
+        }
+        return [f.project]
+      }
+    }
+    await expect(
+      assertProjectAgentAccess({ store, cwd: f.cwd, agent: 'codex', env: f.env })
+    ).resolves.toBeUndefined()
+  } finally {
+    await f.dispose()
+  }
+})
+
 it('allows unused Codex providers until the launch selects them', async () => {
   const f = await accountAccessConfigFixture()
   try {
     const input = { store: f.store, cwd: f.cwd, env: f.env, agent: 'codex' }
+    await expect(
+      assertProjectAgentAccess({ ...input, command: 'bash -c "CODEX_HOME=/other codex"' })
+    ).rejects.toThrow('could not be verified')
     const unused = '[model_providers.other]\nenv_key="OTHER_KEY"'
     for (const config of [unused, `model_provider="openai"\n${unused}`]) {
       await writeFile(join(f.codex, 'config.toml'), config)

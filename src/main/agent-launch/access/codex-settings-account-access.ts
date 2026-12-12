@@ -1,12 +1,75 @@
-import { readFile } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
+import { readAgentAccessFile } from './agent-access-settings-reader'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
 import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { parseTomlKeyPath } from '../../codex/configuration/toml/config-toml-key-path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { CODEX_ACCESS_ENV_KEYS } from './project-agent-access-environment'
 
-const AUTH_CONFIG_ROOTS = new Set(['model_provider', 'model_providers', 'profile', 'profiles'])
+const AUTH_CONFIG_ROOTS = new Set([
+  'model_provider',
+  'model_providers',
+  'profile',
+  'profiles',
+  'project_root_markers',
+  'cli_auth_credentials_store'
+])
+
+const CLI_VALUE_OPTIONS = new Set([
+  '-c',
+  '--config',
+  '-p',
+  '--profile',
+  '-m',
+  '--model',
+  '-C',
+  '--cd',
+  '-i',
+  '--image',
+  '-a',
+  '--ask-for-approval',
+  '-s',
+  '--sandbox',
+  '--enable',
+  '--disable',
+  '--add-dir',
+  '--local-provider',
+  '--remote',
+  '--remote-auth-token-env'
+])
+
+function usesExecApiKey(args: readonly string[]): boolean {
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index]
+    if (token === '--') {
+      return false
+    }
+    if (!token.startsWith('-')) {
+      return token === 'exec' || token === 'e' || token === 'review'
+    }
+    if (CLI_VALUE_OPTIONS.has(token)) {
+      index += 1
+    }
+  }
+  return false
+}
+
+function environmentOverridesAccount(
+  env: Readonly<NodeJS.ProcessEnv>,
+  args: readonly string[]
+): boolean {
+  return CODEX_ACCESS_ENV_KEYS.some((key) => {
+    if (key === 'CODEX_API_KEY' && !usesExecApiKey(args)) {
+      return false
+    }
+    const value = env[key]
+    return key === 'OPENAI_FEDERATION_RULE_ID' || key === 'OPENAI_IDENTITY_TOKEN_FILE'
+      ? value !== undefined
+      : typeof value === 'string' && value.trim() !== ''
+  })
+}
 
 function mergeConfig(
   base: Record<string, unknown>,
@@ -43,7 +106,7 @@ function configOverride(text: string): Record<string, unknown> {
 
 async function readConfig(path: string): Promise<Record<string, unknown> | null> {
   try {
-    return parseToml(await readFile(path, 'utf8'))
+    return parseToml(await readAgentAccessFile(path))
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
       return null
@@ -53,6 +116,12 @@ async function readConfig(path: string): Promise<Record<string, unknown> | null>
 }
 
 function overridesSubscriptionProvider(config: Record<string, unknown>): boolean {
+  if (
+    config.cli_auth_credentials_store !== undefined &&
+    config.cli_auth_credentials_store !== 'file'
+  ) {
+    return true
+  }
   const { model_provider: selected = 'openai', model_providers: providers } = config
   if (selected !== 'openai') {
     return true
@@ -70,21 +139,88 @@ function overridesSubscriptionProvider(config: Record<string, unknown>): boolean
   )
 }
 
+// Trust can disable a nearer file override while an ancestor's non-file store still applies.
+async function projectMayOverrideStore(
+  cwd: string,
+  home: string,
+  markers: unknown = ['.git']
+): Promise<boolean> {
+  if (
+    !Array.isArray(markers) ||
+    markers.some((name) => typeof name !== 'string' || /[/\\]/.test(name))
+  ) {
+    return true
+  }
+  const directories = [await realpath(cwd)]
+  if (markers.length) {
+    let current = directories[0]
+    search: while (true) {
+      for (const marker of markers) {
+        try {
+          const path = join(current, marker)
+          const metadata = await stat(path)
+          // Codex ignores an empty .git directory. Linked worktrees have a .git file instead.
+          if (marker === '.git' && metadata.isDirectory()) {
+            await stat(join(path, 'HEAD'))
+          }
+          break search
+        } catch (error) {
+          if (!isDefinitiveAbsence(error)) {
+            throw error
+          }
+        }
+      }
+      if (dirname(current) === current) {
+        directories.length = 1
+        break
+      }
+      current = dirname(current)
+      directories.push(current)
+    }
+  }
+  const accountHome = await realpath(home)
+  for (const dir of directories) {
+    const folder = join(dir, '.codex')
+    if (relative(folder, accountHome) === '') {
+      continue
+    }
+    const project = await readConfig(join(folder, 'config.toml'))
+    const store = project?.cli_auth_credentials_store
+    if (store !== undefined && store !== 'file') {
+      return true
+    }
+  }
+  return false
+}
+
 /** Saved subscription identity cannot establish ownership of a custom provider credential. */
 export async function codexSettingsOverrideAccount(
   env: Readonly<NodeJS.ProcessEnv>,
-  args: readonly string[] = []
+  args: readonly string[] = [],
+  cwd?: string
 ): Promise<boolean> {
+  if (environmentOverridesAccount(env, args)) {
+    return true
+  }
   try {
     const home = env.CODEX_HOME ?? join(env.HOME ?? homedir(), '.codex')
-    const base = (await readConfig(join(home, 'config.toml'))) ?? {}
+    const system =
+      process.platform === 'win32' ? {} : ((await readConfig('/etc/codex/config.toml')) ?? {})
+    const base = mergeConfig(system, (await readConfig(join(home, 'config.toml'))) ?? {})
     let overlay: Record<string, unknown> = {}
     for (let index = 0; index < args.length; index += 1) {
       const token = args[index]
       if (token === '--') {
         break
       }
-      if (token === '--oss' || token.startsWith('--local-provider')) {
+      if (
+        token === '--oss' ||
+        token.startsWith('--local-provider') ||
+        token === '--remote' ||
+        token.startsWith('--remote=') ||
+        token === '--remote-auth-token-env' ||
+        token.startsWith('--remote-auth-token-env=')
+      ) {
         return true
       }
       const config =
@@ -129,7 +265,12 @@ export async function codexSettingsOverrideAccount(
       selected = mergeConfig(isRecord(legacy) ? legacy : {}, file ?? {})
     }
     const effective = mergeConfig(mergeConfig(base, selected), overlay)
-    return overridesSubscriptionProvider(effective)
+    return (
+      overridesSubscriptionProvider(effective) ||
+      (cwd !== undefined &&
+        overlay.cli_auth_credentials_store !== 'file' &&
+        (await projectMayOverrideStore(cwd, home, effective.project_root_markers)))
+    )
   } catch {
     return true
   }

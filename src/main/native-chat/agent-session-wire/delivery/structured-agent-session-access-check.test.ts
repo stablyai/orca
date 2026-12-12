@@ -18,7 +18,7 @@ it('keeps a denied input rejected when provider exit cannot be proven', async ()
         }
       }
     },
-    async () => {
+    () => async () => {
       throw stopError
     }
   )

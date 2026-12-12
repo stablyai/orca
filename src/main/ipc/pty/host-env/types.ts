@@ -59,11 +59,12 @@ export type PrepareCodexSessionResume = (args: {
   target: CodexAccountSelectionTarget
   launchEnv?: NodeJS.ProcessEnv
   useSelectedAccount?: boolean
+  accessCheckOnly?: true
   accountRestart?: {
     ptyId: string
     homeRoute?: CodexPaneHomeRoute
     allowIdlePreStopCheck?: boolean
-    stop: () => Promise<void>
+    stop: (candidateHomes?: readonly string[]) => Promise<void>
   }
 }) => Promise<CodexSessionResumePreparation | null>
 

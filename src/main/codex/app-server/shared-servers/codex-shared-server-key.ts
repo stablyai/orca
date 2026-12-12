@@ -32,6 +32,7 @@ const PER_CHAT_ENV_KEYS = [
 export type CodexSharedServerSpec = {
   enforceAccountAccess?: boolean
   key: string
+  retainedLaunchKey?: string | undefined
   codexVersion?: string | null
   launch: CodexAppServerLaunch
   /** This chat's own identity values, set on each of its threads' commands instead. */
@@ -97,22 +98,24 @@ export async function codexSharedServerSpec(
     delete env[key]
   }
   const envToDelete = [...new Set([...(launch.envToDelete ?? []), ...PER_CHAT_ENV_KEYS])].sort()
+  const identity = {
+    accountId: access?.accountId ?? undefined,
+    args,
+    env: Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    envToDelete,
+    skillRoots,
+    cwd
+  }
+  // A version probe may time out on reopen. Only the fresh pool key needs the injected unload delay.
+  const retainedLaunchKey = createHash('sha256')
+    .update(JSON.stringify({ command: launch.command, ...identity, args: launch.args }))
+    .digest('hex')
   const key = createHash('sha256')
-    .update(
-      JSON.stringify({
-        command: launch.command,
-        generation,
-        accountId: access?.accountId ?? undefined,
-        args,
-        env: Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-        envToDelete,
-        skillRoots,
-        cwd
-      })
-    )
+    .update(JSON.stringify({ command: launch.command, generation, ...identity }))
     .digest('hex')
   return {
     key,
+    retainedLaunchKey,
     enforceAccountAccess: access?.enforceAccountAccess,
     codexVersion: version,
     // Otherwise the stock CLI runs the same from any folder, and a worktree cwd would pin that

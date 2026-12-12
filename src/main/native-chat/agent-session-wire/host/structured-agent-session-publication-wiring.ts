@@ -41,6 +41,8 @@ export function createStructuredAgentSessionPublicationWiring(input: {
       }
       if (inputChanged) {
         input.delivery().afterCommit(id, journal)
+      } else {
+        input.delivery().ingressChanged(id)
       }
     },
     deliverSettleEdge: (id, journal) => input.delivery().afterSettleEdge(id, journal),

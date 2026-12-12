@@ -23,6 +23,7 @@ export type CodexSessionResumePreparation =
       codexHomePath: string
       reconcileSharedRuntimeAuth?: boolean
       windowsRestartKeptOldAccount?: boolean
+      accessCheckHomes?: readonly string[]
     }
   | { outcome: 'fresh'; claimedCodexProvenance: boolean }
 
@@ -130,10 +131,7 @@ export async function resolveTrustedCodexSessionResumeHome(args: {
 /** Recognize rejected Codex provenance even under a removed or untrusted home. */
 export function claimsCodexRolloutLayout(transcriptPath: string | undefined): boolean {
   const persistedPath = transcriptPath?.trim()
-  if (!persistedPath) {
-    return false
-  }
-  return CODEX_ROLLOUT_LAYOUT_PATH.test(persistedPath.replace(/\\/g, '/'))
+  return Boolean(persistedPath && CODEX_ROLLOUT_LAYOUT_PATH.test(persistedPath.replace(/\\/g, '/')))
 }
 
 export async function resolveCodexSessionResumeProvenance(args: {

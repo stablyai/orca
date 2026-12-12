@@ -1,29 +1,45 @@
 import { mkdir, writeFile } from 'node:fs/promises'
-import type * as FsPromises from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { accountAccessConfigFixture } from './account-access-config.test-fixture'
 import { preparedPtyAgentAccess } from './project-agent-access-pty'
 import { assemblePtySpawnLaunchOptions } from '../../ipc/pty/spawn/spawn-options-assembly'
-import { CLAUDE_AUTH_ENV_VARS } from '../../claude-accounts/runtime-auth/environment'
+import { AGENT_IDENTITY_ENV_KEYS } from './project-agent-access-environment'
+import { assertProjectAgentAccess } from './project-agent-access'
 
-vi.mock('node:fs/promises', async (original) => {
-  const fs = await original<typeof FsPromises>()
-  return { ...fs, readFile: vi.fn(fs.readFile) }
+vi.mock('./agent-access-settings-reader', () => ({ readAgentAccessFile: vi.fn() }))
+
+it('requires a stable POSIX cd target when a shell search path could choose another project', async () => {
+  const f = await accountAccessConfigFixture()
+  try {
+    const elsewhere = join(f.root, 'elsewhere')
+    await mkdir(join(f.cwd, 'child'))
+    await mkdir(join(elsewhere, 'child', '.claude'), { recursive: true })
+    await writeFile(
+      join(elsewhere, 'child', '.claude', 'settings.json'),
+      '{"apiKeyHelper":"never-execute"}'
+    )
+    const input = {
+      store: f.store,
+      cwd: f.cwd,
+      env: { ...f.env, CDPATH: elsewhere },
+      agent: 'claude',
+      shell: 'posix' as const
+    }
+    await expect(
+      assertProjectAgentAccess({ ...input, command: 'cd child && claude' })
+    ).rejects.toMatchObject({ code: 'project_agent_access_denied' })
+    await expect(
+      assertProjectAgentAccess({ ...input, command: 'cd ./child && claude' })
+    ).resolves.toBeUndefined()
+  } finally {
+    await f.dispose()
+  }
 })
 
 it('checks project-injected credentials after assembly while preserving unrestricted project values and caller deletions', async () => {
   const f = await accountAccessConfigFixture()
-  for (const key of [
-    ...CLAUDE_AUTH_ENV_VARS,
-    'OPENAI_API_KEY',
-    'CLAUDE_CONFIG_DIR',
-    'ANTHROPIC_AWS_API_KEY',
-    'ANTHROPIC_CUSTOM_HEADERS',
-    'CLAUDE_CODE_USE_BEDROCK',
-    'CLAUDE_CODE_USE_VERTEX',
-    'CLAUDE_CODE_USE_FOUNDRY'
-  ]) {
+  for (const key of AGENT_IDENTITY_ENV_KEYS) {
     vi.stubEnv(key, undefined)
   }
   try {

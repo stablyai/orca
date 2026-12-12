@@ -19,8 +19,12 @@ export function installSiblingRequire(fallbackFilename: string): NodeRequire {
 }
 
 /** Deletes env vars case-insensitively on Windows (exact-key on POSIX). */
-export function deleteEnvKeys(env: NodeJS.ProcessEnv, keys: readonly string[]): void {
-  if (process.platform === 'win32') {
+export function deleteEnvKeys(
+  env: NodeJS.ProcessEnv,
+  keys: readonly string[],
+  platform: NodeJS.Platform = process.platform
+): void {
+  if (platform === 'win32') {
     const upper = new Set(keys.map((k) => k.toUpperCase()))
     for (const key of Object.keys(env)) {
       if (upper.has(key.toUpperCase())) {

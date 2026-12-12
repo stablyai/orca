@@ -20,6 +20,8 @@ import {
 import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { isWslTerminalSpawn } from './wsl-terminal-spawn'
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
 
 export function shouldSkipCodexHomeEnvForWindowsShell(
   shellPath: string | undefined,
@@ -44,15 +46,16 @@ export const CODEX_HOME_ENV_KEYS = ['CODEX_HOME', 'ORCA_CODEX_HOME'] as const
 
 // Remove only overrides matching Orca's private marker, then drop the marker so wrappers cannot restore them; preserve user CODEX_HOME (#8606).
 export function stripInheritedOrcaCodexHomeOverride(baseEnv: Record<string, string>): void {
-  for (const key of getLocalOrcaCodexHomeEnvKeysToDelete(baseEnv)) {
-    delete baseEnv[key]
-  }
+  deleteEnvKeys(baseEnv, getLocalOrcaCodexHomeEnvKeysToDelete(baseEnv))
 }
 
 // Local spawns share this environment; persistent daemons must compare their own inherited values.
 export function getLocalOrcaCodexHomeEnvKeysToDelete(env: Record<string, string>): string[] {
-  const inheritedOrcaOverride = env.ORCA_CODEX_HOME ?? process.env.ORCA_CODEX_HOME
-  const inheritedCodexHome = env.CODEX_HOME ?? process.env.CODEX_HOME
+  const inheritedOrcaOverride =
+    readEnvironmentVariable(env, 'ORCA_CODEX_HOME') ??
+    readEnvironmentVariable(process.env, 'ORCA_CODEX_HOME')
+  const inheritedCodexHome =
+    readEnvironmentVariable(env, 'CODEX_HOME') ?? readEnvironmentVariable(process.env, 'CODEX_HOME')
   const keysToDelete = ['ORCA_CODEX_HOME']
   if (inheritedOrcaOverride && inheritedCodexHome === inheritedOrcaOverride) {
     keysToDelete.push('CODEX_HOME')

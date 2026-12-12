@@ -80,7 +80,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     record: AgentSessionRecord,
     cwd: string,
     env: Record<string, string>,
-    configuration?: AgentLaunchAccessConfiguration
+    configuration: AgentLaunchAccessConfiguration
   ) => Promise<VerifiedAgentLaunchAccess>
   usageLimitAutoContinue?: StructuredAgentSessionHostDeps['usageLimitAutoContinue']
   idleSweep?: StructuredAgentSessionHostDeps['idleSweep']

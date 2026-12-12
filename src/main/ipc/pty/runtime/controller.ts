@@ -14,7 +14,7 @@ import {
 import { claimRuntimePaneCreate, makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { requestRepaintFromRuntimeController } from './pty-repaint-request'
-import { spawnPtyFromRuntimeController } from './spawn'
+import { assertRuntimeReplacementAgentAccess, spawnPtyFromRuntimeController } from './spawn'
 import {
   killPtyFromRuntimeController,
   retireRejectedPtyFromRuntimeController,
@@ -66,6 +66,8 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
     await deps.getLocalPtyStartupPromise(getConnectionExecutionHostId(connectionId))
   }
   runtime?.setPtyController({
+    assertReplacementAgentAccess: (args, useSelectedAccount, codexHomes) =>
+      assertRuntimeReplacementAgentAccess(deps, args, useSelectedAccount, codexHomes),
     claimStablePaneCreate: (args) => {
       const paneKey = makePaneKey(args.tabId, args.leafId)
       const ownerKey = makePaneSpawnReservationKey(args.worktreeId, args.connectionId, paneKey)

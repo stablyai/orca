@@ -31,6 +31,8 @@ import {
   StructuredAgentSessionStartupExpiredError
 } from '../startup/structured-agent-session-startup-attempt-contract'
 
+type ChildWork = Pick<StructuredAgentSessionClientDelivery, 'childWorkOpen' | 'drainChildWork'>
+
 export class StructuredAgentSessionHostRuntimeState {
   private readonly eventSinks = new Map<string, DeferredStructuredAgentSessionEventSink>()
   readonly deliveryOrder = new StructuredAgentSessionDeliveryOrder()
@@ -48,10 +50,8 @@ export class StructuredAgentSessionHostRuntimeState {
     /** Expire published starts; still-acquiring attempts abort here. */
     onStartupExpired?: (expired: StructuredAgentSessionExpiredStartup) => void,
     private readonly deliveryActive?: (sessionId: string) => boolean,
-    private readonly childWork?: Pick<
-      StructuredAgentSessionClientDelivery,
-      'childWorkOpen' | 'drainChildWork'
-    >
+    private readonly childWork?: ChildWork,
+    private readonly onIngressChanged?: (sessionId: string) => void
   ) {
     this.acquireAborts = new StructuredAgentSessionAcquireAborts((id) => this.refreshActivity(id))
     this.startFlights = new StructuredAgentSessionStartFlights((id) => this.refreshActivity(id))
@@ -228,18 +228,20 @@ export class StructuredAgentSessionHostRuntimeState {
 
   /** Cache only after adoption so failed attempts cannot leave queues for later attaches. */
   mintEventSink(sessionId: string): DeferredStructuredAgentSessionEventSink {
-    const minted: DeferredStructuredAgentSessionEventSink =
-      createDeferredStructuredAgentSessionEventSink({
-        sessionId,
-        logger: this.deps.logger,
-        onWorkChanged: () => this.refreshActivity(sessionId),
-        onFailed: (error) => {
-          // Attempt sinks cannot force down the session’s adopted provider.
-          if (this.eventSinks.get(sessionId) === minted) {
-            this.onEventSinkFailure?.(sessionId, error)
-          }
+    const minted = createDeferredStructuredAgentSessionEventSink({
+      sessionId,
+      logger: this.deps.logger,
+      onWorkChanged: () => {
+        this.refreshActivity(sessionId)
+        this.onIngressChanged?.(sessionId)
+      },
+      onFailed: (error) => {
+        // Attempt sinks cannot force down the session’s adopted provider.
+        if (this.eventSinks.get(sessionId) === minted) {
+          this.onEventSinkFailure?.(sessionId, error)
         }
-      })
+      }
+    })
     return minted
   }
 

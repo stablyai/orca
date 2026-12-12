@@ -1,12 +1,17 @@
 import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
-import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
+import type {
+  StructuredAgentSessionHostDeps,
+  StructuredAgentSessionHostSession
+} from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionStopEnding } from '../termination/structured-agent-session-host-stop-event'
 import type { retainedStructuredAgentSessionWork } from './structured-agent-session-outgrown-retirement'
+import { stoppingAgentAccessCheck } from './structured-agent-session-access-check'
 
 /** A denied send cannot cut work already accepted by this particular child. */
 export function createAgentAccessRetirement(
   input: {
+    deps: Pick<StructuredAgentSessionHostDeps, 'assertAgentAccess' | 'logger'>
     sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
     stopAgent: (id: string, ending: StructuredAgentSessionStopEnding) => Promise<void>
   },
@@ -67,16 +72,42 @@ export function createAgentAccessRetirement(
     }
     if (session.child !== child) {
       pending.delete(session)
+    } else if (
+      retry &&
+      input.sessions.get(id) === session &&
+      session.operationalRevision !== revision
+    ) {
+      await settle(id, false)
+    }
+  }
+  const bind = (id: string, fence: number): (() => Promise<void>) => {
+    const session = input.sessions.get(id)
+    const child = session?.child
+    return async () => {
+      if (
+        session &&
+        child?.fence === fence &&
+        input.sessions.get(id) === session &&
+        session.child === child
+      ) {
+        pending.set(session, child)
+      }
+      await settle(id)
     }
   }
   return {
     settle,
-    retire: async (id: string): Promise<void> => {
+    accessCheck: stoppingAgentAccessCheck(input.deps, (record) =>
+      bind(record.sessionId, record.lease.runtimeFence)
+    ),
+    ingressChanged: (
+      id: string,
+      afterCommit: (id: string, journal: StructuredAgentSessionHostSession['journal']) => void
+    ): void => {
       const session = input.sessions.get(id)
-      if (session?.child) {
-        pending.set(session, session.child)
+      if (session && pending.has(session)) {
+        afterCommit(id, session.journal)
       }
-      await settle(id)
     }
   }
 }
