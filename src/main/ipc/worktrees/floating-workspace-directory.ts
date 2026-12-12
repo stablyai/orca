@@ -53,11 +53,19 @@ export function getDefaultFloatingWorkspacePath(): string {
   return path.join(getAppEnvironment().getPath('userData'), FLOATING_WORKSPACE_DIRNAME)
 }
 
-let resolvedHomeCache: { home: string; real: string } | null = null
+type ResolvedHome = { home: string; real: string }
+type FloatingWorkspaceFileRoots = { extraRoots: string[]; exactRoots: string[] }
+type FloatingWorkspaceSettingsStore = { getSettings(): FloatingWorkspaceSettings }
+
+let resolvedHomeCache: ResolvedHome | null = null
+
+function spelledHome(): string {
+  return path.resolve(getAppEnvironment().getPath('home'))
+}
 
 /** Home as spelled and as resolved through any link (e.g. /home -> /var/home), resolved once per home. */
-function resolvedHome(): { home: string; real: string } {
-  const home = path.resolve(getAppEnvironment().getPath('home'))
+function resolvedHome(): ResolvedHome {
+  const home = spelledHome()
   if (resolvedHomeCache?.home !== home) {
     let real = home
     try {
@@ -70,39 +78,74 @@ function resolvedHome(): { home: string; real: string } {
   return resolvedHomeCache
 }
 
+/** Same as resolvedHome, sharing its cache, without blocking the event loop on the first resolve. */
+async function resolvedHomeAsync(): Promise<ResolvedHome> {
+  const home = spelledHome()
+  if (resolvedHomeCache?.home !== home) {
+    let real = home
+    try {
+      real = path.resolve(await realpath(home))
+    } catch {
+      // An unreadable home keeps its spelled path.
+    }
+    resolvedHomeCache = { home, real }
+  }
+  return resolvedHomeCache
+}
+
 /** A folder above home (such as `/`) was never what trusting a cwd meant; home itself, trusted explicitly, is. */
-function isAboveHomeDirectory(dir: string): boolean {
+function isAboveHomeDirectory(dir: string, { home: spelled, real }: ResolvedHome): boolean {
   const fold = (value: string): string =>
     process.platform === 'linux' ? value : value.toLowerCase()
-  const { home: spelled, real } = resolvedHome()
   return [spelled, real].some((home) => {
     const rel = path.relative(fold(dir), fold(home))
     return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
   })
 }
 
-/** Roots the floating workspace owns for file access; an untrusted cwd, or one above home, adds none. */
-export function getFloatingWorkspaceFileRoots(store: {
-  getSettings(): FloatingWorkspaceSettings
-}): {
-  extraRoots: string[]
-  exactRoots: string[]
-} {
-  const settings = store.getSettings()
-  const configuredPath =
-    typeof settings.floatingTerminalCwd === 'string' ? settings.floatingTerminalCwd.trim() : ''
+function configuredFloatingWorkspaceCwd(settings: FloatingWorkspaceSettings): string {
+  return typeof settings.floatingTerminalCwd === 'string' ? settings.floatingTerminalCwd.trim() : ''
+}
+
+/** Home is resolved only when a cwd is configured, so callers pass null otherwise. */
+function floatingWorkspaceFileRootsFor(
+  settings: FloatingWorkspaceSettings,
+  home: ResolvedHome | null
+): FloatingWorkspaceFileRoots {
+  const configuredPath = configuredFloatingWorkspaceCwd(settings)
   // Canonical home: trust entries are canonical, so `~` must expand to the spelling they store.
-  const cwd = configuredPath
-    ? resolveFloatingWorkspacePath(configuredPath, resolvedHome().real)
-    : null
+  const cwd =
+    configuredPath && home ? resolveFloatingWorkspacePath(configuredPath, home.real) : null
   return {
     extraRoots: [getDefaultFloatingWorkspacePath()],
     // Exact: trusted entries are canonical, so a trusted cwd later replaced by a link fails closed.
     exactRoots:
-      cwd && isTrustedFloatingWorkspaceDirectory(cwd, settings) && !isAboveHomeDirectory(cwd)
+      cwd &&
+      home &&
+      isTrustedFloatingWorkspaceDirectory(cwd, settings) &&
+      !isAboveHomeDirectory(cwd, home)
         ? [cwd]
         : []
   }
+}
+
+/** Roots the floating workspace owns for file access; an untrusted cwd, or one above home, adds none. */
+export function getFloatingWorkspaceFileRoots(
+  store: FloatingWorkspaceSettingsStore
+): FloatingWorkspaceFileRoots {
+  const settings = store.getSettings()
+  const home = configuredFloatingWorkspaceCwd(settings) ? resolvedHome() : null
+  return floatingWorkspaceFileRootsFor(settings, home)
+}
+
+/** getFloatingWorkspaceFileRoots for IPC handlers: the same roots, resolving home asynchronously. */
+export async function getFloatingWorkspaceFileRootsWithAsyncHome(
+  store: FloatingWorkspaceSettingsStore
+): Promise<FloatingWorkspaceFileRoots> {
+  // Read settings before awaiting so the roots match the settings at call time, as the sync form does.
+  const settings = store.getSettings()
+  const home = configuredFloatingWorkspaceCwd(settings) ? await resolvedHomeAsync() : null
+  return floatingWorkspaceFileRootsFor(settings, home)
 }
 
 export async function ensureDefaultFloatingWorkspacePath(): Promise<string> {
