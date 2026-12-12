@@ -31,6 +31,18 @@ argv, not from a numeric `reasoning_effort`: that number is not on a 0–100 sca
 `ORCA` stands for the executable you used to run `skills get`; type it in its
 place and use it for every command.
 
+To look up a Task in a local Run:
+
+- `ORCA orchestration dispatch-show --environment local --task <task_id> --json`
+  shows its Dispatch, if any, including its `run_id` and assignee.
+- `ORCA orchestration task-list --environment local --run <run_id>` lists Task
+  IDs and statuses, including Tasks that have not been dispatched.
+
+For a Run on a paired server, replace `--environment local` in either command
+with `--environment <server-id-or-name>` for the server that owns the Run. If
+`ORCA_PAIRING_CODE` or `ORCA_REMOTE_PAIRING` is set in your shell, unset it for
+these reads.
+
 Write multiline text to a file with your file tool, then pass that file: --body-file, --spec-file, git commit -F, gh ... --body-file.
 Never use heredocs (<<) or here-strings (<<<); they can hang the shell.
 If send, reply or worker-start fails, do only what the CLI prints and keep that file unchanged. Never retry on your own or with a new ID.
