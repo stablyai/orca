@@ -21,6 +21,9 @@ export type WorkerStartReceipt = {
   nextCommands?: string[]
   /** `--item`: the item the worker was linked to. */
   linkedItem?: LinkedItem
+  taskTitle?: string | null
+  worktreePath?: string | null
+  branch?: string | null
 }
 
 type LinkedItem = { number: number; title: string; chatTitle: string | null }

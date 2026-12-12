@@ -4,6 +4,7 @@ import type {
 } from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { exposeDispatchContext } from '../../rpc/methods/orchestration/worker/observation/dispatch-context-exposure'
+import { withWorkerShowTaskAndWorkspace } from '../../rpc/methods/orchestration/worker/observation/worker-task-and-workspace'
 import { OrchestrationError } from '../orchestration-error'
 import { liveFederatedHomeAutoReleaseAt } from '../terminal-authority/release/worker-terminal-ownership'
 import type { DispatchContextRow, FederatedDispatchRow } from '../db/orchestration-records'
@@ -110,7 +111,7 @@ export async function showFederatedWorker(args: {
   const autoReleaseAt =
     (observationProjected ? remote.autoReleaseAt : null) ??
     liveFederatedHomeAutoReleaseAt(db.getFederatedDispatch(dispatchId))
-  return {
+  return withWorkerShowTaskAndWorkspace(runtime, {
     dispatch: exposeDispatchContext(db.getDispatchContextById(dispatchId) ?? args.dispatch),
     worker: exposeWorker(worker),
     projection: projectFederatedFleetWorker({
@@ -128,7 +129,7 @@ export async function showFederatedWorker(args: {
     terminal: observationProjected ? remote.terminal : null,
     observation,
     autoReleaseAt
-  }
+  })
 }
 
 function reconcileFederatedAttachment(args: {

@@ -99,6 +99,7 @@ export function listWorkerTerminalResources(
 ): {
   dispatchId: string
   taskId: string
+  taskTitle: string | null
   runId: string
   parentTaskId: string | null
   workerState: WorkerDispatchListState
@@ -184,6 +185,7 @@ export function listWorkerTerminalResources(
               w.stage AS worker_stage,
               ${WORKER_TERMINAL_HANDED_ON_TO_SQL} AS handed_on_to,
               t.parent_id AS parent_task_id,
+              t.task_title,
               d.task_id, d.run_id, d.status AS dispatch_status,
               d.termination_reason,
               (SELECT home_label FROM peer_runs WHERE run_id = d.run_id) AS coordinated_from,
@@ -211,6 +213,7 @@ export function listWorkerTerminalResources(
     worker_stage: string | null
     handed_on_to: string | null
     parent_task_id: string | null
+    task_title: string | null
     task_id: string
     run_id: string
     dispatch_status: DispatchStatus
@@ -236,6 +239,7 @@ export function listWorkerTerminalResources(
     return {
       dispatchId: row.dispatch_id,
       taskId: row.task_id,
+      taskTitle: row.task_title,
       runId: row.run_id,
       parentTaskId: row.parent_task_id,
       workerState: row.worker_state,

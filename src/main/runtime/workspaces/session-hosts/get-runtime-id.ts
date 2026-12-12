@@ -122,6 +122,10 @@ export abstract class OrcaRuntimeWithGetRuntimeId extends TerminalListHostScope 
     return { workspace: worktree.displayName, repo: repo?.displayName ?? worktree.repoId }
   }
 
+  getFolderWorkspacePath(folderWorkspaceId: string): string | undefined {
+    return this.store?.getFolderWorkspace?.(folderWorkspaceId)?.folderPath
+  }
+
   protected getKnownWorkspaceSessionWorktreeIds(): Set<string> {
     return this.workspaceSessions.getKnownWorktreeIds()
   }

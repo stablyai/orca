@@ -21,6 +21,7 @@ import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
 import { dispatchReportMailbox } from '../../../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import { normalizeLocalBranchName } from '../../../../../../workspaces/catalog/runtime-worktree-selection'
 
 export type WorkerEffect = {
   kind: 'worktree' | 'terminal' | 'setup' | 'dispatch_input'
@@ -29,6 +30,8 @@ export type WorkerEffect = {
   id?: string
   /** A created worktree's name, so the coordinator can tell the user where the worker runs. */
   name?: string
+  /** The worktree's branch as placement found it; absent on a detached HEAD or a folder workspace. */
+  branch?: string
   /** Epoch ms when a created worktree finished creation, for cleanup ownership checks without a terminal row. */
   createdAt?: number
   /** JSON WorkerTerminalHostScope where a created worktree lives, so remote/SSH workspaces never match local ones. */
@@ -46,6 +49,10 @@ export type WorkerEffect = {
   sessionId?: string
   surface?: 'visible' | 'background'
   warning?: string
+}
+
+export function placedWorktreeBranch(worktree: { branch: string }): string | undefined {
+  return normalizeLocalBranchName(worktree.branch) || undefined
 }
 
 export type WorkerSetupReceipt = {
