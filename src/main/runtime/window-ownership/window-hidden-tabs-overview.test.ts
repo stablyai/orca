@@ -16,10 +16,13 @@ function makePartition(
 ): LoadedWorkspaceLayoutRead {
   return {
     layout: {
-      version: 1,
+      hostId: LOCAL_EXECUTION_HOST_ID,
       workspaces: { [WS_KEY]: workspace }
     },
     desktopView: {
+      activeRepoId: null,
+      activeWorktreeId: null,
+      activeTabId: null,
       groups: {},
       lastFocusedAt: {},
       panes: {},
@@ -37,12 +40,10 @@ function makePartition(
     facts: {
       tabLabels: {},
       terminalRows: {},
+      scrollback: {},
       browserTabs: {}
-    },
-    meta: {
-      schemaVersion: 1
     }
-  } as unknown as LoadedWorkspaceLayoutRead
+  }
 }
 
 describe('window-hidden-tabs-overview dirty state (row 81)', () => {
