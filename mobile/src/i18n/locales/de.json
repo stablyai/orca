@@ -947,8 +947,6 @@
       "pastedText": "Eingefügter Text",
       "textAttachment": "Textanhang",
       "byteSize": "{{size}} Byte",
-      "saveUpdate": "Speichern wird mit einem Smartphone-Update verfügbar sein.",
-      "fullCopySaveUpdate": "„Vollständig kopieren“ und Speichern werden für diesen Anhang mit einem Smartphone-Update verfügbar sein.",
       "hostUpdateFeature": "Textanhänge erfordern eine neuere Version."
     },
     "agentMessage": {
@@ -2536,7 +2534,6 @@
       "add": "Hinzufügen"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} auf Mobilgeräten nicht verfügbar",
       "loadFolderFailed": "Ordner konnte nicht geladen werden",
       "loadedOfTotal": "{{loaded}} von {{total}}",
       "loading": "Wird geladen…",

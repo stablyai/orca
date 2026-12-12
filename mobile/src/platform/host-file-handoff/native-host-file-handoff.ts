@@ -43,7 +43,7 @@ export function hostFileRequestPath(request: HostFileRequest): string {
 }
 
 // A chat attachment lives in the host's attachment store, read by range like the page's preview.
-async function downloadChatAttachment(
+export async function downloadChatAttachment(
   client: RpcClient,
   path: string,
   sink: MobileMediaSink,
@@ -68,14 +68,14 @@ function filePresentationUri(file: FsFile): string {
   return Platform.OS === 'android' ? file.contentUri : file.uri
 }
 
-function safeStageBasename(relativePath: string): string {
-  const basename = getRuntimePathBasename(relativePath)
+export function safeStageBasename(path: string, posix = false): string {
+  const basename = posix ? path.slice(path.lastIndexOf('/') + 1) : getRuntimePathBasename(path)
   if (
     !basename ||
     basename === '.' ||
     basename === '..' ||
     basename.includes('/') ||
-    basename.includes('\\') ||
+    (!posix && basename.includes('\\')) ||
     basename.includes('\0')
   ) {
     throw new BridgeNativeVerbRefusedError('native_verb_params', 'invalid file name')
@@ -83,7 +83,7 @@ function safeStageBasename(relativePath: string): string {
   return basename
 }
 
-function cacheFileSink(file: FsFile): MobileMediaSink {
+export function cacheFileSink(file: FsFile): MobileMediaSink {
   file.create({ overwrite: true })
   const handle = file.open()
   let closed = false

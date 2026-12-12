@@ -1,3 +1,4 @@
+import { fileSaveResultSchema, type BridgeFileSaveTarget } from './bridge-file-save'
 import { useMemo } from 'react'
 import * as z from 'zod'
 import { usePageBridgeClient } from '../../../transport/connection/client-context.web'
@@ -72,6 +73,12 @@ export type NativeVerbs = {
   canOpenDocuments: boolean
   openDocument: (params: BridgeDocumentOpenParams) => Promise<void>
   cancelDocument: () => Promise<void>
+  canSaveFiles: boolean
+  fileSave: (
+    action: 'open' | 'stat',
+    target: BridgeFileSaveTarget
+  ) => Promise<z.infer<typeof fileSaveResultSchema>>
+  cancelFileSave: () => Promise<void>
   canShareFiles: boolean
   shareFile: (params: BridgeFileShareParams) => Promise<void>
   cancelFileShare: () => Promise<void>
@@ -217,6 +224,12 @@ export function useNativeVerbs(): NativeVerbs {
       },
       cancelDocument: async () => {
         await call('native.document.view', { action: 'cancel' }, documentViewResultSchema)
+      },
+      canSaveFiles: has('native.file.save'),
+      fileSave: (action, target) =>
+        call('native.file.save', { action, ...target }, fileSaveResultSchema),
+      cancelFileSave: async () => {
+        await call('native.file.save', { action: 'cancel' }, fileSaveResultSchema)
       },
       canShareFiles: has('native.file.share'),
       shareFile: async (params) => {

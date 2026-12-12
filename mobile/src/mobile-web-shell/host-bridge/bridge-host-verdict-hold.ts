@@ -1,5 +1,6 @@
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import {
   readBridgeConnectionSnapshot,
@@ -7,6 +8,10 @@ import {
 } from '../bridge/protocol/bridge-connection-snapshot'
 import { bridgePendingRequestCap } from '../bridge/protocol/bridge-caps'
 import { isPhoneOnlyNativeVerb } from '../bridge/native-capabilities/bridge-native-verbs'
+import {
+  fileSaveCancelParamsSchema,
+  fileSaveParamsSchema
+} from '../bridge/native-capabilities/bridge-file-save'
 import type { BridgeClientMessage } from '../bridge/protocol/bridge-envelope'
 import { BridgeCapExceededError, BridgeHostDisposedError } from './bridge-host-errors'
 
@@ -39,7 +44,8 @@ export function createBridgeVerdictHold(
   readHostStatus: (() => HostStatusReply | null) | undefined,
   sendError: (id: string, error: unknown) => void,
   // A frame bound for another host than this connection's, which its verdict says nothing about.
-  bypassesVerdict: (message: DesktopBound) => boolean = () => false
+  bypassesVerdict: (message: DesktopBound) => boolean = () => false,
+  native?: { granted: readonly string[]; sendReply: (id: string, reply: RpcResponse) => void }
 ): BridgeVerdictHold {
   // Absent only in harnesses that model no connection verdict.
   const open = (): boolean => readHostStatus === undefined || readHostStatus() !== null
@@ -64,6 +70,26 @@ export function createBridgeVerdictHold(
       if (message.type === 'cancel' && parked.some((held) => held.id === message.id)) {
         parked = parked.filter((held) => held.id !== message.id)
         return false
+      }
+      if (
+        message.type === 'request' &&
+        message.method === 'native.file.save' &&
+        native?.granted.includes(message.method) &&
+        fileSaveCancelParamsSchema.safeParse(message.params).success
+      ) {
+        // Abandon queued saves before allowing cancellation of any active local save.
+        parked = parked.filter((held) => {
+          if (held.type !== 'request' || held.method !== message.method) {
+            return true
+          }
+          const params = fileSaveParamsSchema.safeParse(held.params)
+          if (!params.success || params.data.action !== 'open') {
+            return true
+          }
+          native.sendReply(held.id, { id: held.id, ok: true, result: { saved: false } })
+          return false
+        })
+        return true
       }
       if (
         !isDesktopBound(message) ||
