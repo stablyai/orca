@@ -490,3 +490,90 @@ describe('resolveSymbolDefinitions', () => {
     expect(results[0]?.line).toBe(2)
   })
 })
+
+describe('re-export declarations vs local imports', () => {
+  beforeEach(() => {
+    clearDefinitionResolutionCache()
+  })
+
+  const files: Record<string, string> = {
+    '/repo/src/live.ts': 'export function pay() {\n  return "live"\n}\n',
+    '/repo/src/old.ts': '// legacy\nexport function pay() {\n  return "old"\n}\n',
+    '/repo/src/types.ts': 'export interface Invoice {\n  id: string\n}\n',
+    '/repo/src/math.ts': 'export const add = (a: number, b: number) => a + b\n',
+    '/repo/src/widget.ts': 'const x = 1\nexport default function Widget() {\n  return x\n}\n'
+  }
+  const searchFiles = vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false }))
+  const host: DefinitionSearchHost = {
+    searchFiles,
+    pathsExist: async (paths) => paths.map((p) => p in files),
+    readFile: async (filePath) => (files[filePath] ? { content: files[filePath] } : null)
+  }
+  const resolveAt = (
+    sourceText: string,
+    lineNumber: number,
+    symbolName: string,
+    column?: number
+  ) => {
+    const lineText = sourceText.split('\n')[lineNumber - 1] ?? ''
+    return resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/index.ts',
+        relativePath: 'src/index.ts',
+        languageId: 'typescript',
+        sourceText,
+        lineText,
+        lineNumber,
+        column: column ?? lineText.lastIndexOf(symbolName) + 1,
+        symbolName
+      },
+      host
+    )
+  }
+
+  const payBarrel = [
+    `export { pay } from './old.js'`,
+    `import { pay } from './live.js'`,
+    'pay()'
+  ].join('\n')
+
+  it('binds the local name to the import, not an earlier re-export of the same name', () => {
+    expect(findLocalSymbolImport(payBarrel, 'pay', 'ecmascript')).toEqual({
+      specifier: './live.js',
+      importedName: 'pay'
+    })
+  })
+
+  it('resolves a call to the imported module and the re-export line to its own source', async () => {
+    const fromCall = await resolveAt(payBarrel, 3, 'pay')
+    expect(fromCall.map((t) => [t.relativePath, t.line])).toEqual([['src/live.ts', 1]])
+
+    const fromReexport = await resolveAt(payBarrel, 1, 'pay')
+    expect(fromReexport.map((t) => [t.relativePath, t.line])).toEqual([['src/old.ts', 2]])
+    expect(searchFiles).not.toHaveBeenCalled()
+  })
+
+  it('navigates from type-only, renamed, and default re-export lines', async () => {
+    const typeOnly = await resolveAt(`export type { Invoice } from './types.js'`, 1, 'Invoice')
+    expect(typeOnly.map((t) => [t.relativePath, t.line])).toEqual([['src/types.ts', 1]])
+
+    const renamed = await resolveAt(`export { add as sum } from './math.js'`, 1, 'sum')
+    expect(renamed.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
+
+    // Right edge of `sum`, on a line past the start of the bounded scan window.
+    const deep = `//${'x'.repeat(10_000)}\nexport { add as sum } from './math.js'`
+    expect((await resolveAt(deep, 2, 'sum', 20)).map((t) => [t.relativePath, t.line])).toEqual([
+      ['src/math.ts', 1]
+    ])
+
+    const defaultReexport = await resolveAt(`export { default } from './widget.js'`, 1, 'default')
+    expect(defaultReexport.map((t) => [t.relativePath, t.line])).toEqual([['src/widget.ts', 2]])
+
+    const multiLine = ['export {', '  add,', '  pay', `} from './old.js'`].join('\n')
+    expect((await resolveAt(multiLine, 3, 'pay')).map((t) => [t.relativePath, t.line])).toEqual([
+      ['src/old.ts', 2]
+    ])
+    expect(searchFiles).not.toHaveBeenCalled()
+  })
+})

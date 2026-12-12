@@ -3,6 +3,7 @@ import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
+import { isDroidHiddenVisibility } from '../../ai-vault/scanners/droid/droid-message-visibility'
 import { droidShellResult } from '../../acp/acp-dialects/droid-dialect'
 import { claudeContentBlocks } from './transcript-record-blocks'
 
@@ -20,8 +21,7 @@ export function decodeDroidTranscriptLine(
     record?.type !== 'message' ||
     !message ||
     !id ||
-    message.visibility === 'user_only' ||
-    message.visibility === 'llm_only' ||
+    isDroidHiddenVisibility(message.visibility) ||
     (role !== 'user' && role !== 'assistant')
   ) {
     return null

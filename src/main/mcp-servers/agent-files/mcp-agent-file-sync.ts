@@ -7,7 +7,10 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
-import { isBlankFileContent } from '../../../shared/file-content/blank-file-content'
+import {
+  isBlankFileContent,
+  isCrashBlankedFileContent
+} from '../../../shared/file-content/blank-file-content'
 import { MCP_FILE_AGENTS, type McpFileAgent } from '../../../shared/mcp-servers/mcp-servers'
 import { thisAppOrcaCliLauncher } from '../../cli/launchers/this-app-orca-cli-launcher'
 import {
@@ -187,9 +190,7 @@ async function syncFileOnce(
   // rebuilding from it also keeps the next material write from replacing it with a bridge-only file.
   const lastWritten =
     record?.written ??
-    (current !== null && isBlankFileContent(current) && current.includes('\0')
-      ? await readAgentConfigBackupText(path)
-      : null)
+    (isCrashBlankedFileContent(current) ? await readAgentConfigBackupText(path) : null)
   const base = editBase(edit, current, lastWritten)
   if (
     nothingToDo &&

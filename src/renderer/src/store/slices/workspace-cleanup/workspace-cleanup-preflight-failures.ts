@@ -160,6 +160,7 @@ export function getWorkspaceCleanupPreflightFailure(
 const WORKSPACE_CLEANUP_CONCRETE_RISK_BLOCKERS = [
   'dirty-files',
   'ignored-files',
+  'dirty-editor-buffer',
   'unpushed-commits',
   'bot-work-active',
   'bot-workspace-shared',

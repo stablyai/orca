@@ -23,6 +23,7 @@ import { formatCost, formatTokens, formatUpdatedAt } from './usage-formatters'
 import { unpricedCostLabel } from './unpriced-cost-label'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 const RANGE_OPTIONS: ClaudeUsageRange[] = ['7d', '30d', '90d', 'all']
 const SCOPE_OPTIONS: { value: ClaudeUsageScope; label: string }[] = [
@@ -67,12 +68,12 @@ export function ClaudeUsagePane(): React.JSX.Element {
   const recentSessions = useAppStore((state) => state.claudeUsageRecentSessions)
   const scope = useAppStore((state) => state.claudeUsageScope)
   const range = useAppStore((state) => state.claudeUsageRange)
-  const observeClaudeUsage = useAppStore((state) => state.observeClaudeUsage)
-  const setClaudeUsageEnabled = useAppStore((state) => state.setClaudeUsageEnabled)
-  const refreshClaudeUsage = useAppStore((state) => state.refreshClaudeUsage)
-  const setClaudeUsageScope = useAppStore((state) => state.setClaudeUsageScope)
-  const setClaudeUsageRange = useAppStore((state) => state.setClaudeUsageRange)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
+  const observeClaudeUsage = appStoreActions.observeClaudeUsage
+  const setClaudeUsageEnabled = appStoreActions.setClaudeUsageEnabled
+  const refreshClaudeUsage = appStoreActions.refreshClaudeUsage
+  const setClaudeUsageScope = appStoreActions.setClaudeUsageScope
+  const setClaudeUsageRange = appStoreActions.setClaudeUsageRange
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeClaudeUsage)
 

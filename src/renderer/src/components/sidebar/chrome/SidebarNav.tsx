@@ -18,6 +18,7 @@ import { useBotsEnabled } from '@/lib/bot-catalog'
 import { selectAppRailVisible } from '../../app-rail/app-rail-layout'
 import { useCurrentWindowProjectClaim } from '@/lib/workspace/ownership/window-ownership-client'
 import { findProjectWindowRepo } from '@/lib/workspace/creation/project-window-create-target'
+import { appStoreActions } from '@/store/actions'
 
 export function shouldShowMobileButton(
   settings: Partial<Pick<GlobalSettings, 'showMobileButton'>> | null | undefined
@@ -79,12 +80,12 @@ const SidebarNav = React.memo(function SidebarNav({
     return findProjectWindowRepo(repos, projectClaim)?.displayName ?? projectClaim.repoId
   }, [projectClaim, projectScoped, repos])
   const worktreePaletteShortcutCombos = useShortcutKeyComboDetails('worktree.palette')
-  const openAutomationsPage = useAppStore((s) => s.openAutomationsPage)
-  const openMobilePage = useAppStore((s) => s.openMobilePage)
-  const openArtifactsPage = useAppStore((s) => s.openArtifactsPage)
-  const openSkillsPage = useAppStore((s) => s.openSkillsPage)
-  const openModal = useAppStore((s) => s.openModal)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const openAutomationsPage = appStoreActions.openAutomationsPage
+  const openMobilePage = appStoreActions.openMobilePage
+  const openArtifactsPage = appStoreActions.openArtifactsPage
+  const openSkillsPage = appStoreActions.openSkillsPage
+  const openModal = appStoreActions.openModal
+  const updateSettings = appStoreActions.updateSettings
   const activeView = useAppStore((s) => s.activeView)
   const showAgentDashboardButton = useAppStore((s) => shouldShowAgentDashboardButton(s.settings))
   const showAutomationsButton = useAppStore((s) => shouldShowAutomationsButton(s.settings))

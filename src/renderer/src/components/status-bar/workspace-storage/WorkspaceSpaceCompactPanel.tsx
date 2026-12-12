@@ -11,6 +11,7 @@ import {
 } from './workspace-space-format'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export function WorkspaceSpaceCompactPanel({
   onOpenFullPage
@@ -23,8 +24,8 @@ export function WorkspaceSpaceCompactPanel({
   const progress = useAppStore((state) => state.workspaceSpaceScanProgress)
   const scanError = useAppStore((state) => state.workspaceSpaceScanError)
   const isScanning = useAppStore((state) => state.workspaceSpaceScanning)
-  const refreshWorkspaceSpace = useAppStore((state) => state.refreshWorkspaceSpace)
-  const cancelWorkspaceSpaceScan = useAppStore((state) => state.cancelWorkspaceSpaceScan)
+  const refreshWorkspaceSpace = appStoreActions.refreshWorkspaceSpace
+  const cancelWorkspaceSpaceScan = appStoreActions.cancelWorkspaceSpaceScan
   const progressLabel = getWorkspaceSpaceProgressLabel(progress, t)
 
   const scan = useCallback((): void => {

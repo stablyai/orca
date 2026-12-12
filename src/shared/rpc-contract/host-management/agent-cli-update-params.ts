@@ -5,7 +5,8 @@ import { AGENT_CLI_UPDATE_AGENTS } from '../../agent-launch/installation/agent-c
 // Not strict, and unknown names are dropped, so a newer client's list never fails an older host.
 export const AgentCliUpdateCheckParams = lazyZodSchema(() =>
   z.object({
-    agents: z.array(z.string()).max(64).optional()
+    agents: z.array(z.string()).max(64).optional(),
+    refreshModelList: z.boolean().optional()
   })
 )
 

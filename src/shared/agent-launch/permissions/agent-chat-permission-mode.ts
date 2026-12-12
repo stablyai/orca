@@ -17,6 +17,7 @@ import {
 
 export {
   AGENT_CHAT_PERMISSION_MODES,
+  accessRank,
   isAgentChatPermissionChoice,
   isAgentChatPermissionMode,
   type AgentChatPermissionChoice,

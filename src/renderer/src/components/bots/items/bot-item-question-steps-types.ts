@@ -49,4 +49,6 @@ export type BotItemQuickReplyActions = {
   steps?: BotItemQuestionSteps | null
   /** Per ask, the answers of its sends on their way, by line. */
   sent?: ReadonlyMap<string, readonly (string | null)[]>
+  /** Where an ask's Other… words live on this device: the scope the steps and delivery use too. */
+  otherDraftsScope: (askId: string) => string
 }

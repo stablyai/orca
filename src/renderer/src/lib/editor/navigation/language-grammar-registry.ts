@@ -30,7 +30,7 @@ export type GrammarSpec = {
   monacoLanguageIds: readonly string[]
   extensions: readonly string[]
   loadWasmUrl: () => Promise<{ default: string }>
-  /** `@name` captures definition names; `@import` captures real import / re-export statements. */
+  /** `@name` captures definition names; `@import` captures real import statements. */
   definitionQuery: string
 }
 
@@ -55,7 +55,7 @@ const TS_COMMON_DEFINITIONS = `
   (variable_declarator name: (array_pattern (rest_pattern (identifier) @name)))
   (variable_declarator name: (array_pattern (assignment_pattern left: (identifier) @name)))
   (ambient_declaration (function_signature name: (identifier) @name))
-  (import_statement) @import (export_statement source: (_)) @import
+  (import_statement) @import
 `
 
 const JS_DEFINITIONS = `
@@ -72,7 +72,7 @@ const JS_DEFINITIONS = `
   (variable_declarator name: (array_pattern (identifier) @name))
   (variable_declarator name: (array_pattern (rest_pattern (identifier) @name)))
   (variable_declarator name: (array_pattern (assignment_pattern left: (identifier) @name)))
-  (import_statement) @import (export_statement source: (_)) @import
+  (import_statement) @import
 `
 
 const PYTHON_DEFINITIONS = `

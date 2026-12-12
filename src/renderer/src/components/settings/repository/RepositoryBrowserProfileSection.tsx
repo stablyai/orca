@@ -19,6 +19,7 @@ import {
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywordTranslator } from '../search/settings-search-keywords'
+import { appStoreActions } from '@/store/actions'
 
 // Radix forbids empty item values; this one means "follow the Browser setting".
 const INHERIT_VALUE = '__browser_setting__'
@@ -60,7 +61,7 @@ export function RepositoryBrowserProfileSection({
   const [saving, setSaving] = useState(false)
   const profileHostId = getBrowserProfileHostId(getRepoExecutionHostId(repo))
   const profiles = useAppStore((s) => s.browserSessionProfilesByHostId[profileHostId])
-  const fetchProfiles = useAppStore((s) => s.fetchBrowserSessionProfiles)
+  const fetchProfiles = appStoreActions.fetchBrowserSessionProfiles
   const scopeSetting = useAppStore((s) => s.settings?.browserProfileScope ?? 'shared')
   // Why: the per-repo/workspace scopes apply only to pages on this desktop; a paired runtime uses its default.
   const scope = profileHostId === LOCAL_EXECUTION_HOST_ID ? scopeSetting : 'shared'

@@ -5,6 +5,7 @@ import type {
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalPromptSubmit } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import { isCompleteAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import { isClaudePastedTextChipDraft } from '../../../../shared/agent-launch/startup/claude-pasted-text-chip'
 import {
   readTerminalComposerTypedText,
   type TerminalCursorContext
@@ -140,7 +141,10 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
           const cols = this.getTerminalSize(ptyId)?.cols
           const wrapColumns =
             agent === 'claude' && cols ? cols - CLAUDE_COMPOSER_WRAP_INSET_COLUMNS : undefined
-          if (!isCompleteAgentPromptDraft(typed, prompt, wrapColumns)) {
+          if (
+            !isCompleteAgentPromptDraft(typed, prompt, wrapColumns) &&
+            !(agent === 'claude' && isClaudePastedTextChipDraft(typed, prompt))
+          ) {
             draftMatchedAt = null
             return
           }

@@ -9,7 +9,10 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { installParkedTabHistory } from './parked-pane-history-installer'
 
 type LaunchScope = { connectionId: string | null; path?: string }
-type ClaimStore = Pick<RuntimeStore, 'getTerminalScrollbackSnapshotReadPaths'> | null
+type ClaimStore = Pick<
+  RuntimeStore,
+  'getTerminalScrollbackSnapshotReadPaths' | 'whenOrcadMigrationTerminalHistoryInstalled'
+> | null
 type SessionEditCommit = (
   edit: (session: WorkspaceSessionState) => WorkspaceSessionState | null
 ) => Promise<void>
@@ -38,6 +41,14 @@ export async function claimMovedPaneHistorySession(input: {
   let resolvedScope: LaunchScope | undefined
   const getScope = async (): Promise<LaunchScope> =>
     (resolvedScope ??= await input.resolveLaunchScope())
+
+  // Why: a WSL move installs terminal history off the event loop into the same deterministic dir;
+  // wait before inspecting or installing parked leaves so neither outruns nor races the other.
+  try {
+    await input.store?.whenOrcadMigrationTerminalHistoryInstalled?.()
+  } catch {
+    // Best-effort wait; migration installs log their own failures and must not block parked restore.
+  }
 
   // Always install unbound parked siblings even when the starting leaf already holds a stored id.
   const installed = await installParkedTabHistory({

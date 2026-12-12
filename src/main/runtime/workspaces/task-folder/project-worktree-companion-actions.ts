@@ -1,29 +1,19 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { literalPathspec } from '../../../git/source-control/git-pathspec'
-import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
-import { readLocalFilePrefix } from '../../../filesystem/local-file-io/local-regular-file-read'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
 import { normalizeForgeWebHost } from '../../../../shared/git/remotes/git-remote-host-alias'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { assertSafeGitArg, runTaskFolderGit } from './task-folder-git'
+import { readUntrackedTextPreview } from './companion-untracked-text-preview'
 
 const MAX_DIFF_PREVIEW_BYTES = 48_000
 // Desktop Store or a host runtime's store: both answer host-qualified worktree metadata.
 type CompanionMetaStore = Parameters<typeof readWorktreeMetaForHost>[0]
-
-async function readUntrackedTextPreview(filePath: string): Promise<string | null> {
-  const fh = await fs.open(filePath, 'r')
-  try {
-    const prefix = await readLocalFilePrefix(fh, MAX_DIFF_PREVIEW_BYTES)
-    return isBinaryBuffer(prefix) ? null : prefix.toString('utf8')
-  } finally {
-    await fh.close()
-  }
-}
 
 /** A Git member checkout recorded in this host's Task Folder workspace, matched by its root path. */
 export function findCompanionGitMember(
@@ -295,11 +285,14 @@ export async function getCompanionFileDiff(args: {
       throw new Error('File path outside repository root')
     }
     const stat = await fs.stat(fileReal)
-    const text = stat.isDirectory() ? null : await readUntrackedTextPreview(fileReal)
+    const truncated = stat.size > MAX_DIFF_PREVIEW_BYTES
+    const text = stat.isDirectory()
+      ? null
+      : await readUntrackedTextPreview(fileReal, MAX_DIFF_PREVIEW_BYTES, truncated)
     if (text === null) {
       return { diff: '' }
     }
-    const suffix = stat.size > MAX_DIFF_PREVIEW_BYTES ? '\n... (file preview truncated)' : ''
+    const suffix = truncated ? '\n... (file preview truncated)' : ''
     const lines = text.split('\n').map((line) => `+${line}`)
     return { diff: `--- /dev/null\n+++ b/${normalizedRel}\n${lines.join('\n')}${suffix}` }
   }
@@ -317,7 +310,7 @@ export async function getCompanionFileDiff(args: {
         : unstagedDiff
   const trimmed =
     diff.length > MAX_DIFF_PREVIEW_BYTES
-      ? `${diff.slice(0, MAX_DIFF_PREVIEW_BYTES)}\n... (diff truncated)`
+      ? `${sliceAtCodeUnitLimit(diff, MAX_DIFF_PREVIEW_BYTES)}\n... (diff truncated)`
       : diff
   return { diff: trimmed }
 }
