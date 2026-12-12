@@ -2,52 +2,64 @@ import React from 'react'
 import { Check, LoaderCircle, Pencil, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import type { ChecksPanelActiveContentModel } from '@/components/right-sidebar/checks-panel/presentation/active-content-props'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function PullRequestTabTitle({
-  model
+  title,
+  editingTitle,
+  titleDraft,
+  titleSaving,
+  titleInputRef,
+  onTitleDraftChange,
+  onTitleKeyDown,
+  onStartEdit,
+  onSaveTitle,
+  onCancelEdit
 }: {
-  model: ChecksPanelActiveContentModel
-}): React.JSX.Element | null {
+  title: string
+  editingTitle: boolean
+  titleDraft: string
+  titleSaving: boolean
+  titleInputRef: React.RefObject<HTMLInputElement | null>
+  onTitleDraftChange: (value: string) => void
+  onTitleKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void
+  onStartEdit: () => void
+  onSaveTitle: () => void
+  onCancelEdit: () => void
+}): React.JSX.Element {
   const t = useTranslate()
-  if (!model.activeReview) {
-    return null
-  }
-  if (model.editingTitle) {
+  if (editingTitle) {
     return (
       <div className="my-2 flex items-center gap-1.5">
         <ImeInput
-          ref={model.titleInputRef}
+          ref={titleInputRef}
           className="flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-lg font-semibold text-foreground outline-none focus:ring-1 focus:ring-ring"
-          value={model.titleDraft}
-          onChange={(e) => model.setTitleDraft(e.target.value)}
-          onKeyDown={model.handleTitleKeyDown}
-          disabled={model.titleSaving}
+          value={titleDraft}
+          onChange={(e) => onTitleDraftChange(e.target.value)}
+          onKeyDown={onTitleKeyDown}
+          disabled={titleSaving}
         />
         <Button
           type="button"
           variant="ghost"
           size="icon-xs"
-          className="text-emerald-500 hover:text-emerald-400"
           aria-label={t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')}
-          onClick={() => void model.handleSaveTitle()}
-          disabled={model.titleSaving}
+          onClick={onSaveTitle}
+          disabled={titleSaving}
         >
-          {model.titleSaving ? (
-            <LoaderCircle className="size-3.5 animate-spin" />
+          {titleSaving ? (
+            <LoaderCircle className="size-3.5 animate-spin text-status-success" />
           ) : (
-            <Check className="size-3.5" />
+            <Check className="size-3.5 text-status-success" />
           )}
         </Button>
         <Button
           type="button"
-          variant="ghost"
+          variant="ghost-muted"
           size="icon-xs"
-          className="text-muted-foreground hover:text-foreground"
           aria-label={t('auto.components.right.sidebar.ChecksPanel.058039787c', 'Cancel')}
-          onClick={model.handleCancelEdit}
-          disabled={model.titleSaving}
+          onClick={onCancelEdit}
+          disabled={titleSaving}
         >
           <X className="size-3.5" />
         </Button>
@@ -57,18 +69,19 @@ export function PullRequestTabTitle({
   return (
     <div className="group/title my-2 flex items-start gap-2">
       <h1 className="min-w-0 flex-1 text-2xl font-semibold leading-[1.3] text-foreground">
-        {model.activeReview.title}
+        {title}
       </h1>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        aria-label={t('pullRequestTab.editTitle', 'Edit title')}
-        onClick={model.handleStartEdit}
-        className="mt-1 shrink-0 text-muted-foreground can-hover:opacity-0 group-hover/title:opacity-100 focus-visible:opacity-100"
-      >
-        <Pencil className="size-3.5" />
-      </Button>
+      <span className="mt-1 shrink-0 can-hover:opacity-0 group-hover/title:opacity-100 focus-within:opacity-100">
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="icon-xs"
+          aria-label={t('pullRequestTab.editTitle', 'Edit title')}
+          onClick={onStartEdit}
+        >
+          <Pencil className="size-3.5" />
+        </Button>
+      </span>
     </div>
   )
 }

@@ -16,6 +16,18 @@ import { useTranslate } from '@/i18n/use-translate'
 import { PullRequestTabTitle } from './PullRequestTabTitle'
 import { PullRequestTabTopBar } from './PullRequestTabTopBar'
 
+function clearPendingCommentRefs(
+  acceptedRef: React.RefObject<boolean>,
+  pendingRef: React.RefObject<unknown>,
+  claimedRef: React.RefObject<unknown>
+): void {
+  if (!acceptedRef.current) {
+    pendingRef.current = null
+    claimedRef.current = null
+    clearPendingPRCommentAiAck()
+  }
+}
+
 export function PullRequestTabView({
   model,
   refreshError,
@@ -28,7 +40,58 @@ export function PullRequestTabView({
   commentsError: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { activeReview, activeWorktree, pr, repo } = model
+  const {
+    activeConnectionId,
+    activeGitLabReview,
+    activeReview,
+    activeSourceControlLaunchPlatform,
+    activeWorktree,
+    activeWorktreeId,
+    agentComposerState,
+    canTargetPRComments,
+    claimedCommentResolutionRef,
+    commentResolutionLaunchAcceptedRef,
+    comments,
+    commentsDisabledReason,
+    commentsLoaded,
+    commentsLoading,
+    commentsSelectionClearRequest,
+    detachedHeadDisplay,
+    editingTitle,
+    handleAddPRComment,
+    handleCancelEdit,
+    handleDeleteComment,
+    handleEditComment,
+    handleLinkAnotherReview,
+    handleOpenPR,
+    handleRefresh,
+    handleReplyToComment,
+    handleResolve,
+    handleResolveCommentsWithAI,
+    handleSaveTitle,
+    handleSetReaction,
+    handleStartEdit,
+    handleTitleKeyDown,
+    handleUnlinkReview,
+    isRefreshing,
+    linkedGitLabMR,
+    manualRefreshError,
+    pendingCommentResolutionRef,
+    pr,
+    refreshHostedReviewAfterMutation,
+    repo,
+    resolveCommentsWithAIDisabledReason,
+    saveLaunchActionDefault,
+    setAgentComposerState,
+    setChecksPanelContentRef,
+    setTitleDraft,
+    settings,
+    sourceControlAiActionsVisible,
+    stateRequestKey,
+    titleDraft,
+    titleInputRef,
+    titleSaving
+  } = model
   if (!activeReview) {
     return null
   }
@@ -56,16 +119,16 @@ export function PullRequestTabView({
 
       <PullRequestTabTopBar
         review={activeReview}
-        isRefreshing={model.isRefreshing}
-        canUnlinkReview={activeReview.provider === 'github' ? true : model.linkedGitLabMR !== null}
+        isRefreshing={isRefreshing}
+        canUnlinkReview={activeReview.provider === 'github' ? true : linkedGitLabMR !== null}
         modifierHintDestination={resolveChecksPanelHostedReviewModifierDestination(
-          model.settings,
-          Boolean(model.activeWorktreeId)
+          settings,
+          Boolean(activeWorktreeId)
         )}
-        onRefresh={() => void model.handleRefresh()}
-        onOpenReview={(event) => model.handleOpenPR(event as React.MouseEvent<HTMLButtonElement>)}
-        onUnlinkReview={model.handleUnlinkReview}
-        onLinkAnotherReview={model.handleLinkAnotherReview}
+        onRefresh={() => void handleRefresh()}
+        onOpenReview={handleOpenPR}
+        onUnlinkReview={handleUnlinkReview}
+        onLinkAnotherReview={handleLinkAnotherReview}
       />
 
       <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-4 py-2">
@@ -87,19 +150,30 @@ export function PullRequestTabView({
               githubPR={pr}
               repo={repo}
               worktree={activeWorktree}
-              onRefreshReview={model.refreshHostedReviewAfterMutation}
+              onRefreshReview={refreshHostedReviewAfterMutation}
             />
           </div>
         ) : null}
       </div>
 
       <div
-        ref={model.setChecksPanelContentRef}
+        ref={setChecksPanelContentRef}
         className="scrollbar-sleek @container min-h-0 flex-1 overflow-y-auto"
       >
         <div className="mx-auto flex max-w-[1160px] flex-row items-start gap-10 px-6 pb-12 pt-4">
           <div className="min-w-0 max-w-[820px] flex-1">
-            <PullRequestTabTitle model={model} />
+            <PullRequestTabTitle
+              title={activeReview.title}
+              editingTitle={editingTitle}
+              titleDraft={titleDraft}
+              titleSaving={titleSaving}
+              titleInputRef={titleInputRef}
+              onTitleDraftChange={setTitleDraft}
+              onTitleKeyDown={handleTitleKeyDown}
+              onStartEdit={handleStartEdit}
+              onSaveTitle={() => void handleSaveTitle()}
+              onCancelEdit={handleCancelEdit}
+            />
             <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               {baseBranch && headBranch ? (
                 <span className="inline-flex items-center gap-1.5 font-mono text-[11px]">
@@ -116,8 +190,8 @@ export function PullRequestTabView({
                   updatedAt={activeReview.updatedAt}
                 />
               ) : null}
-              {model.detachedHeadDisplay ? (
-                <DetachedHeadBadge display={model.detachedHeadDisplay} side="bottom" />
+              {detachedHeadDisplay ? (
+                <DetachedHeadBadge display={detachedHeadDisplay} side="bottom" />
               ) : null}
             </div>
             <PRCommentsList
@@ -142,27 +216,27 @@ export function PullRequestTabView({
                     })
                   : undefined
               }
-              comments={model.comments}
-              commentsError={model.manualRefreshError ? null : commentsError}
-              commentsLoading={model.commentsLoading}
+              comments={comments}
+              commentsError={manualRefreshError ? null : commentsError}
+              commentsLoading={commentsLoading}
               loadingSkeleton={coldComments}
-              commentsRead={model.commentsLoaded}
+              commentsRead={commentsLoaded}
               reviewKind={reviewShortLabel}
-              commentsDisabled={!model.canTargetPRComments}
-              commentsDisabledReason={model.commentsDisabledReason}
-              selectionContextKey={model.stateRequestKey}
-              selectionClearRequest={model.commentsSelectionClearRequest}
-              resolveCommentsWithAIDisabled={Boolean(model.resolveCommentsWithAIDisabledReason)}
-              resolveCommentsWithAIDisabledReason={model.resolveCommentsWithAIDisabledReason}
-              onAddComment={pr ? model.handleAddPRComment : undefined}
+              commentsDisabled={!canTargetPRComments}
+              commentsDisabledReason={commentsDisabledReason}
+              selectionContextKey={stateRequestKey}
+              selectionClearRequest={commentsSelectionClearRequest}
+              resolveCommentsWithAIDisabled={Boolean(resolveCommentsWithAIDisabledReason)}
+              resolveCommentsWithAIDisabledReason={resolveCommentsWithAIDisabledReason}
+              onAddComment={pr ? handleAddPRComment : undefined}
               onResolveSelectedCommentsWithAI={
-                model.sourceControlAiActionsVisible ? model.handleResolveCommentsWithAI : undefined
+                sourceControlAiActionsVisible ? handleResolveCommentsWithAI : undefined
               }
-              onReply={pr ? model.handleReplyToComment : undefined}
-              onResolve={pr || model.activeGitLabReview ? model.handleResolve : undefined}
-              onEditComment={pr ? model.handleEditComment : undefined}
-              onDeleteComment={pr ? model.handleDeleteComment : undefined}
-              onSetReaction={model.canTargetPRComments ? model.handleSetReaction : undefined}
+              onReply={pr ? handleReplyToComment : undefined}
+              onResolve={pr || activeGitLabReview ? handleResolve : undefined}
+              onEditComment={pr ? handleEditComment : undefined}
+              onDeleteComment={pr ? handleDeleteComment : undefined}
+              onSetReaction={canTargetPRComments ? handleSetReaction : undefined}
               onOpenLocation={
                 activeWorktree
                   ? (path, line) =>
@@ -180,33 +254,33 @@ export function PullRequestTabView({
       </div>
 
       <SourceControlAgentActionDialog
-        open={model.sourceControlAiActionsVisible && model.agentComposerState !== null}
+        open={sourceControlAiActionsVisible && agentComposerState !== null}
         onOpenChange={(open) => {
           if (!open) {
-            model.setAgentComposerState(null)
-            if (!model.commentResolutionLaunchAcceptedRef.current) {
-              model.pendingCommentResolutionRef.current = null
-              model.claimedCommentResolutionRef.current = null
-              clearPendingPRCommentAiAck()
-            }
+            setAgentComposerState(null)
+            clearPendingCommentRefs(
+              commentResolutionLaunchAcceptedRef,
+              pendingCommentResolutionRef,
+              claimedCommentResolutionRef
+            )
           }
         }}
-        actionId={model.agentComposerState?.actionId ?? 'fixChecks'}
+        actionId={agentComposerState?.actionId ?? 'fixChecks'}
         title={
-          model.agentComposerState?.title ??
+          agentComposerState?.title ??
           t('auto.components.right.sidebar.ChecksPanel.7fad8509fe', 'Fix With AI')
         }
-        description={model.agentComposerState?.description ?? ''}
-        baseCommandInput={model.agentComposerState?.prompt ?? ''}
-        worktreeId={model.activeWorktreeId}
-        groupId={model.activeWorktreeId}
-        connectionId={model.activeConnectionId}
+        description={agentComposerState?.description ?? ''}
+        baseCommandInput={agentComposerState?.prompt ?? ''}
+        worktreeId={activeWorktreeId}
+        groupId={activeWorktreeId}
+        connectionId={activeConnectionId}
         repoId={repo?.id ?? null}
         promptDelivery="submit-after-ready"
-        launchPlatform={model.activeSourceControlLaunchPlatform}
-        launchSource={model.agentComposerState?.launchSource ?? 'task_page'}
-        onSaveAgentDefault={model.saveLaunchActionDefault}
-        {...model.agentComposerState?.launchContext}
+        launchPlatform={activeSourceControlLaunchPlatform}
+        launchSource={agentComposerState?.launchSource ?? 'task_page'}
+        onSaveAgentDefault={saveLaunchActionDefault}
+        {...agentComposerState?.launchContext}
       />
     </div>
   )

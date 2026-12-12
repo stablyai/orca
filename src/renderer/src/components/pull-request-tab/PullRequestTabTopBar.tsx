@@ -121,10 +121,10 @@ export function PullRequestTabTopBar({
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
-              variant="ghost"
+              variant="ghost-muted"
               size="icon-xs"
               aria-label={moreLabel}
-              className="shrink-0 text-muted-foreground hover:text-foreground"
+              className="shrink-0"
             >
               <Ellipsis className="size-3.5" />
             </Button>
@@ -171,15 +171,15 @@ export function PullRequestTabTopBar({
         <TooltipTrigger asChild>
           <Button
             type="button"
-            variant="ghost"
+            variant="ghost-muted"
             size="icon-xs"
             aria-label={copyLabel}
             disabled={!review.url}
             onClick={handleCopyLink}
-            className="shrink-0 text-muted-foreground hover:text-foreground"
+            className="shrink-0"
           >
             {copied ? (
-              <Check className="size-3.5 text-emerald-500" />
+              <Check className="size-3.5 text-status-success" />
             ) : (
               <Link2 className="size-3.5" />
             )}
@@ -193,12 +193,12 @@ export function PullRequestTabTopBar({
         <TooltipTrigger asChild>
           <Button
             type="button"
-            variant="ghost"
+            variant="ghost-muted"
             size="icon-xs"
             aria-label={openTitle}
             disabled={!review.url}
             onClick={onOpenReview}
-            className="shrink-0 text-muted-foreground hover:text-foreground"
+            className="shrink-0"
           >
             <ExternalLink className="size-3.5" />
           </Button>
