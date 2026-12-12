@@ -56,6 +56,9 @@ export function editDirectRoutes(
     if (!url) {
       throw new RouteError('invalid')
     }
+    if (url === oldKey) {
+      return { prefs: current, paired }
+    }
     if (url.startsWith('ws:') && /^wss:/i.test(paired) && !edit.allowInsecure) {
       throw new RouteError('insecure')
     }
@@ -92,9 +95,6 @@ export function editDirectRoutes(
       prefs.routes = [...prefs.routes, { id: `r${prefs.revision}-0`, source: 'manual', url }]
     }
     prefs.orderEdited = true
-    if (url === oldKey) {
-      return change
-    }
   } else {
     if (prefs.routes.length === 1) {
       throw new RouteError('last')

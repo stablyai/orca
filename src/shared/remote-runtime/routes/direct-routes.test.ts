@@ -58,6 +58,11 @@ it('preserves order and deletions across discovery, reload and DHCP changes', ()
   expect(initial.routes.map((r) => r.url ?? paired)).toEqual([lan, paired, other])
   const ids = initial.routes.map((r) => r.id).toReversed()
   const ordered = editDirectRoutes(initial, paired, { kind: 'reorder', ids }, 'paired').prefs
+  const sameAddress = { kind: 'save' as const, id: ids[0]!, address: 'wss://REMOTE.example/' }
+  expect(editDirectRoutes(ordered, paired, sameAddress, ids[0]!)).toEqual({
+    prefs: ordered,
+    paired
+  })
   expect(() =>
     editDirectRoutes(
       initial,
@@ -152,6 +157,7 @@ it('does not interrupt a healthy stream to pin its current address, even with co
   saving.resolve()
   await pin
   expect(await status).toBe(paired)
+  await routes.edit({ kind: 'save', id: 'paired', address: '100.86.1.1' }, 2)
   expect(changes).toEqual([])
   await routes.edit({ kind: 'save', id: 'paired', address: 'ws://10.0.0.8:8080' }, 2)
   expect(routes.endpoint()).toBe('ws://10.0.0.8:8080')

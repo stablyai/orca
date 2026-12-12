@@ -272,6 +272,9 @@ export class DirectRouteController<T> {
       }
       const active = this.active
       const change = editDirectRoutes(this.prefs, this.paired, edit, active)
+      if (change.prefs === this.prefs) {
+        return
+      }
       this.selection.cancel()
       this.trying = null
       if (change.verifyId) {
