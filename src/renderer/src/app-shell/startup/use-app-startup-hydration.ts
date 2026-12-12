@@ -75,17 +75,19 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         // Profiles need no synchronous read here; overlap their IPC with settings.
         void actions.fetchOrcaProfiles()
         // Publish local settings first; a remote owner’s defaults can wait a full connect timeout.
-        await timeRendererStartupStep('fetch-settings', () =>
+        const settingsPromise = timeRendererStartupStep('fetch-settings', () =>
           actions.fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
         )
-        // Publish composed terminal appearance before panes mount so hidden startup PTYs can answer queries.
-        const settings = useAppStore.getState().settings
-        publishTerminalViewAttributesAtAppStart(settings, getSystemPrefersDark())
-        // Overlap keybindings/onboarding with scans; mark rejections handled until their later awaits. Delay browser profiles until runtime connection, since failed reads clear them.
+        // Keybinding broadcasts are already subscribed and generations reject stale replies.
         const keybindingsPromise = timeRendererStartupStep('fetch-keybindings', () =>
           actions.fetchKeybindings()
         )
         keybindingsPromise.catch(() => {})
+        await settingsPromise
+        // Publish composed terminal appearance before panes mount so hidden startup PTYs can answer queries.
+        const settings = useAppStore.getState().settings
+        publishTerminalViewAttributesAtAppStart(settings, getSystemPrefersDark())
+        // Overlap onboarding with scans. Delay browser profiles until runtime connection, since failed reads clear them.
         const onboardingPromise = timeRendererStartupStep('onboarding-get', () =>
           window.api.onboarding.get()
         )
