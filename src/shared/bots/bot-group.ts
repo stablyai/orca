@@ -25,6 +25,7 @@ export {
   BotGroupUpdate,
   BotGroupReorder,
   BotGroupSend,
+  BotGroupReparent,
   BotGroupStop,
   BotGroupNewThread,
   BotGroupRenameThread,
@@ -57,6 +58,8 @@ export type {
   BotGroupThread,
   BotGroupTurn
 } from './bot-group-schema'
+
+export type { BotGroupDisplayPlacement } from './bot-group-display-placement'
 
 /** The group and thread behind a room tab, whose entity is the group's id or a thread's. */
 export function findBotGroupRoom(
