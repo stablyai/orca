@@ -37,6 +37,8 @@ import {
   type StructuredMobileSendAttachment
 } from './mobile-structured-send-body'
 
+export { mobileStructuredSendQueues }
+
 export type { StructuredMobileSendAttachment }
 
 export function useMobileStructuredSendWithOutcome(args: {
