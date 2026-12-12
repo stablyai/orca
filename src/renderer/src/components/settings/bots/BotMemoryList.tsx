@@ -1,7 +1,8 @@
 import { useFieldError } from '@/components/ui/field-error'
 import { useState } from 'react'
-import { ArrowUpRight, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowUpRight, ExternalLink, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -73,16 +74,22 @@ export function BotMemoryList({
 }): React.JSX.Element {
   const t = useTranslate()
   const [quickAdd, setQuickAdd] = useState('')
+  const [query, setQuery] = useState('')
   // An edit names its fact by content: the bot may move or remove lines while the owner types.
   const [editing, setEditing] = useState<BotMemoryFact | null>(null)
   const [draft, setDraft] = useState('')
   const [saving, setSaving] = useState(false)
   const facts = parseBotMemoryFacts(file.disk)
+  const needle = query.trim().toLowerCase()
   const lines = countBotMemoryLines(file.disk)
   const pct = Math.min(100, (lines / BOT_MEMORY_INDEX_LINE_CAP) * 100)
   // An edited fact the bot removed is saved as a new one, shown at the top of the list.
   const edited = editing ? findBotMemoryFact(file.disk, editing) : undefined
   const editorOnTop = editing !== null && edited === undefined
+  // The fact being edited stays visible so a query typed meanwhile cannot hide the editor.
+  const shown = facts.filter(
+    (fact) => edited?.line === fact.line || fact.text.toLowerCase().includes(needle)
+  )
 
   // Applied by fact on the host, so a line the bot moved meanwhile is still the one edited; a
   // failure keeps the editor open with the draft.
@@ -120,6 +127,7 @@ export function BotMemoryList({
     const text = submitted.trim()
     if (await run(() => edits.add(text))) {
       setQuickAdd((current) => (current === submitted ? '' : current))
+      setQuery('')
     }
   }
 
@@ -193,6 +201,17 @@ export function BotMemoryList({
 
   return (
     <div className="flex flex-col gap-3.5">
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={t('settings.bots.searchMemory', 'Search memory')}
+          aria-label={t('settings.bots.searchMemory', 'Search memory')}
+          density="compact"
+          inset="leadingIcon"
+        />
+      </div>
       <div className="flex h-9 items-center gap-2 rounded-lg border border-border bg-background px-3 shadow-xs transition-colors focus-within:border-ring has-aria-invalid:border-destructive dark:bg-input/50">
         <Plus className="size-3.5 shrink-0 text-muted-foreground" />
         <input
@@ -273,13 +292,18 @@ export function BotMemoryList({
             {t('settings.bots.memoryEmpty', 'No facts saved yet.')}
           </p>
         ) : null}
+        {facts.length > 0 && shown.length === 0 ? (
+          <p className="px-3 py-3 text-xs text-muted-foreground">
+            {t('settings.bots.memoryNoMatch', 'No memory matches your search.')}
+          </p>
+        ) : null}
         <SettingsGroupScrollRows
-          rowCount={facts.length}
+          rowCount={shown.length}
           label={t('settings.bots.memory', 'Memory')}
           inset
           rowsClassName={SETTINGS_INSET_ROW_RULES}
         >
-          {facts.map((fact) =>
+          {shown.map((fact) =>
             edited?.line === fact.line ? (
               <div key={fact.line} data-inset-row="">
                 {editor}
