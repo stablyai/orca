@@ -151,6 +151,12 @@ export function createStructuredMailboxPointerHost(
   return {
     narrowBatch: owner?.narrowBatch,
     mailHeld: owner?.mailHeld,
+    chatGone(sessionId) {
+      const host = getStructuredAgentSessionHost()
+      return (
+        !!host && !host.agentRunning(sessionId) && !mailMayStartChat(host, sessionId, undefined)
+      )
+    },
     async observeMail(attempt) {
       const host = getStructuredAgentSessionHost()
       try {

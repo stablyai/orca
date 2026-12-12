@@ -81,8 +81,8 @@ it('a removed workspace fails its chat start finally; an unreachable one fails a
   ).toBe(false)
 })
 
-it('a send rejected for a removed workspace is not retried, nor sent again after a restart', async () => {
-  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+/** A run whose coordinator chat rejects every start finally, as launchFolderMissing does. */
+function goneChatMailbox() {
   const db = new OrchestrationDb(':memory:')
   dbs.push(db)
   const run = db.createRun({
@@ -92,14 +92,9 @@ it('a send rejected for a removed workspace is not retried, nor sent again after
     coordinatorOrcaSessionId: SESSION
   })
   const mailbox = `run:${run.id}`
-  const message = db.insertMessage({
-    runId: run.id,
-    from: 'w',
-    to: mailbox,
-    subject: 's',
-    body: 'b'
-  })
-  let sends = 0
+  const send = (type?: 'escalation') =>
+    db.insertMessage({ runId: run.id, from: 'w', to: mailbox, subject: 's', body: 'b', type })
+  const state = { sends: 0, gone: false, escalations: vi.fn() }
   const rejected = {
     epoch: '',
     state: { kind: 'rejected', cancelled: false, recovered: false },
@@ -117,13 +112,15 @@ it('a send rejected for a removed workspace is not retried, nor sent again after
       },
       getCliCommand: () => 'orca',
       senderSnapshot: () => ({ name: 'Worker', agent: null }),
+      escalationAdmission: state.escalations,
       startRetryDelaysMs: [50, 100],
       host: {
         send: async (input) => {
-          sends += 1
+          state.sends += 1
           input.admitted?.()
           return { kind: 'sent', state: 'rejected' }
         },
+        chatGone: () => state.gone,
         observe: async () => rejected.state,
         observeMail: async () => rejected,
         wakeQueue: () => {},
@@ -138,14 +135,38 @@ it('a send rejected for a removed workspace is not retried, nor sent again after
     await Promise.resolve()
     await delivery.afterPass(mailbox, async () => undefined)
   }
+  return { db, send, state, startDelivery, pass }
+}
+
+it('mail for a chat whose workspace is gone is parked before any send, escalations included', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const { db, send, state, pass } = goneChatMailbox()
+  state.gone = true
+  const mail = [send(), send('escalation')]
+  await pass()
+  await vi.advanceTimersByTimeAsync(600_000)
+  await pass()
+  expect(state.sends).toBe(0)
+  expect(state.escalations).not.toHaveBeenCalled()
+  expect(mail.map((m) => db.getMessageById(m.id)!.read)).toEqual([0, 0])
+  // The same mail, one card each, still goes to a chat that can run.
+  state.gone = false
+  await pass()
+  expect(state.sends).toBe(2)
+})
+
+it('a send rejected for a removed workspace is not retried, nor sent again after a restart', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const { db, send, state, startDelivery, pass } = goneChatMailbox()
+  const message = send()
   const first = startDelivery()
   await pass(first)
-  expect(sends).toBe(1)
+  expect(state.sends).toBe(1)
   // Past every retry delay, then again after a restart: a retryable rejection would send twice more.
   await vi.advanceTimersByTimeAsync(10_000)
   await pass(first)
   await pass()
-  expect(sends).toBe(1)
+  expect(state.sends).toBe(1)
   expect(db.getMessageById(message.id)!.read).toBe(0)
 })
 
