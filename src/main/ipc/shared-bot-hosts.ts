@@ -1,8 +1,7 @@
 // Window-only: this desktop's view of the agents shared with its Orca account. Their hosts are reached
 // as paired servers through runtimeEnvironments (shared-host-keys.ts); this computer's own phones only
 // ask for keys of their own (bots-share-phone.ts).
-import { ipcMain } from 'electron'
-import { broadcastToAppWindows } from '../window/broadcast-to-app-windows'
+import { BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
 import { BotShareIdSchema } from '../../shared/bots/bot-team-shares'
 import type { SharedBotHostsState } from '../../shared/bots/shared-bot-hosts'
@@ -44,7 +43,11 @@ export function registerSharedBotHostsHandlers(args: {
   const failures = new SharedBotHostFailures()
   const send = (state: SharedBotHostsState): void => {
     hosts.phones.noteListed(args.phoneSharesChanged)
-    broadcastToAppWindows('sharedBotHosts:changed', [state])
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.webContents.isDestroyed()) {
+        window.webContents.send('sharedBotHosts:changed', state)
+      }
+    }
   }
   const hosts = new SwitchedSharedBotHosts(
     {

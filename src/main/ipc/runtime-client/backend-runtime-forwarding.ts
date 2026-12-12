@@ -1,4 +1,4 @@
-import { ipcMain, shell, webContents, type WebContents } from 'electron'
+import { BrowserWindow, ipcMain, shell, webContents, type WebContents } from 'electron'
 import {
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
@@ -18,7 +18,6 @@ import {
   broadcastGitHubWorkItemMutation,
   parseGitHubWorkItemMutation
 } from '../source-control/github-work-item-mutation-events'
-import { broadcastToAppWindows } from '../../window/broadcast-to-app-windows'
 import { DesktopRuntimeSenderLifecycle } from './desktop-runtime-sender-lifecycle'
 
 export type BackendRuntimeControlClient = {
@@ -68,7 +67,13 @@ export function createBackendRuntimeForwarder(
     }
   }
   const broadcastToWindows = (channel: string, args: unknown[]): void => {
-    broadcastToAppWindows(channel, args)
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        try {
+          window.webContents.send(channel, ...args)
+        } catch {}
+      }
+    }
   }
   const senders = new DesktopRuntimeSenderLifecycle(
     { cleanupSubscriptionsForConnection: () => {} },

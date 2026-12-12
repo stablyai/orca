@@ -1,5 +1,4 @@
-import { ipcMain } from 'electron'
-import { broadcastToAppWindows } from '../../window/broadcast-to-app-windows'
+import { BrowserWindow, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -32,7 +31,11 @@ export function registerSettingsHandlers(
     () => agentAwakeService?.getStatus() ?? { mode: 'off', active: false }
   )
   agentAwakeService?.subscribe?.((status) => {
-    broadcastToAppWindows('agentAwake:changed', [status])
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send('agentAwake:changed', status)
+      }
+    }
   })
 
   store.onSettingsChanged((updates, settings, originWebContentsId) => {
@@ -44,9 +47,13 @@ export function registerSettingsHandlers(
       'experimentalSharedCodexServersUserSet' in updates
         ? { ...updates, experimentalSharedCodexServers: sharedCodexServersEnabled(settings) }
         : updates
-    broadcastToAppWindows('settings:changed', [rendererUpdates], {
-      excludeWebContentsId: originWebContentsId
-    })
+    for (const window of BrowserWindow.getAllWindows()) {
+      const isOrigin =
+        originWebContentsId !== undefined && window.webContents.id === originWebContentsId
+      if (!window.isDestroyed() && !isOrigin) {
+        window.webContents.send('settings:changed', rendererUpdates)
+      }
+    }
   })
 
   const readSettings = async (): Promise<GlobalSettings> =>
@@ -87,9 +94,9 @@ export function registerSettingsHandlers(
     }
   )
 
-  // PTYs can bind before hydration; return in-memory settings synchronously without blocking on disk I/O.
-  ipcMain.on('settings:get-sync', (event) => {
-    event.returnValue = withEffectiveSharedCodexServersSetting(store.getSettings())
+  // PTYs can bind before hydration; transport authority selection needs persisted settings synchronously.
+  ipcMain.on('settings:get-sync', async (event) => {
+    event.returnValue = await readSettings()
   })
 
   ipcMain.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
