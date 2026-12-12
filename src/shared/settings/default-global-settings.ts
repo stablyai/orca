@@ -1,5 +1,6 @@
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
+import { DEFAULT_BOTS_GLOBAL_SETTINGS } from '../bots-global-settings'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
 import type { VoiceSettings } from '../speech/speech-types'
 import { DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from '../terminal/appearance/terminal-fonts'
@@ -75,6 +76,7 @@ export function buildDefaultSettings(args: {
     // Why empty: the editor keeps following the terminal font unless the user opts in.
     editorFontFamily: '',
     editorWordWrap: true,
+    editorRemoteJsonSchemas: true,
     richMarkdownSpellcheckEnabled: true,
     markdownDefaultViewMode: 'rich',
     markdownReviewToolsEnabled: true,
@@ -295,10 +297,8 @@ export function buildDefaultSettings(args: {
     terminalMacOptionAsAlt: 'auto',
     terminalMacOptionAsAltMigrated: false,
     terminalJISYenToBackslash: false,
-    experimentalMobile: false,
     mobileEmulatorEnabled: true,
-    botsEnabled: true,
-    botGroupCliAccessEnabled: false,
+    ...DEFAULT_BOTS_GLOBAL_SETTINGS,
     mobileEmulatorDefaultDeviceUdid: null,
     androidSdkPath: null,
     // Why: indefinite hold — the "Restore" banner is the explicit return action, no wall-clock guess. See docs/mobile-fit-hold.md.

@@ -82,6 +82,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   editorInlineBlame: boolean
   /** Defaults on for profiles saved before file-editor wrapping became configurable. */
   editorWordWrap?: boolean
+  /** Fetch remote JSON schemas and SchemaStore filename mappings for JSON/JSONC validation. */
+  editorRemoteJsonSchemas?: boolean
   /** Persisted opt-out for browser spellcheck noise in rich Markdown editing surfaces. */
   richMarkdownSpellcheckEnabled?: boolean
   /** View newly opened Markdown files start in (see markdown-default-view-mode.ts); absent = Rich. */
@@ -251,7 +253,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   orchestrationWorkerAutoReleaseEnabled?: boolean
   /** Coordinator agents may allow workers' permission prompts on this machine; absent means off. Not in any agent-writable settings RPC. */
   orchestrationCoordinatorApprovalsEnabled?: boolean
-  botGroupCliAccessEnabled?: boolean
   /** Only toggles the sidebar shortcut; Artifacts stay reachable from Settings. */
   showArtifactsButton?: boolean
   /** Only toggles the sidebar shortcut; Skills stay reachable from Settings. */

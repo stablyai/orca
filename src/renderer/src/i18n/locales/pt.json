@@ -2779,6 +2779,13 @@
       "keywordEndOfFile": "fim do arquivo",
       "62aa3336d9": "Inserir nova linha final"
     },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Modo Vim",
+      "title": "Atalhos do editor",
+      "description": "Use os movimentos e comandos do Vim em arquivos e diffs editáveis.",
+      "default": "Padrão"
+    },
     "editorEndOfLine": {
       "title": "Fim de linha",
       "description": "Final de linha para arquivos novos e arquivos ainda sem quebras de linha. Automático segue o sistema que executa o espaço de trabalho do arquivo: LF para Linux, macOS e WSL, CRLF para Windows. Arquivos com quebras de linha mantêm as deles.",

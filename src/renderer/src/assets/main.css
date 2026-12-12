@@ -25,7 +25,7 @@
 }
 
 /* A matching chat can use a different scheme from the document; portaled menus stay outside it. */
-@custom-variant dark (&:is(.dark *:not(:where([data-native-chat-scheme='light'], [data-native-chat-scheme='light'] *)), [data-native-chat-scheme='dark'], [data-native-chat-scheme='dark'] *));
+@custom-variant dark (&:is(.dark *:not(:where(.nc-l, .nc-l *)), .nc-d, .nc-d *));
 
 /* Gate hover hiding behind can-hover so touch controls remain visible. */
 @custom-variant can-hover (@media (hover: hover));
@@ -1822,11 +1822,18 @@ body[data-modal-overlay-open]
 [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header] {
   border: none;
   border-radius: 0;
+  background-color: transparent;
 }
 
+/* No z-index: a negative one needs card isolation, which puts pane overlays back under client-hosted webviews.
+   The card's positioned content paints over this fill. */
 [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header]::before {
+  content: '';
+  position: absolute;
   inset: var(--app-header-height) 0 0;
   border-radius: var(--shell-card-radius);
+  background-color: var(--background);
+  pointer-events: none;
 }
 
 [data-shell-card]
@@ -2051,7 +2058,10 @@ body[data-modal-overlay-open]
 
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
-  [data-workspace-shell-content] {
+  [data-workspace-shell-content],
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]::before {
   background-color: transparent;
 }
 

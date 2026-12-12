@@ -31,3 +31,21 @@ export function inlineUntrusted(text: string, max = 200): string {
     max
   )
 }
+
+/** Parts joined by `separator`, and the [start, end) span of each non-empty part that quotes
+ *  someone else. */
+export function joinQuotedParts(
+  parts: readonly (readonly [string, boolean])[],
+  separator = '\n'
+): {
+  text: string
+  quoted: [number, number][]
+} {
+  let at = 0
+  const quoted = parts.flatMap(([part, quotes]): [number, number][] => {
+    const start = at
+    at += part.length + separator.length
+    return quotes && part ? [[start, start + part.length]] : []
+  })
+  return { text: parts.map(([part]) => part).join(separator), quoted }
+}

@@ -818,6 +818,13 @@
       "keywordEndOfFile": "文件末尾",
       "62aa3336d9": "插入末尾换行符"
     },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim 模式",
+      "title": "编辑器快捷键",
+      "description": "在可编辑的文件和差异视图中使用 Vim 移动键和命令。",
+      "default": "默认"
+    },
     "editorEndOfLine": {
       "title": "换行符",
       "description": "新文件以及尚无换行的文件所用的换行符。“自动”取决于运行该文件所在工作区的系统：Linux、macOS 和 WSL 使用 LF，Windows 使用 CRLF。已有换行的文件保留其原有换行符",
@@ -9592,7 +9599,7 @@
           "1df7d71313": "二进制",
           "407d28bde6": "命令行",
           "54038660e0": "命令",
-          "25350d670f": "风俗"
+          "25350d670f": "自定义"
         },
         "ComputerUsePane": {
           "1735461723": "使智能体能够检查和操作本地桌面应用程序",
@@ -9896,7 +9903,7 @@
           "sourceControlGroupOrderDescription": "选择在源代码管理中优先显示“已暂存更改”还是“更改”",
           "changesFirst": "更改优先",
           "stagedFirst": "已暂存优先",
-          "compareAgainstUpstreamDescription": "选择源代码管理比较已提交更改时的默认基准，没有上游时回退到仓库默认分支，仍可在各工作树的 Git 面板中单独更改",
+          "compareAgainstUpstreamDescription": "选择源代码管理在比较已提交变更时默认使用的基准。分支上游会自动跟随当前分支，没有上游时回退到仓库默认分支。你仍可在各工作树的 Git 面板中单独更改该工作树的对比基准。Pull Request 和变基目标不会改变。",
           "compareBaseRepositoryDefault": "仓库默认",
           "compareBaseBranchUpstream": "分支上游",
           "refreshLocalBaseDescription": "创建工作区时，Orca 会刷新远程基准分支，并安全地快进对应的本地分支，例如 <mainBranch>main</mainBranch> 或 <masterBranch>master</masterBranch>，这样可以避免 <diffCommand>git diff main...HEAD</diffCommand> 等命令与过时的历史记录进行比较，如果该分支有未提交的更改或仅在本地的提交，Orca 会跳过更新",
@@ -10084,7 +10091,7 @@
         "NotificationsPane": {
           "2772d2f257": "当触发工作树已经可见时跳过通知",
           "2a42dd8d6f": "通知音量",
-          "4aa5085cd7": "风俗：",
+          "4aa5085cd7": "自定义：",
           "c258cb96dc": "选择通知声音",
           "2a2033c388": "选择发送桌面通知时 Orca 播放的警报",
           "b6fc369244": "后台终端发出响铃字符",
@@ -10739,7 +10746,7 @@
           "eb7e8f3b39": "模型",
           "d74fdc776c": "命令",
           "673369fe0c": "命令行",
-          "db9bd75d10": "论点",
+          "db9bd75d10": "参数",
           "926d58e87f": "智能体"
         },
         "SparsePresetSettingsSection": {
@@ -11783,7 +11790,7 @@
                 "f4731b22bf": "命令",
                 "57c851a68c": "CLI",
                 "61117e57f3": "参数",
-                "0f29331fed": "论点",
+                "0f29331fed": "参数",
                 "18b6d38835": "每个源代码管理 AI 按钮使用的智能体、CLI 参数和提示词模板",
                 "3c4e5e5938": "操作方案",
                 "ee14a9e9f7": "已启用",
@@ -12121,7 +12128,7 @@
             "ead733645f": "glab",
             "4808f065b3": "GitLab",
             "2b4a72885d": "当前 GitLab CLI REST 速率限制标头(如果可用)",
-            "65b69d9f80": "Graqh QL",
+            "65b69d9f80": "graphql",
             "1139f61512": "当前 GitHub CLI REST、搜索和 GraphQL 速率限制",
             "035134fcd9": "工作树",
             "0c75583ca9": "安全地",
@@ -12136,7 +12143,7 @@
             "28192e3a63": "master",
             "e3e9adde59": "main",
             "0e993bf00f": "创建工作区时快进匹配的本地基准分支(如 main)，有未提交或仅本地提交时跳过",
-            "769ddd7f81": "风俗",
+            "769ddd7f81": "自定义",
             "1d2fae1fa2": "git 用户名",
             "f83c8937c4": "分支命名",
             "5ecd91c5ef": "创建工作树时添加到分支名称的前缀",
@@ -12147,7 +12154,7 @@
             "untrackedFirst": "未跟踪优先",
             "sourceControl": "源代码管理",
             "gitChanges": "git 更改",
-            "compareAgainstUpstreamDescription": "选择源代码管理在比较已提交变更时默认使用的基准，分支上游会自动跟随当前分支",
+            "compareAgainstUpstreamDescription": "选择源代码管理在比较已提交变更时默认使用的基准。分支上游会自动跟随当前分支，没有上游时回退到仓库默认分支。你仍可在各工作树的 Git 面板中单独更改该工作树的对比基准。Pull Request 和变基目标不会改变。",
             "compareBase": "对比基准",
             "currentBranch": "当前分支",
             "upstream": "upstream",

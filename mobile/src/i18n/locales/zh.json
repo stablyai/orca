@@ -231,7 +231,7 @@
       "offline": "离线",
       "fontAndSize": "字体和字号",
       "keyRow": "按键行",
-      "leaveAppFooter": "使用手机尺寸可避免 CLI 工具重绘",
+      "leaveAppFooter": "计时结束后恢复桌面尺寸。",
       "noComputers": "尚未配对电脑",
       "pinchFooter": "在终端中双指缩放即可调整大小",
       "reorderKeys": "调整按键顺序",
@@ -247,7 +247,7 @@
       "predictiveEchoStyleDim": "变暗",
       "predictiveEchoStyleNone": "无",
       "typingHeading": "输入",
-      "predictiveEchoFooter": "预测性本地回显会在慢速连接上立即显示输入的字符。密码和隐藏光标的界面仍保持隐藏。",
+      "predictiveEchoFooter": "在主机响应前显示输入内容。",
       "predictiveEcho": "预测性本地回显",
       "predictiveEchoStyle": "预测文本样式"
     },
@@ -2088,6 +2088,23 @@
       "viewedFile": "{{path}} 已查看"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} 条更新",
+        "memoryUpdated": "已更新记忆",
+        "toolAdded": "已添加工具",
+        "importDone": "导入完成",
+        "ran": "已运行",
+        "automationCreated": "已创建自动化",
+        "automationUpdated": "已更新自动化",
+        "waitOver": "等待结束"
+      },
+      "botRequest": {
+        "asked": "已询问",
+        "handedTo": "已交给"
+      },
+      "clientAsk": {
+        "pairedComputer": "已配对的计算机"
+      },
       "slashCommandDescriptions": {
         "newChat": "开始新聊天",
         "compactContext": "压缩对话上下文",
@@ -4675,7 +4692,6 @@
       "voice": "语音"
     },
     "nativeChatSettingsScreen": {
-      "defaultViewFooter": "可在单个会话的长按菜单中切换",
       "openInChat": "在聊天中打开智能体会话"
     },
     "menuScreen": {
@@ -4684,7 +4700,7 @@
     },
     "nativeChatText": {
       "heading": "文字",
-      "footer": "在聊天中双指缩放即可调整文字大小，调整结果会保存在这里",
+      "footer": "在聊天中双指缩放文字。",
       "size": "文字大小",
       "sizeDefault": "默认",
       "sizePoints": "{{size}} 磅",
@@ -4699,10 +4715,7 @@
       "spacingCompact": "紧凑",
       "spacingDefault": "默认",
       "spacingRelaxed": "宽松",
-      "reset": "重置文字设置",
-      "previewQuestion": "为什么恢复测试不稳定？",
-      "previewTools": "已读取 3 个文件 · 已运行 pnpm test",
-      "previewAnswer": "该测试在流仍在刷新时等待 `setTimeout(0)`，因此只有刷新抢先完成时才会通过"
+      "reset": "重置文字设置"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "无法加载通知投递设置。请重新打开此页面重试",

@@ -17,6 +17,10 @@ import type { HostBotChatTrees } from './bot-chat-tree-reads'
 import type { MobileBotSidebarFold } from './bot-sidebar-fold-store'
 import { botStatusNeedsAttention } from '../../../src/shared/bots/bot-collapsed-preview'
 import { botPurposeSnippet, type BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
+import {
+  type ComposedSearchQuery,
+  includesComposedSearchText
+} from '../../../src/shared/quick-open/quick-open-path-search'
 
 export type HostBotSectionInputs = {
   /** Every live row on the host page, unfiltered, so a bot's lines show whatever the filters hide. */
@@ -88,8 +92,8 @@ export function phonePurposeSnippet(
     : cut
 }
 
-export const matches = (row: Worktree, query: string): boolean =>
-  row.displayName.toLowerCase().includes(query)
+export const matches = (row: Worktree, query: ComposedSearchQuery): boolean =>
+  includesComposedSearchText(row.displayName.toLowerCase(), query)
 
 /** A worker line on a server other than its bot's names it; one on a down server dims. */
 export function placeWorkerLine(

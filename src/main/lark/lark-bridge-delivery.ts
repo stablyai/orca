@@ -1,13 +1,10 @@
 // Outbound Card JSON 2.0 and file delivery helpers for LarkBridge.
-import type {
-  ConnectorAsker,
-  ConnectorPrompt
-} from '../../shared/connectors/connector-cloud-contract'
-import { buildPromptCard, buildStatusCard, prepareAnswerDelivery } from './lark-cards'
+import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { buildStatusCard, prepareAnswerDelivery } from './lark-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
-import type { LarkPendingPrompt, LarkRoutedMessage } from './lark-router'
+import type { LarkRoutedMessage } from './lark-router'
 
 export type LarkDeliveryTarget = {
   appId: string
@@ -38,55 +35,6 @@ export function buildConnectorAsker(routed: LarkRoutedMessage): ConnectorAsker {
       ...(line.name ? { name: line.name } : {}),
       text: line.text
     }))
-  }
-}
-
-export async function releaseTurnSlot(
-  turns: Map<string, ActiveLarkTurnUi[]>,
-  client: LarkRestClient,
-  externalId: string,
-  turn: ActiveLarkTurnUi,
-  mergeIntoRunning: boolean
-): Promise<void> {
-  const queue = turns.get(externalId)
-  const idx = queue ? queue.indexOf(turn) : -1
-  if (queue && idx !== -1) {
-    queue.splice(idx, 1)
-  }
-  const running = mergeIntoRunning ? queue?.at(-1) : undefined
-  if (running) {
-    running.deliveryIds.push(...turn.deliveryIds)
-    if (turn.statusMessageId) {
-      running.statusMessageId = turn.statusMessageId
-      running.lastPatchedAt = turn.lastPatchedAt
-    }
-    return
-  }
-  if (queue && queue.length === 0) {
-    turns.delete(externalId)
-  }
-  if (turn.statusMessageId) {
-    await client.deleteMessage(turn.statusMessageId).catch(() => undefined)
-    turn.statusMessageId = undefined
-  }
-}
-
-/** Recalls only the answered turn's card: once that turn has ended, the queue head is the
- * next turn, whose card and Stop button must stay until its own answer arrives. */
-export async function recallAnsweredTurnCards(
-  turns: Map<string, ActiveLarkTurnUi[]>,
-  client: LarkRestClient,
-  externalId: string,
-  deliveryIds: readonly string[]
-): Promise<void> {
-  const answered = new Set(deliveryIds)
-  // Copy the queue and clear each card before awaiting: a turn-ended can shift it meanwhile.
-  for (const turn of Array.from(turns.get(externalId) ?? [])) {
-    const cardId = turn.statusMessageId
-    if (cardId && turn.deliveryIds.some((id) => answered.has(id))) {
-      turn.statusMessageId = undefined
-      await client.deleteMessage(cardId).catch(() => undefined)
-    }
   }
 }
 
@@ -132,7 +80,7 @@ async function replyPreferringThread<T>(
 export async function deliverLarkMessage(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
-  msgType: 'interactive' | 'file',
+  msgType: 'interactive' | 'file' | 'text',
   content: Record<string, unknown>,
   options: { replyInThreadDisabled?: Set<string>; uuid?: string } = {}
 ): Promise<{ messageId: string }> {
@@ -196,48 +144,6 @@ export async function openLarkGroupThread(
       .catch(() => undefined)
   }
   return { threadId, statusMessageId }
-}
-
-export async function postLarkPromptCard(
-  client: LarkRestClient,
-  turn: ActiveLarkTurnUi,
-  externalId: string,
-  prompt: ConnectorPrompt,
-  replyInThreadDisabled: Set<string>
-): Promise<LarkPendingPrompt | null> {
-  if (prompt.kind === 'unsupported') {
-    return null
-  }
-  const title =
-    prompt.kind === 'approval' ? `Approve ${prompt.tool}` : (prompt.header ?? 'Question')
-  const body = prompt.kind === 'approval' ? (prompt.summary ?? '') : prompt.question
-  const card = buildPromptCard({
-    promptId: prompt.promptId,
-    kind: prompt.kind,
-    title,
-    body,
-    options: prompt.options.map((opt) => ({
-      id: opt.id,
-      label: opt.label,
-      style:
-        opt.id === 'allow' || opt.id === 'approve' ? ('primary' as const) : ('default' as const)
-    })),
-    footerText: turn.botName
-  })
-  const sent = await deliverLarkMessage(client, turn, 'interactive', card, {
-    replyInThreadDisabled
-  }).catch(() => null)
-  return sent?.messageId
-    ? {
-        appId: turn.appId,
-        externalId,
-        promptId: prompt.promptId,
-        kind: prompt.kind,
-        title,
-        openMessageId: sent.messageId,
-        ownerOnly: prompt.kind === 'approval' || prompt.raisedBy === 'orca'
-      }
-    : null
 }
 
 /** Delivers a final answer card (or >24KB summary + reply.md); throws on failure so the outbox retries. */
