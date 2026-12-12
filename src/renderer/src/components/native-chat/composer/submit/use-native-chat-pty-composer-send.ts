@@ -21,6 +21,7 @@ import type { NativeChatLaunchDraft } from '@/components/native-chat/drafts/nati
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '../../../../store/index'
 import { emitNativeChatMessageSent } from '@/components/native-chat/telemetry/native-chat-telemetry'
+import { reopenDoneWorkspaceOnChatSend } from './native-chat-send-reopens-done-workspace'
 import {
   sendNativeChatMessage,
   sendNativeChatTypedCommand,
@@ -177,6 +178,18 @@ export function useNativeChatPtyComposerSend(args: {
         }
       } else {
         pendingId = args.onOptimisticSend?.(text, imagePaths, retry !== undefined)
+        // Only a chat message that reached the agent resumes a Done workspace.
+        const reopen = () => reopenDoneWorkspaceOnChatSend({ terminalTabId: args.terminalTabId })
+        if (pendingHandle?.outcome) {
+          void pendingHandle.outcome.then((outcome) => {
+            // Uncertain: the text may have been cleared unsent (a preempting option switch).
+            if (outcome === 'submitted') {
+              reopen()
+            }
+          })
+        } else {
+          reopen()
+        }
         if (pendingHandle) {
           args.trackPendingSend(pendingHandle, pendingId)
           if (retry && pendingId) {
