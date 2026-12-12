@@ -67,6 +67,7 @@ export function createOpenUnstagedDiff(
             skippedConflicts: undefined,
             conflictReview: undefined,
             isPreview: updatedPreview,
+            ...(options?.repoPath ? { repoPath: options.repoPath } : {}),
             ...contentOwner
           })
           return {
@@ -88,6 +89,7 @@ export function createOpenUnstagedDiff(
           skippedConflicts: undefined,
           conflictReview: undefined,
           isPreview: isPreview || undefined,
+          ...(options?.repoPath ? { repoPath: options.repoPath } : {}),
           ...contentOwner
         }
         if (isPreview) {
