@@ -5307,7 +5307,10 @@
       "sourceControlCustomCommandEmpty": "自訂命令為空白。請在「設定 -> Git -> 原始碼控制 AI」中新增。",
       "stagedChangesReadFailed": "無法讀取已暫存的變更。",
       "timedOut": "產生作業在 {{seconds}} 秒後逾時。",
-      "windowsBatchUnsafeArguments": "{{label}} 透過 Windows 批次指令碼執行，該指令碼無法將多行提示詞作為引數接收。請在「設定」中指定代理程式的執行檔，或使用不含 {prompt} 的自訂命令，讓 Orca 透過 stdin 傳送提示詞。"
+      "windowsBatchUnsafeArguments": "{{label}} 透過 Windows 批次指令碼執行，該指令碼無法將多行提示詞作為引數接收。請在「設定」中指定代理程式的執行檔，或使用不含 {prompt} 的自訂命令，讓 Orca 透過 stdin 傳送提示詞。",
+      "agentAccountPrepareFailed": "無法準備所選代理程式帳戶來產生提交訊息。",
+      "branchNameEmptyAfterSanitization": "產生的分支名稱在清理後為空白。",
+      "dictationReturnedNoText": "{{agent}} 未傳回任何文字。"
     },
     "useMobileCommitFailureRecovery": {
       "launchFailed": "無法啟動代理程式"

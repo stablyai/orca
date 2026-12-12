@@ -27161,7 +27161,10 @@
         "commandTemplateEmptyDictationCleanup": "聽寫整理的命令範本為空。",
         "claudeCliCannotRunToolFree": "Claude Code 需要更新。",
         "dictationCleanupAgentUnsupported": "請在「設定 -> 語音 -> 整理」中為 AI 整理選擇支援的代理程式。支援的代理程式：{{agents}}，也可選擇「自訂命令」。",
-        "agentCannotGenerateDictationCleanup": "代理程式「{{agent}}」不支援聽寫整理。支援的代理程式：{{agents}}，也可選擇「自訂命令」。"
+        "agentCannotGenerateDictationCleanup": "代理程式「{{agent}}」不支援聽寫整理。支援的代理程式：{{agents}}，也可選擇「自訂命令」。",
+        "agentAccountPrepareFailed": "無法準備所選代理程式帳戶來產生提交訊息。",
+        "branchNameEmptyAfterSanitization": "產生的分支名稱在清理後為空白。",
+        "dictationReturnedNoText": "{{agent}} 未傳回任何文字。"
       },
       "enableSourceControlAi": "請在「設定 -> Git」中啟用原始碼控制 AI。",
       "chooseBaseBranch": "產生前請先選擇基礎分支。",
@@ -28459,7 +28462,8 @@
         "agentNotRun": "Orca 無法執行對話命名代理程式。",
         "noAgentAvailable": "此工作區中沒有可執行的對話命名代理程式。",
         "grokFailed": "Grok 無法為此聊天命名。請嘗試重新產生名稱。",
-        "antigravityFailed": "Antigravity 無法為此聊天命名。請嘗試重新產生名稱。"
+        "antigravityFailed": "Antigravity 無法為此聊天命名。請嘗試重新產生名稱。",
+        "chatNameEmptyAfterSanitization": "產生的聊天名稱在清理後為空白。"
       }
     }
   },

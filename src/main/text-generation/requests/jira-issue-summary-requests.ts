@@ -110,7 +110,7 @@ export async function generateJiraIssueSummaryRequest(
       return { success: false, error: 'Generation canceled.', canceled: true }
     }
     if (!localEnv.ok) {
-      return { success: false, error: localEnv.error }
+      return { success: false, error: localEnv.error, ...textGenerationFailureCodeFields(localEnv) }
     }
     const status = await getStatus()
     if (activeRequest !== request) {
