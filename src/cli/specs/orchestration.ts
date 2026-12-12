@@ -107,9 +107,12 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'limit', 'terminal', 'run', 'full'],
     identityFlagRoles: { terminal: 'target' },
     notes: [
-      'Rows preview each body in 200 characters and keep only payload ids; --full prints them whole.',
-      'With --json, result.messages[] uses from and optional to. The from field omits the dispatch: prefix. With --full --json, read from_handle and optional to_handle for the original handles.',
-      'Without --terminal or --run it lists every mailbox on this Orca. --run <run_id> keeps all mail in that Run, including mail to its workers; --terminal run:<run_id> keeps only the coordinator mailbox.'
+      'Reads retained messages newest first, including handled mail. Reading does not change message status.',
+      'By default, results span all mailboxes on this Orca. --run <run_id> includes worker mail. --terminal run:<run_id> selects only the coordinator mailbox.',
+      '--limit defaults to 20 rows, or 100 with --terminal. If the result fills the limit, older messages may remain. There is no cursor or end-of-history flag.',
+      'Repeated reads can overlap as mail arrives. Compare message IDs to spot duplicates.',
+      'Rows preview the first 200 characters of each body and keep only payload IDs. --full expands the same rows without changing the limit.',
+      'With --json, result.messages[] uses from and optional to. The from field omits the dispatch: prefix. With --full --json, read from_handle and optional to_handle for the original handles.'
     ]
   },
   {
