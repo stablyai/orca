@@ -5,6 +5,9 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
+import { getWorkspaceCleanupCandidateHostId } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { getWorkspaceCleanupCandidateHostLabel } from './workspace-cleanup-host-label'
 import { WorkspaceCleanupRetryButton } from '../removal/workspace-cleanup-retry-button'
 import type {
   WorkspaceCleanupPickRow,
@@ -42,7 +45,7 @@ export const CandidateRow = React.memo(function CandidateRow({
   const t = useTranslate()
   const dirtyFiles = candidate.git.dirtyFileCount ?? 0
   // Why: an ignored row has no restore control here, so the tag is the only sign it was set aside.
-  const ignored = candidate.blockers.includes('dismissed')
+  const ignored = candidate.blockers.includes('dismissed') && reason !== 'changed'
   const tag = deletionPhase
     ? deletionPhase === 'queued'
       ? t(
@@ -93,7 +96,14 @@ export const CandidateRow = React.memo(function CandidateRow({
         )}
         <span className="min-w-0 flex-1 truncate text-[13px]" title={candidate.displayName}>
           {candidate.displayName}
-          <span className="ml-1.5 text-xs text-muted-foreground">{candidate.repoName}</span>
+          <span className="ml-1.5 text-xs text-muted-foreground">
+            {getWorkspaceCleanupCandidateHostId(candidate) === LOCAL_EXECUTION_HOST_ID
+              ? candidate.repoName
+              : t('components.workspace.cleanup.row.projectOnHost', '{{project}} · {{host}}', {
+                  project: candidate.repoName,
+                  host: getWorkspaceCleanupCandidateHostLabel(candidate, t)
+                })}
+          </span>
         </span>
         {tag ? (
           <span

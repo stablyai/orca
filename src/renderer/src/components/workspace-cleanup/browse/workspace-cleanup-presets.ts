@@ -1,6 +1,7 @@
 import {
   canQueueWorkspaceCleanupCandidate,
   getWorkspaceCleanupMergeReasons,
+  WORKSPACE_CLEANUP_BULK_SELECT_EXCLUSIONS,
   WORKSPACE_CLEANUP_IDLE_MS,
   type WorkspaceCleanupCandidate
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
@@ -35,9 +36,12 @@ export function buildWorkspaceCleanupPickRows(
       continue
     }
     const git = getWorkspaceCleanupGitState(candidate)
-    const ignoredFiles = candidate.blockers.includes('ignored-files')
+    // Why: an unsaved editor draft is lost on delete even when git is clean.
+    const localOnly =
+      candidate.blockers.includes('ignored-files') ||
+      candidate.blockers.includes('dirty-editor-buffer')
     const presets = new Set<WorkspaceCleanupPreset>(['all'])
-    if (git === 'dirty' || git === 'unpushed' || ignoredFiles) {
+    if (git === 'dirty' || git === 'unpushed' || localOnly) {
       presets.add('changed')
     } else if (git === 'clean') {
       presets.add('clean')
@@ -86,4 +90,58 @@ export function queryWorkspaceCleanupPickRows(
     }
   }
   return { shown: newestFirst ? shown.toReversed() : shown, counts }
+}
+
+/** Ignored and bot-held rows stay individually removable, but select-all never sweeps them. */
+export function isWorkspaceCleanupBulkExcluded(
+  candidate: Pick<WorkspaceCleanupCandidate, 'blockers'>
+): boolean {
+  return candidate.blockers.some((blocker) => WORKSPACE_CLEANUP_BULK_SELECT_EXCLUSIONS.has(blocker))
+}
+
+/** Header checkbox: a full box, or one with nothing left to add, clears what is shown. */
+export function toggleWorkspaceCleanupShownSelection(
+  selected: ReadonlySet<string>,
+  shown: readonly string[],
+  bulk: readonly string[]
+): Set<string> {
+  const next = new Set(selected)
+  if (bulk.every((identity) => selected.has(identity))) {
+    shown.forEach((identity) => next.delete(identity))
+  } else {
+    bulk.forEach((identity) => next.add(identity))
+  }
+  return next
+}
+
+/**
+ * Drops ticks that are no longer safe to hold: rows that are gone, undeletable or being deleted,
+ * and Select-all picks that later gained a hold. Rows hidden by a preset or search are kept.
+ */
+export function pruneWorkspaceCleanupSelection(
+  selected: ReadonlySet<string>,
+  candidates: readonly WorkspaceCleanupCandidate[],
+  options: {
+    /** While a scan streams, an absent row may simply not have arrived yet. */
+    loading: boolean
+    bulkPicked: ReadonlySet<string>
+    isBusy: (identity: string) => boolean
+  }
+): Set<string> {
+  const live = new Map(
+    candidates.map((candidate) => [getWorkspaceCleanupCandidateIdentity(candidate), candidate])
+  )
+  const next = new Set<string>()
+  for (const identity of selected) {
+    const candidate = live.get(identity)
+    const keep = candidate
+      ? canQueueWorkspaceCleanupCandidate(candidate) &&
+        !options.isBusy(identity) &&
+        !(options.bulkPicked.has(identity) && isWorkspaceCleanupBulkExcluded(candidate))
+      : options.loading
+    if (keep) {
+      next.add(identity)
+    }
+  }
+  return next
 }

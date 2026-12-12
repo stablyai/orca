@@ -11,14 +11,13 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  WORKSPACE_CLEANUP_BULK_SELECT_EXCLUSIONS,
-  type WorkspaceCleanupCandidate
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import {
   buildWorkspaceCleanupPickRows,
+  isWorkspaceCleanupBulkExcluded,
   queryWorkspaceCleanupPickRows,
+  toggleWorkspaceCleanupShownSelection,
   WORKSPACE_CLEANUP_PRESETS,
   type WorkspaceCleanupPreset
 } from '../browse/workspace-cleanup-presets'
@@ -43,10 +42,6 @@ export const DEFAULT_WORKSPACE_CLEANUP_PICK_VIEW: WorkspaceCleanupPickView = {
   newestFirst: false
 }
 
-// Ignored and bot-held rows stay individually removable, but select-all never sweeps them.
-const isBulkExcluded = (candidate: WorkspaceCleanupCandidate): boolean =>
-  candidate.blockers.some((blocker) => WORKSPACE_CLEANUP_BULK_SELECT_EXCLUSIONS.has(blocker))
-
 export function WorkspaceCleanupPickStep({
   candidates,
   now,
@@ -55,6 +50,7 @@ export function WorkspaceCleanupPickStep({
   onViewChange,
   selectedIds,
   setSelectedIds,
+  bulkPickedRef,
   deletionPhaseByIdentity,
   rowFailures,
   deleteBlocked,
@@ -73,6 +69,8 @@ export function WorkspaceCleanupPickStep({
   /** One set across every preset and search; hiding a row never unticks it. */
   selectedIds: ReadonlySet<string>
   setSelectedIds: Dispatch<SetStateAction<Set<string>>>
+  /** Rows Select-all ticked, so a later hold can untick them without touching manual ticks. */
+  bulkPickedRef: React.RefObject<Set<string>>
   deletionPhaseByIdentity: Readonly<Record<string, WorkspaceCleanupDeletionPhase>>
   rowFailures: Readonly<Record<string, WorkspaceCleanupFailure>>
   deleteBlocked: boolean
@@ -95,17 +93,20 @@ export function WorkspaceCleanupPickStep({
     [deletionPhaseByIdentity, rows, selectedIds]
   )
   const bulk = shown.filter(
-    (row) => !isBulkExcluded(row.candidate) && !deletionPhaseByIdentity[row.identity]
+    (row) =>
+      !isWorkspaceCleanupBulkExcluded(row.candidate) && !deletionPhaseByIdentity[row.identity]
   )
   const allShownSelected = bulk.length > 0 && bulk.every((row) => selectedIds.has(row.identity))
   const anyShownSelected = shown.some((row) => selectedIds.has(row.identity))
   const toggleSelected = useCallback(
-    (identity: string) =>
+    (identity: string) => {
+      bulkPickedRef.current.delete(identity)
       setSelectedIds((current) => {
         const next = new Set(current)
         return next.delete(identity) ? next : next.add(identity)
-      }),
-    [setSelectedIds]
+      })
+    },
+    [bulkPickedRef, setSelectedIds]
   )
   const presetLabels: Record<WorkspaceCleanupPreset, string> = {
     all: t('components.workspace.cleanup.browse.presetAll', 'All'),
@@ -132,18 +133,19 @@ export function WorkspaceCleanupPickStep({
             aria-label={t('components.workspace.cleanup.selectAll.all', 'Select all {{count}}', {
               count: bulk.length
             })}
-            onCheckedChange={() =>
-              setSelectedIds((current) => {
-                const next = new Set(current)
-                // Why: a full box clears what is shown; anything less selects the rest.
-                if (allShownSelected) {
-                  shown.forEach((row) => next.delete(row.identity))
-                } else {
-                  bulk.forEach((row) => next.add(row.identity))
+            onCheckedChange={() => {
+              const next = toggleWorkspaceCleanupShownSelection(
+                selectedIds,
+                shown.map((row) => row.identity),
+                bulk.map((row) => row.identity)
+              )
+              for (const row of bulk) {
+                if (!selectedIds.has(row.identity)) {
+                  bulkPickedRef.current.add(row.identity)
                 }
-                return next
-              })
-            }
+              }
+              setSelectedIds(next)
+            }}
           />
         }
         meta={t('components.workspace.cleanup.browse.shown', '{{count}} shown', {
@@ -175,6 +177,7 @@ export function WorkspaceCleanupPickStep({
           placeholder={t('components.workspace.cleanup.browse.searchLabel', 'Search workspaces')}
           aria-label={t('components.workspace.cleanup.browse.searchLabel', 'Search workspaces')}
           density="compact"
+          data-workspace-cleanup-search
           className="min-w-0 flex-1"
         />
         <Select

@@ -219,7 +219,9 @@ export function needsWorkspaceCleanupRemovalApproval(
   candidate: Pick<WorkspaceCleanupCandidate, 'blockers' | 'git'>
 ): boolean {
   return (
-    shouldForceWorkspaceCleanupRemoval(candidate) || candidate.blockers.includes('ignored-files')
+    shouldForceWorkspaceCleanupRemoval(candidate) ||
+    candidate.blockers.includes('ignored-files') ||
+    candidate.blockers.includes('dirty-editor-buffer')
   )
 }
 

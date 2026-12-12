@@ -1,3 +1,4 @@
+// @protected-copy: the footer that starts a bulk workspace delete.
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'

@@ -14,7 +14,7 @@ function findOpener(opener: WorkspaceCleanupConfirmOpener): HTMLElement | null {
 
 export function findWorkspaceCleanupFocusFallback(scope: ParentNode): HTMLElement | null {
   return scope.querySelector<HTMLElement>(
-    '[data-workspace-cleanup-bulk-delete]:not([disabled]), [data-workspace-cleanup-run-action]'
+    '[data-workspace-cleanup-bulk-delete]:not([disabled]), [data-workspace-cleanup-run-action], [data-workspace-cleanup-search]'
   )
 }
 

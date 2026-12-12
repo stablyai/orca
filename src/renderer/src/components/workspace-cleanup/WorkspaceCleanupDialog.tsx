@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useAppStore } from '@/store'
@@ -24,6 +24,7 @@ import {
 import { useWorkspaceCleanupGitEvidence } from './candidate-evidence/use-workspace-cleanup-git-evidence'
 import { canQueueWorkspaceCleanupCandidate } from '../../../../shared/workspace-cleanup/workspace-cleanup'
 import { getWorkspaceCleanupCandidateIdentity } from '../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { pruneWorkspaceCleanupSelection } from './browse/workspace-cleanup-presets'
 import {
   DEFAULT_WORKSPACE_CLEANUP_PICK_VIEW,
   WorkspaceCleanupPickStep
@@ -43,6 +44,7 @@ function WorkspaceCleanupDialogContent({
   closeModal,
   selectedIds,
   setSelectedIds,
+  bulkPickedRef,
   selectionsKept,
   openedAt,
   removal,
@@ -58,6 +60,14 @@ function WorkspaceCleanupDialogContent({
   )
   // Why local state: this content unmounts on close, so every open starts on All.
   const [view, setView] = useState(DEFAULT_WORKSPACE_CLEANUP_PICK_VIEW)
+  // Why: closing lingers 300ms mounted, so a quick reopen must reset the view itself.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setView(DEFAULT_WORKSPACE_CLEANUP_PICK_VIEW)
+    }
+  }
   const run = useWorkspaceCleanupRunStore((s) => s.run)
   const dismissRun = useWorkspaceCleanupRunStore((s) => s.dismissRun)
   const candidates = useMemo(() => scan?.candidates ?? [], [scan?.candidates])
@@ -81,6 +91,20 @@ function WorkspaceCleanupDialogContent({
     () => applyWorkspaceCleanupGitEvidence(candidates, gitEvidence.evidenceByIdentity),
     [candidates, gitEvidence.evidenceByIdentity]
   )
+  // Runs on every step, so a pick that turns unsafe is dropped during confirmation too.
+  useEffect(() => {
+    if (!scan) {
+      return
+    }
+    setSelectedIds((current) => {
+      const next = pruneWorkspaceCleanupSelection(current, evidencedCandidates, {
+        loading,
+        bulkPicked: bulkPickedRef.current,
+        isBusy: (identity) => Boolean(deletionPhaseByIdentity[identity])
+      })
+      return next.size === current.size ? current : next
+    })
+  }, [bulkPickedRef, deletionPhaseByIdentity, evidencedCandidates, loading, scan, setSelectedIds])
   // Use the newer of scan/open time: stable across renders without aging a fresh scan back to stale hydration.
   const now = Math.max(scan?.scannedAt ?? 0, openedAt)
   const scanNoticeMessage = useMemo(
@@ -151,6 +175,7 @@ function WorkspaceCleanupDialogContent({
             onViewChange={setView}
             selectedIds={selectedIds}
             setSelectedIds={setSelectedIds}
+            bulkPickedRef={bulkPickedRef}
             deletionPhaseByIdentity={deletionPhaseByIdentity}
             rowFailures={removal.rowFailures}
             deleteBlocked={removal.removalInFlight}

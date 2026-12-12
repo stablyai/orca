@@ -29,7 +29,6 @@ export function useWorkspaceCleanupScanLifecycle({
 }): WorkspaceCleanupScanLifecycle {
   const scanWorkspaceCleanup = useAppStore((s) => s.scanWorkspaceCleanup)
   const hydrateCleanupFromCache = useAppStore((s) => s.hydrateWorkspaceCleanupFromCache)
-  const hydrateSpaceFromCache = useAppStore((s) => s.hydrateWorkspaceSpaceFromCache)
   const refreshLocalEvidence = useAppStore((s) => s.refreshWorkspaceCleanupLocalEvidence)
   const openModal = useAppStore((s) => s.openModal)
   const mountedRef = useMountedRef()
@@ -88,10 +87,10 @@ export function useWorkspaceCleanupScanLifecycle({
 
   const hydrateThenScan = useCallback(() => {
     // Seed cache before rescan so streamed progress merges into complete rows.
-    void Promise.allSettled([hydrateCleanupFromCache(), hydrateSpaceFromCache()]).then(() => {
+    void Promise.allSettled([hydrateCleanupFromCache()]).then(() => {
       startWorkspaceCleanupScan({ notifyWhenReady: true })
     })
-  }, [hydrateCleanupFromCache, hydrateSpaceFromCache, startWorkspaceCleanupScan])
+  }, [hydrateCleanupFromCache, startWorkspaceCleanupScan])
 
   useEffect(() => {
     if (!open) {
@@ -117,12 +116,11 @@ export function useWorkspaceCleanupScanLifecycle({
       return
     }
     if (canReuseWorkspaceCleanupScan(useAppStore.getState())) {
-      void Promise.allSettled([refreshLocalEvidence(), hydrateSpaceFromCache()])
+      void Promise.allSettled([refreshLocalEvidence()])
       return
     }
     hydrateThenScan()
   }, [
-    hydrateSpaceFromCache,
     hydrateThenScan,
     loading,
     onFreshOpen,
