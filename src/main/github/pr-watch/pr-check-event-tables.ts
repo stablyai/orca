@@ -104,10 +104,11 @@ export type PRPendingHead = {
 }
 
 export function readPRPendingHeads(db: Database.Database, prKey?: string): PRPendingHead[] {
+  const c = 'pr_key, head_sha, moved_at, expires_at'
   const rows =
     prKey === undefined
-      ? db.prepare('SELECT * FROM pr_pending_heads').all()
-      : db.prepare('SELECT * FROM pr_pending_heads WHERE pr_key = ?').all(prKey)
+      ? db.prepare(`SELECT ${c} FROM pr_pending_heads`).all()
+      : db.prepare(`SELECT ${c} FROM pr_pending_heads WHERE pr_key = ?`).all(prKey)
   return rows.flatMap((row) => {
     const rowPRKey = textColumn(row, 'pr_key')
     const headSha = textColumn(row, 'head_sha')
