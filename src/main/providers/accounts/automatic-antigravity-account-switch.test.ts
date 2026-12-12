@@ -43,6 +43,10 @@ const THIRD = credential('c', 3)
 const FOURTH = credential('d', 4)
 const TARGET = { runtime: 'host', wslDistro: null } as const
 
+vi.mock('../../antigravity/agy-login-change-watch', async (orig) => ({
+  ...(await orig()),
+  followAgyLoginChanges: () => ({ ready: Promise.resolve(), release: () => {} })
+}))
 vi.mock('../../rate-limits/providers/antigravity/antigravity-usage-host-program', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   prepareHostAntigravityRunner: vi.fn()
@@ -285,9 +289,6 @@ async function createAgyHarness(
     settleRateLimits: async () => {
       await rateLimits?.syncAntigravityAccountsSnapshot()
       await vi.waitFor(() => expect(service.automaticSelectionIdle()).toBe(true))
-      // Wait for async login watch debounces to settle to prevent test flakes where the prior
-      // switch's file write triggers a watcher that bumps sign-in revision during the next switch.
-      await new Promise((r) => setTimeout(r, 600))
     },
     settings: () => settings,
     setPaused: (ids: string[]) => {
