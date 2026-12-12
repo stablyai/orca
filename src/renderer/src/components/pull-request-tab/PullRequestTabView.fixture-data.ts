@@ -1,6 +1,29 @@
 import type { GitHubIssueTimelineItem } from '../../../../shared/github/comments/comment-types'
+import type { PRInfo } from '../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItemDetails } from '../../../../shared/github/work-items/work-item-types'
 import type { HostedReviewInfo } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
+
+export const SAMPLE_STACK: PRInfo['stack'] = {
+  number: 480,
+  position: 2,
+  size: 3,
+  baseRefName: 'main',
+  entries: (
+    [
+      [485, 'Show retry counts in the status bar', 'open', 3, 'pending', 'MERGEABLE'],
+      [482, 'Add retry backoff to the sync worker', 'open', 2, 'failure', 'CONFLICTING'],
+      [480, 'Extract the sync batch helper', 'merged', 1, 'success', 'MERGEABLE']
+    ] as const
+  ).map(([number, title, state, position, checksStatus, mergeable]) => ({
+    number,
+    title,
+    state,
+    url: `https://example.com/pull/${number}`,
+    position,
+    checksStatus,
+    mergeable
+  }))
+}
 
 const ev = (
   id: string,

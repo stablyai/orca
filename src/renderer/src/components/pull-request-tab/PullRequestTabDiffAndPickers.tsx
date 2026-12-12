@@ -272,7 +272,9 @@ export function PullRequestTabSwitcherRow({
                 aria-label={reviewOnGitHubLabel}
               >
                 <MessageSquareText className="size-3.5" />
-                <span>{t('auto.components.PullRequestPage.review', 'Review')}</span>
+                <span className="hidden @[860px]:inline">
+                  {t('auto.components.PullRequestPage.review', 'Review')}
+                </span>
               </Button>
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={6}>

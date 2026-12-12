@@ -34861,7 +34861,15 @@
       "searchPlaceholder": "Search checks…",
       "refreshesWhileOpen": "refreshes while open",
       "noMatches": "No checks match \"{{query}}\"",
-      "none": "None"
+      "none": "None",
+      "failingCount": "{{count}} failing",
+      "runningCount": "{{count}} running",
+      "passed": "Passed",
+      "loading": "Loading"
+    },
+    "reviewers": {
+      "awaitingReview": "Awaiting review",
+      "addReviewer": "Add reviewer"
     },
     "status": {
       "mergedInto": "Merged into {{base}}",

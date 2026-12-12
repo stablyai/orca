@@ -24,6 +24,7 @@ import {
   usePullRequestTabWorkItem
 } from './PullRequestTabGitHubDetail'
 import { PullRequestTabDiffPane, PullRequestTabSwitcherRow } from './PullRequestTabDiffAndPickers'
+import { PullRequestTabNarrowBadges } from './PullRequestTabNarrowBadges'
 import { PullRequestTabSideColumn } from './PullRequestTabSideColumn'
 import { PullRequestTabTitle } from './PullRequestTabTitle'
 import { PullRequestTabTopBar } from './PullRequestTabTopBar'
@@ -57,30 +58,15 @@ export function PullRequestTabView({
     commentResolutionLaunchAcceptedRef,
     comments,
     detachedHeadDisplay,
-    editingTitle,
-    handleCancelEdit,
-    handleLinkAnotherReview,
-    handleOpenPR,
     handleRefresh,
-    handleSaveTitle,
-    handleStartEdit,
-    handleTitleKeyDown,
-    handleUnlinkReview,
     isRefreshing,
     linkedGitLabMR,
     pendingCommentResolutionRef,
     pr,
-    refreshHostedReviewAfterMutation,
     repo,
-    saveLaunchActionDefault,
     setAgentComposerState,
-    setChecksPanelContentRef,
-    setTitleDraft,
     settings,
-    sourceControlAiActionsVisible,
-    titleDraft,
-    titleInputRef,
-    titleSaving
+    sourceControlAiActionsVisible
   } = model
 
   const headBranch = activeWorktree?.branch?.replace(/^refs\/heads\//, '') ?? null
@@ -119,8 +105,7 @@ export function PullRequestTabView({
   if (tabState.reviewKey !== reviewKey) {
     setTabState({ reviewKey, tab: 'overview', scrollToFilePath: null })
   }
-  const activeTab = tabState.tab
-  const scrollToFilePath = tabState.scrollToFilePath
+  const { tab: activeTab, scrollToFilePath } = tabState
   const diffComments = useMemo(() => {
     const optimistic = liveDetails.details?.comments
     if (!optimistic?.length) {
@@ -208,9 +193,20 @@ export function PullRequestTabView({
         }
       : null
 
+  const handleResetAgentDialog = (open: boolean) => {
+    if (!open) {
+      setAgentComposerState(null)
+      if (!commentResolutionLaunchAcceptedRef.current) {
+        pendingCommentResolutionRef.current = null
+        claimedCommentResolutionRef.current = null
+        clearPendingPRCommentAiAck()
+      }
+    }
+  }
+
   return (
     <GitHubWorkItemTargetContext.Provider value={liveDetails.targetContext}>
-      <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
+      <div className="@container flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
         {refreshError ? (
           <div
             role="alert"
@@ -235,9 +231,9 @@ export function PullRequestTabView({
             void handleRefresh()
             liveDetails.invalidateCurrentDetailsCache()
           }}
-          onOpenReview={handleOpenPR}
-          onUnlinkReview={handleUnlinkReview}
-          onLinkAnotherReview={handleLinkAnotherReview}
+          onOpenReview={model.handleOpenPR}
+          onUnlinkReview={model.handleUnlinkReview}
+          onLinkAnotherReview={model.handleLinkAnotherReview}
         />
 
         <PullRequestTabSwitcherRow
@@ -254,7 +250,7 @@ export function PullRequestTabView({
                 githubPR={pr}
                 repo={repo}
                 worktree={activeWorktree}
-                onRefreshReview={refreshHostedReviewAfterMutation}
+                onRefreshReview={model.refreshHostedReviewAfterMutation}
               />
             ) : null
           }
@@ -285,22 +281,22 @@ export function PullRequestTabView({
           />
         ) : (
           <div
-            ref={setChecksPanelContentRef}
-            className="scrollbar-sleek @container min-h-0 flex-1 overflow-y-auto"
+            ref={model.setChecksPanelContentRef}
+            className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto"
           >
-            <div className="mx-auto flex max-w-[1160px] flex-row items-start gap-10 px-6 pb-12 pt-4">
-              <div className="min-w-0 max-w-[820px] flex-1">
+            <div className="mx-auto flex max-w-[1160px] flex-row items-start px-5 pb-10 pt-3 @[860px]:gap-10 @[860px]:px-6 @[860px]:pb-12 @[860px]:pt-4">
+              <div className="min-w-0 flex-1 @[860px]:max-w-[820px]">
                 <PullRequestTabTitle
                   title={activeReview.title}
-                  editingTitle={editingTitle}
-                  titleDraft={titleDraft}
-                  titleSaving={titleSaving}
-                  titleInputRef={titleInputRef}
-                  onTitleDraftChange={setTitleDraft}
-                  onTitleKeyDown={handleTitleKeyDown}
-                  onStartEdit={handleStartEdit}
-                  onSaveTitle={() => void handleSaveTitle()}
-                  onCancelEdit={handleCancelEdit}
+                  editingTitle={model.editingTitle}
+                  titleDraft={model.titleDraft}
+                  titleSaving={model.titleSaving}
+                  titleInputRef={model.titleInputRef}
+                  onTitleDraftChange={model.setTitleDraft}
+                  onTitleKeyDown={model.handleTitleKeyDown}
+                  onStartEdit={model.handleStartEdit}
+                  onSaveTitle={() => void model.handleSaveTitle()}
+                  onCancelEdit={model.handleCancelEdit}
                 />
                 <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   {displayWorkItem?.author ? (
@@ -335,6 +331,11 @@ export function PullRequestTabView({
                     <DetachedHeadBadge display={detachedHeadDisplay} side="bottom" />
                   ) : null}
                 </div>
+                <PullRequestTabNarrowBadges
+                  model={model}
+                  coldChecks={coldChecks}
+                  githubDetail={githubSideDetail}
+                />
                 {activeWorktree ? <PullRequestTabLinkedIssueBox worktree={activeWorktree} /> : null}
                 {isGitHub && displayWorkItem ? (
                   <PullRequestTabDescription
@@ -379,16 +380,7 @@ export function PullRequestTabView({
 
         <SourceControlAgentActionDialog
           open={sourceControlAiActionsVisible && agentComposerState !== null}
-          onOpenChange={(open) => {
-            if (!open) {
-              setAgentComposerState(null)
-              if (!commentResolutionLaunchAcceptedRef.current) {
-                pendingCommentResolutionRef.current = null
-                claimedCommentResolutionRef.current = null
-                clearPendingPRCommentAiAck()
-              }
-            }
-          }}
+          onOpenChange={handleResetAgentDialog}
           actionId={agentComposerState?.actionId ?? 'fixChecks'}
           title={
             agentComposerState?.title ??
@@ -403,7 +395,7 @@ export function PullRequestTabView({
           promptDelivery="submit-after-ready"
           launchPlatform={activeSourceControlLaunchPlatform}
           launchSource={agentComposerState?.launchSource ?? 'task_page'}
-          onSaveAgentDefault={saveLaunchActionDefault}
+          onSaveAgentDefault={model.saveLaunchActionDefault}
           {...agentComposerState?.launchContext}
         />
       </div>

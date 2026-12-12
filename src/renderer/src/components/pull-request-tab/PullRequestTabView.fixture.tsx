@@ -8,7 +8,7 @@ import type { PRInfo } from '../../../../shared/github/pull-requests/pull-reques
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
-import { makeFixtureGitHubDetails } from './PullRequestTabView.fixture-data'
+import { makeFixtureGitHubDetails, SAMPLE_STACK } from './PullRequestTabView.fixture-data'
 import { PullRequestTabView } from './PullRequestTabView'
 
 // Synthetic data only: invented repo, authors, branches, checks and comments.
@@ -104,28 +104,6 @@ const SAMPLE_COMMENTS: PRComment[] = [
     { path: 'src/sync/worker.ts', line: 48, threadId: 'thread-1', isResolved: false }
   )
 ]
-
-const SAMPLE_STACK: PRInfo['stack'] = {
-  number: 480,
-  position: 2,
-  size: 3,
-  baseRefName: 'main',
-  entries: (
-    [
-      [485, 'Show retry counts in the status bar', 'open', 3, 'pending', 'MERGEABLE'],
-      [482, 'Add retry backoff to the sync worker', 'open', 2, 'failure', 'CONFLICTING'],
-      [480, 'Extract the sync batch helper', 'merged', 1, 'success', 'MERGEABLE']
-    ] as const
-  ).map(([number, title, state, position, checksStatus, mergeable]) => ({
-    number,
-    title,
-    state,
-    url: `https://example.com/pull/${number}`,
-    position,
-    checksStatus,
-    mergeable
-  }))
-}
 
 function makeModel(overrides: {
   review: HostedReviewInfo
@@ -315,10 +293,11 @@ const clickTestId = (id: string) => async (frame: HTMLElement) => {
 
 const makeFixture = (
   modelArgs: Parameters<typeof makeModel>[0],
-  interact?: ReturnType<typeof clickTestId>
+  interact?: ReturnType<typeof clickTestId>,
+  width = 1200
 ) =>
   defineFixture({
-    width: 1200,
+    width,
     render: () => (
       <ConfirmationDialogProvider>
         <div className="h-[820px] w-full bg-background text-foreground">
@@ -340,44 +319,40 @@ const makeFixture = (
     interact
   })
 
-export const failing = makeFixture({
+const failingArgs: Parameters<typeof makeModel>[0] = {
   review: failingReview,
   checks: BASE_CHECKS,
   pr: makePR(failingReview)
-})
-export const running = makeFixture({
+}
+const runningArgs: Parameters<typeof makeModel>[0] = {
   review: runningReview,
   checks: BASE_CHECKS.slice(1),
   pr: makePR(runningReview)
-})
-export const conflicts = makeFixture({
+}
+const conflictsArgs: Parameters<typeof makeModel>[0] = {
   review: conflictsReview,
   checks: BASE_CHECKS.slice(2),
   pr: makePR(conflictsReview, true),
   activeConflictReview: conflictsReview
-})
-export const merged = makeFixture({
+}
+const mergedArgs: Parameters<typeof makeModel>[0] = {
   review: mergedReview,
   checks: BASE_CHECKS.slice(2),
   pr: makePR(mergedReview, true)
-})
-export const checksPopover = makeFixture(
-  { review: failingReview, checks: BASE_CHECKS, pr: makePR(failingReview) },
-  clickTestId('pr-tab-checks-trigger')
-)
-export const branchPopover = makeFixture(
-  {
-    review: conflictsReview,
-    checks: BASE_CHECKS.slice(2),
-    pr: makePR(conflictsReview, true),
-    activeConflictReview: conflictsReview
-  },
-  clickTestId('pr-tab-branch-trigger')
-)
-export const statusPopover = makeFixture(
-  { review: failingReview, checks: BASE_CHECKS, pr: makePR(failingReview) },
-  clickTestId('pr-tab-status-trigger')
-)
+}
+const stackedArgs: Parameters<typeof makeModel>[0] = {
+  review: failingReview,
+  checks: BASE_CHECKS,
+  pr: makePR(failingReview, true)
+}
+
+export const failing = makeFixture(failingArgs)
+export const running = makeFixture(runningArgs)
+export const conflicts = makeFixture(conflictsArgs)
+export const merged = makeFixture(mergedArgs)
+export const checksPopover = makeFixture(failingArgs, clickTestId('pr-tab-checks-trigger'))
+export const branchPopover = makeFixture(conflictsArgs, clickTestId('pr-tab-branch-trigger'))
+export const statusPopover = makeFixture(failingArgs, clickTestId('pr-tab-status-trigger'))
 export const gitlabMR = makeFixture(
   {
     review: gitlabReview,
@@ -386,4 +361,51 @@ export const gitlabMR = makeFixture(
     activeGitLabReview: gitlabReview
   },
   clickTestId('pr-tab-checks-trigger')
+)
+
+export const narrow640Failing = makeFixture(failingArgs, undefined, 640)
+export const narrow640Running = makeFixture(runningArgs, undefined, 640)
+export const narrow640Conflicts = makeFixture(conflictsArgs, undefined, 640)
+export const narrow640Merged = makeFixture(mergedArgs, undefined, 640)
+export const narrow640Stacked = makeFixture(stackedArgs, undefined, 640)
+export const narrow640StatusPopover = makeFixture(
+  conflictsArgs,
+  clickTestId('pr-tab-narrow-status-trigger'),
+  640
+)
+export const narrow640StatusStackedPopover = makeFixture(
+  stackedArgs,
+  clickTestId('pr-tab-narrow-status-trigger'),
+  640
+)
+export const narrow640ReviewersPopover = makeFixture(
+  failingArgs,
+  clickTestId('pr-tab-narrow-reviewers-trigger'),
+  640
+)
+export const narrow640ChecksPopover = makeFixture(
+  failingArgs,
+  clickTestId('pr-tab-narrow-checks-trigger'),
+  640
+)
+
+export const wide900Failing = makeFixture(failingArgs, undefined, 900)
+export const wide900Running = makeFixture(runningArgs, undefined, 900)
+export const wide900Conflicts = makeFixture(conflictsArgs, undefined, 900)
+export const wide900Merged = makeFixture(mergedArgs, undefined, 900)
+export const wide900Stacked = makeFixture(stackedArgs, undefined, 900)
+export const wide900StatusPopover = makeFixture(
+  failingArgs,
+  clickTestId('pr-tab-status-trigger'),
+  900
+)
+export const wide900ChecksPopover = makeFixture(
+  failingArgs,
+  clickTestId('pr-tab-checks-trigger'),
+  900
+)
+export const wide900BranchPopover = makeFixture(
+  conflictsArgs,
+  clickTestId('pr-tab-branch-trigger'),
+  900
 )

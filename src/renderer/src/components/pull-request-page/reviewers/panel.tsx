@@ -26,6 +26,8 @@ export function PRReviewersPanel({
   repoPath,
   sourceContext,
   projectOrigin,
+  inline = false,
+  onClose,
   onReviewersRequested,
   onMutated
 }: {
@@ -34,6 +36,8 @@ export function PRReviewersPanel({
   repoPath: string | null
   sourceContext?: TaskSourceContext | null
   projectOrigin?: PullRequestPageProjectOrigin
+  inline?: boolean
+  onClose?: () => void
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
   onMutated: () => void
 }): React.JSX.Element {
@@ -130,16 +134,17 @@ export function PRReviewersPanel({
     () => resolvePullRequestRepo(item, projectOrigin),
     [item, projectOrigin]
   )
+  const pickerActive = inline || open
   const reviewerMetadataBySlug = useRepoAssigneesBySlug(
-    open && reviewRepo ? reviewRepo.owner : null,
-    open && reviewRepo ? reviewRepo.repo : null,
+    pickerActive && reviewRepo ? reviewRepo.owner : null,
+    pickerActive && reviewRepo ? reviewRepo.repo : null,
     reviewerSeedUsers.map((user) => user.login),
     ownerTarget,
     reviewRepo?.host
   )
   const reviewerMetadataByPath = useRepoAssignees(
-    open && !reviewRepo ? repoPath : null,
-    open && !reviewRepo ? item.repoId : null,
+    pickerActive && !reviewRepo ? repoPath : null,
+    pickerActive && !reviewRepo ? item.repoId : null,
     { target: ownerTarget }
   )
   const reviewerMetadata = reviewRepo ? reviewerMetadataBySlug : reviewerMetadataByPath
@@ -263,52 +268,77 @@ export function PRReviewersPanel({
     setReviewerInput('')
   }
 
+  const pickerNode = (
+    <ReviewerPicker
+      open={pickerActive}
+      inline={inline}
+      submitting={submitting}
+      canRequestReview={canRequestReview}
+      reviewerInput={reviewerInput}
+      reviewerInputRef={reviewerInputRef}
+      reviewerMetadataLoading={reviewerMetadata.loading}
+      reviewerMetadataError={reviewerMetadata.error}
+      hasReviewerMetadata={hasReviewerMetadata}
+      filteredReviewerCandidates={filteredReviewerCandidates}
+      suggestedReviewerRows={suggestedReviewerRows}
+      everyoneElseReviewerRows={everyoneElseReviewerRows}
+      actionableReviewerRows={actionableReviewerRows}
+      activeReviewerIndex={activeReviewerIndex}
+      selectedReviewerLogins={selectedReviewerLogins}
+      onOpenChange={(nextOpen) => {
+        if (inline) {
+          if (!nextOpen) {
+            onClose?.()
+          }
+          return
+        }
+        handleReviewerPickerOpenChange(nextOpen)
+      }}
+      onInputChange={setReviewerInput}
+      onActiveIndexChange={setActiveReviewerIndex}
+      onEnter={() => {
+        const activeReviewer = actionableReviewerRows[activeReviewerIndex]
+        if (activeReviewer) {
+          void requestReviewer(activeReviewer)
+          return
+        }
+        void handleRequestReview()
+      }}
+      onRequestReviewer={(reviewer) => {
+        void requestReviewer(reviewer)
+      }}
+    />
+  )
+  const listNode = (
+    <ReviewerRequestedList
+      reviewers={reviewers}
+      loading={loading}
+      hasReviewerMetadata={hasReviewerMetadata}
+      selectedReviewerLogins={selectedReviewerLogins}
+      submitting={submitting}
+      canRequestReview={canRequestReview}
+      onRemove={(login) => {
+        void handleRemoveReviewers([login])
+      }}
+    />
+  )
+
+  if (inline) {
+    return (
+      <div className="flex max-h-[min(70vh,460px)] flex-col overflow-hidden">
+        <div className="border-b border-border/70 p-3">{listNode}</div>
+        {pickerNode}
+      </div>
+    )
+  }
+
   return (
     <section>
       <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
         <span>{t('auto.components.PullRequestPage.00d3be6bcd', 'Reviewers')}</span>
-        <ReviewerPicker
-          open={open}
-          submitting={submitting}
-          canRequestReview={canRequestReview}
-          reviewerInput={reviewerInput}
-          reviewerInputRef={reviewerInputRef}
-          reviewerMetadataLoading={reviewerMetadata.loading}
-          reviewerMetadataError={reviewerMetadata.error}
-          hasReviewerMetadata={hasReviewerMetadata}
-          filteredReviewerCandidates={filteredReviewerCandidates}
-          suggestedReviewerRows={suggestedReviewerRows}
-          everyoneElseReviewerRows={everyoneElseReviewerRows}
-          actionableReviewerRows={actionableReviewerRows}
-          activeReviewerIndex={activeReviewerIndex}
-          selectedReviewerLogins={selectedReviewerLogins}
-          onOpenChange={handleReviewerPickerOpenChange}
-          onInputChange={setReviewerInput}
-          onActiveIndexChange={setActiveReviewerIndex}
-          onEnter={() => {
-            const activeReviewer = actionableReviewerRows[activeReviewerIndex]
-            if (activeReviewer) {
-              void requestReviewer(activeReviewer)
-              return
-            }
-            void handleRequestReview()
-          }}
-          onRequestReviewer={(reviewer) => {
-            void requestReviewer(reviewer)
-          }}
-        />
+        {pickerNode}
       </div>
-      <ReviewerRequestedList
-        reviewers={reviewers}
-        loading={loading}
-        hasReviewerMetadata={hasReviewerMetadata}
-        selectedReviewerLogins={selectedReviewerLogins}
-        submitting={submitting}
-        canRequestReview={canRequestReview}
-        onRemove={(login) => {
-          void handleRemoveReviewers([login])
-        }}
-      />
+      {listNode}
     </section>
   )
 }
