@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { useShallow } from 'zustand/react/shallow'
 import { hasNativeFileDragTypes } from '../../../../../../shared/file-import/native-file-drop'
 import {
   createOsFileDropSequence,
@@ -106,10 +107,16 @@ export function useSidebarProjectDrop(): {
 } {
   const t = useTranslate()
   const openModal = useAppStore((s) => s.openModal)
-  const focusedRuntimeId = useAppStore((s) => getFocusedDropRuntimeId(s.settings))
-  const wslHostsEnabled = useAppStore((s) => isWslHostsSettingOn(s.settings))
-  const runtimeEnvironments = useAppStore((s) =>
-    focusedRuntimeId && wslHostsEnabled ? s.runtimeEnvironments : null
+  const { focusedRuntimeId, runtimeEnvironments, wslHostsEnabled } = useAppStore(
+    useShallow((s) => {
+      const focusedRuntimeId = getFocusedDropRuntimeId(s.settings)
+      const wslHostsEnabled = isWslHostsSettingOn(s.settings)
+      return {
+        focusedRuntimeId,
+        wslHostsEnabled,
+        runtimeEnvironments: focusedRuntimeId && wslHostsEnabled ? s.runtimeEnvironments : null
+      }
+    })
   )
   const wslDropHosts = useMemo(
     () =>
