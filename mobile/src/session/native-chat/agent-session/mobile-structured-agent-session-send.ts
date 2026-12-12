@@ -20,7 +20,7 @@ import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use
 import { translate } from '../../../i18n/mobile-i18n'
 import {
   parkMobileStructuredAgentSwitchPick,
-  retireMobileStructuredAgentSwitchPick
+  spendMobileStructuredAgentSwitchPick
 } from './mobile-structured-agent-switch-picks'
 import type { AgentSessionWriteFailure } from '../../../../../src/shared/agent-session/failures/agent-session-write-failure'
 
@@ -101,7 +101,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
     target &&
     (outcome.outcome === 'accepted' || outcome.outcome === 'queued' || refusesPick(result))
   ) {
-    retireMobileStructuredAgentSwitchPick(input.sessionId, target)
+    spendMobileStructuredAgentSwitchPick(input.sessionId, target)
   } else if (target && outcome.outcome === 'unknown') {
     parkMobileStructuredAgentSwitchPick(input.sessionId, target, input.clientMessageId)
   }

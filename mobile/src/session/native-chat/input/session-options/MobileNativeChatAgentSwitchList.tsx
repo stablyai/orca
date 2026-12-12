@@ -63,11 +63,14 @@ export function agentSwitchPillLabel(
   agentOnly: boolean,
   primary: string,
   t: Translate,
-  fullAccess = false
+  permission: { fullAccess: boolean; deferred: string | null | undefined } = {
+    fullAccess: false,
+    deferred: null
+  }
 ): string | undefined {
   if (agentSwitchPending(agentSwitch)) {
     // The warning stays: Own, or an agent without approval modes, can still act without asking.
-    return fullAccess
+    const pending = permission.fullAccess
       ? t(
           'chat.agentSwitch.pillLabelFullAccess',
           'Agent, switching to {{agent}} on your next message, full access',
@@ -76,6 +79,7 @@ export function agentSwitchPillLabel(
       : t('chat.agentSwitch.pillLabel', 'Agent, switching to {{agent}} on your next message', {
           agent: primary
         })
+    return permission.deferred ? `${pending}, ${permission.deferred}` : pending
   }
   return agentSwitch && agentOnly
     ? t('chat.agentSwitch.pillLabelIdle', 'Agent, {{agent}}', { agent: primary })

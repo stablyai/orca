@@ -68,10 +68,13 @@ export function mobileStructuredSwitchSendFields(
   agent: string | null,
   sessionId: string | null
 ): { optionsAgent?: string; targetSelection?: { agent: string } } {
-  // As desktop: the host's strict schema takes only a structured agent id.
-  if (!switches || !isStructuredAgentId(agent)) {
+  if (!switches || !agent) {
     return {}
   }
   const target = sessionId ? mobileStructuredSendTargetSelection(sessionId) : undefined
-  return { optionsAgent: agent, ...(target ? { targetSelection: target } : {}) }
+  return {
+    // As desktop: the host's strict schema takes only a structured agent id.
+    ...(isStructuredAgentId(agent) ? { optionsAgent: agent } : {}),
+    ...(target ? { targetSelection: target } : {})
+  }
 }

@@ -203,6 +203,7 @@ export function MobileNativeChatSessionOptionPickers({
   // The pill shows only the model; its spoken name still carries effort and the permission it warns about.
   const modelValue = [primary, secondary, model && modelPermission].filter(Boolean).join(' ')
 
+  const pillPermission = { fullAccess: !!permissionColor, deferred: permissionDeferred }
   const closePicker = (): void => onNavigate(null)
   const goHome = (): void => onNavigate(SESSION_OPTIONS_HOME)
   const applyOption = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
@@ -244,7 +245,7 @@ export function MobileNativeChatSessionOptionPickers({
         leading={controller.heldPick ? Clock : undefined}
         marker={switchPending ? Clock : undefined}
         accessibleName={
-          agentSwitchPillLabel(agentSwitch, !model && !fallback, primary, t, !!permissionColor) ??
+          agentSwitchPillLabel(agentSwitch, !model && !fallback, primary, t, pillPermission) ??
           (model
             ? permissionColor && !modelPermission
               ? t(

@@ -19,6 +19,8 @@ const picks = new Map<string, string>()
 const pickedOver = new Map<string, string>()
 // Picks an unconfirmed send carried, by its message id: retired once the journal records it.
 const parked = new Map<string, { sessionId: string; agent: string }>()
+// The target this phone's own send last handed the host, per chat: its arrival is no overtaking.
+const sentTargets = new Map<string, string>()
 const listeners = new Map<string, Set<() => void>>()
 
 export function readMobileStructuredAgentSwitchPick(sessionId: string): string | undefined {
@@ -35,6 +37,8 @@ export function setMobileStructuredAgentSwitchPick(
   }
   picks.set(sessionId, agent)
   pickedOver.set(sessionId, running)
+  // A new pick supersedes what unconfirmed sends carried: a late record must not retire it.
+  forgetParked(sessionId)
   listeners.get(sessionId)?.forEach((listener) => listener())
 }
 
@@ -42,7 +46,22 @@ export function setMobileStructuredAgentSwitchPick(
 export function retireMobileStructuredAgentSwitchPick(sessionId: string, agent: string): void {
   if (picks.get(sessionId) === agent && picks.delete(sessionId)) {
     pickedOver.delete(sessionId)
+    forgetParked(sessionId)
     listeners.get(sessionId)?.forEach((listener) => listener())
+  }
+}
+
+/** The host took a send carrying `agent`: the pick is spent, and the switch it brings is our own. */
+export function spendMobileStructuredAgentSwitchPick(sessionId: string, agent: string): void {
+  sentTargets.set(sessionId, agent)
+  retireMobileStructuredAgentSwitchPick(sessionId, agent)
+}
+
+function forgetParked(sessionId: string): void {
+  for (const [id, entry] of parked) {
+    if (entry.sessionId === sessionId) {
+      parked.delete(id)
+    }
   }
 }
 
@@ -55,6 +74,14 @@ export function retireOvertakenMobileStructuredAgentSwitchPick(
 ): void {
   const picked = picks.get(sessionId)
   const over = pickedOver.get(sessionId)
+  if (sentTargets.get(sessionId) === running) {
+    // This phone's own switch landed: a pick made after it now stands over the agent it brought.
+    sentTargets.delete(sessionId)
+    if (picked !== undefined && over !== running) {
+      pickedOver.set(sessionId, running)
+    }
+    return
+  }
   if (picked !== undefined && over !== undefined && over !== running) {
     retireMobileStructuredAgentSwitchPick(sessionId, picked)
   }
@@ -77,7 +104,7 @@ export function settleMobileStructuredAgentSwitchPick(
   const pick = parked.get(clientMessageId)
   parked.delete(clientMessageId)
   if (pick && sent) {
-    retireMobileStructuredAgentSwitchPick(pick.sessionId, pick.agent)
+    spendMobileStructuredAgentSwitchPick(pick.sessionId, pick.agent)
   }
 }
 
