@@ -23,6 +23,7 @@
     "start:emulator": "node scripts/start-emulator.mjs"
   },
   "dependencies": {
+    "@bacons/apple-targets": "5.0.0",
     "@formatjs/intl-pluralrules": "6.3.16",
     "@hugeicons/core-free-icons": "4.4.0",
     "@noble/hashes": "1.8.0",
