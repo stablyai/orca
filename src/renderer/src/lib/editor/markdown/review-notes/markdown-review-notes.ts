@@ -1,5 +1,6 @@
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import { quoteMarkdownNoteExcerpt } from '../../../../../../shared/file-review/diff-comments-format'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import { getDiffCommentLineLabel } from '../../../source-control/review/comments/diff-comment-compat'
 
 const MAX_EXCERPT_LINES = 8
@@ -141,7 +142,7 @@ function formatBoundedMarkdownReviewCardQuote(text: string): string | undefined 
     }
     normalized += text.charAt(index)
     if (normalized.length > MAX_CARD_QUOTE_LENGTH) {
-      return `${normalized.slice(0, MAX_CARD_QUOTE_LENGTH - 3).trimEnd()}...`
+      return `${sliceAtCodeUnitLimit(normalized, MAX_CARD_QUOTE_LENGTH - 3).trimEnd()}...`
     }
   }
   return normalized.length > 0 ? normalized : undefined
