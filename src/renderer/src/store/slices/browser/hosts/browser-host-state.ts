@@ -16,6 +16,7 @@ import type {
   BrowserCookieImportExecutionResult,
   RemoteBrowserPageHandle
 } from '../browser-slice-contract'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 
 /** Seed restored handles only for client-hosted pages, without dead lease placement generations. Server-hosted pages may vanish during runtime restart; leaving their handle absent recreates the saved URL instead of adopting a missing page and deleting the row. First snapshot supplies live placement. */
@@ -45,11 +46,13 @@ export function buildRestoredRemoteBrowserPageHandles(
 }
 
 /** Staged/restored client-hosted rows must mount local guests before placement confirmation, never streamed panes. */
+/** A paired machine hosts its WSL host's pages and streams them here, like a server's own. */
 export function isClientHostedBrowserPageHandle(handle: RemoteBrowserPageHandle): boolean {
   return (
-    handle.placement?.kind === 'client' ||
-    (handle.staged === true && handle.stagedClientHosted === true) ||
-    handle.restoredClientHosted === true
+    !parseRelayedWslHostEnvironmentId(handle.environmentId) &&
+    (handle.placement?.kind === 'client' ||
+      (handle.staged === true && handle.stagedClientHosted === true) ||
+      handle.restoredClientHosted === true)
   )
 }
 

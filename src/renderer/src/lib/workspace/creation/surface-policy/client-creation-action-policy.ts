@@ -18,6 +18,7 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { translate } from '@/i18n/i18n'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
 function getManagedBrowserUnavailableMessage(): string {
   return translate(
@@ -191,7 +192,8 @@ export function runtimeHostsPagesOnThisDesktop(
   statuses: RuntimeBrowserHostingStatuses = readAppRuntimeStatuses(),
   preference?: BrowserClientHostPlacementPreference
 ): boolean {
-  if (isPairedWebClientWindow()) {
+  // A paired machine's WSL host is hosted by that machine; this desktop can't lease its pages.
+  if (isPairedWebClientWindow() || parseRelayedWslHostEnvironmentId(runtimeEnvironmentId)) {
     return false
   }
   const environment = state.runtimeEnvironments?.find((entry) => entry.id === runtimeEnvironmentId)
