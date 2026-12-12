@@ -34,6 +34,7 @@ import {
   type ResolvedTerminalAgentPromptWrite
 } from './windows-antigravity-prompt-file'
 import { isShellInFront } from './terminal-command-paint-record'
+import { guardVibeRetryInput } from './vibe-held-paste'
 
 export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntimeWithAgentPromptWriteGuards {
   protected abstract createAgentPromptRenderGate(
@@ -83,6 +84,12 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     )
     let baseline!: AgentPromptActivity
     let pastedAt = 0
+    const input = guardVibeRetryInput(
+      (bytes) => Boolean(this.ptyController?.write(ptyId, bytes, options.inputKind)),
+      writeHostPlatform === 'win32' && this.getPtyAgent(ptyId) === 'mistral-vibe'
+        ? () => this.terminalRunFacts.readTypedInputRevision(ptyId)
+        : undefined
+    )
     let pasteWrites = 0
     let enteredAt = 0
     let renderWait: RuntimeTerminalPromptSubmit['renderWait']
@@ -92,13 +99,9 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     let renderGate: ReturnType<
       OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']
     > = null
-    const ensurePermissionSafe = (): Promise<void> | null => {
+    const ensurePermissionSafe = (): Promise<void> | undefined => {
       assertWritable(admissionSignal)
-      const catchUp = permission.checkSafe()
-      if (!catchUp) {
-        return null
-      }
-      return catchUp.then(() => {
+      return permission.checkSafe()?.then(() => {
         assertWritable(admissionSignal)
         permission.assertSafe()
       })
@@ -139,7 +142,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         ? activeWrite.pastePayload + AGENT_PROMPT_SUBMIT
         : activeWrite.pastePayload
       assertTerminalInputAdmitted(this, ptyId, options.inputSource)
-      if (!this.ptyController?.write(ptyId, initialWrite, options.inputKind)) {
+      if (!input.write(initialWrite)) {
         throw new Error('terminal_not_writable')
       }
       pastedAt = Date.now()
@@ -200,12 +203,9 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
             },
             writePaste: () => {
               assertTerminalInputAdmitted(this, ptyId, options.inputSource)
-              return Boolean(
-                this.ptyController?.write(ptyId, activeWrite.pastePayload, options.inputKind)
-              )
+              return input.write(activeWrite.pastePayload)
             },
-            writeSubmit: (bytes) =>
-              Boolean(this.ptyController?.write(ptyId, bytes, options.inputKind)),
+            writeSubmit: input.write,
             onSubmitWritten: options.onSubmitWritten
           }))
       }
@@ -236,6 +236,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
               readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
               assertWritable: () => assertWritable(admissionSignal),
               prompt: activeWrite.prompt,
+              inputStillCurrent: input.isCurrent,
               heldBudgetMs: getAgentPromptHeldSubmitBudgetMs(
                 writeHostPlatform,
                 this.getPtyAgent(ptyId),
