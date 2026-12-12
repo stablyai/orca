@@ -34,7 +34,7 @@ export function SettingsSidebarFooter({
         className={navItemClassName(projectsActive)}
       >
         <Folders className="size-4 shrink-0" />
-        <span className="truncate">
+        <span className="wrap-anywhere">
           {t('settings.breadcrumb.projectSettings', 'Project Settings')}
         </span>
         <span className="ml-auto text-xs tabular-nums text-worktree-sidebar-foreground/65">
@@ -64,7 +64,7 @@ export function SettingsSidebarFooter({
               { value0: progress.doneCount, value1: progress.total }
             )}
           />
-          <span className="min-w-0 flex-1 truncate text-[13px] leading-5">
+          <span className="min-w-0 flex-1 wrap-anywhere text-[13px] leading-5">
             {t('auto.components.settings.SettingsSidebar.6503182299', 'Onboarding checklist')}
           </span>
           <span className="text-xs tabular-nums text-worktree-sidebar-foreground/65">

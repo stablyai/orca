@@ -1,6 +1,8 @@
+import type { ProjectSettingsSubpage } from '../repository/project/ProjectSettingsHub'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 
 export type SettingsSearchEntry = {
+  projectSubPage?: ProjectSettingsSubpage
   title: string
   description?: string
   keywords?: string[]
