@@ -146,6 +146,51 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
     }
   })
 
+  it('uses the latest OMP draft when a busy reattached pane redraws during every capture', async () => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-omp-redraw-')
+    const size = { cols: 100, rows: 30 }
+    const { runtime } = await createRuntime(db, {
+      launchAgent: 'omp',
+      foregroundProcess: 'omp',
+      size
+    })
+    const frame = '\x1b[H\x1b[2J\x1b]0;π : demo\x07  ⎋ Working…\r\n ⠋ 2s > Proof\r\n╰─ '
+    let draft = 'my draft'
+    let screen = frame
+    try {
+      await runtime.listTerminals()
+      runtime.onPtyData(PTY_ID, screen, Date.now())
+      runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', draft)
+      await vi.advanceTimersByTimeAsync(4_000)
+      const run = createBoundRun(db, 'Busy OMP')
+      runtime['providerSnapshotPreferredPtys'].add(PTY_ID)
+      runtime['ptyController']!.serializeProviderBuffer = async () => {
+        const seq = runtime.getPtyOutputSequence(PTY_ID)
+        const data = screen
+        screen = frame + draft
+        runtime.onPtyData(PTY_ID, screen, Date.now())
+        return { data, seq, ...size, source: 'headless', alternateScreen: false }
+      }
+
+      const message = insertDirectRunMessage(db, run.id, 'Steer the busy turn')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
+      expect(db.getMessageById(message.id)).toMatchObject({
+        delivered_at: null,
+        pointer_enter_pending: 0
+      })
+
+      draft = ''
+      runtime.onPtyData(PTY_ID, '\x1b]0;π : demo\x07', Date.now())
+      await vi.advanceTimersByTimeAsync(6_000)
+      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    } finally {
+      db.close()
+    }
+  })
+
   it('never submits a paused user draft on deferred agy Enter resume and delivers once the draft clears', async () => {
     vi.useFakeTimers()
     const db = createDatabase('orca-agy-deferred-user-draft-')

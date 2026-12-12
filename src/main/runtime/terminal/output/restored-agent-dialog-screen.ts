@@ -15,6 +15,10 @@ import {
 } from '../wait/antigravity-mail-screen-guard'
 import { providerVisibleScreenHasComposerDraft } from '../input/agent-composer-draft-reader'
 import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
+import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
+import { VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
+import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
 
 export type TrustedTerminalScreen = {
   lines: readonly string[]
@@ -122,7 +126,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     }
     const generation = this.getPtyLifecycleGeneration(ptyId)
     this.deliveryProviderCaptureInFlight.add(ptyId)
-    void this.captureProviderVisibleState(ptyId)
+    void this.captureDeliveryScreen(ptyId, generation)
       .then((frame) => {
         if (frame && this.getPtyLifecycleGeneration(ptyId) === generation) {
           onLanded()
@@ -132,6 +136,65 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
       .finally(() => {
         this.deliveryProviderCaptureInFlight.delete(ptyId)
       })
+  }
+
+  private async captureDeliveryScreen(
+    ptyId: string,
+    generation: number
+  ): Promise<RuntimeVisibleTerminalState | null> {
+    const before = this.getPtyOutputSequence(ptyId)
+    const frame = await this.captureProviderVisibleState(ptyId)
+    if (
+      frame ||
+      this.getPtyOutputSequence(ptyId) === before ||
+      this.getPtyLifecycleGeneration(ptyId) !== generation ||
+      this.getPaneTerminalAgent(ptyId) !== 'omp'
+    ) {
+      return frame
+    }
+    // A busy turn can outpace every projection. Replay only a contiguous suffix on the same grid.
+    const { ring, release } = this.retainPublishedTerminalOutput(ptyId)
+    const epoch = ring.epoch
+    try {
+      const snapshot = await this.serializeProviderTerminalBuffer(
+        ptyId,
+        { scrollbackRows: 0 },
+        { timeoutMs: VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS }
+      )
+      if (
+        !snapshot?.data ||
+        snapshot.alternateScreen ||
+        this.providerSnapshotsWithLiveModeTransition.has(snapshot) ||
+        this.getPtyLifecycleGeneration(ptyId) !== generation
+      ) {
+        return null
+      }
+      const { cols, rows, seq } = snapshot
+      const emulator = new HeadlessEmulator({ cols, rows, scrollback: 0 })
+      try {
+        await emulator.write(snapshot.data + (snapshot.pendingEscapeTailAnsi ?? ''))
+        const current = this.getPtyOutputSequence(ptyId)
+        const gap = ring.readAfter({ seq, epoch, size: { cols, rows } }, current)
+        if (
+          !gap ||
+          gap.some((chunk) => chunk.transformed) ||
+          (gap.length > 0 && !emulator.writeSync(gap.map((chunk) => chunk.data).join(''))) ||
+          !emulator.canSuspendSynchronously ||
+          emulator.isAlternateScreen
+        ) {
+          return null
+        }
+        return await this.adoptProviderVisibleSnapshot(ptyId, generation, {
+          ...snapshot,
+          seq: current,
+          visibleProjection: projectTerminalVisibleLines(emulator)
+        })
+      } finally {
+        emulator.dispose()
+      }
+    } finally {
+      release()
+    }
   }
 
   protected isAntigravityMailGuardTarget(ptyId: string): boolean {
@@ -182,7 +245,8 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     }
     if (this.getPaneTerminalAgent(ptyId) === 'omp') {
       const screen = this.readCurrentProviderVisibleState(ptyId)
-      return screen ? Boolean(readOmpComposerDraft(screen)) : null
+      const draft = screen && !screen.isAlternateScreen ? readOmpComposerDraft(screen) : null
+      return draft === null ? null : Boolean(draft)
     }
     const isAntigravity = this.isAntigravityMailGuardTarget(ptyId)
     return providerVisibleScreenHasComposerDraft(

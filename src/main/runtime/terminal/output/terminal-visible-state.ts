@@ -143,7 +143,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     return this.adoptProviderVisibleSnapshot(ptyId, generation, snapshot)
   }
 
-  private async adoptProviderVisibleSnapshot(
+  protected async adoptProviderVisibleSnapshot(
     ptyId: string,
     generation: number,
     snapshot: PtyProviderBufferSnapshot | null
