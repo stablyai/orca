@@ -16,6 +16,7 @@ import {
   PROJECT_VIEW_DEFAULT_SORT
 } from '../task-list/mobile-tasks-options'
 import { jiraFilterOptions } from '../task-list/mobile-task-view-options'
+import { giteaFilterOptions, giteaViewOptions } from '../providers/gitea/mobile-gitea-task-options'
 import { cycleMobileTasksGitHubProjectSort } from '../project-board/mobile-tasks-github-project-pickers'
 import {
   selectMobileTasksGitHubPreset,
@@ -227,6 +228,43 @@ export function GitLabSections({
           onSelect={model.setGitlabFilter}
         />
       ) : null}
+      <DrillGroup
+        pager={pager}
+        rows={[
+          {
+            page: 'repos',
+            title: t('tasks.filterSheet.repositories', 'Repositories'),
+            value: model.repoPickerLabel
+          },
+          { page: 'sort', title: t('tasks.filterSheet.sort', 'Sort'), value: model.sortLabel }
+        ]}
+      />
+    </>
+  )
+}
+
+export function GiteaSections({
+  model,
+  pager
+}: {
+  model: ConnectionPresentationModel
+  pager: OptionPagerControls<MobileTasksFilterPageKey>
+}) {
+  const t = useMobileTranslation()
+  return (
+    <>
+      <ChoiceSection
+        title={t('tasks.filterSheet.show', 'Show')}
+        options={giteaViewOptions(t)}
+        selected={model.giteaView}
+        onSelect={model.setGiteaView}
+      />
+      <ChoiceSection
+        title={t('tasks.filterSheet.which', 'Which')}
+        options={giteaFilterOptions(t)}
+        selected={model.giteaFilter}
+        onSelect={model.setGiteaFilter}
+      />
       <DrillGroup
         pager={pager}
         rows={[

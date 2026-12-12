@@ -72,7 +72,7 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
   } = model
   const getWorkspaceTargetRepo = useCallback(
     (item: ActionableTaskItem, repoIdOverride?: string): RepoSummary | null => {
-      if (item.provider === 'github' || item.provider === 'gitlab') {
+      if (item.provider === 'github' || item.provider === 'gitlab' || item.provider === 'gitea') {
         return repos.find((entry) => entry.id === item.source.repoId) ?? null
       }
       if (repoIdOverride) {

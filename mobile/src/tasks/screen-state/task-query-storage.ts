@@ -18,7 +18,7 @@ import type { TaskHydration, TaskListSnapshot } from './task-queries'
 export const TASKS_TARGET: HostQueryTarget = { exec: 'local' }
 export const NO_TASK_INPUT = {}
 
-const TASK_PROVIDERS = ['github', 'gitlab', 'linear', 'jira'] as const
+const TASK_PROVIDERS = ['github', 'gitlab', 'gitea', 'linear', 'jira'] as const
 
 // Only what draws the screen's view: agent launch settings and hook trust stay off disk, and a
 // stored copy is never acted on (the screen waits for a live read before Tasks is ready).
@@ -72,7 +72,7 @@ export const taskJiraStatusStorage: PersistedHostFamily<MobileJiraConnection> = 
 
 const storedTaskItemSchema = z.looseObject({
   key: z.string(),
-  provider: z.enum(['github', 'gitlab', 'gitlabTodo', 'linear', 'jira']),
+  provider: z.enum(['github', 'gitlab', 'gitea', 'gitlabTodo', 'linear', 'jira']),
   title: z.string(),
   subtitle: z.string(),
   status: z.string(),

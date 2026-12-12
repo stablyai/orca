@@ -19,6 +19,8 @@ export function useIntegrationProviderStatusRefresh(hostScope?: SettingsHostScop
   const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
   const checkLinearConnection = appStoreActions.checkLinearConnection
   const checkJiraConnection = appStoreActions.checkJiraConnection
+  const giteaStatusLoaded = useAppStore((s) => s.giteaStatusLoaded)
+  const refreshGiteaStatus = appStoreActions.refreshGiteaStatus
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
@@ -36,6 +38,13 @@ export function useIntegrationProviderStatusRefresh(hostScope?: SettingsHostScop
   const skipTaskTrackers =
     hostScope !== undefined &&
     (pickedIdentity === null || !providerRuntimeContextKey.startsWith(`${pickedIdentity}#`))
+
+  // Gitea servers live on this client's own runtime, so the first load is the only one needed here.
+  useEffect(() => {
+    if (!giteaStatusLoaded) {
+      void refreshGiteaStatus()
+    }
+  }, [giteaStatusLoaded, refreshGiteaStatus])
 
   useEffect(() => {
     // Reopening re-asks only while a CLI is not signed in, so an outside sign-in shows up and a ready card never re-probes.

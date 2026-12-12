@@ -236,6 +236,14 @@ export function mobileTasksFilterCount(model: ConnectionPresentationModel): numb
       model.taskSort !== 'updated'
     )
   }
+  if (provider === 'gitea') {
+    return count(
+      reposNarrowed(model),
+      model.giteaView !== 'all',
+      model.giteaFilter !== 'all',
+      model.taskSort !== 'updated'
+    )
+  }
   if (provider === 'linear') {
     const teams = model.selectedLinearTeamIds.size
     return count(
@@ -262,7 +270,7 @@ export function resetMobileTasksFilters(model: ConnectionPresentationModel): voi
     model.setGithubProjectSortOverride(null)
     return
   }
-  if (provider === 'github' || provider === 'gitlab') {
+  if (provider === 'github' || provider === 'gitlab' || provider === 'gitea') {
     if (reposNarrowed(model)) {
       const all = new Set<string>()
       model.setSelectedRepoIds(all)
@@ -276,6 +284,10 @@ export function resetMobileTasksFilters(model: ConnectionPresentationModel): voi
     }
     if (provider === 'gitlab') {
       model.setGitlabFilter('opened')
+    }
+    if (provider === 'gitea') {
+      model.setGiteaView('all')
+      model.setGiteaFilter('all')
     }
     model.setTaskSort('updated')
     return
