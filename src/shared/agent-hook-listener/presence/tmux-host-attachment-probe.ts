@@ -105,6 +105,7 @@ export async function probeTmuxHostAttachments(
       return null
     }
     const byPid = new Map<number, ProcessTableRow>()
+    const rootPidSet = new Set(rootPids)
     let pids = [...new Set([...rootPids, ...clients.map((client) => client.pid)])]
     for (let depth = 0; depth < 8 && pids.length > 0; depth++) {
       if (byPid.size + pids.length > MAX_PROCESS_ROWS) {
@@ -117,7 +118,7 @@ export async function probeTmuxHostAttachments(
       for (const client of clients) {
         const visited = new Set<number>()
         let row = byPid.get(client.pid)
-        while (row && !rootPids.includes(row.pid) && !visited.has(row.pid)) {
+        while (row && !rootPidSet.has(row.pid) && !visited.has(row.pid)) {
           visited.add(row.pid)
           if (row.ppid <= 1) {
             break

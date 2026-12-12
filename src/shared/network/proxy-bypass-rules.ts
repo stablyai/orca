@@ -92,12 +92,26 @@ function matchesBypassRule(
   return style === 'chromium' ? host === pattern : host === pattern || host.endsWith(`.${pattern}`)
 }
 
+const MAX_HOST_GLOB_CACHE = 256
+const hostGlobRegexCache = new Map<string, RegExp>()
+
 function matchesHostGlob(host: string, pattern: string): boolean {
-  const source = pattern
-    .split('*')
-    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-    .join('.*')
-  return new RegExp(`^${source}$`).test(host)
+  let regex = hostGlobRegexCache.get(pattern)
+  if (!regex) {
+    const source = pattern
+      .split('*')
+      .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+      .join('.*')
+    regex = new RegExp(`^${source}$`)
+    if (hostGlobRegexCache.size >= MAX_HOST_GLOB_CACHE) {
+      const oldest = hostGlobRegexCache.keys().next().value
+      if (oldest !== undefined) {
+        hostGlobRegexCache.delete(oldest)
+      }
+    }
+    hostGlobRegexCache.set(pattern, regex)
+  }
+  return regex.test(host)
 }
 
 function stripTrailingDot(host: string): string {
