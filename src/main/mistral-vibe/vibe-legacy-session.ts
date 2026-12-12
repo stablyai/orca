@@ -114,7 +114,7 @@ export async function* readVibeLegacyRecords(
     throw new SyntaxError('Invalid Vibe session file')
   }
   const decoder = new TextDecoder('utf-8')
-  let pending = ''
+  let pending: string[] = []
   let bytes = 0
   const record = (line: string): VibeObject | null => {
     if (!line.trim()) {
@@ -140,14 +140,20 @@ export async function* readVibeLegacyRecords(
       if (bytes > VIBE_HISTORY_MAX_BYTES) {
         throw new VibeStoredSessionError('Vibe conversation exceeds the history read limit')
       }
-      pending += decoder.decode(data, { stream: true })
-      const lines = pending.split('\n')
-      pending = lines.pop() ?? ''
-      for (const line of lines) {
-        const value = record(line)
+      // Search only the new text: an unfinished line is kept in pieces, never rescanned.
+      const text = decoder.decode(data, { stream: true })
+      let start = 0
+      for (let end = text.indexOf('\n'); end !== -1; end = text.indexOf('\n', start)) {
+        pending.push(text.slice(start, end))
+        const value = record(pending.join(''))
+        pending = []
+        start = end + 1
         if (value) {
           yield value
         }
+      }
+      if (start < text.length) {
+        pending.push(text.slice(start))
       }
     }
   } catch (error) {
@@ -161,7 +167,7 @@ export async function* readVibeLegacyRecords(
     }
     throw error
   }
-  const last = record(pending + decoder.decode())
+  const last = record(pending.join('') + decoder.decode())
   if (last) {
     yield last
   }

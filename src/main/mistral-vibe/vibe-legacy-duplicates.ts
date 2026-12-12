@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
+import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import {
   wslGatedLstat,
   wslGatedReaddir
@@ -11,23 +12,67 @@ import {
   readVibeLegacyMeta,
   vibeLegacyFolderShortId
 } from './vibe-legacy-session'
+import { createVibeSharedRead } from './vibe-shared-read'
 import { readVibeStoreJson } from './vibe-store-json'
+import { isVibeSourceFileError } from './vibe-stored-session-error'
 import { vibeStoreRevision } from './vibe-store-revision'
 import { isVibeObject } from './vibe-wire-values'
 
+type SiblingIndex = {
+  stamp: string
+  // Coarse directory timestamps cannot show a folder added in the same tick as the listing.
+  expiresAt: number
+  names: Map<string, string[]>
+}
+
+const SIBLING_RACY_MS = 2_000
+
+async function saveDirStamp(saveDir: string, signal?: AbortSignal) {
+  const stat = await wslGatedLstat(saveDir, 'scan', signal)
+  return { stamp: [stat.dev, stat.ino, stat.mtimeMs, stat.ctimeMs].join(':'), stat }
+}
+
+// One listing per save_dir serves every row of a scan; a row costs one lstat to confirm it.
+const siblingIndexes = createVibeSharedRead<SiblingIndex>({
+  read: async (saveDir, signal) => {
+    // Stamp before listing, so a change during the listing invalidates it.
+    const { stamp, stat } = await saveDirStamp(saveDir, signal)
+    const listedAt = Date.now()
+    const names = new Map<string, string[]>()
+    for (const entry of await wslGatedReaddir(saveDir, 'scan', signal)) {
+      const prefix = vibeLegacyFolderPrefix(entry.name)
+      const shortId = vibeLegacyFolderShortId(entry.name)
+      if (entry.isDirectory() && prefix !== undefined && shortId !== null) {
+        const key = JSON.stringify([prefix, shortId])
+        names.set(key, [...(names.get(key) ?? []), entry.name])
+      }
+    }
+    for (const group of names.values()) {
+      group.sort()
+    }
+    const racy =
+      // A WSL mount's directory times are not relied on to show every change.
+      isWslUncPath(saveDir) || listedAt - Math.max(stat.mtimeMs, stat.ctimeMs) < SIBLING_RACY_MS
+    return {
+      value: {
+        stamp,
+        expiresAt: racy ? listedAt + SIBLING_RACY_MS : Number.POSITIVE_INFINITY,
+        names
+      },
+      cacheable: true
+    }
+  },
+  isFresh: async (saveDir, index, _at, signal) =>
+    Date.now() < index.expiresAt && (await saveDirStamp(saveDir, signal)).stamp === index.stamp
+})
+
 async function sameShortIdFolders(directory: string, signal?: AbortSignal): Promise<string[]> {
-  const prefix = vibeLegacyFolderPrefix(directory)
-  const shortId = vibeLegacyFolderShortId(directory)
-  const entries = await wslGatedReaddir(dirname(directory), 'scan', signal)
-  return entries
-    .filter(
-      (entry) =>
-        entry.isDirectory() &&
-        vibeLegacyFolderShortId(entry.name) === shortId &&
-        vibeLegacyFolderPrefix(entry.name) === prefix
-    )
-    .map((entry) => entry.name)
-    .sort()
+  const index = await siblingIndexes.get(dirname(directory), signal)
+  return (
+    index.names.get(
+      JSON.stringify([vibeLegacyFolderPrefix(directory), vibeLegacyFolderShortId(directory)])
+    ) ?? []
+  )
 }
 
 async function messagesMtime(directory: string, signal?: AbortSignal): Promise<number | null> {
@@ -113,19 +158,24 @@ export async function findVibeLegacyTranscript(
 
 const IMPORT_TTL_MS = 30_000
 const IMPORT_SCAN_LIMIT = 20_000
-const imports = new Map<string, { at: number; ids: Promise<Set<string>> }>()
 
-async function readImportedIds(unified: string, signal?: AbortSignal): Promise<Set<string>> {
+// Absent, or a record Vibe itself could not use: an answer, unlike a read that was refused.
+const isSettledMiss = (error: unknown): boolean =>
+  error instanceof SyntaxError ||
+  (isVibeSourceFileError(error) && (error.code === 'ENOENT' || error.code === 'ENOTDIR'))
+
+async function readImportedIds(unified: string, signal: AbortSignal) {
   const ids = new Set<string>()
+  let complete = true
   let names: string[]
   try {
     names = (await wslGatedReaddir(unified, 'scan', signal))
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
       .slice(0, IMPORT_SCAN_LIMIT)
-  } catch {
-    signal?.throwIfAborted()
-    return ids
+  } catch (error) {
+    signal.throwIfAborted()
+    return { value: ids, cacheable: isSettledMiss(error) }
   }
   for (let start = 0; start < names.length; start += 16) {
     await Promise.all(
@@ -142,15 +192,21 @@ async function readImportedIds(unified: string, signal?: AbortSignal): Promise<S
           if (source.backend === 'legacy' && typeof source.session_id === 'string') {
             ids.add(source.session_id)
           }
-        } catch {
-          signal?.throwIfAborted()
+        } catch (error) {
+          signal.throwIfAborted()
           // Vibe writes this summary lazily; without it the earlier copy stays listed.
+          complete &&= isSettledMiss(error)
         }
       })
     )
   }
-  return ids
+  return { value: ids, cacheable: complete }
 }
+
+const imports = createVibeSharedRead<Set<string>>({
+  read: readImportedIds,
+  isFresh: (_unified, _ids, at) => Date.now() - at <= IMPORT_TTL_MS
+})
 
 /** Vibe stops listing an earlier-format session once it has copied it into a unified one. */
 export async function isVibeLegacySessionImported(
@@ -158,19 +214,12 @@ export async function isVibeLegacySessionImported(
   sessionId: string,
   signal?: AbortSignal
 ): Promise<boolean> {
-  const unified = join(dirname(directory), 'unified')
-  let cached = imports.get(unified)
-  if (!cached || Date.now() - cached.at > IMPORT_TTL_MS) {
-    cached = { at: Date.now(), ids: readImportedIds(unified, signal) }
-    imports.set(unified, cached)
-    // A cancelled read must not answer for the next scan.
-    cached.ids.catch(() => imports.delete(unified))
-  }
-  return (await cached.ids).has(sessionId)
+  return (await imports.get(join(dirname(directory), 'unified'), signal)).has(sessionId)
 }
 
 export function clearVibeLegacyImportCache(): void {
   imports.clear()
+  siblingIndexes.clear()
 }
 
 /** A row also changes when a newer copy or Vibe's own import appears beside it. */
@@ -192,7 +241,14 @@ export async function vibeLegacyStoreRevision(metaPath: string, signal?: AbortSi
           'scan',
           signal
         ).catch(() => null)
-        hash.update(JSON.stringify([name, file, stat?.size ?? null, stat?.mtimeMs ?? null]))
+        hash.update(
+          JSON.stringify([
+            name,
+            file,
+            // Identity and change time: a replaced file can keep its size and mtime.
+            ...(stat ? [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs] : [null])
+          ])
+        )
       }
     }
     const meta = await readVibeLegacyMeta(directory, signal).catch(() => null)

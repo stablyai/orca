@@ -6,7 +6,7 @@ import { isolatedScanRoots } from '../ai-vault/scanner-fixtures/session-scanner-
 import { scanAiVaultSessions } from '../ai-vault/session-scanner'
 import * as transcriptFs from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import * as accounts from '../managed-data-accounts/service'
-import { resolveVibeHistoryStores } from './vibe-history-stores'
+import { resolveVibeHistoryStores, vibeLegacyPrefixesByRoot } from './vibe-history-stores'
 import { readVibeLegacyRecords } from './vibe-legacy-session'
 import { readVibeSessionLogging } from './vibe-session-paths'
 
@@ -100,6 +100,7 @@ it('finds both Vibe stores in a workspace-wide save_dir without listing its othe
 
   const stores = await resolveVibeHistoryStores([workspace])
   expect(stores).toEqual([
+    { home, rootDir: join(home, 'unified'), legacyRootDir: home, prefix: 'vibe' },
     { home, rootDir: join(workspace, 'unified'), legacyRootDir: workspace, prefix: 'vibe' }
   ])
   const readdir = vi.mocked(transcriptFs.wslGatedReaddir).mockClear()
@@ -119,6 +120,39 @@ it('finds both Vibe stores in a workspace-wide save_dir without listing its othe
   const listed = readdir.mock.calls.map(([path]) => path)
   expect(listed).toEqual(expect.arrayContaining([workspace, legacy, join(workspace, 'unified')]))
   expect(listed.filter((path) => unrelated.some((dir) => path.startsWith(dir)))).toEqual([])
+})
+
+it('lists every configured prefix of a save_dir that is reached through two spellings', async () => {
+  const store = join(root, 'store')
+  const alias = join(root, 'alias')
+  const log = JSON.stringify({ role: 'user', content: 'Earlier format', injected: false })
+  const current = await writeLegacy(store, 'session_20250304_100000_11111111', LEGACY_ID, log)
+  const archived = await writeLegacy(
+    store,
+    'archived_20261201_120000_abcd1234',
+    'abcd1234-bbbb-4bbb-8bbb-000000000002',
+    log
+  )
+  await symlink(store, alias, 'junction')
+
+  const prefixes = await vibeLegacyPrefixesByRoot([
+    { legacyRootDir: store, prefix: 'session' },
+    { legacyRootDir: alias, prefix: 'archived' }
+  ])
+  expect(prefixes).toEqual({ [store]: ['session', 'archived'], [alias]: ['session', 'archived'] })
+  const result = await scanAiVaultSessions({
+    ...isolatedScanRoots(root),
+    wslHomeDirs: [],
+    mistralVibeSessionDirs: [join(store, 'unified'), join(alias, 'unified')],
+    mistralVibeLegacyPrefixes: prefixes
+  })
+
+  expect(
+    result.sessions
+      .filter((row) => row.agent === 'mistral-vibe')
+      .map((row) => row.filePath)
+      .sort()
+  ).toEqual([join(archived, 'meta.json'), join(current, 'meta.json')])
 })
 
 it('ignores a config.toml over the read bound', async () => {

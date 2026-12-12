@@ -19,7 +19,10 @@ import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-path
 import { defaultDevinCliDirectory } from '../scanners/devin/session-scanner-devin-sources'
 import { prepareOpenCodeWslReaders } from '../scanners/opencode/reader-transport/opencode-wsl-runtime-preparation'
 import { getAiVaultSessionSources } from './ai-vault-session-sources-registry'
-import { resolveVibeHistoryStores } from '../../mistral-vibe/vibe-history-stores'
+import {
+  resolveVibeHistoryStores,
+  vibeLegacyPrefixesByRoot
+} from '../../mistral-vibe/vibe-history-stores'
 
 export {
   configureAiVaultSessionSources,
@@ -76,13 +79,13 @@ export async function resolveLocalAiVaultScanRoots(options?: {
     scanWslHomeDirs()
   ])
   const devinAccountCliDirs = managedDevinCliDirectories()
+  const folderWorkspacePathsById = getAiVaultSessionSources().getFolderWorkspacePathsById?.()
+  // A relative Vibe save_dir lives in each launch folder: resolve it for every folder known here.
   const vibeStores = await resolveVibeHistoryStores(
-    options?.scopePaths?.filter((path) => isAbsolute(path) && !isWslBackedPath(path))
+    [...(options?.scopePaths ?? []), ...Object.values(folderWorkspacePathsById ?? {})].filter(
+      (path) => isAbsolute(path) && !isWslBackedPath(path)
+    )
   )
-  const legacyPrefixes: Record<string, string[]> = {}
-  for (const { legacyRootDir, prefix } of vibeStores) {
-    ;(legacyPrefixes[legacyRootDir] ??= []).push(prefix)
-  }
   const antigravityOrigins =
     options?.includeAntigravitySummaryReaders === true
       ? options.includeAntigravityIdeSessions === true
@@ -104,13 +107,11 @@ export async function resolveLocalAiVaultScanRoots(options?: {
       opencodeAccountDataDirs: managedOpenCodeAccountDataDirs(),
       devinAccountCliDirs,
       mistralVibeSessionDirs: vibeStores.map((store) => store.rootDir),
-      mistralVibeLegacyPrefixes: legacyPrefixes,
+      mistralVibeLegacyPrefixes: await vibeLegacyPrefixesByRoot(vibeStores),
       // The chat host's state root, as structured-session-account-home resolves it.
       antigravityChatBrainDir: antigravityChatBrainDir(getProfileUserDataPath()),
       orcaJournalDbPath: journalDomainDatabasePath(getProfileUserDataPath()),
-      ...(getAiVaultSessionSources().getFolderWorkspacePathsById
-        ? { folderWorkspacePathsById: getAiVaultSessionSources().getFolderWorkspacePathsById!() }
-        : {}),
+      ...(folderWorkspacePathsById ? { folderWorkspacePathsById } : {}),
       wslOpenCodeReaders: await prepareOpenCodeWslReaders(wsl.homes, [
         ...[defaultDevinCliDirectory(), ...devinAccountCliDirs].map((dir) =>
           join(dir, 'sessions.db')

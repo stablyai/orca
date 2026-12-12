@@ -129,3 +129,47 @@ export function vibeLegacyEntries(records: readonly VibeObject[], createdAt: num
   })
   return entries
 }
+
+/** Counts the user, assistant and tool messages `vibeLegacyEntries` yields, without keeping the log. */
+export function createVibeLegacyMessageCounter() {
+  let messages = 0
+  const effects: { output: boolean }[] = []
+  const calls = new Map<string, { output: boolean }>()
+  const effect = (output = false) => {
+    const entry = { output }
+    effects.push(entry)
+    return entry
+  }
+  return {
+    add(message: VibeObject, index: number): void {
+      const role = message.role === undefined ? 'assistant' : message.role
+      if (role === 'system' || message.context_boundary === 'compaction') {
+        return
+      }
+      if (message.injected === true) {
+        if (isVibeObject(message.manual_shell)) {
+          effect(Boolean(contentText(message.content)))
+        }
+      } else if (role === 'user') {
+        if (contentText(message.input_text ?? message.content) || images(message.images).length) {
+          messages++
+        }
+      } else if (role === 'assistant') {
+        if (contentText(message.content)) {
+          messages++
+        }
+        const toolCalls = Array.isArray(message.tool_calls)
+          ? message.tool_calls.filter(isVibeObject)
+          : []
+        toolCalls.forEach((call, position) => {
+          calls.set(str(call.id) || `history:${index}:effect:${position}`, effect())
+        })
+      } else if (role === 'tool') {
+        const target = calls.get(str(message.tool_call_id)) ?? effect()
+        target.output = Boolean(contentText(message.content))
+      }
+    },
+    // A tool call lists once, and once more when it has a result.
+    count: () => messages + effects.length + effects.filter((entry) => entry.output).length
+  }
+}

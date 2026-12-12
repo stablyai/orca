@@ -6,6 +6,7 @@ import {
   stableInFlightKey
 } from '../../shared/concurrency/in-flight-promise-dedupe'
 import { resolveSessionFilePath } from './session-file-resolver'
+import { transcriptResolutionRefusal } from './transcript-discovery/readable-transcript-candidate'
 import { readNativeChatTranscript, type ReadTranscriptResult } from './transcript-reader'
 import { wslGatedStat } from './transcript-filesystem/wsl-transcript-fs-access'
 import {
@@ -99,7 +100,7 @@ export async function readNativeChatTranscriptCached(
     })
   } catch (err) {
     // Unavailability is neither cached nor marked missing; the next call must resolve again.
-    return { error: wslTranscriptFsRefusal(err).message }
+    return { error: transcriptResolutionRefusal(err).message }
   }
   if (!filePath) {
     // First flush may not have happened; never cache a missing transcript.

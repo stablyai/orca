@@ -2,6 +2,7 @@ import { isVibeRootSessionId } from '../../shared/agent-session/lifecycle/resume
 import type { AgentProviderSessionMetadata } from '../../shared/agent-session/lifecycle/agent-session-resume'
 import { isVibeSourceFileError } from './vibe-stored-session-error'
 import { admitTranscriptPath } from '../native-chat/transcript-discovery/transcript-path-admission'
+import { realpath } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   MANAGED_DATA_ACCOUNT_RESUME_ENV,
@@ -14,14 +15,44 @@ import { isVibeLegacyMetaPath, vibeLegacyFolderPrefix } from './vibe-legacy-sess
 import { VibeTerminalStartupRefusal } from './vibe-worktree-startup'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 
-async function vibeAccountStores(home: string, cwds?: readonly string[]) {
-  const { saveDir, prefix } = await readVibeSessionLogging(home)
-  return [...new Set((cwds?.length ? cwds : [home]).map(saveDir))].map((legacyRootDir) => ({
+async function vibeAccountStores(home: string, cwds?: readonly string[], strict = false) {
+  const logging = await readVibeSessionLogging(home).catch((error: unknown) => {
+    if (strict) {
+      return null
+    }
+    throw error
+  })
+  // An unreadable config can hide a store holding the same ID, so a bare-ID lookup must not skip it.
+  if (!logging || (strict && logging.status === 'rejected')) {
+    throw new VibeTerminalStartupRefusal(`Could not read the Mistral Vibe config in ${home}.`)
+  }
+  const { saveDir, prefix } = logging
+  // A relative save_dir follows the launch folder: keep the home's store beside each workspace's.
+  return [...new Set([home, ...(cwds ?? [])].map(saveDir))].map((legacyRootDir) => ({
     home,
     rootDir: join(legacyRootDir, 'unified'),
     legacyRootDir,
     prefix
   }))
+}
+
+/** Discovery walks one spelling of a directory, so every spelling admits all of its prefixes. */
+export async function vibeLegacyPrefixesByRoot(
+  stores: readonly { legacyRootDir: string; prefix: string }[]
+): Promise<Record<string, string[]>> {
+  const real = await Promise.all(
+    stores.map(({ legacyRootDir }) => realpath(legacyRootDir).catch(() => legacyRootDir))
+  )
+  const prefixes = new Map<string, Set<string>>()
+  stores.forEach(({ prefix }, index) => {
+    prefixes.set(real[index], (prefixes.get(real[index]) ?? new Set()).add(prefix))
+  })
+  return Object.fromEntries(
+    stores.map(({ legacyRootDir }, index) => [
+      legacyRootDir,
+      [...(prefixes.get(real[index]) ?? [])]
+    ])
+  )
 }
 
 export async function resolveVibeHistoryStores(cwds?: readonly string[]) {
@@ -37,7 +68,9 @@ async function findVibeStoreOwner(id: string, filePath: string | undefined, cwd?
   const cwds = cwd ? [cwd] : undefined
   const stores = filePath
     ? await resolveVibeHistoryStores(cwds)
-    : (await Promise.all(vibeHistoryHomes().map((home) => vibeAccountStores(home, cwds)))).flat()
+    : (
+        await Promise.all(vibeHistoryHomes().map((home) => vibeAccountStores(home, cwds, true)))
+      ).flat()
   const owners = (
     await Promise.all(
       stores.map(async ({ home, rootDir }) => {

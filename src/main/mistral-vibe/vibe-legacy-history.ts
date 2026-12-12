@@ -12,7 +12,7 @@ import { addSessionText } from '../ai-vault/parsing/session-scanner-messages'
 import { normalizeTitleText } from '../ai-vault/parsing/session-scanner-text-normalization'
 import { vibeHistoryMessages } from './vibe-history-messages'
 import { hasNewerVibeLegacyCopy, isVibeLegacySessionImported } from './vibe-legacy-duplicates'
-import { vibeLegacyEntries } from './vibe-legacy-entries'
+import { createVibeLegacyMessageCounter, vibeLegacyEntries } from './vibe-legacy-entries'
 import {
   isVibeLegacyMetaPath,
   readVibeLegacyMeta,
@@ -53,25 +53,26 @@ export async function readVibeLegacyTranscript(
 }
 
 /** Reads the whole log so a conversation Vibe could not load is reported instead of listed. */
-async function firstUserText(
+async function previewAndCount(
   directory: string,
   meta: VibeLegacyMeta,
   signal?: AbortSignal
-): Promise<string | null> {
+): Promise<{ preview: string | null; messageCount: number }> {
   let preview: string | null = null
-  let count = 0
+  let records = 0
+  const counter = createVibeLegacyMessageCounter()
   for await (const record of readVibeLegacyRecords(directory, signal)) {
-    count++
+    counter.add(record, records++)
     if (preview === null && record.role === 'user') {
       const [message] = vibeHistoryMessages(vibeLegacyEntries([record], 0))
       const block = message?.blocks.find((b) => b.type === 'text')
       preview = block?.type === 'text' ? block.text : null
     }
   }
-  if (!count && meta.totalMessages !== 0) {
+  if (!records && meta.totalMessages !== 0) {
     throw new SyntaxError('Vibe conversation has no saved messages')
   }
-  return preview
+  return { preview, messageCount: counter.count() }
 }
 
 /** Sessions saved before Vibe's unified store: a `meta.json` beside a `messages.jsonl` log. */
@@ -125,8 +126,9 @@ export async function scanVibeLegacyHistory(
       await messages.drain?.()
     }
   } else {
-    accumulator.messageCount = meta.totalMessages ?? 0
-    const preview = await firstUserText(directory, meta, signal)
+    // Counted as the full read counts: meta.total_messages also counts hidden injected records.
+    const { preview, messageCount } = await previewAndCount(directory, meta, signal)
+    accumulator.messageCount = messageCount
     if (preview) {
       accumulator.title ??= normalizeTitleText(preview)
       addSessionText(accumulator, { role: 'user', text: preview, timestamp: meta.startMs })

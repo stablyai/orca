@@ -1,5 +1,11 @@
+import { wslTranscriptFsRefusal } from '../transcript-filesystem/wsl-transcript-fs-error'
 /** A damaged account-local store cannot prove the conversation is missing from other accounts. */
 export class TranscriptCandidateReadError extends Error {}
+
+/** Failures a transcript read reports as its result: an unavailable WSL mount, an unreadable store. */
+export function transcriptResolutionRefusal(error: unknown): Error {
+  return error instanceof TranscriptCandidateReadError ? error : wslTranscriptFsRefusal(error)
+}
 
 export async function findReadableTranscriptCandidate<T, R>(
   candidates: readonly T[],

@@ -3,32 +3,51 @@ import { isVibeSourceFileError } from './vibe-stored-session-error'
 import { vibeMetadataFile } from './vibe-metadata-file'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
-import { parse, TomlError } from 'smol-toml'
+import { parse, TomlError, type TomlTable } from 'smol-toml'
 
-export async function readVibeHomeConfig(home: string) {
-  // Vibe follows a linked config.toml (dotfiles); bound and pin the file it names.
-  const path = await realpath(join(home, 'config.toml')).catch((error: unknown) => {
-    if (isVibeSourceFileError(error)) {
-      return null
+type VibeHomeConfig = TomlTable
+
+/** `rejected`: a config.toml exists but is not a readable regular file within the bound. */
+export async function observeVibeHomeConfig(
+  home: string
+): Promise<{ config: VibeHomeConfig; status: 'read' | 'absent' | 'rejected' }> {
+  // An editor's atomic save replaces the file between observation and read: observe it again.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    let path: string
+    try {
+      // Vibe follows a linked config.toml (dotfiles); bound and pin the file it names.
+      path = await realpath(join(home, 'config.toml'))
+    } catch (error) {
+      if (!isVibeSourceFileError(error)) {
+        throw error
+      }
+      const absent = error.code === 'ENOENT' || error.code === 'ENOTDIR'
+      return { config: {}, status: absent ? 'absent' : 'rejected' }
     }
-    throw error
-  })
-  const file = path ? await vibeMetadataFile(dirname(path), basename(path), 1024 * 1024) : null
-  const contents = await file?.read()
-  try {
-    return contents ? parse(contents.toString('utf8')) : {}
-  } catch (error) {
-    if (error instanceof TomlError) {
-      return {}
+    const file = await vibeMetadataFile(dirname(path), basename(path), 1024 * 1024)
+    const contents = await file?.read()
+    if (contents) {
+      try {
+        return { config: parse(contents.toString('utf8')), status: 'read' }
+      } catch (error) {
+        if (error instanceof TomlError) {
+          return { config: {}, status: 'read' }
+        }
+        throw error
+      }
     }
-    throw error
   }
+  return { config: {}, status: 'rejected' }
+}
+
+export async function readVibeHomeConfig(home: string): Promise<VibeHomeConfig> {
+  return (await observeVibeHomeConfig(home)).config
 }
 
 export function configuredVibeSessionSaveDir(
   home: string,
   cwd: string,
-  config: Awaited<ReturnType<typeof readVibeHomeConfig>>
+  config: VibeHomeConfig
 ): string {
   const logging = config.session_logging
   if (
@@ -51,7 +70,7 @@ export function configuredVibeSessionSaveDir(
 
 /** Vibe's `session_logging`: earlier folders are `<save_dir>/<prefix>_*`, beside `unified`. */
 export async function readVibeSessionLogging(home: string) {
-  const config = await readVibeHomeConfig(home)
+  const { config, status } = await observeVibeHomeConfig(home)
   const logging = config.session_logging
   const prefix =
     logging &&
@@ -61,7 +80,11 @@ export async function readVibeSessionLogging(home: string) {
     typeof logging.session_prefix === 'string'
       ? logging.session_prefix
       : 'session'
-  return { saveDir: (cwd: string) => configuredVibeSessionSaveDir(home, cwd, config), prefix }
+  return {
+    saveDir: (cwd: string) => configuredVibeSessionSaveDir(home, cwd, config),
+    prefix,
+    status
+  }
 }
 
 export async function vibeSessionSaveDir(home: string, cwd = home): Promise<string> {
