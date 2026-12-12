@@ -249,6 +249,15 @@ describe('bots.chats.close', () => {
     expect(await listed()).toContainEqual([SIDE, false])
   })
 
+  it('refuses a local call with no verified session even for its own bot', async () => {
+    const { close, listed } = await setup()
+
+    await expect(close([SIDE], { agentCaller: true, verifiedSessionId: null })).rejects.toThrow(
+      /from its own chat/
+    )
+    expect(await listed()).toContainEqual([SIDE, false])
+  })
+
   it('refuses an agent caller declaring another session than the verified one', async () => {
     const { close, listed } = await setup()
 

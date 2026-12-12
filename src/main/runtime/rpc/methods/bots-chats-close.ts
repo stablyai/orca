@@ -28,7 +28,7 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
     let asking: string | undefined
     if (isAgentRpcCaller(context.caller)) {
       // An agent caller is the session the host verified (`orchestrationCaller`), never a
-      // declared `callerSessionId`: with no verified session it may not name any bot.
+      // declared `callerSessionId`: with no verified session the call is refused.
       const verified = sessionCallerOf(context.orchestrationCaller)
       if (!verified) {
         throw new InvalidArgumentError(UNVERIFIED)
@@ -58,7 +58,10 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
       }
       asking = verified.sessionId
     } else {
-      // The owner (desktop, or a paired person): naming any bot is theirs to do.
+      // The owner in Orca (desktop; a paired person) may name any bot. A local terminal
+      // call lands in the agent branch above with no verified session and is refused: it
+      // cannot be told from an agent whose session env was cleared, so a terminal closes
+      // only its own bot's chats, from that bot's verified chat.
       const named = params.bot
         ? { bot: botNamed(runtime, params.bot), caller: undefined }
         : namedOrCallerBot(params, context)
