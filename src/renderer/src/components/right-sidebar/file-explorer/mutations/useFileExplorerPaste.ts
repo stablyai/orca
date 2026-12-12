@@ -11,7 +11,7 @@ import {
   captureFileExplorerOperationGuard,
   type FileExplorerOperationGuard
 } from '../navigation/file-explorer-operation-owner'
-import { commitFileExplorerOp } from './fileExplorerUndoRedo'
+import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
 import { deleteWithPermanentFallback } from './file-explorer-trash-fallback'
 import { runFileExplorerExternalImport } from './file-explorer-import-executor'
 import {
@@ -76,7 +76,8 @@ type PasteUndoContext = {
  */
 async function registerPasteUndoOp(
   results: ImportItemResult[],
-  context: PasteUndoContext
+  context: PasteUndoContext,
+  historyMark: number
 ): Promise<void> {
   const buildContext = () => {
     const route = context.guard.assertCurrent()
@@ -95,7 +96,7 @@ async function registerPasteUndoOp(
     return
   }
   let redoableSources = tracked.map((entry) => entry.item.sourcePath)
-  commitFileExplorerOp({
+  commitFileExplorerOp(historyMark, {
     undo: async () => {
       const unchanged = await unchangedImportedDestinations(tracked, buildContext)
       const removedSources: string[] = []
@@ -193,6 +194,7 @@ export function useFileExplorerPaste({
           return
         }
         const guard = captureFileExplorerOperationGuard(worktreeId, operationOwner)
+        const historyMark = getFileExplorerHistoryMark()
         const results = await runFileExplorerExternalImport({
           worktreeId,
           worktreePath,
@@ -212,17 +214,21 @@ export function useFileExplorerPaste({
           shownRef.current.worktreeId === worktreeId &&
           shownRef.current.displayRootPath === displayRootPath
         if (stillShown) {
-          await registerPasteUndoOp(results, {
-            worktreeId,
-            worktreePath,
-            destinationDir,
-            guard,
-            refreshDir,
-            isRemote,
-            isWindows,
-            confirm,
-            t
-          })
+          await registerPasteUndoOp(
+            results,
+            {
+              worktreeId,
+              worktreePath,
+              destinationDir,
+              guard,
+              refreshDir,
+              isRemote,
+              isWindows,
+              confirm,
+              t
+            },
+            historyMark
+          )
         }
       } catch (error) {
         toast.error(

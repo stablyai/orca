@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react'
 import type React from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
@@ -37,9 +37,9 @@ export function useFileExplorerAppMenuPaste({
   inlineInputRef,
   onPasteShortcutRef
 }: UseFileExplorerAppMenuPasteOpts): void {
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
-  const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
-  const rightSidebarExplorerView = useAppStore((s) => s.rightSidebarExplorerView)
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const rightSidebarTab = useAppStoreKey('rightSidebarTab')
+  const rightSidebarExplorerView = useAppStoreKey('rightSidebarExplorerView')
 
   useEffect(() => {
     // The web client never sees the app-menu paste IPC, so it skips the ownership race.

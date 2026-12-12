@@ -19,8 +19,10 @@ vi.mock('./file-explorer-import-executor', () => ({
 }))
 
 const commitOpMock = vi.fn<typeof commitFileExplorerOp>()
+const historyMarkMock = vi.fn(() => 7)
 vi.mock('./fileExplorerUndoRedo', () => ({
-  commitFileExplorerOp: (...args: Parameters<typeof commitFileExplorerOp>) => commitOpMock(...args)
+  commitFileExplorerOp: (...args: Parameters<typeof commitFileExplorerOp>) => commitOpMock(...args),
+  getFileExplorerHistoryMark: () => historyMarkMock()
 }))
 
 const deleteRuntimePathMock = vi.fn()
@@ -425,7 +427,7 @@ describe('useFileExplorerPaste undo/redo op', () => {
     await result.current.pasteInto('/repo')
 
     expect(commitOpMock).toHaveBeenCalledTimes(1)
-    const op = commitOpMock.mock.calls[0][0]
+    const op = commitOpMock.mock.calls[0][1]
 
     await act(async () => {
       await op.undo()
@@ -459,7 +461,7 @@ describe('useFileExplorerPaste undo/redo op', () => {
 
     await result.current.pasteInto('/repo')
 
-    const op = commitOpMock.mock.calls[0][0]
+    const op = commitOpMock.mock.calls[0][1]
 
     await act(async () => {
       await op.undo()
@@ -493,7 +495,7 @@ describe('useFileExplorerPaste undo/redo op', () => {
 
     await result.current.pasteInto('/repo')
 
-    const op = commitOpMock.mock.calls[0][0]
+    const op = commitOpMock.mock.calls[0][1]
 
     // The temp image was cleaned up by the OS, so the re-import yields nothing.
     runImportMock.mockResolvedValueOnce([])
@@ -516,7 +518,7 @@ describe('useFileExplorerPaste undo/redo op', () => {
 
     await result.current.pasteInto('/repo')
 
-    const op = commitOpMock.mock.calls[0][0]
+    const op = commitOpMock.mock.calls[0][1]
 
     await expect(op.undo()).rejects.toBeInstanceOf(FileWriteRefusedError)
   })
@@ -536,7 +538,7 @@ describe('useFileExplorerPaste undo/redo op', () => {
     const { result } = renderPasteHook()
 
     await result.current.pasteInto('/repo')
-    const op = commitOpMock.mock.calls[0][0]
+    const op = commitOpMock.mock.calls[0][1]
 
     await act(async () => {
       await op.undo()
@@ -569,7 +571,7 @@ describe('useFileExplorerPaste undo/redo op', () => {
     const { result } = renderPasteHook()
 
     await result.current.pasteInto('/repo')
-    const op = commitOpMock.mock.calls[0][0]
+    const op = commitOpMock.mock.calls[0][1]
 
     await act(async () => {
       await op.undo()
@@ -592,7 +594,7 @@ describe('useFileExplorerPaste undo destination guard', () => {
     const { result } = renderPasteHook()
 
     await result.current.pasteInto('/repo')
-    const op = commitOpMock.mock.calls[0][0]
+    const op = commitOpMock.mock.calls[0][1]
 
     // 粘贴后其它进程又写入了内容：文件体积变化，撤销必须拒绝，不能连同新内容一起删掉。
     statRuntimePathMock.mockResolvedValueOnce({ size: 12, isDirectory: false, mtime: 1 })
@@ -607,7 +609,7 @@ describe('useFileExplorerPaste undo destination guard', () => {
     const { result } = renderPasteHook()
 
     await result.current.pasteInto('/repo')
-    const op = commitOpMock.mock.calls[0][0]
+    const op = commitOpMock.mock.calls[0][1]
 
     readRuntimeDirectoryMock.mockResolvedValueOnce([
       { name: 'new.txt', isDirectory: false, isSymlink: false }
@@ -624,7 +626,7 @@ describe('useFileExplorerPaste undo destination guard', () => {
     const { result } = renderPasteHook({ refreshDir })
 
     await result.current.pasteInto('/repo')
-    const op = commitOpMock.mock.calls[0][0]
+    const op = commitOpMock.mock.calls[0][1]
 
     await op.undo()
 
@@ -643,7 +645,7 @@ describe('useFileExplorerPaste undo destination guard', () => {
     const { result } = renderPasteHook()
 
     await result.current.pasteInto('/repo')
-    const op = commitOpMock.mock.calls[0][0]
+    const op = commitOpMock.mock.calls[0][1]
 
     // a.png 已在磁盘上消失：无需删除；b.png 未变仍可删除。
     statRuntimePathMock.mockImplementation(async (_context: unknown, path: string) => {
