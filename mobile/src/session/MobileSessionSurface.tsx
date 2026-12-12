@@ -24,9 +24,12 @@ import {
   useMobileSessionTabSummaryChannel
 } from './tabs/use-mobile-session-tab-summaries'
 import { useSessionRouteRequest } from './use-session-route-request'
+import { useReleasedSideInset } from '../layout/released-side-inset'
+import { sideStripPadding } from './session-side-strip-inset'
 
 export function MobileSessionSurface({ controller }: { controller: MobileSessionController }) {
   const styles = useThemedStyles(stylesSheet)
+  const releasedStrip = useReleasedSideInset()
   const { setMobileSessionRootRef } = controller
   const layout = useResponsiveLayout()
   const { itemsOnPhone, openBotPanel, openNativeSession, worktreeId, sessionTabs } = controller
@@ -104,7 +107,9 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
             sidebar={sidebar}
             connectionIssue={connectionIssue}
           />
-          <MobileWorkerAutoCloseStrip controller={controller} />
+          <View style={sideStripPadding(releasedStrip)}>
+            <MobileWorkerAutoCloseStrip controller={controller} />
+          </View>
           {/* A chat's item chips and `item:<n>` links open the item's page in the bot panel. */}
           <BotItemOpenContext.Provider value={openItem}>
             <BotItemNumberOpenContext.Provider value={openItemNumber}>
