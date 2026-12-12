@@ -37,3 +37,22 @@ it('keeps a later subscriber when an earlier unsubscribe runs twice', async () =
   await cache.load('pr', async () => 'merged')
   expect(seen).toEqual(['later'])
 })
+
+it('clear drops settled and in-flight answers, tells observers, and makes the next load ask again', async () => {
+  const cache = createHoverPreviewCache<string>({ freshMs: 60_000, maxEntries: 10 })
+  let calls = 0
+  const fetch = async (): Promise<string> => `answer ${++calls}`
+  const seen: (string | null)[] = []
+  cache.subscribe('a', () => seen.push(cache.read('a')))
+  await cache.load('a', fetch)
+  const inFlight = cache.load('b', fetch)
+  expect(cache.read('a')).toBe('answer 1')
+
+  cache.clear()
+  await inFlight
+
+  expect(seen).toEqual(['answer 1', null])
+  expect(cache.read('a')).toBeNull()
+  expect(cache.read('b')).toBeNull()
+  expect(await cache.load('a', fetch)).toBe('answer 3')
+})

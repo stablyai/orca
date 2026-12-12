@@ -8,6 +8,7 @@ import {
   GitLabIntegrationCard
 } from '../../integrations/source-control/cli-source-control-integration-cards'
 import { JiraIntegrationCard } from '../../integrations/task-trackers/jira-integration-card'
+import { ShortcutIntegrationCard } from '../../integrations/task-trackers/shortcut-integration-card'
 import { LinearIntegrationCard } from '../../integrations/task-trackers/linear-integration-card'
 import { IntegrationCardPresentationProvider } from '../../integrations/presentation/integration-card-presentation'
 import { useIntegrationProviderStatusRefresh } from '../../../runtime/hosts/observations/use-integration-provider-status-refresh'
@@ -80,6 +81,9 @@ export function IntegrationsPane({
           </ProviderRow>
           <ProviderRow>
             <JiraIntegrationCard hostScope={hostScope} />
+          </ProviderRow>
+          <ProviderRow>
+            <ShortcutIntegrationCard />
           </ProviderRow>
         </SettingsGroup>
       </div>

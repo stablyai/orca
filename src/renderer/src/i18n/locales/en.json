@@ -25027,6 +25027,30 @@
         "notAnswered": "Not answered",
         "notAnsweredStop": "Not answered before Stop",
         "unread": "Steer · waiting to be read"
+      },
+      "shortcutPeek": {
+        "unavailable": "Preview unavailable.",
+        "connectPrompt": "Connect Shortcut in Settings to see this story here.",
+        "connect": "Connect Shortcut",
+        "notFound": "This story was not found.",
+        "otherWorkspace": "This story is in a different Shortcut workspace than the saved token.",
+        "authFailed": "Shortcut rejected the saved token. Update it in Settings.",
+        "typeFeature": "Feature",
+        "typeBug": "Bug",
+        "typeChore": "Chore",
+        "prOpen": "open",
+        "prMerged": "merged",
+        "prClosed": "closed",
+        "blocked": "Blocked",
+        "archived": "{{state}} (archived)",
+        "owners": "Owners",
+        "epic": "Epic",
+        "estimate": "Estimate",
+        "tasks": "Tasks",
+        "tasksDone": "{{done}} of {{total}} done",
+        "pullRequests": "PRs",
+        "comment": "Comment",
+        "open": "Open in Shortcut"
       }
     },
     "tab": {
@@ -26261,6 +26285,14 @@
         "styleUnderline": "Underline",
         "styleDim": "Dim",
         "styleNone": "None"
+      },
+      "integrations": {
+        "search": {
+          "shortcutTitle": "Shortcut integration",
+          "shortcutDescription": "Connect Shortcut with an API token to preview story links and ids in chat.",
+          "shortcutKeyword": "shortcut",
+          "shortcutStoryKeyword": "story"
+        }
       }
     },
     "agentChildRow": {
@@ -26636,7 +26668,24 @@
         "updateHostToChange": "Update Orca on {{host}} to change its Jira access from here.",
         "hostUnreachable": "Couldn't read Jira access from {{host}}. Nothing from this computer is shown in its place."
       },
-      "statusUnavailable": "Unavailable"
+      "statusUnavailable": "Unavailable",
+      "shortcut": {
+        "invalidToken": "Shortcut did not accept this token.",
+        "connectFailed": "Could not reach Shortcut.",
+        "disconnectFailed": "Could not remove the saved Shortcut token.",
+        "description": "Hover a Shortcut story link or SC-123 in chat to see its status. Read-only.",
+        "connected": "Connected",
+        "statusFailed": "Status unavailable",
+        "notConnected": "Not connected",
+        "statusFailedDetail": "Could not check whether a token is saved.",
+        "retry": "Retry",
+        "saved": "An API token is saved.",
+        "disconnect": "Disconnect Shortcut",
+        "tokenPlaceholder": "API token",
+        "tokenLabel": "Shortcut API token",
+        "connect": "Connect",
+        "getToken": "Get a token"
+      }
     },
     "paneResize": {
       "resizeSplit": "Resize split",
