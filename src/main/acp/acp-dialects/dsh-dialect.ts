@@ -1,6 +1,7 @@
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpDialect, AcpListedChatModel } from './acp-dialect'
 import { acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
+import { claimsSessionSteering } from './acp-steering-claim'
 
 const DSH_PROVIDER_DEFAULT_EFFORT = 'default'
 
@@ -102,6 +103,8 @@ function dshErrorDetail(error: AcpAgentError): string {
 }
 
 export const DSH_ACP_DIALECT: AcpDialect = {
+  // A transport that answers `_session/steering` says so here; stock dsh takes no second prompt.
+  sessionSteering: claimsSessionSteering,
   // DSH advertises model-specific reasoning_effort options and uses '' for Provider default.
   probesModelEfforts: 'eager',
   wireEffortValue: {

@@ -10,8 +10,8 @@ import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
 import { applyAcpSessionOption } from '../options/acp-session-option-write'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import { ACP_PROTOCOL_VERSION, type SessionConfigOption } from '../generated/acp-protocol.generated'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
-import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 
 const GROUPED_MODEL_OPTION = {
   id: 'model',
@@ -245,5 +245,18 @@ describe('DSH_ACP_DIALECT', () => {
         'mcp-client(feishu-docs): previous connection cleanup is incomplete; restart the Host'
     })
     expect(DSH_ACP_DIALECT.startupMcpServerFailure?.(restartHost)).toBeUndefined()
+  })
+
+  it('joins a running turn only when the transport advertises the steering extension', () => {
+    const claims = (meta?: Record<string, unknown>): boolean | undefined =>
+      DSH_ACP_DIALECT.sessionSteering?.({
+        protocolVersion: ACP_PROTOCOL_VERSION,
+        _meta: meta
+      })
+
+    expect(claims({ steering: { supported: true } })).toBe(true)
+    expect(claims()).toBe(false)
+    expect(claims({ steering: {} })).toBe(false)
+    expect(claims({ steering: { supported: false } })).toBe(false)
   })
 })
