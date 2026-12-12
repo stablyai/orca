@@ -6,7 +6,6 @@ import {
 } from '@/lib/source-control/graph/git-graph-tab'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runWorktreeDelete } from '@/components/sidebar/workspace-actions/deletion/delete-worktree-flow'
 import { buildCmdJQuickActionContext } from '@/components/cmd-j/quick-action-context'
 import { rankCmdJMiddleResults } from '@/components/cmd-j/palette-results'
@@ -62,6 +61,7 @@ export function useWorktreeJumpPaletteQuickActions({
   actionResults,
   activeView,
   activeWorktreeId,
+  activeWorkspaceExecutionHostId,
   worktreesByRepo,
   repos,
   sshConnectionStates,
@@ -151,7 +151,6 @@ export function useWorktreeJumpPaletteQuickActions({
     () =>
       buildCmdJQuickActionContext({
         state: useAppStore.getState(),
-        statuses: readRuntimeStatuses(),
         activeGroupSnapshot: activeGroupSnapshotRef.current,
         openNewBrowserTab: openNewBrowserTabInActiveWorkspace,
         openBrowserUrl: openBrowserUrlAction,
@@ -181,6 +180,7 @@ export function useWorktreeJumpPaletteQuickActions({
         [
           activeView,
           activeWorktreeId,
+          activeWorkspaceExecutionHostId,
           worktreesByRepo,
           repos,
           sshConnectionStates,
@@ -226,6 +226,7 @@ export function useWorktreeJumpPaletteQuickActions({
       buildQuickActionContext,
       activeView,
       activeWorktreeId,
+      activeWorkspaceExecutionHostId,
       worktreesByRepo,
       repos,
       sshConnectionStates,

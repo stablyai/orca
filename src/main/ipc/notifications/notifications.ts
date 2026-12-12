@@ -177,16 +177,25 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
         import('./notification-authorization-status'),
         import('./notification-permission-probe'),
         import('./native-notification-delivery'),
-        import('../../external-conversations/external-conversation-links')
+        import('../../external-conversations/external-conversation-links'),
+        import('../../../shared/bots/bot-lookup-index'),
+        import('../../../shared/bots/bot-group'),
+        import('../../../shared/agent-session/view/chat-pane-address'),
+        import('../../../shared/workspace/identity/person-workspace-key')
       ]).then(
         ([
           { createNotificationDeliveryService: createService },
           { readNotificationAuthorizationStatus },
           { recordNotificationDeliveryOutcome },
           { deliverNativeNotification },
-          { sessionRepliesInSlack }
-        ]) =>
-          createService({
+          { sessionRepliesInSlack },
+          { createBotLookupIndex },
+          { isBotGroupMemberSession },
+          { chatPaneKeySessionId },
+          { physicalWorkspaceOf }
+        ]) => {
+          const botLookup = createBotLookupIndex(() => store.getBots())
+          return createService({
             readNotificationSettings: () => store.getSettings().notifications,
             findActiveWindow: () =>
               BrowserWindow.getAllWindows().find((window) => !window.isDestroyed()) ?? null,
@@ -203,6 +212,23 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
             now: () => Date.now(),
             wasRead: announced.wasRead,
             repliesInSlack: (sessionId) => sessionRepliesInSlack(store, sessionId),
+            isBotSession: (request) => {
+              if (request.surface !== 'agent-session') {
+                return false
+              }
+              const sessionId =
+                request.structuredOrigin?.sessionId ??
+                (request.paneKey ? chatPaneKeySessionId(request.paneKey) : null)
+              if (isBotGroupMemberSession(sessionId)) {
+                return true
+              }
+              if (request.executionHost) {
+                return false
+              }
+              return [request.structuredOrigin?.scope.workspaceId, request.worktreeId].some(
+                (id) => id !== undefined && botLookup.byHome(physicalWorkspaceOf(id)) !== null
+              )
+            },
             reserveNative: (request) => {
               if (!request.notificationId || (!request.paneKey && !request.worktreeId)) {
                 return undefined
@@ -239,6 +265,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
               }
             }
           })
+        }
       )
     }
     return deliveryServicePromise

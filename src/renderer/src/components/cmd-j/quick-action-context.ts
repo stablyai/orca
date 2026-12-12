@@ -1,14 +1,6 @@
 import { translate } from '@/i18n/i18n'
-import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
-import {
-  getRepoExecutionHostId,
-  getRepoRoutingConnectionId,
-  getSshTargetIdForExecutionHost
-} from '../../../../shared/execution-host/execution-host'
-import {
-  selectRuntimeAwareSshStatus,
-  type RuntimeAwareSshStatusState
-} from '@/store/slices/ssh/runtime-environment-ssh-selectors'
+import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { selectWorktreeHostConnectionPhase } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import {
   canRunNativeChatSplitTarget,
@@ -16,9 +8,9 @@ import {
   runActiveNativeChatSplit
 } from '@/components/native-chat/pane/routing/native-chat-layout-actions'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
 import { resolveActiveEditorReloadFileId } from './editor-reload-quick-action'
 import type { AppState } from '@/store/types'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { SshConnectionStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { NativeChatSplitDirection } from '@/components/native-chat/pane/routing/native-chat-pane-shortcut'
@@ -104,39 +96,6 @@ export function captureCmdJActiveGroupSnapshot(
   }
 }
 
-export function getActiveWorktreeSshStatus(
-  state: RuntimeAwareSshStatusState &
-    Pick<AppState, 'repos' | 'worktreesByRepo'> &
-    Partial<Pick<AppState, 'activeWorkspaceExecutionHostId'>>,
-  statuses: RuntimeStatuses,
-  activeWorktree: Worktree | null
-): SshConnectionStatus | null {
-  if (!activeWorktree) {
-    return null
-  }
-  // Why: repo ids repeat across hosts; with no host to tell the rows apart, don't guess one.
-  const hostId = activeWorktree.hostId ?? state.activeWorkspaceExecutionHostId
-  const sameIdRepos = state.repos.filter((entry) => entry.id === activeWorktree.repoId)
-  const repo =
-    sameIdRepos.length === 1
-      ? sameIdRepos[0]
-      : sameIdRepos.find((entry) => getRepoExecutionHostId(entry) === hostId)
-  // Why: folder workspaces have no repo row, and SSH-only repos have no connectionId; the host id covers both.
-  const connectionId =
-    getSshTargetIdForExecutionHost(activeWorktree.hostId) ??
-    (repo ? getRepoRoutingConnectionId(repo) : null)
-  if (!connectionId) {
-    return null
-  }
-  // Why: a paired server owns its workspaces' SSH state, and unknown state must not hide the action.
-  return selectRuntimeAwareSshStatus(
-    state,
-    statuses,
-    activeWorktree.runtimeOwnerEnvironmentId ?? null,
-    connectionId
-  )
-}
-
 export function getWorkspaceScopedActionAvailability(
   ctx: Pick<
     CmdJQuickActionContext,
@@ -184,7 +143,6 @@ export function getCurrentWorkspaceActionAvailability(
 
 export function buildCmdJQuickActionContext(args: {
   state: AppState
-  statuses: RuntimeStatuses
   activeGroupSnapshot: CmdJActiveGroupSnapshot | null
   openNewBrowserTab: (groupId: string, splitDirection?: TabSplitDirection) => Promise<void>
   openBrowserUrl: (groupId: string, url: string) => Promise<void>
@@ -197,11 +155,7 @@ export function buildCmdJQuickActionContext(args: {
 }): CmdJQuickActionContext {
   const activeWorktreeId = args.state.activeWorktreeId
   const activeWorktree = activeWorktreeId
-    ? (findKnownWorktreeById(
-        args.state,
-        activeWorktreeId,
-        args.state.activeWorkspaceExecutionHostId ?? undefined
-      ) ?? null)
+    ? (findFirstIndexedWorktree(selectWorktreesByRepo(args.state), activeWorktreeId) ?? null)
     : null
   const activeGroupId = resolveCmdJActiveGroupId(
     args.state,
@@ -215,9 +169,10 @@ export function buildCmdJQuickActionContext(args: {
     args.state.settings?.activeRuntimeEnvironmentId?.trim()
       ? 'paired-web'
       : 'local-desktop'
+  const statuses = readAppRuntimeStatuses()
   const managedBrowserCreationEnabled =
-    getClientCreationActionPolicy(args.state, activeWorktreeId)['managed-browser'].state ===
-    'enabled'
+    getClientCreationActionPolicy(args.state, activeWorktreeId, statuses)['managed-browser']
+      .state === 'enabled'
   const activeChatTarget =
     args.state.activeView === 'terminal'
       ? resolveActiveNativeChatSplitTarget(args.state, activeWorktreeId, activeGroupId)
@@ -228,7 +183,8 @@ export function buildCmdJQuickActionContext(args: {
     activeWorktreeId,
     activeWorktree,
     isLoading,
-    sshStatus: getActiveWorktreeSshStatus(args.state, args.statuses, activeWorktree),
+    sshStatus: selectWorktreeHostConnectionPhase(args.state, statuses, activeWorktree?.id ?? null)
+      .publishedStatus,
     runtimeMode,
     managedBrowserCreationEnabled,
     activeGroupId,

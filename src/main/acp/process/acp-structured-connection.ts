@@ -4,6 +4,8 @@ import type { PromptResponse } from '../generated/acp-protocol.generated'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 
 export type KeptAcpAdoptedPrompt = {
+  /** Every line the agent sent for this prompt is in the replay. */
+  whole?: boolean
   answered: (
     received?: (response: PromptResponse) => void,
     rejected?: (error: unknown) => void

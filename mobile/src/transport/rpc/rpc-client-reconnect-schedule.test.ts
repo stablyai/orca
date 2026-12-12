@@ -96,6 +96,8 @@ it('pauses reconnect dials while backgrounded without spinning timers and redial
   try {
     recordSocketDeadlineAppState('background')
     reconnect.schedule()
+    reconnect.retryAfterNetworkHint(() => openConnection(), true)
+    reconnect.retryAfterNetworkHint(() => openConnection(), true)
     expect(vi.getTimerCount()).toBe(0)
     vi.advanceTimersByTime(60_000)
     expect(openConnection).not.toHaveBeenCalled()
@@ -108,6 +110,35 @@ it('pauses reconnect dials while backgrounded without spinning timers and redial
     expect(reconnect.getAttempt()).toBe(0)
   } finally {
     recordSocketDeadlineAppState('active')
+    reconnect.cancel()
+    vi.useRealTimers()
+  }
+})
+
+it('arms one 4s follow-up on a single hint and cancels it on auth', () => {
+  vi.useFakeTimers()
+  const retries: boolean[] = []
+  const noop = () => {}
+  const reconnect = new RpcClientReconnectSchedule({
+    tailnetEndpoint: false,
+    openConnection: noop,
+    rejectConnectWaiters: noop,
+    emitLog: noop
+  })
+  const hint = (w: boolean) => reconnect.retryAfterNetworkHint((f) => retries.push(f), w)
+  try {
+    hint(true)
+    vi.advanceTimersByTime(6_000)
+    hint(false)
+    vi.advanceTimersByTime(4_000)
+    expect(retries).toEqual([false, true, true])
+    vi.advanceTimersByTime(30_000)
+    retries.length = 0
+    hint(true)
+    reconnect.authenticated()
+    vi.advanceTimersByTime(4_000)
+    expect(retries).toEqual([false])
+  } finally {
     reconnect.cancel()
     vi.useRealTimers()
   }

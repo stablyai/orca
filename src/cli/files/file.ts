@@ -1,5 +1,6 @@
 import { getFileOpenPosition } from './file-open-position'
 import type { GitStatusEntry, GitStatusResult } from '../../shared/git/status/git-status-types'
+import { stagedRenameSource } from '../../shared/git/status/git-status-staged-rename-source'
 import type { RuntimeFileOpenResult } from '../../shared/file-access/runtime-editor-file-open'
 import type { RuntimeNavigationTarget } from '../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -84,11 +85,6 @@ async function openFileEdit(
     kind: result.result.kind,
     ...(result.result.opened ? {} : { skipped: true, reason: `${result.result.kind} file` })
   }
-}
-
-// The runtime reads a staged diff's left side from HEAD:<oldPath ?? path>, so a staged rename needs its source.
-function getStagedRenameSource(entry: GitStatusEntry): string | undefined {
-  return entry.area === 'staged' && entry.status === 'renamed' ? entry.oldPath : undefined
 }
 
 async function openFileDiff(
@@ -217,14 +213,7 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
           })
         } else {
           const record = await openWithFocusOnce(() =>
-            openFileDiff(
-              ctx,
-              worktree,
-              entry.path,
-              staged,
-              navigation,
-              getStagedRenameSource(entry)
-            )
+            openFileDiff(ctx, worktree, entry.path, staged, navigation, stagedRenameSource(entry))
           )
           const records = record.opened ? opened : skipped
           records.push(record)

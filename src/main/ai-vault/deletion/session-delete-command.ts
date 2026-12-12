@@ -13,6 +13,7 @@ import { normalizeRuntimePathForLocalPlatform } from '../../../shared/file-acces
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { resolveWslExecutablePathAsync } from '../../wsl/execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwdAsync } from '../../wsl/execution/wsl-interop-spawn-directory'
+import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
 
 const CLI_TIMEOUT_MS = 60_000
 const WSL_CLI_TIMEOUT_MS = 120_000
@@ -177,6 +178,7 @@ async function runWslDelete(args: {
       },
       'tail'
     )
+    signalWslDistroLaunched(wsl.distro)
     return {
       code: result.code,
       output: `${result.stdout}\n${result.stderr}`.trim(),

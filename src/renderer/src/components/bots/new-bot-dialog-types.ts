@@ -1,5 +1,6 @@
 import type * as React from 'react'
-import type { Bot, BotAgent } from '../../../../shared/bot-types'
+import type { Bot } from '../../../../shared/bot-types'
+import type { BotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
 import type { BotProposal } from '../../../../shared/bots/bot-proposal'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { BotOfferDialogAcceptance } from './use-bot-offer-host-choice'
@@ -14,11 +15,11 @@ export type NewBotDialogProps = {
   initialName?: string
   /** A suggested purpose, seeded into SOUL.md like a typed one. */
   initialPurpose?: string
-  /** The agent picked at first, when this computer has it. */
-  initialAgent?: BotAgent
+  /** The agent and launch picked at first, when this computer has the agent. */
+  initialSetup?: BotAgentSetup
   /** Optional Project id pre-selected when opening the dialog. */
   initialProjectId?: string
-  /** The bot whose card asked for `initialAgent`: a hint under Agent says so, and says when this
+  /** The bot whose card asked for the initial agent: a hint under Agent says so, and says when this
    *  computer can't run it, until the owner picks one. */
   agentAskedBy?: string
   /** Made in Hand to bot: `onCreated` sends its first turn, once the workspace moved, even when its
