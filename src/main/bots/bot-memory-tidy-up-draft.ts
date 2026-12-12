@@ -106,7 +106,7 @@ const keysOf = (lines: readonly string[]): Set<string> =>
  */
 export function checkTidyUpDraft(
   before: string,
-  draft: TidyUpDraft
+  draft: Pick<TidyUpDraft, 'index' | 'topics' | 'replaced'>
 ): { plan: TidyUpPlan } | { refused: string } {
   if (
     [...draft.topics.keys()].some(
