@@ -31,6 +31,7 @@ import {
   useMobileAgentMessageName,
   useMobileAgentMessageView
 } from './mobile-agent-message-context'
+import { useMobileAgentMessageNames } from './use-mobile-agent-message-names'
 import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
@@ -84,8 +85,12 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
           more: folded.moreMessageCount
         })
       : ''
-  const spokenNames = folded.shownSenders
-    .map((sender) => foldedMailSenderLabel(sender, sender.name, unnamed))
+  // One live read feeds the drawn names and the spoken label, so both follow a rename.
+  const names = useMobileAgentMessageNames(folded.shownSenders)
+  const senderLabels = folded.shownSenders.map((shown, index) =>
+    foldedMailSenderLabel(shown, names[index] ?? null, unnamed)
+  )
+  const spokenNames = senderLabels
     .join(', ')
     .concat(folded.overflowSenderCount > 0 ? ` +${folded.overflowSenderCount}` : '')
 
@@ -142,10 +147,10 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
     >
       {(open) => (
         <>
-          {folded.shownSenders.map((sender, index) => (
-            <Fragment key={sender.party.address}>
+          {folded.shownSenders.map((shown, index) => (
+            <Fragment key={shown.party.address}>
               {index > 0 ? ', ' : null}
-              <MobileFoldedSenderName sender={sender} unnamed={unnamed} />
+              <MobileNativeChatEventName>{senderLabels[index]}</MobileNativeChatEventName>
             </Fragment>
           ))}
           {folded.overflowSenderCount > 0 ? ` +${folded.overflowSenderCount}` : null}
@@ -231,21 +236,6 @@ function MobileFoldedSenderGlyph({ sender, size }: { sender: AgentMessageSender;
     return <Terminal size={Math.max(10, size - 2)} color={colors.textMuted} strokeWidth={2} />
   }
   return <Bot size={size} color={colors.textMuted} strokeWidth={2} />
-}
-
-function MobileFoldedSenderName({
-  sender,
-  unnamed
-}: {
-  sender: AgentMessageSender
-  unnamed: string
-}) {
-  const resolved = useMobileAgentMessageName(sender)
-  return (
-    <MobileNativeChatEventName>
-      {foldedMailSenderLabel(sender, resolved, unnamed)}
-    </MobileNativeChatEventName>
-  )
 }
 
 function MobileFoldedMailItemRow({
