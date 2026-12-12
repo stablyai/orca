@@ -1,0 +1,144 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import { findWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
+import type * as RuntimeEnvironmentRevisionModule from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import type * as RuntimeTerminalArtifactGrantModule from '@/runtime/files/grants/runtime-terminal-artifact-grant'
+import {
+  hostOpensGrantedFilesInPlace,
+  hostStreamsGrantedFiles
+} from '@/runtime/files/grants/runtime-terminal-artifact-grant'
+import { grantRestoredHostFile } from './restored-host-file-grant'
+import { placeAbsoluteTab } from './absolute-tab-placement'
+
+vi.mock('@/lib/files/access/runtime-workspace-file-route', () => ({
+  findWorkspaceFileRoute: vi.fn()
+}))
+
+vi.mock(
+  '@/runtime/rpc/environment-revisions/runtime-environment-revision',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof RuntimeEnvironmentRevisionModule>()
+    return {
+      ...actual,
+      captureRuntimeEnvironmentRequestRevision: vi.fn(() => 7)
+    }
+  }
+)
+
+vi.mock('@/runtime/files/grants/runtime-terminal-artifact-grant', async (importOriginal) => {
+  const actual = await importOriginal<typeof RuntimeTerminalArtifactGrantModule>()
+  return {
+    ...actual,
+    hostOpensGrantedFilesInPlace: vi.fn(async () => true),
+    hostStreamsGrantedFiles: vi.fn(async () => true)
+  }
+})
+
+vi.mock('./restored-host-file-grant', () => ({
+  grantRestoredHostFile: vi.fn()
+}))
+
+const STATE = useAppStore.getState()
+const READ_TARGET = { kind: 'environment' as const, environmentId: 'env-linux' }
+
+function siblingRoute(filePath: string, relativePath: string) {
+  return {
+    worktreeId: 'wt-repo-b',
+    relativePath,
+    executionHostId: 'runtime:env-linux' as const,
+    filePath
+  }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.mocked(hostOpensGrantedFilesInPlace).mockResolvedValue(true)
+  vi.mocked(hostStreamsGrantedFiles).mockResolvedValue(true)
+})
+
+describe('placeAbsoluteTab for cross-workspace read-only preview tabs', () => {
+  it('keeps a restored media, image, or PDF tab in place as a read-only grant when the host streams granted files', async () => {
+    for (const file of [
+      { path: '/srv/repo-b/audio.wav', rel: 'audio.wav', bytes: 39_000_000 },
+      { path: '/srv/repo-b/photo.png', rel: 'photo.png', bytes: 3_000_000 },
+      { path: '/srv/repo-b/doc.pdf', rel: 'doc.pdf', bytes: 8_000_000 }
+    ]) {
+      vi.mocked(findWorkspaceFileRoute).mockReturnValueOnce(siblingRoute(file.path, file.rel))
+      vi.mocked(grantRestoredHostFile).mockResolvedValueOnce({
+        grantId: 'grant-restored',
+        readOnly: false,
+        byteLength: file.bytes,
+        binary: true
+      })
+
+      const placement = await placeAbsoluteTab({
+        state: STATE,
+        worktreeId: 'folder:fw-chat',
+        tab: { worktreeId: 'folder:fw-chat', filePath: file.path },
+        executionHostId: 'runtime:env-linux',
+        readTarget: READ_TARGET,
+        runtimeEnvironmentId: 'env-linux'
+      })
+
+      expect(placement).toEqual({
+        kind: 'grant',
+        grantId: 'grant-restored',
+        readOnly: true,
+        byteLength: file.bytes,
+        binary: true,
+        pairing: 7
+      })
+    }
+  })
+
+  it('still moves non-preview binaries and large editable files to the holding workspace', async () => {
+    for (const file of [
+      { path: '/srv/repo-b/archive.zip', rel: 'archive.zip', bytes: 50_000, binary: true as const },
+      { path: '/srv/repo-b/huge.ts', rel: 'huge.ts', bytes: 500_000, binary: undefined },
+      { path: '/srv/repo-b/diagram.svg', rel: 'diagram.svg', bytes: 400_000, binary: undefined }
+    ]) {
+      const route = siblingRoute(file.path, file.rel)
+      vi.mocked(findWorkspaceFileRoute).mockReturnValueOnce(route)
+      vi.mocked(grantRestoredHostFile).mockResolvedValueOnce({
+        grantId: 'grant-restored',
+        readOnly: false,
+        byteLength: file.bytes,
+        ...(file.binary ? { binary: true as const } : {})
+      })
+
+      const placement = await placeAbsoluteTab({
+        state: STATE,
+        worktreeId: 'folder:fw-chat',
+        tab: { worktreeId: 'folder:fw-chat', filePath: file.path },
+        executionHostId: 'runtime:env-linux',
+        readTarget: READ_TARGET,
+        runtimeEnvironmentId: 'env-linux'
+      })
+
+      expect(placement).toEqual({ kind: 'move', route })
+    }
+  })
+
+  it('moves restored preview binaries to the holding workspace when the host cannot stream granted files', async () => {
+    vi.mocked(hostStreamsGrantedFiles).mockResolvedValue(false)
+    const route = siblingRoute('/srv/repo-b/audio.wav', 'audio.wav')
+    vi.mocked(findWorkspaceFileRoute).mockReturnValueOnce(route)
+    vi.mocked(grantRestoredHostFile).mockResolvedValueOnce({
+      grantId: 'grant-restored',
+      readOnly: false,
+      byteLength: 39_000_000,
+      binary: true
+    })
+
+    const placement = await placeAbsoluteTab({
+      state: STATE,
+      worktreeId: 'folder:fw-chat',
+      tab: { worktreeId: 'folder:fw-chat', filePath: '/srv/repo-b/audio.wav' },
+      executionHostId: 'runtime:env-linux',
+      readTarget: READ_TARGET,
+      runtimeEnvironmentId: 'env-linux'
+    })
+
+    expect(placement).toEqual({ kind: 'move', route })
+  })
+})

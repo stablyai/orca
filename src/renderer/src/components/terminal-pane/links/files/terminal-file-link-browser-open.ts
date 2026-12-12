@@ -36,14 +36,17 @@ export async function openResolvedHtmlFileInBrowser(
       { status: 'browser-tab', url, title },
       context,
       (current) =>
-        getWorkspaceClientCreationActionPolicy(current, params.worktreeId)['managed-browser']
-          .state === 'enabled'
+        getWorkspaceClientCreationActionPolicy(
+          current,
+          params.placementWorkspaceId ?? params.worktreeId
+        )['managed-browser'].state === 'enabled'
     )
   }
-  if (params.worktreeId) {
-    activateAndRevealWorkspace(params.worktreeId, { providesInitialSurface: true })
+  const placementWorkspaceId = params.placementWorkspaceId ?? params.worktreeId
+  if (placementWorkspaceId) {
+    activateAndRevealWorkspace(placementWorkspaceId, { providesInitialSurface: true })
   }
-  state.createBrowserTab(params.worktreeId, url, {
+  state.createBrowserTab(placementWorkspaceId, url, {
     title,
     activate: true,
     ...(params.clientLocal ? { browserRuntimeEnvironmentId: null } : {})
@@ -94,12 +97,14 @@ export function openTerminalHtmlFileInBrowser(params: TerminalHtmlFileBrowserTar
   if (plan.status !== 'doc-preview') {
     return false
   }
+  const placementWorkspaceId = params.placementWorkspaceId ?? params.worktreeId
   if (!params.linkContext) {
-    activateAndRevealWorkspace(params.worktreeId, { providesInitialSurface: true })
+    activateAndRevealWorkspace(placementWorkspaceId, { providesInitialSurface: true })
   }
   openFileInBrowserTab({
     filePath: params.filePath,
     worktreeId: params.worktreeId,
+    ...(params.placementWorkspaceId ? { placementWorkspaceId: params.placementWorkspaceId } : {}),
     ...(params.linkContext ? { fileExecutionHostId: params.fileExecutionHostId } : {}),
     ...(params.linkContext
       ? {

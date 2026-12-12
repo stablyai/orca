@@ -24,8 +24,10 @@ import { HostFileRefusal, hostAbsentRefusal } from './host-file-refusal'
 import { isHtmlFilePath } from '../links/files/local-html-file-destinations'
 import {
   grantServesInPlace,
+  grantServesReadOnlyPreviewInPlace,
   hostOpensGrantedFilesInPlace,
   hostSavesGrantedFiles,
+  hostStreamsGrantedFiles,
   isSshWorkspaceGrantRefusal
 } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
 
@@ -112,7 +114,8 @@ async function statClientLocalFile(
  */
 async function resolveInClickedWorkspace(
   resolveOnHost: (crossWorkspace: boolean) => Promise<RuntimeTerminalPathResolution>,
-  clickedWorktreeId: string
+  clickedWorktreeId: string,
+  canStreamGrantedFiles: () => Promise<boolean>
 ): Promise<RuntimeTerminalPathResolution> {
   const holder = await resolveOnHost(true)
   if (
@@ -133,9 +136,24 @@ async function resolveInClickedWorkspace(
     }
     throw error
   }
-  return inPlace.openTarget?.kind === 'absolute-file' && grantServesInPlace(inPlace.openTarget)
-    ? inPlace
-    : holder
+  if (inPlace.openTarget?.kind !== 'absolute-file') {
+    return holder
+  }
+  if (grantServesInPlace(inPlace.openTarget)) {
+    return inPlace
+  }
+  // Why: media, raster image, and PDF viewers never save through the grant, so range-streamed
+  // grants can open them read-only here instead of switching to the holding workspace.
+  if (
+    grantServesReadOnlyPreviewInPlace(inPlace.openTarget.absolutePath) &&
+    (await canStreamGrantedFiles())
+  ) {
+    return {
+      ...inPlace,
+      openTarget: { ...inPlace.openTarget, readOnly: true }
+    }
+  }
+  return holder
 }
 
 /** An unanswered probe opens the file where it lives, as before. */
@@ -201,7 +219,9 @@ export async function resolveHostWorkspaceFile(
     !source.openWithSystemDefault &&
     !isHtmlFilePath(absolutePath) &&
     (await opensInPlace(environmentId))
-      ? await resolveInClickedWorkspace(resolveOnHost, context.worktreeId)
+      ? await resolveInClickedWorkspace(resolveOnHost, context.worktreeId, () =>
+          hostStreamsGrantedFiles(environmentId)
+        )
       : await resolveOnHost(true)
   const relativePath = resolved.relativePath
   if (relativePath === null || !resolved.absolutePath) {

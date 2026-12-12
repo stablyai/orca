@@ -14,7 +14,9 @@ import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environm
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import {
   grantServesInPlace,
+  grantServesReadOnlyPreviewInPlace,
   hostOpensGrantedFilesInPlace,
+  hostStreamsGrantedFiles,
   isSshWorkspaceGrantRefusal
 } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
 import { grantRestoredHostFile } from './restored-host-file-grant'
@@ -66,6 +68,12 @@ export async function placeAbsoluteTab(
         const granted = await grantHere(args.readTarget, worktreeId, tab.filePath)
         if (grantServesInPlace(granted)) {
           return granted
+        }
+        if (
+          grantServesReadOnlyPreviewInPlace(tab.filePath) &&
+          (await hostStreamsGrantedFiles(readTarget.environmentId))
+        ) {
+          return { ...granted, readOnly: true }
         }
       } catch (error) {
         // Why: moving is permanent, so only the SSH refusal moves; anything else fails retryably.
