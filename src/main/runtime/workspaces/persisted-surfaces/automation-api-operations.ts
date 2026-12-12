@@ -7,6 +7,7 @@ import type {
 import type { Automation } from '../../../../shared/automations/automation-definition'
 import type {
   AutomationRun,
+  AutomationRunStarter,
   ReadonlyAutomationRun
 } from '../../../../shared/automations/history/automation-run'
 import type {
@@ -181,10 +182,11 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
 
   runAutomationNow(
     id: string,
-    expectedOwner?: AutomationOwnerPrecondition
+    expectedOwner?: AutomationOwnerPrecondition,
+    startedBy?: AutomationRunStarter
   ): Promise<AutomationRun> {
     return this.automation.withExternalProbePriority(() =>
-      this.automation.runNow(id, expectedOwner)
+      this.automation.runNow(id, expectedOwner, startedBy)
     )
   }
 

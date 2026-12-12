@@ -20,6 +20,7 @@ import {
   BotLarkStartQr
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { larkConnectorOn } from '../../../lark/lark-switch'
+import { buildLarkDiagnosticsBundle } from '../../../lark/lark-diagnostics'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
 import type { LarkHostService } from '../../../lark/lark-host-service'
 import { listLarkCandidatePeople } from '../../../lark/lark-people-directory'
@@ -164,10 +165,33 @@ export const BOT_LARK_METHODS = [
         }
         const client =
           host.getRestClient(appId) ??
-          new LarkRestClient({ appId: cred.appId, appSecret: cred.appSecret, region: cred.region })
+          new LarkRestClient({
+            appId: cred.appId,
+            appSecret: cred.appSecret,
+            region: cred.region,
+            ...(host.domainOverride ? { baseUrl: host.domainOverride } : {})
+          })
         const probe = await client.probeAccess()
         if (probe.status !== 'auth_error') {
-          await host.credentialStore.updateApp(appId, { groupMsgStatus: probe.groupMsgStatus })
+          await host.updateAppMetadata(appId, {
+            groupMsgStatus: probe.groupMsgStatus,
+            ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
+            ...(probe.botName ? { botName: probe.botName } : {})
+          })
+          const savedEntry = ctx.runtime.bots
+            .list()
+            .find((b) => b.id === cred.botId)
+            ?.larkApps?.find((entry) => entry.appId === appId)
+          const nextBotName = probe.botName ?? cred.botName
+          if (nextBotName && nextBotName !== savedEntry?.botName) {
+            await ctx.runtime.bots
+              .update(cred.botId, (saved) => ({
+                larkApps: (saved.larkApps ?? []).map((entry) =>
+                  entry.appId === appId ? { ...entry, botName: nextBotName } : entry
+                )
+              }))
+              .catch(() => undefined)
+          }
         }
         return ok({ status: probe.status, groupMsgStatus: probe.groupMsgStatus })
       })
@@ -219,19 +243,16 @@ export const BOT_LARK_METHODS = [
         if (!app) {
           return fail('app_not_found')
         }
-        const masked =
-          app.appId.length > 8 ? `${app.appId.slice(0, 4)}****${app.appId.slice(-4)}` : 'cli_****'
         return ok({
           json: JSON.stringify(
-            {
+            buildLarkDiagnosticsBundle({
               region: app.region,
-              platform: process.platform,
-              appId: masked,
+              appId: app.appId,
               wsState: app.wsState,
               wsHistory: app.wsHistory,
               apiErrors: app.apiErrors,
-              groupMsgStatus: app.groupMsgStatus ?? 'unknown'
-            },
+              groupMsgStatus: app.groupMsgStatus
+            }),
             null,
             2
           )

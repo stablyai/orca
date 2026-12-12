@@ -4,6 +4,7 @@ import {
 } from '../../../shared/file-preview/file-preview-kind'
 import { localLogFileIdentity } from '../../ai-vault/transcripts/local-log-tail-reader'
 import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
+import { MAX_NOTEBOOK_FILE_BYTES } from '../../../shared/editor/notebooks/notebook-size-limits'
 import {
   fileTooLargeError,
   openLocalRegularFile,
@@ -30,7 +31,7 @@ export type LocalFileContent = {
 /** One open, one handle: the size check, binary probe and read all see the same regular file. */
 export async function readLocalFileContent(
   filePath: string,
-  options: { imageBySignature?: boolean } = {}
+  options: { imageBySignature?: boolean; notebookLimit?: boolean } = {}
 ): Promise<LocalFileContent> {
   const { handle, stats } = await openLocalRegularFile(filePath)
   try {
@@ -40,7 +41,11 @@ export async function readLocalFileContent(
       (options.imageBySignature && extension === ''
         ? (await readImageFileSignature(handle))?.mimeType
         : undefined)
-    const sizeLimit = mimeType ? MAX_PREVIEWABLE_BINARY_SIZE : MAX_TEXT_FILE_SIZE
+    const sizeLimit = mimeType
+      ? MAX_PREVIEWABLE_BINARY_SIZE
+      : options.notebookLimit && extension === '.ipynb'
+        ? MAX_NOTEBOOK_FILE_BYTES
+        : MAX_TEXT_FILE_SIZE
     if (stats.size > sizeLimit) {
       throw fileTooLargeError(stats.size, sizeLimit)
     }

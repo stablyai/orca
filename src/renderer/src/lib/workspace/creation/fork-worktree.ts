@@ -1,5 +1,7 @@
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { useAppStore } from '@/store/index'
+import { translate } from '@/i18n/i18n'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
 import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
@@ -53,6 +55,15 @@ export function forkCreationHostId(
   return endpoint.kind === 'environment' ? toRuntimeExecutionHostId(endpoint.environmentId) : at
 }
 
+/** 'Fork of <source>', the source cut so the title stays within 120 code units. */
+function forkDisplayName(sourceName: string): string {
+  const template = (name: string): string =>
+    translate('auto.components.terminal.pane.terminal.agent.session.fork.displayName', 'Fork of {{name}}', {
+      name
+    })
+  return template(sliceAtCodeUnitLimit(sourceName, Math.max(1, 120 - template('').length)))
+}
+
 type CreatedForkWorktree = Awaited<
   ReturnType<ReturnType<typeof useAppStore.getState>['createWorktree']>
 >['worktree']
@@ -97,7 +108,7 @@ export async function createForkWorktree(input: {
     confirmedSetup.setupDecision,
     undefined,
     input.source,
-    input.displayName || `Fork of ${input.sourceDisplayName || name}`,
+    input.displayName || forkDisplayName(input.sourceDisplayName || name),
     undefined,
     undefined,
     undefined,
