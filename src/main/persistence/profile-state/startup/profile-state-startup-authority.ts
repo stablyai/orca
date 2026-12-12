@@ -64,6 +64,14 @@ export async function createProfileStateStoreForStartup(
     options.runtime === 'desktop' && options.storageAuthority === 'desktop'
       ? getOnboardingAgentSurfaceAssignment(options.onboardingAgentSurfaceLaunch)
       : undefined
+  const switchingFile =
+    options.storageAuthority === 'runtime' && process.env.ORCA_ACCOUNT_SWITCHING_FILE
+  const switching = switchingFile
+    ? await import('../../../../shared/settings/account-switching-file').then(
+        async ({ readSwitchingFile, switchingUpdate }) =>
+          switchingUpdate(await readSwitchingFile(switchingFile))
+      )
+    : undefined
   const result = await createLiveProfileStateStore(
     {
       ...options,
@@ -80,6 +88,9 @@ export async function createProfileStateStoreForStartup(
           console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error))
     }
   )
+  if (switching) {
+    result.store.updateSettings(switching)
+  }
   // Before any window or client hydrates sessions, or a fresh tab under `C:/` strands the old ones
   // (#57602). Only the authoritative desktop store writes, and a failure never blocks launch.
   if (process.platform === 'win32') {

@@ -39,6 +39,22 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca account list', 'orca account list --agent claude']
   },
   {
+    path: ['account', 'switching'],
+    summary: 'Read live automatic switching settings or stage them for server startup',
+    usage: 'orca account switching [--mode on|off] [--paused-accounts <json>] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'mode', 'paused-accounts'],
+    notes: [
+      'Without options, read the running local host. Writes take effect on the next server start.',
+      'Set ORCA_ACCOUNT_SWITCHING_FILE to the same absolute JSON path in the host shell and server environment. Protect its directory and grant the server read access.',
+      'The file accepts automaticAccountSwitching (boolean) and pausedAccounts (provider to saved account IDs). Omitted settings keep their values. A supplied map replaces every pause. Use {} to unpause all.'
+    ],
+    examples: [
+      'orca account switching --mode on',
+      'orca account switching --paused-accounts \'{"claude":["saved-id"]}\'',
+      'orca account switching --json'
+    ]
+  },
+  {
     path: ['account', 'select'],
     summary: 'Select the account new agent launches use on this Orca host',
     usage:

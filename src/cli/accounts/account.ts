@@ -241,6 +241,7 @@ async function assertAccountImportSupported(
 }
 
 export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
+  'account switching': async (ctx) => (await import('./account-switching.js')).accountSwitching(ctx),
   'account add': async (ctx) => {
     const agentFlag = ctx.flags.get('agent')
     // A valueless flag is true; never silently default it to a different provider's OAuth flow.
