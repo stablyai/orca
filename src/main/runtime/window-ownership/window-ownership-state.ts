@@ -91,6 +91,13 @@ export class WindowOwnershipState {
     }
   }
 
+  /** Publish committed ownership changes once after all state maps and PTY holders have settled. */
+  publishStateChanged(ports: WindowOwnershipPorts): void {
+    this.syncHasClaims()
+    ports.windows.broadcastChanged(this.claimsSnapshot())
+    this.notifyStateChanged()
+  }
+
   setOnHasClaimsChanged(listener: ((hasClaims: boolean) => void) | null): void {
     this.onHasClaimsChanged = listener
     if (listener && this.hadClaims) {
@@ -185,8 +192,6 @@ export class WindowOwnershipState {
         this.parentWindowKeyByWindow.delete(key)
       }
     }
-    this.syncHasClaims()
-    this.notifyStateChanged()
   }
 
   /** Recompute each secondary window's nesting parent window from O1's roots; returns true if changed. */

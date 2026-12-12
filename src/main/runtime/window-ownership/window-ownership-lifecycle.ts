@@ -64,9 +64,7 @@ export function applyRestoreReserveToState(
   state.applied = desiredOwners(windowClaims, rows, roots)
   // §8 step 2: reserve claimed groups too, so the owner never draws or attaches a claimed tab.
   state.appliedGroups = groupOwnersOfClaims(windowClaims)
-  state.syncHasClaims()
-
-  ports.windows.broadcastChanged(state.claimsSnapshot())
+  state.publishStateChanged(ports)
 }
 
 function commitImmediateNewProjectWorkspaces(
@@ -99,7 +97,7 @@ function commitImmediateNewProjectWorkspaces(
     state.applied.set(item.workspace, item.toWindowKey)
   }
   ports.layout.publishOwnerChange(immediate.map((item) => item.workspace))
-  ports.windows.broadcastChanged(state.claimsSnapshot())
+  state.publishStateChanged(ports)
   return immediate.length
 }
 
@@ -264,7 +262,7 @@ export async function runMembershipReconcile(params: {
     )
   if (pruned.affectedWindowKeys.length === 0 && !hasRemainingLiveChange) {
     if (parentChanged && committedImmediate === 0) {
-      ports.windows.broadcastChanged(state.claimsSnapshot())
+      state.publishStateChanged(ports)
     }
     return
   }

@@ -274,9 +274,8 @@ export class WindowGroupOwnership {
     const split = JSON.stringify(splitByWorkspaceOf(this.state, (ws) => this.read(ws)))
     if (split !== this.lastSplitBroadcast) {
       this.lastSplitBroadcast = split
-      this.ports().windows.broadcastChanged(this.state.claimsSnapshot())
       // Refresh Window menu enablement and titles when a tab window's tab list changes while focused.
-      this.state.notifyStateChanged()
+      this.state.publishStateChanged(this.ports())
     }
   }
 

@@ -61,6 +61,7 @@ export type VisibleWorktreeShortcutTarget = {
 }
 /** Publish rendered order for shortcut parity; [] means no visible rows, null means the list is unmounted. */
 let _publishedVisibleShortcutTargets: VisibleWorktreeShortcutTarget[] | null = null
+let _worktreeViewportKeyboardHandlerCount = 0
 
 export function setVisibleWorktreeShortcutTargets(
   targets: VisibleWorktreeShortcutTarget[] | null
@@ -72,6 +73,17 @@ export function getPublishedVisibleWorktreeShortcutTargets():
   | readonly VisibleWorktreeShortcutTarget[]
   | null {
   return _publishedVisibleShortcutTargets
+}
+
+export function registerWorktreeViewportKeyboardHandler(): () => void {
+  _worktreeViewportKeyboardHandlerCount += 1
+  return () => {
+    _worktreeViewportKeyboardHandlerCount = Math.max(0, _worktreeViewportKeyboardHandlerCount - 1)
+  }
+}
+
+export function hasWorktreeViewportKeyboardHandler(): boolean {
+  return _worktreeViewportKeyboardHandlerCount > 0
 }
 
 /** The unmounted list's visible rows in sidebar sort order, ranked per host copy like the mounted list. */

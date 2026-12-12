@@ -225,11 +225,11 @@ export class RemoteServerWindowFanout {
         }
         const filtered = keys.flatMap((key): WorkspaceLayoutRecordChange[] => {
           const share = sub.shareOf(key)
-          if (share.kind === 'none') {
+          const layout = share.kind === 'none' ? undefined : this.cache.get(key)
+          if (share.kind === 'none' || !layout) {
             return sub.shareFrames.drop(key) ? [{ key, change: 'removed' }] : []
           }
-          const layout = this.cache.get(key)
-          const change = layout ? sub.shareFrames.ownerChange(key, share, layout) : null
+          const change = sub.shareFrames.ownerChange(key, share, layout)
           return change ? [change] : []
         })
         if (filtered.length > 0) {
@@ -287,10 +287,10 @@ export class RemoteServerWindowFanout {
   }
 
   private sendSnapshot(sub: WindowSubscription): void {
-    sub.drawn.clear()
-    for (const key of this.cache.keys()) {
-      sub.groups.forget(key)
+    for (const key of sub.drawn) {
+      sub.shareFrames.drop(key)
     }
+    sub.drawn.clear()
     sub.localSeq = 0
     sub.sentSnapshot = true
     const workspaces = this.cache.snapshot().flatMap((entry) => {

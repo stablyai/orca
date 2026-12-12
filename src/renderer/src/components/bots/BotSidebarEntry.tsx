@@ -40,6 +40,11 @@ import { setBotSidebarChildren } from './bot-sidebar-child-presence'
 import { useBotSidebarPaging } from './bot-sidebar-paging'
 import { useBotsRevealSettle } from './bots-sidebar-reveal-context'
 import { lineHoldsActive } from './bot-window-shortcut-targets'
+import {
+  useBotEntryShortcutWorkersLifecycle,
+  useBotExpandedShortcutWorkersReport,
+  type BotWindowEntryWorkersHandler
+} from './bot-window-scope'
 
 // The bot row's status lane and gap, so a line's status glyph lands under the bot's avatar.
 export const BOT_WORKSPACE_LINE_INDENT = 19
@@ -131,6 +136,7 @@ export function BotSidebarEntry({
   onBeginRenameConsumed,
   alwaysExpanded = false,
   ignoreSleepingWorkers = false,
+  onShortcutWorkersChange,
   selection
 }: {
   bot: Bot
@@ -142,6 +148,7 @@ export function BotSidebarEntry({
   onBeginRenameConsumed?: () => void
   alwaysExpanded?: boolean
   ignoreSleepingWorkers?: boolean
+  onShortcutWorkersChange?: BotWindowEntryWorkersHandler
   selection?: BotSidebarRowSelection
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
@@ -164,6 +171,8 @@ export function BotSidebarEntry({
     [statusWorkspaces]
   )
   const entryKey = botSidebarEntryKey(bot)
+  const listsUnderRow = !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
+  useBotEntryShortcutWorkersLifecycle(onShortcutWorkersChange, entryKey, listsUnderRow)
   useEffect(() => {
     setBotSidebarChildren(entryKey, {
       workspaces: workspaces.length > 0,
@@ -214,7 +223,7 @@ export function BotSidebarEntry({
         }
       />
       {/* Folded or popped out to another window, the bot reads nothing from its host. */}
-      {windowMarkerKey || !botListsUnderRow({ folded, hostDown: offline }) ? null : (
+      {!listsUnderRow ? null : (
         <div
           className={cn(
             // Nested workspace rows' spacing, so a selected row's highlight clears its neighbours.
@@ -236,6 +245,7 @@ export function BotSidebarEntry({
             allowFold={!alwaysExpanded}
             onFoldBot={alwaysExpanded ? undefined : () => toggleCollapsedGroup(groupKey)}
             onOpen={onOpen}
+            onShortcutWorkersChange={onShortcutWorkersChange}
           />
         </div>
       )}
@@ -253,7 +263,8 @@ export function BotSidebarList({
   activeLine,
   onFoldBot,
   onOpen,
-  allowFold = true
+  allowFold = true,
+  onShortcutWorkersChange
 }: {
   bot: Bot
   workspaces: Worktree[]
@@ -264,6 +275,7 @@ export function BotSidebarList({
   onFoldBot?: () => void
   onOpen: () => void
   allowFold?: boolean
+  onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const t = useTranslate()
   const chatTree = useBotOwnChatTree(bot)
@@ -283,10 +295,21 @@ export function BotSidebarList({
   } = useBotSidebarPaging(entryKey)
   // Once the host answers (or can't), the rows a reveal waits for are as listed as they will get.
   useBotsRevealSettle(entryKey, chatTree.state !== 'loading')
-  if (chatTree.state === 'loading') {
+  const loading = chatTree.state === 'loading'
+  const hasChats = chatTree.chats.length > 0
+  const capped = !loading && !hasChats ? capBotWorkspaceLines(workspaces, activeLine) : null
+  const shown = capped ? (showAllWorkspaces ? workspaces : capped.visible) : null
+  useBotExpandedShortcutWorkersReport(
+    onShortcutWorkersChange,
+    entryKey,
+    loading || !hasChats,
+    shown,
+    lineageChildrenByParentIdentity
+  )
+  if (loading) {
     return null
   }
-  if (chatTree.chats.length > 0) {
+  if (hasChats) {
     return (
       <BotSidebarChats
         bot={bot}
@@ -300,14 +323,13 @@ export function BotSidebarList({
         showOlder={showOlderChats}
         onToggleOlder={toggleOlderChats}
         onOpen={onOpen}
+        onShortcutWorkersChange={onShortcutWorkersChange}
       />
     )
   }
-  if (workspaces.length === 0) {
+  if (workspaces.length === 0 || !capped || !shown) {
     return null
   }
-  const capped = capBotWorkspaceLines(workspaces, activeLine)
-  const shown = showAllWorkspaces ? workspaces : capped.visible
   return (
     <>
       {/* Names the lines as workspaces, so they don't read as the bot's chat threads; clicking folds them. */}
