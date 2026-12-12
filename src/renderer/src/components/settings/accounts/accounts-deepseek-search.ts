@@ -62,6 +62,18 @@ export const getAccountsDeepSeekBalanceRowSearchEntry = createLocalizedCatalog(
       'auto.components.settings.DeepSeekAccountsSection.balanceDescription',
       'Live prepaid balance for the linked DeepSeek API account.'
     ),
-    keywords: DEEPSEEK_ROW_SEARCH_KEYWORDS
+    keywords: [
+      ...DEEPSEEK_ROW_SEARCH_KEYWORDS,
+      ...translateSearchKeyword(
+        'auto.components.settings.DeepSeekAccountsSection.balanceTitle',
+        'Account balance',
+        { englishOnly: true }
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.DeepSeekAccountsSection.balanceDescription',
+        'Live prepaid balance for the linked DeepSeek API account.',
+        { englishOnly: true }
+      )
+    ]
   })
 )
