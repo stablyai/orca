@@ -21,6 +21,7 @@ import { useBotHostLabel } from '../use-bot-host-label'
 import { useGoogleHost } from './google-connect-client'
 import { setBotGoogle } from './set-bot-google'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { googleSignInChoices } from './google-account-readiness'
 import {
   botGoogleConnectState,
@@ -193,8 +194,15 @@ export function BotGoogleCard({
                     <span key={account.email} className="block">
                       <span className="block truncate">{account.email}</span>
                       {account.status !== 'connected' ? (
-                        <span className="flex items-center gap-1.5 text-muted-foreground">
-                          <span className={STATUS_DOT_CLASSES.attention} aria-hidden />
+                        // Inline, so a long translation wraps and Reconnect moves to the next line.
+                        <span className="block text-muted-foreground">
+                          <span
+                            className={cn(
+                              STATUS_DOT_CLASSES.attention,
+                              'mr-1.5 inline-block align-middle'
+                            )}
+                            aria-hidden
+                          />
                           {t('bots.google.row.signedOut', 'Signed out by Google')}
                           {' · '}
                           <Button
