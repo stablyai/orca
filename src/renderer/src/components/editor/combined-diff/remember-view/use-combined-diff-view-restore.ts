@@ -205,7 +205,9 @@ export function useCombinedDiffViewRestore({
           ? cached.sections
           : cached.sections.map((section) => ({
               ...section,
-              collapsed: collapsedPreference
+              collapsed: collapsedPreference,
+              // The override reopens test sections, so hiding has to decide them again.
+              collapsedByHide: undefined
             }))
       sectionsRef.current = restoredSections
       setSections(restoredSections)

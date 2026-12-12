@@ -19,6 +19,7 @@ import {
 import { useSourceControlHeaderActionsSlot } from './header-actions-slot'
 import { useSourceControlScope } from './worktree-scope'
 import { SourceControlViewModeToggle } from './view-mode-toggle'
+import { SourceControlHideTestFilesToggle } from './hide-test-files-toggle'
 import {
   SourceControlFilterRow,
   SourceControlFilterToggle,
@@ -110,6 +111,7 @@ export function SourceControlHeaderToolbar({
               <>
                 {graphControl}
                 <SourceControlFilterToggle {...filterProps} embedded ref={toggleRef} />
+                <SourceControlHideTestFilesToggle panelActions={panelActions} />
                 <SourceControlViewModeToggle panelActions={panelActions} />
                 <SourceControlHeaderOverflowMenu panelActions={panelActions} />
               </>,
@@ -146,6 +148,7 @@ export function SourceControlHeaderToolbar({
             <span className="min-w-0 flex-1" aria-hidden="true" />
             {graphControl}
             <SourceControlFilterToggle {...filterProps} embedded={false} ref={toggleRef} />
+            <SourceControlHideTestFilesToggle panelActions={panelActions} className="size-7" />
             <SourceControlViewModeToggle panelActions={panelActions} className="size-7" />
             <SourceControlHeaderOverflowMenu panelActions={panelActions} />
           </>
