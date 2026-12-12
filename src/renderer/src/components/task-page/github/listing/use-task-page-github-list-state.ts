@@ -11,6 +11,7 @@ import { taskPageGitHubResumeCache } from '@/components/task-page/github/cache/t
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import { useAppStore } from '@/store/index'
 import type { GitHubListRestoreWrite } from './task-page-github-list-scroll-restore'
+import { appStoreActions } from '@/store/actions'
 export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
   const {
     pageData,
@@ -106,8 +107,8 @@ export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
     countedTotalPagesRef.current = countedTotalPages
   })
   const hardRefreshEpochRef = useRef(0)
-  const fetchWorkItemsNextPage = useAppStore((s) => s.fetchWorkItemsNextPage)
-  const countWorkItemsAcrossRepos = useAppStore((s) => s.countWorkItemsAcrossRepos)
+  const fetchWorkItemsNextPage = appStoreActions.fetchWorkItemsNextPage
+  const countWorkItemsAcrossRepos = appStoreActions.countWorkItemsAcrossRepos
   useEffect(() => {
     const page = pages[currentPage]
     if (!taskResumeApplied || taskSource !== 'github' || githubMode !== 'items' || !page) {

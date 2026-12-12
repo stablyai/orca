@@ -1,0 +1,477 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  findDocumentHighlightsInText,
+  findLinkedJsxTagRangesInText,
+  isCursorLikelyInJsxTagName
+} from './ast-editor-queries'
+import { clearComposerPsr4Cache } from './language-import-resolvers'
+import { clearJavaSiblingDirCache } from './package-sibling-resolver'
+import {
+  findCppLocalSymbolCandidates,
+  findJavaLocalSymbolImport,
+  findPythonAbsoluteSymbolImport,
+  stripPythonTripleQuotedStrings
+} from './polyglot-import-resolvers'
+import {
+  clearDefinitionResolutionCache,
+  resolveSymbolDefinitions,
+  type DefinitionSearchHost
+} from './symbol-definition-resolver'
+import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
+
+describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgrep)', () => {
+  beforeEach(() => {
+    clearDefinitionResolutionCache()
+    clearComposerPsr4Cache()
+    clearJavaSiblingDirCache()
+  })
+
+  it('resolves Python repo-local absolute imports (`from app.pkg import fn as alias`, `src/` layout, and `import pkg.mod`) without ripgrep', async () => {
+    const files: Record<string, string> = {
+      '/repo/src/app/billing.py': [
+        '# Charges a customer card.',
+        'def charge_card(amount: int) -> bool:',
+        '    return amount > 0',
+        ''
+      ].join('\n')
+    }
+    const searchFiles = vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false }))
+    const host: DefinitionSearchHost = {
+      searchFiles,
+      readFile: async (p) => (files[p] ? { content: files[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in files)
+    }
+
+    const pyCaller = `from app.billing import charge_card as bill\nbill(42)\n`
+    const hover = await resolveSymbolHoverPreview(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/app/main.py',
+        relativePath: 'src/app/main.py',
+        languageId: 'python',
+        sourceText: pyCaller,
+        lineText: 'bill(42)',
+        lineNumber: 2,
+        column: 2,
+        symbolName: 'bill'
+      },
+      host,
+      () => 'python'
+    )
+    expect(hover?.signature).toBe('def charge_card(amount: int) -> bool:')
+    expect(hover?.locationLabel).toBe('src/app/billing.py:2')
+    expect(searchFiles).not.toHaveBeenCalled()
+
+    // `import app.billing as b` resolves as a module target (line 1) even without a `def b`.
+    const modTargets = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/app/main.py',
+        relativePath: 'src/app/main.py',
+        languageId: 'python',
+        sourceText: `import app.billing as b\nb.charge_card(1)\n`,
+        lineText: 'b.charge_card(1)',
+        lineNumber: 2,
+        column: 1,
+        symbolName: 'b',
+        disableWorkspaceSearch: true
+      },
+      host
+    )
+    expect(modTargets.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['src/app/billing.py:1'])
+
+    // Verify `from app import billing` includes submodule candidate before `__init__.py`.
+    const subMod = findPythonAbsoluteSymbolImport(`from app import billing\n`, 'billing')
+    expect(subMod?.candidates).toContain('src/app/billing.py')
+  })
+
+  it('resolves Java explicit/static imports (across src/test/java -> src/main/java) and same-package siblings with package checks', async () => {
+    const files: Record<string, string> = {
+      '/repo/svc/src/main/java/com/acme/billing/InvoiceService.java': [
+        'package com.acme.billing;',
+        '/** Creates customer invoices. */',
+        'public class InvoiceService {',
+        '  public static void issue() {}',
+        '}',
+        ''
+      ].join('\n'),
+      '/repo/svc/src/main/java/com/acme/app/Helper.java': [
+        'package com.acme.app;',
+        'public class Helper {}',
+        ''
+      ].join('\n'),
+      '/repo/svc/src/main/java/com/acme/app/WrongPkg.java': [
+        'package com.other;',
+        'public class Helper {}',
+        ''
+      ].join('\n')
+    }
+    const searchFiles = vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false }))
+    const host: DefinitionSearchHost = {
+      searchFiles,
+      readFile: async (p) => (files[p] ? { content: files[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in files),
+      listDir: async () => [
+        { name: 'Main.java', isDirectory: false },
+        { name: 'WrongPkg.java', isDirectory: false },
+        { name: 'Helper.java', isDirectory: false }
+      ]
+    }
+
+    // Test file under `svc/src/test/java` imports class from `svc/src/main/java`.
+    const testSrc = [
+      'package com.acme.app;',
+      'import com.acme.billing.InvoiceService;',
+      'class MainTest { InvoiceService svc; }',
+      ''
+    ].join('\n')
+    const hover = await resolveSymbolHoverPreview(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/svc/src/test/java/com/acme/app/MainTest.java',
+        relativePath: 'svc/src/test/java/com/acme/app/MainTest.java',
+        languageId: 'java',
+        sourceText: testSrc,
+        lineText: 'class MainTest { InvoiceService svc; }',
+        lineNumber: 3,
+        column: 20,
+        symbolName: 'InvoiceService'
+      },
+      host,
+      () => 'java'
+    )
+    expect(hover?.locationLabel).toBe('svc/src/main/java/com/acme/billing/InvoiceService.java:3')
+    expect(hover?.docComment).toBe('Creates customer invoices.')
+    expect(searchFiles).not.toHaveBeenCalled()
+
+    // Same-package sibling `.java` resolves `Helper.java` and skips mismatched `package com.other;`.
+    const siblingTargets = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/svc/src/main/java/com/acme/app/Main.java',
+        relativePath: 'svc/src/main/java/com/acme/app/Main.java',
+        languageId: 'java',
+        sourceText: `package com.acme.app;\nclass Main { Helper h; }\n`,
+        lineText: 'class Main { Helper h; }',
+        lineNumber: 2,
+        column: 15,
+        symbolName: 'Helper',
+        disableWorkspaceSearch: true
+      },
+      host
+    )
+    expect(siblingTargets.map((t) => `${t.relativePath}:${t.line}`)).toEqual([
+      'svc/src/main/java/com/acme/app/Helper.java:2'
+    ])
+
+    // Static import resolves to declaring class file.
+    const staticImp = findJavaLocalSymbolImport(
+      `package com.acme.app;\nimport static com.acme.billing.InvoiceService.issue;\n`,
+      'svc/src/main/java/com/acme/app/Main.java',
+      'issue'
+    )
+    expect(staticImp?.candidates).toContain(
+      'svc/src/main/java/com/acme/billing/InvoiceService.java'
+    )
+  })
+
+  it('resolves C/C++ paired header/source files (`src/ <-> include/`) and local `#include "..."` while blocking traversal/absolute paths', async () => {
+    const files: Record<string, string> = {
+      '/repo/include/net/codec.hpp': [
+        '// Decodes a wire frame.',
+        'int decodeFrame(int len);',
+        ''
+      ].join('\n')
+    }
+    const searchFiles = vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false }))
+    const host: DefinitionSearchHost = {
+      searchFiles,
+      readFile: async (p) => (files[p] ? { content: files[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in files)
+    }
+
+    const cppSrc = `#include "net/codec.hpp"\nint run() { return decodeFrame(8); }\n`
+    const hover = await resolveSymbolHoverPreview(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/net/codec.cpp',
+        relativePath: 'src/net/codec.cpp',
+        languageId: 'cpp',
+        sourceText: cppSrc,
+        lineText: 'int run() { return decodeFrame(8); }',
+        lineNumber: 2,
+        column: 22,
+        symbolName: 'decodeFrame'
+      },
+      host,
+      () => 'cpp'
+    )
+    expect(hover?.locationLabel).toBe('include/net/codec.hpp:2')
+    expect(hover?.docComment).toBe('Decodes a wire frame.')
+    expect(searchFiles).not.toHaveBeenCalled()
+
+    // Absolute & escaping `#include` directives must be rejected.
+    const bad = findCppLocalSymbolCandidates(
+      `#include "/etc/passwd"\n#include "../../../secret.h"\n`,
+      'src/app.cpp',
+      'x'
+    )
+    expect(bad?.candidates.some((c) => c.includes('passwd') || c.includes('secret'))).toBe(false)
+  })
+})
+
+describe('AST Document Highlight (Write vs Read, comment/string exclusion)', () => {
+  it('highlights declaration as Write and usages as Read while skipping comments, strings, and keywords', async () => {
+    const src = [
+      '// computeTotal is mentioned in a comment',
+      'function computeTotal(n: number) {',
+      '  const label = "computeTotal"',
+      '  return n + 1',
+      '}',
+      'const out = computeTotal(5)',
+      ''
+    ].join('\n')
+
+    const onUsage = await findDocumentHighlightsInText('typescript', src, 6, 15, 'computeTotal')
+    expect(onUsage).toEqual([
+      { line: 2, column: 10, endLine: 2, endColumn: 22, isDeclaration: true },
+      { line: 6, column: 13, endLine: 6, endColumn: 25, isDeclaration: false }
+    ])
+
+    // Cursor inside comment or string returns empty highlights.
+    expect(await findDocumentHighlightsInText('typescript', src, 1, 5, 'computeTotal')).toEqual([])
+    expect(await findDocumentHighlightsInText('typescript', src, 3, 20, 'computeTotal')).toEqual([])
+  })
+})
+
+describe('AST Linked JSX/TSX Tag Editing (#45073)', () => {
+  it('pairs opening/closing tags, member tags, and nested same-name tags while ignoring generics, comparisons, self-closing tags, and fragments', async () => {
+    const tsx = [
+      'type Box<T> = { items: Array<T> }',
+      'const check = a < b',
+      'export function Demo() {',
+      '  return (',
+      '    <Modal.Header>',
+      '      <div>',
+      '        <div>inner</div>',
+      '        <Input />',
+      '        <>frag</>',
+      '      </div>',
+      '    </Modal.Header>',
+      '  )',
+      '}',
+      ''
+    ].join('\n')
+
+    // Member expression tag `<Modal.Header>` <-> `</Modal.Header>` (from opening and closing, including end of tag name).
+    const openMember = await findLinkedJsxTagRangesInText('tsx', tsx, 5, 8)
+    expect(openMember).toEqual({
+      open: { line: 5, column: 6, endLine: 5, endColumn: 18 },
+      close: { line: 11, column: 7, endLine: 11, endColumn: 19 }
+    })
+    const closeMemberAtEnd = await findLinkedJsxTagRangesInText('tsx', tsx, 11, 19)
+    expect(closeMemberAtEnd).toEqual(openMember)
+
+    // Nested same-name `<div>`: outer pairs with line 10, inner pairs with line 7!
+    const outerDiv = await findLinkedJsxTagRangesInText('tsx', tsx, 6, 9)
+    expect(outerDiv).toEqual({
+      open: { line: 6, column: 8, endLine: 6, endColumn: 11 },
+      close: { line: 10, column: 9, endLine: 10, endColumn: 12 }
+    })
+    const innerDiv = await findLinkedJsxTagRangesInText('tsx', tsx, 7, 11)
+    expect(innerDiv).toEqual({
+      open: { line: 7, column: 10, endLine: 7, endColumn: 13 },
+      close: { line: 7, column: 21, endLine: 7, endColumn: 24 }
+    })
+
+    // TypeScript generics, comparisons, self-closing tags, and fragments must return null.
+    expect(await findLinkedJsxTagRangesInText('tsx', tsx, 1, 10)).toBeNull()
+    expect(await findLinkedJsxTagRangesInText('tsx', tsx, 1, 30)).toBeNull()
+    expect(await findLinkedJsxTagRangesInText('tsx', tsx, 2, 16)).toBeNull()
+    expect(await findLinkedJsxTagRangesInText('tsx', tsx, 8, 12)).toBeNull()
+    expect(await findLinkedJsxTagRangesInText('tsx', tsx, 9, 10)).toBeNull()
+
+    // Namespaced JSX tag `<svg:path>` pairs cleanly too.
+    const svgPair = await findLinkedJsxTagRangesInText(
+      'tsx',
+      `const x = <svg:path>hi</svg:path>\n`,
+      1,
+      15
+    )
+    expect(svgPair).toEqual({
+      open: { line: 1, column: 12, endLine: 1, endColumn: 20 },
+      close: { line: 1, column: 25, endLine: 1, endColumn: 33 }
+    })
+  })
+})
+
+describe('Co-worker review regression invariants', () => {
+  beforeEach(() => {
+    clearDefinitionResolutionCache()
+    clearComposerPsr4Cache()
+    clearJavaSiblingDirCache()
+  })
+
+  it('prevents Java wildcard shadowing, preserves imports after `// /*`, jumps Python module aliases to line 1, and highlights PHP `$foo` + Bash `"$x"`', async () => {
+    // Java explicit import beats earlier wildcard import, and `// /*` comment does not erase imports.
+    const javaImp = findJavaLocalSymbolImport(
+      [
+        '// note about /* comment syntax',
+        'package com.acme.app;',
+        'import static com.acme.Other.*;',
+        'import com.acme.billing.InvoiceService;',
+        '/** Javadoc */',
+        'class Main { InvoiceService svc; }'
+      ].join('\n'),
+      'svc/src/main/java/com/acme/app/Main.java',
+      'InvoiceService'
+    )
+    expect(javaImp?.candidates[0]).toBe('svc/src/main/java/com/acme/billing/InvoiceService.java')
+    expect(javaImp?.candidates.some((c) => c.includes('Other.java'))).toBe(false)
+
+    // Python `import app.billing as b` jumps to line 1 even if `billing.py` defines `b = 0`.
+    const pyFiles: Record<string, string> = {
+      '/repo/app/billing.py': '# billing\n\n\nb = 0\n'
+    }
+    const pyTargets = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/app/main.py',
+        relativePath: 'app/main.py',
+        languageId: 'python',
+        sourceText: `import app.billing as b\nb\n`,
+        lineText: 'b',
+        lineNumber: 2,
+        column: 1,
+        symbolName: 'b',
+        disableWorkspaceSearch: true
+      },
+      {
+        searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+        readFile: async (p) => (pyFiles[p] ? { content: pyFiles[p] } : null),
+        pathsExist: async (paths) => paths.map((p) => p in pyFiles)
+      }
+    )
+    expect(pyTargets.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['app/billing.py:1'])
+
+    // PHP `$foo` variable (including `"$foo"` interpolation) highlights `$foo = 1` as Write.
+    const phpSrc = `<?php\n$foo = 1;\n$msg = "$foo";\necho $foo;\n`
+    const phpHits = await findDocumentHighlightsInText('php', phpSrc, 2, 1, '$foo')
+    expect(phpHits.map((h) => [h.line, h.isDeclaration])).toEqual([
+      [2, true],
+      [3, false],
+      [4, false]
+    ])
+
+    // Bash interpolated `"$x ${x}"` highlights `x=1` as Write.
+    const bashSrc = `x=1\necho "$x \${x}"\n`
+    const bashHits = await findDocumentHighlightsInText('bash', bashSrc, 1, 1, 'x')
+    expect(bashHits.map((h) => `${h.line}:${h.column}:${h.isDeclaration}`)).toEqual([
+      '1:1:true',
+      '2:8:false',
+      '2:12:false'
+    ])
+
+    // Python local assignment inside function highlights `x = 1` as Write, `return x` as Read.
+    const pyLocal = await findDocumentHighlightsInText(
+      'python',
+      `def f():\n    x = 1\n    return x\n`,
+      2,
+      5,
+      'x'
+    )
+    expect(pyLocal.map((h) => [h.line, h.isDeclaration])).toEqual([
+      [2, true],
+      [3, false]
+    ])
+
+    // Unicode JSX tag names pass both the prefilter and AST pair finder.
+    expect(isCursorLikelyInJsxTagName('const x = <Ünicode>hi</Ünicode>', 13)).toBe(true)
+    const unicodeTag = await findLinkedJsxTagRangesInText(
+      'tsx',
+      `const x = <Ünicode>hi</Ünicode>\n`,
+      1,
+      13
+    )
+    expect(unicodeTag?.open.column).toBe(12)
+    expect(unicodeTag?.close.column).toBe(24)
+
+    // Python docstring `from wrong import charge` is ignored; `pkg/__init__.py` precedes submodule; `import app.billing` binds `app`.
+    const pyDoc = findPythonAbsoluteSymbolImport(
+      stripPythonTripleQuotedStrings(`"""\nfrom wrong import charge\n"""\nfrom pkg import thing\n`),
+      'thing'
+    )
+    expect(pyDoc?.candidates.indexOf('pkg/__init__.py')).toBeLessThan(
+      pyDoc?.candidates.indexOf('pkg/thing.py') ?? -1
+    )
+    expect(
+      findPythonAbsoluteSymbolImport(
+        stripPythonTripleQuotedStrings(`"""\nfrom wrong import charge\n"""\n`),
+        'charge'
+      )
+    ).toBeNull()
+    const pyDotted = findPythonAbsoluteSymbolImport(`import app.billing\n`, 'app')
+    expect(pyDotted?.candidates).toContain('app/__init__.py')
+    expect(findPythonAbsoluteSymbolImport(`import app.billing\n`, 'billing')).toBeNull()
+
+    // Java: explicit member type `import q.Outer.Inner;` checks `q/Outer.java`; same-package beats wildcard `import q.*;` & excludes unnamed package.
+    const memberImp = findJavaLocalSymbolImport(
+      `package p;\nimport q.Outer.Inner;\n`,
+      'src/main/java/p/Main.java',
+      'Inner'
+    )
+    expect(memberImp?.candidates).toContain('src/main/java/q/Outer.java')
+
+    const jFiles: Record<string, string> = {
+      '/repo/src/main/java/p/Main.java': `package p;\nimport q.*;\nclass Main { Helper h; }\n`,
+      '/repo/src/main/java/p/Helper.java': `package p;\nclass Helper {}\n`,
+      '/repo/src/main/java/q/Helper.java': `package q;\nclass Helper {}\n`,
+      '/repo/src/main/java/p/Unnamed.java': `class Unnamed {}\n`
+    }
+    const jHost: DefinitionSearchHost = {
+      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+      readFile: async (p) => (jFiles[p] ? { content: jFiles[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in jFiles),
+      listDir: async (dir) =>
+        dir === '/repo/src/main/java/p'
+          ? [
+              { name: 'Main.java', isDirectory: false },
+              { name: 'Helper.java', isDirectory: false },
+              { name: 'Unnamed.java', isDirectory: false }
+            ]
+          : []
+    }
+    const samePkgBeatsWildcard = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/main/java/p/Main.java',
+        relativePath: 'src/main/java/p/Main.java',
+        languageId: 'java',
+        sourceText: jFiles['/repo/src/main/java/p/Main.java'],
+        lineText: 'class Main { Helper h; }',
+        lineNumber: 3,
+        column: 14,
+        symbolName: 'Helper',
+        disableWorkspaceSearch: true
+      },
+      jHost
+    )
+    expect(samePkgBeatsWildcard.map((t) => t.relativePath)).toEqual(['src/main/java/p/Helper.java'])
+    const unnamedRejected = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/main/java/p/Main.java',
+        relativePath: 'src/main/java/p/Main.java',
+        languageId: 'java',
+        sourceText: jFiles['/repo/src/main/java/p/Main.java'],
+        lineText: 'Unnamed',
+        lineNumber: 3,
+        column: 14,
+        symbolName: 'Unnamed',
+        disableWorkspaceSearch: true
+      },
+      jHost
+    )
+    expect(unnamedRejected).toEqual([])
+  })
+})

@@ -8,6 +8,7 @@ import {
 import { pluginAgentSessionIdSchema } from '../../../../shared/plugins/workers/plugin-host-api-panel-methods'
 import { pluginWorkspaceId } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
   aiVaultHistoryAgents,
   isAiVaultAgent
@@ -40,7 +41,7 @@ const worktreeShowAnswer = lazyZodSchema(() =>
 
 /** One line, at most the public bound: a title can be the start of a multi-line first message. */
 function sessionTitle(title: string): string {
-  return title.replace(/\s+/g, ' ').trim().slice(0, PLUGIN_AGENT_SESSION_TITLE_MAX)
+  return sliceAtCodeUnitLimit(title.replace(/\s+/g, ' ').trim(), PLUGIN_AGENT_SESSION_TITLE_MAX)
 }
 
 /** The workspace `workspaceId` names, as `workspace.list` lists it, in either id form. */

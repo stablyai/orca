@@ -201,7 +201,7 @@ export async function deleteCheckedWorkspace(args: {
       const archived = await runtime.archiveManagedWorktree(selector, { hostId, beforePtyStop })
       return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
     }
-    // Never forced: Git's own dirty-checkout refusal stays the last guard.
+    // Never forced: Git's dirty-checkout refusal, or removal's own clean recheck for submodule checkouts, stays the last guard.
     // Missing checkouts take stale-registration removal, which intentionally preserves local branches.
     const verifiedMergedBranch = workspace.input.git.missingCheckout
       ? undefined
