@@ -21,10 +21,23 @@ export function remapCsvSelectionAfterColumnMove(
     }
     return column
   }
-  return {
+  const remapped = {
     anchor: { ...selection.anchor, column: moved(selection.anchor.column) },
     focus: { ...selection.focus, column: moved(selection.focus.column) }
   }
+  const { firstColumn, lastColumn } = csvSelectionBounds(selection)
+  const { firstColumn: newFirst, lastColumn: newLast } = csvSelectionBounds(remapped)
+  if (lastColumn - firstColumn !== newLast - newFirst) {
+    return null
+  }
+  // Keep the rectangle only when it still covers exactly the same columns.
+  for (let column = firstColumn + 1; column < lastColumn; column += 1) {
+    const newColumn = moved(column)
+    if (newColumn < newFirst || newColumn > newLast) {
+      return null
+    }
+  }
+  return remapped
 }
 
 export function csvSelectionBounds(selection: CsvCellSelection) {
