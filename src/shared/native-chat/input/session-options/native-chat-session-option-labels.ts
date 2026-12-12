@@ -23,6 +23,7 @@ export const NATIVE_CHAT_SESSION_OPTION_COPY = {
   max: 'Max',
   ultra: 'Ultra',
   ultracode: 'Ultracode',
+  persistent: 'Persistent',
   minimalShort: 'Min',
   mediumShort: 'Med',
   xhighShort: 'XHigh',
@@ -60,7 +61,8 @@ const LEVEL_IDS = {
   xhigh: 'xhigh',
   max: 'max',
   ultra: 'ultra',
-  ultracode: 'ultracode'
+  ultracode: 'ultracode',
+  persistent: 'persistent'
 } as const satisfies Record<string, NativeChatSessionOptionCopyId>
 
 const SHORT_LEVEL_IDS = {
