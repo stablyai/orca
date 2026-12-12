@@ -11,10 +11,7 @@ import {
 } from '../source-control/ai/settings/source-control-ai-settings'
 import { DEFAULT_APP_ICON_ID } from '../app-lifecycle/identity/app-icon'
 import { DEFAULT_OPEN_IN_APPLICATIONS } from '../editor/launch/open-in-applications'
-import {
-  DEFAULT_NATIVE_CHAT_BACKGROUND_IDLE_STOP_MINUTES,
-  DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES
-} from '../native-chat/settings/native-chat-idle-stop'
+import * as idle from '../native-chat/settings/native-chat-idle-stop'
 import { DEFAULT_BROWSER_MEMORY_SAVER_HOURS } from '../browser/guest-lifecycle/browser-memory-saver'
 import { DEFAULT_DISABLED_TUI_AGENTS } from '../agent-launch/catalog/tui-agent-selection'
 import { UI_LANGUAGE_SYSTEM } from '../i18n/ui-language'
@@ -106,14 +103,17 @@ export function buildDefaultSettings(args: {
     terminalCursorStyleDefaultedToBlock: true,
     terminalCursorBlink: true,
     terminalThemeDark: 'Ghostty Default Style Dark',
+    terminalDividerColorDark: '#3f3f46',
     terminalUseSeparateLightTheme: true,
     terminalColorOverridesSplit: true,
     terminalThemeLight: 'Builtin Tango Light',
     claudeCodeThemeSync: false,
     terminalCustomThemes: [],
+    terminalDividerColorLight: '#d4d4d8',
     terminalInactivePaneOpacity: args.terminalInactivePaneOpacity,
     terminalActivePaneOpacity: 1,
     terminalPaneOpacityTransitionMs: 140,
+    terminalDividerThicknessPx: 3,
     // Why: Windows paste-on-right-click matches native convention; macOS/Linux keep right-click for the context menu.
     terminalRightClickToPaste: args.terminalRightClickToPaste,
     terminalRightClickToPasteDefaultedForPlatform: true,
@@ -160,12 +160,11 @@ export function buildDefaultSettings(args: {
     browserExtensionsEnabled: true,
     agentDefaultSurface: 'terminal',
     nativeChatResumeWorkOnRestart: true,
-    nativeChatQueueFollowUps: true,
     nativeChatAutoContinueAfterUsageLimit: true,
     nativeChatAutoContinueAfterUsageLimitDefaultedOn: true,
-    nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
+    nativeChatIdleStopMinutes: idle.DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
     nativeChatIdleCompaction: true,
-    nativeChatBackgroundIdleStopMinutes: DEFAULT_NATIVE_CHAT_BACKGROUND_IDLE_STOP_MINUTES,
+    nativeChatBackgroundIdleStopMinutes: idle.DEFAULT_NATIVE_CHAT_BACKGROUND_IDLE_STOP_MINUTES,
     nativeChatInlineVisuals: true,
     nativeChatLinkPreviews: true,
     nativeChatOpenedPullRequests: true,
@@ -260,6 +259,7 @@ export function buildDefaultSettings(args: {
     skipDeleteArtifactConfirm: false,
     skipDeleteChatConfirm: false,
     skipCodexRateLimitResetConfirm: false,
+    skipClaudeRateLimitResetConfirm: false,
     defaultTaskViewPreset: 'all',
     defaultTaskSource: 'github',
     visibleTaskProviders: [...TASK_PROVIDERS],
@@ -312,6 +312,8 @@ export function buildDefaultSettings(args: {
     compactWorktreeCards: false,
     // Why: local desktop stays the default until the user picks a saved runtime environment.
     activeRuntimeEnvironmentId: null,
+    // Why: null keeps Automatic host selection (follow active workspace) until the user pins a default host.
+    defaultWorktreeHostId: null,
     // Why: hydrate a stable empty shape so renderer optional-chained reads never hit undefined.
     githubProjects: { pinned: [], recent: [], lastViewByProject: {}, activeProject: null },
     // Why: keep agent/model maps empty so first use follows the default agent's model, not a frozen stale choice.

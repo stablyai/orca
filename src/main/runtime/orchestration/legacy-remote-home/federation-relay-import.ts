@@ -8,6 +8,8 @@ import type {
 import { OrchestrationError } from '../orchestration-error'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { updateDispatchProgressNoteInTransaction } from '../db/dispatch-context/dispatch-progress'
+import { ownsTurnFailure } from '../db/dispatch-context/dispatch-worker-result'
+import { workerReportObservation } from '../workers/reports/worker-report-observation'
 import { formatWorkerStatusNote } from '../../rpc/methods/orchestration/messaging/worker-status-note'
 
 export function importFederatedRelayItem(
@@ -110,7 +112,10 @@ export function importFederatedRelayItem(
         taskId: params.lifecycle.taskId,
         dispatchId: params.dispatchId,
         outcome: params.lifecycle.outcome,
-        result: params.lifecycle.result
+        result: params.lifecycle.result,
+        ...(ownsTurnFailure(params.lifecycle.result)
+          ? { observation: workerReportObservation(message) }
+          : {})
       })
       if (lifecycle.action === 'rejected' && !duplicate) {
         message = this.convertLifecycleMessageToRejection(

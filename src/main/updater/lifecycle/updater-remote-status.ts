@@ -2,11 +2,12 @@ import { app } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
 import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
-import type {
-  RemoteServerUpdateInstallOptions,
-  RemoteServerUpdateInstallResult,
-  RemoteServerUpdaterSnapshot,
-  RemoteServerUpdateSupport
+import {
+  assertExpectedRemoteUpdateVersion,
+  type RemoteServerUpdateInstallOptions,
+  type RemoteServerUpdateInstallResult,
+  type RemoteServerUpdaterSnapshot,
+  type RemoteServerUpdateSupport
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { hasServeUpdateSupervisor } from '../serve-update-handoff'
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
@@ -98,16 +99,7 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
     }
     const targetVersion = this.currentStatus.version
     const pendingVersion = this.getPendingInstallVersion()
-    if (options?.expectedVersion !== undefined) {
-      const expectedVersion = options.expectedVersion.trim()
-      if (
-        !expectedVersion ||
-        targetVersion !== expectedVersion ||
-        pendingVersion !== expectedVersion
-      ) {
-        throw new Error('remote_update_version_mismatch')
-      }
-    }
+    assertExpectedRemoteUpdateVersion(options?.expectedVersion, targetVersion, pendingVersion)
     if (this.holdUpdateForTeamPolicy(targetVersion)) {
       throw new Error('remote_update_not_available')
     }

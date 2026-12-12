@@ -4,7 +4,7 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { findBotForChatTab, isBotChatTab } from './bot-workspace'
+import { findBotForChat, findBotForChatTab, isBotChatTab } from './bot-workspace'
 import { homeBotLookupFor } from './bot-home-tab-order'
 
 const HOME = 'folder:home'
@@ -67,6 +67,13 @@ describe("a chat tab's bot", () => {
       expect(findBotForChatTab(bots, HOME, 'local', unproven)).toBe(local)
       expect(homeBotLookupFor(bots, HOME)?.(PAIRED)).toBe(paired)
     }
+  })
+
+  it("gives a chat transcript's rows the bot on the chat's host", () => {
+    const owner = { sessionId: 's', worktreeId: HOME }
+    const onPaired = { ...owner, target: { kind: 'environment', environmentId: 'env-1' } } as const
+    expect(findBotForChat([local, paired], onPaired)).toBe(paired)
+    expect(findBotForChat([paired, local], { ...owner, target: { kind: 'local' } })).toBe(local)
   })
 })
 

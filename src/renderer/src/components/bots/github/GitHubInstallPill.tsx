@@ -24,7 +24,6 @@ export function GitHubInstallPill({ record }: { record: GitHubInstallRecord }): 
   const view = useBotGitHubRead(record.bot.hostId)
   const connecting = useConnectorConnect(record.bot.hostId, 'github').status === 'waiting'
   const changed = !record.waiting && gitHubInstallChanged(record, view)
-  const done = record.turnedOn || changed
   // Only a save that lands while the pill is up opens the dialog by itself, not one the owner already saw.
   const [changedOnShow] = useState(changed)
   const autoExpand = changed && !changedOnShow && !record.turnedOn
@@ -46,13 +45,7 @@ export function GitHubInstallPill({ record }: { record: GitHubInstallRecord }): 
       ? addedOnGitHub(record.before, view.github.installations)
       : []
   // Only the bot's name gives way, so "to GitHub" always shows.
-  const text = record.turnedOn ? (
-    <Trans
-      i18n={i18n}
-      defaults={t('bots.github.pill.on', '<name/> is on GitHub')}
-      components={{ name }}
-    />
-  ) : changed ? (
+  const text = changed ? (
     <span className="min-w-0 truncate">
       {added.length === 0
         ? t('bots.github.pill.saved', 'GitHub saved your changes')
@@ -74,8 +67,7 @@ export function GitHubInstallPill({ record }: { record: GitHubInstallRecord }): 
     <ConnectorSetupPill
       connector={GITHUB}
       text={text}
-      badge={done ? 'done' : record.waiting || connecting ? 'waiting' : null}
-      done={done}
+      badge={changed ? 'done' : record.waiting || connecting ? 'waiting' : null}
       stopLabel={t('bots.github.pill.stop', 'Stop adding {{name}} to GitHub', {
         name: record.botName
       })}

@@ -2,7 +2,7 @@ import type React from 'react'
 import { useCallback, useId, useLayoutEffect, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import {
-  WORKSPACE_FILE_PATH_MIME,
+  writeWorkspaceFileDragPaths,
   writeWorkspaceFileDragSourceIfResolved
 } from '@/lib/files/drop/workspace-file-drag'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
@@ -134,7 +134,7 @@ export function useNameMatchRowActions({
   )
   const dragStart = useCallback(
     (event: React.DragEvent<HTMLElement>, node: TreeNode, workspaceId: string | null) => {
-      event.dataTransfer.setData(WORKSPACE_FILE_PATH_MIME, node.path)
+      writeWorkspaceFileDragPaths(event.dataTransfer, [node.path])
       const owner = node.operationOwner
       writeWorkspaceFileDragSourceIfResolved(
         event.dataTransfer,

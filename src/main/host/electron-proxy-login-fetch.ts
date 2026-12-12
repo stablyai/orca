@@ -1,34 +1,18 @@
 import { Readable, Writable } from 'node:stream'
 import { net, type Session } from 'electron'
 import { getElectronProxyCredentialsForChallenge } from '../network/electron-proxy-credentials'
-
-const NULL_BODY_STATUSES = [101, 204, 205, 304]
-
-// Pull-driven so an unread body keeps backpressure on the native response.
-function toWebBody(response: Readable): ReadableStream<Uint8Array> {
-  const chunks: AsyncIterator<Uint8Array> = response[Symbol.asyncIterator]()
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const { done, value } = await chunks.next()
-      if (done) {
-        controller.close()
-      } else {
-        controller.enqueue(value)
-      }
-    },
-    cancel() {
-      // Destroy directly: iterator return() would queue behind a pending read on a stalled body.
-      response.destroy()
-    }
-  })
-}
+import { NULL_BODY_STATUSES, toWebBody } from '../network/readable-web-body'
 
 function abortReason(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
 }
 
 /** Mirror Electron net.fetch with proxy login support; its internal request cancels challenges without a listener. */
-export function fetchWithProxyLogin(request: Request, proxySession: Session): Promise<Response> {
+export function fetchWithProxyLogin(
+  request: Request,
+  proxySession: Session,
+  credentialsMode?: RequestCredentials
+): Promise<Response> {
   const { signal } = request
   if (signal.aborted) {
     void request.body?.cancel(abortReason(signal)).catch(() => {})
@@ -36,13 +20,14 @@ export function fetchWithProxyLogin(request: Request, proxySession: Session): Pr
   }
   return new Promise((resolve, reject) => {
     const origin = request.headers.get('origin') ?? undefined
+    const effectiveCredentials = credentialsMode ?? request.credentials
     const native = net.request({
       session: proxySession,
       method: request.method,
       url: request.url,
       origin,
       credentials:
-        request.credentials === 'same-origin' && !origin ? 'include' : request.credentials,
+        effectiveCredentials === 'same-origin' && !origin ? 'include' : effectiveCredentials,
       cache: request.cache,
       referrerPolicy: request.referrerPolicy,
       redirect: request.redirect
@@ -86,8 +71,7 @@ export function fetchWithProxyLogin(request: Request, proxySession: Session): Pr
         for (const [key, value] of Object.entries(response.headers)) {
           headers.set(key, Array.isArray(value) ? value.join(', ') : value)
         }
-        const bodyless =
-          NULL_BODY_STATUSES.includes(response.statusCode) || request.method === 'HEAD'
+        const bodyless = NULL_BODY_STATUSES.has(response.statusCode) || request.method === 'HEAD'
         resolve(
           new Response(bodyless ? null : toWebBody(response), {
             headers,

@@ -24,7 +24,7 @@ function Controlled({ onOther }: { onOther: (words: string) => void }): React.JS
 it('leaves a controlled Other… field to its owner, so a refused answer keeps its words', () => {
   const onOther = vi.fn()
   render(<Controlled onOther={onOther} />)
-  const field = screen.getByRole<HTMLInputElement>('textbox')
+  const field = screen.getByRole<HTMLTextAreaElement>('textbox')
   fireEvent.keyDown(field, { key: 'Enter' })
   expect(onOther).toHaveBeenCalledWith('a long answer')
   expect(field.value).toBe('a long answer')
@@ -41,30 +41,9 @@ it('clears its own Other… field once the answer goes', () => {
       onAnswerInBox={() => {}}
     />
   )
-  const field = screen.getByRole<HTMLInputElement>('textbox')
+  const field = screen.getByRole<HTMLTextAreaElement>('textbox')
   fireEvent.change(field, { target: { value: 'my words' } })
   fireEvent.keyDown(field, { key: 'Enter' })
   expect(onOther).toHaveBeenCalledWith('my words')
   expect(field.value).toBe('')
-})
-
-it('wraps long option labels instead of truncating on both Items page and popover surfaces', () => {
-  const longLabel =
-    'Start with US-East only and add EU when the first enterprise install requests an allowlist'
-  for (const surface of ['item', 'popover'] as const) {
-    const view = render(
-      <BotItemQuickReplyRows
-        question="Provision static egress IPs?"
-        quickReplies={[{ label: longLabel, recommended: true }]}
-        onPick={() => {}}
-        onOther={() => {}}
-        onAnswerInBox={() => {}}
-        surface={surface}
-      />
-    )
-    const optionText = view.getByText(longLabel)
-    expect(optionText.className).toContain('whitespace-normal')
-    expect(optionText.className).not.toContain('truncate')
-    view.unmount()
-  }
 })

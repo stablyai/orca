@@ -1,5 +1,6 @@
 ---
 title: Scheduled automations
+description: Create, inspect, and run scheduled Orca automations from the CLI with cron or RRULE triggers, prechecks, session reuse, and extra agent arguments.
 ---
 
 Orca automations run a prompt on a schedule from the CLI, so recurring triage, review, and maintenance tasks can start without you opening a worktree by hand. By the end of this page, you'll create a disabled automation, inspect it, and run it when you're ready.
@@ -20,11 +21,11 @@ orca automations create \
   --json
 ```
 
-`--trigger` accepts presets such as `hourly`, `daily`, `weekdays`, and `weekly`, plus cron expressions or RRULE strings built from `FREQ=HOURLY|DAILY|WEEKLY`, `BYDAY` (weekly only), `BYHOUR` (daily and weekly) and `BYMINUTE`. Other RRULE parts, such as `INTERVAL` or `COUNT`, are refused. Use `--timezone <tz>` when the schedule should follow a specific IANA timezone instead of the runtime default.
+`--trigger` accepts presets such as `hourly`, `daily`, `weekdays`, and `weekly`, plus cron expressions or RRULE strings built from `FREQ=HOURLY|DAILY|WEEKLY`, `BYDAY` (weekly only), `BYHOUR` (daily and weekly) and `BYMINUTE`. Other RRULE parts, such as `INTERVAL` or `COUNT`, are refused. Use `--timezone <tz>` when the schedule should follow a specific IANA timezone instead of the runtime default. Multi-day rules without a preset label, such as Tuesday/Thursday/Saturday, display as their stored schedule in the desktop UI.
 
 ## Choose where runs happen
 
-Use `--repo <selector>` when each run should create or select work in a repository. Use `--workspace <selector>` when the automation should run inside an existing Orca worktree instead:
+Use `--repo <selector>` when each run should create or select work in a repository. Use `--workspace <selector>` when the automation should run inside an existing Orca worktree or folder workspace instead:
 
 ```bash
 orca automations create \
@@ -37,6 +38,8 @@ orca automations create \
 ```
 
 When you omit both target flags, Orca resolves the enclosing worktree from the current shell directory when it can.
+
+When a scheduled run happens in an existing workspace on an Orca server, Orca types the automation's prompt into agents that read it after they start (Aider, Goose, Amp, and similar) once they are ready, instead of leaving them idle. Agents that take the prompt on the command line, such as Claude and Codex, receive it at launch.
 
 ## Precheck before a scheduled run
 
@@ -114,10 +117,11 @@ orca automations create \
   --trigger daily \
   --prompt "Tidy the docs" \
   --provider claude \
-  --extra-agent-args="--model opus --add-dir docs"
+  --extra-agent-args="--model opus --add-dir docs" \
+  --disabled
 ```
 
-On each fresh run, Orca starts from the host's default Arguments for that agent and appends the extras. A model or effort option in the extras replaces the one in the defaults. Pass the value with `=` because it starts with `--`.
+In the desktop automation editor, the same field is **Advanced → Extra agent arguments**. On each fresh run, Orca starts from the host's default Arguments for that agent and appends the extras. A model or effort option in the extras replaces the one in the defaults. Pass the value with `=` because it starts with `--`.
 
 Saved extras use the same quoting on every host, including Windows: wrap values containing spaces in single or double quotes, and use single quotes to preserve backslashes in paths, such as `--add-dir 'C:\work\my docs'`. Orca passes these as literal arguments; shell commands and expansions are not supported.
 
@@ -133,11 +137,13 @@ orca automations show <automationId> --json
 orca automations edit <automationId> --enabled --json
 ```
 
-In the desktop automations list, use the search field to filter by **name**, **project**, or **prompt** text when you have many schedules.
+In the desktop automations list, use the search field to filter by **name**, **project**, or **prompt** text when you have many schedules. External automations that live on an SSH host still appear as jobs you can manage (including delete) when that host is disconnected — you do not need an active SSH session just to remove a schedule.
 
 Use **Filters** to narrow the list by **Host**, **Enabled** or **Paused** state, last-run outcome (**Failed**, **Succeeded**, or **Never ran**), or one or more **Agents**. Search inside the agent submenu when the list is long; active filters appear as removable pills above the table. The table shows the host, last-run result, and relative time for each automation. Click the **Name** or **Last run** column to sort; name sorts alphabetically, while last run defaults to newest first.
 
 When the automation list is open, type in the search field and press **ArrowUp** or **ArrowDown** to move the selection through the visible matching rows. The list keeps the selected row in view; modified or composing input keeps its normal cursor behavior.
+
+Keyboard navigation also works across the automation details: press **Enter** to open the selected automation or run, **ArrowUp** / **ArrowDown** to move through run history, **ArrowLeft** / **ArrowRight** to switch between Overview and Runs, and **Escape** to return from the detail view to the list. On an individual run page, use the older and newer run arrows or **J** / **K** to move between runs.
 
 Use `edit` to change the name, prompt, provider, target, schedule, or enabled state. `remove` deletes an automation and its run history.
 
