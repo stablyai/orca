@@ -1,5 +1,5 @@
 import { supersedeVirtualizedScrollAnchorRestore } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
-import { getSidebarRowRevealAncestorKeys } from './reveal-ancestors'
+import { getSidebarRowRevealAncestorKeys, isProjectsSectionFolded } from './reveal-ancestors'
 import type { WorktreeOccurrencePlan } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
 import type React from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
@@ -131,6 +131,7 @@ export function handPendingRevealToBots(request: PendingSidebarWorktreeReveal): 
   const state = useAppStore.getState()
   if (
     request.rowKey ||
+    request.keepCollapsedGroups ||
     getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId) !==
       request.worktreeId ||
     readSidebarWorkspaceOwner(request.worktreeId, request.executionHostId).section !== 'bots'
@@ -180,6 +181,7 @@ export function resolvePendingWorktreeRevealTarget(
     | 'pinnedDisplayPolicy'
     | 'defaultHostId'
     | 'agentSendTargetWorktreeId'
+    | 'collapsedGroups'
   >,
   request: PendingSidebarWorktreeReveal
 ): { targetIndex: number; outcome: 'scroll-and-clear' | 'clear' | 'keep-pending' } {
@@ -219,6 +221,13 @@ export function resolvePendingWorktreeRevealTarget(
             request.executionHostId
           ) && !isRevealTargetInHiddenProject(args.worktrees, args.defaultHostId, request)
       })
+  // Without unfolding, a row that isn't rendered won't appear, so this reveal doesn't wait for it.
+  if (
+    request.keepCollapsedGroups &&
+    (outcome === 'keep-pending' || isProjectsSectionFolded(args.collapsedGroups))
+  ) {
+    return { targetIndex, outcome: 'clear' }
+  }
   return { targetIndex, outcome }
 }
 
