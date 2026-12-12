@@ -156,21 +156,15 @@ it('protects symlinked parents, symlinked worktree references, multiply-linked W
   const { root, mainRepo, sibling, cacheRoot } = await createRepoFixture()
   const oldEntry = await seedCacheEntry(cacheRoot, '43.1.0-darwin-arm64', 40)
 
-  // Reject invalid minAgeDays before touching an eligible worktree even with apply: true.
-  await mkdir(join(sibling, 'node_modules', 'electron', 'dist'), { recursive: true })
-  await writeFile(
-    join(sibling, 'node_modules', 'electron', 'package.json'),
-    JSON.stringify({ name: 'electron', version: '45.6.1' })
-  )
+  // Reject invalid minAgeDays before Git discovery or any migration runs.
   await expect(
     reclaimElectronDists({
-      repoRoot: mainRepo,
+      repoRoot: join(root, 'nonexistent-repo'),
       apply: true,
       minAgeDays: Number.NaN,
       report: () => {}
     })
   ).rejects.toThrow('--min-age-days')
-  await rm(join(sibling, 'node_modules'), { recursive: true, force: true })
 
   // Reject missing excludeWorktree rather than silently skipping exclusion.
   await expect(
