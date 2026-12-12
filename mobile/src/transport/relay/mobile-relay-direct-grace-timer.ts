@@ -18,15 +18,18 @@ type DirectGraceTimerDependencies = Pick<
 
 export class MobileRelayDirectGraceTimer {
   private timer: ReturnType<typeof setTimeout> | null = null
+  private timerImmediate = false
+  private armedAt: number | null = null
   // The pending timer holds Relay back for a direct redial or a direct-first resume.
   private holding = false
   // One hold per outage: once it expires, Relay recovery runs at its own pace until something connects.
   private holdSpent = false
-  // Unknown until the path memory is read; the head start is kept meanwhile.
+  // Unknown until the path memory read settles; kept only while a cold-start read is in flight.
   private directHeadStart: boolean | null = null
   private stopped = false
   // Monotonic counter so a connection, stop, or newer network read wins over an in-flight read.
   private pathReadGeneration = 0
+  private pendingPathReadGeneration: number | null = null
   // Serializes path-memory writes so a refresh reads after the newest connection persists.
   private pendingRecord: Promise<void> | null = null
 
@@ -131,6 +134,10 @@ export class MobileRelayDirectGraceTimer {
 
   // Race only unauthenticated direct progress; healthy LAN and already-failed direct recovery need no extra relay socket.
   arm(): void {
+    this.armFrom(null)
+  }
+
+  private armFrom(armedAt: number | null): void {
     if (this.stopped) {
       return
     }
@@ -138,7 +145,7 @@ export class MobileRelayDirectGraceTimer {
     if (this.timer || (state !== 'connecting' && state !== 'handshaking')) {
       return
     }
-    this.startTimer(false)
+    this.startTimer(false, armedAt)
   }
 
   clear(): void {
@@ -157,51 +164,81 @@ export class MobileRelayDirectGraceTimer {
       return
     }
     const generation = ++this.pathReadGeneration
-    if (this.pendingRecord) {
-      await this.pendingRecord
+    this.pendingPathReadGeneration = generation
+    try {
+      if (this.pendingRecord) {
+        await this.pendingRecord
+        if (this.stopped || generation !== this.pathReadGeneration) {
+          return
+        }
+      }
+      let directHere: boolean
+      try {
+        directHere = await this.dependencies.lastGoodPathWasDirectHere(this.hostId)
+      } catch {
+        if (
+          this.stopped ||
+          generation !== this.pathReadGeneration ||
+          this.directHeadStart !== null
+        ) {
+          return
+        }
+        directHere = false
+      }
       if (this.stopped || generation !== this.pathReadGeneration) {
         return
       }
-    }
-    let directHere: boolean
-    try {
-      directHere = await this.dependencies.lastGoodPathWasDirectHere(this.hostId)
-    } catch {
-      return
-    }
-    if (this.stopped || generation !== this.pathReadGeneration) {
-      return
-    }
-    const wasImmediate = this.directHeadStart === false
-    this.directHeadStart = directHere
-    if (this.timer && wasImmediate !== !directHere) {
-      const holding = this.holding
-      this.cancelTimer()
-      if (holding) {
-        this.startTimer(true)
-      } else {
-        this.arm()
+      this.directHeadStart = directHere
+      const shouldBeImmediate = !directHere
+      if (this.timer && this.timerImmediate !== shouldBeImmediate) {
+        const holding = this.holding
+        const armedAt = this.armedAt
+        this.cancelTimer()
+        if (holding) {
+          this.startTimer(true, armedAt)
+        } else {
+          this.armFrom(armedAt)
+        }
+      }
+    } finally {
+      if (this.pendingPathReadGeneration === generation) {
+        this.pendingPathReadGeneration = null
       }
     }
   }
 
-  private startTimer(holding: boolean): void {
-    this.holding = holding
-    this.timer = this.dependencies.setTimer(
-      () => {
-        this.timer = null
-        this.holdSpent ||= this.holding
-        this.holding = false
-        if (!this.stopped && this.logical.getState() !== 'connected') {
-          this.dialRelay()
-        }
-      },
-      this.directHeadStart === false ? 0 : DIRECT_DIAL_GRACE_MS
+  private hasPendingPathRead(): boolean {
+    return (
+      this.pendingPathReadGeneration !== null &&
+      this.pendingPathReadGeneration === this.pathReadGeneration
     )
+  }
+
+  private startTimer(holding: boolean, armedAt: number | null = null): void {
+    this.holding = holding
+    const waitForDirect =
+      this.directHeadStart === true || (this.directHeadStart === null && this.hasPendingPathRead())
+    const startedAt = armedAt ?? this.dependencies.now()
+    const elapsed = Math.max(0, this.dependencies.now() - startedAt)
+    const delayMs = waitForDirect ? Math.max(0, DIRECT_DIAL_GRACE_MS - elapsed) : 0
+    this.armedAt = startedAt
+    this.timerImmediate = delayMs === 0
+    this.timer = this.dependencies.setTimer(() => {
+      this.timer = null
+      this.armedAt = null
+      this.timerImmediate = false
+      this.holdSpent ||= this.holding
+      this.holding = false
+      if (!this.stopped && this.logical.getState() !== 'connected') {
+        this.dialRelay()
+      }
+    }, delayMs)
   }
 
   private cancelTimer(): void {
     this.holding = false
+    this.armedAt = null
+    this.timerImmediate = false
     if (this.timer) {
       this.dependencies.clearTimer(this.timer)
       this.timer = null

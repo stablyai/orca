@@ -1,4 +1,4 @@
-import { AppState, Platform } from 'react-native'
+import { AppState } from 'react-native'
 import { addNetworkStateListener, getIpAddressAsync, getNetworkStateAsync } from 'expo-network'
 import { recordSocketDeadlineAppState } from '../../transport/connection/socket-deadline-clock'
 import {
@@ -25,7 +25,7 @@ const shouldNudgeForNetworkState = (
   (!previous.connected || (next.reachable && !previous.reachable) || next.type !== previous.type)
 
 const UNKNOWN_IPV4 = '0.0.0.0'
-// Rate-limit same-tuple Android nudges when active link has no IPv4 (e.g. IPv6-only cellular).
+// Rate-limit same-tuple nudges when active link has no IPv4 (e.g. IPv6-only cellular).
 const UNKNOWN_IP_NUDGE_INTERVAL_MS = 60_000
 
 const readCurrentIp = (): Promise<string | null> =>
@@ -48,7 +48,7 @@ export function subscribeConnectionRevivalTriggers(
   const syncIp = (generation: number, nudgeOnChange: boolean, type: string | undefined): void => {
     void readCurrentIp()
       .then((ip) => {
-        if (disposed || readGeneration !== generation || ip === null) {
+        if (disposed || readGeneration !== generation || !ip) {
           return
         }
         const canNudge = nudgeOnChange && AppState.currentState !== 'background'
@@ -78,17 +78,14 @@ export function subscribeConnectionRevivalTriggers(
       .catch(() => {})
   }
 
-  const dedupeRepeatedAndroidCallbacks = Platform.OS === 'android'
   const appStateSub = AppState.addEventListener('change', (next) => {
     recordSocketDeadlineAppState(next)
     if (next === 'background') {
       wasBackgrounded = true
     } else if (next === 'active' && wasBackgrounded) {
       wasBackgrounded = false
-      if (dedupeRepeatedAndroidCallbacks) {
-        lastIp = null
-        syncIp(++readGeneration, false, undefined)
-      }
+      lastIp = null
+      syncIp(++readGeneration, false, undefined)
       nudge('app-resume')
     }
   })
@@ -97,13 +94,6 @@ export function subscribeConnectionRevivalTriggers(
     // Offline reports too: a later online one is then a restoration, which Relay redials at once.
     connectivityHandoffs.note(state)
     const next = normalizeNetworkState(state)
-    if (!dedupeRepeatedAndroidCallbacks) {
-      if (next.connected) {
-        console.log('[net] network changed — nudging clients', { type: state.type })
-        nudge('network-change')
-      }
-      return
-    }
     const previous = previousNetwork
     previousNetwork = next
     if (!next.connected) {
@@ -127,30 +117,28 @@ export function subscribeConnectionRevivalTriggers(
     if (AppState.currentState === 'background') {
       return
     }
-    // Android onCapabilitiesChanged repeats identical connected tuples every ~5s; compare active IPv4 to nudge path changes.
+    // iOS and Android both repeat identical connected tuples; compare active IPv4 to nudge path changes.
     syncIp(generation, true, state.type)
   })
-  // Seed baseline on Android when no callback has arrived yet (registerDefaultNetworkCallback emits nothing while offline).
-  if (dedupeRepeatedAndroidCallbacks) {
-    const seedGeneration = readGeneration
-    try {
-      void getNetworkStateAsync()
-        .then((state) => {
-          if (disposed || previousNetwork !== null) {
-            return
-          }
-          connectivityHandoffs.note(state)
-          const normalized = normalizeNetworkState(state)
-          previousNetwork = normalized
-          if (normalized.connected && readGeneration === seedGeneration) {
-            lastUnknownIpNudgeAt = Date.now()
-            syncIp(seedGeneration, false, state.type)
-          }
-        })
-        .catch(() => {})
-    } catch {
-      // Native network reads can be unavailable on unsupported runtimes; fall back to listener events.
-    }
+  // Seed baseline when no callback has arrived yet (listeners may emit nothing while offline).
+  const seedGeneration = readGeneration
+  try {
+    void getNetworkStateAsync()
+      .then((state) => {
+        if (disposed || previousNetwork !== null) {
+          return
+        }
+        connectivityHandoffs.note(state)
+        const normalized = normalizeNetworkState(state)
+        previousNetwork = normalized
+        if (normalized.connected && readGeneration === seedGeneration) {
+          lastUnknownIpNudgeAt = Date.now()
+          syncIp(seedGeneration, false, state.type)
+        }
+      })
+      .catch(() => {})
+  } catch {
+    // Native network reads can be unavailable on unsupported runtimes; fall back to listener events.
   }
   return () => {
     disposed = true
