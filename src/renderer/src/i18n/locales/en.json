@@ -34494,6 +34494,9 @@
     "unreadAfterUpdate": "Orca could not read the version of {{location}} after the update.",
     "readsVersion": "Orca reads {{agent}} {{version}} from {{location}}.",
     "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.",
+    "npmMinReleaseAge": "Your npm config sets min-release-age={{days}}, which blocks versions published in the last {{days}} days; the latest {{agent}} release may be too new.",
+    "npmBefore": "Your npm config sets before={{date}}, which blocks versions published after that date; the latest {{agent}} release may be too new.",
+    "npmMinReleaseAgeAndBefore": "Your npm config sets min-release-age={{days}} and before={{date}}, which block versions published in the last {{days}} days or after that date, depending on which one npm applies; the latest {{agent}} release may be too new.",
     "openInstructions": "Open update instructions",
     "open": "Open",
     "updateInstructions": "Update instructions:"

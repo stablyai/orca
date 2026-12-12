@@ -31,6 +31,7 @@ import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { plainUpdaterOutput } from './agent-cli-updater-output'
 import { agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
+import { npmAgeGateNote, readNpmAgeGate } from './agent-cli-npm-age-gate'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
 import { AGENT_CLI_PRODUCT_NAMES } from '../../shared/agent-launch/installation/agent-cli-product-names'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
@@ -248,6 +249,7 @@ async function updateAgentCli(
     return { ok: false, output: `Run this to update:\n${plan.command}` }
   }
   const command = planCommand(cli, plan)
+  const env = agentCliUpdaterEnvironment(agent, cli.env)
   let result: UpdaterRun
   const release = await installers.acquire(0)
   try {
@@ -255,7 +257,7 @@ async function updateAgentCli(
       program: cli.program,
       args: plan.args,
       cwd: homedir(),
-      env: agentCliUpdaterEnvironment(agent, cli.env),
+      env,
       // npm prints nothing while it downloads, and its install can outlast the idle stop; killing it
       // mid-install leaves the CLI it replaced without the binary it needs.
       idleStop: !isNpmInstall(cli.realPath)
@@ -294,7 +296,10 @@ async function updateAgentCli(
       ? updated.program
       : `${updated.program} (${updated.realPath})`
   const reads = versionReadNote(agent, location, after, latest)
-  return { ok: false, output: [output, reads].filter(Boolean).join('\n\n'), command }
+  // The CLI's own updater rarely passes on npm's refusal of a version too new for its age settings.
+  const ageGate = isNpmInstall(cli.realPath) ? await readNpmAgeGate(env, homedir()) : null
+  const ageGateNote = npmAgeGateNote(agent, ageGate)
+  return { ok: false, output: [output, reads, ageGateNote].filter(Boolean).join('\n\n'), command }
 }
 
 // In this host's UI language, as its notifications are; a headless host sends the English.
