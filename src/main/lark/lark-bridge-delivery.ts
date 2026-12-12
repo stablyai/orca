@@ -1,4 +1,4 @@
-// Outbound Card JSON 1.0 and file delivery helpers for LarkBridge.
+// Outbound Card JSON 2.0 and file delivery helpers for LarkBridge.
 import type {
   ConnectorAsker,
   ConnectorPrompt

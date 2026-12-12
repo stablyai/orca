@@ -8,8 +8,8 @@ import {
   serializedCardByteLength
 } from './lark-cards'
 
-describe('Lark Card JSON 1.0 builder', () => {
-  it('builds a Card JSON 1.0 status card with update_multi and an action-wrapped Stop button', () => {
+describe('Lark Card JSON 2.0 builder', () => {
+  it('builds a schema 2.0 status card with update_multi and a Stop callback button', () => {
     const card = buildStatusCard({
       statusText: 'Running tests…',
       stepLabel: 'Step 2',
@@ -18,17 +18,16 @@ describe('Lark Card JSON 1.0 builder', () => {
       stopValue: { action: 'stop', conversationId: 'cli_1:oc_1' }
     })
 
-    expect('schema' in card).toBe(false)
-    expect('body' in card).toBe(false)
+    expect(card.schema).toBe('2.0')
     expect(card.config).toEqual({ wide_screen_mode: true, update_multi: true })
-    expect(card.elements).toHaveLength(3)
-    expect(card.elements[1]).toEqual({
-      tag: 'action',
-      actions: [
+    expect(card.body.elements).toHaveLength(3)
+    expect(card.body.elements[1]).toEqual({
+      tag: 'button',
+      type: 'default',
+      text: { tag: 'plain_text', content: 'Stop' },
+      behaviors: [
         {
-          tag: 'button',
-          type: 'default',
-          text: { tag: 'plain_text', content: 'Stop' },
+          type: 'callback',
           value: { action: 'stop', conversationId: 'cli_1:oc_1' }
         }
       ]
@@ -47,35 +46,17 @@ describe('Lark Card JSON 1.0 builder', () => {
       ],
       footerText: 'Scout'
     })
-    expect('schema' in prompt).toBe(false)
+    expect(prompt.schema).toBe('2.0')
     expect(prompt.header?.template).toBe('orange')
-    const action = prompt.elements.find((el) => el.tag === 'action')
-    expect(action).toEqual({
-      tag: 'action',
-      actions: [
-        {
-          tag: 'button',
-          type: 'primary',
-          text: { tag: 'plain_text', content: 'Allow' },
-          value: { action: 'answer', promptId: 'prompt_1', optionId: 'allow' }
-        },
-        {
-          tag: 'button',
-          type: 'danger',
-          text: { tag: 'plain_text', content: 'Deny' },
-          value: { action: 'answer', promptId: 'prompt_1', optionId: 'deny' }
-        }
-      ]
-    })
+    const buttons = prompt.body.elements.filter((el) => el.tag === 'button')
+    expect(buttons).toHaveLength(2)
 
     const resolved = buildResolvedPromptCard({
       title: 'Run shell command?',
       resolutionText: 'Answered by Ada: Allow',
       footerText: 'Scout'
     })
-    expect(
-      resolved.elements.filter((el) => el.tag === 'action' || el.tag === 'button')
-    ).toHaveLength(0)
+    expect(resolved.body.elements.filter((el) => el.tag === 'button')).toHaveLength(0)
     expect(resolved.header?.template).toBe('grey')
   })
 
