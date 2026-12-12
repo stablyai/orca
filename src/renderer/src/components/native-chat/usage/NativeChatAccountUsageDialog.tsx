@@ -10,6 +10,7 @@ import {
   type NativeChatAccountUsageModalRequest
 } from './native-chat-account-usage-modal'
 import { useNativeChatAccountUsage } from './use-native-chat-account-usage'
+import { appStoreActions } from '@/store/actions'
 
 /** `/usage`'s modal: each opening mounts a fresh read of the chat's account. */
 export default function NativeChatAccountUsageDialog(): React.JSX.Element | null {
@@ -25,7 +26,7 @@ function UsageDialog({
   request: NativeChatAccountUsageModalRequest
 }): React.JSX.Element {
   const t = useTranslate()
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const usage = useNativeChatAccountUsage(request.sessionId, request.target)
   // Why: the slot has no trigger element for the dialog to hand focus back to.
   const [returnFocusTo] = useState(() =>

@@ -1,18 +1,55 @@
 // The group composer's structured transport: routes sends and attachment uploads to the room's host
 // using a stable member session id, and falls back to text-only on older paired servers.
-import { botErrorText } from './bot-presentation'
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
-import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
+import {
+  botGroupOwnerMessageBlocks,
+  type BotGroup,
+  type BotGroupMessage
+} from '../../../../shared/bots/bot-group'
+import {
+  discardBotItemPendingUpload,
+  pendingCommentImages,
+  prepareBotItemPendingUpload,
+  registerBotItemPendingUpload,
+  releaseBotItemPendingUpload
+} from '../../../../shared/bots/bot-item-pending-comment-uploads'
+import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatStructuredComposerTransport } from '../native-chat/composer/submit/native-chat-structured-composer-transport'
+import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../native-chat/drafts/native-chat-draft-scope'
+import { botErrorText } from './bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import { useBotHostLabel } from './use-bot-host-label'
+
+export type BotGroupPendingPost = {
+  id: string
+  text: string
+  images: string[]
+  upload?: 'uploading' | 'failed'
+  stalled?: true
+}
+
+export const botGroupPendingPostMessage = (post: BotGroupPendingPost): NativeChatMessage => ({
+  id: post.id,
+  role: 'user',
+  blocks: botGroupOwnerMessageBlocks({
+    text: post.text,
+    images: pendingCommentImages(post.images)
+  }),
+  timestamp: null,
+  source: 'transcript'
+})
+
+type PendingUploadControl = {
+  id: string
+  decide: ((choice: 'retry' | 'discard') => void) | null
+}
 
 const NO_OPTIONS: NativeChatStructuredComposerTransport['optionsSurface'] = {
   getSnapshot: () => [],
@@ -21,61 +58,106 @@ const NO_OPTIONS: NativeChatStructuredComposerTransport['optionsSurface'] = {
   invokeAction: async () => ({ snapshot: [] })
 }
 
-async function sendBotGroupPost({
-  group,
-  threadId,
-  text,
-  images,
-  setSending,
-  onSent,
-  onError
-}: {
-  group: BotGroup
-  threadId: string | undefined
-  text: string
-  images: readonly string[]
-  setSending: (sending: boolean) => void
-  onSent: (message: BotGroupMessage) => void
-  onError: (error: string | null) => void
-}): Promise<boolean> {
-  setSending(true)
-  try {
-    const { message } = await callBotRpc<{ message: BotGroupMessage }>(group, 'bots.groups.send', {
-      groupId: group.id,
-      threadId,
-      revision: group.revision,
-      messageId: createBrowserUuid(),
-      text,
-      ...(images.length > 0 ? { images } : {})
-    })
-    onSent(message)
-    onError(null)
-    return true
-  } catch (error) {
-    onError(botErrorText(error))
+function settlePendingDecision(
+  active: PendingUploadControl | null,
+  choice: 'retry' | 'discard'
+): boolean {
+  if (!active?.decide) {
     return false
-  } finally {
-    setSending(false)
   }
+  const decide = active.decide
+  active.decide = null
+  decide(choice)
+  return true
 }
 
-export function useBotGroupComposerTransport({
-  roomId,
-  threadId,
-  group,
-  chosen,
-  onSent,
-  onError
-}: {
+export function useBotGroupComposerTransport(props: {
   roomId: string
   threadId: string | undefined
   group: BotGroup | undefined
   chosen: BotGroupSession | undefined
   onSent: (message: BotGroupMessage) => void
   onError: (error: string | null) => void
-}): NativeChatStructuredComposerTransport {
+  onSubmitted?: () => void
+}) {
+  const { roomId, threadId, group, chosen, onSent, onError, onSubmitted } = props
   const t = useTranslate()
-  const [sending, setSending] = useState(false)
+  const [pendingPost, setPendingPost] = useState<BotGroupPendingPost | null>(null)
+  const activeRef = useRef<PendingUploadControl | null>(null)
+  const suppressNextSyntheticErrorRef = useRef(false)
+
+  useEffect(() => {
+    return () => {
+      const active = activeRef.current
+      activeRef.current = null
+      setPendingPost(null)
+      if (active) {
+        discardBotItemPendingUpload(active.id)
+        settlePendingDecision(active, 'discard')
+      }
+    }
+  }, [roomId, threadId])
+
+  const retryPendingPost = useCallback(() => {
+    settlePendingDecision(activeRef.current, 'retry')
+  }, [])
+
+  const discardPendingPost = useCallback(() => {
+    const active = activeRef.current
+    if (active && !settlePendingDecision(active, 'discard')) {
+      discardBotItemPendingUpload(active.id)
+    }
+  }, [])
+
+  const setPendingIfActive = (messageId: string, next: BotGroupPendingPost | null): void => {
+    if (activeRef.current?.id === messageId) {
+      setPendingPost(next)
+    }
+  }
+
+  const clearPending = (messageId: string): void => {
+    if (activeRef.current?.id === messageId) {
+      activeRef.current = null
+      setPendingPost(null)
+    }
+  }
+
+  const abortPending = (messageId: string): false => {
+    discardBotItemPendingUpload(messageId)
+    clearPending(messageId)
+    suppressNextSyntheticErrorRef.current = true
+    return false
+  }
+
+  const postToGroup = async (
+    sendGroup: BotGroup,
+    sendThreadId: string | undefined,
+    messageId: string,
+    text: string,
+    images: readonly string[]
+  ): Promise<boolean> => {
+    try {
+      const { message } = await callBotRpc<{ message: BotGroupMessage }>(
+        sendGroup,
+        'bots.groups.send',
+        {
+          groupId: sendGroup.id,
+          threadId: sendThreadId,
+          revision: sendGroup.revision,
+          messageId,
+          text,
+          ...(images.length > 0 ? { images } : {})
+        }
+      )
+      onSent(message)
+      onError(null)
+      return true
+    } catch (error) {
+      onError(botErrorText(error))
+      return false
+    }
+  }
+
   const target = group ? botTarget(group) : null
   const runtimeEnvironmentId = target ? runtimeTargetEnvironmentId(target) : null
   const hostLabel = useBotHostLabel(group?.hostId ?? 'local')
@@ -93,10 +175,11 @@ export function useBotGroupComposerTransport({
   // Pick a stable member session so typing `@Bot` never changes the composer target mid-upload.
   const uploadSessionId = group?.members[0]?.sessionId ?? null
   const acceptsImages = Boolean(group && hostTakesAttachments && uploadSessionId)
+  const sendOut = pendingPost !== null
 
-  return {
+  const transport: NativeChatStructuredComposerTransport = {
     runtime: runtimeEnvironmentId ? 'remote' : 'local',
-    sessionId: uploadSessionId ?? `bot-group:${roomId}`,
+    sessionId: uploadSessionId ?? `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`,
     runtimeEnvironmentId,
     ...(runtimeEnvironmentId !== null && !hostTakesAttachments
       ? { sessionPending: true, sessionPendingNotice: hostTooOldNotice }
@@ -106,8 +189,8 @@ export function useBotGroupComposerTransport({
     worktreeId: group && folderWorkspaceKey(group.folderWorkspaceId),
     optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
     optionSnapshot: chosen?.optionSnapshot ?? [],
-    sendOut: sending,
-    ...(sending
+    sendOut,
+    ...(sendOut
       ? {
           sendBlockedReason: t(
             'components.native-chat.composer.sendingPreviousMessage',
@@ -115,23 +198,103 @@ export function useBotGroupComposerTransport({
           )
         }
       : {}),
-    send: async (text, attachments) => {
-      if (!group || sending) {
+    send: async (text, attachments, request) => {
+      if (!group || activeRef.current !== null) {
+        suppressNextSyntheticErrorRef.current = false
         return false
       }
       if (attachments.length > 0 && !hostTakesAttachments) {
         onError(hostTooOldNotice)
+        suppressNextSyntheticErrorRef.current = true
         return false
       }
-      return sendBotGroupPost({
-        group,
-        threadId,
-        text,
-        images: attachments.map(({ path }) => path),
-        setSending,
-        onSent,
-        onError
+      suppressNextSyntheticErrorRef.current = false
+      const messageId = createBrowserUuid()
+      const images = attachments.map(({ path }) => path)
+      const prepareAttachments = request?.prepareAttachments
+      if (!prepareAttachments) {
+        activeRef.current = { id: messageId, decide: null }
+        setPendingPost({ id: messageId, text, images })
+        const ok = await postToGroup(group, threadId, messageId, text, images)
+        clearPending(messageId)
+        if (!ok) {
+          suppressNextSyntheticErrorRef.current = true
+        }
+        return ok
+      }
+
+      const sendGroup = group
+      const sendThreadId = threadId
+      registerBotItemPendingUpload(messageId, {
+        prepare: async (controls) => {
+          const prepared = await prepareAttachments(
+            {
+              text,
+              attachments: attachments.map(({ path, previewUrl, connectionId }) => ({
+                path,
+                previewUri: previewUrl ?? '',
+                ...(connectionId ? { connectionId } : {})
+              }))
+            },
+            () => true,
+            controls
+          )
+          return {
+            text: prepared.text,
+            paths: prepared.attachments?.map((attachment) => attachment.path) ?? []
+          }
+        },
+        release: () => {}
       })
+      activeRef.current = { id: messageId, decide: null }
+      setPendingPost({ id: messageId, text, images, upload: 'uploading' })
+      onSubmitted?.()
+
+      while (true) {
+        const outcome = await prepareBotItemPendingUpload(messageId)
+        if (!outcome || outcome.status === 'discarded' || activeRef.current?.id !== messageId) {
+          return abortPending(messageId)
+        }
+        if (outcome.status === 'prepared') {
+          setPendingIfActive(messageId, {
+            id: messageId,
+            text: outcome.text,
+            images: [...outcome.paths]
+          })
+          const ok = await postToGroup(
+            sendGroup,
+            sendThreadId,
+            messageId,
+            outcome.text,
+            outcome.paths
+          )
+          if (!ok) {
+            return abortPending(messageId)
+          }
+          request.onSettled?.('recorded')
+          releaseBotItemPendingUpload(messageId)
+          clearPending(messageId)
+          return true
+        }
+        setPendingIfActive(messageId, {
+          id: messageId,
+          text,
+          images,
+          upload: 'failed',
+          ...(outcome.status === 'stalled' ? { stalled: true as const } : {})
+        })
+        const choice = await new Promise<'retry' | 'discard'>((resolve) => {
+          if (activeRef.current?.id !== messageId) {
+            resolve('discard')
+            return
+          }
+          activeRef.current.decide = resolve
+        })
+        if (choice === 'discard' || activeRef.current?.id !== messageId) {
+          return abortPending(messageId)
+        }
+        setPendingIfActive(messageId, { id: messageId, text, images, upload: 'uploading' })
+      }
     },
     dispatchCommand: async (text) =>
       text.startsWith('/')
@@ -144,6 +307,15 @@ export function useBotGroupComposerTransport({
             )
           }
         : { handled: false, accepted: false, error: null },
-    onError
+    onError: (error) => {
+      if (error !== null && suppressNextSyntheticErrorRef.current) {
+        suppressNextSyntheticErrorRef.current = false
+        return
+      }
+      suppressNextSyntheticErrorRef.current = false
+      onError(error)
+    }
   }
+
+  return { transport, pendingPost, retryPendingPost, discardPendingPost }
 }

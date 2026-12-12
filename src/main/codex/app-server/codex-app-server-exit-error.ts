@@ -9,9 +9,8 @@ import type { ProviderChild } from '../../provider-process/provider-child'
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
+import { providerStderrDetail } from '../../provider-process/provider-stderr-tail'
 import type { CodexAppServerExit } from './codex-app-server-connection-types'
-
-const EXIT_DETAIL_MAX_CHARS = 400
 
 export function codexAppServerExitFacts(
   child: Pick<ProviderChild, 'exitCode' | 'signalCode'>,
@@ -55,7 +54,7 @@ function describeCodexAppServerExit(
   cause: Error | undefined,
   protocolFailure: boolean
 ): Error {
-  const tail = stderrTail.trim().slice(0, EXIT_DETAIL_MAX_CHARS)
+  const tail = providerStderrDetail(stderrTail)
   // The tail is Codex's own stderr: a log, kept behind Details.
   const diagnostic = providerDiagnostic(tail, 'log')
   if (stderrIndicatesMissingAppServer(stderrTail)) {

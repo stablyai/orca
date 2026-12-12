@@ -19,6 +19,7 @@ import { RemoteServerAboutRow } from './RemoteServerAboutRow'
 import { ServerUpdateSummary } from './ServerUpdateSummary'
 import { ServerRestartButton } from './ServerRestartButton'
 import { getServerRestartQuestion } from './server-restart-copy'
+import { appStoreActions } from '@/store/actions'
 
 const isEligible = (entry: RemoteServerUpdateEntry): boolean =>
   entry.phase === 'available' || entry.phase === 'failed'
@@ -64,9 +65,9 @@ export function GeneralRemoteServerUpdates({
   const checking = useAppStore((state) => state.remoteServerUpdatesChecking)
   const running = useAppStore((state) => state.remoteServerUpdatesRunning)
   const revision = useAppStore((state) => state.remoteServerUpdatesCheckRevision)
-  const refresh = useAppStore((state) => state.refreshRemoteServerUpdates)
-  const start = useAppStore((state) => state.startRemoteServerUpdates)
-  const setDialogOpen = useAppStore((state) => state.setRemoteServerUpdateDialogOpen)
+  const refresh = appStoreActions.refreshRemoteServerUpdates
+  const start = appStoreActions.startRemoteServerUpdates
+  const setDialogOpen = appStoreActions.setRemoteServerUpdateDialogOpen
   const [open, setOpen] = useState(false)
   const [armed, setArmed] = useState<Armed | null>(null)
   const disarm = useCallback((): void => setArmed(null), [])

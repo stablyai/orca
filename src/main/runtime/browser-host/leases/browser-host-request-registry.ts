@@ -88,6 +88,11 @@ export class BrowserHostRequestRegistry {
     return this.volunteers.size > 0
   }
 
+  /** Distinct paired devices currently volunteering to host client browser pages. */
+  volunteerDeviceIds(): Iterable<string> {
+    return this.volunteersByDevice.keys()
+  }
+
   /** Concurrent callers share one request so a single desktop takes the lease. */
   request(): Promise<RequestedBrowserHost> {
     this.inFlight ??= this.askDesktops().finally(() => {
