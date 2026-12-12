@@ -33,6 +33,8 @@ import {
 import { openingPairedHostId, selectsOtherHost } from './structured-session-open-host'
 import { focusOpenSessionInTwinRow } from './twin-row-session-focus'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { structuredSessionOpenFeedbackText } from './structured-session-open-feedback-text'
+export { structuredSessionOpenFeedbackText } from './structured-session-open-feedback-text'
 
 type StructuredSessionActivationDeps = StructuredSessionOpenAdapterDeps &
   StructuredSessionOpenFeedback
@@ -45,31 +47,6 @@ export type StructuredSessionOpenFeedback = {
   hostCannotOpen: (agent?: string) => void
   terminalGone?: () => void
   notLocated?: (agent?: string) => void
-}
-
-/** The open remedies' words, so labelled opens (the orchestration panel) say the same thing. */
-export const structuredSessionOpenFeedbackText = {
-  gone: () =>
-    translate(
-      'auto.lib.activateAiVaultStructuredSession.gone',
-      'This chat is no longer on this host, so it cannot be reopened here.'
-    ),
-  hostCannotOpen: () =>
-    translate(
-      'auto.lib.activateAiVaultStructuredSession.hostCannotOpen',
-      "This chat can't be reopened until Orca is updated."
-    ),
-  notLocated: (agent?: string) =>
-    agent
-      ? translate(
-          'auto.lib.activateAiVaultStructuredSession.notLocatedNamed',
-          "Orca can't find where {{agent}} is running, so it can't open it.",
-          { agent }
-        )
-      : translate(
-          'auto.lib.activateAiVaultStructuredSession.notLocated',
-          "Orca can't find where this agent is running, so it can't open it."
-        )
 }
 
 export const structuredSessionOpenFeedback: StructuredSessionOpenFeedback = {
@@ -153,6 +130,7 @@ export async function activateAiVaultStructuredSession(
 
 type DesktopStructuredSessionOpenOptions = {
   target?: RuntimeClientTarget
+  pairedServer?: string
   deps?: StructuredSessionActivationDeps
   locate?: StructuredSessionOpenDeps['locate']
   feedback?: StructuredSessionOpenFeedback
@@ -198,7 +176,7 @@ async function openDesktopStructuredSessionWhileCurrent(
       if (groupMember) {
         return
       }
-      pairedServer = pairedServerToAsk(answer, owner)
+      pairedServer = pairedServerToAsk(answer, owner, options.pairedServer)
       if (!pairedServer) {
         presentDesktopStructuredSession(
           answer,
@@ -294,7 +272,16 @@ function presentDesktopStructuredSession(
         deps.gone(agent)
       }
     } else if (result.failure.reason === 'unsupported') {
-      deps.hostCannotOpen(agent)
+      if (result.failure.code === 'forbidden') {
+        toast.error(
+          translate(
+            'auto.lib.activateAiVaultStructuredSession.permissionDenied',
+            'Permission denied.'
+          )
+        )
+      } else {
+        deps.hostCannotOpen(agent)
+      }
     } else if (result.failure.reason === 'unknown' && source.kind === 'sender') {
       // The host answered and found no chat or terminal for this agent: no session is pending.
       if (deps.notLocated) {

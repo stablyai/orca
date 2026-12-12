@@ -127,6 +127,7 @@ export function botChatTreeWorkerOpen(
   worker: BotChatTreeWorker
 ): (() => void) | undefined {
   const { run, dispatchId, worktreeId } = worker
+  const workerHost = parseExecutionHostId(worker.hostId)
   if (run) {
     return () => openBotAutomation(bot.hostId, run.automationId, run.runId)
   }
@@ -138,7 +139,10 @@ export function botChatTreeWorkerOpen(
           title: worker.title,
           worktreeId: worktreeId ?? null,
           chatSessionId: null,
-          host: worker.host
+          host: worker.host,
+          ...(worker.host === 'remote' && workerHost?.kind === 'runtime'
+            ? { hostEnvironmentId: workerHost.environmentId }
+            : {})
         },
         botTarget(bot)
       )

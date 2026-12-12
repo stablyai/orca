@@ -237,6 +237,7 @@ export class BotItemLinkJoin {
             ? { neverStarted: true as const }
             : {}),
           host: worker?.hostName ?? (worker && worker.host !== 'local' ? worker.host : null),
+          ...(worker && worker.host !== 'local' ? { hostEnvironmentId: worker.host } : {}),
           startedAt: worker?.startedAt ?? null,
           settledAt: worker?.settledAt ?? null,
           report: read?.report ?? null,
