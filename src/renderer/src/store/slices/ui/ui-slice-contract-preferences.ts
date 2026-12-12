@@ -75,6 +75,8 @@ export type UISlicePreferences = {
   botChatFold: (hostId: string, botId: string, chatId: string) => BotChatFold | undefined
   /** Null clears the manual choice, so the chat folds by its default again. */
   setBotChatFold: (hostId: string, botId: string, chatId: string, fold: BotChatFold | null) => void
+  botShowAllWorkers: Record<string, boolean>
+  setBotShowAllWorkers: (hostId: string, botId: string, showAll: boolean) => void
   /** Activity's marks on bots' Needs you items, keyed by `botItemActivityMarkKey`. */
   botItemActivityMarks: Record<string, BotItemActivityMark>
   /** Null deletes a mark; the rest replace theirs whole. */

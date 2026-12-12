@@ -56,6 +56,7 @@ import type { BotSettingsPage } from './bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
+import { BotSidebarSettingsGroup } from './BotSidebarSettingsGroup'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
@@ -371,6 +372,7 @@ export function BotSettingsRoot({
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
       <AccessGroup bot={bot} open={open} />
       <BotSharingGroup bot={bot} open={open} />
+      <BotSidebarSettingsGroup bot={bot} />
       <NotificationsGroup bot={bot} update={update} />
       <div>
         <Button

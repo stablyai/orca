@@ -10,6 +10,7 @@ vi.mock('../../runtime/client/web-runtime-calls', async (importOriginal) => ({
 }))
 
 import { createWebUiApi } from './web-ui-api'
+import { botShowAllWorkersKey } from '../../../../../shared/bots/bot-chat-tree'
 
 afterEach(() => {
   callRuntimeResult.mockReset()
@@ -26,6 +27,21 @@ it("keeps a paired browser's UI zoom in the browser", async () => {
 
   await ui.get()
   expect(ui.getZoomLevel()).toBe(2)
+})
+
+it('keeps per-bot showAllWorkers local to the paired browser', async () => {
+  const localKey = botShowAllWorkersKey('local', 'bot-1')
+  const hostKey = botShowAllWorkersKey('local', 'bot-2')
+  callRuntimeResult.mockResolvedValue({
+    ui: { botShowAllWorkers: { [hostKey]: true } }
+  })
+  const ui = createWebUiApi()
+
+  await ui.set({ botShowAllWorkers: { [localKey]: true }, editorFontZoomLevel: 1 })
+  expect(callRuntimeResult).toHaveBeenCalledWith('ui.set', { editorFontZoomLevel: 1 }, 15_000)
+
+  const merged = await ui.get()
+  expect(merged.botShowAllWorkers).toEqual({ [localKey]: true })
 })
 
 it("reports a paired browser tab's focus changes as window activity", async () => {

@@ -75,6 +75,8 @@ export function buildBotSidebarTree<T extends { id: string }>(
     foldOf: (chatId: string) => BotChatFold | undefined
     /** "Show more" steps taken per chat id. */
     stepsOf: (chatId: string) => number
+    /** Show every worker under each listed chat without paging. */
+    showAllWorkers?: boolean
   } & ({ activeLineId: string | null } | { activeLine: T | undefined })
 ): BotSidebarTree<T> {
   const groups = groupBotWorkspacesByChat(input.chats, input.workspaces, input.workspaceChats)
@@ -86,8 +88,10 @@ export function buildBotSidebarTree<T extends { id: string }>(
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
     const foldable = workspaces.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
-    const steps = input.stepsOf(chat.chatId)
-    const limit = chatLinesLimit(workspaces, liveIds, steps)
+    const steps = input.showAllWorkers ? 0 : input.stepsOf(chat.chatId)
+    const limit = input.showAllWorkers
+      ? workspaces.length
+      : chatLinesLimit(workspaces, liveIds, steps)
     const page = visibleWithOverflow(workspaces, limit, isActiveLine)
     return {
       chat,

@@ -219,6 +219,39 @@ export function normalizeBotChatFolds(value: unknown): Record<string, BotChatFol
   return Object.fromEntries(entries.slice(-BOT_CHAT_FOLDS_MAX))
 }
 
+/** One bot on one host: bot ids are per host. */
+export function botShowAllWorkersKey(hostId: string, botId: string): string {
+  return `${hostId}\u0000${botId}`
+}
+
+/** Enabled show-all-workers preferences kept; the oldest choices go first past this. */
+export const BOT_SHOW_ALL_WORKERS_MAX = 500
+
+/** The persisted show-all-workers preferences with one bot updated, newest last, capped. */
+export function withBotShowAllWorkers(
+  current: Readonly<Record<string, boolean>>,
+  key: string,
+  showAll: boolean
+): Record<string, boolean> {
+  const next = Object.entries(current).filter(
+    ([existing, enabled]) => existing !== key && enabled === true
+  )
+  if (showAll) {
+    next.push([key, true])
+  }
+  return Object.fromEntries(next.slice(-BOT_SHOW_ALL_WORKERS_MAX))
+}
+
+export function normalizeBotShowAllWorkers(value: unknown): Record<string, boolean> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return {}
+  }
+  const entries = Object.entries(value).filter(
+    (entry): entry is [string, boolean] => entry[1] === true
+  )
+  return Object.fromEntries(entries.slice(-BOT_SHOW_ALL_WORKERS_MAX))
+}
+
 /** The bot's chats as its own lists show them: a group room session belongs to its room, so its row
  *  drops, and its workers move under Home Chat, where anything without a chat goes; every worker that
  *  waits on the owner keeps a row. With no Home Chat to take them, nothing moves. Finished workers

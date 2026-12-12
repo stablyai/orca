@@ -119,6 +119,8 @@ export type PersistedUIState = {
   botsVisibleHostIds?: VisibleWorkspaceHostIds
   /** A bot chat's manual fold in Activity and the sidebar, by `botChatFoldKey`. Absent means none. */
   botChatFolds?: Record<string, BotChatFold>
+  /** Per-bot preference to show every worker in the sidebar without paging, by `botShowAllWorkersKey`. Absent means paged by default. */
+  botShowAllWorkers?: Record<string, boolean>
   /** Activity's per-item read/clear/unread marks on bots' Needs you items, keyed host\0bot\0uid; this device's own. */
   botItemActivityMarks?: Record<string, BotItemActivityMark>
   /**

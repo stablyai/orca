@@ -4,7 +4,9 @@ import {
   BellMinus,
   BellOff,
   BellRing,
+  Check,
   Copy,
+  List,
   Pause,
   Pencil,
   Play,
@@ -23,6 +25,7 @@ import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
+import { botShowAllWorkersKey } from '../../../../shared/bots/bot-chat-tree'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -51,7 +54,7 @@ export function BotSidebarRowMenuContent({
   const setWorkspaceUnreadByUser = useAppStore((s) => s.setWorkspaceUnreadByUser)
   const toggleUnread = (): void => setWorkspaceUnreadByUser(workspaceId, !isUnread, hostId)
   return (
-    <ContextMenuContent className="w-52">
+    <ContextMenuContent className="w-60">
       <ContextMenuItem disabled={actionsDisabled} onSelect={onRename}>
         <Pencil className="size-3.5" />
         {t('bots.row.rename', 'Rename')}
@@ -106,6 +109,7 @@ export function BotRowMenuItems({
         <Copy className="size-3.5" />
         {t('bots.row.copyPath', 'Copy Path')}
       </ContextMenuItem>
+      <BotShowAllWorkersMenuItem bot={bot} />
     </>
   )
 }
@@ -157,6 +161,26 @@ export function BotRowContextMenuContent({
       menuItems={<BotRowMenuItems bot={bot} home={home} offline={offline} />}
       menuFooter={<BotRowMenuFooter bot={bot} offline={offline} />}
     />
+  )
+}
+
+/** Mounted only while the context menu is open, so closed rows never subscribe to the preference map. */
+export function BotShowAllWorkersMenuItem({
+  bot
+}: {
+  bot: Pick<Bot, 'hostId' | 'id'>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const showAll = useAppStore(
+    (s) => s.botShowAllWorkers[botShowAllWorkersKey(bot.hostId, bot.id)] === true
+  )
+  const setBotShowAllWorkers = useAppStore((s) => s.setBotShowAllWorkers)
+  return (
+    <ContextMenuItem onSelect={() => setBotShowAllWorkers(bot.hostId, bot.id, !showAll)}>
+      <List className="size-3.5" />
+      <span>{t('bots.row.showAllWorkers', 'Show all workers by default')}</span>
+      {showAll ? <Check className="ml-auto size-3.5 text-foreground" aria-hidden /> : null}
+    </ContextMenuItem>
   )
 }
 
