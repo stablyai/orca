@@ -11,6 +11,7 @@ import {
   type ProjectIdBindings
 } from '../../../shared/project/catalog/project-identity-succession'
 import { markWorktreeRouteInputsChanged } from '../../workspaces/catalog/local-worktree-scan-generation'
+import { moveHostLocalProjectSecrets } from '../../credentials/project-secrets/move-host-local-project-secrets'
 
 export type ProjectCatalogState = Pick<PersistedState, 'projects' | 'projectHostSetups'>
 
@@ -135,27 +136,19 @@ export function makeProjectHostSetupId(
   return candidate
 }
 
-type AppliedProjectHostSetupCompatibility = {
-  movedBindingDomains: ProjectIdBindingDomain[]
-  /** Projects this apply renamed, for bindings stored outside profile state (host secrets). */
-  renamedProjectIds: ReadonlyMap<string, string>
-}
-
-/** Project membership decides each repo's Git runtime, so applying it changes catalog routes. */
+/** Project membership decides each repo's Git runtime, so applying it changes catalog routes.
+ * Returns the binding domains the apply moved, to save with the catalog. */
 export function applyProjectHostSetupCompatibilityState(
   state: ProjectCatalogState & ProjectIdBindings,
   repos: readonly Repo[]
-): AppliedProjectHostSetupCompatibility {
+): ProjectIdBindingDomain[] {
   const previousProjectIds = new Set((state.projects ?? []).map((project) => project.id))
   const merged = mergeProjectHostSetupCompatibilityState(state, repos)
   Object.assign(state, merged.state)
   markWorktreeRouteInputsChanged()
-  // Why: load already moved secrets older builds stranded; only Projects renamed now touch the file.
-  const renamedNow = [...merged.remappedProjectIds].filter(([id]) => previousProjectIds.has(id))
-  return {
-    movedBindingDomains: PROJECT_ID_BINDING_DOMAINS.filter(
-      (domain) => merged.state[domain] !== undefined
-    ),
-    renamedProjectIds: new Map(renamedNow)
-  }
+  // Why: startup already moved secrets older builds stranded; only Projects renamed now touch the file.
+  moveHostLocalProjectSecrets(
+    new Map([...merged.remappedProjectIds].filter(([id]) => previousProjectIds.has(id)))
+  )
+  return PROJECT_ID_BINDING_DOMAINS.filter((domain) => merged.state[domain] !== undefined)
 }

@@ -1,6 +1,7 @@
 import type { PersistedState } from '../../orca-profiles/persisted-state-types'
 import type { Project } from '../project-types'
 import { getHostLocalProjectId } from '../host-setup/project-host-setup-projection'
+import { markImmutableBotSnapshot } from '../../bots/bot-lookup-index'
 
 export type ProjectIdentitySuccession = {
   /** Projected projects with user-set state carried forward from their predecessor row. */
@@ -21,11 +22,28 @@ export type ProjectIdBindingDomain = (typeof PROJECT_ID_BINDING_DOMAINS)[number]
 
 export type ProjectIdBindings = Partial<Pick<PersistedState, ProjectIdBindingDomain>>
 
-export type FollowedProjectIdBindings = {
+type FollowedProjectIdBindings = {
   /** Only the domains a rename rewrote. */
   bindings: ProjectIdBindings
   /** Every old Project ID -> new ID, for bindings stored outside this state (host secrets). */
   remappedProjectIds: ReadonlyMap<string, string>
+}
+
+/** `repo:<id>` IDs a projected Project now owns, when no live Project still uses that ID. */
+export function strandedHostLocalProjectIds(
+  projectedProjects: readonly Project[],
+  liveProjectIds: ReadonlySet<string>
+): Map<string, string> {
+  const stranded = new Map<string, string>()
+  for (const project of projectedProjects) {
+    for (const repoId of project.sourceRepoIds) {
+      const hostLocalId = getHostLocalProjectId(repoId)
+      if (!liveProjectIds.has(hostLocalId) && !stranded.has(hostLocalId)) {
+        stranded.set(hostLocalId, project.id)
+      }
+    }
+  }
+  return stranded
 }
 
 /** Rewrites bindings to renamed Projects, including ones older builds left on a gone `repo:<id>`. */
@@ -35,15 +53,10 @@ export function followProjectIdentitySuccession(
   liveProjects: readonly Project[]
 ): FollowedProjectIdBindings {
   const liveProjectIds = new Set(liveProjects.map((project) => project.id))
-  const remappedProjectIds = new Map(succession.remappedProjectIds)
-  for (const project of succession.projects) {
-    for (const repoId of project.sourceRepoIds) {
-      const hostLocalId = getHostLocalProjectId(repoId)
-      if (!liveProjectIds.has(hostLocalId) && !remappedProjectIds.has(hostLocalId)) {
-        remappedProjectIds.set(hostLocalId, project.id)
-      }
-    }
-  }
+  const remappedProjectIds = new Map([
+    ...strandedHostLocalProjectIds(succession.projects, liveProjectIds),
+    ...succession.remappedProjectIds
+  ])
   if (remappedProjectIds.size === 0) {
     return { bindings: {}, remappedProjectIds }
   }
@@ -55,8 +68,15 @@ export function followProjectIdentitySuccession(
     row.projectId !== undefined && remappedProjectIds.has(row.projectId)
   const followRows = <T extends { projectId?: string }>(rows: T[] | undefined): T[] | undefined =>
     rows?.some(isRemapped) ? rows.map(follow) : undefined
+  // Why: getBots trusts a marked array as unchanged; an unmarked one is copied and compared per read.
   const bots = followRows(state.bots)
   const botsNewerAgents = followRows(state.botsNewerAgents)
+  if (bots) {
+    markImmutableBotSnapshot(bots)
+  }
+  if (botsNewerAgents) {
+    markImmutableBotSnapshot(botsNewerAgents)
+  }
   const folderWorkspaces = followRows(state.folderWorkspaces)
   const drafts = state.botOfferDrafts ? Object.entries(state.botOfferDrafts) : []
   const botOfferDrafts = drafts.some(([, draft]) => isRemapped(draft))

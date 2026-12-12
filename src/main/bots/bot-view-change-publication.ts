@@ -13,6 +13,13 @@ import {
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { ShareNamesChange } from './bot-share-name-changes'
 import { installTeammateResourceReader } from './team-share/teammate-resource-reader'
+import type { ProjectIdBindingDomain } from '../../shared/project/catalog/project-identity-succession'
+
+const BOT_BINDING_DOMAINS: ReadonlySet<ProjectIdBindingDomain> = new Set([
+  'bots',
+  'botsNewerAgents',
+  'botOfferDrafts'
+])
 
 type BotViewRuntime = Pick<
   OrcaRuntimeService,
@@ -29,21 +36,16 @@ type BotViewRuntime = Pick<
 export function publishBotViewChanges(
   store:
     | (NonNullable<Parameters<typeof publishBotSidebarViewChanges>[0]> &
-        Pick<RuntimeStore, 'onStateWritten'> & {
+        Pick<RuntimeStore, 'onProjectIdBindingsMoved'> & {
           getBots?: () => Bot[]
         })
     | null,
   runtime: BotViewRuntime
 ): void {
   publishBotSidebarViewChanges(store, () => runtime.notifyBotsChanged({ kinds: ['bot'] }))
-  // A Project ID succession saves bot bindings with the catalog, outside the bot controller.
-  store?.onStateWritten?.((domains) => {
-    if (
-      domains?.includes('projects') &&
-      (domains.includes('bots') ||
-        domains.includes('botsNewerAgents') ||
-        domains.includes('botOfferDrafts'))
-    ) {
+  // A Project ID succession moves bot bindings outside the bot controller.
+  store?.onProjectIdBindingsMoved?.((domains) => {
+    if (domains.some((domain) => BOT_BINDING_DOMAINS.has(domain))) {
       runtime.notifyBotsChanged({ kinds: ['bot'] })
     }
   })

@@ -30,8 +30,10 @@ import {
   ENCRYPTED_SSH_PTY_OWNER_LEASE_MAX_LENGTH,
   normalizeSshPtyConsumerRecovery
 } from '../../leasing-ssh-ptys/ssh-normalization'
-import { projectHostSetupCompatibilityStateEqual } from '../../tracking-repos/project-host-compatibility'
-import { mergeLoadedProjectCatalog } from '../project-catalog/project-secret-succession'
+import {
+  mergeProjectHostSetupCompatibilityState,
+  projectHostSetupCompatibilityStateEqual
+} from '../../tracking-repos/project-host-compatibility'
 import { backfillFolderScopeConnectionIds } from '../../restoring-sessions/folder-scope-migration'
 import { prepareLoadedTerminalSettings } from './prepare-loaded-terminal-settings'
 import { prepareLoadedProfileSettings } from './prepare-loaded-profile-settings'
@@ -223,21 +225,17 @@ export class LoadedStateParsingOperations {
       this.runtime.loadNeedsSave = true
     }
     const repos = clearMissingProjectGroupMemberships(result.repos, result.projectGroups ?? [])
-    const projectHostSetupCompatibility = mergeLoadedProjectCatalog(result, repos)
-    if (!projectHostSetupCompatibilityStateEqual(result, projectHostSetupCompatibility)) {
+    const mergedProjectCatalog = mergeProjectHostSetupCompatibilityState(result, repos).state
+    if (!projectHostSetupCompatibilityStateEqual(result, mergedProjectCatalog)) {
       this.runtime.loadNeedsSave = true
     }
 
-    result = migrateLoadedAutomations(
-      result,
-      { repos, ...projectHostSetupCompatibility },
-      this.runtime
-    )
+    result = migrateLoadedAutomations(result, { repos, ...mergedProjectCatalog }, this.runtime)
 
     const folderScopeConnectionMigration = backfillFolderScopeConnectionIds({
       ...result,
       repos,
-      ...projectHostSetupCompatibility,
+      ...mergedProjectCatalog,
       workspaceSession: migratedScrollback.session
     })
     if (folderScopeConnectionMigration.changed) {

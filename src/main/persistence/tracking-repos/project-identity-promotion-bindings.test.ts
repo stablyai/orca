@@ -20,6 +20,8 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { Project } from '../../../shared/project/project-types'
 import type { Bot } from '../../../shared/bot-types'
 import type { Store } from '../loading-store/store'
+import { getHostProjectSecretBindingStore } from '../../credentials/project-secrets/host-project-secret-binding-store'
+import { moveStrandedHostLocalProjectSecrets } from '../../credentials/project-secrets/move-host-local-project-secrets'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -37,13 +39,17 @@ beforeEach(() => {
   installFakeAppEnvironment({ getPath: () => testState.dir })
   initOrcaProfilePaths()
   vi.stubEnv(SECRET_ENV_NAME, 'granted-value')
+  writeSecretBindingTo(PRIOR_ID)
+})
+
+function writeSecretBindingTo(projectId: string): void {
   writeFileSync(
     join(testState.dir, 'project-secret-bindings.json'),
     JSON.stringify({
       version: 1,
       bindings: [
         {
-          projectId: PRIOR_ID,
+          projectId,
           hostId: 'local',
           name: 'API_KEY',
           value: { kind: 'host-env', envVarName: SECRET_ENV_NAME },
@@ -53,7 +59,12 @@ beforeEach(() => {
       sealedBlobs: {}
     })
   )
-})
+}
+
+async function secretNamesBoundTo(projectId: string): Promise<string[]> {
+  const summaries = await getHostProjectSecretBindingStore().listSummaries(projectId)
+  return summaries.map((entry) => entry.name)
+}
 
 afterEach(async () => {
   vi.unstubAllEnvs()
@@ -127,17 +138,45 @@ it('moves Project bindings when a repo update promotes its Project ID, in the sa
   expect(store.getBots()[0]?.projectId).toBe(PRIOR_ID)
   const written: (readonly string[] | undefined)[] = []
   store.onStateWritten((domains) => written.push(domains))
+  const moved = vi.fn()
+  store.onProjectIdBindingsMoved(moved)
 
   store.updateRepo(repo, { upstream: UPSTREAM })
 
   expect(written[0]).toEqual(expect.arrayContaining(['projects', 'bots', 'folderWorkspaces']))
+  expect(moved).toHaveBeenCalledExactlyOnceWith(['bots', 'folderWorkspaces'])
   await expectBindingsPromoted(store)
 })
 
+// Load also parses throwaway stores (legacy imports); only the live store's startup moves host secrets.
 it('moves Project bindings when a profile loads with a promoted repo', async () => {
   writeProfileBoundTo([makeRepo({ id: 'repo-1', path: '/workspace/api', upstream: UPSTREAM })])
+  const store = createStore()
+  expect(await secretNamesBoundTo(PRIOR_ID)).toEqual(['API_KEY'])
 
-  await expectBindingsPromoted(createStore())
+  moveStrandedHostLocalProjectSecrets(store)
+
+  await expectBindingsPromoted(store)
+})
+
+// A portable ID's secret bindings are shared host-wide; one profile's rename must not take them.
+it.each([
+  ['changes to another GitHub repo', { owner: 'acme', repo: 'web' }, 'github:acme/web'],
+  ['is removed', null, PRIOR_ID]
+])('leaves github: secret bindings in place when the remote %s', async (_, upstream, nextId) => {
+  writeSecretBindingTo(PROMOTED_ID)
+  const repo = makeRepo({ id: 'repo-1', path: '/workspace/api', upstream: UPSTREAM })
+  writeProfileBoundTo(
+    [repo],
+    [makeProject({ id: PROMOTED_ID, displayName: 'api', sourceRepoIds: ['repo-1'], config })]
+  )
+  const store = createStore()
+
+  store.updateRepo(repo, { upstream })
+
+  expect(store.getProjects().map((project) => project.id)).toEqual([nextId])
+  expect(await secretNamesBoundTo(PROMOTED_ID)).toEqual(['API_KEY'])
+  expect(await secretNamesBoundTo(nextId)).toEqual([])
 })
 
 // Builds that promoted the Project without its bindings saved the new ID next to the old binding.
@@ -146,8 +185,11 @@ it('repairs bindings left on the repo: ID of an already promoted Project when th
     [makeRepo({ id: 'repo-1', path: '/workspace/api', upstream: UPSTREAM })],
     [makeProject({ id: PROMOTED_ID, displayName: 'api', sourceRepoIds: ['repo-1'], config })]
   )
+  const store = createStore()
 
-  await expectBindingsPromoted(createStore())
+  moveStrandedHostLocalProjectSecrets(store)
+
+  await expectBindingsPromoted(store)
 })
 
 // A standalone Project survives repo projection, so it is never a predecessor.

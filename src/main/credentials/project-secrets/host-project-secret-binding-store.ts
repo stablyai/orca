@@ -18,7 +18,7 @@ import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-path
 import { ProjectSecretResolver } from './project-secret-resolver'
 import type { SetProjectSecretBindingInput } from './project-secret-binding-input'
 import { foldBitbucketSshBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
-import { followRenamedProjectBindings } from './project-secret-binding-rekey'
+import { rekeyProjectSecretBindings } from './project-secret-binding-rekey'
 import {
   sealProjectSecretString,
   unsealProjectSecretString,
@@ -222,7 +222,9 @@ export class HostProjectSecretBindingStore {
   followRenamedProjects(remappedProjectIds: ReadonlyMap<string, string>): Promise<void> {
     return this.runSerializedWrite(async () => {
       const data = await this.readFile()
-      const bindings = followRenamedProjectBindings(data.bindings, remappedProjectIds)
+      const bindings = rekeyProjectSecretBindings(data.bindings, (projectId) =>
+        typeof projectId === 'string' ? (remappedProjectIds.get(projectId) ?? projectId) : projectId
+      )
       if (bindings === data.bindings) {
         return
       }

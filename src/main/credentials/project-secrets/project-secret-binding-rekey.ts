@@ -24,13 +24,3 @@ export function rekeyProjectSecretBindings<T extends ProjectSecretBindingKey>(
   })
   return moved ? rekeyed : bindings
 }
-
-/** Secret bindings follow their Project to its new ID after a Project ID succession. */
-export function followRenamedProjectBindings<T extends ProjectSecretBindingKey>(
-  bindings: T[],
-  remappedProjectIds: ReadonlyMap<string, string>
-): T[] {
-  return rekeyProjectSecretBindings(bindings, (projectId) =>
-    typeof projectId === 'string' ? (remappedProjectIds.get(projectId) ?? projectId) : projectId
-  )
-}
