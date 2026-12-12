@@ -13,8 +13,9 @@ function createSpySink(): {
   syncFlushes: number
   asyncFlushes: number
 } {
+  const pushed: unknown[] = []
   const state = {
-    pushed: [] as unknown[],
+    pushed,
     syncFlushes: 0,
     asyncFlushes: 0
   }
@@ -96,7 +97,7 @@ describe('durable crash breadcrumb flush modes', () => {
     await attachProcessGoneMinidumpSignature(
       store,
       'report-1',
-      Date.now(),
+      1_700_000_000_000,
       'renderer',
       async () => ({
         filePath: '/tmp/fake.dmp',
