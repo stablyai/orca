@@ -55,6 +55,7 @@ export const SHELL_IPC_CHANNELS = [
 export const DASHBOARD_POPOUT_IPC_CHANNELS = [
   'dashboardPopout:open',
   'dashboard:publishSnapshot',
+  'dashboard:publishAppTheme',
   'dashboard:requestSnapshot',
   'dashboard:getPopoutOpen',
   'dashboardPopout:revealAgent',

@@ -239,9 +239,9 @@ export class PluginAppearanceService {
     entries: readonly PluginThemeRegistration[]
   ): readonly PluginThemeRegistration[] =>
     this.overlay(
-      entries.map((entry) => this.contextRules.decorate(entry)),
+      entries,
       this.active().map((theme) => theme.app)
-    )
+    ).map((entry) => this.contextRules.decorate(entry))
 
   /** Terminal themes owned by approved plugins; mirrors the app overlay contract. */
   readonly overlayTerminalThemes = (

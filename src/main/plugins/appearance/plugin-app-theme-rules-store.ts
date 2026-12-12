@@ -1,5 +1,5 @@
-import { readFile, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { chmod, mkdir, readFile, stat } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import {
@@ -7,13 +7,14 @@ import {
   type PluginAppThemeRules
 } from '../../../shared/plugins/appearance/plugin-app-theme-rules'
 import type { PluginThemeRegistration } from '../../../shared/plugins/artifacts/plugin-theme-artifact'
-import { writeSecureFileAsync } from '../../../shared/secure-storage/secure-file-async-write'
+import { restrictWindowsDirectoryAsync } from '../../../shared/secure-storage/secure-path-windows-acl'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
 import { pluginDataDir } from '../storage/plugin-storage-store'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 
 export class PluginAppThemeRulesStore {
-  private readonly rules = new Map<string, PluginAppThemeRules | null>()
+  private readonly rules = new Map<string, PluginAppThemeRules | null | undefined>()
   private readonly queues = new Map<string, Promise<void>>()
 
   constructor(
@@ -33,16 +34,17 @@ export class PluginAppThemeRulesStore {
       assertActive()
       this.validateThemes(pluginKey, configuration)
       const contents = JSON.stringify(configuration)
-      if (JSON.stringify(this.rules.get(pluginKey) ?? null) === contents) {
+      if (JSON.stringify(this.rules.get(pluginKey)) === contents) {
         return false
       }
-      await writeSecureFileAsync(this.file(pluginKey), contents, {
-        shouldPublish: () => {
-          assertActive()
-          return true
-        },
-        onPublished: () => this.rules.set(pluginKey, configuration)
-      })
+      const file = this.file(pluginKey)
+      const directory = dirname(file)
+      await mkdir(directory, { recursive: true, mode: 0o700 })
+      await (process.platform === 'win32'
+        ? restrictWindowsDirectoryAsync(directory)
+        : chmod(directory, 0o700))
+      await writePluginFileAtomically(file, contents, { mode: 0o600, beforePublish: assertActive })
+      this.rules.set(pluginKey, configuration)
       return true
     })
   }
@@ -101,7 +103,6 @@ export class PluginAppThemeRulesStore {
       return
     }
     const file = this.file(pluginKey)
-    this.rules.set(pluginKey, null)
     try {
       if ((await stat(file)).size > 256 * 1024) {
         throw new Error('contextual appearance rules exceed 256 KiB')
@@ -112,8 +113,10 @@ export class PluginAppThemeRulesStore {
       )
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        this.rules.set(pluginKey, null)
         return
       }
+      this.rules.set(pluginKey, undefined)
       this.options.warn(pluginKey, error instanceof Error ? error.message : String(error))
     }
   }

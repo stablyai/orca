@@ -2,6 +2,7 @@ import type {
   DashboardRevealAgentArgs,
   DashboardSnapshot
 } from '../../../shared/agent-status/presentation/dashboard-snapshot'
+import type { DashboardAppTheme } from '../../../shared/plugins/appearance/dashboard-app-theme'
 import type {
   TerminalPreviewConnectResult,
   TerminalPreviewDataPayload
@@ -10,6 +11,8 @@ import type {
 export type DashboardApi = {
   openPopout: () => Promise<void>
   publishSnapshot: (snapshot: DashboardSnapshot) => Promise<void>
+  publishAppTheme: (selection: DashboardAppTheme | null) => Promise<void>
+  onAppTheme: (callback: (selection: DashboardAppTheme | null) => void) => () => void
   getPopoutOpen: () => Promise<boolean>
   onPopoutOpenChanged: (callback: (open: boolean) => void) => () => void
   onSnapshotRequested: (callback: () => void) => () => void

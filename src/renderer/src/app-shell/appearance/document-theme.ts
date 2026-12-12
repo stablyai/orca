@@ -250,6 +250,21 @@ function writeCache(storage: Storage | null, cached: CachedPluginAppTheme | null
   }
 }
 
+/** Save the selected theme for startup. The first paint runs its tokens through the usual checks. */
+export function cacheStartupPluginAppTheme(
+  selected: AppThemePaint | null,
+  storage: Storage | null = globalThis.localStorage ?? null
+): void {
+  const cached = readCachedPluginAppTheme(storage)
+  if (
+    cached?.id !== selected?.id ||
+    cached?.revision !== selected?.revision ||
+    cached?.base !== selected?.base
+  ) {
+    writeCache(storage, selected)
+  }
+}
+
 /** Overlays an app theme's safe tokens and returns them; tokens it no longer sets fall back to
  *  main.css. Call after the document's light/dark mode matches the theme's base. */
 export function applyPluginAppTheme(

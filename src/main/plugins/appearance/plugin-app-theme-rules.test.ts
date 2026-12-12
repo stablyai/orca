@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -9,8 +9,7 @@ import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { UNSCOPED_PLUGIN_HOST_CALL } from '../workers/host-api/plugin-host-call-scope'
 import { PluginAppearanceService } from './plugin-appearance-service'
 
-it('persists rules only for owned themes and hides them if approval is revoked', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'orca-app-theme-rules-'))
+function rulesFixture(folder: string) {
   const plugin: ValidDiscoveredPlugin = {
     pluginKey: 'samples.colors',
     rootDir: folder,
@@ -24,7 +23,12 @@ it('persists rules only for owned themes and hides them if approval is revoked',
       pluginApi: 1,
       main: 'worker.js',
       capabilities: [{ kind: 'appearance:write' }],
-      contributes: { themes: [{ id: 'anchor', path: 'theme.json', title: 'Anchor' }] }
+      contributes: {
+        themes: [
+          { id: 'anchor', path: 'theme.json', title: 'Anchor' },
+          { id: 'runtime-dark', path: 'runtime.json', title: 'Runtime' }
+        ]
+      }
     }),
     consentFingerprint: 'approved',
     contentHash: null,
@@ -40,7 +44,9 @@ it('persists rules only for owned themes and hides them if approval is revoked',
     revision: 'current'
   }
   let approved = true
-  const newService = () =>
+  const newService = (
+    options: Partial<ConstructorParameters<typeof PluginAppearanceService>[0]> = {}
+  ) =>
     new PluginAppearanceService({
       pluginsDataDir: folder,
       approved: () => (approved ? plugin : null),
@@ -53,8 +59,25 @@ it('persists rules only for owned themes and hides them if approval is revoked',
       changed: () => {},
       warn: (_key, message) => {
         throw new Error(message)
-      }
+      },
+      ...options
     })
+  return {
+    plugin,
+    theme,
+    newService,
+    revoke: () => {
+      approved = false
+    },
+    grant: () => {
+      approved = true
+    }
+  }
+}
+
+it('persists rules only for owned themes and hides them if approval is revoked', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'orca-app-theme-rules-'))
+  const { plugin, theme, newService, revoke, grant } = rulesFixture(folder)
   try {
     const service = newService()
     const config = { anchor: 'anchor', rules: [] }
@@ -86,13 +109,83 @@ it('persists rules only for owned themes and hides them if approval is revoked',
     const reloaded = newService()
     await reloaded.reconcile([plugin])
     expect(reloaded.overlayAppThemes([theme])[0]?.contextRules).toEqual(config)
-    approved = false
+    revoke()
     expect(reloaded.overlayAppThemes([theme])[0]?.contextRules).toBeUndefined()
-    approved = true
+    grant()
     await reloaded.setAppThemeRules(plugin.pluginKey, null, UNSCOPED_PLUGIN_HOST_CALL)
     const cleared = newService()
     await cleared.reconcile([plugin])
     expect(cleared.overlayAppThemes([theme])[0]?.contextRules).toBeUndefined()
+  } finally {
+    rmSync(folder, { force: true, recursive: true })
+  }
+})
+
+it('persists a clear even when a previous load could not read the file', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'orca-app-theme-clear-'))
+  const { plugin, theme, newService } = rulesFixture(folder)
+  try {
+    await newService().setAppThemeRules(
+      plugin.pluginKey,
+      { anchor: 'anchor', rules: [] },
+      UNSCOPED_PLUGIN_HOST_CALL
+    )
+    const file = join(folder, plugin.pluginKey, 'app-theme-rules.json')
+    const parked = join(folder, 'parked.json')
+    renameSync(file, parked)
+    mkdirSync(file)
+    const service = newService({ warn: () => {} })
+    await service.reconcile([plugin])
+    rmSync(file, { recursive: true })
+    renameSync(parked, file)
+
+    await service.setAppThemeRules(plugin.pluginKey, null, UNSCOPED_PLUGIN_HOST_CALL)
+    expect(readFileSync(file, 'utf8')).toBe('null')
+    const reloaded = newService()
+    await reloaded.reconcile([plugin])
+    expect(reloaded.overlayAppThemes([theme])[0]?.contextRules).toBeUndefined()
+  } finally {
+    rmSync(folder, { force: true, recursive: true })
+  }
+})
+
+it('keeps the anchor rules on the runtime registration that replaces its declared theme', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'orca-app-theme-overlay-'))
+  const { plugin, theme, newService } = rulesFixture(folder)
+  try {
+    let settings = getDefaultPersistedState(folder).settings
+    const service = newService({
+      settings: {
+        getSettings: () => settings,
+        updateSettings: (updates) => {
+          settings = { ...settings, ...updates }
+        }
+      }
+    })
+    service.apply(
+      plugin.pluginKey,
+      {
+        expectedRevision: service.read().revision,
+        app: JSON.stringify({
+          base: 'dark',
+          tokens: { '--background': '#202020', '--foreground': '#eeeeee' }
+        }),
+        terminal: JSON.stringify({
+          schemaVersion: 1,
+          mode: 'dark',
+          terminal: { background: '#202020', foreground: '#eeeeee', red: '#ee2222' }
+        })
+      },
+      UNSCOPED_PLUGIN_HOST_CALL
+    )
+    const rules = { anchor: 'runtime-dark', fallback: 'anchor', rules: [] }
+    await service.setAppThemeRules(plugin.pluginKey, rules, UNSCOPED_PLUGIN_HOST_CALL)
+    const registered = service
+      .overlayAppThemes([theme, { ...theme, id: 'plugin:samples.colors/runtime-dark' }])
+      .filter((entry) => entry.id === 'plugin:samples.colors/runtime-dark')
+    expect(registered).toHaveLength(1)
+    expect(registered[0]?.tokens['--background']).toBe('#202020')
+    expect(registered[0]?.contextRules).toEqual(rules)
   } finally {
     rmSync(folder, { force: true, recursive: true })
   }

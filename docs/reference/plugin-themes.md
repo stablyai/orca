@@ -169,8 +169,10 @@ the rules immediately. The configured fallback or the anchor paints when no
 rule matches.
 
 Each rule names a `bot` or native `chat` by its Orca ID and execution host ID
-(`local` for this computer). When both match, the focused native chat takes
-precedence. The rule is evaluated in the desktop window without sending
+(`local` for this computer). Use the canonical host ID as reported by Orca,
+including percent-encoding such as `runtime:wsl%3Aubuntu`. When both match,
+the focused native chat takes precedence. A dashboard pop-out follows the
+main window's resolved theme. The rule is evaluated without sending
 focus events or chat data to the plugin. Missing variants and variants in the
 wrong light/dark mode are skipped. A missing image keeps the theme palette.
 
