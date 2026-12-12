@@ -221,6 +221,7 @@ export const storedMessageBody = lazyZodSchema(() =>
         })
       ])
       .optional(),
+    quoted: z.array(z.tuple([z.number(), z.number()])).optional(),
     origin: text,
     asker: botSchema.storedConnectorAsker.optional(),
     connectorConversation: z.object({ source: z.string(), externalId: z.string() }).optional(),

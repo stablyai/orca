@@ -1,3 +1,4 @@
+import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import {
   queueKagiPrivateInitialNavigation,
   discardKagiPrivateInitialNavigation
@@ -215,6 +216,7 @@ export function createBrowserPageCreateActions(
             ),
             remoteBrowserPageHandlesByPageId: nextRemoteBrowserPageHandlesByPageId,
             browserCertificateFailuresByPageId: nextBrowserCertificateFailuresByPageId,
+            browserAudiblePageIds: omitRecordKeys(s.browserAudiblePageIds, [pageId]),
             browserAnnotationsByPageId: nextBrowserAnnotationsByPageId,
             browserAnnotationMarkerIdsByPageId: nextBrowserAnnotationMarkerIdsByPageId
           }

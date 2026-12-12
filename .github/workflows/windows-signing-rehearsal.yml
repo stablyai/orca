@@ -990,10 +990,126 @@ jobs:
       - name: Install SignPath PowerShell module
         uses: ./.github/actions/install-signpath-module
 
-      - name: Wait for unsigned inner binaries to be listed
+      # Why: SignPath's GitHub Actions connector requires the submitted artifact to be uploaded
+      # in the same job as signpath/github-action-submit-signing-request (cross-job artifacts
+      # fail with "User has no access to the requested GitHub resource."). Re-upload the exact
+      # hash-verified inner directory from sign-and-verify and verify its digest and contents.
+      - name: Upload verified unsigned inner binaries from sign-and-verify for SignPath
+        id: upload-verified-inner
+        uses: actions/upload-artifact@v7
+        with:
+          name: orca-windows-inner-verified-${{ github.run_id }}
+          path: ${{ runner.temp }}/rehearsal-download/inner/**
+          include-hidden-files: true
+          retention-days: 3
+          if-no-files-found: error
+          overwrite: false
+
+      - name: Wait for verified unsigned inner binaries to be listed
         uses: ./.github/actions/wait-for-run-artifact
         with:
-          artifact-id: ${{ needs.build-unsigned.outputs.inner_artifact_id }}
+          artifact-id: ${{ steps.upload-verified-inner.outputs.artifact-id }}
+
+      - name: Verify same-job inner artifact digest and contents before SignPath submission
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          VERIFIED_INNER_ARTIFACT_ID: ${{ steps.upload-verified-inner.outputs.artifact-id }}
+          VERIFIED_INNER_ARTIFACT_DIGEST: ${{ steps.upload-verified-inner.outputs.artifact-digest }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:VERIFIED_INNER_ARTIFACT_ID -notmatch '^[0-9]+$') {
+            throw "Invalid same-job inner artifact ID '$($env:VERIFIED_INNER_ARTIFACT_ID)'."
+          }
+          $expectedZipSha = ($env:VERIFIED_INNER_ARTIFACT_DIGEST -replace '^sha256:', '').Trim().ToLowerInvariant()
+          if ($expectedZipSha -notmatch '^[0-9a-f]{64}$') {
+            throw "Invalid same-job inner artifact-digest '$($env:VERIFIED_INNER_ARTIFACT_DIGEST)'."
+          }
+
+          $meta = gh api "repos/$($env:GITHUB_REPOSITORY)/actions/artifacts/$($env:VERIFIED_INNER_ARTIFACT_ID)" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ([string]$meta.workflow_run.id -ne $env:RUN_ID -or $meta.expired -ne $false) {
+            throw "Same-job artifact $($env:VERIFIED_INNER_ARTIFACT_ID) mismatch: run=$($meta.workflow_run.id) expired=$($meta.expired)."
+          }
+          $apiDigest = (([string]$meta.digest) -replace '^sha256:', '').Trim().ToLowerInvariant()
+          if ($apiDigest -ne $expectedZipSha) {
+            throw "Same-job artifact API digest '$apiDigest' !== upload-artifact digest '$expectedZipSha'."
+          }
+
+          $work = Join-Path $env:RUNNER_TEMP 'rehearsal-download'
+          $rtZip = Join-Path $work 'verified-inner-roundtrip.zip'
+          $rtDir = Join-Path $work 'verified-inner-roundtrip'
+          if (Test-Path -LiteralPath $rtZip) { Remove-Item -LiteralPath $rtZip -Force }
+          if (Test-Path -LiteralPath $rtDir) { Remove-Item -LiteralPath $rtDir -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $rtDir | Out-Null
+
+          $env:RT_ZIP_PATH = $rtZip
+          node -e '
+            const fs = require("node:fs");
+            const { spawnSync } = require("node:child_process");
+            const fd = fs.openSync(process.env.RT_ZIP_PATH, "w");
+            try {
+              const endpoint = `repos/${process.env.GITHUB_REPOSITORY}/actions/artifacts/${process.env.VERIFIED_INNER_ARTIFACT_ID}/zip`;
+              const res = spawnSync("gh", ["api", endpoint], { stdio: ["ignore", fd, "inherit"] });
+              if (res.error) throw res.error;
+              if (res.status !== 0) process.exit(res.status ?? 1);
+            } finally {
+              fs.closeSync(fd);
+            }
+          '
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $actualZipSha = (Get-FileHash -LiteralPath $rtZip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualZipSha -ne $expectedZipSha) {
+            throw "Downloaded same-job inner zip SHA-256 '$actualZipSha' !== expected '$expectedZipSha'."
+          }
+
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          & $sevenZip x -y "-o$rtDir" $rtZip | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Failed to extract verified-inner-roundtrip.zip (exit $LASTEXITCODE)" }
+
+          $checkScript = Join-Path $work 'verify-reupload-inner.cjs'
+          @'
+          const crypto = require('node:crypto');
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const [rtDir, innerDigestsPath] = process.argv.slice(2);
+          const innerManifest = JSON.parse(fs.readFileSync(innerDigestsPath, 'utf8'));
+          const actual = [];
+          function walk(cur) {
+            for (const entry of fs.readdirSync(cur, { withFileTypes: true })) {
+              const full = path.join(cur, entry.name);
+              const st = fs.lstatSync(full);
+              if (st.isSymbolicLink()) throw new Error(`Refusing symlink in re-uploaded inner artifact: ${full}`);
+              if (st.isDirectory()) walk(full);
+              else actual.push(path.relative(rtDir, full).split(path.sep).join('/'));
+            }
+          }
+          walk(rtDir);
+          actual.sort();
+          const expectedPaths = innerManifest.files.map((f) => f.relPath).sort();
+          if (JSON.stringify(actual) !== JSON.stringify(expectedPaths)) {
+            throw new Error(`Re-uploaded inner file set mismatch (expected ${expectedPaths.length}, got ${actual.length})`);
+          }
+          for (const rec of innerManifest.files) {
+            const data = fs.readFileSync(path.join(rtDir, rec.relPath));
+            const sha = crypto.createHash('sha256').update(data).digest('hex');
+            if (data.length !== rec.size || sha !== rec.sha256) {
+              throw new Error(`Re-uploaded inner byte mismatch for ${rec.relPath}: expected ${rec.sha256}, got ${sha}`);
+            }
+          }
+          console.log(`Same-job inner artifact verified OK: files=${innerManifest.files.length} zipSha256=${process.env.EXPECTED_ZIP_SHA}`);
+          '@ | Set-Content -LiteralPath $checkScript -Encoding utf8
+
+          $env:EXPECTED_ZIP_SHA = $expectedZipSha
+          node $checkScript $rtDir (Join-Path $work 'unpacked\inner-digests.json')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Remove-Item -LiteralPath $rtZip -Force
+          Remove-Item -LiteralPath $rtDir -Recurse -Force
 
       - name: Submit inner binaries signing request
         id: submit-inner-signing
@@ -1004,7 +1120,7 @@ jobs:
           project-slug: orca
           signing-policy-slug: ${{ inputs.signing-policy-slug || 'test-signing' }}
           artifact-configuration-slug: windows-inner-binaries-zip
-          github-artifact-id: ${{ needs.build-unsigned.outputs.inner_artifact_id }}
+          github-artifact-id: ${{ steps.upload-verified-inner.outputs.artifact-id }}
           wait-for-completion: false
 
       - name: Notify Slack that inner-binaries signing is waiting for approval

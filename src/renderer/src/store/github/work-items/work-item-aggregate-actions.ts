@@ -3,7 +3,7 @@ import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/ru
 import { getWorkItemPageErrorTypes } from '../../../../../shared/github/work-items/work-item-page-errors'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import type { GitHubSlice } from '../github-slice-contract'
+import type { GitHubSlice, GitHubWorkItemRepoArg } from '../github-slice-contract'
 import type { ClassifiedError } from '../../../../../shared/errors/classified-error'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { isGitHubWorkItemsSshRemoteRequiredError } from '../../../../../shared/github/work-items/work-item-ssh-error'
@@ -27,6 +27,20 @@ import {
   getGitHubWorkItemRowHostId
 } from './work-item-routing'
 
+// Avoid pinning the full renderer snapshot while queued or waiting for GitHub.
+function capturePageRequest(requestState: AppState, r: GitHubWorkItemRepoArg) {
+  const repo = findGitHubWorkItemRepo(requestState, r.repoId, r.path, r.sourceContext)
+  const requestContext = getGitHubWorkItemRequestContext(
+    requestState,
+    getGitHubSourceTarget(requestState, repo, r.sourceContext),
+    r.repoId,
+    r.path,
+    r.sourceContext
+  )
+  const attempt = requestState.githubSourceCollections.capture(repo, r.sourceContext)
+  return { requestContext, attempt, requestRepos: requestState.repos }
+}
+
 export const createWorkItemAggregateActions = (
   get: Parameters<StateCreator<AppState>>[1]
 ): Pick<
@@ -37,7 +51,7 @@ export const createWorkItemAggregateActions = (
     if (isGitHubWorkItemsQueryTooLarge(query)) {
       return { items: [], failedCount: 0, githubUnavailable: false }
     }
-    const state = get()
+    const { fetchWorkItems } = get()
     let failedCount = 0
     let requestFailureCount = 0
     let unavailableFailureCount = 0
@@ -48,7 +62,7 @@ export const createWorkItemAggregateActions = (
           if (r.hostUnreachable) {
             throw knownUnreachableRuntimeHostError('github.listWorkItems')
           }
-          return await state.fetchWorkItems(r.repoId, r.path, perRepoLimit, query, {
+          return await fetchWorkItems(r.repoId, r.path, perRepoLimit, query, {
             ...options,
             sourceContext: r.sourceContext ?? options?.sourceContext
           })
@@ -119,16 +133,7 @@ export const createWorkItemAggregateActions = (
     const errorTypes: ClassifiedError['type'][] = []
     const perProjectResults = await Promise.all(
       repos.map(async (r) => {
-        const requestState = get()
-        const repo = findGitHubWorkItemRepo(requestState, r.repoId, r.path, r.sourceContext)
-        const requestContext = getGitHubWorkItemRequestContext(
-          requestState,
-          getGitHubSourceTarget(requestState, repo, r.sourceContext),
-          r.repoId,
-          r.path,
-          r.sourceContext
-        )
-        const attempt = requestState.githubSourceCollections.capture(repo, r.sourceContext)
+        const { requestContext, attempt, requestRepos } = capturePageRequest(get(), r)
         if (r.hostUnreachable) {
           failedCount += 1
           return [] as GitHubWorkItem[]
@@ -167,7 +172,7 @@ export const createWorkItemAggregateActions = (
             return [] as GitHubWorkItem[]
           }
           const repoHostId = getGitHubWorkItemRowHostId(
-            requestState,
+            { repos: requestRepos },
             r.repoId,
             r.path,
             r.sourceContext

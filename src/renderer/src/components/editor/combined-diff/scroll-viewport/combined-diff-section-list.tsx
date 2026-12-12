@@ -11,7 +11,6 @@ import type { DiffSectionItemProps } from '../../diff/sections/diff-section-item
 import { DiffNotesSendMenu } from '../../diff/review/DiffNotesSendMenu'
 import { diffSectionPreviewTarget } from '../../diff/sections/diff-section-preview'
 import { isEditableDiffSection, type DiffSection } from '../../diff/sections/diff-section-types'
-import type { CombinedDiffScrollThumb } from './use-combined-diff-scrollbar'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOpenFileNewModelLineEnding } from '../../model-lifetime/buffer-text/editor-new-model-line-ending'
 
@@ -34,7 +33,8 @@ export function CombinedDiffSectionList({
   openSection,
   openSectionPreview,
   retrySection,
-  scrollThumb,
+  scrollbarTrackRef,
+  scrollbarThumbRef,
   sectionHeights,
   sections,
   setScrollContainerRef,
@@ -63,7 +63,8 @@ export function CombinedDiffSectionList({
   openSection: (index: number) => void
   openSectionPreview: (section: DiffSection) => void
   retrySection: (index: number) => void
-  scrollThumb: CombinedDiffScrollThumb
+  scrollbarTrackRef: React.RefObject<HTMLDivElement | null>
+  scrollbarThumbRef: React.RefObject<HTMLDivElement | null>
   sectionHeights: Record<number, number>
   sections: DiffSection[]
   setScrollContainerRef: (node: HTMLDivElement | null) => void
@@ -179,19 +180,19 @@ export function CombinedDiffSectionList({
           })}
         </div>
       </div>
-      {scrollThumb.visible && (
+      <div
+        ref={scrollbarTrackRef}
+        aria-hidden="true"
+        className="absolute inset-y-1 right-1 z-20 w-4 cursor-default rounded bg-muted/15 pl-1"
+        style={{ display: 'none' }}
+        onPointerDown={onScrollbarPointerDown}
+      >
         <div
-          aria-hidden="true"
-          className="absolute inset-y-1 right-1 z-20 w-4 cursor-default rounded bg-muted/15 pl-1"
-          onPointerDown={onScrollbarPointerDown}
-        >
-          <div
-            data-combined-diff-scrollbar-thumb
-            className="absolute left-1 right-0 rounded bg-muted-foreground/30"
-            style={{ top: scrollThumb.top, height: scrollThumb.height }}
-          />
-        </div>
-      )}
+          ref={scrollbarThumbRef}
+          data-combined-diff-scrollbar-thumb
+          className="absolute left-1 right-0 rounded bg-muted-foreground/30"
+        />
+      </div>
     </div>
   )
 }

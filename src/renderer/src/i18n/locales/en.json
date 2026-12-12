@@ -986,6 +986,8 @@
         "timedOut": "Export timed out"
       }
     },
+    "jsonSchemaProblems": "JSON problems",
+    "jsonSchemaProblemsTruncated": "Showing first {{shown}} of {{total}}",
     "gitBlame": {
       "uncommitted": "Uncommitted changes",
       "openCommitFailed": "Failed to load commit diff",
@@ -1254,7 +1256,8 @@
       },
       "tilingWindowMode": {
         "title": "Tiling window manager mode",
-        "description": "Hide the minimize and maximize buttons and bring workspace tabs to the top edge. Move and resize the window with your window manager."
+        "description": "Hide the minimize and maximize buttons and bring workspace tabs to the top edge. Move and resize the window with your window manager.",
+        "restartDescription": "Restart Orca to apply the window frame change."
       },
       "reduceVisualEffects": {
         "description": "Turn off blur behind dialogs and menus, and window translucency after a restart. Helps remote desktops and machines without a GPU.",
@@ -1839,7 +1842,13 @@
         "title": "Command line",
         "otherTerminals": "{{command}} in other terminals",
         "skillTitle": "Orca skill for agents",
-        "description": "Orca’s own terminals already have it."
+        "description": "Orca’s own terminals already have it.",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "The Windows user PATH registry is only available on Windows.",
+          "readKeyFailed": "Orca could not read the Windows user PATH registry key.",
+          "unsupportedFormat": "The Windows user PATH registry value has an unsupported format.",
+          "readValueFailed": "Orca could not read the Windows user PATH registry value."
+        }
       },
       "previewTabs": {
         "title": "Preview tabs",
@@ -1946,6 +1955,14 @@
         "notPng": "Repo icons must be PNG files.",
         "tooLarge": "Repo icon image must be 256KB or smaller."
       }
+    },
+    "editor": {
+      "remoteJsonSchemas": "Download JSON schemas",
+      "remoteJsonSchemasDescription": "Fetch schemas and known filename mappings from the web for JSON validation and completion. Turn off for offline use. Workspace schemas still work.",
+      "remoteJsonSchemasKeywordSchema": "schema",
+      "remoteJsonSchemasKeywordValidation": "validation",
+      "remoteJsonSchemasKeywordOffline": "offline",
+      "remoteJsonSchemasKeywordPrivacy": "privacy"
     },
     "bots": {
       "fileChangedOnDisk": "{{file}} changed on disk.",
@@ -2308,6 +2325,13 @@
       "keywordNewline": "newline",
       "keywordEndOfFile": "end of file",
       "62aa3336d9": "Insert final newline"
+    },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim mode",
+      "title": "Editor keybindings",
+      "description": "Use Vim motions and commands in editable files and diffs.",
+      "default": "Default"
     },
     "editorEndOfLine": {
       "title": "End of line",
@@ -25667,6 +25691,7 @@
           "retired": "No longer offered. Delete it to free up space.",
           "sendsToOpenAi": "Sends your audio to OpenAI.",
           "sendsToCompatible": "Sends your audio to the service you set up.",
+          "openAiCompatibleLabel": "OpenAI-compatible",
           "delete": "Delete",
           "inUse": "In use",
           "use": "Use",
@@ -34778,5 +34803,9 @@
     "runtime": {
       "pairServerFirst": "Pair this web client with an Orca server first."
     }
+  },
+  "pullRequestTab": {
+    "openAction": "Open pull request",
+    "title": "Pull Request"
   }
 }

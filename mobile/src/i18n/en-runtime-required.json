@@ -712,6 +712,10 @@
       "needsYou_other": "{{count}} need you"
     },
     "native-chat": {
+      "botRequest": {
+        "asked": "Asked",
+        "handedTo": "Handed to"
+      },
       "connectorAsker": {
         "earlierMessages_one": "{{count}} earlier message in the thread",
         "earlierMessages_other": "{{count}} earlier messages in the thread"

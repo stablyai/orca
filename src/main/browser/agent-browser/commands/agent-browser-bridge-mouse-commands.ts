@@ -240,7 +240,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
   ): Promise<unknown> {
     const run = async (sessionName: string): Promise<unknown> => {
       const args = ['find', locator, value, action]
-      if (text) {
+      if (text !== undefined) {
         args.push(text)
       }
       return await this.execAgentBrowser(sessionName, args)
