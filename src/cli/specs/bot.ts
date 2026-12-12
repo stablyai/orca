@@ -268,6 +268,15 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'look-around', 'show'],
+    hidden: true,
+    summary: 'Show a bot’s current Look around settings',
+    usage: 'orca bot look-around show [--bot <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot'],
+    notes: ['Without --bot, show the settings for the bot whose chat ran the command.'],
+    examples: ['orca bot look-around show --bot Ranger --json']
+  },
+  {
     path: ['bot', 'look-around', 'set'],
     hidden: true,
     summary: 'Change what a bot looks for, how often, or turn Look around on or off',
