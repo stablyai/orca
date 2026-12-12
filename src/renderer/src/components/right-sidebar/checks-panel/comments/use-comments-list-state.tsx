@@ -76,6 +76,7 @@ export type PRCommentsListProps = {
     reacted: boolean
   ) => Promise<boolean>
   onOpenLocation?: (path: string, line: number) => void
+  agentTerminology?: boolean
 }
 
 export function useCommentsListState({
@@ -93,7 +94,8 @@ export function useCommentsListState({
   onDeleteComment,
   onSetReaction,
   onResolveSelectedCommentsWithAI,
-  onOpenLocation
+  onOpenLocation,
+  agentTerminology = false
 }: PRCommentsListProps) {
   const t = useTranslate()
   function findVerticalScrollParent(element: HTMLElement): HTMLElement | null {
@@ -272,6 +274,7 @@ export function useCommentsListState({
         onSetReaction={onSetReaction}
         onQueueForAgent={canQueue ? () => addGroupToSelection(groupId) : undefined}
         onOpenLocation={onOpenLocation}
+        agentTerminology={agentTerminology}
       />
     )
   }

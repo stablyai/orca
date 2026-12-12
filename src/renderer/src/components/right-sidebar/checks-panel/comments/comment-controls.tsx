@@ -207,13 +207,15 @@ export function CommentMoreMenu({
   botAuthorOverrides,
   onStartEdit,
   onDelete,
-  onQueueForAgent
+  onQueueForAgent,
+  agentTerminology = false
 }: {
   comment: PRComment
   botAuthorOverrides: ReadonlySet<string>
   onStartEdit?: () => void
   onDelete?: () => void | Promise<void>
   onQueueForAgent?: () => void
+  agentTerminology?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const authorLogin = normalizePRCommentAuthorLogin(comment.author)
@@ -284,14 +286,18 @@ export function CommentMoreMenu({
             >
               <Bot />
               {isOverriddenBot
-                ? t(
-                    'auto.components.right.sidebar.checks.panel.content.b3195cba33',
-                    'Unmark author as bot'
-                  )
-                : t(
-                    'auto.components.right.sidebar.checks.panel.content.f588b46a6c',
-                    'Mark author as bot'
-                  )}
+                ? agentTerminology
+                  ? t('pullRequestTab.activity.unmarkAuthorAsAgent', 'Unmark author as agent')
+                  : t(
+                      'auto.components.right.sidebar.checks.panel.content.b3195cba33',
+                      'Unmark author as bot'
+                    )
+                : agentTerminology
+                  ? t('pullRequestTab.activity.markAuthorAsAgent', 'Mark author as agent')
+                  : t(
+                      'auto.components.right.sidebar.checks.panel.content.f588b46a6c',
+                      'Mark author as bot'
+                    )}
             </DropdownMenuItem>
           </>
         ) : null}

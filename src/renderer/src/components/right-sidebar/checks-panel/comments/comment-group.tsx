@@ -55,7 +55,8 @@ export function PRCommentGroupView({
   onDeleteComment,
   onSetReaction,
   onQueueForAgent,
-  onOpenLocation
+  onOpenLocation,
+  agentTerminology = false
 }: {
   imageUploadAddress?: GitHubImageIntake['address']
   editImageUploadAddress?: GitHubImageIntake['address']
@@ -82,6 +83,7 @@ export function PRCommentGroupView({
   ) => Promise<boolean>
   onQueueForAgent?: () => void
   onOpenLocation?: (path: string, line: number) => void
+  agentTerminology?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   // Replies target any comment ID, including nested replies, rather than only the thread root.
@@ -131,7 +133,8 @@ export function PRCommentGroupView({
     onDeleteComment,
     onSetReaction,
     onQueueForAgent,
-    onOpenLocation
+    onOpenLocation,
+    agentTerminology
   }
 
   const content =
@@ -216,7 +219,8 @@ export function ResolvedCommentGroupsSection({
   onEditComment,
   onDeleteComment,
   onSetReaction,
-  onOpenLocation
+  onOpenLocation,
+  agentTerminology = false
 }: {
   imageUploadAddress?: GitHubImageIntake['address']
   editImageUploadAddress?: GitHubImageIntake['address']
@@ -239,6 +243,7 @@ export function ResolvedCommentGroupsSection({
     reacted: boolean
   ) => Promise<boolean>
   onOpenLocation?: (path: string, line: number) => void
+  agentTerminology?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (groups.length === 0) {
@@ -280,6 +285,7 @@ export function ResolvedCommentGroupsSection({
                 onDeleteComment={onDeleteComment}
                 onSetReaction={onSetReaction}
                 onOpenLocation={onOpenLocation}
+                agentTerminology={agentTerminology}
               />
             ))}
           </AccordionContent>

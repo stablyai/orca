@@ -49,7 +49,8 @@ export function CommentRow({
   onDeleteComment,
   onSetReaction,
   onQueueForAgent,
-  onOpenLocation
+  onOpenLocation,
+  agentTerminology = false
 }: {
   imageUploadAddress?: GitHubImageIntake['address']
   comment: PRComment
@@ -75,6 +76,7 @@ export function CommentRow({
   ) => Promise<boolean>
   onQueueForAgent?: () => void
   onOpenLocation?: (path: string, line: number) => void
+  agentTerminology?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const images = useGitHubImagePending()
@@ -185,6 +187,7 @@ export function CommentRow({
         onStartEdit={canMutateComment && onEditComment ? handleStartEdit : undefined}
         onDelete={canMutateComment && onDeleteComment ? handleDelete : undefined}
         onQueueForAgent={!isReply ? onQueueForAgent : undefined}
+        agentTerminology={agentTerminology}
       />
     </div>
   ) : null
@@ -208,7 +211,9 @@ export function CommentRow({
         {relativeTime ? <span>{relativeTime}</span> : null}
         {automated ? (
           <span className={presentation.botBadge}>
-            {t('auto.components.right.sidebar.checks.panel.content.2ba0a32bdd', 'bot')}
+            {agentTerminology
+              ? t('pullRequestTab.activity.agentTag', 'agent')
+              : t('auto.components.right.sidebar.checks.panel.content.2ba0a32bdd', 'bot')}
           </span>
         ) : null}
         <CommentLocationLabel
@@ -253,7 +258,9 @@ export function CommentRow({
         ) : null}
         {automated && (
           <span className={presentation.botBadge}>
-            {t('auto.components.right.sidebar.checks.panel.content.2ba0a32bdd', 'bot')}
+            {agentTerminology
+              ? t('pullRequestTab.activity.agentTag', 'agent')
+              : t('auto.components.right.sidebar.checks.panel.content.2ba0a32bdd', 'bot')}
           </span>
         )}
         {!isReply && (
