@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: the head plus the read/write/append/upsert commands and their A1 and key matching share one schema and one cellsForInput classifier; splitting would spread each guard across files. */
 // `orca sheets create|read|write|append|upsert`: cells by tab and A1 range. Values go in the way a
 // person typing them would (numbers and dates understood), but text that would start a formula is
 // kept as text unless formulas were asked for.
@@ -164,14 +165,15 @@ export async function readAllTabs(
   }
 }
 
+/** A number Sheets should keep numeric: optional sign, then digits with an optional fraction or a
+ *  leading dot, and an optional exponent — e.g. 1, -2.5, +.5, 1., -1e3, -2.E-4. */
+const NUMERIC_LITERAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
+
 /** Text that would start a formula stays text (a leading apostrophe), unless formulas are wanted. */
 export function cellsForInput(values: Cell[][], formulas: boolean): Cell[][] {
   return values.map((row) =>
     row.map((cell) =>
-      !formulas &&
-      typeof cell === 'string' &&
-      /^[=+\-@]/.test(cell) &&
-      !/^[+-]?\d+(\.\d+)?$/.test(cell)
+      !formulas && typeof cell === 'string' && /^[=+\-@]/.test(cell) && !NUMERIC_LITERAL.test(cell)
         ? `'${cell}`
         : cell
     )
@@ -242,18 +244,29 @@ export async function upsertSheet(
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
   const keys = rows.map((row) => normalizeUpsertInputKey(asText(row[keyIndex])))
   requireUniqueUpsertKeys(keys, args.key)
+  // The key cell keeps its exact text: USER_ENTERED would store a numeric literal like -1e3 as a
+  // number, so the next read would differ from the input spelling and a repeat upsert would append a
+  // duplicate row. Escaping a numeric-literal key as text keeps the round trip stable.
+  const upsertCells = (row: Cell[]): Cell[] => {
+    const cells = cellsForInput([row], formulas)[0]!
+    const key = row[keyIndex]
+    if (!formulas && typeof key === 'string' && NUMERIC_LITERAL.test(key.trim())) {
+      cells[keyIndex] = `'${key.trim()}`
+    }
+    return cells
+  }
   const updates: { range: string; values: Cell[][] }[] = []
   const additions: Cell[][] = []
   for (const [rowIndex, row] of rows.entries()) {
     const key = keys[rowIndex]
     const at = existing.findIndex((line, index) => index > 0 && line[keyIndex] === key)
     if (at === -1) {
-      additions.push(row)
+      additions.push(upsertCells(row))
       continue
     }
     updates.push({
       range: `${quotedTab(tab)}!${columnLetters(origin.column)}${origin.row + at}`,
-      values: cellsForInput([row], formulas)
+      values: [upsertCells(row)]
     })
   }
   const ranges: string[] = []
@@ -270,7 +283,7 @@ export async function upsertSheet(
     ranges.push(...updates.map((update) => update.range))
   }
   if (additions.length > 0) {
-    ranges.push(await appendRows(api, sheet, tab, cellsForInput(additions, formulas)))
+    ranges.push(await appendRows(api, sheet, tab, additions))
   }
   return written(api, sheet, `Updated ${updates.length}, added ${additions.length}`, ranges)
 }
