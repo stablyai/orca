@@ -11,6 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { notifyAiVaultChatMoved } from '../scanning/ai-vault-chat-moved'
 import { moveOrcaChatToWorkspace } from '@/lib/agent-session/chat-move/orca-chat-move'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
@@ -39,13 +40,16 @@ export function AiVaultSessionMoveDialog({
   const t = useTranslate()
   const worktrees = useAllWorktrees()
   const repoMap = useRepoMap()
-  const folderWorkspaces = useAppStore((s) => s.folderWorkspaces)
+  const folderWorkspaces = useAppStore(selectFolderWorkspaces)
   const projectGroups = useAppStore((s) => s.projectGroups)
   const options = useMemo((): MoveOption[] => {
     const onChatHost = (hostId: string | undefined): boolean =>
       (hostId ?? LOCAL_EXECUTION_HOST_ID) === session.executionHostId
     const fromWorktrees = worktrees
-      .filter((worktree) => onChatHost(worktree.hostId) && !isFloatingWorkspaceId(worktree.id))
+      .filter(
+        (worktree) =>
+          onChatHost(worktree.hostId) && !worktree.isArchived && !isFloatingWorkspaceId(worktree.id)
+      )
       .map((worktree) => {
         const project = repoMap.get(worktree.repoId)?.displayName
         return {
@@ -112,6 +116,7 @@ export function AiVaultSessionMoveDialog({
             <CommandItem
               key={option.workspaceId}
               value={`${option.label} ${option.path} ${option.workspaceId}`}
+              selection="palette"
               onSelect={() => move(option)}
             >
               <span className="flex min-w-0 flex-1 items-start gap-3">

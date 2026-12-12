@@ -1,3 +1,6 @@
+/** The host moves an Orca chat to another workspace (agentSession.move); an older host cannot. */
+export const AGENT_SESSION_MOVE_RUNTIME_CAPABILITY = 'agentSession.move.v1' as const
+
 /** `open`: the chat runs or shows a tab; `other-host`: the target lives on another machine or WSL
  *  distro; `floating`: the target is not a project; the rest as for delete. */
 export type OrcaChatMoveRefusal =
@@ -23,7 +26,7 @@ export function orcaChatMoveRefusalText(t: ChatMoveTranslate, reason: OrcaChatMo
     case 'open':
       return t('chats.move.open', 'Close the chat before moving it')
     case 'other-host':
-      return t('chats.move.otherHost', 'A chat can only move to a project on the same machine')
+      return t('chats.move.otherHost', 'A chat can only move to a project on the same host')
     case 'floating':
       return t('chats.move.floating', 'Pick a project to move the chat to')
     case 'workers':

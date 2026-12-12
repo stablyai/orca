@@ -7,11 +7,15 @@ import {
   resolveContinuedRuntimeEnvironmentRevision
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useAppStore } from '@/store'
 import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import {
+  AGENT_SESSION_MOVE_RUNTIME_CAPABILITY,
   orcaChatMoveRefusalText,
   type OrcaChatMoveResult
 } from '../../../../../shared/agent-session/chat-move/orca-chat-move'
@@ -46,6 +50,20 @@ export async function moveOrcaChatToWorkspace(
   if (!callTarget || (environmentId && pairingRevision === undefined)) {
     return failed()
   }
+  if (
+    environmentId &&
+    !(await runtimeEnvironmentSupportsCapability(
+      environmentId,
+      AGENT_SESSION_MOVE_RUNTIME_CAPABILITY
+    ).catch(() => true))
+  ) {
+    toast.error(
+      translate('chats.move.updateHost', 'Update {{host}} to move chats', {
+        host: selectExecutionHostDisplayLabel(useAppStore.getState(), target.hostId)
+      })
+    )
+    return false
+  }
   try {
     const result = await callStructuredAgentSession<OrcaChatMoveResult>(
       callTarget,
@@ -55,6 +73,14 @@ export async function moveOrcaChatToWorkspace(
     )
     if (result.outcome === 'refused') {
       toast.error(orcaChatMoveRefusalText(translate, result.reason))
+      return false
+    }
+    if (result.outcome === 'unchanged') {
+      toast(
+        translate('chats.move.unchanged', 'The chat is already in {{project}}', {
+          project: workspaceLabel
+        })
+      )
       return false
     }
     toast.success(
