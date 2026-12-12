@@ -1906,7 +1906,8 @@
         "alsoTidied_other": "Также упорядочено {{count}} строки",
         "undoConfirmLead": "MEMORY.md вернётся к прежнему виду.",
         "undoTip": "Возвращает MEMORY.md к состоянию до этой уборки. Копии в тематических файлах и архиве остаются.",
-        "undoAction": "Отменить"
+        "undoAction": "Отменить",
+        "showAll": "Показать все ({{count}})"
       },
       "lookAround": {
         "firstLook": "Первый осмотр: {{time}}",

@@ -1077,7 +1077,8 @@
         "alsoTidied_other": "{{count}}줄도 정리함",
         "undoConfirmLead": "MEMORY.md가 원래대로 돌아갑니다.",
         "undoTip": "MEMORY.md를 이 정리 전 상태로 되돌립니다. 주제 파일과 보관 파일의 사본은 그대로 남습니다.",
-        "undoAction": "실행 취소"
+        "undoAction": "실행 취소",
+        "showAll": "모두 표시 ({{count}})"
       },
       "notifyCouldNotFinishOnHostDescription": "자동화 실행이나 워커가 실패할 때. {{host}}에 페어링된 휴대폰만 알림을 받습니다.",
       "group": {

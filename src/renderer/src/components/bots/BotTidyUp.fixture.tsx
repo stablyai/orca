@@ -203,3 +203,19 @@ export const longSummary = defineFixture({
     />
   )
 })
+
+const reviewWith = (learned: string[]) => () => (
+  <BotTidyUpReview run={{ ...RUN, learned }} open onOpenChange={() => {}} onUndo={() => {}} />
+)
+
+/** Show all: three rows (none), six rows (one more) and forty rows (capped inner scroll). */
+export const threeRows = defineFixture({ width: 640, render: reviewWith(LEARNED_POOL.slice(0, 3)) })
+export const sixRows = defineFixture({ width: 640, render: reviewWith(LEARNED_POOL.slice(0, 6)) })
+const FORTY = Array.from({ length: 40 }, (_, i) => `${LEARNED_POOL[i % 12]} (${i + 1})`)
+export const fortyRows = defineFixture({ width: 640, render: reviewWith(FORTY) })
+export const fortyRowsShowAll = defineFixture({
+  width: 640,
+  render: reviewWith(FORTY),
+  interact: () =>
+    document.querySelector<HTMLButtonElement>('[role="dialog"] button:not(ul button)')?.click()
+})

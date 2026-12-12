@@ -1126,7 +1126,8 @@
         "alsoTidied_many": "También se ordenaron {{count}} líneas",
         "undoConfirmLead": "MEMORY.md vuelve a estar como antes.",
         "undoTip": "Devuelve MEMORY.md a como estaba antes de esta limpieza. Las copias en los archivos temáticos y en el archivo histórico se conservan.",
-        "undoAction": "Deshacer"
+        "undoAction": "Deshacer",
+        "showAll": "Mostrar todo ({{count}})"
       },
       "notifyCouldNotFinishOnHostDescription": "Falla una ejecución de automatización o un trabajador. Solo los teléfonos emparejados con {{host}} reciben el aviso.",
       "group": {

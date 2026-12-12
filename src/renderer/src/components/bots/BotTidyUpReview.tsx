@@ -19,6 +19,9 @@ import { tidyUpChangeCount, type BotTidyUpView } from '../../../../shared/bots/b
 
 type TidyUpRun = NonNullable<BotTidyUpView['last']>
 
+/** Rows shown before "Show all"; longer runs reveal the rest in a capped inner scroll. */
+const ROW_LIMIT = 5
+
 /** "Today, 3:12 AM · read 4 chats · took 2 min". */
 export function tidyUpRunMeta(run: TidyUpRun, withChats = true): string {
   const minutes = Math.max(1, Math.round(run.tookMs / 60_000))
@@ -139,7 +142,8 @@ function BotTidyUpReviewBody({
   const [expandedLearned, setExpandedLearned] = useState<ReadonlySet<string>>(() => new Set())
   const [tidiedExpanded, setTidiedExpanded] = useState(false)
   const [confirmingUndo, setConfirmingUndo] = useState(false)
-  const pendingFocusRef = useRef<'cancel' | 'undo' | 'done' | null>(null)
+  const [showAll, setShowAll] = useState(false)
+  const pendingFocusRef = useRef<'cancel' | 'undo' | 'done' | 'revealed' | null>(null)
 
   const learned = keyedLines(run.learned)
   const learnedCount = learned.length
@@ -147,6 +151,18 @@ function BotTidyUpReviewBody({
   const tidied = tidiedCount > 0 ? keyedLines(tidiedLines(run, t)) : []
   const canUndo = !run.undone && run.rowId !== null
   const showConfirm = confirmingUndo && canUndo
+  const rowCount = learnedCount + (tidied.length > 0 ? 1 : 0)
+  const collapsed = !showAll && rowCount > ROW_LIMIT
+  // Why: after Show all, keyboard users land on the first row it revealed, not back at the top.
+  const focusRevealed = (index: number) =>
+    index === ROW_LIMIT
+      ? (node: HTMLLIElement | null): void => {
+          if (node && pendingFocusRef.current === 'revealed') {
+            pendingFocusRef.current = null
+            node.querySelector('button')?.focus()
+          }
+        }
+      : undefined
 
   const title =
     learnedCount > 0
@@ -195,10 +211,30 @@ function BotTidyUpReviewBody({
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{meta}</DialogDescription>
       </DialogHeader>
-      {learnedCount > 0 || tidied.length > 0 ? (
-        <ul className="-mx-2 grid grid-cols-[minmax(0,1fr)] gap-0.5">
-          {learned.map(({ key, text }) => (
-            <li key={key} className="min-w-0">
+      {collapsed ? (
+        <button
+          type="button"
+          className="-mx-2 -my-1 w-fit cursor-pointer rounded-md px-2 py-1 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          onClick={() => {
+            pendingFocusRef.current = 'revealed'
+            setShowAll(true)
+          }}
+        >
+          {t('settings.bots.tidyUp.showAll', 'Show all ({{count}})', { count: rowCount })}
+        </button>
+      ) : null}
+      {rowCount > 0 ? (
+        <ul
+          className={cn(
+            'grid grid-cols-[minmax(0,1fr)] gap-0.5',
+            // Why: the revealed list scrolls inside a fixed cap; the padding keeps focus rings unclipped.
+            rowCount > ROW_LIMIT
+              ? '-mx-[11px] -my-[3px] max-h-[188px] overflow-y-auto px-[3px] py-[3px] scrollbar-sleek'
+              : '-mx-2'
+          )}
+        >
+          {(collapsed ? learned.slice(0, ROW_LIMIT) : learned).map(({ key, text }, index) => (
+            <li key={key} ref={focusRevealed(index)} className="min-w-0">
               <ReviewRow
                 text={text}
                 expanded={expandedLearned.has(key)}
@@ -206,8 +242,8 @@ function BotTidyUpReviewBody({
               />
             </li>
           ))}
-          {tidied.length > 0 ? (
-            <li className="min-w-0">
+          {tidied.length > 0 && !collapsed ? (
+            <li ref={focusRevealed(learnedCount)} className="min-w-0">
               <ReviewRow
                 text={tidiedRowLabel}
                 expanded={tidiedExpanded}

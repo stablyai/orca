@@ -2075,7 +2075,8 @@
         "alsoTidied_other": "Also tidied {{count}} lines",
         "undoConfirmLead": "MEMORY.md goes back as it was.",
         "undoTip": "Puts MEMORY.md back as it was before this tidy-up. Copies in topic files and the archive stay.",
-        "undoAction": "Undo"
+        "undoAction": "Undo",
+        "showAll": "Show all ({{count}})"
       },
       "notifyCouldNotFinishOnHostDescription": "An automation run or worker fails. Only phones paired to {{host}} hear of it.",
       "group": {

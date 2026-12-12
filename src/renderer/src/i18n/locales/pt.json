@@ -3007,7 +3007,8 @@
         "alsoTidied_many": "Também arrumou {{count}} linhas",
         "undoConfirmLead": "MEMORY.md volta a ficar como estava.",
         "undoTip": "Restaura o MEMORY.md como era antes desta arrumação. As cópias nos arquivos de tópico e no arquivo morto permanecem.",
-        "undoAction": "Desfazer"
+        "undoAction": "Desfazer",
+        "showAll": "Mostrar tudo ({{count}})"
       },
       "teamDisabled": "Os bots foram desativados pela sua equipe.",
       "lookAround": {
