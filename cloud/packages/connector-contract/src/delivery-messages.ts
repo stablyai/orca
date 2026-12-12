@@ -176,6 +176,15 @@ const BareMention = z.literal(true).optional()
 // tell the agent how long it waited. An older machine ignores it.
 const AskedAt = EpochMsSchema.optional()
 
+// A choice button pressed on a bot's reply: its postId and 0-based choice index.
+// Sent only by a cloud listing `reply.choices.ref`; an older machine ignores it.
+export const ConnectorChoiceRefSchema = z.object({
+  postId: z.string().min(1).max(128),
+  index: z.number().int().nonnegative()
+})
+export type ConnectorChoiceRef = z.infer<typeof ConnectorChoiceRefSchema>
+const ChoiceRef = ConnectorChoiceRefSchema.optional()
+
 // What the cloud sends. The machine settles a kind or shape it cannot read as {outcome:'unsupported'}.
 export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
   z.object({
@@ -191,7 +200,8 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
     // bot, so a machine can distinguish it from a legacy start.
     mentioned: z.boolean().optional(),
     bareMention: BareMention,
-    askedAt: AskedAt
+    askedAt: AskedAt,
+    choice: ChoiceRef
   }),
   z.object({
     ...DeliveryBase,
@@ -204,6 +214,7 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
     // ignores it.
     mentioned: z.literal(true).optional(),
     askedAt: AskedAt,
+    choice: ChoiceRef,
     // Resume pressed on the failed turn `turnId` (its turn-started `at`): the machine continues the
     // chat only while its newest turn is still failed, else refuses NOT_FAILED_REFUSAL. Sent only
     // to a machine that lists resume.

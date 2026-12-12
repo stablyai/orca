@@ -6,6 +6,7 @@ import { translate } from '@/i18n/i18n'
 import { formatWorkspaceCleanupReadyToast } from './workspace-cleanup-scan-notice'
 import { isWorkspaceCleanupScanSupersededError } from '@/store/slices/workspace-cleanup/workspace-cleanup-broad-scan-registry'
 import { canReuseWorkspaceCleanupScan } from '@/store/slices/workspace-cleanup/workspace-cleanup-scan-freshness'
+import { appStoreActions } from '@/store/actions'
 
 export type WorkspaceCleanupScanLifecycle = {
   startWorkspaceCleanupScan: (options?: { notifyWhenReady?: boolean }) => void
@@ -27,11 +28,11 @@ export function useWorkspaceCleanupScanLifecycle({
   resetRowFailures: () => void
   onFreshOpen: () => void
 }): WorkspaceCleanupScanLifecycle {
-  const scanWorkspaceCleanup = useAppStore((s) => s.scanWorkspaceCleanup)
-  const hydrateCleanupFromCache = useAppStore((s) => s.hydrateWorkspaceCleanupFromCache)
-  const hydrateSpaceFromCache = useAppStore((s) => s.hydrateWorkspaceSpaceFromCache)
-  const refreshLocalEvidence = useAppStore((s) => s.refreshWorkspaceCleanupLocalEvidence)
-  const openModal = useAppStore((s) => s.openModal)
+  const scanWorkspaceCleanup = appStoreActions.scanWorkspaceCleanup
+  const hydrateCleanupFromCache = appStoreActions.hydrateWorkspaceCleanupFromCache
+  const hydrateSpaceFromCache = appStoreActions.hydrateWorkspaceSpaceFromCache
+  const refreshLocalEvidence = appStoreActions.refreshWorkspaceCleanupLocalEvidence
+  const openModal = appStoreActions.openModal
   const mountedRef = useMountedRef()
   const openRef = useRef(open)
   const wasOpenRef = useRef(false)

@@ -276,6 +276,11 @@ export function getSavedTerminalSessionName(
   return entry && aiVaultHistoryAgents(entry.agent).includes(agent) ? entry.title : null
 }
 
+/** Every saved name under its `terminalSessionNameKey`. */
+export function terminalSessionNameEntries(): ReadonlyMap<string, TerminalSessionNameEntry> {
+  return loaded()
+}
+
 export function saveTerminalSessionName(args: {
   executionHostId: string
   sessionId: string

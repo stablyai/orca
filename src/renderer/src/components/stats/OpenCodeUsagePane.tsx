@@ -13,6 +13,7 @@ import { UsageFilterRadioGroup, UsageTrackingPaneShell } from './UsageTrackingPa
 import { formatCost, formatTokens, formatUpdatedAt } from './usage-formatters'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 const RANGE_OPTIONS: OpenCodeUsageRange[] = ['7d', '30d', '90d', 'all']
 const SCOPE_OPTIONS: { value: OpenCodeUsageScope; label: string }[] = [
@@ -60,12 +61,12 @@ export function OpenCodeUsagePane(): React.JSX.Element {
   const recentSessions = useAppStore((state) => state.openCodeUsageRecentSessions)
   const scope = useAppStore((state) => state.openCodeUsageScope)
   const range = useAppStore((state) => state.openCodeUsageRange)
-  const observeOpenCodeUsage = useAppStore((state) => state.observeOpenCodeUsage)
-  const setOpenCodeUsageEnabled = useAppStore((state) => state.setOpenCodeUsageEnabled)
-  const refreshOpenCodeUsage = useAppStore((state) => state.refreshOpenCodeUsage)
-  const setOpenCodeUsageScope = useAppStore((state) => state.setOpenCodeUsageScope)
-  const setOpenCodeUsageRange = useAppStore((state) => state.setOpenCodeUsageRange)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
+  const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
+  const setOpenCodeUsageEnabled = appStoreActions.setOpenCodeUsageEnabled
+  const refreshOpenCodeUsage = appStoreActions.refreshOpenCodeUsage
+  const setOpenCodeUsageScope = appStoreActions.setOpenCodeUsageScope
+  const setOpenCodeUsageRange = appStoreActions.setOpenCodeUsageRange
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeOpenCodeUsage)
 
