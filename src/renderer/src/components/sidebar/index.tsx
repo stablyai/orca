@@ -28,6 +28,7 @@ import { useSidebarProjectDrop } from './project-admission/drop/useSidebarProjec
 import { useWorkspaceBoardPanel } from './workspace-board/surface/useWorkspaceBoardPanel'
 import { useWorkspaceRevealBodyRedirect } from './worktree-list/navigation/use-workspace-reveal-body-redirect'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { SidebarActivityBody } from './sidebar-activity-body'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
@@ -102,7 +103,7 @@ function Sidebar({
   useRailPageListFocusRelease(hiddenByRailPage)
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
   const setSidebarWidth = useAppStore((s) => s.setSidebarWidth)
-  const repos = useAppStore((s) => s.repos)
+  const repoCount = useAppStore((s) => s.repos.length)
   const botsEnabled = useBotsEnabled()
   const startupWorktreeRefreshCompleted = useAppStore((s) => s.startupWorktreeRefreshCompleted)
   const settings = useAppStore((s) => s.settings)
@@ -149,7 +150,6 @@ function Sidebar({
     [agentsCollapsedGroupKeys]
   )
   const fetchAllWorktrees = useAppStore((s) => s.fetchAllWorktrees)
-  const activeModal = useAppStore((s) => s.activeModal)
   const statusBarVisible = useAppStore((s) => s.statusBarVisible)
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
   const { dropOwnerRef, dropHandlers, affordance } = useSidebarProjectDrop()
@@ -167,7 +167,6 @@ function Sidebar({
     cancelWorkspaceBoardDragPreview
   } = useWorkspaceBoardPanel()
 
-  const repoCount = repos.length
   const previousRepoCountRef = React.useRef(repoCount)
   useEffect(() => {
     const repoCountChanged = previousRepoCountRef.current !== repoCount
@@ -247,8 +246,12 @@ function Sidebar({
         collapsible={botsShown}
         projectsCollapseTarget={setProjectsCollapseTarget}
       />
-      <SeveredTerminalDaemonBanner />
-      <StalledTerminalDaemonBanner />
+      {!isPairedWebClientWindow() && (
+        <>
+          <SeveredTerminalDaemonBanner />
+          <StalledTerminalDaemonBanner />
+        </>
+      )}
       <React.Suspense
         fallback={sidebarBody === 'agents' ? <div className="min-h-0 flex-1" /> : null}
       >
@@ -388,7 +391,7 @@ function Sidebar({
         )}
       </div>
 
-      <SidebarModalHost activeModal={activeModal} />
+      <SidebarModalHost />
       {sidebarOpen ? (
         <WorkspaceKanbanDrawer
           leftSidebarStyle={leftSidebarStyle}

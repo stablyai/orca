@@ -140,9 +140,8 @@ export function useFileExplorerVisibleRowProjection(
   showGitIgnoredFiles: boolean
   toggleGitIgnoredFiles: () => void
 } {
-  const settings = useAppStore((s) => s.settings)
+  const showGitIgnoredFiles = useAppStore((s) => s.settings?.showGitIgnoredFiles ?? true)
   const updateSettings = useAppStore((s) => s.updateSettings)
-  const showGitIgnoredFiles = settings?.showGitIgnoredFiles ?? true
   const rebuiltRelativePaths = useMemo(
     () =>
       activeRepoSupportsGit

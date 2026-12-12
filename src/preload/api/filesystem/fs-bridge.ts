@@ -11,7 +11,8 @@ import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remo
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
 import type {
   FileWriteDiskPrecondition,
-  FileWriteResult
+  FileWriteResult,
+  LocalFileRenameResult
 } from '../../../shared/file-write/file-write-disk-precondition'
 import type {
   RuntimeUploadFileStreamRequest,
@@ -62,6 +63,7 @@ export const fsApi = {
     access?: LocalFileAccess
     wakeWslDistro?: boolean
     rangePreview?: boolean
+    notebookLimit?: boolean
   }): Promise<{
     content: string
     isBinary: boolean
@@ -104,11 +106,6 @@ export const fsApi = {
     connectionId: string
   }): Promise<{ canceled: true } | { canceled: false; destinationPath: string }> =>
     ipcRenderer.invoke('fs:downloadFile', args),
-  downloadFolder: (args: {
-    dirPath: string
-    connectionId: string
-  }): Promise<{ canceled: true } | { canceled: false; destinationPath: string }> =>
-    ipcRenderer.invoke('fs:downloadFolder', args),
   saveDownloadedFile: (args: {
     suggestedName: string
     content: string
@@ -170,7 +167,7 @@ export const fsApi = {
       connectionId?: string
       access?: LocalFileAccess
     } & SshMutationExpectation
-  ): Promise<void> => ipcRenderer.invoke('fs:rename', args),
+  ): Promise<LocalFileRenameResult> => ipcRenderer.invoke('fs:rename', args),
   copy: (
     args: {
       sourcePath: string
@@ -240,6 +237,7 @@ export const fsApi = {
     includePattern?: string
     excludePattern?: string
     maxResults?: number
+    searchLane?: 'sidebar' | 'navigation' | 'quick-open'
     connectionId?: string
   }): Promise<SearchResult> => ipcRenderer.invoke('fs:search', args),
   importExternalPaths: (

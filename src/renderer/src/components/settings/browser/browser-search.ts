@@ -149,12 +149,12 @@ export function getBrowserPaneSearchEntries(
     },
     {
       title: t(
-        'auto.components.settings.BrowserTerminalLinkActionsSetting.title',
-        'Terminal URL clicks'
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.titleV2',
+        'File and URL link clicks'
       ),
       description: t(
-        'auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV2',
-        'Control clicks on detected URLs printed in terminal panes and chat transcripts.'
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV3',
+        'Control clicks on detected file paths and URLs printed in terminal panes and chat transcripts.'
       ),
       keywords: getTerminalLinkActionSearchKeywords(platform, t)
     },
@@ -186,6 +186,10 @@ export function getBrowserPaneSearchEntries(
       keywords: [
         ...translateSearchKeyword('auto.components.settings.browser.search.8a489aab8d', 'google'),
         ...translateSearchKeyword('browser.googleCookieClear.signInKeyword', 'sign-in'),
+        ...translateSearchKeyword(
+          'browser.signInImport.settingLabel',
+          'Suggest importing logins on sign-in pages'
+        ),
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
         ...translateSearchKeyword('auto.components.settings.browser.search.29193a51d5', 'cookies'),
         ...translateSearchKeyword('auto.components.settings.browser.search.66dd641a47', 'session'),

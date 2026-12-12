@@ -1,5 +1,6 @@
 import { disambiguatePlainShellTabTitles } from '../../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { resolveTerminalDisplayLabel } from '../../../../../../shared/workspace-layout/tab-groups/terminal-display-label'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-labels'
 import {
   getPaletteWorktreeIdentity,
@@ -65,7 +66,8 @@ export function buildWorktreeTabEntries(
     generatedTitlesEnabled,
     chatNames,
     terminalLayoutsByTabId,
-    paneForegroundAgentByPaneKey
+    paneForegroundAgentByPaneKey,
+    t
   }: BuildSearchableWorkspaceTabsOptions,
   { openFilesById, agentIndex, documentFor, ambiguousWorktreeIds }: WorkspaceTabBuildScope,
   seenTabIdentities: Set<string>,
@@ -239,20 +241,21 @@ export function buildWorktreeTabEntries(
     if (!file) {
       continue
     }
-    const title = getEditorDisplayLabel(file)
+    const title = getEditorDisplayLabel(file, 'fileName', t)
+    const hasFilePath = hasWorkspaceFilePath(file)
     seenTabIdentities.add(tabIdentity)
     entries.push({
       ...baseEntry,
       title,
-      secondaryText: file.relativePath,
+      secondaryText: hasFilePath ? file.relativePath : '',
       titleSearchText: title,
-      secondarySearchTexts: [file.relativePath, file.filePath],
+      secondarySearchTexts: hasFilePath ? [file.relativePath, file.filePath] : [],
       document: documentFor(tabIdentity, {
         id: tab.id,
         title,
-        secondaryTexts: [file.relativePath],
+        secondaryTexts: hasFilePath ? [file.relativePath] : [],
         // The absolute path repeats the workspace folder, so it only proves location.
-        containerSecondaryTexts: [file.filePath],
+        ...(hasFilePath ? { containerSecondaryTexts: [file.filePath] } : {}),
         worktreeName,
         branch,
         repoName
@@ -261,6 +264,20 @@ export function buildWorktreeTabEntries(
       occupantAgent: null
     })
   }
+}
+
+// Combined diffs and virtual views store display titles in `relativePath`, not workspace file paths.
+function hasWorkspaceFilePath(file: Pick<OpenFile, 'mode' | 'diffSource'>): boolean {
+  if (file.mode !== 'edit' && file.mode !== 'diff' && file.mode !== 'markdown-preview') {
+    return false
+  }
+  return !(
+    file.mode === 'diff' &&
+    (file.diffSource === 'combined-all' ||
+      file.diffSource === 'combined-uncommitted' ||
+      file.diffSource === 'combined-branch' ||
+      file.diffSource === 'combined-commit')
+  )
 }
 
 export function buildSearchableWorkspaceTabEntries(
