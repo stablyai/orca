@@ -57,20 +57,26 @@ export function getFolderBoundGroupingRoots<Row>(args: {
   return roots
 }
 
-/** A hidden project's row is placed only below a shown folder workspace, through shown rows (#43083). */
+/** A hidden project's row is placed only below a shown folder workspace or folder project's row,
+ * through shown rows (#43083, #64345). */
 export function keepHiddenRowsBelowFolders<Row>(args: {
   rows: readonly Row[]
   folderRows: readonly Row[]
   childrenByParentIdentity: ReadonlyMap<string, readonly Row[]>
   identityOf: (row: Row) => string
   isHidden: (row: Row) => boolean
+  isFolderProjectAnchor?: (row: Row) => boolean
 }): Row[] {
   if (!args.rows.some(args.isHidden)) {
     return [...args.rows]
   }
+  const anchors = args.isFolderProjectAnchor ? args.rows.filter(args.isFolderProjectAnchor) : []
+  if (args.folderRows.length === 0 && anchors.length === 0) {
+    return args.rows.filter((row) => !args.isHidden(row))
+  }
   const below = getVisibleLineagePlacement(
     args.rows,
-    args.folderRows,
+    anchors.length > 0 ? [...args.folderRows, ...anchors] : args.folderRows,
     args.childrenByParentIdentity,
     args.identityOf
   )
@@ -83,19 +89,33 @@ export function getSidebarFolderOccurrences(
   renderable: readonly RenderableFolderWorkspace[],
   hiddenProjects: HiddenProjects = NO_HIDDEN_PROJECTS
 ) {
+  const placeRows = (
+    worktrees: readonly Worktree[],
+    folderRows: readonly Worktree[],
+    childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
+  ): readonly Worktree[] => {
+    const rows = folderRows.length > 0 ? [...worktrees, ...folderRows] : worktrees
+    return hiddenProjects.any
+      ? keepHiddenRowsBelowFolders({
+          rows,
+          folderRows,
+          childrenByParentIdentity,
+          identityOf: getWorktreeHostIdentity,
+          isHidden: hiddenProjects.isRowHidden,
+          isFolderProjectAnchor: hiddenProjects.isFolderProjectAnchor
+        })
+      : rows
+  }
   if (renderable.length === 0) {
     return {
       rows: EMPTY_WORKTREES,
       pairByIdentity: EMPTY_FOLDER_PAIR_MAP,
       isFolder: returnFalse,
-      withPlacedRows: (worktrees: readonly Worktree[]): readonly Worktree[] =>
-        hiddenProjects.any
-          ? worktrees.filter((row) => !hiddenProjects.isRowHidden(row))
-          : worktrees,
-      projectRows: (rows: readonly Worktree[], projectGrouping: boolean): Worktree[] =>
-        projectGrouping && hiddenProjects.any
-          ? rows.filter((row) => !hiddenProjects.isRowHidden(row))
-          : [...rows],
+      withPlacedRows: (
+        worktrees: readonly Worktree[],
+        childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
+      ): readonly Worktree[] => placeRows(worktrees, EMPTY_WORKTREES, childrenByParentIdentity),
+      projectRows: (rows: readonly Worktree[]): Worktree[] => [...rows],
       rowsOf: returnEmptyWorktrees,
       boundRowsByGroupId: returnNull
     }
@@ -123,18 +143,11 @@ export function getSidebarFolderOccurrences(
     withPlacedRows: (
       worktrees: readonly Worktree[],
       childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
-    ): readonly Worktree[] =>
-      keepHiddenRowsBelowFolders({
-        rows: [...worktrees, ...folderRows],
-        folderRows,
-        childrenByParentIdentity,
-        identityOf: getWorktreeHostIdentity,
-        isHidden: hiddenProjects.isRowHidden
-      }),
-    /** The rows that count in their own projects. Under project grouping a hidden project's rows
-     * never do: they show only in their folder's lane (#43083). */
-    projectRows: (rows: readonly Worktree[], projectGrouping: boolean): Worktree[] =>
-      rows.filter((row) => !isFolder(row) && !(projectGrouping && hiddenProjects.isRowHidden(row))),
+    ): readonly Worktree[] => placeRows(worktrees, folderRows, childrenByParentIdentity),
+    projectRows: (rows: readonly Worktree[], folderBound?: ReadonlySet<Worktree>): Worktree[] =>
+      rows.filter(
+        (row) => !isFolder(row) && !(folderBound?.has(row) && hiddenProjects.isRowHidden(row))
+      ),
     /** A lane's folder rows, already in display order. */
     rowsOf: (pairs: readonly RenderableFolderWorkspace[] | undefined): Worktree[] =>
       pairs && pairs.length > 0 ? pairs.map(rowOf) : EMPTY_WORKTREES,

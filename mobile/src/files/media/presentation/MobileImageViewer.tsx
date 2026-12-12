@@ -182,7 +182,7 @@ function viewerTiming(value: Animated.Value, toValue: number, ms: number, reduce
 
 // Grows from the centre while fading in, and shrinks back before the caller unmounts it; a close mid-open turns around from where it is.
 function useViewerPresence(onClose: () => void) {
-  const reducedMotion = useReduceMotion() === true
+  const reducedMotion = useReduceMotion()
   const shown = useRef(new Animated.Value(0)).current
   const closing = useRef(false)
   useEffect(() => {

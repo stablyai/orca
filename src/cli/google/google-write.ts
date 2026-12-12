@@ -17,6 +17,7 @@ import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
   getPresentNonBlankStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
@@ -36,8 +37,10 @@ import { attachedFile } from '../slack/slack-action-files'
 type Flags = HandlerContext['flags']
 
 /** Each value of a repeatable flag may also be comma-separated, split by `split`. */
-function splitValues(name: string, values: string[], split: (value: string) => string[]): string[] {
-  return values.flatMap((value) => {
+function splitValues(flags: Flags, name: string, split: (value: string) => string[]): string[] {
+  // Keep empty values (an unset variable) so they fail instead of silently dropping them.
+  const values = getOptionalStringFlagAllowingEmpty(flags, name)?.split(REPEATED_FLAG_SEPARATOR)
+  return (values ?? []).flatMap((value) => {
     const entries = split(value)
     // An empty list reads as "flag not given", so a draft revision would keep the old recipients.
     if (entries.length === 0) {
@@ -53,14 +56,12 @@ function splitValues(name: string, values: string[], split: (value: string) => s
 /** Address flags only: --to a@x.com,b@x.com --to c@x.com. Commas inside a quoted name
  *  ("Lee, Sam" <s@x.com>) stay, and a group (`Team: a@x.com, b@x.com;`) gives its mailboxes. */
 function addressList(flags: Flags, name: string): string[] {
-  return splitValues(name, getRepeatedStringFlag(flags, name), splitAddresses)
+  return splitValues(flags, name, splitAddresses)
 }
 
 /** Label names aren't addresses, so a colon (`Work: Urgent`) stays part of the name. */
 function labelList(flags: Flags, name: string): string[] {
-  // Keep empty values (an unset variable) so they fail instead of silently labelling less.
-  const values = getOptionalStringFlagAllowingEmpty(flags, name)?.split(REPEATED_FLAG_SEPARATOR)
-  return splitValues(name, values ?? [], (value) =>
+  return splitValues(flags, name, (value) =>
     value
       .split(',')
       .map((label) => label.trim())
@@ -68,10 +69,14 @@ function labelList(flags: Flags, name: string): string[] {
   )
 }
 
-function optional(flags: Flags, names: string[]): Record<string, string> {
+function optional(
+  flags: Flags,
+  names: string[],
+  read: (flags: Flags, name: string) => string | undefined = getOptionalStringFlag
+): Record<string, string> {
   return Object.fromEntries(
     names.flatMap((name) => {
-      const value = getOptionalStringFlag(flags, name)
+      const value = read(flags, name)
       return value === undefined ? [] : [[name, value]]
     })
   )
@@ -91,7 +96,8 @@ async function eventFields(flags: Flags, cwd: string) {
   return {
     ...googleCallParams(flags),
     ...calendarTarget(flags),
-    ...optional(flags, ['title', 'start', 'end', 'duration', 'tz']),
+    // A blank value (an unset shell variable) must fail, not read as omitted: an update would keep the old time.
+    ...optional(flags, ['title', 'start', 'end', 'duration', 'tz'], getPresentNonBlankStringFlag),
     ...(body === undefined ? {} : { body }),
     with: addressList(flags, 'with'),
     ...(on(flags, 'all-day') ? { allDay: true } : {}),
@@ -126,7 +132,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
     const attachments: { name: string; data: string }[] = []
     // The files travel as base64 in one request, which a paired server caps; they share the cap.
     let room = GMAIL_DRAFT_ATTACH_MAX_BYTES
-    for (const path of getRepeatedStringFlag(flags, 'attach')) {
+    for (const path of getPresentNonBlankRepeatedStringFlag(flags, 'attach')) {
       const file = await attachedFile(cwd, path, {
         maxBytes: room,
         verb: 'a draft (share a Drive link for bigger files)'
