@@ -14,8 +14,7 @@
 import { randomUUID } from 'node:crypto'
 import { appendFile, mkdir, open, readFile, rename, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
-import { browserPasswordProtectionFailure } from '../browser-passwords/browser-password-vault-file'
+import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secret-store'
 
 export const SEALED_AUDIT_MAX_BYTES = 1024 * 1024
 export const SEALED_AUDIT_READ_MAX = 500
@@ -65,12 +64,23 @@ export type SealedAuditSeal = {
   unseal: (sealed: string) => string | null
 }
 
+/**
+ * The vaults' own protection check (`browserPasswordProtectionFailure`), as a yes or no. That one
+ * builds a localized message through main's i18n, which reads Electron's locale; the runtime and the
+ * CLI run this file on plain Node.
+ */
+function sealingIsProtected(): boolean {
+  if (!hasSecretStore()) {
+    return false
+  }
+  const store = getSecretStore()
+  return store.isEncryptionAvailable() && store.describeProtectionGap() === null
+}
+
 export const secretStoreAuditSeal: SealedAuditSeal = {
   // Unprotected storage writes nothing: a plain-text record would outlive the vault's protection.
   seal: (plain) =>
-    browserPasswordProtectionFailure()
-      ? null
-      : getSecretStore().encryptString(plain).toString('base64'),
+    sealingIsProtected() ? getSecretStore().encryptString(plain).toString('base64') : null,
   unseal: (sealed) => {
     try {
       return getSecretStore().decryptString(Buffer.from(sealed, 'base64'))
