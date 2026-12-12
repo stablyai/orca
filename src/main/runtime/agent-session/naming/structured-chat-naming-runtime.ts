@@ -175,7 +175,15 @@ export function structuredChatNamingDeps(
             runtime.resolveNamingEnvironment,
             current
           )
-        : await resolveGenerationTarget(workspace.path, settings.params.agentId, runtime)
+        : await resolveGenerationTarget(
+            { worktreeId: record.location.workspaceId, cwd: workspace.path },
+            settings.params.agentId,
+            // WSL sessions returned above; a host session names on the host, with the host account.
+            {
+              getAgentEnvResolvers: runtime.getAgentEnvResolvers,
+              getGenerationRuntime: () => ({ kind: 'host' })
+            }
+          )
       if (!target) {
         const failure = chatNamingFailure('noAgentAvailable')
         logger.warn(failure.error, log)
