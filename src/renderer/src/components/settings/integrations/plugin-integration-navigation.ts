@@ -53,3 +53,11 @@ export function closePluginIntegrationSettingsForTarget(target: {
     closePluginIntegrationSettings()
   }
 }
+
+/** A toggle of the integrations pane closes Settings, and the pane's plugin page ends with it. Asked once
+ *  Settings did close: a cancelled discard prompt keeps both open. */
+export function closePluginIntegrationSettingsWithPane(pane: string | undefined): void {
+  if (pane === 'integrations') {
+    closePluginIntegrationSettings()
+  }
+}

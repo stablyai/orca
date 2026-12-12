@@ -211,7 +211,7 @@ export function useSettingsPageEffects(
     )
     if (settingsNavigationTarget.intent === 'toggle' && activeSectionId === paneSectionId) {
       clearSettingsTarget()
-      void closeSettingsPageWithPromptGuard()
+      void closeSettingsPageWithPromptGuard(settingsNavigationTarget.pane)
       return
     }
     // Select the repo’s host before scrolling so host-specific anchors exist.

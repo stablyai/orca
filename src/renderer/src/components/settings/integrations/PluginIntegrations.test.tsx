@@ -39,7 +39,10 @@ vi.mock('@/components/right-sidebar/plugin-panels/PluginPanel', () => ({
 }))
 
 import { PluginIntegrationSettings, PluginIntegrationsGroup } from './PluginIntegrations'
-import { usePluginIntegrationNavigation } from './plugin-integration-navigation'
+import {
+  closePluginIntegrationSettingsWithPane,
+  usePluginIntegrationNavigation
+} from './plugin-integration-navigation'
 import {
   collectActivePluginPanels,
   usePluginPanelsStore
@@ -177,4 +180,26 @@ it('rechecks installed authority for host navigation and unmounts a disabled set
   })
   expect(screen.queryByTestId('settings-panel')).toBeNull()
   expect(screen.getByRole('button', { name: 'Manage plugin' })).toBeTruthy()
+})
+
+it('ends the plugin page with the integrations pane a toggle closes', async () => {
+  render(<Integrations />)
+  fireEvent.click(screen.getByRole('button', { name: 'Configure Acme Tasks' }))
+  expect(screen.getByTestId('settings-panel')).toBeTruthy()
+
+  // Asked once Settings closed for the toggle: the next open shows the integration list.
+  await act(async () => {
+    closePluginIntegrationSettingsWithPane('integrations')
+  })
+
+  expect(screen.queryByTestId('settings-panel')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Configure Acme Tasks' })).toBeTruthy()
+})
+
+it('keeps the plugin page across the toggle of another pane', () => {
+  usePluginIntegrationNavigation.getState().show('acme.tasks')
+
+  closePluginIntegrationSettingsWithPane('plugins')
+
+  expect(usePluginIntegrationNavigation.getState().pluginKey).toBe('acme.tasks')
 })

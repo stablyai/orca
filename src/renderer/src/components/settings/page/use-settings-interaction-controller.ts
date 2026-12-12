@@ -26,6 +26,7 @@ import {
   SETTINGS_TARGET_HIGHLIGHT_MS
 } from '../navigation/settings-navigation-foundations'
 import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-focus'
+import { closePluginIntegrationSettingsWithPane } from '../integrations/plugin-integration-navigation'
 
 const RESOLVED_WRITE_QUEUE = Promise.resolve()
 
@@ -278,12 +279,18 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     []
   )
 
-  const closeSettingsPageWithPromptGuard = useCallback(async (): Promise<void> => {
-    if (!(await confirmDiscardSourceControlAiPromptChanges())) {
-      return
-    }
-    closeSettingsPage()
-  }, [closeSettingsPage, confirmDiscardSourceControlAiPromptChanges])
+  /** A cancelled discard prompt leaves the page open. The pane a toggle closed is named, since the
+   *  integrations pane's plugin page ends with the Settings page. */
+  const closeSettingsPageWithPromptGuard = useCallback(
+    async (toggledPane?: string): Promise<void> => {
+      if (!(await confirmDiscardSourceControlAiPromptChanges())) {
+        return
+      }
+      closeSettingsPage()
+      closePluginIntegrationSettingsWithPane(toggledPane)
+    },
+    [closeSettingsPage, confirmDiscardSourceControlAiPromptChanges]
+  )
 
   return {
     contentScrollRef,
