@@ -15,6 +15,7 @@ import {
   freshLaunchPtyId,
   waitForWorkerAgentReady
 } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
+import { isWorkerStartStillBlocked } from '../../../../../../terminal/wait/antigravity-announcement-dismiss'
 import type { WorkerSetupReceipt } from '../placement/worker-placement-topology'
 import type { SetupEndWatch } from './worker-setup-end-watch'
 import { watchStructuredSetup, type StructuredSetupWait } from './structured-setup-background-wait'
@@ -173,7 +174,11 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
             ptyId(),
             AbortSignal.any([signal, checked.signal, clock.expired, quiet.signal])
           )
-          const gone = !(await stillBlocked(start))
+          const gone = !(await isWorkerStartStillBlocked(
+            runtime,
+            terminalHandle,
+            start.readiness.reusesTerminal
+          ))
           if (gone) {
             checked.abort()
           }
@@ -308,14 +313,6 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   reportNeverReadyWorkerStart(db, failed, screen, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)
   )
-}
-
-/** Whether the pane still shows a screen only a person can answer: one tail read, no waiter kept. */
-async function stillBlocked({ runtime, terminalHandle }: AwaitingWorkerStart): Promise<boolean> {
-  const probe = await runtime
-    .waitForTerminal(terminalHandle, { condition: 'tui-idle', launchReadiness: true, timeoutMs: 1 })
-    .catch(() => null)
-  return probe?.satisfied === false && probe.blockedReason !== undefined
 }
 
 /** Resolves on the pane's next output, its exit or an abort, whichever is first. */

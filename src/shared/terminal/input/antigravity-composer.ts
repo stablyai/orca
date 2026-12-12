@@ -142,8 +142,7 @@ export function isAntigravityIdleComposerBody(rows: readonly string[]): boolean 
   return (rows.length === 1 && rows[0].trim() === '>') || isOfficialAntigravityModePlaceholder(rows)
 }
 
-/** Whether the bottom-most framed `>` composer on screen holds only empty `>` or an official mode placeholder. */
-export function hasAntigravityIdleComposerBody(lines: readonly string[]): boolean {
+function findBottomAntigravityComposerBodyRows(lines: readonly string[]): string[] | null {
   const trimmed = lines.map((line) => line.trim())
   const rules: number[] = []
   for (let index = 0; index < trimmed.length; index += 1) {
@@ -157,9 +156,21 @@ export function hasAntigravityIdleComposerBody(lines: readonly string[]): boolea
     if (bottom - top - 1 < 1 || !hasAntigravityCaret(trimmed[top + 1])) {
       continue
     }
-    return isAntigravityIdleComposerBody(trimmed.slice(top + 1, bottom))
+    return trimmed.slice(top + 1, bottom)
   }
-  return false
+  return null
+}
+
+/** Whether the bottom-most framed `>` composer on screen holds only empty `>` or an official mode placeholder. */
+export function hasAntigravityIdleComposerBody(lines: readonly string[]): boolean {
+  const body = findBottomAntigravityComposerBodyRows(lines)
+  return body !== null && isAntigravityIdleComposerBody(body)
+}
+
+/** Whether the bottom-most framed `>` composer on screen holds a user draft (non-empty and not an official mode placeholder). */
+export function antigravityScreenLinesHoldDraft(lines: readonly string[]): boolean {
+  const body = findBottomAntigravityComposerBodyRows(lines)
+  return body !== null && !isAntigravityIdleComposerBody(body)
 }
 
 /** Whether Antigravity's `>` composer shows a typed draft, so mail must wait. False when the cursor

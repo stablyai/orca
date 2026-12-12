@@ -25,6 +25,7 @@ import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
 import { detectAntigravityAnnouncementBlockedReason } from './antigravity-readiness-screen'
 import {
   waitForLaunchTuiIdle,
+  waitForReusedWorkerTuiIdle,
   type AntigravityAnnouncementDismissRuntime
 } from './antigravity-announcement-dismiss'
 import { waitForCarriedWorkerReady } from './carried-worker-prompt-readiness'
@@ -240,12 +241,7 @@ export async function waitForWorkerAgentReady(
             : waitForWorkerStartComposer(runtime, handle, agent, args.timeoutMs, signal)
         )
       : // A reused pane's agent queues or steers a task sent mid-turn, as it does mail.
-        runtime.waitForTerminal(handle, {
-          condition: 'tui-idle',
-          timeoutMs: args.timeoutMs,
-          acceptsMidTurnInput: true,
-          ...(args.signal ? { signal: args.signal } : {})
-        }))
+        waitForReusedWorkerTuiIdle(runtime, handle, agent, args.timeoutMs, args.signal))
     return args.reusesTerminal
       ? result
       : requireFreshReadiness(runtime, handle, args.creation, result)

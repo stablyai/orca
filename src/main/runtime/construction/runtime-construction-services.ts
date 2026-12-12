@@ -115,7 +115,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     ptyId: string,
     agent: TuiAgent
   ): TuiIdleHookTurn | null
-  protected abstract readLiveTerminalScreenLines(ptyId: string | null | undefined): string[] | null
+  protected abstract readLiveTerminalScreenLines(id?: string | null, fb?: boolean): string[] | null
   protected abstract readLiveTerminalLogicalScreenLines(ptyId?: string | null): string[] | null
   protected abstract readCaughtUpRuledScreen(ptyId: string): RuledScreen | null
   protected abstract readCaughtUpComposerTypedText(ptyId: string): string | null
