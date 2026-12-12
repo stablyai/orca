@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store'
 import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
 import type { AppState } from '@/store/types'
-import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
+import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
 import { resolveWorktreeRowOpenInRuntimeOwner } from '@/lib/workspace/ownership/worktree-row-open-in-owner'
 import { findOpenInApplicationForKeybinding } from '@/lib/files/os-open/open-in-keybindings'
@@ -19,7 +19,14 @@ export function openActiveWorktreeInApplication(
   state: AppState,
   application: OpenInApplication
 ): boolean {
-  const worktree = state.activeWorktreeId ? findWorktreeById(state, state.activeWorktreeId) : null
+  // Folder workspaces live outside worktreesByRepo; the known-workspace lookup resolves them as the sidebar does.
+  const worktree = state.activeWorktreeId
+    ? findKnownWorktreeById(
+        state,
+        state.activeWorktreeId,
+        state.activeWorkspaceExecutionHostId ?? undefined
+      )
+    : null
   if (!worktree) {
     return false
   }
