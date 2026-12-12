@@ -1,3 +1,6 @@
+import { terminalForkTurnEnd } from '../../../../../src/shared/native-chat/terminal-fork-point'
+import type { MobileWorktreeForkMode } from '../../mobile-structured-chat-worktree-fork'
+import { mobileForkSupport, mobileTerminalForkPoints } from './mobile-native-chat-fork-points'
 import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AgentSessionOptionsResult } from '../../../../../src/shared/agent-session/options/protocol/agent-session-options-result'
 import {
@@ -35,6 +38,12 @@ export type MobileNativeChatFork = {
   subscribe: (listener: () => void) => () => void
   offerFor: (message: NativeChatMessage) => MobileNativeChatForkOffer
   fork: (message: NativeChatMessage) => void
+  /** Whether this host can fork a chat into a new worktree. */
+  worktreeForkOffered: () => boolean
+  forkToWorktree: (message: NativeChatMessage, mode?: MobileWorktreeForkMode) => void
+  /** Forks the newest response that can fork into a new worktree; false when none can. */
+  forkLatestToWorktree: (mode?: MobileWorktreeForkMode) => boolean
+  hostCapabilities: () => readonly string[] | undefined
   newChatOffer: () => 'hidden' | 'disabled' | 'available'
   startNewChatWithMessage: (message: NativeChatMessage, onCopy?: CopyTextCallback) => void
   /** Whether `/fork` is Orca's here: the host and agent confirmed they can fork, as on desktop. */
@@ -67,6 +76,13 @@ export function useMobileNativeChatFork(input: {
   /** The chat's options read on its installed agent; the host's own discovery owns it. */
   sessionForkSupport: AgentSessionOptionsResult['forkSupport']
   createFork: (agent: TuiAgent, forkFrom: StructuredAgentSessionForkSource) => Promise<void>
+  /** A terminal chat: forks cut its own transcript on the host, offered on each finished reply. */
+  terminal?: boolean
+  createWorktreeFork: (
+    agent: TuiAgent,
+    forkFrom: StructuredAgentSessionForkSource,
+    mode: MobileWorktreeForkMode
+  ) => Promise<void>
   createNewChat: (
     agent: TuiAgent,
     message: NativeChatMessage,
@@ -89,7 +105,8 @@ export function useMobileNativeChatFork(input: {
     () => nativeChatForkSupport(host, registered, input.sessionForkSupport, inheritedOriginal),
     [host, registered, input.sessionForkSupport, inheritedOriginal]
   )
-  const { messages, turnJournal, agentWorking, sessionId, agent, createFork } = input
+  const { messages, turnJournal, agentWorking, sessionId, agent, createFork, createWorktreeFork } =
+    input
   const { client, createNewChat } = input
   const turns = useMemo(() => {
     const membership = nativeChatTurnMembership(messages, turnJournal)
@@ -108,6 +125,15 @@ export function useMobileNativeChatFork(input: {
     () => nativeChatForkInventory(turnJournal?.items ?? []),
     [turnJournal]
   )
+  const terminal = input.terminal === true
+  const { terminalForkSupported, worktreeForkSupported } = mobileForkSupport(
+    input.hostCapabilities,
+    terminal
+  )
+  const terminalForkPoints = useMemo(
+    () => mobileTerminalForkPoints(messages, agentWorking),
+    [agentWorking, messages]
+  )
   // Reserved at the press, before any await, so a second press never starts a second fork.
   const inFlight = useRef(false)
   const [pending, setPending] = useState(false)
@@ -115,6 +141,15 @@ export function useMobileNativeChatFork(input: {
     (message: NativeChatMessage): MobileNativeChatForkOffer => {
       if (!mobileNativeChatRowHoldsForkSlot(message)) {
         return 'hidden'
+      }
+      if (terminal) {
+        return !terminalForkSupported || !sessionId || agent !== 'claude'
+          ? 'hidden'
+          : !terminalForkPoints.has(message.id)
+            ? 'reserved'
+            : pending
+              ? 'disabled'
+              : 'available'
       }
       const turnKey = turns.keyById.get(message.id)
       const offered =
@@ -144,6 +179,9 @@ export function useMobileNativeChatFork(input: {
       pending,
       sessionId,
       support,
+      terminal,
+      terminalForkPoints,
+      terminalForkSupported,
       turns
     ]
   )
@@ -155,8 +193,8 @@ export function useMobileNativeChatFork(input: {
       setPending(false)
     })
   }, [])
-  const fork = useCallback(
-    (message: NativeChatMessage) => {
+  const start = useCallback(
+    (message: NativeChatMessage, create: typeof createFork): boolean => {
       if (
         inFlight.current ||
         offerFor(message) !== 'available' ||
@@ -164,11 +202,39 @@ export function useMobileNativeChatFork(input: {
         !agent ||
         !isTuiAgent(agent)
       ) {
-        return
+        return false
       }
-      runLaunch(() => createFork(agent, { sessionId, throughItemId: message.id }))
+      // A terminal fork copies the reply's whole turn, tool work after its last text included.
+      const throughItemId = terminal
+        ? (terminalForkTurnEnd(messages, message.id) ?? message.id)
+        : message.id
+      runLaunch(() => create(agent, { sessionId, throughItemId }))
+      return true
     },
-    [agent, createFork, offerFor, runLaunch, sessionId]
+    [agent, messages, offerFor, runLaunch, sessionId, terminal]
+  )
+  const fork = useCallback(
+    (message: NativeChatMessage) => void start(message, createFork),
+    [createFork, start]
+  )
+  const forkToWorktree = useCallback(
+    (message: NativeChatMessage, mode: MobileWorktreeForkMode = 'worktree') => {
+      if (worktreeForkSupported) {
+        start(message, (forkAgent, forkFrom) => createWorktreeFork(forkAgent, forkFrom, mode))
+      }
+    },
+    [createWorktreeFork, start, worktreeForkSupported]
+  )
+  const forkLatestToWorktree = useCallback(
+    (mode: MobileWorktreeForkMode = 'worktree'): boolean => {
+      const message = messages.findLast((candidate) => offerFor(candidate) === 'available')
+      return (
+        worktreeForkSupported &&
+        !!message &&
+        start(message, (forkAgent, forkFrom) => createWorktreeFork(forkAgent, forkFrom, mode))
+      )
+    },
+    [createWorktreeFork, messages, offerFor, start, worktreeForkSupported]
   )
   const startNewChatWithMessage = useCallback(
     (message: NativeChatMessage, onCopy?: CopyTextCallback) => {
@@ -203,9 +269,26 @@ export function useMobileNativeChatFork(input: {
         !client || !agent || !isTuiAgent(agent) ? 'hidden' : pending ? 'disabled' : 'available',
       startNewChatWithMessage,
       commandOffered,
-      forkLatest
+      forkLatest,
+      forkToWorktree,
+      forkLatestToWorktree,
+      worktreeForkSupported,
+      hostCapabilities: input.hostCapabilities
     }),
-    [agent, client, commandOffered, fork, forkLatest, offerFor, pending, startNewChatWithMessage]
+    [
+      agent,
+      client,
+      commandOffered,
+      fork,
+      forkLatest,
+      forkLatestToWorktree,
+      forkToWorktree,
+      input.hostCapabilities,
+      offerFor,
+      pending,
+      startNewChatWithMessage,
+      worktreeForkSupported
+    ]
   )
   const latest = useRef(current)
   const listeners = useRef(new Set<() => void>())
@@ -226,7 +309,11 @@ export function useMobileNativeChatFork(input: {
       newChatOffer: () => latest.current.newChatOffer(),
       startNewChatWithMessage: (m, onCopy) => latest.current.startNewChatWithMessage(m, onCopy),
       commandOffered: () => latest.current.commandOffered(),
-      forkLatest: () => latest.current.forkLatest()
+      forkLatest: () => latest.current.forkLatest(),
+      worktreeForkOffered: () => latest.current.worktreeForkSupported,
+      forkToWorktree: (message, mode) => latest.current.forkToWorktree(message, mode),
+      forkLatestToWorktree: (mode) => latest.current.forkLatestToWorktree(mode),
+      hostCapabilities: () => latest.current.hostCapabilities
     }),
     []
   )

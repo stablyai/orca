@@ -17,6 +17,20 @@ import {
 } from './native-chat/composer/drafts/mobile-created-chat-draft'
 import { readMobileNativeChatItem } from './native-chat/transcript/projection/mobile-native-chat-item-read'
 import {
+  forkMobileStructuredChatIntoWorktree,
+  type MobileWorktreeForkMode
+} from './mobile-structured-chat-worktree-fork'
+import { useMobileWorktreeForkRequest } from './native-chat/mobile-native-chat-worktree-fork-requests'
+import { useNewWorktreeRuntimeCapabilities } from '../new-workspace/creation/worktree-create-capability'
+import {
+  createdWorkspaceWarning,
+  hostNewWorktreeSessionRoute
+} from '../host-new-worktree-session-route'
+import {
+  useWorkspaceExecutionHost,
+  workspaceRouteHref
+} from '../navigation/workspace-execution-host'
+import {
   MobileNativeChatForkContext,
   useMobileNativeChatFork
 } from './native-chat/history/use-mobile-native-chat-fork'
@@ -114,6 +128,7 @@ export function MobileNativeChatForkProvider({
   useLayoutEffect(() => {
     latestController.current = controller
   })
+  const terminal = controller.activeSessionTab?.type === 'terminal'
   useLayoutEffect(() => {
     if (
       applyQueuedMobileCreatedSessionDraft(controller.hostId, worktreeId, draftTarget, tab?.id) ===
@@ -123,9 +138,53 @@ export function MobileNativeChatForkProvider({
     }
   }, [controller.hostId, worktreeId, draftTarget, tab?.id])
   const createFork = useCallback(
-    (agent: TuiAgent, forkFrom: StructuredAgentSessionForkSource) =>
-      forkMobileStructuredChat(latestController.current, agent, forkFrom),
+    async (agent: TuiAgent, forkFrom: StructuredAgentSessionForkSource) => {
+      const current = latestController.current
+      // A terminal chat forks into a new terminal resuming a cut copy of its transcript.
+      if (current.activeSessionTab?.type === 'terminal') {
+        await current.handleCreateTerminal(undefined, {
+          sourceChatFork: {
+            sessionId: forkFrom.sessionId,
+            agent,
+            throughEntryId: forkFrom.throughItemId
+          }
+        })
+        return
+      }
+      return forkMobileStructuredChat(current, agent, forkFrom)
+    },
     []
+  )
+  const executionHost = useWorkspaceExecutionHost()
+  const { getWorktreeCreateCutoverSupport } = useNewWorktreeRuntimeCapabilities(client, true)
+  const createWorktreeFork = useCallback(
+    (agent: TuiAgent, forkFrom: StructuredAgentSessionForkSource, mode: MobileWorktreeForkMode) => {
+      const current = latestController.current
+      return forkMobileStructuredChatIntoWorktree({
+        mode,
+        terminal: current.activeSessionTab?.type === 'terminal',
+        sourceLabel: current.activeSessionTab?.title || undefined,
+        client: current.client,
+        sourceWorktreeId: current.worktreeId,
+        agent,
+        forkFrom,
+        worktreeCreateIdempotency: getWorktreeCreateCutoverSupport(),
+        showToast: current.showToast,
+        openWorktree: (worktreeId, name, warning) =>
+          current.router.push(
+            workspaceRouteHref(
+              hostNewWorktreeSessionRoute(
+                current.hostId,
+                worktreeId,
+                name,
+                createdWorkspaceWarning(warning)
+              ),
+              executionHost
+            )
+          )
+      })
+    },
+    [executionHost, getWorktreeCreateCutoverSupport]
   )
   const createNewChat = useCallback(
     (agent: TuiAgent, msg: NativeChatMessage, onCopy?: (text: string) => void) => {
@@ -145,8 +204,19 @@ export function MobileNativeChatForkProvider({
     agentWorking: chat.nativeChatTurnActive,
     sessionForkSupport: chat.nativeChatForkSupport,
     createFork,
-    createNewChat
+    createWorktreeFork,
+    createNewChat,
+    terminal
   })
+  const showNothingToFork = useCallback(
+    () =>
+      latestController.current.showToast(
+        translate('chat.fork.worktree.nothing', 'There’s no response to fork yet.'),
+        3000
+      ),
+    []
+  )
+  useMobileWorktreeForkRequest(fork.forkLatestToWorktree, showNothingToFork)
   // A fork and its source share a workspace and host.
   const openSource = useMemo(
     () =>
