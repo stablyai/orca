@@ -7,22 +7,18 @@ import {
   mapWithBoundedConcurrency,
   scoreCandidateFile
 } from './definition-candidate-ranking'
-import { resolveFirstExistingRelativeImport } from './import-candidate-paths'
 import {
+  buildRelativeImportCandidates,
   extractImportSpecifierAtColumn,
   findLocalSymbolImport,
-  isImportOrExportLine
+  joinWorktreePath
 } from './import-path-resolver'
 import {
-  getFamilyIncludePattern,
   resolveGrammarForFile,
+  type GrammarSpec,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
-import {
-  findDefaultExportInText,
-  findDefinitionsInText,
-  type SymbolDefinitionSite
-} from './tree-sitter-runtime'
+import { findDefinitionsInText, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
 export type SymbolDefinitionTarget = {
   filePath: string
@@ -46,10 +42,6 @@ export type DefinitionSearchHost = {
     sourceText: string,
     symbolName: string
   ) => Promise<SymbolDefinitionSite[]>
-  findDefaultExport?: (
-    grammarId: TreeSitterGrammarId,
-    sourceText: string
-  ) => Promise<SymbolDefinitionSite[]>
 }
 
 export type ResolveDefinitionRequest = {
@@ -64,8 +56,6 @@ export type ResolveDefinitionRequest = {
   /** 1-based cursor column. */
   column: number
   symbolName: string
-  /** Unique per-model instance id so original/modified diff panes never share a cache slot. */
-  modelInstanceId?: number
   /** Optional editor buffer version so same-length edits invalidate the short-lived cache. */
   contentVersion?: number
   signal?: AbortSignal
@@ -110,7 +100,6 @@ export async function resolveSymbolDefinitions(
   }
 
   const findDefs = host.findDefinitions ?? findDefinitionsInText
-  const findDefault = host.findDefaultExport ?? findDefaultExportInText
 
   // 1. Direct click on a relative import/include specifier string.
   const importAtCursor = extractImportSpecifierAtColumn(
@@ -119,20 +108,23 @@ export async function resolveSymbolDefinitions(
     grammar.family
   )
   if (importAtCursor) {
-    const resolvedImport = await resolveFirstExistingRelativeImport(
+    const resolvedImport = await resolveFirstExistingImport(
       request.worktreePath,
       request.relativePath,
       importAtCursor.specifier,
-      grammar.family,
-      host.pathsExist,
-      host.readFile
+      grammar,
+      host
     )
-    if (request.signal?.aborted) {
-      return []
-    }
     if (resolvedImport) {
       const results: SymbolDefinitionTarget[] = [
-        { ...resolvedImport, line: 1, column: 1, endLine: 1, endColumn: 1 }
+        {
+          filePath: resolvedImport.filePath,
+          relativePath: resolvedImport.relativePath,
+          line: 1,
+          column: 1,
+          endLine: 1,
+          endColumn: 1
+        }
       ]
       resolutionCache.set(cacheKey, results)
       return results
@@ -143,76 +135,57 @@ export async function resolveSymbolDefinitions(
     return []
   }
 
-  const lookupSameFile = async (): Promise<SymbolDefinitionTarget[]> => {
-    const sites = await findDefs(grammar.id, request.sourceText, request.symbolName)
-    return sites
-      .filter((site) => !isCursorInsideSite(request.lineNumber, request.column, site))
-      .map((site) => ({ filePath: request.filePath, relativePath: request.relativePath, ...site }))
-  }
-
-  // 2/3. Prefer same-file definitions over local imports so shadowing local bindings win,
-  // unless the cursor itself sits on the import/export-from statement.
-  const cursorOnImportLine = isImportOrExportLine(request.lineText, grammar.family)
-  if (!cursorOnImportLine) {
-    const sameFileResults = await lookupSameFile()
-    if (request.signal?.aborted) {
-      return []
-    }
-    if (sameFileResults.length > 0) {
-      resolutionCache.set(cacheKey, sameFileResults)
-      return sameFileResults
-    }
-  }
-
+  // 2. Explicit local relative import for this exact symbol (handles `as` aliases and avoids workspace scan).
   const localImport = findLocalSymbolImport(request.sourceText, request.symbolName, grammar.family)
   if (localImport) {
-    const resolvedImport = await resolveFirstExistingRelativeImport(
+    const resolvedImport = await resolveFirstExistingImport(
       request.worktreePath,
       request.relativePath,
       localImport.specifier,
-      grammar.family,
-      host.pathsExist,
-      host.readFile
+      grammar,
+      host
     )
-    if (request.signal?.aborted) {
-      return []
-    }
-    const targetGrammar = resolvedImport ? resolveGrammarForFile(resolvedImport.relativePath) : null
-    if (resolvedImport && targetGrammar) {
-      const fileData = await host.readFile(resolvedImport.filePath).catch(() => null)
-      if (request.signal?.aborted) {
-        return []
-      }
-      if (fileData && !fileData.isBinary && fileData.content.length <= MAX_FILE_BYTES) {
-        const sites = localImport.isDefault
-          ? await findDefault(targetGrammar.id, fileData.content)
-          : await findDefs(targetGrammar.id, fileData.content, localImport.importedName)
-        if (request.signal?.aborted) {
-          return []
-        }
-        if (sites.length > 0) {
-          const results = sites.map((site) => ({ ...resolvedImport, ...site }))
-          resolutionCache.set(cacheKey, results)
-          return results
+    if (resolvedImport && !request.signal?.aborted) {
+      const targetGrammar = resolveGrammarForFile(resolvedImport.relativePath)
+      if (targetGrammar) {
+        const fileData = await host.readFile(resolvedImport.filePath).catch(() => null)
+        if (
+          fileData &&
+          !fileData.isBinary &&
+          fileData.content.length <= MAX_FILE_BYTES &&
+          !request.signal?.aborted
+        ) {
+          const sites = await findDefs(targetGrammar.id, fileData.content, localImport.importedName)
+          if (sites.length > 0) {
+            const results = sites.map((site) =>
+              toTarget(resolvedImport.filePath, resolvedImport.relativePath, site)
+            )
+            resolutionCache.set(cacheKey, results)
+            return results
+          }
         }
       }
     }
   }
 
-  if (cursorOnImportLine) {
-    const sameFileResults = await lookupSameFile()
-    if (request.signal?.aborted) {
-      return []
-    }
-    if (sameFileResults.length > 0) {
-      resolutionCache.set(cacheKey, sameFileResults)
-      return sameFileResults
-    }
+  // 3. Same-file definitions (instant, no disk I/O).
+  const sameFileSites = await findDefs(grammar.id, request.sourceText, request.symbolName)
+  const nonSelfSameFile = sameFileSites.filter(
+    (site) => !isCursorInsideSite(request.lineNumber, request.column, site)
+  )
+  if (nonSelfSameFile.length > 0) {
+    const results = nonSelfSameFile.map((site) =>
+      toTarget(request.filePath, request.relativePath, site)
+    )
+    resolutionCache.set(cacheKey, results)
+    return results
+  }
+
+  if (request.signal?.aborted) {
+    return []
   }
 
   // 4. Cross-file grep-then-parse via ripgrep + tree-sitter.
-  const normalizedCurrentRel = normalizeRelPath(request.relativePath)
-  const includePattern = getFamilyIncludePattern(grammar.family)
   const searchResult = await host
     .searchFiles(
       {
@@ -220,8 +193,6 @@ export async function resolveSymbolDefinitions(
         rootPath: request.worktreePath,
         caseSensitive: true,
         wholeWord: true,
-        includePattern: includePattern || undefined,
-        excludePattern: normalizedCurrentRel || undefined,
         maxResults: MAX_RIPGREP_RESULTS
       },
       request.signal
@@ -232,6 +203,7 @@ export async function resolveSymbolDefinitions(
     return []
   }
 
+  const normalizedCurrentRel = normalizeRelPath(request.relativePath)
   const candidates = searchResult.files
     .map((file) => {
       const normalizedRel = normalizeRelPath(file.relativePath)
@@ -257,7 +229,6 @@ export async function resolveSymbolDefinitions(
     return []
   }
 
-  let hadReadFailure = false
   const perCandidateResults = await mapWithBoundedConcurrency(
     candidates,
     READ_CONCURRENCY,
@@ -265,10 +236,7 @@ export async function resolveSymbolDefinitions(
       if (request.signal?.aborted) {
         return []
       }
-      const fileData = await host.readFile(candidate.filePath).catch(() => {
-        hadReadFailure = true
-        return null
-      })
+      const fileData = await host.readFile(candidate.filePath).catch(() => null)
       if (
         !fileData ||
         fileData.isBinary ||
@@ -278,31 +246,70 @@ export async function resolveSymbolDefinitions(
         return []
       }
       const sites = await findDefs(candidate.grammar.id, fileData.content, request.symbolName)
-      return sites.map((site) => ({
-        filePath: candidate.filePath,
-        relativePath: candidate.relativePath,
-        ...site
-      }))
+      return sites.map((site) => toTarget(candidate.filePath, candidate.relativePath, site))
     }
   )
 
-  if (request.signal?.aborted) {
-    return []
-  }
   const results = perCandidateResults.flat()
-  if (results.length > 0 || !hadReadFailure) {
+  if (!request.signal?.aborted) {
     resolutionCache.set(cacheKey, results)
   }
   return results
 }
 
-function isCursorInsideSite(line: number, column: number, site: SymbolDefinitionSite): boolean {
-  return !(
-    line < site.line ||
-    line > site.endLine ||
-    (line === site.line && column < site.column) ||
-    (line === site.endLine && column > site.endColumn)
+async function resolveFirstExistingImport(
+  worktreePath: string,
+  currentRelativePath: string,
+  specifier: string,
+  grammar: GrammarSpec,
+  host: DefinitionSearchHost
+): Promise<{ filePath: string; relativePath: string } | null> {
+  const relCandidates = buildRelativeImportCandidates(
+    currentRelativePath,
+    specifier,
+    grammar.family
   )
+  if (relCandidates.length === 0) {
+    return null
+  }
+  const absCandidates = relCandidates.map((rel) => joinWorktreePath(worktreePath, rel))
+  const existsFlags = await host.pathsExist(absCandidates).catch(() => [])
+  const matchIndex = existsFlags.findIndex(Boolean)
+  if (matchIndex === -1) {
+    return null
+  }
+  return {
+    filePath: absCandidates[matchIndex],
+    relativePath: relCandidates[matchIndex]
+  }
+}
+
+function isCursorInsideSite(line: number, column: number, site: SymbolDefinitionSite): boolean {
+  if (line < site.line || line > site.endLine) {
+    return false
+  }
+  if (line === site.line && column < site.column) {
+    return false
+  }
+  if (line === site.endLine && column > site.endColumn) {
+    return false
+  }
+  return true
+}
+
+function toTarget(
+  filePath: string,
+  relativePath: string,
+  site: SymbolDefinitionSite
+): SymbolDefinitionTarget {
+  return {
+    filePath,
+    relativePath,
+    line: site.line,
+    column: site.column,
+    endLine: site.endLine,
+    endColumn: site.endColumn
+  }
 }
 
 function normalizeRelPath(path: string): string {
@@ -310,7 +317,6 @@ function normalizeRelPath(path: string): string {
 }
 
 function buildCacheKey(request: ResolveDefinitionRequest): string {
-  const modelId = request.modelInstanceId ?? 0
   const version = request.contentVersion ?? request.sourceText.length
-  return `${request.worktreePath}\0${modelId}\0${request.filePath}\0${version}\0${request.lineNumber}:${request.column}\0${request.symbolName}`
+  return `${request.worktreePath}\0${request.filePath}\0${version}\0${request.lineNumber}:${request.column}\0${request.symbolName}`
 }

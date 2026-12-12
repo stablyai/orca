@@ -131,15 +131,7 @@ export async function findDefinitionsInText(
   if (!symbolName || !sourceText.includes(symbolName)) {
     return []
   }
-  let parser: Parser
-  let grammar: LoadedGrammar | null
-  try {
-    const [runtime, loaded] = await Promise.all([ensureRuntime(), loadGrammar(grammarId)])
-    parser = runtime.parser
-    grammar = loaded
-  } catch {
-    return []
-  }
+  const [{ parser }, grammar] = await Promise.all([ensureRuntime(), loadGrammar(grammarId)])
   if (!grammar) {
     return []
   }
@@ -170,61 +162,6 @@ export async function findDefinitionsInText(
     return matches
   } finally {
     // Always release WASM heap memory immediately after extracting coordinates.
-    tree.delete()
-  }
-}
-
-const DEFAULT_EXPORT_LINE_PATTERN = /\bexport\s+default\b/
-
-/** Locates an `export default` declaration site in JS/TS source text for default-import jumps. */
-export async function findDefaultExportInText(
-  grammarId: TreeSitterGrammarId,
-  sourceText: string
-): Promise<SymbolDefinitionSite[]> {
-  if (!DEFAULT_EXPORT_LINE_PATTERN.test(sourceText)) {
-    return []
-  }
-  let parser: Parser
-  let grammar: LoadedGrammar | null
-  try {
-    const [runtime, loaded] = await Promise.all([ensureRuntime(), loadGrammar(grammarId)])
-    parser = runtime.parser
-    grammar = loaded
-  } catch {
-    return []
-  }
-  if (!grammar) {
-    return []
-  }
-  parser.setLanguage(grammar.language)
-  const tree = parser.parse(sourceText)
-  if (!tree) {
-    return []
-  }
-  try {
-    for (const child of tree.rootNode.namedChildren) {
-      if (!child || child.type !== 'export_statement') {
-        continue
-      }
-      const hasDefault = child.children.some((part) => part?.type === 'default')
-      if (!hasDefault) {
-        continue
-      }
-      const targetNode =
-        child.childForFieldName('declaration')?.childForFieldName('name') ??
-        child.childForFieldName('value') ??
-        child
-      return [
-        {
-          line: targetNode.startPosition.row + 1,
-          column: targetNode.startPosition.column + 1,
-          endLine: targetNode.endPosition.row + 1,
-          endColumn: targetNode.endPosition.column + 1
-        }
-      ]
-    }
-    return []
-  } finally {
     tree.delete()
   }
 }

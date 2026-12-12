@@ -15,11 +15,6 @@ import {
   SUPPORTED_NAVIGATION_MONACO_LANGUAGES
 } from './language-grammar-registry'
 import { resolveSymbolDefinitions, type DefinitionSearchHost } from './symbol-definition-resolver'
-import {
-  disposeNavigationPreviewModels,
-  ensureNavigationPreviewModel,
-  getNavigationModelInstanceId
-} from './monaco-navigation-preview-models'
 
 export type NavigationModelContext = {
   worktreeId: string
@@ -201,14 +196,10 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
           const symbolName = word?.word ?? ''
           const languageId = model.getLanguageId()
 
-          const readCache = new Map<string, string>()
           const host: DefinitionSearchHost = {
             searchFiles: (options, signal) => searchRuntimeFiles(fileContext, options, signal),
             readFile: async (targetPath) => {
               const result = await readWorktreeFileContent(fileContext, targetPath)
-              if (!result.isBinary) {
-                readCache.set(targetPath, result.content)
-              }
               return { content: result.content, isBinary: result.isBinary }
             },
             pathsExist: async (paths) => {
@@ -228,7 +219,6 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
               lineNumber: position.lineNumber,
               column: position.column,
               symbolName,
-              modelInstanceId: getNavigationModelInstanceId(model),
               contentVersion: model.getVersionId(),
               signal: controller.signal
             },
@@ -276,17 +266,6 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
                 matchLength:
                   target.line === target.endLine ? Math.max(0, target.endColumn - target.column) : 0
               })
-              if (targets.length > 1) {
-                const cachedContent = readCache.get(target.filePath)
-                if (cachedContent !== undefined) {
-                  ensureNavigationPreviewModel(
-                    monaco,
-                    targetUri,
-                    cachedContent,
-                    target.relativePath
-                  )
-                }
-              }
             }
             const range: Monaco.IRange = {
               startLineNumber: target.line,
@@ -311,6 +290,5 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
   return () => {
     openerDisposable.dispose()
     providerDisposable.dispose()
-    disposeNavigationPreviewModels()
   }
 }
