@@ -19,17 +19,34 @@ import {
   canonicalizeDigitIndexBinding
 } from './normalization'
 
+type KeybindingPlatformKey = ReturnType<typeof getKeybindingPlatform>
+const defaultBindingsCache = new WeakMap<
+  KeybindingDefinition,
+  Map<KeybindingPlatformKey, readonly string[]>
+>()
+
 export function getDefaultBindings(
   definition: KeybindingDefinition,
   platform: NodeJS.Platform
 ): string[] {
-  return definition.defaultBindings[getKeybindingPlatform(platform)].map((binding) => {
-    const normalized = normalizeKeybindingWithOptions(binding, {
-      allowBareKeybindings: definition.allowBareKeybindings === true,
-      allowShiftOnlyKeybindings: definition.allowShiftOnlyKeybindings === true
+  const platformKey = getKeybindingPlatform(platform)
+  let byPlatform = defaultBindingsCache.get(definition)
+  if (!byPlatform) {
+    byPlatform = new Map()
+    defaultBindingsCache.set(definition, byPlatform)
+  }
+  let cached = byPlatform.get(platformKey)
+  if (!cached) {
+    cached = definition.defaultBindings[platformKey].map((binding) => {
+      const normalized = normalizeKeybindingWithOptions(binding, {
+        allowBareKeybindings: definition.allowBareKeybindings === true,
+        allowShiftOnlyKeybindings: definition.allowShiftOnlyKeybindings === true
+      })
+      return normalized.ok ? normalized.value : binding
     })
-    return normalized.ok ? normalized.value : binding
-  })
+    byPlatform.set(platformKey, cached)
+  }
+  return [...cached]
 }
 
 function getConfiguredBindings(
