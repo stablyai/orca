@@ -54,6 +54,7 @@ type RuntimeLocalWorktreeCreateArgs<T> = {
   request: RuntimeManagedWorktreeCreateArgs
   repo: Repo
   store: RuntimeStore
+  isNested?: boolean
   createdWithAgent: RuntimeManagedWorktreeCreateArgs['createdWithAgent']
   hostedReviewExecutionContext?: HostedReviewExecutionOptions
   resolveRemoteTrackingBase: (
@@ -249,6 +250,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
         releaseInFlightHold()
         return args.onWorktreeMetadataPersisted(worktree)
       },
+      isNested: args.isNested,
       timing: args.timing
     })
     return {
