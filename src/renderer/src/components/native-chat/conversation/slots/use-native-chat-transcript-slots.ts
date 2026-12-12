@@ -4,6 +4,7 @@ import {
   nativeChatVisualMarkdownImageSources
 } from '../../markdown/native-chat-markdown-image-sources'
 import { useContext, useDeferredValue, useMemo, useState } from 'react'
+import type { AgentSessionTurnRetryActivity } from '../../../../../../shared/agent-session/agent-session-wire'
 import {
   nativeChatLiveLine,
   type NativeChatLiveLine
@@ -53,7 +54,9 @@ export function useNativeChatTranscriptSlots({
     thinking: boolean
     stopping?: boolean
     activityText?: string | null
+    retry?: AgentSessionTurnRetryActivity | null
     waitingFor?: string | null
+    delivering?: boolean
   }
 }): {
   slots: NativeChatTranscriptSlot[]
@@ -157,7 +160,15 @@ export function useNativeChatTranscriptSlots({
     forkOffer,
     timedRows
   } = input
-  const { tailRow, thinking, stopping = false, activityText, waitingFor } = line
+  const {
+    tailRow,
+    thinking,
+    stopping = false,
+    activityText,
+    retry = null,
+    waitingFor,
+    delivering
+  } = line
   const draws = tailRow === 'activity'
   const working = isWorking || lifecycleWorking
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
@@ -182,7 +193,9 @@ export function useNativeChatTranscriptSlots({
         thinking,
         stopping,
         activityText,
+        retry,
         waitingFor,
+        delivering,
         messages: liveTurnHasRows ? messages : NO_ROWS,
         inLiveWorkingTurn: (index) =>
           isNativeChatRowInLiveWorkingTurn(
@@ -194,7 +207,9 @@ export function useNativeChatTranscriptSlots({
       }),
     [
       activityText,
+      retry,
       waitingFor,
+      delivering,
       draws,
       liveTurnHasRows,
       liveTurnKey,
@@ -233,6 +248,7 @@ export function useNativeChatTranscriptSlots({
       botChat,
       usageLimitNoticeDraws,
       unfoldBotUpdates: unfoldedForFind,
+      inSubagentSheet,
       foldedRequestMail,
       timedRows: botChat ? timedRows : undefined
     }),
@@ -240,6 +256,7 @@ export function useNativeChatTranscriptSlots({
       botAnswers,
       botChat,
       unfoldedForFind,
+      inSubagentSheet,
       foldedRequestMail,
       timedRows,
       leavingTurnKeys,

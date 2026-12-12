@@ -279,6 +279,56 @@ const ALLOWED: Allowed[] = [
   {
     file: 'src/main/bots/bot-home.ts',
     reason: "the default profile's bots folder; a profile keeps its bots in its userData"
+  },
+  {
+    file: 'src/main/antigravity/tui-state-settings.ts',
+    line: 'antigravity-cli',
+    reason: ANTIGRAVITY
+  },
+  {
+    file: 'src/main/antigravity/tui-state-settings.ts',
+    line: '${home}/.orca/agent-hooks',
+    reason: "a remote host's home, read on that host"
+  },
+  {
+    file: 'src/main/bots/profile-state-root.ts',
+    reason: 'the headless default userData; an app profile passes its own userData'
+  },
+  {
+    file: 'src/main/claude/structured/launch/claude-config-dir-pin.ts',
+    line: "join(homedir(), '.claude')",
+    reason: "the CLI's own default with this env, only compared with the account's folder"
+  },
+  {
+    file: 'src/main/claude-accounts/runtime-auth/claude-login-renewal-due.ts',
+    line: "configDir ?? path.join(home, '.claude')",
+    reason: "configDir is CLAUDE_CONFIG_DIR, the profile's, read before the default"
+  },
+  {
+    file: 'src/main/mcp-servers/terminal/terminal-mcp-claude-adapters.ts',
+    line: "join(homeDir, '.claude')",
+    reason: "the launch's CLAUDE_CONFIG_DIR, the profile's, is read before the default"
+  },
+  {
+    file: 'src/main/mcp-servers/terminal/terminal-mcp-claude-adapters.ts',
+    line: "win32.join(home, '.claude')",
+    reason: WSL
+  },
+  {
+    file: 'src/main/rate-limits/providers/claude/claude-non-subscription-auth.ts',
+    line: "configDir || userDir || join(homedir(), '.claude')",
+    reason: "userDir is the profile's CLAUDE_CONFIG_DIR, read before the default"
+  },
+  { file: 'src/main/rate-limits/providers/copilot/copilot-wsl-usage.ts', reason: WSL },
+  {
+    file: 'src/main/antigravity/antigravity-session-slot-cleanup.ts',
+    line: "join(userHome, '.gemini')",
+    reason: ANTIGRAVITY
+  },
+  {
+    file: 'src/main/antigravity/antigravity-session-store-hooks.ts',
+    line: "join(userHome, '.gemini')",
+    reason: ANTIGRAVITY
   }
 ]
 

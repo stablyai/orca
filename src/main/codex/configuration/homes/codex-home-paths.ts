@@ -2,6 +2,7 @@ import {
   cpSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   rmdirSync,
@@ -11,10 +12,7 @@ import {
   unlinkSync
 } from 'node:fs'
 import { homedir } from 'node:os'
-import {
-  agentHomeDirIn,
-  defaultAgentHomeDir
-} from '../../../../shared/app-profiles/app-profile-homes'
+import * as homes from '../../../../shared/app-profiles/app-profile-homes'
 import { dirname, join } from 'node:path'
 import {
   clearCopiedResourceMarker,
@@ -30,8 +28,11 @@ const CODEX_GLOBAL_INSTRUCTIONS_ENTRY = 'AGENTS.md'
 export const CODEX_BUNDLED_MARKETPLACES_ENTRY = join('.tmp', 'bundled-marketplaces')
 export const CODEX_BUNDLED_MARKETPLACE_NAMES = ['openai-bundled', 'openai-bundled-alpha'] as const
 
+const CODEX_SKILLS_ENTRY = 'skills'
+const CODEX_SYSTEM_SKILLS_DIR = '.system'
+
 const CODEX_SYSTEM_RESOURCE_ENTRIES = [
-  'skills',
+  CODEX_SKILLS_ENTRY,
   'hooks',
   'plugins',
   'plugin-state',
@@ -43,7 +44,7 @@ const CODEX_SYSTEM_RESOURCE_ENTRIES = [
 ] as const
 
 export function getSystemCodexHomePath(): string {
-  return defaultAgentHomeDir('CODEX_HOME', '.codex')
+  return homes.defaultAgentHomeDir('CODEX_HOME', '.codex')
 }
 
 /** Path only; use when a read-only caller must not materialize the mirror. */
@@ -66,7 +67,7 @@ export function getLocalCodexTrustConfigFiles(
     join(getOrcaManagedCodexHomePath(), 'config.toml'),
     // Managed accounts launch on their own CODEX_HOME, the only config that launch reads (#27235).
     ...(launchCodexHome ? [join(launchCodexHome, 'config.toml')] : []),
-    join(agentHomeDirIn(agentHome, 'CODEX_HOME', '.codex'), 'config.toml')
+    join(homes.agentHomeDirIn(agentHome, 'CODEX_HOME', '.codex'), 'config.toml')
   ]
   return [...new Set(files)]
 }
@@ -84,9 +85,10 @@ export function getOrcaUserDataPath(): string {
     return join(homedir(), 'Library', 'Application Support', 'orca')
   }
   if (process.platform === 'win32') {
-    return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'orca')
+    return join(process.env.APPDATA?.trim() || join(homedir(), 'AppData', 'Roaming'), 'orca')
   }
-  return join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'orca')
+  const xdgConfigHome = process.env.XDG_CONFIG_HOME
+  return join(xdgConfigHome?.trim() ? xdgConfigHome : join(homedir(), '.config'), 'orca')
 }
 
 export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string): void {
@@ -146,13 +148,21 @@ function linkSystemCodexResource(
   if (targetObservation.kind === 'indeterminate') {
     return
   }
-  const shouldRefreshFallbackCopy =
-    targetObservation.kind === 'present' &&
-    targetIsOwnedFallbackCopy(targetPath, managedHomePath, entryName, sourcePath)
-  if (targetObservation.kind === 'present' && !shouldRefreshFallbackCopy) {
-    return
-  }
-  if (shouldRefreshFallbackCopy) {
+  if (targetObservation.kind === 'present') {
+    const isOwnedFallbackCopy = targetIsOwnedFallbackCopy(
+      targetPath,
+      managedHomePath,
+      entryName,
+      sourcePath
+    )
+    const isReplaceable =
+      isOwnedFallbackCopy ||
+      (entryName === CODEX_SKILLS_ENTRY &&
+        targetObservation.value.isDirectory() &&
+        holdsOnlyCodexSystemSkills(targetPath))
+    if (!isReplaceable) {
+      return
+    }
     // Avoid rewriting unchanged instructions across UNC on every WSL launch.
     if (entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
       const contentsMatch = copiedFileContentsMatch(sourcePath, targetPath)
@@ -161,7 +171,16 @@ function linkSystemCodexResource(
         return
       }
     }
-    rmSync(targetPath, { recursive: true, force: true })
+    try {
+      rmSync(targetPath, { recursive: true, force: true })
+    } catch (error) {
+      if (isOwnedFallbackCopy) {
+        throw error
+      }
+      // Best-effort: a locked or concurrently rewritten .system must not block the Codex launch.
+      console.warn('[codex-home] Failed to replace Codex system skills folder:', targetPath, error)
+      return
+    }
   }
 
   mkdirSync(dirname(targetPath), { recursive: true })
@@ -188,6 +207,17 @@ function linkSystemCodexResource(
       error
     )
   }
+}
+
+// `codex login` installs its regenerable skills/.system into a new home before Orca links the user's skills.
+function holdsOnlyCodexSystemSkills(skillsPath: string): boolean {
+  const listing = observe(() => readdirSync(skillsPath, { withFileTypes: true }))
+  if (listing.kind !== 'present' || listing.value.length !== 1) {
+    return false
+  }
+  const [entry] = listing.value
+  // Dirents report symlinks and junctions as links, so a linked .system is never removed.
+  return entry.name === CODEX_SYSTEM_SKILLS_DIR && entry.isDirectory()
 }
 
 function copySystemCodexResourceAsOwnedFallback(

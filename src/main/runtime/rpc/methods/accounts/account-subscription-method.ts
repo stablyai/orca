@@ -1,5 +1,5 @@
 import { defineStreamingMethod } from '../../core'
-import type { AccountsSnapshot } from '../../../agent-session/environment/runtime-account-controller'
+import type { AccountsSnapshot } from '../../../agent-session/environment/runtime-account-services'
 import type { RuntimeAccountsStreamSnapshot } from '../../../agent-session/environment/runtime-account-snapshot'
 import {
   ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY,

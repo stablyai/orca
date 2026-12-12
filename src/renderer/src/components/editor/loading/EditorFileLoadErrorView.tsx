@@ -5,7 +5,11 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatFileLoadErrorMessage } from './file-load-error-copy'
 import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { isFileTooLargeCodeMessage } from '../../../../../shared/file-write/file-write-disk-precondition'
-import { WORKTREE_HOST_UNRESOLVED_CODE } from './editor-panel-content-types'
+import {
+  WORKTREE_HOST_UNRESOLVED_CODE,
+  WORKTREE_OWNER_NOT_READY_ERROR,
+  WORKTREE_OWNER_UNREACHABLE_ERROR
+} from './editor-panel-content-types'
 import { useWslHostReadOutage } from '../../wsl-host-stopped/use-stopped-wsl-host'
 import { WslHostStoppedNotice } from '../../wsl-host-stopped/WslHostStoppedNotice'
 
@@ -19,6 +23,18 @@ function localizeFileLoadError(
     return t(
       'editor.fileLoad.hostUnresolved',
       "The host couldn't find this file's workspace. It may have been removed, or the host may not know about it yet. Retry, or close this tab from the tab strip."
+    )
+  }
+  if (message === WORKTREE_OWNER_NOT_READY_ERROR) {
+    return t(
+      'editor.fileLoad.hostConnecting',
+      'Connecting to the remote host… retrying once the workspace is ready.'
+    )
+  }
+  if (message === WORKTREE_OWNER_UNREACHABLE_ERROR) {
+    return t(
+      'editor.fileLoad.hostUnreachable',
+      "Couldn't reach the remote host. Check the connection, then retry."
     )
   }
   // Keep IPC wrappers in stored errors for classifiers; strip them only for display.

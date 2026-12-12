@@ -11,38 +11,46 @@ import { classifyBundledSkillPath } from './bundled-skill-classification'
 import type { BundledSkillPlanInput } from './bundled-skill-plan'
 import {
   bundledSkillPathKey,
+  bundledSkillScopeRoot,
   linkPointsAt,
   resolveBundledSkillRealPath,
+  type BundledSkillTargetRequest,
   type BundledSkillTargetRoot
 } from './bundled-skill-targets'
 
-/** Global roots Orca once installed into for agents that also read ~/.agents/skills, in a home.
- *  In an app profile, the root is in the profile's agent folder. */
-const FORMER_GLOBAL_SKILL_ROOTS: readonly ((home: string) => string)[] = [
-  // Gemini CLI warns on every start when this repeats a ~/.agents/skills name.
-  (home) => join(agentHomeDirIn(home, 'GEMINI_CLI_HOME', '.gemini'), 'skills')
-]
+/** Roots Orca once installed into for agents that also read .agents/skills at the same level.
+ *  In an app profile, a global root is in the profile's agent folder. */
+const FORMER_SKILL_ROOTS: Record<
+  BundledSkillTargetRequest['destination']['scope'],
+  readonly ((scopeRoot: string) => string)[]
+> = {
+  global: [
+    (home) => join(agentHomeDirIn(home, 'GEMINI_CLI_HOME', '.gemini'), 'skills'),
+    (home) => join(home, '.factory', 'skills')
+  ],
+  workspace: [(workspace) => join(workspace, '.factory', 'skills')]
+}
 
 /** Retiring writes in these roots, so installs lock them like targets. */
 export function formerSkillRootPaths(
-  destination: Pick<BundledSkillPlanInput['destination'], 'scope' | 'homeDirectory'>
+  destination: BundledSkillTargetRequest['destination']
 ): string[] {
-  return destination.scope === 'global'
-    ? FORMER_GLOBAL_SKILL_ROOTS.map((rootIn) => rootIn(destination.homeDirectory))
-    : []
+  const scopeRoot = bundledSkillScopeRoot(destination)
+  return scopeRoot ? FORMER_SKILL_ROOTS[destination.scope].map((rootIn) => rootIn(scopeRoot)) : []
 }
 
 /** Orca only made a plain folder here; a linked one, or one a target links to, is another root. */
 async function plainFormerRootRealPath(
   input: BundledSkillPlanInput,
   roots: readonly BundledSkillTargetRoot[],
-  rootIn: (home: string) => string
+  scopeRoot: string,
+  rootIn: (scopeRoot: string) => string
 ): Promise<string | null> {
-  const { destination, filesystem } = input
-  const home = await resolveBundledSkillRealPath(filesystem, destination.homeDirectory)
-  const realPath = await resolveBundledSkillRealPath(filesystem, rootIn(destination.homeDirectory))
+  const { filesystem } = input
+  const scopeRealPath = await resolveBundledSkillRealPath(filesystem, scopeRoot)
+  const realPath = await resolveBundledSkillRealPath(filesystem, rootIn(scopeRoot))
   const key = bundledSkillPathKey(realPath)
-  return key === bundledSkillPathKey(rootIn(home)) &&
+  return key === bundledSkillPathKey(rootIn(scopeRealPath)) &&
     !roots.some((root) => bundledSkillPathKey(root.realPath) === key)
     ? realPath
     : null
@@ -81,12 +89,13 @@ export async function planFormerRootPlacements(
 ): Promise<NonNullable<BundledSkillOp['previous']>> {
   const { input, roots, source, digest } = context
   const { destination, filesystem, stateDirectory } = input
-  if (sharedRoot.role !== 'shared' || destination.scope !== 'global') {
+  const scopeRoot = bundledSkillScopeRoot(destination)
+  if (sharedRoot.role !== 'shared' || !scopeRoot) {
     return []
   }
   const previous: NonNullable<BundledSkillOp['previous']>[number][] = []
-  for (const rootIn of FORMER_GLOBAL_SKILL_ROOTS) {
-    const root = rootIn(destination.homeDirectory)
+  for (const rootIn of FORMER_SKILL_ROOTS[destination.scope]) {
+    const root = rootIn(scopeRoot)
     let rootRealPath: string | null | undefined
     for (const name of [source.name, ...(source.aliases ?? [])]) {
       const path = join(root, name)
@@ -99,7 +108,7 @@ export async function planFormerRootPlacements(
       if (observed.kind === 'absent' || observed.kind === 'unreadable') {
         continue
       }
-      rootRealPath ??= await plainFormerRootRealPath(input, roots, rootIn)
+      rootRealPath ??= await plainFormerRootRealPath(input, roots, scopeRoot, rootIn)
       if (!rootRealPath) {
         break
       }
@@ -109,7 +118,7 @@ export async function planFormerRootPlacements(
           ? await linkPointsAt(
               filesystem,
               path,
-              observed.target,
+              { target: observed.target, linked: await filesystem.realpath(path) },
               join(sharedRoot.realPath, source.name)
             )
           : (folderClass === 'current' || folderClass === 'released') &&

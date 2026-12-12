@@ -25,7 +25,9 @@ const settings: Parameters<typeof resolveEffectiveTerminalAppearance>[0] &
   terminalCustomThemes: [],
   terminalBackgroundOpacity: 0.6,
   terminalActivePaneOpacity: 1,
-  terminalInactivePaneOpacity: 0.5
+  terminalInactivePaneOpacity: 0.5,
+  terminalDividerColorDark: '',
+  terminalDividerColorLight: ''
 }
 
 const HIGH_CONTRAST_BLACK = {

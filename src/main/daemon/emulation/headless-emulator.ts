@@ -52,6 +52,7 @@ export type HeadlessEmulatorOptions = Pick<ITerminalOptions, 'windowsPty'> & {
   pathFlavor?: 'posix' | 'win32'
   remotePosixFileUriAuthority?: boolean
   wslDistro?: string
+  uncHost?: string | null
 }
 
 export type HeadlessEmulatorWriteOptions = {
@@ -88,7 +89,8 @@ export class HeadlessEmulator {
     this.oscText = new TerminalOscCwdTitleScanner({
       pathFlavor: this.pathFlavor,
       remotePosixAuthority: this.remotePosixFileUriAuthority,
-      wslDistro: opts.wslDistro
+      wslDistro: opts.wslDistro,
+      uncHost: opts.uncHost
     })
     this.terminal = new Terminal({
       cols: opts.cols,
@@ -155,6 +157,11 @@ export class HeadlessEmulator {
     this.terminal.options.cursorStyle = attributes.cursorStyle
     this.terminal.options.cursorBlink = attributes.cursorBlink
     this.viewAttributeResponder?.clearColorOverrides()
+  }
+
+  /** OSC 4/10/11/12 state a restore must apply; snapshots drop palette mutations. */
+  get colorState(): ReturnType<TerminalViewAttributeResponder['exportColorState']> {
+    return this.viewAttributeResponder?.exportColorState()
   }
 
   /** Restore kitty flags without allowing query replies. */

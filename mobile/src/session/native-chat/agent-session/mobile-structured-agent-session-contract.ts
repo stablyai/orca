@@ -33,6 +33,7 @@ import type { MobileStructuredInterruptedContinue } from '../composer/delivery/u
 import type { MobileStructuredThreadGoal } from '../input/tasks/use-mobile-structured-thread-goal'
 import type { MobileStructuredSends } from '../composer/delivery/use-mobile-structured-sends'
 import type { AgentSessionRewindSurface } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+import type { MobileNativeChatRewindUnavailable } from '../transcript/message-actions/mobile-native-chat-rewind-context'
 import type { MobileNativeChatUsageLimit } from '../status/use-mobile-native-chat-usage-limit'
 import type { MobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import type { MobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
@@ -86,11 +87,15 @@ export type StructuredMobileSession = Omit<
     accountUsage: MobileStructuredAccountUsage | null
     /** "Rewind to here" for the chat's own turn openers; absent where the chat cannot rewind. */
     rewind: AgentSessionRewindSurface | undefined
+    /** Why Rewind is unavailable when `rewind` is absent (legacy Codex history, old host, unsupported, connecting). */
+    rewindUnavailable: MobileNativeChatRewindUnavailable | null
     visualSource: MobileNativeChatVisualSource | null
     imagePreviewsByMessageId: Record<string, string[]>
     usageLimit: MobileNativeChatUsageLimit | null
     /** Rows whose failure no later successful turn resolved. */
     unresolvedFailureRows: ReadonlySet<string>
+    /** The agent's suggested next message for an empty, idle composer; null when unavailable. */
+    promptSuggestion: string | null
   }
 
 export type MobileStructuredAgentSessionArgs = {
@@ -118,4 +123,6 @@ export type MobileStructuredAgentSessionArgs = {
   onSendError: MobileNativeChatSendErrorReporter
   // Accepted queued actions retire the route’s failure banner.
   onActionResolved?: () => void
+  /** This surface shows next-message prompt suggestions in its composer. */
+  showsPromptSuggestions?: boolean
 }

@@ -17,6 +17,19 @@ export function extractOscTitleScanTail(input: string): string {
   return input.endsWith('\x1b') ? '\x1b' : ''
 }
 
+// Bounded variant for title-only carries: an open title holds no ESC, so search back only to the
+// last ESC within the cap; titles longer than the cap are dropped.
+export function extractOpenOscTitleTail(input: string): string {
+  const window =
+    input.length > OSC_TITLE_SCAN_TAIL_LIMIT ? input.slice(-OSC_TITLE_SCAN_TAIL_LIMIT) : input
+  const endsWithEsc = window.endsWith('\x1b')
+  const start = window.lastIndexOf('\x1b', endsWithEsc ? window.length - 2 : window.length - 1)
+  if (start === -1) {
+    return endsWithEsc ? '\x1b' : ''
+  }
+  return extractOscTitleScanTail(window.slice(start))
+}
+
 function extractIncompleteTitleOscTail(suffix: string): string {
   const parameterEnd = suffix.indexOf(';', 2)
   if (parameterEnd === -1) {

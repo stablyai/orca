@@ -11,7 +11,10 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
+import {
+  selectLineageStoreInstallationId,
+  selectSidebarChildrenByParentIdentity
+} from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import {
   getIndexedAllWorktrees,
   getIndexedWorktreeMap
@@ -28,6 +31,8 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { lineageStoreKeyOfRow } from '../../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -47,6 +52,7 @@ type OwnerEntry = {
   kind: 'bot' | 'group'
   entryKey: string
   home: FolderWorkspace
+  botId?: string
   paused: boolean
   hostId: ExecutionHostId
 }
@@ -85,6 +91,7 @@ function ownerEntries(
           kind: entry.kind,
           entryKey: entry.id,
           home: entry.home,
+          ...(entry.kind === 'bot' ? { botId: entry.bot.id } : {}),
           paused: entry.kind === 'bot' && entry.bot.paused,
           hostId: entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId
         }))
@@ -104,13 +111,32 @@ function workerOwners(
     return NO_WORKER_OWNERS
   }
   const childrenByParent = selectSidebarChildrenByParentIdentity(state, statuses)
-  const inputs = [entries, childrenByParent]
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  const folders = selectFolderWorkspaces(state) ?? []
+  const installationIds = entries.map((entry) => {
+    const storeKey = lineageStoreKeyOfRow({ id: '', hostId: entry.hostId })
+    return storeKey !== undefined
+      ? selectLineageStoreInstallationId(state, statuses, storeKey)
+      : undefined
+  })
+  const installationKey = installationIds.map((id) => id ?? '').join('\n')
+  const inputs = [entries, childrenByParent, worktreesByRepo, folders, installationKey]
   if (lastWorkerOwners && sameInputs(lastWorkerOwners.inputs, inputs)) {
     return lastWorkerOwners.owners
   }
+  const rows = [
+    ...getIndexedAllWorktrees(worktreesByRepo),
+    ...folders.map((folder) => getFolderWorkspaceWorktree(folder))
+  ]
   const owners = buildBotWorkerOwners(
-    entries.map((entry) => ({ ...entry, hidden: false, hostDown: false })),
-    childrenByParent
+    entries.map((entry, index) => ({
+      ...entry,
+      installationId: installationIds[index],
+      hidden: false,
+      hostDown: false
+    })),
+    childrenByParent,
+    rows
   )
   lastWorkerOwners = { inputs, owners }
   return owners

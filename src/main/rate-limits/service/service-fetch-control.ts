@@ -1,3 +1,9 @@
+import type {
+  AntigravityAccountUsage,
+  InactiveAntigravityRead
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { InactiveAntigravityQueueHost } from './service-inactive-antigravity'
+import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-status'
 import { RateLimitServicePublication } from './service-publication'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
@@ -17,6 +23,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       !this.codexOnlyFetchQueued &&
       !this.claudeOnlyFetchQueued &&
       !this.grokOnlyFetchQueued &&
+      !this.kimiOnlyFetchQueued &&
       !this.cursorOnlyFetchQueued &&
       !this.copilotOnlyFetchQueued &&
       !this.openCodeGoOnlyFetchQueued &&
@@ -38,6 +45,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       this.codexOnlyFetchQueued ||
       this.claudeOnlyFetchQueued ||
       this.grokOnlyFetchQueued ||
+      this.kimiOnlyFetchQueued ||
       this.cursorOnlyFetchQueued ||
       this.copilotOnlyFetchQueued ||
       this.openCodeGoOnlyFetchQueued ||
@@ -77,6 +85,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.antigravityUsageAbortController.abort()
     this.antigravityUsageAbortController = new AbortController()
     this.antigravityFetchQueued = null
+    this.inactiveAntigravityQueue.forceQueued = false
     this.antigravityFetchStartedAt = 0
     if (this.isAntigravityFetching) {
       this.antigravityInFlightAborted = true
@@ -114,9 +123,24 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.antigravityTargetUsageReads.abortAll()
   }
 
+  protected clearSwitchAccountChecks(prefix: string): void {
+    for (const key of this.switchAccountChecks.keys()) {
+      if (key.startsWith(prefix)) {
+        this.switchAccountChecks.delete(key)
+      }
+    }
+  }
+
   protected clearQueuedFetches(): void {
     this.clearSharedQueuedFetches()
     this.antigravityFetchQueued = null
+    this.inactiveAntigravityQueue.forceQueued = false
+    this.inactiveAntigravityQueue.signInHolds.clear()
+    this.inactiveAntigravityQueue.lastReadAt.clear()
+    this.inactiveAntigravityQueue.readStatus.clear()
+    this.inactiveAntigravityQueue.inFlightProbes.clear()
+    this.inactiveClaudeQueuedForce?.deferred.resolve()
+    this.inactiveClaudeQueuedForce = null
   }
 
   protected clearSharedQueuedFetches(): void {
@@ -124,11 +148,58 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.codexOnlyFetchQueued = false
     this.claudeOnlyFetchQueued = false
     this.grokOnlyFetchQueued = false
+    this.kimiOnlyFetchQueued = false
     this.cursorOnlyFetchQueued = false
     this.copilotOnlyFetchQueued = false
     this.openCodeGoOnlyFetchQueued = false
     this.zcodeOnlyFetchQueued = false
     this.deepseekOnlyFetchQueued = false
+  }
+
+  protected publishedInactiveAntigravityReads(): InactiveAntigravityRead[] {
+    return publishedInactiveAntigravityReads(
+      this.inactiveAntigravityQueue.readStatus,
+      this.antigravityFetchTarget,
+      this.antigravityAccounts
+    )
+  }
+
+  protected buildInactiveAntigravityHost(
+    isEnabled: () => boolean,
+    providerSignal: (signal: AbortSignal) => AbortSignal,
+    publishAccounts: (accounts: AntigravityAccountUsage[], targetKey: string) => void
+  ): InactiveAntigravityQueueHost {
+    return {
+      state: this.inactiveAntigravityQueue,
+      target: () => this.antigravityFetchTarget,
+      recorder: () => this.antigravityAccountUsageRecorder,
+      beginCycle: () => {
+        const controller = this.beginFetchCycle()
+        return {
+          controller,
+          signal: AbortSignal.any([
+            providerSignal(controller.signal),
+            this.antigravityUsageAbortController.signal
+          ])
+        }
+      },
+      finishCycle: (c) => this.finishFetchCycle(c),
+      isEnabled,
+      isStopped: () => this.publicationStopped,
+      isActiveLaneFetching: () => this.isAntigravityCycleRunning,
+      waitForActiveLaneIdle: () => this.waitForAntigravityFetchIdle(),
+      antigravityGeneration: () => this.antigravityFetchGeneration,
+      networkProxySettings: () => this.networkProxySettingsResolver?.(),
+      publishAccounts,
+      publishReadStatus: () => this.pushToRenderer(),
+      clearSwitchCheck: (id) => {
+        const key = `antigravity:${id}`
+        const existing = this.switchAccountChecks.get(key)
+        if (existing?.status === 'settled' && existing.result.kind === 'rejected') {
+          this.switchAccountChecks.delete(key)
+        }
+      }
+    }
   }
 
   protected resolveAndClearFetchIdleWaiters(): void {

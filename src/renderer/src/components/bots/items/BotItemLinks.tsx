@@ -1,29 +1,30 @@
 // An item's links, one row layout for all: workers as the Chats tab draws them, then PRs and issues with
-// live state, other links, files. Every link opens on click or Enter: web links as the workspace card's
-// linked PR does (the link setting's popover or browser), files in Orca's editor, only from the bot's folder.
+// live state, other links, files. Every link opens on click or Enter: web links and files both use the
+// link setting's popover or direct open, with files confined to the bot's folder.
 import {
   Check,
   CircleCheck,
   CircleDot,
   FileText,
-  GitMerge,
   GitPullRequest,
-  GitPullRequestClosed,
-  GitPullRequestDraft,
   Hourglass,
   Link2,
-  X,
-  type LucideIcon
+  X
 } from 'lucide-react'
-import { useContext, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
+import { useContext, useMemo, useState, type MouseEvent, type ReactNode, type Ref } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { HoverScrollText } from '@/components/hover-scroll-text'
-import { useNativeChatLinkClick } from '@/components/native-chat/links/actions/native-chat-link-click-context'
+import { getReviewStateIcon } from '@/components/github/review-state-presentation'
+import {
+  useNativeChatLinkActionRequest,
+  useNativeChatLinkClick
+} from '@/components/native-chat/links/actions/native-chat-link-click-context'
 import { NativeChatLinkPeek } from '@/components/native-chat/links/previews/NativeChatLinkPeek'
 import { hasGitHubLinkPeek } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
 import { NativeChatLinkPeekContext } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
+import { useSectionOnScreen } from '@/components/right-sidebar/source-control/panel/section-viewport-presence'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -44,7 +45,7 @@ import {
   type BotItemGitHubRow,
   type BotItemLinkRow
 } from '../../../../../shared/bots/bot-item-link-rows'
-import { openBotItemFile, type BotItemFileContext } from './bot-item-file-open'
+import { handleBotItemFileLinkClick, type BotItemFileContext } from './bot-item-file-open'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
 import { itemAutomationLabel, useItemAutomation } from './ItemAutomationChip'
 import {
@@ -53,24 +54,22 @@ import {
   useGitHubLinkPeekFallback
 } from './bot-item-github-peek-content'
 
-const PR_ICONS: Record<NonNullable<BotItemGitHubRow['state']>, LucideIcon> = {
-  open: GitPullRequest,
-  draft: GitPullRequestDraft,
-  merged: GitMerge,
-  closed: GitPullRequestClosed
-}
-
 const noFolders: never[] = []
 
 /** One line per link; what a second line would say (domain, folder, repo, state) is on hover. */
 function LinkRow({
   tip,
+  viewportRef,
   ...row
 }: React.ComponentProps<typeof ActivityRowButton> & {
   tip?: string
+  viewportRef?: Ref<HTMLDivElement>
 }): React.JSX.Element {
   const line = (
-    <div className={cn('flex w-full min-w-0 rounded-sm', !row.disabled && 'hover:bg-accent')}>
+    <div
+      ref={viewportRef}
+      className={cn('flex w-full min-w-0 rounded-sm', !row.disabled && 'hover:bg-accent')}
+    >
       <ActivityRowButton nested={{ settled: false }} {...row} />
     </div>
   )
@@ -162,6 +161,17 @@ export function useOpenWeb(): (url: string, event: MouseEvent<HTMLElement>) => v
   }
 }
 
+export function useOpenBotItemFile(
+  fileContext: BotItemFileContext | undefined
+): (path: string, event: MouseEvent<HTMLElement>) => void {
+  const linkActionHost = useNativeChatLinkActionRequest()
+  return (path, event) => {
+    if (fileContext) {
+      handleBotItemFileLinkClick(path, fileContext, event, linkActionHost)
+    }
+  }
+}
+
 /** Shape and color both say the state, as the task page draws PRs; an issue reads green open, purple done. */
 export function gitHubIcon(row: BotItemGitHubRow): React.JSX.Element {
   if (!row.state) {
@@ -183,7 +193,7 @@ export function gitHubIcon(row: BotItemGitHubRow): React.JSX.Element {
       />
     )
   }
-  const Icon = PR_ICONS[row.state]
+  const Icon = getReviewStateIcon(row.state) ?? GitPullRequest
   return (
     <Icon
       className={cn('size-3.5', getTaskPageGitHubPRIconTone({ type: 'pr', state: row.state }))}
@@ -213,7 +223,8 @@ function ciGlyph(t: Translate, row: BotItemGitHubRow): React.JSX.Element | null 
 }
 
 function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Element {
-  const row = useBotItemLivePr(hostRow)
+  const [viewportRef, visible] = useSectionOnScreen(hostRow.type === 'pr' ? 'viewport' : null)
+  const row = useBotItemLivePr(hostRow, visible)
   const t = useTranslate()
   const openWeb = useOpenWeb()
   // Under the item page's chips, "+N" rows show the chips' GitHub card instead of the tooltip.
@@ -240,6 +251,7 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
   const fallback = useGitHubLinkPeekFallback(name, tip)
   const line = (
     <LinkRow
+      viewportRef={viewportRef}
       icon={gitHubIcon(row)}
       title={
         <TitleWithLabel
@@ -262,7 +274,6 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
       githubFallback={fallback.pending}
       githubFailedFallback={fallback.failed}
       retryKey={GITHUB_RETRY_KEY}
-      overPopover
     >
       {line}
     </NativeChatLinkPeek>
@@ -294,6 +305,25 @@ function WebRow({ row }: { row: Extract<BotItemLinkRow, { kind: 'web' }> }): Rea
       }
       tip={row.tip}
       onClick={(event) => openWeb(row.url, event)}
+    />
+  )
+}
+
+function FileRow({
+  row,
+  fileContext
+}: {
+  row: Extract<BotItemLinkRow, { kind: 'file' }>
+  fileContext: BotItemFileContext | undefined
+}): React.JSX.Element {
+  const openFile = useOpenBotItemFile(fileContext)
+  return (
+    <LinkRow
+      icon={<FileText className="size-3.5 text-muted-foreground" />}
+      title={<HoverScrollText>{row.name}</HoverScrollText>}
+      tip={row.path}
+      disabled={!fileContext}
+      onClick={(event) => openFile(row.path, event)}
     />
   )
 }
@@ -330,19 +360,7 @@ function Row({
     case 'web':
       return <WebRow row={row} />
     case 'file':
-      return (
-        <LinkRow
-          icon={<FileText className="size-3.5 text-muted-foreground" />}
-          title={<HoverScrollText>{row.name}</HoverScrollText>}
-          tip={row.path}
-          disabled={!fileContext}
-          onClick={() => {
-            if (fileContext) {
-              void openBotItemFile(row.path, fileContext)
-            }
-          }}
-        />
-      )
+      return <FileRow row={row} fileContext={fileContext} />
     case 'automation':
       return <AutomationRow bot={bot} row={row} />
   }

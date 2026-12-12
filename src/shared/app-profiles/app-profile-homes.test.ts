@@ -158,7 +158,9 @@ describe('app profile homes', () => {
     const { formerSkillRootPaths } =
       await import('../../main/skills/bundled-skill-install/former-skill-roots')
     expect(formerSkillRootPaths({ scope: 'global', homeDirectory: homedir() })).toEqual([
-      join(work, 'orca-home', 'agents', 'gemini', '.gemini', 'skills')
+      join(work, 'orca-home', 'agents', 'gemini', '.gemini', 'skills'),
+      // Factory reads no variable: its root stays in the home folder.
+      join(homedir(), '.factory', 'skills')
     ])
   })
 

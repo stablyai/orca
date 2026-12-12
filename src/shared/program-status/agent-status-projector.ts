@@ -30,7 +30,10 @@ const APP_TO_AGENT_TYPE: Readonly<Record<string, string>> = {
   'dsh-tui': 'dsh',
   'grok-build': 'grok',
   'kimi-code': 'kimi',
-  'kiro-cli': 'kiro'
+  'kiro-cli': 'kiro',
+  mcode: 'minimax-code',
+  qodercli: 'qoder',
+  qoderclicn: 'qoder-cn'
 }
 
 function agentTypeForProgramStatusApp(app: string | undefined): string | undefined {

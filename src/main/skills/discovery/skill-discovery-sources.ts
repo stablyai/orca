@@ -106,14 +106,36 @@ function providerRepoSources(
   })
 }
 
+// Home folders these agents also read; they install into the canonical `~/.agents/skills` root.
+// The variable, when set, names the profile's agent folder that replaces the first folder.
+const HOME_SKILL_FOLDERS: readonly (readonly [
+  AgentType,
+  string,
+  readonly [string, ...string[]],
+  Parameters<typeof agentHomeDirIn>[1]?
+])[] = [
+  ['gemini', 'Gemini CLI home', ['.gemini', 'skills'], 'GEMINI_CLI_HOME'],
+  ['droid', 'Droid home', ['.factory', 'skills']],
+  ['opencode', 'OpenCode home', ['.config', 'opencode', 'skills']],
+  ['pi', 'Pi home', ['.pi', 'agent', 'skills']],
+  ['omp', 'OMP home', ['.omp', 'agent', 'skills']],
+  ['qoder', 'Qoder home', ['.qoder', 'skills'], 'QODER_CONFIG_DIR'],
+  ['prime-agent', 'Prime Agent home', ['.prime', 'agent', 'skills']],
+  // Muse also reads XDG config home.
+  ['muse', 'Muse home', ['.config', 'muse', 'skills']],
+  ['copilot', 'Copilot home', ['.copilot', 'skills'], 'COPILOT_HOME']
+]
+
 // Project folders these agents also read; they install into the canonical `.agents/skills` root.
 const PROJECT_SKILL_FOLDERS: readonly (readonly [AgentType, string, SkillProvider[]])[] = [
   ['codex', '.codex', ['codex']],
   ['cursor', '.cursor', ['agent-skills']],
+  ['droid', '.factory', ['agent-skills']],
   ['copilot', '.github', ['agent-skills']],
   ['qoder', '.qoder', ['agent-skills']],
   ['opencode', '.opencode', ['agent-skills']],
-  ['prime-agent', '.prime/agent', ['agent-skills']]
+  ['prime-agent', '.prime/agent', ['agent-skills']],
+  ['omp', '.omp', ['agent-skills']]
 ]
 
 export function buildSkillDiscoverySources(
@@ -170,73 +192,17 @@ export function buildSkillDiscoverySources(
     // WSL walks each root in the guest, where a relocated home linked to the default one cannot be
     // folded into one scan, so it keeps the relocated root alone.
     ...providerHomeSources(home, pathApi, providerRootOverrides, !args.pathApi),
-    // Why: discovery-only agent folders; installs for these agents go to the canonical root.
-    source(
-      'home-gemini',
-      'Gemini CLI home',
-      pathApi.join(agentHome('GEMINI_CLI_HOME', '.gemini'), 'skills'),
-      'home',
-      ['agent-skills'],
-      'gemini'
-    ),
-    source(
-      'home-opencode',
-      'OpenCode home',
-      pathApi.join(home, '.config', 'opencode', 'skills'),
-      'home',
-      ['agent-skills'],
-      'opencode'
-    ),
-    source(
-      'home-pi',
-      'Pi home',
-      pathApi.join(home, '.pi', 'agent', 'skills'),
-      'home',
-      ['agent-skills'],
-      'pi'
-    ),
-    source(
-      'home-omp',
-      'OMP home',
-      pathApi.join(home, '.omp', 'agent', 'skills'),
-      'home',
-      ['agent-skills'],
-      'omp'
-    ),
-    source(
-      'home-qoder',
-      'Qoder home',
-      pathApi.join(agentHome('QODER_CONFIG_DIR', '.qoder'), 'skills'),
-      'home',
-      ['agent-skills'],
-      'qoder'
+    ...HOME_SKILL_FOLDERS.map(([owner, label, [folder, ...rest], variable]) =>
+      source(
+        `home-${owner}`,
+        label,
+        pathApi.join(variable ? agentHome(variable, folder) : pathApi.join(home, folder), ...rest),
+        'home',
+        ['agent-skills'],
+        owner
+      )
     ),
     source('home-hermes', 'Hermes home', hermesSkillsRoot, 'home', ['agent-skills'], 'hermes'),
-    source(
-      'home-prime-agent',
-      'Prime Agent home',
-      pathApi.join(home, '.prime', 'agent', 'skills'),
-      'home',
-      ['agent-skills'],
-      'prime-agent'
-    ),
-    // Why: Muse installs to `.agents/skills` but also reads XDG config home.
-    source(
-      'home-muse',
-      'Muse home',
-      pathApi.join(home, '.config', 'muse', 'skills'),
-      'home',
-      ['agent-skills'],
-      'muse'
-    ),
-    source(
-      'home-copilot',
-      'Copilot home',
-      pathApi.join(agentHome('COPILOT_HOME', '.copilot'), 'skills'),
-      'home',
-      ['agent-skills'],
-      'copilot'
-    ),
     // Cursor writes its own built-in skills here; they cannot be deleted like a user's.
     source(
       'home-cursor-builtin',
