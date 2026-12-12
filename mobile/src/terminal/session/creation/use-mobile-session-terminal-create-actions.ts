@@ -165,9 +165,10 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
         agent,
         options,
         shell: options?.shell,
-        ...(sourceFork ? { sourceChatFork: { sessionId: sourceFork.sessionId } } : {}),
+        ...(sourceFork ? { sourceChatFork: sourceFork } : {}),
         viewMode:
-          sourceFork || options?.terminalView ? undefined : await hostViewModeForNewAgentTab(agent)
+          sourceFork || options?.terminalView ? undefined : await hostViewModeForNewAgentTab(agent),
+        ...(sourceFork?.name ? { forkName: sourceFork.name } : {})
       })
       if (!isCurrent()) {
         return sourceOutcome('accepted')

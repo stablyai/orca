@@ -14,7 +14,19 @@ import {
   ResumeProviderSessionParam,
   WindowsShellOverrideParam
 } from '../terminal/terminal-unary-params'
+import {
+  checkSingleForkSource,
+  SourceChatForkParam,
+  SourceChatImportParam
+} from './session-tabs-fork-source-params'
 
+/** A tab id; anything but a string reads as missing. */
+function requiredTabId() {
+  return z
+    .unknown()
+    .transform((v) => (typeof v === 'string' ? v : ''))
+    .pipe(z.string().min(1, 'Missing tab id'))
+}
 export const WorktreeTabSelector = lazyZodSchema(() =>
   z.object({
     worktree: z
@@ -36,10 +48,7 @@ export const SessionTabsUnsubscribe = lazyZodSchema(() =>
 
 export const ActivateTab = lazyZodSchema(() =>
   WorktreeTabSelector.extend({
-    tabId: z
-      .unknown()
-      .transform((v) => (typeof v === 'string' ? v : ''))
-      .pipe(z.string().min(1, 'Missing tab id')),
+    tabId: requiredTabId(),
     leafId: z.string().max(128).optional(),
     notifyClients: OptionalBoolean,
     navigation: z.enum(RUNTIME_NAVIGATION_TARGETS).optional(),
@@ -92,10 +101,7 @@ export {
 
 export const UpdatePaneLayout = lazyZodSchema(() =>
   WorktreeTabSelector.extend({
-    tabId: z
-      .unknown()
-      .transform((v) => (typeof v === 'string' ? v : ''))
-      .pipe(z.string().min(1, 'Missing tab id')),
+    tabId: requiredTabId(),
     root: z.union([z.null(), TerminalPaneLayoutNodeSchema]),
     expandedLeafId: z.string().max(128).nullable().optional(),
     chatLeafId: z.string().max(128).nullable().optional(),
@@ -126,10 +132,7 @@ export const MovePaneToNewTab = lazyZodSchema(() =>
 )
 export const SetTabProps = lazyZodSchema(() =>
   WorktreeTabSelector.extend({
-    tabId: z
-      .unknown()
-      .transform((v) => (typeof v === 'string' ? v : ''))
-      .pipe(z.string().min(1, 'Missing tab id')),
+    tabId: requiredTabId(),
     // undefined = leave unchanged; null = clear color / unset.
     color: z.string().max(64).nullable().optional(),
     isPinned: z.boolean().optional(),
@@ -144,10 +147,10 @@ export const SetTabProps = lazyZodSchema(() =>
 export const CreateTerminalTab = lazyZodSchema(() =>
   WorktreeTabSelector.extend({
     person: SessionTabListPerson.optional(),
-    sourceChatFork: z
-      .object({ sessionId: z.string().min(1) })
-      .strict()
-      .optional(),
+    sourceChatFork: SourceChatForkParam.optional(),
+    sourceChatImport: SourceChatImportParam.optional(),
+    // A fork's session name, given to CLIs that take one. Older hosts strip it.
+    forkName: z.string().trim().min(1).max(200).optional(),
     afterTabId: z.string().optional(),
     targetGroupId: z.string().optional(),
     command: z.string().optional(),
@@ -186,7 +189,8 @@ export const CreateTerminalTab = lazyZodSchema(() =>
     // Retry the same in-flight create on double-tap/reconnect instead of spawning another terminal.
     clientMutationId: z.string().min(1).max(128).optional()
   }).superRefine((value, context) => {
-    if (value.sourceChatFork) {
+    checkSingleForkSource(value, context)
+    if (value.sourceChatFork || value.sourceChatImport) {
       if (!value.clientMutationId) {
         context.addIssue({
           code: 'custom',

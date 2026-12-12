@@ -25,7 +25,7 @@ import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { useMobileSlackMirrorContext } from '../../slack-mirror/use-mobile-slack-mirror'
-import { MobileNativeChatForkContext } from '../../history/use-mobile-native-chat-fork'
+import { MobileNativeChatForkContext } from '../../history/mobile-native-chat-fork-contract'
 import { isTransferableMobileImageBlock } from '../../composer/drafts/mobile-created-chat-draft'
 import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewind-copy'
 import { useMobileMessageTime } from '../messages/use-mobile-message-time'
@@ -184,7 +184,9 @@ export function MobileNativeChatMessageActionsSheet({
                     label: t('chat.message.forkFromResponse', 'Fork from this response'),
                     icon: GitFork,
                     disabled: forkOffer !== 'available',
-                    onPress: () => fork.fork(message)
+                    // The fork sheet asks where and with which agent; it opens once this sheet is gone.
+                    closeBeforePress: true,
+                    onPress: () => fork.openSheet(message)
                   }
                 ]
               : []),
