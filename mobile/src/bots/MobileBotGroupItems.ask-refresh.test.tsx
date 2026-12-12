@@ -1,10 +1,14 @@
 import { createElement, Profiler, useCallback, useState, type ReactNode } from 'react'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { BotItemsOwnerList } from '../../../src/shared/rpc-contract/bots-items-params'
 import { makeTestBotItem } from '../../../src/shared/bots/bot-item.test-fixture'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { createOrcaQueryClient } from '../query/orca-query-client'
 import { MobileBotGroupItems } from './MobileBotGroupItems'
+import { holdNeedsYouAnswer } from './items/needs-you-held-answers'
+import { needsYouAskKey, needsYouItemKey, type PhoneAsk } from './items/phone-needs-you-asks'
 
 vi.mock('react-native', () => ({
   View: 'View',
@@ -13,6 +17,7 @@ vi.mock('react-native', () => ({
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
   StyleSheet: { create: (x: unknown) => x, hairlineWidth: 1 },
   useColorScheme: () => 'light',
+  AppState: { addEventListener: () => ({ remove() {} }) },
   Appearance: { getColorScheme: () => 'light', addChangeListener: () => ({ remove() {} }) }
 }))
 vi.mock(
@@ -46,15 +51,18 @@ vi.mock('../components/bottom-drawer/BottomDrawer', () => ({
 }))
 vi.mock('../components/nav-bar/SheetHeader', () => ({
   SheetHeader: ({
+    subtitle,
     trailingButtons,
     trailing
   }: {
+    subtitle?: string
     trailingButtons?: ReactNode
     trailing?: { label: string; onPress: () => void }
   }) =>
     createElement(
       'Header',
-      {},
+      { subtitle },
+      subtitle,
       trailingButtons,
       trailing && createElement('Button', { label: trailing.label, onPress: trailing.onPress })
     )
@@ -63,10 +71,11 @@ vi.mock('../components/nav-bar/NavBarButton', () => ({
   NavBarButton: (props: { accessibilityLabel: string; onPress: () => void; active?: boolean }) =>
     createElement('Button', props)
 }))
-vi.mock('../components/feedback/TransientToast', () => ({
-  TransientToast: () => null,
-  useTransientToast: () => ({ message: null, showToast: () => {} })
-}))
+vi.mock('../components/feedback/TransientToast', () => {
+  // Stable, as the real one is: a new one each render would send held answers.
+  const showToast = () => {}
+  return { TransientToast: () => null, useTransientToast: () => ({ message: null, showToast }) }
+})
 vi.mock('../components/feedback/MobileStateView', () => ({
   MobileNoMatchState: ({ message }: { message: string }) => createElement('Text', {}, message),
   MobileStateView: ({ title }: { title: string }) => createElement('Text', {}, title),
@@ -85,6 +94,7 @@ vi.mock('../components/controls/MobileSwitch', () => ({
     createElement('Switch', { onValueChange, accessibilityLabel: 'Needs you only' })
 }))
 vi.mock('./MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
+vi.mock('./MobileBotFaceStack', () => ({ MobileBotFaceStack: () => null }))
 vi.mock('./items/MobileBotItemsTab', () => ({
   ReadFailed: ({ onRetry }: { onRetry: () => void }) =>
     createElement('Button', { label: 'Retry', onPress: onRetry }),
@@ -92,7 +102,7 @@ vi.mock('./items/MobileBotItemsTab', () => ({
 }))
 vi.mock('./items/MobileBotNeedsYouGroup', () => ({
   MobileBotNeedsYouGroup: ({ asks }: { asks: { title: string }[] }) =>
-    createElement('Asks', {}, asks.map((ask) => ask.title).join(','))
+    createElement('Asks', { asks }, asks.map((ask) => ask.title).join(','))
 }))
 vi.mock('./items/MobileBotItemRow', () => ({ MobileBotItemRow: () => null }))
 vi.mock('./items/MobileBotItemPage', () => ({ MobileBotItemPage: () => null }))
@@ -171,15 +181,21 @@ const flush = async () => {
 const request = (method: string) => client.requests.findLast((item) => item.method === method)!
 const text = () => JSON.stringify(renderer.toJSON())
 const tree = (chats: unknown[] = []) => ({ chats, workspaceChats: {} })
+let queryClient = createOrcaQueryClient()
+// The page document's query cache, which keeps each member's last list.
+const inDocument = (element: ReactNode) =>
+  createElement(QueryClientProvider, { client: queryClient }, element)
 afterEach(() => {
   act(() => renderer?.unmount())
+  queryClient.clear()
+  queryClient = createOrcaQueryClient()
   client.requests.length = 0
   askNotice = 0
 })
 
 it('withholds the drawer empty claim until the ask refresh succeeds, and Retry recovers it', async () => {
   await act(async () => {
-    renderer = create(createElement(MobileBotGroupItems, props()))
+    renderer = create(inDocument(createElement(MobileBotGroupItems, props())))
   })
   await act(async () => {
     request('bots.groups.list').resolve(response({ groups: [group] }))
@@ -201,7 +217,7 @@ it('withholds the drawer empty claim until the ask refresh succeeds, and Retry r
   expect(text()).toContain('Nothing needs you.')
   askNotice = 1
   await act(async () => {
-    renderer.update(createElement(MobileBotGroupItems, props()))
+    renderer.update(inDocument(createElement(MobileBotGroupItems, props())))
   })
   expect(text()).not.toContain('Nothing needs you.')
   act(() => renderer.root.findByProps({ accessibilityLabel: 'Filter items' }).props.onPress())
@@ -294,7 +310,7 @@ it.each([false, true])(
       matching('bots.chatTree').resolve(response(tree(chats)))
     }
     await act(async () => {
-      renderer = create(draw())
+      renderer = create(inDocument(draw()))
     })
     await act(async () => {
       request('bots.groups.list').resolve(response({ groups: [both] }))
@@ -317,7 +333,7 @@ it.each([false, true])(
     }
     rooms = 1
     await act(async () => {
-      renderer.update(draw())
+      renderer.update(inDocument(draw()))
     })
     await act(async () => {
       request('bots.groups.list').resolve(
@@ -327,7 +343,7 @@ it.each([false, true])(
     expect(text()).toContain('Nothing needs you')
     rooms = 2
     await act(async () => {
-      renderer.update(draw())
+      renderer.update(inDocument(draw()))
     })
     commits.length = 0
     await act(async () => {
@@ -359,3 +375,82 @@ it.each([false, true])(
     expect(text()).not.toContain('Nothing needs you')
   }
 )
+
+it('hides a group ask answered under the key its row answers with', async () => {
+  await act(async () => {
+    renderer = create(inDocument(createElement(MobileBotGroupItems, props())))
+  })
+  await act(async () => {
+    request('bots.groups.list').resolve(response({ groups: [group] }))
+  })
+  await flush()
+  await act(async () => {
+    request('bots.items.owner.list').resolve(
+      response({ items: [planned], counts: {}, seenEventId: 'e10' })
+    )
+    request('bots.chatTree').resolve(
+      response(
+        tree([
+          {
+            chatId: 'example-chat',
+            title: 'Example question',
+            origin: 'side',
+            live: 'needs-you',
+            lastActiveAt: 1,
+            unread: false,
+            closed: false,
+            running: [],
+            runningTotal: 0,
+            finished: [],
+            finishedTotal: 0,
+            failedTotal: 0
+          }
+        ])
+      )
+    )
+  })
+  await flush()
+  const asks: PhoneAsk[] = renderer.root.findAll((node) => Array.isArray(node.props.asks))[0]!.props
+    .asks
+  const [ask] = asks
+  let held = { undo: () => false }
+  act(() => {
+    held = holdNeedsYouAnswer(needsYouAskKey(ask), async () => null)
+  })
+  expect(text()).not.toContain('Example question')
+  act(() => {
+    expect(held.undo()).toBe(true)
+  })
+  expect(text()).toContain('Example question')
+})
+
+it('keeps the group header needs-you count aligned with filtered rows during held item answers', async () => {
+  const needsYouItem = makeTestBotItem(2, {
+    status: 'needs_you',
+    question: { eventId: 'e5', text: 'Ship it?' }
+  })
+  await act(async () => {
+    renderer = create(inDocument(createElement(MobileBotGroupItems, props())))
+  })
+  await act(async () => {
+    request('bots.groups.list').resolve(response({ groups: [group] }))
+  })
+  await flush()
+  await act(async () => {
+    request('bots.items.owner.list').resolve(
+      response({ items: [needsYouItem, planned], counts: {}, seenEventId: 'e10' })
+    )
+    request('bots.chatTree').resolve(response(tree()))
+  })
+  await flush()
+  expect(text()).toContain('{{count}} needs you')
+  let held = { undo: () => false }
+  act(() => {
+    held = holdNeedsYouAnswer(needsYouItemKey(needsYouItem), async () => null)
+  })
+  expect(text()).not.toContain('{{count}} needs you')
+  act(() => {
+    expect(held.undo()).toBe(true)
+  })
+  expect(text()).toContain('{{count}} needs you')
+})

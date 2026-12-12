@@ -113,14 +113,28 @@ function Summary(props: { run: Run; busy: boolean; onUndo: (rowId: string) => vo
   const minutes = Math.max(1, Math.round(run.tookMs / 60_000))
   const tidied = [
     ...(run.merged > 0
-      ? [t('bots.tidyUp.merged', 'Merged {{count}} repeated lines', { count: run.merged })]
+      ? [
+          t('bots.tidyUp.merged', 'Merged {{count}} repeated lines', {
+            count: run.merged,
+            defaultValue_one: 'Merged {{count}} repeated line'
+          })
+        ]
       : []),
     ...run.replaced.map((fact) => t('bots.tidyUp.replaced', 'Marked replaced: {{fact}}', { fact })),
     ...run.filed.map(({ topic, count }) =>
-      t('bots.tidyUp.filed', 'Filed {{count}} lines into memory/{{topic}}.md', { count, topic })
+      t('bots.tidyUp.filed', 'Filed {{count}} lines into memory/{{topic}}.md', {
+        count,
+        topic,
+        defaultValue_one: 'Filed {{count}} line into memory/{{topic}}.md'
+      })
     ),
     ...(run.moved > 0
-      ? [t('bots.tidyUp.moved', 'Moved {{count}} old lines to the archive', { count: run.moved })]
+      ? [
+          t('bots.tidyUp.moved', 'Moved {{count}} old lines to the archive', {
+            count: run.moved,
+            defaultValue_one: 'Moved {{count}} old line to the archive'
+          })
+        ]
       : [])
   ]
   return (
@@ -128,7 +142,10 @@ function Summary(props: { run: Run; busy: boolean; onUndo: (rowId: string) => vo
       <SettingsNote>
         {[
           lookedWhen(run.at, t, intlLocale),
-          t('bots.tidyUp.readChats', 'read {{count}} chats', { count: run.chats }),
+          t('bots.tidyUp.readChats', 'read {{count}} chats', {
+            count: run.chats,
+            defaultValue_one: 'read {{count}} chat'
+          }),
           t('bots.tidyUp.took', 'took {{value}} min', { value: minutes })
         ].join(' · ')}
       </SettingsNote>

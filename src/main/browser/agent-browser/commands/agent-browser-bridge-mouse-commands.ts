@@ -9,14 +9,19 @@ import {
   resolveMobileTouchClickPoint
 } from '../../cdp/input/cdp-pointer-targets'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
-import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
+import {
+  assertExpectedPageUrlForStep,
+  runWithoutExpectedPageUrl
+} from '../../cdp/input/browser-expected-page-url'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams } from '../../cdp/input/guest-touch-emulation'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import { forgetRemoteCliHeldMousePress } from '../../routing/input-ownership/remote-cli-page-admission'
 import { AgentBrowserBridgePointerCommands } from './agent-browser-bridge-pointer-commands'
 import { agentBrowserSetMediaArguments } from '../protocol/agent-browser-set-media-arguments'
 import { forgetBrowserGuestInputGestures } from '../../guest-lifecycle/input/browser-guest-input-gesture'
-import { assertFinitePointerValues } from '../../cdp/input/cdp-pointer-input'
+import { assertFinitePointerValues, cdpPointerStateFor } from '../../cdp/input/cdp-pointer-input'
+import { activeRpcBrowserPagePicker } from '../session-routing/person-pick-hold'
 import { assertUploadFilesExist } from '../../cdp/input/browser-upload-files'
 import { noteInjectedRightPress } from '../../guest-lifecycle/input/browser-guest-context-menu-target'
 
@@ -49,6 +54,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
             `Browser page ${target.browserPageId} is no longer available`
           )
         }
+        assertFinitePointerValues({ x, y })
         const cdpButton = normalizeCdpMouseButton(button)
         const buttons = cdpPointerButtonMask(cdpButton)
         const cdpModifiers = cdpMouseModifierMask(modifiers)
@@ -57,25 +63,63 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
         try {
           await this.waitForPagePaint(wc, target.webContentsId)
           await this.browserManager.showAgentPointer(wc, { type: 'mouseMoved', x, y })
-          releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
-          // Hit testing can activate an element; recheck access after awaiting focus.
+          // Only a phone's tap (it sends a radius) can focus its target while hit testing.
+          if (radius !== undefined) {
+            releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
+          }
+          // Hit testing can activate an element; recheck access and held buttons before touching the page.
           assertRemoteCliBrowserAccess(target.webContentsId)
           assertExpectedPageUrlForStep()
+          const state = cdpPointerStateFor(wc, activeRpcBrowserPagePicker())
+          const heldButtons = state.buttons
+          if ((heldButtons & buttons) !== 0) {
+            throw new BrowserError(
+              'invalid_argument',
+              `Mouse button ${cdpButton} is already pressed; release it before clicking.`
+            )
+          }
           // A DOM-activated tap fires no guest input event, so credit it before it can open a link.
-          this.browserManager.creditPageInput(target.webContentsId)
-          forgetBrowserGuestInputGestures(wc)
+          const creditClick = (): void => {
+            this.browserManager.creditPageInput(target.webContentsId)
+            forgetBrowserGuestInputGestures(wc)
+          }
+          if (radius !== undefined) {
+            creditClick()
+          }
           const point =
             cdpButton === 'left'
               ? // DOM activation drops modifiers; let CDP dispatch modifier clicks.
                 await resolveMobileTouchClickPoint(wc.debugger, x, y, radius, cdpModifiers === 0)
               : { x, y, adjusted: false, handled: false }
-          // Mobile-emulated guests can ignore CDP clicks, so hit testing may already activate the control.
-          await this.browserManager.showAgentPointer(wc, {
-            type: 'mousePressed',
-            x: point.x,
-            y: point.y
-          })
-          if (!point.handled) {
+          const pressPointer = { type: 'mousePressed', x: point.x, y: point.y }
+          if (point.handled) {
+            // Mobile-emulated guests can ignore CDP clicks, so hit testing already activated the control.
+            await this.browserManager.showAgentPointer(wc, pressPointer)
+          } else {
+            // Hit testing awaits the page; recheck the URL before sending the initial move.
+            assertExpectedPageUrlForStep()
+            await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
+              type: 'mouseMoved',
+              x: point.x,
+              y: point.y,
+              button: state.button,
+              buttons: heldButtons,
+              modifiers: cdpModifiers
+            })
+            // The page's pointer is here now, even if the guard refuses the press.
+            state.x = point.x
+            state.y = point.y
+            if (radius === undefined) {
+              // Guard at the press: a hidden page answers the move slowly, and a guard taken before
+              // it misses an IME composition the user starts meanwhile (#60396).
+              releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
+              assertRemoteCliBrowserAccess(target.webContentsId)
+              // A refused click must leave the person's earlier input in the page as it was.
+              creditClick()
+            }
+            // Not awaited: its viewport read would reopen the gap between the guard and the press.
+            void this.browserManager.showAgentPointer(wc, pressPointer).catch(() => {})
+            assertExpectedPageUrlForStep()
             if (cdpButton === 'right') {
               noteInjectedRightPress(wc, 'mousePressed')
             }
@@ -84,23 +128,58 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
               x: point.x,
               y: point.y,
               button: cdpButton,
-              buttons,
+              buttons: heldButtons | buttons,
               modifiers: cdpModifiers,
               clickCount: 1
             })
-            if (cdpButton === 'right') {
-              noteInjectedRightPress(wc, 'mouseReleased')
+            try {
+              assertExpectedPageUrlForStep()
+              if (cdpButton === 'right') {
+                noteInjectedRightPress(wc, 'mouseReleased')
+              }
+              await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
+                type: 'mouseReleased',
+                x: point.x,
+                y: point.y,
+                button: cdpButton,
+                buttons: heldButtons,
+                modifiers: cdpModifiers,
+                clickCount: 1
+              })
+            } catch (error) {
+              // Cancel with button:'none' off-frame so a capturing button on the new route never fires click.
+              if (cdpButton === 'right') {
+                noteInjectedRightPress(wc, 'mouseReleased')
+              }
+              await runWithoutExpectedPageUrl(async () => {
+                await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
+                  type: 'mouseReleased',
+                  x: -1,
+                  y: -1,
+                  button: 'none',
+                  buttons: heldButtons,
+                  modifiers: cdpModifiers,
+                  clickCount: 0
+                })
+                if (heldButtons === 0) {
+                  // Release any pointer capture taken on pointerdown without firing click.
+                  await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
+                    type: 'mouseMoved',
+                    x: -1,
+                    y: -1,
+                    button: 'none',
+                    buttons: 0,
+                    modifiers: cdpModifiers
+                  })
+                }
+              })
+                .then(() => forgetRemoteCliHeldMousePress(target.webContentsId, cdpButton))
+                .catch(() => {})
+              throw error
             }
-            await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
-              type: 'mouseReleased',
-              x: point.x,
-              y: point.y,
-              button: cdpButton,
-              buttons: 0,
-              modifiers: cdpModifiers,
-              clickCount: 1
-            })
           }
+          state.x = point.x
+          state.y = point.y
           return {
             clicked: {
               x: point.x,

@@ -9,54 +9,46 @@ import {
 import type { JournalSqlWorkResult } from '../../agent-session-journal/journal-work-read'
 import type { JournalDomainHistoryWork } from '../../agent-session-journal/journal-domain-history-page'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import type {
-  JournalWorkAuthority,
-  JournalObserverResult
-} from '../../agent-session-journal/journal-observer-read'
-import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
+import type { JournalWorkAuthority } from '../../agent-session-journal/journal-observer-read'
 import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLatestStop } from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
-export type StructuredAgentSessionStatusState = JournalObserverResult['state']
+import {
+  withHostTurnEnd,
+  type StructuredAgentSessionJournalProjection,
+  type StructuredAgentSessionStatusState,
+  type StructuredAgentSessionTurnEndPolicy
+} from './structured-agent-session-turn-end-policy'
+import {
+  StructuredAgentSessionObserverReadGate,
+  StructuredAgentSessionWorkReadGate
+} from './structured-agent-session-work-read-gate'
 
-export type StructuredAgentSessionJournalProjection = {
-  epoch: string
-  contextId: string | null
-  sequence: number
-  lastActivityAt: number
-  fence: number | undefined
-  /** Live authority may change without a journal row. */
-  liveFence: number | null
-  /** Include observed row-free/lease-free child endings in cache identity. */
-  workRevision: number
-  /** Stop settlement edges write no row and need an independent cache key. */
-  stopRevision: number
-  usageLimitCut: HostUsageLimitCut | null
-  state: StructuredAgentSessionStatusState
-  acceptedSendKey: string
-  firstInputSubmissionKey: string | null
-  submissionCount: number
-  stopping: boolean
-  authority?: JournalWorkAuthority
-  work?: JournalObserverResult['work']
+export {
+  withHostTurnEnd,
+  type StructuredAgentSessionJournalProjection,
+  type StructuredAgentSessionStatusState,
+  type StructuredAgentSessionTurnEndPolicy
 }
 
 type ProjectionEntry =
   | {
       kind: 'full'
       projection: StructuredAgentSessionJournalProjection
+      rawState: StructuredAgentSessionStatusState
+      botSession: boolean
       physicalCursor: AgentJournalCursor
       savedStop: JournalLatestStop | null
     }
   | { kind: 'work-only'; answer: JournalSqlWorkResult; contextId: string | null }
 
-type PendingObservation = { key: string; result: Promise<JournalObserverResult> }
 type CapturedWork = { authority: JournalWorkAuthority; contextId: string | null }
 
 export class StructuredAgentSessionJournalProjections {
   // Key by journal lifetime; task-progress frames must not rescan unchanged conversations.
   private readonly byJournal = new WeakMap<SqlAgentSessionJournal, ProjectionEntry>()
-  private readonly pending = new WeakMap<SqlAgentSessionJournal, PendingObservation>()
+  private readonly pending = new StructuredAgentSessionObserverReadGate()
+  private readonly pendingWork = new StructuredAgentSessionWorkReadGate()
 
   savedStop(
     journal: SqlAgentSessionJournal,
@@ -89,17 +81,33 @@ export class StructuredAgentSessionJournalProjections {
 
   currentSql(
     journal: SqlAgentSessionJournal,
-    captured: CapturedWork | null
+    captured: CapturedWork | null,
+    turnEnd?: StructuredAgentSessionTurnEndPolicy
   ): StructuredAgentSessionJournalProjection | null {
     const entry = this.currentEntry(journal)
-    const prior = entry?.kind === 'full' ? entry.projection : undefined
-    return captured &&
-      prior?.authority &&
-      prior.contextId === captured.contextId &&
-      JSON.stringify(prior.authority) ===
+    if (entry?.kind !== 'full' || entry.botSession !== (turnEnd?.botSession === true)) {
+      return null
+    }
+    const prior = entry.projection
+    if (
+      !captured ||
+      !prior.authority ||
+      prior.contextId !== captured.contextId ||
+      JSON.stringify(prior.authority) !==
         JSON.stringify(copyJournalWorkAuthority(captured.authority))
-      ? prior
-      : null
+    ) {
+      return null
+    }
+    const nextState = withHostTurnEnd(
+      entry.rawState,
+      turnEnd?.quietEnd,
+      prior.usageLimitCut !== null
+    )
+    if (nextState.quiet === prior.state.quiet) {
+      return prior
+    }
+    entry.projection = { ...prior, state: nextState }
+    return entry.projection
   }
 
   private currentWorkSql(
@@ -130,8 +138,13 @@ export class StructuredAgentSessionJournalProjections {
   }
 
   /** Narrow work and full status occupy the same validated per-journal entry. */
-  async readWorkSql(journal: SqlAgentSessionJournal, capture: () => CapturedWork | null) {
+  async readWorkSql(
+    journal: SqlAgentSessionJournal,
+    capture: () => CapturedWork | null,
+    signal?: AbortSignal
+  ) {
     for (;;) {
+      signal?.throwIfAborted()
       const captured = capture()
       if (!captured) {
         this.byJournal.delete(journal)
@@ -142,7 +155,17 @@ export class StructuredAgentSessionJournalProjections {
         return answer
       }
       const authority = copyJournalCurrentWorkAuthority(captured.authority)
-      const result = await journal.reads.work({ authority, operation: { kind: 'state' } })
+      const result = await this.pendingWork.read(
+        journal,
+        JSON.stringify([journal.cursor(), journal.physicalCursor(), captured.contextId, authority]),
+        (readSignal) =>
+          journal.reads.work({ authority, operation: { kind: 'state' } }, { signal: readSignal }),
+        signal
+      )
+      if (!result) {
+        continue
+      }
+      signal?.throwIfAborted()
       const recaptured = capture()
       if (!recaptured) {
         this.byJournal.delete(journal)
@@ -210,116 +233,86 @@ export class StructuredAgentSessionJournalProjections {
     observed?: (projection: StructuredAgentSessionJournalProjection) => void,
     turnEnd?: StructuredAgentSessionTurnEndPolicy
   ): Promise<StructuredAgentSessionJournalProjection | null> {
-    const captured = capture()
-    if (!captured) {
-      if (!journal.isClosed) {
+    for (;;) {
+      const captured = capture()
+      if (!captured) {
+        if (!journal.isClosed) {
+          invalidated()
+        }
+        return null
+      }
+      const currentProjection = this.currentSql(journal, captured, turnEnd)
+      if (currentProjection) {
+        observed?.(currentProjection)
+        return currentProjection
+      }
+      const contextId = captured.contextId
+      const authority = copyJournalWorkAuthority(captured.authority)
+      const signature = JSON.stringify(authority)
+      const cursor = journal.cursor()
+      const priorEntry = this.byJournal.get(journal)
+      const prior = priorEntry?.kind === 'full' ? priorEntry.projection : undefined
+      const sameContext =
+        prior?.epoch === cursor.epoch && prior.contextId === contextId ? prior : undefined
+      const input = {
+        authority,
+        start: sameContext?.submissionCount ?? 0,
+        floor: sameContext ? 0 : undefined,
+        firstInputSubmissionKey: sameContext?.firstInputSubmissionKey ?? null,
+        ...(turnEnd?.botSession ? { botSession: true as const } : {})
+      }
+      const key = JSON.stringify({
+        cursor,
+        physicalCursor: journal.physicalCursor(),
+        contextId,
+        input
+      })
+      const result = await this.pending.read(journal, key, () => journal.reads.observer(input))
+      if (!result) {
+        continue
+      }
+      const current = capture()
+      if (
+        !current ||
+        journal.isClosed ||
+        !sameJournalCursor(result.cursor, journal.cursor()) ||
+        !sameJournalCursor(result.physicalCursor, journal.physicalCursor()) ||
+        authority.handle !== journal.observationHandle() ||
+        !sameJournalCursor(authority.openedThrough, journal.openingCursor()) ||
+        current.contextId !== contextId ||
+        JSON.stringify(copyJournalWorkAuthority(current.authority)) !== signature ||
+        JSON.stringify(result.authority) !== signature
+      ) {
         invalidated()
+        return null
       }
-      return null
-    }
-    const currentProjection = this.currentSql(journal, captured)
-    if (currentProjection) {
-      observed?.(currentProjection)
-      return currentProjection
-    }
-    const contextId = captured.contextId
-    const authority = copyJournalWorkAuthority(captured.authority)
-    const signature = JSON.stringify(authority)
-    const cursor = journal.cursor()
-    const priorEntry = this.byJournal.get(journal)
-    const prior = priorEntry?.kind === 'full' ? priorEntry.projection : undefined
-    const sameContext =
-      prior?.epoch === cursor.epoch && prior.contextId === contextId ? prior : undefined
-    const input = {
-      authority,
-      start: sameContext?.submissionCount ?? 0,
-      floor: sameContext ? 0 : undefined,
-      firstInputSubmissionKey: sameContext?.firstInputSubmissionKey ?? null,
-      ...(turnEnd?.botSession ? { botSession: true as const } : {})
-    }
-    const key = JSON.stringify({
-      cursor,
-      physicalCursor: journal.physicalCursor(),
-      contextId,
-      input
-    })
-    let pending = this.pending.get(journal)
-    if (pending?.key !== key) {
-      const next: PendingObservation = {
-        key,
-        result: journal.reads.observer(input).finally(() => {
-          if (this.pending.get(journal) === next) {
-            this.pending.delete(journal)
-          }
-        })
+      const projection: StructuredAgentSessionJournalProjection = {
+        ...result.cursor,
+        lastActivityAt: result.lastActivityAt,
+        contextId,
+        fence: authority.record?.currentFence,
+        liveFence: result.work.liveFence,
+        workRevision: authority.operationalRevision,
+        stopRevision: authority.stopRevision,
+        usageLimitCut: result.usageLimitCut,
+        signedOutContinue: result.signedOutContinue ?? null,
+        state: withHostTurnEnd(result.state, turnEnd?.quietEnd, result.usageLimitCut !== null),
+        ...result.indicators,
+        authority,
+        work: result.work
       }
-      this.pending.set(journal, next)
-      pending = next
+      const stop = authority.stop
+      const savedStop = stop && { sequence: stop.sequence, event: stop.event }
+      this.byJournal.set(journal, {
+        kind: 'full',
+        projection,
+        rawState: result.state,
+        botSession: turnEnd?.botSession === true,
+        physicalCursor: result.physicalCursor,
+        savedStop
+      })
+      observed?.(projection)
+      return projection
     }
-    const result = await pending.result
-    const current = capture()
-    if (
-      !current ||
-      journal.isClosed ||
-      !sameJournalCursor(result.cursor, journal.cursor()) ||
-      !sameJournalCursor(result.physicalCursor, journal.physicalCursor()) ||
-      authority.handle !== journal.observationHandle() ||
-      !sameJournalCursor(authority.openedThrough, journal.openingCursor()) ||
-      current.contextId !== contextId ||
-      JSON.stringify(copyJournalWorkAuthority(current.authority)) !== signature ||
-      JSON.stringify(result.authority) !== signature
-    ) {
-      invalidated()
-      return null
-    }
-    const projection: StructuredAgentSessionJournalProjection = {
-      ...result.cursor,
-      lastActivityAt: result.lastActivityAt,
-      contextId,
-      fence: authority.record?.currentFence,
-      liveFence: result.work.liveFence,
-      workRevision: authority.operationalRevision,
-      stopRevision: authority.stopRevision,
-      usageLimitCut: result.usageLimitCut,
-      state: withHostTurnEnd(result.state, turnEnd?.quietEnd, result.usageLimitCut !== null),
-      ...result.indicators,
-      authority,
-      work: result.work
-    }
-    const stop = authority.stop
-    const savedStop = stop && { sequence: stop.sequence, event: stop.event }
-    this.byJournal.set(journal, {
-      kind: 'full',
-      projection,
-      physicalCursor: result.physicalCursor,
-      savedStop
-    })
-    observed?.(projection)
-    return projection
   }
-}
-
-/** A bot host's rules for a chat's settled turns: its preview skips quiet markers, and some endings
- *  are no news. */
-export type StructuredAgentSessionTurnEndPolicy = {
-  botSession: boolean
-  quietEnd: (outcome: 'success' | 'failure', usageLimited?: boolean) => boolean
-}
-
-/** Whether its alert stays quiet: a turn that succeeded on a bot's quiet marker, or one that ended
- *  in a way its host keeps quiet (a look-around that already failed last time). */
-export function withHostTurnEnd(
-  state: StructuredAgentSessionStatusState,
-  quietEnd?: (outcome: 'success' | 'failure', usageLimited?: boolean) => boolean,
-  usageLimited = false
-): StructuredAgentSessionStatusState {
-  const outcome = state.summary.turnOutcome
-  const request = state.latestRequest
-  const quiet =
-    outcome === 'failure'
-      ? quietEnd?.('failure', usageLimited) === true
-      : request?.kind === 'turn' &&
-        request.outcome === 'success' &&
-        (state.quietAnswer === true || quietEnd?.('success') === true)
-  return quiet ? { ...state, quiet: true } : state
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import { getTerminalQuickCommandScope } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
@@ -89,7 +90,7 @@ export function QuickCommandsPane({
   addCommandIntentSignal
 }: QuickCommandsPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const repos = useAppStore((s) => s.repos)
+  const repos = useUserManagedRepos()
   const activeRepoId = useAppStore((s) => s.activeRepoId)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const runtimeStatuses = useRuntimeStatusByEnvironmentId()
@@ -253,7 +254,7 @@ export function QuickCommandsPane({
     const confirmed = await confirm({
       title: t('common.delete', 'Delete'),
       description: [
-        command.label || 'Untitled',
+        command.label || t('auto.components.settings.QuickCommandsPane.untitled', 'Untitled'),
         t(
           'auto.components.settings.QuickCommandsPane.3d9dc558e8',
           'This quick command will be removed from your saved list.'

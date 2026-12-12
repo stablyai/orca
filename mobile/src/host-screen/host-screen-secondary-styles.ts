@@ -7,41 +7,6 @@ export const hostScreenSecondaryStylesSheet = themedStyleSheet((colors) => ({
   list: {
     paddingBottom: spacing.lg
   },
-  // The chevron sits in the rows' status-dot column, so the icon and title start at the row text.
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingLeft: WORKTREE_ROW_LAYOUT.indicatorInset,
-    paddingRight: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: 6
-  },
-  sectionChevron: {
-    width: WORKTREE_ROW_LAYOUT.indicatorWidth,
-    alignItems: 'center',
-    marginRight: spacing.sm
-  },
-  sectionIcon: {
-    marginRight: spacing.xs
-  },
-  sectionRepoIcon: {
-    marginRight: spacing.xs
-  },
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: colors.textSecondary,
-    flexShrink: 1
-  },
-  sectionCount: {
-    fontSize: 13,
-    color: colors.textMuted,
-    marginLeft: 6
-  },
-  // Muted and plain, like the header's count: a fact about the section, not an action.
-  sectionPendingSpinner: {
-    marginLeft: spacing.sm
-  },
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.borderSubtle,

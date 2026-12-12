@@ -6,6 +6,11 @@ import {
 } from '../terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { getLeafWorktreeStatus } from '../workspaces/process-listing/runtime-worktree-status-projection'
 
+// Its fixture registers terminals before any layout binds them, which only the window-owned path allows.
+vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: false
+}))
+
 function installDesktopSurface(): void {
   setRuntimeDesktopSurface({
     showNotification: () => false,
@@ -189,7 +194,8 @@ describe('syncWindowGraph paneTitle vs main tracked OSC title precedence', () =>
       const projectedAfterClear = mobileAfterClear.tabs.find((entry) => entry.id === rowId)
       expect(projectedAfterClear?.type).toBe('terminal')
       if (projectedAfterClear?.type === 'terminal') {
-        expect(projectedAfterClear.title).toBe('Terminal 1')
+        // Cleared plain-shell tab resolves to its workspace folder name instead of the stale agent title.
+        expect(projectedAfterClear.title).toBe('workspace')
         expect(projectedAfterClear.agentStatus?.state).not.toBe('working')
       }
 

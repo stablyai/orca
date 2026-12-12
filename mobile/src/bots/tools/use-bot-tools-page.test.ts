@@ -66,6 +66,9 @@ vi.mock('../../host-screen/workspace-options/workspace-option-rows', () => ({
   DrillRow: () => null
 }))
 vi.mock('../../components/sheets/ConfirmModal', () => ({ ConfirmContent: () => null }))
+vi.mock('../../components/bottom-drawer/BottomDrawer', () => ({
+  PushLevels: ({ children }: { children: unknown }) => children
+}))
 vi.mock('../../host-update-notice/HostUpdateNotice', () => ({ HostUpdateNotice: () => null }))
 
 vi.mock('lucide-react-native', () => ({

@@ -1,25 +1,37 @@
-import { Terminal } from '@xterm/headless'
+import { Terminal } from '@xterm/xterm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { installTerminalCapabilityReplyHandlers } from '../../emulation/terminal-capability-replies'
+import {
+  createDiscardedPixelSizeQueryResponder,
+  installTerminalCapabilityReplyHandlers
+} from '../../emulation/terminal-capability-replies'
+import { PANE_TERMINAL_WINDOW_OPTIONS } from '@/lib/pane-manager/pane-terminal-options'
 import { bindHiddenOutputRestoreChunk } from './hidden-output-restore-chunk'
 import { bindHiddenOutputRestoreDrain } from './hidden-output-restore-drain'
+import { bindAbandonHiddenOutputRestore } from './hidden-output-restore-abandon'
+import { bindHiddenStartupRendererQueryWrite } from '../output/hidden-startup-renderer-query-write'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-restore-chunk'
+import { stub8x16PixelCell } from '../test-fixtures/pty-connection-test-pixel-cell'
 
 const terminals: Terminal[] = []
 afterEach(() => terminals.splice(0).forEach((terminal) => terminal.dispose()))
 
 function createRestoreSession(isReplaying: () => boolean = () => false) {
-  const terminal = new Terminal({ cols: 80, rows: 24, allowProposedApi: true })
+  const terminal = new Terminal({
+    cols: 80,
+    rows: 24,
+    allowProposedApi: true,
+    windowOptions: PANE_TERMINAL_WINDOW_OPTIONS
+  })
   terminals.push(terminal)
+  stub8x16PixelCell(terminal)
   const replies: string[] = []
   terminal.onData((data) => replies.push(data))
+  const sendReply = (data: string): void => void replies.push(data)
   const capabilityReplies = installTerminalCapabilityReplyHandlers({
-    terminal: { cols: 80, rows: 24, element: undefined, options: {} },
+    terminal,
     parser: terminal.parser,
-    sendInput: (data) => {
-      replies.push(data)
-    },
+    sendInput: sendReply,
     isReplaying
   })
   const writes: string[] = []
@@ -42,14 +54,24 @@ function createRestoreSession(isReplaying: () => boolean = () => false) {
     restoredSnapshotBaselineSeq: 100,
     restoredSnapshotDeliveryWindowStartSeq: null,
     restoredSnapshotExpectedStartSeq: 100,
+    hiddenOutputRestoreReplayingSnapshot: null,
+    hiddenOutputRestoreGeneration: 0,
+    setRestoredSnapshotBaseline: vi.fn(),
+    clearHiddenOutputRestoreDeferredRetryTimer: vi.fn(),
+    clearHiddenOutputRestoreForegroundDeadlineTimer: vi.fn(),
     canUseHiddenOutputSnapshot: () => true,
     armHiddenOutputRestoreForegroundDeadline: vi.fn(),
     writePtyOutputToXterm: write,
+    admitStreamBytes: (data: string) => data,
     recordRendererOrderedSeq: vi.fn(),
-    salvageRendererQueriesFromDiscardedRestoreData: vi.fn()
+    salvageRendererQueriesFromDiscardedRestoreData: vi.fn(),
+    respondToDiscardedPixelSizeQueries: createDiscardedPixelSizeQueryResponder(terminal, sendReply),
+    sendDesktopQueryReplyImmediate: sendReply,
+    shouldAnswerPaneOscColorQueries: () => false
   } as unknown as ConnectPanePtySession
   bindHiddenOutputRestoreChunk(session)
   bindHiddenOutputRestoreDrain(session)
+  bindAbandonHiddenOutputRestore(session)
   return {
     session,
     terminal,
@@ -145,5 +167,57 @@ describe('snapshot-covered terminal queries', () => {
     await settle()
 
     expect(replies).toEqual(['\x1b[?1;2c'])
+  })
+
+  it('answers the snapshot-covered pixel-size query and leaves the uncovered one to xterm', async () => {
+    const { session, replies, writes, settle } = createRestoreSession()
+    session.queueLiveChunkDuringRestore('\x1b[14tnew\x1b[16t', { seq: 108 })
+    session.drainPendingLiveChunksAfterSnapshot(100)
+    await settle()
+
+    expect(replies).toEqual(['\x1b[4;384;640t', '\x1b[6;16;8t'])
+    expect(writes).toEqual(['new\x1b[16t'])
+  })
+
+  it('answers a covered DA1 and pixel-size burst in query order', async () => {
+    const { session, replies, writes, settle } = createRestoreSession()
+    session.queueLiveChunkDuringRestore('\x1b[c\x1b[14t\x1b[16t', { seq: 100 })
+    session.drainPendingLiveChunksAfterSnapshot(100)
+    await settle()
+
+    expect(replies).toEqual(['\x1b[?1;2c', '\x1b[4;384;640t', '\x1b[6;16;8t'])
+    expect(writes).toEqual([])
+  })
+
+  it('answers a live covered pixel-size and DA1 burst in query order', async () => {
+    const { session, replies, settle } = createRestoreSession()
+    session.reconcileChunkAgainstRestoredSnapshot('\x1b[16t\x1b[c\x1b[14t', { seq: 95 })
+    await settle()
+
+    expect(replies).toEqual(['\x1b[6;16;8t', '\x1b[?1;2c', '\x1b[4;384;640t'])
+  })
+
+  it('answers a pixel-size query in the covered prefix an abandoned restore drops', async () => {
+    const { session, replies, writes, settle } = createRestoreSession()
+    session.queueLiveChunkDuringRestore('\x1b[14tnew', { seq: 103 })
+    session.hiddenOutputRestoreReplayingSnapshot = { seq: 100 }
+    session.abandonHiddenOutputRestoreAndDrainPendingForeground('remote-pty', {
+      quiet: true,
+      preserveReplayState: true
+    })
+    await settle()
+
+    expect(replies).toEqual(['\x1b[4;384;640t'])
+    expect(writes).toEqual(['new'])
+  })
+
+  it('answers salvaged pixel-size queries directly, not through an xterm replay', () => {
+    const { session, replies, writes } = createRestoreSession()
+    bindHiddenStartupRendererQueryWrite(session)
+    session.hiddenOutputRestorePendingOverflow = true
+    session.queueLiveChunkDuringRestore('dropped\x1b[c\x1b[14t\x1b[16t\x1b[>c', { seq: 130 })
+
+    expect(replies).toEqual(['\x1b[?1;2c', '\x1b[4;384;640t', '\x1b[6;16;8t'])
+    expect(writes).toEqual(['\x1b[>c'])
   })
 })

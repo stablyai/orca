@@ -86,8 +86,8 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     setMobileSnapshot: (worktreeId, snapshot) =>
       this.storeMobileSessionSnapshot(worktreeId, snapshot),
     scheduleMobileSnapshot: (worktreeId) => this.scheduleMobileSessionTabsChanged(worktreeId),
-    notifyResolved: (tabId, resolution, event) => {
-      this.notifier?.nativeChatLaunchDraftResolved?.(tabId, resolution)
+    notifyResolved: (owner, resolution, event) => {
+      this.notifier?.nativeChatLaunchDraftResolved?.(owner.tabId, resolution, owner.worktreeId)
       this.emitClientEvent(event)
     }
   })
@@ -236,15 +236,14 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     deliveryTarget: this.orchestrationMailboxDeliveryTarget,
     getDb: () => this._orchestrationDb,
     getTerminal: (ptyId) => this.getOrchestrationMailboxTerminal(ptyId),
-    isAgentSettledForDelivery: (ptyId) => this.checkDeliverySettledAndArmRecheck(ptyId),
+    isAgentSettledForDelivery: this.checkDeliverySettledAndArmRecheck.bind(this),
     isPtyAwaitingUserInput: (ptyId) => this.isPtyAwaitingUserInput(ptyId),
     getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
     getCliCommand: (terminalHandle) =>
       this.getTerminalOrchestrationCliTarget(terminalHandle).cliCommand,
     resolveSubmitTarget: (ptyId) => this.resolveOrchestrationPointerSubmitTarget(ptyId),
     isLeafPtyProvenAbsent: (ptyId) => this.isLeafPtyProvenAbsent(ptyId),
-    redriveMailbox: (mailboxHandle, reservedTypes) =>
-      this.deliverPendingMessagesForHandle(mailboxHandle, reservedTypes),
+    redriveMailbox: this.deliverPendingMessagesForHandle.bind(this),
     ...this.orchestrationPointerPty()
   })
 
@@ -254,11 +253,11 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
       resolveStructuredTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
       redeliver: (handle) => this.deliverPendingMessagesForHandle(handle),
+      escalationAdmission: (...args) => this.orchestrationMailboxNotifications.escalation(...args),
       getCliCommand: localOrchestrationCliCommand,
-      replyFollowUp: (db, message, sessionId) =>
-        this.structuredMailReplyFollowUp?.(db, message, sessionId),
-      reportItem: (db, message) =>
-        this.structuredMailReportItem?.(db, message) ?? Promise.resolve(null),
+      replyFollowUp: (db, m, s) => this.structuredMailReplyFollowUp?.(db, m, s),
+      reportItem: (db, m) => this.structuredMailReportItem?.(db, m) ?? Promise.resolve(null),
+      itemOwner: (m) => this.structuredMailItemOwner?.(m) ?? null,
       conversationPlace: (sessionId, from) => this.chatConversationPlace?.(sessionId, from) ?? null,
       senderSnapshotReader: () => this.orchestrationSenderNames.snapshotReader(),
       senderSnapshot: (party, reportedDispatchId, recorded) =>
@@ -294,10 +293,10 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       },
       getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
       hasTerminalHandle: (handle) => this.hasMailboxTerminalHandle(handle),
-      deliverForHandle: (handle, reservedTypes) =>
-        this.deliverPendingMessagesForHandle(handle, reservedTypes),
-      notifyMessageArrived: (handle, messageType) => this.notifyMessageArrived(handle, messageType),
-      resolveMessageWaiters: (waiters) => this.messageWaiters.resolveNotified(waiters)
+      deliverForHandle: (...mail) => this.deliverPendingMessagesForHandle(...mail),
+      notifyMessageArrived: (...mail) => this.notifyMessageArrived(...mail),
+      resolveMessageWaiters: (waiters) => this.messageWaiters.resolveNotified(waiters),
+      repointScheduler: this.mailPointerRepointScheduler
     })
 
   protected readonly messageWaiters = new RuntimeMessageWaiters()
@@ -305,7 +304,8 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   protected readonly workerTurnStopReportDeps: WorkerTurnStopReportDeps = {
     getDb: () => this._orchestrationDb,
     isWaitingForMail: (mailbox) => this.messageWaiters.has(mailbox),
-    notify: (handle, messageType) => this.notifyMessageArrived(handle, messageType),
+    notify: (...mail) => this.orchestrationMailboxNotifications.notifyWorkerReport(...mail),
+    retryGoneReport: (id, retry) => this.mailPointerRepointScheduler.retryGoneReport(id, retry),
     isChatMailbox: (mailbox) =>
       typeof structuredMailboxCustody(mailbox, this._orchestrationDb) === 'object',
     coordinatorApprovals: () => this.coordinatorApprovalsEnabled(),

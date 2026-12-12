@@ -29,14 +29,19 @@ export function useMcpCapabilityStatus(target: RuntimeClientTarget | null): {
 } {
   const environmentId = target?.kind === 'environment' ? target.environmentId : null
   const key = target ? (environmentId === null ? 'local' : `environment:${environmentId}`) : null
-  const [attempt, setAttempt] = useState(0)
+  const [retryState, setRetryState] = useState<{ key: string | null; count: number }>({
+    key,
+    count: 0
+  })
+  const [contact, setContact] = useState(0)
+  const retryCount = retryState.key === key ? retryState.count : 0
   const [probe, setProbe] = useState<{
     key: string | null
-    attempt: number
+    retryCount: number
     status: McpCapabilityStatus
   }>(() => ({
-    key,
-    attempt: 0,
+    key: target?.kind === 'local' ? key : null,
+    retryCount: 0,
     status: target?.kind === 'local' ? readLocalMcpCapabilityStatus() : 'checking'
   }))
 
@@ -52,7 +57,7 @@ export function useMcpCapabilityStatus(target: RuntimeClientTarget | null): {
     if (environmentId === null) {
       return
     }
-    return subscribeRuntimeHostContactRegained(environmentId, () => setAttempt((n) => n + 1))
+    return subscribeRuntimeHostContactRegained(environmentId, () => setContact((n) => n + 1))
   }, [environmentId])
 
   useEffect(() => {
@@ -78,29 +83,46 @@ export function useMcpCapabilityStatus(target: RuntimeClientTarget | null): {
       .catch((): McpCapabilityStatus => 'unreachable')
       .then((status) => {
         if (!cancelled) {
-          setProbe({ key, attempt, status })
+          setProbe((prev) => {
+            // Keep an already-supported host mounted across transient reconnect/disconnect probe failures.
+            if (
+              status === 'unreachable' &&
+              prev.key === key &&
+              prev.retryCount === retryCount &&
+              prev.status === 'supported'
+            ) {
+              return prev
+            }
+            if (prev.key === key && prev.retryCount === retryCount && prev.status === status) {
+              return prev
+            }
+            return { key, retryCount, status }
+          })
         }
       })
     return () => {
       cancelled = true
     }
-  }, [attempt, environmentId, key, remoteConnected])
+  }, [contact, environmentId, key, remoteConnected, retryCount])
 
   const retry = useCallback(() => {
-    setAttempt((n) => n + 1)
-  }, [])
+    setRetryState((prev) => ({
+      key,
+      count: prev.key === key ? prev.count + 1 : 1
+    }))
+  }, [key])
 
   if (key === null) {
     return { status: 'unsupported', retry }
   }
-  if (probe.key === key && probe.attempt === attempt) {
+  if (probe.key === key && probe.retryCount === retryCount) {
     return { status: probe.status, retry }
   }
   if (environmentId === null) {
     return { status: readLocalMcpCapabilityStatus(), retry }
   }
   if (
-    attempt === 0 &&
+    retryCount === 0 &&
     !remoteConnected &&
     (remoteVerification === 'unavailable' || remoteVerification === 'blocked')
   ) {

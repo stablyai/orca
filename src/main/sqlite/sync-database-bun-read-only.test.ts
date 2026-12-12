@@ -1,0 +1,138 @@
+// `pnpm test` runs src/main/sqlite on Node, so the Bun-only read-only open runs in a Bun child.
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { runProcessSync } from '@orca/process-host'
+import { afterEach, expect, it } from 'vitest'
+import { resolvePinnedBunExecutable } from '../../../config/scripts/tool-invocation/pinned-bun-executable.mjs'
+
+const directories: string[] = []
+
+afterEach(() => {
+  for (const directory of directories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+// Lanes that install with --ignore-scripts (the Alpine artifact lane) keep Bun's placeholder binary.
+const bun = resolvePinnedBunExecutable(join(import.meta.dirname, '../../..'), runProcessSync)
+
+const CHILD = `
+import { DatabaseSync } from 'node:sqlite'
+import { existsSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import SyncDatabase from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'sync-database.ts')).href)}
+
+const directory = process.argv.at(-1)
+const attempt = (run) => {
+  try {
+    run()
+    return 'ok'
+  } catch (error) {
+    return error.errcode & 0xff
+  }
+}
+const probe = (reader) => {
+  const result = {
+    queryOnly: Number(reader.pragma('query_only', { simple: true })),
+    read: Number(reader.prepare('SELECT count(*) AS n FROM t').get().n),
+    temp: attempt(() => reader.exec('CREATE TEMP TABLE scratch(a)')),
+    write: attempt(() => reader.exec('INSERT INTO t VALUES(9)'))
+  }
+  reader.close()
+  return result
+}
+const seed = (name, journalMode = 'WAL') => {
+  const path = join(directory, name)
+  const writer = new DatabaseSync(path)
+  writer.exec(\`PRAGMA journal_mode = \${journalMode}; CREATE TABLE t(x); INSERT INTO t VALUES(1)\`)
+  return { path, writer }
+}
+
+const live = seed('live.db')
+const liveResult = probe(new SyncDatabase(live.path, { readonly: true }))
+live.writer.close()
+
+const closed = seed('closed.db')
+closed.writer.close()
+const before = statSync(closed.path)
+const shmBefore = existsSync(closed.path + '-shm') ? 'present' : 'absent'
+const closedResult = {
+  ...probe(new SyncDatabase(closed.path, { readonly: true, fileMustExist: true })),
+  shmBefore,
+  fileUnchanged: statSync(closed.path).mtimeMs === before.mtimeMs && statSync(closed.path).size === before.size
+}
+
+const busy = seed('busy.db', 'DELETE')
+busy.writer.exec('BEGIN EXCLUSIVE; INSERT INTO t VALUES(2)')
+const busyReader = new SyncDatabase(busy.path, { readonly: true })
+busy.writer.exec('COMMIT')
+const busyResult = probe(busyReader)
+busy.writer.close()
+
+console.log(JSON.stringify({ live: liveResult, closed: closedResult, busy: busyResult }))
+`
+
+it.skipIf(!bun)('keeps Bun read-only connections truly read-only, TEMP tables included', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'orca-sqlite-bun-'))
+  directories.push(directory)
+  const child = spawnSync(bun!, ['-e', CHILD, directory], {
+    encoding: 'utf8',
+    timeout: 30_000
+  })
+  expect(child.stderr).toBe('')
+  const SQLITE_READONLY = 8
+  const readOnly = { queryOnly: 0, temp: 'ok', write: SQLITE_READONLY }
+  expect(JSON.parse(child.stdout)).toEqual({
+    live: { ...readOnly, read: 1 },
+    // Bun cannot open a missing -shm read-only; the open bootstraps it and leaves the data alone.
+    closed: { ...readOnly, read: 1, shmBefore: 'absent', fileUnchanged: true },
+    // A locked probe is not a missing -shm: the reader keeps its handle and reads once unlocked.
+    busy: { ...readOnly, read: 2 }
+  })
+})
+
+const CLOSE_WHILE_READER_OPEN_CHILD = `
+import { join } from 'node:path'
+import SyncDatabase from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'sync-database.ts')).href)}
+
+const directory = process.argv.at(-1)
+const dbPath = join(directory, 'concurrent-close.db')
+const writer = new SyncDatabase(dbPath, { timeout: 10_000 })
+writer.exec('PRAGMA journal_mode = WAL; CREATE TABLE t(x); INSERT INTO t VALUES(1)')
+
+const reader = new SyncDatabase(dbPath, { readonly: true })
+reader.exec('BEGIN DEFERRED')
+const countBefore = Number(reader.prepare('SELECT count(*) AS n FROM t').get().n)
+
+writer.exec('INSERT INTO t VALUES(2)')
+const started = Date.now()
+writer.close()
+const closeMs = Date.now() - started
+
+reader.exec('COMMIT')
+const countAfter = Number(reader.prepare('SELECT count(*) AS n FROM t').get().n)
+reader.close()
+
+console.log(JSON.stringify({ countBefore, countAfter, closeMs }))
+`
+
+it.skipIf(!bun)('does not block writable close() on concurrent WAL readers under Bun', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'orca-sqlite-bun-close-'))
+  directories.push(directory)
+  const child = spawnSync(bun!, ['-e', CLOSE_WHILE_READER_OPEN_CHILD, directory], {
+    encoding: 'utf8',
+    timeout: 15_000
+  })
+  expect(child.stderr).toBe('')
+  expect(child.status).toBe(0)
+  const result: { countBefore: number; countAfter: number; closeMs: number } = JSON.parse(
+    child.stdout
+  )
+  expect(result.countBefore).toBe(1)
+  expect(result.countAfter).toBe(2)
+  // PASSIVE checkpoint returns immediately instead of waiting for the 10s busy timeout.
+  expect(result.closeMs).toBeLessThan(2_000)
+})

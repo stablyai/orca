@@ -1,4 +1,5 @@
 import type {
+  RemoteServerUpdateInstallOptions,
   RemoteServerUpdateInstallResult,
   RemoteServerUpdaterSnapshot,
   RemoteServerUpdateSupport
@@ -56,7 +57,10 @@ export type RemoteServerUpdateTransport = {
     options: UpdateCheckOptions
   ) => Promise<RemoteServerUpdaterSnapshot>
   download: (environmentId: string) => Promise<RemoteServerUpdaterSnapshot>
-  install: (environmentId: string) => Promise<RemoteServerUpdateInstallResult>
+  install: (
+    environmentId: string,
+    options?: RemoteServerUpdateInstallOptions
+  ) => Promise<RemoteServerUpdateInstallResult>
   wait: (milliseconds: number) => Promise<void>
   now?: () => number
   /** Words a failure for this client's UI; defaults to the raw error message. */

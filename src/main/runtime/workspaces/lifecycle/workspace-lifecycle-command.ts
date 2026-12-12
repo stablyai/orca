@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceLifecycleKind } from '../../../../shared/sidebar-list/feed-facts/workspace-lifecycle-hints'
 
 export const WORKSPACE_DELETED_ERROR = 'workspace_deleted'
@@ -5,9 +7,9 @@ export const WORKSPACE_DELETED_ERROR = 'workspace_deleted'
 /** `unverifiable`: the execution host never confirmed the outcome, so the queue pauses. */
 export type LifecycleOutcome = 'settled' | 'unverifiable'
 
-/** Equal pending deletes join; different options are refused. */
+/** Equal non-null keys join; null never coalesces (e.g. per-caller early-reply callbacks). */
 export type LifecycleDeleteOptions = {
-  key: string
+  key: string | null
   /** Force Delete/--force explicitly bypasses a paused queue. */
   force: boolean
   label: string
@@ -45,4 +47,14 @@ export async function attemptLifecycleCommand(
       threw: true
     }
   }
+}
+
+/** Runs in its submitter's async context, not the queue drainer's: its writes count for its own request. */
+export function boundToSubmitter<T>(command: LifecycleCommand<T>): LifecycleCommand<T> {
+  // Switch point: a window-owned build runs queued commands as before.
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return command
+  }
+  const inContext = AsyncLocalStorage.snapshot()
+  return { ...command, run: () => inContext(command.run) }
 }

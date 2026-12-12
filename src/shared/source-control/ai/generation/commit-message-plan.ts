@@ -9,6 +9,7 @@ import {
 } from '../../../text-generation/text-generation-failure-copy'
 import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
 import { planAgentBinary } from '../../../agent-launch/startup/agent-command-plan'
+import { withStartupUpdatePromptSuppressionEnv } from '../../../agent-launch/startup/agent-startup-update-prompt'
 
 import type { CommandTemplateBackslash } from './commit-message-prompt'
 import {
@@ -34,6 +35,7 @@ import {
   openCodeGenerationLauncherBoundary,
   mergeOpenCodeGenerationArgs
 } from '../../../text-generation/launch/opencode-generation-command'
+import { buildAntigravityGenerationInput } from '../../../text-generation/output/antigravity-generation-stream'
 
 // Share pure request/prompt-to-spawn validation and argv planning between local main and SSH JSON-RPC generators.
 
@@ -60,11 +62,13 @@ export type CommitMessagePlan<Argument = string> = {
   /** Task-owned UTF-8 policy artifacts, materialized on the execution host. */
   taskFiles?: { name: string; content: string; argIndex?: number; interpolateDirectory?: boolean }[]
   policyProbeArgs?: string[]
+  /** True when the run carries zero workspace/tool authority (e.g. dictation cleanup). */
+  toolFree?: boolean
   /** Human-readable label used in error prefixes (e.g. "Claude failed: ..."). */
   label: string
   /** Leading command assignments, applied on the execution host. */
   env?: Record<string, string>
-  outputFormat?: 'opencode-json' | 'kimi-stream-json'
+  outputFormat?: 'cursor-text' | 'opencode-json' | 'antigravity-stream-json' | 'kimi-stream-json'
   /** Resolved native-task inputs; the receiving execution runtime owns the server. */
   openCodeTask?: { prefixArgs: string[]; runArgs: string[] }
 }
@@ -188,8 +192,14 @@ export function planCommitMessageGeneration(
   if (!command.ok) {
     return { ok: false, error: command.error }
   }
-  const prefixArgs = taskPolicyRecipeArgs(input.agentId, command.prefixArgs)
-  const recipeArgs = taskPolicyRecipeArgs(input.agentId, agentArgs.args)
+  const prefixArgs = taskPolicyRecipeArgs(input.agentId, command.prefixArgs, {
+    toolFree: input.toolFree,
+    isPrefix: true,
+    binary: command.binary
+  })
+  const recipeArgs = taskPolicyRecipeArgs(input.agentId, agentArgs.args, {
+    toolFree: input.toolFree
+  })
   const baseArgs = spec.buildArgs({
     prompt: argvPrompt,
     model: input.model,
@@ -247,13 +257,19 @@ export function planCommitMessageGeneration(
     launcherBoundary === null
       ? merged.nativePrefixOptions
       : [...merged.nativePrefixOptions, ...merged.nativePrefixArgs.slice(launcherBoundary)]
+  const env = withStartupUpdatePromptSuppressionEnv(input.agentId, command.env)
   return {
     ok: true,
     localArgs: generationArgs,
     plan: {
       binary: command.binary,
       args: generationArgs.map(generationArgumentText),
-      stdinPayload: spec.promptDelivery === 'stdin' ? prompt : null,
+      stdinPayload:
+        input.agentId === 'antigravity'
+          ? buildAntigravityGenerationInput(prompt)
+          : spec.promptDelivery === 'stdin'
+            ? prompt
+            : null,
       ...(spec.promptDelivery === 'file'
         ? {
             promptFile: {
@@ -274,6 +290,10 @@ export function planCommitMessageGeneration(
             ]
           }
         : {}),
+      ...(input.agentId === 'antigravity'
+        ? { policyProbeArgs: merged.prefixArgs.map(generationArgumentText) }
+        : {}),
+      ...(input.toolFree ? { toolFree: true } : {}),
       ...(input.agentId === 'opencode' || input.agentId === 'opencode2'
         ? {
             openCodeTask: {
@@ -287,11 +307,15 @@ export function planCommitMessageGeneration(
             }
           }
         : {}),
+      ...(input.agentId === 'cursor' ? { outputFormat: 'cursor-text' as const } : {}),
       ...(formatOption?.value === 'json' ? { outputFormat: 'opencode-json' as const } : {}),
       ...(kimiFormatOption?.value === 'stream-json'
         ? { outputFormat: 'kimi-stream-json' as const }
         : {}),
-      ...(command.env ? { env: command.env } : {})
+      ...(input.agentId === 'antigravity'
+        ? { outputFormat: 'antigravity-stream-json' as const }
+        : {}),
+      ...(env ? { env } : {})
     }
   }
 }

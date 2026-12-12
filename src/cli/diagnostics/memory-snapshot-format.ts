@@ -1,4 +1,8 @@
-import type { MemorySnapshot, WorktreeMemory } from '../../shared/diagnostics/process-stats-types'
+import type {
+  MemorySnapshot,
+  UsageValues,
+  WorktreeMemory
+} from '../../shared/diagnostics/process-stats-types'
 
 export function formatMemorySnapshot(snapshot: MemorySnapshot): string {
   const topWorktrees = [...snapshot.worktrees].sort((a, b) => b.memory - a.memory).slice(0, 10)
@@ -28,8 +32,18 @@ export function formatMemorySnapshot(snapshot: MemorySnapshot): string {
     ...(snapshot.agentProcesses
       ? [`agentProcesses: ${formatByteCount(snapshot.agentProcesses.memory)}`]
       : []),
+    ...(snapshot.teammates
+      ? [`teammates: ${formatByteCount(snapshot.teammates.reduce((sum, t) => sum + t.memory, 0))}`]
+      : []),
     `worktrees: ${snapshot.worktrees.length}`
   ]
+
+  if (snapshot.teammates) {
+    lines.push('', 'Teammates:')
+    for (const teammate of snapshot.teammates) {
+      lines.push(formatUsageLine(teammate.name, teammate, teammate.sessions.length))
+    }
+  }
 
   if (topWorktrees.length === 0) {
     lines.push('topWorktrees: none')
@@ -41,20 +55,25 @@ export function formatMemorySnapshot(snapshot: MemorySnapshot): string {
     lines.push(formatWorktreeMemoryLine(worktree))
   }
   if (snapshot.worktrees.length > topWorktrees.length) {
-    lines.push(`... ${snapshot.worktrees.length - topWorktrees.length} more worktrees`)
+    const more = snapshot.worktrees.length - topWorktrees.length
+    lines.push(`... ${more} more worktree${more === 1 ? '' : 's'}`)
   }
   return lines.join('\n')
 }
 
 function formatWorktreeMemoryLine(worktree: WorktreeMemory): string {
+  return formatUsageLine(worktree.worktreeName, worktree, worktree.sessions.length)
+}
+
+function formatUsageLine(name: string, usage: UsageValues, sessionCount: number): string {
   return [
-    `- ${worktree.worktreeName}`,
-    `${formatByteCount(worktree.memory)}`,
-    ...(worktree.privateMemory === undefined
+    `- ${name}`,
+    `${formatByteCount(usage.memory)}`,
+    ...(usage.privateMemory === undefined
       ? []
-      : [`${formatByteCount(worktree.privateMemory)} committed`]),
-    `${formatCpu(worktree.cpu)}`,
-    `${worktree.sessions.length} session${worktree.sessions.length === 1 ? '' : 's'}`
+      : [`${formatByteCount(usage.privateMemory)} committed`]),
+    `${formatCpu(usage.cpu)}`,
+    `${sessionCount} session${sessionCount === 1 ? '' : 's'}`
   ].join('  ')
 }
 
@@ -95,10 +114,11 @@ function formatByteCount(bytes: number): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB']
   let value = bytes
   let unitIndex = 0
-  while (value >= 1024 && unitIndex < units.length - 1) {
+  while (Math.round(value) >= 1024 && unitIndex < units.length - 1) {
     value /= 1024
     unitIndex += 1
   }
-  const formatted = value >= 10 || unitIndex === 0 ? value.toFixed(0) : value.toFixed(1)
+  const tenths = value.toFixed(1)
+  const formatted = unitIndex === 0 || Number(tenths) >= 10 ? value.toFixed(0) : tenths
   return `${formatted} ${units[unitIndex]}`
 }

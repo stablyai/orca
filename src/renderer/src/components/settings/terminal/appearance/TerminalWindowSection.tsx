@@ -1,9 +1,17 @@
 import { useState } from 'react'
+import type { ITheme } from '@xterm/xterm'
+import { ChevronRight } from 'lucide-react'
 import {
   TERMINAL_COLOR_OVERRIDES_SETTING,
-  terminalColorOverridesForSlot
+  terminalColorOverridesForSlot,
+  type TerminalColorOverrides,
+  type TerminalThemeSlot
 } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
-import type { TerminalThemeSlot } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
+import { lookupTerminalSlotTheme } from '../../../../../../shared/terminal-themes/terminal-theme-selection'
+import {
+  DEFAULT_TERMINAL_PADDING_X,
+  DEFAULT_TERMINAL_PADDING_Y
+} from '../../../../../../shared/terminal/appearance/terminal-padding'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
@@ -24,6 +32,11 @@ type TerminalWindowSectionProps = {
   colorOverrideSlot: TerminalThemeSlot
 }
 
+// An empty `<input type="color">` paints black, so show the theme's own `#rrggbb` until an override is saved.
+function themeColorSwatch(theme: ITheme | null, key: keyof TerminalColorOverrides): string {
+  return key === 'bold' ? '' : (theme?.[key] ?? '')
+}
+
 export function TerminalWindowSection({
   settings,
   updateSettings,
@@ -33,6 +46,7 @@ export function TerminalWindowSection({
   const [colorOverridesExpanded, setColorOverridesExpanded] = useState(false)
   const colorOverridesSetting = TERMINAL_COLOR_OVERRIDES_SETTING[colorOverrideSlot]
   const colorOverrides = terminalColorOverridesForSlot(settings, colorOverrideSlot)
+  const slotTheme = lookupTerminalSlotTheme(settings, colorOverrideSlot)
 
   return (
     <SettingsGroupSubsection
@@ -99,8 +113,8 @@ export function TerminalWindowSection({
             'Horizontal padding'
           )}
           description=""
-          value={settings.terminalPaddingX ?? 4}
-          defaultValue={4}
+          value={settings.terminalPaddingX ?? DEFAULT_TERMINAL_PADDING_X}
+          defaultValue={DEFAULT_TERMINAL_PADDING_X}
           min={0}
           max={512}
           step={1}
@@ -120,8 +134,8 @@ export function TerminalWindowSection({
         <NumberField
           label={t('auto.components.settings.TerminalWindowSection.44c6f429e9', 'Vertical padding')}
           description=""
-          value={settings.terminalPaddingY ?? 4}
-          defaultValue={4}
+          value={settings.terminalPaddingY ?? DEFAULT_TERMINAL_PADDING_Y}
+          defaultValue={DEFAULT_TERMINAL_PADDING_Y}
           min={0}
           max={512}
           step={1}
@@ -175,13 +189,16 @@ export function TerminalWindowSection({
       >
         <div className="space-y-2">
           <button
+            type="button"
+            aria-expanded={colorOverridesExpanded}
             onClick={() => setColorOverridesExpanded((prev) => !prev)}
-            className="flex items-center gap-2 text-sm font-medium"
+            className="flex items-center gap-1.5 text-sm font-medium"
           >
-            <span className={`transition-transform ${colorOverridesExpanded ? 'rotate-90' : ''}`}>
-              ▶
-            </span>
             {t('auto.components.settings.TerminalWindowSection.c9d73aee44', 'Color overrides')}
+            <ChevronRight
+              aria-hidden="true"
+              className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${colorOverridesExpanded ? 'rotate-90' : ''}`}
+            />
           </button>
           <div
             className={`grid overflow-hidden transition-all duration-300 ease-out ${
@@ -210,7 +227,7 @@ export function TerminalWindowSection({
                         label={item.label}
                         description={item.description}
                         value={colorOverrides?.[item.key] ?? ''}
-                        fallback=""
+                        fallback={themeColorSwatch(slotTheme, item.key)}
                         onChange={(value) =>
                           updateSettings({
                             [colorOverridesSetting]: {

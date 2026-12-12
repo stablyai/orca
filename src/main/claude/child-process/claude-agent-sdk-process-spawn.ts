@@ -2,6 +2,7 @@ import { withOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/start
 import { awaitProviderChildSpawn, type ProviderChild } from '../../provider-process/provider-child'
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
 import type {
+  CanUseTool,
   McpServerConfig,
   SpawnOptions as ClaudeAgentSdkSpawnOptions
 } from '@anthropic-ai/claude-agent-sdk'
@@ -15,6 +16,10 @@ import {
   launchRelayedProviderProcess,
   providerRelayRouteInstalled
 } from '../../provider-relay/app-provider-relays'
+import {
+  directProviderSpawnAdmission,
+  spawnWithProviderAdmission
+} from '../../provider-relay/provider-relay-route'
 import { CLAUDE_RELAY_WORK_MARKERS } from '../relay/claude-relay-markers'
 import { claudeLaunchToolsKey, claudeRelayKeepFor } from '../relay/claude-relay-kept-mode'
 import { ClaudeRelaySpawnStandIn } from '../relay/claude-relay-spawn-stand-in'
@@ -24,6 +29,7 @@ import {
   createClaudeChildTreeReaper,
   type ClaudeChildTreeReaper
 } from './claude-agent-sdk-exit-proof'
+import { claudeAgentEndedCanUseTool } from '../claude-agent-ended-abort'
 
 export type ClaudeCodeProcessSpawn = {
   /** SDK spawn hook; Orca retains process ownership. */
@@ -43,6 +49,8 @@ export type ClaudeCodeProcessSpawn = {
   handled: (message: Record<string, unknown>) => void
   /** Descendant evidence for the close ladder; the daemon's own exit proof when relayed. */
   treeReaper: (exited: () => boolean) => ClaudeChildTreeReaper
+  /** The SDK's `canUseTool` option, whose aborts after this child's output ended say so. */
+  agentEndedCanUseTool: (canUseTool: CanUseTool | undefined) => { canUseTool?: CanUseTool }
 }
 
 function definedEnv(env: Record<string, string | undefined>): Record<string, string> {
@@ -113,7 +121,8 @@ export function createClaudeCodeProcessSpawn(
           policy: (supervised) => claudeChildClosePolicy(supervised, platform),
           acceptClose: claudeChildCloseProven
         })
-      if (relayChatKey === undefined || !providerRelayRouteInstalled()) {
+      const tryRelay = relayChatKey !== undefined && providerRelayRouteInstalled()
+      if (!tryRelay && !directProviderSpawnAdmission()) {
         managed = direct()
         if (onStdout) {
           observeStdoutWithReader(managed.child.stdout, onStdout)
@@ -128,16 +137,23 @@ export function createClaudeCodeProcessSpawn(
       }
       bound = (async () => {
         // A key that can't be made leaves the note without one: a later reattach starts afresh.
-        const toolsKey = await claudeLaunchToolsKey(launch?.options?.mcpServers).catch(() => '')
-        const kept = await launchRelayedProviderProcess(processLaunch, {
-          chatKey: relayChatKey,
-          markers: CLAUDE_RELAY_WORK_MARKERS,
-          keep: claudeRelayKeepFor(args, toolsKey),
-          inheritedEnv,
-          only: 'spawn'
-        })
+        const kept = tryRelay
+          ? await launchRelayedProviderProcess(processLaunch, {
+              chatKey: relayChatKey,
+              markers: CLAUDE_RELAY_WORK_MARKERS,
+              keep: claudeRelayKeepFor(
+                args,
+                await claudeLaunchToolsKey(launch?.options?.mcpServers).catch(() => '')
+              ),
+              inheritedEnv,
+              only: 'spawn',
+              exclusive: true
+            })
+          : null
         relayed = kept !== null
-        managed = kept?.managed ?? direct()
+        const admit = directProviderSpawnAdmission()
+        managed =
+          kept?.managed ?? (admit ? await spawnWithProviderAdmission(admit, direct) : direct())
         if (kept) {
           taking = claudeRelaySdkRecordTaking(kept.child.stdout.relayRecords)
           // Same tick as the SDK's reader, so the tap sees every line it reads.
@@ -180,6 +196,7 @@ export function createClaudeCodeProcessSpawn(
       return relayed
     },
     handled: (message) => taking?.handled(message),
+    agentEndedCanUseTool: (canUseTool) => claudeAgentEndedCanUseTool(canUseTool, () => managed),
     treeReaper: (exited) => {
       if (relayed || !managed) {
         return relayedClaudeChildTree(exited)

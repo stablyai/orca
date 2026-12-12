@@ -17,8 +17,11 @@ export type LazyChunkRecoveryReloadOutcome =
   /** The host rejected the reload request before navigation could begin. */
   | 'request-failed'
 
+/** Only an ownership-aware request can be withdrawn: its last requester left during preparation. */
+export type LazyChunkRecoveryAttemptOutcome = LazyChunkRecoveryReloadOutcome | 'recovery-withdrawn'
+
 // Paired-web hosts may veto navigation without emitting the Electron signal.
-const RELOAD_SETTLE_GRACE_MS = 10_000
+export const RELOAD_SETTLE_GRACE_MS = 10_000
 
 type RefusedNavigationWait = {
   outcome: Promise<'unload-vetoed' | 'never-landed'>
@@ -47,13 +50,64 @@ function waitForRefusedNavigation(win: Window): RefusedNavigationWait {
   return { outcome, cancel }
 }
 
-/** Resolves only if the navigation is refused; a landed reload destroys this document. */
+// Hosts without a preload bridge stage durably in-process; nothing to join.
+const awaitBridgeCheckpoint = (): Promise<void> =>
+  window.api?.app?.awaitBeforeUnloadCheckpoint?.() ?? Promise.resolve()
+
+// Paired web answers false and a main without the handler rejects; both keep the reload path.
+async function isInstalledBundleReplaced(): Promise<boolean> {
+  try {
+    return (await window.api?.app?.isInstalledBundleReplaced()) === true
+  } catch {
+    return false
+  }
+}
+
+// A reload would boot the newly installed renderer against this old main process and never mount.
+async function requestRestartForReplacedBundle(
+  win: Window,
+  canRecover?: () => boolean
+): Promise<LazyChunkRecoveryAttemptOutcome> {
+  if (canRecover?.() === false) {
+    return 'recovery-withdrawn'
+  }
+  try {
+    // restart() runs the same backup and checkpoint, and unwinds the restart latch if they fail.
+    await window.api.app.restart()
+  } catch {
+    return 'checkpoint-refused'
+  }
+  // In the main window restart() resolves after preparation, so the grace window covers only the quit.
+  // A space or pop-out window's restart() resolves at the hand-off: the grace window also covers the
+  // main window's preparation, and a veto there, which only the main window hears, settles 'never-landed'.
+  return waitForRefusedNavigation(win).outcome
+}
+
+/**
+ * Resolves only if the navigation is refused; a landed reload destroys this document. Once the
+ * installed bundle was replaced, recovers through an app restart instead of a reload.
+ */
+export function requestLazyChunkRecoveryReload(
+  win: Window,
+  awaitCheckpoint?: () => Promise<void>
+): Promise<LazyChunkRecoveryReloadOutcome>
+/**
+ * Re-checks canRecover after reload preparation, which can outlast every requester of the chunk.
+ * A replaced-bundle restart checks it only before restart(): every later chunk load fails anyway.
+ */
+export function requestLazyChunkRecoveryReload(
+  win: Window,
+  awaitCheckpoint: (() => Promise<void>) | undefined,
+  canRecover: (() => boolean) | undefined
+): Promise<LazyChunkRecoveryAttemptOutcome>
 export async function requestLazyChunkRecoveryReload(
   win: Window,
-  // Hosts without a preload bridge stage durably in-process; nothing to join.
-  awaitCheckpoint: () => Promise<void> = () =>
-    window.api?.app?.awaitBeforeUnloadCheckpoint?.() ?? Promise.resolve()
-): Promise<LazyChunkRecoveryReloadOutcome> {
+  awaitCheckpoint: () => Promise<void> = awaitBridgeCheckpoint,
+  canRecover?: () => boolean
+): Promise<LazyChunkRecoveryAttemptOutcome> {
+  if (await isInstalledBundleReplaced()) {
+    return requestRestartForReplacedBundle(win, canRecover)
+  }
   try {
     await prepareRendererForAppRestart(win, {
       startedEventName: ORCA_APP_RESTART_STARTED_EVENT,
@@ -67,6 +121,10 @@ export async function requestLazyChunkRecoveryReload(
 
   let cancelRefusalWait = (): void => undefined
   try {
+    if (canRecover?.() === false) {
+      // Nobody still needs the chunk, so leave the window alone; finally unwinds the restart latch.
+      return 'recovery-withdrawn'
+    }
     const refused = waitForRefusedNavigation(win)
     cancelRefusalWait = refused.cancel
     win.location.reload()

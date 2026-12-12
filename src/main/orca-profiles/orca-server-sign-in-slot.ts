@@ -58,6 +58,10 @@ export function resolveOrcaServerSignIn(): Promise<OrcaServerSignIn | null> {
   return loadingPromise
 }
 
+export function hasOrcaServerSignInInstalled(): boolean {
+  return installedSource !== null
+}
+
 /** Only a host that installed its account sign-in can be signed in by a client. */
 export function orcaAccountRuntimeCapabilities(): string[] {
   return installedSource

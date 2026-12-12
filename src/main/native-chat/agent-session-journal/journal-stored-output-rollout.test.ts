@@ -166,3 +166,89 @@ it('resumes compressing saved outputs when writes turn back on mid-run', async (
   await tick()
   expect(stored('saved')).toBe(1)
 })
+
+it('prepares oversized compressible inline tool rows off the writer via maintenance reader/writer handoff', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { db, stored } = chat(20)
+  const huge = 'oversized tool output line\n'.repeat(30_000)
+  const item: AgentJournalRenderItem = {
+    itemId: 'oversized',
+    revision: 1,
+    sequence: 10,
+    observedAt: 1,
+    body: {
+      kind: 'tool-call',
+      name: 'shell',
+      callId: 'oversized',
+      input: {},
+      state: 'failed',
+      output: {
+        head: huge,
+        byteLength: Buffer.byteLength(huge, 'utf8'),
+        digest: 'dh',
+        truncated: false
+      }
+    }
+  }
+  db.prepare(
+    `INSERT INTO journal_items(
+      session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
+      hidden, kind, lifecycle_state, wire_version, payload_json
+    ) VALUES('chat', 'epoch', 'oversized', 1, 1, 10, 0, 1, 0, 'tool-call', 'failed', 1, ?)`
+  ).run(JSON.stringify(item))
+
+  let readerPrepared = 0
+  const inTransaction = <T>(run: () => T): T => {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const result = run()
+      db.exec('COMMIT')
+      return result
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
+  const maintenance = new JournalSqlBackgroundMaintenance(
+    {
+      maintain: async (operation) => inTransaction(() => applyJournalSqlMaintenance(db, operation))
+    },
+    {
+      database: async (operation) => {
+        if (operation.kind === 'stored-output-prepare-oversized') {
+          readerPrepared++
+        }
+        return readJournalSqlDatabase(db, operation)
+      }
+    },
+    {
+      ensure: async () => null,
+      compareLegacyChats: async () => {},
+      deferred: () => false,
+      resumed: () => false,
+      passCompleted: () => {},
+      deferPass: () => {}
+    },
+    new JournalSqlActivity(),
+    (error) => {
+      throw error
+    }
+  )
+  cleanups.push(() => maintenance.stop())
+  await maintenance.start()
+  await vi.advanceTimersByTimeAsync(60_000)
+  await maintenance.settled()
+
+  expect(readerPrepared).toBe(1)
+  expect(stored('oversized')).toBe(1)
+  const row = db
+    .prepare('SELECT payload_json, output_blob FROM journal_items WHERE item_id=?')
+    .get(item.itemId)!
+  const restored = readJournalStoredItem(
+    db,
+    [target.sessionId, target.epoch],
+    row.payload_json,
+    row.output_blob
+  )
+  expect(restored).toEqual(item)
+})

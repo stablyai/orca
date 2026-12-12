@@ -1,9 +1,9 @@
 import React from 'react'
 import { MessageSquare } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
-import { basename, dirname, joinPath } from '@/lib/path'
+import { basename, dirname, joinGitFilePath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
-import { WORKSPACE_FILE_PATH_MIME } from '@/lib/files/drop/workspace-file-drag'
+import { writeWorkspaceFileDragPaths } from '@/lib/files/drop/workspace-file-drag'
 import { writeWorkspaceFileDragSourceForWorkspace } from '@/lib/files/drop/workspace-file-drag-source'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import { DiffLineCounts } from './diff-line-counts'
@@ -29,7 +29,8 @@ export function BranchEntryRow({
   connectionId,
   onOpen,
   commentCount,
-  showPathHint = true
+  showPathHint = true,
+  workingFileAbsent = false
 }: {
   entry: GitBranchChangeEntry
   currentWorktreeId: string
@@ -41,6 +42,8 @@ export function BranchEntryRow({
   onOpen: (event?: SourceControlRowOpenEvent) => void
   commentCount: number
   showPathHint?: boolean
+  /** The uncommitted status shows this path gone from the working tree. */
+  workingFileAbsent?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const fileName = basename(entry.path)
@@ -50,9 +53,9 @@ export function BranchEntryRow({
   return (
     <SourceControlEntryContextMenu
       currentWorktreeId={currentWorktreeId}
-      absolutePath={joinPath(worktreePath, entry.path)}
+      absolutePath={joinGitFilePath(worktreePath, entry.path)}
       relativePath={entry.path}
-      hasWorkingTreeFile={entry.status !== 'deleted'}
+      hasWorkingTreeFile={entry.status !== 'deleted' && !workingFileAbsent}
       connectionId={connectionId}
       onView={() => onOpen()}
       onRevealInExplorer={onRevealInExplorer}
@@ -70,8 +73,8 @@ export function BranchEntryRow({
         }}
         draggable
         onDragStart={(e) => {
-          const absolutePath = joinPath(worktreePath, entry.path)
-          e.dataTransfer.setData(WORKSPACE_FILE_PATH_MIME, absolutePath)
+          const absolutePath = joinGitFilePath(worktreePath, entry.path)
+          writeWorkspaceFileDragPaths(e.dataTransfer, [absolutePath])
           writeWorkspaceFileDragSourceForWorkspace(e.dataTransfer, currentWorktreeId)
           e.dataTransfer.effectAllowed = 'copy'
         }}

@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useTranslate } from '@/i18n/use-translate'
+import { Collapse } from '@/components/ui/collapse'
 import { Button } from '@/components/ui/button'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { cn } from '@/lib/class-names'
@@ -30,7 +32,7 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
   // Own language subscription: this memo boundary would otherwise keep the boot language.
   useTranslation()
   const listId = useId()
-  const repos = useAppStore((state) => state.repos)
+  const repos = useUserManagedRepos()
   const hiddenRepos = useMemo(() => selectHiddenRepos(repos), [repos])
   const [expanded, setExpanded] = useState(false)
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(new Set())
@@ -72,69 +74,76 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
         onClick={() => setExpanded((value) => !value)}
         className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-[11px] leading-none text-muted-foreground transition-colors hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
       >
-        <ChevronRight
-          className={cn('size-3 shrink-0 transition-transform', expanded && 'rotate-90')}
-          aria-hidden="true"
-        />
-        <span className="min-w-0 flex-1 truncate">
+        <span className="min-w-0 truncate">
           {t('sidebar.hiddenProjects.sectionTitle', 'Hidden projects ({{count}})', {
             count: hiddenRepos.length
           })}
         </span>
+        <ChevronRight
+          className={cn(
+            'size-3 shrink-0 transition-transform motion-reduce:transition-none',
+            expanded && 'rotate-90'
+          )}
+          aria-hidden="true"
+        />
       </button>
-      <ul
-        id={listId}
-        hidden={!expanded}
-        className="flex flex-col pb-1"
-        aria-label={t('sidebar.hiddenProjects.listLabel', 'Hidden projects')}
-      >
-        {hiddenRepos.map((repo, index) => {
-          // The full row identity: paired-server twins share id and host, differing by SSH target.
-          const key = getRepoRowIdentity(repo)
-          const hostLabel = hostLabels?.[index]
-          return (
-            <li
-              key={key}
-              data-testid="hidden-project"
-              className="group/hidden-project flex h-7 min-w-0 items-center gap-1.5 rounded-md pl-1.5 pr-0.5 transition-colors hover:bg-worktree-sidebar-accent focus-within:bg-worktree-sidebar-accent"
-            >
-              <RepoMark repo={repo} size="md" />
-              <span className="min-w-0 flex-1 truncate text-[13px] leading-4">
-                {repo.displayName}
-              </span>
-              {hostLabel ? (
-                <span className="min-w-0 max-w-[40%] shrink truncate text-[10px] leading-none text-muted-foreground">
-                  {hostLabel}
+      <Collapse open={expanded} keepMounted id={listId}>
+        <ul
+          className="flex flex-col pb-1"
+          aria-label={t('sidebar.hiddenProjects.listLabel', 'Hidden projects')}
+        >
+          {hiddenRepos.map((repo, index) => {
+            // The full row identity: paired-server twins share id and host, differing by SSH target.
+            const key = getRepoRowIdentity(repo)
+            const hostLabel = hostLabels?.[index]
+            return (
+              <li
+                key={key}
+                data-testid="hidden-project"
+                className="group/hidden-project flex h-7 min-w-0 items-center gap-1.5 rounded-md pl-1.5 pr-0.5 transition-colors hover:bg-worktree-sidebar-accent focus-within:bg-worktree-sidebar-accent"
+              >
+                <RepoMark repo={repo} size="md" />
+                <span className="min-w-0 flex-1 truncate text-[13px] leading-4">
+                  {repo.displayName}
                 </span>
-              ) : null}
-              {/* Revealed on row hover; focus-within keeps it visible for keyboard users. */}
-              <span className="flex shrink-0 can-hover:opacity-0 can-hover:group-hover/hidden-project:opacity-100 focus-within:opacity-100">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  disabled={pendingKeys.has(key)}
-                  aria-label={
-                    hostLabel
-                      ? t(
-                          'sidebar.hiddenProjects.showOnHostAriaLabel',
-                          'Show {{name}} on {{host}} in the sidebar',
-                          { name: repo.displayName, host: hostLabel }
-                        )
-                      : t('sidebar.hiddenProjects.showAriaLabel', 'Show {{name}} in the sidebar', {
-                          name: repo.displayName
-                        })
-                  }
-                  onClick={() => void show(repo, key)}
-                  className="shrink-0"
-                >
-                  {t('sidebar.hiddenProjects.show', 'Show')}
-                </Button>
-              </span>
-            </li>
-          )
-        })}
-      </ul>
+                {hostLabel ? (
+                  <span className="min-w-0 max-w-[40%] shrink truncate text-[10px] leading-none text-muted-foreground">
+                    {hostLabel}
+                  </span>
+                ) : null}
+                {/* Revealed on row hover; focus-within keeps it visible for keyboard users. */}
+                <span className="flex shrink-0 can-hover:opacity-0 can-hover:group-hover/hidden-project:opacity-100 focus-within:opacity-100">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    disabled={pendingKeys.has(key)}
+                    aria-label={
+                      hostLabel
+                        ? t(
+                            'sidebar.hiddenProjects.showOnHostAriaLabel',
+                            'Show {{name}} on {{host}} in the sidebar',
+                            { name: repo.displayName, host: hostLabel }
+                          )
+                        : t(
+                            'sidebar.hiddenProjects.showAriaLabel',
+                            'Show {{name}} in the sidebar',
+                            {
+                              name: repo.displayName
+                            }
+                          )
+                    }
+                    onClick={() => void show(repo, key)}
+                    className="shrink-0"
+                  >
+                    {t('sidebar.hiddenProjects.show', 'Show')}
+                  </Button>
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      </Collapse>
     </section>
   )
 })

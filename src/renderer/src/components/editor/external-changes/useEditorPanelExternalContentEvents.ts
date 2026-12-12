@@ -10,6 +10,7 @@ import {
   type EditorPathMutationTarget
 } from '../autosave/editor-autosave'
 import type { DiffContent, FileContent } from '../loading/editor-panel-content-types'
+import { pruneClosedRecordEntries } from '../loading/editor-panel-content-cache'
 import { isReloadableSingleFileDiffTab } from '../loading/editor-panel-diff-reload'
 import { createEditorWatcherReloadCoalescer } from './editor-watcher-reload-coalescer'
 import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
@@ -17,6 +18,7 @@ import { hasRecentSelfWrite } from './editor-self-write-registry'
 import { isEditorModelDirty } from '../save/queue/editor-save-disk-precondition'
 import {
   externalChangeRecordViewIds,
+  updateStaleEditorText,
   withRecordDiskText
 } from '../model-lifetime/buffer-text/editor-buffer-adapter'
 
@@ -207,18 +209,10 @@ export function useEditorPanelExternalContentEvents({
         return { ...prev, [file.id]: { ...existing, modifiedContent: detail.content } }
       })
     }
-    // Why evict, not mark stale: stale bytes kept for display could be mounted into the live model.
     const onCacheStale = (event: Event): void => {
       if (event instanceof CustomEvent && typeof event.detail?.fileId === 'string') {
         const fileId: string = event.detail.fileId
-        setFileContents((prev) => {
-          if (!(fileId in prev)) {
-            return prev
-          }
-          const next = { ...prev }
-          delete next[fileId]
-          return next
-        })
+        setFileContents((prev) => updateStaleEditorText(prev, fileId, event.detail.savedContent))
         // Why: the visible tab has no other trigger to reload; hidden tabs load lazily on reveal.
         const file = openFilesRef.current.find((candidate) => candidate.id === fileId)
         if (file && isVisibleRef.current && fileId === activeContentFileIdRef.current) {
@@ -296,12 +290,8 @@ export function usePruneClosedEditorContent(
       }
     }
     previousOpenFileIdsRef.current = openIds
-    setFileContents((prev) =>
-      Object.fromEntries(Object.entries(prev).filter(([key]) => openIds.has(key)))
-    )
-    setDiffContents((prev) =>
-      Object.fromEntries(Object.entries(prev).filter(([key]) => openIds.has(key)))
-    )
+    setFileContents((prev) => pruneClosedRecordEntries(prev, openIds))
+    setDiffContents((prev) => pruneClosedRecordEntries(prev, openIds))
   }, [
     diffReadGenerationRef,
     fileLoadRetryAttemptsRef,
