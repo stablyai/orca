@@ -102,8 +102,8 @@ export const claudeWeeklySpent = defineFixture({
     const doc = frame.ownerDocument
     const title = doc.querySelector<HTMLElement>('[role="img"][title]')?.title ?? '(none)'
     const note = doc.createElement('pre')
-    note.style.cssText = 'position:fixed;left:12px;bottom:12px;font:12px ui-monospace,monospace'
+    note.style.cssText = 'padding:8px 12px;font:12px ui-monospace,monospace'
     note.textContent = `title: ${title}`
-    doc.body.appendChild(note)
+    frame.appendChild(note)
   }
 })
