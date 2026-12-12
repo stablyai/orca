@@ -201,7 +201,7 @@ export function buildUsageDetailsSubmenuData(params: {
           now,
           t
         })
-        return withFallbackReason(row, liveLimits, limits, t)
+        return withFallbackReason(row, liveLimits, limits, rawFetching, t)
       })
       built.push(buildUsageDetailsSection(provider, rows, display, now))
       continue
@@ -240,7 +240,7 @@ export function buildUsageDetailsSubmenuData(params: {
           now,
           t
         })
-        const reasoned = withFallbackReason(row, liveLimits, limits, t)
+        const reasoned = withFallbackReason(row, liveLimits, limits, rawFetching, t)
         return claudeUsageId && claudeUsageId !== row.id
           ? { ...reasoned, readingsAccountId: claudeUsageId }
           : reasoned
@@ -277,7 +277,7 @@ export function buildUsageDetailsSubmenuData(params: {
             now,
             t
           })
-          return withFallbackReason(row, liveLimits, limits, t)
+          return withFallbackReason(row, liveLimits, limits, rawFetching, t)
         })
         built.push(buildUsageDetailsSection(provider, rows, display, now))
         continue
