@@ -241,9 +241,14 @@ export type RuntimeWorktreeRemoveResult = RemoveWorktreeResult & {
   stopsCaller?: true
 }
 
+export type RuntimeShownWorkspace = {
+  hostId: ExecutionHostId | null
+  worktreeId: string
+}
+
 export type RuntimeWorktreePsResult = {
   /** Local CLI only. Null on the start screen, absent without a live desktop or on older hosts. */
-  shownWorkspace?: { hostId: ExecutionHostId | null; worktreeId: string } | null
+  shownWorkspace?: RuntimeShownWorkspace | null
   worktrees: RuntimeWorktreePsSummary[]
   totalCount: number
   truncated: boolean

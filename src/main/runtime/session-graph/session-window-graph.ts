@@ -56,6 +56,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       this.servesHeadlessGraph = true
       this.rendererGeneration = null
     }
+    this.recordWindowShownWorkspace(windowId, rendererGraph, options?.republishedByMain)
     const previousActiveScoped = this.activeScopedTitleAuthority
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
       this.activeScopedTitleAuthority = scopedTitleAuthority

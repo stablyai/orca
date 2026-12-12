@@ -2,7 +2,7 @@ import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
 } from '../../worktree/host-qualified-identity'
-import { physicalWorkspaceOf } from './person-workspace-key'
+import { isPersonWorkspaceKey, physicalWorkspaceOf } from './person-workspace-key'
 
 export type WorkspaceScope =
   | { type: 'worktree'; worktreeId: string }
@@ -69,4 +69,16 @@ export function getActiveSidebarWorkspaceId(
     return scope.worktreeId
   }
   return activeWorktreeId ? physicalWorkspaceOf(activeWorktreeId) : null
+}
+
+/** The workspace id the window is displaying, keeping transient teammate views distinct from their Home. */
+export function getLiveShownWorkspaceId(
+  activeWorkspaceKey: string | null | undefined,
+  activeWorktreeId: string | null | undefined
+): string | null {
+  const raw = activeWorkspaceKey ?? activeWorktreeId ?? null
+  if (isPersonWorkspaceKey(raw)) {
+    return raw
+  }
+  return getActiveSidebarWorkspaceId(activeWorkspaceKey ?? null, activeWorktreeId ?? null)
 }

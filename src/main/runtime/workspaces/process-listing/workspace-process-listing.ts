@@ -23,7 +23,7 @@ import {
 import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace-notification-mute'
 import { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
-import { activeSessionWorkspaceId } from '../../terminal/wait/active-worktree-context-fallback'
+import { resolveWindowShownWorkspace } from '../../terminal/wait/active-worktree-context-fallback'
 import { worktreePsView } from './worktree-ps-viewer'
 import { structuredHostBotChatSweeps } from './structured-host-bot-chat-sweeps'
 
@@ -148,14 +148,13 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     )
     if (
       includeShownWorkspace &&
-      session &&
       this.graphStatus === 'ready' &&
       this.isAuthoritativeWindowLive(null)
     ) {
-      const shownId = activeSessionWorkspaceId(session)
-      page.shownWorkspace = shownId
-        ? { hostId: session.activeWorkspaceExecutionHostId ?? null, worktreeId: shownId }
-        : null
+      const shown = resolveWindowShownWorkspace(this.windowShownWorkspace, session)
+      if (shown !== undefined) {
+        page.shownWorkspace = shown
+      }
     }
     return includeAgentWait ? attachRuntimeWorktreeAgentRowWaits(page, rowSources, this) : page
   }
