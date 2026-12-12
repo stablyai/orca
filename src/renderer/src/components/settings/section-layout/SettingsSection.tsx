@@ -4,6 +4,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../store/index'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { matchesSettingsSearch } from '../search/settings-search'
+import { SettingsSectionSearchProvider } from './settings-section-search-context'
 
 // Share active section through context to avoid threading it through every section call.
 const ActiveSettingsSectionContext = createContext<string | null>(null)
@@ -129,7 +130,11 @@ export function SettingsSection({
         ) : null}
       </div>
       {/* Panes are built from SettingsGroup cards; the body draws no card of its own. */}
-      <div className={cn('flex flex-col gap-8', bodyClassName)}>{children}</div>
+      <div className={cn('flex flex-col gap-8', bodyClassName)}>
+        <SettingsSectionSearchProvider entries={searchEntries}>
+          {children}
+        </SettingsSectionSearchProvider>
+      </div>
     </section>
   )
 }

@@ -1,7 +1,11 @@
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import type React from 'react'
 import { cn } from '@/lib/class-names'
-import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
+import type { SettingsSearchEntry } from '../search/settings-search'
+import {
+  matchesSettingsSearchInSection,
+  useSettingsSectionSearchContext
+} from './settings-section-search-context'
 
 type SearchableSettingProps = SettingsSearchEntry & {
   children: React.ReactNode
@@ -20,7 +24,11 @@ export function SearchableSetting({
   id
 }: SearchableSettingProps): React.JSX.Element | null {
   const query = useAppStateValue((state) => state.settingsSearchQuery)
-  if (!forceVisible && !matchesSettingsSearch(query, { title, description, keywords })) {
+  const sectionSearch = useSettingsSectionSearchContext()
+  if (
+    !forceVisible &&
+    !matchesSettingsSearchInSection(query, { id, title, description, keywords }, sectionSearch)
+  ) {
     return null
   }
 

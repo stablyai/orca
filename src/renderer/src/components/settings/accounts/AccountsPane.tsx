@@ -17,6 +17,7 @@ import {
 import { getRemoteAccountsPaneScope } from '../../provider-accounts/provider-account-scope'
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
 import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
+import { SettingsSearchScope } from '../section-layout/settings-section-search-context'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { providerAccountMatchesView } from '../../provider-accounts/provider-account-visibility'
 import { GrokAccountsSection } from './providers/GrokAccountsSection'
@@ -327,16 +328,20 @@ export function AccountsPane({
     claudeSectionShown ? renderClaudeAccountsSection(model, t, intlLocale) : null,
     codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null,
     matches(getAccountsAntigravitySearchEntries()) ? (
-      <AntigravityAccountsSection
+      <SettingsSearchScope
         key={`antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
-        owner={accountOwner}
-        accountSwitchingEnabled={accountOrder !== undefined}
-        reorderEnabled={automaticSwitching?.enabled === true}
-        pausedAccounts={automaticSwitching?.pausedAccounts}
-        target={{ runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }}
-        label={accountRuntimeSentenceLabel}
-        ownerPlatform={accountOwnerPlatform}
-      />
+        entries={getAccountsAntigravitySearchEntries()}
+      >
+        <AntigravityAccountsSection
+          owner={accountOwner}
+          accountSwitchingEnabled={accountOrder !== undefined}
+          reorderEnabled={automaticSwitching?.enabled === true}
+          pausedAccounts={automaticSwitching?.pausedAccounts}
+          target={{ runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }}
+          label={accountRuntimeSentenceLabel}
+          ownerPlatform={accountOwnerPlatform}
+        />
+      </SettingsSearchScope>
     ) : null,
     // A paired web client can't change its server's setting yet.
     !isWebClientLocation()
@@ -344,7 +349,9 @@ export function AccountsPane({
       : null,
     matches(getAccountsGrokSearchEntries()) ? (
       readsOwnerLocalAccounts ? (
-        <GrokAccountsSection key="grok" />
+        <SettingsSearchScope key="grok" entries={getAccountsGrokSearchEntries()}>
+          <GrokAccountsSection />
+        </SettingsSearchScope>
       ) : scopeEnvironmentId ? (
         <RemoteCliUsageAccountsSection
           key={`grok:${accountOwnerKey}`}
