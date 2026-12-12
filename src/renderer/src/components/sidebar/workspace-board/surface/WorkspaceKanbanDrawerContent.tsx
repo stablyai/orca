@@ -48,6 +48,10 @@ export default function WorkspaceKanbanDrawerContent({
   const updateWorktreesMeta = appStoreActions.updateWorktreesMeta
   const localWorkspaceStatuses = useAppStore((s) => s.workspaceStatuses)
   const boardStatuses = useWorkspaceBoardStatuses()
+  const hostManagedStatuses = useMemo(() => {
+    const localIds = new Set(localWorkspaceStatuses.map(({ id }) => id))
+    return boardStatuses.filter(({ id }) => !localIds.has(id))
+  }, [boardStatuses, localWorkspaceStatuses])
   const offeredStatuses = useAllOfferedWorkspaceStatuses()
   const setWorkspaceStatuses = appStoreActions.setWorkspaceStatuses
   const syncTaskStatusFromWorkspaceBoard = useAppStore((s) => s.syncTaskStatusFromWorkspaceBoard)
@@ -246,6 +250,7 @@ export default function WorkspaceKanbanDrawerContent({
         onQueryChange: setQuery,
         onClearQuery: clearQuery,
         workspaceStatuses: localWorkspaceStatuses,
+        hostManagedStatuses,
         syncTaskStatusFromWorkspaceBoard,
         onSyncTaskStatusFromWorkspaceBoardChange: setSyncTaskStatusFromWorkspaceBoard,
         onRenameStatus: handleRenameStatus,
