@@ -3,6 +3,7 @@ import 'katex/dist/katex.min.css'
 import '@/assets/markdown-preview.css'
 import { useCallback, useMemo, useState, type RefObject } from 'react'
 import { Collapse, HorizontalCollapse } from '@/components/ui/collapse'
+import { useMarkdownImageZoom } from '../../document-images/use-markdown-image-zoom'
 import { parseMarkdownDocLinkHref } from '../../markdown/documents/markdown-doc-links'
 import {
   extractFrontMatter,
@@ -59,6 +60,7 @@ export function MarkdownPreviewSurface({
   onCloseTableOfContents?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const { onImageClick, imageDialog } = useMarkdownImageZoom()
   const {
     isSearchOpen,
     canShowReviewTools,
@@ -120,6 +122,7 @@ export function MarkdownPreviewSurface({
 
   return (
     <div className="markdown-preview-shell">
+      {imageDialog}
       <HorizontalCollapse
         open={showTableOfContents}
         className="min-h-0"
@@ -170,6 +173,7 @@ export function MarkdownPreviewSurface({
         <div
           ref={setBodyContainerRef}
           className="markdown-body"
+          onClickCapture={onImageClick}
           translate="no"
           data-markdown-preview-incomplete={largePreview || undefined}
         >
