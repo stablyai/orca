@@ -517,7 +517,7 @@ describe('withStatusTransaction invariants', () => {
       useAppStore.getState().agentStatusByPaneKey.projection.terminalLeafAgentTypes('tab-proxy-rev')
     ).toEqual({})
 
-    // Deep read-only Proxy forwarding methods to target cannot intercept #internal/#ownerHead during finalization
+    // Method-result wrapping Proxy is normalized into a genuine AcceptedAgentStatuses handle so subsequent owner checks, refreshes, and unrelated writes stay consistent
     const deepProxyKey = 'tab-deep-proxy:13131313-1313-4131-8131-131313131313'
     const rawDeepDraft = useAppStore
       .getState()
@@ -526,21 +526,40 @@ describe('withStatusTransaction invariants', () => {
       get(target, prop) {
         const value = Reflect.get(target, prop, target)
         if (typeof value === 'function') {
-          return value.bind(target)
-        }
-        if (value && typeof value === 'object') {
-          return new Proxy(value, {
-            set() {
-              throw new Error('readonly nested trap')
+          return (...args: unknown[]) => {
+            const result = Reflect.apply(value, target, args)
+            if (typeof result === 'function') {
+              return () => {
+                throw new Error('wrapped method result must never be called')
+              }
             }
-          })
+            return result
+          }
         }
         return value
       }
     })
     useAppStore.setState({ agentStatusByPaneKey: deepReadonlyProxy })
-    expect(useAppStore.getState().agentStatusByPaneKey.has(deepProxyKey)).toBe(true)
-    expect(useAppStore.getState().agentStatusByPaneKey.hasPendingChanges()).toBe(false)
+    const committedAfterProxy = useAppStore.getState().agentStatusByPaneKey
+    expect(committedAfterProxy).not.toBe(deepReadonlyProxy)
+    expect(committedAfterProxy.has(deepProxyKey)).toBe(true)
+    expect(committedAfterProxy.sharesOwner(committedAfterProxy)).toBe(true)
+    let proxyRefreshCalls = 0
+    const unsubProxyRefresh = committedAfterProxy.subscribe(deepProxyKey, () => {
+      proxyRefreshCalls += 1
+    })
+    try {
+      const revBeforeRefresh = committedAfterProxy.sessionRevision
+      useAppStore.setState({
+        agentStatusByPaneKey: committedAfterProxy.refresh([deepProxyKey])
+      })
+      expect(proxyRefreshCalls).toBe(1)
+      expect(useAppStore.getState().agentStatusByPaneKey.sessionRevision).toBe(revBeforeRefresh)
+      useAppStore.setState((s) => ({ sortEpoch: s.sortEpoch + 1 }))
+      expect(proxyRefreshCalls).toBe(1)
+    } finally {
+      unsubProxyRefresh()
+    }
 
     // Refresh keys with throwing second element fail before commit without queueing notices for the first element
     const refreshKey1 = 'tab-refresh-throw:abababab-abab-4aba-8aba-abababababab'

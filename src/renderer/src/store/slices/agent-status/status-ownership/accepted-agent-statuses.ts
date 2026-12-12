@@ -55,11 +55,30 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       sessionTabIndex.journal.cursor()
     )
   }
-  /** Returns a getter-free closure checking whether this handle's pending state changed since capture. */
-  captureFreshnessCheck(): () => boolean {
-    const internal = this.#internal
+  /** Returns true only for genuine, unproxied AcceptedAgentStatuses instances. */
+  static isRealInstance(value: unknown): value is AcceptedAgentStatuses {
+    return value !== null && typeof value === 'object' && #internal in value
+  }
+  /** Trusted static owner check immune to caller Proxy method overrides. */
+  static sameOwner(left: AcceptedAgentStatuses, right: AcceptedAgentStatuses): boolean {
+    return (
+      AcceptedAgentStatuses.isRealInstance(left) &&
+      AcceptedAgentStatuses.isRealInstance(right) &&
+      left.#rows === right.#rows
+    )
+  }
+  /** Trusted static freshness check reading #internal directly without caller method dispatch. */
+  static captureTrustedFreshness(value: AcceptedAgentStatuses): () => boolean {
+    if (!AcceptedAgentStatuses.isRealInstance(value)) {
+      return () => true
+    }
+    const internal = value.#internal
     const version = internal.draftVersion
     return () => internal.draftVersion === version
+  }
+  /** Trusted static preparation on a verified real instance, bypassing any prototype/Proxy override. */
+  static prepareTrusted(value: AcceptedAgentStatuses, base?: AcceptedAgentStatuses): () => void {
+    return AcceptedAgentStatuses.prototype.prepare.call(value, base)
   }
   subscribe(key: string, listener: () => void): () => void {
     return this.projection.subscribe(`status\0${key}`, listener)
@@ -68,7 +87,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     return this.projection.subscribeChanges(listener)
   }
   sharesOwner(other: AcceptedAgentStatuses): boolean {
-    return #rows in other && this.#rows === other.#rows
+    return AcceptedAgentStatuses.sameOwner(this, other)
   }
   get size(): number {
     return this.#internal.pending ? this.#internal.count : this.#rows.size

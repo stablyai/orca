@@ -1,6 +1,6 @@
 import type { AppState } from '../../../types'
 import { NOOP_AGENT_PROJECTION_COMMIT } from '../projection/agent-status-projection'
-import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
+import { AcceptedAgentStatuses } from './accepted-agent-statuses'
 
 export type StagedAgentStatusDraft = {
   readonly statuses: AcceptedAgentStatuses
@@ -13,20 +13,22 @@ function normalizeAgentStatuses(
   current: AppState,
   next: AppState
 ): { statuses: AcceptedAgentStatuses; fullResync: boolean } {
-  const fullResync = !next.agentStatusByPaneKey.sharesOwner(current.agentStatusByPaneKey)
+  const incoming = next.agentStatusByPaneKey
+  const currentStatuses = current.agentStatusByPaneKey
+  // Any non-real handle (including Proxies) or different owner triggers a full resync into a genuine instance.
+  const fullResync = !AcceptedAgentStatuses.sameOwner(incoming, currentStatuses)
   if (fullResync) {
-    const incoming = next.agentStatusByPaneKey
-    next.agentStatusByPaneKey = current.agentStatusByPaneKey.replace([
-      ...Array.from(current.agentStatusByPaneKey.keys(), (key) => [key, null] as const),
+    next.agentStatusByPaneKey = currentStatuses.replace([
+      ...Array.from(currentStatuses.keys(), (key) => [key, null] as const),
       ...incoming
     ])
   } else if (
-    next.agentStatusByPaneKey !== current.agentStatusByPaneKey &&
-    !next.agentStatusByPaneKey.hasPendingChanges() &&
-    next.agentStatusByPaneKey.commitSeq < current.agentStatusByPaneKey.commitSeq
+    incoming !== currentStatuses &&
+    !incoming.hasPendingChanges() &&
+    incoming.commitSeq < currentStatuses.commitSeq
   ) {
     // Normalize strictly older committed same-owner handles so revisions never move backwards.
-    next.agentStatusByPaneKey = current.agentStatusByPaneKey
+    next.agentStatusByPaneKey = currentStatuses
   }
   return { statuses: next.agentStatusByPaneKey, fullResync }
 }
@@ -40,10 +42,13 @@ export function createAgentStatusTransactionOwner() {
     },
     stage(current: AppState, next: AppState): StagedAgentStatusDraft {
       const incoming = next.agentStatusByPaneKey
-      const isIncomingFresh = incoming.captureFreshnessCheck()
+      const isIncomingFresh = AcceptedAgentStatuses.captureTrustedFreshness(incoming)
       const { statuses, fullResync } = normalizeAgentStatuses(current, next)
-      const isStagedFresh = statuses.captureFreshnessCheck()
-      const preparedStatuses = statuses.prepare(current.agentStatusByPaneKey)
+      const isStagedFresh = AcceptedAgentStatuses.captureTrustedFreshness(statuses)
+      const preparedStatuses = AcceptedAgentStatuses.prepareTrusted(
+        statuses,
+        current.agentStatusByPaneKey
+      )
       const preparedProjection = statuses.projection.prepare(
         next,
         statuses.changes(),
