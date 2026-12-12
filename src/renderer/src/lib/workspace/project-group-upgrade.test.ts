@@ -27,21 +27,22 @@ const makeBrowser = (id: string): BrowserWorkspace => ({
 })
 
 const makePage = (id: string, workspaceId: string): BrowserPage => ({
-  id,
+  ...makeBrowser(id),
   workspaceId,
-  worktreeId: OLD_ID,
-  url: 'https://example.com',
-  title: id,
-  loading: false,
-  faviconUrl: null,
-  canGoBack: false,
-  canGoForward: false,
-  loadError: null,
-  createdAt: 100,
   convertedFrom: {
     kind: 'workspace-doc',
     docLocation: { kind: 'workspace-doc', worktreeId: OLD_ID, filePath: '/a/README.md' }
   }
+})
+
+const makeFile = (id: string, filePath: string) => ({
+  id,
+  filePath,
+  relativePath: filePath.slice(1),
+  worktreeId: OLD_ID,
+  language: 'typescript',
+  isDirty: false,
+  mode: 'edit' as const
 })
 
 afterEach(() => {
@@ -154,50 +155,32 @@ describe('folder upgrade renderer state migration invariants', () => {
       activeGroupIdByWorktree: { [OLD_ID]: 'gR' },
       browserTabsByWorktree: { [OLD_ID]: [makeBrowser('browser-local')] },
       browserPagesByWorkspace: { 'browser-local': [makePage('p-local', 'browser-local')] },
+      recentlyClosedBrowserPagesByWorkspace: {
+        'browser-local': [makePage('p-closed', 'browser-local')]
+      },
       openFiles: [
-        {
-          id: 'file-local',
-          filePath: '/a/local.ts',
-          relativePath: 'local.ts',
-          worktreeId: OLD_ID,
-          language: 'typescript',
-          isDirty: false,
-          mode: 'edit'
-        },
-        {
-          id: 'file-remote-entity',
-          filePath: '/r/remote.ts',
-          relativePath: 'remote.ts',
-          worktreeId: OLD_ID,
-          language: 'typescript',
-          isDirty: false,
-          mode: 'edit'
-        }
+        makeFile('file-local', '/a/local.ts'),
+        makeFile('file-remote-entity', '/r/remote.ts')
       ],
-      sleepingAgentSessionsByPaneKey: {
-        'local-term-tab:11111111-1111-4111-8111-111111111111': {
-          paneKey: 'local-term-tab:11111111-1111-4111-8111-111111111111',
-          worktreeId: OLD_ID,
-          agent: 'claude',
-          providerSession: { key: 'session_id', id: 's-local' },
-          prompt: '',
-          state: 'done',
-          capturedAt: 1,
-          updatedAt: 1,
-          connectionId: null
-        },
-        'remote-term-tab:22222222-2222-4222-8222-222222222222': {
-          paneKey: 'remote-term-tab:22222222-2222-4222-8222-222222222222',
-          worktreeId: OLD_ID,
-          agent: 'claude',
-          providerSession: { key: 'session_id', id: 's-remote' },
-          prompt: '',
-          state: 'done',
-          capturedAt: 1,
-          updatedAt: 1,
-          connectionId: null
-        }
-      }
+      sleepingAgentSessionsByPaneKey: Object.fromEntries(
+        [
+          ['local-term-tab:11111111-1111-4111-8111-111111111111', 's-local'],
+          ['remote-term-tab:22222222-2222-4222-8222-222222222222', 's-remote']
+        ].map(([paneKey, id]) => [
+          paneKey,
+          {
+            paneKey,
+            worktreeId: OLD_ID,
+            agent: 'claude' as const,
+            providerSession: { key: 'session_id' as const, id },
+            prompt: '',
+            state: 'done' as const,
+            capturedAt: 1,
+            updatedAt: 1,
+            connectionId: null
+          }
+        ])
+      )
     })
 
     const patch = buildLocalFolderUpgradeRenameState(useAppStore.getState(), OLD_ID, NEW_ID)
@@ -212,6 +195,9 @@ describe('folder upgrade renderer state migration invariants', () => {
     expect(patch.activeGroupIdByWorktree?.[NEW_ID]).toBe('shared-group:local')
     expect(patch.activeGroupIdByWorktree?.[OLD_ID]).toBe('gR')
     expect(patch.activeWorktreeId).toBeUndefined()
+    expect(patch.recentlyClosedBrowserPagesByWorkspace?.['browser-local']?.[0]?.worktreeId).toBe(
+      NEW_ID
+    )
     expect(patch.openFiles?.map((f) => [f.id, f.worktreeId])).toEqual([
       ['file-local', NEW_ID],
       ['file-remote-entity', OLD_ID]

@@ -111,24 +111,24 @@ export function partitionRecordEntry<T>(
   return next
 }
 
-export function partitionActivePointer(
+export function partitionActiveByItems(
   map: Record<string, string | null> | undefined,
   oldWorktreeId: string,
   newWorktreeId: string,
-  remoteIds: ReadonlySet<string>,
-  remoteFallback: string | null,
-  hasRemote: boolean,
-  localIds: ReadonlySet<string>,
-  localFallback: string | null,
-  hasLocal: boolean
+  remoteItems: readonly { id: string }[],
+  localItems: readonly { id: string }[]
 ): Record<string, string | null> | undefined {
   const prev = map?.[oldWorktreeId]
   return partitionRecordEntry(
     map,
     oldWorktreeId,
     newWorktreeId,
-    hasRemote ? pickActiveId(prev, remoteIds, remoteFallback) : undefined,
-    hasLocal ? pickActiveId(prev, localIds, localFallback) : undefined
+    remoteItems.length > 0
+      ? pickActiveId(prev, new Set(remoteItems.map((i) => i.id)), remoteItems[0]?.id ?? null)
+      : undefined,
+    localItems.length > 0
+      ? pickActiveId(prev, new Set(localItems.map((i) => i.id)), localItems[0]?.id ?? null)
+      : undefined
   )
 }
 
@@ -224,4 +224,26 @@ export function partitionSplitLandingMarks(
     }
   }
   return nextMarks
+}
+
+export function remapLocalBrowserPageRecord<T>(
+  record: Record<string, T[]> | undefined,
+  localBrowserIds: ReadonlySet<string>,
+  matches: (page: T) => boolean,
+  remap: (page: T) => T
+): Record<string, T[]> | undefined {
+  if (!record) {
+    return undefined
+  }
+  let changed = false
+  const next = Object.fromEntries(
+    Object.entries(record).map(([workspaceId, pages]) => {
+      if (!localBrowserIds.has(workspaceId) || !pages.some(matches)) {
+        return [workspaceId, pages]
+      }
+      changed = true
+      return [workspaceId, pages.map(remap)]
+    })
+  )
+  return changed ? next : undefined
 }

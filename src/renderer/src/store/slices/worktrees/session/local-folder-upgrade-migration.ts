@@ -27,14 +27,15 @@ import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-re
 import type { AppState } from '../../../types'
 import {
   copyWorktreeEntry,
-  partitionActivePointer,
+  partitionActiveByItems,
   partitionHostGroups,
   partitionRecordEntry,
   partitionSplitLandingMarks,
   partitionTabBuckets,
   partitionTabOrder,
   pickActiveId,
-  pruneAndRemapLayoutForGroups
+  pruneAndRemapLayoutForGroups,
+  remapLocalBrowserPageRecord
 } from './local-folder-upgrade-layout'
 
 function isRemoteHost(executionHostId: string | undefined): boolean {
@@ -155,18 +156,12 @@ export function buildLocalFolderUpgradeRenameState(
   }
   if (unified.localTabs.length > 0) {
     const localTabIds = new Set(unified.localTabs.map((tab) => tab.id))
-    const localTermIds = new Set(tabs.localTabs.map((tab) => tab.id))
-    const remoteTermIds = new Set(tabs.remoteTabs.map((tab) => tab.id))
-    layoutValues.activeTerminalTab = partitionActivePointer(
+    layoutValues.activeTerminalTab = partitionActiveByItems(
       s.activeTabIdByWorktree,
       oldWorktreeId,
       newWorktreeId,
-      remoteTermIds,
-      tabs.remoteTabs[0]?.id ?? null,
-      tabs.remoteTabs.length > 0,
-      localTermIds,
-      tabs.localTabs[0]?.id ?? null,
-      tabs.localTabs.length > 0
+      tabs.remoteTabs,
+      tabs.localTabs
     )
     layoutValues.tabOrder = partitionTabOrder(
       s.tabBarOrderByWorktree,
@@ -220,35 +215,34 @@ export function buildLocalFolderUpgradeRenameState(
       remoteBrowsers.length > 0 ? remoteBrowsers : undefined,
       localBrowsers
     )
-    layoutValues.activeBrowser = partitionActivePointer(
+    layoutValues.activeBrowser = partitionActiveByItems(
       s.activeBrowserTabIdByWorktree,
       oldWorktreeId,
       newWorktreeId,
-      remoteBrowserIds,
-      remoteBrowsers[0]?.id ?? null,
-      remoteBrowsers.length > 0,
-      localBrowserIds,
-      localBrowsers[0]?.id ?? null,
-      true
+      remoteBrowsers,
+      localBrowsers
     )
   }
 
-  const currentBrowserPages = s.browserPagesByWorkspace ?? {}
-  let browserPagesChanged = false
-  const nextBrowserPages = Object.fromEntries(
-    Object.entries(currentBrowserPages).map(([workspaceId, pages]) => {
-      if (
-        !localBrowserIds.has(workspaceId) ||
-        !pages.some((page) => browserWorktreeRefMatches(page, oldWorktreeId))
-      ) {
-        return [workspaceId, pages]
-      }
-      browserPagesChanged = true
-      return [workspaceId, pages.map(remapBrowser)]
-    })
+  const matchesOldBrowserPage = (page: BrowserPage) =>
+    browserWorktreeRefMatches(page, oldWorktreeId)
+  const nextBrowserPages = remapLocalBrowserPageRecord(
+    s.browserPagesByWorkspace,
+    localBrowserIds,
+    matchesOldBrowserPage,
+    remapBrowser
   )
-  if (browserPagesChanged) {
+  if (nextBrowserPages) {
     patch.browserPagesByWorkspace = nextBrowserPages
+  }
+  const nextClosedBrowserPages = remapLocalBrowserPageRecord(
+    s.recentlyClosedBrowserPagesByWorkspace,
+    localBrowserIds,
+    matchesOldBrowserPage,
+    remapBrowser
+  )
+  if (nextClosedBrowserPages) {
+    patch.recentlyClosedBrowserPagesByWorkspace = nextClosedBrowserPages
   }
 
   const openFiles = s.openFiles ?? []
@@ -264,16 +258,12 @@ export function buildLocalFolderUpgradeRenameState(
     const remoteFiles = openFiles.filter(
       (file) => file.worktreeId === oldWorktreeId && !shouldMoveFile(file)
     )
-    layoutValues.activeFile = partitionActivePointer(
+    layoutValues.activeFile = partitionActiveByItems(
       s.activeFileIdByWorktree,
       oldWorktreeId,
       newWorktreeId,
-      new Set(remoteFiles.map((file) => file.id)),
-      remoteFiles[0]?.id ?? null,
-      remoteFiles.length > 0,
-      new Set(localFiles.map((file) => file.id)),
-      localFiles[0]?.id ?? null,
-      true
+      remoteFiles,
+      localFiles
     )
   }
 
