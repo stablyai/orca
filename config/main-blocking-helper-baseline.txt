@@ -880,7 +880,7 @@
 1 src/main/persistence/loading-store/workspace-sessions/terminal-session-cleanup.ts
 2 src/main/persistence/loading-store/workspace-sessions/workspace-session-snapshot-publication.ts
 5 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence.ts
-11 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-installers.ts
+10 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-installers.ts
 26 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-staging.ts
 6 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-staged-file.ts
 1 src/main/persistence/migrating-orcad-catalog/catalog-commit/orcad-staged-automation-run-history.ts
@@ -894,7 +894,7 @@
 1 src/main/persistence/migrating-orcad-catalog/source/sessions/orcad-source-workspace-session.ts
 14 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-scrollback-snapshot-transfer.ts
 16 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-shell-history-installer.ts
-8 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer.ts
+1 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer.ts
 3 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store.ts
 1 src/main/persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal.ts
 1 src/main/persistence/moving-wsl-projects/cutover-recovery/wsl-move-owed-host-aborts.ts
