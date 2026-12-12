@@ -8,3 +8,15 @@ export type MobileChatPermission = ChatApproval & {
   /** The decline option (its journal id) that also takes words typed for `agentLabel`. */
   declineWords?: { optionId: string; agentLabel: string }
 }
+
+/** The card's send lock: an accepted answer holds until the host retires the card, and a
+ *  structured occurrence's lock follows it as the card moves between the chat and the drawer. */
+export function permissionSendLock(permission: MobileChatPermission): {
+  holdAccepted: true
+  holdKey?: string
+} {
+  const { prompt } = permission
+  return prompt
+    ? { holdAccepted: true, holdKey: `${prompt.itemId}@${prompt.expectedRevision}` }
+    : { holdAccepted: true }
+}

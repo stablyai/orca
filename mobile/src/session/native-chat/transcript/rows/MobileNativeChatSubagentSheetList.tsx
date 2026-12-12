@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElem
 import {
   FlatList,
   Platform,
+  Pressable,
   Text,
   View,
   type LayoutChangeEvent,
@@ -142,8 +143,9 @@ function useWebNewestEndAnchor(
           ? anchor.offset - scroller.scrollTop + lastBottom - bottom
           : 0
       lastBottom = bottom
-      remember(scroller.scrollTop)
+      // Write first: a grow can clamp scrollTop near the tail, where re-picking would drop what is owed.
       pay()
+      remember(scroller.scrollTop)
     }
     const onScroll = (): void => {
       motion.scrolled(
@@ -301,6 +303,14 @@ export function MobileNativeChatSubagentSheetList({
     ),
     [fontScale]
   )
+  // The cap bounds automatic asks only; the reader can still ask for more.
+  const resume = useCallback(() => {
+    emptyPages.current = 0
+    setPausedAtRows(null)
+    if (onLoadEarlier) {
+      requestPage(onLoadEarlier)
+    }
+  }, [onLoadEarlier, requestPage])
   const keyExtractor = useCallback((item: MobileNativeChatRowProps) => item.rowKey, [])
   const empty = (
     <View style={styles.empty}>
@@ -308,7 +318,15 @@ export function MobileNativeChatSubagentSheetList({
     </View>
   )
   // The footer is the list's oldest end: the history control, then the task, above the oldest row.
-  const olderHeader = paused ? null : (history?.header ?? null)
+  const olderHeader = !history?.header ? null : paused ? (
+    <Pressable accessibilityRole="button" onPress={resume} style={styles.loadEarlier}>
+      <Text style={styles.loadEarlierLabel}>
+        {t('chat.subagentGroup.loadEarlier', 'Load earlier steps')}
+      </Text>
+    </Pressable>
+  ) : (
+    history.header
+  )
   const footer =
     olderHeader || prompt ? (
       <>
@@ -354,6 +372,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted,
     fontSize: 14,
     textAlign: 'center'
+  },
+  loadEarlier: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  loadEarlierLabel: {
+    color: colors.textSecondary,
+    fontSize: 14
   },
   listContent: {
     paddingHorizontal: 12,

@@ -1,4 +1,3 @@
-import { decodeAgentChildWorkViews } from '../../../../src/shared/agent-status/child-work/agent-status-child-work-view-wire'
 import type { AgentType } from '../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { AgentChildRowModel } from '../../../../src/shared/agent-status/presentation/agent-child-row-model'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
@@ -21,7 +20,7 @@ export function resolveWorktreeSubagentTranscriptTarget(
   parent: Pick<RuntimeWorktreeAgentRow, 'agentType' | 'children'>
 ): string | null {
   // Legacy subagent rows carry hook ids that are not proven to key the journal.
-  if (decodeAgentChildWorkViews(parent.children) === undefined) {
+  if (!Array.isArray(parent.children)) {
     return null
   }
   if (parent.agentType === null || !JOURNAL_KEYED_PROVIDERS.has(parent.agentType)) {

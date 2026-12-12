@@ -156,9 +156,18 @@ export function MobileNativeChatSubagentSheetHeader({
           ) : null}
         </View>
         {/* Keeps its height without an entry, so the header never jumps between subagents. */}
-        <View style={{ height: meta.lineHeight, paddingLeft: AGENT_STATE_DOT_SIZE + spacing.xs }}>
-          <Text style={[styles.meta, meta]} numberOfLines={1}>
+        <View
+          style={{
+            height: meta.lineHeight,
+            paddingLeft: AGENT_STATE_DOT_SIZE + spacing.xs,
+            flexDirection: 'row'
+          }}
+        >
+          {/* Its own polite region, so finishing is announced but the ticking elapsed time is not. */}
+          <Text style={[styles.meta, meta]} numberOfLines={1} accessibilityLiveRegion="polite">
             {state ? stateWord(state) : null}
+          </Text>
+          <Text style={[styles.meta, meta, { flexShrink: 1 }]} numberOfLines={1}>
             {entry?.startedAt !== undefined ? (
               <>
                 {' · '}

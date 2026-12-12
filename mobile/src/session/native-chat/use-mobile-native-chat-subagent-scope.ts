@@ -12,6 +12,7 @@ import {
   SUBAGENT_TRANSCRIPT_IDLE,
   subagentTranscriptReducer,
   type SubagentTranscriptBinding,
+  type SubagentTranscriptEvent,
   type SubagentTranscriptState
 } from './subagent-transcript-request'
 import type { MobileSessionSubagentLink } from '../use-mobile-session-subagent-link'
@@ -40,6 +41,8 @@ export type MobileNativeChatSubagentScopeArgs = {
   /** A ready live read, so a child absent from the rows is not still loading. */
   settled: boolean
   link: MobileSessionSubagentLink | undefined
+  /** Asks for an older page; undefined unless one may be requested now. */
+  loadEarlier?: () => void
 }
 
 export type MobileNativeChatSubagentScope = {
@@ -74,6 +77,7 @@ export function useMobileNativeChatSubagentScope(
   // Fences first: they act on the last render's state, before this commit's request applies.
   useWaitingFence(state, paneKey, link?.shown ?? true, dispatch)
   useSupersededFence(state, request === null ? (link?.intentId ?? null) : null, dispatch)
+  useWaitingHistorySearch(state, args.loadEarlier, binding, drawable, dispatch)
 
   // A pane without a binding sends no rows, so leaving the open sheet's pane closes it here.
   const openPane = state.kind === 'open' ? state.binding.paneKey : null
@@ -132,6 +136,39 @@ export function useMobileNativeChatSubagentScope(
     () => ({ entries, rows, open: structured ? open : null, close, shownId }),
     [entries, rows, structured, open, close, shownId]
   )
+}
+
+// Older pages a requested child is looked for in before it is called unavailable.
+const MAX_SEARCH_PAGES = 10
+
+/** Pages back for a requested child older than the loaded window, a bounded number of times;
+ *  the last search ends it as unavailable instead of leaving it waiting. */
+function useWaitingHistorySearch(
+  state: SubagentTranscriptState,
+  loadEarlier: (() => void) | undefined,
+  binding: SubagentTranscriptBinding | null,
+  drawable: ReadonlySet<string>,
+  dispatch: React.Dispatch<SubagentTranscriptEvent>
+): void {
+  const searched = useRef<{ intentId: string; pages: number } | null>(null)
+  const waiting = state.kind === 'waiting' ? state.request : null
+  const targetsPane =
+    waiting !== null && binding !== null && (waiting.paneKey ?? binding.paneKey) === binding.paneKey
+  const waitingId = targetsPane ? waiting.intentId : null
+  useEffect(() => {
+    if (waitingId === null || !loadEarlier || !binding) {
+      return
+    }
+    if (searched.current?.intentId !== waitingId) {
+      searched.current = { intentId: waitingId, pages: 0 }
+    }
+    if (searched.current.pages >= MAX_SEARCH_PAGES) {
+      dispatch({ type: 'rows', binding, drawable, settled: true })
+      return
+    }
+    searched.current.pages += 1
+    loadEarlier()
+  }, [waitingId, loadEarlier, binding, drawable, dispatch])
 }
 
 /** Drops a waiting request once the user leaves its pane or the screen; a structured chat's pane

@@ -19,7 +19,7 @@ import {
   URL_APPROVAL_DECLINE_OPTION_ID,
   URL_APPROVAL_OPEN_OPTION_ID
 } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
-import type { MobileChatPermission } from './mobile-native-chat-permission'
+import { permissionSendLock, type MobileChatPermission } from './mobile-native-chat-permission'
 import {
   canOpenUrlRequestPage,
   MobileNativeChatUrlTarget,
@@ -75,7 +75,7 @@ function MobileNativeChatPermissionImpl({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   // An accepted answer keeps the card locked until the host retires it (the card remounts).
-  const { pending, run } = useMobilePendingControl<string>({ holdAccepted: true })
+  const { pending, run } = useMobilePendingControl<string>(permissionSendLock(permission))
   const submitting = pending !== null
   const answersFloor = useAnswersHalfCardFloor()
   // Unknown newer-host subjects allow only cancellation; preserve their detail for the reader.

@@ -1,3 +1,4 @@
+import { useContext, useMemo } from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -6,6 +7,14 @@ import type {
   NativeChatSubagentEntry
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { useMobileNativeChatSheetRows } from './use-mobile-native-chat-sheet-rows'
+import {
+  MobileNativeChatItemSourceContext,
+  MobileNativeChatRootItemSourceContext
+} from '../projection/mobile-native-chat-item-read'
+import {
+  useMobileNativeChatDetailSource,
+  useMobileNativeChatMessageDetail
+} from '../projection/use-mobile-native-chat-message-detail'
 import { useMobileNativeChatSheetDisclosures } from './use-mobile-native-chat-sheet-disclosures'
 import { MobileNativeChatSubagentSheetHeader } from './MobileNativeChatSubagentSheetHeader'
 import { MobileNativeChatSubagentSheetStop } from './MobileNativeChatSubagentSheetStop'
@@ -72,8 +81,18 @@ export function MobileNativeChatSubagentSheet({
   // The shown child's id scopes its disclosures, so opening another child starts them closed.
   const disclosures = useMobileNativeChatSheetDisclosures(chain.at(-1) ?? '')
   const working = entry?.state === 'working'
+  // The chat's item source, with this child's own originals, so shortened output and messages load in full here too.
+  const root = useContext(MobileNativeChatRootItemSourceContext)
+  const client = root?.client,
+    sessionId = root?.sessionId
+  const itemSource = useMemo(
+    () => (client && sessionId ? { client, sessionId } : null),
+    [client, sessionId]
+  )
+  const fullContent = useMobileNativeChatMessageDetail(sheetMessages, itemSource)
+  const childSource = useMobileNativeChatDetailSource(itemSource, fullContent.detail)
   const rows = useMobileNativeChatSheetRows(
-    sheetMessages,
+    fullContent.messages,
     { receipts, actionablePromptIds },
     { working, disclosures }
   )
@@ -135,15 +154,17 @@ export function MobileNativeChatSubagentSheet({
             fontScale={fontScale}
           />
         ) : null}
-        <MobileNativeChatSubagentSheetList
-          key={chain[chain.length - 1]}
-          history={history}
-          prompt={prompt}
-          rows={rows}
-          fontScale={fontScale}
-          available={available}
-          onOpen={onOpen}
-        />
+        <MobileNativeChatItemSourceContext.Provider value={childSource}>
+          <MobileNativeChatSubagentSheetList
+            key={chain[chain.length - 1]}
+            history={history}
+            prompt={prompt}
+            rows={rows}
+            fontScale={fontScale}
+            available={available}
+            onOpen={onOpen}
+          />
+        </MobileNativeChatItemSourceContext.Provider>
         {promptCard ? <View style={styles.prompt}>{promptCard}</View> : null}
       </View>
     </BottomDrawer>

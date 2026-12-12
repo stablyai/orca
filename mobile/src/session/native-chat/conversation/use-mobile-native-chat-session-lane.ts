@@ -145,7 +145,8 @@ export function useMobileNativeChatSessionLane({
     sessionKey: transcriptKey,
     epoch: structuredSession.journal.epoch,
     settled: useLiveReadSettled(transcriptKey, structuredSession.session),
-    link: itemLink?.subagent
+    link: itemLink?.subagent,
+    loadEarlier: structured ? loadEarlierNow(structuredSession.session) : undefined
   })
   // Asks from paired servers' agents wait in this agent's Home chat on its host.
   const pairedServerAsks = useMobilePairedServerAsks({
@@ -182,8 +183,8 @@ function useLiveReadSettled(
   }
   if (session.status === 'loading') {
     read.current.loaded = true
-  } else if (session.status !== 'ready') {
-    // A disabled or failed read starts over, so its retained state is not trusted when it returns.
+  } else if (session.status === 'idle') {
+    // A disabled read starts over; a transient error keeps the mark, since its retry lands straight on ready.
     read.current.loaded = false
   }
   return (
@@ -192,4 +193,19 @@ function useLiveReadSettled(
     !session.transcriptLoading &&
     !session.hasMore
   )
+}
+
+/** The chat's older-page ask, while its read is ready and a page may be requested now. */
+function loadEarlierNow(
+  session: Pick<
+    MobileNativeChatSession,
+    'status' | 'transcriptLoading' | 'hasMore' | 'olderPages' | 'loadEarlier'
+  >
+): (() => void) | undefined {
+  return session.status === 'ready' &&
+    !session.transcriptLoading &&
+    session.hasMore &&
+    session.olderPages === 'idle'
+    ? session.loadEarlier
+    : undefined
 }

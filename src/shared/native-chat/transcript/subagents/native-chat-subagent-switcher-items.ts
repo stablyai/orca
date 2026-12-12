@@ -10,15 +10,14 @@ export function nativeChatSubagentSwitcherItems(
   chainOf: (agentId: string) => readonly string[],
   unnamed: string
 ): readonly NativeChatSubagentSwitcherItem[] {
-  const ids = [
-    ...Array.from(entries.keys()).filter((id) => openable.has(id)),
-    ...Array.from(openable).filter((id) => !entries.has(id))
-  ]
+  const roster = [...entries.keys(), ...Array.from(openable).filter((id) => !entries.has(id))]
+  // Labels come from the whole roster, so a name keeps its ordinal while a sibling's transcript is unavailable.
   const labels = new Map(
-    disambiguateSubagentLabels(ids.map((id) => entries.get(id)?.label ?? unnamed)).map(
-      (label, index) => [ids[index]!, label]
+    disambiguateSubagentLabels(roster.map((id) => entries.get(id)?.label ?? unnamed)).map(
+      (label, index) => [roster[index]!, label]
     )
   )
+  const ids = roster.filter((id) => openable.has(id))
   const parentOf = new Map(ids.map((id) => [id, chainOf(id).at(-2) ?? null]))
   // Each spawner's children in roster order, so placing every subagent visits each once.
   const childrenOf = new Map<string | null, string[]>()

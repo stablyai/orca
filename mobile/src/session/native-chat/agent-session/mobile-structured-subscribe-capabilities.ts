@@ -79,18 +79,20 @@ export async function hostSubscribeCapabilities(
   return decodeSubscribeCapabilities(landed?.status?.capabilities ?? [])
 }
 
-/** An older page before `cursor`; every agent's rows where the host takes the ask, as the live read gets them. */
-export function olderHistoryPageParams(
+/** An older page before `cursor`; every agent's rows where the host takes the ask, as the live read gets them.
+ *  Waits for capability discovery rather than reading an empty cache, so a page never drops child rows the live read keeps. */
+export async function olderHistoryPageParams(
   client: RpcClient,
   sessionId: string,
   cursor: AgentJournalCursor
 ) {
+  const { subagentRows } = await hostSubscribeCapabilities(client)
   return {
     sessionId,
     direction: 'before' as const,
     cursor,
     limit: AGENT_SESSION_HISTORY_MAX_LIMIT,
-    ...(cachedHostSubscribeCapabilities(client)?.subagentRows ? { subagentRows: 1 as const } : {})
+    ...(subagentRows ? { subagentRows: 1 as const } : {})
   }
 }
 
