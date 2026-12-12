@@ -909,11 +909,20 @@
 }
 
 .pane-link-tooltip[data-above-cursor] {
-  top: calc(var(--orca-pane-title-height) + var(--orca-pane-top-banner-height, 0px));
+  top: var(--orca-pane-top-banner-height, 0px);
   right: 0;
   bottom: auto;
   left: auto;
   border-width: 0 0 1px 1px;
   border-style: solid;
   border-radius: 0 0 0 4px;
+}
+
+:is(
+    .pane[data-has-title],
+    .pane[data-has-recent-images],
+    .has-multiple-panes .pane:not([data-pane-zoomed])
+  )
+  > .pane-link-tooltip[data-above-cursor] {
+  top: calc(var(--orca-pane-title-height) + var(--orca-pane-top-banner-height, 0px));
 }
