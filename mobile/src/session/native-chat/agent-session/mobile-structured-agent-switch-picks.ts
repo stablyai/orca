@@ -88,12 +88,12 @@ function recordSentTarget(sessionId: string, agent: string, clientMessageId: str
 }
 
 /** The chat's queue and journal as last read: a sent target whose every card left the queue
- *  without becoming a submission was deleted, so its agent arriving later is someone else's
+ *  without the journal recording its hand-off was deleted, so its agent arriving later is someone else's
  *  switch. Unread state (null) proves nothing. */
 function pruneMobileStructuredAgentSwitchTargets(
   sessionId: string,
   queuedIds: ReadonlySet<string>,
-  submittedIds: ReadonlySet<string>
+  handedOffIds: ReadonlySet<string>
 ): void {
   const sent = sentTargets.get(sessionId)
   if (!sent) {
@@ -103,7 +103,7 @@ function pruneMobileStructuredAgentSwitchTargets(
     for (const [id, seen] of entry.ids) {
       if (queuedIds.has(id)) {
         entry.ids.set(id, true)
-      } else if (seen && !submittedIds.has(id)) {
+      } else if (seen && !handedOffIds.has(id)) {
         entry.ids.delete(id)
       }
     }
@@ -150,6 +150,23 @@ export function observeMobileStructuredAgentSwitchRunning(
   }
 }
 
+/** The queued cards the journal shows the host took, or null when a batch hides which. A drained
+ *  card is recorded under a fresh id that names it; a batch names none of its cards. */
+export function mobileStructuredQueuedHandOffs(
+  submissions: readonly Pick<AgentJournalSubmission, 'clientMessageId' | 'queuedMessageId'>[]
+): Set<string> | null {
+  const ids = new Set<string>()
+  for (const { queuedMessageId } of submissions) {
+    if (queuedMessageId?.startsWith('queue-batch:')) {
+      return null
+    }
+    if (queuedMessageId !== undefined) {
+      ids.add(queuedMessageId)
+    }
+  }
+  return ids
+}
+
 /** Prunes the chat's sent targets as its queue and journal are read. */
 export function usePrunedMobileStructuredAgentSwitchTargets(
   sessionId: string | null,
@@ -157,11 +174,12 @@ export function usePrunedMobileStructuredAgentSwitchTargets(
   submissions: readonly AgentJournalSubmission[]
 ): void {
   useEffect(() => {
-    if (sessionId !== null && queuedMessages !== null) {
+    const handedOff = mobileStructuredQueuedHandOffs(submissions)
+    if (sessionId !== null && queuedMessages !== null && handedOff !== null) {
       pruneMobileStructuredAgentSwitchTargets(
         sessionId,
         new Set(queuedMessages.map((message) => message.messageId)),
-        new Set(submissions.map((submission) => submission.clientMessageId))
+        handedOff
       )
     }
   }, [queuedMessages, sessionId, submissions])
