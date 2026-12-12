@@ -25661,6 +25661,7 @@
           "where": "模型執行位置",
           "local": "這台電腦",
           "sendsToCompatible": "會把你的音訊傳送到你設定的服務。",
+          "openAiCompatibleLabel": "OpenAI 相容",
           "downloadingProgress": "正在下載，{{done}} / {{total}} MB（{{percent}}%）",
           "needsUpdate": "需要為更快的引擎下載一次。",
           "recommended": "推薦",
