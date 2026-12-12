@@ -364,6 +364,27 @@ describe("collectBotExplorerWorktrees with the host's live list", () => {
     expect(worktrees.map((worktree) => worktree.worktreeId)).toEqual(['folder:fw-1'])
   })
 
+  it("keeps a remote worker's row the local catalog cannot prove", () => {
+    const worktrees = collectBotExplorerWorktrees({
+      chats: [
+        chat({
+          running: [
+            worker({
+              key: 'w1',
+              hostId: 'runtime:other-machine',
+              worktreeId: 'repo-1::/repo/remote'
+            })
+          ]
+        })
+      ],
+      folderWorkspaceId: 'fw-1',
+      live
+    })
+    const remote = worktrees.find((worktree) => worktree.worktreeId === 'repo-1::/repo/remote')
+    expect(remote).toBeDefined()
+    expect(remote?.unreachable).toBeUndefined()
+  })
+
   it('leaves a session worktree the host no longer lists out of the list', () => {
     const worktrees = collectBotExplorerWorktrees({
       chats: [],

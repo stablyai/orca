@@ -2343,7 +2343,7 @@
       "truncatedList": "{{worktreeLabel}} - 僅顯示前 5000 筆",
       "newEntry": "新增",
       "add": "新增",
-      "worktreeHome": "Home",
+      "worktreeHome": "主工作區",
       "worktreePicker": "工作區：{{name}}。開啟工作區清單。",
       "pickWorktree": "選擇工作區",
       "worktreeUnreachable": "無法連線"

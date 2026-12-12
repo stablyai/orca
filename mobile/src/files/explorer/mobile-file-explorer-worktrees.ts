@@ -206,12 +206,15 @@ export function collectBotExplorerWorktrees(args: {
       if (!worker.worktreeId) {
         continue
       }
-      const liveRow = liveFor(worker.worktreeId)
+      // A worker on another paired computer's host carries hostId; this host's catalog says
+      // nothing about its workspace, so its row keeps the chat's own word.
+      const remote = Boolean(worker.hostId)
+      const liveRow = remote ? undefined : liveFor(worker.worktreeId)
       const key = liveRow?.id ?? worker.worktreeId
       if (byId.has(key)) {
         continue
       }
-      if (!liveRow && worker.state !== 'unreachable' && liveRows) {
+      if (!liveRow && !remote && worker.state !== 'unreachable' && liveRows) {
         // The host's catalog is in and doesn't hold this workspace: it is gone, leave it out.
         continue
       }
