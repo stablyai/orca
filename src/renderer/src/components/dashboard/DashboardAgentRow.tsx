@@ -166,12 +166,14 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const conversationName = useAgentRowConversationName(agent)
   const prompt = conversationName ?? getAgentRowPrimaryText(agent.entry)
   // Why: prompt is '' when unknown, so fall back to the state label to keep the row labeled.
+  const labelState =
+    agent.childRow?.displayState ?? asDotState(agent.state, agent.entry.workingMode)
+  // The monitoring pulse icon already says it, so the agent's own name stands in as the title.
   const displayLabel =
     prompt ||
-    agentStateLabel(
-      agent.childRow?.displayState ?? asDotState(agent.state, agent.entry.workingMode),
-      t
-    )
+    (labelState === 'monitoring'
+      ? formatAgentTypeLabel(agent.agentType)
+      : agentStateLabel(labelState, t))
   const model = agent.entry.model?.trim() ?? ''
   const isMonitoring = agent.state === 'working' && agent.entry.workingMode === 'monitoring'
   const isWorking = agent.state === 'working' && !isMonitoring

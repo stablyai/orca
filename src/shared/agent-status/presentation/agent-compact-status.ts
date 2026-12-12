@@ -20,7 +20,8 @@ export function compactAgentStatusLine(args: {
   state: AgentRowState
   presentation: ProgramStatusPresentation
   now: number
-  labels: { stopping: string; monitoring: string }
+  /** `monitoring` is unused now (the pulse icon names it); the phone still passes it. */
+  labels: { stopping: string; monitoring?: string }
   lastAssistantMessage?: string
 }): string | null {
   const { entry, state, presentation } = args
@@ -43,9 +44,9 @@ export function compactAgentStatusLine(args: {
   if (stopping === 'stopping') {
     return args.labels.stopping
   }
-  // Why: the lead turn is over in monitoring, so its last tool line is stale; name the state instead.
+  // Why: the lead turn is over in monitoring, so its last tool line is stale; the pulse icon already names the state.
   if (state === 'working' && entry.workingMode === 'monitoring') {
-    return args.labels.monitoring
+    return null
   }
   const toolPreview = formatAgentToolPreview(entry, state)
   if (toolPreview) {

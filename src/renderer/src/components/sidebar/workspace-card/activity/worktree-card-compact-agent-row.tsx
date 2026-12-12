@@ -36,7 +36,14 @@ function getCompactAgentPrimary(
   conversationName: string | null
 ): string {
   const prompt = conversationName ?? getAgentRowPrimaryText(agent.entry)
-  return prompt || agentStateLabel(getAgentDotState(agent))
+  if (prompt) {
+    return prompt
+  }
+  const dotState = getAgentDotState(agent)
+  // Why: the pulse icon already says monitoring; the row keeps the agent's own name as its title.
+  return dotState === 'monitoring'
+    ? formatAgentTypeLabel(agent.agentType)
+    : agentStateLabel(dotState)
 }
 
 /** What the agent itself reported, or null when it has said nothing yet. */
@@ -54,8 +61,7 @@ export function getCompactAgentStatus(
     presentation,
     now,
     labels: {
-      stopping: tr('components.native-chat.status.stopping', 'Stopping…'),
-      monitoring: agentStateLabel('monitoring', tr)
+      stopping: tr('components.native-chat.status.stopping', 'Stopping…')
     },
     ...(lastAssistantMessageOverride !== undefined
       ? { lastAssistantMessage: lastAssistantMessageOverride }
