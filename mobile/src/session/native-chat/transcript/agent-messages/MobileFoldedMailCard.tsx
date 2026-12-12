@@ -36,7 +36,6 @@ import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../messages/MobileNativeChatEventRow'
-import { PREVIEW_MAX_SCALE } from '../messages/mobile-native-chat-message-styles'
 
 type MobileFoldedMailCardProps = {
   message: NativeChatMessage
@@ -104,11 +103,7 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
       disclosureKey={`agent-message:${message.queuedMessageId ?? message.id}`}
       fontScale={fontScale}
       onLongPress={onLongPress}
-      preview={(open) =>
-        [open || fontScale >= PREVIEW_MAX_SCALE ? '' : singleSenderPreview, countLabel]
-          .filter(Boolean)
-          .join(' · ')
-      }
+      preview={(open) => [open ? '' : singleSenderPreview, countLabel].filter(Boolean).join(' · ')}
       details={
         <View style={styles.list}>
           {folded.items.map((item) => (
@@ -133,6 +128,7 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
           {canCopy ? (
             <View style={styles.copy}>
               <MobileSourceCopyButton
+                chatAction
                 text={text}
                 accessibilityLabel={t('chat.message.copyMessage', 'Copy message')}
               />
@@ -271,7 +267,7 @@ function MobileFoldedMailItemRow({
 const stylesSheet = themedStyleSheet((colors) => ({
   waiting: { opacity: 0.7 },
   list: { gap: spacing.xs },
-  copy: { alignSelf: 'flex-start', marginTop: spacing.xxs },
+  copy: { alignSelf: 'flex-start', marginTop: spacing.xs },
   itemContainer: { gap: spacing.xxs },
   itemRow: {
     flexDirection: 'row',

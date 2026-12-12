@@ -40,6 +40,7 @@ import type { MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-styles'
+import { MobileNativeChatToneIcon } from './MobileNativeChatToneIcon'
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeLineText } from './native-chat-notice-line-text'
@@ -90,6 +91,7 @@ export function MobileNativeChatNoticeRow({
   const names = useContext(MobileNativeChatNoticeContext)
   const openForkSource = useContext(MobileNativeChatForkedFromContext)
   const notice = nativeChatNoticeBlock(blocks)
+  const quiet = { fontScale, onLongPress, disclosureKey: cardId && `notice:${cardId}` }
   if (notice?.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
     return (
       <MobileNativeChatGoalCheckNotice
@@ -106,7 +108,7 @@ export function MobileNativeChatNoticeRow({
       .map((block) => block.text)
       .join('\n')
     return text ? (
-      <MobileNativeChatQuietNotice fontScale={fontScale}>{text}</MobileNativeChatQuietNotice>
+      <MobileNativeChatQuietNotice {...quiet}>{text}</MobileNativeChatQuietNotice>
     ) : null
   }
   if (notice.automationResult) {
@@ -243,12 +245,13 @@ export function MobileNativeChatNoticeRow({
           tone={notice.tone}
           fontScale={fontScale}
           names={names}
+          disclosureKey={quiet.disclosureKey}
           onLongPress={onLongPress}
         />
       )
     case 'account-switch':
       return (
-        <MobileNativeChatQuietNotice fontScale={fontScale}>
+        <MobileNativeChatQuietNotice {...quiet}>
           {'reason' in look
             ? t('chat.notice.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
                 to: look.to,
@@ -270,7 +273,7 @@ export function MobileNativeChatNoticeRow({
       return <MobileNativeChatPermissionNextMessageRow notice={look} fontScale={fontScale} />
     case 'model-fallback':
       return (
-        <MobileNativeChatQuietNotice fontScale={fontScale}>
+        <MobileNativeChatQuietNotice {...quiet}>
           {look.provider === 'codex'
             ? t(
                 'chat.notice.codexModelRerouted',
@@ -298,7 +301,7 @@ export function MobileNativeChatNoticeRow({
       )
     case 'aside':
       return (
-        <MobileNativeChatQuietNotice fontScale={fontScale}>
+        <MobileNativeChatQuietNotice {...quiet}>
           {notice.presentation === NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION
             ? t('chat.notice.stoppedManually', 'Stopped manually')
             : lineText}
@@ -327,13 +330,13 @@ export function MobileNativeChatNoticeRow({
         notice.orcaStop?.turnItemId !== undefined &&
         notice.orcaStop.turnItemId === continuation.offeredTurnItemId
       const content = (
-        <View style={look.tone ? styles.toneText : undefined}>
+        <View style={look.tone ? styles.toneText : styles.onTextColumn}>
           {look.tone ? (
             <Text selectable={INLINE_TEXT_SELECTION} style={textStyle}>
               {shownText}
             </Text>
           ) : (
-            <MobileNativeChatQuietNotice fontScale={fontScale}>
+            <MobileNativeChatQuietNotice {...quiet} indented={false}>
               {shownText}
             </MobileNativeChatQuietNotice>
           )}
@@ -363,7 +366,7 @@ export function MobileNativeChatNoticeRow({
             />
           ) : null}
           {detail || payload ? (
-            <View style={look.tone ? undefined : styles.onTextColumn}>
+            <View>
               <MobileNativeChatNoticeDisclosure
                 summary={t('pullRequest.markdownBlocks.details', 'Details')}
                 expanded={expanded}
@@ -387,12 +390,11 @@ export function MobileNativeChatNoticeRow({
             ? AlertCircle
             : Info
       return (
-        <View style={muted ? styles.toneCard : [styles.card, styles.toneCard]}>
-          <Icon
-            size={16 * fontScale}
+        <View style={muted ? styles.toneCard : [styles.card, styles.toneCard, styles.toneFill]}>
+          <MobileNativeChatToneIcon
+            icon={Icon}
             color={toneColor(colors, muted ? 'notice' : look.tone)}
-            strokeWidth={2}
-            style={styles.toneIcon}
+            fontScale={fontScale}
           />
           {content}
         </View>

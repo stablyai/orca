@@ -61,7 +61,8 @@ export function MobileBotUpdateGroupRow({
   )
   const wait = waitRowState(latest, bot?.cancelledWaits, now, waits)
   const time = useMobileNativeChatMessageTimeLabel(
-    wait ? waitRowTime(wait, latest.timestamp) : latest.timestamp
+    wait ? waitRowTime(wait, latest.timestamp) : latest.timestamp,
+    true
   )
   const { sender, line, mark } = nativeChatBotUpdateLine(latest, t)
   const Icon = icons[mark]
@@ -91,7 +92,7 @@ export function MobileBotUpdateGroupRow({
       <Text numberOfLines={1} style={[styles.preview, words]}>
         {open || fontScale >= PREVIEW_MAX_SCALE ? null : preview}
       </Text>
-      {time ? <Text style={[styles.time, chatMetaType(fontScale)]}>{time.compact}</Text> : null}
+      {time ? <Text style={[styles.time, chatMetaType(fontScale)]}>{time.short}</Text> : null}
     </Pressable>
   )
 }
@@ -99,7 +100,10 @@ export function MobileBotUpdateGroupRow({
 export const stylesSheet = themedStyleSheet((colors) => ({
   header: {
     paddingHorizontal: spacing.lg,
-    paddingVertical: MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP / 2,
+    // A 44 pt target that still lays out on the rows' 32 pt pitch.
+    paddingVertical: MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP / 2 + spacing.xsm,
+    marginVertical: -spacing.xsm,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xsm

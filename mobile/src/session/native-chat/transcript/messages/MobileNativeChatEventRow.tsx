@@ -12,6 +12,7 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
 import {
+  PREVIEW_MAX_SCALE,
   chatMetaType,
   chatRowType,
   TRANSCRIPT_GLYPH_SLOT,
@@ -84,7 +85,7 @@ export function MobileNativeChatEventRow({
   badge?: MobileNativeChatEventBadge | null
   /** The row's words: the name in primary text, the rest muted; given whether its details are open. */
   children: ReactNode | ((open: boolean) => ReactNode)
-  /** Muted words after the chevron, cut first; given whether the details are open. */
+  /** Muted words after the chevron, cut first; large text moves them into the details; given whether the details are open. */
   preview?: string | null | ((open: boolean) => string | null)
   /** The words as plain text: the row button's name, with the time. */
   label: string
@@ -114,11 +115,15 @@ export function MobileNativeChatEventRow({
           ? workerActivityBadgeLabel(badge, t)
           : null
   const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false)
-  const time = useMobileNativeChatMessageTimeLabel(timestamp)
-  const toggles = details !== undefined && details !== null && details !== false
+  const time = useMobileNativeChatMessageTimeLabel(timestamp, true)
+  const previewWords = typeof preview === 'function' ? preview(open) : preview
+  const large = fontScale >= PREVIEW_MAX_SCALE
+  const after = large ? null : previewWords
+  // Large text has no room for the preview, so the opened row starts with it.
+  const moved = large && previewWords ? previewWords : null
+  const toggles = moved !== null || (details !== undefined && details !== null && details !== false)
   const type = chatRowType(fontScale)
   const line = { height: type.lineHeight }
-  const after = typeof preview === 'function' ? preview(toggles && open) : preview
   const chevron = toggles ? (
     <View
       pointerEvents="none"
@@ -137,8 +142,10 @@ export function MobileNativeChatEventRow({
             accessibilityState={{ expanded: open }}
             onPress={() => setOpen(!open)}
             onLongPress={onLongPress}
-            style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}
-          />
+            style={styles.toggle}
+          >
+            {({ pressed }) => <View style={[styles.toggleFill, pressed && styles.pressed]} />}
+          </Pressable>
         ) : null}
         {/* A row with no button says its state on its mark, read just before its words. */}
         <View
@@ -160,7 +167,7 @@ export function MobileNativeChatEventRow({
           </Text>
           {subtitle}
         </View>
-        {chevron}
+        {subtitle ? null : chevron}
         {after ? (
           <Text pointerEvents="none" numberOfLines={1} style={[styles.preview, type]}>
             {after}
@@ -169,14 +176,20 @@ export function MobileNativeChatEventRow({
         {action ? (
           <View style={subtitle ? styles.trailing : [styles.action, line]}>{action}</View>
         ) : null}
+        {subtitle ? chevron : null}
         {subtitle || after ? null : <View pointerEvents="none" style={styles.spacer} />}
         {time ? (
           <Text pointerEvents="none" style={[styles.time, chatMetaType(fontScale)]}>
-            {time.compact}
+            {time.short}
           </Text>
         ) : null}
       </View>
-      {toggles && open ? <View style={styles.details}>{details}</View> : null}
+      {toggles && open ? (
+        <View style={styles.details}>
+          {moved ? <Text style={[styles.moved, type]}>{moved}</Text> : null}
+          {details}
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -192,16 +205,20 @@ const stylesSheet = themedStyleSheet((colors) => ({
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
+    // Pinched-small text keeps the toggle at 44 pt.
+    minHeight: spacing.lgx,
     gap: spacing.xsm
   },
+  // 44 pt to tap; the pressed fill keeps to the row.
   toggle: {
     position: 'absolute',
-    top: -spacing.xsm,
-    bottom: -spacing.xsm,
+    top: -spacing.md,
+    bottom: -spacing.md,
     left: -spacing.xs,
     right: -spacing.xs,
-    borderRadius: radii.mark
+    paddingVertical: spacing.xsm
   },
+  toggleFill: { flex: 1, borderRadius: radii.mark },
   pressed: { backgroundColor: colors.translucentFill },
   icon: { flexShrink: 0, justifyContent: 'center' },
   // With the row's 6 pt gap its words start on the text column.
@@ -218,15 +235,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
   trailing: { flexShrink: 0, alignSelf: 'center', marginLeft: spacing.xxs },
   name: { color: colors.textPrimary, fontWeight: '500' },
   preview: { flex: 1, minWidth: 0, color: colors.textMuted },
+  moved: { color: colors.textMuted },
   action: { flexShrink: 0, justifyContent: 'center' },
   spacer: { flex: 1, minWidth: spacing.sm },
   time: { flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  // Indented under the words, on the transcript's text column.
+  // Its words sit on the transcript's text column; the fill bleeds past it.
   details: {
-    marginLeft: TRANSCRIPT_TEXT_INDENT,
+    marginLeft: TRANSCRIPT_TEXT_INDENT - spacing.md,
     marginTop: spacing.xxs,
     marginBottom: spacing.xs,
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.md,
     paddingTop: 6,
     paddingBottom: spacing.sm,
     gap: spacing.xs,
