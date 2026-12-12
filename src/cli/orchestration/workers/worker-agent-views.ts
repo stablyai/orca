@@ -39,8 +39,27 @@ type WorkerShowFields = {
   waitingOnHuman?: string
   lastError?: string
   autoReleaseAt?: string
+  timeBudget?: string
   coordinatedFrom?: string
   next?: string
+}
+
+/** `30 min, until <time>` while open, `over since <time>` once past it, `met` when it settled in time. */
+export function timeBudgetText(
+  value: Pick<WorkerShowResult, 'worker' | 'dispatch'>
+): string | undefined {
+  const budget = value.worker.timeBudget
+  if (!budget) {
+    return undefined
+  }
+  const status = value.dispatch?.status
+  const open = status === undefined || status === 'pending' || status === 'dispatched'
+  const outcome = budget.overrun
+    ? `over since ${budget.deadlineAt}`
+    : open
+      ? `until ${budget.deadlineAt}`
+      : 'met'
+  return `${budget.minutes} min, ${outcome}`
 }
 
 export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerShowFields> = {
@@ -93,6 +112,7 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
           ? `never started: ${value.worker.lastError ?? 'its start failed'}`
           : (value.worker.lastError ?? undefined),
       autoReleaseAt: value.autoReleaseAt ?? undefined,
+      timeBudget: timeBudgetText(value),
       coordinatedFrom: value.coordinatedFrom ?? undefined,
       next: value.projection ? renderOrchestrationArgv(value.projection.nextAction.argv) : undefined
     }

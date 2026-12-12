@@ -5,7 +5,12 @@ import {
   printOrchestrationResult,
   renderOrchestrationArgv
 } from '../agent-view'
-import { modelWaitText, WORKER_SHOW_VIEW, workerProgressText } from './worker-agent-views'
+import {
+  modelWaitText,
+  timeBudgetText,
+  WORKER_SHOW_VIEW,
+  workerProgressText
+} from './worker-agent-views'
 import type { WorkerShowResult } from './worker-view-results'
 import { getPresentStringFlag, getRequiredStringFlag } from '../../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
@@ -72,6 +77,10 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
       }
       if (value.autoReleaseAt) {
         lines.push(`Auto-release: ${value.autoReleaseAt}`)
+      }
+      const budget = timeBudgetText(value)
+      if (budget) {
+        lines.push(`Time budget: ${budget}`)
       }
       return lines.join('\n')
     })

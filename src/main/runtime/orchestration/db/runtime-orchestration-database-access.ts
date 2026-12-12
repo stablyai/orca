@@ -129,6 +129,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.bindWorkerTerminalAutoRelease(db)
       // Recover deadlines armed before a restart.
       getWorkerTerminalAutoReleaseScheduler(this).rearm()
+      this.rearmWorkerTimeBudgets()
       this.continueRestoredWorkerMail(db)
       // No terminal prompt's hold survives a restart; its card must not stay answerable.
       closeOrphanedTerminalApprovals(db)

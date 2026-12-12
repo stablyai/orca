@@ -17,6 +17,7 @@ import type {
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../../shared/workspace-layout/layout-owner-switch'
 import { exposeDispatchContext } from './dispatch-context-exposure'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
+import { projectWorkerTimeBudget } from '../../../../../../../shared/orchestration/workers/worker-time-budget'
 
 /** Recover live handles by recorded process incarnation so stale durable handles cannot hide and leak running workers. */
 export async function inspectWorkerTerminal(
@@ -188,7 +189,13 @@ export async function showContextOnlyWorker(
 }
 
 // Decode residual_resources once and emit only residualResources; competing raw/parsed forms obscure authority.
-export function exposeWorker(worker: WorkerDispatchRow) {
+export function exposeWorker(
+  worker: WorkerDispatchRow,
+  /** Its Dispatch, for the deadline of a worker started with `--budget-minutes`. */
+  dispatch?: Pick<DispatchContextRow, 'created_at' | 'completed_at'>
+) {
+  const startOptions: unknown = JSON.parse(worker.start_options)
+  const timeBudget = dispatch && projectWorkerTimeBudget(dispatch, startOptions, Date.now())
   return {
     dispatchId: worker.dispatch_id,
     runtimeEpoch: worker.runtime_epoch,
@@ -199,7 +206,8 @@ export function exposeWorker(worker: WorkerDispatchRow) {
     setupState: worker.setup_state,
     effects: JSON.parse(worker.effects) as unknown[],
     residualResources: JSON.parse(worker.residual_resources) as unknown[],
-    startOptions: JSON.parse(worker.start_options) as unknown,
+    startOptions,
+    ...(timeBudget ? { timeBudget } : {}),
     lastError: worker.last_error,
     createdAt: worker.created_at,
     updatedAt: worker.updated_at
