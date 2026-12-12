@@ -38,6 +38,7 @@ describe('OpenAiTranscriptionSession', () => {
       expect(form.get('model')).toBe('gpt-transcribe')
       expect(form.getAll('languages[]')).toEqual(['de'])
       expect(form.has('language')).toBe(false)
+      expect(form.getAll('keywords[]')).toEqual(['Orca', 'transcribe.cpp'])
       const file = form.get('file')
       if (!(file instanceof File)) {
         throw new Error('Expected WAV upload')
@@ -54,7 +55,8 @@ describe('OpenAiTranscriptionSession', () => {
         apiKey: 'test-key',
         label: 'OpenAI'
       }),
-      'de'
+      'de',
+      ['Orca', 'Vec<T>', 'two\nlines', 'transcribe.cpp']
     )
     const input = new Float32Array([
       -2,
@@ -85,7 +87,7 @@ describe('OpenAiTranscriptionSession', () => {
     ])
   })
 
-  it('sends a keyless server the singular language field and no Authorization header', async () => {
+  it('sends a keyless server the singular language field, no keywords and no Authorization header', async () => {
     let sent: RequestInit | undefined
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
       sent = init
@@ -98,7 +100,8 @@ describe('OpenAiTranscriptionSession', () => {
         apiKey: '',
         label: '127.0.0.1:8000'
       }),
-      'es'
+      'es',
+      ['Orca']
     )
     session.feedAudio(new Float32Array(160), 16000)
 
@@ -109,6 +112,7 @@ describe('OpenAiTranscriptionSession', () => {
     }
     expect(form.get('language')).toBe('es')
     expect(form.has('languages[]')).toBe(false)
+    expect(form.has('keywords[]')).toBe(false)
     expect(sent?.headers).toEqual({})
   })
 })
