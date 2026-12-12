@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
@@ -115,8 +116,8 @@ export function BotItemsFilterButton({
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
-              variant="ghost"
-              size="icon-sm"
+              variant="ghost-muted"
+              size="icon-xs"
               aria-label={
                 named
                   ? t('bots.groups.items.filterNamed', 'Filter items, filtered by {{filter}}', {
@@ -126,11 +127,11 @@ export function BotItemsFilterButton({
               }
               className="relative"
             >
-              <ListFilter />
+              <ListFilter className={cn('size-3.5', on && 'text-foreground')} />
               {on ? (
                 <span
                   aria-hidden
-                  className="absolute right-1 top-1 size-1.5 rounded-full bg-foreground"
+                  className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-foreground"
                 />
               ) : null}
             </Button>
