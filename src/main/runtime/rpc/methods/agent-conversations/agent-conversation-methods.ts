@@ -15,15 +15,12 @@ import type {
 } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
 import {
   agentConversationPlaces,
-  projectAgentConversationList
+  listAgentConversations
 } from '../../../agent-conversations/agent-conversation-list'
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
-
-// Listing reads every workspace's open agents, so no workspace page may hide one.
-const AGENT_LIST_WORKTREE_LIMIT = 10_000
 
 /** `orca agent list/show/read/send/wait`: agents by their Orca session ID. Only `send` writes: one
  *  message into a chat, kept under its request ID; the rest never send to, start or wake an agent. */
@@ -34,12 +31,7 @@ export const AGENT_CONVERSATION_METHODS = [
     share: 'not-shared',
     params: AgentListParams,
     handler: async (params, { runtime }): Promise<AgentListResult> =>
-      projectAgentConversationList(
-        await runtime.getWorktreePs(AGENT_LIST_WORKTREE_LIMIT, true, false, params.worktreeId, {
-          includeSidebarHidden: true
-        }),
-        params
-      )
+      listAgentConversations(runtime, params)
   }),
   defineMethod({
     name: 'agent.show',

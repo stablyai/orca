@@ -110,6 +110,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     id: '--id <id>              Plugin id (default: the folder name)',
     name: '--name <display name>  Plugin name shown in Orca'
   },
+  'host load': {
+    all: '--all                  This machine and every saved paired server, one row each'
+  },
   'environment update': {
     force: '--force                Restart over running terminals instead of deferring the update',
     yes: '--yes                  With --force, accept that uncounted terminals the server runs itself end'

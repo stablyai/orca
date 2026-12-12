@@ -25,6 +25,11 @@ export const LAZY_HOST_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   ),
   prefixRpcMethodGroup(
     [],
+    async () => (await import('./host-management/host-load')).HOST_LOAD_METHODS,
+    { exactNames: ['host.load'] }
+  ),
+  prefixRpcMethodGroup(
+    [],
     async () =>
       (await import('./client-events/runtime-client-capabilities'))
         .RUNTIME_CLIENT_CAPABILITY_METHODS,

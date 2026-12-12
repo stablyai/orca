@@ -35,6 +35,8 @@ export const USAGE_ANALYTICS_RUNTIME_CAPABILITY = 'usage.analytics.v1' as const
 // A Mac answers settings for the phones it relays, so read this from the host that answers the write.
 export const HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY =
   'settings.host-notification-settings.v1' as const
+// Hosts without it answer host.load with method_not_found; `orca host load` shows them as unsupported.
+export const HOST_LOAD_RUNTIME_CAPABILITY = 'host.load.v1' as const
 
 // The paired host itself: status, environments, control, updates and the servers it manages.
 export const HOST_RUNTIME_CAPABILITIES = [
@@ -55,5 +57,6 @@ export const HOST_RUNTIME_CAPABILITIES = [
   ENVIRONMENT_DOCTOR_RUNTIME_CAPABILITY,
   USAGE_ANALYTICS_RUNTIME_CAPABILITY,
   HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY,
+  HOST_LOAD_RUNTIME_CAPABILITY,
   RUNTIME_BINARY_CHANNELS_CAPABILITY
 ] as const

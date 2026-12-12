@@ -968,6 +968,7 @@
     "google.sheets.write",
     "host.declareClient",
     "host.gitBash.isAvailable",
+    "host.load",
     "host.peerDesktops",
     "host.platform",
     "host.pwsh.isAvailable",
