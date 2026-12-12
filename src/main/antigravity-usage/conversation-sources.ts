@@ -54,6 +54,7 @@ async function entries(path: string, unavailable: Set<string>) {
 export type ConversationRoots = {
   roots: string[]
   listedSlotParents: Set<string>
+  unavailableSlotParents?: ReadonlySet<string>
 }
 
 export async function conversationRoots(
@@ -95,7 +96,7 @@ export async function conversationRoots(
       ...[...ANTIGRAVITY_HISTORY_ROOTS, ANTIGRAVITY_ACP_HOME].map((name) => join(home, name))
     )
   }
-  return { roots: [...new Set(roots)], listedSlotParents }
+  return { roots: [...new Set(roots)], listedSlotParents, unavailableSlotParents: unavailable }
 }
 
 export type Source = {

@@ -14,6 +14,8 @@ import { clearUsageProviderData } from '../usage/usage-provider-slices'
 /** Whether the shown host computes usage: `unknown` when it could not be asked, so its reads report the failure. */
 export type StatsHostUsageSupport = 'checking' | 'supported' | 'unsupported' | 'unknown'
 
+type RefreshUsage = (supportsAntigravity: boolean) => void
+
 export type StatsSlice = {
   statsSummary: StatsSummary | null
   /** The host Stats & Usage reads, picked with the Settings Host picker. */
@@ -23,12 +25,14 @@ export type StatsSlice = {
   statsHostSupportsAntigravity: boolean
   statsHostUsageSupport: StatsHostUsageSupport
   setStatsHost: (host: RuntimeClientTarget) => void
-  /** Shown again, or contact came back: read the host again, keeping its numbers meanwhile. */
-  renewStatsHostView: () => void
+  /** Manual refresh waits for the renewed view to identify its supported providers. */
+  renewStatsHostView: (refreshUsage?: RefreshUsage) => void
   fetchStatsSummary: () => Promise<void>
 }
 
 export const createStatsSlice: StateCreator<AppState, [], [], StatsSlice> = (set, get) => {
+  // A contact notification can supersede the probe that a manual refresh started.
+  let refreshAfterProbe: RefreshUsage | undefined
   const startView = (host: RuntimeClientTarget, patch: Partial<AppState>): void => {
     const epoch = get().statsHostEpoch + 1
     set({
@@ -42,7 +46,19 @@ export const createStatsSlice: StateCreator<AppState, [], [], StatsSlice> = (set
           ? { statsHostUsageSupport: 'checking' }
           : {})
     })
+    const finish = () => {
+      const state = get()
+      if (state.statsHostEpoch !== epoch) {
+        return
+      }
+      const refresh = refreshAfterProbe
+      refreshAfterProbe = undefined
+      if (state.statsHostUsageSupport !== 'unsupported') {
+        refresh?.(state.statsHostSupportsAntigravity)
+      }
+    }
     if (host.kind === 'local') {
+      finish()
       return
     }
     void runtimeEnvironmentSupportsCapabilities(
@@ -57,11 +73,13 @@ export const createStatsSlice: StateCreator<AppState, [], [], StatsSlice> = (set
             statsHostUsageSupport: usage ? 'supported' : 'unsupported',
             statsHostSupportsAntigravity: antigravity === true
           })
+          finish()
         }
       },
       () => {
         if (get().statsHostEpoch === epoch) {
           set({ statsHostUsageSupport: 'unknown' })
+          finish()
         }
       }
     )
@@ -77,6 +95,7 @@ export const createStatsSlice: StateCreator<AppState, [], [], StatsSlice> = (set
       if (usageHostKey(get().statsHost) === usageHostKey(host)) {
         return
       }
+      refreshAfterProbe = undefined
       startView(host, {
         statsSummary: null,
         statsHostUsageSupport: 'checking',
@@ -85,7 +104,10 @@ export const createStatsSlice: StateCreator<AppState, [], [], StatsSlice> = (set
       })
     },
 
-    renewStatsHostView: () => startView(get().statsHost, {}),
+    renewStatsHostView: (refreshUsage) => {
+      refreshAfterProbe = refreshUsage ?? refreshAfterProbe
+      startView(get().statsHost, {})
+    },
 
     fetchStatsSummary: async () => {
       const host = get().statsHost

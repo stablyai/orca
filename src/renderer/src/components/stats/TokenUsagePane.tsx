@@ -207,7 +207,7 @@ export function TokenUsagePane({
           />
         </div>
         <p className="px-1 text-xs text-muted-foreground">
-          {t('usage.measured.noCostNote', 'Session logs record token usage only.')}
+          {t('usage.measured.noCostNote', 'This view shows token usage without a cost estimate.')}
         </p>
 
         <TokenUsageDetails

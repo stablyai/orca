@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -25,16 +25,26 @@ const first = '{"type":"PLANNER_RESPONSE","source":"MODEL","step_index":1,"input
 const second = '{"type":"PLANNER_RESPONSE","source":"MODEL","step_index":2,"input_tokens":20}'
 
 it('keeps the last complete transcript across an interrupted rewrite', async () => {
-  const { file, scan } = fixture()
+  const { file, logs, scan } = fixture()
   writeFileSync(file, `${first}\n${second}`)
+  utimesSync(file, 2, 2)
   const initial = await scan()
   expect(initial.sessions[0]?.totalTokens).toBe(30)
   writeFileSync(file, `${first}\n${second.slice(0, -1)}`)
   expect((await scan()).sessions[0]?.totalTokens).toBe(10)
   const interrupted = await scan(initial.sources)
   expect(interrupted.sessions[0]?.totalTokens).toBe(30)
-  writeFileSync(file, second)
-  expect((await scan(interrupted.sources)).sessions[0]?.totalTokens).toBe(20)
+  const chunks = join(logs, 'chunks', 'transcript')
+  mkdirSync(chunks, { recursive: true })
+  const backup = join(chunks, '1.jsonl')
+  writeFileSync(backup, second)
+  utimesSync(backup, 1, 1)
+  expect((await scan(interrupted.sources)).sessions[0]?.totalTokens).toBe(30)
+  utimesSync(backup, 3, 3)
+  const recovered = await scan(interrupted.sources)
+  expect(recovered.sessions[0]?.totalTokens).toBe(20)
+  writeFileSync(file, first)
+  expect((await scan(recovered.sources)).sessions[0]?.totalTokens).toBe(10)
 })
 
 it('retains a fallback chunk series on I/O failure and releases it on confirmed removal', async () => {

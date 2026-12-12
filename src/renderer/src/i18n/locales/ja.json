@@ -34245,7 +34245,7 @@
   },
   "usage": {
     "measured": {
-      "noCostNote": "セッションログにはトークン使用量のみが記録されます。",
+      "noCostNote": "ここではトークン使用量を表示し、費用の見積もりは表示しません。",
       "title": "{{provider}} 使用状況のトラッキング",
       "enableLabel": "{{provider}} の使用状況分析を有効にする",
       "disabledDescription": "ローカルの {{provider}} セッションログを読み取り、トークン、モデル、セッションの統計を表示します。",

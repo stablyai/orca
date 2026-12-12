@@ -188,11 +188,7 @@ export function UsageOverviewPane({
     failureGroups.size > 0 ||
     Object.values(knownProviders).some((state) => !state)
 
-  const handleRefresh = (): void => {
-    if (supportUnknown) {
-      renewStatsHostView()
-      return
-    }
+  const refreshProviders = (includeAntigravity: boolean): void => {
     void Promise.all([
       claudeScanState?.enabled || claudeFailure || !claudeScanState
         ? refreshClaudeUsage()
@@ -203,7 +199,7 @@ export function UsageOverviewPane({
       openCodeScanState?.enabled || openCodeFailure || !openCodeScanState
         ? refreshOpenCodeUsage()
         : Promise.resolve(),
-      supportsAntigravity &&
+      includeAntigravity &&
       (antigravityScanState?.enabled || antigravityFailure || !antigravityScanState)
         ? refreshAntigravityUsage()
         : Promise.resolve(),
@@ -211,6 +207,14 @@ export function UsageOverviewPane({
         ? refreshMuseUsage()
         : Promise.resolve()
     ])
+  }
+
+  const handleRefresh = (): void => {
+    if (supportUnknown) {
+      renewStatsHostView(refreshProviders)
+    } else {
+      refreshProviders(supportsAntigravity)
+    }
   }
 
   return (

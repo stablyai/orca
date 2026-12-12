@@ -34166,7 +34166,7 @@
   },
   "usage": {
     "measured": {
-      "noCostNote": "Oturum günlükleri yalnızca token kullanımını kaydeder.",
+      "noCostNote": "Bu görünümde token kullanımı maliyet tahmini olmadan gösterilir.",
       "title": "{{provider}} Kullanım Takibi",
       "enableLabel": "{{provider}} kullanım analizlerini etkinleştir",
       "disabledDescription": "Token, model ve oturum istatistiklerini göstermek için yerel {{provider}} oturum günlüklerini okur.",

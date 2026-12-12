@@ -85,7 +85,7 @@ export function createUsageProjection<T extends UsageProviderTypes<string, strin
       current.projectSelection = undefined
     }
   }
-  const projectAfterRefresh = async () => {
+  const projectUntilIdle = async () => {
     let latest = await project(false)
     let joins = 0
     while (
@@ -106,5 +106,5 @@ export function createUsageProjection<T extends UsageProviderTypes<string, strin
     }
     return latest
   }
-  return { project, projectAfterRefresh }
+  return { projectBeforeRefresh: () => project(true), projectUntilIdle }
 }

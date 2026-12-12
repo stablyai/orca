@@ -1,5 +1,5 @@
-import { meterKey, expandTotal, type Breakdown, type indexCoverage } from './generation-coverage'
-import { indexIdentities, indexSteps, sameMeter } from './conversation-links'
+import type { createClaims, Breakdown, indexCoverage } from './generation-coverage'
+import { indexIdentities, indexSteps, meterKey, sameMeter } from './conversation-links'
 import type { MeasuredCall, UsageReading } from './measured-calls'
 
 type Source = {
@@ -167,16 +167,16 @@ function collectSlots(sources: Source[], coverage: ReturnType<typeof indexCovera
   for (const source of sources) {
     for (const row of source.calls) {
       const index = linkedStep(row)
-      const observe = (reading: UsageReading, retry: boolean): Observation | null => {
-        const split = coverage(reading)
-        return split === 'component'
-          ? null
-          : { row, source, reading, identity: identify(reading), retry, split }
+      const observe = (reading: UsageReading, retry: boolean): Observation => {
+        const { id, reading: linked } = identify(reading)
+        const split = coverage.splitOf(linked)
+        const identity = split && id ? JSON.stringify([id, meterKey(linked)]) : id
+        return { row, source, reading: linked, identity, retry, split }
       }
       const primary = row.primary && observe(row.primary, false)
-      const attempts = row.attempts
-        .map((attempt) => observe(attempt, true))
-        .filter((item) => item !== null)
+      const attempts = coverage.verified.has(row)
+        ? []
+        : row.attempts.map((attempt) => observe(attempt, true))
       const slot =
         index !== undefined
           ? `step:${index}`
@@ -217,7 +217,7 @@ function collectSlots(sources: Source[], coverage: ReturnType<typeof indexCovera
 export function resolveConversation(
   sources: Source[],
   coverage: ReturnType<typeof indexCoverage>,
-  recorded: Set<string>
+  claim: ReturnType<typeof createClaims>
 ) {
   const readings = Array.from(collectSlots(sources, coverage).values()).flatMap(selectSlot)
   readings.sort((a, b) => priority[a.row.kind] - priority[b.row.kind])
@@ -235,20 +235,7 @@ export function resolveConversation(
     events.push(item)
   }
   return events.flatMap(({ row, reading: total, source, split }) => {
-    if (total.responseId && recorded.has(total.responseId)) {
-      return []
-    }
-    const parts = expandTotal(total, split)
-    const fresh = split
-      ? parts.filter((part) => !part.responseId || !recorded.has(part.responseId))
-      : parts
-    if (total.responseId) {
-      recorded.add(total.responseId)
-    }
-    return fresh.map((reading) => {
-      if (reading.responseId) {
-        recorded.add(reading.responseId)
-      }
+    return claim(total, split).map((reading) => {
       return {
         ...reading,
         reasoningOutputTokens: reading.reasoningOutputTokens ?? 0,

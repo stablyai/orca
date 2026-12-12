@@ -83,7 +83,7 @@ export function createUsageProviderSlice<
       }
       operation = current
       const api = config.getApi(target)
-      const { project, projectAfterRefresh } = createUsageProjection<T>(
+      const { projectBeforeRefresh, projectUntilIdle } = createUsageProjection<T>(
         api,
         config,
         host,
@@ -131,7 +131,8 @@ export function createUsageProviderSlice<
                 update(view, {
                   scanState: next === 2 || pending === 2 ? { ...state, isScanning: true } : state
                 })
-                const baseline = await project(next > 0)
+                const baseline =
+                  next === 0 ? await projectUntilIdle() : await projectBeforeRefresh()
                 if (ended(current)) {
                   throw new Error('Usage disconnected.')
                 }
@@ -143,7 +144,7 @@ export function createUsageProviderSlice<
                     throw new Error('Usage disconnected.')
                   }
                   current.phase = 'projecting'
-                  const completed = await projectAfterRefresh()
+                  const completed = await projectUntilIdle()
                   if (ended(current)) {
                     throw new Error('Usage disconnected.')
                   }

@@ -7,6 +7,7 @@ import type { createUsageService } from '../../backend/usage-service'
 import { claudeProfileTranscriptDirs } from '../../claude-usage/transcript-file-discovery'
 import { managedOpenCodeAccountDataDirs } from '../../opencode/accounts/opencode-managed-account-data-dirs'
 import { provideHostUsageAnalytics } from '../../usage/host-usage-analytics'
+import type { UsageStoreHost } from '../../usage/usage-store-host'
 import { UsageWorktreeHistory } from '../../usage/worktree-attribution/usage-worktree-history'
 import { readUsageWorktreeCatalog } from '../../usage/worktree-attribution/usage-worktree-metadata'
 
@@ -19,7 +20,8 @@ export type OrcadUsageClients = {
 export function installOrcadUsageService(
   store: Store,
   userDataPath: string,
-  registerCleanup: (cleanup: BackendServiceCleanup) => void
+  registerCleanup: (cleanup: BackendServiceCleanup) => void,
+  host: Pick<UsageStoreHost, 'antigravityWslSources'>
 ): OrcadUsageClients {
   // Built now so worktrees removed before the first usage read stay in the Orca scope.
   const worktrees = new UsageWorktreeHistory(
@@ -41,6 +43,7 @@ export function installOrcadUsageService(
       createUsageService({
         signal: abort.signal,
         userDataPath,
+        antigravityWslSources: host.antigravityWslSources,
         readCatalog: () => readUsageWorktreeCatalog(worktrees),
         claudeProfileDirs: async () => claudeProfileTranscriptDirs(),
         openCodeAccountDataDirs: async () => managedOpenCodeAccountDataDirs(),

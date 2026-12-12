@@ -106,7 +106,7 @@ export function createBackendDesktopCapabilities(
       const readers = await prepareOpenCodeWslReaders(
         homes,
         homes.map((home) => join(home, '.gemini')),
-        { waitForReady: params === true, reportPending: true, signal }
+        { waitForReady: params === true, signal }
       )
       return { confirmed, homes, readers }
     }

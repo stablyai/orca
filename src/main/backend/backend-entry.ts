@@ -189,11 +189,17 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
     watchdog: !isRuntime,
     registerCleanup: (cleanup) => lifetime.add(cleanup),
     activate: async (registerCleanup) => {
+      const antigravityWslSources = async (waitForReady: boolean, signal: AbortSignal) => {
+        const sources = await control!.call('usage.antigravityWslSources', waitForReady, signal)
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Private desktop control returns the typed WSL reader configuration.
+        return sources as AntigravityWslSources
+      }
       if (isRuntime) {
         const { startDesktopBackendRuntimeHost } = await import('./backend-runtime-host')
         runtimeHost = await startDesktopBackendRuntimeHost({
           config,
           control: control!,
+          antigravityWslSources,
           abortSignal: abort.signal,
           progress,
           registerCleanup,
@@ -218,11 +224,7 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
           const dirs = await call('usage.openCodeAccountDataDirs')
           return Array.isArray(dirs) ? dirs.filter((dir) => typeof dir === 'string') : []
         },
-        antigravityWslSources: async (waitForReady, signal) => {
-          const sources = await control!.call('usage.antigravityWslSources', waitForReady, signal)
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The desktop owns discovery and returns its typed WSL reader configuration over private IPC.
-          return sources as AntigravityWslSources
-        },
+        antigravityWslSources,
         telemetry: {
           isEnabled: async () => (await call('usage.telemetry.enabled')) === true,
           capture: async (totals) =>

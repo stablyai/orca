@@ -29,7 +29,8 @@ import {
 } from './conversation-sources'
 import { readConversationDatabase } from './conversation-database'
 import { validCall, type ConversationReadings } from './measured-calls'
-import { indexCoverage } from './generation-coverage'
+import { orderConversations } from './conversation-links'
+import { indexCoverage, createClaims } from './generation-coverage'
 import { resolveConversation } from './merge-measured-calls'
 import { readTranscript } from './transcript'
 
@@ -121,50 +122,84 @@ function validSnapshot(entry: CachedConversation) {
   )
 }
 
+type SourceRead =
+  | { status: 'complete'; record: CachedConversation }
+  | { status: 'absent'; record?: undefined }
+  | { status: 'partial'; record?: CachedConversation }
+
+async function readCandidate(
+  source: Source,
+  cached: CachedConversation | undefined,
+  budget: UsageScanReadBudget
+): Promise<SourceRead> {
+  try {
+    const record = await readSource(source, cached, budget)
+    if (!record) {
+      return { status: 'absent' }
+    }
+    if (!record.incomplete) {
+      return { status: 'complete', record }
+    }
+    // A valid prefix is useful on first read, but cannot replace a complete snapshot.
+    if (!cached || cached.incomplete) {
+      return { status: 'partial', record }
+    }
+  } catch (error) {
+    if (isMissingTranscriptPathError(error)) {
+      return { status: 'absent' }
+    }
+  }
+  return { status: 'partial', record: cached }
+}
+
 async function readWithFallback(
   source: Source,
   cached: Map<string, CachedConversation>,
-  budget: UsageScanReadBudget,
-  unavailable: Set<string>
-): Promise<CachedConversation | undefined> {
-  let retained = cached.get(source.path)
-  try {
-    const record = await readSource(source, retained, budget)
-    if (!record?.incomplete) {
-      return record ?? undefined
-    }
-    // A valid prefix is useful on first read, but cannot replace a complete snapshot.
-    if (retained && !retained.incomplete) {
-      return retained
-    }
-    retained = record
-  } catch (error) {
-    if (isMissingTranscriptPathError(error)) {
-      retained = undefined
-    } else if (source.database) {
-      unavailable.add(source.path)
-    }
+  budget: UsageScanReadBudget
+): Promise<SourceRead> {
+  const primary = await readCandidate(source, cached.get(source.path), budget)
+  if (primary.status === 'complete') {
+    return primary
   }
   const chunks = await fallbackChunks(source)
   if (!chunks) {
-    return retained
+    return primary
   }
-  if ('unavailablePath' in chunks) {
-    unavailable.add(chunks.unavailablePath)
-    return cached.get(chunks.unavailablePath) ?? retained
+  const backup: SourceRead =
+    'unavailablePath' in chunks
+      ? { status: 'partial', record: cached.get(chunks.unavailablePath) }
+      : await readCandidate(chunks, cached.get(chunks.path), budget)
+  // A stale chunk series must not roll back a newer complete standalone snapshot.
+  if (
+    primary.status === 'partial' &&
+    primary.record &&
+    !primary.record.incomplete &&
+    backup.status === 'complete' &&
+    backup.record.mtimeMs < primary.record.mtimeMs
+  ) {
+    return primary
   }
-  const backup = await readWithFallback(chunks, cached, budget, unavailable)
-  return backup?.incomplete && retained ? retained : (backup ?? retained)
+  if (primary.status === 'absent' || backup.status === 'complete') {
+    return backup
+  }
+  if (
+    backup.status === 'partial' &&
+    backup.record &&
+    (!primary.record || (primary.record.incomplete && !backup.record.incomplete))
+  ) {
+    return backup
+  }
+  return primary
 }
 
 export async function scanAntigravityUsage(
-  { roots, listedSlotParents }: ConversationRoots,
+  { roots, listedSlotParents, unavailableSlotParents }: ConversationRoots,
   worktrees: UsageScanWorktreeRef[],
   previous: CachedConversation[],
   progress: (count: number) => void,
   checkpoint: (sources: CachedConversation[]) => Promise<void>
 ) {
-  const unavailable = new Set<string>()
+  const unavailable = new Set(unavailableSlotParents)
   const groups = await discoverSources(roots, unavailable)
   const cached = new Map(previous.filter(validSnapshot).map((entry) => [entry.path, entry]))
   const offline = new Set<string>()
@@ -191,9 +226,14 @@ export async function scanAntigravityUsage(
   for (const sources of groups.values()) {
     const workspaces = new Map<string, string | null>()
     for (const source of sources) {
-      const record = offline.has(source.path)
-        ? cached.get(source.path)
-        : await readWithFallback(source, cached, budget, unavailable)
+      let record = cached.get(source.path)
+      if (!offline.has(source.path)) {
+        const result = await readWithFallback(source, cached, budget)
+        if (result.status === 'partial') {
+          unavailable.add(source.path)
+        }
+        record = result.record
+      }
       if (!record) {
         continue
       }
@@ -211,21 +251,12 @@ export async function scanAntigravityUsage(
     }
   }
 
-  // Forks copy responses. Visit ancestors first so only a surviving owner contributes.
-  const conversations = Array.from(
-    Map.groupBy(current.values(), (record) => record.id),
-    ([sessionId, records]) => ({
-      sessionId,
-      records: records.sort((a, b) => a.path.localeCompare(b.path)),
-      depth: Math.max(...records.map((record) => record.ancestorIds.length))
-    })
-  )
-  conversations.sort((a, b) => a.depth - b.depth || a.sessionId.localeCompare(b.sessionId))
+  const conversations = orderConversations(current.values())
   const coverage = indexCoverage(conversations.flatMap(({ records }) => records))
-  const recorded = new Set<string>()
+  const claim = createClaims(coverage)
   for (const { sessionId, records } of conversations) {
     const fallbackCwd = records.find((record) => record.cwd)?.cwd ?? null
-    for (const call of resolveConversation(records, coverage, recorded)) {
+    for (const call of resolveConversation(records, coverage, claim)) {
       const event = attributeUsageEvent(
         { ...call, sessionId, cwd: call.cwd ?? fallbackCwd },
         resolver

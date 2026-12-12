@@ -34820,7 +34820,7 @@
   },
   "usage": {
     "measured": {
-      "noCostNote": "Les journaux de session indiquent uniquement le nombre de tokens utilisés.",
+      "noCostNote": "Cette vue affiche la consommation de tokens sans estimation du coût.",
       "title": "Suivi de l’utilisation pour {{provider}}",
       "enableLabel": "Activer l’analyse de l’utilisation pour {{provider}}",
       "disabledDescription": "Lit les journaux de session {{provider}} locaux pour afficher les statistiques de tokens, de modèles et de sessions.",

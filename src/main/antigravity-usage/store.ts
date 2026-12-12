@@ -36,6 +36,8 @@ import type {
   AntigravityUsageSession
 } from './types'
 
+type ScanResult = Awaited<ReturnType<typeof scanTokenUsageViaWorker>>
+
 export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
   'processedFiles',
   AntigravityUsagePersistedState,
@@ -52,8 +54,8 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
       sourceKey: 'processedFiles',
       dataPresenceKey: 'hasAnyAntigravityData',
       scan: async (worktrees, sourceCache, signal) => {
-        const scan = async (wsl: AntigravityWslSources, preview = false) => {
-          const result = await scanTokenUsageViaWorker({
+        const result = await this.scanSources(signal, (wsl) =>
+          scanTokenUsageViaWorker({
             operation: 'scan',
             providerId: 'antigravity',
             worktrees,
@@ -61,61 +63,13 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
             userData: host.userDataPath,
             wsl
           })
-          signal.throwIfAborted()
-          if (preview || result.wslReadFailed) {
-            this.state.sessions = result.sessions
-            this.state.dailyAggregates = result.dailyAggregates
-            // A previous successful scan cannot vouch for this partial snapshot.
-            this.state.worktreeFingerprint = null
-            if (!preview) {
-              throw new Error('Could not read all Antigravity usage in WSL. Refresh to retry.')
-            }
-          }
-          return result
-        }
-        if (!host.antigravityWslSources) {
-          return scan({ confirmed: true, homes: [], readers: [] })
-        }
-        const wsl = await host.antigravityWslSources(false, signal)
-        signal.throwIfAborted()
-        const pending = wsl.readers.filter((reader) => reader.pending)
-        if (wsl.confirmed && !pending.length) {
-          return scan(wsl)
-        }
-        const waiting = new Set(pending.map((reader) => reader.distro.toLowerCase()))
-        const available = await scan(
-          {
-            confirmed: wsl.confirmed,
-            homes: wsl.homes.filter(
-              (home) => !waiting.has(parseWslUncPath(home)?.distro.toLowerCase() ?? '')
-            ),
-            readers: wsl.readers.filter((reader) => !reader.pending)
-          },
-          true
         )
         signal.throwIfAborted()
-        for (const publish of this.partialSnapshotListeners) {
-          publish()
+        if (result.wslReadFailed) {
+          this.keepPartial(result)
+          throw new Error('Could not read all Antigravity usage in WSL. Refresh to retry.')
         }
-        const ready = await host.antigravityWslSources(true, signal)
-        signal.throwIfAborted()
-        if (!ready.confirmed) {
-          throw new Error('Could not confirm running WSL distributions. Refresh to retry.')
-        }
-        if (!ready.homes.length) {
-          return available
-        }
-        const fallback = new Map(
-          pending
-            .filter((reader) => reader.executable)
-            .map((reader) => [reader.distro.toLowerCase(), reader])
-        )
-        return scan({
-          ...ready,
-          readers: ready.readers.map((reader) =>
-            reader.executable ? reader : (fallback.get(reader.distro.toLowerCase()) ?? reader)
-          )
-        })
+        return result
       },
       splitCacheFile: splitUsageCacheFileViaWorker
     })
@@ -182,6 +136,61 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
   ): Promise<AntigravityUsageSessionRow[]> {
     await this.refresh(false)
     return buildTokenUsageRecentSessions(this.getFilteredSessions(scope, range), limit)
+  }
+
+  private keepPartial(result: ScanResult) {
+    this.state.sessions = result.sessions
+    this.state.dailyAggregates = result.dailyAggregates
+    // A previous successful scan cannot vouch for this partial snapshot.
+    this.state.worktreeFingerprint = null
+  }
+
+  private async scanSources(
+    signal: AbortSignal,
+    scan: (wsl: AntigravityWslSources) => Promise<ScanResult>
+  ) {
+    const { host } = this
+    if (!host.antigravityWslSources) {
+      return scan({ confirmed: true, homes: [], readers: [] })
+    }
+    const wsl = await host.antigravityWslSources(false, signal)
+    signal.throwIfAborted()
+    const pending = wsl.readers.filter((reader) => reader.pending)
+    if (wsl.confirmed && !pending.length) {
+      return scan(wsl)
+    }
+    const waiting = new Set(pending.map((reader) => reader.distro.toLowerCase()))
+    const available = await scan({
+      confirmed: wsl.confirmed,
+      homes: wsl.homes.filter(
+        (home) => !waiting.has(parseWslUncPath(home)?.distro.toLowerCase() ?? '')
+      ),
+      readers: wsl.readers.filter((reader) => !reader.pending)
+    })
+    signal.throwIfAborted()
+    this.keepPartial(available)
+    for (const publish of this.partialSnapshotListeners) {
+      publish()
+    }
+    const ready = await host.antigravityWslSources(true, signal)
+    signal.throwIfAborted()
+    if (!ready.confirmed) {
+      throw new Error('Could not confirm running WSL distributions. Refresh to retry.')
+    }
+    if (!ready.homes.length) {
+      return available
+    }
+    const fallback = new Map(
+      pending
+        .filter((reader) => reader.executable)
+        .map((reader) => [reader.distro.toLowerCase(), reader])
+    )
+    return scan({
+      ...ready,
+      readers: ready.readers.map((reader) =>
+        reader.executable ? reader : (fallback.get(reader.distro.toLowerCase()) ?? reader)
+      )
+    })
   }
 
   private buildSummary(

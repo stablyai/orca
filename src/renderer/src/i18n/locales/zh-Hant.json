@@ -34261,7 +34261,7 @@
   },
   "usage": {
     "measured": {
-      "noCostNote": "工作階段記錄僅包含 Token 用量。",
+      "noCostNote": "此處顯示 Token 用量，不估算費用。",
       "title": "{{provider}} 用量追蹤",
       "enableLabel": "啟用 {{provider}} 用量分析",
       "disabledDescription": "讀取本機 {{provider}} 工作階段記錄，顯示 Token、模型與工作階段統計。",

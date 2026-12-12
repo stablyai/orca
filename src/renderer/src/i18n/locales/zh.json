@@ -34245,7 +34245,7 @@
   },
   "usage": {
     "measured": {
-      "noCostNote": "会话日志仅记录 token 用量。",
+      "noCostNote": "此处显示 token 用量，不估算费用。",
       "title": "{{provider}} 使用情况跟踪",
       "enableLabel": "启用 {{provider}} 使用情况分析",
       "disabledDescription": "读取本地 {{provider}} 会话日志以显示token、模型和会话统计信息",

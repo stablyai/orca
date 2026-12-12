@@ -34820,7 +34820,7 @@
   },
   "usage": {
     "measured": {
-      "noCostNote": "Los registros de sesión solo indican el uso de tokens.",
+      "noCostNote": "Esta vista muestra el uso de tokens sin estimar el coste.",
       "title": "Seguimiento de uso de {{provider}}",
       "enableLabel": "Activar análisis de uso de {{provider}}",
       "disabledDescription": "Lee los registros de sesión locales de {{provider}} para mostrar estadísticas de tokens, modelos y sesiones.",

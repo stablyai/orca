@@ -34242,7 +34242,7 @@
   },
   "usage": {
     "measured": {
-      "noCostNote": "Sitzungsprotokolle erfassen nur den Tokenverbrauch.",
+      "noCostNote": "Diese Ansicht zeigt den Tokenverbrauch ohne Kostenschätzung.",
       "title": "Erfassung der {{provider}}-Nutzung",
       "enableLabel": "Nutzungsanalyse für {{provider}} aktivieren",
       "disabledDescription": "Liest lokale {{provider}}-Sitzungsprotokolle, um Statistiken zu Token, Modellen und Sitzungen anzuzeigen.",

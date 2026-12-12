@@ -318,7 +318,7 @@ it('joins an anonymous generation to its metered step across effort-specific mod
       CREATE TABLE steps(idx INTEGER, metadata BLOB);
       CREATE TABLE gen_metadata(idx INTEGER, data BLOB);
       INSERT INTO steps VALUES (5, X'4a021028');
-      INSERT INTO gen_metadata VALUES (1, X'0a13220210288a0104120210289a010567656d6d6112020405');
+      INSERT INTO gen_metadata VALUES (1, X'0a13220210288a0104120210289a010567656d6d611203040505');
     `)
   } finally {
     db.close()
@@ -356,11 +356,11 @@ it('credits the original response before the fork and reclaims it after parent r
       db.exec(
         "CREATE TABLE steps(idx INTEGER, metadata BLOB); INSERT INTO steps VALUES (1, X'4a0510285a0161')"
       )
-      if (id === 'a') {
-        db.exec(
-          "CREATE TABLE parent_references(data BLOB); INSERT INTO parent_references VALUES (X'32017a')"
-        )
-      }
+      // a references z, which only references its own (now absent) parent.
+      db.exec('CREATE TABLE parent_references(data BLOB)')
+      db.prepare('INSERT INTO parent_references VALUES (?)').run(
+        Buffer.from(id === 'a' ? '32017a' : '320170', 'hex')
+      )
     } finally {
       db.close()
     }
@@ -374,6 +374,43 @@ it('credits the original response before the fork and reclaims it after parent r
   expect((await scan([root], result.sources)).sessions).toMatchObject([
     { sessionId: 'a', totalTokens: 40 }
   ])
+})
+
+it('credits each distinct retry to its earliest surviving session, even when the total reuses an ID', async () => {
+  const root = fixture()
+  const dir = join(root, 'conversations')
+  mkdirSync(dir)
+  const child = new Database(join(dir, 'a.db'))
+  try {
+    // The fork reports a=100 with components a=60 and b=40.
+    child.exec(`
+      CREATE TABLE parent_references(data BLOB);
+      INSERT INTO parent_references VALUES (X'32017a');
+      CREATE TABLE gen_metadata(idx INTEGER, data BLOB);
+      INSERT INTO gen_metadata VALUES (1, X'0a1b220510645a01618a01071205103c5a01618a0107120510285a0162120101');
+    `)
+  } finally {
+    child.close()
+  }
+  const parent = new Database(join(dir, 'z.db'))
+  try {
+    parent.exec('CREATE TABLE steps(idx INTEGER, metadata BLOB)')
+    for (const amount of [60, 70]) {
+      parent
+        .prepare('INSERT OR REPLACE INTO steps(rowid, idx, metadata) VALUES (1, 1, ?)')
+        .run(Buffer.from([74, 5, 16, amount, 90, 1, 97]))
+      const result = await scan([root])
+      expect(
+        result.sessions.map(({ sessionId, totalTokens }) => [sessionId, totalTokens]).sort()
+      ).toEqual([
+        ['a', 40],
+        ['z', amount]
+      ])
+      expect((await scan([], result.sources.toReversed())).sessions).toEqual(result.sessions)
+    }
+  } finally {
+    parent.close()
+  }
 })
 
 it('preserves the exact retry breakdown when a fork also reports the aggregate response', async () => {
@@ -484,7 +521,7 @@ it('links a generation to the only compatible transcript step among its referenc
   try {
     db.exec(`
       CREATE TABLE gen_metadata(idx INTEGER, data BLOB);
-      INSERT INTO gen_metadata VALUES (0, X'0a0422021028120400830105');
+      INSERT INTO gen_metadata VALUES (0, X'0a04220210281206008301830105');
     `)
   } finally {
     db.close()

@@ -34256,7 +34256,7 @@
   },
   "usage": {
     "measured": {
-      "noCostNote": "세션 로그에는 토큰 사용량만 기록됩니다.",
+      "noCostNote": "이 화면에는 예상 비용 없이 토큰 사용량이 표시됩니다.",
       "title": "{{provider}} 사용량 추적",
       "enableLabel": "{{provider}} 사용량 분석 사용",
       "disabledDescription": "로컬 {{provider}} 세션 로그를 읽어 토큰, 모델, 세션 통계를 표시합니다.",

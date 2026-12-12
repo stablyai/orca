@@ -34298,7 +34298,7 @@
   },
   "usage": {
     "measured": {
-      "noCostNote": "Session logs record token usage only.",
+      "noCostNote": "This view shows token usage without a cost estimate.",
       "title": "{{provider}} Usage Tracking",
       "enableLabel": "Enable {{provider}} usage analytics",
       "disabledDescription": "Reads local {{provider}} session logs to show token, model, and session stats.",
