@@ -128,6 +128,12 @@ export type MobileDesktopRelayHosts = {
       onClose: () => void
     }
   ) => MobileDesktopRelayHostWatch | Promise<MobileDesktopRelayHostWatch>
+  /** The server's notifications stream (every event it sends phones); absent where main can't open one. */
+  watchNotices?: (
+    host: Pick<MobileDesktopRelayHost, 'environmentId'>,
+    expected: NonNullable<MobileDesktopRelayCallOptions['expected']>,
+    callbacks: { onEvent: (event: unknown) => void; onClose: () => void }
+  ) => Promise<MobileDesktopRelayHostWatch>
 }
 
 export type MobileDesktopRelayHostWatch = {
