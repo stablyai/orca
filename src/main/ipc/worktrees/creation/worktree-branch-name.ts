@@ -39,12 +39,12 @@ export function computeValidatedBranchName(
   if (prefix === null) {
     return sanitizedName
   }
-  if (getBranchPrefixIssue(prefix) !== null) {
+  if (getBranchPrefixIssue(prefix, process.platform) !== null) {
     // Git username lookup can return error payloads; skip invalid derived prefixes but reject custom ones.
     if (settings.branchPrefix === 'git-username') {
       return sanitizedName
     }
-    assertBranchPrefixValid(prefix)
+    assertBranchPrefixValid(prefix, process.platform)
   }
   return `${prefix}/${sanitizedName}`
 }

@@ -2,6 +2,7 @@ import { extractExecError } from '../command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../command-runner/hosted-cli/gh-exec-file'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { parseHostedRemote } from '../remotes/hosted-remote-url'
+import { getBranchPrefixIssue } from '../../../shared/git/branches/branch-prefix'
 import { resolveDefaultBaseRefViaExec } from '../../../shared/git/refs/git-default-base-ref'
 import { createGitConfigSnapshotRunner } from '../../../shared/git/commands/git-config-snapshot-runner'
 
@@ -46,8 +47,7 @@ export function isBranchSafeHostedLogin(value: string): boolean {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)) {
     return false
   }
-  // Dot placements git check-ref-format rejects; `.lock` is case-sensitive there too.
-  return !value.includes('..') && !value.endsWith('.') && !value.endsWith('.lock')
+  return getBranchPrefixIssue(value, process.platform) === null
 }
 
 function normalizeHostedLogin(value: string): string {
