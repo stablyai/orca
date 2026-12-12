@@ -169,14 +169,14 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
     return
   }
 
-  if (state.historyMode === 'paginated' && payload.type === 'item_completed') {
-    if (consumeCodexCompletedMessage(accumulator, payload, record.timestamp)) {
-      state.titleSource = 'user'
+  if (state.historyMode === 'paginated') {
+    if (payload.type === 'item_completed') {
+      if (consumeCodexCompletedMessage(accumulator, payload, record.timestamp)) {
+        state.titleSource = 'user'
+      }
+      return
     }
-    return
-  }
-
-  if (payload.type === 'user_message' || payload.type === 'agent_message') {
+  } else if (payload.type === 'user_message' || payload.type === 'agent_message') {
     if (consumeCodexLegacyEventMessage(accumulator, payload, record.timestamp)) {
       state.titleSource = 'user'
     }
