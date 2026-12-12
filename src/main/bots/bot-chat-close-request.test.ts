@@ -160,7 +160,7 @@ describe('bots.chats.close', () => {
       ).chats
     const listed = async (all = false) =>
       (await readBotChats(runtime, bot, null, all)).map((row) => [row.id, row.closed])
-    return { rig: r, close, listed, items: store }
+    return { rig: r, close, listed, items: store, db: d }
   }
 
   it('ends an idle side chat: it leaves the list, takes no mail, and keeps its record', async () => {
@@ -220,6 +220,32 @@ describe('bots.chats.close', () => {
     const refusedOutcome = await close([SIDE])
     expect(refusedOutcome).toEqual([expect.objectContaining({ chatId: SIDE, closed: false })])
     expect(refusedOutcome[0]!.reason).toMatch(/open items/)
+    expect(await listed()).toContainEqual([SIDE, false])
+
+    expect(await close([SIDE], { force: true })).toEqual([
+      { chatId: SIDE, title: null, closed: true }
+    ])
+  })
+
+  it('leaves a chat with running workers open, unless forced', async () => {
+    const { close, listed, db } = await setup()
+    const run = db.createRun({
+      objective: 'side work',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: SIDE
+    })
+    const task = db.createTask({ runId: run.id, spec: 'side work', taskTitle: 'Side task' })
+    db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'term_worker',
+      creator: { kind: 'system' },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+
+    const refusedOutcome = await close([SIDE])
+    expect(refusedOutcome).toEqual([expect.objectContaining({ chatId: SIDE, closed: false })])
+    expect(refusedOutcome[0]!.reason).toMatch(/running workers/)
     expect(await listed()).toContainEqual([SIDE, false])
 
     expect(await close([SIDE], { force: true })).toEqual([

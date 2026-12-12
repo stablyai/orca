@@ -16,6 +16,7 @@ import {
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { botChatMailReach } from '../runtime/rpc/methods/bots-chat-reach'
 import { isThreadLinkedChat } from './bot-finished-chat-close'
+import { readSideChatRuns, sideChatBoundAutomations } from './bot-side-chat-active-runs'
 
 const rootOf = (id: string) => (isOrcaSessionId(id) ? canonicalOrcaSessionId(id) : id)
 
@@ -27,8 +28,8 @@ const refused = (chatId: string, title: string | null, reason: string): BotChatC
 })
 
 /** Closes `chatId` unless it is a Home Chat, the asking chat, a thread's chat, holds an open item
- *  (unless `force`), or has a turn running or queued. `callerSessionId` is the chat asking,
- *  refused so a turn never ends its own chat. */
+ *  or running workers/automations (unless `force`), or has a turn running or queued.
+ *  `callerSessionId` is the chat asking, refused so a turn never ends its own chat. */
 export async function closeBotChatOnRequest(
   runtime: OrcaRuntimeService,
   bot: Bot,
@@ -76,6 +77,35 @@ export async function closeBotChatOnRequest(
         'It still holds open items. Close them first, or pass --force to close it anyway.'
       )
     }
+    let owed: { runs: number; automations: boolean } | null = null
+    try {
+      const orchDb = runtime.getExistingOrchestrationDb?.() ?? runtime.getOrchestrationDb()
+      const fromIds = ids.filter(isOrcaSessionId)
+      owed = {
+        runs: readSideChatRuns(orchDb, fromIds).runIds.length,
+        automations: sideChatBoundAutomations(
+          runtime.listAutomations?.() ?? [],
+          bot.id,
+          new Set(ids)
+        ).some((a) => a.enabled)
+      }
+    } catch {
+      owed = null
+    }
+    if (!owed) {
+      return refused(
+        chatId,
+        title,
+        'Could not check its running workers. Close it once they can be read.'
+      )
+    }
+    if (owed.runs > 0 || owed.automations) {
+      return refused(
+        chatId,
+        title,
+        'It still has running workers or chat-bound automations. Wait for them, or pass --force to close it anyway.'
+      )
+    }
   }
   const busy = 'A turn is running or queued in it. Close it once it is idle.'
   // A chat with no agent up can still hold a queued message that would start one.
@@ -93,14 +123,18 @@ export async function closeBotChatOnRequest(
     const live = resolveLineageRunningSession(store, sessionId)
     return live.kind === 'here' && live.sessionId === sessionId
   }
+  let admissionRefused = false
   const outcome = await closeStructuredAgentSessionChild(sessionId, {
     runtime,
     // A manual close retires the tab on purpose; only automatic closes require it backgrounded.
     closesHeldTab: true,
-    admitClose: (work) => work.state === 'idle' && stillThisSession()
+    admitClose: (work) => {
+      admissionRefused = !(work.state === 'idle' && stillThisSession())
+      return !admissionRefused
+    }
   })
   if (outcome.stopped) {
     return { chatId, title, closed: true }
   }
-  return refused(chatId, title, outcome.whenStartEnds ? (outcome.reason ?? busy) : busy)
+  return refused(chatId, title, admissionRefused ? busy : (outcome.reason ?? busy))
 }
