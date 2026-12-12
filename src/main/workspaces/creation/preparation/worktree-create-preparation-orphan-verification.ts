@@ -24,6 +24,7 @@ import {
   getErrorCode,
   type AddWorktreeOptions
 } from '../../../git/worktrees/worktree-operation-options'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 export const MAX_PREPARATION_MARKER_BYTES = 4096n
 
@@ -49,7 +50,7 @@ export async function isOrphanPathMissing(
   }
 }
 
-function matchesCheckoutIdentity(
+export function matchesCheckoutIdentity(
   stat: {
     isDirectory(): boolean
     isSymbolicLink(): boolean
@@ -72,10 +73,11 @@ function matchesCheckoutIdentity(
   )
 }
 
-async function hasLiveGitPointer(
+export async function hasLiveGitPointer(
   entryWorktreePath: string,
   hostEntryPath: string,
   canonicalCommonDir: string,
+  options: AddWorktreeOptions,
   metadataOptions: GitMetadataPathOptions,
   signal: AbortSignal
 ): Promise<boolean> {
@@ -105,7 +107,10 @@ async function hasLiveGitPointer(
     return true
   }
   const pointedAdmin = resolveGitMetadataPath(entryWorktreePath, marker, metadataOptions)
-  if (!pointedAdmin || !(await isOrphanPathMissing(pointedAdmin, signal))) {
+  if (!pointedAdmin || (await blockedWslDistroForPath(pointedAdmin, options.wslDistro))) {
+    return true
+  }
+  if (!(await isOrphanPathMissing(pointedAdmin, signal))) {
     return true
   }
   const pathApi = isWindowsAbsolutePathLike(pointedAdmin) ? win32 : posix
@@ -119,10 +124,10 @@ async function hasLiveGitPointer(
     return true
   }
   const commonParent = pathApi.dirname(worktreesDir)
-  return (await canonicalPreparationHostKey(commonParent)) !== canonicalCommonDir
+  return (await canonicalPreparationHostKey(commonParent, signal)) !== canonicalCommonDir
 }
 
-async function hasRegisteredMatchOrDescendant(
+export async function hasRegisteredMatchOrDescendant(
   repoPath: string,
   hostEntryPath: string,
   options: AddWorktreeOptions,
@@ -134,7 +139,7 @@ async function hasRegisteredMatchOrDescendant(
     signal,
     includeCreatePreparations: true
   })
-  const entryKey = await canonicalPreparationHostKey(hostEntryPath)
+  const entryKey = await canonicalPreparationHostKey(hostEntryPath, signal)
   for (const row of listed) {
     signal.throwIfAborted()
     const rowHost = resolveWorktreeHostPath(row.path, metadataOptions)
@@ -147,7 +152,10 @@ async function hasRegisteredMatchOrDescendant(
     ) {
       return true
     }
-    const rowKey = await canonicalPreparationHostKey(rowHost)
+    if (await blockedWslDistroForPath(rowHost, options.wslDistro)) {
+      return true
+    }
+    const rowKey = await canonicalPreparationHostKey(rowHost, signal)
     if (areWorktreePathsEqual(rowKey, entryKey) || isWorktreePathDescendant(rowKey, entryKey)) {
       return true
     }
@@ -155,29 +163,15 @@ async function hasRegisteredMatchOrDescendant(
   return false
 }
 
-/** Revalidates parent, marker, checkout identity, `.git` target, and strict Git registrations before each delete pass. */
-export async function verifyOrphanCandidateSafeToDelete(params: {
-  repoPath: string
+export async function verifyParentAndMarkerUnchanged(params: {
   prepRootFsPath: string
   prepRootStat: { dev: bigint; ino: bigint }
   candidate: VerifiedOrphanCandidate
   machine: string
   canonicalCommonDir: string
-  options: AddWorktreeOptions
-  metadataOptions: GitMetadataPathOptions
   signal: AbortSignal
 }): Promise<boolean> {
-  const {
-    repoPath,
-    prepRootFsPath,
-    prepRootStat,
-    candidate,
-    machine,
-    canonicalCommonDir,
-    options,
-    metadataOptions,
-    signal
-  } = params
+  const { prepRootFsPath, prepRootStat, candidate, machine, canonicalCommonDir, signal } = params
   try {
     const currentPrepRoot = await waitForPromiseWithSignal(lstatBigInt(prepRootFsPath), signal)
     if (
@@ -204,12 +198,63 @@ export async function verifyOrphanCandidateSafeToDelete(params: {
     const currentMarker = parsePreparationOwnershipMarker(
       await waitForPromiseWithSignal(readUtf8File(candidate.markerPath), signal)
     )
+    return Boolean(
+      currentMarker &&
+      currentMarker.preparationId === candidate.marker.preparationId &&
+      currentMarker.machine === machine &&
+      currentMarker.repoCommonDir === canonicalCommonDir &&
+      currentMarker.checkoutIdentity === candidate.marker.checkoutIdentity &&
+      currentMarker.lockReason === candidate.marker.lockReason
+    )
+  } catch {
+    return false
+  }
+}
+
+/** Runs slow registration checks first, then immediately revalidates parent, marker, checkout, and `.git`. */
+export async function verifyOrphanCandidateSafeToDelete(params: {
+  repoPath: string
+  prepRootFsPath: string
+  prepRootStat: { dev: bigint; ino: bigint }
+  candidate: VerifiedOrphanCandidate
+  machine: string
+  canonicalCommonDir: string
+  options: AddWorktreeOptions
+  metadataOptions: GitMetadataPathOptions
+  signal: AbortSignal
+}): Promise<boolean> {
+  const {
+    repoPath,
+    prepRootFsPath,
+    prepRootStat,
+    candidate,
+    machine,
+    canonicalCommonDir,
+    options,
+    metadataOptions,
+    signal
+  } = params
+  try {
     if (
-      !currentMarker ||
-      currentMarker.preparationId !== candidate.marker.preparationId ||
-      currentMarker.machine !== machine ||
-      currentMarker.repoCommonDir !== canonicalCommonDir ||
-      currentMarker.checkoutIdentity !== candidate.marker.checkoutIdentity
+      await hasRegisteredMatchOrDescendant(
+        repoPath,
+        candidate.hostEntryPath,
+        options,
+        metadataOptions,
+        signal
+      )
+    ) {
+      return false
+    }
+    if (
+      !(await verifyParentAndMarkerUnchanged({
+        prepRootFsPath,
+        prepRootStat,
+        candidate,
+        machine,
+        canonicalCommonDir,
+        signal
+      }))
     ) {
       return false
     }
@@ -220,20 +265,10 @@ export async function verifyOrphanCandidateSafeToDelete(params: {
     if (!matchesCheckoutIdentity(currentEntryStat, candidate.expectedIdentity)) {
       return false
     }
-    if (
-      await hasLiveGitPointer(
-        candidate.entryWorktreePath,
-        candidate.hostEntryPath,
-        canonicalCommonDir,
-        metadataOptions,
-        signal
-      )
-    ) {
-      return false
-    }
-    return !(await hasRegisteredMatchOrDescendant(
-      repoPath,
+    return !(await hasLiveGitPointer(
+      candidate.entryWorktreePath,
       candidate.hostEntryPath,
+      canonicalCommonDir,
       options,
       metadataOptions,
       signal

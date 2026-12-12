@@ -1,5 +1,6 @@
 import { dirname, posix, win32 } from 'node:path'
 import { writeFile } from 'node:fs/promises'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import {
   resolveWorktreeHostPath,
@@ -12,10 +13,17 @@ import {
   WORKTREE_CREATE_PREPARATION_DIRECTORY,
   WORKTREE_CREATE_PREPARATION_MARKER_SUFFIX
 } from '../../../../shared/worktree/creation/create-preparation'
-import { realpath, unlink } from '../../../filesystem/asar-transparent-fs'
+import {
+  lstatBigInt,
+  readUtf8File,
+  realpath,
+  unlink
+} from '../../../filesystem/asar-transparent-fs'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { canonicalWorktreePath } from '../catalog/worktree-path-comparison'
 import type { WorktreePreparationOperation } from './worktree-preparation-operation'
+
+const MAX_OWNERSHIP_MARKER_BYTES = 4096n
 
 function stripWin32Namespace(value: string): string {
   if (value.startsWith('\\\\?\\UNC\\')) {
@@ -24,9 +32,20 @@ function stripWin32Namespace(value: string): string {
   return value.startsWith('\\\\?\\') ? value.slice('\\\\?\\'.length) : value
 }
 
-export async function canonicalPreparationHostKey(targetPath: string): Promise<string> {
+export async function canonicalPreparationHostKey(
+  targetPath: string,
+  signal?: AbortSignal
+): Promise<string> {
+  signal?.throwIfAborted()
   const hostPath = toHostFilesystemPath(targetPath)
-  const resolved = await realpath(hostPath).catch(() => targetPath)
+  const resolved = await (
+    signal ? waitForPromiseWithSignal(realpath(hostPath), signal) : realpath(hostPath)
+  ).catch((error: unknown) => {
+    if (signal?.aborted) {
+      throw error
+    }
+    return targetPath
+  })
   return canonicalWorktreePath(stripWin32Namespace(resolved))
 }
 
@@ -125,13 +144,33 @@ export async function writePreparationOwnershipMarker(
 
 export async function unlinkPreparationOwnershipMarker(
   worktreePath: string,
+  expectedLockReason?: string,
   options: GitMetadataPathOptions = {}
 ): Promise<void> {
+  if (!expectedLockReason) {
+    return
+  }
   const target = resolvePreparationOwnershipMarkerPath(worktreePath, options)
   if (!target) {
     return
   }
-  await unlink(target.markerHostPath).catch(() => {})
+  try {
+    const stat = await lstatBigInt(target.markerHostPath)
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_OWNERSHIP_MARKER_BYTES) {
+      return
+    }
+    const marker = parsePreparationOwnershipMarker(await readUtf8File(target.markerHostPath))
+    if (
+      !marker ||
+      marker.preparationId !== target.preparationId ||
+      marker.lockReason !== expectedLockReason
+    ) {
+      return
+    }
+    await unlink(target.markerHostPath)
+  } catch {
+    // Best-effort marker cleanup must never mask checkout removal or finalization.
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

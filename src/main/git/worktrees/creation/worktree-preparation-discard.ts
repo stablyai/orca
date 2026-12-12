@@ -201,7 +201,7 @@ export async function performDiscardPreparedWorktree(
         originalLockPath
       )
       if (gitDir === null) {
-        await unlinkPreparationOwnershipMarker(worktreePath, options)
+        await unlinkPreparationOwnershipMarker(worktreePath, expectedLockReason, options)
         return 'removed'
       }
     }
@@ -225,7 +225,7 @@ export async function performDiscardPreparedWorktree(
     ) {
       throw new Error('The prepared checkout or its registration remains after removal.')
     }
-    await unlinkPreparationOwnershipMarker(worktreePath, options)
+    await unlinkPreparationOwnershipMarker(worktreePath, expectedLockReason, options)
     return 'removed'
   } finally {
     invalidateWslLinkedWorktreeGitRouting(worktreePath)

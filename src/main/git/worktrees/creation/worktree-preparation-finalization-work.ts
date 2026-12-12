@@ -114,7 +114,7 @@ export async function performPreparedWorktreeFinalization(
           invalidateWslLinkedWorktreeGitRouting(preparedPath)
           invalidateWslLinkedWorktreeGitRouting(worktreePath)
         }
-        await unlinkPreparationOwnershipMarker(preparedPath, finalizeGitOptions)
+        await unlinkPreparationOwnershipMarker(preparedPath, expectedLockReason, finalizeGitOptions)
         await verifyOwnership()
         await gitExecFileAsync(
           ['checkout', '--no-track', '-b', branch, targetHead],

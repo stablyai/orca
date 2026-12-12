@@ -284,15 +284,41 @@ describe('prepared checkout identity guard when .git is missing', () => {
       return originalKill(pid, signal)
     })
 
-    // Exercise concurrent coalescing: first call omits workspaceRoot, second passes root.
+    // Exercise concurrent coalescing across an omitted root plus two distinct workspace roots.
+    const secondRoot = join(root, 'second-workspace-root')
+    const secondPrepRoot = join(secondRoot, '.orca-preparing')
+    await mkdir(secondPrepRoot, { recursive: true })
+    const secondOrphanId = `${deadPid}-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`
+    const secondOrphan = join(secondPrepRoot, secondOrphanId)
+    await prepareWorktreeCreateCheckout(repo, secondOrphan, 'HEAD', deadReason('second-root'), {})
+    const secondAdmin = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
+      cwd: secondOrphan,
+      encoding: 'utf8'
+    }).trim()
+    await rm(secondAdmin, { recursive: true, force: true })
+
+    // Preexisting unrelated file at marker path must survive discard of a preparation with that id.
+    const collidingId = `${process.pid}-cccccccc-cccc-4ccc-8ccc-cccccccccccc`
+    const collidingPrep = join(prepRoot, collidingId)
+    const collidingMarker = join(prepRoot, `${collidingId}.orca-prep.json`)
+    await writeFile(collidingMarker, 'unrelated user file\n')
+    const collidingReason = createWorktreePreparationLockReason('session-collision')
+    await addLockedWorktreePreparation(repo, collidingPrep, 'HEAD', collidingReason, {})
+    await expect(
+      performDiscardPreparedWorktree(repo, collidingPrep, {}, collidingReason)
+    ).resolves.toBe('removed')
+    expect(await readFile(collidingMarker, 'utf8')).toBe('unrelated user file\n')
+
     await Promise.all([
       startStalePreparationCleanup(repo, repo, {}),
-      startStalePreparationCleanup(repo, repo, {}, root)
+      startStalePreparationCleanup(repo, repo, {}, root),
+      startStalePreparationCleanup(repo, repo, {}, secondRoot)
     ])
     await resetStalePreparationCleanupForTests()
 
     await expect(lstat(orphaned)).rejects.toMatchObject({ code: 'ENOENT' })
     await expect(lstat(orphanMarker)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(lstat(secondOrphan)).rejects.toMatchObject({ code: 'ENOENT' })
     expect(await readFile(join(unowned, 'user-edits.txt'), 'utf8')).toBe('unowned user work\n')
     expect((await lstat(otherHostOrphan)).isDirectory()).toBe(true)
     expect((await lstat(repaired)).isDirectory()).toBe(true)
