@@ -13728,7 +13728,8 @@
           "description": "从此客户端检查和更新已配对的 Orca 服务器",
           "serverCountOne": "1 台已配对服务器",
           "fdd271abf0": "远程 Orca 服务器",
-          "newerCount": "{{value0}} 台服务器的版本比此应用更新"
+          "newerCount": "{{value0}} 台服务器的版本比此应用更新",
+          "olderCount": "{{value0}} 台服务器的版本比此应用更旧"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "版本不可用",
@@ -13772,6 +13773,7 @@
           "devBuildHelp": "远程更新已关闭：此服务器运行的是开发版本。请从其源码目录更新。",
           "legacyHelp": "此服务器无法远程更新，请在服务器主机上更新 Orca",
           "managedOverSshRowMenuHelp": "此桌面客户端通过 SSH 更新此服务器。请在“远程 Orca 服务器”中打开此服务器的 ⋯ 菜单，并选择“更新此主机上的 Orca”。",
+          "olderThanClient": "版本低于此应用",
           "pinnedUpdateUnsupportedHelp": "远程更新已关闭：此服务器版本过旧，无法执行你团队的更新策略。请在服务器上手动更新一次 Orca，以启用自动更新。",
           "updatesDisabledByPolicyHelp": "远程更新已关闭：你的团队已禁用 Orca 更新。"
         },

@@ -10772,6 +10772,7 @@
           "devBuildHelp": "As atualizações remotas estão desativadas: este servidor executa uma versão de desenvolvimento. Atualize-a a partir do checkout do código-fonte.",
           "legacyHelp": "Atualize este servidor manualmente uma vez para habilitar atualizações remotas.",
           "managedOverSshRowMenuHelp": "Este cliente de desktop atualiza o servidor via SSH. Em “Servidores Orca Remotos”, selecione “Atualizar Orca neste host” no menu ⋯ do servidor.",
+          "olderThanClient": "Mais antigo que este app",
           "pinnedUpdateUnsupportedHelp": "As atualizações remotas estão desativadas: este servidor é antigo demais para aplicar a política de atualização da sua equipe. Atualize o Orca no servidor manualmente uma vez para habilitar as atualizações automáticas.",
           "updatesDisabledByPolicyHelp": "As atualizações remotas estão desativadas: sua equipe desativou as atualizações do Orca."
         },
@@ -10975,7 +10976,8 @@
           "description": "Verifique e atualize servidores Orca pareados a partir deste cliente.",
           "serverCountOne": "1 servidor pareado",
           "fdd271abf0": "Servidores Orca Remotos",
-          "newerCount": "{{value0}} com versão mais recente que a deste aplicativo"
+          "newerCount": "{{value0}} com versão mais recente que a deste aplicativo",
+          "olderCount": "{{value0}} com versão mais antiga que a deste aplicativo"
         },
         "BrowserTerminalLinkActionsSetting": {
           "titleV2": "Cliques em links de arquivos e URLs",
