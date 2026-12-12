@@ -3,6 +3,8 @@ import type { editor } from 'monaco-editor'
 import type { VimAdapterInstance } from 'monaco-vim'
 import { useAppStore } from '@/store/index'
 
+const loadVim = () => import('monaco-vim')
+
 export function VimStatusBar({
   editor,
   onSave
@@ -26,7 +28,7 @@ export function VimStatusBar({
       vim?.dispose()
       vim = undefined
     }
-    void import('monaco-vim')
+    void loadVim()
       .then(({ VimMode, StatusBar }) => {
         if (disposed || !editor.getModel()) {
           return
