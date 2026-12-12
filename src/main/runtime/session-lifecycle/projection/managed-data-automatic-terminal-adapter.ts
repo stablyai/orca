@@ -51,7 +51,7 @@ export function createManagedDataAutomaticTerminalAdapter(
   }
   // The profile list is a file read; reread it only after the service reports a change.
   let watched: ReturnType<typeof service> | undefined
-  let active: string | null | undefined
+  let active: { id: string | null } | undefined
   const hostAccount = () => {
     const current = service()
     if (current !== watched) {
@@ -61,8 +61,9 @@ export function createManagedDataAutomaticTerminalAdapter(
         active = undefined
       })
     }
-    active ??= current.list(provider).activeAccountId
-    return active
+    // Boxed so the user's own store (null) stays cached too.
+    active ??= { id: current.list(provider).activeAccountId }
+    return active.id
   }
   return {
     agents,

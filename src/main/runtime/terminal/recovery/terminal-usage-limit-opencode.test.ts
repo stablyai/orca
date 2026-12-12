@@ -6,7 +6,6 @@ import { createHookListenerState } from '../../../../shared/agent-hook-listener/
 import { normalizeOpenCodeFamilyEvent } from '../../../../shared/agent-hook-listener/providers/opencode-family/opencode-family-events'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { writeSecureFile } from '../../../../shared/secure-storage/secure-file'
-import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import { createManagedDataSwitchAdapter } from '../../../managed-data-accounts/automatic-managed-data-account-switch'
 import {
   commitManagedDataPaneProfile,
@@ -23,6 +22,7 @@ import { detectOpenCodeTerminalUsageLimit } from './terminal-usage-limit-detect'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
+const C = '33333333-3333-4333-8333-333333333333'
 const NOW = Date.UTC(2026, 11, 12, 18, 0, 0)
 const PANE_KEY = 'tab-1:leaf-1'
 const PTY_ID = 'pty-opencode-1'
@@ -31,7 +31,7 @@ let root: string
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
   root = mkdtempSync(join(tmpdir(), 'orca-opencode-terminal-limit-'))
-  for (const id of [A, B]) {
+  for (const id of [A, B, C]) {
     mkdirSync(join(root, 'opencode', id, 'data'), { recursive: true })
   }
   writeSecureFile(
@@ -39,7 +39,8 @@ beforeEach(() => {
     JSON.stringify({
       accounts: [
         { id: A, label: 'Work', integrations: [], createdAt: 0 },
-        { id: B, label: 'Personal', integrations: [], createdAt: 1 }
+        { id: B, label: 'Personal', integrations: [], createdAt: 1 },
+        { id: C, label: 'Team', integrations: [], createdAt: 2 }
       ],
       activeAccountId: A
     })
@@ -48,48 +49,60 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   forgetManagedDataPaneProfile(PTY_ID)
+  forgetManagedDataPaneProfile(`${PTY_ID}-2`)
   rmSync(root, { recursive: true, force: true })
 })
 
 /** The row Orca keeps for the Idle an OpenCode plugin posts after a failed root turn. */
-function rowFromPlugin(fields: Record<string, unknown>): AgentStatusIpcPayload {
+function rowFromPlugin(fields: Record<string, unknown>, paneKey = PANE_KEY): AgentStatusIpcPayload {
   const parsed = normalizeOpenCodeFamilyEvent(
     'opencode2',
     createHookListenerState(),
     'SessionIdle',
     '',
-    PANE_KEY,
+    paneKey,
     { root_state: 'done', ...fields }
   )!
   return {
     ...parsed,
-    paneKey: PANE_KEY,
+    paneKey,
     connectionId: null,
     receivedAt: NOW,
     stateStartedAt: parsed.mainAgent!.stateStartedAt
   } as AgentStatusIpcPayload
 }
 
-async function runTurnEnd(row: AgentStatusIpcPayload, launchedOn: string | null | 'unknown') {
-  if (launchedOn !== 'unknown') {
-    noteManagedDataLaunchProfile(PTY_ID, { provider: 'opencode', accountId: launchedOn })
-    commitManagedDataPaneProfile(PTY_ID, false)
+type LimitedPane = { paneKey: string; ptyId: string; row: AgentStatusIpcPayload }
+
+async function runTurnEnds(panes: { pane: LimitedPane; launchedOn: string | null | 'unknown' }[]) {
+  for (const { pane, launchedOn } of panes) {
+    if (launchedOn !== 'unknown') {
+      noteManagedDataLaunchProfile(pane.ptyId, { provider: 'opencode', accountId: launchedOn })
+      commitManagedDataPaneProfile(pane.ptyId, false)
+    }
   }
+  const byKey = new Map(panes.map(({ pane }) => [pane.paneKey, pane]))
   const service = new ManagedDataAccountService(root)
   const select = vi.spyOn(service, 'select')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch reads only these settings.
   let settings = { automaticAccountSwitching: true } as AccountSwitchSettings
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter reads only pane identity and liveness.
-  const pty = { ptyId: PTY_ID, connectionId: null, connected: true } as RuntimePtyWorktreeRecord
+  const ptyOf = (paneKey: string) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter reads only pane identity and liveness.
+    ({
+      ptyId: byKey.get(paneKey)!.ptyId,
+      paneKey,
+      connectionId: null,
+      connected: true
+    }) as RuntimePtyWorktreeRecord
   const terminal = createManagedDataAutomaticTerminalAdapter(
     'opencode',
     ['opencode', 'opencode2'],
     detectOpenCodeTerminalUsageLimit,
     {
-      getPtyRecordForPaneKey: () => pty,
-      paneOfPty: () => ({ paneKey: PANE_KEY }),
-      getAgentStatusRowsForPane: () => [row],
-      snapshotAgyHostPtys: () => [pty]
+      getPtyRecordForPaneKey: ptyOf,
+      paneOfPty: (pty) => ({ paneKey: pty?.paneKey ?? null }),
+      getAgentStatusRowsForPane: (paneKey) => [byKey.get(paneKey)!.row],
+      snapshotAgyHostPtys: () => [...byKey.keys()].map(ptyOf)
     },
     () => service
   )
@@ -118,29 +131,39 @@ async function runTurnEnd(row: AgentStatusIpcPayload, launchedOn: string | null 
       kind: 'opencode',
       locator: { kind: 'managed', managedProfileId: A }
     }),
-    readHookRow: () => row,
+    readHookRow: (paneKey) => byKey.get(paneKey)?.row ?? null,
     phaseOf: () => 'done',
     readCooldowns: () => settings.accountCooldowns?.opencode,
     now: Date.now
   })
-  const change: AgentPaneChange = {
-    kind: 'moved',
-    paneKey: PANE_KEY,
-    workspace: { worktreeId: 'wt-1', sshHostId: null },
-    from: 'working',
-    to: 'done',
-    at: NOW,
-    transition: 'errored'
+  for (const { pane } of panes) {
+    trigger.observe({
+      kind: 'moved',
+      paneKey: pane.paneKey,
+      workspace: { worktreeId: 'wt-1', sshHostId: null },
+      from: 'working',
+      to: 'done',
+      at: NOW,
+      transition: 'errored'
+    })
   }
-  trigger.observe(change)
-  const outcome = await trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
+  const outcomes = await Promise.all(
+    panes.map(({ pane }) => trigger.awaitLimitSwitch(pane.paneKey, pane.row.stateStartedAt))
+  )
   return {
-    outcome,
+    outcomes,
     selects: select.mock.calls.length,
     active: service.list('opencode').activeAccountId,
     cooldownA: settings.accountCooldowns?.opencode?.[A],
     restarts: restart.mock.calls.length
   }
+}
+
+async function runTurnEnd(row: AgentStatusIpcPayload, launchedOn: string | null | 'unknown') {
+  const { outcomes, ...rest } = await runTurnEnds([
+    { pane: { paneKey: PANE_KEY, ptyId: PTY_ID, row }, launchedOn }
+  ])
+  return { outcome: outcomes[0], ...rest }
 }
 
 it.each([
@@ -181,3 +204,25 @@ it.each([
     }
   }
 )
+
+it('a pane on a left profile neither answers nor blocks a limit on the active profile', async () => {
+  const limit = {
+    root_turn_error_name: 'provider.rate-limit',
+    root_turn_error_resets_at: NOW + 3_600_000
+  }
+  const left = {
+    paneKey: 'tab-2:leaf-1',
+    ptyId: `${PTY_ID}-2`,
+    row: rowFromPlugin(limit, 'tab-2:leaf-1')
+  }
+  const active = { paneKey: PANE_KEY, ptyId: PTY_ID, row: rowFromPlugin(limit) }
+  const result = await runTurnEnds([
+    { pane: left, launchedOn: B },
+    { pane: active, launchedOn: A }
+  ])
+  expect(result).toMatchObject({ selects: 1, active: C, restarts: 0 })
+  expect(result.outcomes).toEqual([
+    { outcome: 'unmoved', reasonText: 'This worker stays on Personal. New workers use Work.' },
+    { outcome: 'unmoved', reasonText: 'This worker stays on Work. New workers use Team.' }
+  ])
+})

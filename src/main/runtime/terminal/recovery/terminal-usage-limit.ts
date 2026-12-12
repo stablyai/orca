@@ -43,7 +43,7 @@ export class TerminalUsageLimit {
   private readonly settledOutcomeKeys = new Set<string>()
   private readonly inFlightSwitchByProvider = new Map<
     AutomaticSwitchProvider,
-    Promise<AutomaticAccountSwitchResult | undefined>
+    { account: string | null; promise: Promise<AutomaticAccountSwitchResult | undefined> }
   >()
   private readonly limitReached = new AutomaticSwitchLimitReachedDeduper()
   private readonly startedAt: number
@@ -233,8 +233,10 @@ export class TerminalUsageLimit {
       for (let attempt = 0; attempt < 2 && result === undefined && stillOnAccount(); attempt++) {
         const inFlight = this.inFlightSwitchByProvider.get(adapter.provider)
         if (inFlight) {
-          result = await inFlight
-          if (attempt === 0) {
+          // Another account's switch only orders this one; its result answers a different pane.
+          const shared = await inFlight.promise
+          result = inFlight.account === account ? shared : undefined
+          if (attempt === 0 || result === undefined) {
             continue
           }
           break
@@ -282,11 +284,12 @@ export class TerminalUsageLimit {
             })
           )
         })()
-        this.inFlightSwitchByProvider.set(adapter.provider, switchPromise)
+        const flight = { account, promise: switchPromise }
+        this.inFlightSwitchByProvider.set(adapter.provider, flight)
         try {
           result = await switchPromise
         } finally {
-          if (this.inFlightSwitchByProvider.get(adapter.provider) === switchPromise) {
+          if (this.inFlightSwitchByProvider.get(adapter.provider) === flight) {
             this.inFlightSwitchByProvider.delete(adapter.provider)
           }
         }
