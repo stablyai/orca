@@ -224,6 +224,7 @@ export function NativeChatTextAttachments({
       {!hideTokens || text || paths.length === 0 ? renderText(hideTokens ? text : content) : null}
       {paths.map((path) => {
         const key = JSON.stringify([path, runtimeContext])
+        const card = <AttachmentButton key={key} path={path} runtimeContext={runtimeContext} />
         if (
           previewStoredImages &&
           runtimeContext &&
@@ -233,12 +234,13 @@ export function NativeChatTextAttachments({
           return (
             <NativeChatImageAttachments
               key={key}
+              failureFallback={card}
               blocks={[{ type: 'image-ref', path }]}
               runtimeContext={runtimeContext}
             />
           )
         }
-        return <AttachmentButton key={key} path={path} runtimeContext={runtimeContext} />
+        return card
       })}
     </>
   )
