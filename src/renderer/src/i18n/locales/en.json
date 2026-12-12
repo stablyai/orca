@@ -7127,8 +7127,14 @@
             "readAgo": "Read {{time}}",
             "notCheckedTooltip": "Not checked · updates when the agent runs",
             "readingUsage": "Reading usage…",
+            "updating": "Updating…",
             "notSignedIn": "Not signed in",
             "partialAccounts": "{{count}} of {{total}}",
+            "viewRing": "Ring",
+            "viewTrend": "Trend",
+            "viewPace": "Pace",
+            "viewPickerAria": "Chart view",
+            "nextRefill": "Next reset in {{time}} · +{{percent}}% back",
             "leftSuffix": "left",
             "usedSuffix": "used",
             "axisNow": "Now",
@@ -7498,7 +7504,8 @@
           "85457c02fe": "Claude",
           "b2cf4310ce": "Overview",
           "grokUsageTab": "Grok",
-          "trackingSince": "Tracking since {{value0}}"
+          "trackingSince": "Tracking since {{value0}}",
+          "limitReadingsNote": "Rate-limit readings are saved locally on this device for 14 days to power Usage details trend and pace charts."
         },
         "UsageOverviewPane": {
           "33f7b043d2": "Providers",

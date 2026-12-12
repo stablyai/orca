@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState, type RefObject } from 'react'
 
-export const USAGE_DETAILS_MIN_WIDTH = 520
+export const USAGE_DETAILS_MIN_WIDTH = 460
 export const USAGE_DETAILS_EDGE_PADDING = 8
 
 export type UsageDetailsSubmenuLayout = {
