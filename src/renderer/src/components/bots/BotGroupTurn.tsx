@@ -322,7 +322,9 @@ export const BotGroupTurn = memo(function BotGroupTurn({
               membershipEnded || waiting || rejection || savedEnded ? 0 : status.workedSeconds
             }
             expanded={expanded}
-            onToggleExpanded={lifecycle || savedStatus ? toggleExpanded : undefined}
+            onToggleExpanded={
+              lifecycle || savedStatus || (turn.revoked && groupId) ? toggleExpanded : undefined
+            }
             actions={
               <>
                 {!turn.revoked && !rejection && (working || waiting) ? (
