@@ -2,12 +2,15 @@ import { createHash } from 'node:crypto'
 import type * as NodeFs from 'node:fs'
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   renameSync,
   rmSync,
   statSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -40,6 +43,10 @@ import {
   materializeOrcadArtifact,
   resetOrcadArtifactMaterializationsForTests
 } from './orcad-artifact-materializer'
+import {
+  fileSignature,
+  ORCAD_ARTIFACT_VERIFICATION_RECORD_FILENAME
+} from './orcad-artifact-verification-record'
 
 const TARGET = 'linux-x64-glibc' as const
 const PAGE_ASSETS = ['out/mobile-web/index.html']
@@ -336,6 +343,48 @@ describe('assembleOrcadArtifact verification record', () => {
     expect(repaired).toBe(`${slot}.repair-1`)
     expect(readFileSync(join(repaired, 'orcad.js'), 'utf8')).toBe('orcad-entry')
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'returns no fileSignature for a symlink so a symlink swap cannot spoof a cached slot',
+    async () => {
+      const fixture = createTemplate()
+      const regularFile = join(fixture.templateDir, 'orcad.js')
+      const linkPath = join(dirname(fixture.templateDir), 'orcad-link.js')
+      symlinkSync(regularFile, linkPath)
+
+      expect((await fileSignature(regularFile, later()))?.settled).toBe(true)
+      expect(await fileSignature(linkPath, later())).toBeNull()
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    're-verifies and repairs an in-process cached slot on modification or symlink swap without writing a disk record',
+    async () => {
+      const fixture = createTemplate()
+      const first = await assembleOrcadArtifact({ ...fixture, target: TARGET, now: later })
+      expect(await assembleOrcadArtifact({ ...fixture, target: TARGET, now: later })).toBe(first)
+      expect(
+        existsSync(join(fixture.cacheRoot, TARGET, ORCAD_ARTIFACT_VERIFICATION_RECORD_FILENAME))
+      ).toBe(false)
+
+      const decoy = join(dirname(fixture.templateDir), 'decoy.js')
+      writeFileSync(decoy, 'orcad-DECOY')
+      unlinkSync(join(first, 'orcad.js'))
+      symlinkSync(decoy, join(first, 'orcad.js'))
+
+      const repaired = await assembleOrcadArtifact({ ...fixture, target: TARGET, now: later })
+      expect(repaired).toBe(`${first}.repair-1`)
+      expect(readFileSync(join(repaired, 'orcad.js'), 'utf8')).toBe('orcad-entry')
+
+      // Settle the repaired slot in process memory, then rewrite in place at the same size.
+      expect(await assembleOrcadArtifact({ ...fixture, target: TARGET, now: later })).toBe(repaired)
+      writeFileSync(join(repaired, 'orcad.js'), 'orcad-ENTRY')
+
+      const repairedAgain = await assembleOrcadArtifact({ ...fixture, target: TARGET, now: later })
+      expect(repairedAgain).toBe(`${first}.repair-2`)
+      expect(readFileSync(join(repairedAgain, 'orcad.js'), 'utf8')).toBe('orcad-entry')
+    }
+  )
 })
 
 describe('materializeOrcadArtifact cancellation', () => {
