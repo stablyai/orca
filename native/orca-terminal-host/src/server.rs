@@ -1687,4 +1687,69 @@ mod tests {
         assert_eq!(snap.len(), REPLAY_RING_BUFFER_BYTES);
         assert_eq!(snap.as_slice(), &all[all.len() - REPLAY_RING_BUFFER_BYTES..]);
     }
+
+    fn exit_event(pty_id: u32) -> HostEvent {
+        HostEvent::Exit {
+            pty_id,
+            exit_code: 7,
+            signal: None,
+        }
+    }
+
+    #[test]
+    fn reconnect_buffer_evicts_oldest_data_but_keeps_events() {
+        let mut buffer = SessionReconnectBuffer::default();
+        buffer.push_event(exit_event(9));
+        let chunks: Vec<Vec<u8>> = (0..5u8).map(|i| vec![b'a' + i; 1024 * 1024]).collect();
+        for chunk in &chunks {
+            buffer.push_data(9, chunk);
+        }
+
+        assert_eq!(buffer.data_bytes, MAX_RECONNECT_BUFFER_BYTES);
+        assert_eq!(buffer.dropped_bytes, chunks[0].len() as u64);
+        assert_eq!(buffer.frames.len(), 5);
+        assert!(matches!(
+            buffer.frames.front(),
+            Some(BufferedFrame::Event(HostEvent::Exit { pty_id: 9, .. }))
+        ));
+        let retained: Vec<&[u8]> = buffer
+            .frames
+            .iter()
+            .filter_map(|frame| match frame {
+                BufferedFrame::Data { bytes, .. } => Some(bytes.as_slice()),
+                BufferedFrame::Event(_) => None,
+            })
+            .collect();
+        assert_eq!(retained.len(), 4);
+        for (frame, expected) in retained.iter().zip(&chunks[1..]) {
+            assert_eq!(*frame, expected.as_slice());
+        }
+    }
+
+    #[test]
+    fn reconnect_buffer_truncates_an_oversized_chunk_to_the_newest_bytes() {
+        let mut buffer = SessionReconnectBuffer::default();
+        buffer.push_event(HostEvent::InputClosed {
+            pty_id: 3,
+            reason: "closed".to_string(),
+        });
+        let mut oversized = vec![b'p'; 4096];
+        oversized.extend(std::iter::repeat_n(b's', MAX_RECONNECT_BUFFER_BYTES));
+        buffer.push_data(3, &oversized);
+
+        assert_eq!(buffer.data_bytes, MAX_RECONNECT_BUFFER_BYTES);
+        assert_eq!(buffer.dropped_bytes, 4096);
+        assert_eq!(buffer.frames.len(), 2);
+        assert!(matches!(
+            buffer.frames.front(),
+            Some(BufferedFrame::Event(HostEvent::InputClosed {
+                pty_id: 3,
+                ..
+            }))
+        ));
+        let Some(BufferedFrame::Data { bytes, .. }) = buffer.frames.back() else {
+            panic!("expected the retained data frame");
+        };
+        assert_eq!(bytes, &vec![b's'; MAX_RECONNECT_BUFFER_BYTES]);
+    }
 }
