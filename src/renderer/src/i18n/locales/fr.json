@@ -1258,8 +1258,8 @@
       "newAgentsTitle": "Nouveaux agents",
       "defaultSurfaceServerDescription": "Valeur par défaut pour les agents que {{host}} lance lui-même, par exemple depuis son CLI ou des workers d'orchestration. Les agents que vous ouvrez depuis cet ordinateur suivent le choix de « Cet ordinateur ».",
       "cliUpdateCheck": {
-        "title": "Vérifier les mises à jour des CLI d’agents",
-        "description": "Vérifie périodiquement si de nouvelles versions des CLI d’agents de codage installées sont disponibles.",
+        "title": "Mises à jour des CLI des agents",
+        "description": "Mettre à jour les CLI locales compatibles entre les sessions",
         "keywordCli": "cli",
         "keywordUpdate": "mise à jour",
         "keywordUpdates": "mises à jour",
@@ -34769,6 +34769,13 @@
     "browseOnlineLabel": "Parcourir les traductions de la communauté sur orca.dev (s'ouvre dans votre navigateur)"
   },
   "agentCliUpdate": {
+    "offHelp": "Orca ne recherchera pas de mises à jour des CLI",
+    "remind": "Rappel de mise à jour",
+    "remindHelp": "Signaler les mises à jour disponibles",
+    "auto": "Mise à jour auto",
+    "policy": "Votre équipe gère les mises à jour",
+    "invite": "Mettre à jour automatiquement les CLI des agents ?",
+    "keep": "Garder les rappels",
     "updating": "Mise à jour…",
     "tryAgain": "Réessayer",
     "update": "Mettre à jour",
