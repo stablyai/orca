@@ -108,9 +108,12 @@ function makeTerminalTab(id: string, worktreeId: string, ptyId: string): Termina
 }
 
 const decline = async (): Promise<boolean> => false
+const FIXED_NOW = 1_700_000_000_000
 
 describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
   beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(FIXED_NOW)
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mockedBots.length = 0
     setVisibleWorktreeShortcutTargets(null)
@@ -119,6 +122,7 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
   afterEach(() => {
     cleanup()
     setVisibleWorktreeShortcutTargets(null)
+    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
@@ -184,9 +188,9 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
             state: 'working',
             prompt: '',
             agentType: 'claude',
-            stateStartedAt: Date.now(),
+            stateStartedAt: FIXED_NOW,
             stateHistory: [],
-            updatedAt: Date.now()
+            updatedAt: FIXED_NOW
           } satisfies AgentStatusEntry
         ]
       ])
