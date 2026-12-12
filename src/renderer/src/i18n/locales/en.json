@@ -24253,6 +24253,15 @@
         "botsOff": "Bots are off.",
         "couldNotTake": "{{bot}} couldn't take it."
       },
+      "botHandoffs": {
+        "sentTo_one": "Sent to {{count}} bot",
+        "sentTo_other": "Sent to {{count}} bots",
+        "asked_one": "Asked {{count}} bot",
+        "asked_other": "Asked {{count}} bots",
+        "handedTo_one": "Handed to {{count}} bot",
+        "handedTo_other": "Handed to {{count}} bots",
+        "progress": "{{done}}/{{total}} done"
+      },
       "textAttachmentPreview": {
         "copiedContents": "Copied contents",
         "copyContents": "Copy contents",

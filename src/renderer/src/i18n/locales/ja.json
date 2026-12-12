@@ -23201,6 +23201,15 @@
         "botsOff": "ボットはオフです。",
         "couldNotTake": "{{bot}} が依頼を受け付けられませんでした。"
       },
+      "botHandoffs": {
+        "sentTo_one": "{{count}} 個のボットに送信",
+        "sentTo_other": "{{count}} 個のボットに送信",
+        "asked_one": "{{count}} 個のボットに質問",
+        "asked_other": "{{count}} 個のボットに質問",
+        "handedTo_one": "{{count}} 個のボットに引き継ぎ",
+        "handedTo_other": "{{count}} 個のボットに引き継ぎ",
+        "progress": "{{done}}/{{total}} 完了"
+      },
       "settings": "チャット設定",
       "textAttachmentPreview": {
         "copiedContents": "内容をコピーしました",

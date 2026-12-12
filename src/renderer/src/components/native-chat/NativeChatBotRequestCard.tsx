@@ -1,89 +1,27 @@
 // The row Orca leaves in the chat that asked or handed work to a bot: who it went
 // to, which kind, and its answer or why it wasn't sent, read from Orca's record as that bot's chat changes.
 import { cn } from '@/lib/class-names'
-import { callBotRpc } from '@/lib/bot-hosts'
-import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { translate } from '@/i18n/i18n'
 import { openBotHomeTab, useBots } from '@/lib/bot-catalog'
 import { openBotSession } from '../bots/bot-session-open'
-import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
-import {
-  botRequestCardRereads,
-  type BotRequestCard,
-  type BotRequestCardReading
-} from '../../../../shared/bots/bot-request-card'
-import { foldBotRequestMail } from './bot-request-folded-mail'
-import {
-  BOT_REQUEST_CARD_COPY,
-  botRequestCardView,
-  type BotRequestCardSay
-} from '../../../../shared/bots/bot-request-card-view'
-import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
+import type { BotRequestCard } from '../../../../shared/bots/bot-request-card'
+import { BotAvatar } from '../bots/BotAvatar'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
 import { NativeChatClientAskRequestCard } from './NativeChatClientAskRequestCard'
 import { NATIVE_CHAT_INLINE_NAME } from './messages/events/native-chat-inline-chip'
 import {
   NativeChatRequestSubject,
-  REQUEST_ICON,
-  sentRequestCopy
+  REQUEST_ICON
 } from './messages/events/NativeChatSentSessionRequest'
-
-const COPY = BOT_REQUEST_CARD_COPY
-const PIECES: Record<keyof typeof COPY, (values?: BotCardCopyValues) => string> = {
-  notSentTo: () => translate('components.native-chat.botRequest.notSentTo', COPY.notSentTo),
-  ...sentRequestCopy,
-  paused: (values) => translate('components.native-chat.botRequest.paused', COPY.paused, values),
-  botsOff: () => translate('components.native-chat.botRequest.botsOff', COPY.botsOff),
-  couldNotTake: (values) =>
-    translate('components.native-chat.botRequest.couldNotTake', COPY.couldNotTake, values)
-}
-const say: BotRequestCardSay = (id, values) => PIECES[id](values)
-
-/** Nothing to read for a request Orca refused to send. */
-function useOutcome(
-  bot: Bot,
-  messageId: string | undefined,
-  status: string,
-  sentAt: number | null
-): BotRequestCardReading {
-  const [reading, setReading] = useState<BotRequestCardReading>({
-    outcome: null,
-    answer: null,
-    mailIds: []
-  })
-  const { hostId } = bot
-  // An answer or a dropped request lands as that bot's chat changes, so each change rereads it.
-  const settled = reading.outcome !== null
-  useEffect(() => {
-    if (!messageId || !botRequestCardRereads(settled, sentAt, Date.now())) {
-      return
-    }
-    let live = true
-    void callBotRpc<BotRequestCardReading>({ hostId }, 'bots.request.outcome', {
-      messageId
-    })
-      .then((result) => {
-        foldBotRequestMail(result.mailIds ?? [])
-        if (live) {
-          setReading(result)
-        }
-      })
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [hostId, messageId, settled, sentAt, status, bot.paused, bot.chatSessionId])
-  return reading
-}
+import { TRACKED_BADGE, useBotRequestView } from './use-bot-request-view'
 
 export function NativeChatBotRequestCard({
   card,
   cardId,
   timestamp,
-  fallback
+  fallback,
+  tracked = false
 }: {
   card: BotRequestCard
   /** The transcript item carrying the card, so its fold outlives the row. */
@@ -91,6 +29,8 @@ export function NativeChatBotRequestCard({
   timestamp: number | null
   /** The host's line, for a bot this window doesn't list. */
   fallback: string
+  /** A row of its turn's handoff tracker, which already says what kind it was. */
+  tracked?: boolean
 }): React.JSX.Element {
   useTranslation()
   const bot = useBots().find((entry) => entry.id === card.toBotId)
@@ -116,32 +56,40 @@ export function NativeChatBotRequestCard({
       </NativeChatEventRow>
     )
   }
-  return <KnownBotRequestCard bot={bot} card={card} cardId={cardId} timestamp={timestamp} />
+  return (
+    <KnownBotRequestCard
+      bot={bot}
+      card={card}
+      cardId={cardId}
+      timestamp={timestamp}
+      tracked={tracked}
+    />
+  )
 }
 
 function KnownBotRequestCard({
   bot,
   card,
   cardId,
-  timestamp
+  timestamp,
+  tracked
 }: {
   bot: Bot
   card: BotRequestCard
   cardId: string
   timestamp: number | null
+  tracked: boolean
 }): React.JSX.Element {
-  const status = useWorktreeActivityStatus(folderWorkspaceKey(bot.folderWorkspaceId))
-  const reading = useOutcome(bot, card.messageId, status, timestamp)
+  const { reading, view } = useBotRequestView(bot, card, timestamp)
   // The chat the request went to, unless that is Home now; Home until it's known.
   const { chatId } = reading
   const openChat = () =>
     chatId && chatId !== bot.chatSessionId ? openBotSession(bot, chatId) : void openBotHomeTab(bot)
-  const view = botRequestCardView(card, reading, status, say)
   const subject = view.sent ? card.subject : ''
   return (
     <NativeChatEventRow
-      icon={REQUEST_ICON}
-      badge={view.badge}
+      icon={tracked ? <BotAvatar bot={bot} className="size-3.5 rounded-[4px]" /> : REQUEST_ICON}
+      badge={tracked && view.dot ? TRACKED_BADGE[view.dot] : view.badge}
       label={[`${view.heading} ${bot.name}`, subject].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
@@ -158,7 +106,7 @@ function KnownBotRequestCard({
         )
       }
     >
-      <span className="shrink-0">{view.heading}</span>
+      {tracked ? null : <span className="shrink-0">{view.heading}</span>}
       {view.sent ? (
         <button
           type="button"

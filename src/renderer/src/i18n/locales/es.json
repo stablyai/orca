@@ -23459,6 +23459,18 @@
         "botsOff": "Los bots están desactivados.",
         "couldNotTake": "{{bot}} no pudo encargarse."
       },
+      "botHandoffs": {
+        "sentTo_one": "Enviado a {{count}} bot",
+        "sentTo_many": "Enviado a {{count}} bots",
+        "sentTo_other": "Enviado a {{count}} bots",
+        "asked_one": "Se le preguntó a {{count}} bot",
+        "asked_many": "Se les preguntó a {{count}} bots",
+        "asked_other": "Se les preguntó a {{count}} bots",
+        "handedTo_one": "Se pasó a {{count}} bot",
+        "handedTo_many": "Se pasó a {{count}} bots",
+        "handedTo_other": "Se pasó a {{count}} bots",
+        "progress": "{{done}}/{{total}} listos"
+      },
       "settings": "Configuración del chat",
       "textAttachmentPreview": {
         "copiedContents": "Contenido copiado",
