@@ -1,5 +1,6 @@
 // Each host account's Discord links and servers as Orca Cloud reports them, read on demand and
 // shared by every Discord surface for that host (createConnectorHostState).
+import { useEffect, useState } from 'react'
 import {
   BOT_DISCORD_OFF,
   type ConnectorDiscordState
@@ -14,6 +15,7 @@ import {
   type ConnectorWait,
   createConnectorHostState
 } from './connector-host-state'
+import { hostConnectorAccount } from './signed-in-orca-account'
 
 /** `off`: the cloud has Discord off (404), so Discord surfaces stay hidden. */
 export type BotDiscordView =
@@ -72,6 +74,63 @@ const discord = createConnectorHostState<BotDiscordView>({
   returnUrl: () => lastCallbackOriginUrl
 })
 
+const PENDING_INSTALL_REOPEN_GRACE_MS = 5 * 60_000
+
+export type PendingDiscordInstall = {
+  readonly botId: string
+  readonly account: string | null
+  readonly baselineGuildIds: ReadonlySet<string>
+  readonly expiresAt: number
+}
+
+const pendingInstalls = new Map<ExecutionHostId, PendingDiscordInstall>()
+
+export function readPendingDiscordInstall(
+  hostId: ExecutionHostId,
+  botId: string,
+  now = Date.now()
+): PendingDiscordInstall | null {
+  const pending = pendingInstalls.get(hostId)
+  if (!pending || now > pending.expiresAt + PENDING_INSTALL_REOPEN_GRACE_MS) {
+    pendingInstalls.delete(hostId)
+    return null
+  }
+  return pending.account === hostConnectorAccount(hostId) && pending.botId === botId
+    ? pending
+    : null
+}
+
+export function clearPendingDiscordInstall(hostId: ExecutionHostId): void {
+  pendingInstalls.delete(hostId)
+}
+
+export function startDiscordInstallWatch(
+  hostId: ExecutionHostId,
+  pending: Omit<PendingDiscordInstall, 'account'> | null
+): DiscordWait {
+  if (pending) {
+    pendingInstalls.set(hostId, {
+      ...pending,
+      account: hostConnectorAccount(hostId),
+      baselineGuildIds: new Set(pending.baselineGuildIds)
+    })
+  } else {
+    pendingInstalls.delete(hostId)
+  }
+  return awaitDiscordChange(hostId)
+}
+
+export function resumeDiscordInstallWatch(
+  hostId: ExecutionHostId,
+  pending: PendingDiscordInstall | null,
+  current: DiscordWait | null
+): DiscordWait | null {
+  if (!pending || Date.now() > pending.expiresAt || isDiscordWaitRunning(hostId, current)) {
+    return current
+  }
+  return awaitDiscordChange(hostId)
+}
+
 export const readBotDiscord = discord.read
 export const refreshBotDiscord = discord.refresh
 export const subscribeBotDiscord = discord.subscribe
@@ -82,3 +141,30 @@ export const awaitDiscordChange = discord.awaitChange
 export const useBotDiscordRead = discord.useRead
 export const useBotDiscord = discord.useView
 export const useDiscordAwait = discord.useAwait
+
+/** Subscribes to `hostId`'s Discord state and reports once a fresh snapshot for `key` is published. */
+export function useBotDiscordFresh(
+  hostId: ExecutionHostId,
+  key: string
+): { view: BotDiscordView; freshReady: boolean } {
+  const view = useBotDiscordRead(hostId)
+  const token = `${hostId}:${key}`
+  const [readyToken, setReadyToken] = useState<string | null>(null)
+  useEffect(() => {
+    let active = true
+    const before = readBotDiscord(hostId)
+    const markIfPublished = (next: BotDiscordView): void => {
+      if (active && next !== before && next.status !== 'loading') {
+        setReadyToken(token)
+        unsubscribe()
+      }
+    }
+    const unsubscribe = subscribeBotDiscord(() => markIfPublished(readBotDiscord(hostId)))
+    void refreshBotDiscord(hostId).then(markIfPublished)
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [hostId, token])
+  return { view, freshReady: readyToken === token }
+}

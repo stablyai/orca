@@ -61,6 +61,9 @@ vi.mock('../google/google-credential-store', () => ({ onGoogleAccountWritten: ()
 vi.mock('../runtime/rpc/methods/bots-composio-upkeep', () => ({
   installComposioUpkeep: () => ({ soon: () => {}, stop: () => {} })
 }))
+vi.mock('../lark/lark-host-install', () => ({
+  installLarkHost: () => ({ stop: () => {}, ensureStarted: async () => null })
+}))
 vi.mock('../orca-profiles/cloud-auth/active-team-capabilities', () => ({
   onTeamFeatureBlockChanged: () => () => {}
 }))

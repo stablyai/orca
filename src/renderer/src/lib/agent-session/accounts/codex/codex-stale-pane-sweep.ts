@@ -21,8 +21,11 @@ export function notifyCodexPaneBoundForStaleSweep(ptyId: string): void {
   if (isForeignMachineCodexPtyId(ptyId)) {
     return
   }
-  queue(ptyId, SWEEP_ATTEMPT_DELAYS_MS[0])
-  armForEarliestDue()
+  const dueAt = queue(ptyId, SWEEP_ATTEMPT_DELAYS_MS[0])
+  // A restore can bind hundreds of panes. A later deadline cannot change the armed timer.
+  if (flushTimerDueAt === null || dueAt < flushTimerDueAt) {
+    armForEarliestDue()
+  }
 }
 
 /** Check restored PTYs without pane mounts so never-revealed tabs can recover stale-account notices after app restart; notify guards reject foreign IDs. */
@@ -36,11 +39,13 @@ export function sweepRestoredCodexPanesForStaleAccounts(state: {
   }
 }
 
-function queue(ptyId: string, delayMs: number): void {
+function queue(ptyId: string, delayMs: number): number {
   const dueAt = Date.now() + delayMs
   const existing = dueAtByPtyId.get(ptyId)
   // Why: a rebind of an already-queued PTY must never push its look later.
-  dueAtByPtyId.set(ptyId, existing === undefined ? dueAt : Math.min(existing, dueAt))
+  const deadline = existing === undefined ? dueAt : Math.min(existing, dueAt)
+  dueAtByPtyId.set(ptyId, deadline)
+  return deadline
 }
 
 function armForEarliestDue(): void {

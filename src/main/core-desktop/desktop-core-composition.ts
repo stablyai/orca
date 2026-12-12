@@ -51,6 +51,7 @@ import { initOnboardingCohortClassifier } from '../telemetry/onboarding-cohort-c
 import { StatsCollector } from '../stats/collector'
 import { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
 import { feedAgentSessionStats } from '../stats/agent-session-stats-feed'
+import { feedPRRefreshStats } from '../stats/pr-refresh-stats-feed'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 
 export type DesktopCorePaths = {
@@ -129,6 +130,7 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   initOnboardingCohortClassifier(store)
   core.stats = new StatsCollector()
   feedAgentSessionStats(core.stats, agentHookServer)
+  feedPRRefreshStats(core.stats, () => store.getRepos())
   const usageWorktrees = new UsageWorktreeHistory(
     store,
     join(getCanonicalUserDataPath(), 'orca-usage-worktree-history.json')
@@ -285,6 +287,16 @@ export async function composeDesktopCore(
     const { startMcpAgentFileSync } = await import('../mcp-servers/agent-files/mcp-agent-file-sync')
     deps.registerCleanup(startMcpAgentFileSync())
   })
+  if (process.platform === 'linux') {
+    void providerMaintenanceReady
+      .then(() => (native.isQuitting() ? null : import('../theme/external-palette-watcher')))
+      .then((mod) => {
+        if (mod && !native.isQuitting()) {
+          const { dispose } = mod.startLinuxExternalPaletteWatcher(store, { home: paths.home })
+          deps.registerCleanup(dispose)
+        }
+      })
+  }
   // Register launch reconciliation now; defer background probes and scratch cleanup until first paint.
   startCodexHooks({
     startAfter: providerMaintenanceReady,

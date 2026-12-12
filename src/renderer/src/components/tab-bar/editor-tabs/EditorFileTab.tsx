@@ -26,13 +26,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 import { EditorFileTabStatusSlot } from './EditorFileTabCloseButton'
-import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activation'
+import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { editorTabDocumentFolderAccess } from '@/lib/files/access/local-file-access'
 import { useTabCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { EditorFileTabIcon, TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import type { EditorFileTabProps } from './editor-file-tab-props'
 import { TabShortcutDigitBadge } from '../strip/TabShortcutDigitBadge'
+import { appStoreActions } from '@/store/actions'
 
 export default function EditorFileTab({
   file,
@@ -91,7 +92,7 @@ export default function EditorFileTab({
     mode: file.mode,
     diffSource: file.diffSource
   })
-  const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
+  const openMarkdownPreview = appStoreActions.openMarkdownPreview
   // Why: the stored flag outlives the setting (sessions persist it, other windows change it), so preview-ness is derived, never reconciled.
   const isPreviewTab = useAppStore(
     (s) => file.isPreview === true && s.settings?.editorPreviewTabsEnabled !== false
@@ -201,7 +202,7 @@ export default function EditorFileTab({
   }, [menuOpen])
 
   const dragListeners = isRenaming ? undefined : listeners
-  const { onPointerDown, retirePendingActivation } = useTabStripPointerActivation({
+  const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
     onActivate,
     disabled: isRenaming
   })
@@ -218,6 +219,7 @@ export default function EditorFileTab({
       {...dragListeners}
       className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
       style={tabStatusVariables}
+      onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         onPointerDown(
           e,

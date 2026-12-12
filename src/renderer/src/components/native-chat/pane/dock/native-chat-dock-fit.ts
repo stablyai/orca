@@ -23,6 +23,9 @@ const CONTENTS_SELECTOR = '[data-native-chat-dock-contents]'
 const QUEUE_SELECTOR = '[data-native-chat-queue]'
 const QUESTION_CARD_SELECTOR = '[data-native-chat-question-card]'
 const COMPOSER_FIELD_SELECTOR = '[data-composer-field]'
+/** The row of images a message carries, above its text box. */
+const NATIVE_CHAT_COMPOSER_ATTACHMENTS_ATTRIBUTE = 'data-native-chat-composer-attachments'
+const COMPOSER_ATTACHMENTS_SELECTOR = `[${NATIVE_CHAT_COMPOSER_ATTACHMENTS_ATTRIBUTE}]`
 export const NATIVE_CHAT_DOCK_ITEM_SELECTOR = `:scope > :not(${CONTENTS_SELECTOR}), :scope > ${CONTENTS_SELECTOR}:not([hidden]) > *`
 // The subagent portal can nest the question's wrapper under a boxless anchor.
 const FIT_ITEM_SELECTOR = `${NATIVE_CHAT_DOCK_ITEM_SELECTOR}, :scope > .contents ${CONTENTS_SELECTOR}:not([hidden]) > *`
@@ -207,8 +210,12 @@ export function runNativeChatDockFit(
     start = from + 1
   }
   const hasQueue = hasVisibleMatch(dock, QUEUE_SELECTOR)
+  // The text box is capped beside a question card, or under a row of images: either way it gives
+  // up lines before the transcript gives up its room.
   const hasComposerCap =
-    hasVisibleMatch(dock, QUESTION_CARD_SELECTOR) && hasVisibleMatch(dock, COMPOSER_FIELD_SELECTOR)
+    hasVisibleMatch(dock, COMPOSER_FIELD_SELECTOR) &&
+    (hasVisibleMatch(dock, QUESTION_CARD_SELECTOR) ||
+      hasVisibleMatch(dock, COMPOSER_ATTACHMENTS_SELECTOR))
   const hasClip = hasVisibleMatch(dock, CLIP_SELECTOR)
   for (let level = start; level <= last; level++) {
     if (

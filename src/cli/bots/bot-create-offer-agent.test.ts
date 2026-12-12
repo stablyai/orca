@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ORCA_AGENT_SESSION_ID_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
+import {
+  BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
+  BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY
+} from '../../shared/bot-runtime-capabilities'
 import type { RuntimeRequestSelection } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { BOT_CREATE_HANDLERS } from './bot-create'
 
@@ -107,6 +110,41 @@ describe('orca bot create --offer --agent', () => {
     expect(failure).toMatchObject({
       code: 'invalid_argument',
       message: expect.stringMatching(/^--agent is one of: claude, codex/)
+    })
+  })
+})
+
+describe('orca bot create --offer --model and --effort', () => {
+  it('sends the launch only when the proposing host can keep it', async () => {
+    const flags: [string, string][] = [
+      ['model', 'gpt-5.4'],
+      ['effort', 'high']
+    ]
+    const old = await offerOn([BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY], undefined, flags)
+    expect(old.failure).toMatchObject({ code: 'incompatible_runtime' })
+    expect(old.sent).toEqual([])
+    const current = await offerOn([BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY], undefined, flags)
+    expect(current.failure).toBeNull()
+    expect(current.sent).toEqual([
+      {
+        callerSessionId: 'session-1',
+        name: 'Design critic',
+        purpose: 'Reviews designs.',
+        launch: { model: 'gpt-5.4', options: { effort: 'high' } }
+      }
+    ])
+  })
+
+  it('uses the Pi provider/id validation from the shared launch helper', async () => {
+    const { sent, failure } = await offerOn(
+      [BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY, BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY],
+      'pi',
+      [['model', 'gpt-5.4']]
+    )
+    expect(sent).toEqual([])
+    expect(failure).toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('needs a provider/id model')
     })
   })
 })

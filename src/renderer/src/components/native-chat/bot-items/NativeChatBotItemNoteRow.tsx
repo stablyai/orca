@@ -8,12 +8,13 @@ import { ListTodo, MessageSquare } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { useAppStore } from '@/store'
 import { BotItemStatusIcon } from '@/components/bots/items/BotItemStatusIcon'
 import { botItemStatusName } from '@/components/bots/items/bot-item-status-name'
 import { openBotItemInHome } from '@/components/bots/items/bot-item-open'
 import { BotItemCommentImages } from '@/components/bots/items/BotItemCommentImages'
-import { findBotByWorkspace, useBotForWorkspace } from '@/components/bots/bot-workspace'
+import { findBotForChat, useBotForChat } from '@/components/bots/bot-workspace'
 import { openBotSession } from '@/components/bots/bot-session-open'
 import { readBots } from '@/lib/bot-catalog'
 import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
@@ -26,7 +27,7 @@ import {
 } from '../messages/events/native-chat-inline-chip'
 import { NativeChatUserBubble } from '../messages/rows/NativeChatUserBubble'
 import { NativeChatUserMessageBody } from '../messages/rows/NativeChatUserMessageBody'
-import { useBotItemChipPreview } from './bot-item-chip-preview'
+import { useBotItemChipPreview } from './bot-item-live-read'
 import {
   botItemNoteLines,
   botItemNoteRunLine,
@@ -41,7 +42,10 @@ import { useNativeChatWorkers } from '../native-chat-workers-context'
 
 function ChipPreview({ item }: { item: BotItemNoteItem }): React.JSX.Element {
   const t = useTranslate()
-  const bot = useBotForWorkspace(useAppStore((state) => state.activeWorktreeId))
+  const bot = useBotForChat(
+    useNativeChatVisualOwner(),
+    useAppStore((state) => state.activeWorktreeId)
+  )
   const live = useBotItemChipPreview(bot, item.uid)
   return (
     <span className="flex flex-col gap-0.5">
@@ -90,13 +94,14 @@ export function ItemChip({
 /** The chat that made a change, opening that chat. */
 function ChatChip({ chat }: { chat: BotItemNoteLineChat }): React.JSX.Element {
   const t = useTranslate()
+  const owner = useNativeChatVisualOwner()
   return (
     <button
       type="button"
       aria-label={t('bots.items.chat.openChat', 'Open {{chat}}', { chat: chat.name })}
       className={NATIVE_CHAT_INLINE_CHIP}
       onClick={() => {
-        const bot = findBotByWorkspace(readBots(), useAppStore.getState().activeWorktreeId)
+        const bot = findBotForChat(readBots(), owner, useAppStore.getState().activeWorktreeId)
         if (bot) {
           // Home Chat by its live session, which a /clear moved past the chat id.
           openBotSession(bot, (chat.home && bot.chatSessionId) || chat.chatId)
@@ -248,16 +253,14 @@ function QuietLine({
     if (!node || !line.detail) {
       return
     }
-    // A fresh observer reports the initial size after the transcript's synchronous commits.
-    const observer = new ResizeObserver(() => {
+    // A fresh observation reports the initial size after the transcript's synchronous commits.
+    return observeElementResize(node, () => {
       const next = node.scrollWidth > node.clientWidth + 1
       if (next !== measuredCut.current) {
         measuredCut.current = next
         setCut(next)
       }
     })
-    observer.observe(node)
-    return () => observer.disconnect()
   }, [line, allChips])
   // A one-item line opens its item anywhere on it; the chip stays the keyboard target.
   const opens = line.items.length === 1 ? line.items[0]!.uid : undefined

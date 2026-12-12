@@ -7,6 +7,7 @@ import { handleEmptyFloatingWorkspacePanelCloseShortcut } from '@/components/flo
 import { useAppStore } from '@/store/index'
 import { hasPendingTerminalImeComposition } from '../ime/terminal-ime-composition-route'
 import {
+  isMacChromiumImeOwnedEnter,
   isTerminalImeConsumedKey,
   isTerminalImeProcessEnter
 } from '../ime/terminal-ime-deferred-newline'
@@ -244,7 +245,7 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
       e.preventDefault()
       e.stopImmediatePropagation()
       const pane = keyboardPane
-      if (!pane) {
+      if (!pane || isMacChromiumImeOwnedEnter(e, shortcutPlatform)) {
         return
       }
       const sendResolvedInput = createCapturedInputSender(pane, action.data)

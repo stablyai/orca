@@ -31,6 +31,7 @@ import {
 import {
   hasPendingEditTabProbe,
   reconcileEditorTabsAfterOverflow,
+  settleCaseOnlyRenamedTabs,
   settleTabsBelowChangedFolder,
   supersedeOverflowProbesForBatch
 } from './editor-external-watch-overflow'
@@ -201,6 +202,9 @@ export function buildEditorExternalWatchEventHandler(
           pendingDeletes.set(key, { fileId: file.id, timer })
         }
       }
+    }
+    if (batchPaths.caseOnlyRenamedEditors.length > 0) {
+      settleCaseOnlyRenamedTabs(target, batchPaths.caseOnlyRenamedEditors)
     }
     if (batchPaths.openEditorsBelowDeletedFolders.length > 0) {
       scheduleFolderDeleteSettle(target, batchPaths.openEditorsBelowDeletedFolders)

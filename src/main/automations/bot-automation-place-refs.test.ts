@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AutomationEventTrigger } from '../../shared/automation-event-triggers'
-import type { ConnectorRefResolver } from '../connector-cloud/connector-ref-resolution'
+import {
+  ConnectorRefNotFoundError,
+  type ConnectorRefResolver
+} from '../connector-cloud/connector-ref-resolution'
 import { withPlaceRefs } from './bot-automation-place-refs'
 
 describe('withPlaceRefs: project=', () => {
@@ -63,5 +66,39 @@ describe('withPlaceRefs: project=', () => {
       withPlaceRefs(resolve, 'agent-1', { on: [edited] }, { on: [saved] })
     ).rejects.toThrow('Nothing reaches that project')
     expect(resolve).toHaveBeenCalledWith('agent-1', 'linear', 'project', teamRef)
+  })
+})
+
+describe('withPlaceRefs: resultsTo', () => {
+  it('refuses unreachable Slack channels and Linear issues', async () => {
+    const resolve = vi.fn<ConnectorRefResolver>(async (_agentId, source, _role, input) => {
+      throw new ConnectorRefNotFoundError(
+        `Nothing the bot reaches in ${source} matches "${input}".`
+      )
+    })
+
+    await expect(
+      withPlaceRefs(resolve, 'agent-1', { resultsTo: { channel: 'C0123ABCD' } })
+    ).rejects.toThrow('Nothing the bot reaches in slack matches "C0123ABCD".')
+
+    await expect(
+      withPlaceRefs(resolve, 'agent-1', { resultsTo: { linearIssue: 'ENG-123' } })
+    ).rejects.toThrow('Nothing the bot reaches in linear matches "ENG-123".')
+  })
+
+  it('keeps legacy fallback on transient lookup errors', async () => {
+    const resolve = vi.fn<ConnectorRefResolver>(async () => {
+      throw new Error("Orca Cloud couldn't look up the target")
+    })
+
+    const slack = await withPlaceRefs(resolve, 'agent-1', {
+      resultsTo: { channel: 'c0123abcd' }
+    })
+    expect(slack.resultsTo).toEqual({ channel: 'C0123ABCD' })
+
+    const linear = await withPlaceRefs(resolve, 'agent-1', {
+      resultsTo: { linearIssue: 'ENG-123' }
+    })
+    expect(linear.resultsTo).toEqual({ linearIssue: 'ENG-123' })
   })
 })

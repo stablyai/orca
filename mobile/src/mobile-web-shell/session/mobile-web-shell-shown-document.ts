@@ -102,9 +102,9 @@ export function onUpdateManifest(
   if (verdict.kind === 'blocked') {
     return step(session, {})
   }
-  // The host confirms the shown build is current, so an earlier failed update no longer needs a notice.
+  // The host confirms the shown build is current, so an earlier failed update needs neither a notice nor a Troubleshoot record.
   return manifest.buildId === shown
-    ? step(session, { updateNotice: null })
+    ? step(session, { updateNotice: null }, [{ kind: 'forget-update-failures' }])
     : step(session, { requestedBuildId: manifest.buildId }, [{ kind: 'stage-update' }])
 }
 

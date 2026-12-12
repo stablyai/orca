@@ -118,7 +118,10 @@ it('commits exact binary file bytes with at most 2 MiB awaiting a disk acknowled
   await writeFile(source, bytes)
   const result = await uploadExternalPathsToAgentSessionAttachments(target, [source])
   expect(result.failed).toEqual([])
-  expect(await readFile(result.uploaded[0]!.path)).toEqual(bytes)
+  const stored = await readFile(result.uploaded[0]!.path)
+  // Buffer#equals is one memcmp; toEqual walks the 2 MiB byte by byte and can block for 30 s on a loaded runner.
+  expect(stored.byteLength).toBe(bytes.byteLength)
+  expect(stored.equals(bytes)).toBe(true)
   expect(maxUnacked()).toBeLessThanOrEqual(2_097_152)
 })
 

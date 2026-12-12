@@ -423,6 +423,25 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     )
   })
 
+  it('ends the session when a steer is refused because the session is lost', async () => {
+    const h = await createHarness({ promptSteers: true })
+    h.send('m1', 'first')
+    h.send('m2', 'steer')
+    await tick()
+
+    h.agent.fail(h.prompts[1], -32002, `Session not found: ${PROVIDER_SESSION_ID}`)
+    await tick()
+
+    expect(h.settlements).toContainEqual(
+      expect.objectContaining({ clientMessageId: 'm2', state: 'rejected' })
+    )
+    expect(h.sessionLosses).toHaveLength(1)
+    // A message sent now must not reach the lost session.
+    h.send('m3', 'after the loss')
+    await tick()
+    expect(h.prompts).toHaveLength(2)
+  })
+
   it('settles a refused steer before active end_turn when both frames arrive in one stdout chunk', async () => {
     const h = await createHarness({ promptSteers: true })
     h.send('m1', 'first')
@@ -519,7 +538,6 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
 
   it('keeps a permission interrupt a stop when the steer was taken into the interrupted turn', async () => {
     const h = await createHarness({ promptSteers: true })
-    const promptResult = vi.spyOn(h.lane.translator, 'promptResult')
     h.send('m1', 'first')
     h.send('m2', 'in flight steer')
     await tick()
@@ -536,12 +554,13 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
 
     expect(h.cancels).toHaveLength(1)
     expect(h.turns.running).toBe(false)
-    expect(promptResult).toHaveBeenCalledExactlyOnceWith(
-      'm1',
-      { stopReason: 'cancelled' },
-      expect.any(Number),
-      'stop'
-    )
+    expect(endedTurnRows(h.steps)).toEqual([
+      {
+        turnId: 'prompt:m1',
+        write: expect.objectContaining({ state: 'interrupted', outcome: 'cancellation' })
+      }
+    ])
+    expect(endedTurnRows(h.steps)[0]?.write).not.toHaveProperty('steered')
   })
 
   it('keeps cancel-to-steer when promptSteers is disabled', async () => {
