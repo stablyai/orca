@@ -40,7 +40,10 @@ import {
   compactionChildWork,
   conversationCommandBlocked
 } from './structured-conversation-command-admission'
-import { structuredAgentSessionCommandTurn } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import {
+  isStructuredAgentSessionCommandTurnId,
+  structuredAgentSessionCommandTurn
+} from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { refuseQueuedCommand } from '../delivery/structured-agent-session-queued-command-refusal'
 import {
   contextStructuredAgentSessionCurrentWork,
@@ -49,14 +52,18 @@ import {
 
 export const STRUCTURED_AGENT_SESSION_COMPACT_COMMAND = 'compact'
 
-export function structuredAgentSessionCompactBody(instructions?: string): AgentJournalMessageItem {
+export function structuredAgentSessionCompactBody(
+  instructions?: string,
+  idle?: true
+): AgentJournalMessageItem {
   return {
     kind: 'message',
     role: 'user',
     blocks: [{ type: 'text', text: agentSessionCompactCommandText(instructions) }],
     command: {
       name: STRUCTURED_AGENT_SESSION_COMPACT_COMMAND,
-      ...(instructions ? { instructions } : {})
+      ...(instructions ? { instructions } : {}),
+      ...(idle ? { idle } : {})
     }
   }
 }
@@ -101,10 +108,6 @@ export function structuredAgentSessionCommandRunning(
   return turnId !== null && isStructuredAgentSessionCommandTurnId(turnId)
 }
 
-export function isStructuredAgentSessionCommandTurnId(turnId: string): boolean {
-  return turnId.startsWith('compact:')
-}
-
 /** Read Stop from the journal so cached state cannot outlive the command. */
 export async function structuredAgentSessionCommandWasStopped(
   journal: Pick<AgentSessionJournal, 'reads'>,
@@ -113,7 +116,7 @@ export async function structuredAgentSessionCommandWasStopped(
   const { itemId } = structuredAgentSessionCommandTurn(turnId.slice('compact:'.length))
   let stopped = false
   await journal.reads.visitItems(
-    { kinds: ['status'] },
+    { kinds: ['status'], outputs: 'preview' },
     (noteId, _sequence, _body, { turnScope }) => {
       stopped ||=
         turnScope?.kind === 'turn' &&
@@ -178,7 +181,14 @@ export async function handOverStructuredAgentSessionCommand(
     admission = await ctx.adapter.compact!({
       sessionId: ctx.sessionId,
       fence: ctx.fence,
-      command: { clientMessageId, ...turn, running, ...(instructions ? { instructions } : {}) }
+      executionOptions: submission.options,
+      command: {
+        clientMessageId,
+        ...turn,
+        running,
+        ...(instructions ? { instructions } : {}),
+        ...(body.command?.idle ? { idle: true } : {})
+      }
     })
   } catch (error) {
     // Ready-child writes can lose replies after running; never infer non-delivery from throws.

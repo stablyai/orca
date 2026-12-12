@@ -1,12 +1,17 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { PeerMailRelayPayload } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import { PeerMailRelayPayload } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { resolveBareOrchestrationRecipient } from '../../../rpc/methods/orchestration/messaging/recipient-routing'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { PeerMailConversationRow } from '../../db/federation/peer-mail-store'
 import type { MessageRow } from '../../db/orchestration-records'
 import { presentImportedPeerItem } from '../../mailbox/formatting/imported-peer-item-presentation'
+import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { peerMailLocalRecipient } from './peer-mail-delivery'
+import {
+  stripPeerMailSenderBotIdentity,
+  type PeerMailSenderSnapshotOptions
+} from './peer-mail-sender-snapshot'
 import { settlePeerQuestionsOut } from './peer-questions-out'
 
 /** Stores a reply on a conversation this Orca opened, once; a replay finds the stored row. Pulled
@@ -16,7 +21,8 @@ export function storePeerReply(
   db: OrchestrationDb,
   conversation: PeerMailConversationRow,
   messageId: string,
-  payload: z.infer<typeof PeerMailRelayPayload>
+  payload: z.infer<typeof PeerMailRelayPayload>,
+  options?: { verifiedHostId?: string | null; stripBotIdentity?: boolean }
 ): MessageRow | undefined {
   const handle = peerMailLocalRecipient(runtime, conversation)
   // Peer-mail replies come home to this Orca's own sender handle, never a terminal agent's id.
@@ -26,7 +32,21 @@ export function storePeerReply(
     handle,
     keepLegacyAttachedRouting: true
   })
-  const { from, body, ...carried } = presentImportedPeerItem({ kind: 'peer_mail', ...payload })
+  const sender = options?.stripBotIdentity
+    ? stripPeerMailSenderBotIdentity(payload.sender)
+    : payload.sender
+  const runtimeId = typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined
+  const snapshotOptions: PeerMailSenderSnapshotOptions = {
+    ownInstallationId: runtimeId
+      ? getPublishedHostDescriptor(runtimeId)?.installationId
+      : undefined,
+    verifiedHostId: options?.stripBotIdentity ? undefined : options?.verifiedHostId,
+    teammate: options?.stripBotIdentity === true
+  }
+  const { from, body, ...carried } = presentImportedPeerItem(
+    { kind: 'peer_mail', ...payload, sender },
+    snapshotOptions
+  )
   const stored = db.insertPeerMailMessage({
     conversationId: conversation.conversation_id,
     remoteParty: payload.fromAddress,
@@ -45,4 +65,34 @@ export function storePeerReply(
     onFirstStore: () => settlePeerQuestionsOut(db, conversation.conversation_id, payload)
   })
   return stored.duplicate ? undefined : stored.message
+}
+
+/** Stores a reply pulled from a paired server once; a replay after a crash before the ack finds the
+ *  stored row. One nothing here can read is dropped, so acknowledging keeps the server's queue moving. */
+export function storePulledPeerReply(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  environmentId: string,
+  item: { conversationId: string; messageId: string; payload: string },
+  options?: { verifiedHostId?: string | null; stripBotIdentity?: boolean }
+): MessageRow | undefined {
+  const conversation = db.getPeerMailConversation(item.conversationId)
+  const payload = PeerMailRelayPayload.safeParse(safeJson(item.payload))
+  if (
+    conversation?.role !== 'home' ||
+    conversation.environment_id !== environmentId ||
+    !payload.success
+  ) {
+    console.warn(`[orchestration] Dropped unreadable reply ${item.messageId} from ${environmentId}`)
+    return undefined
+  }
+  return storePeerReply(runtime, db, conversation, item.messageId, payload.data, options)
+}
+
+function safeJson(value: string): unknown {
+  try {
+    return JSON.parse(value)
+  } catch {
+    return null
+  }
 }

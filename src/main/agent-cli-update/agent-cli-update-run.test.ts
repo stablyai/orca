@@ -1,13 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { findOwnAgentCli, latestAgentCliRelease, readAgentCliVersion, runProcess } = vi.hoisted(
-  () => ({
-    findOwnAgentCli: vi.fn(),
-    latestAgentCliRelease: vi.fn(),
-    readAgentCliVersion: vi.fn(),
-    runProcess: vi.fn()
-  })
-)
+const {
+  findOwnAgentCli,
+  invalidateAgentCliReleaseCache,
+  latestAgentCliRelease,
+  readAgentCliVersion,
+  readSplitModelsNeedingCliUpdate,
+  refreshModelRequirementsOnDemand,
+  runProcess
+} = vi.hoisted(() => ({
+  findOwnAgentCli: vi.fn(),
+  invalidateAgentCliReleaseCache: vi.fn(),
+  latestAgentCliRelease: vi.fn(),
+  readAgentCliVersion: vi.fn(),
+  readSplitModelsNeedingCliUpdate: vi.fn(),
+  refreshModelRequirementsOnDemand: vi.fn(),
+  runProcess: vi.fn()
+}))
 
 vi.mock('@orca/process-host', () => ({ runProcess }))
 vi.mock('./agent-cli-own-install', () => ({ findOwnAgentCli }))
@@ -19,10 +28,17 @@ vi.mock('../native-chat/agent-model-catalog/agent-model-catalog-input-stamp', ()
 vi.mock('../native-chat/agent-model-catalog/agent-model-catalog-store', () => ({
   agentModelCatalogStore: { expireLaunchScopes: () => {} }
 }))
-vi.mock('./agent-cli-latest-release', () => ({ latestAgentCliRelease }))
-vi.mock('./agent-cli-model-requirements', () => ({ readModelsNeedingCliUpdate: async () => [] }))
+vi.mock('./agent-cli-latest-release', () => ({
+  invalidateAgentCliReleaseCache,
+  latestAgentCliRelease
+}))
+vi.mock('./agent-cli-model-requirements', () => ({
+  readSplitModelsNeedingCliUpdate,
+  refreshModelRequirementsOnDemand
+}))
 
 import { checkAgentCliUpdates, runAgentCliUpdate } from './agent-cli-update-service'
+import type { AgentCliReleaseSource } from './agent-cli-latest-release'
 
 const cliAt = (program: string) => ({
   program,
@@ -48,9 +64,33 @@ beforeEach(() => {
     return { code: 0, stdout: '', stderr: '', timedOut: false }
   })
   latestAgentCliRelease.mockResolvedValue('2.0.0')
+  readSplitModelsNeedingCliUpdate.mockResolvedValue({ reachable: [], channelLagged: [] })
+  refreshModelRequirementsOnDemand.mockResolvedValue({ list: { models: [] }, changed: false })
 })
 
 describe('runAgentCliUpdate', () => {
+  it('keeps npm Claude current while the native release leads npm latest', async () => {
+    found = '/nvm/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe'
+    onDisk = new Map([[found, '2.1.337']])
+    update = () => {}
+    latestAgentCliRelease.mockImplementation(async (source: AgentCliReleaseSource) =>
+      source.kind === 'claude-npm' ? '2.1.337' : '2.1.339'
+    )
+
+    expect(await checkAgentCliUpdates({}, ['claude'])).toEqual({
+      updates: [],
+      current: ['claude']
+    })
+    expect(await runAgentCliUpdate('claude', {})).toEqual({ ok: true })
+
+    found = '/native/claude/versions/2.1.337'
+    onDisk.set(found, '2.1.337')
+    expect(await checkAgentCliUpdates({}, ['claude'])).toMatchObject({
+      updates: [{ agent: 'claude', installedVersion: '2.1.337', latestVersion: '2.1.339' }],
+      current: []
+    })
+  })
+
   it('reads the CLI a new chat finds once the update moved it', async () => {
     onDisk = new Map([['/old/bin/claude', '1.0.0']])
     found = '/old/bin/claude'
@@ -85,18 +125,136 @@ describe('runAgentCliUpdate', () => {
     answerLookup()
 
     expect(await run).toEqual({ ok: true })
-    expect(await before).toEqual([])
-    expect(await during).toEqual([])
+    expect(await before).toEqual({ updates: [], current: ['claude'] })
+    expect(await during).toEqual({ updates: [], current: ['claude'] })
   })
 
   it('reports success when the update fails but the CLI is already the latest', async () => {
     onDisk = new Map([['/b/bin/opencode', '1.0.0']])
     found = '/b/bin/opencode'
-    expect(await checkAgentCliUpdates({}, ['opencode'])).toMatchObject([{ agent: 'opencode' }])
+    expect(await checkAgentCliUpdates({}, ['opencode'])).toMatchObject({
+      updates: [{ agent: 'opencode' }],
+      current: []
+    })
     // The desktop app updated the CLI its wrapper runs; `opencode upgrade` can't detect that install.
     onDisk.set('/b/bin/opencode', '2.0.0')
     runProcess.mockResolvedValue({ code: 1, stdout: '', stderr: 'unsupported', timedOut: false })
 
     expect(await runAgentCliUpdate('opencode', {})).toEqual({ ok: true })
+  })
+
+  it('names the CLI Orca reads when the update landed in a copy shadowed by it', async () => {
+    onDisk = new Map([
+      ['/npm/bin/claude', '1.0.0'],
+      ['/home/bin/claude', '1.0.0']
+    ])
+    found = '/npm/bin/claude'
+    update = () => onDisk.set('/home/bin/claude', '2.0.0')
+
+    const failed = await runAgentCliUpdate('claude', {})
+
+    expect(failed).toMatchObject({ ok: false })
+    expect(failed.ok ? '' : failed.output).toContain(
+      'Orca reads Claude Code 1.0.0 from /npm/bin/claude; the latest release is 2.0.0.'
+    )
+    // The user drops the shadowing PATH entry; the check now reads the updated copy at its latest release.
+    found = '/home/bin/claude'
+    expect(await checkAgentCliUpdates({}, ['claude'])).toEqual({
+      updates: [],
+      current: ['claude']
+    })
+  })
+
+  it('keeps unified Cursor CLI current and accepts legacy-to-unified migration updates', async () => {
+    latestAgentCliRelease.mockImplementation(async (source: AgentCliReleaseSource) =>
+      source.kind === 'grok-unified' ? '2.0.15' : '2026.12.04'
+    )
+
+    // Unified 2.0.15 must compare against the unified feed (2.0.15), not ACP registry (2026.12.04).
+    found = '/Users/a/.grok/downloads/agent-host-2.0.15-macos-aarch64'
+    onDisk = new Map([[found, '2.0.15']])
+    expect(await checkAgentCliUpdates({}, ['cursor'])).toEqual({
+      updates: [],
+      current: ['cursor']
+    })
+
+    // Legacy dated Cursor CLI migrating to unified 2.0.15 during `cursor-agent update` succeeds.
+    found = '/Users/a/.local/share/cursor-agent/versions/2026.10.20/cursor-agent'
+    onDisk = new Map([[found, '2026.10.20']])
+    update = () => {
+      found = '/Users/a/.grok/downloads/agent-host-2.0.15-macos-aarch64'
+      onDisk.set(found, '2.0.15')
+    }
+    expect(await runAgentCliUpdate('cursor', {})).toEqual({ ok: true })
+  })
+
+  it('invalidates release cache only when refreshModelList observes a changed manifest', async () => {
+    found = '/usr/local/bin/codex'
+    onDisk = new Map([[found, '0.172.0']])
+    latestAgentCliRelease.mockResolvedValue('0.172.0')
+    refreshModelRequirementsOnDemand.mockResolvedValueOnce({ list: { models: [] }, changed: false })
+    await checkAgentCliUpdates({}, ['codex'], { refreshModelList: true })
+    expect(invalidateAgentCliReleaseCache).not.toHaveBeenCalled()
+    const req = { id: 'gpt-next', name: 'GPT-Next', minVersion: '0.173.0' }
+    refreshModelRequirementsOnDemand.mockResolvedValueOnce({
+      list: { models: [{ agent: 'codex', ...req }] },
+      changed: true
+    })
+    latestAgentCliRelease.mockResolvedValueOnce('0.173.0')
+    readSplitModelsNeedingCliUpdate.mockResolvedValueOnce({ reachable: [req], channelLagged: [] })
+    expect(await checkAgentCliUpdates({}, ['codex'], { refreshModelList: true })).toMatchObject({
+      updates: [
+        { agent: 'codex', installedVersion: '0.172.0', latestVersion: '0.173.0', models: [req] }
+      ],
+      current: []
+    })
+    expect(invalidateAgentCliReleaseCache).toHaveBeenCalledTimes(1)
+  })
+
+  it('emits channelLags on current and behind Homebrew casks and gates switchCommand on stable cask + @latest version', async () => {
+    const opus = { id: 'claude-opus-5-5', name: 'Opus 5.5', minVersion: '2.1.280' }
+    const switchCmd = 'brew uninstall --cask claude-code && brew install --cask claude-code@latest'
+    readSplitModelsNeedingCliUpdate.mockResolvedValue({ reachable: [], channelLagged: [opus] })
+    const mockBrew = (latestCask: string) =>
+      latestAgentCliRelease.mockImplementation(async (s: AgentCliReleaseSource) =>
+        s.kind === 'homebrew-cask' && s.cask === 'claude-code@latest' ? latestCask : '2.1.275'
+      )
+    found = '/opt/homebrew/Caskroom/claude-code/2.1.275/claude'
+    onDisk = new Map([[found, '2.1.275']])
+    mockBrew('2.1.280')
+    expect(await checkAgentCliUpdates({}, ['claude'])).toEqual({
+      updates: [],
+      current: ['claude'],
+      channelLags: [
+        {
+          agent: 'claude',
+          installedVersion: '2.1.275',
+          channelLatestVersion: '2.1.275',
+          models: [opus],
+          switchCommand: switchCmd
+        }
+      ]
+    })
+    // Behind stable cask when @latest < minVersion: updates[] + channelLags without switchCommand.
+    found = '/opt/homebrew/Caskroom/claude-code/2.1.270/claude'
+    onDisk.set(found, '2.1.270')
+    mockBrew('2.1.279')
+    const behindLag = await checkAgentCliUpdates({}, ['claude'])
+    expect(behindLag.updates).toHaveLength(1)
+    expect(behindLag.channelLags).toEqual([
+      {
+        agent: 'claude',
+        installedVersion: '2.1.270',
+        channelLatestVersion: '2.1.275',
+        models: [opus]
+      }
+    ])
+    // Already on claude-code@latest: never emits switchCommand.
+    found = '/opt/homebrew/Caskroom/claude-code@latest/2.1.275/claude'
+    onDisk.set(found, '2.1.275')
+    latestAgentCliRelease.mockResolvedValue('2.1.275')
+    expect(
+      (await checkAgentCliUpdates({}, ['claude'])).channelLags?.[0].switchCommand
+    ).toBeUndefined()
   })
 })

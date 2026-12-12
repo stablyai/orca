@@ -31,7 +31,7 @@ import type { SourceControlRowOpenEvent } from './split-open'
 const SECTION_LABELS: Record<SourceControlDisplaySectionArea, { key: string; fallback: string }> = {
   staged: {
     key: 'auto.components.right.sidebar.SourceControl.48a003c1b1',
-    fallback: 'Staged Changes'
+    fallback: 'Staged'
   },
   unstaged: {
     key: 'auto.components.right.sidebar.SourceControl.d4ef4bafc5',
@@ -88,7 +88,8 @@ export function SourceControlUncommittedSections(props: {
   handleResolveConflict: (entry: GitStatusEntry, resolution: ConflictResolution) => Promise<void>
   handleUnstage: (path: string, oldPath?: string) => Promise<void>
   requestDiscardEntry: (entry: GitStatusEntry) => void
-  diffCommentCountByPath: Map<string, number>
+  getDiffCommentCount: (path: string) => number
+  workingTreeAbsentPaths: ReadonlySet<string>
 }): React.JSX.Element {
   const embedded = useSourceControlScope() !== null
   const t = useTranslate()
@@ -211,7 +212,8 @@ export function SourceControlUncommittedSections(props: {
                   handleResolveConflict={props.handleResolveConflict}
                   handleUnstage={props.handleUnstage}
                   requestDiscardEntry={props.requestDiscardEntry}
-                  diffCommentCountByPath={props.diffCommentCountByPath}
+                  getDiffCommentCount={props.getDiffCommentCount}
+                  workingTreeAbsentPaths={props.workingTreeAbsentPaths}
                 />
               </div>
             )}

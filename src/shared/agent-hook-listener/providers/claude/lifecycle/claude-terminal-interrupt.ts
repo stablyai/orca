@@ -6,7 +6,7 @@ import type { AgentHookEventPayload } from '../../../listener-event'
 import type { AgentStatus } from '../../../../agent-status/title/agent-title-core'
 
 export type ClaudeTerminalEvidence =
-  | { kind: 'input'; data: string }
+  | { kind: 'input'; data: string; fromUser?: true }
   | { kind: 'title'; title: string; staleWorkingTitleClear?: boolean }
   /** Claude's OSC 7501 activity; null once it stops reporting. Its titles then carry no glyph. */
   | { kind: 'activity'; status: AgentStatus | null }

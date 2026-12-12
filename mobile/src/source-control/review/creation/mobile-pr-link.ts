@@ -22,7 +22,7 @@ function buildWorktreeSetLinkParams(
 
 export type WorktreeGitHubPRLink = Pick<
   MobileWorktreeSummary,
-  'linkedPR' | 'suppressedGitHubPR' | 'pushTarget'
+  'linkedPR' | 'linkedGitLabMR' | 'suppressedGitHubPR' | 'pushTarget'
 >
 
 export function buildWorktreeSetHostedReviewLinkParams(
@@ -106,7 +106,23 @@ export async function linkMobileHostedReview(
   )
 }
 
-// Like desktop, suppress the unlinked PR so branch discovery does not bring it straight back.
+// Like desktop, suppress the unlinked GitHub PR so branch discovery does not bring it straight back.
+export function unlinkMobileHostedReview(
+  client: UnvalidatedRpcRequestPort,
+  worktreeId: string,
+  provider: 'github' | 'gitlab',
+  reviewNumber: number
+): Promise<MobilePrLinkOutcome> {
+  if (provider === 'gitlab') {
+    return setWorktreeReviewLink(
+      client,
+      { worktree: `id:${worktreeId}`, linkedGitLabMR: null },
+      translate('sourceControl.prLink.updateReviewFailed', 'Failed to update linked review')
+    )
+  }
+  return unlinkMobilePr(client, worktreeId, reviewNumber)
+}
+
 export function unlinkMobilePr(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
@@ -124,6 +140,7 @@ export function unlinkMobilePr(
 
 const NO_GITHUB_PR_LINK: WorktreeGitHubPRLink = {
   linkedPR: null,
+  linkedGitLabMR: null,
   suppressedGitHubPR: null,
   pushTarget: null
 }

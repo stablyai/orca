@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/mobile-i18n'
 import { buildMobileDiffChanges, type MobileDiffChange } from './mobile-diff-line-changes'
 
 export type MobileDiffLineKind = 'context' | 'add' | 'delete'
@@ -11,11 +12,6 @@ export type MobileDiffLine = {
 
 const MAX_DIFF_CELLS = 200_000
 const MAX_MOBILE_DIFF_LINES = 20_000
-// The file tab has no truncation footer, so the marker row is its only notice.
-const TRUNCATED_LINE: MobileDiffLine = {
-  kind: 'context',
-  text: '... diff truncated for mobile preview ...'
-}
 
 export function buildMobileDiffLines(
   originalContent: string,
@@ -31,17 +27,59 @@ export function buildMobileDiffLines(
   const modifiedKeys = options?.ignoreTrimWhitespace
     ? modifiedLines.map((line) => line.trim())
     : modifiedLines
-  const changes =
-    (originalKeys.length + 1) * (modifiedKeys.length + 1) <= MAX_DIFF_CELLS
-      ? buildLcsDiffChanges(originalKeys, modifiedKeys)
-      : buildMobileDiffChanges(originalKeys, modifiedKeys)
+  // Trim identical leading and trailing lines before sizing or filling the DP table.
+  let prefix = 0
+  const minLen = Math.min(originalKeys.length, modifiedKeys.length)
+  while (prefix < minLen && originalKeys[prefix] === modifiedKeys[prefix]) {
+    prefix += 1
+  }
+  let suffix = 0
+  while (
+    suffix < minLen - prefix &&
+    originalKeys[originalKeys.length - 1 - suffix] ===
+      modifiedKeys[modifiedKeys.length - 1 - suffix]
+  ) {
+    suffix += 1
+  }
+  const midOrig = originalKeys.slice(prefix, originalKeys.length - suffix)
+  const midMod = modifiedKeys.slice(prefix, modifiedKeys.length - suffix)
+  const changes = wrapTrimmedDiffChanges(
+    prefix,
+    suffix,
+    midOrig.length === 0 && midMod.length === 0
+      ? []
+      : (midOrig.length + 1) * (midMod.length + 1) <= MAX_DIFF_CELLS
+        ? buildLcsDiffChanges(midOrig, midMod)
+        : buildMobileDiffChanges(midOrig, midMod)
+  )
   const lines = buildChangeDiffLines(changes, originalLines, modifiedLines)
 
   const truncated = lines.length > MAX_MOBILE_DIFF_LINES
   if (truncated) {
-    lines[MAX_MOBILE_DIFF_LINES] = TRUNCATED_LINE
+    // The file tab has no truncation footer, so the marker row is its only notice.
+    lines[MAX_MOBILE_DIFF_LINES] = {
+      kind: 'context',
+      text: translate(
+        'sourceControl.diff.truncatedPreview',
+        '... diff truncated for mobile preview ...'
+      )
+    }
   }
   return { lines, truncated }
+}
+
+function* wrapTrimmedDiffChanges(
+  prefix: number,
+  suffix: number,
+  middle: Iterable<MobileDiffChange>
+): Generator<MobileDiffChange> {
+  if (prefix > 0) {
+    yield { count: prefix, added: false, removed: false }
+  }
+  yield* middle
+  if (suffix > 0) {
+    yield { count: suffix, added: false, removed: false }
+  }
 }
 
 function splitContentLines(content: string): string[] {

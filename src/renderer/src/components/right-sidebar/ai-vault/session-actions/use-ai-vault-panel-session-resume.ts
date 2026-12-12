@@ -15,7 +15,7 @@ import type { AiVaultResumeInChatEligibility } from './ai-vault-session-resume-i
 import { resolveAiVaultHistoryRowResume } from './ai-vault-session-resume-in-chat-workspace'
 import {
   useAiVaultSessionOwnerWorkspaces,
-  useAiVaultSessionWorktreeMap
+  useAiVaultSessionWorktreeResolver
 } from '../session-list/ai-vault-session-worktree'
 import { withAiVaultCurrentWorktreeStatus } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 
@@ -26,19 +26,18 @@ export function useAiVaultPanelSessionResume(args: {
   workspaceId: string | null
   resumeTargetState: AiVaultSessionResumeTargetState
 }) {
-  const { sessions, repos, allWorktrees, workspaceId, resumeTargetState } = args
+  const { repos, allWorktrees, workspaceId, resumeTargetState } = args
   // Folder workspaces also own sessions by cwd for resume and jump.
   const ownerWorkspaces = useAiVaultSessionOwnerWorkspaces(allWorktrees, resumeTargetState)
-  const sessionWorktreeById = useAiVaultSessionWorktreeMap({
-    sessions,
+  const resolveSessionWorktree = useAiVaultSessionWorktreeResolver({
     repos,
     worktrees: ownerWorkspaces
   })
-  // Stamp current per row to preserve the cached ownership map.
+  // Stamp current per row to preserve the cached ownership resolver across streaming batches.
   const getSessionWorktreeInfo = useCallback(
     (session: AiVaultSession) =>
-      withAiVaultCurrentWorktreeStatus(sessionWorktreeById.get(session.id) ?? null, workspaceId),
-    [workspaceId, sessionWorktreeById]
+      withAiVaultCurrentWorktreeStatus(resolveSessionWorktree(session), workspaceId),
+    [workspaceId, resolveSessionWorktree]
   )
   const getSessionRowResumeArgs = useCallback(
     (session: AiVaultSession) => ({

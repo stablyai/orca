@@ -60,14 +60,6 @@ export function externalChromiumCommandArguments(
       return ['mouse', 'move', text('x'), text('y')]
     case 'browserMouseDown':
       return ['mouse', 'down', ...optional('button')]
-    case 'browserMouseClick':
-      if (
-        params.radius != null ||
-        (Array.isArray(params.modifiers) && params.modifiers.length > 0)
-      ) {
-        return null
-      }
-      return ['mouse', 'click', text('x'), text('y'), ...optional('button')]
     case 'browserMouseUp':
       return ['mouse', 'up', ...optional('button')]
     case 'browserMouseWheel':
@@ -133,6 +125,7 @@ export function externalChromiumCommandArguments(
     }
     case 'browserSetViewport':
       if (
+        params.reset === true ||
         params.mobile === true ||
         (params.deviceScaleFactor != null && params.deviceScaleFactor !== 1)
       ) {

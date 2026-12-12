@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
@@ -12,13 +12,20 @@ import {
   storedDifferently,
   type WorkspaceSessionEntriesPatch
 } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
+import * as hostSplit from './workspace-session-host-split'
 import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
 import { patchWorkspaceSessionByHost, type SessionApi } from './workspace-session-host-persistence'
+import { subscribeWorkspaceSessionHostWrites } from './workspace-session-host-write-subscriber'
 
 // Perf contract (#46604): after main stored entries of its own, every save went whole again until the window reloaded.
 
 const LARGE_FLEET_WORKTREES = 1_900
 const MAIN_OWNED_KEY = 'main-owned-workspace'
+const DEBOUNCE_MS = 150
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 /** Entries a value carries to main: one per key of a keyed record, one per item, one per scalar. */
 function entriesIn(value: unknown): number {
@@ -48,10 +55,11 @@ function normalizingMainSessionApi() {
     patch: async () => {
       throw new Error('entries path only')
     },
-    patchEntries: async (patch: WorkspaceSessionEntriesPatch) => {
+    // Main-owned layouts send a layout change as the changed workspaces' view record.
+    patchEntries: async (patch: WorkspaceSessionEntriesPatch, _hostId, _relays, view) => {
       sent.writes += 1
-      sent.bytes += JSON.stringify(patch).length
-      sent.entries += fieldEntries(patch.fields)
+      sent.bytes += JSON.stringify(patch).length + (view ? JSON.stringify(view).length : 0)
+      sent.entries += fieldEntries(patch.fields) + (view?.workspaces.length ?? 0)
       for (const change of Object.values(patch.entries)) {
         sent.entries += Object.keys(change?.set ?? {}).length + (change?.remove.length ?? 0)
       }
@@ -121,4 +129,115 @@ it('after main keeps entries of its own, a one-tab edit still sends only that wo
     // Every workspace's tabs resent would be hundreds of kilobytes.
     expect(sent.bytes - before.bytes).toBeLessThan(1_000)
   }
+})
+
+/** A session API that counts every entry sent, by the entries path or the whole-field fallback. */
+function countingSessionApi() {
+  const sent = { writes: 0, entries: 0 }
+  const api: SessionApi = {
+    get: async () => {
+      throw new Error('not read in this flow')
+    },
+    patch: async (fields) => {
+      sent.writes += 1
+      sent.entries += fieldEntries(fields)
+    },
+    patchEntries: async ({ fields, entries }: WorkspaceSessionEntriesPatch) => {
+      sent.writes += 1
+      sent.entries += fieldEntries(fields)
+      for (const change of Object.values(entries)) {
+        sent.entries += Object.keys(change?.set ?? {}).length + (change?.remove.length ?? 0)
+      }
+      return { status: 'applied' }
+    }
+  }
+  return { api, sent }
+}
+
+it('a local title save does not revisit SSH partitions that only carried worktree recency', async () => {
+  vi.useFakeTimers()
+  for (const size of [1, 10]) {
+    const store = createTestStore()
+    seedFleet(store, 20)
+    const { api, sent } = countingSessionApi()
+    const remoteRepos = Array.from({ length: size }, (_, index) => ({
+      ...TEST_REPO,
+      id: `remote-${index}`,
+      path: `/remote-${index}`,
+      connectionId: `target-${index}`
+    }))
+    store.setState({
+      repos: [TEST_REPO, ...remoteRepos],
+      lastVisitedAtByWorktreeId: Object.fromEntries(
+        remoteRepos.map((repo) => [`${repo.id}::${repo.path}`, 42])
+      ),
+      workspaceSessionReady: true,
+      hydrationSucceeded: true
+    })
+    const stop = subscribeWorkspaceSessionHostWrites({
+      store,
+      api,
+      acknowledged: new AcknowledgedWorkspaceSessionEntries()
+    })
+    try {
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+      expect(sent.writes).toBe(size + 1)
+      const before = sent.writes
+      store.getState().updateTabTitle('tab-7-b', '✳ Claude Code — Renamed')
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+      expect(sent.writes - before).toBe(1)
+    } finally {
+      stop()
+    }
+  }
+})
+
+/** `size` worktrees with two tabs each, made by the store's createTab so unified tabs, groups and layouts exist. */
+function seedFleet(store: ReturnType<typeof createTestStore>, size: number) {
+  const worktrees = Array.from({ length: size }, (_, index) =>
+    makeWorktree({
+      id: `${TEST_REPO.id}::/wt-${index}`,
+      repoId: TEST_REPO.id,
+      path: `/wt-${index}`
+    })
+  )
+  seedStore(store, {
+    worktreesByRepo: { [TEST_REPO.id]: worktrees },
+    activeWorktreeId: worktrees[7]!.id
+  })
+  for (const [index, worktree] of worktrees.entries()) {
+    store.getState().createTab(worktree.id, undefined, undefined, { id: `tab-${index}-a` })
+    store.getState().createTab(worktree.id, undefined, undefined, { id: `tab-${index}-b` })
+  }
+  store.getState().setActiveTab('tab-7-a')
+  store.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
+}
+
+// Perf contract (#45731): a client without entries patches (the paired web client) built the host set
+// that only entries writes use on every save.
+async function hostSliceReadsForInitialSave(patchEntriesSupported: boolean) {
+  vi.useFakeTimers()
+  const store = createTestStore()
+  const { api, sent } = countingSessionApi()
+  const client: SessionApi = patchEntriesSupported ? api : { get: api.get, patch: api.patch }
+  const hostSlices = vi.spyOn(hostSplit, 'nonLocalHostSessionEntries')
+  const stop = subscribeWorkspaceSessionHostWrites({
+    store,
+    api: client,
+    acknowledged: new AcknowledgedWorkspaceSessionEntries(),
+    debounceMs: DEBOUNCE_MS
+  })
+  try {
+    seedFleet(store, 10)
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+    return { hostReads: hostSlices.mock.calls.length, writes: sent.writes }
+  } finally {
+    stop()
+    hostSlices.mockRestore()
+  }
+}
+
+it('a client without entries patches builds no entries host set', async () => {
+  expect(await hostSliceReadsForInitialSave(false)).toEqual({ hostReads: 1, writes: 1 })
+  expect(await hostSliceReadsForInitialSave(true)).toEqual({ hostReads: 2, writes: 1 })
 })

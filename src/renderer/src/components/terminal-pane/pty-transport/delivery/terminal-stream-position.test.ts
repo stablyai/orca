@@ -55,6 +55,36 @@ describe('TerminalStreamPosition', () => {
     expect(unsaid.admit(PTY, '>4;2m', at(100, '>4;2m', cut))).toBe('>4;2m')
   })
 
+  it('continues exactly only where xterm stands, never past a gap or after its own reset', () => {
+    const position = new TerminalStreamPosition()
+    position.admit(PTY, 'frame', at(0, 'frame'))
+    expect(position.continuesExactlyAt(PTY, 5)).toBe(true)
+    expect(position.continuesExactlyAt(PTY, 6)).toBe(false)
+    expect(position.continuesExactlyAt('pty-2', 5)).toBe(false)
+    // A CAN-led reset leaves the parser at ground but off the stream.
+    position.invalidate({ grounded: true })
+    expect(position.continuesExactlyAt(PTY, 5)).toBe(false)
+  })
+
+  it('follows without a gap only from where xterm stands or from an unlocated stream start', () => {
+    const fresh = new TerminalStreamPosition()
+    expect(fresh.followsWithoutGap(PTY, 0)).toBe(true)
+    expect(fresh.followsWithoutGap(PTY, 5)).toBe(false)
+
+    const position = new TerminalStreamPosition()
+    position.anchor(PTY, 5)
+    expect(position.followsWithoutGap(PTY, 5)).toBe(true)
+    // Restarting a stream xterm already parsed would print it twice.
+    expect(position.followsWithoutGap(PTY, 0)).toBe(false)
+    // A replacement PTY starts its own stream.
+    expect(position.followsWithoutGap('pty-2', 0)).toBe(true)
+    expect(position.followsWithoutGap('pty-2', 5)).toBe(false)
+    // An ended seq domain (exit, a restarted counter) restarts at 0 only.
+    position.reset(PTY)
+    expect(position.followsWithoutGap(PTY, 0)).toBe(true)
+    expect(position.followsWithoutGap(PTY, 5)).toBe(false)
+  })
+
   it('treats bytes after its own reset as a gap, even at the same position', () => {
     const position = new TerminalStreamPosition()
     position.anchor(PTY, 100)

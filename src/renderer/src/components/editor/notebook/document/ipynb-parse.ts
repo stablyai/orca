@@ -17,6 +17,8 @@ export type IpynbCell = {
   source: string
   executionCount: number | null
   outputs: IpynbOutput[]
+  /** Images a markdown cell references as `attachment:<name>`, keyed by name. */
+  attachments?: Record<string, unknown>
 }
 
 export type ParsedIpynb = {
@@ -38,15 +40,10 @@ const DISPLAY_MIME_ORDER = [
   'text/plain'
 ] as const
 
-const JUPYTER_LANGUAGE_TO_MONACO_LANGUAGE: Record<string, string> = {
-  'c#': 'csharp',
-  'f#': 'fsharp',
-  'q#': 'qsharp',
-  'c++11': 'cpp',
-  'c++12': 'cpp',
-  'c++14': 'cpp',
-  'c++': 'cpp'
-}
+// Why: kernels such as xeus-cling report their C++ standard in the name (C++11, C++17).
+const CPP_KERNEL_LANGUAGE = /^c\+\+\d*$/
+// Why: the bash kernel reports `bash` and VS Code tags shell cells `shellscript`; Monaco's id is `shell`.
+const SHELL_KERNEL_LANGUAGES = new Set(['bash', 'sh', 'zsh', 'shellscript'])
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -69,7 +66,13 @@ export function translateKernelLanguageToMonaco(language: string | null | undefi
   if (normalized.length === 2 && normalized.endsWith('#')) {
     return `${normalized.slice(0, 1)}sharp`
   }
-  return JUPYTER_LANGUAGE_TO_MONACO_LANGUAGE[normalized] ?? normalized
+  if (CPP_KERNEL_LANGUAGE.test(normalized)) {
+    return 'cpp'
+  }
+  if (SHELL_KERNEL_LANGUAGES.has(normalized)) {
+    return 'shell'
+  }
+  return normalized
 }
 
 function getPreferredLanguage(content: Record<string, unknown>): string {
@@ -88,7 +91,9 @@ function getPreferredLanguage(content: Record<string, unknown>): string {
 function getCellLanguage(cell: Record<string, unknown>, fallback: string): string {
   const metadata = isRecord(cell.metadata) ? cell.metadata : {}
   const vscode = isRecord(metadata.vscode) ? metadata.vscode : {}
-  return typeof vscode.languageId === 'string' ? vscode.languageId : fallback
+  return typeof vscode.languageId === 'string'
+    ? translateKernelLanguageToMonaco(vscode.languageId)
+    : fallback
 }
 
 function parseDisplayItems(data: unknown): IpynbOutputItem[] {
@@ -159,7 +164,8 @@ function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null
     language: kind === 'code' ? getCellLanguage(rawCell, fallbackLanguage) : kind,
     source: concatIpynbMultilineString(rawCell.source),
     executionCount: typeof rawCell.execution_count === 'number' ? rawCell.execution_count : null,
-    outputs
+    outputs,
+    ...(isRecord(rawCell.attachments) ? { attachments: rawCell.attachments } : {})
   }
 }
 

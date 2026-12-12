@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatLinearIssueRelativeTime } from '@/components/task-page/linear/issue-workspace/linear-issue-workspace-text'
 import type { LinearComment, LinearIssue } from '../../../../../../shared/linear/issue-types'
+import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 
 function LinearIssueAvatar({
@@ -23,7 +24,7 @@ function LinearIssueAvatar({
   if (avatarUrl) {
     return <img src={avatarUrl} alt={name ?? ''} className={`${className} shrink-0 rounded-full`} />
   }
-  const initial = name?.trim().charAt(0).toUpperCase() || '?'
+  const initial = avatarInitialFor(name)?.toUpperCase() ?? '?'
   return (
     <span
       className={`${className} flex shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground`}
@@ -68,28 +69,10 @@ export function LinearIssueActivity({
         </div>
       </div>
 
-      <div className="mb-7 flex items-center gap-3 text-sm text-muted-foreground">
-        <LinearIssueAvatar
-          avatarUrl={issue.assignee?.avatarUrl}
-          name={issue.assignee?.displayName}
-          className="size-5"
-        />
-        <span>
-          {issue.assignee?.displayName
-            ? t(
-                'auto.components.LinearIssueWorkspace.namedUserUpdatedIssue',
-                '{{name}} updated the issue · {{time}}',
-                {
-                  name: issue.assignee.displayName,
-                  time: formatLinearIssueRelativeTime(issue.updatedAt, intlLocale)
-                }
-              )
-            : t(
-                'auto.components.LinearIssueWorkspace.someoneUpdatedIssue',
-                'Someone updated the issue · {{time}}',
-                { time: formatLinearIssueRelativeTime(issue.updatedAt, intlLocale) }
-              )}
-        </span>
+      <div className="mb-7 text-sm text-muted-foreground">
+        {t('auto.components.LinearIssueWorkspace.issueUpdated', 'Updated {{time}}', {
+          time: formatLinearIssueRelativeTime(issue.updatedAt, intlLocale)
+        })}
       </div>
 
       {commentsError ? (

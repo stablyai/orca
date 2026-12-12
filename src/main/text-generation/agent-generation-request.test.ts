@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import type { ResolvedSourceControlAiGenerationParams } from '../../shared/source-control/ai/source-control-ai-operation-resolution'
+import { generateBranchName } from './requests/source-control-text-generation-requests'
 import { runGenerationRequest } from './agent-generation-request'
 import type { CommitMessageGenerationTarget } from './source-control-text-generation-types'
 
@@ -27,7 +29,7 @@ function preEffortClaude(options: { hasDontAsk: boolean }) {
 
 function generate(
   target: CommitMessageGenerationTarget,
-  params: { thinkingLevel?: string; agentArgs?: string } = { thinkingLevel: 'low' }
+  params: Partial<ResolvedSourceControlAiGenerationParams> = { thinkingLevel: 'low' }
 ) {
   return runGenerationRequest({
     params: { agentId: 'claude', model: 'sonnet', ...params },
@@ -67,5 +69,107 @@ describe('runGenerationRequest on Claude CLIs before --effort', () => {
       error: expect.stringContaining("unknown option '--effort'")
     })
     expect(cli.calls).toHaveLength(1)
+  })
+})
+
+function preTrustCursor() {
+  const calls: string[][] = []
+  const target: CommitMessageGenerationTarget = {
+    kind: 'remote',
+    cwd: '/repo',
+    missingBinaryLocation: 'remote host',
+    execute: async (plan) => {
+      calls.push(plan.args)
+      return plan.args.includes('--trust')
+        ? { stdout: '', stderr: "error: unknown option '--trust'", exitCode: 1, timedOut: false }
+        : { stdout: 'Add probe.txt', stderr: '', exitCode: 0, timedOut: false }
+    }
+  }
+  return { calls, target }
+}
+
+describe('runGenerationRequest on Cursor CLIs', () => {
+  const cursor: ResolvedSourceControlAiGenerationParams = { agentId: 'cursor', model: 'auto' }
+
+  it('retries once without --trust on builds that reject it', async () => {
+    const cli = preTrustCursor()
+    const result = await generate(cli.target, cursor)
+    expect(result).toMatchObject({ success: true, rawOutput: 'Add probe.txt' })
+    expect(cli.calls.map((args) => args.includes('--trust'))).toEqual([true, false])
+    expect(cli.calls[1]).toEqual(cli.calls[0].filter((arg) => arg !== '--trust'))
+  })
+
+  it('does not retry when the user also passed --trust', async () => {
+    const cli = preTrustCursor()
+    const result = await generate(cli.target, { ...cursor, agentArgs: '--trust' })
+    expect(result).toMatchObject({ success: false })
+    expect(cli.calls).toHaveLength(1)
+  })
+
+  it('names the workspace from the answer following the model-routing notice', async () => {
+    const result = await generateBranchName({
+      params: cursor,
+      context: { firstPrompt: 'Fix chat autonaming' },
+      target: {
+        kind: 'remote',
+        cwd: '/repo',
+        missingBinaryLocation: 'remote host',
+        execute: async () => ({
+          stdout: '> Auto routed to Claude Haiku 5.5\n\nfix-chat-autonaming\n',
+          stderr: '',
+          exitCode: 0,
+          timedOut: false
+        })
+      },
+      spawnAgent: () => {
+        throw new Error('remote targets never spawn locally')
+      }
+    })
+    expect(result).toMatchObject({ success: true, slug: 'fix-chat-autonaming' })
+  })
+})
+
+describe('runGenerationRequest on a pre-dontAsk Claude CLI under an enterprise MCP config', () => {
+  function enterpriseOldClaude() {
+    const calls: string[][] = []
+    const target: CommitMessageGenerationTarget = {
+      kind: 'remote',
+      cwd: '/repo',
+      missingBinaryLocation: 'remote host',
+      execute: async (plan) => {
+        calls.push(plan.args)
+        const refusal = plan.args.includes('--strict-mcp-config')
+          ? 'You cannot use --strict-mcp-config when an enterprise MCP config is present'
+          : plan.args.includes('dontAsk')
+            ? "error: option '--permission-mode <mode>' argument 'dontAsk' is invalid."
+            : null
+        return refusal
+          ? { stdout: '', stderr: refusal, exitCode: 1, timedOut: false }
+          : { stdout: 'Cleaned.', stderr: '', exitCode: 0, timedOut: false }
+      }
+    }
+    return { calls, target }
+  }
+
+  it('stops tool-free dictation cleanup with a coded failure instead of loading MCP tools', async () => {
+    const cli = enterpriseOldClaude()
+    const result = await runGenerationRequest({
+      params: { agentId: 'claude', model: 'haiku' },
+      prompt: 'Clean this up.',
+      target: cli.target,
+      operation: 'dictation-cleanup',
+      spawnAgent: () => {
+        throw new Error('remote targets never spawn locally')
+      }
+    })
+    expect(result).toMatchObject({ success: false, errorCode: 'claudeCliCannotRunToolFree' })
+    expect(cli.calls).toHaveLength(2)
+  })
+
+  it('runs other operations on the legacy tool policy', async () => {
+    const cli = enterpriseOldClaude()
+    const result = await generate(cli.target, {})
+    expect(result).toMatchObject({ success: true, rawOutput: 'Cleaned.' })
+    expect(cli.calls).toHaveLength(3)
   })
 })

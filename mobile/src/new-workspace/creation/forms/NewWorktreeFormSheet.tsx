@@ -30,7 +30,7 @@ import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButto
 import { SmartWorkspaceSourceField } from '../../source-selection/presentation/SmartWorkspaceSourceField'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
-import { branchChoiceNeedsNewerHost } from '../worktree-create-retry'
+import { BRANCH_CHOICE_NEEDS_NEWER_HOST } from '../worktree-create-retry'
 import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { AddProjectChoices, type AddProjectWay } from '../../../project-admission/AddProjectChoices'
 
@@ -73,7 +73,8 @@ export function NewWorktreeFormSheet(props: {
   onClose: () => void
   onOpenExternalUrl: (url: string) => void
   onOpenProject: () => void
-  onOpenRunTarget: () => void
+  /** Absent while a project group is picked: the group fixes where it runs. */
+  onOpenRunTarget: (() => void) | undefined
   onOpenSource: () => void
   onClearError: () => void
   onConnect: () => void
@@ -195,7 +196,7 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
               key="agent"
               title={agentLabel}
               leading={<MobileAgentIcon agentId={props.selectedAgent.id} size={20} />}
-              navigates
+              picker
               disabled={gated}
               onPress={props.onOpenAgent}
               accessibilityLabel={`${t('components.newWorktreeFormSheet.agent', 'Agent')}, ${agentLabel}`}
@@ -222,7 +223,7 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
             />
           ) : null}
 
-          {props.error && branchChoiceNeedsNewerHost(props.error, t) ? (
+          {props.error === BRANCH_CHOICE_NEEDS_NEWER_HOST ? (
             <ListGroup>
               <HostUpdateNotice
                 variant="row"

@@ -1,5 +1,4 @@
 import { useEffect, useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../store/index'
 import { isWebClientLocation } from '../platform/web-client-location'
 import {
@@ -9,9 +8,14 @@ import {
 import { adoptChatReadMarkAliases } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import type { WebUiApi } from '@/web/preload-api/preferences/web-ui-api'
 import {
+  sendDesktopPersistedUIUpdates,
+  webHostOwnsActivityMarks
+} from './persisted-ui-activity-mark-writes'
+import {
   capturePersistedUIWriteBaseline,
   diffPersistedUIWriteFields,
   PERSISTED_UI_WRITE_BASELINE_FIELDS,
+  createPersistedUIWriteSelector,
   persistedUIWriteFieldsToWireUpdate,
   type PersistedUIWriteBaseline
 } from '../../store/slices/ui/persisted-ui-write-baseline'
@@ -69,6 +73,22 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
         manuallyUnreadTurnsByPaneKey,
         ...hostAndOtherLocalChanges
       } = changed
+      // A host with its own mark store hears read marks from activity-mark-host-sync, per key and in its keys;
+      // until its capabilities are known they wait here, so an older host's own reads are never overwritten whole.
+      const hostOwnsMarks = webHostOwnsActivityMarks()
+      if (
+        hostAndOtherLocalChanges.acknowledgedAgentsByPaneKey &&
+        baseline &&
+        hostOwnsMarks !== false
+      ) {
+        const { acknowledgedAgentsByPaneKey } = hostAndOtherLocalChanges
+        delete hostAndOtherLocalChanges.acknowledgedAgentsByPaneKey
+        if (hostOwnsMarks) {
+          useAppStore.setState({
+            persistedUIWriteBaseline: { ...baseline, acknowledgedAgentsByPaneKey }
+          })
+        }
+      }
       if (activityClearedAtByPaneKey || manuallyUnreadTurnsByPaneKey) {
         marks = {
           ...(activityClearedAtByPaneKey && { activityClearedAtByPaneKey }),
@@ -114,8 +134,7 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
           persistedUIWriteBaseline: { ...baseline, ...persisted.marks }
         })
       } else {
-        const send = window.api.ui.setWithAck ?? window.api.ui.set
-        request = send(updates)
+        request = sendDesktopPersistedUIUpdates(updates, baseline)
       }
     } catch {
       // Settle even synchronous failure so fields cannot stay pinned against hydration forever.
@@ -179,45 +198,8 @@ export function usePersistedUIWriter(): void {
   const controller = useMemo(() => createPersistedUIWriteController(), [])
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
   const activeView = useAppStore((s) => s.activeView)
-  const ui = useAppStore(
-    useShallow((s): PersistedUIWriteBaseline => ({
-      gitGraphFiltersByWorktree: s.gitGraphFiltersByWorktree,
-      sidebarWidth: s.sidebarWidth,
-      sidebarOpen: s.sidebarOpen,
-      rightSidebarOpen: s.rightSidebarOpen,
-      rightSidebarTab: s.rightSidebarTab,
-      rightSidebarExplorerView: s.rightSidebarExplorerView,
-      rightSidebarWidth: s.rightSidebarWidth,
-      activityBarPosition: s.activityBarPosition,
-      activityBarOrder: s.activityBarOrder,
-      activityBarBotOrder: s.activityBarBotOrder,
-      activityBarHidden: s.activityBarHidden,
-      markdownTocPanelWidth: s.markdownTocPanelWidth,
-      combinedDiffFileTreeWidth: s.combinedDiffFileTreeWidth,
-      groupBy: s.groupBy,
-      sortBy: s.sortBy,
-      projectOrderBy: s.projectOrderBy,
-      showSleepingWorkspaces: s.showSleepingWorkspaces,
-      workspaceHostScope: s.workspaceHostScope,
-      visibleWorkspaceHostIds: s.visibleWorkspaceHostIds,
-      hideDefaultBranchWorkspace: s.hideDefaultBranchWorkspace,
-      hideAutomationGeneratedWorkspaces: s.hideAutomationGeneratedWorkspaces,
-      hideCliCreatedWorkspaces: s.hideCliCreatedWorkspaces,
-      hideDetachedHeadWorkspaces: s.hideDetachedHeadWorkspaces,
-      hideWorkspacesFromOtherDevices: s.hideWorkspacesFromOtherDevices,
-      alwaysShowDefaultBranchWorkspace: s.alwaysShowDefaultBranchWorkspace,
-      explorerDisplayRootByWorktree: s.explorerDisplayRootByWorktree,
-      showDotfilesByWorktree: s.showDotfilesByWorktree,
-      notificationsMutedByWorktree: s.notificationsMutedByWorktree,
-      filterRepoIds: s.filterRepoIds,
-      // Persist focus/visibility acknowledgements and close/dismiss cleanup by map identity so live history keeps its read state after restart.
-      acknowledgedAgentsByPaneKey: s.acknowledgedAgentsByPaneKey,
-      // Retain Clear completed across restart.
-      activityClearedAtByPaneKey: s.activityClearedAtByPaneKey,
-      // Retain explicit mark-unread across restart.
-      manuallyUnreadTurnsByPaneKey: s.manuallyUnreadTurnsByPaneKey
-    }))
-  )
+  const selectUi = useMemo(() => createPersistedUIWriteSelector(), [])
+  const ui = useAppStore(selectUi)
   useEffect(() => {
     controller.activate()
     return () => controller.dispose()

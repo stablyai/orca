@@ -9,10 +9,17 @@ import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { MobileAgentMessageOpenContext } from '../../transcript/agent-messages/mobile-agent-message-context'
 import { MobileNativeChatPermission } from './MobileNativeChatPermission'
+import { MobileNativeChatPromptCardSlot } from './MobileNativeChatPromptCardSlot'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
 import type { MobileWorkerApproval, MobileWorkerApprovals } from './use-mobile-worker-approvals'
 import { pairedServerAskSlot } from './MobilePairedServerAsk'
+import { useMobilePromptTypingDeferral } from './use-mobile-prompt-typing-deferral'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+
+type WorkerApprovalSlot = {
+  card: React.JSX.Element | null
+  strip: MobileNativeChatCollapsedPrompt | null
+}
 
 /** A coordinator's oldest open worker prompt, on the chat's approval card, while the chat has no
  *  prompt of its own, with how many wait behind it and Claude's countdown; folding it gives the
@@ -20,8 +27,25 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 export function useMobileNativeChatWorkerApprovalSlot(
   approvals: MobileWorkerApprovals | undefined,
   chatHasPrompt: boolean,
-  notice?: string | null
-): { card: React.JSX.Element | null; strip: MobileNativeChatCollapsedPrompt | null } {
+  notice?: string | null,
+  deferWhileTyping = false
+): WorkerApprovalSlot {
+  const slot = useWorkerApprovalCard(approvals, chatHasPrompt, notice, deferWhileTyping)
+  // In the chat's own prompt slot, so a tall request can't push the conversation off screen.
+  return slot.card
+    ? {
+        ...slot,
+        card: <MobileNativeChatPromptCardSlot>{slot.card}</MobileNativeChatPromptCardSlot>
+      }
+    : slot
+}
+
+function useWorkerApprovalCard(
+  approvals: MobileWorkerApprovals | undefined,
+  chatHasPrompt: boolean,
+  notice: string | null | undefined,
+  deferWhileTyping: boolean
+): WorkerApprovalSlot {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [folded, setFolded] = useState<string | null>(null)
@@ -29,8 +53,27 @@ export function useMobileNativeChatWorkerApprovalSlot(
   const openSender = useContext(MobileAgentMessageOpenContext)
   const entry = chatHasPrompt ? undefined : approvals?.open[0]
   const pairedCard = chatHasPrompt || entry ? undefined : approvals?.pairedServerAsks?.open[0]
+  const activeId = entry
+    ? `worker:${entry.approval.approvalId}`
+    : pairedCard
+      ? `paired:${pairedCard.messageId}`
+      : null
+  const typingDeferral = useMobilePromptTypingDeferral(activeId, deferWhileTyping)
+  const setFoldedOrExpand = (key: string | null): void => {
+    setFolded(key)
+    if (key === null) {
+      typingDeferral.expand()
+    }
+  }
   if (approvals?.pairedServerAsks && pairedCard) {
-    return pairedServerAskSlot(approvals.pairedServerAsks, pairedCard, folded, setFolded, t, notice)
+    return pairedServerAskSlot(
+      approvals.pairedServerAsks,
+      pairedCard,
+      typingDeferral.deferred ? pairedCard.messageId : folded,
+      setFoldedOrExpand,
+      t,
+      notice
+    )
   }
   if (!approvals || !entry) {
     return { card: null, strip: null }
@@ -47,8 +90,8 @@ export function useMobileNativeChatWorkerApprovalSlot(
         worker: entry.worker.label,
         title: summary.title
       })
-  if (folded === approvalId) {
-    return { card: null, strip: { title, expand: () => setFolded(null) } }
+  if (folded === approvalId || typingDeferral.deferred) {
+    return { card: null, strip: { title, expand: () => setFoldedOrExpand(null) } }
   }
   // Workers, not prompts: one worker's helpers can each ask at once.
   const waiting = new Set(approvals.open.map((open) => open.worker.partyKey)).size

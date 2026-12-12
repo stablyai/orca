@@ -7,6 +7,8 @@ import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
 import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-installed-plugin-route-reconciliation'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { openBotConnectorPage } from '@/components/bots/bot-connector-page'
+import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
+import { appStoreActions } from '@/store/actions'
 
 // The last route request the panel saw, kept across unmounts: Settings unmounts it, and a request
 // made there (open a bot's Connectors) is still new when the panel mounts again.
@@ -34,15 +36,15 @@ export function useRightSidebarTabRouting({
 }): RightSidebarTabRouting {
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
   const rightSidebarRouteRequestId = useAppStore((s) => s.rightSidebarRouteRequestId)
-  const setRightSidebarTab = useAppStore((s) => s.setRightSidebarTab)
-  const showRightSidebarFiles = useAppStore((s) => s.showRightSidebarFiles)
-  const setRightSidebarEffectiveTab = useAppStore((s) => s.setRightSidebarEffectiveTab)
+  const setRightSidebarTab = appStoreActions.setRightSidebarTab
+  const showRightSidebarFiles = appStoreActions.showRightSidebarFiles
+  const setRightSidebarEffectiveTab = appStoreActions.setRightSidebarEffectiveTab
 
   const rememberedFolderTabByWorkspaceKeyRef = useRef<Record<string, ActiveRightSidebarTab>>({})
   const lastRightSidebarRouteRequestIdRef = useRef(seenRouteRequestId ?? rightSidebarRouteRequestId)
 
   // Preserve stored routes when hidden; folder effective-tab memory keeps parent overviews, while authoritative installed-panel keys discard uninstalled plugin routes.
-  const normalizedActiveTab = normalizeRightSidebarRoute(rightSidebarTab, undefined, {
+  const normalizedActiveTab = normalizeRightSidebarRoute(rightSidebarTab, {
     installedPluginTabKeys:
       pluginSystemEnabled && pluginFetchStatus === 'ready' ? installedPluginTabKeys : undefined
   }).rightSidebarTab
@@ -88,6 +90,10 @@ export function useRightSidebarTabRouting({
     rememberedFolderTabByWorkspaceKeyRef.current[activeFolderWorkspaceKey] = effectiveTab
   }, [activeFolderWorkspaceKey, effectiveTab, visibleItems])
   const selectActivityTab = (tab: ActiveRightSidebarTab, fromKeyboard: boolean): void => {
+    // The user picked another panel: a remembered shared-agent click no longer holds this one.
+    if (tab !== effectiveTab) {
+      endSharedBotPendingOpen()
+    }
     if (activeFolderWorkspaceKey) {
       rememberedFolderTabByWorkspaceKeyRef.current[activeFolderWorkspaceKey] = tab
     }

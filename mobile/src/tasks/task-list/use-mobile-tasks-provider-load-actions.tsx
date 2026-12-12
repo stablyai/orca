@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import type { ClassifiedError } from '../../../../src/shared/errors/classified-error'
 import { getWorkItemPageErrorTypes } from '../../../../src/shared/github/work-items/work-item-page-errors'
 import type { RuntimeHydrationModel } from '../screen-state/use-mobile-tasks-runtime-hydration'
@@ -43,7 +44,7 @@ import {
   linearWorkspaceTeamListRead
 } from './mobile-task-list-operations'
 import { githubWorkItemSearchRead } from '../providers/mobile-task-source-search-operations'
-import { trackerAccountClient } from './tracker-account-host'
+import { TrackerAccountDestinationError, trackerAccountWriteClient } from './tracker-account-host'
 import { taskSettingsWrite } from '../screen-state/mobile-task-runtime-operations'
 
 export type ProviderLoadActionsInput = Pick<
@@ -54,8 +55,9 @@ export type ProviderLoadActionsInput = Pick<
   | 'connState'
   | 'defaultLinearTeamSelectionRef'
   | 'githubKind'
+  | 'hostCapabilities'
+  | 'hostId'
   | 'keepSettings'
-  | 'linearAccountBindingRef'
   | 'jiraAccountBindingRef'
   | 'setJiraConnection'
   | 'jiraStatusRequestIdRef'
@@ -78,8 +80,9 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     connState,
     defaultLinearTeamSelectionRef,
     githubKind,
+    hostCapabilities,
+    hostId,
     keepSettings,
-    linearAccountBindingRef,
     jiraAccountBindingRef,
     setJiraConnection,
     jiraStatusRequestIdRef,
@@ -113,7 +116,13 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       if (!client || connState !== 'connected') {
         throw new Error('Not connected to this host')
       }
-      const target = await trackerAccountClient(jiraAccountBindingRef.current, client)
+      const target = await trackerAccountWriteClient(jiraAccountBindingRef, client, {
+        pairedHostId: hostId,
+        hostCapabilities
+      })
+      if (clientRef.current !== client) {
+        throw new TrackerAccountDestinationError('changed', true)
+      }
       const reply = await jiraAccountConnect.request(target, { ...args, authType: 'cloud' })
       // An older tracker server refuses phone setup even when this desktop allows it.
       if (!reply.ok && reply.error.code === 'forbidden') {
@@ -121,21 +130,34 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       }
       const result = jiraAccountConnect.interpret(reply)
       if (result.ok === false) {
-        throw new Error(result.error ?? 'Failed to connect Jira')
+        throw new Error(
+          result.error ?? translate('tasks.listErrors.connectJiraFailed', 'Failed to connect Jira')
+        )
+      }
+      if (clientRef.current !== client) {
+        return
       }
       // A failed status read keeps the sheet open with its error; Connect again re-saves the same site.
       await refreshJiraConnection(target)
     },
-    [client, connState, refreshJiraConnection]
+    [
+      client,
+      clientRef,
+      connState,
+      hostCapabilities,
+      hostId,
+      jiraAccountBindingRef,
+      refreshJiraConnection
+    ]
   )
 
   const loadLinearContext = useCallback(async (): Promise<void> => {
     if (!client || connState !== 'connected' || !tasksSupported) {
       return
     }
-    const statusReply = await linearAccountStatusRead.request(
-      await trackerAccountClient(linearAccountBindingRef.current, client)
-    )
+    // Untagged like the team and issue reads, so all of them follow the same host; account writes only
+    // go out once the bound host is confirmed as that same tracker host.
+    const statusReply = await linearAccountStatusRead.request(client)
     const status = linearAccountStatusRead.interpret(statusReply)
     setLinearConnected(status.connected === true)
     if (status.connected !== true) {
@@ -236,7 +258,13 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
             return {
               items: [] as Array<Extract<TaskItem, { provider: 'github' }>>,
               repoId: repo.id,
-              error: err instanceof Error ? err.message : 'Failed to load GitHub tasks'
+              error:
+                err instanceof Error
+                  ? err.message
+                  : translate(
+                      'tasks.listErrors.loadGitHubTasksFailed',
+                      'Failed to load GitHub tasks'
+                    )
             }
           }
         }

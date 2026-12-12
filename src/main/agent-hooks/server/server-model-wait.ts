@@ -2,8 +2,13 @@ import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { PaneTimers } from './program-status/pane-timers'
 import { AgentHookServerIngestNormalization } from './server-ingest-normalization'
-import type { NormalizedLocalHook } from './server-types'
+import type { IncomingAgentHookEvent, NormalizedLocalHook } from './server-types'
 import { isValidPaneKey, paneCacheKeyMatchesTab } from './server-status-identity'
+
+type ModelWaitHookEvent = Pick<
+  AgentHookEventPayload | IncomingAgentHookEvent,
+  'paneKey' | 'toolAgentId' | 'toolUseId' | 'providerSession'
+>
 
 /** Model time, the stopwatch Claude's hooks can keep: a turn is open, no lead tool runs, no one is asked. */
 export type TerminalModelWait = {
@@ -21,11 +26,14 @@ export type TerminalModelWait = {
   transcriptPath?: string
   /** True once per stretch: a repeat look's notice is already in mail, so it needs no read. */
   firstTranscriptLook: () => boolean
+  /** Registers a disposer called when this stretch ends or its pane is torn down. */
+  onCleared?: (clear: () => void) => void
 }
 
 export const TERMINAL_MODEL_WAIT_MS = 10 * 60_000
 
 type PaneModelWait = {
+  paneKey: string
   tools: Set<string>
   since: number
   turnKey: string
@@ -34,6 +42,8 @@ type PaneModelWait = {
   transcriptPath?: string
   /** The stretch (its `since`) whose transcript was read. */
   transcriptReadSince?: number
+  /** Disposer for this pane's recorded model-wait stall entry, if any. */
+  clearStall?: () => void
 }
 
 const TURN_ENDS = new Set(['Stop', 'StopFailure', 'SessionEnd'])
@@ -70,7 +80,29 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     }
   }
 
-  private observeModelWaitHook(event: AgentHookEventPayload, name: string): void {
+  protected observeRemoteModelWaitHook(
+    event: ModelWaitHookEvent & {
+      source?: AgentHookSource
+      hookEventName?: string
+      isReplay?: boolean
+    }
+  ): void {
+    if (event.source !== 'claude' || !event.hookEventName) {
+      return
+    }
+    const paneKey = this.resolvePaneKeyAlias(event.paneKey)
+    // A cached replay after relay reconnect must not clear an active stall or reset `since`.
+    if (
+      event.isReplay === true &&
+      !TURN_ENDS.has(event.hookEventName) &&
+      this.modelWaits.has(paneKey)
+    ) {
+      return
+    }
+    this.observeModelWaitHook(event, event.hookEventName)
+  }
+
+  protected observeModelWaitHook(event: ModelWaitHookEvent, name: string): void {
     const paneKey = this.resolvePaneKeyAlias(event.paneKey)
     const lead = event.toolAgentId === undefined
     // A nested Claude run by the lead's open tool is that tool's work, not the lead's turn.
@@ -91,6 +123,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       return
     }
     const wait = this.startModelWait(paneKey, now)
+    clearWaitStall(wait)
     wait.since = now
     wait.session = session ?? wait.session
     if (lead) {
@@ -119,7 +152,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     const now = Date.now()
     for (const [paneKey, row] of this.state.lastStatusByPaneKey) {
       if (
-        row.connectionId === null &&
+        (row.connectionId === null || row.connectionId.startsWith('wsl:')) &&
         row.payload.agentType === 'claude' &&
         row.payload.state === 'working'
       ) {
@@ -147,6 +180,8 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       return
     }
     this.modelWaits.delete(from)
+    clearWaitStall(this.modelWaits.get(toPaneKey))
+    wait.paneKey = toPaneKey
     this.modelWaits.set(toPaneKey, wait)
     this.modelWaitTimers.move(from, toPaneKey)
     // A wait whose timer already fired (its screen look still running) needs one at its new key.
@@ -170,7 +205,14 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     super.dropStatusEntriesByTabPrefix(tabId)
   }
 
+  protected override clearPaneProcessState(paneKey: string): void {
+    this.endModelWait(paneKey)
+    this.batchingPanes.delete(paneKey)
+    super.clearPaneProcessState(paneKey)
+  }
+
   protected clearModelWaits(): void {
+    this.modelWaits.forEach(clearWaitStall)
     this.modelWaits.clear()
     this.modelWaitTimers.clear()
     this.batchingPanes.clear()
@@ -179,6 +221,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
   /** One timer per pane: a hook only moves `since`, and the timer finds the rest when it runs. */
   private startModelWait(paneKey: string, now: number): PaneModelWait {
     const wait = this.modelWaits.get(paneKey) ?? {
+      paneKey,
       tools: new Set<string>(),
       since: now,
       turnKey: `${paneKey}:${now}`
@@ -191,6 +234,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
   }
 
   private endModelWait(paneKey: string): void {
+    clearWaitStall(this.modelWaits.get(paneKey))
     this.modelWaits.delete(paneKey)
     this.modelWaitTimers.cancel(paneKey)
   }
@@ -213,8 +257,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     // A background task keeps the row working (monitoring) after the lead's turn is done.
     const status = this.state.lastStatusByPaneKey.get(paneKey)?.payload
     if (status?.state !== 'working' || status.workingMode === 'monitoring') {
-      this.modelWaits.delete(paneKey)
-      return
+      return this.endModelWait(paneKey)
     }
     if (wait.tools.size > 0 && this.batchingPanes.has(paneKey)) {
       rearm(TERMINAL_MODEL_WAIT_MS)
@@ -227,8 +270,9 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
           since,
           turnKey: wait.turnKey,
           toolMaybeOpen: wait.tools.size > 0,
-          stillWaiting: () => this.modelWaits.get(paneKey) === wait && wait.since === since,
+          stillWaiting: () => this.modelWaits.get(wait.paneKey) === wait && wait.since === since,
           toolSeenRunning: () => {
+            clearWaitStall(wait)
             wait.since = Date.now()
           },
           ...(wait.transcriptPath ? { transcriptPath: wait.transcriptPath } : {}),
@@ -236,6 +280,14 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
             const first = wait.transcriptReadSince !== wait.since
             wait.transcriptReadSince = wait.since
             return first
+          },
+          onCleared: (clear) => {
+            if (this.modelWaits.get(wait.paneKey) !== wait || wait.since !== since) {
+              clear()
+              return
+            }
+            wait.clearStall?.()
+            wait.clearStall = clear
           }
         }).catch(() => false)
       : false
@@ -246,13 +298,21 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     if (keep) {
       rearm(TERMINAL_MODEL_WAIT_MS)
     } else {
-      this.modelWaits.delete(paneKey)
+      this.endModelWait(paneKey)
     }
   }
 
-  private fromNestedSession(paneKey: string, event: AgentHookEventPayload): boolean {
+  private fromNestedSession(paneKey: string, event: ModelWaitHookEvent): boolean {
     const known = this.modelWaits.get(paneKey)
     const session = event.providerSession?.id
     return Boolean(known?.session && session && session !== known.session && known.tools.size > 0)
+  }
+}
+
+function clearWaitStall(wait: PaneModelWait | undefined): void {
+  const clear = wait?.clearStall
+  if (clear) {
+    wait.clearStall = undefined
+    clear()
   }
 }
