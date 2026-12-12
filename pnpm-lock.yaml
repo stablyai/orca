@@ -206,7 +206,7 @@ patchedDependencies:
   '@radix-ui/react-menu@2.1.24': a21d18697be25b83f91656d94ba7a64aaaf9eead32e404dacc23297c3363083b
   '@tiptap/extension-list@3.31.3': b7f9434d310233f758b7aabe3ae9e8b2a096341512bab3c6b28d04c4b2988d25
   '@tiptap/markdown@3.31.3': 4fe6aebb0d868ea9e8977f371bd088e96d5018ea8cf83a7ae3f3f924b87ee7cf
-  '@vscode/tree-sitter-wasm@0.3.1': 2e05b34e26c50ba3df90375a66dee5e8f4bd6f30d6b5cd1d0ed82a198bcca790
+  '@vscode/tree-sitter-wasm@0.3.1': 5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd
   '@vscode/windows-process-tree@0.8.0': cf4e93cf04167076e5ca943578f08adc57626ebe1536b3b7794b565cf4045cb6
   '@xterm/addon-image@0.10.0-beta.335': 0e59fbda613df16cdfeaeca8b8d812c87dd612b585ce0a417a41f0848a9ef003
   '@xterm/addon-ligatures@0.11.0-beta.334': 47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920
@@ -416,7 +416,7 @@ importers:
         version: 1.18.0
       '@vscode/tree-sitter-wasm':
         specifier: ^0.3.1
-        version: 0.3.1(patch_hash=2e05b34e26c50ba3df90375a66dee5e8f4bd6f30d6b5cd1d0ed82a198bcca790)
+        version: 0.3.1(patch_hash=5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd)
       '@xterm/addon-fit':
         specifier: 0.12.0-beta.336
         version: 0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
@@ -10919,7 +10919,7 @@ snapshots:
 
   '@vscode/ripgrep-universal@1.18.0': {}
 
-  '@vscode/tree-sitter-wasm@0.3.1(patch_hash=2e05b34e26c50ba3df90375a66dee5e8f4bd6f30d6b5cd1d0ed82a198bcca790)': {}
+  '@vscode/tree-sitter-wasm@0.3.1(patch_hash=5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd)': {}
 
   '@vscode/windows-process-tree@0.8.0(patch_hash=cf4e93cf04167076e5ca943578f08adc57626ebe1536b3b7794b565cf4045cb6)':
     dependencies:
