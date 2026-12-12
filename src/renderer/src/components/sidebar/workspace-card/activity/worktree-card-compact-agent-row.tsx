@@ -6,6 +6,7 @@ import {
   agentStateLabel,
   type AgentDotState
 } from '@/components/agent/status/AgentStateDot'
+import { SessionDraftIndicator } from '@/components/agent/status/SessionDraftIndicator'
 import { AgentChildRowContent } from '@/components/agent/status/AgentChildRowContent'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/rows/dashboard-agent-row'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
@@ -118,6 +119,7 @@ type CompactAgentRowProps = {
   hideIdentityIcon?: boolean
   cacheTimerActive?: boolean
   isUnvisited?: boolean
+  hasDraft?: boolean
 }
 
 export const CompactAgentRow = React.memo(function CompactAgentRow({
@@ -136,7 +138,8 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   isFocusedPane = false,
   hideIdentityIcon = false,
   cacheTimerActive = true,
-  isUnvisited = false
+  isUnvisited = false,
+  hasDraft = false
 }: CompactAgentRowProps) {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
@@ -250,6 +253,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
           +{childAgentCount}
         </span>
       )}
+      {hasDraft && <SessionDraftIndicator />}
       {cacheTimer && <CacheTimer startedAt={cacheTimer.startedAt} ttlMs={cacheTimer.ttlMs} />}
     </>
   )
@@ -320,7 +324,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     <div
       draggable={false}
       className={cn(
-        'compact-agent-row agent-disclosure-row group/compact-agent-row min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-none',
+        '@container compact-agent-row agent-disclosure-row group/compact-agent-row min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-none',
         'text-muted-foreground worktree-agent-row-hover',
         hasChildDisclosure && 'worktree-agent-lineage-parent-row',
         isLineageChild && 'worktree-agent-lineage-child-row',

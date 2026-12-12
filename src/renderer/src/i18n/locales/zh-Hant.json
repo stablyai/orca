@@ -78,6 +78,9 @@
     "failed": "無法開啟檔案。"
   },
   "sidebar": {
+    "agentRow": {
+      "draft": "草稿"
+    },
     "botsSplit": {
       "resize": "調整機器人與專案的大小"
     },

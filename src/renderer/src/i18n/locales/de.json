@@ -78,6 +78,9 @@
     "failed": "Die Datei konnte nicht geöffnet werden."
   },
   "sidebar": {
+    "agentRow": {
+      "draft": "Entwurf"
+    },
     "botsSplit": {
       "resize": "Höhe der Abschnitte für Bots und Projekte ändern"
     },

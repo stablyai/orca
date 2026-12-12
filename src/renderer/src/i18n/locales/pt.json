@@ -567,6 +567,9 @@
     }
   },
   "sidebar": {
+    "agentRow": {
+      "draft": "Rascunho"
+    },
     "projectsSection": {
       "collapse": "Recolher {{title}}",
       "expand": "Expandir {{title}}"

@@ -27502,6 +27502,9 @@
     "failed": "No se pudo abrir el archivo."
   },
   "sidebar": {
+    "agentRow": {
+      "draft": "Borrador"
+    },
     "botsSplit": {
       "resize": "Ajustar el tamaño de las secciones de bots y proyectos"
     },

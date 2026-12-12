@@ -78,6 +78,9 @@
     "failed": "Dosya açılamadı."
   },
   "sidebar": {
+    "agentRow": {
+      "draft": "Taslak"
+    },
     "worktreeCardsIntroNotice": {
       "dismiss": "Şimdi değil",
       "switchLabel": "Kart stili",
