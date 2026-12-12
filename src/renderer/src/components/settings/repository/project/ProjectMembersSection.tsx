@@ -36,6 +36,8 @@ import {
 } from '../../../ui/dropdown-menu'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { ProjectMemberCard } from './ProjectMemberCard'
+import { ConvertFolderProjectToGitButton } from './ConvertFolderProjectToGitButton'
+import { useOpenFolderProjectAsGit } from './use-open-folder-project-as-git'
 
 type ProjectMembersSectionProps = {
   repo: Repo
@@ -95,6 +97,7 @@ export function ProjectMembersSection({
 
   const repoHostId = getRepoExecutionHostId(repo)
   const isLocalHost = repoHostId === LOCAL_EXECUTION_HOST_ID
+  const { canOpenAsGit, openAsGit } = useOpenFolderProjectAsGit(repo)
 
   const availableRepos = useMemo(
     () =>
@@ -351,6 +354,11 @@ export function ProjectMembersSection({
                 cannotRemove={isAnchor || members.length <= 1}
                 saving={saving}
                 onRemove={() => handleRemoveMember(member.id)}
+                action={
+                  isAnchor && canOpenAsGit ? (
+                    <ConvertFolderProjectToGitButton onOpen={openAsGit} />
+                  ) : undefined
+                }
                 onUpdateDefaults={(updates) => {
                   const nextMembers = members.map((entry) =>
                     entry.id === member.id
