@@ -38,7 +38,8 @@ export function syncTerminalScrollIntentSoon(
   terminal: TerminalScrollIntentTarget,
   options: ScrollIntentSettleOptions = {}
 ): void {
-  let state = pendingSettles.get(terminal)
+  // A rebuild owns its shrink permission until its own deadline, independent of later gestures.
+  let state = options.allowBufferShrink ? undefined : pendingSettles.get(terminal)
   if (!state) {
     state = {
       options: { ...options },
@@ -47,7 +48,9 @@ export function syncTerminalScrollIntentSoon(
       remainingRafs: 0,
       settleTimer: null
     }
-    pendingSettles.set(terminal, state)
+    if (!options.allowBufferShrink) {
+      pendingSettles.set(terminal, state)
+    }
   } else {
     state.options = { ...options }
   }
