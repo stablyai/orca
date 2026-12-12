@@ -87,7 +87,7 @@ export function sessionProviderOf(
   chats: ConversationChatHost | undefined,
   sessionId: string
 ): string | undefined {
-  return chats?.current()?.deps.store.getConversation(sessionId)?.provider
+  return chats?.current()?.deps?.store?.getConversation(sessionId)?.provider
 }
 
 /** A chat's prompt raised or turn ended, as its host's own feed reports it. */
