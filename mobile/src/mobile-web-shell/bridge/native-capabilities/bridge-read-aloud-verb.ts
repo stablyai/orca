@@ -15,3 +15,5 @@ export const readAloudParamsSchema = z.discriminatedUnion('action', [
 ])
 
 export const readAloudResultSchema = z.strictObject({})
+
+export const readAloudVerbSpec = { params: readAloudParamsSchema, result: readAloudResultSchema }

@@ -4,6 +4,7 @@
 // in the comment box to add to first; Other… sends typed words. Several: every line at once
 // (BotItemQuestionStep), picks held until Send. Answered, a line reads "Question → answer", muted,
 // and the answer's own card is not drawn again.
+import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
@@ -25,11 +26,10 @@ import { BotItemAnswerLine, BotItemQuestionStep } from './BotItemQuestionStep'
 import {
   BOT_ITEM_OPEN_QUESTION_BLOCK,
   BOT_ITEM_OPEN_QUESTION_TEXT,
-  BotItemQuickReplyRows,
-  type BotItemQuestionSurface
+  BotItemQuickReplyRows
 } from './BotItemQuickReplyRows'
 import { BotItemHeldAnswerAttachments, botItemShownAnswer } from './BotItemFoldedAnswer'
-import { useBotItemHeldAnswers } from './bot-item-held-answers'
+import { botItemHeldAnswersLimitNotice, useBotItemHeldAnswers } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
 const NO_ANSWERS: readonly (BotItemEvent | null)[] = []
@@ -39,19 +39,21 @@ export function BotItemQuestionLines({
   shape,
   askId,
   heldScope,
+  boxScope,
   waiting,
   answers = NO_ANSWERS,
   byOrder,
   ended = null,
   onShowLive,
-  actions,
-  surface = 'item'
+  actions
 }: {
   shape: BotItemQuestionShape
   /** The ask's event id. */
   askId: string
   /** Where this ask's held answers live on this device, for an ask of several questions. */
   heldScope?: string
+  /** The item's comment box draft scope, so held answers retain and release staged files. */
+  boxScope?: string
   /** The item waits on this question now. */
   waiting: boolean
   /** Per line, the owner comment that answered it. */
@@ -64,13 +66,16 @@ export function BotItemQuestionLines({
   onShowLive?: () => void
   /** While it waits, what its quick replies do; absent where the item takes no comment. */
   actions?: BotItemQuickReplyActions
-  surface?: BotItemQuestionSurface
 }): React.JSX.Element {
   const t = useTranslate()
   const steps = actions?.steps?.askId === askId ? actions.steps : null
   const several = shape.decisions.length > 1
   // Answers held for an ask the agent no longer waits on (it asked again): its draft, until sent.
-  const stored = useBotItemHeldAnswers(heldScope ?? NO_HELD_SCOPE, shape)
+  const stored = useBotItemHeldAnswers(
+    heldScope ?? NO_HELD_SCOPE,
+    shape,
+    heldScope ? boxScope : undefined
+  )
   // Its sends on their way: shown on their lines until the host's read has them.
   const sent = actions?.sent?.get(askId) ?? null
   const lines = shape.decisions.map((_, index) => {
@@ -86,6 +91,14 @@ export function BotItemQuestionLines({
     return words ? { words, markdown: false } : null
   })
   const answered = lines.map((line) => line?.words ?? null)
+  const sendQuick = (text: string): boolean => {
+    const over = actions?.send(text)
+    if (over) {
+      toast.error(botItemHeldAnswersLimitNotice(t, over))
+      return false
+    }
+    return true
+  }
   const spacing = shape.body.trim() ? 'mt-4' : undefined
   if (waiting && several && steps && actions) {
     return (
@@ -96,7 +109,6 @@ export function BotItemQuestionLines({
           answered={answered}
           steps={steps}
           actions={actions}
-          surface={surface}
         />
       </div>
     )
@@ -131,19 +143,13 @@ export function BotItemQuestionLines({
                   question={decision.question}
                   words={shown.words}
                   // Not sent: into the box, its files and skills too, to send as a comment.
-                  onClick={
-                    actions.restore
-                      ? () => {
-                          const { text, paths, skills } = botItemHeldAnswersComment(shape, unsent)
-                          // Held until the box's draft is saved, so a reload can't lose them.
-                          if (actions.restore?.({ words: text, images: paths, skills }, true)) {
-                            stored.hold(
-                              stored.held.map((entry, index) => (sent?.[index] ? entry : null))
-                            )
-                          }
-                        }
-                      : undefined
-                  }
+                  onClick={() => {
+                    const { text, paths, skills } = botItemHeldAnswersComment(shape, unsent)
+                    // Held until the box's draft is saved, so a reload can't lose them.
+                    if (actions.restore({ words: text, images: paths, skills }, true)) {
+                      stored.hold(stored.held.map((entry, index) => (sent?.[index] ? entry : null)))
+                    }
+                  }}
                 />
                 <BotItemHeldAnswerAttachments images={shown.images} files={shown.files} />
               </div>
@@ -164,7 +170,7 @@ export function BotItemQuestionLines({
                 <BotItemMarkdown text={decision.question} />
               </div>
               {open && actions ? (
-                <div className={surface === 'popover' ? undefined : BOT_ITEM_OPEN_QUESTION_BLOCK}>
+                <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
                   <BotItemQuickReplyRows
                     key={askId}
                     question={decision.question}
@@ -172,15 +178,14 @@ export function BotItemQuestionLines({
                     multi={decision.multi === true}
                     onPick={(reply, edit) => {
                       const text = botItemQuickReplyText(shape, decision, reply)
-                      if (edit && actions.edit) {
+                      if (edit) {
                         actions.edit(text)
                       } else {
-                        actions.send(text)
+                        sendQuick(text)
                       }
                     }}
-                    onOther={actions.send}
-                    onAnswerInBox={(words) => actions.type?.(words)}
-                    surface={surface}
+                    onOther={sendQuick}
+                    onAnswerInBox={(words) => actions.type(words)}
                   />
                 </div>
               ) : null}

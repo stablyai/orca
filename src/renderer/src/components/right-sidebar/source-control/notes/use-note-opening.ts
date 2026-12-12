@@ -1,8 +1,10 @@
 import { useCallback, useRef, type RefObject } from 'react'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { getDiffCommentSource } from '@/lib/source-control/review/comments/diff-comment-compat'
-import { joinPath } from '@/lib/path'
+import { joinHostRelativeFilePath } from '@/lib/path'
 import { useAppStore } from '@/store'
+import { listedPathSpelling } from '../../../../../../shared/git/status/git-path-decoration'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary
@@ -83,7 +85,7 @@ export function useSourceControlNoteOpening({
       cancelSourceControlEditorRevealFrames(pendingCommentEditorRevealFrameIdsRef)
       useAppStore.getState().setScrollToDiffCommentId(null)
       if (getDiffCommentSource(comment) === 'markdown') {
-        const absPath = joinPath(worktreePath, filePath)
+        const absPath = joinHostRelativeFilePath(worktreePath, filePath)
         const language = detectLanguage(filePath)
         useAppStore.getState().setEditorViewMode(absPath, 'edit')
         useAppStore.getState().setMarkdownViewMode(absPath, 'source')
@@ -112,7 +114,15 @@ export function useSourceControlNoteOpening({
         })
         return
       }
-      const matches = entries.filter((e) => e.path === filePath)
+      const isBranchReady = branchSummary?.status === 'ready'
+      const gitPath = listedPathSpelling(
+        filePath,
+        (path) =>
+          entries.some((e) => e.path === path) ||
+          (isBranchReady && branchEntries.some((e) => e.path === path)),
+        () => worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath)
+      )
+      const matches = entries.filter((e) => e.path === gitPath)
       const uncommitted =
         matches.find((e) => e.area === 'unstaged') ??
         matches.find((e) => e.area === 'untracked') ??
@@ -124,8 +134,8 @@ export function useSourceControlNoteOpening({
         }
         return
       }
-      const branchEntry = branchEntries.find((e) => e.path === filePath)
-      if (branchEntry && branchSummary?.status === 'ready') {
+      const branchEntry = isBranchReady ? branchEntries.find((e) => e.path === gitPath) : undefined
+      if (branchEntry) {
         openCommittedDiff(branchEntry)
         if (commentId) {
           useAppStore.getState().setScrollToDiffCommentId(commentId)
@@ -133,7 +143,7 @@ export function useSourceControlNoteOpening({
         return
       }
       // If both diffs lost the file, open changes-mode editor fallback so DiffViewer can consume the reveal request.
-      const absPath = joinPath(worktreePath, filePath)
+      const absPath = joinHostRelativeFilePath(worktreePath, filePath)
       const language = detectLanguage(filePath)
       useAppStore.getState().openFile(
         {

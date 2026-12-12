@@ -62,6 +62,8 @@ export type WindowsPaneProcessInventory = {
   anchorRow: WindowsProcessRow | null
   /** The root exited; candidates are its orphans, which can prove an agent but never a shell. */
   rootExited?: true
+  /** The live root's creation time, so a pane whose shell reused a pid is not mistaken for the earlier one. */
+  rootCreationTimeMs?: number
 }
 
 export async function queryWindowsPaneProcessInventory(
@@ -89,10 +91,12 @@ export async function queryWindowsPaneProcessInventory(
     options.anchorProcessId !== undefined
       ? (index.byPid.get(options.anchorProcessId) ?? null)
       : null
-  if (index.byPid.has(rootPid)) {
+  const root = index.byPid.get(rootPid)
+  if (root) {
     return {
       candidates: collectDescendantsFromIndex(index, rootPid).sort((a, b) => b.depth - a.depth),
-      anchorRow
+      anchorRow,
+      ...(root.creationTimeMs !== undefined ? { rootCreationTimeMs: root.creationTimeMs } : {})
     }
   }
   const spawnedAt = options.paneSpawnedAtMs

@@ -191,7 +191,7 @@
     },
     {
       "file": "src/components/reorder/drag-reorder-scroll-lock.web.ts",
-      "reason": "setNativeProps does not exist on React Native Web, where an Animated.ScrollView ref is the DOM node, so the drag's scroll lock threw instead of landing; this one sets overflowY inline and clears it again, which RN Web's own class then takes back over."
+      "reason": "setNativeProps does not exist on React Native Web, where an Animated.ScrollView ref exposes the DOM scroller via getScrollableNode(); this override toggles overflowY inline during drags and attaches the non-passive touchmove guard that lets touch-action: pan-y rows scroll natively until long-press activates."
     },
     {
       "file": "src/terminal/live-input/terminal-live-input-text-write.web.ts",

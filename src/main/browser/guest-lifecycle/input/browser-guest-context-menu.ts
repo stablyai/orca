@@ -5,6 +5,7 @@ import {
   readGuestContextMenuTarget
 } from './browser-guest-context-menu-target'
 import type { ResolveRenderer } from '../browser-guest-renderer-target'
+import { isCurrentLinuxWaylandSession } from '../../../startup/linux-display/current-linux-wayland-session'
 // oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { buildBrowserExtensionPageContextMenu } from '../../extensions/context-menus/browser-extension-context-menu-host'
 
@@ -19,13 +20,12 @@ export function setupGuestContextMenu(args: {
     if (!renderer) {
       return
     }
-    // Prefer screen coordinates to avoid viewport mismatches; retain guest coordinates as fallback.
-    const cursor = screen.getCursorScreenPoint()
+    const cursor = isCurrentLinuxWaylandSession() ? undefined : screen.getCursorScreenPoint()
     renderer.send('browser:context-menu-requested', {
       ...readGuestContextMenuTarget(guest, params),
       browserPageId: browserTabId,
-      screenX: cursor.x,
-      screenY: cursor.y,
+      screenX: cursor?.x,
+      screenY: cursor?.y,
       extensionMenu: buildBrowserExtensionPageContextMenu(guest, params) ?? undefined
     } satisfies BrowserContextMenuRequestedEvent)
   }

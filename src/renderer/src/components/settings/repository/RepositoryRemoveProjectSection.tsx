@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -200,9 +200,7 @@ export function RepositoryRemoveProjectSection({
   }
 
   const card = searchEntry ? (
-    <SettingsGroup
-      title={t('auto.components.settings.RepositoryPane.04eebebbea', 'Remove project')}
-    >
+    <SettingsGroup title={t('settings.project.dangerZone', 'Danger Zone')}>
       <SearchableSetting
         title={searchEntry.title}
         description={searchEntry.description}

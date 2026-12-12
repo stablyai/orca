@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useWindowDimensions, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { spacing } from '../src/theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileColors } from '../src/theme/use-mobile-color-scheme'
 import type { Translate } from '../src/i18n/mobile-i18n'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
@@ -20,11 +17,12 @@ import {
   setTerminalAutoRestoreFitMsForHost
 } from '../src/terminal/viewport/terminal-auto-restore-fit-state'
 import { useTerminalFontSettings } from '../src/terminal/preferences/use-terminal-font-settings'
+import { useTerminalPredictiveEchoSettings } from '../src/terminal/preferences/use-terminal-predictive-echo-settings'
+import { useTerminalPredictiveEchoSettingsUi } from '../src/terminal/preferences/settings/TerminalPredictiveEchoSettingsSection'
 import {
   terminalFontLabel,
   terminalPointsLabel
 } from '../src/terminal/preferences/settings/TerminalFontSettings'
-import { TerminalFontPreview } from '../src/terminal/preferences/settings/TerminalFontPreview'
 import { terminalFontPxForScale } from '../src/terminal/preferences/terminal-text-scales'
 import {
   SettingsEmptyRow,
@@ -124,7 +122,6 @@ function HostFitRow({
 }
 
 export default function TerminalSettingsScreen() {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const [hosts, setHosts] = useState<HostProfile[]>(() => peekHosts() ?? [])
@@ -143,7 +140,8 @@ export default function TerminalSettingsScreen() {
   const [pickerHostId, setPickerHostId] = useState<string | null>(null)
 
   const fontSettings = useTerminalFontSettings()
-  const window = useWindowDimensions()
+  const predictiveEchoSettings = useTerminalPredictiveEchoSettings()
+  const predictiveEchoUi = useTerminalPredictiveEchoSettingsUi(predictiveEchoSettings)
   const fontValue = `${terminalFontLabel(fontSettings.fontStyle.font, t)}, ${terminalPointsLabel(
     terminalFontPxForScale(fontSettings.textScale),
     t
@@ -200,30 +198,24 @@ export default function TerminalSettingsScreen() {
       title={t('app.terminalSettings.title', 'Terminal')}
       onBack={() => router.back()}
       overlays={
-        <PickerModal<RestoreValue>
-          visible={pickerHost != null}
-          title={t('app.terminalSettings.leaveAppHeading', 'When you leave the app')}
-          subtitle={pickerHost?.name}
-          options={autoRestoreFitOptions(t)}
-          selected={valueFromMs(pickerHost ? hostMs[pickerHost.id] : null, t)}
-          onSelect={(v) => {
-            if (pickerHost) {
-              void selectValue(pickerHost.id, v)
-            }
-          }}
-          onClose={() => setPickerHostId(null)}
-        />
+        <>
+          <PickerModal<RestoreValue>
+            visible={pickerHost != null}
+            title={t('app.terminalSettings.leaveAppHeading', 'When you leave the app')}
+            subtitle={pickerHost?.name}
+            options={autoRestoreFitOptions(t)}
+            selected={valueFromMs(pickerHost ? hostMs[pickerHost.id] : null, t)}
+            onSelect={(v) => {
+              if (pickerHost) {
+                void selectValue(pickerHost.id, v)
+              }
+            }}
+            onClose={() => setPickerHostId(null)}
+          />
+          {predictiveEchoUi.overlays}
+        </>
       }
     >
-      <View style={styles.preview}>
-        <TerminalFontPreview
-          textScale={fontSettings.textScale}
-          fontStyle={fontSettings.fontStyle}
-          columnsWidth={window.width}
-          height={180}
-        />
-      </View>
-
       <SettingsSection first>
         <ListRow
           key="font"
@@ -240,13 +232,16 @@ export default function TerminalSettingsScreen() {
         />
       </SettingsSection>
 
+      {predictiveEchoUi.section}
+
       <SettingsSection
         title={t('app.terminalSettings.leaveAppHeading', 'When you leave the app')}
         separatorInset={LIST_LEADING_INSET}
-        footer={t(
-          'app.terminalSettings.leaveAppFooter',
-          'Phone size keeps CLI tools from redrawing.'
-        )}
+        footer={
+          hosts.length > 0
+            ? t('app.terminalSettings.leaveAppFooter', 'Timers restore desktop size.')
+            : undefined
+        }
       >
         {hosts.length === 0 ? (
           <SettingsEmptyRow key="empty">
@@ -267,7 +262,3 @@ export default function TerminalSettingsScreen() {
     </SettingsScreen>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  preview: { marginBottom: spacing.lg }
-}))

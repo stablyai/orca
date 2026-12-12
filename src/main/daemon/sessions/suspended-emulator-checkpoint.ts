@@ -13,7 +13,7 @@ export const MAX_IDLE_SUSPEND_MS = 2_147_483_647
 
 export type EmulatorRecreateOptions = Pick<
   HeadlessEmulatorOptions,
-  'scrollback' | 'wslDistro' | 'windowsPty'
+  'scrollback' | 'wslDistro' | 'uncHost' | 'windowsPty'
 >
 
 export type BaseVisibleProjectionSnapshot = Omit<
@@ -228,6 +228,7 @@ export function createFallbackEmulatorFromCheckpoint(
     rows: checkpoint.rows,
     scrollback: recreateOptions.scrollback,
     wslDistro: recreateOptions.wslDistro,
+    uncHost: recreateOptions.uncHost,
     ...(recreateOptions.windowsPty ? { windowsPty: recreateOptions.windowsPty } : {})
   })
   emulator.setCwd(checkpoint.cwd)
@@ -247,6 +248,7 @@ export function rehydrateHeadlessEmulatorFromCheckpoint(
     rows: snapshot.rows,
     scrollback: recreateOptions.scrollback,
     wslDistro: recreateOptions.wslDistro,
+    uncHost: recreateOptions.uncHost,
     ...(recreateOptions.windowsPty ? { windowsPty: recreateOptions.windowsPty } : {})
   })
   const writeRequired = (data: string): void => {

@@ -1,5 +1,6 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { transformSync } from 'oxc-transform-react'
 import ts from 'typescript-api'
 import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
 import {
@@ -8,7 +9,7 @@ import {
   owningReactFunction,
   parseSource
 } from '../../../localization/reactive-translate/render-path-translate.mjs'
-import { findSourceHazards } from './react-compiler-hazards.mjs'
+import { findMemoizedHookCalls, findSourceHazards } from './react-compiler-hazards.mjs'
 import {
   liveCalls,
   moduleFunctions,
@@ -297,6 +298,15 @@ function discardedMobileHooks(sf) {
   return count
 }
 
+// A hook call the compiler caches runs on the first render only, so the next render crashes.
+function memoizedHookCalls(rel, text) {
+  if (!/\buse[A-Z]/.test(text)) {
+    return 0
+  }
+  const { code } = transformSync(rel, text, { jsx: 'preserve', reactCompiler: { target: '19' } })
+  return findMemoizedHookCalls(rel, code).length
+}
+
 export function collectMobileReactCompilerHazards(root = process.cwd()) {
   const parsed = [...readTrackedSources(root, SCAN_ROOTS, isScannedMobilePath)].map(
     ([rel, text]) => ({ rel, sf: parseSource(rel, text) })
@@ -349,7 +359,8 @@ export function collectMobileReactCompilerHazards(root = process.cwd()) {
       componentCallsDuringRender(sf, callerNames.get(rel)) +
       // Test harnesses assemble their own fixture models; the app never runs them.
       (rel.includes('/test-support/') ? 0 : mutatedReactParams(sf)) +
-      findSourceHazards(rel, sf.text).length
+      findSourceHazards(rel, sf.text).length +
+      memoizedHookCalls(rel, sf.text)
     if (count > 0) {
       counts.set(rel, count)
     }
@@ -364,14 +375,15 @@ export function main(root = process.cwd(), arg = undefined) {
       baselinePath: BASELINE_PATH,
       header: HEADER,
       collect: collectMobileReactCompilerHazards,
-      unit: 'React Compiler hazard(s): render-path theme/language reads, unread memo deps, components called as functions in render, or writes into a prop or hook argument',
+      unit: 'React Compiler hazard(s): render-path theme/language reads, unread memo deps, components called as functions in render, writes into a prop or hook argument, or hook calls the compiler caches',
       fix: [
         'Read the hook in the component and pass it down: useMobileColors() for colors,',
         'useThemedStyles(sheet) for styles, useMobileTranslation() for t, useMobileUiLocale()',
         'for the locale, useMobileColorScheme() for the scheme. A memo dep the callback never',
         'reads: recomputeOn([dep], () => ...) from mobile/src/hooks/recompute-on.',
         'A component called as a function, also through an alias or a helper: render it as JSX.',
-        'A prop or hook argument written during render (Object.assign(model, ...), model.x = ...): return { ...model, ... }.'
+        'A prop or hook argument written during render (Object.assign(model, ...), model.x = ...): return { ...model, ... }.',
+        'A hook called inside an array literal: call it in its own statement.'
       ]
     },
     root,

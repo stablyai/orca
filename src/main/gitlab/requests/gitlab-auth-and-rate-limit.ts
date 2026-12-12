@@ -8,6 +8,7 @@ import { acquire, glabApiWithHeaders, release } from './glab-request-admission'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import {
   parseGlabAuthStatusHosts,
+  rememberGlabHostSubfolders,
   rememberGlabKnownHosts
 } from '../projects/gitlab-known-host-probe'
 
@@ -59,6 +60,7 @@ export async function diagnoseAuth(): Promise<GitLabAuthDiagnostic> {
     const hosts = parseGlabAuthStatusHosts(output)
     // Advance provider cache identity after auth refresh so stale negative results cannot persist.
     rememberGlabKnownHosts(hosts)
+    rememberGlabHostSubfolders(output)
     return {
       glabAvailable: true,
       authenticated:

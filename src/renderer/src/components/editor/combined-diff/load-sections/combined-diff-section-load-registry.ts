@@ -23,9 +23,10 @@ export type CombinedDiffSectionLoadRegistry = {
   loadSectionRef: React.RefObject<(index: number) => Promise<void>>
   loadedIndicesRef: React.RefObject<Set<number>>
   loadingIndicesRef: React.RefObject<Set<number>>
+  pendingIndexOidReloadsRef: React.RefObject<Map<number, string>>
   reloadTimersRef: React.RefObject<Map<number, number>>
   renderedIndicesRef: React.RefObject<Set<number>>
-  requestSectionReloadRef: React.RefObject<(index: number) => void>
+  requestSectionReloadRef: React.RefObject<(index: number, pinnedIndexOid?: string) => void>
   retrySectionRef: React.RefObject<(index: number) => void>
   sectionLoadTokensRef: React.RefObject<Map<number, number>>
   sectionsRef: React.RefObject<DiffSection[]>
@@ -38,6 +39,8 @@ export function useCombinedDiffSectionLoadRegistry(
   const loadedIndicesRef = useRef<Set<number>>(new Set())
   const loadingIndicesRef = useRef<Set<number>>(new Set())
   const deferredLoadRequestsRef = useRef<Set<number>>(new Set())
+  // Status-triggered reloads target the index oid that triggered them; explicit reloads carry none.
+  const pendingIndexOidReloadsRef = useRef<Map<number, string>>(new Map())
   const sectionsRef = useRef<DiffSection[]>([])
   const generationRef = useRef(0)
   // Per-section tokens keep sibling reloads from discarding unrelated in-flight loads.
@@ -48,7 +51,7 @@ export function useCombinedDiffSectionLoadRegistry(
   const supersededLoadIndicesRef = useRef<Set<number>>(new Set())
   const loadSectionRef = useRef<(index: number) => Promise<void>>(async () => {})
   const retrySectionRef = useRef<(index: number) => void>(() => {})
-  const requestSectionReloadRef = useRef<(index: number) => void>(() => {})
+  const requestSectionReloadRef = useRef<(index: number, pinnedIndexOid?: string) => void>(() => {})
   const loadSchedulerRef = useRef<ReturnType<typeof createCombinedDiffLoadScheduler>>(undefined!)
   loadSchedulerRef.current ??= createCombinedDiffLoadScheduler({
     loadSection: (index) => loadSectionRef.current(index),
@@ -75,6 +78,7 @@ export function useCombinedDiffSectionLoadRegistry(
     loadSectionRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    pendingIndexOidReloadsRef,
     reloadTimersRef,
     renderedIndicesRef,
     requestSectionReloadRef,

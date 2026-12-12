@@ -58,34 +58,34 @@ export function resetHookCommandDelayedDeliveryForTests(): void {
   unsubscribePendingHookCommandDeliveries = null
 }
 
+/** Everything the flush reads: workspace existence, first-tab availability, and every route-ownership input. */
+function pendingHookCommandInputsChanged(state: AppStoreSnapshot, prev: AppStoreSnapshot): boolean {
+  return (
+    state.tabsByWorktree !== prev.tabsByWorktree ||
+    selectWorktreesByRepo(state) !== selectWorktreesByRepo(prev) ||
+    selectDetectedWorktreesByRepo(state) !== selectDetectedWorktreesByRepo(prev) ||
+    selectFolderWorkspaces(state) !== selectFolderWorkspaces(prev) ||
+    state.getKnownWorktreeById !== prev.getKnownWorktreeById ||
+    state.activeWorktreeId !== prev.activeWorktreeId ||
+    state.activeWorkspaceExecutionHostId !== prev.activeWorkspaceExecutionHostId ||
+    state.repos !== prev.repos ||
+    state.projectGroups !== prev.projectGroups ||
+    state.runtimeEnvironments !== prev.runtimeEnvironments ||
+    state.runtimeEnvironmentCatalogHydrated !== prev.runtimeEnvironmentCatalogHydrated ||
+    state.restoredRuntimeHostIdByWorkspaceSessionKey !==
+      prev.restoredRuntimeHostIdByWorkspaceSessionKey
+  )
+}
+
 function ensurePendingHookCommandSubscription(): void {
   if (unsubscribePendingHookCommandDeliveries) {
     return
   }
-  const initial = useAppStore.getState()
-  // Track references so unrelated PTY/status writes cannot rescan all pending runtime workspaces.
-  let previousTabsByWorktree = initial.tabsByWorktree
-  let previousWorktreesByRepo = selectWorktreesByRepo(initial)
-  let previousDetectedWorktreesByRepo = selectDetectedWorktreesByRepo(initial)
-  let previousFolderWorkspaces = selectFolderWorkspaces(initial)
-  let previousWorktreeLookup = initial.getKnownWorktreeById
-  unsubscribePendingHookCommandDeliveries = useAppStore.subscribe((state) => {
-    // Only these slices/adapter lookup can change workspace existence or first-tab availability.
-    if (
-      state.tabsByWorktree === previousTabsByWorktree &&
-      selectWorktreesByRepo(state) === previousWorktreesByRepo &&
-      selectDetectedWorktreesByRepo(state) === previousDetectedWorktreesByRepo &&
-      selectFolderWorkspaces(state) === previousFolderWorkspaces &&
-      state.getKnownWorktreeById === previousWorktreeLookup
-    ) {
-      return
+  // Compare references so unrelated PTY/status writes cannot rescan all pending runtime workspaces.
+  unsubscribePendingHookCommandDeliveries = useAppStore.subscribe((state, prev) => {
+    if (pendingHookCommandInputsChanged(state, prev)) {
+      flushPendingHookCommandDeliveries()
     }
-    previousTabsByWorktree = state.tabsByWorktree
-    previousWorktreesByRepo = selectWorktreesByRepo(state)
-    previousDetectedWorktreesByRepo = selectDetectedWorktreesByRepo(state)
-    previousFolderWorkspaces = selectFolderWorkspaces(state)
-    previousWorktreeLookup = state.getKnownWorktreeById
-    flushPendingHookCommandDeliveries()
   })
 }
 

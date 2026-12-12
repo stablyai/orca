@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useNativeChatPinnedWorkerApprovals } from '../../worker-approvals/native-chat-worker-approval-feed'
 import { useWorkerDockFeed } from './dock/worker-dock-feed'
@@ -28,12 +29,13 @@ import type { StructuredSessionBackgroundTasksView } from '../../../../../../sha
 import { useStructuredSessionChildRowContext } from './use-structured-session-child-row-context'
 import type { StructuredSessionTaskStop } from './use-structured-session-task-stop'
 import { openNativeChatSubagent } from '../../subagents/native-chat-open-subagent'
-import type { BotChatOpenQuestionsProp } from '../../bot-items/BotChatOpenQuestionCard'
 
-const WorkerDockProviderDetailsDialog = lazy(() =>
-  import('./dock/WorkerDockProviderDetailsDialog').then((module) => ({
-    default: module.WorkerDockProviderDetailsDialog
-  }))
+const WorkerDockProviderDetailsDialog = lazyWithRetry(
+  () =>
+    import('./dock/WorkerDockProviderDetailsDialog').then((module) => ({
+      default: module.WorkerDockProviderDetailsDialog
+    })),
+  { reloadKey: 'worker-dock-provider-details-dialog' }
 )
 
 /** An exited worker whose dispatch is still open is not settled: with the feed away it has no Stop. */
@@ -56,8 +58,6 @@ export function NativeChatStructuredSessionStatus(props: {
   stop: StructuredSessionTaskStop
   /** The agent whose view the pane shows, marked current in the strip. */
   currentAgentId?: string | null
-  /** Live open questions for this chat's items. */
-  botQuestions?: BotChatOpenQuestionsProp
 }): React.JSX.Element {
   const [expanded, setExpanded] = useState<{ sessionId: string; expanded: boolean } | null>(null)
   const childRowContext = useStructuredSessionChildRowContext(
@@ -217,7 +217,6 @@ export function NativeChatStructuredSessionStatus(props: {
         loadWindow={feed.loadWindow}
         elsewhere={elsewhere}
         onOpenElsewhere={elsewhereOpen}
-        botQuestions={props.botQuestions}
         incomplete={backgroundTasks.incomplete}
         unavailable={!feed.available}
         tasks={backgroundTasks.tasks}

@@ -14,4 +14,11 @@ describe('pair-confirm server name', () => {
     expect(pairConfirmServerName(code)).toBe('Build server')
     expect(keepPairConfirmServerName('/h/host?server=x')).toBe('/h/host?server=x')
   })
+
+  it('caps a long server name without splitting an emoji at the limit', () => {
+    const code = 'emoji-cap'
+    const server = `${'s'.repeat(79)}\u{1F600}tail`
+    keepPairConfirmServerName(`/pair-confirm?code=${code}&server=${encodeURIComponent(server)}`)
+    expect(pairConfirmServerName(code)).toBe('s'.repeat(79))
+  })
 })

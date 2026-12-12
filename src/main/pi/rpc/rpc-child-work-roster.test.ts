@@ -15,6 +15,11 @@ import { structuredRunningChildWork } from '../../../shared/agent-status/child-w
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import { StructuredAgentSessionOpenChildWork } from '../../native-chat/agent-session-wire/observations/structured-agent-session-open-child-work'
 import { structuredAgentSessionChildHasOpenWork } from '../../native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep'
+import {
+  PI_CHILD_WORK_ROSTER_MAX_BYTES,
+  PI_CHILD_WORK_ROSTER_MAX_ENTRIES
+} from '../managed-extensions/agent-status/agent-status-subagent-roster-source'
+import { createAgentStatusExtensionHarness } from '../managed-extensions/agent-status/agent-status-extension-test-harness'
 import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
 
 function statusFrame(statusKey: string, statusText?: unknown): JsonlRpcRecord {
@@ -237,5 +242,133 @@ describe('PiRpcDialogCallbacks background command roster', () => {
     expect(h.runningViews()).toHaveLength(256)
     expect(h.openChildWork.handles(h.sessionId)).toBeDefined()
     expect([...(h.openChildWork.handles(h.sessionId) ?? [])]).not.toContain('command:bad\nid')
+  })
+
+  it('bounds native-chat subagent roster snapshots to host byte and row caps across extreme fanout and drain', async () => {
+    const h = createHarness()
+    const extension = createAgentStatusExtensionHarness({
+      kind: 'pi',
+      env: { ORCA_STRUCTURED_SESSION: '1' }
+    })
+    const frameBytes: number[] = []
+    await extension.callHook(
+      'session_start',
+      {},
+      {
+        hasUI: true,
+        ui: {
+          setStatus: (key, text) => {
+            if (text !== undefined) {
+              frameBytes.push(Buffer.byteLength(text, 'utf8'))
+            }
+            h.dialogs.receive(statusFrame(key, text))
+          }
+        }
+      }
+    )
+
+    // 1,000 subagents with 160-char descriptions exceed 256 KiB if emitted uncapped.
+    const description = 'd'.repeat(160)
+    for (let index = 0; index < 1000; index += 1) {
+      extension.emitPiEvent('subagent:async-started', {
+        runId: `sub_${String(index).padStart(4, '0')}`,
+        agent: 'worker',
+        description
+      })
+    }
+    await Promise.resolve()
+
+    expect(frameBytes.length).toBeGreaterThan(0)
+    expect(Math.max(...frameBytes)).toBeLessThanOrEqual(PI_CHILD_WORK_ROSTER_MAX_BYTES)
+    expect(h.idleSweepBlocked()).toBe(true)
+    expect(h.runningViews()).toHaveLength(PI_CHILD_WORK_ROSTER_MAX_ENTRIES)
+
+    // Settling the published window promotes queued live children without losing liveness.
+    for (let index = 0; index < PI_CHILD_WORK_ROSTER_MAX_ENTRIES; index += 1) {
+      extension.emitPiEvent('subagent:async-complete', {
+        runId: `sub_${String(index).padStart(4, '0')}`,
+        success: true
+      })
+    }
+    await Promise.resolve()
+
+    expect(Math.max(...frameBytes)).toBeLessThanOrEqual(PI_CHILD_WORK_ROSTER_MAX_BYTES)
+    expect(h.idleSweepBlocked()).toBe(true)
+    expect(h.runningViews()).toHaveLength(PI_CHILD_WORK_ROSTER_MAX_ENTRIES)
+    expect(h.runningViews()[0]?.providerId).toBe('sub_0256')
+    const settledFirst = h.store
+      .getChildren(h.parent)
+      .find((child) =>
+        h.store.getAliasesForChild(child.childWorkId).some((alias) => alias.alias === 'sub_0000')
+      )
+    expect(settledFirst?.outcome).toBe('succeeded')
+
+    // Settling the remaining 744 children clears liveness within the frame cap.
+    for (let index = PI_CHILD_WORK_ROSTER_MAX_ENTRIES; index < 1000; index += 1) {
+      extension.emitPiEvent('subagent:async-complete', {
+        runId: `sub_${String(index).padStart(4, '0')}`,
+        success: true
+      })
+    }
+    await Promise.resolve()
+
+    expect(Math.max(...frameBytes)).toBeLessThanOrEqual(PI_CHILD_WORK_ROSTER_MAX_BYTES)
+    expect(h.idleSweepBlocked()).toBe(false)
+    expect(h.runningViews()).toEqual([])
+
+    // Pathological JSON-escaped rows (~1.3 KiB each) still fit under 256 KiB and drain cleanly.
+    const heavyDescription = '\u0001'.repeat(160)
+    const heavyAgent = '\u0002'.repeat(40)
+    for (let index = 0; index < 300; index += 1) {
+      extension.emitPiEvent('subagent:async-started', {
+        runId: `heavy_${String(index).padStart(3, '0')}`,
+        agent: heavyAgent,
+        description: heavyDescription
+      })
+    }
+    await Promise.resolve()
+
+    expect(Math.max(...frameBytes)).toBeLessThanOrEqual(PI_CHILD_WORK_ROSTER_MAX_BYTES)
+    expect(h.idleSweepBlocked()).toBe(true)
+    expect(h.runningViews().length).toBeGreaterThan(0)
+    expect(h.runningViews().length).toBeLessThan(PI_CHILD_WORK_ROSTER_MAX_ENTRIES)
+
+    for (let index = 0; index < 300; index += 1) {
+      extension.emitPiEvent('subagent:async-complete', {
+        runId: `heavy_${String(index).padStart(3, '0')}`,
+        success: true
+      })
+    }
+    await Promise.resolve()
+
+    // Host-invalid ids (>64 chars, control chars, command: prefix) must not consume window slots.
+    for (let index = 0; index < 300; index += 1) {
+      extension.emitPiEvent('subagent:async-started', {
+        runId:
+          index % 3 === 0
+            ? `command:bad_${index}`
+            : index % 3 === 1
+              ? `ctrl\n_${index}`
+              : `long_${'x'.repeat(65)}_${index}`,
+        agent: 'worker'
+      })
+    }
+    extension.emitPiEvent('subagent:async-started', {
+      runId: 'valid_after_invalid',
+      agent: 'worker'
+    })
+    await Promise.resolve()
+
+    expect(Math.max(...frameBytes)).toBeLessThanOrEqual(PI_CHILD_WORK_ROSTER_MAX_BYTES)
+    expect(h.idleSweepBlocked()).toBe(true)
+    expect(h.runningViews().map((view) => view.providerId)).toEqual(['valid_after_invalid'])
+
+    extension.emitPiEvent('subagent:async-complete', {
+      runId: 'valid_after_invalid',
+      success: true
+    })
+    await Promise.resolve()
+    expect(h.idleSweepBlocked()).toBe(false)
+    expect(h.runningViews()).toEqual([])
   })
 })

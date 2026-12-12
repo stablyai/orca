@@ -5,13 +5,19 @@
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/bot-items'
 import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
+import {
+  createBotItemSendingCueHook,
+  type BotItemPendingCommentNotice
+} from '../../../../../shared/bots/bot-item-pending-comment-row'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { BotItemCommentImages } from './BotItemCommentImages'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
@@ -24,8 +30,8 @@ import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name
 import { botItemQuestionLine, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
 import { BotItemQuestionLines } from './BotItemQuestionLines'
-import type { BotItemQuestionSurface } from './BotItemQuickReplyRows'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
+import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
@@ -50,10 +56,11 @@ export function BotItemCommentCard({
   entry,
   onJump,
   liveAskId,
-  failed,
+  notice,
+  onRetry,
+  onDiscard,
   quickReplies,
-  latest = false,
-  surface = 'item'
+  latest = false
 }: {
   bot: Bot
   item: BotItem
@@ -62,14 +69,13 @@ export function BotItemCommentCard({
   onJump?: (eventId: string) => void
   /** The ask the item waits on now, which a replaced ask leads to. */
   liveAskId?: string | null
-  /** A comment sent from the box that the host refused. */
-  failed?: { retry: () => void; discard: () => void }
+  notice?: BotItemPendingCommentNotice | null
+  onRetry?: () => void
+  onDiscard?: () => void
   /** On the question the item waits on, until the owner replies. */
   quickReplies?: BotItemQuickReplyActions
   /** The newest bot comment in the Activity: shows in full without clamping. */
   latest?: boolean
-  /** Popover renders the question body directly on the popover surface without card chrome. */
-  surface?: BotItemQuestionSurface
 }): React.JSX.Element {
   const t = useTranslate()
   const { event, replyTo } = entry
@@ -126,69 +132,11 @@ export function BotItemCommentCard({
     stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
   )
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
-  const name = botItemActorName(event, item, t, bot)
+  const viewerAccountId = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
+  const name = botItemActorName(event, item, t, bot, viewerAccountId)
   const fullTime = useNativeChatMessageTimeLabel(event.at)
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
-  const questionBody = (
-    <div ref={body} className={folded ? 'hidden' : undefined}>
-      {words.trim() ? (
-        total === 0 && !waiting && !latest ? (
-          <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
-        ) : (
-          <BotItemMarkdown
-            text={words}
-            // On the card's edge: list markers stay inside it.
-            className={
-              rows
-                ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
-                : undefined
-            }
-          />
-        )
-      ) : null}
-      <BotItemCommentImages images={images} />
-      <BotItemCommentFiles paths={files} />
-      {shape.decisions.length > 0 ? (
-        <BotItemQuestionLines
-          shape={shape}
-          askId={event.id}
-          heldScope={
-            shape.decisions.length > 1
-              ? botItemHeldAnswersScope(bot, item.uid, event.id)
-              : undefined
-          }
-          waiting={waiting}
-          answers={entry.answers}
-          byOrder={entry.byOrder}
-          ended={entry.ended}
-          onShowLive={
-            onJump && liveAskId && liveAskId !== event.id ? () => onJump(liveAskId) : undefined
-          }
-          actions={quickReplies}
-          surface={surface}
-        />
-      ) : null}
-      {failed ? (
-        <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-          <span>{t('bots.items.activity.notSent', 'Not sent.')}</span>
-          <button
-            type="button"
-            className="font-medium text-foreground hover:underline"
-            onClick={failed.retry}
-          >
-            {t('bots.items.activity.retry', 'Retry')}
-          </button>
-          <button type="button" className="hover:underline" onClick={failed.discard}>
-            {t('bots.items.activity.discard', 'Discard')}
-          </button>
-        </div>
-      ) : null}
-    </div>
-  )
-  if (surface === 'popover') {
-    return questionBody
-  }
   return (
     <BotItemActivityCard
       ref={article}
@@ -218,7 +166,7 @@ export function BotItemCommentCard({
             'bots.items.activity.replyingTo',
             'Replying to: {{question}}. Go to the question',
             {
-              question: replyTo.text.slice(0, 80)
+              question: sliceAtCodeUnitLimit(replyTo.text, 80)
             }
           )}
           disabled={!onJump}
@@ -259,7 +207,102 @@ export function BotItemCommentCard({
           <ChevronRight className="size-3.5 shrink-0 opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100" />
         </button>
       ) : null}
-      {questionBody}
+      <div ref={body} className={folded ? 'hidden' : undefined}>
+        {words.trim() ? (
+          total === 0 && !waiting && !latest ? (
+            <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
+          ) : (
+            <BotItemMarkdown
+              text={words}
+              // On the card's edge: list markers stay inside it.
+              className={
+                rows
+                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
+                  : undefined
+              }
+            />
+          )
+        ) : null}
+        <BotItemCommentImages images={images} />
+        <BotItemCommentFiles paths={files} />
+        {shape.decisions.length > 0 ? (
+          <BotItemQuestionLines
+            shape={shape}
+            askId={event.id}
+            heldScope={
+              shape.decisions.length > 1
+                ? botItemHeldAnswersScope(bot, item.uid, event.id)
+                : undefined
+            }
+            boxScope={
+              shape.decisions.length > 1 ? botItemCommentDraftScope(bot, item.uid) : undefined
+            }
+            waiting={waiting}
+            answers={entry.answers}
+            byOrder={entry.byOrder}
+            ended={entry.ended}
+            onShowLive={
+              onJump && liveAskId && liveAskId !== event.id ? () => onJump(liveAskId) : undefined
+            }
+            actions={quickReplies}
+          />
+        ) : null}
+        {notice?.kind === 'uploading' ? (
+          <div
+            role="status"
+            className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground"
+          >
+            <span>
+              {t(
+                'components.native-chat.composer.waitingForUpload',
+                'Waiting for upload to finish…'
+              )}
+            </span>
+            <button type="button" className="hover:underline" onClick={onDiscard}>
+              {t('bots.items.activity.discard', 'Discard')}
+            </button>
+          </div>
+        ) : null}
+        {notice?.kind === 'sending' ? (
+          <SendingNote key={notice.showAt} showAt={notice.showAt} />
+        ) : null}
+        {notice?.kind === 'failure' ? (
+          // Desktop post never marks delivery ambiguous, so every failure here can be retried.
+          <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
+            <span>
+              {notice.uploadFailureReason === 'stalled'
+                ? t(
+                    'components.native-chat.composer.uploadStalled',
+                    'Upload stalled — check your connection and retry'
+                  )
+                : notice.uploadFailed
+                  ? t('components.native-chat.composer.uploadFailed', 'Upload failed')
+                  : t('bots.items.activity.notSent', 'Not sent.')}
+            </span>
+            <button
+              type="button"
+              className="font-medium text-foreground hover:underline"
+              onClick={onRetry}
+            >
+              {t('bots.items.activity.retry', 'Retry')}
+            </button>
+            <button type="button" className="hover:underline" onClick={onDiscard}>
+              {t('bots.items.activity.discard', 'Discard')}
+            </button>
+          </div>
+        ) : null}
+      </div>
     </BotItemActivityCard>
   )
+}
+
+const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })
+
+function SendingNote({ showAt }: { showAt: number }): React.JSX.Element | null {
+  const t = useTranslate()
+  return useBotItemSendingCue(showAt) ? (
+    <p role="status" className="mt-1.5 text-xs text-muted-foreground">
+      {t('bots.items.ask.sending', 'Sending…')}
+    </p>
+  ) : null
 }
