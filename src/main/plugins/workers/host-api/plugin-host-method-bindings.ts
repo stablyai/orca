@@ -39,6 +39,7 @@ import {
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 import { PluginHostCallError } from './plugin-host-call-scope'
+import type { PluginPairedRuntimeHosts } from './plugin-paired-runtime-hosts'
 import type {
   PluginActionConfirmation,
   PluginConfirmationSubject
@@ -48,6 +49,8 @@ export type PluginWorktreeContext = {
   worktreeId: string
   /** Host-qualified identity key, which `workspace.list` ids carry; absent without one. */
   identityKey?: string
+  /** Set for a paired server's focused workspace; its listed id is the `runtime:` form. */
+  runtimeEnvironmentId?: string
   branch: string
   displayName: string
 }
@@ -120,6 +123,8 @@ export type PluginHostServices = {
   runtimeRpc?: PluginRuntimeRpc | null
   /** Orca's window, for actions only it can take; absent in headless serve. */
   renderer?: PluginHostRendererActions | null
+  /** The paired Orca servers `workspace.list` also reads; absent outside the desktop app. */
+  pairedRuntimes?: PluginPairedRuntimeHosts | null
   /** Asks the person before the plugin acts; absent where nobody can be asked (headless serve).
    *  Re-checks the plugin's approval once the person answers. */
   confirm?: PluginDesktopFrameServices['confirm'] | null
