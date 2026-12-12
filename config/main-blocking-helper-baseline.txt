@@ -389,7 +389,8 @@
 2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-launched-child-spawn.ts
 8 src/main/daemon/launch/daemon-launched-child.ts
-12 src/main/daemon/launch/daemon-out-of-process-launcher.ts
+14 src/main/daemon/launch/daemon-out-of-process-launcher.ts
+2 src/main/daemon/launch/daemon-preserved-handle.ts # moved unchanged from daemon-out-of-process-launcher.ts (total unchanged at 16)
 1 src/main/daemon/launch/daemon-protocol-cleanup.ts
 12 src/main/daemon/launch/daemon-replacement-preflight.ts
 6 src/main/daemon/launch/daemon-spawner.ts
