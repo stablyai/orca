@@ -72,6 +72,8 @@ export type TerminalState = {
       /** Absent when the startup carries only spawn env, e.g. a paired viewer's plain terminal (#39852). */
       command?: string
       delivery?: 'terminal-paste'
+      /** Whether a `terminal-paste` startup submits with Enter after pasting; false inserts only. */
+      appendEnter?: boolean
       startupCommandDelivery?: StartupCommandDelivery
       env?: Record<string, string>
       envToDelete?: string[]

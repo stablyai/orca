@@ -4,11 +4,11 @@ import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-t
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
-  flattenTerminalQuickCommand,
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+import { buildQuickCommandNewTabStartup } from './quick-command-new-tab-startup'
 
 export type RunQuickCommandInNewTabArgs = {
   command: TerminalQuickCommand
@@ -42,7 +42,7 @@ function resolveQuickCommandLaunchGroupId(
   return requestedGroupId ?? useAppStore.getState().activeGroupIdByWorktree[worktreeId] ?? null
 }
 
-/** Queue terminal commands until shell readiness and always append Enter (run differs from right-click Insert). Agent prompts use their launch path; OpenCode2 submits after TUI readiness because --prompt can remain unsent. */
+/** Queue terminal commands until shell readiness. Append Enter on runs the command; off pastes it editable (run differs from right-click Insert). Agent prompts use their launch path; OpenCode2 submits after TUI readiness because --prompt can remain unsent. */
 export function runQuickCommandInNewTab({
   command,
   worktreeId,
@@ -95,7 +95,7 @@ export function runQuickCommandInNewTab({
   const store = useAppStore.getState()
   const tab = store.createTab(worktreeId, targetGroupId, undefined, {
     quickCommandLabel: command.label,
-    pendingStartup: { command: flattenTerminalQuickCommand(command).command }
+    pendingStartup: buildQuickCommandNewTabStartup(command)
   })
 
   // Switch to terminal view like the + button; otherwise an editor keeps the new tab invisible.

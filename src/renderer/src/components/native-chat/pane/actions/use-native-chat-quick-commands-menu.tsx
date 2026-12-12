@@ -109,8 +109,8 @@ function NativeChatQuickCommandsMenuItems({
       hostLoadFailed={remoteHostLoadFailed}
       hostOwnershipPending={remoteHostPending}
       repoLabel={repo?.displayName || repo?.path || null}
-      // Chat menus run every command in a new tab, which runs it even without Enter.
-      showInsertHint={false}
+      // New tabs honor Append Enter: off commands are pasted editable, so mark them Insert.
+      showInsertHint
       onAdd={(hostId) =>
         onAdd({ hostId, command: createTerminalQuickCommandDraft({ type: 'repo', repoId }) })
       }

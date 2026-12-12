@@ -26,6 +26,23 @@ type PasteTextIntoTerminalPaneArgs = {
   >
 }
 
+const startupPasteTerminals = new WeakSet<object>()
+const pendingInsertCancellations = new WeakMap<
+  NonNullable<PasteTextIntoTerminalPaneArgs['transport']>,
+  (ptyId: string) => void
+>()
+
+export function registerPendingInsertCancellation(
+  transport: PtyTransport,
+  cancel: (ptyId: string) => void
+): void {
+  pendingInsertCancellations.set(transport, cancel)
+}
+
+export function isDispatchingStartupPaste(terminal: object): boolean {
+  return startupPasteTerminals.has(terminal)
+}
+
 export async function pasteTextIntoTerminalPane({
   pane,
   text,
@@ -50,11 +67,31 @@ export async function pasteTextIntoTerminalPane({
   // Why: a held terminal takes a paste only as one entry, like a typed key; chunks need a bound, live PTY.
   const isHolding = (): boolean => transport?.isHoldingInput?.() === true
   return executeTerminalPastePlan(plan, {
-    pasteText: (pasteText, pasteOptions) =>
-      pasteTerminalText(pane.terminal, pasteText, pasteOptions),
+    pasteText: (pasteText, pasteOptions) => {
+      if (inputKind !== 'launch') {
+        return pasteTerminalText(pane.terminal, pasteText, pasteOptions)
+      }
+      // xterm fires onUserInput synchronously, even for an automatic startup paste.
+      startupPasteTerminals.add(pane.terminal)
+      try {
+        pasteTerminalText(pane.terminal, pasteText, pasteOptions)
+      } finally {
+        startupPasteTerminals.delete(pane.terminal)
+      }
+    },
     writePty:
       ptyId !== null && !isHolding()
-        ? (data, signal) => writeTerminalPastePtyInput(transport, data, inputKind, signal)
+        ? (data, signal) => {
+            // Chunked pastes bypass xterm's user-input signal.
+            if (inputKind === 'driving' && transport) {
+              const cancel = pendingInsertCancellations.get(transport)
+              if (cancel) {
+                pendingInsertCancellations.delete(transport)
+                cancel(ptyId)
+              }
+            }
+            return writeTerminalPastePtyInput(transport, data, inputKind, signal)
+          }
         : undefined,
     isTargetCurrent,
     canContinue: () => canContinue() && !isHolding()
