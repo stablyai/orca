@@ -5,6 +5,7 @@ import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-owner-activation'
 import { tabHasLivePty } from '../../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import { collectLeafIds } from '../../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { resolveTerminalTabTitle } from '../../../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { TerminalTab } from '../../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -15,6 +16,7 @@ import {
 } from '../../../../../../../shared/execution-host/execution-host'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { resolveStructuredSessionOrcaSessionId } from '@/runtime/native-chat/orchestration/structured-session-orca-session-id'
+import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import {
   getCachedCanonicalSessionRoot,
   recordSessionLineageAlias,
@@ -242,10 +244,16 @@ export function openSessionBoundTerminal(target: SessionBoundTerminalTarget): vo
   }
   const state = useAppStore.getState()
   const layout = state.terminalLayoutsByTabId[target.tabId]
+  const liveLeafIds = collectLeafIds(layout?.root)
   const leafId =
-    target.leafId ??
+    (target.leafId && liveLeafIds.includes(target.leafId) ? target.leafId : null) ??
+    (layout?.activeLeafId && liveLeafIds.includes(layout.activeLeafId)
+      ? layout.activeLeafId
+      : null) ??
+    liveLeafIds[0] ??
     layout?.activeLeafId ??
-    (layout?.root?.type === 'leaf' ? layout.root.leafId : null)
+    target.leafId ??
+    null
   const parsedHost = target.executionHostId ? parseExecutionHostId(target.executionHostId) : null
   const ownerEnvironmentId = parsedHost?.kind === 'runtime' ? parsedHost.environmentId : undefined
   if (leafId) {
@@ -268,5 +276,5 @@ export function closeSessionBoundTerminal(tabId: string): void {
       return
     }
   }
-  state.closeTab(tabId)
+  closeTerminalTab(tabId, { reason: 'user', rejectPinned: true })
 }

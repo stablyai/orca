@@ -49,6 +49,10 @@ function emitConnectionState(envId: string, state: RuntimeHostConnectionState): 
 }
 
 const resolveOrcaSessionIdMock = vi.fn()
+const activateAndRevealWorkspaceMock = vi.fn((..._args: unknown[]) => true)
+const activateTabAndFocusPaneMock = vi.fn()
+const activateTerminalTabOnOwnerMock = vi.fn()
+const closeTerminalTabMock = vi.fn()
 
 vi.mock('@/store', () => {
   const React = require('react')
@@ -84,6 +88,22 @@ vi.mock('@/runtime/native-chat/orchestration/structured-session-orca-session-id'
   resolveStructuredSessionOrcaSessionId: (...args: unknown[]) => resolveOrcaSessionIdMock(...args)
 }))
 
+vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
+  activateAndRevealWorkspace: (...args: unknown[]) => activateAndRevealWorkspaceMock(...args)
+}))
+
+vi.mock('@/lib/workspace/tabs/activate-tab-and-focus-pane', () => ({
+  activateTabAndFocusPane: (...args: unknown[]) => activateTabAndFocusPaneMock(...args)
+}))
+
+vi.mock('@/lib/workspace/tabs/terminal-tab-owner-activation', () => ({
+  activateTerminalTabOnOwner: (...args: unknown[]) => activateTerminalTabOnOwnerMock(...args)
+}))
+
+vi.mock('@/components/terminal/tab-lifecycle/terminal-tab-actions', () => ({
+  closeTerminalTab: (...args: unknown[]) => closeTerminalTabMock(...args)
+}))
+
 vi.mock('@/runtime/native-chat/naming/structured-conversation-name', () => ({
   useStructuredChatTabNaming: () => ({ name: null })
 }))
@@ -100,7 +120,12 @@ import {
   LINEAGE_LOOKUP_MAX_RETRY_MS,
   resetSessionLineageAliasesForTests
 } from './session-lineage-lookup'
-import { useSessionBoundTerminals, type SessionBoundTerminal } from './session-bound-terminals'
+import {
+  closeSessionBoundTerminal,
+  openSessionBoundTerminal,
+  useSessionBoundTerminals,
+  type SessionBoundTerminal
+} from './session-bound-terminals'
 import {
   useTerminalParentSessionLink,
   type TerminalParentSessionLink
@@ -149,6 +174,10 @@ describe('session lineage lookup recovery and /clear alias refresh', () => {
     vi.useFakeTimers()
     resetSessionLineageAliasesForTests()
     resolveOrcaSessionIdMock.mockReset()
+    activateAndRevealWorkspaceMock.mockClear()
+    activateTabAndFocusPaneMock.mockClear()
+    activateTerminalTabOnOwnerMock.mockClear()
+    closeTerminalTabMock.mockClear()
     connectionListeners.clear()
     connectionStates.clear()
     setMockState({
@@ -313,5 +342,48 @@ describe('session lineage lookup recovery and /clear alias refresh', () => {
       vi.advanceTimersByTime(LINEAGE_LOOKUP_MAX_RETRY_MS * 2)
     })
     expect(calls).toBe(callsAfterUnmount)
+  })
+
+  it('resolves a live leaf when opening a terminal whose captured leaf was closed and routes Stop through guarded closeTerminalTab', () => {
+    setMockState({
+      tabsByWorktree: {
+        [WORKTREE_ID]: [
+          makeBoundTerminalTab(),
+          { ...makeBoundTerminalTab(), id: 'term-tab-pinned', isPinned: true }
+        ]
+      },
+      terminalLayoutsByTabId: {
+        'term-tab-1': {
+          root: { type: 'leaf', leafId: 'leaf-live' },
+          activeLeafId: 'leaf-live'
+        }
+      }
+    })
+
+    openSessionBoundTerminal({
+      tabId: 'term-tab-1',
+      worktreeId: WORKTREE_ID,
+      leafId: 'leaf-removed'
+    })
+    expect(activateTabAndFocusPaneMock).toHaveBeenCalledWith(
+      'term-tab-1',
+      'leaf-live',
+      expect.objectContaining({ flashFocusedPane: true })
+    )
+    expect(activateTerminalTabOnOwnerMock).toHaveBeenCalledWith(
+      WORKTREE_ID,
+      'term-tab-1',
+      'leaf-live',
+      undefined
+    )
+
+    closeSessionBoundTerminal('term-tab-pinned')
+    expect(closeTerminalTabMock).not.toHaveBeenCalled()
+
+    closeSessionBoundTerminal('term-tab-1')
+    expect(closeTerminalTabMock).toHaveBeenCalledWith('term-tab-1', {
+      reason: 'user',
+      rejectPinned: true
+    })
   })
 })

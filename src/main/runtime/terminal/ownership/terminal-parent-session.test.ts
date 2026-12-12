@@ -62,6 +62,15 @@ describe('terminal parent-session invariants', () => {
     })
     expect(parsedLayoutCmd.creation?.parentSessionId).toBe(SESSION_ROOT)
     expect(() => TerminalCreateParams.parse({ parentSessionId: 'term_abc123' })).toThrow()
+    expect(() =>
+      TerminalCreateParams.parse({ parentSessionId: SESSION_ROOT, tabId: 'tab-existing' })
+    ).toThrow(/parentSessionId cannot be combined/)
+    expect(() =>
+      TerminalCreateParams.parse({ parentSessionId: SESSION_ROOT, leafId: 'leaf-existing' })
+    ).toThrow(/parentSessionId cannot be combined/)
+    expect(() =>
+      TerminalCreateParams.parse({ parentSessionId: SESSION_ROOT, windowTab: true })
+    ).toThrow(/parentSessionId cannot be combined/)
     expect(() => TerminalListParams.parse({ parentSessionId: 'bad id!' })).toThrow()
     expect(() => TerminalListParams.parse({ parentSessionId: 'orca_session_id:short' })).toThrow()
   })

@@ -42,55 +42,64 @@ export const ResumeProviderSessionParam = lazyZodSchema(() =>
 )
 
 export const TerminalCreateParams = lazyZodSchema(() =>
-  z.object({
-    worktree: OptionalString,
-    // Not closed with the worker that created it; older hosts drop it and close none.
-    keepOpen: z.literal(true).optional(),
-    clientMutationId: z.string().min(1).max(128).optional(),
-    reconcileExisting: z.boolean().optional(),
-    command: OptionalString,
-    startupCommandDelivery: z.enum(['fast', 'shell-ready']).optional(),
-    env: z.record(z.string(), z.string()).optional(),
-    envToDelete: z.array(z.string().min(1).max(256)).max(32).optional(),
-    launchConfig: z
-      .object({
-        agentCommand: z.string().optional(),
-        agentArgs: z.string(),
-        agentEnv: z.record(z.string(), z.string()),
-        ompResumeFilePath: z
-          .string()
-          .min(1)
-          .max(32 * 1024)
-          .optional()
-      })
-      .optional(),
-    resumeProviderSession: ResumeProviderSessionParam.optional(),
-    // Older hosts drop it and resume as before.
-    resumeOrigin: z.literal('saved').optional(),
-    launchToken: OptionalString,
-    trustWorktreeId: z.string().min(1).max(32_768).optional(),
-    launchAgent: z.string().refine(isTuiAgent).optional(),
-    terminalKittyKeyboardProtocol: z.boolean().optional(),
-    terminalColorQueryReplies: TerminalColorQueryReplyColorsParam.optional(),
-    /** The creator's palette and cursor, validated by the host; older hosts drop it. */
-    terminalViewAttributes: z.unknown().optional(),
-    title: OptionalString,
-    focus: z.unknown().optional(),
-    // Ignored here; the CLI still sends it for hosts before v1.4.211, which route on it.
-    rendererBacked: z.unknown().optional(),
-    activate: z.unknown().optional(),
-    presentation: z.enum(['background', 'focused']).optional(),
-    tabId: OptionalString,
-    leafId: OptionalString,
-    spawnIntent: SpawnIntentParam.optional(),
-    shell: WindowsShellOverrideParam.optional(),
-    // Local layout-owner window already wrote tabId/leafId to main; main starts its first pane.
-    windowTab: z.literal(true).optional(),
-    ...windowTabStartInputParams(),
-    cwd: OptionalString,
-    // Bind the created terminal to an owning Orca agent session (bare UUID or orca_session_id:<id>).
-    parentSessionId: ParentSessionIdParam.optional()
-  })
+  z
+    .object({
+      worktree: OptionalString,
+      // Not closed with the worker that created it; older hosts drop it and close none.
+      keepOpen: z.literal(true).optional(),
+      clientMutationId: z.string().min(1).max(128).optional(),
+      reconcileExisting: z.boolean().optional(),
+      command: OptionalString,
+      startupCommandDelivery: z.enum(['fast', 'shell-ready']).optional(),
+      env: z.record(z.string(), z.string()).optional(),
+      envToDelete: z.array(z.string().min(1).max(256)).max(32).optional(),
+      launchConfig: z
+        .object({
+          agentCommand: z.string().optional(),
+          agentArgs: z.string(),
+          agentEnv: z.record(z.string(), z.string()),
+          ompResumeFilePath: z
+            .string()
+            .min(1)
+            .max(32 * 1024)
+            .optional()
+        })
+        .optional(),
+      resumeProviderSession: ResumeProviderSessionParam.optional(),
+      // Older hosts drop it and resume as before.
+      resumeOrigin: z.literal('saved').optional(),
+      launchToken: OptionalString,
+      trustWorktreeId: z.string().min(1).max(32_768).optional(),
+      launchAgent: z.string().refine(isTuiAgent).optional(),
+      terminalKittyKeyboardProtocol: z.boolean().optional(),
+      terminalColorQueryReplies: TerminalColorQueryReplyColorsParam.optional(),
+      /** The creator's palette and cursor, validated by the host; older hosts drop it. */
+      terminalViewAttributes: z.unknown().optional(),
+      title: OptionalString,
+      focus: z.unknown().optional(),
+      // Ignored here; the CLI still sends it for hosts before v1.4.211, which route on it.
+      rendererBacked: z.unknown().optional(),
+      activate: z.unknown().optional(),
+      presentation: z.enum(['background', 'focused']).optional(),
+      tabId: OptionalString,
+      leafId: OptionalString,
+      spawnIntent: SpawnIntentParam.optional(),
+      shell: WindowsShellOverrideParam.optional(),
+      // Local layout-owner window already wrote tabId/leafId to main; main starts its first pane.
+      windowTab: z.literal(true).optional(),
+      ...windowTabStartInputParams(),
+      cwd: OptionalString,
+      // Bind the created terminal to an owning Orca agent session (bare UUID or orca_session_id:<id>).
+      parentSessionId: ParentSessionIdParam.optional()
+    })
+    .refine(
+      (params) =>
+        params.parentSessionId === undefined ||
+        (params.tabId === undefined && params.leafId === undefined && params.windowTab !== true),
+      {
+        message: 'parentSessionId cannot be combined with tabId, leafId, or windowTab'
+      }
+    )
 )
 
 export const TerminalStop = lazyZodSchema(() =>
