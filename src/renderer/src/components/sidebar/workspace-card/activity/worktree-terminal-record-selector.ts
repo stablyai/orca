@@ -1,10 +1,8 @@
 import { shallow } from 'zustand/shallow'
 
-type WorktreeRecordGeneration<TState, TValue> = {
-  lastState: TState
-  sourceA?: unknown
-  sourceB?: unknown
-  sources?: readonly unknown[]
+type WorktreeRecordGeneration<TValue> = {
+  tabs: unknown
+  records: unknown
   carried: ReadonlyMap<string, TValue> | null
   byWorktreeId: Map<string, TValue>
 }
@@ -17,67 +15,23 @@ function isEmptyValue<TValue extends object>(value: TValue): boolean {
     : Object.keys(value).length === 0
 }
 
-function sameSources(previous: readonly unknown[], next: readonly unknown[]): boolean {
-  if (previous.length !== next.length) {
-    return false
-  }
-  for (let index = 0; index < next.length; index += 1) {
-    if (previous[index] !== next[index]) {
-      return false
-    }
-  }
-  return true
-}
-
-type WorktreeRecordSelectorOptions<TState, TValue extends object> = {
+/** Cache by source identity: Zustand runs each mounted selector on every write. Reuse equal records across generations so downstream memo gates hold. Returned records are shared; never mutate them. */
+export function createWorktreeRecordSelector<TState, TValue extends object>(options: {
+  readTabs: (state: TState) => unknown
+  readRecords: (state: TState) => unknown
   build: (state: TState, worktreeId: string) => TValue
   empty: TValue
-} & (
-  | {
-      readSourceA: (state: TState) => unknown
-      readSourceB: (state: TState) => unknown
-      readSources?: undefined
-    }
-  | {
-      readSources: (state: TState) => readonly unknown[]
-      readSourceA?: undefined
-      readSourceB?: undefined
-    }
-)
-
-/** Cache by source identity: Zustand runs each mounted selector on every write. Reuse equal records across generations so downstream memo gates hold. Returned records are shared; never mutate them. */
-export function createWorktreeRecordSelector<TState, TValue extends object>(
-  options: WorktreeRecordSelectorOptions<TState, TValue>
-): (state: TState, worktreeId: string) => TValue {
-  let generation: WorktreeRecordGeneration<TState, TValue> | null = null
+}): (state: TState, worktreeId: string) => TValue {
+  let generation: WorktreeRecordGeneration<TValue> | null = null
   return (state, worktreeId) => {
-    if (!generation || generation.lastState !== state) {
-      if (options.readSourceA && options.readSourceB) {
-        const sourceA = options.readSourceA(state)
-        const sourceB = options.readSourceB(state)
-        if (!generation || generation.sourceA !== sourceA || generation.sourceB !== sourceB) {
-          generation = {
-            lastState: state,
-            sourceA,
-            sourceB,
-            carried: generation?.byWorktreeId ?? null,
-            byWorktreeId: new Map()
-          }
-        } else {
-          generation.lastState = state
-        }
-      } else {
-        const sources = options.readSources!(state)
-        if (!generation || !generation.sources || !sameSources(generation.sources, sources)) {
-          generation = {
-            lastState: state,
-            sources,
-            carried: generation?.byWorktreeId ?? null,
-            byWorktreeId: new Map()
-          }
-        } else {
-          generation.lastState = state
-        }
+    const tabs = options.readTabs(state)
+    const records = options.readRecords(state)
+    if (!generation || generation.tabs !== tabs || generation.records !== records) {
+      generation = {
+        tabs,
+        records,
+        carried: generation?.byWorktreeId ?? null,
+        byWorktreeId: new Map()
       }
     }
     const cached = generation.byWorktreeId.get(worktreeId)

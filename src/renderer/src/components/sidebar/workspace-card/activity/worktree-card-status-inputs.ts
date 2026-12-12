@@ -33,8 +33,8 @@ export const selectRuntimePaneTitlesForWorktree = createWorktreeRecordSelector<
   WorktreeCardStatusInputState,
   Record<string, Record<number, string>>
 >({
-  readSourceA: (state) => state.tabsByWorktree,
-  readSourceB: (state) => state.runtimePaneTitlesByTabId,
+  readTabs: (state) => state.tabsByWorktree,
+  readRecords: (state) => state.runtimePaneTitlesByTabId,
   empty: EMPTY_RUNTIME_PANE_TITLES,
   build: (state, worktreeId) => {
     const out: Record<string, Record<number, string>> = {}
@@ -52,8 +52,8 @@ export const selectLivePtyIdsForWorktree = createWorktreeRecordSelector<
   WorktreeCardStatusInputState,
   Record<string, string[]>
 >({
-  readSourceA: (state) => state.tabsByWorktree,
-  readSourceB: (state) => state.ptyIdsByTabId,
+  readTabs: (state) => state.tabsByWorktree,
+  readRecords: (state) => state.ptyIdsByTabId,
   empty: EMPTY_LIVE_PTY_IDS,
   build: (state, worktreeId) => {
     const out: Record<string, string[]> = {}
@@ -106,8 +106,8 @@ export const selectPaneForegroundAgentsForWorktree = createWorktreeRecordSelecto
   WorktreeCardForegroundInputState,
   Record<string, PaneForegroundAgentEntry>
 >({
-  readSourceA: (state) => state.tabsByWorktree,
-  readSourceB: (state) => state.paneForegroundAgentByPaneKey,
+  readTabs: (state) => state.tabsByWorktree,
+  readRecords: (state) => state.paneForegroundAgentByPaneKey,
   empty: EMPTY_PANE_FOREGROUND_AGENTS,
   build: (state, worktreeId) => {
     const tabs = state.tabsByWorktree[worktreeId]
@@ -129,8 +129,8 @@ export const selectTerminalLayoutRootsForWorktree = createWorktreeRecordSelector
   WorktreeCardLayoutRootInputState,
   Record<string, TerminalPaneLayoutNode | null | undefined>
 >({
-  readSourceA: (state) => state.tabsByWorktree,
-  readSourceB: (state) => state.terminalLayoutsByTabId,
+  readTabs: (state) => state.tabsByWorktree,
+  readRecords: (state) => state.terminalLayoutsByTabId,
   empty: EMPTY_TERMINAL_LAYOUT_ROOTS,
   build: (state, worktreeId) => {
     const out: Record<string, TerminalPaneLayoutNode | null | undefined> = {}
