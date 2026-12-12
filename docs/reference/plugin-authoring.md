@@ -484,6 +484,46 @@ ones the user added themselves. Each one has a `name` and either a `url` (a remo
   update again. Disabling or uninstalling the plugin removes them and signs them out.
 - When a name is already taken on that host, Orca gives yours a free one (`acme-2`).
 
+#### Identify activity in native chat
+
+A format 2 plugin that contributes MCP servers can include a UTF-8 `chat-activity.json` file beside its manifest. No worker API or access to transcript data is required. Older hosts ignore this file.
+
+```json
+{
+  "version": 1,
+  "glyph": "book",
+  "tools": [
+    { "server": "library", "tool": "search", "label": "Find notes" },
+    { "server": "library", "tool": "save", "label": "Save note", "write": true }
+  ],
+  "contexts": [
+    {
+      "event": "references",
+      "label": "Project references added",
+      "detail": "The session hook supplied background notes for this project."
+    }
+  ]
+}
+```
+
+**Tool rows**
+
+Use the exact server name from `contributes.mcpServers` and the original tool name. The host resolves a server renamed to avoid a collision. A missing server or an ambiguous match keeps the normal row. The original server and tool stay visible. A plus indicates a write as declared by the author. It has no effect on permissions, approvals or execution.
+
+The plugin's verified manifest icon takes precedence over the optional fallback glyph (`book`, `database` or `plug`). The labels use the active desktop plugin catalog. Paired environments and mobile retain the ordinary tool identity and plain context text. Historical labels can change when a plugin is updated or removed.
+
+**Context notices**
+
+A successful session-start or prompt-submit hook can prefix its additional context with a single line such as `[orca-context:library:references]` followed by a newline and the private context. The fields are the manifest ID and the event. Use lowercase letters, digits and single internal hyphens, up to 64 characters per field. The integration owns its hook installation. The marker is visible to the model.
+
+Orca recognizes this prefix in Claude hook responses and Codex completed context entries when those events are delivered. The first matching entry provides the notice. This does not enable extra hook logging. The notice stores only identifiers. The relay removes the marked context body from the supported hook fields before replay. Provider-owned transcript files have their own retention rules.
+
+A marker is a display hint supplied by the hook. It grants no authority and cannot supply the label, image URL or detail. Only a unique active, approved contribution can add those. Other clients show a plain fallback.
+
+**Limits**
+
+The optional file is limited to 16 KiB, 64 tools and 16 context events. Keep labels to 72 characters and static details to 320. Text renders literally. Unknown fields, an undeclared server or a malformed file disable the optional decorations. The development approval hash includes the file for MCP plugins.
+
 ## 2. Load it while you work
 
 From the plugin folder, run:

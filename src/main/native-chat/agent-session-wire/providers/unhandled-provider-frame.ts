@@ -1,3 +1,4 @@
+import { pluginContextRow } from './plugin-context-notice'
 import type { AgentJournalPlainStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -158,6 +159,17 @@ export function unhandledProviderFrameJournalItem(
       classification: 'error-surface',
       // Refused Codex prompts are never echoed, so no message can anchor this row.
       turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
+  }
+  const marker = !options.reportsFailure && pluginContextRow(provider, kind, payload)
+  if (marker) {
+    return {
+      body: {
+        kind: 'status',
+        text: `Context added · ${marker.source}`,
+        presentation: marker.presentation
+      },
+      classification: 'timeline-substantive'
     }
   }
   const classification =

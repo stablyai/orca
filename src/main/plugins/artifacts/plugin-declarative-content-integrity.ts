@@ -1,3 +1,4 @@
+import { CHAT_ACTIVITY_FILE } from '../../../shared/plugins/contributions/plugin-chat-activity'
 import { hasDeclarativePluginContributions } from '../../../shared/plugins/approval/plugin-consent-fingerprint'
 import {
   PLUGIN_MANIFEST_FILENAME,
@@ -8,7 +9,7 @@ import { pluginTreeHashMatches } from './plugin-content-integrity'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 
 /** The bytes approval of declarative points names. A dev folder binds only the manifest (which holds
- *  shortcuts and MCP servers) and its recipe files: its worker and panels are the author's working
+ *  shortcuts and MCP servers) and its recipes and chat labels: its worker and panels are the author's working
  *  copy, and binding them would ask for approval again on every save. */
 export function hashDeclarativePluginContent(
   rootDir: string,
@@ -20,6 +21,7 @@ export function hashDeclarativePluginContent(
   }
   const bound = [
     PLUGIN_MANIFEST_FILENAME,
+    ...(manifest.contributes.mcpServers.length ? [CHAT_ACTIVITY_FILE] : []),
     ...manifest.contributes.vmRecipes.map(({ path }) => path)
   ]
   return hashPluginTree(rootDir, {

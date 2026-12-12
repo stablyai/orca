@@ -1,3 +1,4 @@
+import { usePluginTool } from '../../PluginChatActivity'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { NativeChatToolCallBlock } from '../../../../../../shared/native-chat/native-chat-types'
@@ -16,12 +17,16 @@ export function NativeChatToolName({
   name: string
   mcpIdentity?: NativeChatMcpIdentity
 }): React.JSX.Element {
+  const entry = usePluginTool(name, mcpIdentity)
   const identity = mcpToolIdentity(name, mcpIdentity)
   return identity ? (
     <span title={name} className="inline-flex min-w-0 items-center gap-1.5">
       <span className="truncate">{identity.server}</span>
       <span className="font-normal text-chat-foreground-faint">/</span>
       <span className="truncate font-normal">{identity.tool}</span>
+      {entry && (
+        <span className="truncate text-xs text-chat-foreground-faint">· {entry.label}</span>
+      )}
     </span>
   ) : (
     <>{name}</>

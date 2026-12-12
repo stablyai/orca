@@ -12,6 +12,7 @@ import {
   setMcpServerWorkspaces,
   updateMcpServer
 } from './mcp-host-list'
+import { readPluginServerNames } from './mcp-host-list-file-reads'
 import { addMcpServers } from './mcp-host-list-add'
 import { syncPluginMcpServers, type PluginMcpServer } from './mcp-plugin-server-sync'
 
@@ -55,6 +56,7 @@ it('keeps the user’s switches across plugin updates, writes nothing unchanged,
     detail: 'npx -y acme@1',
     plugin: { key: 'acme.toolkit', name: 'Acme Toolkit' }
   })
+  expect((await readPluginServerNames(folder)).get('acme.toolkit')?.get('acme')).toBe('acme-2')
   const id = added?.id ?? ''
   await setMcpServerAgentEnabled(id, 'codex', false, folder)
   const workspaces = { later: false, on: ['repo-1'], off: [] }
