@@ -1,6 +1,5 @@
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
-import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
 import {
   type AcceptedAgentStatusSessionTabIndex,
   collectSessionRevisionChanges,
@@ -10,6 +9,7 @@ import {
 export const EMPTY_AGENT_STATUS_REFRESHES: readonly string[] = []
 export const NOOP_STATUS_COMMIT = (): void => {}
 const ALWAYS_FRESH = (): boolean => true
+const STALE_STATUS_COMMIT = Symbol('stale-agent-status-commit')
 
 export type AcceptedAgentStatusOwnerHead = {
   titleRevision: number
@@ -37,34 +37,16 @@ type RegisteredStatusHandle = {
 
 // Module-private registries for trusted O(1) internal access and lexical freshness checks.
 const registeredHandles = new WeakMap<object, RegisteredStatusHandle>()
-// Direct lookup by object/function identity plus non-function token lookup for Proxies (never .bind()-wrapped or frozen-data-descriptor-bound).
 const directFreshnessChecks = new WeakMap<object, () => boolean>()
 const trustedFreshnessTokens = new WeakMap<object, () => boolean>()
 const FRESHNESS_TOKEN = Symbol('agent-status-freshness')
-// Per-stage attempt maps (first-write wins per draft internal) used ONLY when a wrapper strips commit freshness tokens (e.g. .bind() or () => commit()).
-const prepareAttemptStack: Map<AcceptedAgentStatusInternalState, number>[] = []
-const changesCaptureStack: Set<AcceptedAgentStatusInternalState>[] = []
+let staleCommitCheckDepth = 0
 
-export function attachFreshness(target: object, isFresh: () => boolean): void {
+export function attachIteratorFreshness(iterator: object, isFresh: () => boolean): void {
   const token = {}
-  directFreshnessChecks.set(target, isFresh)
+  directFreshnessChecks.set(iterator, isFresh)
   trustedFreshnessTokens.set(token, isFresh)
-  Object.defineProperty(target, FRESHNESS_TOKEN, { get: () => token, configurable: true })
-}
-
-function readAttachedFreshness(target: object): (() => boolean) | null {
-  const direct = directFreshnessChecks.get(target)
-  if (direct) {
-    return direct
-  }
-  const token: unknown = Reflect.get(target, FRESHNESS_TOKEN)
-  return typeof token === 'object' && token !== null
-    ? (trustedFreshnessTokens.get(token) ?? null)
-    : null
-}
-
-export function recordStatusChangesRead(internal: AcceptedAgentStatusInternalState): void {
-  changesCaptureStack.at(-1)?.add(internal)
+  Object.defineProperty(iterator, FRESHNESS_TOKEN, { get: () => token, configurable: true })
 }
 
 export function registerAcceptedAgentStatusHandle(
@@ -90,51 +72,47 @@ export function captureRegisteredDraftFreshness(handle: object): (() => boolean)
 }
 
 export function getIteratorDraftFreshness(iterator: object): (() => boolean) | null {
-  return readAttachedFreshness(iterator)
+  const direct = directFreshnessChecks.get(iterator)
+  if (direct) {
+    return direct
+  }
+  // Tolerate strict foreign iterator Proxies that reject unknown symbol lookups.
+  let token: unknown
+  try {
+    token = Reflect.get(iterator, FRESHNESS_TOKEN)
+  } catch {
+    return null
+  }
+  return typeof token === 'object' && token !== null
+    ? (trustedFreshnessTokens.get(token) ?? null)
+    : null
 }
 
-export function prepareAndCollectStatusChanges(
-  statuses: AcceptedAgentStatuses,
-  base: AcceptedAgentStatuses
-): {
-  preparedStatuses: () => void
-  changes: AgentStatusChange[]
-  isPreparedFresh: () => boolean
-} {
-  const preparedByInternal = new Map<AcceptedAgentStatusInternalState, number>()
-  prepareAttemptStack.push(preparedByInternal)
-  let preparedStatuses: () => void
+export function getDirectCommitFreshness(commit: () => void): () => boolean {
+  if (commit === NOOP_STATUS_COMMIT) {
+    return ALWAYS_FRESH
+  }
+  return directFreshnessChecks.get(commit) ?? ALWAYS_FRESH
+}
+
+/** Runs status commit first with an atomic pre-mutation version guard so even opaque wrappers (.bind, () => commit()) retry cleanly before any mutation if stale. */
+export function runCheckedStatusCommit(
+  commitStatuses: () => void,
+  commitProjection: () => void
+): boolean {
+  staleCommitCheckDepth += 1
   try {
-    preparedStatuses = statuses.prepare(base)
-  } finally {
-    prepareAttemptStack.pop()
-  }
-  const changesInternals = new Set<AcceptedAgentStatusInternalState>()
-  changesCaptureStack.push(changesInternals)
-  let changes: AgentStatusChange[]
-  try {
-    changes = statuses.changes()
-  } finally {
-    changesCaptureStack.pop()
-  }
-  const direct =
-    preparedStatuses === NOOP_STATUS_COMMIT ? ALWAYS_FRESH : readAttachedFreshness(preparedStatuses)
-  if (direct) {
-    return { preparedStatuses, changes, isPreparedFresh: direct }
-  }
-  const matched: [AcceptedAgentStatusInternalState, number][] = []
-  for (const internal of changesInternals) {
-    const version = preparedByInternal.get(internal)
-    if (version !== undefined) {
-      matched.push([internal, version])
+    commitStatuses()
+  } catch (error) {
+    if (error === STALE_STATUS_COMMIT) {
+      return false
     }
+    throw error
+  } finally {
+    staleCommitCheckDepth -= 1
   }
-  const checks = matched.length > 0 ? matched : Array.from(preparedByInternal.entries())
-  const isPreparedFresh =
-    checks.length === 0
-      ? ALWAYS_FRESH
-      : () => checks.every(([internal, version]) => internal.draftVersion === version)
-  return { preparedStatuses, changes, isPreparedFresh }
+  commitProjection()
+  return true
 }
 
 export function createAcceptedAgentStatusInternalState(
@@ -191,11 +169,6 @@ export function prepareAcceptedAgentStatusCommit(args: {
     baseTitleRev,
     baseSessionRev
   } = args
-  // Record earliest preparedVersion per draft internal in this stage attempt (first-write wins) before getters run.
-  const activeAttempt = prepareAttemptStack.at(-1)
-  if (activeAttempt && !activeAttempt.has(internal)) {
-    activeAttempt.set(internal, preparedVersion)
-  }
   // Copy into independent internal tuples so caller mutations to external tuples cannot affect finalization.
   const operations = internal.operations.map(([key, value]) => [key, value] as const)
   const lastOpIndexByKey = new Map<string, number>()
@@ -238,6 +211,9 @@ export function prepareAcceptedAgentStatusCommit(args: {
     Number(revisionDelta.sessionChanged)
   const changedSessionTabs = revisionDelta.changedTabs
   const commit = (): void => {
+    if (staleCommitCheckDepth > 0 && internal.draftVersion !== preparedVersion) {
+      throw STALE_STATUS_COMMIT
+    }
     for (let i = 0; i < operations.length; i += 1) {
       const [key, value] = operations[i]
       sessionTabIndex.applyOperation(key, value, opTabIds[i], !shouldApplyTab[i])
@@ -261,6 +237,6 @@ export function prepareAcceptedAgentStatusCommit(args: {
     internal.moved.clear()
     internal.refreshes = EMPTY_AGENT_STATUS_REFRESHES
   }
-  attachFreshness(commit, () => internal.draftVersion === preparedVersion)
+  directFreshnessChecks.set(commit, () => internal.draftVersion === preparedVersion)
   return commit
 }

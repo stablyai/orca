@@ -256,20 +256,25 @@ describe('withStatusTransaction proxied status handles', () => {
       rawWrapCommitDraft = useAppStore
         .getState()
         .agentStatusByPaneKey.replace([[wrapCommitKey1, wrapCommitEntry]])
+      let cachedChanges: ReturnType<AppState['agentStatusByPaneKey']['changes']> | null = null
+      let freshSibling: AppState['agentStatusByPaneKey'] | null = null
       const wrapCommitProxy = wrapStringForwardingProxy(rawWrapCommitDraft, (key) => {
         if (key === 'changes') {
-          return () => [...rawWrapCommitDraft.changes()]
+          return () => {
+            // Reading a fresh sibling's changes while returning cached target changes must still catch stale bound commits
+            freshSibling?.changes()
+            return cachedChanges ?? [...rawWrapCommitDraft.changes()]
+          }
         }
         if (key !== 'prepare') {
           return undefined
         }
         return (base?: AppState['agentStatusByPaneKey']) => {
           const commit = rawWrapCommitDraft.prepare(base)
-          // Preparing the same draft twice AND mutating a sibling draft must never mask staleness of the first bound commit
+          cachedChanges = [...rawWrapCommitDraft.changes()]
           rawWrapCommitDraft.prepare(base)
-          const sibling = base?.refresh([])
-          sibling?.prepare(base)
-          sibling?.refresh([])
+          freshSibling = base?.refresh([]) ?? null
+          freshSibling?.prepare(base)
           return commit.bind(rawWrapCommitDraft)
         }
       })
@@ -280,7 +285,34 @@ describe('withStatusTransaction proxied status handles', () => {
         useAppStore.getState().agentStatusByPaneKey.has(wrapCommitKey2)
       ]).toEqual([true, true, true])
 
-      // Foreign iterator whose next function shadows .call must still work via native ES iteration
+      // Reading a mutated sibling's changes() before returning fresh target's changes must not cause false retry exhaustion
+      const freshSiblingKey = 'tab-fresh-sib:30303030-3030-4303-8303-303030303030'
+      const rawFreshTarget = useAppStore
+        .getState()
+        .agentStatusByPaneKey.replace([[freshSiblingKey, { ...entry, paneKey: freshSiblingKey }]])
+      let mutatedSibling: AppState['agentStatusByPaneKey'] | null = null
+      const freshTargetProxy = wrapStringForwardingProxy(rawFreshTarget, (key) => {
+        if (key === 'changes') {
+          return () => {
+            mutatedSibling?.changes()
+            return [...rawFreshTarget.changes()]
+          }
+        }
+        if (key !== 'prepare') {
+          return undefined
+        }
+        return (base?: AppState['agentStatusByPaneKey']) => {
+          const commit = rawFreshTarget.prepare(base)
+          mutatedSibling = base?.refresh([]) ?? null
+          mutatedSibling?.prepare(base)
+          mutatedSibling?.refresh([])
+          return commit.bind(rawFreshTarget)
+        }
+      })
+      useAppStore.setState({ agentStatusByPaneKey: freshTargetProxy })
+      expect(useAppStore.getState().agentStatusByPaneKey.has(freshSiblingKey)).toBe(true)
+
+      // Strict foreign iterator Proxy rejecting unknown property/symbol reads and shadowed next.call must succeed on both merge and replace=true
       const shadowKey1 = 'tab-shadow:26262626-2626-4262-8262-262626262626'
       const shadowKey2 = 'tab-shadow:27272727-2727-4272-8272-272727272727'
       const makeShadowedCallProxy = () => {
@@ -297,7 +329,17 @@ describe('withStatusTransaction proxied status handles', () => {
             const nextFn = Object.assign(() => inner.next(), {
               call: () => ({ done: true as const, value: undefined })
             })
-            return { next: nextFn }
+            return new Proxy(
+              { next: nextFn },
+              {
+                get(t, prop) {
+                  if (prop === 'next') {
+                    return t.next
+                  }
+                  throw new Error(`unexpected iterator property read: ${String(prop)}`)
+                }
+              }
+            )
           }
         })
       }
@@ -314,6 +356,51 @@ describe('withStatusTransaction proxied status handles', () => {
         shadowKey1,
         shadowKey2
       ])
+
+      // Forwarding Proxy whose sharesOwner shadows .call with () => false must preserve same-owner refresh semantics
+      const shadowOwnerKey = 'tab-shadow-owner:31313131-3131-4313-8313-313131313131'
+      useAppStore.setState({
+        agentStatusByPaneKey: useAppStore.getState().agentStatusByPaneKey.replace([
+          [
+            shadowOwnerKey,
+            {
+              ...entry,
+              paneKey: shadowOwnerKey,
+              providerSession: { id: 'sess-shadow-owner', key: 'session_id' }
+            }
+          ]
+        ])
+      })
+      const baseForShadowOwner = useAppStore.getState().agentStatusByPaneKey
+      const revBeforeShadowOwner = baseForShadowOwner.sessionRevision
+      let shadowOwnerNotifies = 0
+      const unsubShadowOwner = baseForShadowOwner.subscribe(shadowOwnerKey, () => {
+        shadowOwnerNotifies += 1
+      })
+      try {
+        const rawShadowRefresh = baseForShadowOwner.refresh([shadowOwnerKey])
+        const shadowedSharesOwner = Object.assign(
+          (other: AppState['agentStatusByPaneKey']) => rawShadowRefresh.sharesOwner(other),
+          { call: () => false }
+        )
+        const shadowOwnerProxy = wrapStringForwardingProxy(rawShadowRefresh, (key) =>
+          key === 'sharesOwner' ? shadowedSharesOwner : undefined
+        )
+        // Commit shadowOwnerProxy first so the next unproxied refresh calls unproxied.sharesOwner(shadowOwnerProxy)
+        useAppStore.setState({ agentStatusByPaneKey: shadowOwnerProxy })
+        shadowOwnerNotifies = 0
+        useAppStore.setState({
+          agentStatusByPaneKey: useAppStore
+            .getState()
+            .agentStatusByPaneKey.refresh([shadowOwnerKey])
+        })
+        expect([
+          shadowOwnerNotifies,
+          useAppStore.getState().agentStatusByPaneKey.sessionRevision
+        ]).toEqual([1, revBeforeShadowOwner])
+      } finally {
+        unsubShadowOwner()
+      }
 
       // Foreign iterator Proxy with a stateful next getter (1-entry budget per lookup) must capture next once per ES GetIterator semantics
       const filterDropKey = 'tab-filter:21212121-2121-4212-8212-212121212121'

@@ -3,15 +3,17 @@ import { NOOP_AGENT_PROJECTION_COMMIT } from '../projection/agent-status-project
 import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
 import {
   captureRegisteredDraftFreshness,
+  getDirectCommitFreshness,
   getIteratorDraftFreshness,
-  prepareAndCollectStatusChanges
+  runCheckedStatusCommit
 } from './accepted-agent-status-commit'
 
 export type StagedAgentStatusDraft = {
   readonly statuses: AcceptedAgentStatuses
   readonly projectionChanged: boolean
   readonly isFresh: () => boolean
-  readonly commit: () => void
+  /** Returns false without mutating if a wrapped prepared commit detects stale draft state before applying. */
+  readonly commit: () => boolean
 }
 
 function normalizeAgentStatuses(
@@ -60,13 +62,11 @@ export function createAgentStatusTransactionOwner() {
     },
     stage(current: AppState, next: AppState): StagedAgentStatusDraft {
       const { statuses, fullResync, isIncomingFresh } = normalizeAgentStatuses(current, next)
-      const { preparedStatuses, changes, isPreparedFresh } = prepareAndCollectStatusChanges(
-        statuses,
-        current.agentStatusByPaneKey
-      )
+      const preparedStatuses = statuses.prepare(current.agentStatusByPaneKey)
+      const isPreparedFresh = getDirectCommitFreshness(preparedStatuses)
       const preparedProjection = statuses.projection.prepare(
         next,
-        changes,
+        statuses.changes(),
         statuses.refreshKeys,
         fullResync
       )
@@ -74,10 +74,7 @@ export function createAgentStatusTransactionOwner() {
         statuses,
         projectionChanged: preparedProjection !== NOOP_AGENT_PROJECTION_COMMIT,
         isFresh: () => (isIncomingFresh ? isIncomingFresh() : true) && isPreparedFresh(),
-        commit: () => {
-          preparedProjection()
-          preparedStatuses()
-        }
+        commit: () => runCheckedStatusCommit(preparedStatuses, preparedProjection)
       }
     },
     notify(statuses: AcceptedAgentStatuses): void {

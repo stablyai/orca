@@ -3,9 +3,8 @@ import type { AgentStatusChange } from '../contracts/agent-status-contract'
 import type { AgentStatusProjection } from '../projection/agent-status-projection'
 import type { AcceptedAgentStatusSessionTabIndex } from './accepted-agent-status-session-tab-index'
 import {
-  attachFreshness,
+  attachIteratorFreshness,
   getRegisteredStatusHandle,
-  recordStatusChangesRead,
   type AcceptedAgentStatusInternalState
 } from './accepted-agent-status-commit'
 
@@ -41,7 +40,7 @@ export function iterateStatusEntries(
 ): MapIterator<[string, AgentStatusEntry]> {
   const version = internal.draftVersion
   const iterator = iterateStatusEntriesGen(rows, internal)
-  attachFreshness(iterator, () => internal.draftVersion === version)
+  attachIteratorFreshness(iterator, () => internal.draftVersion === version)
   return iterator
 }
 
@@ -49,7 +48,6 @@ export function collectStatusChanges(
   rows: Map<string, AgentStatusEntry>,
   internal: AcceptedAgentStatusInternalState
 ): AgentStatusChange[] {
-  recordStatusChangesRead(internal)
   const { pending, moved } = internal
   if (!pending || pending.size === 0) {
     return EMPTY_CHANGES

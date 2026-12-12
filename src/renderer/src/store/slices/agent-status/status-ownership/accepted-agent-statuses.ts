@@ -146,7 +146,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
         if (typeof otherSharesOwner !== 'function') {
           return false
         }
-        return otherSharesOwner.call(other, this)
+        return Reflect.apply(otherSharesOwner, other, [this])
       } finally {
         if (depth === 0) {
           activeOwnerChecks.delete(other)

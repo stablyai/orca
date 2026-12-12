@@ -155,7 +155,7 @@ export function withStatusTransaction(
               stageHostStatusDraft(transaction, current, stagedView)
               stagePairedDeviceIds(stagingBase, stagedView, incrementalStatuses)
               agentDraft = agentStatuses.stage(stagingBase, stagedView)
-              if (agentDraft.isFresh() && get() === stagingBase) {
+              if (agentDraft.isFresh() && get() === stagingBase && agentDraft.commit()) {
                 replaceNext = hasChangedEntry(rawReplace, replacePatch)
                   ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging replacePatch onto rawReplace yields a complete AppState.
                     ({ ...rawReplace, ...replacePatch } as AppState)
@@ -191,7 +191,7 @@ export function withStatusTransaction(
               stageHostStatusDraft(transaction, current, stagedView)
               stagePairedDeviceIds(stagingBase, stagedView, incrementalStatuses)
               agentDraft = agentStatuses.stage(stagingBase, stagedView)
-              if (agentDraft.isFresh() && get() === stagingBase) {
+              if (agentDraft.isFresh() && get() === stagingBase && agentDraft.commit()) {
                 mergePatch = patch
                 break
               }
@@ -203,8 +203,6 @@ export function withStatusTransaction(
         } finally {
           transaction.hostStatuses = outerHostStatuses
         }
-        // Staging evaluated all getters while projection and status rows were untouched; commit is now getter-free.
-        agentDraft.commit()
         const commitRootWrite = (): void => {
           if (replaceNext !== null) {
             write(replaceNext, true)
