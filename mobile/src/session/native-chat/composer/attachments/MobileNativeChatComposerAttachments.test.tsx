@@ -23,9 +23,15 @@ vi.mock('react-native', () => ({
   View: 'View'
 }))
 vi.mock('lucide-react-native', () => ({
+  Clock: 'Clock',
   FileText: 'FileText',
   Image: 'ImageIcon',
+  ImageOff: 'ImageOff',
+  RotateCw: 'RotateCw',
   X: 'X'
+}))
+vi.mock('../../visual/MobileCachedImageViewer', () => ({
+  MobileCachedImageViewer: 'MobileImageViewer'
 }))
 vi.mock('../../../../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string) => fallback,
@@ -229,9 +235,8 @@ describe('MobileNativeChatComposerAttachments', () => {
       renderer = create(<MobileNativeChatComposerAttachments images={images} files={[]} numbered />)
     })
 
-    const uploadingOverlay = nodesByTag(renderer!.root, 'View').find(
-      (node) => node.props.accessibilityLabel === 'Uploading image'
-    )
+    expect(findButtonByLabel(renderer!.root, 'Uploading image')).toBeDefined()
+    const uploadingOverlay = nodesByTag(renderer!.root, 'ActivityIndicator')[0]?.parent
     expect(uploadingOverlay?.props.pointerEvents).toBe('none')
 
     const numberBadge = nodesByTag(renderer!.root, 'Text').find(
@@ -247,5 +252,45 @@ describe('MobileNativeChatComposerAttachments', () => {
     expect(fallbackStyle.height).toBe(58)
     expect(fallbackStyle.alignItems).toBe('center')
     expect(fallbackStyle.justifyContent).toBe('center')
+  })
+
+  it('draws each upload state and retries only a failed chip on tap', () => {
+    const onRetryImage = vi.fn()
+    const openImage = vi.fn()
+    const images: PendingNativeChatImage[] = [
+      { id: 'waiting', path: '', previewUri: DATA_URI_A, cacheId: 'c1', uploadState: 'waiting' },
+      { id: 'failed', path: '', previewUri: DATA_URI_A, cacheId: 'c2', uploadState: 'failed' },
+      { id: 'missing', path: '', previewUri: '', cacheId: 'c3', uploadState: 'missing' },
+      { id: 'restored', path: '', previewUri: '', cacheId: 'c4', uploadState: 'waiting' }
+    ]
+    const overlays = overlaysWith(openImage)
+    act(() => {
+      renderer = create(
+        <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
+          <MobileNativeChatComposerAttachments
+            images={images}
+            files={[]}
+            onRetryImage={onRetryImage}
+          />
+        </MobileNativeChatRowOverlaysContext.Provider>
+      )
+    })
+    // Waiting: no scrim, a clock badge only.
+    expect(nodesByTag(renderer!.root, 'Clock')).toHaveLength(2)
+    expect(nodesByTag(renderer!.root, 'ActivityIndicator')).toHaveLength(0)
+    expect(nodesByTag(renderer!.root, 'RotateCw')).toHaveLength(1)
+    expect(nodesByTag(renderer!.root, 'ImageOff')).toHaveLength(1)
+
+    act(() => findButtonByLabel(renderer!.root, 'Upload failed').props.onPress())
+    expect(onRetryImage).toHaveBeenCalledWith('failed')
+    expect(findButtonByLabel(renderer!.root, 'Image expired').props.disabled).toBe(true)
+
+    // A thumbnail-less chip with a local copy still opens, reading the full image by its cacheId.
+    const waiting = renderer!.root.findAll(
+      (node) =>
+        String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'Waiting to upload'
+    )
+    act(() => waiting[1]!.props.onPress())
+    expect(openImage).toHaveBeenCalledWith(expect.objectContaining({ cacheId: 'c4' }))
   })
 })

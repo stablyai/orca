@@ -7,22 +7,25 @@ import {
   Image,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   View
 } from 'react-native'
-import { FileText, Image as ImageIcon, X } from 'lucide-react-native'
+import { Clock, FileText, Image as ImageIcon, ImageOff, RotateCw, X } from 'lucide-react-native'
 import { concentricRadius, radii, spacing, pressedStyle } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { formatPreviewByteLength } from '../../../../files/preview/mobile-file-preview-response'
-import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
+import {
+  effectivePendingNativeChatImageUploadState,
+  type PendingNativeChatImage
+} from './mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
 import { MobileNativeChatRowOverlaysContext } from '../../transcript/message-actions/mobile-native-chat-row-overlays'
-import { useContext, useState } from 'react'
-import { MobileImageViewer } from '../../../../files/media/presentation/MobileImageViewer'
-import { MobileImageViewerActions } from '../../visual/MobileImageViewerActions'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { MobileCachedImageViewer } from '../../visual/MobileCachedImageViewer'
 import { chatTextAttachmentName } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 
 const THUMB_SIZE = 58
@@ -52,13 +55,19 @@ export function MobileNativeChatComposerAttachments({
   files,
   onRemoveImage,
   onRemoveFile,
+  onRetryImage,
+  revealImage = null,
   numbered = false
 }: {
-  /** An image with no path yet is still uploading. */
+  /** An image with no path yet is still uploading, waiting for the host, or kept on the phone. */
   images: readonly PendingNativeChatImage[]
   files: readonly PendingNativeChatFile[]
   onRemoveImage?: (id: string) => void
   onRemoveFile?: (id: string) => void
+  /** A failed chip's tap uploads it again from its local copy. */
+  onRetryImage?: (id: string) => void
+  /** Scrolls this chip into view; a new object reveals it again. */
+  revealImage?: { readonly id: string } | null
   /** Each image shows its number, the N of the [Image #N] the words name it by. */
   numbered?: boolean
 }): React.JSX.Element | null {
@@ -69,10 +78,20 @@ export function MobileNativeChatComposerAttachments({
   const onOpenFile = useMobileNativeChatOpenFile()
   const { openImage } = useContext(MobileNativeChatRowOverlaysContext)
   const [localPreviewId, setLocalPreviewId] = useState<string | null>(null)
+  const stripRef = useRef<ScrollViewInstance>(null)
+  const revealIndex = revealImage ? images.findIndex((image) => image.id === revealImage.id) : -1
+  useEffect(() => {
+    if (revealIndex >= 0) {
+      // Image chips lead the strip at a fixed pitch, so the offset needs no measuring.
+      stripRef.current?.scrollTo({ x: revealIndex * (THUMB_SIZE + spacing.sm), animated: true })
+    }
+  }, [revealImage, revealIndex])
   const localPreviewImage =
     !openImage && localPreviewId !== null
       ? (images.find(
-          (image) => image.id === localPreviewId && isRenderableImageUri(image.previewUri)
+          (image) =>
+            image.id === localPreviewId &&
+            (isRenderableImageUri(image.previewUri) || image.cacheId !== undefined)
         ) ?? null)
       : null
   if (localPreviewId !== null && localPreviewImage === null) {
@@ -83,7 +102,11 @@ export function MobileNativeChatComposerAttachments({
   }
   const openPreview = (image: PendingNativeChatImage, label: string): void => {
     if (openImage) {
-      openImage({ uri: image.previewUri, label })
+      openImage({
+        uri: image.previewUri,
+        label,
+        ...(image.cacheId ? { cacheId: image.cacheId } : {})
+      })
     } else {
       setLocalPreviewId(image.id)
     }
@@ -92,6 +115,7 @@ export function MobileNativeChatComposerAttachments({
   return (
     <>
       <ScrollView
+        ref={stripRef}
         horizontal
         keyboardShouldPersistTaps="always"
         showsHorizontalScrollIndicator={false}
@@ -100,45 +124,81 @@ export function MobileNativeChatComposerAttachments({
       >
         {images.map((image, index) => {
           const label = imageLabel(image.path, t)
+          const state = effectivePendingNativeChatImageUploadState(image)
+          const broken = state === 'failed' || state === 'missing'
+          const stateLabel =
+            state === 'failed'
+              ? t('chat.composerAttachments.uploadFailed', 'Upload failed')
+              : state === 'missing'
+                ? t('chat.composerAttachments.imageExpired', 'Image expired')
+                : state === 'waiting'
+                  ? t('chat.composerAttachments.waitingToUpload', 'Waiting to upload')
+                  : state === 'uploading' || !image.path
+                    ? t('chat.composerAttachments.uploadingImage', 'Uploading image')
+                    : label
+          const onPress =
+            state === 'failed'
+              ? onRetryImage && (() => onRetryImage(image.id))
+              : state === 'missing'
+                ? undefined
+                : isRenderableImageUri(image.previewUri) || image.cacheId
+                  ? () => openPreview(image, label)
+                  : undefined
+          const renderable = isRenderableImageUri(image.previewUri)
+          const thumb = renderable ? (
+            <Image
+              source={{ uri: image.previewUri }}
+              style={styles.thumbImage}
+              resizeMode="cover"
+            />
+          ) : (
+            <ImageIcon size={17} color={colors.textSecondary} strokeWidth={2} />
+          )
+          const frame = renderable ? styles.thumbButton : [styles.thumbButton, styles.thumbFallback]
           return (
             <View key={image.id} style={styles.thumb}>
-              {isRenderableImageUri(image.previewUri) ? (
+              {onPress || broken ? (
                 <Pressable
-                  style={({ pressed }) => [styles.thumbButton, pressed && pressedStyle]}
+                  style={({ pressed }) => [frame, pressed && pressedStyle]}
                   accessibilityRole="button"
-                  accessibilityLabel={label}
-                  accessibilityHint={t(
-                    'chat.nativeChatProse.openImageHint',
-                    'Opens the image full size'
-                  )}
-                  onPress={() => openPreview(image, label)}
+                  accessibilityLabel={stateLabel}
+                  accessibilityHint={
+                    state === 'failed'
+                      ? t('chat.composerAttachments.tapToRetry', 'Tap to retry')
+                      : onPress
+                        ? t('chat.nativeChatProse.openImageHint', 'Opens the image full size')
+                        : undefined
+                  }
+                  disabled={!onPress}
+                  onPress={onPress}
                 >
-                  <Image
-                    source={{ uri: image.previewUri }}
-                    style={styles.thumbImage}
-                    resizeMode="cover"
-                  />
+                  {thumb}
                 </Pressable>
               ) : (
-                <View style={styles.thumbFallback} accessible accessibilityLabel={label}>
-                  <ImageIcon size={17} color={colors.textSecondary} strokeWidth={2} />
+                <View style={frame} accessible accessibilityLabel={stateLabel}>
+                  {thumb}
                 </View>
               )}
-              {image.path ? null : (
-                <View
-                  style={styles.uploading}
-                  pointerEvents="none"
-                  accessibilityLabel={t(
-                    'chat.composerAttachments.uploadingImage',
-                    'Uploading image'
-                  )}
-                >
+              {state === 'uploading' ? (
+                <View style={styles.uploading} pointerEvents="none">
                   <ActivityIndicator size="small" color={colors.onAccent} />
                 </View>
-              )}
+              ) : broken ? (
+                <View style={styles.uploading} pointerEvents="none">
+                  {state === 'failed' ? (
+                    <RotateCw size={17} color={colors.onAccent} strokeWidth={2} />
+                  ) : (
+                    <ImageOff size={17} color={colors.onAccent} strokeWidth={2} />
+                  )}
+                </View>
+              ) : null}
               {numbered ? (
                 <View style={styles.number} pointerEvents="none">
                   <Text style={styles.numberText}>{index + 1}</Text>
+                </View>
+              ) : state === 'waiting' ? (
+                <View style={styles.number} pointerEvents="none">
+                  <Clock size={10} color={colors.onAccent} strokeWidth={2.5} />
                 </View>
               ) : null}
               {onRemoveImage ? (
@@ -192,10 +252,11 @@ export function MobileNativeChatComposerAttachments({
         ))}
       </ScrollView>
       {localPreviewImage ? (
-        <MobileImageViewer
+        <MobileCachedImageViewer
+          key={localPreviewImage.cacheId ?? localPreviewImage.previewUri}
           uri={localPreviewImage.previewUri}
           label={imageLabel(localPreviewImage.path, t)}
-          actions={MobileImageViewerActions}
+          {...(localPreviewImage.cacheId ? { cacheId: localPreviewImage.cacheId } : {})}
           onClose={() => setLocalPreviewId(null)}
         />
       ) : null}
@@ -250,9 +311,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: ITEM_RADIUS
   },
   thumbFallback: {
-    width: THUMB_SIZE,
-    height: THUMB_SIZE,
-    borderRadius: ITEM_RADIUS,
     alignItems: 'center',
     justifyContent: 'center'
   },

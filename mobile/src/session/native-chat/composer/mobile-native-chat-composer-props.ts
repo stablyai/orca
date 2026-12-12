@@ -1,4 +1,5 @@
 import type { TextInputInstance } from 'react-native'
+import type { MobileNativeChatCachedImageChips } from './attachments/use-mobile-native-chat-cached-image-chips'
 import type { NativeChatSendFollowUp } from '../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatContextUsageSummary } from '../../../../../src/shared/native-chat/native-chat-context-usage-summary'
@@ -47,9 +48,14 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   onPasteImages?: (paste: MobilePastedImages) => void
   attachments?: PendingNativeChatImage[]
   onRemoveAttachment?: (id: string) => void
+  /** Retries a failed chip and says why a broken one holds Send. */
+  cachedImageChips?: Pick<
+    MobileNativeChatCachedImageChips,
+    'retryAttachment' | 'noticeBrokenAttachment'
+  >
   isAttaching?: boolean
   disabled?: boolean
-  /** The desktop is out: typing and Send (which queues) still work; attaching and dictation can't. */
+  /** The desktop is out: typing, Photos and Send (which queues) still work; host-backed adds and dictation can't. */
   offline?: boolean
   /** Only Send is unavailable; typing, dictation and attachments still edit the draft. */
   sendDisabled?: boolean

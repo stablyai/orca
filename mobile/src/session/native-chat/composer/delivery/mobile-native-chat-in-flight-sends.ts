@@ -8,6 +8,10 @@ import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-fi
 import type { MobileNativeChatSendOrigin } from '../../transcript/sending/mobile-native-chat-pending-echo'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import { saveMobileNativeChatDraft } from '../drafts/mobile-native-chat-draft-persistence'
+import {
+  localImageCacheOwnerKeyFromScope,
+  mobileLocalImageCache
+} from '../../../../files/attachments/mobile-local-image-cache'
 import type {
   MobileNativeChatInFlightSend,
   MobileNativeChatSavedFile,
@@ -82,7 +86,7 @@ export function beginMobileNativeChatInFlightSend(
       kind,
       text,
       skills: queued?.skills ?? inputs.skills,
-      images: (carried?.images ?? []).map(({ path }) => ({ path })),
+      images: savedMobileNativeChatImages(carried?.images ?? []),
       files: savedMobileNativeChatFiles(carried?.files ?? []),
       sessionId: origin.pendingKey?.slice(origin.draftKey.length + 1) ?? null,
       ...(extra.clientMessageId === undefined ? {} : { clientMessageId: extra.clientMessageId }),
@@ -114,6 +118,12 @@ export function settleMobileNativeChatInFlightSend(
       images: inputs.images.filter((image) => !carried.has(image.id)),
       files: inputs.files.filter((file) => !carried.has(file.id))
     }))
+  }
+  const ownerKey = localImageCacheOwnerKeyFromScope(entry.scope)
+  for (const image of entry.send.images) {
+    if (image.cacheId) {
+      void mobileLocalImageCache.remove(image.cacheId, ownerKey)
+    }
   }
   saveMobileNativeChatDraft(entry.scope, 'immediate')
 }
@@ -156,6 +166,20 @@ export function mobileNativeChatInFlightSendIds(clientMessageIds: ReadonlySet<st
   )
 }
 
+export function savedMobileNativeChatImages(
+  images: readonly PendingNativeChatImage[]
+): MobileNativeChatSavedImage[] {
+  return images.flatMap(({ path, cacheId, durable }) => {
+    if (durable === false) {
+      return path !== '' ? [{ path }] : []
+    }
+    if (path === '' && !cacheId) {
+      return []
+    }
+    return cacheId ? [{ path, cacheId }] : [{ path }]
+  })
+}
+
 export function savedMobileNativeChatFiles(
   files: readonly PendingNativeChatFile[]
 ): MobileNativeChatSavedFile[] {
@@ -164,11 +188,17 @@ export function savedMobileNativeChatFiles(
   )
 }
 
-// Phone previews die with the page; a restored image chip shows its file name instead.
+// Phone previews die with the page: a restored chip shows its file name, or its cached thumbnail once read.
 export function restoredImages(
   images: readonly MobileNativeChatSavedImage[]
 ): PendingNativeChatImage[] {
-  return images.map(({ path }) => ({ id: createUuidV4(), path, previewUri: '' }))
+  return images.map(({ path, cacheId }) => ({
+    id: createUuidV4(),
+    path,
+    previewUri: '',
+    ...(cacheId ? { cacheId } : {}),
+    ...(path ? {} : { uploadState: 'waiting' as const })
+  }))
 }
 
 export function restoredFiles(
@@ -209,9 +239,19 @@ export function registerSavedMobileNativeChatInFlightSends(
 }
 
 export function retireMobileNativeChatInFlightSends(scope: string): void {
+  const retiredCacheIds: string[] = []
   for (const [id, entry] of inFlightSends) {
     if (entry.scope === scope) {
+      for (const image of entry.send.images) {
+        if (image.cacheId) {
+          retiredCacheIds.push(image.cacheId)
+        }
+      }
       inFlightSends.delete(id)
     }
+  }
+  const ownerKey = localImageCacheOwnerKeyFromScope(scope)
+  for (const cacheId of retiredCacheIds) {
+    void mobileLocalImageCache.remove(cacheId, ownerKey)
   }
 }

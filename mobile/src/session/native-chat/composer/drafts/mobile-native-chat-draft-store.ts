@@ -30,6 +30,12 @@ import {
   savedMobileNativeChatOfflineSends
 } from '../delivery/mobile-native-chat-offline-sends'
 import {
+  cachedDraftImages,
+  cachedRetiredTabImages,
+  discardCachedDraftImages,
+  savedDraftImages
+} from './mobile-native-chat-draft-image-cache'
+import {
   closeSavedMobileNativeChatDraft,
   retainSavedMobileNativeChatDrafts,
   saveMobileNativeChatDraft,
@@ -220,11 +226,13 @@ function notifyDrafts(): void {
 }
 
 export function closeMobileNativeChatTabDraft(scope: string): void {
+  const cached = cachedDraftImages([scope])
   closeMobileNativeChatEditInputs(scope)
   closeSavedMobileNativeChatDraft(scope)
   if (retireTabText(scope)) {
     notifyDrafts()
   }
+  discardCachedDraftImages(cached)
 }
 
 export function pruneMobileNativeChatTabDrafts(
@@ -232,11 +240,13 @@ export function pruneMobileNativeChatTabDrafts(
   worktreeId: string,
   tabIds: readonly string[]
 ): void {
+  const cached = cachedRetiredTabImages(hostId, worktreeId, tabIds)
   let changed = false
   for (const scope of pruneMobileNativeChatTabInputs(hostId, worktreeId, tabIds)) {
     changed = retireTabText(scope) || changed
   }
   retainSavedMobileNativeChatDrafts(hostId, worktreeId, tabIds)
+  discardCachedDraftImages(cached)
   if (changed) {
     notifyDrafts()
   }
@@ -270,8 +280,8 @@ setMobileNativeChatDraftSource({
         text,
         skills: text === '' ? [] : inputs.skills,
         skillOrigin: text === '' ? undefined : drafts.get(scope)?.skillOrigin,
-        // A photo still uploading (no path yet) is saved once it lands.
-        images: inputs.images.flatMap(({ path }) => (!path || sending.has(path) ? [] : [{ path }])),
+        // A photo kept only in page memory (no path yet) is saved once it lands.
+        images: savedDraftImages(inputs.images, inFlight),
         files: savedMobileNativeChatFiles(inputs.files).filter((file) => !sending.has(file.path)),
         inFlight,
         queued: savedMobileNativeChatOfflineSends(scope, inFlight)

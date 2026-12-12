@@ -4,11 +4,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import { closeMobileNativeChatTabDraft } from '../drafts/mobile-native-chat-draft-store'
-import { readMobileNativeChatOfflineSends } from './mobile-native-chat-offline-sends'
+import {
+  readMobileNativeChatOfflineSends,
+  updateMobileNativeChatOfflineSendImages
+} from './mobile-native-chat-offline-sends'
 import {
   useMobileNativeChatOfflineQueue,
-  type MobileNativeChatOfflineQueue
+  type MobileNativeChatOfflineQueue,
+  type PrepareOfflineQueuedImages
 } from './use-mobile-native-chat-offline-sends'
+import { updateMobileNativeChatDraftInputs } from '../drafts/mobile-native-chat-draft-inputs'
 
 import { loadMobileNativeChatDrafts } from '../drafts/mobile-native-chat-draft-persistence'
 import { sharedAgentChatInputLock } from '../../../../bots/shared-agents/shared-agent-chat-held'
@@ -29,12 +34,15 @@ describe('useMobileNativeChatOfflineQueue', () => {
   let releasePending: (() => void) | null = null
   let pendingSend: Promise<boolean> | null = null
 
+  let prepare: PrepareOfflineQueuedImages | undefined
+
   function Harness({ lock, send }: { lock: MobileNativeChatInputLockReason | null; send: Send }) {
     queue = useMobileNativeChatOfflineQueue({
       scope: SCOPE,
       inputLockReason: lock,
       held: false,
-      send
+      send,
+      prepareQueuedImages: prepare
     })
     return null
   }
@@ -49,7 +57,56 @@ describe('useMobileNativeChatOfflineQueue', () => {
     await act(async () => renderer?.update(createElement(Harness, { lock: null, send })))
   }
 
+  // Queues `text` offline carrying two images kept only on the phone.
+  async function queueWithCachedImages(text: string): Promise<void> {
+    updateMobileNativeChatDraftInputs(SCOPE, (inputs) => ({
+      ...inputs,
+      images: [
+        { id: 'a', path: '', previewUri: '', cacheId: 'cache-a', uploadState: 'waiting' },
+        { id: 'b', path: '', previewUri: '', cacheId: 'cache-b', uploadState: 'waiting' }
+      ]
+    }))
+    await act(async () => {
+      await queue?.send(text)
+    })
+  }
+
+  // Resolves each image in order; `stopAt` returns that outcome on the image with this id.
+  function prepareUploading(stopAt?: { id: string; outcome: 'failed' | 'missing-image' }) {
+    const seen: { sending: boolean | undefined }[] = []
+    const fn = vi.fn<PrepareOfflineQueuedImages>(async (scope, queued) => {
+      for (const image of queued.images) {
+        if (image.path) {
+          continue
+        }
+        seen.push({ sending: readMobileNativeChatOfflineSends(scope)[0]?.sending })
+        if (stopAt?.id === image.id) {
+          if (stopAt.outcome === 'missing-image') {
+            const live = readMobileNativeChatOfflineSends(scope).find((s) => s.id === queued.id)!
+            updateMobileNativeChatOfflineSendImages(
+              scope,
+              queued.id,
+              live.images.map((i) => (i.id === image.id ? { ...i, uploadState: 'missing' } : i))
+            )
+          }
+          return stopAt.outcome
+        }
+        const live = readMobileNativeChatOfflineSends(scope).find((s) => s.id === queued.id)!
+        updateMobileNativeChatOfflineSendImages(
+          scope,
+          queued.id,
+          live.images.map((i) =>
+            i.id === image.id ? { ...i, path: `/host/${image.id}.png`, uploadState: 'uploaded' } : i
+          )
+        )
+      }
+      return 'ready'
+    })
+    return { fn, seen }
+  }
+
   afterEach(async () => {
+    prepare = undefined
     act(() => renderer?.unmount())
     renderer = null
     queue = null
@@ -177,5 +234,100 @@ describe('useMobileNativeChatOfflineQueue', () => {
     expect(
       readMobileNativeChatOfflineSends(SCOPE).map(({ text, paused }) => [text, paused])
     ).toEqual([['maybe landed', 'failed']])
+  })
+
+  it('uploads queued images after the send begins, keeps resolved paths on failure and retries only the rest (iv)', async () => {
+    const send = vi.fn<Send>().mockResolvedValue(true)
+    const first = prepareUploading({ id: 'b', outcome: 'failed' })
+    prepare = first.fn
+    await mount('disconnected', send)
+    await queueWithCachedImages('with photos')
+    await reconnect(send)
+
+    expect(send).not.toHaveBeenCalled()
+    // Prepared while the entry is marked on its way, and resolving an image keeps that mark.
+    expect(first.seen).toEqual([{ sending: true }, { sending: true }])
+    const [paused] = readMobileNativeChatOfflineSends(SCOPE)
+    expect(paused?.paused).toBe('failed')
+    expect(paused?.images.map((image) => image.path)).toEqual(['/host/a.png', ''])
+
+    const second = prepareUploading()
+    prepare = second.fn
+    await reconnect(send)
+    await act(async () => {
+      await queue?.resume()
+    })
+    expect(second.seen).toHaveLength(1)
+    expect(send.mock.calls[0]?.[1]?.queued?.images.map((image) => image.path)).toEqual([
+      '/host/a.png',
+      '/host/b.png'
+    ])
+    expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
+  })
+
+  it('pauses on an expired image without sending, skips it on Resume, and sends without it on request (iv, C2)', async () => {
+    const send = vi.fn<Send>().mockResolvedValue(true)
+    prepare = prepareUploading({ id: 'b', outcome: 'missing-image' }).fn
+    await mount('disconnected', send)
+    await queueWithCachedImages('caption')
+    await reconnect(send)
+
+    const [expired] = readMobileNativeChatOfflineSends(SCOPE)
+    expect(expired?.paused).toBe('missing-image')
+    await act(async () => {
+      await queue?.resume()
+    })
+    expect(readMobileNativeChatOfflineSends(SCOPE)[0]?.paused).toBe('missing-image')
+    let sentNow: boolean | undefined
+    await act(async () => {
+      sentNow = await queue?.sendNow(expired!.id)
+    })
+    expect(sentNow).toBe(false)
+    expect(send).not.toHaveBeenCalled()
+
+    await act(async () => {
+      await queue?.sendWithoutMissingImages(expired!.id)
+    })
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send.mock.calls[0]?.[0]).toBe('caption')
+    expect(send.mock.calls[0]?.[1]?.queued?.images.map((image) => image.path)).toEqual([
+      '/host/a.png'
+    ])
+  })
+
+  it('sends nothing for a queued message deleted while its images upload (C3)', async () => {
+    const send = vi.fn<Send>().mockResolvedValue(true)
+    let releaseUpload: (() => void) | undefined
+    prepare = vi.fn<PrepareOfflineQueuedImages>(async () => {
+      await new Promise<void>((resolve) => {
+        releaseUpload = resolve
+      })
+      return 'ready'
+    })
+    await mount('disconnected', send)
+    await queueWithCachedImages('deleted midway')
+    await reconnect(send)
+    const [entry] = readMobileNativeChatOfflineSends(SCOPE)
+    await act(async () => {
+      await queue?.remove([entry!.id])
+      releaseUpload?.()
+    })
+    expect(send).not.toHaveBeenCalled()
+    expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
+  })
+
+  it('hands back a queued message with the image paths it already uploaded (C3)', async () => {
+    const send = vi.fn<Send>(async (_text, intent) => {
+      intent?.onHandBack?.()
+      return true
+    })
+    prepare = prepareUploading().fn
+    await mount('disconnected', send)
+    await queueWithCachedImages('handed back')
+    await reconnect(send)
+
+    const [back] = readMobileNativeChatOfflineSends(SCOPE)
+    expect(back?.paused).toBe('failed')
+    expect(back?.images.map((image) => image.path)).toEqual(['/host/a.png', '/host/b.png'])
   })
 })

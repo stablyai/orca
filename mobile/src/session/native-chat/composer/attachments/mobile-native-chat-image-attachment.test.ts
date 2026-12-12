@@ -3,7 +3,10 @@ import { saveMobileClipboardImageAsTempFile } from '../../../../files/attachment
 import type { PickedMobileImage } from '../../../../platform/media-picking/media-picker-contract'
 import { MobileImageCountError } from '../../../../files/attachments/mobile-agent-image-fit'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../../src/shared/agent-session/agent-session-attachments'
-import { uploadMobileNativeChatImages } from './mobile-native-chat-image-attachment'
+import {
+  uploadCachedNativeChatImage,
+  uploadMobileNativeChatImages
+} from './mobile-native-chat-image-attachment'
 
 vi.mock('../../../../files/attachments/mobile-clipboard-image', () => ({
   saveMobileClipboardImageAsTempFile: vi.fn()
@@ -102,5 +105,61 @@ describe('attaching complete photos to the draft', () => {
       })
     ).rejects.toBeInstanceOf(MobileImageCountError)
     expect(published).toEqual(['first-photo'])
+  })
+})
+
+describe('uploading an image kept on the phone', () => {
+  const deps = (connected: () => boolean) => ({
+    client: { sendRequest: vi.fn() },
+    getConnectionId: async () => null,
+    isConnected: connected,
+    readCache: async () => ({ status: 'ok' as const, base64: 'QUJD' }),
+    sleep: async () => {}
+  })
+
+  it('waits for the next connection when the upload fails because the link dropped', async () => {
+    let connected = true
+    save.mockImplementationOnce(async () => {
+      connected = false
+      throw new Error('socket closed')
+    })
+    expect(
+      await uploadCachedNativeChatImage(
+        'c',
+        deps(() => connected)
+      )
+    ).toEqual({
+      status: 'waiting'
+    })
+  })
+
+  it('retries once while connected, then reports the failure for a tap to retry', async () => {
+    save.mockRejectedValue(new Error('timeout'))
+    expect(
+      await uploadCachedNativeChatImage(
+        'c',
+        deps(() => true)
+      )
+    ).toEqual({
+      status: 'failed'
+    })
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports an evicted copy as missing and uploads none', async () => {
+    const result = await uploadCachedNativeChatImage('c', {
+      ...deps(() => true),
+      readCache: async () => ({ status: 'missing' as const })
+    })
+    expect(result).toEqual({ status: 'missing' })
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('sends the bytes still in hand without reading the cache back', async () => {
+    const readCache = vi.fn()
+    expect(
+      await uploadCachedNativeChatImage('c', { ...deps(() => true), readCache, base64: 'SGVsbG8=' })
+    ).toEqual({ status: 'uploaded', path: 'SGVsbG8=' })
+    expect(readCache).not.toHaveBeenCalled()
   })
 })

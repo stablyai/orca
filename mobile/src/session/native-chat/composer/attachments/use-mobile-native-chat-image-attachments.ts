@@ -34,6 +34,7 @@ import {
   releaseMobileNativeChatTerminalWrite
 } from '../delivery/mobile-native-chat-terminal-write-lock'
 import { useMobileNativeChatImageUpload } from './use-mobile-native-chat-image-upload'
+import { useMobileNativeChatCachedImageChips } from './use-mobile-native-chat-cached-image-chips'
 import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment'
 import type { StructuredMobileSendAttachment } from '../delivery/use-mobile-structured-send-with-outcome'
 
@@ -93,6 +94,8 @@ export type MobileNativeChatImageAttachments = {
   readonly isAttaching: boolean
   readonly attachImage: (source: MobileImageSource | MobilePastedImages) => Promise<void>
   readonly removeAttachment: (id: string) => void
+  /** A failed chip, its expired twin, and queued images, all kept on the phone until the host has them. */
+  readonly cachedChips: ReturnType<typeof useMobileNativeChatCachedImageChips>
   /** Ride any pending images along with `text`, then submit; clears the sent
    *  chips (and only those) once the send is accepted. */
   readonly sendNativeChat: (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
@@ -130,7 +133,7 @@ export function useMobileNativeChatImageAttachments({
   const pending = useMobileNativeChatDraftInputs(scopeKey, 'pending')
   const attachments = useMemo(() => [...images], [images])
 
-  const { attachImage, isAttaching } = useMobileNativeChatImageUpload({
+  const { attachImage, isAttaching, chipUploadDeps } = useMobileNativeChatImageUpload({
     client,
     activeHandleRef,
     getActiveWorktreeConnectionId,
@@ -143,16 +146,13 @@ export function useMobileNativeChatImageAttachments({
     onError
   })
 
-  const removeAttachment = useCallback(
-    (id: string): void => {
-      const scope = scopeKey
-      if (!scope) {
-        return
-      }
-      removeMobileNativeChatDraftImages(scope, [id])
-    },
-    [scopeKey]
-  )
+  const cachedChips = useMobileNativeChatCachedImageChips({
+    scopeKey,
+    attachments,
+    live: enabled && connState === 'connected',
+    chipUploadDeps,
+    showToast
+  })
 
   const sendNativeChat = useCallback(
     async (text: string, intent?: MobileNativeChatSendIntent): Promise<boolean> => {
@@ -175,6 +175,11 @@ export function useMobileNativeChatImageAttachments({
           return false
         }
         const pendingImages = queued ? queued.images : attachments
+        // Only host paths can be pasted or sent; a chip still on the phone never reaches the wire.
+        if (pendingImages.some((image) => !image.path)) {
+          onSendError(notSent())
+          return false
+        }
         const sentImageIds = pendingImages.map((attachment) => attachment.id)
         // Hold Send until all selected files finish uploading.
         const sentFiles = structuredNativeChat
@@ -337,7 +342,8 @@ export function useMobileNativeChatImageAttachments({
     attachments,
     isAttaching: isAttaching || (pending ?? 0) > 0,
     attachImage,
-    removeAttachment,
+    removeAttachment: cachedChips.removeAttachment,
+    cachedChips,
     sendNativeChat
   }
 }

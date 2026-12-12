@@ -1,4 +1,5 @@
 import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
+import type { MobileNativeChatCachedImageChips } from './composer/attachments/use-mobile-native-chat-cached-image-chips'
 import type { MobileSessionItemNavigation } from '../mobile-session-item-target'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatMessage } from '../../../../src/shared/native-chat/native-chat-types'
@@ -78,6 +79,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     onPasteImages?: (paste: MobilePastedImages) => void
     attachments?: PendingNativeChatImage[]
     onRemoveAttachment?: (id: string) => void
+    cachedImageChips?: MobileNativeChatCachedImageChips
     isAttaching?: boolean
     inputLockReason?: MobileNativeChatInputLockReason | null
     /** Why a `disconnected` lock holds: which host is out, and Reconnect when it can help. */

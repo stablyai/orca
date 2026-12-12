@@ -28,6 +28,7 @@ import type {
   PickedMobileImage
 } from '../../platform/media-picking/media-picker-contract'
 import { isAgentConvertibleImagePath } from '../../../../src/shared/native-chat/input/composer/agent-inline-image-types'
+import { drawAgentImageThumbnail } from './mobile-agent-image-thumbnail'
 
 // Page-only: decodes and re-encodes through the WebView's canvas.
 
@@ -97,6 +98,7 @@ async function encodeTileBase64(image: HTMLImageElement, tile: LongImageTile): P
 type FittedSource = {
   readonly base64: string
   readonly mime?: string
+  readonly thumbnailUri?: string
 }
 
 /**
@@ -109,7 +111,8 @@ async function fitSources(
   mimeHint: string | undefined,
   mode: 'split' | 'whole',
   maxImages = AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
-  canContinue?: () => boolean
+  canContinue?: () => boolean,
+  includeThumbnail = false
 ): Promise<FittedSource[]> {
   if (canContinue?.() === false) {
     return []
@@ -140,6 +143,10 @@ async function fitSources(
       return []
     }
     const source = { width: image.naturalWidth, height: image.naturalHeight }
+    const whole = { x: 0, y: 0, ...source }
+    // Drawn from the image already decoded here, tile by tile, so a chip never needs a second decode.
+    const thumbnail = (region: LongImageTile) =>
+      includeThumbnail ? { thumbnailUri: drawAgentImageThumbnail(image, region) } : {}
     const size = clipboardImageSizeWithinEdge(source, AGENT_IMAGE_MAX_LONG_EDGE)
     const unchanged = size.width === source.width && size.height === source.height
     if (
@@ -147,9 +154,8 @@ async function fitSources(
       signature !== null &&
       base64DecodedByteLength(base64) <= AGENT_IMAGE_MAX_BYTES
     ) {
-      return [{ base64, mime: signature.mimeType }]
+      return [{ base64, mime: signature.mimeType, ...thumbnail(whole) }]
     }
-    const whole = { x: 0, y: 0, ...source }
     const tileCount = mode === 'whole' ? 1 : longImageTileCount(source, AGENT_IMAGE_MAX_LONG_EDGE)
     if (tileCount === 0) {
       throw new Error(CLIPBOARD_IMAGE_TOO_LARGE_ERROR)
@@ -176,7 +182,8 @@ async function fitSources(
             base64DecodedByteLength,
             AGENT_IMAGE_MAX_BYTES
           ),
-          mime: 'image/jpeg'
+          mime: 'image/jpeg',
+          ...thumbnail(whole)
         }
       ]
     }
@@ -191,7 +198,12 @@ async function fitSources(
       if (canContinue?.() === false) {
         return []
       }
-      encoded.push({ base64: await encodeTileBase64(image, tiles[index]!), mime: 'image/jpeg' })
+      const tile = tiles[index]!
+      encoded.push({
+        base64: await encodeTileBase64(image, tile),
+        mime: 'image/jpeg',
+        ...thumbnail(tile)
+      })
     }
     return encoded
   } finally {
@@ -212,7 +224,9 @@ export async function fitMobileAgentImageBase64Sources(
 export async function fitMobileAgentImages(
   image: PickedMobileImage,
   maxImages = AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
-  canContinue?: () => boolean
+  canContinue?: () => boolean,
+  /** Only a composer chip shows a thumbnail; other callers skip the canvas work. */
+  options?: { readonly includeThumbnail?: boolean }
 ): Promise<PickedMobileImage[]> {
   if (canContinue?.() === false) {
     return []
@@ -223,12 +237,20 @@ export async function fitMobileAgentImages(
     }
     return [image]
   }
-  const sources = await fitSources(image.base64, image.mime, 'split', maxImages, canContinue)
+  const sources = await fitSources(
+    image.base64,
+    image.mime,
+    'split',
+    maxImages,
+    canContinue,
+    options?.includeThumbnail
+  )
   const tiled = sources.length > 1
-  return sources.map(({ base64, mime }) => ({
+  return sources.map(({ base64, mime, thumbnailUri }) => ({
     ...image,
     base64,
     ...(mime !== undefined ? { mime } : {}),
+    ...(thumbnailUri !== undefined ? { thumbnailUri } : {}),
     // Each tile is a cropped slice, so none of them should preview the uncut original URI.
     ...(tiled ? { uri: undefined } : {})
   }))

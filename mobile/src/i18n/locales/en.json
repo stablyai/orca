@@ -3822,14 +3822,22 @@
       "removeImage": "Remove image",
       "uploadingFile": "Uploading {{name}}",
       "removeFile": "Remove {{name}}",
-      "uploadingImage": "Uploading image"
+      "uploadingImage": "Uploading image",
+      "uploadFailed": "Upload failed",
+      "imageExpired": "Image expired",
+      "waitingToUpload": "Waiting to upload",
+      "tapToRetry": "Tap to retry"
     },
     "useImageUpload": {
       "imageCountLimit": "Up to {{max}} images per message. Remove other images or split the screenshot.",
       "disconnected": "Attach failed (disconnected)",
       "permissionDenied": "Photo permission denied",
       "imageTooLarge": "Image too large to attach",
-      "attachFailed": "Attach failed"
+      "attachFailed": "Attach failed",
+      "uploadFailed": "Upload failed. Tap to retry.",
+      "imageExpired": "Image expired.",
+      "cacheFull": "Cache full. Remove an image first.",
+      "tooLargeOffline": "Image too large to save offline."
     },
     "ask": {
       "send": "Send",
@@ -3889,14 +3897,16 @@
       "queueChangedMove": "This queue changed. Try moving the message again.",
       "reconnectToEdit": "Reconnect to edit.",
       "sendFailedWaitForAgent": "Couldn't send — tap Send to retry once the agent finishes",
-      "stoppedBeforeSent": "Stopped before it was sent"
+      "stoppedBeforeSent": "Stopped before it was sent",
+      "sendWithoutImage": "Send without it"
     },
     "offlineQueue": {
       "failed": "Couldn't send — tap Send to retry",
       "waitingFor": "Sends when {{host}} is back",
       "waiting": "Sends when the desktop is back",
       "behind": "Waiting — a message ahead needs attention",
-      "closed": "Not sent before Orca closed"
+      "closed": "Not sent before Orca closed",
+      "imageExpired": "Image expired"
     },
     "sessionOptionPickers": {
       "workingAnnouncement": "Agent is working. Model settings unlock when this turn finishes.",

@@ -29,8 +29,10 @@ export function MobileNativeChatOfflineQueue({
           path: image.path
         }))
         const line = queuedMessageCardLine({ text: send.text, images })
-        const caption =
-          send.paused === 'failed'
+        const expired = send.paused === 'missing-image'
+        const caption = expired
+          ? t('chat.offlineQueue.imageExpired', 'Image expired')
+          : send.paused === 'failed'
             ? t('chat.offlineQueue.failed', "Couldn't send — tap Send to retry")
             : send.paused === 'closed'
               ? t('chat.offlineQueue.closed', 'Not sent before Orca closed')
@@ -50,13 +52,19 @@ export function MobileNativeChatOfflineQueue({
           ...(images.length > 0 ? { images } : {}),
           state: 'waiting',
           hold: send.paused ? 'paused' : 'turn',
-          // Its own Send can't reach the desktop yet.
-          ...(ready ? {} : { waitsForAgent: true as const }),
+          // Its own Send can't reach the desktop yet; an expired image never offers a plain resend.
+          ...(ready && !expired ? {} : { waitsForAgent: true as const }),
           // A goal can't be taken back into the composer as a goal, so it offers no Edit.
           ...(send.goal ? { command: true as const } : {}),
           line: line.trim() ? line : send.files.map((file) => file.name).join(', '),
-          needsAttention: send.paused === 'failed',
-          caption
+          needsAttention: send.paused === 'failed' || expired,
+          caption,
+          ...(expired &&
+          (send.text.trim() !== '' ||
+            send.files.length > 0 ||
+            send.images.some((image) => image.path && image.uploadState !== 'missing'))
+            ? { sendWithoutImage: true as const }
+            : {})
         }
       }),
     [hostName, offline, ready, sends, t]
@@ -67,12 +75,19 @@ export function MobileNativeChatOfflineQueue({
   return (
     <MobileNativeChatQueuedMessages
       cards={cards}
-      onSend={queue.sendNow}
+      onSend={(id) =>
+        sends.find((send) => send.id === id)?.paused === 'missing-image'
+          ? queue.sendWithoutMissingImages(id)
+          : queue.sendNow(id)
+      }
       onDelete={(id) => queue.remove([id])}
       onClearAll={queue.remove}
       clearable
       onEdit={queue.edit}
-      pause={sends.some((send) => send.paused) ? PAUSED : null}
+      // Only a send that can be retried as is offers Resume; an expired image needs its own choice.
+      pause={
+        sends.some((send) => send.paused === 'failed' || send.paused === 'closed') ? PAUSED : null
+      }
       onResume={queue.resume}
     />
   )

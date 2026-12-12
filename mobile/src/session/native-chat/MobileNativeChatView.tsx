@@ -102,6 +102,7 @@ export function MobileNativeChatView({
   onPasteImages,
   attachments,
   onRemoveAttachment,
+  cachedImageChips,
   isAttaching,
   onMicPress,
   micActive,
@@ -188,7 +189,8 @@ export function MobileNativeChatView({
     held: structuredActivityUi
       ? status !== 'ready'
       : (ask ?? permission ?? question ?? collapsedPrompt ?? awaitingInput) != null,
-    send: onSend
+    send: onSend,
+    prepareQueuedImages: cachedImageChips?.prepareQueuedImages
   })
   const handleSend = useCallback(
     async (...send: Parameters<typeof onSend>): Promise<boolean> => {
@@ -348,7 +350,7 @@ export function MobileNativeChatView({
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           steerHead={tray.steerHead}
           {...{ agent, sessionOptions, contextUsage }}
-          {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment }}
+          {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment, cachedImageChips }}
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...offlineQueue.composerLock}

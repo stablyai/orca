@@ -31,6 +31,7 @@ import {
 } from '../../composer/drafts/mobile-native-chat-draft-store'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { nativeChatTextWithFileReferences } from '../../composer/attachments/mobile-native-chat-file-attachment'
+import { isPendingNativeChatImageReadyToSend } from '../../composer/attachments/mobile-native-chat-image-attachment'
 
 export type MobileQueuedMessageInlineEditor = {
   messageId: string
@@ -184,6 +185,7 @@ export function mobileQueuedEditSaveHeld(
   return (
     (inputs.pending ?? 0) > 0 ||
     inputs.files.some(({ path }) => path === null) ||
+    inputs.images.some((image) => !isPendingNativeChatImageReadyToSend(image)) ||
     (!imagesCapable &&
       JSON.stringify(inputs.images) !== JSON.stringify(edit.kept.map(({ image }) => image)))
   )

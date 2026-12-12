@@ -5,9 +5,14 @@ import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-i
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import { saveMobileNativeChatDraft } from '../drafts/mobile-native-chat-draft-persistence'
 import {
+  localImageCacheOwnerKeyFromScope,
+  mobileLocalImageCache
+} from '../../../../files/attachments/mobile-local-image-cache'
+import {
   restoredFiles,
   restoredImages,
-  savedMobileNativeChatFiles
+  savedMobileNativeChatFiles,
+  savedMobileNativeChatImages
 } from './mobile-native-chat-in-flight-sends'
 import type {
   MobileNativeChatInFlightSend,
@@ -26,11 +31,13 @@ export type MobileNativeChatOfflineSend = {
   readonly files: readonly PendingNativeChatFile[]
   readonly skills: readonly AgentJournalSkillRef[]
   readonly skillOrigin: string | null
-  /** Set once it may only go on a tap: its send didn't go through, or Orca closed before it went. */
-  readonly paused?: 'failed' | 'closed'
+  /** Set once it may only go on a tap: its send didn't go through, Orca closed, or a cached image expired. */
+  readonly paused?: 'failed' | 'closed' | 'missing-image'
   /** On its way: it keeps its place until the send settles, but takes no new action. */
   readonly sending?: true
 }
+
+export type MobileNativeChatOfflineSendOutcome = 'sent' | 'failed' | 'missing-image'
 
 const NO_SENDS: readonly MobileNativeChatOfflineSend[] = []
 const queues = new Map<string, readonly MobileNativeChatOfflineSend[]>()
@@ -75,13 +82,71 @@ export function queueMobileNativeChatOfflineSend(
   write(scope, (current) => [...current, { ...send, id: createUuidV4(), seq: nextSeq++ }])
 }
 
-export function removeMobileNativeChatOfflineSends(scope: string, ids: readonly string[]): void {
+function discardCachedImages(scope: string, images: readonly PendingNativeChatImage[]): void {
+  const ownerKey = localImageCacheOwnerKeyFromScope(scope)
+  for (const { cacheId } of images) {
+    if (cacheId) {
+      void mobileLocalImageCache.remove(cacheId, ownerKey)
+    }
+  }
+}
+
+const imagesOf = (sends: readonly MobileNativeChatOfflineSend[]) => sends.flatMap((s) => s.images)
+
+export function removeMobileNativeChatOfflineSends(
+  scope: string,
+  ids: readonly string[],
+  options?: { readonly discardCache?: boolean }
+): void {
   const removed = new Set(ids)
+  const dropped =
+    options?.discardCache === true
+      ? readMobileNativeChatOfflineSends(scope).filter((send) => removed.has(send.id))
+      : []
   write(scope, (current) =>
     current.some((send) => removed.has(send.id))
       ? current.filter((send) => !removed.has(send.id))
       : current
   )
+  discardCachedImages(scope, imagesOf(dropped))
+}
+
+/** Swaps a queued send's images in place, keeping `sending` and every other field mid-drain. */
+export function updateMobileNativeChatOfflineSendImages(
+  scope: string,
+  id: string,
+  images: readonly PendingNativeChatImage[]
+): void {
+  write(scope, (current) =>
+    current.some((send) => send.id === id)
+      ? current.map((send) => (send.id === id ? { ...send, images } : send))
+      : current
+  )
+}
+
+/** "Send without it": drops a paused message's images that never reached the host and unpauses it. */
+export function stripMissingMobileNativeChatOfflineSendImages(
+  scope: string,
+  id: string
+): MobileNativeChatOfflineSend | null {
+  const existing = readMobileNativeChatOfflineSends(scope).find((send) => send.id === id)
+  if (!existing) {
+    return null
+  }
+  const reached = (image: PendingNativeChatImage) =>
+    image.path !== '' && image.uploadState !== 'missing'
+  const images = existing.images.filter(reached)
+  if (existing.text.trim() === '' && images.length === 0 && existing.files.length === 0) {
+    return null
+  }
+  const { paused: _paused, ...rest } = existing
+  const next: MobileNativeChatOfflineSend = { ...rest, images }
+  write(scope, (current) => current.map((send) => (send.id === id ? next : send)))
+  discardCachedImages(
+    scope,
+    existing.images.filter((image) => !reached(image))
+  )
+  return next
 }
 
 /** Puts a send that didn't go back, paused, in its original place: the ones after it wait behind it. */
@@ -102,21 +167,27 @@ export function savedMobileNativeChatOfflineSends(
   scope: string,
   inFlight: readonly MobileNativeChatInFlightSend[]
 ): MobileNativeChatSavedQueuedSend[] {
-  return readMobileNativeChatOfflineSends(scope).flatMap((send) =>
-    inFlight.some((sent) => sent.id === send.id)
-      ? []
-      : [
-          {
-            text: send.text,
-            ...(send.alternate ? { alternate: true as const } : {}),
-            ...(send.goal ? { goal: true as const } : {}),
-            skills: send.skills,
-            skillOrigin: send.skillOrigin,
-            images: send.images.map(({ path }) => ({ path })),
-            files: savedMobileNativeChatFiles(send.files)
-          }
-        ]
-  )
+  return readMobileNativeChatOfflineSends(scope).flatMap((send) => {
+    if (inFlight.some((sent) => sent.id === send.id)) {
+      return []
+    }
+    const images = savedMobileNativeChatImages(send.images)
+    const files = savedMobileNativeChatFiles(send.files)
+    if (send.text === '' && images.length === 0 && files.length === 0) {
+      return []
+    }
+    return [
+      {
+        text: send.text,
+        ...(send.alternate ? { alternate: true as const } : {}),
+        ...(send.goal ? { goal: true as const } : {}),
+        skills: send.skills,
+        skillOrigin: send.skillOrigin,
+        images,
+        files
+      }
+    ]
+  })
 }
 
 export function beginMobileNativeChatOfflineSend(scope: string, id: string): boolean {
@@ -133,14 +204,21 @@ export function beginMobileNativeChatOfflineSend(scope: string, id: string): boo
 }
 
 /** A sent message leaves; one that didn't go stays in its place, paused. */
-export function settleMobileNativeChatOfflineSend(scope: string, id: string, sent: boolean): void {
+export function settleMobileNativeChatOfflineSend(
+  scope: string,
+  id: string,
+  outcome: MobileNativeChatOfflineSendOutcome
+): void {
+  const sent =
+    outcome === 'sent' ? readMobileNativeChatOfflineSends(scope).filter((s) => s.id === id) : []
   write(scope, (current) =>
-    sent
+    outcome === 'sent'
       ? current.filter((send) => send.id !== id)
       : current.map(({ sending: _sending, ...send }) =>
-          send.id === id ? { ...send, paused: 'failed' as const } : send
+          send.id === id ? { ...send, paused: outcome } : send
         )
   )
+  discardCachedImages(scope, imagesOf(sent))
 }
 
 /** Messages saved before Orca closed come back paused: nothing goes out later without a tap. */
@@ -164,13 +242,21 @@ export function restoreMobileNativeChatOfflineSends(
 
 /** A closed tab's queue goes with it, as its draft does. */
 export function dropMobileNativeChatOfflineSends(scope: string): void {
+  const dropped = readMobileNativeChatOfflineSends(scope)
   write(scope, () => NO_SENDS)
+  discardCachedImages(scope, imagesOf(dropped))
 }
 
 export function resumeMobileNativeChatOfflineSends(scope: string): void {
+  // An expired image waits for "Send without it" or an edit; Resume never sends around it.
+  const resumable = (send: MobileNativeChatOfflineSend) =>
+    send.paused === 'failed' || send.paused === 'closed'
   write(scope, (current) =>
-    current.some((send) => send.paused)
-      ? current.map(({ paused: _paused, ...send }) => send)
+    current.some(resumable)
+      ? current.map((send) => {
+          const { paused: _paused, ...rest } = send
+          return resumable(send) ? rest : send
+        })
       : current
   )
 }

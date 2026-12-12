@@ -197,6 +197,17 @@ function QueuedMessageCardContents({
               </Text>
             )
           ) : null}
+          {card.sendWithoutImage ? (
+            <MobilePendingButton
+              label={t('chat.queuedMessages.sendWithoutImage', 'Send without it')}
+              style={[styles.headerAction, { alignSelf: 'flex-end' }]}
+              labelStyle={styles.actionLabel}
+              spinnerColor={colors.textPrimary}
+              pending={busyControl === 'send'}
+              disabled={busy}
+              onPress={onSend}
+            />
+          ) : null}
         </View>
         <View style={styles.iconColumns}>
           {card.waitsForAgent ? null : (
