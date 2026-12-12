@@ -13,6 +13,7 @@ import {
 import type { UsageLimitContinueIdentity } from '../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { agentJournalSubmissionReturnedToCard } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
+import { isJournalSqlNoWorkWakeTurn } from './journal-sql-wake-turn'
 import type { JournalStatusItem } from './journal-status-items'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
@@ -32,10 +33,18 @@ import {
 
 export { readJournalSqlTurnUsageLimit } from './journal-sql-usage-limit-lookup'
 
-/** A refused send its queued card took back is not a request; only user rows need the lookup. */
-function returnedToCard(state: JournalSqlStatusContext, item: JournalStatusItem['item']): boolean {
+/** Rows every request-boundary scan looks past: non-request rows, refused sends their queued
+ *  card took back, and wake turns the agent did no work in. */
+export function isJournalSqlSkippedRequestRow(
+  state: JournalSqlStatusContext,
+  item: JournalStatusItem['item'],
+  commands: Pick<ReadonlySet<string>, 'has'>
+): boolean {
+  if (isStructuredAgentSessionNonRequestRow(item, commands)) {
+    return true
+  }
   if (item.body.kind !== 'message' || item.body.role !== 'user') {
-    return false
+    return isJournalSqlNoWorkWakeTurn(state, item)
   }
   const send = state.inputForItem(item.itemId)
   return send !== undefined && agentJournalSubmissionReturnedToCard(send)
@@ -77,8 +86,7 @@ export function latestRequestBoundary(
       [Symbol.iterator](),
     budget,
     ({ item }) =>
-      isStructuredAgentSessionNonRequestRow(item, commands) ||
-      returnedToCard(state, item) ||
+      isJournalSqlSkippedRequestRow(state, item, commands) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
   )
@@ -233,8 +241,7 @@ export function readUsageLimitChain(
       budget,
       (candidate) =>
         openerKeys.has(candidate.item.itemId) ||
-        isStructuredAgentSessionNonRequestRow(candidate.item, commands) ||
-        returnedToCard(state, candidate.item)
+        isJournalSqlSkippedRequestRow(state, candidate.item, commands)
     )
     if (prevScan.kind === 'bounded') {
       return { bounded: true, chain }
