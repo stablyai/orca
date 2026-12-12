@@ -117,6 +117,7 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
   defineMethod({
     name: 'github.submitPRReview',
     permission: 'workspace',
+    share: 'not-shared',
     params: SubmitPrReview,
     handler: async (params, { runtime }) =>
       runtime.submitRepoPRReview(params.repo, {
