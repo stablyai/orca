@@ -29,6 +29,8 @@ export type ActionSheetAction = {
   loading?: boolean
   skipAutoClose?: boolean
   closeBeforePress?: boolean
+  /** Caps the label. Absent keeps the full label. */
+  lines?: number
   onPress: () => void
 }
 
@@ -75,6 +77,8 @@ type ContentProps = {
   subtitle?: string
   subtitleAccessibilityLabel?: string
   groupDestructive?: boolean
+  /** Title clamp. Other sheets stay on one line. */
+  titleLines?: number
   /** Drawn between the header and the actions. */
   children?: ReactNode
   actions: ActionSheetAction[]
@@ -91,6 +95,7 @@ export function ActionSheetContent({
   subtitle,
   subtitleAccessibilityLabel,
   groupDestructive = false,
+  titleLines = 1,
   children,
   actions,
   cancelLabel,
@@ -148,7 +153,7 @@ export function ActionSheetContent({
             {title ? (
               <Text
                 style={styles.title}
-                numberOfLines={1}
+                numberOfLines={titleLines}
                 accessibilityLabel={titleAccessibilityLabel}
               >
                 {title}
@@ -173,6 +178,7 @@ export function ActionSheetContent({
               <ListRow
                 key={action.id ?? action.label}
                 title={action.label}
+                titleLines={action.lines}
                 subtitle={action.hint}
                 subtitleLines={action.hintLines}
                 accessibilityLabel={action.accessibilityLabel}
