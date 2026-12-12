@@ -140,16 +140,28 @@ export function registerHostCatalogHandlers(
       const forgottenWorktreeIds: string[] = []
       for (const worktreeId of worktreeIds) {
         const meta = typeof worktreeId === 'string' ? allMeta[worktreeId] : undefined
-        if (!meta || getRepoIdFromWorktreeId(worktreeId) !== repo.id) {
+        if (typeof worktreeId !== 'string' || getRepoIdFromWorktreeId(worktreeId) !== repo.id) {
           continue
         }
         // Legacy unhosted rows belong to the sole owner; foreign rows require their own host's scan.
-        if (meta.hostId && meta.hostId !== requestedExecutionHostId) {
+        if (meta?.hostId && meta.hostId !== requestedExecutionHostId) {
           continue
         }
-        store.removeWorktreeMeta(
-          hostWorktreeTarget({ id: worktreeId, hostId: requestedExecutionHostId })
-        )
+        const environmentId = parsedHost.kind === 'runtime' ? parsedHost.environmentId : null
+        const layout = environmentId
+          ? store.getRemoteLayoutSnapshotWorkspace(environmentId, worktreeId)
+          : undefined
+        if (!meta && !layout) {
+          continue
+        }
+        if (meta) {
+          store.removeWorktreeMeta(
+            hostWorktreeTarget({ id: worktreeId, hostId: requestedExecutionHostId })
+          )
+        }
+        if (environmentId && layout) {
+          store.setRemoteLayoutSnapshotWorkspace(environmentId, worktreeId, null, 'now')
+        }
         // Off-host rows bypass local GC, so this removal must also retire persisted agent status.
         agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, parsedHost.id)
         forgottenWorktreeIds.push(worktreeId)
