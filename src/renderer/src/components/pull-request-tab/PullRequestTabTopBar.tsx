@@ -29,7 +29,7 @@ import type { HostedReviewInfo } from '../../../../shared/source-control/hosted-
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { toast } from 'sonner'
-import { ReviewStateIcon } from './review-state-icon'
+import { getHostedReviewStateLabel, ReviewStateIcon } from './review-state-icon'
 
 export function PullRequestTabTopBar({
   review,
@@ -115,7 +115,11 @@ export function PullRequestTabTopBar({
   return (
     <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border px-4 text-xs">
       <div className="flex min-w-0 items-center gap-1.5">
-        <ReviewStateIcon state={review.state} provider={review.provider} />
+        <ReviewStateIcon
+          state={review.state}
+          provider={review.provider}
+          aria-label={getHostedReviewStateLabel(review.state, t)}
+        />
         <span className="min-w-0 truncate text-foreground">{review.title}</span>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
