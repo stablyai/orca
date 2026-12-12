@@ -3,6 +3,7 @@ import type { TerminalIdentityReadContext } from '../../../terminal/query/termin
 import { ptyRecordForPaneKey } from '../../../terminal/query/pty-pane-record'
 import type { RuntimeTerminalAgentPresenceOptions } from '../../../terminal/query/runtime-terminal-agent-presence'
 import { RuntimeSleptAgentWakes } from './slept-agent-wake-runtime'
+import { isReadyVibeComposer } from '../../../terminal/input/vibe-held-paste'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import {
   isTerminalLeafId,
@@ -153,7 +154,17 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
       // A generic process name alone could be an ordinary tool, so those agents need title or hook evidence.
       const proof = agent && GENERIC_PROCESS_NAME_AGENTS.has(agent) ? null : foregroundProcess
       const presence = { retryForegroundWrappers: false, foregroundProcess: proof }
-      if (agent === undefined || !(await this.isTerminalRunningAgent(handle, presence))) {
+      if (agent === undefined) {
+        return false
+      }
+      if (
+        !(await this.isTerminalRunningAgent(handle, presence)) &&
+        (agent !== 'mistral-vibe' ||
+          trackedPty.launchAgent !== agent ||
+          this.getPtyWriteHostPlatform(ptyId) !== 'win32' ||
+          this.getTerminalPtyForHandle(handle).pty !== trackedPty ||
+          !isReadyVibeComposer(this.readCaughtUpRuledScreen(ptyId)?.lines ?? []))
+      ) {
         return false
       }
       trackedPty.foregroundAgent = agent
