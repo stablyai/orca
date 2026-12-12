@@ -23,7 +23,19 @@ const pageMethod = (name: string) =>
     params: z.looseObject({ page: z.string(), worktree: z.string().optional() }),
     handler: (params) => handler(params)
   })
-const methods = [pageMethod('browser.testPageCall'), pageMethod('browser.tabClose')]
+const RENDER_CALLS = [
+  'browser.screencast',
+  'browser.mouseClick',
+  'browser.goto',
+  'browser.grab.setMode'
+]
+const RECORD_CALLS = [
+  'browser.tabClose',
+  'browser.tabShow',
+  'browser.tabSetProfile',
+  'browser.setAudioMuted'
+]
+const methods = [...RENDER_CALLS, ...RECORD_CALLS].map(pageMethod)
 
 function desktop(options: { ownsWslHost?: boolean } = {}) {
   const server = new OrcaRuntimeRpcServer({
@@ -59,7 +71,7 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
     clientCapabilities: [],
     transport: { transport: 'direct' }
   } as unknown as AuthenticatedMobileSocket
-  const call = async (page: string, method = 'browser.testPageCall') => {
+  const call = async (page: string, method = 'browser.mouseClick') => {
     const replies: { ok: boolean; result?: unknown; error?: { code: string } }[] = []
     await server['handleWebSocketMessage'](
       JSON.stringify({
@@ -104,11 +116,22 @@ it('refuses a hosted page call that admission refuses, without running it here o
   expect(forward).not.toHaveBeenCalled()
 })
 
-it("sends a close of a page hosted here to the WSL host, which owns the page's record", async () => {
+// One per class: the streamed view, input, navigation and in-page picking run on the render here.
+it.each(RENDER_CALLS)('serves %s for a page hosted here', async (method) => {
   handler.mockClear()
   const { forward, call } = desktop()
 
-  await call('hosted-page', 'browser.tabClose')
+  expect(await call('hosted-page', method)).toMatchObject({ ok: true })
+  expect(handler).toHaveBeenCalledWith({ page: 'hosted-page' })
+  expect(forward).not.toHaveBeenCalled()
+})
+
+// Close, show, profile and sound change the WSL host's record of the page, so the host gets them.
+it.each(RECORD_CALLS)('sends %s for a page hosted here to the WSL host', async (method) => {
+  handler.mockClear()
+  const { forward, call } = desktop()
+
+  await call('hosted-page', method)
   expect(handler).not.toHaveBeenCalled()
   expect(forward).toHaveBeenCalledTimes(1)
   expect(forward.mock.calls[0]![1]).toBe('wsl-ubuntu')
