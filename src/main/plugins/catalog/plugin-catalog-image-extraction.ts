@@ -68,11 +68,11 @@ export async function extractCatalogImages(
     if (cached) {
       return catalogImageMatches(image, kind, cached, memo)
     }
-    const deferralKey = `${kind}:${image.sha256}`
+    const deferralKey = `${kind}:${image.sha256}:${image.width}x${image.height}`
     if (deferred.has(deferralKey)) {
       return true
     }
-    const rejectionKey = `${deferralKey}:${image.width}x${image.height}:${image.path}`
+    const rejectionKey = `${deferralKey}:${image.path}`
     if (rejected.has(rejectionKey)) {
       return false
     }
