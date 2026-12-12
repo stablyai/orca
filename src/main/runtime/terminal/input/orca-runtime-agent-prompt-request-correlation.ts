@@ -5,10 +5,8 @@ import type {
   AgentPromptTurnStartEvidence,
   AgentPromptWaitTextCache
 } from './agent-prompt-submission-verification'
-import {
-  isTerminalSendSettlementAgent,
-  verifyAgentPromptSubmission
-} from './agent-prompt-submission-verification'
+import { isTerminalSendSettlementAgent } from './agent-prompt-submission-receipt'
+import { verifyAgentPromptSubmission } from './agent-prompt-submission-verification'
 import { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
 import {
   readAgentPromptAftermath,

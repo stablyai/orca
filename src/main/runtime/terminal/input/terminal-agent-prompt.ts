@@ -7,8 +7,11 @@ import {
 import { deliverPastedAgentPromptSubmit } from './agent-prompt-submit-delivery'
 import { assertTerminalInputAdmitted } from './terminal-input-admission'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
+import {
+  buildAgentPromptSubmissionVerify,
+  type AgentPromptSubmissionWritten
+} from './agent-prompt-submission-receipt'
 import type {
-  RuntimeTerminalPromptDelivery,
   RuntimeTerminalPromptSubmit,
   RuntimeTerminalPromptSubmitHold
 } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
@@ -22,10 +25,7 @@ import {
 import {
   type AgentPromptActivity,
   type AgentPromptWaitTextCache,
-  buildAcceptedAgentPromptDelivery,
-  resolveAgentPromptEffectTimeoutMs,
-  settleAcceptedAgentPromptDelivery,
-  verifyAgentPromptSubmission
+  resolveAgentPromptEffectTimeoutMs
 } from './agent-prompt-submission-verification'
 import { OrcaRuntimeWithAgentPromptWriteGuards } from './terminal-agent-prompt-guards'
 import type { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-prompt-render'
@@ -46,7 +46,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     generation: number,
     pastePayload: string,
     options: RuntimeAgentPromptWriteOptions
-  ): Promise<{ submits: number; bytesWritten: number; prompt?: RuntimeTerminalPromptDelivery }> {
+  ): Promise<AgentPromptSubmissionWritten> {
     const observationSignal = agentPromptObservationSignal(options)
     assertAgentPromptRequestActive(observationSignal)
     this.assertAgentPromptGeneration(ptyId, generation)
@@ -245,62 +245,58 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
           ))
     const bytesWritten = activeWrite.pasteByteLength * pasteWrites + submits
     const effectTimeoutMs = resolveAgentPromptEffectTimeoutMs(this.getPtyAgent(ptyId))
-    if (!options.acceptQueued || !options.requestId) {
-      await verifyAgentPromptSubmission({
-        baseline,
-        readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
-        timeoutMs: effectTimeoutMs,
-        signal: observationSignal
-      })
-      const turnStarted = !withheldFor && baseline.status !== 'working'
-      this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath, turnStarted)
-      return { submits, bytesWritten }
-    }
-    const binding = this.getTerminalPromptRequestBinding(handle)
-    const currentPty = this.ptysById.get(ptyId)
-    const { settlementAgent, inputAccepted } = buildAcceptedAgentPromptDelivery({
-      requestId: options.requestId,
-      foregroundAgent: currentPty?.foregroundAgent,
-      launchAgent:
-        currentPty?.launchAgent ??
-        (currentPty && !isShellInFront(currentPty) ? currentPty.launchCommandAgent : null),
-      processIncarnation: binding.processIncarnation,
-      generation,
-      baseline,
-      submit: withheldFor
-        ? { pastedAt, renderWait, withheldFor }
-        : { pastedAt, renderWait, enteredAt }
-    })
-    options.onInputAccepted?.({ handle, accepted: true, bytesWritten, prompt: inputAccepted })
-    // Without a lifecycle verifier, report accepted input; inability to prove submission must not fail Dispatch.
-    if (!settlementAgent || withheldFor) {
-      return { submits, bytesWritten, prompt: inputAccepted }
-    }
-    this.registerAgentPromptRequest(
-      ptyId,
-      generation,
-      options.requestId,
-      baseline.workingSequence,
-      baseline.explicitWorkingStartedAt
-    )
-    const prompt = await settleAcceptedAgentPromptDelivery({
-      inputAccepted,
+    // The post-write watch runs off the per-PTY queue, so a long watch never holds a later prompt (#57417).
+    const verifySubmission = buildAgentPromptSubmissionVerify({
       baseline,
       readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
-      acceptTurnStart: (evidence) =>
-        this.acceptAgentPromptTurnStart(
-          ptyId,
-          generation,
-          options.requestId!,
-          baseline.workingSequence,
-          baseline.explicitWorkingStartedAt,
-          evidence
-        ),
-      forgetRequest: () => this.forgetAgentPromptRequest(ptyId, generation, options.requestId!),
-      markTurnStarted: () => this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath),
+      timeoutMs: effectTimeoutMs,
       signal: observationSignal,
-      timeoutMs: options.observationTimeoutMs ?? effectTimeoutMs
+      submits,
+      bytesWritten,
+      promptFile: {
+        track: (confirmed) =>
+          this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath, confirmed),
+        baselineTurnStarted: !withheldFor && baseline.status !== 'working'
+      },
+      ...(options.acceptQueued && options.requestId
+        ? {
+            request: {
+              handle,
+              generation,
+              requestId: options.requestId,
+              onInputAccepted: options.onInputAccepted,
+              observationTimeoutMs: options.observationTimeoutMs,
+              withheld: withheldFor !== null,
+              submit: withheldFor
+                ? { pastedAt, renderWait, withheldFor }
+                : { pastedAt, renderWait, enteredAt },
+              readProcessIncarnation: () =>
+                // The receipt reflects the process that took the write, not a handle re-read later (#57615).
+                incarnationId ?? this.getTerminalPromptRequestBinding(handle).processIncarnation,
+              readForegroundAgent: () => this.ptysById.get(ptyId)?.foregroundAgent ?? null,
+              readLaunchAgent: () => {
+                const currentPty = this.ptysById.get(ptyId)
+                return (
+                  currentPty?.launchAgent ??
+                  (currentPty && !isShellInFront(currentPty) ? currentPty.launchCommandAgent : null)
+                )
+              },
+              registerRequest: (...scope) =>
+                this.registerAgentPromptRequest(ptyId, generation, options.requestId!, ...scope),
+              acceptTurnStart: (...scope) =>
+                this.acceptAgentPromptTurnStart(ptyId, generation, options.requestId!, ...scope),
+              forgetRequest: () =>
+                this.forgetAgentPromptRequest(ptyId, generation, options.requestId!)
+            }
+          }
+        : {})
     })
-    return { submits, bytesWritten, prompt }
+    // Only a receipt watch runs off the queue: it alone carries request-scoped turn attribution, and
+    // a long --wait-submit must not hold later prompts (#57417). A plain send keeps its bounded watch
+    // inside its queue turn, so its evidence is never a later prompt's (#57615).
+    if (options.deferSubmissionVerify && options.acceptQueued && options.requestId) {
+      return { submits, bytesWritten, verify: verifySubmission }
+    }
+    return verifySubmission()
   }
 }

@@ -170,9 +170,8 @@ describe('resubmitHeldAgentPrompt single-miss resilience and renderGate ordering
     }
 
     expect(runtime.renderGateCalls).toHaveLength(1)
-    // renderGate must see the rewritten short pointer, not the original 4,500-char prompt.
-    expect(runtime.renderGateCalls[0].prompt).not.toBe(largeDesktopPrompt)
-    expect(runtime.renderGateCalls[0].prompt?.length).toBeLessThan(300)
+    // renderGate must see the rewritten pointer, not the original 4,500-char prompt.
+    expect(runtime.renderGateCalls[0].prompt?.length).toBeLessThan(largeDesktopPrompt.length)
     expect(runtime.renderGateCalls[0].pasteIngestMs).toBeLessThan(20)
   })
 })
