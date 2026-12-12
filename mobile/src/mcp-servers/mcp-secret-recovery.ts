@@ -5,8 +5,7 @@ import {
   type BotToolInput
 } from '../../../src/shared/bot-tools'
 import { createNonSecureContextUuid as createUuid } from '../../../src/shared/identifiers/non-secure-context-uuid'
-import type { PhoneMcpServer } from './mcp-server-operations'
-import { mcpCatalogEntryOf } from './mcp-server-words'
+import { MCP_SERVER_CATALOG } from '../../../src/shared/mcp-servers/mcp-server-catalog'
 
 export const MAX_RECOVERY_HEADERS = 64
 export const MAX_RECOVERY_HEADER_VALUE_LENGTH = 4096
@@ -20,12 +19,19 @@ export type RecoveryHeader = {
 
 export type RecoveryHeaderError = 'invalid-name' | 'duplicate' | 'invalid-value'
 
-export function headerPrefixFor(server: PhoneMcpServer, rawKey: string): string | undefined {
+function presetHeadersFor({ server }: BotToolDetails) {
+  // A custom server can share a catalog name or host and use a different auth scheme.
+  return 'url' in server
+    ? MCP_SERVER_CATALOG.find((entry) => entry.url === server.url)?.headers
+    : undefined
+}
+
+export function headerPrefixFor(details: BotToolDetails, rawKey: string): string | undefined {
   const trimmedKey = rawKey.trim()
   if (!trimmedKey) {
     return undefined
   }
-  return mcpCatalogEntryOf(server)?.headers?.find(
+  return presetHeadersFor(details)?.find(
     (header) => header.key.toLowerCase() === trimmedKey.toLowerCase()
   )?.value
 }
@@ -37,25 +43,18 @@ export function applyHeaderPrefix(prefix: string | undefined, value: string): st
     : value
 }
 
-function resolveHeaderValue(server: PhoneMcpServer, rawKey: string, value: string): string {
-  return applyHeaderPrefix(headerPrefixFor(server, rawKey), value)
-}
-
 /**
  * Initial header rows when opening HTTP credential recovery: known header names if readable, else
  * any catalog preset headers, else empty (unreadable slots hide saved header names on the host).
  */
-export function initialRecoveryHeaders(
-  server: PhoneMcpServer,
-  details: BotToolDetails
-): RecoveryHeader[] {
+export function initialRecoveryHeaders(details: BotToolDetails): RecoveryHeader[] {
   const detailsServer = details.server
   if (!('url' in detailsServer)) {
     return []
   }
   if (detailsServer.headers.length > 0) {
     return detailsServer.headers.map((header) => {
-      const prefix = headerPrefixFor(server, header.key)
+      const prefix = headerPrefixFor(details, header.key)
       return {
         id: createUuid(),
         key: header.key,
@@ -64,7 +63,7 @@ export function initialRecoveryHeaders(
       }
     })
   }
-  return (mcpCatalogEntryOf(server)?.headers ?? []).map((header) => ({
+  return (presetHeadersFor(details) ?? []).map((header) => ({
     id: createUuid(),
     key: header.key,
     value: '',
@@ -129,7 +128,6 @@ export function canSaveRecoveryHeaders(
 }
 
 export function buildRecoveredSecretConfig(
-  server: PhoneMcpServer,
   details: BotToolDetails,
   entries: readonly (readonly [string, string])[]
 ): BotToolInput {
@@ -142,7 +140,7 @@ export function buildRecoveredSecretConfig(
       transport: 'http',
       headers: entries.map(([rawKey, value]) => ({
         key: rawKey.trim(),
-        value: resolveHeaderValue(server, rawKey, value)
+        value: applyHeaderPrefix(headerPrefixFor(details, rawKey), value)
       }))
     }
   }

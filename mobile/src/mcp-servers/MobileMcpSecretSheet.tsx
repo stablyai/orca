@@ -11,7 +11,6 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import type { PhoneMcpServer } from './mcp-server-operations'
 import {
   buildRecoveredSecretConfig,
   canSaveRecoveryHeaders,
@@ -26,7 +25,6 @@ import {
 export { buildRecoveredSecretConfig }
 
 function HttpRecoveryHeadersEditor(props: {
-  server: PhoneMcpServer
   details: BotToolDetails
   saving?: boolean
   onClose: () => void
@@ -35,7 +33,7 @@ function HttpRecoveryHeadersEditor(props: {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const [headers, setHeaders] = useState<RecoveryHeader[]>(() =>
-    initialRecoveryHeaders(props.server, props.details)
+    initialRecoveryHeaders(props.details)
   )
   const [editing, setEditing] = useState<{ index: number | null } | null>(null)
 
@@ -48,7 +46,7 @@ function HttpRecoveryHeadersEditor(props: {
   })
 
   const headerPlaceholder = (key: string): string | undefined => {
-    const matchedPrefix = headerPrefixFor(props.server, key)
+    const matchedPrefix = headerPrefixFor(props.details, key)
     return matchedPrefix
       ? t('mcpServers.headerTokenPlaceholder', 'Paste token ({{prefix}} added)', {
           prefix: matchedPrefix.trim()
@@ -83,7 +81,7 @@ function HttpRecoveryHeadersEditor(props: {
             index,
             currentKey,
             currentValue,
-            headerPrefixFor(props.server, currentKey)
+            headerPrefixFor(props.details, currentKey)
           )
           if (error === 'duplicate') {
             return {
@@ -117,7 +115,7 @@ function HttpRecoveryHeadersEditor(props: {
         onCancel={() => setEditing(null)}
         onDone={([rawKey, value]) => {
           const trimmedKey = rawKey.trim()
-          const prefix = headerPrefixFor(props.server, trimmedKey)
+          const prefix = headerPrefixFor(props.details, trimmedKey)
           const next: RecoveryHeader = {
             id: row?.id ?? createUuid(),
             key: trimmedKey,
@@ -140,7 +138,6 @@ function HttpRecoveryHeadersEditor(props: {
     }
     props.onSave(
       buildRecoveredSecretConfig(
-        props.server,
         props.details,
         headers.map((header) => [header.key, header.value] as const)
       )
@@ -204,7 +201,6 @@ function HttpRecoveryHeadersEditor(props: {
 }
 
 export function MobileMcpSecretSheet(props: {
-  server: PhoneMcpServer
   details: BotToolDetails | null
   initialKey: string | null
   saving?: boolean
@@ -228,7 +224,6 @@ export function MobileMcpSecretSheet(props: {
       {props.initialKey !== null && props.details ? (
         isHttp ? (
           <HttpRecoveryHeadersEditor
-            server={props.server}
             details={props.details}
             saving={props.saving}
             onClose={handleClose}
@@ -257,7 +252,7 @@ export function MobileMcpSecretSheet(props: {
               if (!props.details) {
                 return
               }
-              props.onSave(buildRecoveredSecretConfig(props.server, props.details, [[key, value]]))
+              props.onSave(buildRecoveredSecretConfig(props.details, [[key, value]]))
             }}
           />
         )
