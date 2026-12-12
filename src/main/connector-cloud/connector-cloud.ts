@@ -159,6 +159,7 @@ export class ConnectorCloud {
   /** Just before the desktop signs out: stop now, and drop turn ends no other account can report. */
   signOutStarted(): void {
     this.signingOut = true
+    this.transport = null
     this.noteAccount()
     this.stopClient()
     if (this.events) {
@@ -173,9 +174,7 @@ export class ConnectorCloud {
   }
 
   /** Quit or relaunch: stop now; pending turn ends stay on disk for the next launch of this account. */
-  fence(): void {
-    this.reconcile()
-  }
+  readonly fence = (): void => this.reconcile()
 
   /** The sign-out ended, either way; a sign-in that finished meanwhile resumes here. */
   signOutFinished(): void {

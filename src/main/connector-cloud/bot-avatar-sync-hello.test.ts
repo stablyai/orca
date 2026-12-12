@@ -41,6 +41,9 @@ vi.mock('../orca-profiles/cloud-auth/profile-cloud-auth-config', () => ({
     config: { connectorTokenEndpoint: 'https://auth.test/token' }
   })
 }))
+vi.mock('../orca-profiles/cloud-auth/profile-cloud-server-preferences', () => ({
+  requiresExplicitCloudServiceUrl: () => false
+}))
 vi.mock('../../shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ isPackaged: () => false, getVersion: () => '1.0.0' })
 }))

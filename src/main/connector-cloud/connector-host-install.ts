@@ -59,8 +59,12 @@ export function installConnectorHost({
   const account = () => connectorAccount(userDataPath)
   // The connector's own account sends a share's invite email too, so every host kind emails it.
   const authConfig = getOrcaCloudAuthConfig()
+  // Read per call: a cloud server switch must not send the new session to the old server.
   runtime.botCloudAuth = authConfig.configured
-    ? connectorAccountCloudCall(authConfig.config, userDataPath)
+    ? connectorAccountCloudCall(() => {
+        const current = getOrcaCloudAuthConfig()
+        return current.configured ? current.config : null
+      }, userDataPath)
     : null
   const gitHubInstallations = new ConnectorGitHubInstallations({
     account,

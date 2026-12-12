@@ -1,5 +1,6 @@
 import type { MobileEndpointSupervisorDependencies } from './mobile-endpoint-supervisor-contract'
 import type { DirectReturnProbe } from '../relay/mobile-direct-return-probe'
+import * as relayDiagnosticLog from '../../diagnostics/connection/mobile-relay-diagnostic-log'
 import {
   bindSupervisorLogicalState,
   createDialAbortController,
@@ -145,9 +146,8 @@ export class MobileEndpointSupervisor {
     if (this.stopped) {
       return
     }
-    if (!this.bundle) {
-      this.logRelay('credential bundle unavailable at start; recovery will re-read')
-    }
+    // Recovery re-reads durable credentials each attempt, so an opening keychain race cannot disable relay for the process lifetime.
+    relayDiagnosticLog.logRelaySupervisorStarted(this.logRelay, this.logical, this.bundle)
     this.unsubscribeState = bindSupervisorLogicalState(
       {
         logical: this.logical,
@@ -257,7 +257,7 @@ export class MobileEndpointSupervisor {
     forceReplacement ||= this.pendingReplace
     ownsRecovery ||= this.pendingReplace
     this.pendingReplace = false
-    if (!forceReplacement && !this.relayReconnect.needsRecovery(this.logical.getState())) {
+    if (!forceReplacement && !this.directGrace.recoveryDue(this.relayReconnect)) {
       return
     }
     if (!forceReplacement && this.directGrace.holdsRelayForDirect()) {
@@ -287,6 +287,7 @@ export class MobileEndpointSupervisor {
         readBundle: () => this.dependencies.readBundle(this.hostId),
         adoptBundle: (bundle) => (this.bundle = bundle),
         isActive: this.isActive,
+        recoveryDue: () => this.directGrace.recoveryDue(this.relayReconnect),
         logRelay: this.logRelay
       })
       if (outcome.clearPendingReplace || outcome.setPendingReplace) {

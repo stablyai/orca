@@ -111,19 +111,30 @@ function withServerTime(fetchImpl: typeof globalThis.fetch): {
  * refreshing once on a 401, as the connector's own token mint does; for calls beyond the connector's.
  */
 export function connectorAccountCloudCall(
-  authConfig: OrcaCloudAuthConfig,
+  authConfig: CloudAuthConfigSource,
   userDataPath: string
 ): <T>(
   operation: (accessToken: string, apiBaseUrl: string, session: OrcaCloudSession) => Promise<T>
 ) => Promise<{ status: 'ok'; value: T } | { status: 'reconnect-required' }> {
-  return (operation) =>
-    runWithFreshOrcaCloudSession(
-      authConfig,
-      ensureActiveOrcaProfile(userDataPath),
-      userDataPath,
-      (session) => operation(session.accessToken, authConfig.apiBaseUrl, session)
-    )
+  const currentConfig = currentConfigOf(authConfig)
+  return (operation) => {
+    const config = currentConfig()
+    return config
+      ? runWithFreshOrcaCloudSession(
+          config,
+          ensureActiveOrcaProfile(userDataPath),
+          userDataPath,
+          (session) => operation(session.accessToken, config.apiBaseUrl, session)
+        )
+      : Promise.resolve({ status: 'reconnect-required' })
+  }
 }
+
+/** A config, or a getter that follows cloud server switches; null reads as signed out. */
+type CloudAuthConfigSource = OrcaCloudAuthConfig | (() => OrcaCloudAuthConfig | null)
+
+const currentConfigOf = (source: CloudAuthConfigSource): (() => OrcaCloudAuthConfig | null) =>
+  typeof source === 'function' ? source : () => source
 
 function wakeTokenOf(session: OrcaCloudSession): OrcaCloudWakeToken | null {
   const token = session.wakeToken
@@ -133,13 +144,17 @@ function wakeTokenOf(session: OrcaCloudSession): OrcaCloudWakeToken | null {
 /** This host's Orca sign-in as the connector cloud uses it: connector tokens for one account at a
  *  time, and the sign-in's own share-list reads and invite wake. */
 export function desktopConnectorCredentials(
-  authConfig: OrcaCloudAuthConfig,
+  authConfig: CloudAuthConfigSource,
   userDataPath: string
 ): Pick<ConnectorCloudOptions, 'mintFor' | 'signIn'> {
+  const currentConfig = currentConfigOf(authConfig)
   // The sign-in's access token (refreshed once on a 401), this install's id, and its wake token.
-  const cloudCall = connectorAccountCloudCall(authConfig, userDataPath)
+  const cloudCall = connectorAccountCloudCall(currentConfig, userDataPath)
   return {
-    mintFor: (account) => desktopConnectorTokenMint(authConfig, userDataPath, account),
+    mintFor: (account) => async () => {
+      const config = currentConfig()
+      return config ? desktopConnectorTokenMint(config, userDataPath, account)() : SIGNED_OUT
+    },
     signIn: {
       call: (operation) => cloudCall((accessToken) => operation(accessToken)),
       machineId: () => loadOrCreateHostInstallationId(userDataPath),
