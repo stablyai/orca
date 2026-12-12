@@ -809,4 +809,29 @@ it('resolves CLI updates per displayed pane, uses selectedAgent initially, suppr
   expect(runAgentCliUpdate).toHaveBeenCalledWith(localTarget, 'codex')
   expect(forgetHostModelCatalogSnapshots).toHaveBeenCalledWith(localTarget, ['codex'])
   expect(retryAgentPickerCatalog).toHaveBeenCalledWith('owner-1', 'codex', true)
+
+  // Unready/absent retained pick falls back to active Claude pane without showing Codex's prompt.
+  cleanup()
+  checkOnOpen.mockClear()
+  render(
+    <Harness
+      target={localTarget}
+      initialPick={{ agent: 'codex', model: 'GPT-6.2-Sol' }}
+      entries={[entry('claude', 'Claude', { ownerKey: 'owner-1' })]}
+    />
+  )
+  expect(document.querySelector('[data-cli-update-prompt]')).toBeNull()
+  expect(checkOnOpen).not.toHaveBeenCalled()
+
+  // Browsing to Codex from an active Claude pane requests a scoped check for Codex.
+  cleanup()
+  render(
+    <Harness target={localTarget} entries={[entry('claude', 'Claude'), entry('codex', 'Codex')]} />
+  )
+  expect(checkOnOpen).not.toHaveBeenCalled()
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(checkOnOpen).toHaveBeenCalledWith(localTarget, {
+    agents: ['codex'],
+    refreshModelList: true
+  })
 })

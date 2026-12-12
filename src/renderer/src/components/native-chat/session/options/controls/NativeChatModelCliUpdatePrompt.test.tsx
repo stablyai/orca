@@ -151,4 +151,21 @@ describe('NativeChatModelCliUpdatePrompt', () => {
     expect(promptEl('codex')).toBeNull()
     expect(screen.getByText('No models match your search.')).toBeTruthy()
   })
+
+  it('ignores stale clipboard completions after switching to a different command', async () => {
+    let finishFirst!: (ok: boolean) => void
+    copyAgentCliUpdateCommand.mockImplementationOnce(
+      () => new Promise<boolean>((r) => (finishFirst = r))
+    )
+    const { rerender } = render(
+      combo(CODEX, mk({ models: ASTRA, runnable: false, manual: { command: 'cmd-a' } }))
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+    rerender(combo(CODEX, mk({ models: ASTRA, runnable: false, manual: { command: 'cmd-b' } })))
+    await act(async () => {
+      finishFirst(true)
+      await Promise.resolve()
+    })
+    expect(screen.getByRole('button', { name: 'Copy' }).textContent).toBe('Copy')
+  })
 })

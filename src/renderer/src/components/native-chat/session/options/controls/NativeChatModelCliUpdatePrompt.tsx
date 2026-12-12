@@ -70,14 +70,11 @@ export function NativeChatModelCliUpdatePrompt(props: {
   const t = useTranslate()
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const copyGen = useRef(0)
   const product =
     cliUpdate.agent === 'codex'
       ? t('agentCliUpdate.codexShortProduct', 'Codex')
       : agentCliProductName(cliUpdate.agent, t, 'short')
-  useEffect(() => {
-    setCopied(false)
-    return () => clearTimeout(timer.current)
-  }, [match.switchCommand, cliUpdate.manual])
 
   const lag = match.kind === 'channel-lag'
   const extra = match.models.length - 1
@@ -85,6 +82,15 @@ export function NativeChatModelCliUpdatePrompt(props: {
   const manual = !lag && !cliUpdate.runnable ? cliUpdate.manual : null
   const copyCmd = lag ? match.switchCommand : manual && 'command' in manual ? manual.command : null
   const openUrl = manual && 'url' in manual ? manual.url : null
+  useEffect(() => {
+    copyGen.current += 1
+    setCopied(false)
+    clearTimeout(timer.current)
+    return () => {
+      copyGen.current += 1
+      clearTimeout(timer.current)
+    }
+  }, [copyCmd])
   const failed = cliUpdate.phase === 'failed'
   const running = cliUpdate.phase === 'running'
   const runnable = !copyCmd && !openUrl && !lag && cliUpdate.runnable
@@ -110,12 +116,14 @@ export function NativeChatModelCliUpdatePrompt(props: {
   const onAction = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation()
     if (copyCmd) {
+      const gen = ++copyGen.current
       void copyAgentCliUpdateCommand(copyCmd, t, { announce: false }).then((ok) => {
-        if (ok) {
-          setCopied(true)
-          clearTimeout(timer.current)
-          timer.current = setTimeout(() => setCopied(false), COPIED_MS)
+        if (!ok || copyGen.current !== gen) {
+          return
         }
+        setCopied(true)
+        clearTimeout(timer.current)
+        timer.current = setTimeout(() => setCopied(false), COPIED_MS)
       })
     } else if (openUrl) {
       openAppHttpLink(openUrl, { event: e })

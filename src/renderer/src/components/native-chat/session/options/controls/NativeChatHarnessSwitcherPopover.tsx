@@ -14,6 +14,7 @@ import {
 import { retryAgentPickerCatalog } from '../../../../agent/agent-launch-picker-acquisition'
 import { useAgentPickerDraftScope } from '../../../../agent/agent-launch-picker-drafts'
 import { agentLaunchSetupShownChoices } from '../../../../agent/agent-launch-setup-state'
+import { agentPickerOpeningAgent } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
@@ -188,7 +189,19 @@ function HarnessSwitcherBody({
   // The picker closes only once the pick it took is saved, so a refused one stays in view.
   const lastSwitch = useRef(Promise.resolve(true))
   const close = () => void lastSwitch.current.then((saved) => saved && onClose())
-  const displayedAgent = paneAgent ?? (isTuiAgent(selectedAgent) ? selectedAgent : activeAgent)
+  const openingAgent = agentPickerOpeningAgent(
+    chatEntries,
+    isTuiAgent(selectedAgent) ? selectedAgent : null,
+    isTuiAgent(activeAgent) ? activeAgent : undefined
+  )
+  const displayedAgent = paneAgent ?? openingAgent ?? activeAgent
+  useEffect(() => {
+    if (target && displayedAgent !== activeAgent && isAgentCliUpdateAgent(displayedAgent)) {
+      void useAppStore
+        .getState()
+        .checkAgentCliUpdatesOnOpen(target, { agents: [displayedAgent], refreshModelList: true })
+    }
+  }, [target, displayedAgent, activeAgent])
   const displayedEntry = chatEntries.find((entry) => entry.agent === displayedAgent)
   const displayedOwnerKey = displayedEntry?.ownerKey
   const onDisplayedCliUpdated = useCallback(() => {
@@ -308,14 +321,6 @@ export function NativeChatHarnessSwitcherPopover(
   props: NativeChatHarnessSwitcherPopoverProps
 ): React.JSX.Element {
   const [paneAgent, setPaneAgent] = useState<Agent>()
-  const { target, selectedAgent, activeAgent } = props.harnessSwitch
-  useEffect(() => {
-    if (target && selectedAgent !== activeAgent && isAgentCliUpdateAgent(selectedAgent)) {
-      void useAppStore
-        .getState()
-        .checkAgentCliUpdatesOnOpen(target, { agents: [selectedAgent], refreshModelList: true })
-    }
-  }, [target, selectedAgent, activeAgent])
   return props.harnessSwitch.entries ? (
     <HarnessSwitcherBody
       {...props}
