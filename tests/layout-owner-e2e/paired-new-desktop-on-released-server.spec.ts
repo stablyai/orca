@@ -180,7 +180,7 @@ async function waitForPaneReady(args: {
           desktopState.status !== 'mounted' ||
           !desktopState.visible ||
           desktopState.hasSpinner ||
-          desktopState.recoveryState !== null ||
+          (desktopState.recoveryState !== null && desktopState.recoveryState !== 'connected') ||
           desktopState.domPtyId !== expectedRemotePtyId ||
           desktopState.layoutPtyId !== expectedRemotePtyId
         ) {
