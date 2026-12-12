@@ -221,7 +221,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     if (agentStatus === 'working' || agentStatus === 'permission') {
       this.orchestrationMailboxPointerDelivery.observeAgentWorking(ptyId)
     } else if (agentStatus === 'idle') {
-      this.orchestrationMailboxPointerDelivery.observeAgentIdle(ptyId)
+      this.orchestrationMailboxNotifications.observeAgentIdle(ptyId, ptyInputEdge)
     }
     for (const leaf of this.getLeavesForPty(ptyId)) {
       // Retain live titles for worktree.ps recomputation, including shell titles that clear stale working state (#1437).

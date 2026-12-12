@@ -255,6 +255,20 @@ export class OrchestrationMailboxNotificationCoordinator<
     }
   }
 
+  /** The terminal's current working-stretch start decides the hold; reaching idle needs no database rewrite. */
+  observeAgentIdle(ptyId: string, _cameToRest: boolean): void {
+    this.deps.pointerDelivery.observeAgentIdle(ptyId)
+  }
+
+  /** A pointer this PTY's agent took no longer covers later mail: it came to rest, or Orca pressed Stop in its turn. */
+  retireTakenPointers(ptyId: string): void {
+    try {
+      this.deps.getDb()?.retireMailboxPointerTakesForPty(ptyId)
+    } catch {
+      // Runtime teardown can close the DB before the final PTY frame is drained.
+    }
+  }
+
   private resolveArrivedMailboxes(handle: string): {
     mailboxHandle: string | null
     forwarded: RoutedOrchestrationMailbox[]

@@ -158,10 +158,10 @@ export function settleMailboxPointerEnter(
     stampQuestionTakes(this, pointersHeldBy(this, ids, target, expectedPhases), taker)
   }
   mutatePointerMessages(this, ids, (placeholders) => ({
+    // The pty/incarnation stay until the mail is read, that agent comes to rest or Orca presses its Stop.
     sql: `UPDATE messages
-          SET delivered_at = COALESCE(delivered_at, datetime('now')),
-              pointer_enter_pending = 0, pointer_pty_id = NULL,
-              pointer_process_incarnation = NULL
+          SET delivered_at = COALESCE(delivered_at, strftime('%Y-%m-%d %H:%M:%f', 'now')),
+              pointer_enter_pending = 0
           WHERE ((pointer_pty_id = ? AND pointer_process_incarnation = ?
               AND pointer_enter_pending IN (${expectedPhases.map(() => '?').join(',')}))
             -- A check that read the mail cleared this claim; the pointer was still shown.

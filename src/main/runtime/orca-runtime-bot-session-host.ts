@@ -24,6 +24,7 @@ import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
   protected abstract scrubBotToolSecrets(bot: WiredBot): Promise<void>
+  protected handleAgentStatusRowChanged(_paneKey: string): void {}
 
   /** A bot session's gate on a queued message; the runtime overrides it. */
   protected assertStructuredQueuedMessageAllowed(_sessionId: string, _messageId: string): void {}

@@ -262,7 +262,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
     this.getAgentProviderSessionRowsForPaneFn = deps?.getAgentProviderSessionRowsForPane ?? null
     this.getAcceptedAgentReply = deps?.getAcceptedAgentReply ?? (() => undefined)
     this.subscribeAgentStatusRowChanges = deps?.subscribeAgentStatusRowChanges ?? (() => () => {})
-    this.subscribeAgentStatusRowChanges(() => this.agentProjections.orchestrationReply.invalidate())
+    this.subscribeAgentStatusRowChanges((paneKey) => this.handleAgentStatusRowChanged(paneKey))
     this.attestAgentHookCompatibilityAuthorityFn =
       deps?.attestAgentHookCompatibilityAuthority ?? null
     this.retireAgentHookCompatibilityAuthorityFn =

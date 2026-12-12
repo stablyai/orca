@@ -2,6 +2,7 @@ import { readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import { antigravityComposerHoldsDraft } from '../../../../../shared/terminal/input/antigravity-composer'
 import { AntigravityDiscoveryRetries } from '../../../terminal/wait/antigravity-mail-readiness'
@@ -11,6 +12,7 @@ import {
   createRuntime,
   insertDirectRunMessage,
   pointerCount,
+  PANE_KEY,
   PTY_ID,
   temporaryDirectories,
   TERMINAL_HANDLE
@@ -108,6 +110,59 @@ it('retries statusless agy mail until its own empty, quiet composer returns', as
     expect(db.getMessageById(second.id)?.delivered_at).toEqual(expect.any(String))
     expect(pointerCount(write)).toBe(1)
     expect(write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(1)
+  } finally {
+    db.close()
+  }
+})
+
+it('holds statusless agy mail for the hook turn that took its wake-up', async () => {
+  vi.useFakeTimers()
+  let turnStartedAt = Date.now() - 1_000
+  const hookRows = (): AgentStatusIpcPayload[] => [
+    {
+      paneKey: PANE_KEY,
+      terminalHandle: TERMINAL_HANDLE,
+      connectionId: null,
+      agentType: 'antigravity',
+      state: 'working',
+      prompt: '',
+      receivedAt: Date.now(),
+      stateStartedAt: turnStartedAt,
+      mainAgent: { state: 'working', stateStartedAt: turnStartedAt }
+    }
+  ]
+  const db = createDatabase('orca-agy-working-hold-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'antigravity',
+    foregroundProcess: 'agy',
+    size: { cols: 80, rows: 24 },
+    getPublicAgentStatusSnapshotForPane: hookRows
+  })
+  try {
+    await runtime.listTerminals()
+    runtime.onPtyData(PTY_ID, composer(), 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+
+    const run = createBoundRun(db, 'Statusless Antigravity working hold')
+    const first = insertDirectRunMessage(db, run.id, 'First')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(pointerCount(write)).toBe(1)
+    expect(db.getMessageById(first.id)?.delivered_at).toEqual(expect.any(String))
+
+    const second = insertDirectRunMessage(db, run.id, 'Second')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(pointerCount(write)).toBe(1)
+    expect(db.getMessageById(second.id)?.delivered_at).toBeNull()
+
+    // A later hook turn releases mail even when agy never paints an idle title.
+    turnStartedAt = Date.now() + 60_000
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(pointerCount(write)).toBe(2)
+    expect(db.getMessageById(second.id)?.delivered_at).toEqual(expect.any(String))
   } finally {
     db.close()
   }
