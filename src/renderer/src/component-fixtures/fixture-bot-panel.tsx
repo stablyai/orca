@@ -1,3 +1,4 @@
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 // The bot right panel as fixtures frame it: a sample bot, its page's store, and the sidebar's real tabs over Activity or Chats.
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
@@ -227,7 +228,13 @@ export function BotPanelFrame(): React.JSX.Element {
           <SidebarToggleIcon side="right" size={16} />
         </span>
       </div>
-      {tab === 'bot-chats' ? <BotChatsPanel /> : <BotActivityPanel />}
+      {tab === 'bot-chats' ? (
+        <ConfirmationDialogProvider>
+          <BotChatsPanel />
+        </ConfirmationDialogProvider>
+      ) : (
+        <BotActivityPanel />
+      )}
     </div>
   )
 }
