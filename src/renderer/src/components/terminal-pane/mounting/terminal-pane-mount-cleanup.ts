@@ -72,7 +72,6 @@ export function cleanupTerminalPaneMount(args: {
   disposeAll(refs.mouseHideDisposablesRef.current)
   disposeAll(refs.imeCompositionDisposablesRef.current)
   disposeAll(refs.imeNativeTextForwarderDisposablesRef.current)
-  refs.replayingPanesRef.current.clear()
   refs.restoredViewportBlankingPanesRef.current.clear()
 
   captureParkedTerminalPaneCandidates(
@@ -133,10 +132,6 @@ export function cleanupTerminalPaneMount(args: {
   }
   panePtyBindingsRef.current.clear()
   paneTransportsRef.current.clear()
-  deps.paneMode2031Ref.current.clear()
-  deps.paneKittyKeyboardModesRef.current.clear()
-  deps.paneLastThemeModeRef.current.clear()
-  deps.paneCwdRef.current.clear()
   manager.destroy()
   managerRef.current = null
   if (e2eConfig.exposeStore && window.__paneManagers?.get(tabId) === manager) {
