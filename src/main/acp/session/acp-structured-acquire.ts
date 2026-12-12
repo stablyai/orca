@@ -181,6 +181,11 @@ export async function acquireAcpStructuredSession(input: {
       onAgentTurnEnded: relayed?.turns.agentTurnEnded ?? connection.onAgentTurnEnded,
       providerSessionId,
       dialect: spec.dialect,
+      contextUsageResolver: spec.contextUsageResolver?.({
+        launch: spawnedLaunch,
+        providerSessionId,
+        currentModel: options.currentModel
+      }),
       now,
       childStops: () => session?.childStops ?? NO_ACP_CHILD_STOPS,
       ...acpLaneChildWorkDelivery(deps, sessionId, events),

@@ -1,7 +1,9 @@
+import { parseAntigravityContext, type AntigravityContextRead } from './antigravity-context-result'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
 import {
   ForeignSqliteReaderLane,
+  FOREIGN_SQLITE_READ_TIMEOUT_MS,
   type ForeignSqliteReaderLaneSettings
 } from './foreign-sqlite-reader-lane'
 import {
@@ -55,40 +57,10 @@ import {
 
 // Foreign SQLite opens can block on WAL rebuilds; isolate each reader so slow databases cannot stall main or peers.
 
-const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
-  // Allow margin beyond observed 4–6s WAL-index rebuilds.
-  cursorProfile: 10_000,
-  openCodeBinderSessions: 60_000,
-  openCodePromptFailure: 2_000,
-  // Same WAL-rebuild margin as Cursor; the usage poll waits on this read.
-  openCodeGoCredential: 10_000,
-  codexStateThreadInfo: 10_000,
-  codexThreadGoalStatus: 2_000,
-  // Lists the home and sessions/ besides the SQLite open; a WSL home crosses a busy 9P.
-  codexStateDbBackfill: 20_000,
-  codexStateDbIndexedThreads: 20_000,
-  // Browser History DBs can be large; allow extra time for WAL snapshot + query.
-  browserHistory: 20_000,
-  // Detects every browser profile and snapshots each cookie database.
-  browserSiteCookieSource: 20_000
-}
-// Keep workers alive across nearby reads without pinning an idle isolate permanently.
-const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
-  cursorProfile: 30_000,
-  // Unchanged binder polls skip the worker via file stats, so 30s covers active bursts.
-  openCodeBinderSessions: 30_000,
-  openCodePromptFailure: 30_000,
-  openCodeGoCredential: 30_000,
-  codexStateThreadInfo: 30_000,
-  codexThreadGoalStatus: 30_000,
-  codexStateDbBackfill: 30_000,
-  codexStateDbIndexedThreads: 30_000,
-  browserHistory: 30_000,
-  browserSiteCookieSource: 30_000
-}
 export class ForeignSqliteReaderClient {
   private readonly cursorProfile: ForeignSqliteReaderLane<CursorDesktopProfileReadResult>
   private readonly openCodeBinderSessions: ForeignSqliteReaderLane<BinderSessionRow[]>
+  private readonly antigravityContext: ForeignSqliteReaderLane<AntigravityContextRead>
   private readonly openCodePromptFailure: ForeignSqliteReaderLane<OpenCodePromptFailureResult>
   private readonly openCodeGoCredential: ForeignSqliteReaderLane<OpenCodeGoStoredCredentialRead>
   private readonly codexStateThreadInfo: ForeignSqliteReaderLane<CodexStateThreadInfo>
@@ -111,8 +83,8 @@ export class ForeignSqliteReaderClient {
     const settings = (kind: ForeignSqliteReaderKind): ForeignSqliteReaderLaneSettings => ({
       workerFactory: options.workerFactory,
       log: options.log ?? ((message: string) => console.warn(message)),
-      timeoutMs: options.timeoutMs ?? READ_TIMEOUT_MS[kind],
-      idleTeardownMs: options.idleTeardownMs?.[kind] ?? DEFAULT_IDLE_TEARDOWN_MS[kind]
+      timeoutMs: options.timeoutMs ?? FOREIGN_SQLITE_READ_TIMEOUT_MS[kind],
+      idleTeardownMs: options.idleTeardownMs?.[kind] ?? 30_000
     })
     this.cursorProfile = new ForeignSqliteReaderLane(
       'cursorProfile',
@@ -125,6 +97,12 @@ export class ForeignSqliteReaderClient {
       parseOpenCodeBinderSessions,
       openCodeBinderSessionsFailure,
       settings('openCodeBinderSessions')
+    )
+    this.antigravityContext = new ForeignSqliteReaderLane(
+      'antigravityContext',
+      parseAntigravityContext,
+      () => ({ context: null }),
+      { ...settings('antigravityContext'), deadlineIncludesQueue: true }
     )
     this.openCodePromptFailure = new ForeignSqliteReaderLane(
       'openCodePromptFailure',
@@ -216,6 +194,7 @@ export class ForeignSqliteReaderClient {
   dispose(): void {
     this.cursorProfile.dispose()
     this.openCodeBinderSessions.dispose()
+    this.antigravityContext.dispose()
     this.openCodePromptFailure.dispose()
     this.openCodeGoCredential.dispose()
     this.codexStateThreadInfo.dispose()
@@ -289,6 +268,14 @@ export class ForeignSqliteReaderClient {
     return this.openCodeGoCredential.read(dbPath, (id) => ({
       id,
       kind: 'openCodeGoCredential',
+      dbPath
+    }))
+  }
+
+  readAntigravityContext(dbPath: string): Promise<AntigravityContextRead> {
+    return this.antigravityContext.read(dbPath, (id) => ({
+      id,
+      kind: 'antigravityContext',
       dbPath
     }))
   }

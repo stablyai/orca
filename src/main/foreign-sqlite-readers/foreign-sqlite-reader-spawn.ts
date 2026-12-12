@@ -1,3 +1,4 @@
+import type { AntigravityContextRead } from './antigravity-context-result'
 import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import type { Worker } from 'node:worker_threads'
@@ -123,6 +124,10 @@ export async function readCursorDesktopProfile(
 /** OpenCode writes this database during every session, so a stat stamp would rarely skip the worker. */
 export function readOpenCodeGoCredential(dbPath: string): Promise<OpenCodeGoStoredCredentialRead> {
   return sharedClient.readOpenCodeGoCredential(dbPath)
+}
+
+export function readAntigravityContext(dbPath: string): Promise<AntigravityContextRead> {
+  return sharedClient.readAntigravityContext(dbPath)
 }
 
 export function readOpenCodePromptFailure(
