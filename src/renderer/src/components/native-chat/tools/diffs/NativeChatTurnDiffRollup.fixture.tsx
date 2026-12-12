@@ -1,6 +1,10 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { NativeChatTurnDiffRollup } from './NativeChatTurnDiffRollup'
 import { NativeChatMessageList } from '../../NativeChatMessageList'
+import {
+  NativeChatDisclosureContext,
+  useNativeChatDisclosures
+} from '../../messages/disclosure/native-chat-disclosure-store'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import { nativeChatTurnDiffs } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
@@ -58,6 +62,35 @@ const diff = nativeChatTurnDiffs(
   messages,
   messages.map(() => 'turn')
 ).get('turn')!
+
+function fixtureButton(frame: HTMLElement, selector: string): HTMLButtonElement {
+  const button = frame.querySelector<HTMLButtonElement>(selector)
+  if (!button) {
+    throw new Error(`The fixture button is missing: ${selector}`)
+  }
+  return button
+}
+
+async function openGreetingDiff(frame: HTMLElement): Promise<void> {
+  fixtureButton(frame, 'button[aria-expanded][aria-label$="greeting.ts"]').click()
+  const deadline = performance.now() + 5000
+  while (!frame.querySelector('[data-native-chat-code-content]')) {
+    if (performance.now() >= deadline) {
+      throw new Error('The greeting.ts diff body never rendered')
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+}
+
+function collapseCard(frame: HTMLElement): void {
+  fixtureButton(frame, 'button[data-slot="collapsible-trigger"]').click()
+}
+
+function focusHide(frame: HTMLElement): void {
+  frame.ownerDocument.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+  fixtureButton(frame, 'button[data-slot="tooltip-trigger"]').focus()
+}
+
 export const settled = defineFixture({
   width: 560,
   render: () => <NativeChatTurnDiffRollup diff={diff} />
@@ -65,19 +98,61 @@ export const settled = defineFixture({
 export const opened = defineFixture({
   width: 560,
   render: () => <NativeChatTurnDiffRollup diff={diff} />,
-  interact: (frame) => {
-    frame.querySelector<HTMLButtonElement>('button')?.click()
-  }
+  interact: openGreetingDiff
 })
 export const hideShown = defineFixture({
   width: 560,
   render: () => <NativeChatTurnDiffRollup diff={diff} />,
   // Keyboard focus shows the Hide button, as card hover does, without a pointer in the headless shot.
+  interact: focusHide
+})
+export const collapsed = defineFixture({
+  width: 560,
+  render: () => <NativeChatTurnDiffRollup diff={diff} />,
+  interact: collapseCard
+})
+export const collapsedHideShown = defineFixture({
+  width: 560,
+  render: () => <NativeChatTurnDiffRollup diff={diff} />,
   interact: (frame) => {
-    frame.ownerDocument.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
-    frame.querySelector<HTMLButtonElement>('button[aria-label="Hide"]')?.focus()
+    collapseCard(frame)
+    focusHide(frame)
   }
 })
+export const narrow = defineFixture({
+  width: 272,
+  render: () => <NativeChatTurnDiffRollup diff={{ ...diff, truncated: true }} />,
+  interact: collapseCard
+})
+
+const longListMessages = Array.from({ length: 23 }, (_, index): NativeChatMessage => ({
+  id: `edit-${index}`,
+  role: 'assistant',
+  source: 'transcript',
+  timestamp: index,
+  blocks: [
+    { type: 'tool-call', name: 'Diff', input: { path: `src/components/file-${index + 1}.ts` } },
+    {
+      type: 'tool-result',
+      output: '@@ -1 +1 @@\n-export const ready = false\n+export const ready = true'
+    }
+  ]
+}))
+const longListDiff = nativeChatTurnDiffs(
+  longListMessages,
+  longListMessages.map(() => 'long-turn')
+).get('long-turn')!
+
+function LongList(): React.JSX.Element {
+  const disclosures = useNativeChatDisclosures()
+  return (
+    <NativeChatDisclosureContext.Provider value={disclosures}>
+      <NativeChatTurnDiffRollup diff={longListDiff} turnKey="long-turn" />
+    </NativeChatDisclosureContext.Provider>
+  )
+}
+
+export const longList = defineFixture({ width: 560, render: () => <LongList /> })
 
 const session: NativeChatLiveSession = {
   messages,
@@ -106,21 +181,6 @@ export const completedTranscript = defineFixture({ width: 560, render: () => <Tr
 export const completedTranscriptOpened = defineFixture({
   width: 560,
   render: () => <Transcript />,
-  interact: async (frame) => {
-    const toggle = frame.querySelector<HTMLButtonElement>(
-      'button[aria-label^="Show diff:"][aria-label$="greeting.ts"]'
-    )
-    if (!toggle) {
-      throw new Error('The greeting.ts diff toggle is missing')
-    }
-    toggle.click()
-    const deadline = performance.now() + 3000
-    while (toggle.getAttribute('aria-expanded') !== 'true') {
-      if (performance.now() > deadline) {
-        throw new Error('The greeting.ts diff never expanded')
-      }
-      await new Promise((resolve) => setTimeout(resolve, 50))
-    }
-  }
+  interact: openGreetingDiff
 })
 export const liveTranscript = defineFixture({ width: 560, render: () => <Transcript working /> })

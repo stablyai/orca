@@ -1,6 +1,9 @@
 import { ChevronRight } from 'lucide-react'
+import { useId } from 'react'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID } from '../../../settings/chat/native-chat-turn-diff-setting-target'
 import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/diff-line-counts'
 import { NativeChatDiffCard } from './NativeChatDiffCard'
@@ -96,11 +99,7 @@ function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.
   )
 }
 
-export function NativeChatTurnDiffRollup({
-  diff
-}: {
-  diff: NativeChatTurnDiff
-}): React.JSX.Element {
+function TurnDiffFileList({ diff }: { diff: NativeChatTurnDiff }): React.JSX.Element {
   const t = useTranslate()
   const { open: showAll, setOpen: setShowAll } = useNativeChatDisclosure(
     `turn-diff-files:${diff.files[0]?.edits[0]?.target.messageId}`,
@@ -111,41 +110,80 @@ export function NativeChatTurnDiffRollup({
     showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
   )
   return (
-    <div
-      className={`${NATIVE_CHAT_HIDEABLE_CARD_CLASS} rounded-lg border border-chat-code-border p-2 text-xs text-chat-foreground-faint`}
-    >
-      <div className="flex min-w-0 items-center gap-1.5 px-1 pb-1">
-        <span className="min-w-0 truncate">
-          {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
-            count: diff.files.length,
-            defaultValue_one: '{{count}} changed file'
+    <div className="flex flex-col gap-0.5 pt-1">
+      {files.map((file) => (
+        <TurnDiffFileRow key={file.path} file={file} />
+      ))}
+      {remaining > 0 ? (
+        <Button variant="ghost" size="xs" className="self-start" onClick={() => setShowAll(true)}>
+          {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
+            count: remaining
           })}
-        </span>
-        <DiffLineCounts added={diff.added} removed={diff.removed} />
-        {diff.truncated ? (
-          <span>{t('components.native-chat.turnDiff.partial', 'Partial diff')}</span>
-        ) : null}
-        <NativeChatCardHideButton
-          updates={{ nativeChatTurnDiffSummary: false }}
-          settingSectionId={NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID}
-          hiddenMessage={t(
-            'components.native-chat.turnDiff.hidden',
-            "Orca won't show turn diffs anymore"
-          )}
-        />
-      </div>
-      <div className="space-y-0.5">
-        {files.map((file) => (
-          <TurnDiffFileRow key={file.path} file={file} />
-        ))}
-        {remaining > 0 ? (
-          <Button variant="ghost" size="xs" onClick={() => setShowAll(true)}>
-            {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
-              count: remaining
-            })}
-          </Button>
-        ) : null}
-      </div>
+        </Button>
+      ) : null}
     </div>
+  )
+}
+
+export function NativeChatTurnDiffRollup({
+  diff,
+  turnKey
+}: {
+  diff: NativeChatTurnDiff
+  turnKey?: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const listId = useId()
+  const { open, setOpen } = useNativeChatDisclosure(
+    turnKey === undefined ? undefined : `turn-diff-open:${turnKey}`,
+    true
+  )
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} asChild>
+      <div
+        className={cn(
+          NATIVE_CHAT_HIDEABLE_CARD_CLASS,
+          'rounded-lg border border-chat-code-border p-2 text-xs text-chat-foreground-faint'
+        )}
+      >
+        {/* Preserve the Hide button's right inset. */}
+        <div className="flex min-w-0 items-center pr-6">
+          <CollapsibleTrigger asChild aria-controls={listId}>
+            <button
+              type="button"
+              className="group flex min-h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1 text-left hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <span className="min-w-0 truncate">
+                {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
+                  count: diff.files.length,
+                  defaultValue_one: '{{count}} changed file'
+                })}
+              </span>
+              <DiffLineCounts added={diff.added} removed={diff.removed} />
+              <ChevronRight
+                aria-hidden
+                className="size-3.5 shrink-0 text-chat-foreground-faint transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
+              />
+              {diff.truncated ? (
+                <span className="max-w-1/2 shrink-0 truncate">
+                  {t('components.native-chat.turnDiff.partial', 'Partial diff')}
+                </span>
+              ) : null}
+            </button>
+          </CollapsibleTrigger>
+          <NativeChatCardHideButton
+            updates={{ nativeChatTurnDiffSummary: false }}
+            settingSectionId={NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID}
+            hiddenMessage={t(
+              'components.native-chat.turnDiff.hidden',
+              "Orca won't show turn diffs anymore"
+            )}
+          />
+        </div>
+        <CollapsibleContent id={listId}>
+          <TurnDiffFileList diff={diff} />
+        </CollapsibleContent>
+      </div>
+    </Collapsible>
   )
 }
