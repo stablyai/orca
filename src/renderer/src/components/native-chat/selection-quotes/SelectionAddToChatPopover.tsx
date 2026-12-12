@@ -120,7 +120,9 @@ export function SelectionAddToChatPopover({
         resetBaseline()
         return
       }
-      movedSinceBaseline ||= !isSameSelection(baseline, readSelectionEnds())
+      if (!movedSinceBaseline && !isSameSelection(baseline, readSelectionEnds())) {
+        movedSinceBaseline = true
+      }
       if (offered !== null && readLatestQuotable(root)?.text !== offered) {
         show(null)
       }
