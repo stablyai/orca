@@ -1,5 +1,6 @@
 import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
-import { useCallback, useEffect, useLayoutEffect } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect } from 'react'
+import { lazyWithRetry as lazy } from './app-shell/startup/lazy-with-retry'
 import { createPortal } from 'react-dom'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -50,8 +51,13 @@ import { PluginShotReplayMount } from './components/plugins/view/PluginShotRepla
 import { AddToChatPointMenuHost } from './components/native-chat/selection-quotes/AddToChatPointMenuHost'
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
-import { ManagedSignInGate } from './components/orca-profiles/ManagedSignInGate'
 import { useAppStore } from './store'
+
+const ManagedSignInGate = lazy(() =>
+  import('./components/orca-profiles/ManagedSignInGate').then((module) => ({
+    default: module.ManagedSignInGate
+  }))
+)
 
 // Only the macOS desktop app has a Dock badge.
 const showsDockBadge = isMac && !isWebClientLocation()
@@ -133,7 +139,9 @@ function App(): React.JSX.Element {
     >
       <TooltipProvider>
         {managedAuthBlocked ? (
-          <ManagedSignInGate />
+          <Suspense fallback={null}>
+            <ManagedSignInGate />
+          </Suspense>
         ) : (
           <>
             <ConfirmationDialogProvider>
