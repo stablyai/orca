@@ -4,6 +4,10 @@ import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
+import {
+  getDefaultSettings,
+  getDefaultVoiceSettings
+} from '../../../../../shared/orca-profiles/constants'
 import { captureInsertionTarget, insertText } from '../../dictation/dictation-insertion-target'
 import { DICTATION_CONTROL_EVENT } from '../../dictation/dictation-control-events'
 import { BotItemQuickReplyRows } from './BotItemQuickReplyRows'
@@ -12,12 +16,12 @@ const initialSettings = useAppStore.getState().settings
 const initialDictationState = useAppStore.getState().dictationState
 
 function enableVoiceDictation(): void {
+  const base = initialSettings ?? getDefaultSettings('/tmp/mock-home')
   useAppStore.setState({
-    // SAFETY: test-only partial AppSettings override exercising only `settings.voice` read by useNativeChatDictation.
     settings: {
-      ...initialSettings,
-      voice: { enabled: true, dictationMode: 'toggle' }
-    } as typeof initialSettings,
+      ...base,
+      voice: { ...getDefaultVoiceSettings(), enabled: true, dictationMode: 'toggle' }
+    },
     dictationState: 'idle'
   })
 }

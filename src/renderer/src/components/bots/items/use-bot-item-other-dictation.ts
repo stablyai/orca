@@ -73,8 +73,12 @@ export function useBotItemOtherDictation({
   return {
     dictation,
     showButton: !dictation.dictationDisabled || dictation.isDictating,
-    recordSelection: (input: HTMLTextAreaElement, text = input.value) => {
-      selectionRef.current = { start: input.selectionStart, end: input.selectionEnd, text }
+    recordSelection: (input: HTMLTextAreaElement, text?: string) => {
+      selectionRef.current = {
+        start: input.selectionStart,
+        end: input.selectionEnd,
+        text: text ?? input.value
+      }
     }
   }
 }

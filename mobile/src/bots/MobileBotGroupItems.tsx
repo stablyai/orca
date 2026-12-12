@@ -8,7 +8,7 @@ import type { BotItem } from '../../../src/shared/bots/bot-items'
 import { botItemWalkOf } from '../../../src/shared/bots/bot-item-walk'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
-import { GroupItemsDictationHost, type GroupDictation } from './use-mobile-bot-group-dictation'
+import { GroupItemsDictationHost, type GroupItemsDictation } from './bot-group-items-dictation-host'
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
@@ -77,7 +77,7 @@ export function MobileBotGroupItems({
   hostName: string
   /** Opens one of the group's rooms: the original's (undefined) or a thread's. */
   onOpenRoom: (threadId: string | undefined) => void
-  dictation?: GroupDictation
+  dictation?: GroupItemsDictation
 }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -378,7 +378,7 @@ export function MobileBotGroupItems({
       {/* Outside the drawer and its modal host, which remount their children: the last reads stay. */}
       {read.readers}
       {visible ? <HeldWorkerApprovalStreams client={client} disabled={!online || failed} /> : null}
-      <GroupItemsDictationHost dictation={dictation} visible={visible} client={client}>
+      <GroupItemsDictationHost dictation={dictation}>
         <BottomDrawer
           visible={visible}
           onClose={onClose}
