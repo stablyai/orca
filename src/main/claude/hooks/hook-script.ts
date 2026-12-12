@@ -48,12 +48,14 @@ export function getManagedScript(
     skipWhenCursorImportsClaude?: boolean
     // Only Claude Code itself reads PreToolUse decisions; compatible CLIs keep print-then-post.
     decidesPreToolUse?: boolean
+    windowsRuntimePath?: string
   } = {}
 ): string {
   const source = options.source ?? 'claude'
   if (target === 'local' && process.platform === 'win32') {
     if (source === 'codebuddy') {
-      const runtimePath = process.execPath.replaceAll('%', '%%')
+      const runtimePath = (options.windowsRuntimePath ?? process.execPath).replaceAll('%', '%%')
+      const needsUtf8 = /[\u0080-\uffff]/.test(runtimePath)
       return [
         '@echo off',
         'setlocal DisableDelayedExpansion',
@@ -72,7 +74,16 @@ export function getManagedScript(
         'set "BUN_OPTIONS="',
         // Keep Bun from loading repository configuration for this managed helper.
         'pushd "%~dp0" >nul 2>nul || exit /b 0',
+        // Decode the UTF-8 runtime path without leaving a shared console on a different code page.
+        ...(needsUtf8
+          ? [
+              'set "orca_code_page="',
+              `for /f "tokens=2 delims=:." %%c in ('chcp') do set /a orca_code_page=%%c >nul 2>nul`,
+              'chcp 65001 >nul 2>nul'
+            ]
+          : []),
         `"${runtimePath}" "%~dp0${WINDOWS_CODEBUDDY_POST_FILE}" >nul 2>nul`,
+        ...(needsUtf8 ? ['if defined orca_code_page chcp %orca_code_page% >nul 2>nul'] : []),
         'popd >nul 2>nul',
         'exit /b 0',
         ''

@@ -1,14 +1,14 @@
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
 import { getManagedScript } from './hook-script'
 import { getWindowsClaudeHookFileStatus, installWindowsClaudeHookFiles } from './windows-hook-files'
 
 it.skipIf(process.platform !== 'win32')(
-  'delivers a CodeBuddy event without native helper or stdin EOF',
+  'delivers a CodeBuddy event from a Unicode runtime path without native helper or stdin EOF',
   async () => {
     const directory = mkdtempSync(join(tmpdir(), 'orca-codebuddy hook-'))
     const launcher = join(directory, 'codebuddy-hook.cmd')
@@ -32,11 +32,11 @@ it.skipIf(process.platform !== 'win32')(
       })
     })
     try {
-      installWindowsClaudeHookFiles(
-        launcher,
-        getManagedScript('local', { source: 'codebuddy' }),
-        true
-      )
+      const runtimeDirectory = join(directory, 'Zoë 中文')
+      symlinkSync(dirname(process.execPath), runtimeDirectory, 'junction')
+      const runtime = join(runtimeDirectory, basename(process.execPath))
+      const script = getManagedScript('local', { source: 'codebuddy', windowsRuntimePath: runtime })
+      installWindowsClaudeHookFiles(launcher, script, true)
       expect(getWindowsClaudeHookFileStatus(configStatus, launcher, false).state).toBe('installed')
       await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
       const address = server.address()
