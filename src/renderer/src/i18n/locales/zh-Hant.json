@@ -972,6 +972,8 @@
         "timedOut": "匯出逾時"
       }
     },
+    "jsonSchemaProblems": "JSON 問題",
+    "jsonSchemaProblemsTruncated": "顯示前 {{shown}} 項，共 {{total}} 項",
     "gitBlame": {
       "uncommitted": "未提交的變更",
       "openCommitFailed": "無法載入提交差異",
@@ -1240,7 +1242,8 @@
       },
       "tilingWindowMode": {
         "title": "平鋪式視窗管理員模式",
-        "description": "隱藏最小化和最大化按鈕，並將工作區分頁移到頂端邊緣。請使用你的視窗管理員移動視窗及調整其大小。"
+        "description": "隱藏最小化和最大化按鈕，並將工作區分頁移到頂端邊緣。請使用你的視窗管理員移動視窗及調整其大小。",
+        "restartDescription": "重新啟動 Orca 以套用視窗邊框變更。"
       },
       "reduceVisualEffects": {
         "description": "關閉對話方塊和選單後方的模糊效果，並在重新啟動後關閉視窗半透明效果。有助於遠端桌面和沒有 GPU 的電腦。",
@@ -1787,6 +1790,14 @@
         "notPng": "存放庫圖示必須是 PNG 檔案。",
         "tooLarge": "存放庫圖示圖片不得超過 256 KB。"
       }
+    },
+    "editor": {
+      "remoteJsonSchemas": "下載 JSON Schema",
+      "remoteJsonSchemasDescription": "從網路擷取 Schema 與已知檔案名稱對應，用於 JSON 驗證與自動補全。離線使用時可關閉，工作區中的 Schema 仍可正常運作。",
+      "remoteJsonSchemasKeywordSchema": "結構描述",
+      "remoteJsonSchemasKeywordValidation": "驗證",
+      "remoteJsonSchemasKeywordOffline": "離線",
+      "remoteJsonSchemasKeywordPrivacy": "隱私"
     },
     "editorFormatOnSave": {
       "description": "在手動儲存和自動儲存前格式化文字。請在設定 > 專案中設定格式化工具指令。預設為關閉。",
@@ -7507,7 +7518,8 @@
             "refreshing": "重新整理中…",
             "apiSpendTokens": "{{tokens}} token",
             "apiKeyEstimate": "API 金鑰 · 預估",
-            "apiSpendToday": "今日 {{value}}"
+            "apiSpendToday": "今日 {{value}}",
+            "showingMachine": "正在顯示 {{machine}} 的用量"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "正在更新 {{value0}}/{{value1}}",
@@ -7704,6 +7716,13 @@
             "logsHaveNoPrices": "費用未知：{{provider}} 記錄中沒有價格資訊",
             "partlyPriced": "依 API 定價估算。部分模型沒有定價，實際費用可能更高。",
             "listPrices": "依 API 定價估算"
+          },
+          "UsageOptionsMenu": {
+            "title": "用量選項",
+            "machine": "機器",
+            "currentWorkspace": "目前工作區",
+            "unreachable": "無法連線",
+            "show": "顯示"
           }
         }
       },
@@ -23631,6 +23650,7 @@
           "stoppedCount_one": "{{count}} 個已停止",
           "unverifiableCount_one": "{{count}} 個狀態不可用"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} token",
         "unnamed": "子代理程式",
         "started_other": "已啟動 {{count}} 個子代理程式",
@@ -33895,7 +33915,8 @@
         "tokenRejected": "權杖遭拒",
         "privacyOn": "群組隱私模式已開啟",
         "finishSetup": "完成設定",
-        "waitingForPairCode": "正在等待配對碼"
+        "waitingForPairCode": "正在等待配對碼",
+        "diagnosticsCopyFailed": "無法將診斷資訊複製到剪貼簿"
       },
       "whoCanAsk": {
         "loadFailed": "無法從 Telegram 載入人員清單。請再試一次。",
@@ -34786,5 +34807,9 @@
     "runtime": {
       "pairServerFirst": "請先將此網頁用戶端與 Orca 伺服器配對。"
     }
+  },
+  "pullRequestTab": {
+    "openAction": "開啟 PR",
+    "title": "PR"
   }
 }

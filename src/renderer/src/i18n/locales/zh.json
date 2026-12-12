@@ -259,7 +259,8 @@
       },
       "tilingWindowMode": {
         "title": "平铺式窗口管理器模式",
-        "description": "隐藏最小化和最大化按钮，并将工作区标签页移到顶部边缘。使用你的窗口管理器移动窗口和调整窗口大小"
+        "description": "隐藏最小化和最大化按钮，并将工作区标签页移到顶部边缘。使用你的窗口管理器移动窗口和调整窗口大小",
+        "restartDescription": "重启 Orca 以应用窗口边框更改。"
       },
       "reduceVisualEffects": {
         "description": "关闭对话框和菜单背后的模糊效果，并在重启后关闭窗口半透明效果，适用于远程桌面和没有 GPU 的计算机",
@@ -806,6 +807,14 @@
         "notPng": "仓库图标必须是 PNG 文件",
         "tooLarge": "仓库图标图片不得超过 256 KB"
       }
+    },
+    "editor": {
+      "remoteJsonSchemas": "下载 JSON Schema",
+      "remoteJsonSchemasDescription": "从网络获取 Schema 和已知文件名映射，用于 JSON 校验和补全。离线使用时可关闭，工作区中的 Schema 仍可正常使用。",
+      "remoteJsonSchemasKeywordSchema": "架构",
+      "remoteJsonSchemasKeywordValidation": "校验",
+      "remoteJsonSchemasKeywordOffline": "离线",
+      "remoteJsonSchemasKeywordPrivacy": "隐私"
     },
     "editorFormatOnSave": {
       "description": "在手动保存和自动保存前格式化文本。在设置 > 项目中配置格式化程序命令。默认关闭",
@@ -6507,7 +6516,8 @@
             "refreshing": "正在刷新…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "API 密钥 · 估算",
-            "apiSpendToday": "今日 {{value}}"
+            "apiSpendToday": "今日 {{value}}",
+            "showingMachine": "正在显示 {{machine}} 的使用量"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "正在更新 {{value0}}/{{value1}}",
@@ -6702,6 +6712,13 @@
             "logsHaveNoPrices": "费用未知：{{provider}} 日志中无定价信息",
             "partlyPriced": "按 API 公开定价估算。部分模型没有定价，因此实际费用会更高。",
             "listPrices": "按 API 公开定价估算"
+          },
+          "UsageOptionsMenu": {
+            "title": "使用量选项",
+            "machine": "计算机",
+            "currentWorkspace": "当前工作区",
+            "unreachable": "无法连接",
+            "show": "显示"
           }
         }
       },
@@ -22531,6 +22548,7 @@
           "stoppedCount_one": "{{count}} 个已停止",
           "unverifiableCount_one": "{{count}} 个状态不可用"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} 个 token",
         "unnamed": "子智能体",
         "started_other": "已启动 {{count}} 个子智能体",
@@ -26634,6 +26652,8 @@
         "timedOut": "导出超时"
       }
     },
+    "jsonSchemaProblems": "JSON 问题",
+    "jsonSchemaProblemsTruncated": "显示前 {{shown}} 项，共 {{total}} 项",
     "gitBlame": {
       "uncommitted": "未提交的更改",
       "openCommitFailed": "无法加载提交差异",
@@ -33934,7 +33954,8 @@
         "tokenRejected": "令牌被拒绝",
         "privacyOn": "群组隐私模式已开启",
         "finishSetup": "完成设置",
-        "waitingForPairCode": "正在等待配对码"
+        "waitingForPairCode": "正在等待配对码",
+        "diagnosticsCopyFailed": "无法将诊断信息复制到剪贴板"
       },
       "whoCanAsk": {
         "loadFailed": "无法从 Telegram 加载用户列表。请重试。",
@@ -34770,6 +34791,10 @@
     "runtime": {
       "pairServerFirst": "请先将此网页客户端与 Orca 服务器配对。"
     }
+  },
+  "pullRequestTab": {
+    "openAction": "打开拉取请求",
+    "title": "拉取请求"
   },
   "relayedWsl": {
     "errors": {

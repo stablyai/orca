@@ -478,6 +478,8 @@
         "timedOut": "O tempo limite da exportação foi excedido"
       }
     },
+    "jsonSchemaProblems": "Problemas de JSON",
+    "jsonSchemaProblemsTruncated": "Exibindo os primeiros {{shown}} de {{total}}",
     "gitBlame": {
       "uncommitted": "Alterações não commitadas",
       "openCommitFailed": "Falha ao carregar o diff do commit",
@@ -2108,7 +2110,8 @@
       },
       "tilingWindowMode": {
         "title": "Modo de gerenciador de janelas lado a lado",
-        "description": "Oculta os botões de minimizar e maximizar e leva as abas dos espaços de trabalho para a borda superior. Mova e redimensione a janela com o seu gerenciador de janelas."
+        "description": "Oculta os botões de minimizar e maximizar e leva as abas dos espaços de trabalho para a borda superior. Mova e redimensione a janela com o seu gerenciador de janelas.",
+        "restartDescription": "Reinicie o Orca para aplicar a alteração da moldura da janela."
       },
       "appIcon": {
         "importCustom": "Personalizado…",
@@ -2767,6 +2770,14 @@
         "notPng": "Os ícones do repositório devem ser arquivos PNG.",
         "tooLarge": "A imagem do ícone do repositório deve ter no máximo 256 KB."
       }
+    },
+    "editor": {
+      "remoteJsonSchemas": "Baixar esquemas JSON",
+      "remoteJsonSchemasDescription": "Busca esquemas e mapeamentos conhecidos de nomes de arquivos na web para validação e preenchimento automático de JSON. Desative para uso offline. Os esquemas do espaço de trabalho continuam funcionando.",
+      "remoteJsonSchemasKeywordSchema": "esquema",
+      "remoteJsonSchemasKeywordValidation": "validação",
+      "remoteJsonSchemasKeywordOffline": "offline",
+      "remoteJsonSchemasKeywordPrivacy": "privacidade"
     },
     "editorFormatOnSave": {
       "description": "Formata o texto antes de salvamentos manuais e automáticos. Configure um comando de formatação em Configurações > Projetos. Desativado por padrão.",
@@ -6290,7 +6301,8 @@
             "refreshing": "Atualizando…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "Chave de API · est.",
-            "apiSpendToday": "hoje {{value}}"
+            "apiSpendToday": "hoje {{value}}",
+            "showingMachine": "Exibindo uso de {{machine}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Atualizando {{value0}}/{{value1}}",
@@ -6512,6 +6524,13 @@
             "logsHaveNoPrices": "Custo desconhecido: os logs de {{provider}} não têm preços",
             "partlyPriced": "Estimado pelos preços de tabela da API. Alguns modelos não têm preço, então o custo real é maior.",
             "listPrices": "Estimado pelos preços de tabela da API"
+          },
+          "UsageOptionsMenu": {
+            "title": "Opções de uso",
+            "machine": "Máquina",
+            "currentWorkspace": "Espaço de trabalho atual",
+            "unreachable": "Inacessível",
+            "show": "Mostrar"
           }
         }
       },
@@ -24581,6 +24600,7 @@
           "unverifiableCount": "{{value0}} com status indisponível",
           "workingCount": "{{value0}} trabalhando"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} tokens",
         "unnamed": "Subagente",
         "started_one": "Iniciou {{count}} subagente",
@@ -34509,7 +34529,8 @@
         "tokenRejected": "Token rejeitado",
         "privacyOn": "Privacidade de grupo ativada",
         "finishSetup": "Concluir configuração",
-        "waitingForPairCode": "Aguardando o código de pareamento"
+        "waitingForPairCode": "Aguardando o código de pareamento",
+        "diagnosticsCopyFailed": "Não foi possível copiar o diagnóstico para a área de transferência"
       },
       "whoCanAsk": {
         "loadFailed": "Não foi possível carregar pessoas do Telegram. Tente novamente.",
@@ -35370,6 +35391,10 @@
     "runtime": {
       "pairServerFirst": "Pareie este cliente web com um servidor Orca primeiro."
     }
+  },
+  "pullRequestTab": {
+    "openAction": "Abrir pull request",
+    "title": "Pull Request"
   },
   "relayedWsl": {
     "errors": {

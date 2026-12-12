@@ -972,6 +972,8 @@
         "timedOut": "Zeitüberschreitung beim Export"
       }
     },
+    "jsonSchemaProblems": "JSON-Probleme",
+    "jsonSchemaProblemsTruncated": "Erste {{shown}} von {{total}} werden angezeigt",
     "gitBlame": {
       "uncommitted": "Nicht committete Änderungen",
       "openCommitFailed": "Commit-Diff konnte nicht geladen werden",
@@ -1240,7 +1242,8 @@
       },
       "tilingWindowMode": {
         "title": "Modus für Tiling-Fenstermanager",
-        "description": "Blendet die Schaltflächen zum Minimieren und Maximieren aus und verschiebt die Arbeitsbereich-Tabs an den oberen Rand. Verschiebe und skaliere das Fenster mit deinem Fenstermanager."
+        "description": "Blendet die Schaltflächen zum Minimieren und Maximieren aus und verschiebt die Arbeitsbereich-Tabs an den oberen Rand. Verschiebe und skaliere das Fenster mit deinem Fenstermanager.",
+        "restartDescription": "Starte Orca neu, um die Änderung des Fensterrahmens anzuwenden."
       },
       "reduceVisualEffects": {
         "description": "Schaltet die Unschärfe hinter Dialogen und Menüs sowie nach einem Neustart die Fenstertransparenz aus. Hilft bei Remote-Desktops und Computern ohne GPU.",
@@ -1932,6 +1935,14 @@
         "notPng": "Repository-Symbole müssen PNG-Dateien sein.",
         "tooLarge": "Das Bild für das Repository-Symbol darf höchstens 256 KB groß sein."
       }
+    },
+    "editor": {
+      "remoteJsonSchemas": "JSON-Schemas herunterladen",
+      "remoteJsonSchemasDescription": "Ruft Schemas und bekannte Dateinamen-Zuordnungen aus dem Web für die JSON-Validierung und -Vervollständigung ab. Für die Offline-Nutzung deaktivieren. Arbeitsbereich-Schemas funktionieren weiterhin.",
+      "remoteJsonSchemasKeywordSchema": "Schema",
+      "remoteJsonSchemasKeywordValidation": "Validierung",
+      "remoteJsonSchemasKeywordOffline": "Offline",
+      "remoteJsonSchemasKeywordPrivacy": "Datenschutz"
     },
     "editorFormatOnSave": {
       "description": "Text vor manuellem und automatischem Speichern formatieren. Konfiguriere einen Formatierungsbefehl unter Einstellungen > Projekte. Standardmäßig deaktiviert.",
@@ -7498,7 +7509,8 @@
             "refreshing": "Wird aktualisiert…",
             "apiSpendTokens": "{{tokens}} Tok.",
             "apiKeyEstimate": "API-Schlüssel · geschätzt",
-            "apiSpendToday": "heute {{value}}"
+            "apiSpendToday": "heute {{value}}",
+            "showingMachine": "Nutzung von {{machine}} wird angezeigt"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "{{value0}}/{{value1}} werden aktualisiert",
@@ -7695,6 +7707,13 @@
             "logsHaveNoPrices": "Kosten unbekannt: {{provider}}-Protokolle enthalten keine Preise",
             "partlyPriced": "Geschätzt nach API-Listenpreisen. Einige Modelle haben keinen Preis, daher sind die tatsächlichen Kosten höher.",
             "listPrices": "Geschätzt nach API-Listenpreisen"
+          },
+          "UsageOptionsMenu": {
+            "title": "Nutzungsoptionen",
+            "machine": "Rechner",
+            "currentWorkspace": "Aktueller Arbeitsbereich",
+            "unreachable": "Nicht erreichbar",
+            "show": "Anzeigen"
           }
         }
       },
@@ -23622,6 +23641,7 @@
           "unverifiableCount": "{{value0}} mit nicht verfügbarem Status",
           "workingCount": "{{value0}} in Bearbeitung"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} Token",
         "unnamed": "Unteragent",
         "started_one": "{{count}} Unteragent gestartet",
@@ -33872,7 +33892,8 @@
         "tokenRejected": "Token abgelehnt",
         "privacyOn": "Group Privacy ist aktiv",
         "finishSetup": "Einrichtung abschließen",
-        "waitingForPairCode": "Warten auf den Kopplungscode"
+        "waitingForPairCode": "Warten auf den Kopplungscode",
+        "diagnosticsCopyFailed": "Diagnosedaten konnten nicht in die Zwischenablage kopiert werden"
       },
       "whoCanAsk": {
         "loadFailed": "Personen aus Telegram konnten nicht geladen werden. Erneut versuchen.",
@@ -34767,6 +34788,10 @@
     "runtime": {
       "pairServerFirst": "Kopple diesen Web-Client zuerst mit einem Orca-Server."
     }
+  },
+  "pullRequestTab": {
+    "openAction": "Pull Request öffnen",
+    "title": "Pull Request"
   },
   "relayedWsl": {
     "errors": {

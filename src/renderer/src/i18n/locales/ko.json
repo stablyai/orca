@@ -22666,6 +22666,7 @@
           "unverifiableCount": "{{value0}} 상태를 확인할 수 없음",
           "workingCount": "{{value0}} 작업 중"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} 토큰",
         "unnamed": "하위 에이전트",
         "started_one": "서브에이전트 {{count}}개 시작함",
