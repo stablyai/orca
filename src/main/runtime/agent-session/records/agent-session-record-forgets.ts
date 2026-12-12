@@ -11,10 +11,6 @@ import { AgentSessionRecordTabs } from './agent-session-tab-table'
 export async function readDeletedChats(
   journalDatabase: JournalSqlDatabase
 ): Promise<DeletedChat[]> {
-  const cached = journalDatabase.consumeInstalledDeletedChats?.()
-  if (cached) {
-    return cached
-  }
   const result = await journalDatabase.readers.database({ kind: 'deleted-chats' })
   if (result.kind !== 'deleted-chats') {
     throw new Error('journal reader returned no deleted chats')

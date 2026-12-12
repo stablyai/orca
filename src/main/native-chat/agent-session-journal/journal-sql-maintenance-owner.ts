@@ -1,6 +1,4 @@
-import { access } from 'node:fs/promises'
 import { JournalSqlBackgroundMaintenance } from './journal-sql-background-maintenance'
-import { journalDatabasePath } from './database/journal-host-database'
 import { JournalLegacyRetirement } from './journal-legacy-retirement'
 import { getLegacyJournalRetirementRelay } from './journal-legacy-retirement-relay'
 import type { JournalSqlOwner } from './journal-sql-owner'
@@ -55,19 +53,9 @@ export function createJournalSqlMaintenance(
     maintenance.stopped.signal.addEventListener('abort', () => retirement.stop(), { once: true })
     maintenance.legacy = retirement
     const start = maintenance.start.bind(maintenance)
-    maintenance.start = async (startOptions) => {
-      if (maintenance.stopped.signal.aborted) {
-        return
-      }
-      writer.startDeferredIndexes()
-      if (startOptions?.skipInitialSweep) {
-        const hasLegacyDb = await access(journalDatabasePath(legacySource)).then(
-          () => true,
-          () => false
-        )
-        if (!hasLegacyDb && !maintenance.stopped.signal.aborted) {
-          return start({ skipInitialSweep: true })
-        }
+    maintenance.start = () => {
+      if (!maintenance.stopped.signal.aborted) {
+        writer.startDeferredIndexes()
       }
       return start()
     }

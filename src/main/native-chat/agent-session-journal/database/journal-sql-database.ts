@@ -1,7 +1,6 @@
 import { JournalSqlForkCopy } from '../journal-sql-fork-copy'
 import type { JournalForkPreparationInput } from '../journal-fork-preparation'
 import { randomUUID } from 'node:crypto'
-import type { DeletedChat } from '../../chat-deletion/deleted-chats'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentSessionTabTableFromStored } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { LoadedAgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
@@ -18,8 +17,9 @@ import type { CommandReceiptScope } from '../writing/command-receipt-schema'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import { assertJournalChatReadable } from '../replay/journal-open-failure'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
-import * as journalEmptyImport from './journal-empty-import-header'
 import type { JournalSqlStoredRecords } from '../journal-sql-database-read'
+
+type InstalledRecords = LoadedAgentSessionStoreState & Pick<JournalSqlStoredRecords, 'deletedChats'>
 
 /** The runtime owns workers, never a writable connection or a retained chat projection. */
 type JournalSqlDatabaseOptions = {
@@ -38,7 +38,6 @@ export class JournalSqlDatabase {
   readonly sending = new JournalSqlSendingChats((sessionId) => this.writer.promote(sessionId))
   private closing: Promise<void> | undefined
   private closed = false
-  private readonly startupCache = new journalEmptyImport.JournalStartupInstallCache()
 
   private constructor(
     private readonly writer: JournalSqlOwner,
@@ -100,17 +99,10 @@ export class JournalSqlDatabase {
     this.writer.fault(error)
   }
 
+  /** The installed record-store slot owns maintenance, including before chat-host construction. */
   startMaintenance(): Promise<void> {
-    return this.readOnly || this.closed
-      ? Promise.resolve()
-      : this.maintenance.start(
-          this.startupCache.emptyAtInstall ? { skipInitialSweep: true } : undefined
-        )
+    return this.readOnly || this.closed ? Promise.resolve() : this.maintenance.start()
   }
-
-  consumeInstalledDeletedChats = (): DeletedChat[] | null => this.startupCache.consumeDeletedChats()
-  isPrWatchKnownEmpty = (): boolean => this.startupCache.prWatchEmpty
-  isConnectorRepliesKnownEmpty = (): boolean => this.startupCache.connectorRepliesEmpty
 
   stopMaintenance(): void {
     this.maintenance.stop()
@@ -160,7 +152,7 @@ export class JournalSqlDatabase {
   }
 
   /** One installation transaction owns both invalidation and the rows exposed to this host. */
-  async installRecords(): Promise<LoadedAgentSessionStoreState> {
+  async installRecords(): Promise<InstalledRecords> {
     this.assertOpen()
     if (this.readOnly) {
       return this.observeRecords(true)
@@ -185,17 +177,8 @@ export class JournalSqlDatabase {
     return this.restoreRecordTabs(result.records)
   }
 
-  private restoreRecordTabs(stored: JournalSqlStoredRecords): LoadedAgentSessionStoreState {
-    this.startupCache.capture(stored)
-    const {
-      backgroundSessions,
-      sessionTabs,
-      deletedChats: _d,
-      emptyForStartupMaintenance: _e,
-      prWatchEmpty: _p,
-      connectorRepliesEmpty: _c,
-      ...records
-    } = stored
+  private restoreRecordTabs(stored: JournalSqlStoredRecords): InstalledRecords {
+    const { backgroundSessions, sessionTabs, ...records } = stored
     return {
       ...records,
       sessionTabs: sessionTabs && agentSessionTabTableFromStored(sessionTabs, backgroundSessions)
@@ -249,7 +232,21 @@ export class JournalSqlDatabase {
       if (epoch === null) {
         const founded = await this.writer.maintain({
           kind: 'import-finish',
-          header: journalEmptyImport.createEmptyJournalImportHeader(identity)
+          header: {
+            sessionId: identity.sessionId,
+            workspaceId: identity.workspaceId,
+            epoch: randomUUID(),
+            head: {
+              lastSequence: 0,
+              highestFence: 0,
+              contextBoundary: 0,
+              lastActivityAt: 0,
+              derivedTurnItemId: null,
+              historyOrigin: null,
+              queueFailureBoundary: 0,
+              queuePauseMarks: { latestStop: null, resumedSequence: 0, reopenedSequence: 0 }
+            }
+          }
         })
         if (typeof founded !== 'string') {
           throw new Error('founded journal has no physical epoch')
@@ -268,10 +265,16 @@ export class JournalSqlDatabase {
           throw error
         }
       }
-      return {
-        target,
-        commit: await journalEmptyImport.readPendingOpenHeadCommit(this.readers, identity.sessionId)
+      const head = await this.readers.point({
+        sessionId: identity.sessionId,
+        operation: { kind: 'metadata' }
+      })
+      if (head.kind !== 'metadata') {
+        throw new Error('journal reader returned no opening head')
       }
+      const { cursor, queueRevision, queueWaitingCount, physicalCursor: value } = head
+      const empty = { inputChanged: false, items: [], keys: [], inputKeys: [], effects: [] }
+      return { target, commit: { cursor, queueRevision, queueWaitingCount, value, ...empty } }
     })
   }
 
@@ -282,13 +285,11 @@ export class JournalSqlDatabase {
   }
 
   write(command: JournalWriterCommand): Promise<JournalWriterCommit> {
-    this.startupCache.invalidatePrWatch()
     return this.serialize(command.target.sessionId, () => this.writer.write(command))
   }
 
   effects(effects: readonly JournalWriterEffect[]): Promise<JournalWriterEffectResult[]> {
     this.assertOpen()
-    this.startupCache.onEffects(effects)
     const release = this.activity.hold()
     return this.writer.effects(effects).finally(release)
   }
@@ -299,7 +300,6 @@ export class JournalSqlDatabase {
     run: (writer: Pick<JournalSqlOwner, 'write' | 'effects' | 'maintain'>) => T | Promise<T>
   ): Promise<T> {
     this.assertOpen()
-    this.startupCache.onSerialize(sessionId)
     const release = this.activity.hold()
     const result = (this.sessions.get(sessionId) ?? Promise.resolve()).then(() => run(this.writer))
     const settled = result

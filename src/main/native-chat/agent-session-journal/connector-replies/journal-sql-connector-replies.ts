@@ -18,8 +18,7 @@ const LANE = 'journal.connector-replies'
 /** The reply outbox's rows outside any chat's lane: never SQL on Electron main. */
 export class JournalSqlConnectorReplies {
   constructor(
-    private readonly db: Pick<JournalSqlDatabase, 'readers' | 'serialize' | 'readOnly'> &
-      Partial<Pick<JournalSqlDatabase, 'isConnectorRepliesKnownEmpty'>>
+    private readonly db: Pick<JournalSqlDatabase, 'readers' | 'serialize' | 'readOnly'>
   ) {}
 
   /** Rows not yet accepted: one chat's, specific keys, unfilled only, or all of them. */
@@ -27,9 +26,6 @@ export class JournalSqlConnectorReplies {
     sessionId?: string,
     options?: JournalConnectorReplyReadOptions
   ): Promise<JournalConnectorReplyRow[]> {
-    if (this.db.isConnectorRepliesKnownEmpty?.()) {
-      return []
-    }
     const result = await this.db.readers.database({
       kind: 'connector-replies',
       ...(sessionId === undefined ? {} : { sessionId }),
@@ -48,9 +44,6 @@ export class JournalSqlConnectorReplies {
     conversation: { source: string; externalId: string },
     turnStartedAt: number
   ): Promise<boolean> {
-    if (this.db.isConnectorRepliesKnownEmpty?.()) {
-      return false
-    }
     const result = await this.db.readers.database({
       kind: 'connector-reply-unsent',
       sessionId,
@@ -69,9 +62,6 @@ export class JournalSqlConnectorReplies {
     after: string | null,
     limit: number
   ): Promise<JournalConnectorReplyRow[]> {
-    if (this.db.isConnectorRepliesKnownEmpty?.()) {
-      return []
-    }
     const result = await this.db.readers.database({
       kind: 'connector-replies-owed',
       account,

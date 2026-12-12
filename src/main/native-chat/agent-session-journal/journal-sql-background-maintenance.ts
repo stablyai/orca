@@ -53,14 +53,13 @@ export class JournalSqlBackgroundMaintenance {
 
   legacy?: { run(): Promise<void> }
 
-  start(options?: { skipInitialSweep?: boolean }): Promise<void> {
+  start(): Promise<void> {
     if (this.stopped.signal.aborted) {
       return Promise.resolve()
     }
+    this.discover = true
     this.armPeriodic()
-    return options?.skipInitialSweep
-      ? Promise.resolve()
-      : ((this.discover = true), this.requestSweep())
+    return this.requestSweep()
   }
 
   requestSweep(): Promise<void> {
