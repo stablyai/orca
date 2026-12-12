@@ -873,6 +873,7 @@
       "keywordShare": "compartir"
     },
     "breadcrumb": {
+      "back": "Volver a {{label}}",
       "settings": "Ajustes",
       "label": "Ruta de navegación de Ajustes",
       "close": "Cerrar ajustes",
@@ -1139,14 +1140,6 @@
         "moved_one": "{{count}} línea antigua movida a memory/archive.md",
         "moved_other": "{{count}} líneas antiguas movidas a memory/archive.md",
         "moved_many": "{{count}} líneas antiguas movidas a memory/archive.md",
-        "reviewTitleNight": "La limpieza de anoche",
-        "reviewTitle": "Última limpieza",
-        "learned": "Aprendido de los chats",
-        "tidied": "Cambios de la limpieza",
-        "undone": "Deshecho: MEMORY.md vuelve a estar como antes de esta limpieza.",
-        "undoNote": "Al deshacer la limpieza, MEMORY.md vuelve de una vez a su estado anterior. Se conservan las copias que están en los archivos temáticos y en el archivo histórico.",
-        "undoAll": "Deshacer limpieza",
-        "openHistory": "Abrir historial",
         "done": "Listo",
         "nowRunning": "Ya está limpiando.",
         "nowBusy": "Un chat sigue trabajando. Inténtalo de nuevo cuando termine.",
@@ -1172,7 +1165,22 @@
         "whileRunning": "Orca debe estar en ejecución en este equipo.",
         "tidying": "Limpiando…",
         "now": "Limpiar ahora",
-        "undoStale": "Desde entonces se ejecutó una limpieza más reciente. Revísala antes de deshacer."
+        "undoStale": "Desde entonces se ejecutó una limpieza más reciente. Revísala antes de deshacer.",
+        "learnedCount_one": "Se aprendió {{count}} cosa",
+        "learnedCount_other": "Se aprendieron {{count}} cosas",
+        "learnedCount_many": "Se aprendieron {{count}} cosas",
+        "nothingLearned": "No se aprendió nada nuevo",
+        "undoneMeta": "Deshecho · MEMORY.md vuelve a estar como antes",
+        "fromChatsAt_one": "De {{count}} chat · {{at}}",
+        "fromChatsAt_other": "De {{count}} chats · {{at}}",
+        "fromChatsAt_many": "De {{count}} chats · {{at}}",
+        "alsoTidied_one": "También se ordenó {{count}} línea",
+        "alsoTidied_other": "También se ordenaron {{count}} líneas",
+        "alsoTidied_many": "También se ordenaron {{count}} líneas",
+        "undoConfirmLead": "MEMORY.md vuelve a estar como antes.",
+        "undoTip": "Devuelve MEMORY.md a como estaba antes de esta limpieza. Las copias en los archivos temáticos y en el archivo histórico se conservan.",
+        "undoAction": "Deshacer",
+        "showAll": "Mostrar todo ({{count}})"
       },
       "notifyCouldNotFinishOnHostDescription": "Falla una ejecución de automatización o un trabajador. Solo los teléfonos emparejados con {{host}} reciben el aviso.",
       "group": {
@@ -1420,6 +1428,9 @@
       "hostUnsupported": "La publicación de artefactos no está disponible en {{host}}."
     },
     "navigation": {
+      "preferences": "Preferencias",
+      "browse": "Explorar ajustes",
+      "skip": "Saltar al contenido de los ajustes",
       "accounts": {
         "description": "Cambio de cuenta y configuración de uso opcionales para Claude, Codex, Antigravity, OpenCode Go, MiniMax y Grok."
       }
@@ -1539,6 +1550,7 @@
         "description": "Apps del menú Abrir en de un espacio de trabajo"
       },
       "tabs": {
+        "orderHelp": "Recorre las pestañas por uso reciente o por posición.",
         "title": "Pestañas"
       },
       "inlineBlameTitle": "Git blame en línea",
@@ -3629,7 +3641,6 @@
         "b35e92364b": "Computer Use",
         "cd50cec5d7": "Coordina múltiples coding agents a través de Orca.",
         "58a868e8e4": "Orquestación",
-        "7c79d3b7bf": "Opcional",
         "f70ac54d38": "Cuentas de proveedores de IA",
         "4121f7a0a2": "Administra agentes de IA, define uno predeterminado y personaliza comandos.",
         "b49abbd2f7": "Agentes",
@@ -6542,7 +6553,7 @@
                 "message": "El uso de Codex se actualizará la próxima vez que ejecutes Codex."
               }
             },
-            "remoteOwnerNotConfigured": "No configurado en {{server}}",
+            "remoteOwnerNotConfigured": "No configurado",
             "remoteOwnerSignInSavedHere": "Su inicio de sesión solo está guardado en este equipo.",
             "claudeNoUsageFromHost": "Sin uso desde {{server}}",
             "claudeUnknownOnHost": "El uso de Claude no está disponible desde {{server}}. Puede que no haya una sesión iniciada allí o que use facturación por clave de API.",
@@ -7743,7 +7754,6 @@
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "Escaneando repositorios. Haz clic para detener.",
-          "a32bef9516": "Detener escaneo",
           "2f8298f3c3": "Detener escaneo",
           "8db50afe1a": "Importar repositorios desde carpeta",
           "aa0247680d": "Importar por separado",
@@ -7796,10 +7806,7 @@
         "AddRepoStartSteps": {
           "87596c1446": "Otras formas de agregar",
           "acf895cb42": "Agrega un proyecto para comenzar con Orca.",
-          "d13757911c": "Agregar un proyecto",
-          "d301db1c9a": "Escaneando repositorios. Haz clic para detener.",
-          "69ea7f8dc4": "Detener escaneo",
-          "9906cae183": "Detener escaneo"
+          "d13757911c": "Agregar un proyecto"
         },
         "AddRepoStepIndicator": {
           "3bb655c117": "Atrás"
@@ -10482,7 +10489,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "Orden de la barra de pestañas",
           "6e6a3fcc61": "Más reciente",
-          "a867a0889f": "Reciente o por barra de pestañas.",
           "b5cfdc0198": "Orden de pestañas"
         },
         "RepositoryHooksSection": {
@@ -10839,7 +10845,6 @@
           "cfa34f4465": "Nombres de rama, refs base y Git AI Author.",
           "b07041697f": "Conecta GitHub, GitLab, Linear y servicios de alojamiento de código fuente.",
           "c9ca101a3b": "Integraciones",
-          "f9b77539fd": "Valores predeterminados del espacio de trabajo, configuración de la app y mantenimiento.",
           "7807c11c4d": "General",
           "6855b0f77d": "Termina los flujos de trabajo principales que hacen que Orca sea útil para el trabajo de agentes en paralelo.",
           "6d119427ef": "Lista de verificación de incorporación",
@@ -10856,7 +10861,6 @@
           "17bdee4ff1": "¿Descartar los ajustes de IA sin guardar?",
           "084d8fac5b": "Privacidad y seguridad",
           "23931df7e8": "Hosts remotos",
-          "8bd117d669": "Interfaz",
           "e1578cd4bc": "Flujos de trabajo",
           "9abb9be3bc": "Configuración inicial",
           "23c6874fdf": "Capacidades de IA",
@@ -11888,6 +11892,10 @@
               "background": "segundo plano",
               "focus": "foco",
               "tab": "pestaña"
+            },
+            "linkPlacement": {
+              "split": "dividir",
+              "group": "grupo"
             },
             "72c58f7792": "vista web",
             "82ba1c80ea": "localhost",
@@ -13997,6 +14005,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "Abrir enlaces en segundo plano",
           "description": "Los enlaces de la terminal, el chat y markdown se abren en el navegador sin quitar el foco de donde hiciste clic."
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "Abrir enlaces como",
+          "description": "«Dividir» abre el enlace junto al panel donde hiciste clic. «Pestaña» lo abre como una pestaña en ese panel.",
+          "split": "Dividir",
+          "tab": "Pestaña"
         },
         "PluginConsentDialog": {
           "reconsent": "Cambió desde que lo aprobaste",
@@ -34461,8 +34475,6 @@
         "tryItGroupExample": "@{{name}} revisa los registros de staging",
         "connectBotTitle": "Conectar {{name}} a {{service}}",
         "scanLead": "Escanéalo con la aplicación de {{service}} o ábrelo en tu navegador.",
-        "linkExpiredLead": "El enlace caducó,",
-        "getNewLink": "obtener uno nuevo",
         "waitingShort": "Esperando escaneo…",
         "copyLink": "Copiar enlace"
       },

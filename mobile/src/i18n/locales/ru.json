@@ -6918,7 +6918,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Нет данных об использовании с {{server}}",
-            "remoteOwnerNotConfigured": "Не настроено на {{server}}",
+            "remoteOwnerNotConfigured": "Не настроено",
             "claudeUnknownOnHost": "Данные об использовании Claude недоступны с {{server}}. Возможно, там не выполнен вход или используется оплата по API-ключу.",
             "remoteOwnerSignInSavedHere": "Данные входа сохранены только на этом компьютере.",
             "f8b8dbed85": "Данные об использовании недоступны",

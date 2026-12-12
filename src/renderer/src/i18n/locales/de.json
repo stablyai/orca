@@ -1778,6 +1778,7 @@
         "description": "Apps im Menü „Öffnen in“ eines Arbeitsbereichs"
       },
       "tabs": {
+        "orderHelp": "Tabs nach letzter Nutzung oder Position durchlaufen.",
         "title": "Tabs"
       },
       "inlineBlameTitle": "Inline-Git-Blame",
@@ -1998,6 +1999,7 @@
       "keywordShare": "teilen"
     },
     "breadcrumb": {
+      "back": "Zurück zu {{label}}",
       "settings": "Einstellungen",
       "label": "Breadcrumb der Einstellungen",
       "close": "Einstellungen schließen",
@@ -2255,14 +2257,6 @@
         "filed_other": "{{count}} Zeilen in memory/{{topic}}.md abgelegt",
         "moved_one": "{{count}} alte Zeile nach memory/archive.md verschoben",
         "moved_other": "{{count}} alte Zeilen nach memory/archive.md verschoben",
-        "reviewTitleNight": "Aufräumen der letzten Nacht",
-        "reviewTitle": "Letztes Aufräumen",
-        "learned": "Aus Chats gelernt",
-        "tidied": "Aufgeräumt",
-        "undone": "Rückgängig gemacht: MEMORY.md ist wieder so wie vor diesem Aufräumen.",
-        "undoNote": "„Aufräumen rückgängig machen“ stellt den vorherigen Zustand von MEMORY.md in einem Schritt wieder her. Die Kopien in den Themendateien und im Archiv bleiben erhalten.",
-        "undoAll": "Aufräumen rückgängig machen",
-        "openHistory": "Verlauf öffnen",
         "done": "Fertig",
         "nowRunning": "Räumt bereits auf.",
         "nowBusy": "Ein Chat arbeitet noch. Versuche es erneut, wenn er fertig ist.",
@@ -2287,7 +2281,19 @@
         "whileRunning": "Orca muss auf diesem Computer laufen.",
         "tidying": "Wird aufgeräumt…",
         "now": "Jetzt aufräumen",
-        "undoStale": "Seitdem wurde erneut aufgeräumt. Prüfe den neueren Vorgang, bevor du das Aufräumen rückgängig machst."
+        "undoStale": "Seitdem wurde erneut aufgeräumt. Prüfe den neueren Vorgang, bevor du das Aufräumen rückgängig machst.",
+        "learnedCount_one": "{{count}} Sache gelernt",
+        "learnedCount_other": "{{count}} Sachen gelernt",
+        "nothingLearned": "Nichts Neues gelernt",
+        "undoneMeta": "Rückgängig gemacht · MEMORY.md ist wieder wie zuvor",
+        "fromChatsAt_one": "Aus {{count}} Chat · {{at}}",
+        "fromChatsAt_other": "Aus {{count}} Chats · {{at}}",
+        "alsoTidied_one": "Außerdem {{count}} Zeile aufgeräumt",
+        "alsoTidied_other": "Außerdem {{count}} Zeilen aufgeräumt",
+        "undoConfirmLead": "MEMORY.md wird auf den vorherigen Stand zurückgesetzt.",
+        "undoTip": "Setzt MEMORY.md auf den Stand vor diesem Aufräumen zurück. Kopien in Themendateien und im Archiv bleiben erhalten.",
+        "undoAction": "Rückgängig",
+        "showAll": "Alle anzeigen ({{count}})"
       },
       "notifyCouldNotFinishOnHostDescription": "Die Ausführung einer Automatisierung oder eines Workers schlägt fehl. Nur mit {{host}} gekoppelte Smartphones erhalten die Benachrichtigung.",
       "group": {
@@ -2533,6 +2539,9 @@
       "hostUnsupported": "Auf {{host}} ist das Veröffentlichen von Artefakten nicht verfügbar."
     },
     "navigation": {
+      "preferences": "Persönliche Einstellungen",
+      "browse": "Einstellungen durchsuchen",
+      "skip": "Zum Inhalt der Einstellungen springen",
       "accounts": {
         "description": "Optionaler Kontowechsel und Nutzungseinrichtung für Claude, Codex, Antigravity, OpenCode Go, MiniMax und Grok."
       }
@@ -4555,7 +4564,6 @@
         "b35e92364b": "Computersteuerung",
         "cd50cec5d7": "Mehrere Coding-Agenten über Orca koordinieren.",
         "58a868e8e4": "Orchestrierung",
-        "7c79d3b7bf": "Optional",
         "f70ac54d38": "Konten bei KI-Anbietern",
         "4121f7a0a2": "KI-Agenten verwalten, einen Standard festlegen und Befehle anpassen.",
         "b49abbd2f7": "Agenten",
@@ -7391,7 +7399,7 @@
             "f8b8dbed85": "Nutzung nicht verfügbar",
             "remoteOwnerUnreachable": "Nutzung nicht verfügbar — {{server}} nicht erreichbar",
             "remoteOwnerNoUsage": "Nutzung nicht verfügbar — {{server}} meldet keine Nutzung. Orca auf diesem Host aktualisieren.",
-            "remoteOwnerNotConfigured": "Auf {{server}} nicht konfiguriert",
+            "remoteOwnerNotConfigured": "Nicht konfiguriert",
             "claudeNoUsageFromHost": "Keine Nutzungsdaten von {{server}}",
             "claudeUnknownOnHost": "Die Claude-Nutzung ist von {{server}} nicht verfügbar. Claude ist dort möglicherweise nicht angemeldet oder verwendet die Abrechnung per API-Schlüssel.",
             "remoteOwnerSignInSavedHere": "Die Anmeldung ist nur auf diesem Computer gespeichert.",
@@ -8591,7 +8599,6 @@
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "Repositorys werden gesucht. Zum Beenden klicken.",
-          "a32bef9516": "Suche beenden",
           "2f8298f3c3": "Suche beenden",
           "8db50afe1a": "Repositorys aus Ordner importieren",
           "aa0247680d": "Getrennt importieren",
@@ -8643,10 +8650,7 @@
         "AddRepoStartSteps": {
           "87596c1446": "Weitere Möglichkeiten zum Hinzufügen",
           "acf895cb42": "Ein Projekt hinzufügen, um mit Orca zu beginnen.",
-          "d13757911c": "Projekt hinzufügen",
-          "d301db1c9a": "Repositorys werden gesucht. Zum Beenden klicken.",
-          "69ea7f8dc4": "Suche beenden",
-          "9906cae183": "Suche beenden"
+          "d13757911c": "Projekt hinzufügen"
         },
         "AddRepoStepIndicator": {
           "3bb655c117": "Zurück"
@@ -11315,7 +11319,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "Reihenfolge in der Tab-Leiste",
           "6e6a3fcc61": "Zuletzt verwendet",
-          "a867a0889f": "Nach letzter Verwendung oder Reihenfolge in der Tab-Leiste.",
           "b5cfdc0198": "Tab-Reihenfolge"
         },
         "RepositoryHooksSection": {
@@ -11672,7 +11675,6 @@
           "cfa34f4465": "Branch-Benennung, Basisreferenzen und Git AI Author.",
           "b07041697f": "GitHub, GitLab, Linear und Dienste zum Hosten von Quellcode verbinden.",
           "c9ca101a3b": "Integrationen",
-          "f9b77539fd": "Standardeinstellungen für Arbeitsbereiche, App-Einrichtung und Wartung.",
           "7807c11c4d": "Allgemein",
           "6855b0f77d": "Die grundlegenden Abläufe abschließen, die Orca für die parallele Arbeit mit Agenten nützlich machen.",
           "6d119427ef": "Checkliste für den Einstieg",
@@ -11689,7 +11691,6 @@
           "17bdee4ff1": "Ungespeicherte KI-Einstellungen verwerfen?",
           "084d8fac5b": "Datenschutz & Sicherheit",
           "23931df7e8": "Remote-Hosts",
-          "8bd117d669": "Oberfläche",
           "e1578cd4bc": "Arbeitsabläufe",
           "9abb9be3bc": "Einrichtung",
           "23c6874fdf": "KI-Funktionen",
@@ -12725,6 +12726,10 @@
               "background": "Hintergrund",
               "focus": "Fokus",
               "tab": "Tab"
+            },
+            "linkPlacement": {
+              "split": "Teilen",
+              "group": "Gruppe"
             },
             "terminalLinkActions": {
               "terminal": "Terminal",
@@ -14763,6 +14768,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "Links im Hintergrund öffnen",
           "description": "Links aus dem Terminal, Chat und Markdown werden im Browser geöffnet, ohne den Fokus von der angeklickten Stelle zu nehmen."
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "Links öffnen als",
+          "description": "„Geteilt“ öffnet einen Link neben dem angeklickten Bereich. „Tab“ öffnet ihn als Tab in diesem Bereich.",
+          "split": "Geteilt",
+          "tab": "Tab"
         },
         "BrowserTerminalLinkActionsSetting": {
           "titleV2": "Klicks auf Datei- und URL-Links",
@@ -33746,8 +33757,6 @@
         "tryItGroupExample": "@{{name}} Staging-Logs prüfen",
         "connectBotTitle": "{{name}} mit {{service}} verbinden",
         "scanLead": "Mit der {{service}}-App scannen oder im Browser öffnen.",
-        "linkExpiredLead": "Link abgelaufen,",
-        "getNewLink": "neuen anfordern",
         "waitingShort": "Warten auf Scan…",
         "copyLink": "Link kopieren"
       },

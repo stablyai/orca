@@ -834,6 +834,7 @@
         "description": "ワークスペースの「アプリで開く」メニューに表示するアプリ"
       },
       "tabs": {
+        "orderHelp": "タブを最近使った順または並び順に切り替えます。",
         "title": "タブ"
       },
       "about": {
@@ -1032,6 +1033,7 @@
       "710343e374": "フォーマッターコマンド"
     },
     "breadcrumb": {
+      "back": "{{label}}に戻る",
       "settings": "設定",
       "label": "設定のパンくずリスト",
       "close": "設定を閉じる",
@@ -1284,14 +1286,6 @@
         "replaced": "置き換え済みにしました: {{fact}}",
         "filed_other": "{{count}} 行を memory/{{topic}}.md に整理しました",
         "moved_other": "古い {{count}} 行を memory/archive.md に移動しました",
-        "reviewTitleNight": "昨夜の整理",
-        "reviewTitle": "前回の整理",
-        "learned": "チャットから学んだこと",
-        "tidied": "整理済み",
-        "undone": "元に戻しました: MEMORY.md はこの整理の前の状態に戻っています。",
-        "undoNote": "元に戻すと、MEMORY.md がこの整理の前の状態に一括で戻ります。トピックファイルとアーカイブのコピーはそのまま残ります。",
-        "undoAll": "整理を元に戻す",
-        "openHistory": "履歴を開く",
         "done": "完了",
         "nowRunning": "すでに整理中です。",
         "nowBusy": "チャットがまだ作業中です。完了してからもう一度お試しください。",
@@ -1320,7 +1314,19 @@
         "merged_one": "重複する {{count}} 行を統合しました",
         "filed_one": "{{count}} 行を memory/{{topic}}.md に整理しました",
         "moved_one": "古い {{count}} 行を memory/archive.md に移動しました",
-        "changes_one": "{{count}} 件の変更"
+        "changes_one": "{{count}} 件の変更",
+        "learnedCount_one": "{{count}} 件を学びました",
+        "learnedCount_other": "{{count}} 件を学びました",
+        "nothingLearned": "新しく学んだことはありません",
+        "undoneMeta": "元に戻しました · MEMORY.md は元の状態です",
+        "fromChatsAt_one": "{{count}} 件のチャットから · {{at}}",
+        "fromChatsAt_other": "{{count}} 件のチャットから · {{at}}",
+        "alsoTidied_one": "ほか {{count}} 行も整理しました",
+        "alsoTidied_other": "ほか {{count}} 行も整理しました",
+        "undoConfirmLead": "MEMORY.md を元の状態に戻します。",
+        "undoTip": "MEMORY.md をこの整理の前の状態に戻します。トピックファイルとアーカイブのコピーはそのまま残ります。",
+        "undoAction": "元に戻す",
+        "showAll": "すべて表示（{{count}} 件）"
       },
       "notifyCouldNotFinishOnHostDescription": "オートメーションの実行またはワーカーが失敗したとき。{{host}} とペアリングされているスマートフォンにのみ通知されます。",
       "group": {
@@ -1560,6 +1566,9 @@
       "hostUnsupported": "{{host}} ではアーティファクトを公開できません。"
     },
     "navigation": {
+      "preferences": "環境設定",
+      "browse": "設定を一覧表示",
+      "skip": "設定内容に移動",
       "accounts": {
         "description": "Claude、Codex、Antigravity、OpenCode Go、MiniMax、Grok のアカウント切り替えと使用量の設定（任意）。"
       }
@@ -3572,7 +3581,6 @@
         "b35e92364b": "コンピュータ操作",
         "cd50cec5d7": "Orca を通じて複数のコーディング Agent を調整します。",
         "58a868e8e4": "オーケストレーション",
-        "7c79d3b7bf": "任意",
         "f70ac54d38": "AI プロバイダーアカウント",
         "4121f7a0a2": "AI Agent を管理し、デフォルトを設定し、コマンドをカスタマイズします。",
         "b49abbd2f7": "Agent",
@@ -6436,7 +6444,7 @@
                 "message": "Codex の使用状況は、次に Codex を実行したときに更新されます。"
               }
             },
-            "remoteOwnerNotConfigured": "{{server}} では未構成",
+            "remoteOwnerNotConfigured": "未設定",
             "remoteOwnerSignInSavedHere": "サインイン情報はこのコンピュータにのみ保存されています。",
             "claudeNoUsageFromHost": "{{server}} から使用状況なし",
             "claudeUnknownOnHost": "{{server}} から Claude の使用状況を取得できません。そこでサインインしていないか、API キー課金を使用している可能性があります。",
@@ -7561,7 +7569,6 @@
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "リポジトリをスキャンしています。クリックして停止します。",
-          "a32bef9516": "スキャンを停止する",
           "2f8298f3c3": "スキャンの停止",
           "8db50afe1a": "フォルダーからリポジトリをインポートする",
           "aa0247680d": "個別にインポート",
@@ -7613,9 +7620,6 @@
         "AddRepoStartSteps": {
           "acf895cb42": "Orca の使用を開始するには、プロジェクトを追加します。",
           "d13757911c": "プロジェクトを追加する",
-          "d301db1c9a": "リポジトリをスキャンしています。クリックして停止します。",
-          "69ea7f8dc4": "スキャンを停止する",
-          "9906cae183": "スキャンの停止",
           "87596c1446": "その他の追加方法"
         },
         "AddRepoStepIndicator": {
@@ -10299,7 +10303,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "タブストリップの順序",
           "6e6a3fcc61": "最新の",
-          "a867a0889f": "「最近」またはタブストリップ。",
           "b5cfdc0198": "タブオーダー"
         },
         "RepositoryHooksSection": {
@@ -10656,7 +10659,6 @@
           "cfa34f4465": "ブランチの名前、基本参照、および Git AI 作成者。",
           "b07041697f": "GitHub、GitLab、Linear、およびソースホスティングサービスを接続します。",
           "c9ca101a3b": "連携",
-          "f9b77539fd": "ワークスペースのデフォルト、アプリのセットアップ、メンテナンス。",
           "7807c11c4d": "一般",
           "6855b0f77d": "Orca を並列 Agent 作業に活用するためのコアワークフローを完了します。",
           "6d119427ef": "オンボーディングチェックリスト",
@@ -10673,7 +10675,6 @@
           "17bdee4ff1": "未保存の AI 設定を破棄しますか？",
           "084d8fac5b": "プライバシーとセキュリティ",
           "23931df7e8": "リモートホスト",
-          "8bd117d669": "インターフェース",
           "e1578cd4bc": "ワークフロー",
           "9abb9be3bc": "セットアップ",
           "23c6874fdf": "AI 機能",
@@ -11705,6 +11706,10 @@
               "background": "バックグラウンド",
               "focus": "フォーカス",
               "tab": "タブ"
+            },
+            "linkPlacement": {
+              "split": "分割",
+              "group": "グループ"
             },
             "72c58f7792": "ウェブビュー",
             "82ba1c80ea": "ローカルホスト",
@@ -13785,6 +13790,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "リンクをバックグラウンドで開く",
           "description": "ターミナル、チャット、Markdown のリンクを、クリックした場所からフォーカスを移さずにブラウザーで開きます。"
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "リンクを開く形式",
+          "description": "「分割」はクリックしたペインの横にリンクを開きます。「タブ」はそのペインのタブとして開きます。",
+          "split": "分割",
+          "tab": "タブ"
         },
         "PluginConsentDialog": {
           "reconsent": "承認後に変更されました",
@@ -22744,7 +22755,7 @@
         "collapse": "完全な目標を非表示にする",
         "expand": "完全な目標を表示",
         "pause": "ゴールを一時停止する",
-        "resume": "再開目標",
+        "resume": "目標を再開",
         "pursuing": "目標を追求中",
         "paused": "一時停止されたゴール",
         "blocked": "ゴール阻止",
@@ -33937,8 +33948,6 @@
         "tryItGroupExample": "@{{name}} ステージングのログを確認して",
         "connectBotTitle": "{{name}} を {{service}} に接続",
         "scanLead": "{{service}} アプリでスキャンするか、ブラウザーで開いてください。",
-        "linkExpiredLead": "リンクの有効期限が切れました。",
-        "getNewLink": "新しいリンクを取得",
         "waitingShort": "スキャンを待機中…",
         "copyLink": "リンクをコピー"
       },

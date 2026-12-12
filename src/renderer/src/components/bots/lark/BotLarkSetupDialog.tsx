@@ -280,6 +280,15 @@ export function BotLarkSetupDialog({
       waiting={qrActive}
       pillAboveWorkspace
       contentClassName={isCompactStep ? 'sm:max-w-[456px]' : undefined}
+      onOpenAutoFocus={(event) => {
+        if (!isCompactStep) {
+          return
+        }
+        event.preventDefault()
+        if (event.currentTarget instanceof HTMLElement) {
+          event.currentTarget.focus()
+        }
+      }}
     >
       <ConnectorSetupHeader
         connector={LARK}
@@ -317,6 +326,7 @@ export function BotLarkSetupDialog({
       ) : step.kind === 'connected' ? (
         <LarkConnectedStep
           {...common}
+          app={step.app}
           region={step.region}
           error={step.error}
           isLocal={bot.hostId === LOCAL_EXECUTION_HOST_ID}

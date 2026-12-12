@@ -1977,6 +1977,9 @@
       "hostUnsupported": "{{host}} üzerinde Artifact yayımlama kullanılamıyor."
     },
     "navigation": {
+      "preferences": "Tercihler",
+      "browse": "Ayarlara göz at",
+      "skip": "Ayarlar içeriğine geç",
       "accounts": {
         "description": "Claude, Codex, Antigravity, OpenCode Go, MiniMax ve Grok için isteğe bağlı hesap değiştirme ve kullanım ayarları."
       }
@@ -2036,6 +2039,7 @@
         "description": "Claude Code, GSD ve diğer konumlar"
       },
       "tabs": {
+        "orderHelp": "Sekmeler arasında son kullanıma veya konuma göre geçiş yapın.",
         "title": "Sekmeler"
       },
       "previewTabs": {
@@ -2151,14 +2155,6 @@
         "filed_other": "{{count}} satır memory/{{topic}}.md dosyasına kaydedildi",
         "moved_one": "{{count}} eski satır memory/archive.md dosyasına taşındı",
         "moved_other": "{{count}} eski satır memory/archive.md dosyasına taşındı",
-        "reviewTitleNight": "Dün geceki hafıza temizliği",
-        "reviewTitle": "Son hafıza temizliği",
-        "learned": "Sohbetlerden öğrenilenler",
-        "tidied": "Düzenlendi",
-        "undone": "Geri alındı: MEMORY.md temizlikten önceki hâline döndü.",
-        "undoNote": "Geri alma işlemi, MEMORY.md dosyasını tek seferde temizlikten önceki hâline döndürür. Konu dosyalarındaki ve arşivdeki kopyalar korunur.",
-        "undoAll": "Hafıza temizliğini geri al",
-        "openHistory": "Geçmişi aç",
         "done": "Tamam",
         "nowRunning": "Hafıza zaten düzenleniyor.",
         "nowBusy": "Bir sohbet hâlâ çalışıyor. Bitince yeniden deneyin.",
@@ -2180,7 +2176,19 @@
         "whileRunning": "Orca bu bilgisayarda çalışıyor olmalı.",
         "tidying": "Hafıza düzenleniyor…",
         "now": "Şimdi temizle",
-        "undoStale": "Arada daha yeni bir temizlik yapıldı. Geri almadan önce onu inceleyin."
+        "undoStale": "Arada daha yeni bir temizlik yapıldı. Geri almadan önce onu inceleyin.",
+        "learnedCount_one": "{{count}} bilgi öğrenildi",
+        "learnedCount_other": "{{count}} bilgi öğrenildi",
+        "nothingLearned": "Yeni bir şey öğrenilmedi",
+        "undoneMeta": "Geri alındı · MEMORY.md eski hâline döndü",
+        "fromChatsAt_one": "{{count}} sohbetten · {{at}}",
+        "fromChatsAt_other": "{{count}} sohbetten · {{at}}",
+        "alsoTidied_one": "Ayrıca {{count}} satır düzenlendi",
+        "alsoTidied_other": "Ayrıca {{count}} satır düzenlendi",
+        "undoConfirmLead": "MEMORY.md eski hâline döner.",
+        "undoTip": "MEMORY.md dosyasını bu temizlikten önceki hâline döndürür. Konu dosyalarındaki ve arşivdeki kopyalar kalır.",
+        "undoAction": "Geri al",
+        "showAll": "Tümünü göster ({{count}})"
       },
       "lookAround": {
         "title": "Etrafa göz at",
@@ -2525,6 +2533,7 @@
       "keywordShare": "paylaş"
     },
     "breadcrumb": {
+      "back": "{{label}} sayfasına dön",
       "settings": "Ayarlar",
       "label": "Ayarlar gezinme yolu",
       "close": "Ayarları kapat",
@@ -4555,7 +4564,6 @@
         "b35e92364b": "Bilgisayar Kullanımı",
         "cd50cec5d7": "Orca üzerinden birden fazla kodlama ajanını koordine edin.",
         "58a868e8e4": "Orkestrasyon",
-        "7c79d3b7bf": "Opsiyonel",
         "f70ac54d38": "AI Sağlayıcı Hesapları",
         "4121f7a0a2": "AI ajanlarını yönetin, bir varsayılan belirleyin ve komutları özelleştirin.",
         "b49abbd2f7": "Ajanlar",
@@ -7394,7 +7402,7 @@
             "f8b8dbed85": "Kullanım bilgisi yok",
             "remoteOwnerUnreachable": "Kullanım bilgisi alınamıyor — {{server}} sunucusuna ulaşılamıyor",
             "remoteOwnerNoUsage": "Kullanım bilgisi alınamıyor — {{server}} kullanım bilgisi bildirmiyor. O ana makinedeki Orca'yı güncelleyin.",
-            "remoteOwnerNotConfigured": "{{server}} üzerinde yapılandırılmadı",
+            "remoteOwnerNotConfigured": "Yapılandırılmadı",
             "claudeNoUsageFromHost": "{{server}} sunucusundan kullanım bilgisi yok",
             "claudeUnknownOnHost": "{{server}} sunucusundan Claude kullanım bilgisi alınamıyor. Orada oturum açılmamış olabilir veya API anahtarıyla faturalandırma kullanılıyor olabilir.",
             "remoteOwnerSignInSavedHere": "Oturum açma bilgileri yalnızca bu bilgisayarda kayıtlı.",
@@ -8594,7 +8602,6 @@
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "Repolar taranıyor. Durdurmak için tıklayın.",
-          "a32bef9516": "Taramayı durdur",
           "2f8298f3c3": "Taramayı durdur",
           "8db50afe1a": "Klasörden repoları içe aktar",
           "aa0247680d": "Ayrı içe aktar",
@@ -8646,10 +8653,7 @@
         "AddRepoStartSteps": {
           "87596c1446": "Eklemenin diğer yolları",
           "acf895cb42": "Orca'ya başlamak için bir proje ekleyin.",
-          "d13757911c": "Proje ekle",
-          "d301db1c9a": "Repolar taranıyor. Durdurmak için tıklayın.",
-          "69ea7f8dc4": "Taramayı durdur",
-          "9906cae183": "Taramayı durdur"
+          "d13757911c": "Proje ekle"
         },
         "AddRepoStepIndicator": {
           "3bb655c117": "Geri"
@@ -11321,7 +11325,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "Sekme şeridi sırası",
           "6e6a3fcc61": "En son",
-          "a867a0889f": "Son kullanılan veya sekme şeridi sırası.",
           "b5cfdc0198": "Sekme Sırası"
         },
         "RepositoryHooksSection": {
@@ -11678,7 +11681,6 @@
           "cfa34f4465": "Branch adlandırması, taban ref'leri ve Git AI Yazarı.",
           "b07041697f": "GitHub, GitLab, Linear ve kaynak barındırma hizmetlerine bağlanın.",
           "c9ca101a3b": "Entegrasyonlar",
-          "f9b77539fd": "Çalışma alanı varsayılanları, uygulama kurulumu ve bakım.",
           "7807c11c4d": "Genel",
           "6855b0f77d": "Orca'yı paralel ajan çalışması için kullanışlı kılan temel iş akışlarını tamamlayın.",
           "6d119427ef": "Başlangıç kontrol listesi",
@@ -11695,7 +11697,6 @@
           "17bdee4ff1": "Kaydedilmemiş yapay zekâ ayarları atılsın mı?",
           "084d8fac5b": "Gizlilik ve Güvenlik",
           "23931df7e8": "Uzak Sunucular",
-          "8bd117d669": "Arayüz",
           "e1578cd4bc": "İş Akışları",
           "9abb9be3bc": "Kurulum",
           "23c6874fdf": "AI Özellikleri",
@@ -12731,6 +12732,10 @@
               "background": "arka plan",
               "focus": "odak",
               "tab": "sekme"
+            },
+            "linkPlacement": {
+              "split": "bölme",
+              "group": "grup"
             },
             "terminalLinkActions": {
               "terminal": "terminal",
@@ -14769,6 +14774,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "Bağlantıları arka planda aç",
           "description": "Terminal, sohbet ve markdown bağlantıları, tıkladığınız yerdeki odağı değiştirmeden tarayıcıda açılır."
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "Bağlantıları şöyle aç",
+          "description": "“Bölünmüş”, bağlantıyı tıkladığınız bölmenin yanında açar. “Sekme”, onu o bölmede bir sekme olarak açar.",
+          "split": "Bölünmüş",
+          "tab": "Sekme"
         },
         "BrowserTerminalLinkActionsSetting": {
           "titleV2": "Dosya ve URL bağlantılarına tıklama",
@@ -33670,8 +33681,6 @@
         "tryItGroupExample": "@{{name}} staging günlüklerini kontrol et",
         "connectBotTitle": "{{name}} adlı botu {{service}} ile bağla",
         "scanLead": "{{service}} uygulamasıyla tarayın veya tarayıcınızda açın.",
-        "linkExpiredLead": "Bağlantının süresi doldu,",
-        "getNewLink": "yeni bir bağlantı alın",
         "waitingShort": "Tarama bekleniyor…",
         "copyLink": "Bağlantıyı kopyala"
       },

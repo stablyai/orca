@@ -1,13 +1,18 @@
 import { parseLineColumn } from '../../file-links/file-link-location'
+import { isPositiveSafeInteger } from '../../validation/positive-safe-integer'
 import type { ParsedTerminalFileLink } from './terminal-links'
 
-// Python tracebacks print `File "path", line 42` (as VS Code reads, microsoft/vscode#40468); PyYAML
-// `in "path", line 12, column 5`; Gradle `Build file 'path' line: 6`; other tools print `"path":12:4`.
+// Python `File "path", line 42`; PyYAML `in "path", line 12, column 5`; OCaml/Reason/Coq `..., characters 5-10`
+// (counted from 0); Gradle `Build file 'path' line: 6`; others `"path":12:4`.
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
 const QUOTED_LINE_SUFFIX_REGEX =
-  /["'](?:(?:, line | line: )(\d+)(?:,? col(?:umn)? (\d+)(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
+  /["'](?:(?:, line | line: )(\d+)(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
 const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
+
+function oneBasedColumnDigits(zeroBasedDigits: string | undefined): string | undefined {
+  return zeroBasedDigits === undefined ? undefined : String(Number(zeroBasedDigits) + 1)
+}
 
 function withQuotedLineSuffix(
   link: ParsedTerminalFileLink,
@@ -21,13 +26,16 @@ function withQuotedLineSuffix(
   if (!match) {
     return link
   }
-  const location = parseLineColumn(match[1] ?? match[3], match[2] ?? match[4])
+  const location = parseLineColumn(
+    match[1] ?? match[4],
+    match[2] ?? oneBasedColumnDigits(match[3]) ?? match[5]
+  )
   if (location.line === null) {
     return link
   }
   // Why: spaced JSON (`{"src/a.ts":95, "dist/b.js":4}`) has a single `:number` after `{` or `,`, not a file line.
   if (
-    match[3] !== undefined &&
+    match[4] !== undefined &&
     location.column === null &&
     JSON_KEY_OPEN_PREFIX_REGEX.test(lineText.slice(0, Math.max(0, link.startIndex - 1))) &&
     JSON_VALUE_AFTER_NUMBER_REGEX.test(lineText.slice(QUOTED_LINE_SUFFIX_REGEX.lastIndex))
@@ -92,13 +100,32 @@ function withParenLineSuffix(
   return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
 }
 
+// Haxe prints `path:12: characters 5-10` (or `character 5`) and PowerShell `path:12 char:5`, both counted from 1;
+// the path scanner already read the line.
+const TRAILING_COLUMN_SUFFIX_REGEX = /(?:: characters? | char:)(\d+)(?!\w)/y
+
+function withTrailingColumnSuffix(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line === null || link.column !== null) {
+    return link
+  }
+  TRAILING_COLUMN_SUFFIX_REGEX.lastIndex = link.endIndex
+  const column = Number(TRAILING_COLUMN_SUFFIX_REGEX.exec(lineText)?.[1])
+  return isPositiveSafeInteger(column) ? { ...link, column } : link
+}
+
 /** Read the line and column a tool prints right after a link path, when the path itself carried none. */
 export function withTerminalLineSuffix(
   link: ParsedTerminalFileLink,
   lineText: string
 ): ParsedTerminalFileLink {
-  return withToolLineSuffix(
-    withParenLineSuffix(withQuotedLineSuffix(link, lineText), lineText),
+  return withTrailingColumnSuffix(
+    withToolLineSuffix(
+      withParenLineSuffix(withQuotedLineSuffix(link, lineText), lineText),
+      lineText
+    ),
     lineText
   )
 }

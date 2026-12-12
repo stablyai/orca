@@ -26,7 +26,10 @@ import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import type { BotItemActivityEntry } from '../../../../../shared/bots/bot-item-activity'
-import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
+import {
+  botItemActorName,
+  showsBotItemSenderHeader
+} from '../../../../../shared/bots/bot-item-actor-name'
 import { botItemQuestionLine, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
 import { BotItemQuestionLines } from './BotItemQuestionLines'
@@ -133,25 +136,34 @@ export function BotItemCommentCard({
   )
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
   const viewerAccountId = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
-  const name = botItemActorName(event, item, t, bot, viewerAccountId)
+  const showSender = showsBotItemSenderHeader(event.actor)
+  const name = showSender ? botItemActorName(event, item, t, bot, viewerAccountId) : undefined
   const fullTime = useNativeChatMessageTimeLabel(event.at)
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
   return (
     <BotItemActivityCard
       ref={article}
-      avatar={<BotItemActorAvatar bot={bot} actor={event.actor} name={name} />}
+      avatar={
+        showSender && name !== undefined ? (
+          <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />
+        ) : undefined
+      }
       name={name}
       at={event.at}
       tag={waiting ? <NeedsYouTag /> : null}
-      quiet={done}
+      quiet={done || !showSender}
       {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: event.id }}
       tabIndex={-1}
       role="article"
-      aria-label={t('bots.items.activity.commentLabel', '{{name}}, {{time}}', {
-        name,
-        time: fullTime ?? ''
-      })}
+      aria-label={
+        showSender && name !== undefined
+          ? t('bots.items.activity.commentLabel', '{{name}}, {{time}}', {
+              name,
+              time: fullTime ?? ''
+            })
+          : (fullTime ?? undefined)
+      }
       // Shown from "Replying to": a full ring and tint, easing out as it ends.
       className="data-[flash=on]:bg-foreground/8 data-[flash=on]:ring-2 data-[flash=on]:ring-ring data-[flash=fading]:transition-[box-shadow,background-color] data-[flash=fading]:duration-600 dark:data-[flash=on]:bg-foreground/8"
     >

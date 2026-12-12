@@ -11,12 +11,16 @@ import { BotLarkSetupDialog } from './BotLarkSetupDialog'
 const connectManualMock = vi.fn()
 const stateMock = vi.fn()
 const completePairingMock = vi.fn()
+const startQrMock = vi.fn()
+const pollQrMock = vi.fn()
 
 vi.mock('@/lib/bot-lark-calls', () => ({
   botLarkCalls: () => ({
     connectManual: connectManualMock,
     state: stateMock,
     completePairing: completePairingMock,
+    startQr: startQrMock,
+    pollQr: pollQrMock,
     cancelQr: vi.fn().mockResolvedValue({ ok: true, value: undefined })
   })
 }))
@@ -86,6 +90,8 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
     connectManualMock.mockReset()
     stateMock.mockReset()
     completePairingMock.mockReset()
+    startQrMock.mockReset()
+    pollQrMock.mockReset()
   })
 
   afterEach(() => {
@@ -184,5 +190,181 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
     await waitFor(() => expect(screen.getByText('Try it in Lark')).toBeTruthy())
     expect(screen.getByRole('heading', { name: 'Scout is in Lark' })).toBeTruthy()
     expect(screen.queryByText('for Scout')).toBeNull()
+  })
+
+  it('keeps both labels in the step 1 primary button sizing grid across Feishu and Lark', () => {
+    renderDialog(true)
+    const feishuPrimary = screen.getByRole('button', { name: 'Show QR code' })
+    const hiddenManual = feishuPrimary.querySelector('[aria-hidden="true"]')
+    expect(hiddenManual?.textContent).toBe('Set up manually')
+    expect(hiddenManual?.className).toContain('invisible')
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Lark' }))
+    const larkPrimary = screen.getByRole('button', { name: 'Set up manually' })
+    const hiddenQr = larkPrimary.querySelector('[aria-hidden="true"]')
+    expect(hiddenQr?.textContent).toBe('Show QR code')
+    expect(hiddenQr?.className).toContain('invisible')
+  })
+
+  it('uses the Telegram-style QR layout, dims expired/cancelled codes, disables links, and retries with Get a new code', async () => {
+    startQrMock
+      .mockResolvedValueOnce({
+        ok: true,
+        value: {
+          sessionId: 'sess-qr-1',
+          verificationUriComplete: 'https://accounts.feishu.cn/oauth/v1/app/registration?code=ONE',
+          intervalSec: 1,
+          expiresAt: Date.now() + 600_000,
+          expiresInSec: 600,
+          region: 'feishu'
+        }
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        value: {
+          sessionId: 'sess-qr-2',
+          verificationUriComplete: 'https://accounts.feishu.cn/oauth/v1/app/registration?code=TWO',
+          intervalSec: 1,
+          expiresAt: Date.now() + 600_000,
+          expiresInSec: 600,
+          region: 'feishu'
+        }
+      })
+    pollQrMock
+      .mockResolvedValueOnce({ ok: true, value: { status: 'expired' } })
+      .mockResolvedValueOnce({ ok: true, value: { status: 'denied' } })
+
+    renderDialog(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Show QR code' }))
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Open in browser' })).toBeTruthy()
+    )
+    const actionGroup = screen.getByRole('group')
+    const openBtn = screen.getByRole('button', { name: 'Open in browser' })
+    const copyBtn = screen.getByRole('button', { name: 'Copy link' })
+    expect(actionGroup.contains(openBtn)).toBe(true)
+    expect(actionGroup.contains(copyBtn)).toBe(true)
+    expect(copyBtn.textContent).toBe('')
+    expect(openBtn.hasAttribute('disabled')).toBe(false)
+    expect(copyBtn.hasAttribute('disabled')).toBe(false)
+    expect(document.querySelector('[data-qr-state]')?.getAttribute('data-qr-state')).not.toBe(
+      'inactive'
+    )
+
+    // Expired: dim QR, disable open + copy links, retry reads "Get a new code".
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_100)
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Get a new code' })).toBeTruthy())
+    expect(document.querySelector('[data-qr-state="inactive"]')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Open in browser' }).hasAttribute('disabled')).toBe(
+      true
+    )
+    expect(screen.getByRole('button', { name: 'Nothing to copy' }).hasAttribute('disabled')).toBe(
+      true
+    )
+
+    // Retry starts a fresh code and re-enables open + copy.
+    fireEvent.click(screen.getByRole('button', { name: 'Get a new code' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Open in browser' }).hasAttribute('disabled')).toBe(
+        false
+      )
+    )
+    expect(screen.getByRole('button', { name: 'Copy link' }).hasAttribute('disabled')).toBe(false)
+
+    // Cancelled (access_denied): dim QR, disable open + copy links, retry reads "Get a new code".
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_100)
+    })
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+    expect(document.querySelector('[data-qr-state="inactive"]')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Get a new code' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Show QR code' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Open in browser' }).hasAttribute('disabled')).toBe(
+      true
+    )
+    expect(screen.getByRole('button', { name: 'Nothing to copy' }).hasAttribute('disabled')).toBe(
+      true
+    )
+  })
+
+  it('uses the Lark app name in Try it in Lark after manual pairing and shows Signed in as only when known', async () => {
+    const manualBot: Bot = { ...BOT, name: "Maya's agent" }
+    const larkApp = {
+      ...APP,
+      botName: 'LarkScout',
+      ownerOpenId: undefined
+    }
+    connectManualMock.mockResolvedValue({
+      ok: true,
+      value: {
+        status: 'pairing_needed',
+        app: { ...larkApp, botName: undefined },
+        pairingCode: '808648'
+      }
+    })
+    completePairingMock.mockResolvedValue({
+      ok: true,
+      value: {
+        paired: true,
+        ownerOpenId: 'ou_owner_maya',
+        app: { ...larkApp, ownerOpenId: 'ou_owner_maya' }
+      }
+    })
+    stateMock.mockResolvedValue({
+      ok: true,
+      value: { apps: [{ ...larkApp, ownerOpenId: 'ou_owner_maya' }] }
+    })
+
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <BotLarkSetupDialog bot={manualBot} open onOpenChange={vi.fn()} />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+    await openManualAndConnect()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_100)
+    })
+
+    await waitFor(() => expect(screen.getByText('Try it in Lark')).toBeTruthy())
+    expect(screen.getByRole('heading', { name: "Maya's agent is in Lark" })).toBeTruthy()
+    expect(screen.getByText('Direct message LarkScout')).toBeTruthy()
+    expect(screen.getByText('or mention in any group LarkScout is in')).toBeTruthy()
+    expect(screen.getByText('@LarkScout check staging logs')).toBeTruthy()
+    expect(screen.queryByText("@Maya's agent check staging logs")).toBeNull()
+    expect(screen.queryByText(/Signed in as/)).toBeNull()
+
+    cleanup()
+
+    // When owner/tenant name is known, the Signed in as ... Not you? line renders.
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <BotLarkSetupDialog
+            bot={manualBot}
+            open
+            onOpenChange={vi.fn()}
+            initialStep={{
+              kind: 'connected',
+              region: 'lark',
+              app: {
+                ...larkApp,
+                ownerOpenId: 'ou_owner_maya',
+                ownerName: 'Maya Lin',
+                tenantName: 'Northstar Labs'
+              },
+              error: null
+            }}
+          />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+    expect(screen.getByText(/Signed in as Maya Lin in Northstar Labs/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Not you?' })).toBeTruthy()
+    expect(screen.getByText('@LarkScout check staging logs')).toBeTruthy()
   })
 })

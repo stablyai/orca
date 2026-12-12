@@ -1935,14 +1935,6 @@
         "replaced": "已標記為被取代：{{fact}}",
         "filed_other": "已將 {{count}} 行歸入 memory/{{topic}}.md",
         "moved_other": "已將 {{count}} 行舊內容移至 memory/archive.md",
-        "reviewTitleNight": "昨晚的整理",
-        "reviewTitle": "上次整理",
-        "learned": "從聊天中學到的",
-        "tidied": "已整理",
-        "undone": "已復原：MEMORY.md 已回到這次整理之前的樣子。",
-        "undoNote": "復原會一次將 MEMORY.md 還原成這次整理之前的樣子。主題檔案與封存中的副本會保留。",
-        "undoAll": "復原整理",
-        "openHistory": "開啟歷史記錄",
         "done": "完成",
         "nowRunning": "已在整理中。",
         "nowBusy": "仍有聊天正在進行。請在它完成後再試一次。",
@@ -1971,7 +1963,19 @@
         "merged_one": "已合併 {{count}} 行重複內容",
         "filed_one": "已將 {{count}} 行歸入 memory/{{topic}}.md",
         "moved_one": "已將 {{count}} 行舊內容移至 memory/archive.md",
-        "changes_one": "{{count}} 項變更"
+        "changes_one": "{{count}} 項變更",
+        "learnedCount_one": "學到了 {{count}} 件事",
+        "learnedCount_other": "學到了 {{count}} 件事",
+        "nothingLearned": "沒有學到新內容",
+        "undoneMeta": "已復原 · MEMORY.md 已回到原來的樣子",
+        "fromChatsAt_one": "來自 {{count}} 則聊天 · {{at}}",
+        "fromChatsAt_other": "來自 {{count}} 則聊天 · {{at}}",
+        "alsoTidied_one": "另整理了 {{count}} 行",
+        "alsoTidied_other": "另整理了 {{count}} 行",
+        "undoConfirmLead": "MEMORY.md 會回到原來的樣子。",
+        "undoTip": "將 MEMORY.md 還原成這次整理之前的樣子。主題檔案與封存中的副本會保留。",
+        "undoAction": "復原",
+        "showAll": "顯示全部（{{count}} 項）"
       },
       "notifyCouldNotFinishOnHostDescription": "自動化執行或工作者失敗時通知。只有與 {{host}} 配對的手機會收到。",
       "group": {
@@ -2188,6 +2192,7 @@
       "keywordShare": "分享"
     },
     "breadcrumb": {
+      "back": "返回{{label}}",
       "settings": "設定",
       "label": "設定階層導覽",
       "close": "關閉設定",
@@ -2603,6 +2608,9 @@
       }
     },
     "navigation": {
+      "preferences": "偏好設定",
+      "browse": "瀏覽設定",
+      "skip": "跳至設定內容",
       "accounts": {
         "description": "選用的 Claude、Codex、Gemini、Antigravity、OpenCode Go、MiniMax 與 Grok 帳戶切換及用量設定。"
       }
@@ -2718,6 +2726,7 @@
         "description": "工作區「開啟於」選單中的應用程式"
       },
       "tabs": {
+        "orderHelp": "依最近使用順序或位置切換分頁。",
         "title": "分頁"
       },
       "about": {
@@ -4555,7 +4564,6 @@
         "b35e92364b": "電腦控制",
         "cd50cec5d7": "透過 Orca 協調多個程式開發代理程式。",
         "58a868e8e4": "編排",
-        "7c79d3b7bf": "可選",
         "f70ac54d38": "AI 供應商帳戶",
         "4121f7a0a2": "管理 AI 代理程式、設定預設值並自訂命令。",
         "b49abbd2f7": "代理程式",
@@ -7394,7 +7402,7 @@
             "f8b8dbed85": "用量不可用",
             "remoteOwnerUnreachable": "無法取得用量：無法連線至 {{server}}",
             "remoteOwnerNoUsage": "無法取得用量：{{server}} 未回報用量。請更新該主機上的 Orca。",
-            "remoteOwnerNotConfigured": "{{server}} 上尚未設定",
+            "remoteOwnerNotConfigured": "未設定",
             "claudeNoUsageFromHost": "沒有來自 {{server}} 的用量資料",
             "claudeUnknownOnHost": "無法從 {{server}} 取得 Claude 用量。可能尚未在該主機登入，或使用 API 金鑰計費。",
             "remoteOwnerSignInSavedHere": "登入資訊僅儲存在這台電腦上。",
@@ -8594,7 +8602,6 @@
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "掃描存放庫。按一下停止。",
-          "a32bef9516": "停止掃描",
           "2f8298f3c3": "停止掃描",
           "8db50afe1a": "從資料夾匯入存放庫",
           "aa0247680d": "分開匯入",
@@ -8646,10 +8653,7 @@
         "AddRepoStartSteps": {
           "87596c1446": "其他新增方式",
           "acf895cb42": "新增一個專案以開始使用 Orca。",
-          "d13757911c": "新增專案",
-          "d301db1c9a": "掃描存放庫。按一下停止。",
-          "69ea7f8dc4": "停止掃描",
-          "9906cae183": "停止掃描"
+          "d13757911c": "新增專案"
         },
         "AddRepoStepIndicator": {
           "3bb655c117": "返回"
@@ -11318,7 +11322,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "分頁列順序",
           "6e6a3fcc61": "最近的",
-          "a867a0889f": "最近或分頁列。",
           "b5cfdc0198": "分頁順序"
         },
         "RepositoryHooksSection": {
@@ -11675,7 +11678,6 @@
           "cfa34f4465": "分支命名、基底參照和 Git AI Author。",
           "b07041697f": "連線 GitHub、GitLab、Linear 和原始碼代管服務。",
           "c9ca101a3b": "整合",
-          "f9b77539fd": "工作區預設值、應用程式設定和維護。",
           "7807c11c4d": "一般",
           "6855b0f77d": "完成核心工作流程，讓 Orca 有效協助代理程式並行工作。",
           "6d119427ef": "入門清單",
@@ -11692,7 +11694,6 @@
           "17bdee4ff1": "放棄未儲存的 AI 設定？",
           "084d8fac5b": "隱私與安全",
           "23931df7e8": "遠端主機",
-          "8bd117d669": "介面",
           "e1578cd4bc": "工作流程",
           "9abb9be3bc": "初始設定",
           "23c6874fdf": "AI 能力",
@@ -12728,6 +12729,10 @@
               "background": "背景",
               "focus": "焦點",
               "tab": "分頁"
+            },
+            "linkPlacement": {
+              "split": "分割",
+              "group": "群組"
             },
             "terminalLinkActions": {
               "terminal": "終端機",
@@ -14766,6 +14771,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "在背景開啟連結",
           "description": "終端機、聊天和 Markdown 中的連結會在瀏覽器中開啟，焦點仍保留在點選的位置。"
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "連結開啟方式",
+          "description": "「分割」會在你點擊的窗格旁邊開啟連結。「分頁」會在該窗格中以分頁開啟。",
+          "split": "分割",
+          "tab": "分頁"
         },
         "BrowserTerminalLinkActionsSetting": {
           "titleV2": "檔案與 URL 連結點選",
@@ -33762,8 +33773,6 @@
         "tryItGroupExample": "@{{name}} 檢查測試環境記錄",
         "connectBotTitle": "將 {{name}} 連線至 {{service}}",
         "scanLead": "使用 {{service}} 應用程式掃描，或在瀏覽器中開啟。",
-        "linkExpiredLead": "連結已過期，",
-        "getNewLink": "取得新連結",
         "waitingShort": "等待掃描中…",
         "copyLink": "複製連結"
       },
