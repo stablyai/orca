@@ -75,6 +75,7 @@ export async function assertExplicitWorkerTerminalUsable(args: {
       !inspected?.foregroundProcess ||
       !(await runtime.isTerminalRunningAgent(terminal, {
         foregroundProcess: inspected.foregroundProcess,
+        verifiedForegroundAgent: inspected.verifiedForegroundAgent ?? null,
         retryForegroundWrappers: false
       }))
     ) {

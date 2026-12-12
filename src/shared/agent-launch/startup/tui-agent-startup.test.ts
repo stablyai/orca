@@ -111,6 +111,53 @@ describe('argv prompt separator (#48072)', () => {
       "happy '--disallowedTools' 'Agent' 'Reply OK'"
     )
   })
+
+  describe.each<[AgentStartupShell, (arg: string) => string]>([
+    ['posix', (arg) => `'${arg}'`],
+    ['powershell', (arg) => `'${arg}'`],
+    ['cmd', (arg) => `"${arg}"`]
+  ])('Step Code separator on %s', (shell, quote) => {
+    const stepLaunch = (prompt: string, cmdOverride?: string, agentArgs = '') =>
+      buildAgentStartupPlan({
+        agent: 'step',
+        prompt,
+        cmdOverrides: cmdOverride ? { step: cmdOverride } : {},
+        platform: shell === 'posix' ? 'darwin' : 'win32',
+        shell,
+        agentArgs
+      })?.launchCommand
+
+    it('inserts one separator on plain step launches and avoids duplicates on step -- overrides', () => {
+      expect(stepLaunch('hello')).toBe(`step ${quote('--')} ${quote('hello')}`)
+      expect(stepLaunch('hello', 'step --')).toBe(`step -- ${quote('hello')}`)
+      expect(stepLaunch('hello', 'step --model step-5 --')).toBe(
+        `step --model step-5 -- ${quote('hello')}`
+      )
+    })
+
+    it('distinguishes wrapper and runtime -- from Step Code option terminators', () => {
+      expect(stepLaunch('hello', 'mise exec -- step')).toBe(
+        `mise exec -- step ${quote('--')} ${quote('hello')}`
+      )
+      expect(stepLaunch('hello', 'mise exec -- step --')).toBe(
+        `mise exec -- step -- ${quote('hello')}`
+      )
+      expect(stepLaunch('hello', 'node -- /opt/step-code/dist/step.js')).toBe(
+        `node -- /opt/step-code/dist/step.js ${quote('--')} ${quote('hello')}`
+      )
+      expect(stepLaunch('hello', 'node -- /opt/step-code/dist/step.js --')).toBe(
+        `node -- /opt/step-code/dist/step.js -- ${quote('hello')}`
+      )
+      if (shell === 'posix') {
+        expect(stepLaunch('hello', 'env FOO=bar step')).toBe(
+          `env FOO=bar step ${quote('--')} ${quote('hello')}`
+        )
+        expect(stepLaunch('hello', 'env FOO=bar step --')).toBe(
+          `env FOO=bar step -- ${quote('hello')}`
+        )
+      }
+    })
+  })
 })
 
 describe('PowerShell typographic single quotes (#57253)', () => {

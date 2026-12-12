@@ -1,3 +1,4 @@
+import type { TerminalAgent } from '../../../agent-status/identity/terminal-agent'
 import type { TerminalForegroundObservation } from './terminal-foreground-observation'
 import type { RemoteForegroundEvidence } from '../foreground/foreground-process-evidence'
 
@@ -15,6 +16,7 @@ export type ClientOnlyUnverifiableReason =
 /** Forbid host identity on renderer-only verdicts so transport failures cannot masquerade as host observations. */
 export type ClientOnlyUnverifiableInspection = {
   foregroundProcess: null
+  verifiedForegroundAgent?: never
   hasChildProcesses: false
   verdict: 'unverifiable'
   reason: string
@@ -35,6 +37,8 @@ export type ClientOnlyUnverifiableInspection = {
 export type HostProcessInspection = {
   foregroundObservation?: TerminalForegroundObservation
   foregroundProcess: string | null
+  /** Host-verified identity of the current foreground process for agents whose name is ambiguous (e.g. `step`). */
+  verifiedForegroundAgent?: TerminalAgent | null
   hasChildProcesses: boolean
   /** Optional on old hosts; the renderer treats an omitted field as old-host unverifiable. */
   foregroundProcessEvidence?: RemoteForegroundEvidence

@@ -266,12 +266,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   // Qwen 0.24.7 drops Enter for 500ms after paste on Windows/Node <20; delayed retry is harmless if the first submit landed.
   // prettier-ignore
   'qwen-code': { detectCmd: 'qwen', promptInjectionMode: 'stdin-after-start', preflightTrust: 'qwen-code', submitRetryDelayMs: 1200 },
-  rovo: {
-    // Rovo is an acli subcommand; passing an instruction there would run one-shot.
-    detectCmd: 'acli',
-    launchCmd: 'acli rovodev run',
-    promptInjectionMode: 'stdin-after-start'
-  },
+  // Rovo is an acli subcommand; passing an instruction there would run one-shot.
+  // prettier-ignore
+  rovo: { detectCmd: 'acli', launchCmd: 'acli rovodev run', promptInjectionMode: 'stdin-after-start' },
   hermes: {
     detectCmd: 'hermes',
     // Bare hermes opens the classic REPL; --tui selects the hosted full-screen interface.
@@ -337,6 +334,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   // Why: stdin-after-start's follow-up wrote before Devin's input loop existed (#26302); `devin -- <prompt>` submits reliably.
   // prettier-ignore
   devin: { detectCmd: 'devin', promptInjectionMode: 'argv', argvPromptSeparator: '--' },
+  step: { detectCmd: 'step', promptInjectionMode: 'argv', argvPromptSeparator: '--' },
   // prettier-ignore
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.

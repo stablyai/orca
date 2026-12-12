@@ -1,9 +1,13 @@
 import {
   GENERIC_PROCESS_NAME_AGENTS,
+  isAgentForegroundProcess,
   isAgentForegroundWrapperProcess,
   isExpectedAgentProcess,
-  recognizeAgentProcess
+  recognizeAgentProcess,
+  requiresVerifiedForegroundAgent
 } from '../../../../shared/agent-status/process/agent-process-recognition'
+import type { TerminalProcessInspection } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/providers/opencode-terminal-title'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
@@ -38,6 +42,11 @@ type RuntimeTerminalAgentPresenceDependencies = {
   getTabTitle(tabId: string): string | null
   getForegroundProcess(ptyId: string): Promise<string | null> | null
   confirmForegroundProcess(ptyId: string): Promise<string | null> | null
+  inspectProcess?(
+    ptyId: string
+  ): Promise<
+    Pick<TerminalProcessInspection, 'foregroundProcess' | 'verifiedForegroundAgent'>
+  > | null
   /** The stale-working timer's display-only clear of the PTY's own title, if one stands. */
   getTitleDisplayClear(ptyId: string): TitleDisplayClear | null
 }
@@ -46,6 +55,8 @@ export type RuntimeTerminalAgentPresenceOptions = {
   retryForegroundWrappers?: boolean
   /** Foreground identity the caller already confirmed; skips the provider's cached read. */
   foregroundProcess?: string | null
+  /** Host-verified foreground agent identity from a prior process inspection, when available. */
+  verifiedForegroundAgent?: TerminalAgent | null
   /** Reports the live agent observed during this presence check without an extra foreground read. */
   onObservedAgent?: (agent: TerminalAgent) => void
 }
@@ -122,6 +133,7 @@ export class RuntimeTerminalAgentPresence {
         foreground,
         suppressClaude,
         options.retryForegroundWrappers !== false,
+        options.verifiedForegroundAgent,
         options.onObservedAgent
       )
     } catch {
@@ -188,6 +200,7 @@ export class RuntimeTerminalAgentPresence {
       foreground,
       suppressClaude,
       options.retryForegroundWrappers !== false,
+      options.verifiedForegroundAgent,
       options.onObservedAgent
     )
   }
@@ -202,11 +215,52 @@ export class RuntimeTerminalAgentPresence {
     return await this.deps.getForegroundProcess(ptyId)
   }
 
+  private async readVerifiedForegroundAgent(
+    ptyId: string,
+    verifiedHint: TerminalAgent | null | undefined
+  ): Promise<TerminalAgent | null> {
+    if (verifiedHint !== undefined) {
+      return verifiedHint
+    }
+    try {
+      return (await this.deps.inspectProcess?.(ptyId))?.verifiedForegroundAgent ?? null
+    } catch {
+      return null
+    }
+  }
+
+  private async confirmRecognizedForegroundAgent(
+    ptyId: string,
+    recognized: { agent: TerminalAgent; processName: string },
+    suppressClaude: boolean,
+    verifiedHint: TerminalAgent | null | undefined,
+    onObservedAgent?: (agent: TerminalAgent) => void
+  ): Promise<boolean> {
+    if (suppressClaude && isExpectedAgentProcess(recognized.processName, 'claude')) {
+      return false
+    }
+    if (isTuiAgent(recognized.agent) && requiresVerifiedForegroundAgent(recognized.agent)) {
+      const verifiedForegroundAgent = await this.readVerifiedForegroundAgent(ptyId, verifiedHint)
+      const matched = isAgentForegroundProcess(recognized.processName, recognized.agent, {
+        verifiedForegroundAgent
+      })
+      if (matched) {
+        onObservedAgent?.(recognized.agent)
+      }
+      return matched
+    }
+    if (!GENERIC_PROCESS_NAME_AGENTS.has(recognized.agent)) {
+      onObservedAgent?.(recognized.agent)
+    }
+    return true
+  }
+
   private async isRecognizedForegroundAgentProcess(
     ptyId: string,
     foregroundProcess: string,
     suppressClaude: boolean,
     retryForegroundWrappers: boolean,
+    verifiedHint: TerminalAgent | null | undefined,
     onObservedAgent?: (agent: TerminalAgent) => void
   ): Promise<boolean> {
     const wrapper = isAgentForegroundWrapperProcess(foregroundProcess)
@@ -217,13 +271,26 @@ export class RuntimeTerminalAgentPresence {
         ? recognizeAgentProcess(await this.deps.confirmForegroundProcess(ptyId))
         : null)
     if (recognized) {
-      if (suppressClaude && isExpectedAgentProcess(recognized.processName, 'claude')) {
-        return false
+      return this.confirmRecognizedForegroundAgent(
+        ptyId,
+        recognized,
+        suppressClaude,
+        verifiedHint,
+        onObservedAgent
+      )
+    }
+    if (wrapper) {
+      const verified = await this.readVerifiedForegroundAgent(ptyId, verifiedHint)
+      if (verified && isTuiAgent(verified) && requiresVerifiedForegroundAgent(verified)) {
+        if (
+          isAgentForegroundProcess(foregroundProcess, verified, {
+            verifiedForegroundAgent: verified
+          })
+        ) {
+          onObservedAgent?.(verified)
+          return true
+        }
       }
-      if (!GENERIC_PROCESS_NAME_AGENTS.has(recognized.agent)) {
-        onObservedAgent?.(recognized.agent)
-      }
-      return true
     }
     if (!wrapper || !retryForegroundWrappers) {
       return false
@@ -234,13 +301,13 @@ export class RuntimeTerminalAgentPresence {
       const refreshed = await this.deps.getForegroundProcess(ptyId)
       const refreshedRecognition = recognizeAgentProcess(refreshed)
       if (refreshedRecognition) {
-        if (suppressClaude && isExpectedAgentProcess(refreshedRecognition.processName, 'claude')) {
-          return false
-        }
-        if (!GENERIC_PROCESS_NAME_AGENTS.has(refreshedRecognition.agent)) {
-          onObservedAgent?.(refreshedRecognition.agent)
-        }
-        return true
+        return this.confirmRecognizedForegroundAgent(
+          ptyId,
+          refreshedRecognition,
+          suppressClaude,
+          undefined,
+          onObservedAgent
+        )
       }
       if (!refreshed || !isAgentForegroundWrapperProcess(refreshed)) {
         return false

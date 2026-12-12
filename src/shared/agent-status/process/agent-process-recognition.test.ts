@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { recognizeAgentProcessFromCommandLine } from './agent-process-recognition'
+import {
+  GENERIC_PROCESS_NAME_AGENTS,
+  isAgentForegroundProcess,
+  recognizeAgentProcessFromCommandLine
+} from './agent-process-recognition'
 
 // Process tables flatten argv, so inline source and script arguments appear as bare tokens.
 it.each([
@@ -37,4 +41,14 @@ it.each([
   ["& 'C:\\Program Files\\codex\\codex.exe' --model x", 'codex']
 ])('recognizes the program behind PowerShell & in %s', (commandLine, agent) => {
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
+})
+
+it('treats step as a generic process name and requires verified foreground identity', () => {
+  expect(GENERIC_PROCESS_NAME_AGENTS.has('step')).toBe(true)
+  expect(isAgentForegroundProcess('step', 'step')).toBe(false)
+  expect(isAgentForegroundProcess('/opt/smallstep/bin/step', 'step')).toBe(false)
+  expect(isAgentForegroundProcess('step', 'step', { verifiedForegroundAgent: null })).toBe(false)
+  expect(isAgentForegroundProcess('step', 'step', { verifiedForegroundAgent: 'step' })).toBe(true)
+  expect(isAgentForegroundProcess('node', 'step', { verifiedForegroundAgent: 'step' })).toBe(true)
+  expect(isAgentForegroundProcess('zsh', 'step', { verifiedForegroundAgent: 'step' })).toBe(false)
 })

@@ -59,16 +59,16 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   protected readonly ptyExitListenersByPtyId = new Map<string, Set<() => void>>()
 
   protected readonly terminalAgentPresence = new LazyTerminalIo.LazyRuntimeTerminalAgentPresence({
-    isLiveStructuredAgent: (handle) =>
-      Boolean(resolveStructuredWorkerAuthority(handle, this._orchestrationDb)),
+    isLiveStructuredAgent: (h) =>
+      Boolean(resolveStructuredWorkerAuthority(h, this._orchestrationDb)),
     getLivePty: (handle) => this.getLivePtyForHandle(handle)?.pty ?? null,
     getLiveLeaf: (handle) => this.getLiveLeafForHandle(handle).leaf,
     getPrimaryLeaf: (ptyId) => this.getLeavesForPty(ptyId)[0] ?? null,
     getTrackedPty: (ptyId) => this.ptysById.get(ptyId) ?? null,
     getTabTitle: (tabId) => this.tabs.get(tabId)?.title?.trim() || null,
-    getForegroundProcess: (ptyId) => this.ptyController?.getForegroundProcess(ptyId) ?? null,
-    confirmForegroundProcess: (ptyId) =>
-      this.ptyController?.confirmForegroundProcess?.(ptyId) ?? null,
+    getForegroundProcess: (id) => this.ptyController?.getForegroundProcess(id) ?? null,
+    confirmForegroundProcess: (id) => this.ptyController?.confirmForegroundProcess?.(id) ?? null,
+    inspectProcess: (id) => this.ptyController?.inspectProcess?.(id) ?? null,
     getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId)
   })
 
