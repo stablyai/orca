@@ -127,7 +127,7 @@ export function SidebarHeaderActions({
   )
 
   return (
-    <div className="flex shrink-0 items-center gap-1" data-sidebar-header-actions="">
+    <div className="flex shrink-0 items-center gap-0.5" data-sidebar-header-actions="">
       <div
         ref={activityOptionsTarget}
         // The inbox adds Mark all read beside its options, so its slot grows with them.

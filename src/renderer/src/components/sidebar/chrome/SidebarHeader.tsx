@@ -103,10 +103,13 @@ const SidebarHeader = React.memo(function SidebarHeader({
       tourTarget={groupBy === 'repo' && !inboxShowing ? 'projects-collapse-all' : undefined}
       // WorktreeList portals the collapse-all toggle here; it owns the rendered project rows.
       titleAccessory={
-        <div
-          ref={projectsCollapseTarget}
-          className="relative flex shrink-0 items-center empty:hidden"
-        />
+        // Unmounted when folded: it would squeeze the title, and its tour must not point at it.
+        projectsCollapsed ? null : (
+          <div
+            ref={projectsCollapseTarget}
+            className="relative flex shrink-0 items-center empty:hidden"
+          />
+        )
       }
       summary={
         inboxShowing ? (

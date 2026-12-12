@@ -19,7 +19,7 @@ export function BotSidebarHeaderTools({
 }): React.JSX.Element {
   const [optionsMenuOpen, setOptionsMenuOpen] = useState(false)
   return (
-    <div className="flex shrink-0 items-center gap-1">
+    <div className="flex shrink-0 items-center gap-0.5">
       <div
         className={cn(
           'flex shrink-0 items-center',
