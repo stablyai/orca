@@ -18,7 +18,7 @@ import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/perso
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { AppState } from '@/store/types'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { createWatchedAttentionReader } from './bot-sidebar-attention'
 
 /** How often fold times are compared with the clock; a chat folds up to this late. */

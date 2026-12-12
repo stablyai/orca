@@ -209,6 +209,8 @@ export async function startGitCommonPrimaryWatch(
   }
 
   return {
+    isNativeLive: () =>
+      !disposed && watcher !== null && fallback === null && !fallbackFlight.pending(),
     unsubscribe: async () => {
       disposed = true
       unsubscribeBindingChanges()

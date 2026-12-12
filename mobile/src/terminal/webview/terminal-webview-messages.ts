@@ -10,7 +10,11 @@ export type TerminalFrame = { width: number; height: number }
 
 export type TerminalFindDirection = 'next' | 'previous'
 // Desktop terminal settings the phone follows; scrollback is capped for phone memory.
-export type TerminalHostSettings = { scrollbackRows: number; wordSeparator: string }
+export type TerminalHostSettings = {
+  scrollbackRows: number
+  wordSeparator: string
+  scrollOnUserInput: boolean
+}
 
 // The app's own colours for chrome drawn inside the terminal (the selection menu and handles).
 export type TerminalChromeColors = {

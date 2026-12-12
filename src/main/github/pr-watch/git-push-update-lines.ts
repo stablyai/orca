@@ -1,3 +1,4 @@
+import { findGitSubcommandIndex } from '../../../shared/git/commands/git-command-classification'
 import {
   COMMAND_START,
   shellCode,
@@ -20,7 +21,8 @@ export type GitPushUpdate = {
   remoteUrl: string | null
 }
 
-const GIT_PUSH_RUN = new RegExp(`${COMMAND_START}git\\s+push(?=$|[\\s;&|)])`, 'u')
+const GIT_RUN = new RegExp(`${COMMAND_START}git(?=$|[\\s;&|)])`, 'u')
+const WHITESPACE = /\s+/u
 
 // git-push(1) OUTPUT: ` <flag> <summary> <from> -> <to> (<reason>)`, or with --porcelain
 // `<flag>\t<from>:<to>\t<summary> (<reason>)`. Flags: ` ` fast-forward, `+` forced, `*` new ref.
@@ -37,20 +39,28 @@ const TO_LINE =
 // `--dry-run`, or a short-option bundle with `n` before any value-taking `o` (`-n`, `-nv`, `-fn`).
 const DRY_RUN_WORD = /^(?:--dry-run|-[a-mp-zA-Z]*n[a-zA-Z]*)$/u
 
+/** Index of the `push` subcommand after a command's `git`, past its global options; -1 if none. */
+function gitPushIndex(words: readonly string[]): number {
+  const git = words.indexOf('git')
+  const offset = findGitSubcommandIndex(words.slice(git + 1))
+  const subcommand = git + 1 + offset
+  return offset !== -1 && words[subcommand] === 'push' ? subcommand : -1
+}
+
 /** The push's own words, quoted or bundled, say it is a dry run, which prints real-looking updates. */
 function isDryRun(words: readonly string[]): boolean {
-  const push = words.findIndex(
-    (word, index) => word === 'push' && words.slice(0, index).includes('git')
-  )
-  return words.slice(push + 1).some((word) => word !== '--' && DRY_RUN_WORD.test(word))
+  return words
+    .slice(gitPushIndex(words) + 1)
+    .some((word) => word !== '--' && DRY_RUN_WORD.test(word))
 }
 
 /** A script that runs `git push` itself, not as text it carries, and not as a dry run. */
 export function runsGitPush(script: string): boolean {
   // Heredoc bodies go first, across the whole script: one body line alone can't show it is text.
-  const pushes = shellSegments(withoutHeredocBodyLines(script)).filter((segment) =>
-    GIT_PUSH_RUN.test(shellCode(segment))
-  )
+  const pushes = shellSegments(withoutHeredocBodyLines(script)).filter((segment) => {
+    const code = shellCode(segment)
+    return GIT_RUN.test(code) && gitPushIndex(code.trim().split(WHITESPACE)) !== -1
+  })
   return (
     pushes.length > 0 &&
     pushes.every((segment) => {

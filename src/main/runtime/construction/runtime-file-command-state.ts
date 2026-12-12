@@ -84,8 +84,14 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
 
   protected abstract resolveRepoSelector(selector: RuntimeRepoSelector): Promise<Repo>
 
+  /** See RuntimeFileCommandHost; a runtime with bots records their MEMORY.md saves. */
+  beforeEditorSave(_path: string): Promise<((saved: string) => void) | null> {
+    return Promise.resolve(null)
+  }
+
   protected readonly runtimeFileCommandHost: RuntimeFileCommandHost = {
     getRuntimeId: () => this.runtimeId,
+    beforeEditorSave: (path) => this.beforeEditorSave(path),
     requireStore: () => this.requireStore(),
     resolveRuntimeFileTarget: async (selector) => {
       // Scratch folders are file-only; the general resolver also places chats.

@@ -4,6 +4,12 @@ import type { AgentSessionConversationCommand } from '../conversation-context/ag
 import { nativeChatPickerCommands } from '../../native-chat/input/commands/native-chat-skill-visibility'
 import { buildNativeChatPickerItems } from '../../native-chat/input/composer/native-chat-picker-items'
 import { queuedMessageEditAcceptsText } from '../../native-chat/input/queued-messages/queued-message-edit-command'
+import { createStructuredAgentSessionOptionState } from '../options/structured-agent-session-options'
+import { structuredAgentSessionOptionSnapshot } from '../options/view/structured-agent-session-option-snapshot'
+import {
+  agentSessionInteractionCommand,
+  parseAgentSessionInteractionCommand
+} from '../options/permissions/agent-session-interaction-mode'
 import {
   dispatchStructuredAgentSessionComposerCommand,
   isBareStructuredAgentSessionCompactCommand,
@@ -154,5 +160,54 @@ describe('/new alias for clear', () => {
       { kind: 'command', token: '/new' },
       { kind: 'skill', token: '/new' }
     ])
+  })
+})
+
+describe('interaction mode prefix parsing', () => {
+  const interactionSnapshot = structuredAgentSessionOptionSnapshot({
+    ...createStructuredAgentSessionOptionState('claude', null),
+    interactionModeSupported: true
+  })
+
+  it('parses line-leading /plan and Codex /default with optional multiline prompts', () => {
+    const cases: [string, string, ReturnType<typeof parseAgentSessionInteractionCommand>][] = [
+      ['claude', '/plan', { mode: 'plan', token: '/plan', prompt: '' }],
+      ['claude', '/PLAN   ', { mode: 'plan', token: '/plan', prompt: '' }],
+      ['claude', '/plan describe it', { mode: 'plan', token: '/plan', prompt: 'describe it' }],
+      [
+        'claude',
+        '/plan\n  line 1\n  line 2  ',
+        { mode: 'plan', token: '/plan', prompt: '  line 1\n  line 2' }
+      ],
+      ['codex', '/DEFAULT ship it', { mode: 'default', token: '/default', prompt: 'ship it' }],
+      ['claude', '/default ship it', null]
+    ]
+    for (const [agent, draft, expected] of cases) {
+      expect(parseAgentSessionInteractionCommand(agent, draft)).toEqual(expected)
+    }
+    for (const draft of [' /plan foo', '/planning foo', '/plan/foo', 'hello /plan foo']) {
+      expect(parseAgentSessionInteractionCommand('codex', draft)).toBeNull()
+    }
+  })
+
+  it('treats only bare mode commands as no-message host commands while rejecting both in queued edits', () => {
+    expect(agentSessionInteractionCommand('claude', '/PLAN')).toBe('plan')
+    expect(agentSessionInteractionCommand('claude', '/plan foo')).toBeNull()
+    expect(isStructuredAgentSessionComposerCommand('/plan', 'claude', interactionSnapshot)).toBe(
+      true
+    )
+    expect(
+      isStructuredAgentSessionComposerCommand('/plan foo', 'claude', interactionSnapshot)
+    ).toBe(false)
+
+    expect(queuedMessageEditAcceptsText('/plan', 'claude', undefined, false, true)).toBe(false)
+    expect(queuedMessageEditAcceptsText('/plan foo', 'claude', undefined, false, true)).toBe(false)
+    expect(queuedMessageEditAcceptsText('/default foo', 'codex', undefined, false, true)).toBe(
+      false
+    )
+    expect(queuedMessageEditAcceptsText('/default foo', 'claude', undefined, false, true)).toBe(
+      true
+    )
+    expect(queuedMessageEditAcceptsText('/plan foo', 'claude', undefined, false, false)).toBe(true)
   })
 })

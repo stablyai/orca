@@ -1,4 +1,5 @@
 import { formatTerminalStartFailure } from '../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import {
   RuntimeLineageError,
   LINEAGE_PARENT_AMBIGUOUS
@@ -32,7 +33,9 @@ const REFUSAL_TEXT_MAX_LENGTH = 4096 + LAUNCH_FAILURE_CODE_MAX_LENGTH
 export function agentLaunchFailureCode(error: unknown): string {
   const code =
     error instanceof OrchestrationError ? error.code : error instanceof Error ? error.message : ''
-  return code.length > 0 ? code.slice(0, LAUNCH_FAILURE_CODE_MAX_LENGTH) : 'agent_launch_failed'
+  return code.length > 0
+    ? sliceAtCodeUnitLimit(code, LAUNCH_FAILURE_CODE_MAX_LENGTH)
+    : 'agent_launch_failed'
 }
 
 /** A coded refusal's own words, kept beside its code so a replay says the same; bounded likewise. */
@@ -46,7 +49,7 @@ export function agentLaunchFailureMessage(
     (error instanceof RuntimeLineageError &&
       error.code === LINEAGE_PARENT_AMBIGUOUS &&
       targetKind === 'create-worktree')
-      ? error.message.slice(0, REFUSAL_TEXT_MAX_LENGTH)
+      ? sliceAtCodeUnitLimit(error.message, REFUSAL_TEXT_MAX_LENGTH)
       : undefined)
   )
 }

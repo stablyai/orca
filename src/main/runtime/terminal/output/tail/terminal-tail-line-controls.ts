@@ -59,16 +59,16 @@ export function splitRetainedTerminalTailSegments(value: string): {
   }
   const omittedCompleteCount = Math.max(0, completeLineCount - MAX_TAIL_LINES)
   let segmentStart = 0
-  if (omittedCompleteCount > 0) {
-    let seen = 0
-    pos = newlineIndex
-    while (pos !== -1) {
-      seen += 1
-      if (seen === omittedCompleteCount) {
-        segmentStart = pos + 1
-        break
-      }
-      pos = value.indexOf('\n', pos + 1)
+  // Locate the retained suffix from whichever end has fewer newlines to skip.
+  if (omittedCompleteCount > MAX_TAIL_LINES) {
+    let end = value.length
+    for (let i = 0; i <= MAX_TAIL_LINES; i++) {
+      end = value.lastIndexOf('\n', end - 1)
+    }
+    segmentStart = end + 1
+  } else if (omittedCompleteCount > 0) {
+    for (let i = 0; i < omittedCompleteCount; i++) {
+      segmentStart = value.indexOf('\n', segmentStart) + 1
     }
   }
   const completeSegments: string[] = []

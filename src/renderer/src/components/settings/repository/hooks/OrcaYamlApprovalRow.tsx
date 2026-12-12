@@ -10,6 +10,7 @@ import {
 import { useAppStore } from '@/store/index'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { appStoreActions } from '@/store/actions'
 
 type OrcaYamlApprovalRowProps = {
   repoId: string
@@ -86,7 +87,7 @@ export function OrcaYamlApprovalRow({
       ),
     [repos, projectGroups, repoTrust, repoId, hostId]
   )
-  const clearOrcaHookTrustForRepo = useAppStore((state) => state.clearOrcaHookTrustForRepo)
+  const clearOrcaHookTrustForRepo = appStoreActions.clearOrcaHookTrustForRepo
 
   const title = t(
     'components.settings.RepositoryHooksSection.orcaYamlApprovalTitle',

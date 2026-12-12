@@ -17,10 +17,10 @@ export type BotAgentMenuModel =
       detection: { detectedIds: readonly string[] | null }
     }
 
-export type BotNewChatAgent = {
-  agent: BotAgent
+export type BotNewChatAgent<Reason = ChatUnavailableReason, Agent extends string = BotAgent> = {
+  agent: Agent
   /** Absent while it can start, or while the menu has not settled what this host offers. */
-  unavailable?: ChatUnavailableReason
+  unavailable?: Reason
 }
 
 /** Whether `agent`'s chat can start here, as its agent row says. */
@@ -57,7 +57,10 @@ export function hostNewChatAgents(
     .filter((entry) => entry.unavailable !== 'not-installed')
 }
 
-function ownAgentFirst(agent: BotAgent, entries: readonly BotNewChatAgent[]): BotNewChatAgent[] {
+function ownAgentFirst<Reason, Agent extends string>(
+  agent: Agent,
+  entries: readonly BotNewChatAgent<Reason, Agent>[]
+): BotNewChatAgent<Reason, Agent>[] {
   return [
     ...entries.filter((entry) => entry.agent === agent),
     ...entries.filter((entry) => entry.agent !== agent)
@@ -96,11 +99,18 @@ export function botHomeOffers(
   if (!shared) {
     return { agents: botNewChatAgents(bot, model), workspaceTabs: 'all' }
   }
-  const owner = ownAgentFirst(bot.agent, shared.ownerAgents ?? [])
-  return {
-    agents: owner.length > 0 ? owner : [{ agent: bot.agent }],
-    workspaceTabs: 'teammate'
-  }
+  return { agents: hostBotSideChatAgents(bot, shared.ownerAgents), workspaceTabs: 'teammate' }
+}
+
+/** A bot's side chats on a host whose + menu answered from another client (a teammate's Orca, a
+ *  phone): the host's `hostNewChatAgents`, the bot's own agent first; that agent alone until the
+ *  host answers, or when it lists none. */
+export function hostBotSideChatAgents<Reason, Agent extends string>(
+  bot: { agent: Agent },
+  hostAgents: readonly BotNewChatAgent<Reason, Agent>[] | null
+): BotNewChatAgent<Reason, Agent>[] {
+  const listed = ownAgentFirst(bot.agent, hostAgents ?? [])
+  return listed.length > 0 ? listed : [{ agent: bot.agent }]
 }
 
 /** The agents a bot can be set to here: the installed ones, and `current` always; empty while the
