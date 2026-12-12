@@ -1,4 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
+import type { LoopbackPairingRoute } from '../../../../../../shared/remote-runtime/pairing/loopback-pairing-route'
 import { useAppStore } from '@/store/index'
 import {
   Dialog,
@@ -20,7 +21,7 @@ type RuntimeAddServerDialogProps = {
   onAccessLinkChange: (value: string) => void
   onClose: () => void
   onCloseAutoFocus: (event: Event) => void
-  onSubmit: (allowLoopback: boolean) => void
+  onSubmit: (loopbackRoute: LoopbackPairingRoute | undefined) => void
 }
 
 export function RuntimeAddServerDialog({

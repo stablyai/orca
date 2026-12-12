@@ -4,6 +4,7 @@ import {
   RUNTIME_HOST_STATUS_CHANNEL,
   type RuntimeHostStatusSnapshot
 } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { LoopbackPairingRoute } from '../../../shared/remote-runtime/pairing/loopback-pairing-route'
 import type { VerifyAndAddRuntimeEnvironmentResult } from '../../../shared/remote-runtime/pairing/remote-pairing-verification'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -62,7 +63,7 @@ export const runtimeEnvironmentsApi = {
   verifyAndAddFromPairingCode: (args: {
     name: string
     pairingCode: string
-    allowLoopback?: boolean
+    loopbackRoute?: LoopbackPairingRoute
   }): Promise<VerifyAndAddRuntimeEnvironmentResult> =>
     ipcRenderer.invoke('runtimeEnvironments:verifyAndAddFromPairingCode', args),
   repairFromPairingCode: (args: {

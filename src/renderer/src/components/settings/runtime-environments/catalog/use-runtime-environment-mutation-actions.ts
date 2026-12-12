@@ -9,6 +9,7 @@ import { isRuntimeEnvironmentRemovalBlocked } from './runtime-environment-host-d
 import { defaultServerNameForAccessLink } from '../../../../../../shared/remote-runtime/host-catalog/runtime-host-default-name'
 import { forgetCachedRuntimeHostDetails } from './use-runtime-environment-catalog'
 import type { RuntimeHostAccessFailure } from '../../../runtime-access/RuntimeHostAccessFailureAlert'
+import type { LoopbackPairingRoute } from '../../../../../../shared/remote-runtime/pairing/loopback-pairing-route'
 import { warnWslHostServerStop } from '../../../sidebar/host-lifecycle/wsl-host-removal'
 
 type RuntimeEnvironmentMutationActionParams = {
@@ -49,7 +50,7 @@ export function useRuntimeEnvironmentMutationActions({
     setAddServerFailure(null)
   }
 
-  const addEnvironment = async (allowLoopback: boolean): Promise<void> => {
+  const addEnvironment = async (loopbackRoute: LoopbackPairingRoute | undefined): Promise<void> => {
     const trimmedPairingCode = pairingCode.trim()
     const trimmedName =
       name.trim() ||
@@ -70,7 +71,7 @@ export function useRuntimeEnvironmentMutationActions({
       const result = await window.api.runtimeEnvironments.verifyAndAddFromPairingCode({
         name: trimmedName,
         pairingCode: trimmedPairingCode,
-        allowLoopback
+        loopbackRoute
       })
       if (!result.ok) {
         if (mountedRef.current) {

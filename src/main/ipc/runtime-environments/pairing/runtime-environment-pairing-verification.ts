@@ -14,6 +14,12 @@ import {
   type RemotePairingFailure,
   type VerifyAndAddRuntimeEnvironmentResult
 } from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import {
+  loopbackPairingConnectionDependency,
+  refusesLoopbackPairing,
+  savedLoopbackPairingRoute,
+  type LoopbackPairingRoute
+} from '../../../../shared/remote-runtime/pairing/loopback-pairing-route'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { exchangeRemotePairingTicket } from '../../../../shared/remote-runtime/pairing/remote-pairing-ticket-exchange'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
@@ -32,7 +38,7 @@ import {
 type VerifyAndAddRuntimeEnvironmentArgs = {
   name: string
   pairingCode: string
-  allowLoopback?: boolean
+  loopbackRoute?: LoopbackPairingRoute
 }
 
 type VerifiedPairingCode = {
@@ -44,13 +50,13 @@ type VerifiedPairingCode = {
 /** Proves a pairing link reaches a compatible host that accepts it, without saving anything. */
 async function verifyPairingCode(
   pairingCode: string,
-  allowLoopback: boolean | undefined
+  loopbackRoute: LoopbackPairingRoute | undefined
 ): Promise<VerifiedPairingCode | RemotePairingFailure> {
   const parsed = parseHostAccessLink(pairingCode)
   if (!parsed.ok) {
     return { ok: false, kind: 'access-link-invalid', message: parsed.message }
   }
-  if (parsed.value.endpointKind === 'loopback' && !allowLoopback) {
+  if (refusesLoopbackPairing(parsed.value.endpointKind, loopbackRoute)) {
     return {
       ok: false,
       kind: 'host-unreachable',
@@ -95,12 +101,12 @@ export async function verifyAndAddRuntimeEnvironmentFromPairingCode(
   userDataPath: string,
   args: VerifyAndAddRuntimeEnvironmentArgs
 ): Promise<VerifyAndAddRuntimeEnvironmentResult> {
-  const verified = await verifyPairingCode(args.pairingCode, args.allowLoopback)
+  const { loopbackRoute, ...saveArgs } = args
+  const verified = await verifyPairingCode(args.pairingCode, loopbackRoute)
   if (!verified.ok) {
     return verified
   }
   const { link, runtimeStatus } = verified
-  const usesSshTunnel = link.endpointKind === 'loopback' && args.allowLoopback === true
   // Save a token only this computer holds; the link stops working once it is used.
   const pairingCode = await exchangeRemotePairingTicket({
     pairingCode: args.pairingCode,
@@ -110,11 +116,11 @@ export async function verifyAndAddRuntimeEnvironmentFromPairingCode(
   let outcome: Awaited<ReturnType<typeof addOrUpdateEnvironmentFromPairingCode>>
   try {
     outcome = await addOrUpdateEnvironmentFromPairingCode(userDataPath, {
-      ...args,
+      ...saveArgs,
       pairingCode,
       // Only a verified key match permits updating an existing server identity.
       runtimeId: runtimeStatus.runtimeId,
-      ...(usesSshTunnel ? { connectionDependency: 'ssh-tunnel' as const } : {})
+      ...loopbackPairingConnectionDependency(link.endpointKind, loopbackRoute)
     })
   } catch (error) {
     return pairingSaveFailure(error, 'hostSaveFailed')
@@ -136,11 +142,8 @@ export async function verifyAndRepairRuntimeEnvironmentFromPairingCode(
   if (isEphemeralVmRuntimeEnvironment(existing)) {
     return pairingSaveFailure(null, 'repairCloudWorkspace')
   }
-  // SSH tunnel pairings legitimately use loopback links.
-  const verified = await verifyPairingCode(
-    args.pairingCode,
-    existing.connectionDependency === 'ssh-tunnel'
-  )
+  // A server added through a tunnel or on this computer legitimately re-pairs over loopback.
+  const verified = await verifyPairingCode(args.pairingCode, savedLoopbackPairingRoute(existing))
   if (!verified.ok) {
     return verified
   }
