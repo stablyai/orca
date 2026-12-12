@@ -13,6 +13,7 @@ import {
   notifyLarkDispatchFailed,
   openLarkGroupThread,
   postLarkPromptCard,
+  recallAnsweredTurnCards,
   releaseTurnSlot,
   type ActiveLarkTurnUi
 } from './lark-bridge-delivery'
@@ -26,6 +27,7 @@ import type { LarkStateStore } from './lark-state-store'
 export { larkReplyAccount } from './lark-reply-drainer'
 
 const DEFAULT_PATCH_THROTTLE_MS = 3_000
+const ACK_REACTION_EMOJI = 'OnIt'
 
 export type LarkBridgeDeps = {
   seam: () => ExternalConversationSeam | null
@@ -61,13 +63,8 @@ export class LarkBridge {
       getBotNameForApp: deps.getBotNameForApp,
       replyJournal: deps.replyJournal,
       replyInThreadDisabled: this.replyInThreadDisabled,
-      recallStatusCard: async (client, externalId) => {
-        const head = this.turns.get(externalId)?.[0]
-        if (head?.statusMessageId) {
-          await client.deleteMessage(head.statusMessageId).catch(() => undefined)
-          head.statusMessageId = undefined
-        }
-      },
+      recallStatusCard: (client, externalId, deliveryIds) =>
+        recallAnsweredTurnCards(this.turns, client, externalId, deliveryIds),
       retryBaseMs: deps.outboxRetryBaseMs
     })
   }
@@ -125,7 +122,7 @@ export class LarkBridge {
       return
     }
     this.startWatching()
-    void client.addReaction(routed.event.messageId, 'EYES').catch(() => undefined)
+    void client.addReaction(routed.event.messageId, ACK_REACTION_EMOJI).catch(() => undefined)
 
     let containerId = routed.event.chatId
     let statusMessageId: string | undefined
@@ -155,6 +152,7 @@ export class LarkBridge {
       chatId: routed.event.chatId,
       replyToMessageId: routed.isGroup ? replyToMessageId : undefined,
       isGroup: routed.isGroup,
+      deliveryIds: [routed.event.messageId],
       statusMessageId,
       lastPatchedAt: now,
       startedAt: now
