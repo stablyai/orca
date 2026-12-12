@@ -154,6 +154,7 @@ export function buildUsageDetailsSubmenuData(params: {
   t: Translate
 }): {
   sections: UsageDetailsAgentSection[]
+  /** Newest live read with numbers; history-filled rows keep their own "Read … ago" instead. */
   oldestUpdatedAt: number | null
   isUpdating: boolean
 } {
@@ -161,6 +162,12 @@ export function buildUsageDetailsSubmenuData(params: {
   const savedAgLabel = t('accounts.antigravity.saved', 'Saved Google account')
   const built: UsageDetailsAgentSection[] = []
   let anyUpdating = false
+  let newestLiveAt = 0
+  const noteLive = (live: ProviderRateLimits | null): void => {
+    if (live && hasReadableWindows(live)) {
+      newestLiveAt = Math.max(newestLiveAt, live.updatedAt)
+    }
+  }
   const fallback = (
     p: ProviderRateLimits['provider'],
     acctId: string | null | undefined,
@@ -171,6 +178,7 @@ export function buildUsageDetailsSubmenuData(params: {
     if (isOwnerNotSetUpPlaceholder(provider)) {
       continue
     }
+    noteLive(provider)
     if (provider.provider === 'codex' && codexInfo.rosterKnown && codexInfo.group?.targets.length) {
       const rows = codexInfo.group.targets.map((target) => {
         const uid = target.id ?? hostSystemDefaultUsageId('codex', target.runtimeTarget)
@@ -181,6 +189,7 @@ export function buildUsageDetailsSubmenuData(params: {
         const signedOut = target.active
           ? provider.status === 'error' && isCodexUsageSignInRequired(provider)
           : Boolean(liveLimits?.status === 'error' && isCodexUsageSignInRequired(liveLimits))
+        noteLive(liveLimits)
         const limits = hasReadableWindows(liveLimits)
           ? liveLimits
           : (fallback('codex', uid ?? 'system', signedOut) ?? liveLimits)
@@ -217,6 +226,7 @@ export function buildUsageDetailsSubmenuData(params: {
         const signedOut = Boolean(target.needsSignIn && !target.usableAccountId)
         const liveLimits =
           target.active && !target.needsSignIn ? provider : (inactive?.rateLimits ?? null)
+        noteLive(liveLimits)
         const limits = hasReadableWindows(liveLimits)
           ? liveLimits
           : (fallback('claude', claudeUsageId, signedOut) ?? liveLimits)
@@ -257,6 +267,7 @@ export function buildUsageDetailsSubmenuData(params: {
           const active = stream?.length ? account.active : liveId === account.accountId
           const showsLive = active && (liveId === null || liveId === account.accountId)
           const liveLimits = showsLive ? provider : account.rateLimits
+          noteLive(liveLimits)
           const limits = hasReadableWindows(liveLimits)
             ? liveLimits
             : (fallback('antigravity', account.accountId, false) ?? liveLimits)
@@ -295,11 +306,9 @@ export function buildUsageDetailsSubmenuData(params: {
       )
     )
   }
-  const sorted = sortUsageDetailsSections(built)
-  const times = sorted.map((s) => s.oldestUpdatedAt).filter((v): v is number => v !== null)
   return {
-    sections: sorted,
-    oldestUpdatedAt: times.length > 0 ? Math.min(...times) : null,
+    sections: sortUsageDetailsSections(built),
+    oldestUpdatedAt: newestLiveAt > 0 ? newestLiveAt : null,
     isUpdating: anyUpdating
   }
 }
