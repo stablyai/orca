@@ -97,6 +97,7 @@ export function useNativeChatFindMatches({
   revealMatch,
   restoredQuery = null,
   foldSearchVariants = true,
+  proseOnly = false,
   onSearched
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>
@@ -108,6 +109,8 @@ export function useNativeChatFindMatches({
   restoredQuery?: string | null
   /** Fold as the host counts: an older host doesn't fold quote variants and ς. */
   foldSearchVariants?: boolean
+  /** Whole-chat Find indexes prose, not the controls and cards in the mounted window. */
+  proseOnly?: boolean
   /** After each search, with its matches: a caller picks its own match among them. */
   onSearched?: (matches: readonly Range[], allMatches: readonly Range[]) => void
 }): NativeChatFindMatches {
@@ -145,7 +148,7 @@ export function useNativeChatFindMatches({
     const root = rootRef.current
     const column = root?.querySelector<HTMLElement>(TRANSCRIPT_COLUMN_SELECTOR)
     const scroller = root?.querySelector(TRANSCRIPT_SCROLL_SELECTOR) ?? null
-    const scope = visibleTextScope([...matchesRef.current], foldSearchVariants)
+    const scope = visibleTextScope([...matchesRef.current], foldSearchVariants, proseOnly)
     const found = column ? findDomTextSearchRanges(column, query, scope) : []
     const geometry = scroller ? nativeChatFindGeometry(scroller) : null
     const matches = geometry ? found.filter((match) => !geometry.clippedAway(match)) : found
@@ -178,7 +181,17 @@ export function useNativeChatFindMatches({
       revealMatch(matches[first.index])
     }
     return found
-  }, [activate, barRef, foldSearchVariants, instance, keptRef, query, revealMatch, rootRef])
+  }, [
+    activate,
+    barRef,
+    foldSearchVariants,
+    instance,
+    keptRef,
+    proseOnly,
+    query,
+    revealMatch,
+    rootRef
+  ])
   // Latest caller's handler, so a new one each render never re-runs the search effect.
   const onSearchedRef = useRef(onSearched)
   useLayoutEffect(() => {

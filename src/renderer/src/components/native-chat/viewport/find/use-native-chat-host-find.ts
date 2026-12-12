@@ -56,13 +56,12 @@ type SearchAnswer = {
   result: (NativeChatFindResult & { range: DrawnRange | undefined }) | null
 }
 
-/** Whole-chat Find: the host counts settled stored messages, the drawn transcript adds live, tool
- *  and reasoning text, and a hit outside the drawn rows is brought in before it is selected. */
+/** The host counts settled messages; the renderer adds live prose and reveals host hits. */
 export function useNativeChatHostFind({
   host,
   revealRow,
   ...drawnArgs
-}: Parameters<typeof useNativeChatFindMatches>[0] & {
+}: Omit<Parameters<typeof useNativeChatFindMatches>[0], 'proseOnly'> & {
   host: NativeChatHostFind | null
 } & Pick<NativeChatFind, 'revealRow'>): Pick<
   NativeChatFindMatches,
@@ -171,10 +170,14 @@ export function useNativeChatHostFind({
     setDrawnMatches(matches)
     settleLanding(matches, allMatches)
   }
+  const current = active && answer?.request === request ? answer : null
+  const result = current?.result
+  const incomplete = current !== null && result === null
   const drawn = useNativeChatFindMatches({
     ...drawnArgs,
     foldSearchVariants: host?.foldSearchVariants,
-    onSearched
+    onSearched,
+    proseOnly: active && !incomplete
   })
   // Async answers land through the latest render's view, and only for the query they answer.
   const landRef = useRef((_hit: NativeChatFindHit, _for: string) => {})
@@ -241,9 +244,6 @@ export function useNativeChatHostFind({
     }
   }, [active, fail, search, request, query, range, settled])
 
-  const current = active && answer?.request === request ? answer : null
-  const result = current?.result
-  const incomplete = current !== null && result === null
   const merge = useMemo(
     () => (result ? mergeNativeChatFindMatches(drawnMatches, result, result.range, itemOf) : null),
     [drawnMatches, result, itemOf]
