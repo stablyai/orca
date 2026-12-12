@@ -28,14 +28,15 @@ export function ConversationDescription({
   bodyTextareaRef,
   mentionOptions,
   markdownGitHubRepo,
+  variant = 'card',
   onCancelEdit,
   onStartEdit,
   onSave,
   onDraftChange
 }: {
   imageUploadAddress?: GitHubImageUploadAddress | (() => GitHubImageUploadAddress)
-  authorLabel: string
-  updatedAt: string
+  authorLabel?: string
+  updatedAt?: string
   canEditBody: boolean
   loading: boolean
   detailsLoaded: boolean
@@ -48,6 +49,7 @@ export function ConversationDescription({
   bodyTextareaRef: React.RefObject<HTMLTextAreaElement | null>
   mentionOptions: MentionOption[]
   markdownGitHubRepo: { owner: string; repo: string; host?: string } | null
+  variant?: 'card' | 'plain'
   onCancelEdit: () => void
   onStartEdit: () => void
   onSave: () => void
@@ -61,15 +63,36 @@ export function ConversationDescription({
       onSave()
     }
   }
+  const isPlain = variant === 'plain'
   return (
-    <div className="rounded-lg border border-border/50 bg-card shadow-xs">
-      <div className="flex items-center gap-2 border-b border-border/50 px-3 py-2 text-[12px] text-muted-foreground">
-        <span className="font-medium text-foreground">{authorLabel}</span>
-        <span>
-          {t('auto.components.PullRequestPage.updatedRelativeTime', 'updated {{time}}', {
-            time: formatRelativeTime(updatedAt, intlLocale)
-          })}
-        </span>
+    <div
+      className={
+        isPlain
+          ? 'group/desc relative mb-6'
+          : 'rounded-lg border border-border/50 bg-card shadow-xs'
+      }
+    >
+      <div
+        className={
+          isPlain
+            ? bodyEditing
+              ? 'mb-2 flex items-center justify-end gap-1'
+              : 'absolute right-0 top-0 z-10 can-hover:opacity-0 group-hover/desc:opacity-100 focus-within:opacity-100'
+            : 'flex items-center gap-2 border-b border-border/50 px-3 py-2 text-[12px] text-muted-foreground'
+        }
+      >
+        {!isPlain ? (
+          <>
+            <span className="font-medium text-foreground">{authorLabel}</span>
+            {updatedAt ? (
+              <span>
+                {t('auto.components.PullRequestPage.updatedRelativeTime', 'updated {{time}}', {
+                  time: formatRelativeTime(updatedAt, intlLocale)
+                })}
+              </span>
+            ) : null}
+          </>
+        ) : null}
         {canEditBody && !loading && detailsLoaded ? (
           bodyEditing ? (
             <div className="ml-auto flex items-center gap-1">
@@ -123,7 +146,13 @@ export function ConversationDescription({
           <span aria-hidden="true" className="ml-auto size-7 shrink-0" />
         ) : null}
       </div>
-      <div className="px-4 py-4 text-[14px] leading-relaxed text-foreground">
+      <div
+        className={
+          isPlain
+            ? 'text-[14.5px] leading-[1.65] text-foreground'
+            : 'px-4 py-4 text-[14px] leading-relaxed text-foreground'
+        }
+      >
         {loading && !detailsLoaded ? (
           <DescriptionBodyLoading />
         ) : bodyEditing ? (
@@ -167,7 +196,11 @@ export function ConversationDescription({
             bodyImageUrls={bodyImageUrls}
             variant="document"
             githubRepo={markdownGitHubRepo}
-            className="min-w-0 max-w-full overflow-hidden break-words text-[14px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
+            className={
+              isPlain
+                ? 'min-w-0 max-w-full overflow-hidden break-words text-[14.5px] leading-[1.65] [&_a]:break-all [&_code]:break-words [&_h1]:text-[19px] [&_h2]:text-[19px] [&_h3]:text-[16px] [&_pre]:max-w-full'
+                : 'min-w-0 max-w-full overflow-hidden break-words text-[14px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full'
+            }
           />
         ) : (
           <span className="italic text-muted-foreground">

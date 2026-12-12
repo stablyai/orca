@@ -1,4 +1,3 @@
-import React from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import type { ChecksPanelActiveContentModel } from '../right-sidebar/checks-panel/presentation/active-content-props'
@@ -6,6 +5,7 @@ import type { HostedReviewInfo } from '../../../../shared/source-control/hosted-
 import type { PRCheckDetail } from '../../../../shared/github/checks/check-types'
 import type { PRComment } from '../../../../shared/github/comments/comment-types'
 import type { PRInfo } from '../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItemDetails } from '../../../../shared/github/work-items/work-item-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
@@ -30,9 +30,9 @@ const FIXTURE_WORKTREE: Worktree = {
   isBare: false,
   isMainWorktree: false,
   displayName: 'sync-backoff',
-  comment: '',
+  comment: 'Sync worker floods the API after an outage',
   linkedIssue: null,
-  linkedLinearIssue: null,
+  linkedLinearIssue: 'SAMPLE-112',
   linkedPR: 482,
   isArchived: false,
   isUnread: false,
@@ -65,40 +65,44 @@ const BASE_CHECKS: PRCheckDetail[] = [
   makeCheck('CI / typecheck', 'success', 104)
 ]
 
+const makeComment = (
+  id: number,
+  author: string,
+  body: string,
+  createdAt: string,
+  extra?: Partial<PRComment>
+): PRComment => ({
+  id,
+  author,
+  authorAvatarUrl: '',
+  body,
+  createdAt,
+  url: `https://example.com/sample-org/sample-repo/pull/482#c-${id}`,
+  ...extra
+})
+
 const SAMPLE_COMMENTS: PRComment[] = [
-  {
-    id: 1,
-    author: 'review-bot[bot]',
-    authorAvatarUrl: '',
-    isBot: true,
-    body: 'No blocking issues. One suggestion on `backoff.ts` to cap jitter at 30s.',
-    createdAt: '2026-01-05T08:00:00Z',
-    url: 'https://example.com/sample-org/sample-repo/pull/482#issuecomment-1'
-  },
-  {
-    id: 2,
-    author: 'rev-one',
-    authorAvatarUrl: '',
-    body: 'Should the delay reset after a successful push? Otherwise the next outage starts at the cap.',
-    createdAt: '2026-01-05T08:20:00Z',
-    url: 'https://example.com/sample-org/sample-repo/pull/482#discussion_r2',
-    path: 'src/sync/worker.ts',
-    line: 48,
-    threadId: 'thread-1',
-    isResolved: false
-  },
-  {
-    id: 3,
-    author: 'sample-author',
-    authorAvatarUrl: '',
-    body: 'Yes. Reset in the success branch, pushed in `e4f8a31`.',
-    createdAt: '2026-01-05T08:48:00Z',
-    url: 'https://example.com/sample-org/sample-repo/pull/482#discussion_r3',
-    path: 'src/sync/worker.ts',
-    line: 48,
-    threadId: 'thread-1',
-    isResolved: false
-  }
+  makeComment(
+    1,
+    'review-bot[bot]',
+    'No blocking issues. One suggestion on `backoff.ts` to cap jitter at 30s.',
+    '2026-01-05T08:00:00Z',
+    { isBot: true }
+  ),
+  makeComment(
+    2,
+    'rev-one',
+    'Should the delay reset after a successful push? Otherwise the next outage starts at the cap.',
+    '2026-01-05T08:20:00Z',
+    { path: 'src/sync/worker.ts', line: 48, threadId: 'thread-1', isResolved: false }
+  ),
+  makeComment(
+    3,
+    'sample-author',
+    'Yes. Reset in the success branch, pushed in `e4f8a31`.',
+    '2026-01-05T08:48:00Z',
+    { path: 'src/sync/worker.ts', line: 48, threadId: 'thread-1', isResolved: false }
+  )
 ]
 
 const SAMPLE_STACK: PRInfo['stack'] = {
@@ -181,10 +185,7 @@ function makeModel(overrides: {
     handleLoadCheckDetails: async (check) =>
       check.conclusion === 'failure'
         ? {
-            name: check.name,
-            status: check.status,
-            conclusion: check.conclusion,
-            url: check.url,
+            ...check,
             detailsUrl: check.url,
             startedAt: check.startedAt ?? null,
             completedAt: check.completedAt ?? null,
@@ -202,28 +203,7 @@ function makeModel(overrides: {
                 rawDetails: null
               }
             ],
-            jobs: [
-              {
-                id: 101,
-                name: check.name,
-                status: 'completed',
-                conclusion: 'failure',
-                startedAt: check.startedAt ?? null,
-                completedAt: check.completedAt ?? null,
-                url: check.url,
-                logTail: 'FAIL src/sync/backoff.test.ts > caps exponential delay at 30s',
-                logState: 'available',
-                steps: [
-                  {
-                    name: 'Run unit tests',
-                    status: 'completed',
-                    conclusion: 'failure',
-                    startedAt: null,
-                    completedAt: null
-                  }
-                ]
-              }
-            ]
+            jobs: []
           }
         : null,
     handleAddPRComment: async () => ({ ok: true }),
@@ -260,20 +240,34 @@ function makePR(review: HostedReviewInfo, withStack = false): PRInfo {
   }
 }
 
-function renderTab(model: ChecksPanelActiveContentModel): React.JSX.Element {
-  return (
-    <ConfirmationDialogProvider>
-      <div className="h-[820px] w-full bg-background text-foreground">
-        <PullRequestTabView
-          model={model}
-          refreshError={null}
-          coldChecks={false}
-          coldComments={false}
-          commentsError={null}
-        />
-      </div>
-    </ConfirmationDialogProvider>
-  )
+function makeGitHubDetails(review: HostedReviewInfo): GitHubWorkItemDetails {
+  const u = (login: string) => ({ login, name: null, avatarUrl: '' })
+  return {
+    item: {
+      ...review,
+      id: review.url,
+      type: 'pr',
+      labels: ['sync'],
+      updatedAt: review.updatedAt ?? '2026-01-05T09:02:00Z',
+      author: 'sample-author',
+      authorAvatarUrl: '',
+      headSha: 'e4f8a31',
+      baseRefName: review.baseRefName ?? 'main',
+      branchName: 'feature/sync-backoff',
+      assignees: [u('sample-author')],
+      reviewRequests: [u('rev-two')],
+      latestReviews: [{ login: 'rev-one', state: 'CHANGES_REQUESTED', avatarUrl: '' }]
+    },
+    body: '## Summary\n\n- Retry failed sync pushes with exponential backoff and full jitter capped at 30s.\n- Reset the delay after every successful push and read the cap from `sync.retry.maxDelayMs`.',
+    comments: [],
+    headSha: 'e4f8a31',
+    baseSha: '7c41d0e',
+    checks: [],
+    files: [
+      { path: 'src/sync/backoff.ts', status: 'added', additions: 64, deletions: 0, isBinary: false }
+    ],
+    participants: [u('sample-author'), u('rev-one')]
+  }
 }
 
 const failingReview: HostedReviewInfo = {
@@ -352,7 +346,27 @@ const clickTestId = (id: string) => async (frame: HTMLElement) => {
 const makeFixture = (
   modelArgs: Parameters<typeof makeModel>[0],
   interact?: ReturnType<typeof clickTestId>
-) => defineFixture({ width: 1200, render: () => renderTab(makeModel(modelArgs)), interact })
+) =>
+  defineFixture({
+    width: 1200,
+    render: () => (
+      <ConfirmationDialogProvider>
+        <div className="h-[820px] w-full bg-background text-foreground">
+          <PullRequestTabView
+            model={makeModel(modelArgs)}
+            refreshError={null}
+            coldChecks={false}
+            coldComments={false}
+            commentsError={null}
+            githubDetailsOverride={
+              modelArgs.review.provider === 'github' ? makeGitHubDetails(modelArgs.review) : null
+            }
+          />
+        </div>
+      </ConfirmationDialogProvider>
+    ),
+    interact
+  })
 
 export const failing = makeFixture({
   review: failingReview,

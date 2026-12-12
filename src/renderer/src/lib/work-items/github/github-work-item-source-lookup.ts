@@ -61,6 +61,7 @@ type GitHubWorkItemDetailsLookupArgs = {
   target?: RuntimeClientTarget
   canonical?: boolean
   expectedGhAccount?: GhAccountBinding | null
+  skipChecksAndComments?: boolean
   accepts?: () => boolean
   rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
 }
@@ -250,7 +251,8 @@ export async function lookupGitHubWorkItemDetailsForSource(
       params: {
         repo: getGitHubRuntimeRepoId(sourceContext, args.repoId),
         number: args.number,
-        type: args.type
+        type: args.type,
+        ...(args.skipChecksAndComments ? { skipChecksAndComments: true } : {})
       },
       rpcOptions: {
         ...contract?.sourceRpcOptions,
@@ -270,6 +272,7 @@ export async function lookupGitHubWorkItemDetailsForSource(
           sourceContext,
           number: args.number,
           type: args.type,
+          ...(args.skipChecksAndComments ? { skipChecksAndComments: true } : {}),
           ...exact
         })
     })

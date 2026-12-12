@@ -64,14 +64,16 @@ export function getWorkItemDetailsCacheKey(args: {
   number: number
   ownerRepo?: GitHubOwnerRepo | null
   bindingKey?: string
+  skipChecksAndComments?: boolean
 }): string {
   // NUL-separate routing axes to prevent key collisions; keep repoPath second for path-only invalidation events.
   const sourceKey = args.ownerRepo
     ? githubRepoIdentityKey(args.ownerRepo)
     : (args.issueSourcePreference ?? 'auto')
+  const modeParts = args.skipChecksAndComments ? ['no-checks-comments'] : []
   const keyParts = args.sourceCacheScope
-    ? [args.repoId, args.repoPath, args.sourceCacheScope, sourceKey, args.type]
-    : [args.repoId, args.repoPath, sourceKey, args.type]
+    ? [args.repoId, args.repoPath, args.sourceCacheScope, sourceKey, ...modeParts, args.type]
+    : [args.repoId, args.repoPath, sourceKey, ...modeParts, args.type]
   keyParts.splice(2, 0, ...(args.bindingKey ? [args.bindingKey] : []))
   return [...keyParts, args.number].join('\0')
 }

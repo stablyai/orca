@@ -187,24 +187,38 @@ export function registerGitHubWorkItemHandlers(store: Store, ipc: IpcHandleRegis
         ownerRepo?: GitHubOwnerRepo
         canonical?: boolean
         expectedGhAccount?: GhAccountBinding | null
+        skipChecksAndComments?: boolean
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
       const expectedGhAccount = OptionalGhAccountExpectation.parse(args.expectedGhAccount)
+      const detailsOptions = args.skipChecksAndComments
+        ? { skipChecksAndComments: true }
+        : undefined
       return dispatchWorkItem(
         args,
         repo,
-        expectedGhAccount !== undefined
+        detailsOptions !== undefined
           ? (...params) =>
               getWorkItemDetails(
                 ...params,
                 args.ownerRepo,
                 args.ownerRepo ? args.canonical === true : false,
-                expectedGhAccount
+                expectedGhAccount,
+                detailsOptions
               )
-          : args.ownerRepo
-            ? (...params) => getWorkItemDetails(...params, args.ownerRepo, args.canonical === true)
-            : getWorkItemDetails,
+          : expectedGhAccount !== undefined
+            ? (...params) =>
+                getWorkItemDetails(
+                  ...params,
+                  args.ownerRepo,
+                  args.ownerRepo ? args.canonical === true : false,
+                  expectedGhAccount
+                )
+            : args.ownerRepo
+              ? (...params) =>
+                  getWorkItemDetails(...params, args.ownerRepo, args.canonical === true)
+              : getWorkItemDetails,
         getGitHubLocalGitOptionArgs(store, repo)[0]
       )
     }

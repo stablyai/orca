@@ -15,6 +15,7 @@ export type GitHubWorkItemDetailsArgs = {
   sourceContext?: TaskSourceContext | null
   initialTab?: ItemDialogTab
   projectOrigin?: GitHubItemDialogProjectOrigin
+  skipChecksAndComments?: boolean
   onRefreshAccepted?: (item: GitHubWorkItem) => void
   onReviewRequestsChange?: (
     itemKey: { id: string; repoId: string },

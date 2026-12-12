@@ -32,7 +32,8 @@ export function useGitHubItemTargetIdentity({
   effectiveRepoId,
   sourceContext,
   projectOrigin,
-  bindingKey
+  bindingKey,
+  skipChecksAndComments
 }: {
   workItem: GitHubWorkItem | null
   repoPath: string | null
@@ -40,6 +41,7 @@ export function useGitHubItemTargetIdentity({
   sourceContext?: TaskSourceContext | null
   projectOrigin?: GitHubOwnerRepo
   bindingKey?: string
+  skipChecksAndComments?: boolean
 }) {
   const owner = useGitHubOperationOwner({ repoId: effectiveRepoId, repoPath, sourceContext })
   const issueSourcePreference = owner.issueSourcePreference
@@ -77,7 +79,8 @@ export function useGitHubItemTargetIdentity({
       type: workItem.type,
       number: workItem.number,
       ownerRepo: repository,
-      bindingKey
+      bindingKey,
+      skipChecksAndComments
     })
   }, [
     canUseDetailsRepoContext,
@@ -88,7 +91,8 @@ export function useGitHubItemTargetIdentity({
     issueSourcePreference,
     repository,
     operationScope,
-    bindingKey
+    bindingKey,
+    skipChecksAndComments
   ])
 
   return {
