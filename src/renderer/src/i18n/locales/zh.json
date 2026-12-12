@@ -15920,6 +15920,7 @@
             "cc474e0b8c": "笔记",
             "e131cd7128": "源代码管理仅适用于 Git 存储库",
             "c07b236287": "选择一个工作区以查看更改",
+            "discardStagedFailed": "无法丢弃已暂存的更改",
             "8a5ba6a988": "无法加载提交差异",
             "fe5bd1a610": "创建 {{value0}}...",
             "812cb992ee": "打开于 {{value0}}",
@@ -16043,6 +16044,8 @@
             "discardFailedSampleMore_other": "{{paths}}，另有 +{{count}} 个",
             "discardFailed_other": "无法丢弃 {{count}} 个文件的更改",
             "discardFailedWithSample": "{{error}}（例如 {{paths}}）",
+            "discardStagedKeptWorktree_one": "已取消暂存 {{count}} 个文件，未更改其工作副本",
+            "discardStagedKeptWorktree_other": "已取消暂存 {{count}} 个文件，未更改其工作副本",
             "compareBaseCommitsAhead_other": "领先 {{ref}} {{count}} 个提交",
             "compareBaseCommitsBehind_other": "落后 {{ref}} {{count}} 个提交",
             "branchFilesChangedVsBase_other": "与 {{ref}} 相比更改了 {{count}} 个文件",
@@ -21548,6 +21551,7 @@
         "continueRebaseNeedsNewerHost": "继续变基需要此主机上更新版本的 Orca。请在该主机上更新 Orca"
       },
       "runtimeGitWorkingTreeClient": {
+        "discardStagedNeedsNewerHost": "安全丢弃已暂存的更改需要此主机上安装更新版本的 Orca。请更新 Orca，或使用“取消暂存”并在丢弃前检查更改。",
         "resolveConflictNeedsNewerHost": "解决冲突需要此主机上安装更新版本的 Orca。请更新该主机上的 Orca"
       },
       "bitbucket": {
@@ -26966,6 +26970,7 @@
     "discard": {
       "deleteUntrackedFileDescription": "这将永久删除此未跟踪文件。此操作无法撤销",
       "deleteUntrackedFilesDescription_other": "这将永久删除这 {{count}} 个未跟踪文件。此操作无法撤销",
+      "stagedDescription": "这将还原已暂存的更改并删除已暂存的新文件。同时包含未暂存更改的文件只会取消暂存并保留这些更改。此操作无法撤销。",
       "restoreStagedVersionDescription": "这将恢复最后一个暂存版本并放弃删除，此操作无法撤消",
       "unstagedChangesDescription": "这将恢复对此文件的未暂存更改，此操作无法撤消",
       "unstagedSelectionIncludingUntrackedDescription": "这将还原未暂存的更改，并永久删除此选择中的任何未跟踪文件。此操作无法撤销",

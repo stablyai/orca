@@ -81,6 +81,7 @@
       "deleteUntrackedFileDescription": "Isso excluirá permanentemente este arquivo não rastreado. Essa ação não pode ser desfeita.",
       "deleteUntrackedFilesDescription_other": "Isso excluirá permanentemente estes {{count}} arquivos não rastreados. Essa ação não pode ser desfeita.",
       "deleteUntrackedFilesDescription_many": "Isso excluirá permanentemente estes {{count}} arquivos não rastreados. Essa ação não pode ser desfeita.",
+      "stagedDescription": "Isso reverterá as alterações preparadas e excluirá os novos arquivos preparados. Os arquivos que também têm alterações não preparadas são apenas removidos da preparação e mantêm essas alterações. Essa ação não pode ser desfeita.",
       "restoreStagedVersionDescription": "Isso restaurará a última versão preparada e descartará a exclusão. Essa ação não pode ser desfeita.",
       "unstagedChangesDescription": "Isso reverterá as alterações não preparadas neste arquivo. Essa ação não pode ser desfeita.",
       "unstagedSelectionIncludingUntrackedDescription": "Isso reverterá as alterações não preparadas e excluirá permanentemente quaisquer arquivos não rastreados nesta seleção. Essa ação não pode ser desfeita.",
@@ -4380,6 +4381,7 @@
         "continueRebaseNeedsNewerHost": "Continuar um rebase requer um Orca mais recente neste host. Atualize o Orca nesse host."
       },
       "runtimeGitWorkingTreeClient": {
+        "discardStagedNeedsNewerHost": "Para descartar com segurança as alterações preparadas, é necessária uma versão mais recente do Orca neste host. Atualize o Orca ou use Remover do stage e revise as alterações antes de descartar.",
         "resolveConflictNeedsNewerHost": "Para resolver conflitos, é necessária uma versão mais recente do Orca neste host. Atualize o Orca nesse host."
       },
       "bitbucket": {
@@ -13062,6 +13064,7 @@
             "cc474e0b8c": "Notas",
             "e131cd7128": "O Controle de Versão está disponível somente para repositórios Git",
             "c07b236287": "Selecione um espaço de trabalho para ver as alterações",
+            "discardStagedFailed": "Não foi possível descartar as alterações preparadas",
             "8a5ba6a988": "Falha ao carregar o diff do commit",
             "fe5bd1a610": "Criando {{value0}}...",
             "812cb992ee": "Abrir em {{value0}}",
@@ -13190,6 +13193,9 @@
             "discardFailed_other": "Falha ao descartar {{count}} arquivos",
             "discardFailed_many": "Falha ao descartar {{count}} arquivos",
             "discardFailedWithSample": "{{error}} (por exemplo, {{paths}})",
+            "discardStagedKeptWorktree_one": "{{count}} arquivo removido da área de preparação sem alterar sua cópia de trabalho",
+            "discardStagedKeptWorktree_many": "{{count}} arquivos removidos da área de preparação sem alterar suas cópias de trabalho",
+            "discardStagedKeptWorktree_other": "{{count}} arquivos removidos da área de preparação sem alterar suas cópias de trabalho",
             "compareBaseCommitsAhead_one": "{{count}} commit adiante de {{ref}}",
             "compareBaseCommitsAhead_other": "{{count}} commits adiante de {{ref}}",
             "compareBaseCommitsAhead_many": "{{count}} commits adiante de {{ref}}",
