@@ -1,4 +1,5 @@
-import React, { useCallback, useState } from 'react'
+import React, { Suspense, useCallback, useState } from 'react'
+import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import {
   AlertTriangle,
   Link2,
@@ -34,12 +35,21 @@ import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/sess
 import type { HostHeaderRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { buildHostHeaderMenuModel } from '../../host-lifecycle/host-header-menu-items'
 import { selectStartableStoppedWslDistro } from '../../../wsl-host-stopped/use-stopped-wsl-host'
-import { HostRenameDialog } from '../../host-lifecycle/HostRenameDialog'
-import { HostRemoveDialog } from '../../host-lifecycle/HostRemoveDialog'
-import { RuntimeRepairDialog } from '../../../runtime-access/RuntimeRepairDialog'
 import { resolveHostRemoval } from '../../host-lifecycle/host-rename-remove'
 import { translateHostDisplayLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { runWithFinally } from '@/lib/run-with-finally'
+
+const HostRenameDialog = lazy(() =>
+  import('../../host-lifecycle/HostRenameDialog').then((m) => ({ default: m.HostRenameDialog }))
+)
+const HostRemoveDialog = lazy(() =>
+  import('../../host-lifecycle/HostRemoveDialog').then((m) => ({ default: m.HostRemoveDialog }))
+)
+const RuntimeRepairDialog = lazy(() =>
+  import('../../../runtime-access/RuntimeRepairDialog').then((m) => ({
+    default: m.RuntimeRepairDialog
+  }))
+)
 
 function blockedTitle(
   reason: 'client-too-old' | 'server-too-old',
@@ -297,29 +307,37 @@ export function HostSectionHeaderMenuBody({
           </>
         )}
       </DropdownMenuContent>
-      <HostRenameDialog
-        open={renameOpen}
-        onOpenChange={setRenameOpen}
-        hostId={row.hostId}
-        derivedLabel={row.label}
-      />
-      {runtimeEnvironmentId && (
-        <RuntimeRepairDialog
-          open={repairOpen}
-          onOpenChange={setRepairOpen}
-          environmentId={runtimeEnvironmentId}
-          name={row.label}
-        />
-      )}
-      {removalTarget && (
-        <HostRemoveDialog
-          open={removeOpen}
-          onOpenChange={setRemoveOpen}
-          hostId={row.hostId}
-          label={row.label}
-          target={removalTarget}
-        />
-      )}
+      {renameOpen ? (
+        <Suspense fallback={null}>
+          <HostRenameDialog
+            open
+            onOpenChange={setRenameOpen}
+            hostId={row.hostId}
+            derivedLabel={row.label}
+          />
+        </Suspense>
+      ) : null}
+      {repairOpen && runtimeEnvironmentId ? (
+        <Suspense fallback={null}>
+          <RuntimeRepairDialog
+            open
+            onOpenChange={setRepairOpen}
+            environmentId={runtimeEnvironmentId}
+            name={row.label}
+          />
+        </Suspense>
+      ) : null}
+      {removeOpen && removalTarget ? (
+        <Suspense fallback={null}>
+          <HostRemoveDialog
+            open
+            onOpenChange={setRemoveOpen}
+            hostId={row.hostId}
+            label={row.label}
+            target={removalTarget}
+          />
+        </Suspense>
+      ) : null}
     </>
   )
 }

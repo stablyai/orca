@@ -5,7 +5,6 @@ import { terminalPaneMenuAgentIdProps } from '../context-menu/terminal-pane-menu
 import { TerminalPaneFileDropOwners } from '../input/file-drop/TerminalPaneFileDropOwner'
 import { DaemonActionDialog } from '@/components/shared/useDaemonActions'
 import { hasWorkspaceFileDragType } from '@/lib/files/drop/workspace-file-drag'
-import CloseTerminalDialog from '../layout/close/CloseTerminalDialog'
 import TerminalPaneHeaderOverlay from '../titles/TerminalPaneHeaderOverlay'
 import { showsSplitPaneHeaders } from '../titles/split-pane-header-mode'
 import { AgentLaunchPaneNoticePortal } from '../launch-outcome/AgentLaunchPaneNotice'
@@ -31,6 +30,7 @@ import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useTranslate } from '@/i18n/use-translate'
 
 const TerminalContextMenu = lazy(() => import('../context-menu/TerminalContextMenu'))
+const CloseTerminalDialog = lazy(() => import('../layout/close/CloseTerminalDialog'))
 
 export function TerminalPaneSurface({
   controller
@@ -327,12 +327,16 @@ export function TerminalPaneSurface({
       <TerminalPaneRecoveryPortals controller={controller} />
       <TerminalPaneSleepingPortals controller={controller} />
       <TerminalPaneMobileDriverPortals controller={controller} />
-      <CloseTerminalDialog
-        open={pendingCloseConfirmation !== null}
-        copyKind={pendingCloseConfirmation?.copyKind}
-        onCancel={handleCancelClose}
-        onConfirm={handleConfirmClose}
-      />
+      {pendingCloseConfirmation !== null ? (
+        <Suspense fallback={null}>
+          <CloseTerminalDialog
+            open
+            copyKind={pendingCloseConfirmation.copyKind}
+            onCancel={handleCancelClose}
+            onConfirm={handleConfirmClose}
+          />
+        </Suspense>
+      ) : null}
     </>
   )
 }

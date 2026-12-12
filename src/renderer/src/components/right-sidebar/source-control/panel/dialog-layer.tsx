@@ -1,7 +1,8 @@
-import React from 'react'
+import React, { Suspense } from 'react'
 import { Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { BaseRefPicker } from '@/components/source-control/BaseRefPicker'
+import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import type { BaseRefPicker as BaseRefPickerComponent } from '@/components/source-control/BaseRefPicker'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -12,14 +13,30 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { SourceControlAgentActionDialog } from '../ai/SourceControlAgentActionDialog'
-import { SourceControlTextGenerationDialog } from '../ai/text-generation-dialog'
+import type { SourceControlAgentActionDialog as SourceControlAgentActionDialogComponent } from '../ai/SourceControlAgentActionDialog'
+import type { SourceControlTextGenerationDialog as SourceControlTextGenerationDialogComponent } from '../ai/text-generation-dialog'
 import { SourceControlDiscardDialog } from '../commit/discard-dialog'
 
-type AgentDialogProps = React.ComponentProps<typeof SourceControlAgentActionDialog>
-type BaseRefPickerProps = React.ComponentProps<typeof BaseRefPicker>
+const BaseRefPicker = lazy(() =>
+  import('@/components/source-control/BaseRefPicker').then((m) => ({ default: m.BaseRefPicker }))
+)
+const SourceControlAgentActionDialog = lazy(() =>
+  import('../ai/SourceControlAgentActionDialog').then((m) => ({
+    default: m.SourceControlAgentActionDialog
+  }))
+)
+const SourceControlTextGenerationDialog = lazy(() =>
+  import('../ai/text-generation-dialog').then((m) => ({
+    default: m.SourceControlTextGenerationDialog
+  }))
+)
+
+type AgentDialogProps = React.ComponentProps<typeof SourceControlAgentActionDialogComponent>
+type BaseRefPickerProps = React.ComponentProps<typeof BaseRefPickerComponent>
 type DiscardDialogProps = React.ComponentProps<typeof SourceControlDiscardDialog>
-type TextGenerationDialogProps = React.ComponentProps<typeof SourceControlTextGenerationDialog>
+type TextGenerationDialogProps = React.ComponentProps<
+  typeof SourceControlTextGenerationDialogComponent
+>
 
 export function SourceControlDialogLayer({
   clearNotesOpen,
@@ -173,94 +190,110 @@ export function SourceControlDialogLayer({
           </DialogHeader>
           {/* Why: overflow clips the search field's 3px focus ring; -m-1/p-1 makes room without shifting it. */}
           <div className="-m-1 min-h-0 overflow-y-auto p-1 scrollbar-sleek">
-            <BaseRefPicker
-              repoId={baseRefRepoId}
-              hostId={baseRefHostId}
-              currentBaseRef={pickerBaseRef}
-              onSelect={onSelectBaseRef}
-              onUsePrimary={onUsePrimaryBaseRef}
-            />
+            {baseRefDialogOpen ? (
+              <Suspense fallback={null}>
+                <BaseRefPicker
+                  repoId={baseRefRepoId}
+                  hostId={baseRefHostId}
+                  currentBaseRef={pickerBaseRef}
+                  onSelect={onSelectBaseRef}
+                  onUsePrimary={onUsePrimaryBaseRef}
+                />
+              </Suspense>
+            ) : null}
           </div>
         </DialogContent>
       </Dialog>
 
-      <SourceControlAgentActionDialog
-        open={sourceControlAiActionsVisible && resolveConflictsComposerOpen}
-        onOpenChange={onResolveConflictsComposerOpenChange}
-        actionId="resolveConflicts"
-        recoveryContext={recoveryContext}
-        title={t(
-          'auto.components.right.sidebar.SourceControl.19652ddd76',
-          'Resolve Conflicts With AI'
-        )}
-        description={t(
-          'auto.components.right.sidebar.SourceControl.901140f47d',
-          'Review and edit the full command input before starting an agent.'
-        )}
-        baseCommandInput={resolveConflictsPrompt}
-        worktreeId={worktreeId}
-        groupId={groupId}
-        connectionId={connectionId}
-        repoId={repoId}
-        promptDelivery="submit-after-ready"
-        launchPlatform={launchPlatform}
-        launchSource="conflict_resolution"
-        savedAgentId={savedResolveConflictsAgentId}
-        savedCommandInputTemplate={savedResolveConflictsCommandInputTemplate}
-        savedAgentArgs={savedResolveConflictsAgentArgs}
-        onSaveAgentDefault={onSaveAgentDefault}
-        onOpenSettings={onOpenSourceControlAiSettings}
-        {...resolveConflictsEditor}
-        onLaunched={(backgroundWorkspaceId) =>
-          !backgroundWorkspaceId &&
-          toast.success(
-            t(
-              'auto.components.right.sidebar.SourceControl.e48caaf0dd',
-              'Started an AI agent for the conflicts.'
-            )
-          )
-        }
-      />
-      <SourceControlTextGenerationDialog
-        open={sourceControlAiActionsVisible && commitGenerationDialogOpen}
-        onOpenChange={onCommitGenerationDialogOpenChange}
-        actionId="commitMessage"
-        title={t(
-          'auto.components.right.sidebar.SourceControl.6b122529d4',
-          'Generate Commit Message'
-        )}
-        description={t(
-          'auto.components.right.sidebar.SourceControl.f4c766f1ca',
-          'Choose the agent and command template for this run.'
-        )}
-        generateLabel={t('auto.components.right.sidebar.SourceControl.aee92f8684', 'Generate')}
-        settings={settings}
-        repo={repo}
-        discoveryHostKey={discoveryHostKey}
-        linkedIssue={linkedIssue}
-        onGenerate={onGenerateCommitMessage}
-        onSaveDefaults={onSaveCommitMessageDefaults}
-      />
-      <SourceControlTextGenerationDialog
-        open={sourceControlAiActionsVisible && pullRequestGenerationDialogOpen}
-        onOpenChange={onPullRequestGenerationDialogOpenChange}
-        actionId="pullRequest"
-        title={t(
-          'auto.components.right.sidebar.SourceControl.1a6a6e0bc5',
-          'Generate Hosted Review Details'
-        )}
-        description={t(
-          'auto.components.right.sidebar.SourceControl.f4c766f1ca',
-          'Choose the agent and command template for this run.'
-        )}
-        generateLabel={t('auto.components.right.sidebar.SourceControl.aee92f8684', 'Generate')}
-        settings={settings}
-        repo={repo}
-        discoveryHostKey={discoveryHostKey}
-        linkedIssue={linkedIssue}
-        onGenerate={onGeneratePullRequestFields}
-        onSaveDefaults={onSavePullRequestDefaults}
-      />
+      {sourceControlAiActionsVisible && resolveConflictsComposerOpen ? (
+        <Suspense fallback={null}>
+          <SourceControlAgentActionDialog
+            open
+            onOpenChange={onResolveConflictsComposerOpenChange}
+            actionId="resolveConflicts"
+            recoveryContext={recoveryContext}
+            title={t(
+              'auto.components.right.sidebar.SourceControl.19652ddd76',
+              'Resolve Conflicts With AI'
+            )}
+            description={t(
+              'auto.components.right.sidebar.SourceControl.901140f47d',
+              'Review and edit the full command input before starting an agent.'
+            )}
+            baseCommandInput={resolveConflictsPrompt}
+            worktreeId={worktreeId}
+            groupId={groupId}
+            connectionId={connectionId}
+            repoId={repoId}
+            promptDelivery="submit-after-ready"
+            launchPlatform={launchPlatform}
+            launchSource="conflict_resolution"
+            savedAgentId={savedResolveConflictsAgentId}
+            savedCommandInputTemplate={savedResolveConflictsCommandInputTemplate}
+            savedAgentArgs={savedResolveConflictsAgentArgs}
+            onSaveAgentDefault={onSaveAgentDefault}
+            onOpenSettings={onOpenSourceControlAiSettings}
+            {...resolveConflictsEditor}
+            onLaunched={(backgroundWorkspaceId) =>
+              !backgroundWorkspaceId &&
+              toast.success(
+                t(
+                  'auto.components.right.sidebar.SourceControl.e48caaf0dd',
+                  'Started an AI agent for the conflicts.'
+                )
+              )
+            }
+          />
+        </Suspense>
+      ) : null}
+      {sourceControlAiActionsVisible && commitGenerationDialogOpen ? (
+        <Suspense fallback={null}>
+          <SourceControlTextGenerationDialog
+            open
+            onOpenChange={onCommitGenerationDialogOpenChange}
+            actionId="commitMessage"
+            title={t(
+              'auto.components.right.sidebar.SourceControl.6b122529d4',
+              'Generate Commit Message'
+            )}
+            description={t(
+              'auto.components.right.sidebar.SourceControl.f4c766f1ca',
+              'Choose the agent and command template for this run.'
+            )}
+            generateLabel={t('auto.components.right.sidebar.SourceControl.aee92f8684', 'Generate')}
+            settings={settings}
+            repo={repo}
+            discoveryHostKey={discoveryHostKey}
+            linkedIssue={linkedIssue}
+            onGenerate={onGenerateCommitMessage}
+            onSaveDefaults={onSaveCommitMessageDefaults}
+          />
+        </Suspense>
+      ) : null}
+      {sourceControlAiActionsVisible && pullRequestGenerationDialogOpen ? (
+        <Suspense fallback={null}>
+          <SourceControlTextGenerationDialog
+            open
+            onOpenChange={onPullRequestGenerationDialogOpenChange}
+            actionId="pullRequest"
+            title={t(
+              'auto.components.right.sidebar.SourceControl.1a6a6e0bc5',
+              'Generate Hosted Review Details'
+            )}
+            description={t(
+              'auto.components.right.sidebar.SourceControl.f4c766f1ca',
+              'Choose the agent and command template for this run.'
+            )}
+            generateLabel={t('auto.components.right.sidebar.SourceControl.aee92f8684', 'Generate')}
+            settings={settings}
+            repo={repo}
+            discoveryHostKey={discoveryHostKey}
+            linkedIssue={linkedIssue}
+            onGenerate={onGeneratePullRequestFields}
+            onSaveDefaults={onSavePullRequestDefaults}
+          />
+        </Suspense>
+      ) : null}
     </>
   )
 }

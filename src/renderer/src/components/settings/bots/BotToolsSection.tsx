@@ -1,11 +1,11 @@
-import React, { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
+import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { ChevronDown, Plus, Puzzle, Trash2, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/BotConnectorRow'
 import { ConnectorPageBrowserPicker } from '@/components/bots/ConnectorPageBrowserPicker'
-import { AddBotToolDialog } from '@/components/bots/AddBotToolDialog'
 import { BotToolFinishSignIn } from '@/components/bots/BotToolFinishSignIn'
 import { BotToolKeyEntry, useBotToolKeyFix } from '@/components/bots/BotToolKeyEntry'
 import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/bot-tool-labels'
@@ -31,6 +31,10 @@ import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { ComposioToolRow } from '@/components/bots/composio/ComposioToolRow'
 import { BotToolLogo } from '@/components/bots/apps/BotToolAppRow'
 import { COMPOSIO_SESSION_MCP_URL } from '../../../../../shared/composio/composio-apps'
+
+const AddBotToolDialog = lazy(() =>
+  import('@/components/bots/AddBotToolDialog').then((m) => ({ default: m.AddBotToolDialog }))
+)
 
 function OwnToolRow(props: {
   bot: Bot
@@ -151,7 +155,11 @@ function OwnToolRow(props: {
         >
           {t('settings.bots.edit', 'Edit')}
         </Button>
-        <AddBotToolDialog bot={bot} name={tool.name} open={editing} onOpenChange={setEditing} />
+        {editing ? (
+          <Suspense fallback={null}>
+            <AddBotToolDialog bot={bot} name={tool.name} open onOpenChange={setEditing} />
+          </Suspense>
+        ) : null}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -335,7 +343,11 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
         ) : null}
         <AddToolRow onOpen={() => setAdding(true)} />
       </div>
-      <AddBotToolDialog bot={bot} open={adding} onOpenChange={setAdding} />
+      {adding ? (
+        <Suspense fallback={null}>
+          <AddBotToolDialog bot={bot} open onOpenChange={setAdding} />
+        </Suspense>
+      ) : null}
     </section>
   )
 }
