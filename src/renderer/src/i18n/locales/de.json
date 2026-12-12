@@ -1999,6 +1999,7 @@
       "keywordShare": "teilen"
     },
     "breadcrumb": {
+      "back": "Zurück zu {{label}}",
       "settings": "Einstellungen",
       "label": "Breadcrumb der Einstellungen",
       "close": "Einstellungen schließen",

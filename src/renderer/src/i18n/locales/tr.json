@@ -2533,6 +2533,7 @@
       "keywordShare": "paylaş"
     },
     "breadcrumb": {
+      "back": "{{label}} sayfasına dön",
       "settings": "Ayarlar",
       "label": "Ayarlar gezinme yolu",
       "close": "Ayarları kapat",

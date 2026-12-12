@@ -2368,6 +2368,7 @@
       "keywordShare": "share"
     },
     "breadcrumb": {
+      "back": "Back to {{label}}",
       "settings": "Settings",
       "label": "Settings breadcrumb",
       "close": "Close settings",

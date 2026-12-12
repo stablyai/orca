@@ -306,7 +306,7 @@ export function SettingsSidebar({
           <div className="space-y-5 ps-3 pe-[max(0px,calc(0.75rem_-_100cqi_+_100%))]">
             {generalGroups.map((group) => (
               <div key={group.id} className="space-y-1">
-                <p className="px-3 text-2xs font-semibold uppercase tracking-wider text-worktree-sidebar-foreground/65">
+                <p className="px-3 text-2xs font-semibold uppercase tracking-wider text-worktree-sidebar-foreground">
                   {group.title}
                 </p>
                 <div>
@@ -360,7 +360,7 @@ export function SettingsSidebar({
             ))}
 
             <div className="space-y-1">
-              <p className="px-3 text-2xs font-semibold uppercase tracking-wider text-worktree-sidebar-foreground/65">
+              <p className="px-3 text-2xs font-semibold uppercase tracking-wider text-worktree-sidebar-foreground">
                 {t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')}
               </p>
 

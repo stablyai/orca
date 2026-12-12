@@ -873,6 +873,7 @@
       "keywordShare": "compartir"
     },
     "breadcrumb": {
+      "back": "Volver a {{label}}",
       "settings": "Ajustes",
       "label": "Ruta de navegación de Ajustes",
       "close": "Cerrar ajustes",

@@ -1341,6 +1341,7 @@
       "keywordShare": "공유"
     },
     "breadcrumb": {
+      "back": "{{label}}(으)로 돌아가기",
       "settings": "설정",
       "label": "설정 이동 경로",
       "close": "설정 닫기",

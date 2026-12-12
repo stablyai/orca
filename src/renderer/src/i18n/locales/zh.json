@@ -1174,6 +1174,7 @@
       "teamManaged": "由你的团队设置"
     },
     "breadcrumb": {
+      "back": "返回{{label}}",
       "settings": "设置",
       "label": "设置导航路径",
       "close": "关闭设置",

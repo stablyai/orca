@@ -1492,6 +1492,7 @@
       "keywordShare": "partager"
     },
     "breadcrumb": {
+      "back": "Retour à {{label}}",
       "settings": "Paramètres",
       "label": "Fil d'Ariane des paramètres",
       "close": "Fermer les paramètres",

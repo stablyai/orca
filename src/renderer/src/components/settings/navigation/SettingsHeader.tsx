@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
-import { ChevronRight, X } from 'lucide-react'
+import { ArrowLeft, ChevronRight, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { BreadcrumbButton } from '../../ui/breadcrumb-button'
@@ -39,6 +39,10 @@ export function SettingsHeader({
   const scrolled = useIsScrolledPastTop(scrollElement)
   const closeLabel = t('settings.breadcrumb.close', 'Close settings')
   const rootLabel = t('settings.breadcrumb.settings', 'Settings')
+  const back = subPageTitle ? onParent : groupTitle ? onGroup : undefined
+  const backLabel = t('settings.breadcrumb.back', 'Back to {{label}}', {
+    label: subPageTitle ? title : (groupTitle ?? rootLabel)
+  })
   const separator = <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
   return (
     <header
@@ -49,6 +53,16 @@ export function SettingsHeader({
       )}
     >
       {navigationToggle}
+      {back ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon-sm" onClick={back} aria-label={backLabel}>
+              <ArrowLeft />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{backLabel}</TooltipContent>
+        </Tooltip>
+      ) : null}
       <nav
         aria-label={t('settings.breadcrumb.label', 'Settings breadcrumb')}
         className="flex min-w-0 items-center gap-2"

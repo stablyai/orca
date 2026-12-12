@@ -2192,6 +2192,7 @@
       "keywordShare": "分享"
     },
     "breadcrumb": {
+      "back": "返回{{label}}",
       "settings": "設定",
       "label": "設定階層導覽",
       "close": "關閉設定",

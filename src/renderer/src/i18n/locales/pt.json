@@ -2828,6 +2828,7 @@
       "skills": "Skills"
     },
     "breadcrumb": {
+      "back": "Voltar para {{label}}",
       "settings": "Configurações",
       "label": "Trilha de navegação das configurações",
       "close": "Fechar configurações",
