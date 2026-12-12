@@ -26,12 +26,14 @@ export const openTelegramClaim = (
   claim: { bot: ConnectorTelegramBotStatus; code: string }
 ): number => telegramSetup.open(bot, { initialStep: { kind: 'claim', ...claim, error: null } })
 
-function TelegramSetupDialogHost({
-  current
-}: {
-  current: NonNullable<ReturnType<typeof telegramSetup.useRequest>>
-}): React.JSX.Element {
-  const liveBot = useBots().find((entry) => isSameBot(entry, current.bot))
+export function TelegramSetupMount(): React.JSX.Element | null {
+  const current = telegramSetup.useRequest()
+  const liveBot = useBots(Boolean(current)).find(
+    (entry) => current && isSameBot(entry, current.bot)
+  )
+  if (!current) {
+    return null
+  }
   return (
     <Suspense fallback={null}>
       <BotTelegramSetupDialog
@@ -48,12 +50,4 @@ function TelegramSetupDialogHost({
       />
     </Suspense>
   )
-}
-
-export function TelegramSetupMount(): React.JSX.Element | null {
-  const current = telegramSetup.useRequest()
-  if (!current) {
-    return null
-  }
-  return <TelegramSetupDialogHost current={current} />
 }

@@ -13,7 +13,7 @@ import { StructuredAgentSessionAttentionBridge } from '../components/native-chat
 import { StructuredAgentSessionStatusBridge } from '../components/native-chat/session/status/StructuredAgentSessionStatusBridge'
 import { NativeChatVisualGuestThemePublisher } from '../components/native-chat/media/visuals/NativeChatVisualGuestThemePublisher'
 import { usePairedMobileDevices } from '../components/mobile/paired-mobile-devices'
-import { useBotsEnabled } from '@/lib/bot-catalog'
+import { useBotSlackIcons } from '../components/bots/use-bot-slack-icons'
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
 
 const DashboardPopoutBridge = lazy(
@@ -21,9 +21,6 @@ const DashboardPopoutBridge = lazy(
 )
 const AgentListVerdictPublisher = lazy(
   () => import('../components/activity/paired-clients/agent-list-verdict-publisher')
-)
-const BotSlackIconsHost = lazy(() =>
-  import('../components/bots/BotSlackIconsHost').then((m) => ({ default: m.BotSlackIconsHost }))
 )
 
 /** Isolate high-churn subscriptions from App rendering; services outlive their consuming surfaces. */
@@ -37,15 +34,11 @@ export function AppBackgroundServices(): React.JSX.Element {
     !isPairedWebClientWindow() && Boolean(window.api.agentStatus?.publishListVerdicts)
   // The list builds on every agent update, so only a desktop with a paired phone pays for it.
   const { hasPairedDevice } = usePairedMobileDevices({ enabled: canPublishAgentList })
-  const botsEnabled = useBotsEnabled()
+  // A Slack-linked bot's colored or dressed mascot is drawn here, from the bots list once anything loads it.
+  useBotSlackIcons()
 
   return (
     <>
-      {botsEnabled ? (
-        <Suspense fallback={null}>
-          <BotSlackIconsHost />
-        </Suspense>
-      ) : null}
       <NativeChatVisualGuestThemePublisher />
       <WorkspacePortScanner enabled={workspaceSessionReady} />
       <ActiveWorkspaceSyncGate />

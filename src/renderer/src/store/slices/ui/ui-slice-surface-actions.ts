@@ -1,4 +1,5 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import { revokeCustomPetBlobUrl } from '../../../components/pet/pet-blob-cache'
 import { DEFAULT_PET_ID } from '../../../components/pet/pet-model-ids'
 import {
   PET_SIZE_DEFAULT,
@@ -136,9 +137,7 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
         }
         window.api.ui.set(ipcPayload).catch(console.error)
         // Why: revoke the cached blob: URL so the Blob is released, not leaked for the session.
-        void import('../../../components/pet/pet-blob-cache').then(({ revokeCustomPetBlobUrl }) => {
-          revokeCustomPetBlobUrl(id)
-        })
+        revokeCustomPetBlobUrl(id)
         // Why: best-effort delete — bytes owned by main; fresh-UUID imports mean an orphaned file is never re-referenced.
         window.api.pet.delete(id, target.fileName, target.kind).catch(console.error)
         const partial: Partial<UISlice> = { customPets: next }
