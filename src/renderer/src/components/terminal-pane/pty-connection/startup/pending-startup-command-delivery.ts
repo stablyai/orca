@@ -1,4 +1,5 @@
 import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
+import { registerPendingInsertCancellation } from '../../input/paste/terminal-pane-paste-dispatch'
 import { executeTerminalStartupCommandPaste } from '../../input/paste/terminal-startup-command-paste'
 import { resolveTerminalPasteRuntime } from '../../input/paste/terminal-paste-runtime'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
@@ -11,6 +12,14 @@ export function bindPendingStartupCommandDelivery(session: ConnectPanePtySession
     !session.disposed &&
     session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport &&
     session.transport.getPtyId() === ptyId
+  const pending: PendingStartupCommand | null = session.pendingStartupCommand
+  if (pending?.appendEnter === false) {
+    registerPendingInsertCancellation(session.transport, (ptyId) => {
+      if (session.pendingStartupCommand === pending && isStartupPasteTargetCurrent(ptyId)) {
+        session.pendingStartupCommand = null
+      }
+    })
+  }
   const runTerminalPasteStartupCommand = async (
     { command, appendEnter }: PendingStartupCommand,
     current: () => boolean

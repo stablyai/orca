@@ -1,4 +1,5 @@
 import { Terminal } from '@xterm/xterm'
+import { pasteTextIntoTerminalPane } from '../input/paste/terminal-pane-paste-dispatch'
 import { installTerminalInputActivity } from './input/terminal-input-activity'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { bindDeferredColdRestoreAndSnapshot } from './deferred-cold-restore-and-snapshot'
@@ -8,7 +9,7 @@ import { bindRendererOrderedSequence } from './output/renderer-ordered-sequence'
 import { bindHiddenOutputRestoreChunk } from './output-restore/hidden-output-restore-chunk'
 import { bindStartupDraftPaste } from './startup/startup-draft-paste'
 
-function createStartupPasteSession(appendEnter?: boolean) {
+function createStartupPasteSession(appendEnter?: boolean, ptyId = 'pty-1') {
   const pastedTexts: string[] = []
   const sentInputs: { data: string; kind: string | undefined }[] = []
   const terminal = new Terminal({ allowProposedApi: true })
@@ -18,7 +19,7 @@ function createStartupPasteSession(appendEnter?: boolean) {
   terminal.onData((text) => pastedTexts.push(text))
   terminal.write = (_data, callback) => callback?.()
   const transport = {
-    getPtyId: () => 'pty-1',
+    getPtyId: () => ptyId,
     isHoldingInput: () => false,
     sendInput: vi.fn((data: string, kind?: string) => {
       sentInputs.push({ data, kind })
@@ -151,6 +152,41 @@ describe('startup terminal-paste Append Enter behavior', () => {
     expect(pastedTexts).toEqual(['x'])
     expect(sentInputs).toEqual([])
     expect(session.pendingStartupCommand).toBeNull()
+  })
+
+  it('cancels only the target draft before the first chunk of a user paste', async () => {
+    vi.useRealTimers()
+    const { session, pastedTexts } = createStartupPasteSession(false)
+    const other = createStartupPasteSession(false, 'pty-2').session
+    const text = 'x'.repeat(65 * 1024)
+    const chunks: string[] = []
+    session.transport.sendInputAccepted = (data) => {
+      expect(session.pendingStartupCommand).toBeNull()
+      chunks.push(data)
+      return Promise.resolve(true)
+    }
+
+    const result = await pasteTextIntoTerminalPane({
+      pane: session.pane,
+      text,
+      source: 'keyboard',
+      ptyId: session.transport.getPtyId(),
+      transport: session.transport,
+      runtime: { platform: 'win32', runtimeKey: 'local', kind: 'local', isWindowsConpty: true },
+      inputKind: 'driving',
+      isTargetCurrent: () => true,
+      canContinue: () => true
+    })
+
+    expect(result.status).toBe('pasted')
+    expect(chunks.length).toBeGreaterThan(1)
+    expect(chunks.join('')).toBe(text)
+    expect(other.pendingStartupCommand?.command).toBe('echo hello')
+
+    vi.useFakeTimers()
+    session.dataCallback('PS C:\\> ')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(pastedTexts).toEqual([])
   })
 
   it('submits a later agent resume after an insert-only quick command', async () => {

@@ -27,6 +27,17 @@ type PasteTextIntoTerminalPaneArgs = {
 }
 
 const startupPasteTerminals = new WeakSet<object>()
+const pendingInsertCancellations = new WeakMap<
+  NonNullable<PasteTextIntoTerminalPaneArgs['transport']>,
+  (ptyId: string) => void
+>()
+
+export function registerPendingInsertCancellation(
+  transport: PtyTransport,
+  cancel: (ptyId: string) => void
+): void {
+  pendingInsertCancellations.set(transport, cancel)
+}
 
 export function isDispatchingStartupPaste(terminal: object): boolean {
   return startupPasteTerminals.has(terminal)
@@ -70,7 +81,17 @@ export async function pasteTextIntoTerminalPane({
     },
     writePty:
       ptyId !== null && !isHolding()
-        ? (data, signal) => writeTerminalPastePtyInput(transport, data, inputKind, signal)
+        ? (data, signal) => {
+            // Chunked pastes bypass xterm's user-input signal.
+            if (inputKind === 'driving' && transport) {
+              const cancel = pendingInsertCancellations.get(transport)
+              if (cancel) {
+                pendingInsertCancellations.delete(transport)
+                cancel(ptyId)
+              }
+            }
+            return writeTerminalPastePtyInput(transport, data, inputKind, signal)
+          }
         : undefined,
     isTargetCurrent,
     canContinue: () => canContinue() && !isHolding()
