@@ -48,6 +48,26 @@ it('blocks windows that reset before a spent longer window, never the longer one
   ).toBe(0)
 })
 
+it('never dims a spent window that frees up last, and lets every spent window block', () => {
+  // Equal resets: the longer spent window frees up last and the shorter one blocks nothing.
+  const tiedSession = win(100, 300, 3 * HOUR)
+  const tiedWeekly = win(100, 10_080, 3 * HOUR)
+  const tied = getBlockedUsageWindows(limits({ session: tiedSession, weekly: tiedWeekly }))
+  expect([...tied]).toEqual([[tiedSession, tiedWeekly]])
+
+  // A spent 5h blocks a month ending first, even when the spent weekly's reset is unknown.
+  const session = win(100, 300, 4 * HOUR)
+  const weekly = win(100, 10_080, null)
+  const monthly = win(0, 43_200, 3 * HOUR)
+  const mixed = getBlockedUsageWindows(
+    limits({ provider: 'opencode-go', session, weekly, monthly })
+  )
+  expect([...mixed]).toEqual([
+    [session, weekly],
+    [monthly, session]
+  ])
+})
+
 it('blocks nothing while overage carries turns', () => {
   const p = limits({
     session: win(0, 300, 3 * HOUR),
@@ -82,9 +102,11 @@ it('blocks within each grouped pool independently', () => {
   const claudeWeek = pool('Claude and GPT', 100, 10_080, 47 * HOUR)
   const gemini5h = pool('Gemini', 0, 300, 2 * HOUR)
   const geminiWeek = pool('Gemini', 20, 10_080, 47 * HOUR)
+  // A spent window with no reset or length can't be placed, so it neither blocks nor hides one.
+  const unplaced = { ...pool('Claude and GPT', 100, 0, 0), resetsAt: null }
   const p = limits({
     provider: 'antigravity',
-    buckets: [claude5h, claudeWeek, gemini5h, geminiWeek]
+    buckets: [claude5h, unplaced, claudeWeek, gemini5h, geminiWeek]
   })
   expect([...getBlockedUsageWindows(p)]).toEqual([[claude5h, claudeWeek]])
 })
