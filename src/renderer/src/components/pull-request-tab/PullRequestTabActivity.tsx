@@ -21,6 +21,7 @@ import { openAnnotationLocation } from '@/components/editor/check-details/action
 import type { ChecksPanelActiveContentModel } from '@/components/right-sidebar/checks-panel/presentation/active-content-props'
 import { ResolvedCommentGroupsSection } from '@/components/right-sidebar/checks-panel/comments/comment-group'
 import { CommentsListLoading } from '@/components/right-sidebar/checks-panel/comments/comments-list-loading'
+import { checksPanelReviewStableKey } from '@/components/right-sidebar/checks-panel/comments/pr-comments-ai-launch-ack'
 import { RightPanelCommentComposer } from '@/components/right-sidebar/checks-panel/comments/right-panel-comment-composer'
 import {
   getPRCommentsListDisplayModeLabel,
@@ -269,7 +270,9 @@ export function PullRequestTabActivity({
       ) : comments.length === 0 ? (
         !emptyReadError &&
         model.commentsLoaded && (
-          <div className="py-4 text-xs text-muted-foreground">{emptyCopy}</div>
+          <div className="py-4 text-xs text-muted-foreground">
+            {t('auto.lib.pr.comment.audience.empty.all', 'No comments yet.')}
+          </div>
         )
       ) : state.visibleComments.length === 0 ? (
         <div className="py-4 text-xs text-muted-foreground">{emptyCopy}</div>
@@ -311,6 +314,7 @@ export function PullRequestTabActivity({
       {onAddComment ? (
         <div className="mt-4">
           <RightPanelCommentComposer
+            key={checksPanelReviewStableKey(model.stateRequestKey)}
             imageUploadAddress={imageUploadAddress}
             placeholder={t('pullRequestTab.activity.leaveComment', 'Leave a comment…')}
             submitLabel={t('pullRequestTab.activity.commentSubmit', 'Comment')}
