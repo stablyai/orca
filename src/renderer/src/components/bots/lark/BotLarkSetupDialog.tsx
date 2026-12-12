@@ -19,11 +19,10 @@ import { useBotComputerLabel, useBotHostLabel } from '../use-bot-host-label'
 import {
   LarkConnectedStep,
   LarkManualFinishStep,
-  LarkPendingAdminStep,
   manualConnectedEvent,
   pollManualFinish
 } from './BotLarkManualFinishStep'
-import { LarkManualStep, LarkRegionAndQrSteps } from './BotLarkSetupSteps'
+import { LarkManualStep, LarkPendingAdminStep, LarkRegionAndQrSteps } from './BotLarkSetupSteps'
 import {
   INITIAL_LARK_SETUP_STEP,
   LARK_SETUP_ERR,

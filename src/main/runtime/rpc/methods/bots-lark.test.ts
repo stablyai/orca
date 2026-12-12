@@ -431,7 +431,7 @@ describe('BOT_LARK_METHODS', () => {
     expect(host.router.getActivePairingCode(APP_ID)).toBe(liveCode)
   })
 
-  it('returns refreshed Lark app name through FakeLarkServer manual pairing and supports QR retry after denied/expired', async () => {
+  it('returns refreshed Lark app name through FakeLarkServer manual pairing', async () => {
     process.env.ORCA_TEST_LARK_CONNECTOR = '1'
     const server = new FakeLarkServer()
     server.registerApp({

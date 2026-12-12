@@ -11,11 +11,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
 import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
+import { AttentionDot } from '../AttentionDot'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
 import { formatQrCountdown } from '../connector-qr-countdown'
 import { ConnectorQrStep } from '../ConnectorQrStep'
 import {
   LARK_SETUP_ERR,
+  larkAdminApprovalUrl,
+  larkAppDisplayName,
   larkDeveloperConsoleUrl,
   larkManualPermissionsJson,
   larkRegionSupportsQr,
@@ -147,6 +150,11 @@ export function LarkRegionAndQrSteps(
         {t('bots.lark.setup.getNewCode', 'Get a new code')}
       </Button>
     )
+    const waiting = countdown
+      ? t('bots.lark.setup.waitingCountdown', 'Waiting for scan · expires in {{time}}', {
+          time: countdown
+        })
+      : t('bots.lark.setup.waitingShort', 'Waiting for scan…')
     const status = p.step.error ? (
       <p role="alert" className="text-xs text-destructive">
         {p.step.error === LARK_SETUP_ERR.denied
@@ -162,13 +170,7 @@ export function LarkRegionAndQrSteps(
     ) : (
       <p role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         <Loader2 className="size-3 animate-spin" />
-        <span>
-          {countdown
-            ? t('bots.lark.setup.waitingCountdown', 'Waiting for scan · expires in {{time}}', {
-                time: countdown
-              })
-            : t('bots.lark.setup.waitingShort', 'Waiting for scan…')}
-        </span>
+        <span>{waiting}</span>
       </p>
     )
     return (
@@ -229,6 +231,55 @@ export function LarkRegionAndQrSteps(
               {manualLabel}
             </span>
           </span>
+        </Button>
+      </DialogFooter>
+    </div>
+  )
+}
+
+export function LarkPendingAdminStep(
+  p: LarkStepCommon & {
+    step: Extract<LarkSetupStep, { kind: 'pending-admin' }>
+    onCheckAgain: () => void
+  }
+): React.JSX.Element {
+  const t = useTranslate()
+  const org = p.step.app.tenantName || t('bots.lark.setup.yourOrg', 'Your organization')
+  const appName = larkAppDisplayName(p.step.app.botName, p.botName)
+  return (
+    <div className="space-y-4">
+      <p className="text-sm leading-relaxed">
+        {t(
+          'bots.lark.setup.pendingBody',
+          '{{org}} requires a {{service}} admin to approve {{name}}’s group-message permission before it can read unmentioned thread replies.',
+          { org, service: p.service, name: p.botName }
+        )}
+      </p>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        <BotHowToAsk
+          text={t(
+            'bots.lark.setup.pendingDetail',
+            'Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.',
+            { name: appName, ...HOW_TO_ASK_ESCAPED }
+          )}
+        />
+      </p>
+      <div className="flex items-center gap-2 text-[13px] text-muted-foreground" role="status">
+        <AttentionDot />
+        {t('bots.lark.setup.pendingStatus', 'Waiting for approval in {{org}}…', { org })}
+      </div>
+      <CopyFieldRow
+        text={larkAdminApprovalUrl(p.step.region, p.step.app.appId)}
+        label={t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')}
+      />
+      <LarkErrorAlert error={p.step.error} service={p.service} />
+      <DialogFooter>
+        <Button variant="ghost" onClick={p.onClose}>
+          {t('bots.discord.setup.close', 'Close')}
+        </Button>
+        <Button autoFocus disabled={p.busy} onClick={p.onCheckAgain}>
+          {p.busy && <Loader2 className="size-3.5 animate-spin" />}
+          {t('bots.lark.setup.checkAgain', 'Check again')}
         </Button>
       </DialogFooter>
     </div>
