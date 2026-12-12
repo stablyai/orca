@@ -1,5 +1,6 @@
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import { createHash } from 'node:crypto'
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -133,11 +134,29 @@ export function inferCapturedClaudeAgentTeamsMode(
   return currentMode
 }
 
+/** The repo's terminal platform, with the precedence launches and resume use: project override, WSL-share path, global default. */
 export function getAgentLaunchPlatformForRepo(
   repo: Pick<Repo, 'connectionId' | 'executionHostId' | 'path'>,
   projectRuntime?: ProjectExecutionRuntimeResolution
 ): NodeJS.Platform {
-  return getRepoRoutingConnectionId(repo)
-    ? remoteExecutionPlatform(repo.path)
-    : executionRuntimePlatform(projectRuntime, undefined, process.platform)
+  if (getRepoRoutingConnectionId(repo)) {
+    return remoteExecutionPlatform(repo.path)
+  }
+  // Why: a global default must not outrank a WSL-share path (getWorkspaceRuntimePreference); the phone
+  // reads win32 as the Windows namespace and refuses to resume the WSL session. Path-only: no wsl.exe.
+  const pathDecides = !isProjectRuntimeOverride(projectRuntime) && isWslUncPath(repo.path)
+  return executionRuntimePlatform(
+    pathDecides ? undefined : projectRuntime,
+    repo.path,
+    process.platform
+  )
+}
+
+function isProjectRuntimeOverride(runtime: ProjectExecutionRuntimeResolution | undefined): boolean {
+  if (!runtime) {
+    return false
+  }
+  return runtime.status === 'resolved'
+    ? runtime.runtime.reason === 'project-override'
+    : runtime.repair.source === 'project-override'
 }
