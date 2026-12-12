@@ -15,6 +15,7 @@ import {
 } from '../../../../src/shared/quick-open/quick-open-path-search'
 import type { FilterState, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
+import { withFilteredOutAncestors } from './workspace-lineage-ancestors'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
 
 // Idle prompts have no recent output; live terminals or unread output still count as active.
@@ -105,14 +106,21 @@ export function filterWorktrees(
   childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>,
   extraSearchMatch?: (worktree: Worktree) => boolean
 ): Worktree[] {
-  const result = filterWorkspaceRows(
+  const facts = phoneRowFacts(
     worktrees,
-    filters,
-    phoneRowFacts(worktrees, repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity)
+    repoHostIdByRepoId,
+    hiddenProjects,
+    childrenByParentIdentity
   )
+  const result = filterWorkspaceRows(worktrees, filters, facts)
   const q = toComposedSearchQuery(search.trim())
   if (!q.lower) {
-    return result
+    return withFilteredOutAncestors(
+      result,
+      worktrees,
+      childrenByParentIdentity,
+      (w) => !facts.isInHiddenProject(w)
+    )
   }
   const extraDescendants = new Set<string>()
   if (extraSearchMatch && childrenByParentIdentity?.size) {
