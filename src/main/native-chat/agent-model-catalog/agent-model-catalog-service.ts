@@ -39,8 +39,13 @@ export function createAgentModelCatalogService(
   const unbindRefresh = onAgentsRefreshedOnHost((userInitiated) =>
     deps.store.refreshInputs(userInitiated)
   )
-  // A listing that failed because the agent was missing must rerun once Orca installs it.
-  const unbindReleases = onManagedRuntimeReleasesChanged(() => deps.store.refreshInputs(false))
+  // Retire bound scopes when Orca's installed copy changes, and clear missing-CLI failures on any settle.
+  const unbindReleases = onManagedRuntimeReleasesChanged((agent, releaseChanged) => {
+    if (releaseChanged) {
+      deps.store.expireLaunchScopes((catalogAgent) => catalogAgent === agent)
+    }
+    deps.store.refreshInputs(false)
+  })
   const tasks = new Set<Promise<unknown>>()
   const lifetime = new AbortController()
   const admission = new AgentModelCatalogAdmission()
