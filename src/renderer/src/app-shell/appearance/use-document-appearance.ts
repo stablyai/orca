@@ -82,7 +82,7 @@ export function useDocumentAppearance(): void {
 
   const sidebarTint = useAppStore(
     useShallow((s) =>
-      s.settings
+      s.settings?.leftSidebarAppearanceMode === 'tinted'
         ? {
             leftSidebarAppearanceMode: s.settings.leftSidebarAppearanceMode,
             leftSidebarTintColor: s.settings.leftSidebarTintColor,
