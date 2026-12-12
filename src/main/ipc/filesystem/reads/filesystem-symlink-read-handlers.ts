@@ -4,7 +4,7 @@ import {
   findSymlinkBelowRoot,
   resolveSymlinkedFileBelowRoot
 } from '../../../filesystem/local-file-io/filesystem-symlink-ancestor'
-import { resolveDesktopAuthorizedPath } from '../access/local-file-access-resolution'
+import { resolveDesktopAuthorizedPathWithAsyncHome } from '../access/desktop-authorized-path-async-home'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
@@ -14,7 +14,9 @@ export function registerSymlinkReadHandlers(
 ): void {
   // Why the root: these only lstat or realpath a path lexically below it, never list or read.
   const belowAuthorizedRoot = <T>(rootPath: string, probe: () => Promise<T>): Promise<T> =>
-    guardWslUncPathAccess(rootPath, () => resolveDesktopAuthorizedPath(rootPath, store).then(probe))
+    guardWslUncPathAccess(rootPath, () =>
+      resolveDesktopAuthorizedPathWithAsyncHome(rootPath, store).then(probe)
+    )
 
   ipc.handle(
     'fs:findSymlinkBelowRoot',

@@ -27,8 +27,10 @@ const target: EditorExternalWatchTarget = {
   connectionId: undefined,
   runtimeEnvironmentId: null
 }
-const resolveSymlinkedFile = vi.fn(async ({ filePath }: { rootPath: string; filePath: string }) =>
-  filePath === '/repo/link.md' ? '/repo/target.md' : null
+// Typed like the bridge so a test can retarget the link to another path.
+const resolveSymlinkedFile = vi.fn(
+  async ({ filePath }: { rootPath: string; filePath: string }): Promise<string | null> =>
+    filePath === '/repo/link.md' ? '/repo/target.md' : null
 )
 
 beforeEach(() => {
