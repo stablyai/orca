@@ -46,6 +46,7 @@ import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-
 import { useTranslate } from '@/i18n/use-translate'
 import { JsonSchemaProblems } from './JsonSchemaProblems'
 import { VimStatusBar } from './VimStatusBar'
+import { appStoreActions } from '@/store/actions'
 
 type MonacoEditorProps = {
   fileId: string
@@ -124,8 +125,8 @@ export default function MonacoEditor({
   const selectionClipboard = useAppStore(
     (s) => s.settings?.primarySelectionMiddleClickPaste ?? isLinuxUserAgent()
   )
-  const setPendingEditorReveal = useAppStore((s) => s.setPendingEditorReveal)
-  const setEditorCursorLine = useAppStore((s) => s.setEditorCursorLine)
+  const setPendingEditorReveal = appStoreActions.setPendingEditorReveal
+  const setEditorCursorLine = appStoreActions.setEditorCursorLine
   const typography = useEditorTypography()
   const typographyOptions = useMemo(() => monacoTypographyOptions(typography), [typography])
   // Mirrors Monaco's automatic spacing closely enough to size before mount.
