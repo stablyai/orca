@@ -23,13 +23,11 @@ export function isOrcadExecutableArtifact(filename: string): boolean {
   )
 }
 
-export function orcadBunRuntimeFilename(target: string): string {
-  return isWindowsTarget(target) ? ORCAD_WINDOWS_BUN_RUNTIME_FILENAME : ORCAD_BUN_RUNTIME_FILENAME
-}
+export const orcadBunRuntimeFilename = (target: string): string =>
+  isWindowsTarget(target) ? ORCAD_WINDOWS_BUN_RUNTIME_FILENAME : ORCAD_BUN_RUNTIME_FILENAME
 
-function isWindowsTarget(target: string): boolean {
-  return target === 'win32' || target.startsWith('win32-')
-}
+const isWindowsTarget = (target: string): boolean =>
+  target === 'win32' || target.startsWith('win32-')
 
 /** A Node slot's server target (e.g. linux-x64-musl); `.build-target` would mark it as Bun. */
 export const ORCAD_SERVER_TARGET_FILENAME = '.server-target'
@@ -294,6 +292,8 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: 'stt-worker.js' },
   // Reads a Drive PDF's text off the event loop for `orca drive read`.
   { filename: 'google-pdf-text-worker-entry.js' },
+  // Lists sites with cookies in a source browser profile off the event loop.
+  { filename: 'browser-cookie-source-sites-worker-entry.js' },
   // The forked computer sidecar finds platform runtimes beside itself (#31777).
   { filename: ORCAD_COMPUTER_SIDECAR_ENTRY },
   ...ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS.map((filename) => ({ filename })),
@@ -376,15 +376,16 @@ export function orcadArtifactFilenames(
 
 /** Files shared by every template target; the rest live under `targets/<target>/`. */
 export function orcadTemplateCommonFilenames(mobileWebAssets: readonly string[]): string[] {
-  const filenames = ORCAD_ARTIFACTS.filter(
-    (artifact) =>
-      !artifact.optional &&
-      artifact.filename !== ORCAD_SERVER_TARGET_FILENAME &&
-      artifact.filename !== ORCAD_NODE_RUNTIME_MARKER_FILENAME &&
-      artifact.filename !== ORCAD_PARCEL_WATCHER_NATIVE
-  ).map((artifact) => artifact.filename)
-  filenames.push(...mobileWebAssets)
-  return filenames
+  return [
+    ...ORCAD_ARTIFACTS.filter(
+      (artifact) =>
+        !artifact.optional &&
+        artifact.filename !== ORCAD_SERVER_TARGET_FILENAME &&
+        artifact.filename !== ORCAD_NODE_RUNTIME_MARKER_FILENAME &&
+        artifact.filename !== ORCAD_PARCEL_WATCHER_NATIVE
+    ).map((artifact) => artifact.filename),
+    ...mobileWebAssets
+  ]
 }
 
 /** Files stored under the template's `targets/<target>/`, at their slot-relative paths. */

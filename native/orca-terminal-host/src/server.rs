@@ -1055,6 +1055,7 @@ mod win_pipe {
     const ERROR_IO_PENDING: u32 = 997;
     const ERROR_PIPE_CONNECTED: u32 = 535;
     const ERROR_BROKEN_PIPE: u32 = 109;
+    const ERROR_PIPE_BUSY: u32 = 231;
     const ERROR_ACCESS_DENIED: u32 = 5;
     const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
     const TOKEN_QUERY: u32 = 0x0008;
@@ -1499,7 +1500,7 @@ mod win_pipe {
             if h == invalid_handle() || h.is_null() {
                 // SAFETY: GetLastError reads thread-local Win32 error code.
                 let err = unsafe { GetLastError() };
-                let code = if first && err == ERROR_ACCESS_DENIED {
+                let code = if first && (err == ERROR_ACCESS_DENIED || err == ERROR_PIPE_BUSY) {
                     2
                 } else {
                     1
@@ -1591,6 +1592,26 @@ mod win_pipe {
                     CloseHandle(handle);
                 }
                 return Ok(None);
+            }
+            // Pre-create the next listening pipe instance before returning so the next client
+            // (e.g. probe followed immediately by connect) never sees a zero-instance ENOENT/EBUSY gap.
+            if !shutdown_flag.load(Ordering::Acquire) {
+                if let Ok(next_handle) =
+                    Self::create_instance(&self.pipe_name_wide, &self.sd, false)
+                {
+                    let mut guard = self
+                        .pending_first
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner());
+                    if guard.is_none() {
+                        *guard = Some(next_handle);
+                    } else {
+                        // SAFETY: closes redundant handle if another instance was already queued.
+                        unsafe {
+                            CloseHandle(next_handle);
+                        }
+                    }
+                }
             }
             let pipe = Arc::new(OwnedPipeHandle {
                 raw: handle,

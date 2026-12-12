@@ -197,7 +197,9 @@ export function requireActiveEnvironment(): StoredWebRuntimeEnvironment {
   webRuntimeState.activeEnvironment =
     webRuntimeState.activeEnvironment ?? readStoredWebRuntimeEnvironment()
   if (!webRuntimeState.activeEnvironment) {
-    throw new Error('Pair this web client with an Orca server first.')
+    throw new Error(
+      translate('web.runtime.pairServerFirst', 'Pair this web client with an Orca server first.')
+    )
   }
   return webRuntimeState.activeEnvironment
 }

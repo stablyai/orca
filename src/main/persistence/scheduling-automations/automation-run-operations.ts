@@ -108,10 +108,11 @@ export function createAutomationRun(
   const existing = (operations.state.automationRuns ?? []).find(
     (run) =>
       run.automationId === automation.id &&
+      run.trigger === trigger &&
       !(automation.once && onceRunAllowsRetryRow(run)) &&
       (trigger === 'event'
-        ? run.trigger === 'event' && event !== undefined && runHasEvent(run, event.key)
-        : run.trigger !== 'event' && run.scheduledFor === scheduledFor)
+        ? event !== undefined && runHasEvent(run, event.key)
+        : run.scheduledFor === scheduledFor)
   )
   if (existing) {
     return existing

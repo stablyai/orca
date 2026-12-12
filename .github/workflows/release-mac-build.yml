@@ -45,11 +45,15 @@ jobs:
       ref: ${{ github.sha }}
       standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
-  build-mac:
+  build-mac-arch:
     needs: qualification-template
     if: ${{ !cancelled() && (!inputs.qualification_only || needs.qualification-template.result == 'success') && github.repository == 'stablyai/orca' }}
-    # Keep Blacksmith mac notarization outside SignPath’s GitHub-hosted Windows provenance.
-    runs-on: blacksmith-6vcpu-macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    # Match each slice to its native GitHub-hosted macOS runner so afterPack boots both terminal hosts natively.
+    runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || 'macos-15' }}
     # Two 45m pack/notarize attempts fit; stay under the parent's 110m dispatch deadline in run-release-mac-build-workflow.mjs.
     timeout-minutes: 95
     # actions: read fetches the release-cut run's artifacts.
@@ -106,7 +110,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/Library/Caches/orca-node-runtime
-          key: orca-node-runtime-mac-${{ hashFiles('src/shared/node-runtime/node-runtime-pin.ts') }}
+          key: orca-node-runtime-mac-${{ matrix.arch }}-${{ hashFiles('src/shared/node-runtime/node-runtime-pin.ts') }}
 
       - name: Resolve electron-builder download versions
         id: eb-versions
@@ -120,23 +124,23 @@ jobs:
           path: |
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
-          key: electron-builder-mac-${{ steps.eb-versions.outputs.versions }}
+          key: electron-builder-mac-${{ matrix.arch }}-${{ steps.eb-versions.outputs.versions }}
           restore-keys: |
-            electron-builder-mac-
+            electron-builder-mac-${{ matrix.arch }}-
 
       # Restore-keys bring back every older Electron zip; drop them so the next save keeps only this version.
       - name: Prune stale Electron downloads
         shell: bash
         run: if [ -f config/scripts/electron-installation/prune-electron-download-cache.mjs ]; then node config/scripts/electron-installation/prune-electron-download-cache.mjs; fi
 
-      # Retry transient Electron CDN 504s; install both x64/arm64 optional natives for dual macOS packages.
+      # Retry transient Electron CDN 504s; install only host + target optional natives for this architecture leg.
       - name: Install dependencies
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-          command: pnpm install --frozen-lockfile --cpu=current,x64,arm64
+          command: pnpm install --frozen-lockfile --cpu=current,${{ matrix.arch }}
 
       # Build required out/mobile-web only when shared release JavaScript is not restored.
       - uses: ./.github/actions/install-mobile-dependencies
@@ -197,10 +201,6 @@ jobs:
             native/socket-owner-macos/.build/release
           key: macos-native-helpers-v3-${{ hashFiles('native/*-macos/**', 'config/scripts/native-build/macos/**', 'config/scripts/native-build/posix/build-provider-exec.mjs', 'resources/build/entitlements.computer-use.mac.plist', 'resources/build/icon.icns') }}
 
-      # The arm64 runner's Rust has only its own target; packaging both arches needs the x64 Rust terminal host (#54923).
-      - name: Add the x64 Rust target
-        run: rustup target add x86_64-apple-darwin
-
       - name: Build app
         run: |
           if [ -n "$ORCA_RELEASE_JAVASCRIPT_SOURCE_SHA" ]; then
@@ -222,6 +222,24 @@ jobs:
           ORCA_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ inputs.javascript_source_sha }}
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
           ORCA_POSTHOG_WRITE_KEY: ${{ secrets.ORCA_POSTHOG_WRITE_KEY }}
+
+      # Run Bun AOT build and file-watcher fault gate before waiting on parent release-cut so they overlap the ~5m wait.
+      - name: Build Bun AOT runtime asset (macOS arm64)
+        if: ${{ !inputs.qualification_only && matrix.arch == 'arm64' }}
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+
+      - name: Gate runtime file-watcher process isolation
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          HARNESS: config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
+        run: |
+          set -euo pipefail
+          # #8212: require Node and the exact Electron runtime to survive native SIGSEGV before packaging.
+          # Run the workflow ref's harness: an older cut tag's copy may not match its own supervisor layout.
+          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git checkout "$WORKFLOW_SHA" -- "$HARNESS"
+          node "$HARNESS"
+          ELECTRON_RUN_AS_NODE=1 pnpm exec electron "$HARNESS"
 
       # Overlap checkout/install/build with parent release-cut's preflight and orcad-template; gate here before packaging.
       - name: Wait for parent release preflight and orcad template
@@ -277,23 +295,6 @@ jobs:
           run-id: ${{ inputs.qualification_only && github.run_id || inputs.release_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build Bun AOT runtime asset (macOS arm64)
-        if: ${{ !inputs.qualification_only }}
-        uses: ./.github/actions/build-bun-aot-runtime-asset
-
-      - name: Gate runtime file-watcher process isolation
-        env:
-          WORKFLOW_SHA: ${{ github.workflow_sha }}
-          HARNESS: config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
-        run: |
-          set -euo pipefail
-          # #8212: require Node and the exact Electron runtime to survive native SIGSEGV before packaging.
-          # Run the workflow ref's harness: an older cut tag's copy may not match its own supervisor layout.
-          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- "$HARNESS"
-          node "$HARNESS"
-          ELECTRON_RUN_AS_NODE=1 pnpm exec electron "$HARNESS"
-
       - name: Abort if the parent release-cut run was cancelled
         if: ${{ !inputs.qualification_only }}
         # Watch parent cancellation: separately dispatched mac upload otherwise continues (v1.4.206 went public with partial assets).
@@ -308,42 +309,91 @@ jobs:
             exit 1
           fi
 
-      - name: Publish release artifacts (macOS)
+      - name: Checkout workflow packaging scripts
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .workflow-tools
+          sparse-checkout: |
+            config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs
+            config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs
+            src/shared/updater/requirements/macos-darwin-floor.ts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Package and notarize this Mac architecture
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
         with:
           timeout_minutes: 45
           max_attempts: 3
           retry_wait_seconds: 30
-          command: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$(if [ -f config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs ]; then printf %s config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs; else printf %s config/scripts/pinned-node-downloads.mjs; fi)" darwin-arm64 darwin-x64 && node "$(if [ -f config/scripts/native-build/node-addons/ensure-native-runtime.mjs ]; then printf %s config/scripts/native-build/node-addons/ensure-native-runtime.mjs; else printf %s config/scripts/ensure-native-runtime.mjs; fi)" --runtime=electron && if { [ -f config/scripts/desktop-distribution/macos/build-mac-notarization-overlap.mjs ] || [ -f config/scripts/build-mac-notarization-overlap.mjs ]; }; then ORCA_MAC_RELEASE=1 node "$(if [ -f config/scripts/desktop-distribution/macos/build-mac-notarization-overlap.mjs ]; then printf %s config/scripts/desktop-distribution/macos/build-mac-notarization-overlap.mjs; else printf %s config/scripts/build-mac-notarization-overlap.mjs; fi)" --publish "$ORCA_MAC_PUBLISH" --draft; else ORCA_MAC_RELEASE=1 pnpm exec electron-builder --config config/electron-builder.config.cjs --mac --publish "$ORCA_MAC_PUBLISH" -c.publish.releaseType=draft; fi
+          command: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$(if [ -f config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs ]; then printf %s config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs; else printf %s config/scripts/pinned-node-downloads.mjs; fi)" darwin-${{ matrix.arch }} && node "$(if [ -f config/scripts/native-build/node-addons/ensure-native-runtime.mjs ]; then printf %s config/scripts/native-build/node-addons/ensure-native-runtime.mjs; else printf %s config/scripts/ensure-native-runtime.mjs; fi)" --runtime=electron && ORCA_MAC_RELEASE=1 pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dmg zip --${{ matrix.arch }} --publish never
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
-          ORCA_MAC_PUBLISH: ${{ inputs.qualification_only && 'never' || 'always' }}
           CSC_LINK: ${{ secrets.MAC_CERTS }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
-      # Builder cannot write this field, so older macOS updaters would install a build that won't launch.
-      - name: Gate the update manifest on the minimum macOS
-        # Tags cut before the gate keep their manifest unchanged.
-        if: hashFiles('config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs') != ''
+      - name: Verify signed and stapled app
+        shell: bash
+        env:
+          MAC_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          app_dir=dist/mac
+          if [[ "$MAC_ARCH" == arm64 ]]; then app_dir=dist/mac-arm64; fi
+          codesign --verify --deep --strict "$app_dir/Orca.app"
+          xcrun stapler validate "$app_dir/Orca.app"
+
+      - name: Verify telemetry constants present in app.asar
+        run: node config/scripts/desktop-build/telemetry-contracts/verify-telemetry-constants.mjs
+
+      # Builder cannot write minimumSystemVersion, so older macOS updaters would install a build that won't launch.
+      - name: Gate and stage this architecture's updater manifest
+        shell: bash
+        env:
+          MAC_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          mac_version="$(node -p "require('./package.json').version")"
+          if [ -f config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs ]; then
+            node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
+          else
+            node .workflow-tools/config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
+          fi
+          node .workflow-tools/config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs stage "$MAC_ARCH" "$mac_version" dist .build/mac-manifests
+
+      - name: Abort if the parent release-cut run was cancelled before upload
+        if: ${{ !inputs.qualification_only }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PARENT_RUN: ${{ inputs.release_run_id }}
+        run: |
+          set -euo pipefail
+          conclusion="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PARENT_RUN" --jq '.conclusion // empty')"
+          if [[ "$conclusion" == "cancelled" || "$conclusion" == "failure" || "$conclusion" == "timed_out" ]]; then
+            echo "::error::Parent release-cut run $PARENT_RUN is $conclusion; refusing to publish mac artifacts."
+            exit 1
+          fi
+
+      - name: Upload verified architecture assets to the draft
+        if: ${{ !inputs.qualification_only }}
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
-          PUBLISH: ${{ !inputs.qualification_only }}
+          MAC_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
-          if [ "$PUBLISH" = true ]; then
-            gh release upload "$TAG" dist/*-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
-          fi
+          files=()
+          while IFS= read -r file; do files+=("dist/$file"); done < ".build/mac-manifests/$MAC_ARCH-assets.txt"
+          gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Upload optional Bun AOT runtime asset
-        if: ${{ !inputs.qualification_only }}
+        if: ${{ !inputs.qualification_only && matrix.arch == 'arm64' }}
         continue-on-error: true
         shell: bash
         env:
@@ -359,27 +409,109 @@ jobs:
 
       - name: Verify release remains draft after artifact upload
         if: ${{ !inputs.qualification_only }}
-        # Re-draft premature builder publication before failing; latest must not keep an incomplete Windows release.
+        # Re-draft premature publication before failing; latest must not keep an incomplete Windows release.
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
         run: node config/scripts/release/publication/assert-github-release-is-draft.mjs "${{ inputs.tag }}"
 
-      # Check after publish because builder’s single pack/upload invocation has no cheap interposition point.
-      - name: Verify telemetry constants present in app.asar
-        run: node config/scripts/desktop-build/telemetry-contracts/verify-telemetry-constants.mjs
+      - name: Stage verified architecture manifest
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-mac-manifest-${{ matrix.arch }}
+          path: .build/mac-manifests/${{ matrix.arch }}.json
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Upload qualification artifacts
         if: inputs.qualification_only
         uses: actions/upload-artifact@v7
         with:
-          name: mac-notarization-qualification
+          name: mac-notarization-qualification-${{ matrix.arch }}
           path: |
             dist/*.dmg
             dist/*.zip
             dist/*.blockmap
             dist/*.yml
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  build-mac:
+    needs: build-mac-arch
+    if: ${{ !cancelled() && needs.build-mac-arch.result == 'success' && github.repository == 'stablyai/orca' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Checkout workflow scripts
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: |
+            config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs
+            config/scripts/release/publication/assert-github-release-is-draft.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Download architecture manifests
+        uses: actions/download-artifact@v8
+        with:
+          pattern: release-mac-manifest-*
+          merge-multiple: true
+          path: .build/mac-manifests
+
+      - name: Abort if the parent release-cut run was cancelled
+        if: ${{ !inputs.qualification_only }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PARENT_RUN: ${{ inputs.release_run_id }}
+        run: |
+          set -euo pipefail
+          conclusion="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PARENT_RUN" --jq '.conclusion // empty')"
+          if [[ "$conclusion" == "cancelled" || "$conclusion" == "failure" || "$conclusion" == "timed_out" ]]; then
+            echo "::error::Parent release-cut run $PARENT_RUN is $conclusion; refusing to publish mac manifest."
+            exit 1
+          fi
+
+      - name: Merge and upload the updater manifest
+        if: ${{ !inputs.qualification_only }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          mac_version="$(node -p "JSON.parse(require('fs').readFileSync('.build/mac-manifests/arm64.json', 'utf8')).manifest.version")"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets > .build/mac-manifests/assets.json
+          node config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs merge "$mac_version" .build/mac-manifests
+          gh release upload "$TAG" .build/mac-manifests/latest-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Verify release remains draft after manifest upload
+        if: ${{ !inputs.qualification_only }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: node config/scripts/release/publication/assert-github-release-is-draft.mjs "${{ inputs.tag }}"
+
+      - name: Merge qualification updater manifest
+        if: inputs.qualification_only
+        shell: bash
+        run: |
+          set -euo pipefail
+          mac_version="$(node -p "JSON.parse(require('fs').readFileSync('.build/mac-manifests/arm64.json', 'utf8')).manifest.version")"
+          node config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs merge "$mac_version" .build/mac-manifests --skip-remote-check
+
+      - name: Upload merged qualification manifest
+        if: inputs.qualification_only
+        uses: actions/upload-artifact@v7
+        with:
+          name: mac-notarization-qualification-manifest
+          path: .build/mac-manifests/latest-mac.yml
           compression-level: 0
           if-no-files-found: error
           retention-days: 7

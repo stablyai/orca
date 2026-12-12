@@ -117,7 +117,6 @@
           "sessionCookieNotConfigured": "Session cookie not configured",
           "signInWithChatgpt": "Sign in with ChatGPT",
           "tokenRefreshFailed": "Token refresh failed",
-          "unknown": "Unknown error",
           "usagePageFetchFailed": "Usage page fetch failed ({{status}})",
           "waitingForClaudeSession": "Waiting for Claude session",
           "workspacesFetchFailed": "Workspaces fetch failed ({{status}})",
@@ -781,6 +780,10 @@
         "workers_one": "{{count}} worker",
         "workers_other": "{{count}} workers"
       }
+    },
+    "hostCard": {
+      "workspaceCount_one": "{{count}} workspace",
+      "workspaceCount_other": "{{count}} workspaces"
     }
   },
   "host": {
@@ -1084,6 +1087,12 @@
     "providerViewProjection": {
       "teams_one": "{{count}} team",
       "teams_other": "{{count}} teams"
+    },
+    "repositories": {
+      "count_one": "{{count}} repository",
+      "count_other": "{{count}} repositories",
+      "partialLoadFailed_one": "{{failed}} of {{count}} repository failed to load.",
+      "partialLoadFailed_other": "{{failed}} of {{count}} repositories failed to load."
     },
     "workspaceTrustDrawers": {
       "directories_one": "{{count}} directory",

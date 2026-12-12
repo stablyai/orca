@@ -39,6 +39,7 @@ import {
   useMobileAgentMessageView
 } from './mobile-agent-message-context'
 import {
+  EVENT_GLYPH_SIZE,
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../messages/MobileNativeChatEventRow'
@@ -159,7 +160,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
       wordsLines={2}
       icon={
         isItemMail ? (
-          <ListTodo size={14} color={colors.textMuted} strokeWidth={2} />
+          <ListTodo size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />
         ) : (
           <MobileAgentMessageSenderMark agentType={view.agentType} sender={sender} />
         )

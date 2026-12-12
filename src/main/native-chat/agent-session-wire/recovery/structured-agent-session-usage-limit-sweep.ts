@@ -70,14 +70,22 @@ export async function runUsageLimitContinueSweep(args: {
     const attempt = attempts.get(id)
     if (!cut || !continuable(id, cut) || attempt?.unconfirmed || (attempt?.count ?? 0) >= 5) {
       if (read && deps.accountSwitch?.isSwitchedPending(id, read)) {
-        await deps.accountSwitch.releaseSwitched(id, read)
+        await deps.accountSwitch.releaseSwitched(
+          id,
+          read,
+          read.signedOut ? 'signed_out_onward' : 'not_continued'
+        )
       }
       continue
     }
     holds.askForRelaunchRoom(id, cut, deps.now())
     if (!eligible(id, cut)) {
       if (read && deps.accountSwitch?.isSwitchedPending(id, read)) {
-        await deps.accountSwitch.releaseSwitched(id, read)
+        await deps.accountSwitch.releaseSwitched(
+          id,
+          read,
+          read.signedOut ? 'signed_out_onward' : 'not_continued'
+        )
       }
       continue
     }

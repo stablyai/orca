@@ -1,6 +1,5 @@
-// Per-app encrypted credential store for local Feishu/Lark Custom Apps (~/.orca/lark/apps.enc).
+// Per-app encrypted credential store for local Feishu/Lark Custom Apps.
 import { chmod, mkdir, readFile, unlink } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import * as z from 'zod'
 import {
@@ -10,6 +9,7 @@ import {
   type LarkRegion
 } from '../../shared/connector-bot-lark-contract'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { connectorStateFolder } from '../bots/profile-state-root'
 import { credentialFileExists, inCredentialFileOrder } from '../credentials/credential-file-io'
 import {
   CredentialDecryptionError,
@@ -61,8 +61,8 @@ export type LarkAppCredentialInput = Omit<LarkAppCredential, 'updatedAt'> & {
 
 export type LarkAppCredentialPatch = Partial<Omit<LarkAppCredential, 'appId'>>
 
-export function defaultLarkCredentialStorePath(): string {
-  return join(homedir(), '.orca', 'lark', 'apps.enc')
+export function defaultLarkCredentialStorePath(userDataPath?: string): string {
+  return join(connectorStateFolder('lark', userDataPath), 'apps.enc')
 }
 
 function isEnoentError(error: unknown): boolean {

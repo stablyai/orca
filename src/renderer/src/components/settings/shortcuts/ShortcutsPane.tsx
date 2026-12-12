@@ -153,7 +153,13 @@ export function ShortcutsPane(): React.JSX.Element {
       if (mountedRef.current) {
         setErrors((prev) => ({
           ...prev,
-          [actionId]: error instanceof Error ? error.message : 'Failed to disable shortcut.'
+          [actionId]:
+            error instanceof Error
+              ? error.message
+              : t(
+                  'auto.components.settings.ShortcutsPane.errors.disableFailed',
+                  'Failed to disable shortcut.'
+                )
         }))
       }
     }

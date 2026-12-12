@@ -25,9 +25,14 @@ import {
 } from './runtime-legacy-quick-open-inventory'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
+import { translate } from '@/i18n/i18n'
 
-const QUICK_OPEN_REMOTE_UPDATE_REQUIRED_MESSAGE =
-  'Quick Open search requires a newer paired Orca host. Update the remote host and reconnect.'
+function quickOpenRemoteUpdateRequiredMessage(): string {
+  return translate(
+    'auto.runtime.errors.quickOpenUpdateRequired',
+    'Quick Open search requires a newer paired Orca host. Update the remote host and reconnect.'
+  )
+}
 
 export async function searchRuntimeFiles(
   context: RuntimeFileOperationArgs,
@@ -137,7 +142,7 @@ export async function listRuntimeFiles(
       if (args.candidatePaths !== undefined && includeIgnored !== false && !args.followSymlinks) {
         return validateLegacyQuickOpenRecentCandidates({
           target,
-          worktreeSelector: toRuntimeWorktreeSelector(context.worktreeId),
+          worktreeId: context.worktreeId,
           worktreePath: context.worktreePath,
           excludePaths: args.excludePaths,
           candidatePaths: args.candidatePaths,
@@ -217,7 +222,7 @@ export async function searchRuntimeFilePaths(
       return await searchLegacy()
     } catch (error) {
       if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-        throw new Error(QUICK_OPEN_REMOTE_UPDATE_REQUIRED_MESSAGE)
+        throw new Error(quickOpenRemoteUpdateRequiredMessage())
       }
       throw error
     }

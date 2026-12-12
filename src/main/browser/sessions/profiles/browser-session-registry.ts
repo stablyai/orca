@@ -327,7 +327,7 @@ class BrowserSessionRegistry {
 
       const { clearBrowserProfileCookieJar } =
         await import('../../cookies/session-restore/browser-session-cookie-clear')
-      await clearBrowserProfileCookieJar(session.fromPartition(profile.partition), profile.id)
+      await clearBrowserProfileCookieJar(session.fromPartition(profile.partition), profile)
       return true
     } catch {
       return false

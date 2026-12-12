@@ -3,6 +3,7 @@ import {
   withAgentModelCatalogVerification
 } from './agent-model-catalog-hydration'
 import {
+  expiresAgentModelListing,
   independentAgentModelCatalog,
   usesModelSpecificAcpEfforts
 } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
@@ -20,12 +21,27 @@ import {
   type AgentModelCatalogSource
 } from './agent-model-catalog-entry'
 
+const EXPIRING_MODEL_LISTING_TTL_MS = 15 * 60_000
+
+function agentModelListingExpired(entry: AgentModelCatalogEntry, now: number): boolean {
+  if (!expiresAgentModelListing(entry.agent) || !entry.discovered) {
+    return false
+  }
+  const age = now - (entry.verifiedAt ?? entry.discovered.at)
+  return age < 0 || age >= EXPIRING_MODEL_LISTING_TTL_MS
+}
+
 export function agentModelCatalogEntryIsStale(
   entry: AgentModelCatalogEntry,
   due: boolean,
   now: number
 ): boolean {
-  return due || !entry.discovered || now >= (entry.seen?.relistAfter ?? Infinity)
+  return (
+    due ||
+    !entry.discovered ||
+    now >= (entry.seen?.relistAfter ?? Infinity) ||
+    agentModelListingExpired(entry, now)
+  )
 }
 
 export function recordAgentModelCatalogPartialAttempt(
@@ -187,6 +203,7 @@ function writeAgentModelCatalogSuccess(
       !factsChanged &&
       previous?.inputStamp === stamp &&
       previous !== undefined &&
+      !agentModelListingExpired(previous, now) &&
       isPersistedAgentModelCatalogEntryFresh(previous, now, state.persistenceTtlMs)
     const verified =
       settled &&
@@ -199,6 +216,9 @@ function writeAgentModelCatalogSuccess(
       const last = keepPreviousVerification ? previous?.verifiedAt : undefined
       const verifiedAt = last !== undefined && now - last < state.persistenceTtlMs / 2 ? last : now
       entry = withAgentModelCatalogVerification(observed, stamp, verifiedAt)
+    } else if (!settled && observed === previous) {
+      // Progress that changed nothing (an expired list mid re-list) must not wake its waiters.
+      entry = observed
     } else if (!settled && keepPreviousVerification) {
       entry = withAgentModelCatalogVerification(observed, stamp, previous?.verifiedAt)
     } else {

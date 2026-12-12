@@ -37,14 +37,48 @@ export function structuredAgentSessionInteractionDescriptor(
   }
 }
 
+export type AgentSessionInteractionCommand = {
+  mode: AgentSessionInteractionMode
+  token: '/plan' | '/default'
+  prompt: string
+}
+
+/** Line-leading `/plan` (and Codex `/default`) with optional prompt text. */
+export function parseAgentSessionInteractionCommand(
+  agent: string,
+  draft: string
+): AgentSessionInteractionCommand | null {
+  if (!draft.startsWith('/')) {
+    return null
+  }
+  const match = /^\/([^\s]+)(?:[^\S\r\n]*\r?\n([\s\S]*)|[^\S\r\n]+([\s\S]*))?$/.exec(
+    draft.trimEnd()
+  )
+  if (!match) {
+    return null
+  }
+  const command = match[1]!.toLowerCase()
+  const mode: AgentSessionInteractionMode | null =
+    command === 'plan' ? 'plan' : command === 'default' && agent === 'codex' ? 'default' : null
+  if (mode === null) {
+    return null
+  }
+  const prompt =
+    match[2] !== undefined
+      ? match[2].replace(/^(?:[^\S\r\n]*\r?\n)+/, '')
+      : (match[3]?.trimStart() ?? '')
+  return {
+    mode,
+    token: mode === 'plan' ? '/plan' : '/default',
+    prompt
+  }
+}
+
 /** Exact commands only; skill picks and unsupported hosts are classified by the caller. */
 export function agentSessionInteractionCommand(
   agent: string,
   draft: string
 ): AgentSessionInteractionMode | null {
-  draft = draft.trimEnd()
-  if (draft === '/plan') {
-    return 'plan'
-  }
-  return draft === '/default' && agent === 'codex' ? 'default' : null
+  const parsed = parseAgentSessionInteractionCommand(agent, draft)
+  return parsed !== null && parsed.prompt === '' ? parsed.mode : null
 }

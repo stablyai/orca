@@ -36,9 +36,22 @@ function botNames(bots: readonly Bot[], t: Translate): string {
     : t('bots.groups.items.orNames', '{{names}} or {{last}}', { names: names.join(', '), last })
 }
 
+// Each group's open item's member for the app session, beside the walk's own memory of the item: a
+// workspace switch remounts the panel, and a paired member whose computer is offline is read only
+// while held.
+const heldByWalk = new Map<string, string>()
+
 export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.Element {
   const t = useTranslate()
-  const [heldKey, setHeldKey] = useState<string | null>(null)
+  const walkKey = `group:${group.id}`
+  const [heldKey, setHeldKey] = useState<string | null>(() => heldByWalk.get(walkKey) ?? null)
+  useEffect(() => {
+    if (heldKey === null) {
+      heldByWalk.delete(walkKey)
+    } else {
+      heldByWalk.set(walkKey, heldKey)
+    }
+  }, [walkKey, heldKey])
   const members = useBotGroupMembers(group, heldKey)
   const [botIds, setBotIds] = useState<readonly string[] | null>(null)
   const [needsYouOnly, setNeedsYouOnly] = useState(false)
@@ -63,7 +76,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const facePictures = useBotGroupFacePictures()
   useEffect(() => facePictures.retain(members), [facePictures, members])
   const [openOwner, setOpenOwner] = useState<{ uid: string; botId: string } | null>(null)
-  const walk = useBotItemWalk(merged.list, `group:${group.id}`)
+  const walk = useBotItemWalk(merged.list, walkKey)
   const openItem = (uid: string, ownerBotId?: string): void => {
     setReturnTo(null)
     setOpenOwner(ownerBotId ? { uid, botId: ownerBotId } : null)
@@ -93,7 +106,12 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
         : null))
     : null
   // The open item's member stays read if its computer drops, so the item stays up offline.
-  const nextHeldKey = walk.uid === null ? null : openBot ? botRefKey(openBot) : heldKey
+  // Held from before a remount, its read may no longer hold the item (its kept list was let go, or
+  // the item sits on a Closed page not read again): offline it can't, so it's let go, the item
+  // closes as any no read holds, and the list stays usable.
+  const heldLost =
+    openBot === null && merged.reads.some((read) => read.offline && botRefKey(read.bot) === heldKey)
+  const nextHeldKey = walk.uid === null || heldLost ? null : openBot ? botRefKey(openBot) : heldKey
   if (nextHeldKey !== heldKey) {
     setHeldKey(nextHeldKey)
   }

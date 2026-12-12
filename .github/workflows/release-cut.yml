@@ -1252,14 +1252,12 @@ jobs:
       - cut
       - create-release
       - release-javascript
-      - build-mac
     if: >-
       !cancelled() &&
       needs.cut.result == 'success' &&
       needs.cut.outputs.should_release == 'true' &&
       needs.create-release.result == 'success' &&
-      needs.release-javascript.result == 'success' &&
-      needs.build-mac.result == 'success'
+      needs.release-javascript.result == 'success'
     env:
       # beforePack and afterPack fail the package when the template is absent.
       ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
@@ -1385,11 +1383,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+          package-manager-cache: false
 
       # Override non-executable pnpm node-gyp only on Linux (run 25081763129); runner.os keeps future Linux entries covered.
       - name: Use external node-gyp to avoid pnpm's bundled copy (Linux only)
@@ -1999,11 +1993,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+          package-manager-cache: false
 
       # Verify any existing draft ARM64 triple (or download and strictly verify a carried-forward triple:
       # digest, sha512, blockmap, Authenticode) BEFORE any SignPath submission so an ARM64 failure can never waste a signed x64 installer.
@@ -2448,6 +2438,11 @@ jobs:
           path: combined-inner-stage/**
           if-no-files-found: error
 
+      - name: Install SignPath PowerShell module
+        id: install-signpath
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.preflight-signing.outcome == 'success'
+        uses: ./.github/actions/install-signpath-module
+
       # Unsigned packaging overlaps macOS; only successful macOS builds may consume signing quota.
       - name: Require macOS success before Windows signing
         id: mac-signing-gate
@@ -2464,11 +2459,6 @@ jobs:
           RELEASE_MAC_BUILD_WAIT_DEADLINE_MS: ${{ needs.build-mac.outputs.wait_deadline_ms }}
           RELEASE_MAC_BUILD_TAG: ${{ needs.cut.outputs.tag }}
           RELEASE_MAC_BUILD_WORKFLOW: release-mac-build.yml
-
-      - name: Install SignPath PowerShell module
-        id: install-signpath
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.preflight-signing.outcome == 'success'
-        uses: ./.github/actions/install-signpath-module
 
       # Why: SignPath rejects an artifact GitHub has finalized but not listed yet (v1.4.267).
       - name: Wait for unsigned inner binaries to be listed
@@ -3319,7 +3309,7 @@ jobs:
       needs.cut.outputs.should_release == 'true' &&
       needs.create-release.result == 'success' &&
       needs.release-javascript.result == 'success'
-    # Keep every SignPath workflow job GitHub-hosted; separate release-mac-build allows Blacksmith outside Windows provenance.
+    # Keep release-mac-build isolated from SignPath's Windows signing workflow.
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -3332,13 +3322,20 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            /package.json
+            /config/scripts/release/operations/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       - name: Setup Node.js
         id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
+          package-manager-cache: false
 
       - name: Run isolated macOS release build
         id: dispatch
@@ -3371,13 +3368,20 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            /package.json
+            /config/scripts/release/operations/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       - name: Setup Node.js
         id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
+          package-manager-cache: false
 
       - name: Require the exact isolated macOS release build to succeed
         run: node config/scripts/release/operations/run-release-mac-build-workflow.mjs wait
@@ -3430,7 +3434,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
+          package-manager-cache: false
 
       - name: Verify release is still draft
         env:

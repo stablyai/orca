@@ -58,8 +58,10 @@ export class TelegramHostService {
     this.isEnabled = deps.isEnabled ?? telegramConnectorOn
     this.claimCodes = new TelegramClaimCodes(deps.now)
     this.credentialStore =
-      deps.credentialStore ?? new TelegramCredentialStore(defaultTelegramCredentialStorePath())
-    this.stateStore = deps.stateStore ?? new TelegramStateStore(defaultTelegramStatePath())
+      deps.credentialStore ??
+      new TelegramCredentialStore(defaultTelegramCredentialStorePath(deps.userDataPath))
+    this.stateStore =
+      deps.stateStore ?? new TelegramStateStore(defaultTelegramStatePath(deps.userDataPath))
     const findBot = (botId: string) => deps.getBots().find((b) => b.id === botId) ?? null
     this.bridge = new TelegramBridge({
       seam: deps.seam,

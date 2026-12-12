@@ -1,11 +1,14 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
-import { LarkCredentialStore } from './lark-credential-store'
+import { defaultLarkCredentialStorePath, LarkCredentialStore } from './lark-credential-store'
+import { LarkHostService } from './lark-host-service'
 
+const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 
 function xorBuffer(data: Buffer): Buffer {
@@ -19,9 +22,11 @@ function xorBuffer(data: Buffer): Buffer {
 describe('LarkCredentialStore', () => {
   const dirs: string[] = []
   let previousSecretStore: PropertyDescriptor | undefined
+  let previousAppEnv: PropertyDescriptor | undefined
 
   beforeEach(() => {
     previousSecretStore = Object.getOwnPropertyDescriptor(globalThis, SECRET_STORE_SLOT)
+    previousAppEnv = Object.getOwnPropertyDescriptor(globalThis, APP_ENV_SLOT)
     setSecretStore({
       isEncryptionAvailable: () => true,
       describeProtectionGap: () => null,
@@ -41,6 +46,11 @@ describe('LarkCredentialStore', () => {
       globalThis,
       SECRET_STORE_SLOT,
       previousSecretStore ?? { value: undefined, writable: true, configurable: true }
+    )
+    Object.defineProperty(
+      globalThis,
+      APP_ENV_SLOT,
+      previousAppEnv ?? { value: undefined, writable: true, configurable: true }
     )
     for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
@@ -163,5 +173,70 @@ describe('LarkCredentialStore', () => {
     writeFileSync(filePath, Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe]))
 
     await expect(store.listApps()).rejects.toBeInstanceOf(CredentialDecryptionError)
+  })
+
+  it('keeps standard-profile Lark credential path under ~/.orca/lark and state under <userData>', () => {
+    const fakeAppData = join(tmpdir(), 'orca-app-data-standard-lark')
+    setAppEnvironment({
+      getPath: (name) => (name === 'appData' ? fakeAppData : join(fakeAppData, 'Orca')),
+      getAppPath: () => fakeAppData,
+      getVersion: () => '0.0.0-test',
+      isPackaged: () => false,
+      onWillQuit: () => {},
+      exit: () => {},
+      getAppMetrics: () => []
+    })
+
+    for (const userDataPath of [
+      join(fakeAppData, 'Orca'),
+      join(fakeAppData, 'orca-dev'),
+      join(homedir(), '.orca')
+    ]) {
+      expect(defaultLarkCredentialStorePath(userDataPath)).toBe(
+        join(homedir(), '.orca', 'lark', 'apps.enc')
+      )
+      const service = new LarkHostService({
+        userDataPath,
+        getBots: () => [],
+        seam: () => null,
+        host: () => ({}),
+        isEnabled: () => false
+      })
+      expect(service.credentialStore.path).toBe(join(homedir(), '.orca', 'lark', 'apps.enc'))
+      expect(service.stateStore.path).toBe(join(userDataPath, 'lark-state.json'))
+      service.stop()
+    }
+  })
+
+  it('isolates non-standard profile Lark credentials and state under <userData>', async () => {
+    const isolatedDir = mkdtempSync(join(tmpdir(), 'lark-isolated-profile-'))
+    dirs.push(isolatedDir)
+
+    const service = new LarkHostService({
+      userDataPath: isolatedDir,
+      getBots: () => [],
+      seam: () => null,
+      host: () => ({}),
+      isEnabled: () => false
+    })
+    try {
+      expect(service.credentialStore.path).toBe(join(isolatedDir, 'lark', 'apps.enc'))
+      expect(service.stateStore.path).toBe(join(isolatedDir, 'lark-state.json'))
+
+      await service.credentialStore.saveApp({
+        appId: 'cli_isolatedapp00001',
+        appSecret: 'sec_isolated_value',
+        region: 'lark',
+        botId: 'bot-isolated'
+      })
+      await service.stateStore.load()
+      service.stateStore.markMessageSeen('cli_isolatedapp00001', 'om_msg_1', 1_000)
+      await service.stateStore.flush()
+
+      expect(existsSync(join(isolatedDir, 'lark', 'apps.enc'))).toBe(true)
+      expect(existsSync(join(isolatedDir, 'lark-state.json'))).toBe(true)
+    } finally {
+      service.stop()
+    }
   })
 })

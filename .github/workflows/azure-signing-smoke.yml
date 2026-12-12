@@ -1,0 +1,427 @@
+name: Azure Artifact Signing smoke
+
+# Manual-only smoke test proving Azure Artifact Signing (OIDC) works in GitHub Actions without touching SignPath or release artifacts.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: azure-signing-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke-sign:
+    if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    environment: windows-signing
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Build throwaway unsigned exe
+        id: build-exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $workDir = Join-Path $env:RUNNER_TEMP 'azure-signing-smoke'
+          New-Item -ItemType Directory -Force -Path $workDir | Out-Null
+          $srcPath = Join-Path $workDir 'smoke.cs'
+          $exePath = Join-Path $workDir 'azure-signing-smoke.exe'
+
+          @'
+          using System;
+          static class Program {
+            static int Main() {
+              Console.WriteLine("azure-signing-smoke ok");
+              return 0;
+            }
+          }
+          '@ | Set-Content -Path $srcPath -Encoding UTF8
+
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) {
+            throw "Built-in C# compiler not found at $csc"
+          }
+
+          & $csc /nologo /target:exe /optimize+ "/out:$exePath" $srcPath
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
+            throw "Failed to compile throwaway smoke exe (exit $LASTEXITCODE)"
+          }
+
+          $preSig = Get-AuthenticodeSignature -LiteralPath $exePath
+          if ($preSig.Status -ne 'NotSigned') {
+            throw "Expected throwaway exe to be NotSigned before signing, got $($preSig.Status)"
+          }
+
+          Write-Host "Built unsigned throwaway exe: $exePath ($((Get-Item -LiteralPath $exePath).Length) bytes)"
+          "exe_path=$exePath" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Azure login (OIDC)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign throwaway exe with Azure Artifact Signing
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ steps.build-exe.outputs.exe_path }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          cache-dependencies: false
+          exclude-environment-credential: true
+          exclude-azure-cli-credential: false
+
+      - name: Verify Authenticode signature (PowerShell)
+        shell: pwsh
+        env:
+          EXE_PATH: ${{ steps.build-exe.outputs.exe_path }}
+          EXPECTED_CN: 'CN=Lovecast Inc. d/b/a Stably AI'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sig = Get-AuthenticodeSignature -LiteralPath $env:EXE_PATH
+
+          Write-Host "Status: $($sig.Status)"
+          Write-Host "StatusMessage: $($sig.StatusMessage)"
+          Write-Host "SignatureType: $($sig.SignatureType)"
+
+          if ($null -eq $sig.SignerCertificate) {
+            throw 'SignerCertificate is null'
+          }
+
+          $signer = $sig.SignerCertificate
+          Write-Host "Signer Subject: $($signer.Subject)"
+          Write-Host "Signer Thumbprint: $($signer.Thumbprint)"
+          Write-Host "Signer Issuer: $($signer.Issuer)"
+          Write-Host ("Signer Validity (UTC): {0:u} .. {1:u}" -f $signer.NotBefore.ToUniversalTime(), $signer.NotAfter.ToUniversalTime())
+
+          $chain = [System.Security.Cryptography.X509Certificates.X509Chain]::new()
+          $chain.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+          $chainBuilt = $chain.Build($signer)
+          Write-Host "Issuer Chain (built=$chainBuilt):"
+          $chainLines = New-Object System.Collections.Generic.List[string]
+          for ($i = 0; $i -lt $chain.ChainElements.Count; $i++) {
+            $cert = $chain.ChainElements[$i].Certificate
+            $line = "  [$i] Subject=$($cert.Subject) | Thumbprint=$($cert.Thumbprint)"
+            $chainLines.Add($line)
+            Write-Host $line
+          }
+
+          $tsCert = $sig.TimeStamperCertificate
+          if ($null -ne $tsCert) {
+            Write-Host "TimeStamper Subject: $($tsCert.Subject)"
+            Write-Host "TimeStamper Thumbprint: $($tsCert.Thumbprint)"
+            Write-Host "TimeStamper Issuer: $($tsCert.Issuer)"
+            Write-Host ("TimeStamper Validity (UTC): {0:u} .. {1:u}" -f $tsCert.NotBefore.ToUniversalTime(), $tsCert.NotAfter.ToUniversalTime())
+          } else {
+            Write-Host 'TimeStamperCertificate: <missing>'
+          }
+
+          $timestampLine = '<unavailable>'
+          $signtool = Get-ChildItem -Path 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          if ($null -eq $signtool) {
+            $signtool = Get-ChildItem -Path "$env:LOCALAPPDATA\ArtifactSigning\Microsoft.Windows.SDK.BuildTools\*\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1
+          }
+          $failures = New-Object System.Collections.Generic.List[string]
+          if ($null -eq $signtool) {
+            $failures.Add('Could not locate signtool.exe in Windows Kits or ArtifactSigning BuildTools')
+          } else {
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            $verifyOut = & $signtool.FullName verify /pa /v $env:EXE_PATH 2>&1
+            $verifyExit = $LASTEXITCODE
+            $ErrorActionPreference = $prevEap
+            $verifyOut | ForEach-Object { Write-Host $_ }
+            $matched = $verifyOut | Where-Object { "$_" -match 'The signature is timestamped:' } | Select-Object -First 1
+            if ($null -ne $matched) {
+              $timestampLine = "$matched".Trim()
+            }
+            if ($verifyExit -ne 0) {
+              $failures.Add("signtool verify /pa /v failed with exit code $verifyExit")
+            }
+          }
+          Write-Host "Timestamp: $timestampLine"
+
+          & $env:EXE_PATH
+          if ($LASTEXITCODE -ne 0) {
+            $failures.Add("Signed throwaway exe exited with $LASTEXITCODE")
+          }
+
+          if ($sig.Status -ne 'Valid') {
+            $failures.Add("Expected Status=Valid, got $($sig.Status) ($($sig.StatusMessage))")
+          }
+          if (-not $signer.Subject.Contains($env:EXPECTED_CN)) {
+            $failures.Add("Expected SignerCertificate.Subject to contain '$($env:EXPECTED_CN)', got '$($signer.Subject)'")
+          }
+          if ($null -eq $tsCert) {
+            $failures.Add('Expected TimeStamperCertificate to be present, got null')
+          }
+
+          @(
+            '### Azure Artifact Signing smoke result'
+            ''
+            "- **Status**: ``$($sig.Status)``"
+            "- **Subject**: ``$($signer.Subject)``"
+            "- **Thumbprint**: ``$($signer.Thumbprint)``"
+            "- **Timestamp**: ``$timestampLine``"
+            "- **TimeStamper**: ``$(if ($null -ne $tsCert) { $tsCert.Subject } else { '<missing>' })``"
+            ''
+            '**Issuer chain:**'
+            '```text'
+            ($chainLines -join "`n")
+            '```'
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+          if ($failures.Count -gt 0) {
+            $failures | ForEach-Object { Write-Host "::error::$_" }
+            throw "Authenticode verification failed with $($failures.Count) error(s)."
+          }
+
+      - name: Verify electron-updater 6.8.12 publisherName check
+        shell: pwsh
+        env:
+          EXE_PATH: ${{ steps.build-exe.outputs.exe_path }}
+          EXPECTED_PUBLISHER: 'Lovecast Inc. d/b/a Stably AI'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $script = @'
+          const { execFile } = require("child_process");
+          const fs = require("fs");
+          const path = require("path");
+
+          // Mirrored verbatim from builder-util-runtime@9.7.1 (used by electron-updater@6.8.12).
+          const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+          function utf8SequenceLength(leadByte) {
+            if (leadByte < 0x80) return 1;
+            if (leadByte >= 0xc2 && leadByte <= 0xdf) return 2;
+            if (leadByte >= 0xe0 && leadByte <= 0xef) return 3;
+            if (leadByte >= 0xf0 && leadByte <= 0xf4) return 4;
+            return 0;
+          }
+          function tryDecodeUtf8(bytes) {
+            try {
+              return strictUtf8Decoder.decode(bytes);
+            } catch {
+              return null;
+            }
+          }
+          function decodeEscapedBytes(bytes) {
+            let result = "";
+            let i = 0;
+            while (i < bytes.length) {
+              const length = utf8SequenceLength(bytes[i]);
+              const decoded =
+                length === 0 || i + length > bytes.length
+                  ? null
+                  : tryDecodeUtf8(bytes.subarray(i, i + length));
+              if (decoded == null) {
+                result += String.fromCharCode(bytes[i]);
+                i++;
+              } else {
+                result += decoded;
+                i += length;
+              }
+            }
+            return result;
+          }
+          function parseDn(seq) {
+            let quoted = false;
+            let key = null;
+            let token = "";
+            let nextNonSpace = 0;
+            seq = seq.trim();
+            const result = new Map();
+            for (let i = 0; i <= seq.length; i++) {
+              if (i === seq.length) {
+                if (key !== null) result.set(key, token);
+                break;
+              }
+              const ch = seq[i];
+              if (quoted) {
+                if (ch === '"') {
+                  quoted = false;
+                  continue;
+                }
+              } else {
+                if (ch === '"') {
+                  quoted = true;
+                  continue;
+                }
+                if (ch === "\\") {
+                  const hexPairs = /^(?:\\[0-9a-fA-F]{2})+/.exec(seq.slice(i));
+                  if (hexPairs == null) {
+                    i++;
+                    token += seq[i];
+                  } else {
+                    i += hexPairs[0].length - 1;
+                    token += decodeEscapedBytes(Buffer.from(hexPairs[0].replace(/\\/g, ""), "hex"));
+                  }
+                  continue;
+                }
+                if (key === null && ch === "=") {
+                  key = token;
+                  token = "";
+                  continue;
+                }
+                if (ch === "," || ch === ";" || ch === "+") {
+                  if (key !== null) result.set(key, token);
+                  key = null;
+                  token = "";
+                  continue;
+                }
+              }
+              if (ch === " " && !quoted) {
+                if (token.length === 0) continue;
+                if (i > nextNonSpace) {
+                  let j = i;
+                  while (seq[j] === " ") j++;
+                  nextNonSpace = j;
+                }
+                if (
+                  nextNonSpace >= seq.length ||
+                  seq[nextNonSpace] === "," ||
+                  seq[nextNonSpace] === ";" ||
+                  (key === null && seq[nextNonSpace] === "=") ||
+                  (key !== null && seq[nextNonSpace] === "+")
+                ) {
+                  i = nextNonSpace - 1;
+                  continue;
+                }
+              }
+              token += ch;
+            }
+            return result;
+          }
+
+          // Mirrored from electron-updater@6.8.12 windowsExecutableCodeSignatureVerifier.js.
+          const unescapedTempUpdateFile = process.env.EXE_PATH;
+          const publisherNames = [process.env.EXPECTED_PUBLISHER];
+          const tempUpdateFile = unescapedTempUpdateFile.replace(/'/g, "''");
+          const executable = 'set "PSModulePath=" & chcp 65001 >NUL & powershell.exe';
+          const args = [
+            "-NoProfile",
+            "-NonInteractive",
+            "-InputFormat",
+            "None",
+            "-Command",
+            `"Get-AuthenticodeSignature -LiteralPath '${tempUpdateFile}' | ConvertTo-Json -Compress"`,
+          ];
+
+          execFile(
+            executable,
+            args,
+            { shell: true, timeout: 20 * 1000, windowsHide: true },
+            (error, stdout, stderr) => {
+              if (error != null || stderr) {
+                console.error("PowerShell invocation failed:", error || stderr);
+                process.exit(1);
+              }
+
+              const data = JSON.parse(stdout);
+              console.log("electron-updater Status:", data.Status, "(expected 0)");
+              console.log("electron-updater Path:", data.Path);
+              console.log(
+                "electron-updater Raw Subject:",
+                JSON.stringify(data.SignerCertificate && data.SignerCertificate.Subject)
+              );
+
+              if (data.Status !== 0) {
+                console.error(`electron-updater would reject: Status=${data.Status}`);
+                process.exit(1);
+              }
+              const normalizedDataPath = path.normalize(data.Path);
+              const normalizedInputPath = path.normalize(unescapedTempUpdateFile);
+              if (normalizedDataPath !== normalizedInputPath) {
+                console.error(
+                  `electron-updater LiteralPath mismatch: ${normalizedDataPath} !== ${normalizedInputPath}`
+                );
+                process.exit(1);
+              }
+
+              const subject = parseDn(data.SignerCertificate.Subject);
+              console.log(
+                "electron-updater Parsed Subject DN:",
+                JSON.stringify(Object.fromEntries(subject))
+              );
+
+              let matched = false;
+              let comparedActual = null;
+              let comparedExpected = null;
+              let mode = null;
+              for (const name of publisherNames) {
+                const dn = parseDn(name);
+                if (dn.size) {
+                  mode = "full-dn";
+                  comparedExpected = JSON.stringify(Object.fromEntries(dn));
+                  comparedActual = JSON.stringify(Object.fromEntries(subject));
+                  matched = Array.from(dn.keys()).every((key) => dn.get(key) === subject.get(key));
+                } else {
+                  mode = "cn-only";
+                  comparedExpected = name;
+                  comparedActual = subject.get("CN");
+                  matched = name === comparedActual;
+                }
+                if (matched) break;
+              }
+
+              console.log("electron-updater comparison mode:", mode);
+              console.log("electron-updater expected string:", JSON.stringify(comparedExpected));
+              console.log(
+                "electron-updater actual compared string (subject.get('CN')):",
+                JSON.stringify(comparedActual)
+              );
+              console.log("electron-updater accepted:", matched);
+
+              if (process.env.GITHUB_STEP_SUMMARY) {
+                fs.appendFileSync(
+                  process.env.GITHUB_STEP_SUMMARY,
+                  [
+                    "",
+                    "### electron-updater 6.8.12 compatibility",
+                    "",
+                    `- **Accepted**: \`${matched}\``,
+                    `- **Comparison mode**: \`${mode}\``,
+                    `- **Expected publisherName**: \`${comparedExpected}\``,
+                    `- **Actual compared string (\`subject.get("CN")\`)**: \`${comparedActual}\``,
+                    `- **Parsed Subject DN**: \`${JSON.stringify(Object.fromEntries(subject))}\``,
+                    "",
+                  ].join("\n"),
+                  "utf8"
+                );
+              }
+
+              if (!matched) {
+                console.error(
+                  `electron-updater 6.8.12 would REJECT signature: expected ${JSON.stringify(comparedExpected)}, got ${JSON.stringify(comparedActual)}`
+                );
+                process.exit(1);
+              }
+            }
+          );
+          '@
+
+          $scriptPath = Join-Path $env:RUNNER_TEMP 'azure-signing-smoke\verify-electron-updater.cjs'
+          Set-Content -Path $scriptPath -Value $script -Encoding UTF8
+          node $scriptPath
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload signed throwaway exe
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: azure-signing-smoke-${{ github.run_id }}
+          path: ${{ steps.build-exe.outputs.exe_path }}
+          retention-days: 5
+          if-no-files-found: error
+          overwrite: true

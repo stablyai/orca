@@ -31,6 +31,23 @@ it('contains an exhausted load without reloading once its caller no longer needs
   expect(reload).not.toHaveBeenCalled()
 })
 
+it('contains Vite CSS preload failures from replaced app.asar bundles as LazyChunkLoadError', async () => {
+  vi.stubGlobal('window', {
+    sessionStorage: { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() },
+    location: { reload: vi.fn() }
+  })
+  const cssPreloadFailure = (): Promise<never> =>
+    Promise.reject(
+      new Error(
+        'Unable to preload CSS for file:///Applications/Orca.app/Contents/Resources/app.asar/out/renderer/assets/foo.css'
+      )
+    )
+
+  await expect(
+    loadLazyWithRetry(cssPreloadFailure, { retries: 0, canRecover: () => false })
+  ).rejects.toBeInstanceOf(LazyChunkLoadError)
+})
+
 function createRecoveryWindow(appOverrides: Record<string, unknown> = {}) {
   const storage = new Map<string, string>()
   let finishCheckpoint: () => void = () => undefined

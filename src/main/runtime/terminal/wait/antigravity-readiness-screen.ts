@@ -1,6 +1,6 @@
 import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
 import { isAntigravityIdleComposerBody } from '../../../../shared/terminal/input/antigravity-composer'
-import { hasAntigravityPermissionDialog } from './antigravity-permission-prompt'
+import { hasAntigravityInteractiveDialog } from './antigravity-permission-prompt'
 import type { RuledScreen } from './screen-input-veto'
 
 // Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
@@ -266,12 +266,12 @@ export function hasAntigravityFeedbackSurvey(lines: readonly string[]): boolean 
   return rows.toReversed().join('').replace(/\s+/g, '').toLowerCase().includes(FEEDBACK_SURVEY_TEXT)
 }
 
-/** Screen-level input veto for Antigravity: blocks settling during sign-in, banners, surveys, or permission prompts. */
+/** Screen-level input veto for Antigravity: blocks settling during sign-in, banners, surveys, or interactive prompts. */
 export function isAntigravityScreenInputVeto(screen: RuledScreen): boolean {
   return (
     isAntigravitySigningInScreen(screen.lines) ||
     hasAntigravityAnnouncementBanner(screen.lines) ||
     hasAntigravityFeedbackSurvey(screen.lines) ||
-    hasAntigravityPermissionDialog(screen.lines)
+    hasAntigravityInteractiveDialog(screen.lines)
   )
 }

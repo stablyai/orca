@@ -1,8 +1,8 @@
 // .orca/issue-command is local; orca.yaml supplies the tracked project default.
 import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
-import { lstat, realpath } from 'node:fs/promises'
+import { lstat, readFile, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
-import { loadHooks } from './hooks'
+import { loadHooks, loadHooksAsync } from './hooks'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import {
   gitOptionsForWorktree,
@@ -98,6 +98,27 @@ export function readIssueCommand(repoPath: string): ResolvedIssueCommand {
   }
 }
 
+async function readIssueCommandAsync(repoPath: string): Promise<ResolvedIssueCommand> {
+  const filePath = getIssueCommandFilePath(repoPath)
+  const [localContent, sharedHooks] = await Promise.all([
+    readFile(filePath, 'utf-8').then(
+      (content) => content.trim() || null,
+      () => null
+    ),
+    loadHooksAsync(repoPath)
+  ])
+  const sharedContent = sharedHooks?.issueCommand?.trim() || null
+  const effectiveContent = localContent ?? sharedContent
+
+  return {
+    localContent,
+    sharedContent,
+    effectiveContent,
+    localFilePath: filePath,
+    source: localContent ? 'local' : sharedContent ? 'shared' : 'none'
+  }
+}
+
 /**
  * `readIssueCommand` that never starts a stopped WSL distro for a background read (E9): its
  * `\\wsl.localhost` touch is refused with the unreachable result. `wakeWslDistro` is a launch, a
@@ -111,7 +132,7 @@ export async function readIssueCommandUnlessWslStopped(
     return await guardWslUncPathAccess(
       repoPath,
       async () => {
-        const result = readIssueCommand(repoPath)
+        const result = await readIssueCommandAsync(repoPath)
         // Only launches gate on trust, so Settings renders skip the Git spawn.
         if (
           result.source === 'local' &&

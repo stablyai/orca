@@ -43,6 +43,10 @@ export class LarkStateStore {
     this.persistDebounceMs = options?.persistDebounceMs ?? DEFAULT_PERSIST_DEBOUNCE_MS
   }
 
+  get path(): string {
+    return this.filePath
+  }
+
   async load(): Promise<void> {
     if (this.filePath === ':memory:') {
       return

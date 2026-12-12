@@ -1,11 +1,3 @@
-import type { terminalInputSend } from '../host-operations/mobile-terminal-operations'
-import { MobileTerminalInputSender } from '../input-delivery/mobile-terminal-input-sender'
-import {
-  refused,
-  type TerminalInputEnqueueOptions
-} from '../input-delivery/mobile-terminal-input-owner'
-import { TERMINAL_ORDERED_INPUT_CAPABILITY } from '../../../../src/shared/terminal/input/terminal-ordered-input'
-import { useRouteCapability } from '../../worktree/execution-hosts/use-workspace-client'
 import { pendingSelectionWantsHandle } from '../../session/tabs/pending-session-selection'
 import { useEffect, useCallback, useRef } from 'react'
 import type { TerminalWebViewHandle } from '../webview/terminal-webview-contract'
@@ -13,13 +5,15 @@ import type { TerminalFrame } from '../webview/terminal-webview-messages'
 import type { MobileSessionTabSwitchingModel } from '../../session/tabs/use-mobile-session-tab-switching'
 import { noteExplicitTerminalOpen } from './streaming/mobile-terminal-stream-subscribe'
 import { useReconcileVisibleTerminalSubscriptions } from './streaming/use-reconcile-visible-terminal-subscriptions'
+import { useMobileSessionTerminalInputSenders } from './use-mobile-session-terminal-input-senders'
 
-export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitchingModel) {
+export type MobileSessionTerminalWebviewScope = MobileSessionTabSwitchingModel & {
+  terminalScrollOnUserInput: boolean
+}
+
+export function useMobileSessionTerminalWebview(scope: MobileSessionTerminalWebviewScope) {
   const {
     markdownDocs,
-    client,
-    hostId,
-    worktreeId,
     fileDocs,
     terminalGestureInputBucketsRef,
     terminalGestureInputQueuesRef,
@@ -53,54 +47,8 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     notifyTerminalFrameHeight,
     notifyTerminalFrameWidth
   } = scope
-  const orderedInputSupported = useRouteCapability(TERMINAL_ORDERED_INPUT_CAPABILITY)
-  const inputSender = useRef(new MobileTerminalInputSender()).current
-  useEffect(() => {
-    const cancelAll = () => {
-      inputSender.cancelAll()
-      terminalRefs.current.forEach((ref) => ref.resetPredictiveEcho?.())
-    }
-    const unsubscribe = client?.onStateChange((state) => state !== 'connected' && cancelAll())
-    const unpath = client?.onConnectionPathChange?.(cancelAll)
-    return () => {
-      unsubscribe?.()
-      unpath?.()
-      cancelAll()
-    }
-  }, [client, hostId, worktreeId, inputSender, terminalRefs])
-  const sendTerminalOrderedInput = useCallback(
-    (
-      rpc: Parameters<typeof terminalInputSend.request>[0],
-      params: Parameters<typeof terminalInputSend.request>[1],
-      options?: Parameters<typeof terminalInputSend.request>[2],
-      enqueue?: TerminalInputEnqueueOptions
-    ) =>
-      !client || rpc !== client
-        ? Promise.resolve(refused(params.terminal))
-        : inputSender.request(client, params, options, orderedInputSupported, enqueue),
-    [client, inputSender, orderedInputSupported]
-  )
-  const sendTerminalUserInput = useCallback<typeof terminalInputSend.request>(
-    (client, params, options) => {
-      terminalRefs.current.get(params.terminal)?.scrollToBottom()
-      return sendTerminalOrderedInput(client, params, options)
-    },
-    [terminalRefs, sendTerminalOrderedInput]
-  )
-  const sendTerminalUserInputChunks = useCallback(
-    (
-      rpc: Parameters<typeof terminalInputSend.request>[0],
-      chunks: readonly Parameters<typeof terminalInputSend.request>[1][],
-      options?: Parameters<typeof terminalInputSend.request>[2]
-    ) => {
-      if (!client || rpc !== client || chunks.length === 0) {
-        return Promise.resolve(chunks.map((chunk) => refused(chunk.terminal)))
-      }
-      terminalRefs.current.get(chunks[0].terminal)?.scrollToBottom()
-      return inputSender.requestSequence(client, chunks, options, orderedInputSupported)
-    },
-    [client, inputSender, orderedInputSupported, terminalRefs]
-  )
+  const { sendTerminalOrderedInput, sendTerminalUserInput, sendTerminalUserInputChunks } =
+    useMobileSessionTerminalInputSenders(scope)
   // Store the ref but subscribe only after web-ready so init cannot precede xterm loading.
   const setTerminalWebViewRef = useCallback((handle: string, ref: TerminalWebViewHandle | null) => {
     terminalDiagnosticsRef.current.webViewRef(handle, ref != null)
@@ -314,5 +262,5 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
   }
 }
 
-export type MobileSessionTerminalWebviewModel = MobileSessionTabSwitchingModel &
+export type MobileSessionTerminalWebviewModel = MobileSessionTerminalWebviewScope &
   ReturnType<typeof useMobileSessionTerminalWebview>

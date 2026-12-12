@@ -26,6 +26,7 @@ import {
 } from './bot-items-input'
 import { eventRecordOf } from './bot-items-rows'
 import { skippedQuestionsOf } from './bot-item-waiting-ask-keep'
+import { chatQuestionsAnswered } from './bot-item-chat-questions'
 import type { BotItemEventRecord, BotItemMail, BotItemRecord } from './bot-items-schema'
 
 const OWED_MAIL_PAGE = 50
@@ -187,7 +188,8 @@ export class BotItemsOwner extends BotItemsWrites {
       ...(plain ? { plain: true } : {}),
       ...(skills.length > 0 ? { skills } : {}),
       ...(askedInConversation === undefined ? {} : { askedInConversation }),
-      ...(skipped.length > 0 ? { skipped } : {})
+      ...(skipped.length > 0 ? { skipped } : {}),
+      ...chatQuestionsAnswered(this.db, item.uid, answers)
     }
     return this.appendEvent(item.uid, 'commented', actor, data, true, now)
   }

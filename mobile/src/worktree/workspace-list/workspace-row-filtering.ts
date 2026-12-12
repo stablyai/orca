@@ -1,7 +1,8 @@
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import {
-  isListedByFolderWorkspace,
+  createFolderParentListing,
   NO_HIDDEN_PROJECTS,
+  type HiddenProjectRowRef,
   type HiddenProjects
 } from '../../../../src/shared/project/catalog/hidden-projects'
 import {
@@ -32,19 +33,27 @@ function guessDefaultBranchWorkspace(w: Worktree): boolean {
   return branch === 'main' || branch === 'master'
 }
 
-// The same host the phone resolves for the row; unknown hosts fall to the shared check's own rule.
-export function isPhoneRowInHiddenProject(
-  w: Worktree,
+/** The shared hidden-project checks for the host the phone resolves for each row; unknown hosts
+ * fall to the shared check's own rule. */
+export function phoneHiddenRowChecks(
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>,
   hiddenProjects: HiddenProjects
-): boolean {
-  return hiddenProjects.isRowHidden({
+): { isHidden: (w: Worktree) => boolean; isFolderProjectAnchor?: (w: Worktree) => boolean } {
+  const rowRef = (w: Worktree): HiddenProjectRowRef => ({
     repoId: w.repoId,
     hostId: w.hostId ?? repoHostIdByRepoId.get(w.repoId)
   })
+  const { isFolderProjectAnchor } = hiddenProjects
+  return {
+    isHidden: (w) => hiddenProjects.isRowHidden(rowRef(w)),
+    ...(isFolderProjectAnchor
+      ? { isFolderProjectAnchor: (w: Worktree) => isFolderProjectAnchor(rowRef(w)) }
+      : {})
+  }
 }
 
 function phoneRowFacts(
+  worktrees: readonly Worktree[],
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>,
   hiddenProjects: HiddenProjects,
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]> | undefined
@@ -54,11 +63,19 @@ function phoneRowFacts(
       children.map((child) => [getWorktreeRowIdentity(child), parent] as const)
     )
   )
+  const { isHidden, isFolderProjectAnchor } = phoneHiddenRowChecks(
+    repoHostIdByRepoId,
+    hiddenProjects
+  )
+  const isListedByFolderParent = createFolderParentListing(
+    (id) => parentByChild.get(id),
+    isFolderProjectAnchor
+      ? new Set(worktrees.filter(isFolderProjectAnchor).map(getWorktreeRowIdentity))
+      : undefined
+  )
   return {
     isArchived: (w) => w.isArchived === true,
-    isInHiddenProject: (w) =>
-      isPhoneRowInHiddenProject(w, repoHostIdByRepoId, hiddenProjects) &&
-      !isListedByFolderWorkspace(getWorktreeRowIdentity(w), (id) => parentByChild.get(id)),
+    isInHiddenProject: (w) => isHidden(w) && !isListedByFolderParent(getWorktreeRowIdentity(w)),
     isProjectHidden: hiddenProjects.isProjectHidden,
     isFolderWorkspace: (w) => w.workspaceKind === 'folder-workspace',
     repoId: (w) => w.repoId,
@@ -87,7 +104,7 @@ export function filterWorktrees(
   const result = filterWorkspaceRows(
     worktrees,
     filters,
-    phoneRowFacts(repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity)
+    phoneRowFacts(worktrees, repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity)
   )
   const q = search.trim().toLowerCase()
   if (!q) {

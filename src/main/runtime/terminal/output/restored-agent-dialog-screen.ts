@@ -1,13 +1,15 @@
 import { OrcaRuntimeWithVisibleSnapshotPreview } from './terminal-visible-state'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../wait/terminal-interactive-probe-budget'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { showsClaudeDialog } from '../wait/claude-open-dialog-hold'
+import { showsAgentDialog } from '../wait/claude-open-dialog-hold'
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   evaluateAntigravityDeliveryScreenHold,
+  hasAntigravityInteractiveSignalHold,
+  isAntigravityConfirmedPermissionScreen,
   isAntigravityMailGuardTarget,
   type AntigravityDeliveryScreenHold
 } from '../wait/antigravity-mail-screen-guard'
@@ -143,9 +145,28 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     )
   }
 
+  protected isAntigravityAwaitingUserInput(ptyId: string): boolean {
+    return (
+      this.isAntigravityMailGuardTarget(ptyId) &&
+      (this.hasAntigravitySignalHold(ptyId) ||
+        isAntigravityConfirmedPermissionScreen(this.readCurrentTrustedScreen(ptyId)))
+    )
+  }
+
+  private hasAntigravitySignalHold(ptyId: string): boolean {
+    return hasAntigravityInteractiveSignalHold({
+      pty: this.ptysById.get(ptyId),
+      getHookJoin: () => this.readHookRowJoinForPty(ptyId),
+      respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId)
+    })
+  }
+
   protected readAntigravityDeliveryScreenHold(ptyId: string): AntigravityDeliveryScreenHold {
     if (!this.isAntigravityMailGuardTarget(ptyId)) {
       return null
+    }
+    if (this.hasAntigravitySignalHold(ptyId)) {
+      return 'prompt'
     }
     return evaluateAntigravityDeliveryScreenHold({
       screen: this.readCurrentTrustedScreen(ptyId),
@@ -218,7 +239,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
   private ruleOutRestoredAgentDialog(ptyId: string, lines: readonly string[] | null | undefined) {
     if (
       lines?.some((line) => line.trim() !== '') &&
-      !showsClaudeDialog(lines) &&
+      !showsAgentDialog(lines) &&
       detectTerminalWaitBlockedReason(lines.join('\n')) === null
     ) {
       this.restoredAgentDialogRuledOutPtys.add(ptyId)

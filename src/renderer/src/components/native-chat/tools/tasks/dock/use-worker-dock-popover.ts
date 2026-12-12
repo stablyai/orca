@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { workerDockScope } from './WorkerDockPill'
@@ -139,6 +140,7 @@ export function useWorkerDockHoverIntent({
       const element = root.current
       if (
         event.key !== 'Escape' ||
+        isImeOwnedKeyboardEvent(event) ||
         (opener.current !== 'hover' && opener.current !== 'press') ||
         !element ||
         element.contains(document.activeElement) ||

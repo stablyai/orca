@@ -81,6 +81,7 @@ vi.mock('./use-bot-group-items', () => ({
     return {
       ready: true,
       offline: false,
+      reads: [],
       outside,
       needsYou: outside,
       working: 0,

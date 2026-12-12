@@ -97,6 +97,7 @@ export async function startLocalWorker(args: {
     params,
     createsWorktree,
     existingWorktree,
+    reopensTerminal: followUp?.reopensTerminal,
     targetLabel,
     runtime,
     resolveTarget: async () =>
@@ -129,6 +130,7 @@ export async function startLocalWorker(args: {
     resolvedWorktree,
     creationTarget,
     chat,
+    reopensTerminal: followUp?.reopensTerminal,
     resolvedLaunch
   })
   let { mode } = preflight

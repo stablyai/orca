@@ -39,7 +39,7 @@ export function useWorktreeDropCommitContext(args: {
       refreshWorktreeDragSession: session.refreshWorktreeDragSession,
       getEligibleLineageDropTarget: lineageDrop.getEligibleLineageDropTarget,
       commitWorktreeLineageParentDrop: lineageDrop.commitWorktreeLineageParentDrop,
-      captureFolderRetention: lineageDrop.captureFolderRetention,
+      captureParentRetention: lineageDrop.captureParentRetention,
       clearReorderedWorktreeParents: lineageDrop.clearReorderedWorktreeParents,
       clearWorktreeDrag: runtime.clearWorktreeDrag,
       onMoveWorktreesToStatus: (worktreeIds, status) =>
@@ -60,7 +60,7 @@ export function useWorktreeDropCommitContext(args: {
     onReorderWorktrees,
     runtime.clearWorktreeDrag,
     scrollRef,
-    lineageDrop.captureFolderRetention,
+    lineageDrop.captureParentRetention,
     session.computeWorktreeDrop,
     session.computeWorktreeStatusDrop,
     session.refreshWorktreeDragSession,
