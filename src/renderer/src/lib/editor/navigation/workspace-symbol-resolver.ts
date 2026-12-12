@@ -97,7 +97,8 @@ export async function searchWorkspaceSymbols(
         caseSensitive: false,
         wholeWord: false,
         includePattern: ALL_CODE_EXTENSIONS_PATTERN || undefined,
-        maxResults: MAX_RIPGREP_RESULTS
+        maxResults: MAX_RIPGREP_RESULTS,
+        searchLane: 'quick-open'
       },
       request.signal
     )

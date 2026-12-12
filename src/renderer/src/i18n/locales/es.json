@@ -827,6 +827,13 @@
       "keywordEndOfFile": "fin de archivo",
       "62aa3336d9": "Insertar salto de línea final"
     },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Modo Vim",
+      "title": "Atajos del editor",
+      "description": "Usa los movimientos y comandos de Vim en archivos y diferencias editables.",
+      "default": "Predeterminados"
+    },
     "editorEndOfLine": {
       "title": "Fin de línea",
       "description": "Final de línea para archivos nuevos y archivos que aún no tienen saltos de línea. Automático sigue el sistema que ejecuta el espacio de trabajo del archivo: LF para Linux, macOS y WSL, CRLF para Windows. Los archivos con saltos de línea conservan los suyos.",
@@ -11984,7 +11991,7 @@
             "ai": {
               "search": {
                 "3766941527": "agent",
-                "181cdb0637": "abierto",
+                "181cdb0637": "abrir",
                 "8e9cc598d7": "generar",
                 "b7d50da4d8": "plantilla",
                 "7e264b926b": "borrador",

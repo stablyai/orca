@@ -18,8 +18,8 @@ import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -75,8 +75,8 @@ export function getRequiredNonNegativeIntegerFlag(
   flags: Map<string, string | boolean>,
   name: string
 ): number {
-  const raw = getRequiredStringFlag(flags, name)
-  const value = Number(raw)
+  const raw = getRequiredStringFlag(flags, name).trim()
+  const value = raw === '' ? Number.NaN : Number(raw)
   if (!Number.isInteger(value) || value < 0) {
     throw new RuntimeClientError('invalid_argument', `--${name} must be a non-negative integer`)
   }
@@ -98,7 +98,7 @@ export function getRequiredRepeatedStringFlag(
   flags: Map<string, string | boolean>,
   name: string
 ): string[] {
-  const values = getRepeatedStringFlag(flags, name)
+  const values = getPresentNonBlankRepeatedStringFlag(flags, name)
   if (values.length === 0) {
     throw new RuntimeClientError('invalid_argument', `Missing required --${name}`)
   }

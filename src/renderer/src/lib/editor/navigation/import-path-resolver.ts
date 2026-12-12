@@ -4,6 +4,10 @@ import {
   isRelativeSpecifier,
   resolveFirstExistingCandidatePaths
 } from './import-candidate-paths'
+import {
+  loadNearestPackageSubpathImports,
+  resolvePackageSubpathCandidates
+} from './package-subpath-imports-resolver'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
 
 export {
@@ -46,13 +50,16 @@ export function isImportOrExportLine(lineText: string, family: LanguageFamilyId)
     )
   }
   if (family === 'python') {
-    return /^\s*from\s+\./.test(lineText)
+    return /^\s*(?:from|import)\b/.test(lineText)
   }
   if (family === 'rust') {
     return /^\s*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?(?:use|mod)\b/.test(lineText)
   }
   if (family === 'php') {
     return /^\s*use\b/.test(lineText)
+  }
+  if (family === 'java') {
+    return /^\s*import\b/.test(lineText)
   }
   return false
 }
@@ -259,8 +266,31 @@ export async function resolveImportTargetPath(
   if (isRelativeSpecifier(specifier)) {
     relCandidates = buildRelativeImportCandidates(currentRelativePath, specifier, family)
   } else if (family === 'ecmascript') {
-    const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
-    relCandidates = buildTsconfigAliasCandidates(specifier, config)
+    if (specifier.startsWith('#')) {
+      const pkgConfig = await loadNearestPackageSubpathImports(
+        worktreePath,
+        currentRelativePath,
+        pathsExist,
+        readFile,
+        cacheScopeKey
+      )
+      if (signal?.aborted) {
+        return null
+      }
+      if (pkgConfig) {
+        const pkgMatch = resolvePackageSubpathCandidates(specifier, pkgConfig)
+        if (pkgMatch.matched) {
+          relCandidates = pkgMatch.candidates
+          if (relCandidates.length === 0) {
+            return null
+          }
+        }
+      }
+    }
+    if (relCandidates.length === 0) {
+      const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
+      relCandidates = buildTsconfigAliasCandidates(specifier, config)
+    }
   }
   if (signal?.aborted || relCandidates.length === 0) {
     return null

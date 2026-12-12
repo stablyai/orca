@@ -1,9 +1,14 @@
+import {
+  type ComposedSearchQuery,
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../src/shared/quick-open/quick-open-path-search'
 import type { Section, Worktree } from '../../worktree/workspace-list/workspace-list-types'
 
-const matchesRow = (row: Worktree, query: string): boolean =>
-  row.displayName.toLowerCase().includes(query) ||
-  row.branch.toLowerCase().includes(query) ||
-  row.repo.toLowerCase().includes(query)
+const matchesRow = (row: Worktree, query: ComposedSearchQuery): boolean =>
+  includesComposedSearchText(row.displayName.toLowerCase(), query) ||
+  includesComposedSearchText(row.branch.toLowerCase(), query) ||
+  includesComposedSearchText(row.repo.toLowerCase(), query)
 
 const rowIdentity = (row: Worktree): string => `${row.hostId ?? ''}\0${row.worktreeId}`
 
@@ -14,6 +19,7 @@ export function narrowFeedSections(
   hostHeaderKeys: ReadonlySet<string>,
   extraRowMatch?: (worktree: Worktree) => boolean
 ): Section[] {
+  const searchQuery = toComposedSearchQuery(query)
   const result: Section[] = []
   let host: {
     section: Section
@@ -62,7 +68,7 @@ export function narrowFeedSections(
         matchedGroupDepth = depth
         return true
       }
-      return matchesRow(item.row, query)
+      return matchesRow(item.row, searchQuery)
     })
   }
   const narrowed = (
@@ -76,7 +82,7 @@ export function narrowFeedSections(
   for (const section of sections) {
     if (hostHeaderKeys.has(section.key)) {
       groups.length = 0
-      const matchedByTitle = section.title.toLowerCase().includes(query)
+      const matchedByTitle = includesComposedSearchText(section.title.toLowerCase(), searchQuery)
       const data = filterData(section, matchedByTitle)
       const matchedIds = new Set(data.map((item) => rowIdentity(item.row)))
       host = {
@@ -95,7 +101,8 @@ export function narrowFeedSections(
     while (groups.length > 0 && (groups.at(-1)?.depth ?? -1) >= depth) {
       groups.pop()
     }
-    const matchedByTitle = inMatchedAncestor() || section.title.toLowerCase().includes(query)
+    const matchedByTitle =
+      inMatchedAncestor() || includesComposedSearchText(section.title.toLowerCase(), searchQuery)
     if (section.isProjectGroup) {
       const data = filterData(section, matchedByTitle)
       const folderCount = data.filter(

@@ -255,7 +255,8 @@ export async function resolveSymbolDefinitions(
         wholeWord: true,
         includePattern: includePattern || undefined,
         excludePattern: buildRipgrepExcludePattern(normalizedCurrentRel),
-        maxResults: MAX_RIPGREP_RESULTS
+        maxResults: MAX_RIPGREP_RESULTS,
+        searchLane: 'navigation'
       },
       request.signal
     )
