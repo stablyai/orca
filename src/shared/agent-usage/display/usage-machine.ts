@@ -11,3 +11,20 @@ export function normalizeUsageMachine(value: unknown): UsageMachine {
   const parsed = parseExecutionHostId(value)
   return parsed && parsed.kind !== 'ssh' ? parsed.id : null
 }
+
+export type UsageAreaSurface = 'menu' | 'empty' | 'none'
+
+/** What the status bar's usage area shows. A saved pick keeps the menu: it holds the only way back. */
+export function usageAreaSurface(args: {
+  pickedMachine: UsageMachine
+  empty: boolean
+  hasMeters: boolean
+}): UsageAreaSurface {
+  if (args.pickedMachine !== null) {
+    return 'menu'
+  }
+  if (args.empty) {
+    return 'empty'
+  }
+  return args.hasMeters ? 'menu' : 'none'
+}

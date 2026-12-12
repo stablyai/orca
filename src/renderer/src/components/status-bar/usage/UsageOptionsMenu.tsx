@@ -74,7 +74,12 @@ export function UsageOptionsMenu({ machine }: { machine?: UsageMachineView }): R
     <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <Tooltip>
         <TooltipTrigger asChild>
-          <DropdownMenuItem asChild {...triggerItem}>
+          <DropdownMenuItem
+            asChild
+            {...triggerItem}
+            // Why: keep the icon button's own size and stroke over menu-row styling.
+            className="justify-center p-0 [&_svg]:stroke-[2.25]"
+          >
             <DropdownMenuTrigger asChild>
               <Button variant="ghost-muted" size="icon-xs" type="button" aria-label={title}>
                 <SlidersHorizontal className="size-3.5" strokeWidth={2.25} />

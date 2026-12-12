@@ -29,6 +29,7 @@ import {
 } from '../usage/use-owner-usage-rate-limits'
 import { useProviderUsageRefresh } from '../usage/UsageRefreshButton'
 import { useUsageMachine } from '../usage/use-usage-host-options'
+import { usageAreaSurface } from '../../../../../shared/agent-usage/display/usage-machine'
 import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -191,10 +192,13 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     ].filter((p): p is ProviderRateLimits => p !== null)
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0
+  const usageSurface = usageAreaSurface({
+    pickedMachine: usageMachine.pickedHostId,
+    empty: isUsageEmptyState(rateLimits, usageSettings),
+    hasMeters: hasVisibleUsageMeters
+  })
+  const isEmptyUsageState = usageSurface === 'empty'
   const anyVisible = hasVisibleUsageMeters || showResourceUsage
-  // Why: a picked machine keeps the popover, which holds the only way back to following the workspace.
-  const isEmptyUsageState =
-    usageMachine.pickedHostId === null && isUsageEmptyState(rateLimits, usageSettings)
   const showEmptyUsageCta = isEmptyUsageState && !usageEmptyStateDismissed
   const anyFetching = isAnyUsageProviderFetching(rateLimits)
 
@@ -303,6 +307,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     statusBarUsageMode,
     toggleStatusBarItem,
     usageMachine,
+    usageSurface,
     usageMenuFocusHandoff,
     usageMenuOpen,
     usagePercentageDisplay
