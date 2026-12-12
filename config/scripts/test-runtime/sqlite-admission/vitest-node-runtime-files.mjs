@@ -64,8 +64,12 @@ const NODE_RUNTIME_INCLUDE = [
     ? ['config/scripts/worktree-storage/reclaim-worktree-generated-files.test.mjs']
     : []),
   // Bun on Windows turns `file:////host/share` into `\host\share`; Electron main's Node rejects it.
+  // Bun's fs.watch reports a deleted watch root by plain path, not libuv's namespaced echo.
   ...(process.platform === 'win32'
-    ? ['src/main/ipc/filesystem/access/local-file-access-resolution-network-path.test.ts']
+    ? [
+        'src/main/ipc/filesystem/access/local-file-access-resolution-network-path.test.ts',
+        'src/main/runtime/files/watch/windows-file-watch.win32.test.ts'
+      ]
     : [])
 ]
 
