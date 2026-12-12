@@ -152,6 +152,27 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
     return (await this.listSessionsAndRelays()).sessions
   }
 
+  /** Observational recovery must not reconnect, reset adapter state or touch terminal sessions. */
+  async listConnectedSessions(signal: AbortSignal): Promise<SessionInfo[]> {
+    const generation = this.client.getAuthenticatedConnectionGeneration()
+    if (generation === null) {
+      throw new Error('Daemon connection is unavailable for session inventory')
+    }
+    const result = await this.client.request<ListSessionsResult>(
+      'listSessions',
+      undefined,
+      undefined,
+      signal
+    )
+    if (
+      !this.client.isConnected() ||
+      generation !== this.client.getAuthenticatedConnectionGeneration()
+    ) {
+      throw new Error('Daemon changed during session inventory')
+    }
+    return this.validatedLiveSessions(result.sessions)
+  }
+
   /** Live sessions plus the chat relays a restart would also end (zero on daemons before them). */
   async listSessionsAndRelays(options?: { deadlineMs: number; signal?: AbortSignal }): Promise<{
     sessions: SessionInfo[]
@@ -177,12 +198,7 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
     ) {
       throw new Error('Daemon changed during session inventory')
     }
-    const sessions = result.sessions
-      .filter((s) => s.isAlive)
-      .map((session) => ({
-        ...session,
-        ...this.validatedAgentSessionOwners(session.agentSessionOwners)
-      }))
+    const sessions = this.validatedLiveSessions(result.sessions)
     const liveRelays = countLiveDaemonSessions({ sessions: [], liveRelays: result.liveRelays })
     const outstanding = result.outstandingRelays
     const validCount = (count: number | undefined): count is number =>
@@ -263,5 +279,14 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
     }
     const shells = ['/bin/zsh', '/bin/bash', '/bin/sh']
     return shells.filter((s) => existsSync(s)).map((s) => ({ name: basename(s), path: s }))
+  }
+
+  private validatedLiveSessions(sessions: SessionInfo[]): SessionInfo[] {
+    return sessions
+      .filter((session) => session.isAlive)
+      .map((session) => ({
+        ...session,
+        ...this.validatedAgentSessionOwners(session.agentSessionOwners)
+      }))
   }
 }
