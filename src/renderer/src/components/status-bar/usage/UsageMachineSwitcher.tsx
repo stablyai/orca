@@ -102,10 +102,10 @@ function UsageMachinePickerContent({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const options = useUsageMachineOptions(machine.pickedHostId)
+  const options = useUsageMachineOptions(machine.pickedHostId, machine.followHostId)
   const listRef = useRef<HTMLDivElement>(null)
   const showSearch = options.length > SEARCH_THRESHOLD
-  const normalizedQuery = query.trim().toLowerCase()
+  const normalizedQuery = showSearch ? query.trim().toLowerCase() : ''
 
   const filtered = useMemo(
     () =>
@@ -114,6 +114,11 @@ function UsageMachinePickerContent({
         : options,
     [options, normalizedQuery]
   )
+  const hasSelectableFollowHost =
+    machine.followHostId !== null &&
+    options.some((option) => option.hostId === machine.followHostId)
+  const showClearPinFallback = machine.pickedHostId !== null && !hasSelectableFollowHost
+  const totalItems = filtered.length + (showClearPinFallback ? 1 : 0)
 
   const handleSelect = (hostId: ExecutionHostId): void => {
     appStoreActions.setUsageMachine(
@@ -122,11 +127,16 @@ function UsageMachinePickerContent({
     onClose()
   }
 
+  const handleClearPin = (): void => {
+    appStoreActions.setUsageMachine(null)
+    onClose()
+  }
+
   const moveFocus = (delta: number): void => {
-    if (filtered.length === 0) {
+    if (totalItems === 0) {
       return
     }
-    const next = (focusedIndex + delta + filtered.length) % filtered.length
+    const next = (focusedIndex + delta + totalItems) % totalItems
     onFocusIndex(next)
     const row = listRef.current?.children[next]
     if (row instanceof HTMLElement) {
@@ -142,6 +152,11 @@ function UsageMachinePickerContent({
       event.preventDefault()
       moveFocus(-1)
     } else if (event.key === 'Enter') {
+      if (showClearPinFallback && focusedIndex === filtered.length) {
+        event.preventDefault()
+        handleClearPin()
+        return
+      }
       const target = filtered[focusedIndex]
       if (target) {
         event.preventDefault()
@@ -205,9 +220,8 @@ function UsageMachinePickerContent({
             const isLocal = option.hostId === LOCAL_EXECUTION_HOST_ID
             const isWorkspace = option.hostId === machine.followHostId
             const isSelected = option.hostId === machine.shownHostId
-            const badge = option.unreachable
-              ? null
-              : isLocal && isWorkspace
+            const badge =
+              isLocal && isWorkspace
                 ? t('auto.components.status.bar.UsageMachineSwitcher.localActive', 'Local · Active')
                 : isLocal
                   ? t('auto.components.status.bar.UsageMachineSwitcher.localBadge', 'Local')
@@ -254,7 +268,8 @@ function UsageMachinePickerContent({
                     <span className="shrink-0 text-[10.5px] font-normal text-destructive">
                       {t('auto.components.status.bar.UsageOptionsMenu.unreachable', 'Can’t reach')}
                     </span>
-                  ) : badge ? (
+                  ) : null}
+                  {badge ? (
                     <span
                       className={cn(
                         'shrink-0 rounded px-1.5 py-[2.5px] text-[10px] font-medium leading-none',
@@ -274,6 +289,24 @@ function UsageMachinePickerContent({
             )
           })
         )}
+        {showClearPinFallback ? (
+          <button
+            type="button"
+            role="option"
+            aria-selected={false}
+            data-machine-option="clear-pin"
+            onMouseEnter={() => onFocusIndex(filtered.length)}
+            onClick={handleClearPin}
+            className={cn(
+              'mt-1 flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-[5px] px-2 py-1.5 text-left text-xs text-muted-foreground outline-none hover:text-foreground',
+              focusedIndex === filtered.length && 'bg-accent text-foreground'
+            )}
+          >
+            <span className="truncate">
+              {t('settings.general.defaultWorktreeHost.automaticDetail', 'Follow active workspace')}
+            </span>
+          </button>
+        ) : null}
       </div>
     </PopoverContent>
   )

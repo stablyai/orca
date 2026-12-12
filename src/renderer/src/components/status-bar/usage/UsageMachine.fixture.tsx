@@ -125,7 +125,7 @@ async function openOptions(): Promise<void> {
 
 async function openMachineList(): Promise<void> {
   await settle()
-  press('[data-usage-machine-trigger]')
+  document.querySelector<HTMLElement>('[data-usage-machine-trigger]')?.click()
   await settle()
 }
 

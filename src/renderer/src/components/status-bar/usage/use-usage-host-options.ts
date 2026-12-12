@@ -140,8 +140,11 @@ export function useUsageMachine(): UsageMachineView {
   )
 }
 
-/** Local machine first, then each Orca server; unreachable remotes stay listed if pinned. */
-export function useUsageMachineOptions(pickedHostId: ExecutionHostId | null): UsageMachineOption[] {
+/** Local machine first, then each Orca server; unreachable remotes stay listed if pinned or active. */
+export function useUsageMachineOptions(
+  pickedHostId: ExecutionHostId | null,
+  followHostId: ExecutionHostId | null = null
+): UsageMachineOption[] {
   const environmentIds = useAppStore(
     useShallow((s) => s.runtimeEnvironments.map((environment) => environment.id))
   )
@@ -168,10 +171,10 @@ export function useUsageMachineOptions(pickedHostId: ExecutionHostId | null): Us
           isDisconnectedRuntimeHostState(
             runtimeHostConnectionStateForEntry(runtimeHostStatusEntry(statuses, environmentId))
           )
-        return unreachable && hostId !== pickedHostId
+        return unreachable && hostId !== pickedHostId && hostId !== followHostId
           ? []
           : [{ hostId, label: labels[index] ?? hostId, unreachable }]
       }),
-    [hostIds, environmentIds, labels, statuses, pickedHostId]
+    [hostIds, environmentIds, labels, statuses, pickedHostId, followHostId]
   )
 }

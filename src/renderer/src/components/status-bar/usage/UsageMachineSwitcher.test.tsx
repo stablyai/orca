@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../ui/dropdown-menu'
 import { TooltipProvider } from '../../ui/tooltip'
@@ -21,12 +21,23 @@ vi.mock('./usage-meter', () => ({
 const M4_AIR = toRuntimeExecutionHostId('env-m4-air')
 const GPU_01 = toRuntimeExecutionHostId('env-gpu-01')
 
-function seedStore(environments: { id: string; name: string }[], machineName = 'MacBook Pro') {
+function seedStore(
+  environments: { id: string; name: string }[],
+  options: {
+    machineName?: string
+    statuses?: Map<string, { status: null }>
+  } = {}
+) {
   useAppStore.setState({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test machines only read id and name.
     runtimeEnvironments: environments as unknown as AppState['runtimeEnvironments'],
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test settings only read machineName and host overrides.
-    settings: { machineName } as unknown as AppState['settings'],
+    settings: {
+      machineName: options.machineName ?? 'MacBook Pro'
+    } as unknown as AppState['settings'],
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test status entries only read disconnected status.
+    runtimeStatusByEnvironmentId: (options.statuses ??
+      new Map()) as unknown as AppState['runtimeStatusByEnvironmentId'],
     usageMachine: null
   })
 }
@@ -158,4 +169,82 @@ it('shows inline filter search for 20+ machines and narrows matching options', (
   const filtered = screen.getAllByRole('option')
   expect(filtered.length).toBe(1)
   expect(filtered[0].textContent).toContain('long-production-linux-workstation-us-west-2')
+
+  // When machine count drops to <= 6, the search bar hides and stale query no longer filters options.
+  act(() => {
+    seedStore([
+      { id: 'env-m4-air', name: 'm4-air' },
+      { id: 'env-gpu-01', name: 'gpu-01' }
+    ])
+  })
+  expect(screen.queryByLabelText('Filter machines…')).toBeNull()
+  expect(screen.getAllByRole('option').length).toBe(3)
+})
+
+it('keeps a disconnected active workspace host selectable while pinned to Local so the pin can be cleared', () => {
+  const originalSetUsageMachine = useAppStore.getState().setUsageMachine
+  const setUsageMachine = vi.fn()
+  seedStore(
+    [
+      { id: 'env-m4-air', name: 'm4-air' },
+      { id: 'env-gpu-01', name: 'gpu-01' }
+    ],
+    {
+      statuses: new Map([
+        ['env-m4-air', { status: null }],
+        ['env-gpu-01', { status: null }]
+      ])
+    }
+  )
+  useAppStore.setState({ setUsageMachine })
+  try {
+    renderPanel({
+      pickedHostId: LOCAL_EXECUTION_HOST_ID,
+      followHostId: M4_AIR,
+      followLabel: 'm4-air',
+      shownHostId: LOCAL_EXECUTION_HOST_ID,
+      shownLabel: 'MacBook Pro',
+      hasOtherMachines: true
+    })
+
+    fireEvent.click(document.querySelector<HTMLElement>('[data-usage-machine-trigger]')!)
+
+    const activeRow = document.querySelector<HTMLElement>(`[data-machine-option="${M4_AIR}"]`)
+    expect(activeRow).not.toBeNull()
+    expect(activeRow?.textContent).toContain('m4-air')
+    expect(activeRow?.textContent).toContain('Active')
+    // Other disconnected remotes remain hidden.
+    expect(document.querySelector(`[data-machine-option="${GPU_01}"]`)).toBeNull()
+
+    fireEvent.click(activeRow!)
+    expect(setUsageMachine).toHaveBeenCalledWith(null)
+  } finally {
+    useAppStore.setState({ setUsageMachine: originalSetUsageMachine })
+  }
+})
+
+it('offers a recovery option to clear a pin when the active workspace owner is unresolved', () => {
+  const originalSetUsageMachine = useAppStore.getState().setUsageMachine
+  const setUsageMachine = vi.fn()
+  seedStore([{ id: 'env-m4-air', name: 'm4-air' }])
+  useAppStore.setState({ setUsageMachine })
+  try {
+    renderPanel({
+      pickedHostId: LOCAL_EXECUTION_HOST_ID,
+      followHostId: null,
+      followLabel: null,
+      shownHostId: LOCAL_EXECUTION_HOST_ID,
+      shownLabel: 'MacBook Pro',
+      hasOtherMachines: true
+    })
+
+    fireEvent.click(document.querySelector<HTMLElement>('[data-usage-machine-trigger]')!)
+
+    const clearPinRow = document.querySelector<HTMLElement>('[data-machine-option="clear-pin"]')
+    expect(clearPinRow).not.toBeNull()
+    fireEvent.click(clearPinRow!)
+    expect(setUsageMachine).toHaveBeenCalledWith(null)
+  } finally {
+    useAppStore.setState({ setUsageMachine: originalSetUsageMachine })
+  }
 })
