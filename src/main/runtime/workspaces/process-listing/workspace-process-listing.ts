@@ -23,6 +23,7 @@ import {
 import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace-notification-mute'
 import { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
+import { activeSessionWorkspaceId } from '../../terminal/wait/active-worktree-context-fallback'
 import { worktreePsView } from './worktree-ps-viewer'
 import { structuredHostBotChatSweeps } from './structured-host-bot-chat-sweeps'
 
@@ -30,6 +31,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
   protected readonly workerAutoReleaseActivity = new WorkerAutoReleaseActivity(
     () => this._orchestrationDb
   )
+
+  protected abstract isAuthoritativeWindowLive(windowId: number | null): boolean
 
   /** The task each pane was dispatched, by pane key, as `worktree.ps` rows title it. */
   listAgentTasksByPaneKey = () => this.agentOrchestrationByPaneKey() ?? {}
@@ -41,10 +44,12 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     worktreeId?: string,
     {
       viewer = 'owner',
+      includeShownWorkspace = false,
       includeSidebarHidden = false
     }: {
       /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
       viewer?: TabPerson
+      includeShownWorkspace?: boolean
       /** Agent inventories keep worktrees the sidebar hides: hiding one never stops its agents. */
       includeSidebarHidden?: boolean
     } = {}
@@ -136,11 +141,22 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     })
 
     // Apply per-host pagination so hosts sorting last cannot disappear behind a global cap (#18104).
-    const page = buildWorktreeListingPage(
+    const page: RuntimeWorktreePsResult = buildWorktreeListingPage(
       [...summaries.values()].sort(compareWorktreePs),
       limit,
       withoutHiddenHosts(this.listKnownExecutionHostIds(), runtimeHiddenHostIds(this.store))
     )
+    if (
+      includeShownWorkspace &&
+      session &&
+      this.graphStatus === 'ready' &&
+      this.isAuthoritativeWindowLive(null)
+    ) {
+      const shownId = activeSessionWorkspaceId(session)
+      page.shownWorkspace = shownId
+        ? { hostId: session.activeWorkspaceExecutionHostId ?? null, worktreeId: shownId }
+        : null
+    }
     return includeAgentWait ? attachRuntimeWorktreeAgentRowWaits(page, rowSources, this) : page
   }
 

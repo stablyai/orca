@@ -116,6 +116,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ...WORKTREE_LISTING_SCOPE_NOTES,
       'Each workspace shows its project, the bot it is under (if any), its PR and issue, and each open agent with what it was last asked and last said. An idle agent is open at its prompt; `--terminal` messages it. "open, no handle yet" is a live agent with no handle; `orca terminal list --worktree <id>` gives its terminal one. --since 7d (or 30m, 12h, 2w) lists only workspaces active in that time, most recent first.',
+      'Local --json reports the desktop window’s selection in result.shownWorkspace (hostId and worktreeId), even for a paired server outside this page. The hostId is null if unknown. A null selection means no workspace is selected. Older hosts, headless servers and --environment omit the field. Each row’s isActive is still per host.',
       'JSON omits agentWait by default; pass --agent-wait to add the `terminal show` wait verdict to each terminal-backed agent row on the returned page.'
     ]
   },

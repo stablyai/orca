@@ -32,6 +32,7 @@ export const WORKTREE_CATALOG_METHODS = [
     handler: async (params, context) => {
       const pendingAtScan = snapshotPendingWorktreeRemovals()
       const teammate = await teammateWorkspaceLists(context)
+      const oneShot = params.afterSnapshotId === undefined && params.acceptRowDelta !== true
       const listed = markWorktreePsOtherClientRows(
         projectWorktreePsRemovals(
           await context.runtime.getWorktreePs(
@@ -43,7 +44,15 @@ export const WORKTREE_CATALOG_METHODS = [
             ),
             params.includeAgentWait === true,
             undefined,
-            { viewer: callerTabPerson(context.callerScope) }
+            {
+              viewer: callerTabPerson(context.callerScope),
+              // The window can show a path on another server that this caller cannot access.
+              includeShownWorkspace:
+                oneShot &&
+                context.caller?.kind === 'local-cli' &&
+                (context.callerScope?.kind ?? 'owner') === 'owner' &&
+                !context.plugin
+            }
           ),
           context,
           pendingAtScan
@@ -53,7 +62,7 @@ export const WORKTREE_CATALOG_METHODS = [
       // Before snapshotting, so a teammate's deltas are taken against their own rows.
       const result = teammate ? teammate.psRows(listed, params.limit) : listed
       // Why: legacy callers keep exact activity; only snapshot pollers are coarsened.
-      if (params.afterSnapshotId === undefined && params.acceptRowDelta !== true) {
+      if (oneShot) {
         // One-shot reads (CLI) backfill uncached linked PRs for the next read; snapshot pollers don't.
         void context.runtime.hostPRCache?.backfill().catch(() => undefined)
         // A reader of several hosts joins their cross-machine parents by it (`worktree ps --since`).
