@@ -17,6 +17,7 @@ export type WorkerProjection = {
   evidence?: { lastObservedAt: number | null }
   nextAction: { argv: string[] }
   attention?: { categories: string[] }
+  pendingQuestionId?: string
   // An absent resource carries only its state.
   resource?: { state?: string; terminalState?: string | null } | null
   autoReleaseAt?: string

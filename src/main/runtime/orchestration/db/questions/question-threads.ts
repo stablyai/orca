@@ -5,6 +5,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
 import { everyColumnOf } from '../row-column-lists'
+import { pendingQuestionIdSql } from './pending-question-sql'
 
 export function createQuestion(
   this: OrchestrationDb,
@@ -192,6 +193,16 @@ export function answerQuestion(
   }
 }
 
+export function getPendingQuestionId(
+  this: OrchestrationDb,
+  dispatchId: string
+): string | undefined {
+  const row = this.db.prepare(`SELECT ${pendingQuestionIdSql('?')} AS id`).get(dispatchId)
+  return typeof row === 'object' && row !== null && 'id' in row && typeof row.id === 'string'
+    ? row.id
+    : undefined
+}
+
 /** Whether the Dispatch's last turn ended on its own pending question: no mail has reached it since it asked. */
 export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: string): boolean {
   const row = this.db
@@ -239,6 +250,7 @@ export type QuestionThreadsMethods = {
   getQuestion: typeof getQuestion
   getQuestionRaw: typeof getQuestionRaw
   answerQuestion: typeof answerQuestion
+  getPendingQuestionId: typeof getPendingQuestionId
   awaitsAnswerToLatestQuestion: typeof awaitsAnswerToLatestQuestion
   closeQuestionsForDispatch: typeof closeQuestionsForDispatch
 }
@@ -249,6 +261,7 @@ export function attachQuestionThreads(ctor: { prototype: object }): void {
     getQuestion,
     getQuestionRaw,
     answerQuestion,
+    getPendingQuestionId,
     awaitsAnswerToLatestQuestion,
     closeQuestionsForDispatch
   })

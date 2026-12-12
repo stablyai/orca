@@ -213,8 +213,11 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
                     : (projection?.stage.activity ?? worker.dispatchStatus)
                 const liveness = projection?.liveness.verdict
                 const attention = projection?.attention?.categories.join(',') || 'none'
+                const question = projection?.pendingQuestionId
+                  ? ` question=${projection.pendingQuestionId}`
+                  : ''
                 const details = projection
-                  ? `/${stage}] attention=${attention} liveness=${liveness} provider=${provider} host=${projection.host.id} workspace=${workspace}`
+                  ? `/${stage}] attention=${attention}${question} liveness=${liveness} provider=${provider} host=${projection.host.id} workspace=${workspace}`
                   : worker.server
                     ? `] host=${remoteHost(worker.server)} asOf=${worker.server.asOf}`
                     : `]`
