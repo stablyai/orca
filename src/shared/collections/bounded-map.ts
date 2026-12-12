@@ -12,8 +12,6 @@ export type BoundedMapOptions<K, V> = {
   sizeOf?: (value: V, key: K) => number
   // Dispose hook for capacity eviction only.
   onEvict?: (value: V, key: K) => void
-  // Clear all entries after this many milliseconds without a get/set; uses an unref'd timer.
-  idleEvictMs?: number
 }
 
 // Safe integer byte weights avoid float residue/Infinity corrupting admission.
@@ -39,19 +37,11 @@ export class BoundedMap<K, V> {
   private readonly maxEntryBytes: number
   private readonly sizeOf: (value: V, key: K) => number
   private readonly onEvict?: (value: V, key: K) => void
-  private readonly idleEvictMs?: number
-  private idleTimer: ReturnType<typeof setTimeout> | null = null
   private retained = 0
 
   constructor(options: BoundedMapOptions<K, V>) {
     if (!Number.isSafeInteger(options.maxEntries) || options.maxEntries < 1) {
       throw new RangeError('BoundedMap maxEntries must be a positive safe integer')
-    }
-    if (
-      options.idleEvictMs !== undefined &&
-      (!Number.isSafeInteger(options.idleEvictMs) || options.idleEvictMs < 1)
-    ) {
-      throw new RangeError('BoundedMap idleEvictMs must be a positive safe integer')
     }
     // Validate ceilings before sizeOf so invalid bounds consistently raise RangeError.
     assertCeiling('maxBytes', options.maxBytes)
@@ -68,7 +58,6 @@ export class BoundedMap<K, V> {
     this.maxEntryBytes = Math.min(options.maxEntryBytes ?? this.maxBytes, this.maxBytes)
     this.sizeOf = options.sizeOf ?? (() => 0)
     this.onEvict = options.onEvict
-    this.idleEvictMs = options.idleEvictMs
   }
 
   get size(): number {
@@ -91,7 +80,6 @@ export class BoundedMap<K, V> {
     const value = this.map.get(key) as V
     this.map.delete(key)
     this.map.set(key, value)
-    this.armIdleEviction()
     return value
   }
 
@@ -125,11 +113,6 @@ export class BoundedMap<K, V> {
     this.bytesByKey.set(key, measured)
     this.retained += measured
     this.evictToFit(key)
-    if (this.map.size > 0) {
-      this.armIdleEviction()
-    } else {
-      this.cancelIdleEviction()
-    }
     // Reentrant onEvict may remove the new key; report presence so true always means retained.
     return this.map.has(key)
   }
@@ -140,40 +123,13 @@ export class BoundedMap<K, V> {
     }
     this.retained -= this.bytesByKey.get(key) ?? 0
     this.bytesByKey.delete(key)
-    const deleted = this.map.delete(key)
-    if (this.map.size === 0) {
-      this.cancelIdleEviction()
-    }
-    return deleted
+    return this.map.delete(key)
   }
 
   clear(): void {
-    this.cancelIdleEviction()
     this.map.clear()
     this.bytesByKey.clear()
     this.retained = 0
-  }
-
-  private armIdleEviction(): void {
-    if (this.idleEvictMs === undefined) {
-      return
-    }
-    this.cancelIdleEviction()
-    const timer = setTimeout(() => {
-      this.idleTimer = null
-      this.clear()
-    }, this.idleEvictMs)
-    if (typeof timer === 'object' && timer !== null && 'unref' in timer) {
-      timer.unref()
-    }
-    this.idleTimer = timer
-  }
-
-  private cancelIdleEviction(): void {
-    if (this.idleTimer !== null) {
-      clearTimeout(this.idleTimer)
-      this.idleTimer = null
-    }
   }
 
   // Snapshots: safe to iterate while calling get(), which reorders the backing map.

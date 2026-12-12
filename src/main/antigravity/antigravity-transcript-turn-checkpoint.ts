@@ -11,7 +11,6 @@ const READ_CHUNK_BYTES = 64 * 1024
 const MAX_CACHED_CHECKPOINTS = 128
 const MAX_CHECKPOINT_CACHE_BYTES = 64 * 1024 * 1024
 const MAX_SINGLE_CHECKPOINT_BYTES = 32 * 1024 * 1024
-const CHECKPOINT_IDLE_EVICT_MS = 5 * 60_000
 
 /** Decoded state of a monolithic transcript up to `offset`, the byte after its last newline. */
 export type TranscriptCheckpoint = {
@@ -35,7 +34,6 @@ const checkpoints = new BoundedMap<string, TranscriptCheckpoint>({
   maxEntries: MAX_CACHED_CHECKPOINTS,
   maxBytes: MAX_CHECKPOINT_CACHE_BYTES,
   maxEntryBytes: MAX_SINGLE_CHECKPOINT_BYTES,
-  idleEvictMs: CHECKPOINT_IDLE_EVICT_MS,
   sizeOf: (c, key) => c.state.heapBytes + c.head.byteLength + c.tail.byteLength + 2 * key.length
 })
 
