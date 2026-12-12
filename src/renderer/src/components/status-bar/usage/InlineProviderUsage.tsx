@@ -20,7 +20,6 @@ import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limi
 import { formatBareUsagePercentage, formatUsagePercentageLabel } from './usage-percentage-label'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
-import { getWindowSections } from './provider-usage-panel'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
@@ -99,7 +98,6 @@ export function InlineUsageBars({
       : null
   ].filter((window): window is InlineUsageWindow => window !== null)
   const blocked = getBlockedUsageWindows(limits)
-  const blockerSections = blocked.size > 0 ? getWindowSections(limits, t) : []
   // Why: a lapsed token or failed refresh is not a sign-out; ask for a sign-in only when one is confirmed.
   const emptyState =
     usageWindows.length === 0 && limits.status === 'error'
@@ -126,7 +124,7 @@ export function InlineUsageBars({
                     : uiNumberFormat(RESET_UNIT_FORMATS[unit], intlLocale).format(value)
                 )
         const blocker = blocked.get(window.source)
-        const blockedReason = formatBlockedUsageReason(blockerSections, blocker, now, t)
+        const blockedReason = formatBlockedUsageReason(limits, blocker, now, t)
         return (
           <div
             key={window.key}

@@ -34665,6 +34665,7 @@
     },
     "usage": {
       "blockedUntilReset": "已封鎖，{{window}} 限額將在 {{duration}} 後重設",
+      "blockedUntilResetUnknown": "已封鎖，直到 {{window}} 限額重設",
       "cursorModelsPool": "Cursor 模型"
     }
   },

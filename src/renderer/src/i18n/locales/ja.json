@@ -34603,6 +34603,7 @@
     },
     "usage": {
       "blockedUntilReset": "{{window}} の上限が {{duration}} 後にリセットされるまでブロック中",
+      "blockedUntilResetUnknown": "{{window}} の上限がリセットされるまでブロック中",
       "cursorModelsPool": "Cursor モデル"
     }
   },

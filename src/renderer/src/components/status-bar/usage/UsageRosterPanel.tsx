@@ -170,7 +170,7 @@ export function UsageRow({
             const label = shortUsageLabel(p, section, false, t, poolContext)
             const blocker = blocked?.get(section.window)
             const title = formatScopedUsageTitle(p, { ...section, label }, display, t)
-            const reason = formatBlockedUsageReason(sections, blocker, now, t)
+            const reason = formatBlockedUsageReason(p, blocker, now, t)
             return (
               <DetailMetric
                 key={section.label}

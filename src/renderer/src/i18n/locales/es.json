@@ -35196,6 +35196,7 @@
     },
     "usage": {
       "blockedUntilReset": "Bloqueado hasta que el límite {{window}} se restablezca en {{duration}}",
+      "blockedUntilResetUnknown": "Bloqueado hasta que el límite {{window}} se restablezca",
       "cursorModelsPool": "Modelos de Cursor"
     }
   },

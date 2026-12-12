@@ -34589,6 +34589,7 @@
     },
     "usage": {
       "blockedUntilReset": "已阻止，{{window}} 限额将在 {{duration}} 后重置",
+      "blockedUntilResetUnknown": "已阻止，直到 {{window}} 限额重置",
       "cursorModelsPool": "Cursor 模型"
     }
   },

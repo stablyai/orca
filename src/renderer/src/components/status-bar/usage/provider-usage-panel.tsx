@@ -380,7 +380,7 @@ export function ProviderPanel({
           now={now}
           blockedReason={
             s.window && blocked?.has(s.window)
-              ? formatBlockedUsageReason(windowSections, blocked.get(s.window), now, t)
+              ? formatBlockedUsageReason(p, blocked.get(s.window), now, t)
               : undefined
           }
         />

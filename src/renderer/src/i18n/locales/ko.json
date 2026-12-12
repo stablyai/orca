@@ -34603,6 +34603,7 @@
     },
     "usage": {
       "blockedUntilReset": "{{window}} 한도가 {{duration}} 후 재설정될 때까지 차단됨",
+      "blockedUntilResetUnknown": "{{window}} 한도가 재설정될 때까지 차단됨",
       "cursorModelsPool": "Cursor 모델"
     }
   },
