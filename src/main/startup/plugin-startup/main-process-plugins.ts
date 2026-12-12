@@ -60,9 +60,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   const pluginSystemStartupStartedAt = performance.now()
   const pluginsDataDir = getPluginsDataDir(app.getPath('userData'))
   core.pluginKillListService = new PluginKillListService({ pluginsDataDir })
-  const killListReady = core.pluginKillListService
-    .initialize()
-    .catch((error) => console.warn('[plugins] failed to initialize plugin kill list:', error))
+  await core.pluginKillListService.initialize()
   const getPluginBlock = (key: string) =>
     core.pluginKillListService?.find(key) ?? findTeamPluginBlock(key)
   core.pluginInstallStatsService = new PluginInstallStatsService({
@@ -240,9 +238,9 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   const pluginDelegate = bindPluginRuntime(pluginService, runtime, agentHookServer)
   bindPluginRpcServices(store, pluginService, ensureMarketplaceServices)
   bindPluginDesktopViews(state.isServeMode, pluginService, () => state.mainWindow)
-  // Initialization discovers manifests only; chain behind kill-list load off the pre-window critical path.
-  void killListReady
-    .then(() => core.pluginService?.initialize())
+  // Initialization discovers manifests only; workers/panel reads wait for explicit triggers.
+  void core.pluginService
+    .initialize()
     .then(() => {
       logStartupMilestone('plugin-system-initialized', {
         durationMs: Number((performance.now() - pluginSystemStartupStartedAt).toFixed(2)),

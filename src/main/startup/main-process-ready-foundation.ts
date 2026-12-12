@@ -30,11 +30,14 @@ import { configureWindowsHostGitEnvironmentReadiness } from '../git/command-runn
 import { setDefaultWslDistroOverride } from '../git/command-runner/host-routing/wsl-command-resolution'
 import * as LazyWslHookRelay from '../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { applyAppIcon } from '../window/desktop-integration/app-icon'
+import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/proxy/browser-session-proxy'
+import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
+import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import {
   initializeBrowserSessionsForApp,
   whenBrowserSessionsReadyForRestoredTabs
 } from '../browser/sessions/browser-session-startup'
-import { initializeReadyBrowserPreSessionServices } from './main-process-ready-browser-pre-session'
+import { initializeBrowserExtensionSupportIfEnabled } from '../browser/extensions/browser-extension-support'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { mainProcessState as state } from './main-process-state'
@@ -139,12 +142,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   }
   const profile = ensureActiveOrcaProfile()
   state.activeOrcaProfile = profile
-  // Overlap team-policy reads with WSL startup metadata reads; neither depends on the other.
-  const teamCapabilitiesReady = initializeTeamCapabilities(
-    getProfileUserDataPath(),
-    profile.profile
-  )
-  teamCapabilitiesReady.catch(() => {})
+  await initializeTeamCapabilities(getProfileUserDataPath(), profile.profile)
   // Read durable browser hosting ID before window argv stamps it or renderer and lease ownership diverge.
   initializeBrowserClientHostId(profile.profileDirectory)
   // Before the profile store and the fence: a conversion that rewrites the profile here leaves
@@ -164,10 +162,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   const classifyProjectDrives = await loadWslMappedDriveStartup(
     getAppEnvironment().getPath('userData')
   )
-  await Promise.all([
-    teamCapabilitiesReady,
-    loadWslMoveFenceAndMovedChats(getAppEnvironment().getPath('userData'))
-  ])
+  await loadWslMoveFenceAndMovedChats(getAppEnvironment().getPath('userData'))
   const profileState = await createProfileStateStoreForStartup({
     userDataPath: getProfileUserDataPath(),
     dataFile: profile.dataFile,
@@ -297,10 +292,21 @@ export async function initializeReadyFoundation(): Promise<void> {
     }
   })
   applyAppIcon(nativeSettings.getSettings().appIcon)
-  await initializeReadyBrowserPreSessionServices({
-    nativeSettings,
-    store,
-    isServeMode: state.isServeMode
+  if (!app.isPackaged) {
+    const { shouldSuppressDevEducation, suppressDevEducationForStore } =
+      await import('./profile-startup/dev-education-suppression')
+    if (shouldSuppressDevEducation({ isDev: true })) {
+      suppressDevEducationForStore(store)
+    }
+  }
+  // Install the proxy resolver before partitions materialize.
+  setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
+  installPreviewProtocolHandlers()
+  registerLazyDocPreviewGrantHandlers()
+  // Session setup needs the extension support decision before loading profiles.
+  await initializeBrowserExtensionSupportIfEnabled({
+    enabled: nativeSettings.getSettings().browserExtensionsEnabled !== false,
+    savedBrowserTabs: store
   })
   // Desktop webviews and runtime commands share sessions; initialize without waiting for renderer IPC.
   await initializeBrowserSessionsForApp({

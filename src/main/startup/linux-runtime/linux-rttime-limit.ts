@@ -20,7 +20,10 @@ export function readZeroRtTimeLimit(
   platform: NodeJS.Platform = process.platform,
   limitsPath = '/proc/self/limits'
 ): ZeroRtTimeLimit | null {
-  const limits = readProcLimits(platform, limitsPath)
+  return parseZeroRtTimeLimit(readProcLimits(platform, limitsPath))
+}
+
+function parseZeroRtTimeLimit(limits: string | null): ZeroRtTimeLimit | null {
   const [, soft, hard] = (limits && /^Max realtime timeout\s+(\S+)\s+(\S+)/m.exec(limits)) || []
   return soft === '0' || hard === '0' ? { soft, hard } : null
 }
@@ -34,9 +37,7 @@ export async function readZeroRtTimeLimitAsync(
     return null
   }
   try {
-    const limits = await readFile(limitsPath, 'utf8')
-    const [, soft, hard] = /^Max realtime timeout\s+(\S+)\s+(\S+)/m.exec(limits) ?? []
-    return soft === '0' || hard === '0' ? { soft, hard } : null
+    return parseZeroRtTimeLimit(await readFile(limitsPath, 'utf8'))
   } catch {
     return null
   }
