@@ -158,7 +158,7 @@ export function settleMailboxPointerEnter(
   mutatePointerMessages(this, ids, (placeholders) => ({
     // The pty/incarnation stay until the mail is read, that agent comes to rest or Orca presses its Stop.
     sql: `UPDATE messages
-          SET delivered_at = COALESCE(delivered_at, datetime('now')),
+          SET delivered_at = COALESCE(delivered_at, strftime('%Y-%m-%d %H:%M:%f', 'now')),
               pointer_enter_pending = 0
           WHERE ((pointer_pty_id = ? AND pointer_process_incarnation = ?
               AND pointer_enter_pending IN (${expectedPhases.map(() => '?').join(',')}))

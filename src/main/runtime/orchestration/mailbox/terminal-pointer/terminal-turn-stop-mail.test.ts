@@ -106,7 +106,8 @@ async function startRuntime(
       writes.push({ ptyId, data })
       return true
     },
-    writeWithSettlement: async (ptyId, data) => {
+    writeWithSettlement: async (ptyId, data, inputKind = 'driving') => {
+      runtime.terminalRunFacts.recordInput(ptyId, inputKind, data)
       writes.push({ ptyId, data })
       return (await settle?.(data)) ?? WRITE_ACCEPTED
     },
@@ -369,19 +370,22 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
     }
   })
 
-  it('types mail held behind a pointer queued earlier in the turn at the deadline when the turn ignores Stop', async () => {
-    const { db, send, typed } = await setUp('claude')
+  it('refuses Stop after a pointer entered this turn, then redrives the held mail at rest', async () => {
+    const { db, send, title, typed } = await setUp('claude')
     try {
       await send(false, 'Queued first')
       await vi.advanceTimersByTimeAsync(1_000)
       expect(pointers(typed())).toBe(1)
 
-      await send(true)
-      await vi.advanceTimersByTimeAsync(9_000)
-      expect(stops(typed())).toBe(1)
+      await expect(send(true)).resolves.toMatchObject({
+        interrupt: 'not available for this agent (delivered as normal mail)'
+      })
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(stops(typed())).toBe(0)
       expect(pointers(typed())).toBe(1)
 
-      await vi.advanceTimersByTimeAsync(2_000)
+      await title(PTY_ID, 'idle')
+      await vi.advanceTimersByTimeAsync(1_000)
       expect(pointers(typed())).toBe(2)
       expect(typed().at(-1)).toBe('\r')
     } finally {

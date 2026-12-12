@@ -1,5 +1,6 @@
 import { rmSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { eraseRpcMethods, isStreamingMethod } from '../../../rpc/core'
 import { ORCHESTRATION_SEND_METHODS } from '../../../rpc/methods/orchestration/messaging/send-methods'
 import { ORCHESTRATION_CHECK_METHODS } from '../../../rpc/methods/orchestration/messaging/check-methods'
@@ -34,12 +35,16 @@ afterEach(() => {
 })
 
 /** A Claude or Codex worker terminal mid-turn on a Dispatch. */
-async function setUp(agent: keyof typeof TITLES) {
+async function setUp(
+  agent: keyof typeof TITLES,
+  options: { hookRows?: () => AgentStatusIpcPayload[] } = {}
+) {
   vi.useFakeTimers()
   const db = createDatabase('orca-pointer-working-hold-')
   const { runtime, write } = await createRuntime(db, {
     launchAgent: agent,
-    foregroundProcess: agent
+    foregroundProcess: agent,
+    ...(options.hookRows ? { getPublicAgentStatusSnapshotForPane: options.hookRows } : {})
   })
   const paneKeyOf = runtime.getTerminalPaneKey.bind(runtime)
   vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
@@ -187,6 +192,36 @@ it.each(['claude', 'codex'] as const)(
     }
   }
 )
+
+it('uses a fresh hook working start when the agent never reports an idle title', async () => {
+  let startedAt = Date.now() - 1_000
+  const hookRows = (): AgentStatusIpcPayload[] => [
+    {
+      paneKey: PANE_KEY,
+      terminalHandle: TERMINAL_HANDLE,
+      connectionId: null,
+      agentType: 'codex',
+      state: 'working',
+      prompt: '',
+      receivedAt: Date.now(),
+      stateStartedAt: startedAt,
+      mainAgent: { state: 'working', stateStartedAt: startedAt }
+    }
+  ]
+  const { db, send, typed, pointers } = await setUp('codex', { hookRows })
+  try {
+    await send('First')
+    expect(pointers()).toBe(1)
+
+    // Same working title; the hook is the only evidence that a new turn began.
+    startedAt = Date.now() + 60_000
+    await send('Second')
+    expect(pointers()).toBe(2)
+    expect(typed().at(-1)).toBe('\r')
+  } finally {
+    db.close()
+  }
+})
 
 it.each([
   ['another terminal', 'pointer_pty_id', SECOND_PTY_ID],

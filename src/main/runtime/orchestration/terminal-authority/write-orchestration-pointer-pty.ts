@@ -42,6 +42,8 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
         writeOrchestrationPointerWithSettlement({ ptyId, data, controller: this.ptyController }),
       getWindowsPointerEnterDelayMs: (ptyId, pointer) =>
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
+      getWorkingStartedAtEpochMs: (ptyId) =>
+        this.resolveOrchestrationMailboxWorkingStartedAt(ptyId),
       preparePtyScreenBeforeEnter: (ptyId, options) =>
         this.preparePtyScreenBeforeEnter(ptyId, options),
       isPtyBlockedBeforeEnter: (ptyId) => this.isPtyBlockedForMailDelivery(ptyId),
@@ -89,6 +91,22 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     const terminal = this.getOrchestrationMailboxTerminal(ptyId)
     const processIncarnation = terminal && this.getTerminalProcessIncarnation(terminal.handle)
     return processIncarnation ? { terminal, processIncarnation } : null
+  }
+
+  /** Hook turns advance even when a statusless agent never paints idle; title turns fall back to pty state. */
+  protected resolveOrchestrationMailboxWorkingStartedAt(ptyId: string): number | null {
+    const terminal = this.getOrchestrationMailboxTerminal(ptyId)
+    if (!terminal) {
+      return null
+    }
+    const explicit = this.getFreshExplicitAgentStatusForHandle(terminal.handle, ptyId)
+    if (explicit) {
+      return explicit.status === 'working' ? explicit.mainAgentWorkingStartedAt : null
+    }
+    const pty = this.ptysById.get(ptyId)
+    return pty?.lastAgentStatus === 'working'
+      ? (pty.lastAgentStatusWorkingStartedAtEpochMs ?? null)
+      : null
   }
 
   protected getPrimaryLeafForPty(ptyId: string): RuntimeLeafRecord | null {

@@ -6,8 +6,12 @@ import type { MailboxPointerReservationTarget } from './mailbox-pointer-enter-st
 export function hasUnreadMailTakenByPointerTarget(
   this: OrchestrationDb,
   toHandle: string,
-  target: MailboxPointerReservationTarget
+  target: MailboxPointerReservationTarget,
+  workingStartedAtEpochMs: number | null
 ): boolean {
+  if (workingStartedAtEpochMs === null) {
+    return false
+  }
   return (
     this.db
       .prepare(
@@ -15,13 +19,14 @@ export function hasUnreadMailTakenByPointerTarget(
          WHERE to_handle = ? AND read = 0 AND delivered_at IS NOT NULL
            AND delivery_contract = 'current_delivery'
            AND pointer_pty_id = ? AND pointer_process_incarnation = ?
+           AND CAST((julianday(delivered_at) - 2440587.5) * 86400000 AS INTEGER) >= ?
          LIMIT 1`
       )
-      .get(toHandle, target.ptyId, target.processIncarnation) !== undefined
+      .get(toHandle, target.ptyId, target.processIncarnation, workingStartedAtEpochMs) !== undefined
   )
 }
 
-/** The PTY's agent came to rest or Orca pressed its Stop: a pointer it took no longer covers later mail. */
+/** Orca pressed the PTY's Stop: a pointer it took no longer covers later mail. */
 export function retireMailboxPointerTakesForPty(this: OrchestrationDb, ptyId: string): void {
   this.db
     .prepare(

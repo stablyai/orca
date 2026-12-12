@@ -255,11 +255,8 @@ export class OrchestrationMailboxNotificationCoordinator<
     }
   }
 
-  /** `cameToRest`: the idle title is new, so the agent has submitted or dropped any pointer it took. */
-  observeAgentIdle(ptyId: string, cameToRest: boolean): void {
-    if (cameToRest) {
-      this.retireTakenPointers(ptyId)
-    }
+  /** The terminal's current working-stretch start decides the hold; reaching idle needs no database rewrite. */
+  observeAgentIdle(ptyId: string, _cameToRest: boolean): void {
     this.deps.pointerDelivery.observeAgentIdle(ptyId)
   }
 
