@@ -51,6 +51,7 @@ type CreateNativeChatPromptInputArgs = {
   applyPosition: (previousRange?: { from: number; to: number }) => void
   readMentionHost: () => string | null | undefined
   textPositions: TextPositions
+  hasUserCaret: () => boolean
 }
 
 export function createNativeChatPromptInput({
@@ -59,7 +60,8 @@ export function createNativeChatPromptInput({
   adopted,
   applyPosition,
   readMentionHost,
-  textPositions
+  textPositions,
+  hasUserCaret
 }: CreateNativeChatPromptInputArgs): NativeChatComposerInput {
   const whenLive =
     <Args extends unknown[]>(fn: (...args: Args) => void) =>
@@ -253,6 +255,7 @@ export function createNativeChatPromptInput({
     },
     contains: (node) => mountedEditorView(editor)?.dom.contains(node) === true,
     isCaretOnVisualEdge: (edge) => nativeChatCaretOnVisualEdge(editor, edge),
+    hasUserCaret,
     select: whenLive(() => editor.commands.selectAll()),
     setSelectionRange: whenLive((from, to) => {
       const { doc } = editor.state

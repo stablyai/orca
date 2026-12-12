@@ -284,7 +284,7 @@ export function useNativeChatContextMenu({
             target={target}
             onQuote={(text) => {
               closeBeforeFocus()
-              composerRef.current?.appendText(formatNativeChatQuote(text))
+              composerRef.current?.appendText(formatNativeChatQuote(text), { atUserCaret: true })
             }}
             onReply={(replyTo) => {
               closeBeforeFocus()

@@ -341,10 +341,11 @@ function NativePromptEditor({
             adopted,
             applyPosition,
             textPositions,
-            readMentionHost
+            readMentionHost,
+            hasUserCaret: () => selection.isUserOwned()
           })
         : null,
-    [editor, scopeKey, applyPosition, textPositions, readMentionHost]
+    [editor, scopeKey, applyPosition, textPositions, readMentionHost, selection]
   )
   useNativeChatPromptEditorHandle(inputRef, editor, input)
   const languagePicker = useNativeChatComposerMarkdown(editor)
