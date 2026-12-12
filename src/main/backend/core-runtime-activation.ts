@@ -182,7 +182,7 @@ export async function activateBackendRuntime(
     await import('../runtime/agent-session/ownership/agent-session-claim-identity')
   const { createOrcadPairedEnvironmentOptions } =
     await import('../orcad/host-runtime/orcad-paired-environment-options')
-  const pairedEnvironments = createOrcadPairedEnvironmentOptions()
+  const pairedEnvironments = createOrcadPairedEnvironmentOptions(host.relayPhonesToSavedServers)
   const getAdditionalCodexHomePaths = (): readonly string[] => [
     ...codexAccountHomes.listSessionHomes(),
     ...(accountLaunch?.listCodexSessionHomes() ?? [])
@@ -275,7 +275,7 @@ export async function activateBackendRuntime(
 
   const bindHost = resolveOrcadBindHost(host.options.bind)
   const rpc = createOrcadRuntimeRpcServer(runtime, runtimeUserDataPath, host.options, bindHost)
-  pairedEnvironments.bindRpc(rpc)
+  registerCleanup(pairedEnvironments.bindRpc(rpc))
   runtime.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
   // Stop RPC before cleanup can tear down writers and runtime state.
   registerCleanup(() => rpc.stop())

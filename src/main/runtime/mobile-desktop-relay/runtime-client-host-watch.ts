@@ -35,6 +35,11 @@ export class RuntimeClientHostWatch {
     this.stop()
   }
 
+  /** False on a host with no WSL hosts of its own (orcad): no client is ever relayed from it. */
+  get relaysRuntimeClients(): boolean {
+    return this.hosts.isOwnWslHost !== undefined
+  }
+
   /** A client's last connection closed: the host drops its child at the next sync, now. */
   connectionClosed(connectionId: string): void {
     if (this.options.runtimeClients?.dropConnection(connectionId)) {
