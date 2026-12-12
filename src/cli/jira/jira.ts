@@ -15,6 +15,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -37,7 +38,7 @@ function issueTarget(context: HandlerContext) {
 }
 
 function parseFilter(context: HandlerContext): JiraIssueFilter | undefined {
-  const value = getOptionalStringFlag(context.flags, 'filter')?.trim().toLowerCase()
+  const value = getOptionalStringFlagAllowingEmpty(context.flags, 'filter')?.trim().toLowerCase()
   if (
     value === undefined ||
     value === 'assigned' ||
@@ -51,6 +52,14 @@ function parseFilter(context: HandlerContext): JiraIssueFilter | undefined {
     'invalid_argument',
     '--filter must be assigned, reported, all or done.'
   )
+}
+
+function requiredNonBlank(context: HandlerContext, name: string): string {
+  const value = getRequiredStringFlag(context.flags, name).trim()
+  if (!value) {
+    throw new RuntimeClientError('invalid_argument', `Missing required --${name}`)
+  }
+  return value
 }
 
 export const JIRA_HANDLERS: Record<string, CommandHandler> = {
@@ -126,7 +135,7 @@ export const JIRA_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, context.json, formatJiraProjectList)
   },
   'jira project types': async (context) => {
-    const projectIdOrKey = getRequiredStringFlag(context.flags, 'project')
+    const projectIdOrKey = requiredNonBlank(context, 'project')
     const target = await resolveJiraTarget(context)
     const response = await context.client.call<JiraIssueType[]>('jira.listIssueTypes', {
       projectIdOrKey,
@@ -136,8 +145,8 @@ export const JIRA_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, context.json, formatJiraIssueTypeList)
   },
   'jira project fields': async (context) => {
-    const projectIdOrKey = getRequiredStringFlag(context.flags, 'project')
-    const issueTypeId = getRequiredStringFlag(context.flags, 'type')
+    const projectIdOrKey = requiredNonBlank(context, 'project')
+    const issueTypeId = requiredNonBlank(context, 'type')
     const target = await resolveJiraTarget(context)
     const response = await context.client.call<JiraCreateField[]>('jira.listCreateFields', {
       projectIdOrKey,

@@ -10,7 +10,8 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { readCommandBody } from '../arguments/command-body-input'
 import {
   getOptionalJsonFlag,
-  getOptionalStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
+  getPresentNonBlankStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -86,8 +87,8 @@ function requiredLabels(context: HandlerContext): string[] {
 }
 
 async function transition(context: HandlerContext): Promise<void> {
-  const wanted = getOptionalStringFlag(context.flags, 'to')?.trim()
-  const explicit = getOptionalStringFlag(context.flags, 'to-id')?.trim()
+  const wanted = getPresentNonBlankStringFlag(context.flags, 'to')
+  const explicit = getPresentNonBlankStringFlag(context.flags, 'to-id')
   if (Boolean(wanted) === Boolean(explicit)) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -168,7 +169,9 @@ async function create(context: HandlerContext): Promise<void> {
       )
     }
   }
-  const userFieldKeys = getRepeatedStringFlag(context.flags, 'user-field')
+  const userFieldKeys = getPresentNonBlankRepeatedStringFlag(context.flags, 'user-field').map(
+    (value) => value.trim()
+  )
   const target = await resolveJiraTarget(context)
   const { result: projects } = await context.client.call<JiraProject[]>('jira.listProjects', {
     siteId: target.siteId,
