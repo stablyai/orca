@@ -87,7 +87,9 @@ export function createTabGroupItemSelectors(worktreeId: string, groupId: string)
       lastOpenFiles = undefined
     }
     if (editorTabs.length === 0) {
-      lastResolvedFiles = []
+      if (lastResolvedFiles.length > 0) {
+        lastResolvedFiles = []
+      }
       editorItems = EMPTY_EDITOR_ITEMS
       return editorItems
     }

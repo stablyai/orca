@@ -52,10 +52,7 @@ function EditorPanelInner({
   markdownAnnotationsEnabled?: boolean
 } = {}): React.JSX.Element | null {
   const openFiles = useAppStore((s) => s.openFiles)
-  const globalActiveFileId = useAppStore((s) =>
-    activeFileIdProp !== undefined ? null : s.activeFileId
-  )
-  const activeFileId = activeFileIdProp ?? globalActiveFileId
+  const activeFileId = useAppStore((s) => activeFileIdProp ?? s.activeFileId)
   const activeViewStateId = activeViewStateIdProp ?? activeFileId
   const activeFile = openFiles.find((f) => f.id === activeFileId) ?? null
   const markdownDocumentStateFileId = activeFile
