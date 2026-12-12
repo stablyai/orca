@@ -327,6 +327,17 @@ describe('empty selector flags', () => {
       [['bundle-name', 'team-skills']],
       `orca-cli${REPEATED_FLAG_SEPARATOR}`
     ],
+    // A blank repeated --item used to create the list with only the tasks that survived the drop.
+    [
+      'slack list (blank among items)',
+      'item',
+      ['slack', 'list'],
+      [
+        ['ref', 'slack:T1:C1'],
+        ['title', 'Tasks']
+      ],
+      `Alpha${REPEATED_FLAG_SEPARATOR}`
+    ],
     ['slack read', 'before', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     ['slack read', 'download', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     [
