@@ -26,6 +26,8 @@ import { isBrokenCheck } from '../../../../shared/source-control/checks/pr-check
 import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import type { HostedReviewInfo } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import { PullRequestTabBranchPopover } from './PullRequestTabBranchPopover'
 import { PullRequestTabChecksPopover } from './PullRequestTabChecksPopover'
 import {
@@ -44,19 +46,35 @@ export function PullRequestTabSideColumn({
   model: ChecksPanelActiveContentModel
   coldChecks: boolean
 }): React.JSX.Element | null {
+  if (!model.activeReview || !model.repo) {
+    return null
+  }
+  return (
+    <PullRequestTabSideColumnContent
+      model={model}
+      activeReview={model.activeReview}
+      repo={model.repo}
+      coldChecks={coldChecks}
+    />
+  )
+}
+
+function PullRequestTabSideColumnContent({
+  model,
+  activeReview,
+  repo,
+  coldChecks
+}: {
+  model: ChecksPanelActiveContentModel
+  activeReview: HostedReviewInfo
+  repo: Repo
+  coldChecks: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const [statusOpen, setStatusOpen] = useState(false)
   const [checksOpen, setChecksOpen] = useState(false)
   const [branchOpen, setBranchOpen] = useState(false)
-  const {
-    activeConflictReview,
-    activeReview,
-    activeWorktree,
-    checks,
-    gitLabPipelineCheck,
-    pr,
-    repo
-  } = model
+  const { activeConflictReview, activeWorktree, checks, gitLabPipelineCheck, pr } = model
 
   const isDeletingWorktree = useAppStore((s) =>
     activeWorktree
@@ -64,19 +82,13 @@ export function PullRequestTabSideColumn({
         false)
       : false
   )
-  const isGitLab = activeReview?.provider === 'gitlab'
+  const isGitLab = activeReview.provider === 'gitlab'
   const { shortLabel, reviewLabel } = localizedHostedReviewCopy(isGitLab ? 'gitlab' : 'github', t)
 
   const reviewActions = useHostedReviewActions({
-    review: activeReview ?? {
-      provider: 'github',
-      number: 0,
-      state: 'open',
-      status: 'neutral',
-      mergeable: 'UNKNOWN'
-    },
+    review: activeReview,
     githubPR: pr,
-    repo: repo ?? ({ id: '', path: '' } as NonNullable<typeof repo>),
+    repo,
     isGitLab,
     shortLabel,
     reviewLabel,
@@ -100,15 +112,11 @@ export function PullRequestTabSideColumn({
     if (checks.length > 0) {
       return summarizeProviderChecks(checks)
     }
-    if (activeReview?.checksSummary) {
+    if (activeReview.checksSummary) {
       return activeReview.checksSummary
     }
     return gitLabPipelineCheck ? summarizeProviderChecks([gitLabPipelineCheck]) : null
-  }, [activeReview?.checksSummary, checks, gitLabPipelineCheck])
-
-  if (!activeReview) {
-    return null
-  }
+  }, [activeReview.checksSummary, checks, gitLabPipelineCheck])
 
   const pipelineFailed = gitLabPipelineCheck ? isBrokenCheck(gitLabPipelineCheck) : false
   const failingCount = checksSummary
@@ -181,7 +189,7 @@ export function PullRequestTabSideColumn({
                 <span>{getHostedReviewStateLabel(activeReview.state, t)}</span>
               </button>
             </PopoverTrigger>
-            <PopoverContent align="end" sideOffset={6} className="w-56 p-1">
+            <PopoverContent tone="menu" align="end" sideOffset={6} className="w-56">
               {activeReview.state === 'draft' ? (
                 <button
                   type="button"
@@ -189,7 +197,7 @@ export function PullRequestTabSideColumn({
                   onClick={runStateAction(reviewActions.handleMarkReadyForReview)}
                   className={cn(MENU_ITEM, 'text-foreground')}
                 >
-                  <GitPullRequestArrow className="size-3.5 text-emerald-500" />
+                  <GitPullRequestArrow className="size-3.5 text-status-success" />
                   <span>
                     {t(
                       'auto.components.right.sidebar.HostedReviewActions.markReady',
@@ -222,7 +230,7 @@ export function PullRequestTabSideColumn({
                   onClick={runStateAction(reviewActions.handleReopenReview)}
                   className={cn(MENU_ITEM, 'text-foreground')}
                 >
-                  <CircleDot className="size-3.5 text-emerald-500" />
+                  <CircleDot className="size-3.5 text-status-success" />
                   <span>
                     {t(
                       'auto.components.right.sidebar.HostedReviewActions.3ce211ece6',
@@ -294,13 +302,13 @@ export function PullRequestTabSideColumn({
                 className="flex min-h-8 w-full items-center gap-2 rounded-md px-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent"
               >
                 {checksOutcome === 'failure' ? (
-                  <CircleX className="size-3.5 shrink-0 text-rose-500" />
+                  <CircleX className="size-3.5 shrink-0 text-destructive" />
                 ) : checksOutcome === 'pending' ? (
                   <SpinnerFrame>
-                    <LoaderCircle className="block size-3.5 text-amber-500" />
+                    <LoaderCircle className="block size-3.5 text-status-warning" />
                   </SpinnerFrame>
                 ) : checksOutcome === 'success' ? (
-                  <CircleCheck className="size-3.5 shrink-0 text-emerald-500" />
+                  <CircleCheck className="size-3.5 shrink-0 text-status-success" />
                 ) : (
                   <CircleDashed className="size-3.5 shrink-0 text-muted-foreground" />
                 )}
@@ -309,13 +317,16 @@ export function PullRequestTabSideColumn({
                 {failingCount + pendingCount + passedCount > 0 ? (
                   <span className="flex h-1 w-[72px] gap-0.5" aria-hidden>
                     {failingCount > 0 ? (
-                      <i className="rounded-full bg-rose-500" style={{ flex: failingCount }} />
+                      <i className="rounded-full bg-destructive" style={{ flex: failingCount }} />
                     ) : null}
                     {pendingCount > 0 ? (
-                      <i className="rounded-full bg-amber-500" style={{ flex: pendingCount }} />
+                      <i
+                        className="rounded-full bg-status-warning"
+                        style={{ flex: pendingCount }}
+                      />
                     ) : null}
                     {passedCount > 0 ? (
-                      <i className="rounded-full bg-emerald-500" style={{ flex: passedCount }} />
+                      <i className="rounded-full bg-status-success" style={{ flex: passedCount }} />
                     ) : null}
                   </span>
                 ) : coldChecks ? (
@@ -330,9 +341,10 @@ export function PullRequestTabSideColumn({
               </button>
             </PopoverTrigger>
             <PopoverContent
+              tone="panel"
               align="end"
               sideOffset={6}
-              className="w-[min(560px,calc(100vw-32px))] p-0"
+              className="w-[min(560px,calc(100vw-32px))]"
             >
               <PullRequestTabChecksPopover model={model} coldChecks={coldChecks} />
             </PopoverContent>
@@ -347,7 +359,7 @@ export function PullRequestTabSideColumn({
                   className="flex min-h-8 w-full items-center gap-2 rounded-md px-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent"
                 >
                   {activeConflictReview ? (
-                    <CircleX className="size-3.5 shrink-0 text-rose-500" />
+                    <CircleX className="size-3.5 shrink-0 text-destructive" />
                   ) : (
                     <Check className="size-3.5 shrink-0 text-muted-foreground" />
                   )}
@@ -363,7 +375,7 @@ export function PullRequestTabSideColumn({
                   </span>
                 </button>
               </PopoverTrigger>
-              <PopoverContent align="end" sideOffset={6} className="w-[340px] p-0">
+              <PopoverContent tone="panel" align="end" sideOffset={6} className="w-[340px]">
                 <PullRequestTabBranchPopover model={model} />
               </PopoverContent>
             </Popover>

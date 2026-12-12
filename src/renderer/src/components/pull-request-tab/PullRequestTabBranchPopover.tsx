@@ -49,7 +49,7 @@ export function PullRequestTabBranchPopover({
             {commitsBehind > 0 ? (
               <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
             ) : (
-              <Check className="size-3.5 shrink-0 text-emerald-500" />
+              <Check className="size-3.5 shrink-0 text-status-success" />
             )}
             <span>
               {commitsBehind > 0

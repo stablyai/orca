@@ -33,8 +33,77 @@ import {
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { cn } from '@/lib/class-names'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { toast } from 'sonner'
+import type { PRInfo } from '../../../../shared/github/pull-requests/pull-request-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+
+async function runGitHubPRChecksRerun({
+  pr,
+  repo,
+  failedOnly,
+  rerunRequestKey,
+  mountedRef,
+  stateRequestKeyRef,
+  onRefresh,
+  setRerunning,
+  t
+}: {
+  pr: PRInfo
+  repo: Repo
+  failedOnly: boolean
+  rerunRequestKey: string
+  mountedRef: React.RefObject<boolean>
+  stateRequestKeyRef: React.RefObject<string>
+  onRefresh: () => Promise<void>
+  setRerunning: (value: boolean) => void
+  t: Translate
+}): Promise<void> {
+  setRerunning(true)
+  try {
+    const host = parseExecutionHostId(getRepoExecutionHostId(repo))
+    const params = {
+      prNumber: pr.number,
+      headSha: pr.headSha,
+      failedOnly,
+      prRepo: pr.prRepo ?? null
+    }
+    const result =
+      host?.kind === 'runtime'
+        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.rerunPRChecks>>>(
+            { kind: 'environment', environmentId: host.environmentId },
+            'github.rerunPRChecks',
+            { repo: repo.id, ...params },
+            { timeoutMs: 30_000 }
+          )
+        : await window.api.gh.rerunPRChecks({ repoPath: repo.path, repoId: repo.id, ...params })
+    if (!mountedRef.current || stateRequestKeyRef.current !== rerunRequestKey) {
+      return
+    }
+    if (!result.ok) {
+      toast.error(codeHostErrorText(result))
+      return
+    }
+    toast.success(
+      result.count === 1
+        ? t('auto.components.PullRequestPage.5963a6a852', 'Check rerun requested')
+        : t('auto.components.PullRequestPage.18f2af42ac', 'Check reruns requested')
+    )
+    void onRefresh()
+  } catch (err) {
+    if (mountedRef.current && stateRequestKeyRef.current === rerunRequestKey) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : t('auto.components.PullRequestPage.788a782bb0', 'Failed to rerun checks')
+      )
+    }
+  } finally {
+    if (mountedRef.current) {
+      setRerunning(false)
+    }
+  }
+}
 
 export function PullRequestTabChecksPopover({
   model,
@@ -48,7 +117,10 @@ export function PullRequestTabChecksPopover({
   const [rerunning, setRerunning] = useState(false)
   const mountedRef = useRef(true)
   const stateRequestKeyRef = useRef(model.stateRequestKey)
-  stateRequestKeyRef.current = model.stateRequestKey
+
+  useEffect(() => {
+    stateRequestKeyRef.current = model.stateRequestKey
+  }, [model.stateRequestKey])
 
   useEffect(() => {
     mountedRef.current = true
@@ -78,55 +150,21 @@ export function PullRequestTabChecksPopover({
   const canRerun = Boolean(activeReview?.provider === 'github' && pr && repo && checks.length > 0)
 
   const handleRerun = useCallback(
-    async (failedOnly: boolean) => {
+    (failedOnly: boolean) => {
       if (!pr || !repo || rerunning) {
         return
       }
-      const rerunRequestKey = stateRequestKeyRef.current
-      setRerunning(true)
-      try {
-        const host = parseExecutionHostId(getRepoExecutionHostId(repo))
-        const params = {
-          prNumber: pr.number,
-          headSha: pr.headSha,
-          failedOnly,
-          prRepo: pr.prRepo ?? null
-        }
-        const result =
-          host?.kind === 'runtime'
-            ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.rerunPRChecks>>>(
-                { kind: 'environment', environmentId: host.environmentId },
-                'github.rerunPRChecks',
-                { repo: repo.id, ...params },
-                { timeoutMs: 30_000 }
-              )
-            : await window.api.gh.rerunPRChecks({ repoPath: repo.path, repoId: repo.id, ...params })
-        if (!mountedRef.current || stateRequestKeyRef.current !== rerunRequestKey) {
-          return
-        }
-        if (!result.ok) {
-          toast.error(codeHostErrorText(result))
-          return
-        }
-        toast.success(
-          result.count === 1
-            ? t('auto.components.PullRequestPage.5963a6a852', 'Check rerun requested')
-            : t('auto.components.PullRequestPage.18f2af42ac', 'Check reruns requested')
-        )
-        void handleRefresh()
-      } catch (err) {
-        if (mountedRef.current && stateRequestKeyRef.current === rerunRequestKey) {
-          toast.error(
-            err instanceof Error
-              ? err.message
-              : t('auto.components.PullRequestPage.788a782bb0', 'Failed to rerun checks')
-          )
-        }
-      } finally {
-        if (mountedRef.current) {
-          setRerunning(false)
-        }
-      }
+      void runGitHubPRChecksRerun({
+        pr,
+        repo,
+        failedOnly,
+        rerunRequestKey: stateRequestKeyRef.current,
+        mountedRef,
+        stateRequestKeyRef,
+        onRefresh: handleRefresh,
+        setRerunning,
+        t
+      })
     },
     [handleRefresh, pr, repo, rerunning, t]
   )
@@ -177,12 +215,12 @@ export function PullRequestTabChecksPopover({
           <TooltipTrigger asChild>
             <Button
               type="button"
-              variant="ghost"
+              variant="ghost-muted"
               size="icon-xs"
               disabled={model.isRefreshing}
               onClick={() => void handleRefresh()}
               aria-label={t('auto.components.PullRequestPage.5d0f42766d', 'Refresh checks')}
-              className="shrink-0 text-muted-foreground hover:text-foreground"
+              className="shrink-0"
             >
               <RefreshCw
                 className={cn(
@@ -204,7 +242,7 @@ export function PullRequestTabChecksPopover({
                 variant="outline"
                 size="xs"
                 disabled={rerunning}
-                className="shrink-0 text-[11px]"
+                className="shrink-0"
               >
                 {rerunning ? (
                   <LoaderCircle className="size-3 animate-spin" />
@@ -238,7 +276,7 @@ export function PullRequestTabChecksPopover({
             disabled={model.isFixingChecksWithAI || Boolean(model.fixChecksDisabledReason)}
             title={model.fixChecksDisabledReason ?? undefined}
             onClick={() => void model.handleFixChecksWithAI()}
-            className="shrink-0 text-[11px]"
+            className="shrink-0"
           >
             {model.isFixingChecksWithAI ? (
               <LoaderCircle className="size-3 animate-spin" />
@@ -258,14 +296,14 @@ export function PullRequestTabChecksPopover({
               triageKind === 'failure'
                 ? 'bg-destructive/10'
                 : triageKind === 'pending'
-                  ? 'bg-amber-500/10'
+                  ? 'bg-status-warning-background'
                   : 'bg-muted/60'
             )}
           >
             {triageKind === 'failure' ? (
-              <CircleX className="size-3.5 shrink-0 text-rose-500" />
+              <CircleX className="size-3.5 shrink-0 text-destructive" />
             ) : triageKind === 'pending' ? (
-              <LoaderCircle className="size-3.5 shrink-0 animate-spin text-amber-500 motion-reduce:animate-none" />
+              <LoaderCircle className="size-3.5 shrink-0 animate-spin text-status-warning motion-reduce:animate-none" />
             ) : (
               <CircleDashed className="size-3.5 shrink-0 text-muted-foreground" />
             )}
