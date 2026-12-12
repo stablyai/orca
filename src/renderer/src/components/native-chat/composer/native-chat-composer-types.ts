@@ -122,8 +122,9 @@ export type NativeChatComposerHandle = {
   insertPastedText?: (text: string) => boolean
   /** Whether the input is there and enabled, so text given to it lands. */
   acceptsText: () => boolean
-  /** Append text after a blank line and place the caret at its end; repeated additions stay separate; `glow` flashes the box once. */
-  appendText: (text: string, options?: { glow?: boolean }) => void
+  /** Append text after a blank line and place the caret at its end; repeated additions stay separate; `glow` flashes the box once;
+   *  `atUserCaret` puts it at the caret instead when the user placed one in the draft. */
+  appendText: (text: string, options?: { glow?: boolean; atUserCaret?: boolean }) => void
   /** Routes pane-level paste events back to the composer field. */
   handlePasteEvent: (event: {
     clipboardData: DataTransfer | null
