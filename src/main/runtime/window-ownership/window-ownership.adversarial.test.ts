@@ -22,6 +22,7 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import { desiredOwners } from '../../../shared/window-ownership/window-owner-resolution'
 import type {
+  OwnershipMoveFailedNotice,
   OwnershipReleaseRequest,
   OwnershipReleaseResponse
 } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -77,23 +78,34 @@ function harness(initialRows: Worktree[] = [row(WS_1), row(WS_2), row(WS_B, REPO
   const written: { ptyId: string; text: string }[] = []
   const aborts: string[] = []
   const abortsByWindow: { windowKey: string; transferId: string }[] = []
+  const moveFailed: { windowKey: string; notice: OwnershipMoveFailedNotice }[] = []
+  const closed: string[] = []
   const pendingReleases: PendingRelease[] = []
   /** 'auto' answers at once with no held input; 'manual' parks the request for the test to answer. */
   let releaseMode: 'auto' | 'manual' = 'auto'
+  let openMainWindowBehavior: (() => Promise<boolean> | boolean) | undefined
+  let isReadyBehavior: ((key: string) => boolean) | undefined
+  let waitUntilReadyBehavior: ((key: string) => Promise<boolean>) | undefined
   const opened: string[] = []
 
   const ports: WindowOwnershipPorts = {
     windows: {
       isLive: (key) => live.has(key),
-      isReady: (key) => live.has(key),
+      isReady: (key) => (isReadyBehavior ? isReadyBehavior(key) : live.has(key)),
+      openMainWindow: () =>
+        openMainWindowBehavior ? openMainWindowBehavior() : (live.add(MAIN_WINDOW_KEY), true),
       openWindow: (req) => {
         live.add(req.windowKey)
         opened.push(req.windowKey)
         return true
       },
-      waitUntilReady: async (key) => live.has(key),
+      waitUntilReady: async (key) =>
+        waitUntilReadyBehavior ? waitUntilReadyBehavior(key) : live.has(key),
       destroyWindow: (key) => void live.delete(key),
-      closeWindow: (key) => void live.delete(key),
+      closeWindow: (key) => {
+        closed.push(key)
+        live.delete(key)
+      },
       focusWindow: () => true,
       requestRelease: (windowKey, request) =>
         releaseMode === 'auto'
@@ -107,7 +119,9 @@ function harness(initialRows: Worktree[] = [row(WS_1), row(WS_2), row(WS_B, REPO
       },
       broadcastChanged: () => {},
       sendMoved: () => {},
-      sendMoveFailed: () => {},
+      sendMoveFailed: (windowKey, notice) => {
+        moveFailed.push({ windowKey, notice })
+      },
       getBounds: () => null,
       listRegisteredWindowKeys: () => [...live]
     },
@@ -200,9 +214,20 @@ function harness(initialRows: Worktree[] = [row(WS_1), row(WS_2), row(WS_B, REPO
     written,
     aborts,
     abortsByWindow,
+    moveFailed,
+    closed,
     pendingReleases,
     opened,
     violations,
+    setOpenMainWindow: (fn: (() => Promise<boolean> | boolean) | undefined) => {
+      openMainWindowBehavior = fn
+    },
+    setIsReady: (fn: ((key: string) => boolean) | undefined) => {
+      isReadyBehavior = fn
+    },
+    setWaitUntilReady: (fn: ((key: string) => Promise<boolean>) | undefined) => {
+      waitUntilReadyBehavior = fn
+    },
     manualRelease: () => {
       releaseMode = 'manual'
     },
@@ -332,16 +357,98 @@ describe('REVIEW-55819 adversarial: one owner per workspace at every step', () =
     expect(h.service.claimsSnapshot().claims).toEqual([])
   })
 
-  it('D1. a renderer that never answers the release: the move still commits', async () => {
+  it('D1. a live source whose release times out aborts the move, keeps ownership, and reports failure', async () => {
     const h = harness()
     h.service.bindPty('pty-1', ID_1)
     h.manualRelease()
     const move = h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
     await tick()
-    h.pendingReleases[0].answer(null) // the adapter's timeout
+    h.pendingReleases[0].answer(null) // the adapter's timeout while source is still live
     const moved = await move
-    expect(moved.ok).toBe(true)
-    expect(h.holders.get('pty-1')).toBe(moved.ok ? moved.windowKey : '')
+    expect(moved).toEqual({ ok: false, code: 'commit_failed' })
+    expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(h.holders.get('pty-1')).toBe(MAIN_WINDOW_KEY)
+    expect(h.aborts).toEqual([h.pendingReleases[0].request.transferId])
+    expect(h.moveFailed).toHaveLength(1)
+    expect(h.moveFailed[0]?.windowKey).toBe(MAIN_WINDOW_KEY)
+    expect(h.violations()).toEqual([])
+  })
+
+  it('D1b. source release timeout or incomplete draft flush during release/close keeps the source window open and returns held keys', async () => {
+    const h = harness()
+    h.service.bindPty('pty-1', ID_1)
+    const popped = await h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    expect(popped.ok).toBe(true)
+    const sourceKey = popped.ok ? popped.windowKey : ''
+
+    // 1. Draft flush over budget on Move back keeps the source window open and delivers held keys back to it.
+    h.manualRelease()
+    const releasePromise = h.service.release(sourceKey)
+    await tick()
+    expect(h.pendingReleases).toHaveLength(1)
+    h.pendingReleases[0].answer({
+      transferId: h.pendingReleases[0].request.transferId,
+      heldInput: { 'pty-1': 'unflushed-keys' },
+      flushIncomplete: true
+    })
+    await releasePromise
+
+    expect(h.closed).toEqual([])
+    expect(h.live.has(sourceKey)).toBe(true)
+    expect(h.service.ownerOf(ID_1)).toBe(sourceKey)
+    expect(h.holders.get('pty-1')).toBe(sourceKey)
+    expect(h.written).toEqual([{ ptyId: 'pty-1', text: 'unflushed-keys' }])
+    expect(h.aborts).toContain(h.pendingReleases[0].request.transferId)
+    expect(h.moveFailed.some((entry) => entry.windowKey === sourceKey)).toBe(true)
+
+    // 2. Release timeout during window close returns false so the close interceptor keeps the source window open.
+    const closePromise = h.service.handleWindowClosing(sourceKey, null)
+    await tick()
+    expect(h.pendingReleases).toHaveLength(2)
+    h.pendingReleases[1].answer(null)
+    const transferred = await closePromise
+
+    expect(transferred).toBe(false)
+    expect(h.closed).toEqual([])
+    expect(h.live.has(sourceKey)).toBe(true)
+    expect(h.service.ownerOf(ID_1)).toBe(sourceKey)
+    expect(h.violations()).toEqual([])
+  })
+
+  it('D1c. destination not ready when reopening main on release keeps the source window open and reports failure', async () => {
+    const h = harness()
+    h.service.bindPty('pty-1', ID_1)
+    const popped = await h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    expect(popped.ok).toBe(true)
+    const sourceKey = popped.ok ? popped.windowKey : ''
+
+    // Main is closed; first attempt opens main but its load fails (registered/live without layout subscription).
+    h.live.delete(MAIN_WINDOW_KEY)
+    h.setOpenMainWindow(() => {
+      h.live.add(MAIN_WINDOW_KEY)
+      return true
+    })
+    h.setIsReady((key) => key !== MAIN_WINDOW_KEY && h.live.has(key))
+    h.setWaitUntilReady(async () => false)
+
+    await h.service.release(sourceKey)
+
+    expect(h.closed).toEqual([])
+    expect(h.live.has(sourceKey)).toBe(true)
+    expect(h.service.ownerOf(ID_1)).toBe(sourceKey)
+    expect(h.holders.get('pty-1')).toBe(sourceKey)
+    expect(h.moveFailed).toHaveLength(1)
+    expect(h.moveFailed[0]?.windowKey).toBe(sourceKey)
+
+    // Retry while main is registered (live) but still has no layout subscription must also refuse and keep source open.
+    await h.service.release(sourceKey)
+
+    expect(h.closed).toEqual([])
+    expect(h.live.has(sourceKey)).toBe(true)
+    expect(h.service.ownerOf(ID_1)).toBe(sourceKey)
+    expect(h.holders.get('pty-1')).toBe(sourceKey)
+    expect(h.moveFailed).toHaveLength(2)
+    expect(h.moveFailed[1]?.windowKey).toBe(sourceKey)
     expect(h.violations()).toEqual([])
   })
 
@@ -404,6 +511,26 @@ describe('REVIEW-55819 adversarial: restore', () => {
     const moved = await h.service.claim(wsClaim(WS_B), 'new-window', { cause: 'user' })
     expect(moved.ok).toBe(true)
     expect(h.service.ownerOf(ID_B)).not.toBe(MAIN_WINDOW_KEY)
+  })
+
+  it('F3. cancelling quit during an unfinished startup restore preserves reserved un-restored claims until finishRestore', async () => {
+    const h = harness([row(WS_1), row(WS_2)])
+    await h.service.beginRestore(Promise.resolve([projectRecord('win-project')]))
+
+    h.service.freezeForQuit()
+    h.service.resumeAfterQuitAborted()
+    await h.service.waitForOwnershipSettled()
+
+    // Reserved claim for win-project must not be dropped before appWindowList finishes restoring it.
+    expect(h.service.claimsSnapshot().claims.map((entry) => entry.windowKey)).toEqual([
+      'win-project'
+    ])
+    expect(h.service.ownerOf(ID_1)).toBe('win-project')
+
+    // Once win-project finishes opening and finishRestore runs, ownership stays intact.
+    h.live.add('win-project')
+    await h.service.finishRestore()
+    expect(h.service.ownerOf(ID_1)).toBe('win-project')
   })
 })
 

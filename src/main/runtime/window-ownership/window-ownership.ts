@@ -55,7 +55,10 @@ import {
   unbindWindowPty
 } from './window-ownership-pty-binding'
 import { WindowMembershipReconciler } from './window-ownership-created-worktree'
-import { runFocusWindowOrReopenMain } from './window-ownership-reopen'
+import {
+  runFocusWindowOrReopenMain,
+  runReleaseDeadSecondaryWindow
+} from './window-ownership-reopen'
 import { runBeginRestore } from './window-ownership-restore'
 import { WindowOwnershipState } from './window-ownership-state'
 import type { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
@@ -119,13 +122,13 @@ export class WindowOwnershipService {
   get ready(): Promise<void> {
     return this.readyPromise
   }
-  setPorts(ports: Partial<WindowOwnershipPorts>): void {
+  setPorts = (ports: Partial<WindowOwnershipPorts>): void => {
     this.ports = mergeWindowOwnershipPorts(this.ports, ports)
   }
-  setBotHomeTabGuard(guard: WindowOwnershipPorts['catalog']['isBotHomeTab']): void {
+  setBotHomeTabGuard = (guard: WindowOwnershipPorts['catalog']['isBotHomeTab']): void => {
     this.ports = { ...this.ports, catalog: { ...this.ports.catalog, isBotHomeTab: guard } }
   }
-  setOnHasClaimsChanged(listener: ((hasClaims: boolean) => void) | null): void {
+  setOnHasClaimsChanged = (listener: ((hasClaims: boolean) => void) | null): void => {
     this.state.setOnHasClaimsChanged(listener)
   }
 
@@ -171,7 +174,9 @@ export class WindowOwnershipService {
   }
 
   focusWindowOrReopenMain = (windowKey: string): Promise<boolean> =>
-    runFocusWindowOrReopenMain(this.ports, windowKey)
+    runFocusWindowOrReopenMain(this.ports, windowKey, (deadKey, expectedRendererId) =>
+      this.handleWindowRendererGone(deadKey, expectedRendererId)
+    )
 
   activeWorkspaceOf = (windowKey: string): WindowWorkspaceRef | null =>
     windowViewOf(this.state, this.ports, windowKey).activeWorkspace
@@ -190,20 +195,15 @@ export class WindowOwnershipService {
     bindWindowPty(this.state, this.ports, ptyId, ws, tabId)
   }
 
-  unbindPty(ptyId: string): void {
+  unbindPty = (ptyId: string): void => {
     unbindWindowPty(this.state, this.ports, ptyId)
   }
 
-  hasPtyBinding(ptyId: string): boolean {
-    return this.state.workspaceByPty.has(ptyId)
-  }
-
-  workspaceOfPty(ptyId: string): WorkspaceIdentity | undefined {
-    return this.state.workspaceByPty.get(ptyId)
-  }
-
+  hasPtyBinding = (ptyId: string): boolean => this.state.workspaceByPty.has(ptyId)
+  workspaceOfPty = (ptyId: string): WorkspaceIdentity | undefined =>
+    this.state.workspaceByPty.get(ptyId)
   /** Rebind every bound PTY belonging to `windowKey` once that window opens (F9). */
-  syncWindowPtyHolders(windowKey: string): void {
+  syncWindowPtyHolders = (windowKey: string): void => {
     syncWindowPtyHolders(this.state, this.ports, windowKey)
   }
 
@@ -223,11 +223,10 @@ export class WindowOwnershipService {
     return run
   }
 
-  getRestoredWindowRecord(windowKey: string): RestoredWindowClaimRecord | undefined {
-    return this.state.restoredRecordsByKey.get(windowKey)
-  }
+  getRestoredWindowRecord = (windowKey: string): RestoredWindowClaimRecord | undefined =>
+    this.state.restoredRecordsByKey.get(windowKey)
 
-  async finishRestore(registeredWindowKeys?: ReadonlySet<string>): Promise<void> {
+  finishRestore = async (registeredWindowKeys?: ReadonlySet<string>): Promise<void> => {
     await this.readyPromise
     await this.enqueueMutation(() => runFinishRestore({ ...this.baseCtx(), registeredWindowKeys }))
   }
@@ -241,48 +240,55 @@ export class WindowOwnershipService {
     opts: ClaimOptions
   ): Promise<ClaimResult> => executeWindowClaimBatch({ ...this.claimCtx(), items, target, opts })
 
-  async release(windowKey: string, item?: WindowClaim): Promise<void> {
-    if (windowKey === MAIN_WINDOW_KEY) {
-      return
-    }
-    await this.enqueueMutation(() =>
-      runReleaseWindowClaims({ ...this.claimCtx(), windowKey, item })
-    )
-  }
+  release = (windowKey: string, item?: WindowClaim): Promise<void> =>
+    windowKey === MAIN_WINDOW_KEY
+      ? Promise.resolve()
+      : this.enqueueMutation(() => runReleaseWindowClaims({ ...this.claimCtx(), windowKey, item }))
 
-  async releaseItems(items: readonly WindowClaim[]): Promise<void> {
-    if (items.length === 0) {
-      return
-    }
-    await this.enqueueMutation(() => runReleaseWindowClaimItems({ ...this.claimCtx(), items }))
-  }
+  releaseItems = (items: readonly WindowClaim[]): Promise<void> =>
+    items.length === 0
+      ? Promise.resolve()
+      : this.enqueueMutation(() => runReleaseWindowClaimItems({ ...this.claimCtx(), items }))
 
-  async handleWindowClosing(windowKey: string, bounds: WindowBoundsRect | null): Promise<void> {
-    await runGuardedWindowClosing({
+  handleWindowClosing = (windowKey: string, bounds: WindowBoundsRect | null): Promise<boolean> =>
+    runGuardedWindowClosing({
       ...this.baseCtx(),
       windowKey,
       bounds,
       enqueueMutation: (task) => this.enqueueMutation(task)
     })
-  }
 
-  async handleWindowUnregistered(
+  handleWindowUnregistered = (
     windowKey: string,
     bounds: WindowBoundsRect | null = null
-  ): Promise<void> {
+  ): Promise<void> =>
+    windowKey === MAIN_WINDOW_KEY || this.state.frozenForQuit
+      ? Promise.resolve()
+      : this.enqueueMutation(async () => {
+          await runWindowClosedTransfer({ ...this.baseCtx(), windowKey, bounds, skipQuiesce: true })
+        })
+
+  handleWindowRendererGone = (
+    windowKey: string,
+    expectedRendererId?: number | null
+  ): Promise<void> => {
     if (windowKey === MAIN_WINDOW_KEY || this.state.frozenForQuit) {
-      return
+      return Promise.resolve()
     }
-    await this.enqueueMutation(() =>
-      runWindowClosedTransfer({ ...this.baseCtx(), windowKey, bounds, skipQuiesce: true })
+    const rendererId = expectedRendererId ?? this.ports.windows.getRendererId?.(windowKey) ?? null
+    return this.enqueueMutation(() =>
+      runReleaseDeadSecondaryWindow({
+        ...this.claimCtx(),
+        windowKey,
+        expectedRendererId: rendererId
+      })
     )
   }
 
-  itemGone(item: ItemGoneEvent): void {
-    if (this.state.claimsByWindow.size === 0) {
-      return
+  itemGone = (item: ItemGoneEvent): void => {
+    if (this.state.claimsByWindow.size > 0) {
+      void this.enqueueMutation(() => runItemGoneMutation({ ...this.baseCtx(), item }))
     }
-    void this.enqueueMutation(() => runItemGoneMutation({ ...this.baseCtx(), item }))
   }
 
   /** Drop every bot claim in one mutation (for example when Bots is turned off). */
@@ -296,35 +302,20 @@ export class WindowOwnershipService {
     return owner !== MAIN_WINDOW_KEY && this.focusWindow(owner)
   }
 
-  /** Synchronously flush pending new-project workspace placement only when rows are dirty (F8/R3). Returns true if async reconciliation is still needed. */
-  reconcileNewProjectWorkspacesIfDirty(): boolean {
-    return this.reconciler.reconcileNewProjectWorkspacesIfDirty()
-  }
-
-  /** Place a newly created or re-created worktree into its owning window immediately (N6, Owner Decision 5). */
-  reconcileCreatedWorktree(
+  reconcileNewProjectWorkspacesIfDirty = (): boolean =>
+    this.reconciler.reconcileNewProjectWorkspacesIfDirty()
+  reconcileCreatedWorktree = (
     hostId: ExecutionHostId,
     workspaceKey: string,
     instanceId?: string
-  ): Promise<void> {
-    return this.reconciler.reconcileCreatedWorktree(hostId, workspaceKey, instanceId)
-  }
+  ): Promise<void> => this.reconciler.reconcileCreatedWorktree(hostId, workspaceKey, instanceId)
+  scheduleMembershipReconcile = (): void => this.reconciler.schedule()
+  reconcileMembershipNow = (): Promise<void> => this.reconciler.reconcileNow()
 
-  scheduleMembershipReconcile(): void {
-    this.reconciler.schedule()
-  }
-
-  reconcileMembershipNow(): Promise<void> {
-    return this.reconciler.reconcileNow()
-  }
-
-  freezeForQuit(): void {
+  freezeForQuit = (): void => {
     this.state.frozenForQuit = true
   }
-
-  isFrozenForQuit(): boolean {
-    return this.state.frozenForQuit
-  }
+  isFrozenForQuit = (): boolean => this.state.frozenForQuit
 
   resumeAfterQuitAborted(): void {
     if (!this.state.frozenForQuit) {

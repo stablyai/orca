@@ -112,6 +112,33 @@ export async function quiesceAndCommitLoop(params: {
           }
           quiescedTransfers.push(transfer)
         }
+        if (roundResult.failedSources.length > 0) {
+          settled = true
+          deliverHeldInputToCurrentOwners(state, ports, heldInputByPty, deliveredHeldPtys)
+          abortQuiescedTransfers(ports, quiescedTransfers)
+          const failureTarget = targetWindowKey ?? changesToQuiesce[0]?.toWindowKey ?? ''
+          const failedReason = roundResult.failedSources[0]!.reason
+          const affectedWorkspaces = [
+            ...new Set([
+              ...changesToQuiesce.map((c) => c.workspace),
+              ...quiescedTransfers.flatMap((t) => t.workspaces)
+            ])
+          ]
+          const sources = new Set([
+            ...roundResult.failedSources.map((failure) => failure.sourceKey),
+            ...quiescedTransfers.map((t) => t.sourceKey)
+          ])
+          for (const source of sources) {
+            if (ports.windows.isLive(source)) {
+              ports.windows.sendMoveFailed(source, {
+                workspaces: affectedWorkspaces,
+                targetWindowKey: failureTarget,
+                reason: failedReason
+              })
+            }
+          }
+          return { ok: false, code: 'commit_failed' }
+        }
       }
       const attempt = commit({
         heldInputByPty,

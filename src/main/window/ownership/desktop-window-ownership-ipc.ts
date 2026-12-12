@@ -57,7 +57,12 @@ function parseReleaseResponse(raw: unknown): OwnershipReleaseResponse | null {
       }
     }
   }
-  return { transferId, heldInput }
+  const flushIncomplete = raw.flushIncomplete === true
+  return {
+    transferId,
+    heldInput,
+    ...(flushIncomplete ? { flushIncomplete: true } : {})
+  }
 }
 
 export function installDesktopWindowOwnershipIpc(deps: {

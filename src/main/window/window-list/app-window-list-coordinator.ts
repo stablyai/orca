@@ -6,9 +6,12 @@ import { WindowListMetadataStore, type WindowListUIStore } from './window-list-m
 import { WindowListPersistence, windowListFilePath } from './window-list-persistence'
 import { planWindowRestore } from './window-list-restore-plan'
 import {
+  createWindowListRestoreRunner,
+  type RestoreSecondaryWindowsOptions,
+  type WindowListRestoreController
+} from './window-list-restore-runner'
+import {
   DEFAULT_FIRST_PAINT_FALLBACK_MS,
-  restoreSecondaryWindowsSequentially,
-  waitForWindowFirstPaint,
   type SecondaryWindowOpener,
   type SequencedWindowRestoreResult
 } from './window-list-sequenced-restore'
@@ -21,6 +24,8 @@ import type {
 } from './window-list-types'
 
 const DEFAULT_BOUNDS_DEBOUNCE_MS = 500
+
+export { type RestoreSecondaryWindowsOptions }
 
 export type AppWindowListCoordinatorOptions = {
   saveDebounceMs?: number
@@ -45,12 +50,40 @@ export class AppWindowListCoordinator {
   private readonly secondaryOpeners = new Map<SecondaryAppWindowKind, SecondaryWindowOpener>()
   private restoreFilter: WindowRestoreFilter | null = null
   private unsubscribeRegistry: (() => void) | null = null
-  private restoreAbortController: AbortController | null = null
+  private readonly restoreRunner: WindowListRestoreController
   private awaitingLaunchRestore = false
   private restoring = false
   private frozenForQuit = false
 
-  constructor(private readonly options: AppWindowListCoordinatorOptions = {}) {}
+  constructor(private readonly options: AppWindowListCoordinatorOptions = {}) {
+    this.restoreRunner = createWindowListRestoreRunner({
+      awaitStartupLoad: () => this.startupLoadPromise,
+      isFrozenForQuit: () => this.frozenForQuit || !this.persistence,
+      isRestoring: () => this.restoring,
+      setRestoreFlags: (flags) => {
+        if (flags.awaitingLaunchRestore !== undefined) {
+          this.awaitingLaunchRestore = flags.awaitingLaunchRestore
+        }
+        if (flags.restoring !== undefined) {
+          this.restoring = flags.restoring
+        }
+      },
+      getStartupPlanForPrimary: (primaryWindow) =>
+        this.getStartupPlan({
+          primaryFullScreenDisplayId: boundsTracker.resolvePrimaryFullScreenDisplayId(
+            primaryWindow,
+            this.trackedByWebContentsId.get(primaryWindow.webContents.id)
+          )
+        }),
+      hasPainted: (window) => this.paintedWindows.has(window),
+      firstPaintFallbackMs: this.firstPaintFallbackMs,
+      yieldAfterPaint: this.options.yieldAfterPaint,
+      openRestoredSecondary: (planned) => this.openRestoredSecondary(planned),
+      writeSnapshotNow: async () => {
+        await this.persistence?.writeNow(this.snapshot())
+      }
+    })
+  }
 
   private get saveDebounceMs(): number {
     return this.options.saveDebounceMs ?? DEFAULT_BOUNDS_DEBOUNCE_MS
@@ -66,6 +99,7 @@ export class AppWindowListCoordinator {
     const persistence = new WindowListPersistence(windowListFilePath(profileDirectory))
     this.persistence = persistence
     this.startupSnapshot = []
+    this.restoreRunner.reset()
     this.frozenForQuit = false
     this.restoring = false
     // Hold writes while the async read and launch restore are pending so primary open cannot overwrite saved secondaries.
@@ -149,56 +183,14 @@ export class AppWindowListCoordinator {
    * parents before children, then persist the reconciled list (pruning unrestorable entries).
    */
   async restoreSecondaryWindowsAfterPrimary(
-    primaryWindow: BrowserWindow
+    primaryWindow: BrowserWindow,
+    options?: RestoreSecondaryWindowsOptions
   ): Promise<SequencedWindowRestoreResult> {
-    await this.startupLoadPromise
-    if (this.frozenForQuit) {
-      return { restoredKeys: [], failedKeys: [], skippedKeys: [], aborted: true }
-    }
-    const primaryFullScreenDisplayId = boundsTracker.resolvePrimaryFullScreenDisplayId(
+    return await this.restoreRunner.run({
       primaryWindow,
-      this.trackedByWebContentsId.get(primaryWindow.webContents.id)
-    )
-    const plan = this.getStartupPlan({ primaryFullScreenDisplayId })
-    if (plan.secondaries.length === 0) {
-      if (plan.prunedKeys.length > 0 && !this.frozenForQuit) {
-        await this.withRestoreController(async (signal) => {
-          await waitForWindowFirstPaint(primaryWindow, {
-            alreadyPainted: this.paintedWindows.has(primaryWindow),
-            fallbackMs: this.firstPaintFallbackMs,
-            signal
-          })
-          if (!this.frozenForQuit && !signal.aborted) {
-            this.awaitingLaunchRestore = false
-            await this.persistence?.writeNow(this.snapshot())
-          }
-        })
-      } else {
-        this.awaitingLaunchRestore = false
-      }
-      return { restoredKeys: [], failedKeys: [], skippedKeys: [], aborted: false }
-    }
-
-    // Pause disk writes during restore so an early quit or crash never clobbers un-restored windows.
-    this.awaitingLaunchRestore = false
-    this.restoring = true
-    return await this.withRestoreController(async (signal) => {
-      try {
-        return await restoreSecondaryWindowsSequentially({
-          primaryWindow,
-          secondaries: plan.secondaries,
-          openSecondary: (planned) => this.openRestoredSecondary(planned),
-          hasPainted: (window) => this.paintedWindows.has(window),
-          signal,
-          firstPaintFallbackMs: this.firstPaintFallbackMs,
-          ...(this.options.yieldAfterPaint ? { yieldAfterPaint: this.options.yieldAfterPaint } : {})
-        })
-      } finally {
-        if (!this.frozenForQuit && !signal.aborted) {
-          this.restoring = false
-          await this.persistence?.writeNow(this.snapshot())
-        }
-      }
+      remainingSecondaries: null,
+      hasPrunedKeys: false,
+      onComplete: options?.onComplete
     })
   }
 
@@ -208,8 +200,7 @@ export class AppWindowListCoordinator {
       return
     }
     this.frozenForQuit = true
-    this.restoreAbortController?.abort()
-    this.restoreAbortController = null
+    this.restoreRunner.abort()
     for (const tracked of this.trackedByWebContentsId.values()) {
       tracked.clearBoundsTimer()
     }
@@ -229,6 +220,10 @@ export class AppWindowListCoordinator {
       return
     }
     this.frozenForQuit = false
+    if (this.restoreRunner.hasInterrupted()) {
+      this.restoreRunner.resumeInterrupted()
+      return
+    }
     if (!this.restoring && !this.awaitingLaunchRestore) {
       this.schedulePersist()
     }
@@ -242,8 +237,7 @@ export class AppWindowListCoordinator {
   }
 
   dispose(): void {
-    this.restoreAbortController?.abort()
-    this.restoreAbortController = null
+    this.restoreRunner.reset()
     this.unsubscribeRegistry?.()
     this.unsubscribeRegistry = null
     boundsTracker.disposeTrackedWindowMap(this.trackedByWebContentsId)
@@ -256,18 +250,6 @@ export class AppWindowListCoordinator {
     this.startupSnapshot = []
     this.startupLoadPromise = Promise.resolve([])
     this.awaitingLaunchRestore = this.restoring = this.frozenForQuit = false
-  }
-
-  private async withRestoreController<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
-    const controller = new AbortController()
-    this.restoreAbortController = controller
-    try {
-      return await run(controller.signal)
-    } finally {
-      if (this.restoreAbortController === controller) {
-        this.restoreAbortController = null
-      }
-    }
   }
 
   private async openRestoredSecondary(
