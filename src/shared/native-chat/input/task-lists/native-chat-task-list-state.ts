@@ -45,41 +45,21 @@ type DockedTaskListMatch = {
 }
 
 function isTurnOpeningUserMessage(message: NativeChatMessage): boolean {
-  return message.role === 'user' && message.steers !== true
-}
-
-function activeTurnKeyForDock(
-  messages: readonly NativeChatMessage[],
-  turnKeys: readonly (string | undefined)[]
-): { activeTurnKey: string | undefined; hasUnmappedNewTurn: boolean } {
-  for (let index = messages.length - 1; index >= 0; index--) {
-    const turnKey = turnKeys[index]
-    if (turnKey !== undefined) {
-      return { activeTurnKey: turnKey, hasUnmappedNewTurn: false }
-    }
-    if (isTurnOpeningUserMessage(messages[index]!)) {
-      return { activeTurnKey: undefined, hasUnmappedNewTurn: true }
-    }
-  }
-  return { activeTurnKey: undefined, hasUnmappedNewTurn: false }
+  return message.role === 'user' && message.steers !== true && message.unsent !== true
 }
 
 function dockedTaskListMatch(
   messages: readonly NativeChatMessage[],
   turnKeys?: readonly (string | undefined)[]
 ): DockedTaskListMatch | null {
-  const active = turnKeys ? activeTurnKeyForDock(messages, turnKeys) : null
-  if (active?.hasUnmappedNewTurn) {
-    return null
-  }
-  const activeTurnKey = active?.activeTurnKey
+  const activeTurnKey = turnKeys?.findLast((key) => key !== undefined)
   const removed = new Set<string>()
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index]!
     const turnKey = turnKeys?.[index]
-    // Keep same-turn steers from clearing the dock; only a genuine new turn boundary detaches it.
-    if (turnKeys) {
-      if (turnKey !== undefined && activeTurnKey !== undefined && turnKey !== activeTurnKey) {
+    // Keep same-turn steers and rejected/unsent rows from clearing the dock; only a genuine new turn detaches it.
+    if (turnKeys && activeTurnKey !== undefined) {
+      if (turnKey !== undefined && turnKey !== activeTurnKey) {
         return null
       }
       if (turnKey === undefined && isTurnOpeningUserMessage(message)) {
@@ -154,37 +134,39 @@ export function nativeChatTurnTaskLists(
 ): ReadonlyMap<string, NativeChatTaskList> {
   const docked = dockedTaskListMatch(messages, turnKeys)
   const dockedTurnKey = docked !== null ? turnKeys[docked.messageIndex] : undefined
-  const removed = new Set<string>()
-  const seenPlans = new Set<string>()
-  if (docked?.list.planId) {
-    seenPlans.add(docked.list.planId)
-  }
+  const removedByTurn = new Map<string, Set<string>>()
   const seenTurns = new Set<string>()
   const byTurn = new Map<string, NativeChatTaskList>()
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index]!
+    const turnKey = turnKeys[index]
+    if (turnKey === undefined) {
+      continue
+    }
     const clearedPlanId = removedTaskListPlanId(message)
     if (clearedPlanId) {
+      let removed = removedByTurn.get(turnKey)
+      if (!removed) {
+        removed = new Set<string>()
+        removedByTurn.set(turnKey, removed)
+      }
       removed.add(clearedPlanId)
       continue
     }
-    const turnKey = turnKeys[index]
-    if (turnKey === undefined || seenTurns.has(turnKey)) {
+    if (seenTurns.has(turnKey)) {
       continue
     }
+    const removed = removedByTurn.get(turnKey)
     const entries = messageSnapshots(message)
     for (let i = entries.length - 1; i >= 0; i--) {
       const { list, running } = entries[i]!
-      if (list.planId && (removed.has(list.planId) || seenPlans.has(list.planId))) {
+      if (list.planId && removed?.has(list.planId)) {
         continue
       }
       if (running && list.tasks.length === 0) {
         continue
       }
       seenTurns.add(turnKey)
-      if (list.planId) {
-        seenPlans.add(list.planId)
-      }
       if (list.tasks.length > 0 && turnKey !== dockedTurnKey) {
         byTurn.set(turnKey, list)
       }

@@ -200,4 +200,42 @@ it('moves a turn task list from the composer dock to its originating turn when a
     { content: 'Step 1', status: 'completed' },
     { content: 'Step 2', status: 'completed' }
   ])
+
+  // Subagent views (all-undefined turnKeys) still dock a task list that follows a user message.
+  expect(nativeChatDockedTaskList([u1, step1a], [undefined, undefined])?.tasks).toEqual([
+    { content: 'Step 1', status: 'in_progress' },
+    { content: 'Step 2', status: 'pending' }
+  ])
+
+  // Unsent/rejected user rows must not open a new turn or clear the active dock.
+  const unsentUser: NativeChatMessage = {
+    ...msg('u-unsent', 'user', [{ type: 'text', text: 'failed send' }]),
+    unsent: true
+  }
+  expect(
+    nativeChatDockedTaskList([u1, step1a, unsentUser], ['turn-1', 'turn-1', undefined])?.tasks
+  ).toEqual([
+    { content: 'Step 1', status: 'in_progress' },
+    { content: 'Step 2', status: 'pending' }
+  ])
+  expect(
+    nativeChatTurnTaskLists([u1, step1a, unsentUser], ['turn-1', 'turn-1', undefined]).size
+  ).toBe(0)
+
+  // Earlier turns retain their historical snapshot even when a later turn reuses the shared default ACP planId.
+  const defaultPlan1 = stepCall('dp1', {
+    planId: 'acp-plan-default',
+    steps: [{ title: 'Turn 1 plan', status: 'done' }]
+  }).msg
+  const defaultPlan3 = stepCall('dp3', {
+    planId: 'acp-plan-default',
+    steps: [{ title: 'Turn 3 plan', status: 'in_progress' }]
+  }).msg
+  const sharedPlanMsgs = [u1, defaultPlan1, u2, a2, u3, defaultPlan3]
+  const sharedPlanKeys = ['turn-1', 'turn-1', 'turn-2', 'turn-2', 'turn-3', 'turn-3']
+  const sharedPlanAnchored = nativeChatTurnTaskLists(sharedPlanMsgs, sharedPlanKeys)
+  expect(sharedPlanAnchored.get('turn-1')?.tasks).toEqual([
+    { content: 'Turn 1 plan', status: 'completed' }
+  ])
+  expect(sharedPlanAnchored.has('turn-3')).toBe(false)
 })

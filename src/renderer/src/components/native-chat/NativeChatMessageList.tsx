@@ -396,7 +396,7 @@ export function NativeChatMessageList({
           <NativeChatDockedTaskList
             key={session.sessionId}
             messages={structureMessages ?? rows}
-            turnKeys={turnKeys}
+            turnKeys={subagentId === null ? turnKeys : undefined}
           />
         </div>
       </NativeChatPullRequestChangeContext.Provider>
