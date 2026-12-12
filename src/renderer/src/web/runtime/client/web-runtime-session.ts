@@ -27,6 +27,7 @@ export const webRuntimeState: {
   worktreeVisibilityDefaultsRuntimeEnvironmentId: string | null
   worktreeVisibilityDefaultsRuntimeValue: WorktreeVisibilityDefaults | null
   worktreeCardDetailsRowRuntimeEnvironmentId: string | null
+  worktreeCardV2RuntimeEnvironmentId: string | null
   activeClient: WebRuntimeClient | null
   activeClientEnvironmentId: string | null
   cachedDetectedWorktrees: { loadedAt: number; worktrees: Worktree[] } | null
@@ -37,6 +38,7 @@ export const webRuntimeState: {
   worktreeVisibilityDefaultsRuntimeEnvironmentId: null,
   worktreeVisibilityDefaultsRuntimeValue: null,
   worktreeCardDetailsRowRuntimeEnvironmentId: null,
+  worktreeCardV2RuntimeEnvironmentId: null,
   activeClient: null,
   activeClientEnvironmentId: null,
   cachedDetectedWorktrees: null
@@ -195,7 +197,9 @@ export function requireActiveEnvironment(): StoredWebRuntimeEnvironment {
   webRuntimeState.activeEnvironment =
     webRuntimeState.activeEnvironment ?? readStoredWebRuntimeEnvironment()
   if (!webRuntimeState.activeEnvironment) {
-    throw new Error('Pair this web client with an Orca server first.')
+    throw new Error(
+      translate('web.runtime.pairServerFirst', 'Pair this web client with an Orca server first.')
+    )
   }
   return webRuntimeState.activeEnvironment
 }

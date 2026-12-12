@@ -53,7 +53,10 @@ vi.mock('../../../workspaces/removal/worktree-removal-safety', async (original) 
 }))
 vi.mock('./worktree-removal-preflight', () => ({ assertWorktreeCleanForRemoval: clean }))
 
-import { removeWindowsCheckout } from './windows-worktree-removal'
+import {
+  authorizeUnregisteredWindowsRemoval,
+  removeWindowsCheckout
+} from './windows-worktree-removal'
 import { removeUnregisteredHostCheckout } from '../../../filesystem/host-tree-removal'
 import { _resetWorktreeScanCacheForTests } from '../catalog/worktree-scan-cache'
 
@@ -283,4 +286,16 @@ it('distinguishes 64-bit directory inode IDs above Number.MAX_SAFE_INTEGER when 
 
   expect(names).toHaveBeenCalledTimes(1)
   expect(removeChild).not.toHaveBeenCalled()
+})
+
+it('allows metadata-backed unregistered markerless cleanup on Windows without deleting non-empty folders', async () => {
+  const scratch = mkdtempSync(join(tmpdir(), 'orca-win-unreg-markerless-'))
+  try {
+    writeFileSync(join(scratch, 'keep.txt'), 'do not delete\n')
+    await expect(
+      authorizeUnregisteredWindowsRemoval(false, 'C:/repo', scratch, false, {}, true)
+    ).resolves.toBeUndefined()
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
+  }
 })

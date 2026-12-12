@@ -2,7 +2,10 @@
  * Legacy relay scripts alone may fall back to WMI, which standard-user network logons deny; orcad has no fallback. */
 import { closeSync, openSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { quoteWindowsArgument } from '@orca/process-host/windows-command-line'
+import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
 import {
   formatWindowsBreakawayLaunchReport,
   WINDOWS_BREAKAWAY_ENV_FLAG,
@@ -103,7 +106,9 @@ export function parseWindowsBreakawayLaunchRequest(
 
 /** The staged addon's launcher, or why there is none. */
 export function loadWindowsBreakawayLauncher(
-  requireNative: (specifier: string) => unknown = createRequire(__filename),
+  requireNative: (specifier: string) => unknown = isBunCompiledExecutable()
+    ? createRequire(join(dirname(process.execPath), 'package.json'))
+    : createRequire(__filename),
   platform: NodeJS.Platform = process.platform
 ): WindowsBreakawayLauncher | string {
   if (platform !== 'win32') {
@@ -186,7 +191,11 @@ export function launchOutsideJob(
       exitCode: WINDOWS_BREAKAWAY_EXIT_CODES.unavailable
     }
   }
-  const commandLine = [runtime.execPath, runtime.script, ...request.programArgs]
+  const commandLine = [
+    runtime.execPath,
+    ...(runtime.script ? [runtime.script] : []),
+    ...request.programArgs
+  ]
     .map(quoteWindowsArgument)
     .join(' ')
   const result = launcher.spawnOutsideJob(
@@ -249,13 +258,16 @@ export function runWindowsBreakawayLaunchIfRequested(
   }
   // CreateProcessW gets no environment block, so the child inherits this process's, edits included.
   Object.assign(process.env, request.env)
+  if (isBunCompiledExecutable()) {
+    deleteEnvKeys(process.env, ['BUN_BE_BUN', 'BUN_OPTIONS'])
+  }
   if (request.keepPreviousStderr) {
     keepPreviousStderrLog(request.stderrPath)
   }
   const { report, exitCode } = launchOutsideJob(request, loadWindowsBreakawayLauncher(), {
     execPath: process.execPath,
-    script: argv[1] ?? '',
-    cwd: process.cwd()
+    script: isBunCompiledExecutable() ? '' : (argv[1] ?? ''),
+    cwd: dirname(process.execPath)
   })
   // Why exit: nothing this one-shot mode loaded may keep the launching SSH exec open.
   process.stdout.write(`${formatWindowsBreakawayLaunchReport(contract, report)}\n`, () =>

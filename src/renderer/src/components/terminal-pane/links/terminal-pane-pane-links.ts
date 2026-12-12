@@ -19,7 +19,8 @@ import { installTerminalLinkifierClickPriming } from './gestures/terminal-linkif
 import { installTerminalLinkPointerGesture } from './gestures/terminal-link-pointer-gesture'
 import { installHttpLinkClickFallback } from './http/terminal-url-link-hit-testing'
 import { handleOscLink } from './terminal-osc-link-routing'
-import { copyTerminalSelection } from '../clipboard/terminal-selection-copy'
+import { refreshLocalHostnameForLink } from './terminal-local-hostname'
+import { copyTerminalSelectionFromUserInput } from '../clipboard/terminal-selection-copy'
 import { readTerminalClipboardSelection } from '../clipboard/terminal-clipboard-selection-text'
 import { installTerminalNativeCopyGutterTrim } from '../clipboard/terminal-native-copy-gutter'
 import { installMouseHideWhileTyping } from '../input/pointer/mouse-hide-while-typing'
@@ -166,10 +167,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
       if (!shouldWriteClipboard) {
         return
       }
-      void copyTerminalSelection({
-        terminal: pane.terminal,
-        writeClipboardText: window.api.ui.writeTerminalClipboardText
-      }).catch(() => {})
+      void copyTerminalSelectionFromUserInput(pane.terminal, 'selection').catch(() => {})
     })
   )
   if (settingsRef.current?.terminalMouseHideWhileTyping) {
@@ -187,6 +185,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
         ...linkDeps,
         startupCwd: getPaneLinkCwd(pane.id),
         runtimeEnvironmentId: linkDeps.getRuntimeEnvironmentIdForPane?.(pane.id) ?? null,
+        terminalHandle: linkDeps.getRuntimeTerminalHandleForPane?.(pane.id) ?? null,
         sourceOwner: getHttpLinkSourceOwnerForPane(pane.id),
         requestOpenLinksInAppPreference,
         linkActionContext: getLinkActionContext(pane.id),
@@ -197,6 +196,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
       }
     },
     hover: (_event, text) => {
+      refreshLocalHostnameForLink(text)
       oscTooltipHoverToken += 1
       const hoverToken = oscTooltipHoverToken
       const hint = getUrlOpenLinkHint(pane.id)

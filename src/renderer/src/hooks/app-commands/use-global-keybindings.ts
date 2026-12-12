@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { canRevealRightSidebar } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { getSelectedTextForFileSearch } from '../../lib/files/search/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-commands/app-command-dispatch'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
@@ -12,11 +12,8 @@ import {
 } from '@/lib/plugins/commands/plugin-command-keybindings'
 import { shouldMinimizeFloatingWorkspacePanelOnCloseShortcut } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
-import {
-  folderRelativePathToIncludeGlob,
-  selectedExplorerFolderRelativePath
-} from '../../components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
-import { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { selectedExplorerFolderIncludeGlob } from '../../components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
+import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { useAppStore } from '../../store/index'
 import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
 import type {
@@ -40,7 +37,9 @@ import type { AppChromeLayout } from '../../app-shell/chrome/use-app-chrome-layo
 import type { FloatingWorkspacePanelState } from '../../components/floating-terminal/workspace/use-floating-workspace-panel'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { textInputOwnsComposition } from '../../../../shared/keybindings/text-input-shortcut-policy'
+import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { isAgentTerminalPreviewTarget } from '../../components/dashboard/terminal-preview/agent-terminal-preview-target'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 
 /** Register window listeners once; each key event reads the latest committed shortcut state through a ref. */
 export function useGlobalKeybindings(args: {
@@ -50,14 +49,15 @@ export function useGlobalKeybindings(args: {
   const { layout, floatingWorkspace } = args
   const actions = useAppShortcutActions()
   const keybindings = useAppStore((s) => s.keybindings)
+  const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const terminalShortcutPolicy = useAppStore((s) => s.settings?.terminalShortcutPolicy)
-  const pluginCommands = usePluginCommands()
+  const pluginCommands = useRunnablePluginCommands()
 
   const shortcutState: Omit<AppShortcutState, 'activeWorktreeId'> = {
     activeView: layout.activeView,
     actions,
     creationLayoutActive: layout.creationLayoutActive,
-    floatingTerminalEnabled: floatingWorkspace.enabled,
+    floatingWorkspaceShortcutsActive,
     floatingTerminalOpen: floatingWorkspace.open,
     floatingVisibleTabCount: floatingWorkspace.visibleTabCount,
     keybindings,
@@ -99,7 +99,7 @@ export function useGlobalKeybindings(args: {
         activeWorktreeId,
         actions,
         creationLayoutActive,
-        floatingTerminalEnabled,
+        floatingWorkspaceShortcutsActive,
         floatingTerminalOpen,
         floatingVisibleTabCount,
         keybindings,
@@ -140,21 +140,16 @@ export function useGlobalKeybindings(args: {
         })
       }
 
-      const canRevealRightSidebar = !creationLayoutActive && canShowRightSidebarForView(activeView)
+      const rightSidebarRevealable = canRevealRightSidebar({ activeView, creationLayoutActive })
 
-      if (matchShortcut('sidebar.search.toggle') && canRevealRightSidebar) {
+      if (matchShortcut('sidebar.search.toggle') && rightSidebarRevealable) {
         // Find in Folder uses the selected folder as an include pattern.
-        const selectedFolderRelativePath =
-          document.activeElement instanceof Element
-            ? selectedExplorerFolderRelativePath(document.activeElement)
-            : null
-        if (selectedFolderRelativePath !== null && activeWorktreeId) {
+        const includePattern = selectedExplorerFolderIncludeGlob(document.activeElement)
+        if (includePattern !== null && activeWorktreeId) {
           input.preventDefault()
           notifyTerminalCapture('sidebar.search.toggle')
           runBuiltInOrReplacement('sidebar.search.toggle', () =>
-            actions.showRightSidebarSearch({
-              includePattern: folderRelativePathToIncludeGlob(selectedFolderRelativePath)
-            })
+            actions.showRightSidebarSearch({ includePattern })
           )
           return
         }
@@ -179,7 +174,8 @@ export function useGlobalKeybindings(args: {
         shouldMinimizeFloatingWorkspacePanelOnCloseShortcut({
           floatingTerminalOpen,
           floatingVisibleTabCount
-        })
+        }) &&
+        !isModalBackdropShown()
       ) {
         input.preventDefault()
         setFloatingTerminalOpen(false)
@@ -190,7 +186,7 @@ export function useGlobalKeybindings(args: {
       if (
         !floatingTerminalOpen &&
         matchShortcut('floatingWorkspace.maximize') &&
-        floatingTerminalEnabled
+        floatingWorkspaceShortcutsActive
       ) {
         input.preventDefault()
         runBuiltInOrReplacement('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)
@@ -199,7 +195,14 @@ export function useGlobalKeybindings(args: {
 
       const matchOptions = { context, terminalShortcutPolicy }
       const targetYields = (actionId?: KeybindingActionId): boolean =>
-        globalShortcutTargetYields(input, shortcutPlatform, keybindings, matchOptions, actionId)
+        globalShortcutTargetYields(
+          input,
+          shortcutPlatform,
+          keybindings,
+          matchOptions,
+          actionId,
+          floatingWorkspaceShortcutsActive
+        )
       const matchAppShortcut = (actionId: KeybindingActionId): boolean =>
         matchShortcut(actionId) && !targetYields(actionId)
 
@@ -211,7 +214,8 @@ export function useGlobalKeybindings(args: {
           shortcutPlatform,
           keybindings,
           Boolean(activeWorktreeId),
-          matchOptions
+          matchOptions,
+          floatingWorkspaceShortcutsActive
         )
         if (pluginCommand) {
           input.preventDefault()
@@ -245,7 +249,7 @@ export function useGlobalKeybindings(args: {
       }
 
       // Run this unbound alias after built-ins; claim it only when unsent review notes exist.
-      if (canRevealRightSidebar && matchAppShortcut('sourceControl.sendReviewNotes')) {
+      if (rightSidebarRevealable && matchAppShortcut('sourceControl.sendReviewNotes')) {
         if (actions.openDiffNotesSendMenuForActiveWorktree()) {
           input.preventDefault()
           notifyTerminalCapture('sourceControl.sendReviewNotes')

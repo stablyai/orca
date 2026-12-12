@@ -4,6 +4,7 @@ import type {
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { nativeChatMessagesWaitingBehindLiveTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-messages-waiting-behind-live-turn'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
+import { botUpdateMemberIds } from './native-chat-bot-chat-folds'
 import { positionsRevisedFrom } from '../../../../../../shared/agent-session/view/revised-in-place-lists'
 import {
   noteStreamedTextStage,
@@ -14,7 +15,7 @@ import {
 export function nativeChatSlotKey(slot: NativeChatTranscriptSlot): string {
   switch (slot.kind) {
     case 'message':
-      return slot.message.id
+      return slot.botUpdateKey ?? slot.message.id
     case 'subagent':
       return `subagent-head:${slot.agentId}`
   }
@@ -23,7 +24,7 @@ export function nativeChatSlotKey(slot: NativeChatTranscriptSlot): string {
 // Per slot list (a streamed text revision shares its base's), each looked-up row's slot index.
 const slotIndexes = new WeakMap<readonly NativeChatTranscriptSlot[], Map<string, number>>()
 
-/** Find rows by id even when unmounted; work-run and item-note members resolve to their slot. */
+/** Find rows by id even when unmounted; work-run, item-note and fold members resolve to their slot. */
 export function nativeChatSlotIndexOf(
   slots: readonly NativeChatTranscriptSlot[],
   messageId: string | undefined
@@ -42,13 +43,29 @@ export function nativeChatSlotIndexOf(
   if (index === undefined) {
     index = laidOut.findIndex(
       (slot) =>
-        slot.kind === 'message' &&
-        (slot.message.id === messageId ||
-          (slot.workRun ?? slot.itemNotes)?.some((member) => member.id === messageId) === true)
+        nativeChatSlotKey(slot) === messageId ||
+        (slot.kind === 'message' &&
+          (slot.message.id === messageId ||
+            (slot.workRun ?? slot.itemNotes ?? slot.updates)?.some(
+              (member) => member.id === messageId
+            ) === true ||
+            (slot.botUpdateKey !== undefined &&
+              (slot.updates ?? [slot.message]).some((member) =>
+                botUpdateMemberIds(member).includes(messageId)
+              ))))
     )
     indexes.set(messageId, index)
   }
   return index
+}
+
+/** The row at an index, by the key `nativeChatSlotIndexOf` finds it again by: a message, or a subagent's header. */
+export function nativeChatSlotKeyAt(
+  slots: readonly NativeChatTranscriptSlot[],
+  index: number
+): string | null {
+  const slot = slots[index]
+  return slot ? nativeChatSlotKey(slot) : null
 }
 
 type WaitingInputs = readonly unknown[]

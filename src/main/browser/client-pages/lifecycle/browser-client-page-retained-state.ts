@@ -20,8 +20,16 @@ export type BrowserClientPageLifecycleRegistry = Pick<
   | 'navigateGuest'
   | 'beginGuestRetirement'
 > &
-  Partial<Pick<BrowserRouteWebContentsRegistry, 'rekeyGuestLifecycle' | 'watchPageAvailability'>> &
-  Partial<Pick<BrowserRouteWebContentsRegistry, 'grantReconciledNavigation' | 'initializeGuest'>>
+  Partial<
+    Pick<
+      BrowserRouteWebContentsRegistry,
+      | 'rekeyGuestLifecycle'
+      | 'watchPageAvailability'
+      | 'grantReconciledNavigation'
+      | 'initializeGuest'
+      | 'retireObservedGuest'
+    >
+  >
 
 export type BrowserClientRetainedPage = {
   generation: number

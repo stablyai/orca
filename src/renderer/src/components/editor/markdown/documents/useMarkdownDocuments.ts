@@ -1,8 +1,10 @@
 import { toast } from 'sonner'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
+import { MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE } from '../../../../../../shared/file-listing/markdown-document-listing-limits'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import '@/lib/workspace/ownership/connection-context'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
@@ -16,7 +18,10 @@ import {
   resolveMarkdownDocLink
 } from './markdown-doc-links'
 import { selectMarkdownDocumentWorktreePath } from './markdown-document-worktree-path-selector'
-import { requestSharedMarkdownDocumentList } from './markdown-document-list-request'
+import {
+  getMarkdownDocumentRelativePaths,
+  requestSharedMarkdownDocumentList
+} from './markdown-document-list-request'
 import { findRestoredEditorWorkspaceRuntimeOwner } from '../../file-ownership/restored-editor-workspace-runtime-owner'
 import {
   getLatestMarkdownMembershipChangeAt,
@@ -80,19 +85,22 @@ export function useMarkdownDocuments(
   )
   const requestRef = useRef(0)
   // Only the latest listing, once settled, proves membership: an in-flight one may predate a delete.
-  const settledListingRef = useRef<{ requestId: number; relativePaths: Set<string> } | null>(null)
+  const settledListingRef = useRef<{
+    requestId: number
+    documents: readonly MarkdownDocument[]
+  } | null>(null)
 
   const isListed = useCallback((relativePath: string): boolean => {
     const listing = settledListingRef.current
-    return listing?.requestId === requestRef.current && listing.relativePaths.has(relativePath)
+    return (
+      listing?.requestId === requestRef.current &&
+      getMarkdownDocumentRelativePaths(listing.documents).has(relativePath)
+    )
   }, [])
 
   const refreshMarkdownDocuments = useCallback(
-    async (
-      requireFresh = false,
-      freshAfter?: number,
-      background = freshAfter !== undefined
-    ): Promise<void> => {
+    async (requireFresh = false, freshAfter?: number, backgroundArg?: boolean): Promise<void> => {
+      const background = backgroundArg ?? freshAfter !== undefined
       if (!worktreeId || !worktreePath) {
         return
       }
@@ -137,18 +145,19 @@ export function useMarkdownDocuments(
         if (requestRef.current !== requestId) {
           return
         }
-        settledListingRef.current = {
-          requestId,
-          relativePaths: new Set(documents.map((document) => document.relativePath))
-        }
+        settledListingRef.current = { requestId, documents }
         setSnapshot({ key: scopeKey, documents })
       } catch (err) {
-        console.error('Failed to list markdown documents:', err)
+        const capacityExceeded = readIpcErrorDetail(err) === MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE
+        if (!capacityExceeded) {
+          console.error('Failed to list markdown documents:', err)
+        }
         // Watcher refreshes are background work: keep the last good list and stay quiet.
-        if (background) {
+        if (background || requestRef.current !== requestId) {
           return
         }
-        if (requestRef.current === requestId) {
+        // The index is optional when opening or saving a Markdown file.
+        if (!capacityExceeded) {
           toast.error(
             err instanceof Error
               ? err.message
@@ -158,9 +167,8 @@ export function useMarkdownDocuments(
                 )
           )
         }
-        if (requestRef.current === requestId) {
-          setSnapshot({ key: scopeKey, documents: [] })
-        }
+        settledListingRef.current = null
+        setSnapshot({ key: scopeKey, documents: [] })
       }
     },
     [
@@ -241,13 +249,14 @@ export function useMarkdownDocuments(
     if (!isMarkdown) {
       return
     }
-    // Mount reads are foreground: errors still surface, but never join a pre-change scan.
+    // Mount reads are foreground and never join a pre-change scan.
     const latestChange = worktreePath
       ? getLatestMarkdownMembershipChangeAt(activeFile.runtimeEnvironmentId, worktreePath)
       : undefined
     void refreshMarkdownDocuments(false, latestChange, false)
     return () => {
       requestRef.current += 1
+      settledListingRef.current = null
     }
   }, [
     activeFile.id,
@@ -295,7 +304,7 @@ export function useMarkdownDocuments(
       const resolution = resolveMarkdownDocLink(target, getMarkdownDocumentIndex(markdownDocuments))
       if (resolution.status === 'resolved') {
         void openMarkdownDocument(resolution.document, {
-          anchor: getMarkdownDocLinkAnchor(target)
+          anchor: getMarkdownDocLinkAnchor(resolution.heading)
         })
       }
     },

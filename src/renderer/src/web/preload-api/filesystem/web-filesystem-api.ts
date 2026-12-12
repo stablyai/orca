@@ -9,6 +9,7 @@ import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session
 import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { createWebFileMutationMethods } from './web-file-mutation-methods'
+import { createWebRuntimeFilePreviewGrant } from './web-media-preview-grant'
 import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from '../../runtime/client/web-runtime-request-registry'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import type {
@@ -28,14 +29,24 @@ import {
   resolveRuntimeFilePath
 } from '../workspaces/web-runtime-worktree-catalog'
 import { noopUnsubscribe } from '../web-storage'
-import { uploadBrowserFilesToWebAgentSessionAttachments } from '../agents/web-agent-session-attachment-upload'
+import {
+  abortWebAgentSessionAttachmentUpload,
+  onWebAgentSessionAttachmentUploadProgress,
+  uploadBrowserFilesToWebAgentSessionAttachments
+} from '../agents/web-agent-session-attachment-upload'
 
 export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
   const searches = new Map<string, AbortController>()
+  const grantRuntimeFilePreview = createWebRuntimeFilePreviewGrant()
   return {
     prepareDroppedPaths: async () => {
       throw new Error('Preparing dropped file paths is not supported in the web client')
     },
+    // Browser files have no local path to convert; they attach as they are.
+    saveConvertedImage: async () => {
+      throw new Error('Converted images are not saved in the web client')
+    },
+    discardConvertedImages: async () => {},
     readFileChunk: async ({ filePath, offset, length }) => {
       const file = await resolveRuntimeFilePath(filePath)
       return callRuntimeResult('files.readChunk', {
@@ -52,8 +63,7 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
         relativePath: file.relativePath
       })
     },
-    // No orca-media protocol in a browser; audio and video keep the binary placeholder.
-    grantRuntimeFilePreview: async () => null,
+    grantRuntimeFilePreview,
     // Never minted here, so no viewer asks.
     readPreviewRange: async () => {
       throw new Error('Preview ranges are not available in the web client')
@@ -75,9 +85,6 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
     onLocalLogTailChanged: () => noopUnsubscribe,
     downloadFile: async () => {
       throw new Error('Remote file download is unavailable in paired web clients.')
-    },
-    downloadFolder: async () => {
-      throw new Error('Remote folder download is unavailable in paired web clients.')
     },
     saveDownloadedFile: async () => {
       throw new Error('Remote file download is unavailable in paired web clients.')
@@ -183,11 +190,14 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
     },
     resolveDroppedPathsForAgent: async () => ({ resolvedPaths: [], skipped: [], failed: [] }),
     uploadPathsToAgentSessionAttachments: uploadBrowserFilesToWebAgentSessionAttachments,
+    abortAgentSessionAttachmentUpload: abortWebAgentSessionAttachmentUpload,
+    onAgentSessionAttachmentUploadProgress: onWebAgentSessionAttachmentUploadProgress,
     // Why: the paired web client watches nothing, so there is no symlinked folder to add a watch for.
     findSymlinkBelowRoot: () => Promise.resolve(null),
     watchWorktree: () => Promise.resolve(undefined),
-    unwatchWorktree: () => Promise.resolve(),
-    onFsChanged: () => noopUnsubscribe
+    unwatchWorktree: () => Promise.resolve(undefined),
+    onFsChanged: () => noopUnsubscribe,
+    onWatchPaused: () => noopUnsubscribe
   }
 }
 
@@ -227,11 +237,9 @@ export function captureWebFileMutationSession(): {
     params?: unknown,
     timeoutMs?: number
   ): Promise<TResult> => {
-    const response = await callBoundRuntimeEnvelope<TResult>(method, params, timeoutMs)
-    if (!response.ok) {
-      throw new Error(response.error.message)
-    }
-    return response.result as TResult
+    return unwrapRuntimeRpcResult(
+      await callBoundRuntimeEnvelope<TResult>(method, params, timeoutMs)
+    )
   }
   return {
     resolveFilePath: (filePath) =>

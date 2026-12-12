@@ -60,6 +60,40 @@ export async function listMacDaemonJobVersions(userDataPath: string): Promise<nu
   return [...versions]
 }
 
+/** Lists profile-scoped Rust launchd labels (`<prefix><ver>.rust` and `<prefix><ver>.rust.<nonce>`). */
+export async function listMacRustDaemonJobLabels(userDataPath: string): Promise<string[]> {
+  return listMacSuffixedDaemonJobLabels(userDataPath, /^([1-9]\d*)\.rust(?:\.[a-zA-Z0-9]{1,16})?$/)
+}
+
+/** Lists profile-scoped relay launchd labels (`<prefix><ver>.relay`). */
+export async function listMacRelayDaemonJobLabels(userDataPath: string): Promise<string[]> {
+  return listMacSuffixedDaemonJobLabels(userDataPath, /^([1-9]\d*)\.relay$/)
+}
+
+async function listMacSuffixedDaemonJobLabels(
+  userDataPath: string,
+  suffixPattern: RegExp
+): Promise<string[]> {
+  const prefix = macDaemonJobLabel(userDataPath, 0).slice(0, -1)
+  const labels = new Set<string>()
+  for (const line of (await launchctl(['list']))?.split('\n') ?? []) {
+    const label = line.trim().split(/\s+/)[2]
+    if (!label?.startsWith(prefix)) {
+      continue
+    }
+    const suffix = label.slice(prefix.length)
+    const match = suffixPattern.exec(suffix)
+    if (!match) {
+      continue
+    }
+    const version = Number(match[1])
+    if (Number.isSafeInteger(version) && version <= PROTOCOL_VERSION) {
+      labels.add(label)
+    }
+  }
+  return [...labels]
+}
+
 /** Validate endpoint identity from structured launchctl arguments rather than lossy argv text. */
 export async function readMacDaemonRecoveryJob(
   userDataPath: string,

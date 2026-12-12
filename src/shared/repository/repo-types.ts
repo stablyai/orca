@@ -51,6 +51,8 @@ export type Repo = {
   upstream?: GitHubRepositoryIdentity | null
   addedAt: number
   kind?: RepoKind
+  /** Older clients may still hold workspaces from this registration's Git catalog. */
+  hadGitWorktreeCatalog?: true
   /** Git root proven during folder upgrade; keeps the original checkout locator stable. */
   folderUpgradeGitRootPath?: string
   gitUsername?: string

@@ -33,9 +33,9 @@ describe('serializeNativeChatAgentReferences', () => {
       [
         'ask @Fix login and @dev server and @auth-tests',
         '',
-        '[Orca chat "Fix login": orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 — read it with orca agent read orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595, and message it with orca orchestration send --to orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --subject "<topic>" --body "<message>"]',
+        "[Orca chat \"Fix login\": orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 — read it with orca agent read orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595, and message it with orca orchestration send --to orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --subject '<topic>' --body '<message>']",
         '[Orca terminal "dev server": term_dev — read it with orca terminal read --terminal term_dev, and type into it with orca terminal send --terminal term_dev --text "<text>" --enter]',
-        '[Orca agent "auth-tests": term_w1 — message it with orca orchestration send --to term_w1 --subject "<topic>" --body "<message>"]'
+        "[Orca agent \"auth-tests\": term_w1 — message it with orca orchestration send --to term_w1 --subject '<topic>' --body '<message>']"
       ].join('\n')
     )
   })
@@ -108,7 +108,7 @@ describe('serializeNativeChatAgentReferences', () => {
       [
         'ask @auth-tests and @zsh',
         '',
-        '[Orca agent "auth-tests": term_w1 — message it with orca orchestration send --to term_w1 --subject "<topic>" --body "<message>"]',
+        "[Orca agent \"auth-tests\": term_w1 — message it with orca orchestration send --to term_w1 --subject '<topic>' --body '<message>']",
         '[Orca terminal "zsh": term_w1 — read it with orca terminal read --terminal term_w1, and type into it with orca terminal send --terminal term_w1 --text "<text>" --enter]'
       ].join('\n')
     )

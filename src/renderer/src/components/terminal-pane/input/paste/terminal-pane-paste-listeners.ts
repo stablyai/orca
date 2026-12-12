@@ -7,12 +7,14 @@ import { keybindingMatchesAction } from '../../../../../../shared/keybindings/ma
 import {
   firesNativePasteEvent,
   getClipboardEventText,
-  isClipboardEventPasteRequired
+  isClipboardEventPasteRequired,
+  shouldSuppressNativePaste
 } from '../../clipboard/terminal-clipboard-event-paste'
 import { assertClipboardTextWithinLimitWithYield } from '../../../../../../shared/clipboard/clipboard-text'
 import { pasteTerminalClipboard } from '../../clipboard/terminal-clipboard-paste'
 import {
   clipboardEventCarriesFiles,
+  consumeUnreadWindowsClipboardNativePaste,
   requestNativePasteForUnreadWindowsClipboard
 } from './terminal-unread-clipboard-native-paste'
 import { clipboardEventCopiedFilePaths } from '@/components/native-chat/paste/native-chat-clipboard-payload'
@@ -56,24 +58,6 @@ export function registerTerminalPanePasteListeners({
   } = execution
   let suppressNextNativePaste = false
   let pasteSuppressionTimerId: number | null = null
-  const shouldSuppressNativePaste = (event: KeyboardEvent): boolean => {
-    const key = event.key.toLowerCase()
-    return (
-      (isMac &&
-        key === 'v' &&
-        event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !event.shiftKey) ||
-      (!isMac && key === 'v' && event.ctrlKey && !event.metaKey && !event.altKey) ||
-      (!isMac &&
-        event.key === 'Insert' &&
-        event.shiftKey &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey)
-    )
-  }
   const onKeyPaste = (event: KeyboardEvent): void => {
     const target = event.target
     if (
@@ -90,7 +74,7 @@ export function registerTerminalPanePasteListeners({
       { context: 'terminal' }
     )
     if (!matchesPaste) {
-      if (shouldSuppressNativePaste(event)) {
+      if (shouldSuppressNativePaste(event, shortcutPlatform)) {
         suppressNextNativePaste = true
         if (pasteSuppressionTimerId !== null) {
           window.clearTimeout(pasteSuppressionTimerId)
@@ -154,18 +138,33 @@ export function registerTerminalPanePasteListeners({
     if (!pane) {
       return
     }
-    const eventCopiedFilePaths = clipboardEventCopiedFilePaths(event)
+    const isUnreadWindowsClipboardFallback = consumeUnreadWindowsClipboardNativePaste(pane)
+    // Reading clipboardData.files encodes bitmaps synchronously in Chromium; only read it on the armed Windows fallback.
+    const eventCopiedFilePaths = isUnreadWindowsClipboardFallback
+      ? clipboardEventCopiedFilePaths(event)
+      : []
     const eventCarriedFiles = clipboardEventCarriesFiles(event)
     if (isClipboardEventPasteRequired()) {
       const eventText = getClipboardEventText(event)
       pasteFromClipboard(pane, 'paste-event', {
-        readClipboardText: (options) => assertClipboardTextWithinLimitWithYield(eventText, options),
+        // Web-only: browsers expose copied files only to the paste event itself.
+        readClipboardContent: async (options) => ({
+          text: await assertClipboardTextWithinLimitWithYield(eventText, options),
+          filePaths: [],
+          linkHtml: '',
+          hasImage: null
+        }),
         eventCopiedFilePaths,
-        eventCarriedFiles
+        eventCarriedFiles,
+        isUnreadWindowsClipboardFallback
       })
       return
     }
-    pasteFromClipboard(pane, 'paste-event', { eventCopiedFilePaths, eventCarriedFiles })
+    pasteFromClipboard(pane, 'paste-event', {
+      eventCopiedFilePaths,
+      eventCarriedFiles,
+      isUnreadWindowsClipboardFallback
+    })
   }
 
   const onAppMenuPaste = (event: Event): void => {
@@ -199,7 +198,7 @@ export function registerTerminalPanePasteListeners({
       paneTransportsRef.current.get(pane.id)
     )
     void pasteTerminalClipboard({
-      readClipboardText: window.api.ui.readClipboardText,
+      readClipboardContent: window.api.ui.readClipboardPasteContent,
       saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
       copiedFiles: createPaneClipboardCopiedFiles(pane),
       connectionId,

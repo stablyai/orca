@@ -1,9 +1,11 @@
 import * as z from 'zod'
 import type { ExecutionHostHealth } from '../../execution-host/execution-host-health'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 // Why: both are answered by the paired desktop itself; the phone lists servers the desktop shows.
 export const MOBILE_RELAY_HOSTS_LIST_METHOD = 'mobileRelay.hosts.list'
 export const MOBILE_RELAY_HOST_WORKTREES_METHOD = 'mobileRelay.hosts.worktrees'
+export const MOBILE_RELAY_HOSTS_UNWATCH_ROWS_METHOD = 'mobileRelay.hosts.unwatchRows'
 
 /** Whether the desktop can relay the phone to this server now; `update-needed` is the server's build. */
 export type MobileRelayHostRelay = 'ready' | 'update-needed' | 'unavailable'
@@ -19,20 +21,35 @@ export type MobileRelayHost = {
   unavailableOnDesktop?: true
   /** The server's store identity as the desktop verified it; cross-store records name it. */
   installationId?: string
+  /** The server process the desktop last verified, new on every start. Only Home's `pickHomeWslHosts` reads it,
+   *  to keep copies of one store apart; it never goes into params or fences. */
+  runtimeId?: string
   /** The server publishes worktreeRowsChanged, so phones hear its row changes as relayHostRowsChanged. */
   rowChanges?: true
+  /** This desktop runs the server over SSH, so its update is the desktop's managedServer.update. */
+  managedOverSsh?: true
+  /** This desktop's own WSL host, by its distro: the only kind a paired desktop/web client reaches. */
+  wsl?: {
+    distro: string
+    /** Its Orca predates relayed desktop/web clients: they can't open it until it updates. */
+    clientsNeedUpdate?: true
+  }
 }
 
 export type MobileRelayHostsListResult = { hosts: MobileRelayHost[] }
 
 // Strict: phones send the snapshot fields only to desktops advertising MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY.
-export const MobileRelayHostWorktreesParamsSchema = z
-  .object({
-    hostId: z.string().min(1).max(1024),
-    afterSnapshotId: z.string().min(1).max(128).nullable().optional(),
-    acceptRowDelta: z.literal(true).optional()
-  })
-  .strict()
+export const MobileRelayHostWorktreesParamsSchema = lazyZodSchema(() =>
+  z
+    .object({
+      hostId: z.string().min(1).max(1024),
+      afterSnapshotId: z.string().min(1).max(128).nullable().optional(),
+      acceptRowDelta: z.literal(true).optional(),
+      // Sent only to desktops advertising MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY.
+      retryTooLarge: z.literal(true).optional()
+    })
+    .strict()
+)
 
 /** One of a server's own `worktree.ps` rows (RuntimeWorktreePsSummary), carrying the server's host id. */
 export type MobileRelayServerWorktreeRow = Record<string, unknown> & {
@@ -44,4 +61,11 @@ export type MobileRelayServerWorktreeRow = Record<string, unknown> & {
 }
 
 /** The server's own `worktree.ps` rows as the desktop last fetched them, refreshed when the server answers. */
-export type MobileRelayHostWorktreesResult = { worktrees: MobileRelayServerWorktreeRow[] | null }
+/** coarseActivity: a snapshot poll. retryTooLarge: read a server marked too large once more. */
+export type RelayHostWorktreesOptions = { coarseActivity?: true; retryTooLarge?: true }
+
+export type MobileRelayHostWorktreesResult = {
+  worktrees: MobileRelayServerWorktreeRow[] | null
+  /** The server's rows no longer fit one reply; the desktop stops reading them until its epoch changes. */
+  tooLarge?: true
+}

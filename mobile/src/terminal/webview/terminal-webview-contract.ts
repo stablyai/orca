@@ -85,6 +85,8 @@ export type TerminalSelectionEvents = {
   // Persist snapped text-size presets so Settings and other panes follow terminal pinches.
   onTextScaleChange?: (scale: number) => void
   onCellBoxChange?: () => void
+  // The reader scrolled back from the newest output, or returned to it.
+  onScrolledUpChange?: (scrolledUp: boolean) => void
 }
 
 export type TerminalWebViewProps = {
@@ -132,6 +134,9 @@ export type TerminalWebViewHandle = {
   resetZoom: () => void
   cancelSelect: () => void
   doSelectAll: () => void
+  notifyPredictiveInput?: (data: string, seq?: number) => void
+  notifyPredictiveAck?: (seq: number) => void
+  resetPredictiveEcho?: () => void
   // Await the latest init’s ready notification so follow-up fitting uses its post-layout cell box.
   awaitReady: () => Promise<void>
 }

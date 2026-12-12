@@ -1,6 +1,13 @@
 import { OrchestrationError } from '../../orchestration-error'
 import type { TaskStatus } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
+import {
+  inheritConnectorTurnSource,
+  recordedCreatorIdentity,
+  type CreatorTurnSourcePredecessor,
+  type DispatchCreator,
+  type RecordedCreatorIdentity
+} from '../dispatch-depth'
 
 export type RemotePlacementRow = {
   task_id: string
@@ -13,6 +20,117 @@ export type RemotePlacementRow = {
   dispatch_id: string | null
   created_at: string
   never_sent_at: string | null
+  send_attempt: number
+  asker_unproven: number
+} & RemoteCreatorColumns
+
+/** Who started a server's attempt, as a local Dispatch records its creator. */
+export type RemoteCreatorColumns = {
+  creator_orca_session_id: string | null
+  creator_pane_key: string | null
+  creator_handle: string | null
+  creator_turn_source: 'connector' | null
+}
+
+export function getRemotePlacement(
+  db: OrchestrationDb,
+  taskId: string
+): RemotePlacementRow | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  return db.db.prepare('SELECT * FROM remote_placements WHERE task_id = ?').get(taskId) as
+    | RemotePlacementRow
+    | undefined
+}
+
+export function noteRemoteRunLinkPeerRun(
+  db: OrchestrationDb,
+  conversationId: string,
+  peerRunId: string
+): void {
+  db.db
+    .prepare(
+      `UPDATE remote_run_links SET peer_run_id = ? WHERE conversation_id = ? AND peer_run_id IS NULL`
+    )
+    .run(peerRunId, conversationId)
+}
+
+/** Narrow projection for retry attribution; never selects `last_report` or other payload columns. */
+export function getProvenRemoteDispatchCreator(
+  db: OrchestrationDb,
+  dispatchId: string,
+  runId: string
+): CreatorTurnSourcePredecessor | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT names exactly these three creator columns.
+  return db.db
+    .prepare(
+      `SELECT creator_handle, creator_orca_session_id, creator_turn_source
+       FROM remote_dispatches
+       WHERE dispatch_id = ? AND run_id = ? AND asker_proven = 1`
+    )
+    .get(dispatchId, runId) as CreatorTurnSourcePredecessor | undefined
+}
+
+function getLocalDispatchCreator(
+  db: OrchestrationDb,
+  dispatchId: string,
+  runId: string
+): CreatorTurnSourcePredecessor | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT names exactly these three creator columns.
+  return db.db
+    .prepare(
+      `SELECT creator_handle, creator_orca_session_id, creator_turn_source
+       FROM dispatch_contexts
+       WHERE id = ? AND run_id = ?`
+    )
+    .get(dispatchId, runId) as CreatorTurnSourcePredecessor | undefined
+}
+
+/** Creator identity for a remote placement, inheriting `'connector'` on same-creator retries. */
+export function resolveRemotePlacementCreator(
+  db: OrchestrationDb,
+  runId: string,
+  params: {
+    creator: DispatchCreator
+    retryOf?: string
+    retriesAttemptHere?: boolean
+  }
+): RecordedCreatorIdentity {
+  const creator = recordedCreatorIdentity(params.creator)
+  if (!params.retryOf || creator.creatorTurnSource !== null) {
+    return creator
+  }
+  const predecessor = params.retriesAttemptHere
+    ? getLocalDispatchCreator(db, params.retryOf, runId)
+    : getProvenRemoteDispatchCreator(db, params.retryOf, runId)
+  return inheritConnectorTurnSource(creator, [predecessor])
+}
+
+/** A same-key retry sends again. The server may already hold, or have forgotten, an earlier send
+ *  under the key, even one this Orca marked never sent: its next answer proves the recorded asker
+ *  only if they ask again. */
+export function resendRemoteReservation(
+  db: OrchestrationDb,
+  existing: RemotePlacementRow,
+  creator: DispatchCreator,
+  retry?: { retryOf?: string; retriesAttemptHere?: boolean }
+): void {
+  const asker = resolveRemotePlacementCreator(db, existing.run_id, {
+    creator,
+    retryOf: retry?.retryOf,
+    retriesAttemptHere: retry?.retriesAttemptHere
+  })
+  if (
+    asker.creatorOrcaSessionId !== existing.creator_orca_session_id ||
+    asker.creatorHandle !== existing.creator_handle ||
+    asker.creatorTurnSource !== existing.creator_turn_source
+  ) {
+    db.db
+      .prepare('UPDATE remote_placements SET asker_unproven = 1 WHERE task_id = ?')
+      .run(existing.task_id)
+  }
+  db.db
+    .prepare('UPDATE remote_placements SET never_sent_at = NULL WHERE task_id = ?')
+    .run(existing.task_id)
 }
 
 /**
@@ -46,14 +164,15 @@ export function retireRemotePlacement(db: OrchestrationDb, taskId: string): void
 export function markRemotePlacementNeverSent(
   db: OrchestrationDb,
   taskId: string,
-  requestKey: string
+  requestKey: string,
+  sendAttempt: number
 ): void {
   db.db
     .prepare(
       `UPDATE remote_placements SET never_sent_at = datetime('now')
-       WHERE task_id = ? AND request_key = ? AND state = 'reserved'`
+       WHERE task_id = ? AND request_key = ? AND state = 'reserved' AND send_attempt = ?`
     )
-    .run(taskId, requestKey)
+    .run(taskId, requestKey, sendAttempt)
 }
 
 /**

@@ -1,20 +1,32 @@
 import type { JSX } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { HideSidebarMenu } from '@/components/sidebar/chrome/sidebar-nav-controls'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import { BotAvatarTile } from './BotAvatar'
 import { BOT_MASCOT_URLS } from './bot-mascots'
-import { openBotTemplates } from './templates/bot-templates-open'
 
 // Three faces hint at a team of bots, the intro's fleet story in miniature.
 const FACES = [BOT_MASCOT_URLS.A1, BOT_MASCOT_URLS.E1, BOT_MASCOT_URLS.M1]
 
-/** The Bots section before the first bot: a raised card with the ways to make one. */
+/**
+ * The Bots section before the first bot: a raised card to make one. Skip (or right-click › Hide) turns
+ * bots off, the same switch as Settings › Bots › Enable bots, so turning that on brings the section back.
+ * A web client has no Bots settings page to turn them back on, so it offers no Skip; the header folds it away.
+ */
 export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): JSX.Element {
   const t = useTranslate()
+  const updateSettings = useAppStore((s) => s.updateSettings)
+  const canSkip = !isWebClientLocation()
+  const skipBots = (): void => {
+    void updateSettings({ botsEnabled: false })
+  }
 
-  return (
-    // Opaque fill (not alpha) so the faces' ring can match the card and leave no halo.
+  // Opaque fill (not alpha) so the faces' ring can match the card and leave no halo.
+  const card = (
     <div className="mx-2 rounded-[10px] bg-(--bots-onboarding-card) p-3 shadow-xs ring-1 ring-foreground/[0.08] ring-inset [--bots-onboarding-card:var(--background)] dark:shadow-none dark:ring-foreground/10 dark:[--bots-onboarding-card:color-mix(in_srgb,var(--foreground)_7%,var(--sidebar))]">
       {/* The title wraps beside the faces, and drops below them before it would split a word. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
@@ -32,15 +44,26 @@ export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): J
           {t('bots.section.emptyCardTitle', 'Your AI teammate')}
         </div>
       </div>
-      <div className="mt-2.5 flex flex-wrap gap-1.5">
+      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
         <Button type="button" size="xs" onClick={onNewBot}>
           <Plus />
           {t('bots.section.newBot', 'New bot')}
         </Button>
-        <Button type="button" size="xs" variant="outline" onClick={() => openBotTemplates()}>
-          {t('bots.section.emptyTemplates', 'Templates')}
-        </Button>
+        {canSkip ? (
+          <Button type="button" size="xs" variant="ghost-muted" onClick={skipBots}>
+            {t('bots.section.emptySkip', 'Skip')}
+          </Button>
+        ) : null}
       </div>
     </div>
+  )
+  if (!canSkip) {
+    return card
+  }
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{card}</ContextMenuTrigger>
+      <HideSidebarMenu onHide={skipBots} />
+    </ContextMenu>
   )
 }

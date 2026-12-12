@@ -3,9 +3,11 @@ import type {
   GitForkSyncResult
 } from '../../../../../shared/git/remotes/git-fork-sync'
 import type {
+  GitAbortOperationRequest,
   GitUpstreamStatus,
   RebaseFromBaseResult
 } from '../../../../../shared/git/status/git-status-types'
+import { GIT_NETWORK_RPC_TIMEOUT_MS } from '../../../../../shared/git/remotes/git-remote-rpc-timeout'
 import { REBASE_FROM_BASE_RPC_TIMEOUT_MS } from '../../../../../shared/git/remotes/git-rebase-source'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
@@ -14,36 +16,51 @@ import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
-export async function abortRuntimeGitMerge(context: RuntimeGitContext): Promise<void> {
+function expectedRunIdentityParams(request: GitAbortOperationRequest) {
+  return request.expectedRunIdentity ? { expectedRunIdentity: request.expectedRunIdentity } : {}
+}
+
+export async function abortRuntimeGitMerge(
+  context: RuntimeGitContext,
+  request: GitAbortOperationRequest = {}
+): Promise<void> {
   const target = context.target
+  const expected = expectedRunIdentityParams(request)
   if (target.kind === 'local' || !context.worktreeId) {
     await window.api.git.abortMerge({
       worktreePath: resolveLocalWorktreePath(context),
-      connectionId: context.connectionId
+      connectionId: context.connectionId,
+      ...expected
     })
     return
   }
+  // Older servers drop the unknown field and abort as before.
   await callRuntimeRpc(
     target,
     'git.abortMerge',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...expected },
     { timeoutMs: 30_000 }
   )
 }
 
-export async function abortRuntimeGitRebase(context: RuntimeGitContext): Promise<void> {
+export async function abortRuntimeGitRebase(
+  context: RuntimeGitContext,
+  request: GitAbortOperationRequest = {}
+): Promise<void> {
   const target = context.target
+  const expected = expectedRunIdentityParams(request)
   if (target.kind === 'local' || !context.worktreeId) {
     await window.api.git.abortRebase({
       worktreePath: resolveLocalWorktreePath(context),
-      connectionId: context.connectionId
+      connectionId: context.connectionId,
+      ...expected
     })
     return
   }
   await callRuntimeRpc(
     target,
     'git.abortRebase',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...expected },
     { timeoutMs: 30_000 }
   )
 }
@@ -93,7 +110,7 @@ export async function fetchRuntimeGit(
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       ...(pushTarget ? { pushTarget } : {})
     },
-    { timeoutMs: 30_000 }
+    { timeoutMs: 30_000, responseTimeoutMs: GIT_NETWORK_RPC_TIMEOUT_MS }
   )
 }
 
@@ -138,7 +155,7 @@ export async function pullRuntimeGit(
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       ...(pushTarget ? { pushTarget } : {})
     },
-    { timeoutMs: 30_000 }
+    { timeoutMs: 30_000, responseTimeoutMs: GIT_NETWORK_RPC_TIMEOUT_MS }
   )
 }
 
@@ -163,7 +180,7 @@ export async function fastForwardRuntimeGit(
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       ...(pushTarget ? { pushTarget } : {})
     },
-    { timeoutMs: 30_000 }
+    { timeoutMs: 30_000, responseTimeoutMs: GIT_NETWORK_RPC_TIMEOUT_MS }
   )
 }
 
@@ -213,7 +230,7 @@ export async function pushRuntimeGit(
       ...(args.pushTarget !== undefined ? { pushTarget: args.pushTarget } : {}),
       ...(args.forceWithLease !== undefined ? { forceWithLease: args.forceWithLease } : {})
     },
-    { timeoutMs: 30_000 }
+    { timeoutMs: 30_000, responseTimeoutMs: GIT_NETWORK_RPC_TIMEOUT_MS }
   )
 }
 

@@ -6,11 +6,18 @@ import { emitKeyboardAvoidanceMetrics } from '../viewport/keyboard-avoidance-met
 import { emitModesIfChanged } from '../engine/mode-mirroring'
 import { reflow } from '../viewport/reflow'
 import { resumeTerminalDataReplyAuthority } from '../engine/query-reply'
-import { repositionOverlay } from '../selection/selection-overlay'
+import { applyChromeColors, repositionOverlay } from '../selection/selection-overlay'
 import { cancelSelect } from '../selection/selection-mode'
 import { resetEvictionCounter } from '../selection/selection-state-and-eviction'
 import { applyTerminalTheme } from '../engine/terminal-theme'
 import { applyTerminalHostSettings } from '../engine/terminal-host-settings'
+import {
+  applyDocumentPredictiveEchoSettings,
+  handleDocumentPredictiveAck,
+  handleDocumentPredictiveInput,
+  resetDocumentPredictiveEcho,
+  setDocumentPredictiveInitReplaying
+} from '../engine/predictive-echo'
 import { init, resize, write } from '../engine/terminal-init'
 import { applyTerminalFontStyle, applyTextScale } from '../viewport/text-scaling'
 import { afterQueuedWrites, resetWriteQueue } from '../engine/write-queue'
@@ -34,7 +41,12 @@ export type TerminalHostMessage = {
   kittyKeyboardFlags?: unknown
   data?: string
   onParsed?: () => void
+  ackId?: number
   frame?: { width: number; height: number } | null
+  chrome?: unknown
+  mode?: unknown
+  style?: unknown
+  seq?: number
 }
 
 function hostFrameOf(msg: TerminalHostMessage) {
@@ -78,6 +90,7 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
       msg.fontFaceCss
     )
   } else if (msg.type === 'set-font-scale') {
+    resetDocumentPredictiveEcho(scope)
     // Ignore the host echo of a pinch value so it cannot reset post-pinch state.
     if (
       typeof msg.fontScale === 'number' &&
@@ -90,17 +103,25 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
       applyTextScale(scope, msg.fontScale)
     }
   } else if (msg.type === 'set-font-style') {
+    resetDocumentPredictiveEcho(scope)
     applyTerminalFontStyle(scope, msg.fontStyle, msg.fontFaceCss)
   } else if (msg.type === 'resize') {
+    resetDocumentPredictiveEcho(scope)
     holdHostFrame(scope, msg)
     resize(scope, msg.cols!, msg.rows!)
   } else if (msg.type === 'reflow') {
+    resetDocumentPredictiveEcho(scope)
     holdHostFrame(scope, msg)
     reflow(scope, msg.cols!, msg.rows!)
   } else if (msg.type === 'write') {
     write(scope, msg.data!)
     if (msg.onParsed) {
       afterQueuedWrites(scope, msg.onParsed)
+    } else if (typeof msg.ackId === 'number') {
+      const ackId = msg.ackId
+      afterQueuedWrites(scope, function () {
+        notify(scope, { type: 'write-parsed', ackId })
+      })
     }
   } else if (msg.type === 'scroll-to-bottom') {
     scope.pendingReplayScrollAnchorRows = 0
@@ -110,6 +131,8 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
       scope.term?.scrollToBottom()
     }
   } else if (msg.type === 'clear') {
+    setDocumentPredictiveInitReplaying(scope, false)
+    resetDocumentPredictiveEcho(scope)
     scope.pendingReplayScrollAnchorRows = null
     scope.terminalGeneration++
     resetWriteQueue(scope)
@@ -142,11 +165,31 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     if (typeof msg.active === 'boolean') {
       scope.interactionActive = msg.active
       if (!msg.active) {
+        resetDocumentPredictiveEcho(scope)
         suspendSurfaceTouchGestures(scope)
       }
     }
   } else if (msg.type === 'set-theme') {
+    resetDocumentPredictiveEcho(scope)
     applyTerminalTheme(scope, msg.terminalTheme)
+  } else if (msg.type === 'set-predictive-echo') {
+    applyDocumentPredictiveEchoSettings(scope, msg.mode, msg.style)
+  } else if (msg.type === 'predictive-input') {
+    if (typeof msg.data === 'string') {
+      handleDocumentPredictiveInput(
+        scope,
+        msg.data,
+        typeof msg.seq === 'number' ? msg.seq : undefined
+      )
+    }
+  } else if (msg.type === 'predictive-ack') {
+    if (typeof msg.seq === 'number') {
+      handleDocumentPredictiveAck(scope, msg.seq)
+    }
+  } else if (msg.type === 'predictive-reset') {
+    resetDocumentPredictiveEcho(scope)
+  } else if (msg.type === 'set-chrome') {
+    applyChromeColors(scope, msg.chrome)
   } else if (msg.type === 'set-host-settings') {
     applyTerminalHostSettings(scope, msg.scrollbackRows, msg.wordSeparator)
   } else if (msg.type === 'cancel-select') {
@@ -154,6 +197,7 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
       cancelSelect(scope)
     }
   } else if (msg.type === 'do-select-all') {
+    resetDocumentPredictiveEcho(scope)
     if (scope.term) {
       try {
         scope.term.selectAll()

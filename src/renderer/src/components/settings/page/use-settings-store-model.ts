@@ -1,6 +1,9 @@
 import { useSupportedGroupHookSettings } from '@/components/settings/repository/hooks/use-supported-group-hook-settings'
+import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GeneralSubPage } from '../general/general-sub-pages'
 import type { McpServerSubPage } from '../mcp-servers/mcp-server-sub-page'
+import type { ProjectSettingsSubpage } from '../repository/project/ProjectSettingsHub'
 import { useCallback, useMemo, useState } from 'react'
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
@@ -33,6 +36,7 @@ import {
 import { useTerminalConfigImport } from '../terminal/configuration/useTerminalConfigImport'
 import { useWarpThemeImport } from '../terminal/themes/useWarpThemeImport'
 import { getInitialMountedSectionIds } from './settings-load-performance'
+import { useOptInOnlyExperimentRows } from '../advanced/use-opt-in-only-experiment-rows'
 import {
   buildRepoIdToHostSelection,
   buildRepoIdToRepresentative,
@@ -59,7 +63,7 @@ export function useSettingsStoreModel() {
   const fetchSettings = useAppStore((s) => s.fetchSettings)
   const fetchKeybindings = useAppStore((s) => s.fetchKeybindings)
   const closeSettingsPage = useAppStore((s) => s.closeSettingsPage)
-  const repos = useAppStore((s) => s.repos)
+  const repos = useUserManagedRepos()
   const projects = useAppStore((s) => s.projects)
   const projectHostSetups = useAppStore((s) => s.projectHostSetups)
   const updateProject = useAppStore((s) => s.updateProject)
@@ -78,14 +82,16 @@ export function useSettingsStoreModel() {
   const runtimeEnvironmentCatalogHydrated = useAppStore((s) => s.runtimeEnvironmentCatalogHydrated)
 
   const projectHostSetupProjection = useProjectHostSetupProjection()
+  const groupingSettings = getProjectGroupingSettings(settings)
   // Use navigation’s grouping inputs so pane and navigation lists agree.
   const settingsProjectList = useMemo(
     () =>
       buildSettingsProjectList(repos, {
         projects: projectHostSetupProjection.projects,
-        projectHostSetups: projectHostSetupProjection.setups
+        projectHostSetups: projectHostSetupProjection.setups,
+        groupingSettings
       }),
-    [repos, projectHostSetupProjection]
+    [repos, projectHostSetupProjection, groupingSettings]
   )
   const repoIdToRepresentative = useMemo(
     () => buildRepoIdToRepresentative(settingsProjectList),
@@ -161,6 +167,7 @@ export function useSettingsStoreModel() {
   const [activeSectionId, setActiveSectionId] = useState('general')
   const [generalSubPage, setGeneralSubPage] = useState<GeneralSubPage | null>(null)
   const [mcpServerSubPage, setMcpServerSubPage] = useState<McpServerSubPage | null>(null)
+  const [projectSubPage, setProjectSubPage] = useState<ProjectSettingsSubpage | null>(null)
   const [mountedSectionIds, setMountedSectionIds] = useState<Set<string>>(
     getInitialMountedSectionIds
   )
@@ -178,6 +185,7 @@ export function useSettingsStoreModel() {
   const confirm = useConfirmationDialog()
   // Option-click unlocks hidden experiments for this session only.
   const [hiddenExperimentalUnlocked, setHiddenExperimentalUnlocked] = useState(false)
+  const optInOnlyExperimentRows = useOptInOnlyExperimentRows(settings, hiddenExperimentalUnlocked)
   const {
     settingsHostChoice,
     setSettingsHostChoice,
@@ -214,6 +222,8 @@ export function useSettingsStoreModel() {
     setGeneralSubPage,
     mcpServerSubPage,
     setMcpServerSubPage,
+    projectSubPage,
+    setProjectSubPage,
     settings,
     keybindings,
     updateSettings,
@@ -289,6 +299,7 @@ export function useSettingsStoreModel() {
     confirm,
     hiddenExperimentalUnlocked,
     setHiddenExperimentalUnlocked,
+    optInOnlyExperimentRows,
     runtimeEnvironments,
     settingsHostScope,
     nativeAccounts,

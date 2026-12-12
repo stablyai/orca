@@ -16,7 +16,7 @@ const BYTES_PER_GIB = 1024 ** 3
 export const TYPECHECK_PROJECTS = [
   { config: 'config/tsconfig.node.json', heapGib: 7 },
   { config: 'config/tsconfig.tc.web.json', heapGib: 6 },
-  { config: 'config/tsconfig.tc.cli.json', heapGib: 2 },
+  { config: 'config/tsconfig.cli.json', heapGib: 2 },
   { config: 'config/tsconfig.tc.bot-evals.json', heapGib: 2 },
   // Root projects exclude workspace package tests; each runs with its package's compiler.
   { config: 'src/packages/process-host/tsconfig.test.json', heapGib: 1 }
@@ -189,9 +189,6 @@ export function typecheckBatches(projects, { compiler, bunConcurrency, memoryByt
   )
 }
 
-// Uncapped tsrs runs ~40 threads on 24 cores; 8 checkers matched its wall time with 16% less CPU under load.
-export const TSRS_DEFAULT_CHECKERS = 8
-
 const checkerArgs = (checkers) => (checkers ? ['--checkers', String(checkers)] : [])
 
 export function resolveTypecheckCommand(
@@ -202,7 +199,7 @@ export function resolveTypecheckCommand(
     const command = resolveTsrsTypecheckCommand(config, root)
     return {
       ...command,
-      args: [...command.args, ...checkerArgs(checkers ?? TSRS_DEFAULT_CHECKERS)]
+      args: [...command.args, ...checkerArgs(checkers)]
     }
   }
   const installedCompiler = resolveProjectCompilerInfo(config, root)

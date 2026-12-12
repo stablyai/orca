@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
   hasAppImagePathEnvironment,
-  resolveAppImageRuntimeIdentity
+  openAppImageRuntimeIdentity
 } from '../../updater/linux-package/appimage-runtime-identity'
 import {
   ensureAppImageExtractedRoot,
@@ -144,42 +144,52 @@ async function resolveStableLauncherPath(
   options: LinuxBareOrcaDispatcherOptions
 ): Promise<string | null> {
   const hasExplicitAppImagePath = Object.hasOwn(options, 'appImagePath')
-  const runtimeIdentity = resolveAppImageRuntimeIdentity({ resourcesPath: options.resourcesPath })
+  const runtimeIdentity = hasExplicitAppImagePath
+    ? null
+    : openAppImageRuntimeIdentity({ resourcesPath: options.resourcesPath })
   if (!hasExplicitAppImagePath && hasAppImagePathEnvironment() && !runtimeIdentity) {
     return null
   }
-  const appImagePath = hasExplicitAppImagePath
-    ? (options.appImagePath ?? null)
-    : (runtimeIdentity?.appImagePath ?? null)
-  if (appImagePath) {
-    const extractionOptions = {
-      appImagePath,
-      cacheRootPath: options.appImageCacheRootPath,
-      runExtract: options.appImageExtractRunner,
-      deadlineAt: options.appImageDeadlineAt
+  try {
+    const appImagePath = hasExplicitAppImagePath
+      ? (options.appImagePath ?? null)
+      : (runtimeIdentity?.appImagePath ?? null)
+    if (appImagePath) {
+      const extractionOptions = {
+        appImagePath,
+        ...(runtimeIdentity ? { appImageDescriptor: runtimeIdentity.descriptor } : {}),
+        cacheRootPath: options.appImageCacheRootPath,
+        runExtract: options.appImageExtractRunner,
+        deadlineAt: options.appImageDeadlineAt
+      }
+      const stableLauncherPath = await withAppImageRegistrationLock(
+        resolveAppImageCacheRootPath(extractionOptions),
+        async () => {
+          const extractedRoot = await ensureAppImageExtractedRoot(extractionOptions)
+          if (extractedRoot) {
+            await pruneAppImageExtractedRoots(
+              extractedRoot.rootPath,
+              resolveLegacyAppImageNamespacePath(extractionOptions)
+            )
+          }
+          return extractedRoot?.stableLauncherPath ?? null
+        },
+        { deadlineAt: options.appImageDeadlineAt }
+      )
+      return runtimeIdentity && !runtimeIdentity.descriptor.matchesCurrentStats()
+        ? null
+        : stableLauncherPath
     }
-    return withAppImageRegistrationLock(
-      resolveAppImageCacheRootPath(extractionOptions),
-      async () => {
-        const extractedRoot = await ensureAppImageExtractedRoot(extractionOptions)
-        if (extractedRoot) {
-          await pruneAppImageExtractedRoots(
-            extractedRoot.rootPath,
-            resolveLegacyAppImageNamespacePath(extractionOptions)
-          )
-        }
-        return extractedRoot?.stableLauncherPath ?? null
-      },
-      { deadlineAt: options.appImageDeadlineAt }
-    )
+    const stableLauncher = resolveGenerationStableLauncherPath(options.resourcesPath)
+    if (stableLauncher) {
+      return stableLauncher
+    }
+    const launcher = getBundledLauncherPath('linux', options.resourcesPath)
+    // Path resolution does not check existence; do not publish a broken dispatcher.
+    return launcher && existsSync(launcher) ? launcher : null
+  } finally {
+    runtimeIdentity?.descriptor.close()
   }
-  const stableLauncher = resolveGenerationStableLauncherPath(options.resourcesPath)
-  if (stableLauncher) {
-    return stableLauncher
-  }
-  const launcher = getBundledLauncherPath('linux', options.resourcesPath)
-  // Path resolution does not check existence; do not publish a broken dispatcher.
-  return launcher && existsSync(launcher) ? launcher : null
 }
 
 function insertDispatcherMarker(script: string): string {

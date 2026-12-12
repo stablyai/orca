@@ -1,8 +1,10 @@
-import { windowsLongPathGitArgs } from '../../git/compatibility/windows-long-path-git-args'
 import { retryOnGitLockContention } from '../../git/commands/git-lock-contention'
 import { parseGitRevListAheadBehindCounts } from '../../git/refs/git-rev-list-output'
 import { isShowRefNoMatchError } from '../../git/refs/git-show-ref-no-match'
-import type { LocalBaseRefRefreshResult } from './base-ref-drift-types'
+import type {
+  LocalBaseBranchLocalOnlyCommits,
+  LocalBaseRefRefreshResult
+} from './base-ref-drift-types'
 
 type BranchUse = { reserved: boolean; ownerPath?: string; sharedCheckout?: true }
 
@@ -11,8 +13,13 @@ export type LocalBaseBranchGit = {
   exec: (args: string[], cwd: string) => Promise<{ stdout: string }>
   /** Whether a rebase or bisect reserves the branch (its worktree shows a detached HEAD), else the path of the worktree that has it checked out, as this host reports it; `sharedCheckout` when no one checkout of the branch itself can be fast-forwarded (several share it, or one has the branch it aliases). `occupancyOnly` callers only need to know it is checked out. */
   readBranchUse: (repo: string, ref: string, occupancyOnly?: boolean) => Promise<BranchUse>
-  /** Runs `update-ref args` unless the branch is in use, rechecked once admitted, just before Git starts; false when skipped. */
-  updateRefUnlessInUse: (repoPath: string, fullRef: string, args: string[]) => Promise<boolean>
+  /** Runs `update-ref args` unless the branch is in use, rechecked once admitted, just before Git starts; false when skipped. `stdin` feeds `update-ref --stdin`. */
+  updateRefUnlessInUse: (
+    repoPath: string,
+    fullRef: string,
+    args: string[],
+    stdin?: string
+  ) => Promise<boolean>
 }
 
 export type LocalBaseBranchRefs = {
@@ -39,11 +46,17 @@ export type LocalBaseBranchInspection =
   | {
       status: Exclude<LocalBaseRefRefreshStatus, 'updated'>
       shallowHistory?: true
+      localOnly?: LocalBaseBranchLocalOnlyCommits
     }
 
 export type LocalBaseBranchFastForwardOutcome =
   | { status: 'nothing_to_do' }
-  | { status: LocalBaseRefRefreshStatus; ownerWorktreePath?: string; shallowHistory?: true }
+  | {
+      status: LocalBaseRefRefreshStatus
+      ownerWorktreePath?: string
+      shallowHistory?: true
+      localOnly?: LocalBaseBranchLocalOnlyCommits
+    }
 
 // Force a plain fast-forward without hooks, auto-GC, autostash, branch mergeOptions, signature refusal or ignored-file overwrite. Flags override config; older Git ignores unknown keys.
 // /dev/null/<hook> never exists. Git 2.25 has neither ort nor --no-autostash.
@@ -124,8 +137,16 @@ export async function inspectLocalBaseBranch(
   if (owner) {
     return { status: 'nothing_to_do' }
   }
-  return (await isHistoryCutByShallowClone(git, repoPath, localOid, remoteOid))
-    ? { status: 'skipped_not_fast_forward', shallowHistory: true }
+  const shallow = await readIsShallowRepository(git, repoPath)
+  if (shallow === true && (await isMergeBaseMissing(git, repoPath, localOid, remoteOid))) {
+    return { status: 'skipped_not_fast_forward', shallowHistory: true }
+  }
+  // Only a repo Git reports as complete gets a count: a failed shallow probe must not read as "not shallow".
+  return counts.status === 'ok' && counts.ahead > 0 && shallow === false
+    ? {
+        status: 'skipped_not_fast_forward',
+        localOnly: { commits: counts.ahead, localOid, remoteOid, remoteTrackingRef }
+      }
     : { status: 'skipped_not_fast_forward' }
 }
 
@@ -194,10 +215,7 @@ export async function fastForwardCheckedOutLocalBaseBranch(
     if (head.trim() !== refs.fullRef) {
       return
     }
-    await git.exec(
-      [...windowsLongPathGitArgs(ownerWorktreePath), ...ownerFastForwardArgs(branch, remoteOid)],
-      ownerWorktreePath
-    )
+    await git.exec(ownerFastForwardArgs(branch, remoteOid), ownerWorktreePath)
   } catch {
     // A skipped update stays silent; the next create tries again.
   }
@@ -215,7 +233,8 @@ export function toLocalBaseRefRefreshResult(
     localBranch: names.localBranch,
     status: outcome.status,
     ...(outcome.ownerWorktreePath ? { ownerWorktreePath: outcome.ownerWorktreePath } : {}),
-    ...('shallowHistory' in outcome && outcome.shallowHistory ? { shallowHistory: true } : {})
+    ...('shallowHistory' in outcome && outcome.shallowHistory ? { shallowHistory: true } : {}),
+    ...('localOnly' in outcome && outcome.localOnly ? { localOnly: outcome.localOnly } : {})
   }
 }
 
@@ -228,7 +247,7 @@ async function hasTrackedChanges(git: LocalBaseBranchGit, worktreePath: string):
   return stdout.trim().length > 0
 }
 
-async function revParseCommit(
+export async function revParseCommit(
   git: LocalBaseBranchGit,
   repoPath: string,
   ref: string
@@ -241,21 +260,35 @@ async function revParseCommit(
   return oid
 }
 
-// Shallow boundaries make older commits look ahead; require a missing merge base to distinguish that from divergence.
-async function isHistoryCutByShallowClone(
+/** Git's answer to "is this repository shallow?", or undefined when it gave none. */
+async function readIsShallowRepository(
+  git: LocalBaseBranchGit,
+  repoPath: string
+): Promise<boolean | undefined> {
+  try {
+    const { stdout } = await git.exec(['rev-parse', '--is-shallow-repository'], repoPath)
+    const answer = stdout.trim()
+    return answer === 'true' ? true : answer === 'false' ? false : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** True only when Git answers that the repository is not shallow. */
+export async function isProvenCompleteRepo(
+  git: LocalBaseBranchGit,
+  repoPath: string
+): Promise<boolean> {
+  return (await readIsShallowRepository(git, repoPath)) === false
+}
+
+// In a shallow repo, boundaries make older commits look ahead; a missing merge base distinguishes that from divergence.
+async function isMergeBaseMissing(
   git: LocalBaseBranchGit,
   repoPath: string,
   localOid: string,
   remoteOid: string
 ): Promise<boolean> {
-  try {
-    const { stdout } = await git.exec(['rev-parse', '--is-shallow-repository'], repoPath)
-    if (stdout.trim() !== 'true') {
-      return false
-    }
-  } catch {
-    return false
-  }
   try {
     await git.exec(['merge-base', localOid, remoteOid], repoPath)
     return false
@@ -265,7 +298,7 @@ async function isHistoryCutByShallowClone(
   }
 }
 
-async function isRefProvenAbsent(
+export async function isRefProvenAbsent(
   git: LocalBaseBranchGit,
   repoPath: string,
   fullRef: string

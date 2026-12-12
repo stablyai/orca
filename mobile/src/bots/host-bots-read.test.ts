@@ -30,7 +30,7 @@ describe('ensureBotHomeChat', () => {
     })
 
     // The refusal's own facts, not its copy.
-    const refusal = await opened
+    const { refusal } = await opened
     expect(refusal).toContain('Hermes')
     expect(refusal).toContain('0.20.5')
     expect(refusal).toContain('0.23.0')

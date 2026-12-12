@@ -1,5 +1,6 @@
 import { recordRelayedSpan } from '../../observability/tracer'
 import { existsSync } from 'node:fs'
+import { unrefTimer } from '../../../shared/timers/unref-timer'
 import { LazyWorkerThreadHost } from '../../worker-threads/lazy-worker-thread-host'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import {
@@ -9,7 +10,7 @@ import {
 import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-transport'
 import type { SearchWorkerCommand, SearchWorkerResponse } from './session-search-worker-protocol'
 
-export function sessionSearchWorkerFactory() {
+export function sessionSearchWorkerFactory(options: { reader?: boolean } = {}) {
   const path = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     'session-search-worker-entry.js'
@@ -19,7 +20,10 @@ export function sessionSearchWorkerFactory() {
   }
   return spawnWorkerThread(path, {
     name: 'orca-session-search',
-    resourceLimits: { maxOldGenerationSizeMb: 256 }
+    resourceLimits: {
+      maxYoungGenerationSizeMb: 2,
+      maxOldGenerationSizeMb: options.reader ? 64 : 192
+    }
   })
 }
 
@@ -37,15 +41,19 @@ export class SessionSearchWorkerClient {
   private readonly held: { command: SearchWorkerCommand; call: PendingCall }[] = []
   private readonly host: LazyWorkerThreadHost<SearchWorkerResponse>
   private retirement = Promise.resolve()
+  private idleTimer: ReturnType<typeof setTimeout> | null = null
+  private idleRetired = false
   epoch = 0
 
   constructor(
     private readonly onChange: (value: SearchWorkerResponse) => void = () => undefined,
-    factory: WorkerThreadFactory = sessionSearchWorkerFactory,
-    private readonly holdWhenFull = false
+    factory?: WorkerThreadFactory,
+    private readonly holdWhenFull = false,
+    private readonly idleTeardownMs = 0,
+    reader = false
   ) {
     this.host = new LazyWorkerThreadHost({
-      factory,
+      factory: factory ?? (() => sessionSearchWorkerFactory({ reader })),
       idleTeardownMs: 0,
       awaitRetirement: true,
       isIdle: () => this.pending.size === 0 && this.held.length === 0,
@@ -61,6 +69,9 @@ export class SessionSearchWorkerClient {
         }
         this.pending.delete(value.id)
         this.postHeld()
+        if (this.idleTeardownMs > 0 && this.pending.size === 0 && this.held.length === 0) {
+          this.scheduleIdleTeardown()
+        }
         if (value.error && !value.failure) {
           call.reject(new SessionSearchOperationError(value.error))
         } else {
@@ -74,6 +85,9 @@ export class SessionSearchWorkerClient {
   }
   get retiring(): boolean {
     return this.host.isRetiring
+  }
+  get retiredFromIdle(): boolean {
+    return this.idleRetired && this.host.isRetiring
   }
   get busy(): boolean {
     return this.pending.size > 0 || this.held.length > 0
@@ -99,6 +113,8 @@ export class SessionSearchWorkerClient {
     }
   }
   private post(command: SearchWorkerCommand, call: PendingCall): void {
+    this.clearIdleTimer()
+    this.idleRetired = false
     const worker = this.host.ensure()
     if (!worker) {
       call.reject(new Error('Session search worker is unavailable'))
@@ -112,7 +128,26 @@ export class SessionSearchWorkerClient {
       this.stop(error instanceof Error ? error : new Error('Session search transfer failed'))
     }
   }
-  stop(error = new Error('Session search read cancelled')): void {
+  private scheduleIdleTeardown(): void {
+    this.clearIdleTimer()
+    const timer = setTimeout(() => {
+      this.idleTimer = null
+      if (this.pending.size === 0 && this.held.length === 0) {
+        this.stop(new Error('Session search worker retired after idle'), true)
+      }
+    }, this.idleTeardownMs)
+    unrefTimer(timer)
+    this.idleTimer = timer
+  }
+  private clearIdleTimer(): void {
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer)
+      this.idleTimer = null
+    }
+  }
+  stop(error = new Error('Session search read cancelled'), fromIdle = false): void {
+    this.clearIdleTimer()
+    this.idleRetired = fromIdle
     this.epoch++
     for (const call of this.pending.values()) {
       call.reject(error)

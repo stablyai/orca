@@ -52,7 +52,7 @@ export function agentReferenceNote(
   kind?: AgentReferenceKind,
   session?: string
 ): string {
-  const send = `orca orchestration send --to ${address} --subject "<topic>" --body "<message>"`
+  const send = `orca orchestration send --to ${address} --subject '<topic>' --body '<message>'`
   if (kind === 'chat') {
     return `[Orca chat "${label}": ${address} — read it with orca agent read ${address}, and message it with ${send}]`
   }

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { BROWSER_USE_ENABLED_STORAGE_KEY } from '@/lib/browser/browser-use-setup-state'
 import {
@@ -9,8 +10,11 @@ import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActivePr
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../../store/index'
 import '../../../../../../shared/orca-profiles/constants'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { BROWSER_FAMILY_LABELS } from '../../../../../../shared/browser/browser-family-labels'
+import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../../search/settings-search'
 import {
@@ -21,7 +25,14 @@ import { BrowserUseExamples } from './BrowserUseExamples'
 import { BrowserUseComputerUseNotice } from './BrowserUseComputerUseNotice'
 import { BrowserUseEnableSwitch } from './BrowserUseEnableSwitch'
 import { BrowserUseSkillStep } from './BrowserUseSkillStep'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { BrowserUseCookieImportStep } from './BrowserUseCookieImportStep'
+import {
+  ensureBrowserUseImportProfile,
+  selectBrowserUseImportTarget
+} from './browser-use-import-target'
 import { useTranslate } from '@/i18n/use-translate'
 
 type BrowserUseSetupProps = {
@@ -31,25 +42,55 @@ type BrowserUseSetupProps = {
   onOpenComputerUse?: () => void
 }
 
-export function BrowserUseSetup({
+export function BrowserUseSetup(props: BrowserUseSetupProps): React.JSX.Element {
+  const t = useTranslate()
+  const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserUse)
+  if (blocked) {
+    return (
+      <div id={BROWSER_USE_SETTINGS_TARGET_ID}>
+        <SettingsRow
+          label={t('settings.browserUse.teamDisabled', 'Browser Use is turned off by your team.')}
+          control={null}
+        />
+      </div>
+    )
+  }
+  return <BrowserUseSetupContent {...props} />
+}
+
+function BrowserUseSetupContent({
   hostId,
   onConfigureMoreBrowsers,
   onOpenComputerUse
 }: BrowserUseSetupProps): React.JSX.Element {
   const t = useTranslate()
+  const computerUseBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.computerUse)
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
   const browserSessionProfiles = useAppStore((s) => s.browserSessionProfiles)
   const fetchBrowserSessionProfiles = useAppStore((s) => s.fetchBrowserSessionProfiles)
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
+  const settings = useAppStore((s) => s.settings)
+  const updateSettings = useAppStore((s) => s.updateSettings)
+
+  const hostLabel = useAppStore((s) => selectExecutionHostDisplayLabel(s, hostId))
+  const parsedHostId = parseExecutionHostId(hostId)
+  const importDestinationRoute =
+    parsedHostId?.kind === 'ssh'
+      ? ({ kind: 'ssh', sshTargetId: parsedHostId.targetId, hostLabel } as const)
+      : parsedHostId?.kind === 'runtime'
+        ? ({
+            kind: 'remote-runtime',
+            hostLabel,
+            environmentId: parsedHostId.environmentId
+          } as const)
+        : ({ kind: 'local' } as const)
 
   const skillRuntime = useActiveProjectSkillRuntime(hostId)
 
-  const [browserUseEnabled, setBrowserUseEnabled] = useState<boolean>(() => {
-    return localStorage.getItem(BROWSER_USE_ENABLED_STORAGE_KEY) === '1'
-  })
+  const browserUseEnabled = settings?.agentBrowserUseEnabled !== false
 
   const toggleBrowserUse = (value: boolean): void => {
-    setBrowserUseEnabled(value)
+    void updateSettings({ agentBrowserUseEnabled: value })
     localStorage.setItem(BROWSER_USE_ENABLED_STORAGE_KEY, value ? '1' : '0')
     if (value) {
       useAppStore.getState().recordFeatureInteraction('agent-browser-setup')
@@ -63,8 +104,23 @@ export function BrowserUseSetup({
     void fetchBrowserSessionProfiles()
   }, [browserUseEnabled, fetchBrowserSessionProfiles])
 
-  const defaultProfile = browserSessionProfiles.find((p) => p.id === 'default')
-  const cookiesImported = !!defaultProfile?.source
+  // Why: the import lands where the current workspace's new tabs (and agents' tabs) open.
+  const target = useAppStore(useShallow((s) => selectBrowserUseImportTarget(s, hostId)))
+  const targetProfile = target.profileId
+    ? browserSessionProfiles.find((p) => p.id === target.profileId)
+    : undefined
+  const cookiesImported = !!targetProfile?.source
+  const targetProfileLabel = translateBrowserSessionProfileLabel(target.label, target.profileId)
+  // Why the owner, not the id: a managed profile gaining its id mid-import is the same target.
+  const importStepKey = `${hostId}|${
+    target.managedOwnerKind
+      ? `${target.managedOwnerKind}:${target.managedOwnerId}`
+      : `profile:${target.profileId}`
+  }`
+  const prepareImport = useCallback(
+    () => ensureBrowserUseImportProfile(useAppStore.getState, useAppStore.subscribe, hostId),
+    [hostId]
+  )
 
   const {
     installed: skillDetected,
@@ -78,8 +134,9 @@ export function BrowserUseSetup({
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
 
-  const isImportingDefault =
-    browserSessionImportState?.profileId === 'default' &&
+  const isImporting =
+    target.profileId !== null &&
+    browserSessionImportState?.profileId === target.profileId &&
     browserSessionImportState.status === 'importing'
 
   const showSkillStep = matchesSettingsSearch(searchQuery, [getBrowserUsePaneSearchEntries()[0]])
@@ -90,8 +147,8 @@ export function BrowserUseSetup({
   const completedCount = steps.filter(Boolean).length
   const skillDisabled = Boolean(skillRuntime.installDisabledReason)
 
-  const sourceLabel = defaultProfile?.source
-    ? `${BROWSER_FAMILY_LABELS[defaultProfile.source.browserFamily] ?? defaultProfile.source.browserFamily}${defaultProfile.source.profileName ? ` (${defaultProfile.source.profileName})` : ''}`
+  const sourceLabel = targetProfile?.source
+    ? `${BROWSER_FAMILY_LABELS[targetProfile.source.browserFamily] ?? targetProfile.source.browserFamily}${targetProfile.source.profileName ? ` (${targetProfile.source.profileName})` : ''}`
     : null
 
   if (!browserUseEnabled) {
@@ -150,7 +207,7 @@ export function BrowserUseSetup({
         </div>
       </div>
 
-      {onOpenComputerUse ? (
+      {onOpenComputerUse && !computerUseBlocked ? (
         <BrowserUseComputerUseNotice onOpenComputerUse={onOpenComputerUse} />
       ) : null}
 
@@ -187,9 +244,15 @@ export function BrowserUseSetup({
 
       {showCookieImportStep ? (
         <BrowserUseCookieImportStep
+          // Why keyed: a new host or target drops a pending import, so the dialog only opens where the text says.
+          key={importStepKey}
           cookiesImported={cookiesImported}
-          isImportingDefault={isImportingDefault}
+          profileLabel={targetProfileLabel}
+          reason={target.reason}
+          prepareImport={prepareImport}
+          isImporting={isImporting}
           sourceLabel={sourceLabel}
+          destinationRoute={importDestinationRoute}
           onConfigureMoreBrowsers={onConfigureMoreBrowsers}
         />
       ) : null}

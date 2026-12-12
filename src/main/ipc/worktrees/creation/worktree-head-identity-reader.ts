@@ -2,38 +2,39 @@ import { readdir, readFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { WorktreeHeadIdentity } from '../../../../shared/worktree/types'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import {
+  BACKGROUND_WORKTREE_FS_CONCURRENCY,
+  BACKGROUND_WORKTREE_FS_PRIORITY,
+  withBackgroundWorktreeFsSlot
+} from '../../../lib/worktree-background-fs-semaphore'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import {
+  createPackedRefsLookup,
+  decodeTrimmedUtf8Buffer,
+  emptyPackedRefsLookup,
+  isSafeRefName,
+  joinLeafPath as joinLeaf,
+  type PackedRefsLookup
+} from './packed-refs-parser'
 import {
   FULL_HEAD_IDENTITY_SCOPE,
   headIdentityEntryKey,
   type WorktreeHeadIdentityScope
 } from './worktree-head-identity-scope'
+import {
+  applyResolvedRefOids,
+  createWorktreeHeadIdentityCache,
+  resolveCachedBranchRefs,
+  type WorktreeHeadIdentityCache
+} from './worktree-head-identity-rebaseline'
+
+export { createWorktreeHeadIdentityCache, type WorktreeHeadIdentityCache }
 
 // Keep refresh spawn-free: bounded metadata reads avoid Git subprocess pressure on terminal input.
 
 const MAX_SYMREF_DEPTH = 5
-// Bound parallel metadata reads without serial WSL/UNC round trips per worktree.
-const HEAD_IDENTITY_READ_CONCURRENCY = 8
-
-/** Cache scoped identities; unresolved reads must retry rather than becoming permanent misses. */
-export type WorktreeHeadIdentityCache = {
-  entries: Map<string, WorktreeHeadIdentity>
-  /** Retain last verified identities for unreadable entries and retry them next pass. */
-  unverified: Set<string>
-  entryNames: string[] | null
-  primary: WorktreeHeadIdentity | null
-  primaryUnverified: boolean
-}
-
-export function createWorktreeHeadIdentityCache(): WorktreeHeadIdentityCache {
-  return {
-    entries: new Map(),
-    unverified: new Set(),
-    entryNames: null,
-    primary: null,
-    primaryUnverified: false
-  }
-}
+// Share the global background FS semaphore so bulk rebaselines cannot saturate Node's 4-thread libuv pool.
+const HEAD_IDENTITY_READ_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 
 export type GitCommonHeadIdentityRead = {
   identities: WorktreeHeadIdentity[]
@@ -41,6 +42,8 @@ export type GitCommonHeadIdentityRead = {
   complete: boolean
   /** Entry keys read this pass without a head (unborn or invalid), so no identity can publish them. */
   headlessEntryKeys: ReadonlySet<string>
+  /** Entry keys whose cached identity this pass dropped; never-cached headless entries are excluded. */
+  evictedEntryKeys: ReadonlySet<string>
 }
 
 /** ref → oid resolved during one pass; null means the ref no longer resolves. */
@@ -52,40 +55,18 @@ type Unreadable = typeof UNREADABLE
 
 async function readTrimmedFile(path: string): Promise<string | null | Unreadable> {
   try {
-    return (await readFile(path, 'utf8')).trim()
+    return decodeTrimmedUtf8Buffer(await readFile(path))
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : UNREADABLE
   }
 }
 
-async function readPackedRefs(commonDirPath: string): Promise<Map<string, string> | Unreadable> {
-  const refs = new Map<string, string>()
-  const content = await readTrimmedFile(join(commonDirPath, 'packed-refs'))
-  if (content === UNREADABLE) {
-    return UNREADABLE
+async function readPackedRefs(commonDirPath: string): Promise<PackedRefsLookup | Unreadable> {
+  try {
+    return createPackedRefsLookup(await readFile(joinLeaf(commonDirPath, 'packed-refs')))
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? emptyPackedRefsLookup() : UNREADABLE
   }
-  if (content === null) {
-    return refs
-  }
-  for (const line of content.split('\n')) {
-    if (!line || line.startsWith('#') || line.startsWith('^')) {
-      continue
-    }
-    const separator = line.indexOf(' ')
-    if (separator <= 0) {
-      continue
-    }
-    refs.set(line.slice(separator + 1).trim(), line.slice(0, separator))
-  }
-  return refs
-}
-
-// Repo-authored ref names must reject Windows separators/drive syntax before joining filesystem paths.
-function isSafeRefName(ref: string): boolean {
-  if (ref.length === 0 || ref.includes('\\') || ref.includes(':')) {
-    return false
-  }
-  return !ref.split('/').some((part) => part === '..' || part === '')
 }
 
 // Only SHA-1/SHA-256 object IDs may leave this reader, bounding malformed-repo output.
@@ -99,7 +80,7 @@ function asObjectId(value: string | null | undefined): string | null {
 async function resolveRefToOid(
   commonDirPath: string,
   ref: string,
-  packedRefs: () => Promise<Map<string, string> | Unreadable>
+  packedRefs: () => Promise<PackedRefsLookup | Unreadable>
 ): Promise<string | null | Unreadable> {
   let current = ref
   for (let depth = 0; depth < MAX_SYMREF_DEPTH; depth++) {
@@ -127,7 +108,7 @@ async function readHeadIdentity(
   commonDirPath: string,
   headFilePath: string,
   worktreePath: string,
-  packedRefs: () => Promise<Map<string, string> | Unreadable>,
+  packedRefs: () => Promise<PackedRefsLookup | Unreadable>,
   resolved: ResolvedRefOids
 ): Promise<WorktreeHeadIdentity | null | Unreadable> {
   const head = await readTrimmedFile(headFilePath)
@@ -157,12 +138,13 @@ async function readHeadIdentity(
 
 async function readLinkedEntryIdentity(
   commonDirPath: string,
+  worktreesDir: string,
   entryName: string,
-  packedRefs: () => Promise<Map<string, string> | Unreadable>,
+  packedRefs: () => Promise<PackedRefsLookup | Unreadable>,
   resolved: ResolvedRefOids
 ): Promise<WorktreeHeadIdentity | null | Unreadable> {
-  const entryPath = join(commonDirPath, 'worktrees', entryName)
-  const gitdirContent = await readTrimmedFile(join(entryPath, 'gitdir'))
+  const entryPath = joinLeaf(worktreesDir, entryName)
+  const gitdirContent = await readTrimmedFile(joinLeaf(entryPath, 'gitdir'))
   if (gitdirContent === UNREADABLE) {
     return UNREADABLE
   }
@@ -174,7 +156,7 @@ async function readLinkedEntryIdentity(
   const gitdirAbsolute = isAbsolute(gitdirContent) ? gitdirContent : join(entryPath, gitdirContent)
   return readHeadIdentity(
     commonDirPath,
-    join(entryPath, 'HEAD'),
+    joinLeaf(entryPath, 'HEAD'),
     dirname(gitdirAbsolute),
     packedRefs,
     resolved
@@ -202,50 +184,27 @@ function knowsEveryScopedEntry(
   return [...scope.entryNames].every((key) => known.has(key))
 }
 
-// Shared branches can move without sibling reflog events; replay resolved refs onto cached siblings, evicting unresolved ones.
-function retargetCachedIdentity(
-  identity: WorktreeHeadIdentity,
-  resolved: ResolvedRefOids
-): WorktreeHeadIdentity | null {
-  if (identity.branch === null || !resolved.has(identity.branch)) {
-    return identity
-  }
-  const oid = resolved.get(identity.branch) ?? null
-  return oid === null ? null : { ...identity, head: oid }
-}
-
-function applyResolvedRefOids(cache: WorktreeHeadIdentityCache, resolved: ResolvedRefOids): void {
-  if (resolved.size === 0) {
-    return
-  }
-  for (const [name, identity] of cache.entries) {
-    const next = retargetCachedIdentity(identity, resolved)
-    if (next === null) {
-      cache.entries.delete(name)
-    } else if (next !== identity) {
-      cache.entries.set(name, next)
-    }
-  }
-  if (cache.primary) {
-    cache.primary = retargetCachedIdentity(cache.primary, resolved)
-  }
-}
-
 /** Read heads without Git subprocesses; cache plus scope narrows reads while incomplete results remain explicit. */
 export async function readGitCommonHeadIdentities(
   commonDirPath: string,
   cache: WorktreeHeadIdentityCache = createWorktreeHeadIdentityCache(),
   scope: WorktreeHeadIdentityScope = FULL_HEAD_IDENTITY_SCOPE
 ): Promise<GitCommonHeadIdentityRead> {
-  let packedRefsPromise: Promise<Map<string, string> | Unreadable> | null = null
-  const packedRefs = (): Promise<Map<string, string> | Unreadable> =>
+  let packedRefsPromise: Promise<PackedRefsLookup | Unreadable> | null = null
+  const packedRefs = (): Promise<PackedRefsLookup | Unreadable> =>
     (packedRefsPromise ??= readPackedRefs(commonDirPath))
   const resolved: ResolvedRefOids = new Map()
 
   // Bare/custom Git directories cannot infer a primary checkout from the standard .git parent.
   if (basename(commonDirPath) !== '.git') {
     cache.primary = null
-  } else if (scope.all || scope.primary || cache.primary === null || cache.primaryUnverified) {
+  } else if (
+    scope.all ||
+    scope.primary ||
+    scope.packedRefs ||
+    cache.primary === null ||
+    cache.primaryUnverified
+  ) {
     const primary = await readHeadIdentity(
       commonDirPath,
       join(commonDirPath, 'HEAD'),
@@ -291,7 +250,8 @@ export async function readGitCommonHeadIdentities(
     return {
       identities: cache.primary ? [cache.primary] : [],
       complete: false,
-      headlessEntryKeys: new Set()
+      headlessEntryKeys: new Set(),
+      evictedEntryKeys: new Set()
     }
   }
 
@@ -310,10 +270,15 @@ export async function readGitCommonHeadIdentities(
       scope.entryNames.has(entryKeys[index])
   )
   // Bound libuv fanout; publish in listing order rather than completion order.
+  const worktreesDir = joinLeaf(commonDirPath, 'worktrees')
   const reads = await mapWithConcurrency(staleNames, HEAD_IDENTITY_READ_CONCURRENCY, (name) =>
-    readLinkedEntryIdentity(commonDirPath, name, packedRefs, resolved)
+    withBackgroundWorktreeFsSlot(
+      () => readLinkedEntryIdentity(commonDirPath, worktreesDir, name, packedRefs, resolved),
+      { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background, scopeKey: commonDirPath }
+    )
   )
   const headlessEntryKeys = new Set<string>()
+  const evictedEntryKeys = new Set<string>()
   staleNames.forEach((name, index) => {
     const identity = reads[index]
     if (identity === UNREADABLE) {
@@ -324,11 +289,31 @@ export async function readGitCommonHeadIdentities(
     if (identity) {
       cache.entries.set(name, identity)
     } else {
-      cache.entries.delete(name)
+      if (cache.entries.delete(name)) {
+        evictedEntryKeys.add(headIdentityEntryKey(name))
+      }
       headlessEntryKeys.add(headIdentityEntryKey(name))
     }
   })
-  applyResolvedRefOids(cache, resolved)
+  // Packed-refs updates move branch OIDs without switching HEAD symrefs; re-resolve cached branches in place.
+  if (scope.packedRefs && !scope.all) {
+    const unreadable = await resolveCachedBranchRefs({
+      commonDirPath,
+      entries: cache.entries,
+      skippedNames: new Set(staleNames),
+      resolved,
+      asObjectId,
+      packedRefs,
+      resolveRefToOid
+    })
+    for (const name of unreadable) {
+      cache.unverified.add(name)
+    }
+  }
+  applyResolvedRefOids(cache, resolved, evictedEntryKeys)
+  for (const key of evictedEntryKeys) {
+    headlessEntryKeys.add(key)
+  }
 
   // Forget failed listings so the next scoped refresh still re-enumerates missed additions/removals.
   cache.entryNames = listingStale ? null : entryNames
@@ -342,6 +327,7 @@ export async function readGitCommonHeadIdentities(
   return {
     identities,
     complete: !listingStale && cache.unverified.size === 0 && !cache.primaryUnverified,
-    headlessEntryKeys
+    headlessEntryKeys,
+    evictedEntryKeys
   }
 }

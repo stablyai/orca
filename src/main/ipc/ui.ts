@@ -1,10 +1,3 @@
-import { normalizeJiraQuickFilterState } from '../../shared/jira/jira-quick-filters'
-import { JiraQuickFilterStateParam } from '../../shared/rpc-contract/jira/jira-quick-filter-params'
-import {
-  normalizeJiraSavedFilterState,
-  mutateJiraSavedFilterState
-} from '../../shared/jira/jira-saved-filters'
-import { JiraSavedFilterMutationParam } from '../../shared/rpc-contract/jira/jira-saved-filter-params'
 import { BrowserWindow, ipcMain, webContents, type WebContents } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
@@ -14,6 +7,17 @@ import {
   isTrustedMainRendererSender,
   type MainRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
+import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import { consumePendingNativePaste } from '../window/editing/app-menu-paste-request'
+import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
+import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
+
+const UI_JIRA_FILTER_IPC_CHANNELS = [
+  'ui:getJiraQuickFilters',
+  'ui:setJiraQuickFilters',
+  'ui:getJiraSavedFilters',
+  'ui:mutateJiraSavedFilters'
+] as const
 
 let trustedUIRendererWebContentsId: number | null = null
 
@@ -56,28 +60,16 @@ export function getTrustedUIRendererWindow(): BrowserWindow | null {
   return renderer ? BrowserWindow.fromWebContents(renderer) : null
 }
 
+/** Registers shared UI state and native actions scoped to the requesting trusted renderer. */
 export function registerUIHandlers(
   store: Store,
   options: { isDashboardPopoutRenderer?: (sender: WebContents) => boolean } = {}
 ): void {
   store.onUIChanged((ui) => sendToTrustedUIRenderer('ui:stateChanged', ui))
 
-  ipcMain.handle('ui:getJiraQuickFilters', () =>
-    normalizeJiraQuickFilterState(store.getUI().jiraQuickFilterState)
-  )
-  ipcMain.handle('ui:setJiraQuickFilters', (_event, input: unknown) => {
-    const state = normalizeJiraQuickFilterState(JiraQuickFilterStateParam.parse(input))
-    store.updateUI({ jiraQuickFilterState: state })
-    return state
-  })
-  ipcMain.handle('ui:getJiraSavedFilters', () =>
-    normalizeJiraSavedFilterState(store.getUI().jiraSavedFilterState)
-  )
-  ipcMain.handle('ui:mutateJiraSavedFilters', (_event, input: unknown) => {
-    const mutation = JiraSavedFilterMutationParam.parse(input)
-    const state = mutateJiraSavedFilterState(store.getUI().jiraSavedFilterState, mutation)
-    store.updateUI({ jiraSavedFilterState: state })
-    return state
+  registerLazyIpcHandleGroup(UI_JIRA_FILTER_IPC_CHANNELS, async (ipc) => {
+    const { registerUiJiraFilterHandlers } = await import('./ui-jira-filters-ipc')
+    registerUiJiraFilterHandlers(store, ipc)
   })
   ipcMain.handle('ui:get', () => {
     return store.getUI()
@@ -90,6 +82,15 @@ export function registerUIHandlers(
     }
   })
 
+  // The window's Activity marks go per key, so a paired device's change to another key is never overwritten.
+  ipcMain.handle('ui:patchActivityMarks', (_event, patch: ActivityMarkPatch, live?: unknown) => {
+    if (!isWslMoveWindowWriteHeld()) {
+      const liveKeys =
+        Array.isArray(live) && live.every((key) => typeof key === 'string') ? live : undefined
+      activityMarkRegistryFor(store).apply(patch, liveKeys)
+    }
+  })
+
   ipcMain.handle('ui:recordFeatureInteraction', (_event, id: unknown) => {
     if (!isFeatureInteractionId(id)) {
       throw new Error('invalid_feature_interaction_id')
@@ -97,37 +98,63 @@ export function registerUIHandlers(
     return store.recordFeatureInteraction(id)
   })
 
+  // A popout's native paste can reach images and files, so it may only answer a paste main requested.
+  const canRunNativePaste = (sender: WebContents): boolean =>
+    isTrustedUIRenderer(sender) ||
+    (options.isDashboardPopoutRenderer?.(sender) === true && consumePendingNativePaste(sender))
+
   ipcMain.removeAllListeners('ui:performNativePaste')
-  ipcMain.on('ui:performNativePaste', (event, options?: { mode?: unknown }) => {
-    if (!isTrustedUIRenderer(event.sender)) {
+  ipcMain.on('ui:performNativePaste', (event, payload?: { mode?: unknown }) => {
+    if (!canRunNativePaste(event.sender)) {
       return
     }
     // Unclaimed app-menu paste falls back only to the requesting window.
     const webContents = BrowserWindow.fromWebContents(event.sender)?.webContents
-    if (options?.mode === 'paste-and-match-style') {
+    if (payload?.mode === 'paste-and-match-style') {
       webContents?.pasteAndMatchStyle()
       return
     }
     webContents?.paste()
   })
 
-  ipcMain.removeAllListeners('ui:performNativeSelectionAction')
-  ipcMain.on('ui:performNativeSelectionAction', (event, action: unknown) => {
-    if (
-      !isTrustedUIRenderer(event.sender) &&
-      options.isDashboardPopoutRenderer?.(event.sender) !== true
-    ) {
-      return
-    }
-    const target = BrowserWindow.fromWebContents(event.sender)?.webContents
-    if (action === 'copy') {
-      target?.copy()
-    } else if (action === 'select-all') {
-      target?.selectAll()
+  ipcMain.removeHandler('ui:performNativeSelectionAction')
+  ipcMain.handle('ui:performNativeSelectionAction', (event, action: unknown): boolean => {
+    try {
+      if (
+        (action !== 'copy' && action !== 'select-all') ||
+        event.sender.isDestroyed() ||
+        (!isTrustedUIRenderer(event.sender) &&
+          options.isDashboardPopoutRenderer?.(event.sender) !== true)
+      ) {
+        return false
+      }
+      const window = BrowserWindow.fromWebContents(event.sender)
+      if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
+        return false
+      }
+      if (action === 'copy') {
+        window.webContents.copy()
+      } else {
+        window.webContents.selectAll()
+      }
+      return true
+    } catch {
+      return false
     }
   })
 }
 
 export function isTrustedUIRenderer(sender: MainRendererSender): boolean {
   return isTrustedMainRendererSender(sender, trustedUIRendererWebContentsId)
+}
+
+export function isTrustedUIRendererMainFrame(event: {
+  sender: MainRendererSender & { mainFrame: unknown }
+  senderFrame: unknown
+}): boolean {
+  return (
+    isTrustedUIRenderer(event.sender) &&
+    event.senderFrame != null &&
+    event.senderFrame === event.sender.mainFrame
+  )
 }

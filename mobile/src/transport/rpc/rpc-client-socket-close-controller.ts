@@ -34,15 +34,19 @@ export class RpcClientSocketCloseController {
 
   constructor(private readonly options: SocketCloseControllerOptions) {}
 
-  forceClose(session: RpcClientSocketSession): void {
-    session.close()
+  forceClose(session: RpcClientSocketSession, options?: { scheduleReconnect?: boolean }): void {
     if (this.options.getCurrentSession() === session) {
       this.synthesizedCloses.remember(session.socket, this.options.getAuthenticationGeneration())
-      this.handle(session)
+      this.handle(session, undefined, options)
     }
+    session.close()
   }
 
-  handle(session: RpcClientSocketSession, closeCode?: number): void {
+  handle(
+    session: RpcClientSocketSession,
+    closeCode?: number,
+    options?: { scheduleReconnect?: boolean }
+  ): void {
     if (this.options.getCurrentSession() !== session) {
       if (
         this.synthesizedCloses.takeUnauthorized(
@@ -85,13 +89,20 @@ export class RpcClientSocketCloseController {
       streamCount: this.options.streams.size(),
       attempt: this.options.reconnect.getAttempt()
     })
+    const scheduleReconnect = options?.scheduleReconnect !== false
+    const immediateResumeRedial =
+      scheduleReconnect && this.options.reconnect.consumeImmediateResumeRedial()
     this.options.emitWarning(
       'WebSocket closed',
-      `${closeCode == null ? 'Close code unavailable' : `Close code ${closeCode}`}; reconnect scheduled`,
+      `${closeCode == null ? 'Close code unavailable' : `Close code ${closeCode}`}; ${scheduleReconnect && !immediateResumeRedial ? 'reconnect scheduled' : 're-dialing immediately'}`,
       { code: 'socket-closed' }
     )
     this.options.requests.rejectAll('Connection interrupted', { deliveryUnknown: true })
     this.options.connectionState.publish('reconnecting')
-    this.options.reconnect.schedule()
+    if (immediateResumeRedial) {
+      this.options.reconnect.redialNow('app-resume', false)
+    } else if (scheduleReconnect) {
+      this.options.reconnect.schedule()
+    }
   }
 }
