@@ -47,6 +47,8 @@ export type MobileNativeChatSendIntent = {
   goal?: true
   /** Typed in the composer: only such a message carries the chat's agent pick. */
   composed?: true
+  /** A bot card's answer: sent for the user, so it never carries the agent pick. */
+  card?: true
   /** Words as typed, never read as a command (an approval's reply). */
   message?: true
   /** Continues this usage-limit cut; the host refuses it once the chat has moved on. */

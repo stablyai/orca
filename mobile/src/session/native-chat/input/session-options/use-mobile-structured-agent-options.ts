@@ -27,10 +27,7 @@ import {
 import { useMobileStructuredOptionSurface } from './use-mobile-structured-option-surface'
 import { lockedStructuredAgentSessionOptionSnapshot } from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import { composedSendSelection } from '../../agent-session/mobile-structured-agent-switch-picks'
-import {
-  mobileStructuredSwitchSendFields,
-  useMobileStructuredLiveAgent
-} from '../../agent-session/use-mobile-structured-live-agent'
+import { useMobileStructuredLiveAgent } from '../../agent-session/use-mobile-structured-live-agent'
 
 const NO_COMMANDS: readonly AgentSessionConversationCommand[] = []
 
@@ -60,9 +57,10 @@ export function useMobileStructuredAgentOptions(args: {
     | 'sendSelection'
     | 'sendOptions'
     | 'switchProvider'
+    | 'switchPicks'
   > | null
 }) {
-  const { agent, switches } = useMobileStructuredLiveAgent(args)
+  const { agent, switchFields: readSwitchFields, live } = useMobileStructuredLiveAgent(args)
   const {
     modelCatalogCache,
     client,
@@ -255,7 +253,7 @@ export function useMobileStructuredAgentOptions(args: {
         controller.overlay()
       )
       // The chat's options were composed for its own agent; the host drops them if the send switches.
-      const switchFields = mobileStructuredSwitchSendFields(switches, agent, sessionId)
+      const switchFields = readSwitchFields()
       return composedSendSelection(
         hostSupport?.sendSelection
           ? { selection: structuredAgentSessionMessageSelection(view), ...switchFields }
@@ -265,7 +263,7 @@ export function useMobileStructuredAgentOptions(args: {
         intent
       )
     },
-    [controller, hostSupport?.sendSelection, hostSupport?.sendOptions, switches, agent, sessionId]
+    [controller, hostSupport?.sendSelection, hostSupport?.sendOptions, readSwitchFields]
   )
 
   const { optionPickerRequest, invokeStructuredOption, optionSurface } =
@@ -278,8 +276,8 @@ export function useMobileStructuredAgentOptions(args: {
     })
 
   return {
-    /** The agent the chat runs now: the host's report once switching is on, else the tab's. */
-    liveAgent: agent,
+    /** The agent the chat runs now (the host's report once switching is on, else the tab's), and the switch's. */
+    ...live,
     optionPickerRequest,
     conversationCommands:
       conversationSupport?.sessionId === sessionId ? conversationSupport.commands : NO_COMMANDS,

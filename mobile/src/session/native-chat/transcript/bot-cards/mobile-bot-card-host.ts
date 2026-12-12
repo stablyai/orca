@@ -4,6 +4,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { BotAgent } from '../../../../../../src/shared/bot-types'
 import type { BotProposal } from '../../../../../../src/shared/bots/bot-proposal'
 import type { BotCardChatBot } from './mobile-bot-card-chat-open'
+import type { MobileNativeChatSendIntent } from '../../composer/delivery/mobile-native-chat-send'
 
 /** Where a chat's bot cards act: the chat's own execution host, which runs every bot they name. */
 export type MobileBotCardHost = {
@@ -45,7 +46,7 @@ export function useMobileBotCardHost(): MobileBotCardHost | null {
 /** Where a chat's cards answer its agent. Null outside a chat. */
 export type MobileBotCardSend = {
   /** Tells the agent `text`, as if typed; resolves false when the chat refused it. */
-  typed: (text: string) => Promise<boolean>
+  typed: (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
   /** The chat's structured session, which card answers name; null before it has one. */
   sessionId: string | null
 }
@@ -63,5 +64,5 @@ export function mobileBotOfferTell(
   if (cardAnswer && sessionId) {
     return cardAnswer(text, sessionId)
   }
-  return card ? card.typed(text) : Promise.resolve(false)
+  return card ? card.typed(text, { card: true }) : Promise.resolve(false)
 }

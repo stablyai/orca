@@ -161,6 +161,17 @@ export function teammateAgentRefusal(
     : null
 }
 
+/** A teammate's admitted message drops the running agent it names: kept, it would switch the chat
+ *  back if it ran after a switch the owner queued. */
+export function withoutTeammateSwitchTarget(methodName: string, params: unknown): unknown {
+  if (methodName !== 'agentSession.send' || !params || typeof params !== 'object') {
+    return params
+  }
+  return 'targetSelection' in params
+    ? Object.fromEntries(Object.entries(params).filter(([key]) => key !== 'targetSelection'))
+    : params
+}
+
 export async function admitTeammateCall<A extends Admitted>(
   context: RpcContext,
   scope: BotShareCallerScope,

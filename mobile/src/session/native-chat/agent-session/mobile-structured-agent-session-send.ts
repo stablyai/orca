@@ -88,10 +88,11 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   }
   if (outcome.outcome === 'accepted' && result.status === 'accepted') {
     input.onAccepted?.(result.cursor)
-    // An unconfirmed send keeps the pick: resent or not, a repeat of the same target is harmless.
-    if (input.targetSelection) {
-      retireMobileStructuredAgentSwitchPick(input.sessionId, input.targetSelection.agent)
-    }
+  }
+  // Spent once it reached the host: a queued card carries its own target, and a refused pick would
+  // refuse every later message. Only a send that never arrived keeps it for the resend.
+  if (input.targetSelection && (outcome.outcome !== 'rejected' || result.status === 'refused')) {
+    retireMobileStructuredAgentSwitchPick(input.sessionId, input.targetSelection.agent)
   }
   return outcome.outcome
 }

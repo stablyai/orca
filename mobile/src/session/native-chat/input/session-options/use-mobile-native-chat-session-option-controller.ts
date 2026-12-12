@@ -49,7 +49,8 @@ export function useMobileNativeChatSessionOptionController(args: {
     /** The chat's session when its host takes a switch to another agent. */
     switchSessionId?: string | null
     /** The agent the host reports the chat runs; the tab's agent may predate a switch. */
-    liveAgent?: string | null
+    /** The agent the host reports; the switch waits for it rather than trust the tab's. */
+    switchAgent?: string | null
   }
   connState: ConnectionState
   toggleTabChatView: (tabId: string) => void
@@ -88,7 +89,7 @@ export function useMobileNativeChatSessionOptionController(args: {
   const agentSwitch = useMobileStructuredAgentSwitch({
     enabled: activeChatStructured,
     sessionId: structured.switchSessionId ?? null,
-    activeAgent: structured.liveAgent ?? agent,
+    activeAgent: structured.switchAgent ?? null,
     client,
     connState: args.connState,
     hostId,

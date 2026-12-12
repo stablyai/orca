@@ -11,9 +11,9 @@ export type MobileStructuredSendSelection = Pick<
   'options' | 'selection' | 'optionsAgent' | 'targetSelection'
 >
 
-// Per chat, the agent the next composed message targets. The accepted send that carries it retires
-// it (a queued card keeps its own target), so a pick never outlives its message to undo a later
-// switch made elsewhere, and a pick of the running agent still goes out to undo a queued switch.
+// Per chat, the agent the next composed message targets. The send that reaches the host with it
+// retires it (a queued card keeps its own target), so a pick never outlives its message to undo a
+// later switch made elsewhere, and a pick of the running agent still goes out to undo a queued switch.
 const picks = new Map<string, string>()
 const listeners = new Map<string, Set<() => void>>()
 
@@ -29,7 +29,7 @@ export function setMobileStructuredAgentSwitchPick(sessionId: string, agent: str
   listeners.get(sessionId)?.forEach((listener) => listener())
 }
 
-/** Retires the pick an accepted send carried, unless the user picked again meanwhile. */
+/** Retires the pick a send carried, unless the user picked again meanwhile. */
 export function retireMobileStructuredAgentSwitchPick(sessionId: string, agent: string): void {
   if (picks.get(sessionId) === agent && picks.delete(sessionId)) {
     listeners.get(sessionId)?.forEach((listener) => listener())

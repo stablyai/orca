@@ -37,7 +37,8 @@ import {
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import {
   admitTeammateCall,
-  teammateAgentRefusal
+  teammateAgentRefusal,
+  withoutTeammateSwitchTarget
 } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
 import { teammateHomeFirst } from '../../../bots/team-share/teammate-home-first'
@@ -151,12 +152,16 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
         admitted.params
       )
       const refusal = teammateAgentRefusal(context, callerScope, method.name, admitted.params)
+      const call = {
+        ...admitted,
+        params: withoutTeammateSwitchTarget(method.name, admitted.params)
+      }
       const answered = refusal
         ? Promise.resolve({ refusal })
         : callerScope.workspaceTier
-          ? admitTeammateCall(context, callerScope, admitted)
-          : admitBotShareCall(runtime, callerScope, method.share, admitted.params).then((answer) =>
-              'refusal' in answer ? answer : { ...admitted, params: answer.params }
+          ? admitTeammateCall(context, callerScope, call)
+          : admitBotShareCall(runtime, callerScope, method.share, call.params).then((answer) =>
+              'refusal' in answer ? answer : { ...call, params: answer.params }
             )
       return answered.then(
         (answer) => {

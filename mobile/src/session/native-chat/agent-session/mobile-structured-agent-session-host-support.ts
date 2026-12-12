@@ -112,6 +112,8 @@ export type StructuredAgentSessionHostSupport = {
   phoneProviderAccountSwitch?: boolean
   /** A send may name another agent for the chat to continue on. */
   switchProvider?: boolean
+  /** This phone may pick the agent; false where it follows a switch only (a teammate's view). */
+  switchPicks?: boolean
 }
 
 export function structuredAgentSessionHostSupport(

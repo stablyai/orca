@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
@@ -13,8 +14,22 @@ export function useMobileStructuredLiveAgent(args: {
   client: RpcClient | null
   sessionId: string | null
   enabled: boolean
-  hostSupport: Pick<StructuredAgentSessionHostSupport, 'statusFeed' | 'switchProvider'> | null
-}): { agent: string | null; switches: boolean } {
+  hostSupport: Pick<
+    StructuredAgentSessionHostSupport,
+    'statusFeed' | 'switchProvider' | 'switchPicks'
+  > | null
+}): {
+  agent: string | null
+  /** What a send adds for switching: see `mobileStructuredSwitchSendFields`. */
+  switchFields: () => ReturnType<typeof mobileStructuredSwitchSendFields>
+  live: {
+    liveAgent: string | null
+    /** The agent the host reports, which the switch control waits for. */
+    switchAgent: string | null
+    /** The chat whose pick this phone's sends carry; null where it only follows a switch. */
+    switchSessionId: string | null
+  }
+} {
   const switches =
     args.hostSupport?.switchProvider === true && isAgentSessionProviderSwitchReleased()
   const hostAgent = useMobileStructuredSessionHostAgent({
@@ -22,7 +37,15 @@ export function useMobileStructuredLiveAgent(args: {
     sessionId: args.sessionId,
     enabled: switches && args.enabled
   })
-  return { agent: (switches && hostAgent) || args.agent, switches }
+  const reported = (switches && hostAgent) || null
+  const agent = reported ?? args.agent
+  const switchSessionId =
+    switches && args.hostSupport?.switchPicks !== false ? args.sessionId : null
+  const switchFields = useCallback(
+    () => mobileStructuredSwitchSendFields(switches, agent, switchSessionId),
+    [switches, agent, switchSessionId]
+  )
+  return { agent, switchFields, live: { liveAgent: agent, switchAgent: reported, switchSessionId } }
 }
 
 /** A chat's transcript identity, which keeps the tab's agent, and the live agent everything that

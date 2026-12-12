@@ -62,8 +62,8 @@ export function useSharedAgentChat(args: {
     () => ({
       ...structuredAgentSessionHostSupport(args.capabilities ?? []),
       sendsWithoutFence: true,
-      // A teammate must not move the owner's agent onto another of the owner's agents.
-      switchProvider: false
+      // A teammate follows the owner's switch but must not move the chat onto another agent.
+      switchPicks: false
     }),
     [args.capabilities]
   )

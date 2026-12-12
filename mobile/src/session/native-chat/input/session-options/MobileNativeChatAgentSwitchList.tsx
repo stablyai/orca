@@ -201,6 +201,7 @@ function MobileNativeChatAgentSwitchList({
   const loading =
     agentSwitch.connected &&
     (loadState === 'loading' ||
+      (rereads && detection.isFetching) ||
       (loadState === 'loaded' && chatAgents === undefined && !agentSwitch.chatAgentsFailed))
   const notice =
     loadState === 'other-runtime'
@@ -223,7 +224,8 @@ function MobileNativeChatAgentSwitchList({
             key={agent}
             title={mobileAgentSwitchLabel(agent)}
             selected={agent === agentSwitch.selectedAgent}
-            disabled={disabled}
+            // Offline only the running agent stays pickable: the list cannot be checked.
+            disabled={disabled || (!agentSwitch.connected && agent !== agentSwitch.activeAgent)}
             onPress={() => {
               agentSwitch.pick(agent)
               onPicked()

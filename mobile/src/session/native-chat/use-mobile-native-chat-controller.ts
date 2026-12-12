@@ -81,6 +81,10 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     onActionResolved: onSendResolved
   })
   const { structuredSession: structuredNativeChat, session: nativeChatSession } = nativeChatLane
+  // A structured chat follows the agent its host runs, which a switch moves off the tab's.
+  const chatAgent = activeChatStructured
+    ? (structuredNativeChat.liveAgent ?? activeChatResolution?.agent ?? null)
+    : null
   // CI result lines come only from structured sessions' journals, so a terminal chat reads nothing.
   const readsCiLines = showNativeChat && activeChatStructured
   const showsCiResultLines = useMobileNativeChatCiResultLines(args.pairedHostClient, readsCiLines)
@@ -179,7 +183,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     [captureSendOrigin, workingEpoch]
   )
 
-  const workspaceCatalog = useMobileNativeChatWorkspaceCatalog(args, activeChatAgent)
+  const workspaceCatalog = useMobileNativeChatWorkspaceCatalog(args, chatAgent ?? activeChatAgent)
 
   const recordSessionOptionCommandRef = useRef<(command: string) => void>(() => {})
 
@@ -204,7 +208,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
   })
 
   const structuredSend = useMobileStructuredNativeChatSendBridge({
-    agent: activeChatResolution?.agent,
+    agent: chatAgent ?? activeChatResolution?.agent,
     sessionCommands: nativeChatLane.sessionCommands.commands,
     sendStructured: structuredNativeChat.sendWithOutcome,
     captureSendOrigin,
@@ -236,8 +240,8 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
         heldPick: structuredNativeChat.heldPick,
         setOption: structuredNativeChat.setStructuredOption,
         invokeAction: structuredNativeChat.invokeStructuredOption,
-        switchSessionId: agentSessionHostSupport?.switchProvider ? activeChatSessionId : null,
-        liveAgent: structuredNativeChat.liveAgent
+        switchSessionId: structuredNativeChat.switchSessionId,
+        switchAgent: structuredNativeChat.switchAgent
       },
       connState,
       toggleTabChatView,
@@ -257,10 +261,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     toggleTabChatView,
     showNativeChat,
     showNativeChatRef,
-    nativeChatAgent:
-      (activeChatStructured ? structuredNativeChat.liveAgent : null) ??
-      activeChatResolution?.agent ??
-      null,
+    nativeChatAgent: chatAgent ?? activeChatResolution?.agent ?? null,
     nativeChatSessionLive: activeChatResolution?.sessionLive === true,
     chatDraftKey,
     setChatComposerText,
