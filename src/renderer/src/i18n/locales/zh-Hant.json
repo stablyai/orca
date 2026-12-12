@@ -2664,7 +2664,13 @@
         "title": "命令列",
         "otherTerminals": "在其他終端機中使用 {{command}}",
         "skillTitle": "給代理程式用的 Orca 技能",
-        "description": "Orca 內建的終端機已經可以使用。"
+        "description": "Orca 內建的終端機已經可以使用。",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "Windows 使用者 PATH 登錄僅適用於 Windows。",
+          "readKeyFailed": "Orca 無法讀取 Windows 使用者 PATH 登錄機碼。",
+          "unsupportedFormat": "Windows 使用者 PATH 登錄值的格式不受支援。",
+          "readValueFailed": "Orca 無法讀取 Windows 使用者 PATH 登錄值。"
+        }
       },
       "previewTabs": {
         "title": "預覽分頁",
