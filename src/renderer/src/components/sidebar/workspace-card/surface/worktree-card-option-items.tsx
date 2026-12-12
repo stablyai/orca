@@ -45,19 +45,32 @@ function useToggleCardProperty(): (property: WorktreeCardProperty, checked: bool
   )
 }
 
-function AgentModelProperty(): React.JSX.Element {
+function AgentDisplayProperties(): React.JSX.Element {
   const t = useTranslate()
   const showAgentModels = useAppStore((s) => s.showAgentModels === true)
+  const showAgentMessagePreviews = useAppStore((s) => s.showAgentMessagePreviews)
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
   return (
-    <DropdownMenuCheckboxItem
-      checked={showAgentModels}
-      disabled={!persistedUIReady}
-      onCheckedChange={(checked) => getAppStoreState().setShowAgentModels(checked === true)}
-      onSelect={(e) => e.preventDefault()}
-    >
-      {t('sidebar.cardProperties.agentModel', 'Agent model')}
-    </DropdownMenuCheckboxItem>
+    <>
+      <DropdownMenuCheckboxItem
+        checked={showAgentModels}
+        disabled={!persistedUIReady}
+        onCheckedChange={(checked) => getAppStoreState().setShowAgentModels(checked === true)}
+        onSelect={(e) => e.preventDefault()}
+      >
+        {t('sidebar.cardProperties.agentModel', 'Agent model')}
+      </DropdownMenuCheckboxItem>
+      <DropdownMenuCheckboxItem
+        checked={showAgentMessagePreviews}
+        disabled={!persistedUIReady}
+        onCheckedChange={(checked) =>
+          getAppStoreState().setShowAgentMessagePreviews(checked === true)
+        }
+        onSelect={(e) => e.preventDefault()}
+      >
+        {t('sidebar.cardProperties.agentMessagePreviews', 'Agent message previews')}
+      </DropdownMenuCheckboxItem>
+    </>
   )
 }
 
@@ -117,7 +130,7 @@ export function WorktreeCardDisplayMenuItem({
             {opt.label}
           </DropdownMenuCheckboxItem>
         ))}
-        <AgentModelProperty />
+        <AgentDisplayProperties />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   )
@@ -204,7 +217,7 @@ export function WorktreeCardPropertiesMenuItem({
             {opt.label}
           </DropdownMenuCheckboxItem>
         ))}
-        <AgentModelProperty />
+        <AgentDisplayProperties />
         <DropdownMenuSeparator />
         <DropdownMenuLabel>
           {t(
