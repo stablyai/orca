@@ -158,14 +158,11 @@ export function useNativeChatComposerMentions(
   )
 
   const chosen = useBotChatPillChecks(draft, chatPicker)
-  // Avoid depending on raw `draft` in roomContext when `room.replies` is absent (all non-room chats),
-  // so typing does not invalidate NativeChatRoomContext and defeat memo(NativeChatComposerActions).
-  const roomReplies = room?.replies ? room.replies(draft) : null
   const roomContext = useMemo<ContextType<typeof NativeChatRoomContext>>(
     () =>
       room
         ? {
-            replies: roomReplies,
+            replies: room.replies?.(draft) ?? null,
             mentions: room.mentions,
             withFiles: room.withFiles === true,
             unavailable:
@@ -177,7 +174,7 @@ export function useNativeChatComposerMentions(
             ...(drillPicker ? { chats: { picker: drillPicker, drill } } : {})
           }
         : null,
-    [room, roomReplies, ranked, query, drillPicker, drill]
+    [room, draft, ranked, query, drillPicker, drill]
   )
 
   const handleKey = useCallback(
