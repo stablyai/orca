@@ -37,6 +37,7 @@ export function useGitHubTaskRefresh({
   effectiveRepoId,
   sourceContext,
   projectOrigin,
+  skipChecksAndComments,
   onAccepted
 }: {
   workItem: GitHubWorkItem | null
@@ -44,6 +45,7 @@ export function useGitHubTaskRefresh({
   effectiveRepoId: string | null
   sourceContext?: TaskSourceContext | null
   projectOrigin?: GitHubOwnerRepo
+  skipChecksAndComments?: boolean
   onAccepted?: (item: GitHubWorkItem) => void
 }) {
   const registeredRepo = useAppStore((s) =>
@@ -129,7 +131,8 @@ export function useGitHubTaskRefresh({
     effectiveRepoId,
     sourceContext,
     projectOrigin,
-    bindingKey
+    bindingKey,
+    skipChecksAndComments
   })
   const { detailsCacheKey } = identity
   const refreshTask = useCallback(async () => {

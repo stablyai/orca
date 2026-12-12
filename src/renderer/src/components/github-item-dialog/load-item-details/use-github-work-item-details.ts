@@ -43,6 +43,7 @@ export function useGitHubWorkItemDetails({
   sourceContext,
   initialTab,
   projectOrigin,
+  skipChecksAndComments,
   onReviewRequestsChange,
   onRefreshAccepted
 }: GitHubWorkItemDetailsArgs) {
@@ -62,6 +63,7 @@ export function useGitHubWorkItemDetails({
     effectiveRepoId,
     sourceContext,
     projectOrigin,
+    skipChecksAndComments,
     onAccepted: onRefreshAccepted
   })
 
@@ -181,6 +183,7 @@ export function useGitHubWorkItemDetails({
             ownerRepo: resource?.repository,
             target: operationTarget,
             expectedGhAccount,
+            skipChecksAndComments,
             item: workItem
           },
           cache,
@@ -198,6 +201,7 @@ export function useGitHubWorkItemDetails({
     resource,
     operationTarget,
     expectedGhAccount,
+    skipChecksAndComments,
     rejectedCache,
     invalidOpenedItem,
     refetchTick,
@@ -265,11 +269,7 @@ export function useGitHubWorkItemDetails({
     }
   }, [detailsCacheKey, effectiveRepoId, repoPath, workItem])
 
-  const targetContext = useGitHubItemTargetContext({
-    resource,
-    effectiveRepoId,
-    sourceContext
-  })
+  const targetContext = useGitHubItemTargetContext({ resource, effectiveRepoId, sourceContext })
 
   const handlePRFileViewedChange = useCallback(
     async (path: string, viewed: boolean): Promise<boolean> => {

@@ -107,7 +107,8 @@ export class RuntimeGitHubRepositoryQueryCommands {
     type?: 'issue' | 'pr',
     ownerRepo?: GitHubOwnerRepo,
     canonical?: boolean,
-    expectedGhAccount?: GhAccountBinding | null
+    expectedGhAccount?: GhAccountBinding | null,
+    options?: { skipChecksAndComments?: boolean }
   ): Promise<Awaited<ReturnType<typeof getWorkItemDetails>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     const args = [
@@ -120,6 +121,9 @@ export class RuntimeGitHubRepositoryQueryCommands {
       ownerRepo,
       canonical === true
     ] as const
+    if (options?.skipChecksAndComments) {
+      return getWorkItemDetails(...args, expectedGhAccount, options)
+    }
     return expectedGhAccount === undefined
       ? getWorkItemDetails(...args)
       : getWorkItemDetails(...args, expectedGhAccount)

@@ -134,6 +134,17 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     share: 'not-shared',
     params: WorkItemDetails,
     handler: async (params, { runtime }) => {
+      if (params.skipChecksAndComments) {
+        return runtime.getRepoWorkItemDetails(
+          params.repo,
+          params.number,
+          params.type,
+          params.ownerRepo,
+          params.canonical,
+          params.expectedGhAccount,
+          { skipChecksAndComments: true }
+        )
+      }
       if (params.expectedGhAccount !== undefined) {
         return runtime.getRepoWorkItemDetails(
           params.repo,

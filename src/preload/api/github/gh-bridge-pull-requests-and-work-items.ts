@@ -128,6 +128,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     type?: 'issue' | 'pr'
     ownerRepo?: GitHubOwnerRepo
     canonical?: boolean
+    skipChecksAndComments?: boolean
   }) => ipcRenderer.invoke('gh:workItemDetails', args),
   notifyWorkItemMutated: (args: {
     repoPath: string

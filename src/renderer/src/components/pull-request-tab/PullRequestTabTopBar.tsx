@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Check,
+  ChevronRight,
   Copy,
   Ellipsis,
   ExternalLink,
@@ -36,6 +37,8 @@ export function PullRequestTabTopBar({
   isRefreshing,
   canUnlinkReview,
   modifierHintDestination,
+  linkedIssueLabel,
+  diffStats,
   onRefresh,
   onOpenReview,
   onUnlinkReview,
@@ -45,6 +48,8 @@ export function PullRequestTabTopBar({
   isRefreshing: boolean
   canUnlinkReview: boolean
   modifierHintDestination: ChecksPanelHostedReviewModifierDestination
+  linkedIssueLabel?: string | null
+  diffStats?: { additions: number; deletions: number } | null
   onRefresh: () => void
   onOpenReview: (event: React.MouseEvent<HTMLElement>) => void
   onUnlinkReview: () => void
@@ -115,8 +120,24 @@ export function PullRequestTabTopBar({
   return (
     <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border px-4 text-xs">
       <div className="flex min-w-0 items-center gap-1.5">
+        {linkedIssueLabel ? (
+          <>
+            <span className="shrink-0 font-mono text-muted-foreground">{linkedIssueLabel}</span>
+            <ChevronRight className="size-3 shrink-0 text-muted-foreground/60" />
+          </>
+        ) : null}
         <ReviewStateIcon state={review.state} provider={review.provider} />
         <span className="min-w-0 truncate text-foreground">{review.title}</span>
+        {diffStats && (diffStats.additions > 0 || diffStats.deletions > 0) ? (
+          <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px]">
+            {diffStats.additions > 0 ? (
+              <span className="text-status-success">+{diffStats.additions}</span>
+            ) : null}
+            {diffStats.deletions > 0 ? (
+              <span className="text-destructive">-{diffStats.deletions}</span>
+            ) : null}
+          </span>
+        ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button

@@ -34847,6 +34847,11 @@
       "status": "Status",
       "changes": "Changes",
       "branch": "Branch"
+    },
+    "linkedIssue": {
+      "linked": "Linked issue",
+      "change": "Change issue",
+      "link": "Link issue"
     }
   }
 }

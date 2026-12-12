@@ -88,7 +88,8 @@ export async function getWorkItemDetails(
   repositoryOverride?: unknown,
   // Only an explicit Refresh asks for uncached reads whose required parts fail instead of collapsing to empty.
   canonical = false,
-  expectedGhAccount?: GhAccountBinding | null
+  expectedGhAccount?: GhAccountBinding | null,
+  options?: { skipChecksAndComments?: boolean }
 ): Promise<GitHubWorkItemDetails | null> {
   return withGitHubRepoExecution(
     repoPath,
@@ -243,7 +244,7 @@ export async function getWorkItemDetails(
             noCache: canonical
           })
         ),
-        resolvedRepository
+        !options?.skipChecksAndComments && resolvedRepository
           ? getPRComments(
               repoPath,
               item.number,
@@ -268,15 +269,17 @@ export async function getWorkItemDetails(
             localGitOptions
           )
         ),
-        getPRChecksForDetails(
-          repoPath,
-          item.number,
-          headSha,
-          resolvedRepository,
-          canonical,
-          connectionId,
-          localGitOptions
-        )
+        options?.skipChecksAndComments
+          ? Promise.resolve<PRChecksObservation>({ checks: [] })
+          : getPRChecksForDetails(
+              repoPath,
+              item.number,
+              headSha,
+              resolvedRepository,
+              canonical,
+              connectionId,
+              localGitOptions
+            )
       ])
 
       return {

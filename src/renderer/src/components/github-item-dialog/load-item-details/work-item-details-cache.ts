@@ -64,14 +64,16 @@ export function getWorkItemDetailsCacheKey(args: {
   number: number
   ownerRepo?: GitHubOwnerRepo | null
   bindingKey?: string
+  skipChecksAndComments?: boolean
 }): string {
   // NUL-separate routing axes to prevent key collisions; keep repoPath second for path-only invalidation events.
   const sourceKey = args.ownerRepo
     ? githubRepoIdentityKey(args.ownerRepo)
     : (args.issueSourcePreference ?? 'auto')
+  const modeParts = args.skipChecksAndComments ? ['no-checks-comments'] : []
   const keyParts = args.sourceCacheScope
-    ? [args.repoId, args.repoPath, args.sourceCacheScope, sourceKey, args.type]
-    : [args.repoId, args.repoPath, sourceKey, args.type]
+    ? [args.repoId, args.repoPath, args.sourceCacheScope, sourceKey, ...modeParts, args.type]
+    : [args.repoId, args.repoPath, sourceKey, ...modeParts, args.type]
   keyParts.splice(2, 0, ...(args.bindingKey ? [args.bindingKey] : []))
   return [...keyParts, args.number].join('\0')
 }
@@ -191,23 +193,37 @@ export function patchCachedPRChecks(cacheKey: string, checks: PRCheckDetail[]): 
   })
 }
 
+function siblingWorkItemDetailsCacheKeys(cacheKey: string): string[] {
+  const parts = cacheKey.split('\0')
+  if (parts.length < 3) {
+    return [cacheKey]
+  }
+  const sibling =
+    parts.at(-3) === 'no-checks-comments'
+      ? [...parts.slice(0, -3), ...parts.slice(-2)].join('\0')
+      : [...parts.slice(0, -2), 'no-checks-comments', ...parts.slice(-2)].join('\0')
+  return [cacheKey, sibling]
+}
+
 export function patchCachedPRReviewRequests(
   cacheKey: string,
   reviewRequests: GitHubAssignableUser[]
 ): void {
-  const prev = workItemDetailsCache.get(cacheKey)
-  if (!prev?.details) {
-    return
+  for (const key of siblingWorkItemDetailsCacheKeys(cacheKey)) {
+    const prev = workItemDetailsCache.get(key)
+    if (!prev?.details) {
+      continue
+    }
+    touchWorkItemDetailsCache(key, {
+      ...prev,
+      details: {
+        ...prev.details,
+        item: { ...prev.details.item, reviewRequests }
+      },
+      fetchedAt: Date.now(),
+      error: undefined
+    })
   }
-  touchWorkItemDetailsCache(cacheKey, {
-    ...prev,
-    details: {
-      ...prev.details,
-      item: { ...prev.details.item, reviewRequests }
-    },
-    fetchedAt: Date.now(),
-    error: undefined
-  })
 }
 
 // A user-started read (Refresh) retries its own superseded attempt; keyed by the request, so the mark ends with it.
@@ -225,21 +241,23 @@ export function patchCachedWorkItemBody(
   body: string,
   representation?: { bodyImageUrls?: Record<string, string> }
 ): void {
-  const prev = workItemDetailsCache.get(cacheKey)
-  if (!prev?.details) {
-    return
+  for (const key of siblingWorkItemDetailsCacheKeys(cacheKey)) {
+    const prev = workItemDetailsCache.get(key)
+    if (!prev?.details) {
+      continue
+    }
+    const supersedesRead = prev.details.item.type === 'issue'
+    const retiresOrdinaryRead =
+      supersedesRead && prev.pending !== undefined && !userActionDetailsReads.has(prev.pending)
+    touchWorkItemDetailsCache(key, {
+      ...prev,
+      details: { ...prev.details, body, ...representation },
+      fetchedAt: Date.now(),
+      pending: supersedesRead ? undefined : prev.pending,
+      rereadOwed: retiresOrdinaryRead ? true : prev.rereadOwed,
+      error: undefined
+    })
   }
-  const supersedesRead = prev.details.item.type === 'issue'
-  const retiresOrdinaryRead =
-    supersedesRead && prev.pending !== undefined && !userActionDetailsReads.has(prev.pending)
-  touchWorkItemDetailsCache(cacheKey, {
-    ...prev,
-    details: { ...prev.details, body, ...representation },
-    fetchedAt: Date.now(),
-    pending: supersedesRead ? undefined : prev.pending,
-    rereadOwed: retiresOrdinaryRead ? true : prev.rereadOwed,
-    error: undefined
-  })
 }
 
 // Share event listeners across dialogs and unsubscribe on HMR to avoid accumulating subscriptions.

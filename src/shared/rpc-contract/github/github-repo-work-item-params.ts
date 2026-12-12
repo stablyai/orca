@@ -42,7 +42,9 @@ export const WorkItemDetails = lazyZodSchema(() =>
   WorkItem.extend({
     ownerRepo: SlugRepo.optional(),
     canonical: z.boolean().optional(),
-    expectedGhAccount: OptionalGhAccountExpectation
+    expectedGhAccount: OptionalGhAccountExpectation,
+    // Older hosts strip it and answer with the full details read.
+    skipChecksAndComments: z.boolean().optional()
   })
 )
 

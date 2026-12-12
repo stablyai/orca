@@ -85,6 +85,7 @@ export type GithubWorkItemApi = {
       type?: 'issue' | 'pr'
       ownerRepo?: GitHubOwnerRepo
       canonical?: boolean
+      skipChecksAndComments?: boolean
     }
   ) => Promise<GitHubWorkItemDetails | null>
   notifyWorkItemMutated: (args: {

@@ -13,6 +13,7 @@ import {
 import { toast } from 'sonner'
 
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import { hostedReviewToGitHubWorkItem } from '@/lib/source-control/review/hosted-review-to-github-work-item'
 import { openLinkedUrlInWorkspaceBrowser } from './worktree-card-linked-url-open'
 import './WorktreeCardMeta'
 import { hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
@@ -129,21 +130,12 @@ export function useWorktreeCardSecondaryDetails({
   const handleOpenReviewInOrca = useCallback(
     (e: React.MouseEvent, review: WorktreeCardPrDisplay | null = hoverReview) => {
       e.stopPropagation()
-      if (!repo || !review?.url || review.provider !== 'github') {
+      if (!repo) {
         return
       }
-      const item: GitHubWorkItem = {
-        id: review.url,
-        type: 'pr',
-        number: review.number,
-        title: review.title,
-        state: review.state ?? 'open',
-        url: review.url,
-        labels: [],
-        updatedAt: 'updatedAt' in review ? review.updatedAt : new Date().toISOString(),
-        author: null,
-        headSha: 'headSha' in review ? review.headSha : undefined,
-        repoId: repo.id
+      const item = hostedReviewToGitHubWorkItem(review, repo.id)
+      if (!item) {
+        return
       }
       openTaskPage({ taskSource: 'github', preselectedRepoId: repo.id, openGitHubWorkItem: item })
     },
