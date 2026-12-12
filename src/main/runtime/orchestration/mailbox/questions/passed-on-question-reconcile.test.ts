@@ -267,7 +267,7 @@ describe('question passed to another chat of the same agent', () => {
     const forward = harness.db.getMessageById(forwardId)!
     const banner = formatMessageBanner(forward, { peerMail: harness.db })
     expect(banner).toContain(
-      `[Reply: orca orchestration reply --id ${questionId} --from ${OTHER_MAILBOX} --body '...']`
+      `[Reply: orca orchestration reply --id ${questionId} --from ${OTHER_MAILBOX} --body-file <path>]`
     )
     expect(forward.payload).toContain(
       `orca orchestration reply --id ${questionId} --body '<your answer>'`

@@ -195,7 +195,7 @@ export function formatMessageBannerWithContent(
         ? botRequest.answersRequest
         : msg.id
     lines.push(
-      `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${replyId}${explicitFrom} --body '...']`
+      `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${replyId}${explicitFrom} --body-file <path>]`
     )
   }
   if (authority === 'current' && options.reportItem) {

@@ -146,7 +146,7 @@ function actionLineFor(message: OrchestrationMessageSummary, view: MessageView, 
   const target = message.to_handle ?? checked
   const from =
     target.startsWith('run:') || target.startsWith('dispatch:') ? '' : ` --from ${target}`
-  return `Reply: ${orchestrationCliName()} orchestration reply --id ${message.id}${from} --body '...'`
+  return `Reply: ${orchestrationCliName()} orchestration reply --id ${message.id}${from} --body-file <path>`
 }
 
 export type CheckAgentResult = OrchestrationCheckOutput & { replayed?: boolean; next?: string }
