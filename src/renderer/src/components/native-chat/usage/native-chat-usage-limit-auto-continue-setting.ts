@@ -3,6 +3,8 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { ClaudeManagedAccount } from '../../../../../shared/agent-accounts/managed-account-types'
+import { hasSwitchDestination } from '../../../../../shared/agent-accounts/switch-destination'
+import { readPausedAccountIds } from '../../../../../shared/settings/paused-accounts'
 import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
   type AutomaticAccountSwitchProvider
@@ -70,6 +72,20 @@ export function useLocalSwitchableAccountEvidence({
     enabled && provider === 'codex' ? s.settings?.codexManagedAccounts : undefined
   )
   const rates = useAppStore((s) => (enabled && provider === 'antigravity' ? s.rateLimits : null))
+  const paused = useAppStore((s) => (enabled ? s.settings?.pausedAccounts : undefined))
+  const activeId = useAppStore((s) =>
+    !enabled
+      ? null
+      : provider === 'claude'
+        ? (s.settings?.activeClaudeManagedAccountIdsByRuntime?.host ??
+          s.settings?.activeClaudeManagedAccountId ??
+          null)
+        : provider === 'codex'
+          ? (s.settings?.activeCodexManagedAccountIdsByRuntime?.host ??
+            s.settings?.activeCodexManagedAccountId ??
+            null)
+          : null
+  )
   const [loaded, setLoaded] = useState<{
     roster: readonly ClaudeManagedAccount[]
     proven: boolean
@@ -103,20 +119,30 @@ export function useLocalSwitchableAccountEvidence({
   if (!enabled || !provider) {
     return false
   }
+  const pausedIds = readPausedAccountIds({ pausedAccounts: paused }, provider)
   if (provider === 'antigravity') {
+    const accounts = rates?.antigravityAccounts ?? []
     return (
       rates != null &&
       rates.antigravityTarget?.runtime !== 'wsl' &&
       !rates.antigravity?.usageMetadata?.unverifiableOwner &&
-      (rates.antigravityAccounts?.length ?? 0) >= 2
+      accounts.length >= 2 &&
+      hasSwitchDestination(
+        accounts.map((a) => ({ id: a.accountId })),
+        accounts.find((a) => a.selected ?? a.active)?.accountId,
+        pausedIds
+      )
     )
   }
   if (provider === 'codex') {
-    return hasTwo(codex, (a) => a.managedHomeRuntime !== 'wsl')
+    return (
+      hasTwo(codex, (a) => a.managedHomeRuntime !== 'wsl') &&
+      hasSwitchDestination(codex ?? [], activeId, pausedIds)
+    )
   }
-  return cached !== undefined
-    ? cached
-    : loaded !== null && loaded.roster === claude && loaded.proven
+  const proven =
+    cached !== undefined ? cached : loaded !== null && loaded.roster === claude && loaded.proven
+  return proven && hasSwitchDestination(claude ?? [], activeId, pausedIds)
 }
 
 /** Whether Orca will send the continue itself at the reset, as a usage-limit row shows it. */

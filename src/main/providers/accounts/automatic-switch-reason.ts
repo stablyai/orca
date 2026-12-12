@@ -14,7 +14,11 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { AntigravityAccountVault } from '../../antigravity/native-account-store'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import {
+  hasSwitchDestination,
+  switchDestinationBlock,
+  type SwitchDestinationAccount
+} from '../../../shared/agent-accounts/switch-destination'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 const MAX_HANDLED_SWITCH_CUTS = 64
@@ -159,19 +163,13 @@ export const pickAutomaticSwitchSkipReason = (flags: {
             : 'no-other-account'
 
 export function otherHostAccountsSkipReason(
-  accounts: readonly (ClaudeManagedAccount | CodexManagedAccount)[],
+  accounts: readonly SwitchDestinationAccount[],
   activeId: string | null,
   paused: ReadonlySet<string>
 ): 'no-other-account' | 'all-paused' | undefined {
-  const other = accounts.filter(
-    (a) =>
-      a.id !== activeId &&
-      ('managedAuthPath' in a ? a.managedAuthRuntime : a.managedHomeRuntime) !== 'wsl' &&
-      !('managedHomePath' in a && parseWslUncPath(a.managedHomePath))
-  )
-  return other.some((a) => !paused.has(a.id))
+  return hasSwitchDestination(accounts, activeId, paused)
     ? undefined
-    : other.length
+    : accounts.some((a) => a.id !== activeId && switchDestinationBlock(a, paused) === 'paused')
       ? 'all-paused'
       : 'no-other-account'
 }
