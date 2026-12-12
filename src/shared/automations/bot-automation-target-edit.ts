@@ -104,7 +104,8 @@ export function isSameBotTarget(
     left.chat?.sessionId === right.chat?.sessionId &&
     resultsKey(left) === resultsKey(right) &&
     Boolean(left.letBotReact) === Boolean(right.letBotReact) &&
-    sameBotAgentSetup(left.agentSetup, right.agentSetup)
+    sameBotAgentSetup(left.agentSetup, right.agentSetup) &&
+    sameBotAgentSetup(left.fallbackSetup, right.fallbackSetup)
   )
 }
 

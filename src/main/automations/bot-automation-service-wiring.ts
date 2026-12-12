@@ -1,3 +1,4 @@
+import { withRunFallback } from './bot-run-fallback'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AutomationService } from './automation-service'
@@ -64,8 +65,8 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
   const botDispatcher: AutomationBotLauncher = Object.assign(
     (request: Parameters<AutomationBotLauncher>[0]) =>
       loadedDispatcher
-        ? loadedDispatcher(request)
-        : loadBotDispatcher().then((dispatcher) => dispatcher(request)),
+        ? loadedDispatcher(withRunFallback(runtime, request))
+        : loadBotDispatcher().then((dispatcher) => dispatcher(withRunFallback(runtime, request))),
     {
       prepare: async () => {
         await loadBotDispatcher()
