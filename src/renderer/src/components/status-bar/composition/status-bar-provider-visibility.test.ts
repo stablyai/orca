@@ -48,7 +48,7 @@ it('keeps the Cursor refresh action reachable after key rotation but hides a sig
     },
     settings
   )
-  expect(row && needsUsageRefresh(row, Date.now())).toBe(true)
+  expect(row && needsUsageRefresh(row, 0)).toBe(true)
   expect(getVisibleUsageProvider('cursor', UNAVAILABLE('cursor'), settings)).toBeNull()
 })
 
