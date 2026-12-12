@@ -39,14 +39,28 @@ export const usePluginTerminalThemes = terminalThemes.useEntries
 /** Keeps the saved snapshot of selected plugin terminal palettes current as plugins update. */
 export function usePluginTerminalPaletteRefresh(): void {
   const pluginTerminalThemes = usePluginTerminalThemes()
-  const settings = useAppStore((s) => s.settings)
+  const terminalThemeDark = useAppStore((s) => s.settings?.terminalThemeDark)
+  const terminalThemeLight = useAppStore((s) => s.settings?.terminalThemeLight)
+  const terminalPluginPalettes = useAppStore((s) => s.settings?.terminalPluginPalettes)
   const updateSettings = useAppStore((s) => s.updateSettings)
   useEffect(() => {
-    const update = settings && refreshedTerminalPluginPalettes(settings, pluginTerminalThemes)
+    if (terminalThemeDark === undefined || terminalThemeLight === undefined) {
+      return
+    }
+    const update = refreshedTerminalPluginPalettes(
+      { terminalThemeDark, terminalThemeLight, terminalPluginPalettes },
+      pluginTerminalThemes
+    )
     if (update) {
       void updateSettings(update)
     }
-  }, [settings, pluginTerminalThemes, updateSettings])
+  }, [
+    terminalThemeDark,
+    terminalThemeLight,
+    terminalPluginPalettes,
+    pluginTerminalThemes,
+    updateSettings
+  ])
 }
 
 /** Moves a legacy single plugin theme into its mode's slot and drops a startup paint the
@@ -54,22 +68,33 @@ export function usePluginTerminalPaletteRefresh(): void {
 export function usePluginAppThemeSync(): void {
   const pluginThemes = usePluginThemes()
   const loaded = usePluginThemeStore((s) => s.loaded)
-  const settings = useAppStore((s) => s.settings)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const dark = useSettingsDarkTheme()
-  const selected = (dark ? settings?.pluginAppThemeDark : settings?.pluginAppThemeLight) ?? null
-  const disabled = !selected || isPluginContentSwitchedOff(settings ?? undefined, selected)
+  const legacyPluginAppThemeId = useAppStore((s) => s.settings?.pluginAppTheme)
+  // Undefined skips startup validation, null means no cached plugin can apply.
+  const startupTheme = useAppStore(({ settings }) => {
+    if (loaded || !settings) {
+      return undefined
+    }
+    const selected = dark ? settings.pluginAppThemeDark : settings.pluginAppThemeLight
+    return selected && !isPluginContentSwitchedOff(settings, selected) ? selected : null
+  })
 
   useEffect(() => {
+    if (startupTheme === undefined) {
+      return
+    }
     const cached = readCachedPluginAppTheme()
-    // Why before the list loads: the settings already say whether the cached paint still applies.
-    if (settings && !loaded && cached && (cached.id !== selected || disabled)) {
+    if (cached && cached.id !== startupTheme) {
       applyPluginAppTheme(null)
       syncTitleBarOverlayColors()
     }
-  }, [settings, loaded, selected, disabled])
+  }, [startupTheme])
 
-  const legacy = loaded ? pluginThemes.find((theme) => theme.id === settings?.pluginAppTheme) : null
+  const legacy =
+    loaded && legacyPluginAppThemeId
+      ? pluginThemes.find((theme) => theme.id === legacyPluginAppThemeId)
+      : null
   useEffect(() => {
     // Why wait for the theme: only it knows which slot it belongs in; `theme` already holds its base.
     if (legacy) {
