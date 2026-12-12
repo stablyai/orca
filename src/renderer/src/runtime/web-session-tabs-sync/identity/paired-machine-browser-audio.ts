@@ -11,9 +11,9 @@ type BrowserAudioState = Pick<
   | 'browserAudioMutedTabIds'
 >
 
-/** A WSL host's page plays on the paired machine that renders it, so only that machine's frame
- *  knows its sound. Its rows are skipped (the host owns them); only these two flags are taken,
- *  and only for pages of a WSL host relayed through that same machine. Null when nothing changes. */
+/** A WSL host's page plays on the paired machine that renders it, so only that machine knows its
+ *  sound. The machine sends a desktop no rows of its servers' pages, only their sound by page id;
+ *  taken only for pages of a WSL host relayed through that same machine. Null when nothing changes. */
 export function pairedMachineBrowserAudioPatch(
   state: BrowserAudioState,
   snapshot: RuntimeMobileSessionTabsResult,
@@ -23,28 +23,26 @@ export function pairedMachineBrowserAudioPatch(
   if (parseRelayedWslHostEnvironmentId(ownerEnvironmentId)?.pairedEnvironmentId !== environmentId) {
     return null
   }
-  const flagsByPageId = new Map<string, { audible: boolean; muted: boolean }>()
-  for (const tab of snapshot.tabs) {
-    if (tab.type === 'browser' && tab.browserPageId) {
-      flagsByPageId.set(tab.browserPageId, {
-        audible: tab.audible === true,
-        muted: tab.audioMuted === true
-      })
-    }
-  }
+  const soundByPageId = snapshot.hostedBrowserSound ?? {}
   let audible = state.browserAudiblePageIds
   let muted = state.browserAudioMutedTabIds
   for (const workspace of state.browserTabsByWorktree[snapshot.worktree] ?? []) {
     for (const page of state.browserPagesByWorkspace[workspace.id] ?? []) {
       const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-      const flags =
-        handle?.environmentId === ownerEnvironmentId
-          ? flagsByPageId.get(handle.remotePageId)
-          : undefined
-      if (flags) {
-        audible = withFlag(audible, state.browserAudiblePageIds, page.id, flags.audible)
-        muted = withFlag(muted, state.browserAudioMutedTabIds, workspace.id, flags.muted)
+      if (handle?.environmentId !== ownerEnvironmentId) {
+        continue
       }
+      // Absent: silent and unmuted, as a row omits both.
+      const sound = Object.hasOwn(soundByPageId, handle.remotePageId)
+        ? soundByPageId[handle.remotePageId]
+        : undefined
+      audible = withFlag(audible, state.browserAudiblePageIds, page.id, sound?.audible === true)
+      muted = withFlag(
+        muted,
+        state.browserAudioMutedTabIds,
+        workspace.id,
+        sound?.audioMuted === true
+      )
     }
   }
   return audible === state.browserAudiblePageIds && muted === state.browserAudioMutedTabIds
