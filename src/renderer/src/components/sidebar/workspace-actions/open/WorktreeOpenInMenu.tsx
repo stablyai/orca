@@ -15,6 +15,7 @@ import {
   showLocalPathOpenBlockedToast
 } from '@/lib/files/os-open/local-path-open-guard'
 import { getLocalFileManagerLabel } from '@/lib/files/os-open/local-file-manager-label'
+import { LocalFileManagerIcon } from '@/lib/files/os-open/local-file-manager-icon'
 import { OpenInApplicationIcon } from '@/lib/files/os-open/open-in-app-catalog'
 import { getExternalEditorOpenCapability } from '@/lib/files/os-open/external-editor-open-capability'
 import {
@@ -45,6 +46,7 @@ export type OpenInMenuEntry = {
   label: string
   target: 'external-editor' | 'file-manager'
   command?: string
+  iconDataUrl?: string
 }
 
 export function getWorktreeOpenInEntries(
@@ -56,7 +58,8 @@ export function getWorktreeOpenInEntries(
       id: application.id,
       label: application.label,
       target: 'external-editor' as const,
-      command: application.command
+      command: application.command,
+      ...(application.iconDataUrl ? { iconDataUrl: application.iconDataUrl } : {})
     })),
     { id: 'file-manager', label: fileManagerLabel, target: 'file-manager' }
   ]
@@ -261,9 +264,12 @@ export function WorktreeOpenInMenuItems({
             disabled={disabled || availability.disabled}
           >
             {entry.target === 'file-manager' ? (
-              <FolderOpen className="size-3.5" />
+              <LocalFileManagerIcon size={14} />
             ) : entry.command ? (
-              <OpenInApplicationIcon application={{ command: entry.command }} size={14} />
+              <OpenInApplicationIcon
+                application={{ command: entry.command, iconDataUrl: entry.iconDataUrl }}
+                size={14}
+              />
             ) : (
               <ExternalLink className="size-3.5" />
             )}

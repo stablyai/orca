@@ -1922,7 +1922,20 @@
     "openInApp": {
       "preset": {
         "devinDesktop": "Devin Desktop",
-        "antigravityIde": "Antigravity IDE"
+        "antigravityIde": "Antigravity IDE",
+        "positron": "Positron"
+      },
+      "icon": {
+        "importFailed": "Failed to import app icon",
+        "label": "App icon",
+        "upload": "Upload icon",
+        "reset": "Reset",
+        "hint": "PNG, JPEG, WebP, or ICO (2MB max)."
+      },
+      "iconPickErrors": {
+        "unsupportedFormat": "App icons must be PNG, JPEG, WebP, or ICO files.",
+        "tooLarge": "App icon image must be 2MB or smaller.",
+        "undecodable": "Could not read that image file."
       }
     },
     "network": {
@@ -29606,7 +29619,9 @@
       "importGhosttyConfig": "Import Ghostty Config",
       "importKittyConfig": "Import Kitty Config",
       "pickAppIcon": "Choose app icon",
-      "appIconImage": "App icon image"
+      "appIconImage": "App icon image",
+      "pickOpenInAppIcon": "Choose app icon",
+      "openInAppIconImages": "App icon images"
     }
   },
   "taskProviders": {
