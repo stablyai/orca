@@ -3,6 +3,7 @@ import { type BrowserWindow, type Tray, app } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import type { AgentAwakeService } from '../power/agent-awake-service'
+import type { SettingsSyncService } from '../settings-sync/settings-sync-service'
 import type { CrashReportStore } from '../crash-reporting/reports/crash-report-store'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import type { GpuFallbackMarker, GpuFallbackEnvironment } from './gpu-recovery/gpu-fallback-marker'
@@ -63,6 +64,8 @@ export const mainProcessState = {
   // Advertise headless browser panes only when offscreen display initialization succeeds.
   headlessBrowserDisplayAvailable: false,
   agentAwakeService: null as AgentAwakeService | null,
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widens the null slot assigned by register-core-handlers.
+  settingsSync: null as SettingsSyncService | null,
   crashReports: null as CrashReportStore | null,
   unsubscribeAgentAwakeStatusChanges: null as (() => void) | null,
   unsubscribeSystemResumeBroadcast: null as (() => void) | null,

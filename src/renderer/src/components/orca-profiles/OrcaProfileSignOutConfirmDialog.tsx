@@ -1,4 +1,3 @@
-import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -8,6 +7,8 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogCancel } from '@/components/ui/dialog-parts'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function OrcaProfileSignOutConfirmDialog({
@@ -29,9 +30,18 @@ export function OrcaProfileSignOutConfirmDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && signingOut) {
+          return
+        }
+        onOpenChange(nextOpen)
+      }}
+    >
       <DialogContent
-        className="sm:max-w-[420px]"
+        size="confirm"
+        busy={signingOut}
         onCloseAutoFocus={
           returnFocusTo
             ? (event) => {
@@ -58,22 +68,17 @@ export function OrcaProfileSignOutConfirmDialog({
           <DialogDescription>
             {t(
               'auto.components.orca.profiles.signout.confirm.description',
-              "Artifacts and Orca Relay will be unavailable until you sign in again. Your local projects and worktrees won't be affected."
+              "Artifacts, Orca Relay, and Settings Sync will be unavailable until you sign in again. Your local projects, worktrees, and settings won't be affected."
             )}
           </DialogDescription>
         </DialogHeader>
 
         <DialogFooter>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onOpenChange(false)}
-            disabled={signingOut}
-          >
+          <DialogCancel>
             {t('auto.components.orca.profiles.signout.confirm.cancel', 'Cancel')}
-          </Button>
+          </DialogCancel>
           <Button size="sm" onClick={onConfirm} disabled={signingOut}>
-            {signingOut ? <Loader2 className="size-4 animate-spin" /> : null}
+            {signingOut ? <LoadingSpinner className="size-4" /> : null}
             {t('auto.components.orca.profiles.signout.confirm.action', 'Sign out')}
           </Button>
         </DialogFooter>
