@@ -22,6 +22,7 @@ import { isProcessRunning } from './runtime-pid-liveness'
 import type { RuntimeSourceFence } from './runtime-source-fence'
 import { sendRequest } from './transport'
 import { RuntimeClientError } from './types'
+import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 
 export type LocalRuntimeRequest = {
   userDataPath: string
@@ -30,6 +31,7 @@ export type LocalRuntimeRequest = {
   method: string
   params: unknown
   timeoutMs: number
+  signal?: AbortSignal | undefined
   envelope: RuntimeOrchestrationEnvelope
   requestSelection?: RuntimeRequestSelection | undefined
   /** Refuse, unsent, to send to any other runtime than this one. */
@@ -51,6 +53,7 @@ export async function sendLocalRuntimeRequest<TResult>(
       : error
   let graphPollMs = RUNTIME_GRAPH_READY_FIRST_POLL_MS
   for (;;) {
+    throwIfSignalAborted(request.signal)
     let metadata: RuntimeMetadata
     try {
       metadata = readMetadata(request.userDataPath)
@@ -107,6 +110,7 @@ export async function sendLocalRuntimeRequest<TResult>(
             socketErrorCode = 'code' in socketError ? socketError.code : undefined
             return runtimeAccessDeniedError(socketError)
           },
+          signal: request.signal,
           ...(request.requestSelection ? { requestSelection: request.requestSelection } : {})
         }
       )

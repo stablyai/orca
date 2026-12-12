@@ -20,6 +20,10 @@ import { MAX_TIMER_DELAY_MS, isSafeTimerDelayMs } from '../../../shared/concurre
 import { runtimeAccessDeniedError } from './runtime-access-denied'
 import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../../shared/remote-runtime/rpc/local-runtime-rpc-limits'
 import { daemonSocketDirIsTrusted } from '../../../main/daemon/endpoint/publication/daemon-socket-endpoint-path'
+import {
+  abortSignalReason,
+  throwIfSignalAborted
+} from '../../../shared/concurrency/abort-signal-reason'
 
 // Agents read these; a blip must not send them to `orca open`, which raises the window.
 const TRANSIENT_DISCONNECT_NEXT_STEPS = [
@@ -38,9 +42,12 @@ export async function sendRequest<TResult>(
   options: {
     classifySocketError?: (error: Error) => RuntimeClientError | null
     requestSelection?: RuntimeRequestSelection
+    /** Aborting closes the socket; the call rejects with the signal's reason. */
+    signal?: AbortSignal | undefined
   } = {}
 ): Promise<RuntimeRpcResponse<TResult>> {
-  const { classifySocketError = runtimeAccessDeniedError, requestSelection } = options
+  const { classifySocketError = runtimeAccessDeniedError, requestSelection, signal } = options
+  throwIfSignalAborted(signal)
   if (!isSafeTimerDelayMs(timeoutMs)) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -78,14 +85,19 @@ export async function sendRequest<TResult>(
     // Until the request itself is written, a timeout proves it never reached the runtime.
     let requestWritten = false
 
-    const timeout = setTimeout(() => {
+    const abandon = (error: Error): void => {
       if (settled) {
         return
       }
       settled = true
       lineSegments = []
+      clearTimeout(timeout)
+      signal?.removeEventListener('abort', onAbort)
       socket.destroy()
-      reject(
+      reject(error)
+    }
+    const timeout = setTimeout(() => {
+      abandon(
         new RuntimeClientError(
           'runtime_timeout',
           'Timed out waiting for the Orca runtime to respond.',
@@ -93,6 +105,8 @@ export async function sendRequest<TResult>(
         )
       )
     }, timeoutMs)
+    const onAbort = (): void => abandon(abortSignalReason(signal!))
+    signal?.addEventListener('abort', onAbort, { once: true })
 
     const finish = (
       result: { ok: true; response: RuntimeRpcResponse<TResult> } | { ok: false; error: Error }
@@ -103,6 +117,7 @@ export async function sendRequest<TResult>(
       settled = true
       lineSegments = []
       clearTimeout(timeout)
+      signal?.removeEventListener('abort', onAbort)
       socket.end()
       if (result.ok === false) {
         reject(result.error)

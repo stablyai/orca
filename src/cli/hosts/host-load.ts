@@ -7,7 +7,7 @@ import { LOCAL_HOST_LIST_NAME } from './host-selector-alternatives'
 import { isLocalEnvironmentSelector } from './local-environment-selector'
 
 // host.load answers in about 200 ms; one slow server must not hold the whole --all listing.
-const SWEEP_TIMEOUT_MS = 5_000
+export const SWEEP_TIMEOUT_MS = 5_000
 
 export type HostLoadHost = {
   kind: 'local' | 'environment'
@@ -22,9 +22,30 @@ export type HostLoadRow =
   | { host: HostLoadHost; load: HostLoadSummary }
   | { host: HostLoadHost; unavailable: HostLoadUnavailable; message: string }
 
+type HostLoadClient = {
+  call(
+    method: 'host.load',
+    params?: undefined,
+    options?: { signal?: AbortSignal }
+  ): Promise<{ result: unknown }>
+}
+
 type HostLoadTarget = {
   host: HostLoadHost
-  client: Pick<RuntimeClient, 'call'>
+  client: HostLoadClient
+}
+
+export type HostLoadSweepDependencies = {
+  listServers: (userDataPath: string) => Promise<readonly { id: string; name: string }[]>
+  /** A null environment id is this machine. */
+  createClient: (userDataPath: string, environmentId: string | null) => HostLoadClient
+}
+
+const sweepDependencies: HostLoadSweepDependencies = {
+  listServers: listEnvironments,
+  // Explicit nulls keep an ambient ORCA_ENVIRONMENT from standing in for this machine.
+  createClient: (userDataPath, environmentId) =>
+    new RuntimeClient(userDataPath, SWEEP_TIMEOUT_MS, null, environmentId)
 }
 
 const LOCAL_HOST: HostLoadHost = {
@@ -42,10 +63,13 @@ const UNAVAILABLE_BY_CODE: ReadonlyMap<string, HostLoadUnavailable> = new Map([
 
 export async function readHostLoads(
   client: RuntimeClient,
-  flags: ReadonlyMap<string, string | boolean>
+  flags: ReadonlyMap<string, string | boolean>,
+  dependencies = sweepDependencies
 ): Promise<HostLoadRow[]> {
   const sweep = flags.get('all') === true
-  const targets = sweep ? await sweepTargets(client, flags) : [await targetOf(client)]
+  const targets = sweep
+    ? await sweepTargets(client.userDataPath, flags, dependencies)
+    : [await targetOf(client)]
   return await Promise.all(targets.map((target) => readHostLoad(target, sweep)))
 }
 
@@ -71,8 +95,9 @@ async function targetOf(client: RuntimeClient): Promise<HostLoadTarget> {
 }
 
 async function sweepTargets(
-  client: RuntimeClient,
-  flags: ReadonlyMap<string, string | boolean>
+  userDataPath: string,
+  flags: ReadonlyMap<string, string | boolean>,
+  { listServers, createClient }: HostLoadSweepDependencies
 ): Promise<HostLoadTarget[]> {
   const environment = flags.get('environment')
   if (environment !== undefined && !isLocalEnvironmentSelector(environment)) {
@@ -81,13 +106,11 @@ async function sweepTargets(
   if (flags.has('pairing-code')) {
     throw new RuntimeClientError('invalid_argument', 'Use either --pairing-code or --all.')
   }
-  // Explicit nulls keep an ambient ORCA_ENVIRONMENT from standing in for this machine.
-  const local = new RuntimeClient(client.userDataPath, SWEEP_TIMEOUT_MS, null, null)
-  const servers = (await listEnvironments(client.userDataPath)).map((server): HostLoadTarget => ({
+  const servers = (await listServers(userDataPath)).map((server): HostLoadTarget => ({
     host: environmentHost(server),
-    client: new RuntimeClient(client.userDataPath, SWEEP_TIMEOUT_MS, null, server.id)
+    client: createClient(userDataPath, server.id)
   }))
-  return [{ host: LOCAL_HOST, client: local }, ...servers]
+  return [{ host: LOCAL_HOST, client: createClient(userDataPath, null) }, ...servers]
 }
 
 function environmentHost(environment: { id: string; name: string }): HostLoadHost {
@@ -95,7 +118,8 @@ function environmentHost(environment: { id: string; name: string }): HostLoadHos
     kind: 'environment',
     name: environment.name,
     id: environment.id,
-    selector: `--environment ${environment.name}`
+    // The id needs no quoting and, unlike a name, no two servers share it.
+    selector: `--environment ${environment.id}`
   }
 }
 
@@ -105,7 +129,7 @@ async function readHostLoad(
 ): Promise<HostLoadRow> {
   let reply: unknown
   try {
-    reply = (await client.call<unknown>('host.load')).result
+    reply = (await (sweep ? callWithinSweepDeadline(client) : client.call('host.load'))).result
   } catch (error) {
     const code = error instanceof RuntimeClientError ? error.code : ''
     // A bad flag value is the caller's to fix; a sweep has none, so there it is that server's state.
@@ -131,4 +155,28 @@ async function readHostLoad(
         unavailable: 'unsupported',
         message: 'This Orca answered host.load in a shape this CLI does not read.'
       }
+}
+
+// The client's own timer restarts per phase (status preflight, keepalives), so it bounds no whole call.
+async function callWithinSweepDeadline(client: HostLoadClient): Promise<{ result: unknown }> {
+  const stop = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const expired = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      const error = new RuntimeClientError(
+        'runtime_timeout',
+        `No answer within ${SWEEP_TIMEOUT_MS / 1000} s.`
+      )
+      stop.abort(error)
+      reject(error)
+    }, SWEEP_TIMEOUT_MS)
+  })
+  try {
+    return await Promise.race([
+      client.call('host.load', undefined, { signal: stop.signal }),
+      expired
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
 }
