@@ -29,6 +29,7 @@ import { ChecksPanelEmptyContent } from './presentation/empty-content'
 import { ChecksPanelActiveContent } from './presentation/active-content'
 import { ChecksPanelLoadingAnnouncement } from './presentation/checks-panel-loading-announcement'
 import { PullRequestTabView } from '@/components/pull-request-tab/PullRequestTabView'
+import { usePullRequestTabFixChecksHandoff } from '@/lib/source-control/review/pull-request-tab-fix-handoff'
 import { getChecksPanelRefreshErrorBannerLine } from '../hosted-review/provider-actions/github-refresh-error-copy'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -136,6 +137,17 @@ export function PullRequestTab({
   const model = useChecksPanelModel(target)
   const { showActive, refreshError, coldChecks, commentsError, coldComments } =
     deriveChecksPanelBodyState(model, t)
+  const reviewKey = model.activeReview
+    ? `${model.activeReview.provider}:${model.activeReview.number}:${model.activeReview.url}`
+    : ''
+  usePullRequestTabFixChecksHandoff({
+    worktreeId: model.activeWorktreeId,
+    reviewKey,
+    isVisible: isVisible && showActive,
+    checksReady: Boolean(model.checksLoaded || model.gitLabPipelineCheck || !coldChecks),
+    disabledReason: model.fixChecksDisabledReason,
+    onFixChecks: model.handleFixChecksWithAI
+  })
   return (
     <>
       <ChecksPanelLoadingAnnouncement
