@@ -20,11 +20,18 @@ function quoteAppleScript(value: string): string {
   return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
 }
 
-export async function writeWindowsUserPath(value: string): Promise<void> {
+export async function writeWindowsUserPath(value: string, expandable: boolean): Promise<void> {
+  const quotedValue = quotePowerShellLiteral(value)
+  // Why: .NET SetEnvironmentVariable always writes REG_SZ, downgrading existing REG_EXPAND_SZ entries.
+  // Why: Registry.SetValue skips WM_SETTINGCHANGE, so notify Explorer/apps after disposing the key.
+  const broadcast = `try{Add-Type -ErrorAction Stop -MemberDefinition '[DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageTimeoutW")]public static extern IntPtr SendMessageTimeoutW(IntPtr h,uint m,IntPtr w,string l,uint f,uint t,out UIntPtr r);' -Name NativeMethods -Namespace OrcaPath;$r=[UIntPtr]::Zero;[void][OrcaPath.NativeMethods]::SendMessageTimeoutW([IntPtr]0xffff,0x001A,[IntPtr]::Zero,'Environment',0x0002,1000,[ref]$r)}catch{}`
+  const command = expandable
+    ? `$k=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment',$true);try{$k.SetValue('Path',${quotedValue},[Microsoft.Win32.RegistryValueKind]::ExpandString)}finally{if($k){$k.Dispose()}};${broadcast}`
+    : `[Environment]::SetEnvironmentVariable('Path', ${quotedValue}, 'User')`
   await runWindowsPathCommand([
     '-NoProfile',
     '-Command',
-    `${POWERSHELL_UTF8_OUTPUT_PREAMBLE}[Environment]::SetEnvironmentVariable('Path', ${quotePowerShellLiteral(value)}, 'User')`
+    `${POWERSHELL_UTF8_OUTPUT_PREAMBLE}${command}`
   ])
 }
 
