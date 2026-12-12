@@ -299,9 +299,6 @@ export class TerminalHost {
     return getTerminalHostPartialEscapeTail(this.sessions.get(sessionId))
   }
 
-  setSessionBackground = (sessionId: string, background: boolean): void =>
-    void this.sessions.get(sessionId)?.setBackground(background)
-
   // Let the renderer detect dropped or coerced resizes from the applied dimensions.
   getAppliedSize(sessionId: string): { cols: number; rows: number } | null {
     return getTerminalHostAppliedSize(this.sessions.get(sessionId))
