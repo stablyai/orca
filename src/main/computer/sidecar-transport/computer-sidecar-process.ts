@@ -14,6 +14,7 @@ import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecy
 import { RuntimeClientError } from '../runtime-client-error'
 import { COMPUTER_SIDECAR_DEV_BUILD_ENV } from './computer-sidecar-dev-build-env'
 import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-sidecar-diagnostics'
+import { packagedProviderPathEnv } from './computer-sidecar-provider-path-env'
 
 export type ComputerSidecarMethod =
   | 'capabilities'
@@ -180,7 +181,14 @@ export class ComputerSidecarProcess {
           cwd: dirname(internalRuntimeExec),
           stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
           env: (() => {
-            const env = { ...baseEnv }
+            // Bun has no process.resourcesPath, so the compiled sidecar cannot find the packaged providers itself.
+            // baseEnv is spread last so an override the user already set wins.
+            const env = {
+              ...(typeof process.resourcesPath === 'string'
+                ? packagedProviderPathEnv(process.resourcesPath, process.platform)
+                : {}),
+              ...baseEnv
+            }
             deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
             return env
           })()

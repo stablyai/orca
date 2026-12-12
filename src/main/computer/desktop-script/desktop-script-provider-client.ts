@@ -28,11 +28,8 @@ import {
   screenshotRequestParams,
   stringParam
 } from './desktop-script-provider-params'
-import {
-  desktopScriptPlatform,
-  resolveDesktopScriptProviderPath,
-  type DesktopScriptPlatform
-} from './desktop-script-provider-paths'
+import { desktopScriptPlatform, type DesktopScriptPlatform } from './desktop-script-provider-layout'
+import { resolveDesktopScriptProviderPath } from './desktop-script-provider-paths'
 import type {
   BridgeRequest,
   BridgeResponse,
