@@ -124,7 +124,7 @@ export function quitFromUserCommand(): void {
     }
     return
   }
-  state.isQuitting = true
+  // Let before-quit mark isQuitting so prevented macOS deferred-install quits cannot latch suppression.
   app.quit()
 }
 
