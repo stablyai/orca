@@ -1,4 +1,5 @@
 import { createHash, type Hash } from 'node:crypto'
+import { constants } from 'node:fs'
 import { open, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -7,11 +8,14 @@ import {
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   fileSignature,
+  fileSignatureFromStat,
   writeOrcadArtifactVerificationRecord,
+  type FileSignature,
   type OrcadArtifactVerificationRecord
 } from './orcad-artifact-verification-record'
 
 const HASH_BUFFER_BYTES = 256 * 1024
+const OPEN_READ_NOFOLLOW = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)
 
 export type ArtifactSource = { filename: string; path: string; executable?: boolean }
 export type ExpectedSha256 = { sha256: string; label: string }
@@ -64,20 +68,20 @@ export async function verifiedArtifactIdentity(
     if (!want) {
       throw new Error(`Packaged orcad template manifest omits ${source.filename}`)
     }
-    const actual = await hashArtifactFile(source.path, buffer, combined)
-    if (actual !== want.sha256) {
+    const hashed = await hashArtifactFile(source.path, buffer, nowMs, { combined })
+    if (!hashed || hashed.sha256 !== want.sha256) {
       throw new Error(
-        `${want.label} checksum mismatch: expected ${want.sha256}, got ${actual ?? 'missing'}`
+        `${want.label} checksum mismatch: expected ${want.sha256}, got ${hashed?.sha256 ?? 'missing'}`
       )
     }
-    sourceHashes.set(source.filename, actual)
+    sourceHashes.set(source.filename, hashed.sha256)
     const signature = signatures[index]
-    if (signature?.settled) {
+    if (signature?.settled && hashed.signature.signature === signature.signature) {
       signed.push({
         filename: source.filename,
         path: source.path,
-        signature: signature.signature,
-        sha256: actual
+        signature: hashed.signature.signature,
+        sha256: hashed.sha256
       })
     }
   }
@@ -90,31 +94,52 @@ export async function verifiedArtifactIdentity(
   }
 }
 
+type HashedFile = {
+  sha256: string
+  signature: FileSignature
+}
+
 async function hashArtifactFile(
   path: string,
   buffer: Buffer,
-  combined?: Hash
-): Promise<string | null> {
+  nowMs: number,
+  options?: { combined?: Hash; noFollow?: boolean }
+): Promise<HashedFile | null> {
   const own = createHash('sha256')
+  const flags = options?.noFollow ? OPEN_READ_NOFOLLOW : constants.O_RDONLY
   try {
-    const file = await open(path, 'r')
+    const file = await open(path, flags)
     try {
+      const before = fileSignatureFromStat(await file.stat({ bigint: true }), nowMs)
+      if (!before) {
+        return null
+      }
+      if (options?.noFollow && !constants.O_NOFOLLOW) {
+        const link = await fileSignature(path, nowMs)
+        if (!link || link.signature !== before.signature) {
+          return null
+        }
+      }
       while (true) {
         const { bytesRead } = await file.read(buffer, 0, buffer.length, null)
         if (bytesRead === 0) {
           break
         }
         const chunk = buffer.subarray(0, bytesRead)
-        combined?.update(chunk)
+        options?.combined?.update(chunk)
         own.update(chunk)
       }
+      const after = fileSignatureFromStat(await file.stat({ bigint: true }), nowMs)
+      if (!after || after.signature !== before.signature) {
+        return null
+      }
+      return { sha256: own.digest('hex'), signature: after }
     } finally {
       await file.close()
     }
   } catch {
     return null
   }
-  return own.digest('hex')
 }
 
 export function sameHashes(
@@ -158,17 +183,14 @@ export async function slotMatchesRecord(
   })
 }
 
-export async function signSlot(
+export function recordedSlotFromSignatures(
   dir: string,
   sources: ArtifactSource[],
-  nowMs: number
-): Promise<RecordedSlot | null> {
-  const signatures = await Promise.all(
-    sources.map((source) => fileSignature(join(dir, source.filename), nowMs))
-  )
+  signatures: Record<string, FileSignature>
+): RecordedSlot | null {
   const files: RecordedSlot['files'] = []
-  for (const [index, source] of sources.entries()) {
-    const signature = signatures[index]
+  for (const source of sources) {
+    const signature = signatures[source.filename]
     if (!signature?.settled) {
       return null
     }
@@ -199,27 +221,31 @@ export async function rememberVerification(
   await write(targetRoot, next)
 }
 
-export async function isCompleteArtifact(
+/** Verify slot hashes via O_NOFOLLOW handles and return their hash-bound signatures. */
+export async function verifyCompleteArtifact(
   dir: string,
   fullVersion: string,
   sources: { filename: string }[],
-  sourceHashes: Map<string, string>
-): Promise<boolean> {
+  sourceHashes: Map<string, string>,
+  nowMs: number
+): Promise<Record<string, FileSignature> | null> {
   try {
     if ((await readFile(join(dir, ORCAD_VERSION_FILENAME), 'utf8')).trim() !== fullVersion) {
-      return false
+      return null
     }
     const buffer = Buffer.allocUnsafe(HASH_BUFFER_BYTES)
+    const signatures: Record<string, FileSignature> = Object.create(null)
     for (const source of sources) {
-      if (
-        (await hashArtifactFile(join(dir, source.filename), buffer)) !==
-        sourceHashes.get(source.filename)
-      ) {
-        return false
+      const hashed = await hashArtifactFile(join(dir, source.filename), buffer, nowMs, {
+        noFollow: true
+      })
+      if (!hashed || hashed.sha256 !== sourceHashes.get(source.filename)) {
+        return null
       }
+      signatures[source.filename] = hashed.signature
     }
-    return true
+    return signatures
   } catch {
-    return false
+    return null
   }
 }

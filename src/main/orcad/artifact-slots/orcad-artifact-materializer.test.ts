@@ -27,6 +27,7 @@ import {
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR,
+  ORCAD_VERSION_FILENAME,
   orcadRipgrepArtifact,
   orcadTemplateCommonFilenames,
   orcadTemplateTargetFilenames
@@ -43,6 +44,11 @@ import {
   materializeOrcadArtifact,
   resetOrcadArtifactMaterializationsForTests
 } from './orcad-artifact-materializer'
+import {
+  recordedSlotFromSignatures,
+  slotMatchesRecord,
+  verifyCompleteArtifact
+} from './orcad-artifact-source-verification'
 import {
   fileSignature,
   ORCAD_ARTIFACT_VERIFICATION_RECORD_FILENAME
@@ -383,6 +389,49 @@ describe('assembleOrcadArtifact verification record', () => {
       const repairedAgain = await assembleOrcadArtifact({ ...fixture, target: TARGET, now: later })
       expect(repairedAgain).toBe(`${first}.repair-2`)
       expect(readFileSync(join(repairedAgain, 'orcad.js'), 'utf8')).toBe('orcad-entry')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'binds slot signatures to O_NOFOLLOW hash handles and rejects symlinks or post-hash directory swaps',
+    async () => {
+      const fixture = createTemplate()
+      const slot = await assembleOrcadArtifact({ ...fixture, target: TARGET, now: later })
+      const fullVersion = readFileSync(join(slot, ORCAD_VERSION_FILENAME), 'utf8').trim()
+      const sources = [{ filename: 'out/mobile-web/index.html', path: '' }]
+      const sourceHashes = new Map([
+        ['out/mobile-web/index.html', sha256(join(slot, 'out/mobile-web/index.html'))]
+      ])
+
+      const signatures = await verifyCompleteArtifact(
+        slot,
+        fullVersion,
+        sources,
+        sourceHashes,
+        later()
+      )
+      expect(signatures).not.toBeNull()
+      const recorded = recordedSlotFromSignatures(slot, sources, signatures!)
+      expect(recorded).not.toBeNull()
+
+      // Replacing the nested directory after hashing must invalidate the hash-bound signature.
+      const nestedDir = join(slot, 'out', 'mobile-web')
+      const replacementDir = join(slot, 'out', 'mobile-web-replacement')
+      write(join(replacementDir, 'index.html'), readFileSync(join(nestedDir, 'index.html'), 'utf8'))
+      rmSync(nestedDir, { recursive: true, force: true })
+      renameSync(replacementDir, nestedDir)
+
+      expect(await slotMatchesRecord(slot, fullVersion, sources, recorded, later())).toBe(false)
+
+      // A symlink pointing to identical bytes must be rejected by O_NOFOLLOW verification.
+      const decoy = join(dirname(fixture.templateDir), 'valid-index.html')
+      write(decoy, readFileSync(join(nestedDir, 'index.html'), 'utf8'))
+      unlinkSync(join(nestedDir, 'index.html'))
+      symlinkSync(decoy, join(nestedDir, 'index.html'))
+
+      expect(
+        await verifyCompleteArtifact(slot, fullVersion, sources, sourceHashes, later())
+      ).toBeNull()
     }
   )
 })

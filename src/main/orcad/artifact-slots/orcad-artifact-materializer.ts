@@ -27,12 +27,12 @@ import {
 } from './orcad-artifact-verification-record'
 import { orcadArtifactSlotName } from './orcad-artifact-slot-name'
 import {
-  isCompleteArtifact,
+  recordedSlotFromSignatures,
   rememberVerification,
   sameHashes,
-  signSlot,
   slotMatchesRecord,
-  verifiedArtifactIdentity
+  verifiedArtifactIdentity,
+  verifyCompleteArtifact
 } from './orcad-artifact-source-verification'
 import {
   resolveExpectedTemplateSha256,
@@ -127,12 +127,26 @@ export async function assembleOrcadArtifact(args: {
     record && record.contentDigest === identity.contentDigest && sameHashes(record, sourceHashes)
       ? record.slot
       : null
-  let slotFromRecord = false
+  let verifiedSlot: OrcadArtifactVerificationRecord['slot'] = null
   const cached = await findOrcadCachePath(
     (attempt) => join(targetRoot, orcadArtifactSlotName(fullVersion, attempt)),
     async (path) => {
-      slotFromRecord = await slotMatchesRecord(path, fullVersion, sources, recordedSlot, nowMs)
-      return slotFromRecord || isCompleteArtifact(path, fullVersion, sources, sourceHashes)
+      if (await slotMatchesRecord(path, fullVersion, sources, recordedSlot, nowMs)) {
+        verifiedSlot = recordedSlot
+        return true
+      }
+      const signatures = await verifyCompleteArtifact(
+        path,
+        fullVersion,
+        sources,
+        sourceHashes,
+        nowMs
+      )
+      if (!signatures) {
+        return false
+      }
+      verifiedSlot = recordedSlotFromSignatures(path, sources, signatures)
+      return true
     }
   )
   const targetDir = cached.path
@@ -140,7 +154,7 @@ export async function assembleOrcadArtifact(args: {
   if (cached.verified) {
     const now = new Date()
     await utimes(targetDir, now, now).catch(() => undefined)
-    await remember(slotFromRecord ? recordedSlot : await signSlot(targetDir, sources, nowMs))
+    await remember(verifiedSlot)
     return targetDir
   }
   await mkdir(targetRoot, { recursive: true })
@@ -155,13 +169,13 @@ export async function assembleOrcadArtifact(args: {
       }
     }
     await writeFile(join(stagingDir, ORCAD_VERSION_FILENAME), `${fullVersion}\n`, { mode: 0o600 })
-    if (!(await isCompleteArtifact(stagingDir, fullVersion, sources, sourceHashes))) {
+    if (!(await verifyCompleteArtifact(stagingDir, fullVersion, sources, sourceHashes, nowMs))) {
       throw new Error('Orcad artifact sources changed while copying')
     }
     try {
       await rename(stagingDir, targetDir)
     } catch (error) {
-      if (!(await isCompleteArtifact(targetDir, fullVersion, sources, sourceHashes))) {
+      if (!(await verifyCompleteArtifact(targetDir, fullVersion, sources, sourceHashes, nowMs))) {
         throw new Error(`Orcad artifact cache entry is unavailable or corrupted: ${targetDir}`, {
           cause: error
         })
