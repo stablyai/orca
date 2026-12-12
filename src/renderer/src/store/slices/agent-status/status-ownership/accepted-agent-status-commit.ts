@@ -41,6 +41,7 @@ const directFreshnessChecks = new WeakMap<object, () => boolean>()
 const trustedFreshnessTokens = new WeakMap<object, () => boolean>()
 const FRESHNESS_TOKEN = Symbol('agent-status-freshness')
 const commitGuardStack: {
+  readonly ownerRows: Map<string, AgentStatusEntry> | null
   readonly isRootFresh: () => boolean
   readonly commitProjection: () => void
   didCommitProjection: boolean
@@ -101,11 +102,12 @@ export function getDirectCommitFreshness(commit: () => void): () => boolean {
 
 /** Runs projection before status mutations inside the pre-mutation freshness guard so both pre- and post-commit re-entrant wrappers and projection errors remain atomic. */
 export function runCheckedStatusCommit(
+  ownerRows: Map<string, AgentStatusEntry> | null,
   commitStatuses: () => void,
   commitProjection: () => void,
   isRootFresh: () => boolean
 ): boolean {
-  const guard = { isRootFresh, commitProjection, didCommitProjection: false }
+  const guard = { ownerRows, isRootFresh, commitProjection, didCommitProjection: false }
   commitGuardStack.push(guard)
   try {
     commitStatuses()
@@ -224,7 +226,7 @@ export function prepareAcceptedAgentStatusCommit(args: {
   const changedSessionTabs = revisionDelta.changedTabs
   const commit = (): void => {
     const activeGuard = commitGuardStack.at(-1)
-    if (activeGuard) {
+    if (activeGuard && (activeGuard.ownerRows === null || activeGuard.ownerRows === rows)) {
       if (
         internal.draftVersion !== preparedVersion ||
         ownerHead.commitSeq !== preparedOwnerCommitSeq ||
@@ -233,8 +235,8 @@ export function prepareAcceptedAgentStatusCommit(args: {
         throw STALE_STATUS_COMMIT
       }
       if (!activeGuard.didCommitProjection) {
-        activeGuard.didCommitProjection = true
         activeGuard.commitProjection()
+        activeGuard.didCommitProjection = true
       }
     }
     for (let i = 0; i < operations.length; i += 1) {

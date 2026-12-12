@@ -1,3 +1,4 @@
+import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AppState } from '../../../types'
 import { NOOP_AGENT_PROJECTION_COMMIT } from '../projection/agent-status-projection'
 import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
@@ -5,6 +6,7 @@ import {
   captureRegisteredDraftFreshness,
   getDirectCommitFreshness,
   getIteratorDraftFreshness,
+  getRegisteredStatusHandle,
   runCheckedStatusCommit
 } from './accepted-agent-status-commit'
 
@@ -55,12 +57,16 @@ function normalizeAgentStatuses(
 
 /** Agent statuses and their projection publish before the root write and notify after it. */
 export function createAgentStatusTransactionOwner() {
+  let storeOwnerRows: Map<string, AgentStatusEntry> | null = null
   return {
     initialize(state: AppState): AppState {
+      storeOwnerRows = getRegisteredStatusHandle(state.agentStatusByPaneKey)?.rows ?? null
       state.agentStatusByPaneKey.projection.prepare(state, [])()
       return captureAgentStatusView(state)
     },
     stage(current: AppState, next: AppState): StagedAgentStatusDraft {
+      const ownerRows =
+        getRegisteredStatusHandle(current.agentStatusByPaneKey)?.rows ?? storeOwnerRows
       const { statuses, fullResync, isIncomingFresh } = normalizeAgentStatuses(current, next)
       const preparedStatuses = statuses.prepare(current.agentStatusByPaneKey)
       const isPreparedFresh = getDirectCommitFreshness(preparedStatuses)
@@ -75,7 +81,7 @@ export function createAgentStatusTransactionOwner() {
         projectionChanged: preparedProjection !== NOOP_AGENT_PROJECTION_COMMIT,
         isFresh: () => (isIncomingFresh ? isIncomingFresh() : true) && isPreparedFresh(),
         commit: (isRootFresh) =>
-          runCheckedStatusCommit(preparedStatuses, preparedProjection, isRootFresh)
+          runCheckedStatusCommit(ownerRows, preparedStatuses, preparedProjection, isRootFresh)
       }
     },
     notify(statuses: AcceptedAgentStatuses): void {

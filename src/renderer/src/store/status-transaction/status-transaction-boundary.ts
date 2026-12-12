@@ -130,6 +130,7 @@ export function withStatusTransaction(
         transaction.hostStatuses = undefined
         let replaceNext: AppState | null = null
         let mergePatch: Record<string | symbol, unknown> | null = null
+        let committedBase: AppState = current
         let agentDraft!: StagedAgentStatusDraft
         try {
           let requested: AppState | Partial<AppState>
@@ -157,6 +158,7 @@ export function withStatusTransaction(
               agentDraft = agentStatuses.stage(stagingBase, stagedView)
               const isRootFresh = (): boolean => get() === stagingBase
               if (agentDraft.isFresh() && isRootFresh() && agentDraft.commit(isRootFresh)) {
+                committedBase = stagingBase
                 replaceNext = hasChangedEntry(rawReplace, replacePatch)
                   ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging replacePatch onto rawReplace yields a complete AppState.
                     ({ ...rawReplace, ...replacePatch } as AppState)
@@ -194,6 +196,7 @@ export function withStatusTransaction(
               agentDraft = agentStatuses.stage(stagingBase, stagedView)
               const isRootFresh = (): boolean => get() === stagingBase
               if (agentDraft.isFresh() && isRootFresh() && agentDraft.commit(isRootFresh)) {
+                committedBase = stagingBase
                 mergePatch = patch
                 break
               }
@@ -205,6 +208,34 @@ export function withStatusTransaction(
         } finally {
           transaction.hostStatuses = outerHostStatuses
         }
+        // Reconcile if a post-commit wrapper performed a nested store write so newer revisions and device pairings never regress.
+        let notifyStatuses = agentDraft.statuses
+        let shouldForceProjection = agentDraft.projectionChanged
+        const liveAfterCommit = get()
+        if (liveAfterCommit !== committedBase) {
+          if (liveAfterCommit.agentStatusByPaneKey.commitSeq > agentDraft.statuses.commitSeq) {
+            notifyStatuses = liveAfterCommit.agentStatusByPaneKey
+            shouldForceProjection = false
+            if (replaceNext !== null) {
+              replaceNext = { ...replaceNext, agentStatusByPaneKey: notifyStatuses }
+            } else if (mergePatch !== null) {
+              delete mergePatch.agentStatusByPaneKey
+            }
+          }
+          if (mergePatch !== null) {
+            delete mergePatch.pairedDeviceIdByEnvironmentId
+            const reconciledView = createDraftOverlay(liveAfterCommit, mergePatch)
+            stagePairedDeviceIds(liveAfterCommit, reconciledView, undefined)
+          } else if (replaceNext !== null) {
+            const pairPatch = clonePatch(null)
+            const reconciledView = createDraftOverlay(replaceNext, pairPatch)
+            stagePairedDeviceIds(liveAfterCommit, reconciledView, undefined)
+            if (hasChangedEntry(replaceNext, pairPatch)) {
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging pairedDeviceIdByEnvironmentId onto replaceNext preserves complete AppState.
+              replaceNext = { ...replaceNext, ...pairPatch } as AppState
+            }
+          }
+        }
         const commitRootWrite = (): void => {
           if (replaceNext !== null) {
             write(replaceNext, true)
@@ -214,13 +245,13 @@ export function withStatusTransaction(
           }
         }
         const forcePublish = chunkedApi[CHUNKED_FORCE_PUBLISH]
-        if (agentDraft.projectionChanged && forcePublish) {
+        if (shouldForceProjection && forcePublish) {
           forcePublish(AGENT_PROJECTION_EXTRA_KEYS, commitRootWrite)
         } else {
           commitRootWrite()
         }
         // Host status listeners wake from the root write itself.
-        agentStatuses.notify(agentDraft.statuses)
+        agentStatuses.notify(notifyStatuses)
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: named parameters implement both Zustand setState overloads without rest-args allocation.
       return wrapped as typeof set

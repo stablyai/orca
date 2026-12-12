@@ -643,12 +643,24 @@ describe('withStatusTransaction proxied status handles', () => {
       ).toEqual([reentPane1, reentPane2].sort())
       expect(finalStatuses.projection.hasActiveAgents()).toBe(true)
 
-      // Post-commit re-entrant wrapper (invoking commit() BEFORE nested store write) must also preserve both panes in projection and hasActiveAgents(), and tab ID 'constructor' must commit cleanly without prototype pollution
+      // Post-commit re-entrant wrapper must preserve monotonic sessionRevision/commitSeq, fresh pairedDeviceIdByEnvironmentId, both panes, and tab ID 'constructor'
       useAppStore.setState(initialAppState, true)
       const postTabId = 'constructor'
       const postPane1 = `${postTabId}:34343434-3434-4343-8343-343434343434`
       const postPane2 = `${postTabId}:35353535-3535-4353-8353-353535353535`
+      const makeEnv = (pairedDeviceId: string) => ({
+        id: 'env-post',
+        name: 'Post',
+        createdAt: 1,
+        updatedAt: 1,
+        pairedDeviceId,
+        lastUsedAt: null,
+        runtimeId: null,
+        endpoints: [],
+        preferredEndpointId: 'ep-1'
+      })
       useAppStore.setState((s) => ({
+        runtimeEnvironments: [makeEnv('first')],
         tabsByWorktree: {
           ...s.tabsByWorktree,
           'wt-post': [
@@ -666,47 +678,150 @@ describe('withStatusTransaction proxied status handles', () => {
           ]
         }
       }))
-      let didPostNestedWrite = false
-      const rawPostDraft = useAppStore
+      const observedRevs: number[] = []
+      const unsubPostRev = useAppStore.subscribe((s) => {
+        observedRevs.push(s.agentStatusByPaneKey.sessionRevision)
+      })
+      try {
+        let didPostNestedWrite = false
+        const rawPostDraft = useAppStore.getState().agentStatusByPaneKey.replace([
+          [
+            postPane1,
+            {
+              ...entry,
+              paneKey: postPane1,
+              state: 'done',
+              worktreeId: 'wt-post',
+              providerSession: { id: 'sess-post-1', key: 'session_id' }
+            }
+          ]
+        ])
+        const postCommitProxy = wrapStringForwardingProxy(rawPostDraft, (key) => {
+          if (key !== 'prepare') {
+            return undefined
+          }
+          return (base?: AppState['agentStatusByPaneKey']) => {
+            const commit = rawPostDraft.prepare(base)
+            return () => {
+              commit()
+              if (!didPostNestedWrite) {
+                didPostNestedWrite = true
+                useAppStore.setState({
+                  runtimeEnvironments: [makeEnv('second')],
+                  agentStatusByPaneKey: useAppStore.getState().agentStatusByPaneKey.replace([
+                    [
+                      postPane2,
+                      {
+                        ...entry,
+                        paneKey: postPane2,
+                        state: 'working',
+                        worktreeId: 'wt-post',
+                        providerSession: { id: 'sess-post-2', key: 'session_id' }
+                      }
+                    ]
+                  ])
+                })
+              }
+            }
+          }
+        })
+        useAppStore.setState({ agentStatusByPaneKey: postCommitProxy })
+        const postStatuses = useAppStore.getState().agentStatusByPaneKey
+        expect([
+          didPostNestedWrite,
+          postStatuses.has(postPane1),
+          postStatuses.has(postPane2),
+          postStatuses.projection.hasActiveAgents(),
+          observedRevs.every((rev, i) => i === 0 || rev >= observedRevs[i - 1]),
+          useAppStore.getState().pairedDeviceIdByEnvironmentId.resolve().get('env-post')
+        ]).toEqual([true, true, true, true, true, 'second'])
+      } finally {
+        unsubPostRev()
+      }
+
+      // Unrelated local draft commit inside a pre-commit wrapper must never consume the outer guard or double-count active agents
+      useAppStore.setState(initialAppState, true)
+      const localGuardKey = 'tab-local-guard:36363636-3636-4363-8363-363636363636'
+      const localNestedKey = 'tab-local-guard:37373737-3737-4373-8373-373737373737'
+      let didLocalPreWrite = false
+      const rawLocalGuardDraft = useAppStore
         .getState()
         .agentStatusByPaneKey.replace([
-          [postPane1, { ...entry, paneKey: postPane1, state: 'done', worktreeId: 'wt-post' }]
+          [localGuardKey, { ...entry, paneKey: localGuardKey, state: 'working' }]
         ])
-      const postCommitProxy = wrapStringForwardingProxy(rawPostDraft, (key) => {
+      const localGuardProxy = wrapStringForwardingProxy(rawLocalGuardDraft, (key) => {
         if (key !== 'prepare') {
           return undefined
         }
         return (base?: AppState['agentStatusByPaneKey']) => {
-          const commit = rawPostDraft.prepare(base)
+          const commit = rawLocalGuardDraft.prepare(base)
           return () => {
-            commit()
-            if (!didPostNestedWrite) {
-              didPostNestedWrite = true
+            if (!didLocalPreWrite) {
+              didLocalPreWrite = true
+              acceptedAgentStatuses()
+                .replace([['tab-other:38383838-3838-4383-8383-383838383838', entry]])
+                .prepare()()
               useAppStore.setState({
                 agentStatusByPaneKey: useAppStore
                   .getState()
                   .agentStatusByPaneKey.replace([
-                    [
-                      postPane2,
-                      { ...entry, paneKey: postPane2, state: 'working', worktreeId: 'wt-post' }
-                    ]
+                    [localNestedKey, { ...entry, paneKey: localNestedKey, state: 'done' }]
                   ])
               })
             }
+            commit()
           }
         }
       })
-      useAppStore.setState({ agentStatusByPaneKey: postCommitProxy })
-      const postStatuses = useAppStore.getState().agentStatusByPaneKey
-      expect(didPostNestedWrite).toBe(true)
-      expect([postStatuses.has(postPane1), postStatuses.has(postPane2)]).toEqual([true, true])
-      expect(
-        postStatuses.projection
-          .list('wt-post')
-          .map((row) => row.paneKey)
-          .sort()
-      ).toEqual([postPane1, postPane2].sort())
-      expect(postStatuses.projection.hasActiveAgents()).toBe(true)
+      useAppStore.setState({ agentStatusByPaneKey: localGuardProxy })
+      useAppStore.setState({
+        agentStatusByPaneKey: useAppStore.getState().agentStatusByPaneKey.replace([
+          [localGuardKey, null],
+          [localNestedKey, null]
+        ])
+      })
+      expect([
+        useAppStore.getState().agentStatusByPaneKey.size,
+        useAppStore.getState().agentStatusByPaneKey.projection.hasActiveAgents()
+      ]).toEqual([0, false])
+
+      // Retrying commit() after a throwing projection must still fail without leaking committed rows
+      const throwProjKey = 'tab-throw-proj:39393939-3939-4393-8393-393939393939'
+      const rawThrowProjDraft = useAppStore
+        .getState()
+        .agentStatusByPaneKey.replace([[throwProjKey, { ...entry, paneKey: throwProjKey }]])
+      const throwProjProxy = wrapStringForwardingProxy(rawThrowProjDraft, (key) => {
+        if (key === 'projection') {
+          return new Proxy(rawThrowProjDraft.projection, {
+            get(t, prop) {
+              if (prop === 'prepare') {
+                return () => () => {
+                  throw new Error('projection commit failed')
+                }
+              }
+              const value = Reflect.get(t, prop, t)
+              return typeof value === 'function' ? value.bind(t) : value
+            }
+          })
+        }
+        if (key === 'prepare') {
+          return (base?: AppState['agentStatusByPaneKey']) => {
+            const commit = rawThrowProjDraft.prepare(base)
+            return () => {
+              try {
+                commit()
+              } catch {
+                commit()
+              }
+            }
+          }
+        }
+        return undefined
+      })
+      expect(() => {
+        useAppStore.setState({ agentStatusByPaneKey: throwProjProxy })
+      }).toThrow('projection commit failed')
+      expect(useAppStore.getState().agentStatusByPaneKey.has(throwProjKey)).toBe(false)
     } finally {
       unsubProxyA()
       unsubProxyB()
