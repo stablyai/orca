@@ -27585,7 +27585,11 @@
       "subagents_one": "{{count}} дочерний агент",
       "subagents_other": "Дочерних агентов: {{count}}",
       "subagents_few": "Дочерних агентов: {{count}}",
-      "subagents_many": "Дочерних агентов: {{count}}"
+      "subagents_many": "Дочерних агентов: {{count}}",
+      "waitingForBackgroundWork": "Ожидает фоновые задачи",
+      "waitingForCi": "Ожидает CI",
+      "waitingForSubagent": "Ожидает субагента",
+      "waitingForTimer": "Ожидает таймер"
     },
     "terminal": {
       "previewUnavailable": "Предпросмотр недоступен — откройте рабочее пространство, чтобы увидеть этого агента.",

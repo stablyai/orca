@@ -8,7 +8,8 @@ import { normalizeExecutionHostId } from '../../../shared/execution-host/executi
 import { sanitizeRepoIcon } from '../../../shared/repository/appearance/repo-icon'
 import {
   AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH,
-  AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH
+  AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH,
+  isAgentPassiveWaitReason
 } from '../../../shared/agent-status/contracts/agent-status-types'
 import {
   AGENT_STATUS_MAX_FIELD_LENGTH,
@@ -273,6 +274,7 @@ function isDashboardCard(value: unknown): boolean {
     isFiniteNumber(card.stateChangedAt) &&
     (card.statusUpdatedAt === undefined || isFiniteNumber(card.statusUpdatedAt)) &&
     typeof card.unseen === 'boolean' &&
+    (card.passiveWaitReason === undefined || isAgentPassiveWaitReason(card.passiveWaitReason)) &&
     isOptionalBoundedString(card.askSummary, AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH) &&
     isOptionalBoundedString(card.conversationName, MAX_LABEL_LENGTH) &&
     isDashboardTerminalInput(card.terminalInput)

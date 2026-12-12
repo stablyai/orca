@@ -2,6 +2,11 @@ import { classifyClaudeBackgroundTaskKind } from './claude-background-task-kind'
 import { isAgentChildWorkKind } from '../../../../agent-status/child-work/agent-status-child-work-liveness'
 import { runsOrcaOrchestrationWait } from '../../../../cli/orca-cli-invocations'
 import { redactString } from '../../../../observability/redactor'
+import { tokenizeCommandLine } from '../../../../agent-status/process/agent-command-line-entrypoint'
+import {
+  COMMAND_TOKEN_SCAN_MAX_CHARS,
+  getCommandTokenPathBasename
+} from '../../../../shell/command-resolution/command-token-scanner'
 
 const CLAUDE_TERMINAL_BACKGROUND_TASK_STATUSES = new Set([
   'idle',
@@ -49,6 +54,40 @@ function isClaudeAmbientArtifactMonitor(taskType: string, description: unknown):
   )
 }
 
+export type ClaudeBackgroundCommands = {
+  commands: readonly string[]
+  waitReason?: 'ci' | 'timer'
+}
+
+/** Match only a direct watch or sleep invocation reported as a running task's command. */
+function commandWaitReason(command: unknown): ClaudeBackgroundCommands['waitReason'] {
+  if (
+    typeof command !== 'string' ||
+    command.length > COMMAND_TOKEN_SCAN_MAX_CHARS ||
+    /[;&|`<>#\r\n]|\$\(/.test(command)
+  ) {
+    return undefined
+  }
+  const [binary, group, action, ...args] = tokenizeCommandLine(command)
+  const name = binary ? getCommandTokenPathBasename(binary).replace(/\.(?:cmd|exe)$/i, '') : ''
+  if (args.includes('--help') || args.includes('-h')) {
+    return undefined
+  }
+  if (
+    (name === 'gh' && group === 'run' && action === 'watch') ||
+    (name === 'gh' && group === 'pr' && action === 'checks' && args.includes('--watch')) ||
+    (name === 'glab' &&
+      group === 'ci' &&
+      action === 'status' &&
+      args.some((arg) => arg === '--live' || arg === '--wait' || arg === '-l' || arg === '-w'))
+  ) {
+    return 'ci'
+  }
+  return name === 'sleep' && !action && group && /^\d+(?:\.\d+)?[smhd]?$/.test(group)
+    ? 'timer'
+    : undefined
+}
+
 /** Absent/malformed inventory on older Claude builds means retain the tracked roster; never clear it. */
 export function readClaudeBackgroundAgentTasks(hookPayload: Record<string, unknown>): {
   present: boolean
@@ -61,6 +100,7 @@ export function readClaudeBackgroundAgentTasks(hookPayload: Record<string, unkno
   runningAgentWaitIds: string[]
   /** What each running shell-like entry runs (its command, else its description), except worker waits. */
   runningNonAgentTaskCommands: string[]
+  runningCommandWaitReason?: ClaudeBackgroundCommands['waitReason']
 } {
   const raw = hookPayload['background_tasks']
   if (!Array.isArray(raw)) {
@@ -80,6 +120,7 @@ export function readClaudeBackgroundAgentTasks(hookPayload: Record<string, unkno
   const runningNonAgentTaskIds: string[] = []
   const runningAgentWaitIds: string[] = []
   const runningNonAgentTaskCommands: string[] = []
+  let runningCommandWaitReason: ClaudeBackgroundCommands['waitReason']
   for (const item of raw) {
     if (typeof item !== 'object' || item === null) {
       truncated = true
@@ -116,6 +157,10 @@ export function readClaudeBackgroundAgentTasks(hookPayload: Record<string, unkno
       if (!runsOrcaOrchestrationWait(obj.command)) {
         // Why: these reach worker status, the CLI and the orchestration DB, so credentials never leave here.
         runningNonAgentTaskCommands.push(command ? redactString(command.trim()) : 'background task')
+        const reason = commandWaitReason(obj.command)
+        if (reason === 'ci' || runningCommandWaitReason === undefined) {
+          runningCommandWaitReason = reason
+        }
       }
     }
     if (!isAgentTask) {
@@ -140,6 +185,7 @@ export function readClaudeBackgroundAgentTasks(hookPayload: Record<string, unkno
     hasRunningNonAgentTask,
     runningNonAgentTaskIds,
     runningAgentWaitIds,
-    runningNonAgentTaskCommands
+    runningNonAgentTaskCommands,
+    runningCommandWaitReason
   }
 }

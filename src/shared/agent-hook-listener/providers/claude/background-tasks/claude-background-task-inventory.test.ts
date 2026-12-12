@@ -26,3 +26,53 @@ it("finishes a turn that leaves only Claude's ambient artifact sockets running",
     workingMode: 'monitoring'
   })
 })
+
+it.each([
+  ['timer', { session_crons: [{ id: 'timer' }] }],
+  ['subagent', { background_tasks: [{ id: 'child', type: 'subagent', status: 'running' }] }],
+  [
+    'ci',
+    {
+      background_tasks: [
+        { id: 'watch', type: 'shell', status: 'running', command: 'gh run watch 2' }
+      ]
+    }
+  ],
+  [
+    'background',
+    {
+      background_tasks: [
+        { id: 'shell', type: 'shell', status: 'running', description: 'gh run watch 2' }
+      ]
+    }
+  ]
+])('names a held turn from %s evidence, and retires it at wakeup', (reason, evidence) => {
+  const state = createHookListenerState()
+  const send = (event: string, payload: Record<string, unknown> = {}) =>
+    normalizeClaudeEvent(state, event, '', 'pane', payload)
+
+  expect(send('UserPromptSubmit', evidence)?.passiveWaitReason).toBeUndefined()
+  expect(send('Stop', evidence)).toMatchObject({ state: 'working', passiveWaitReason: reason })
+
+  const waiting = send('PreToolUse', {
+    tool_name: 'AskUserQuestion',
+    tool_use_id: 'toolu_question',
+    tool_input: 'Continue?'
+  })
+  expect(waiting?.state).toBe('waiting')
+  expect(waiting?.passiveWaitReason).toBeUndefined()
+  expect(
+    send('PostToolUse', { tool_name: 'AskUserQuestion', tool_use_id: 'toolu_question' })
+  ).toMatchObject({
+    state: 'working',
+    passiveWaitReason: undefined
+  })
+  expect(send('UserPromptSubmit')?.passiveWaitReason).toBeUndefined()
+  const done = send('Stop', {
+    session_crons: [],
+    background_tasks: [],
+    last_assistant_message: 'I will check CI when the timer fires.'
+  })
+  expect(done?.state).toBe('done')
+  expect(done?.passiveWaitReason).toBeUndefined()
+})
