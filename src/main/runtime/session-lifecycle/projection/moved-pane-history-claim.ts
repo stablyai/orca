@@ -1,33 +1,70 @@
-import { getDaemonHistoryDir } from '../../../daemon/launch/daemon-launch-paths'
-import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
-import { servesWslMovedPaneHistory } from '../../../orcad/migration/orcad-migration-wsl-destination'
-import { movedPaneHistorySessionId } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
+import { join } from 'node:path'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
+import { paneHistorySessionId } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
+import { snapshotReadPaths } from '../../../pty/scrollback/terminal-scrollback-snapshots'
+import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
+import { hasParkedTabHistory, installParkedPaneHistory } from './parked-pane-history-installer'
+
+type LaunchScope = { connectionId: string | null; path?: string }
+
+type ClaimHost = {
+  resolveTerminalWorkspaceLaunchScope: (
+    selector: string,
+    createdWorktree?: undefined,
+    options?: { wslUserAct?: boolean }
+  ) => Promise<LaunchScope>
+  getWorkspaceSessionForWorktree: (worktreeId: string) => WorkspaceSessionState | null
+}
+
+type ClaimStore = { getTerminalScrollbackSnapshotReadPaths?: (ref: string) => string[] } | null
 
 /**
- * The session a WSL move installed for this pane (its carried checkpoint, interrupted), so its
- * first start cold-restores that history once like after an app restart; undefined otherwise.
+ * Installs any parked scrollback for `tab.parentTabId` and returns the pane-derived session id
+ * when this host's daemon history holds an interrupted session for it; undefined otherwise.
  */
 export async function claimMovedPaneHistorySession(
-  resolveLaunchScope: (selector: string) => Promise<{ connectionId: string | null }>,
-  { worktreeId, tabId, leafId }: RestoredPane
+  host: ClaimHost,
+  worktreeId: string,
+  tab: { parentTabId: string; leafId: string; startupCwd?: string },
+  wslUserAct = false,
+  store?: ClaimStore,
+  historyRoot?: string
 ): Promise<string | undefined> {
-  // Only a WSL host installs moved panes' history; other hosts skip the scope and meta.json reads.
-  if (!servesWslMovedPaneHistory()) {
-    return undefined
+  const scopeSelector = `id:${holderOfTabList(worktreeId).home}`
+  const dir = historyRoot ?? join(getAppEnvironment().getPath('userData'), 'terminal-history')
+  const session = host.getWorkspaceSessionForWorktree(worktreeId)
+  let resolvedWorkspace: LaunchScope | undefined
+  if (hasParkedTabHistory(session, tab.parentTabId)) {
+    resolvedWorkspace = await host.resolveTerminalWorkspaceLaunchScope(scopeSelector, undefined, {
+      wslUserAct
+    })
+    if (resolvedWorkspace.connectionId === null) {
+      // Non-ENOENT install errors propagate so the pane fails start with its parked record intact.
+      await installParkedPaneHistory({
+        historyRoot: dir,
+        worktreeId,
+        tabId: tab.parentTabId,
+        session: session!,
+        cwd: tab.startupCwd || resolvedWorkspace.path || '',
+        readRefPaths: (ref) =>
+          store?.getTerminalScrollbackSnapshotReadPaths?.(ref) ?? snapshotReadPaths(ref)
+      })
+    }
   }
   try {
-    const workspace = await resolveLaunchScope(`id:${worktreeId}`)
-    // Why never over SSH: only this host's own daemon holds the installed history.
-    if (workspace.connectionId !== null) {
+    const sessionId = paneHistorySessionId(worktreeId, makePaneKey(tab.parentTabId, tab.leafId))
+    const probe = await new HistoryReader(dir).probeRestorableHistoryAsync(sessionId)
+    if (probe.status !== 'restorable') {
       return undefined
     }
-    const sessionId = movedPaneHistorySessionId(worktreeId, makePaneKey(tabId, leafId))
-    const probe = await new HistoryReader(getDaemonHistoryDir()).probeRestorableHistoryAsync(
-      sessionId
-    )
-    return probe.status === 'restorable' ? sessionId : undefined
+    const workspace =
+      resolvedWorkspace ??
+      (await host.resolveTerminalWorkspaceLaunchScope(scopeSelector, undefined, { wslUserAct }))
+    // Why never over SSH: only this host's own daemon holds the installed history.
+    return workspace.connectionId === null ? sessionId : undefined
   } catch {
     // Why: history is best effort; the pane still starts, only without what it showed before.
     return undefined

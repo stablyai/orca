@@ -30,10 +30,12 @@ export function orcadMigrationTerminalHistoryKey(paneKey: string): string {
   return createHash('sha256').update(paneKey).digest('hex').slice(0, 16)
 }
 
-/** The session a moved pane restores as on this host; minted for its worktree like any other. */
-export function movedPaneHistorySessionId(worktreeId: string, paneKey: string): string {
+/** The session a moved or parked pane restores as on this host; minted for its worktree like any other. */
+export function paneHistorySessionId(worktreeId: string, paneKey: string): string {
   return `${worktreeId}${PTY_SESSION_ID_SEPARATOR}${MOVED_PANE_HISTORY_SESSION_TAG}${orcadMigrationTerminalHistoryKey(paneKey)}`
 }
+
+export const movedPaneHistorySessionId = paneHistorySessionId
 
 /** Before the commit: the bytes must be a checkpoint for a terminal pane this manifest moves. */
 export function assertOrcadMigrationTerminalHistoryValid(

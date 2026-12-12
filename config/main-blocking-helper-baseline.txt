@@ -1189,7 +1189,6 @@
 1 src/main/runtime/rpc/transports/websocket/static-web-client-handler.ts
 1 src/main/runtime/rpc/transports/websocket/ws-transport.ts
 2 src/main/runtime/session-construction/agent-session/get-agent-session-execution-namespace.ts
-2 src/main/runtime/session-lifecycle/projection/moved-pane-history-claim.ts # moved unchanged from restored-pane-materialize.ts, which dropped the same 2
 1 src/main/runtime/session-lifecycle/projection/restored-pane-materialize.ts
 1 src/main/runtime/session-tabs/chat/structured-session-create-support.ts
 1 src/main/runtime/speech/runtime-mobile-dictation-controller.ts

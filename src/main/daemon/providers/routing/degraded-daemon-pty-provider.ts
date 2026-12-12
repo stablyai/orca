@@ -44,6 +44,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     legacy: DaemonPtyAdapter[]
     fallback: IPtyProvider
     probeCurrentDaemonSpawn?: () => Promise<boolean>
+    historyPath?: string
   }) {
     this.current = opts.current
     this.legacy = opts.legacy
@@ -52,7 +53,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
       opts.current,
       opts.fallback,
       this.sessionProviders,
-      opts.probeCurrentDaemonSpawn ?? null
+      opts.probeCurrentDaemonSpawn ?? null,
+      opts.historyPath
     )
     this.ownerRecovery = new DegradedDaemonOwnerRecovery(
       this.allProviders(),
@@ -65,6 +67,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
       this.unsubscribers.push(
         provider.onData((payload) => this.listeners.emitData(payload)),
         provider.onExit((payload) => {
+          this.freshSpawns.clearFallbackColdRestore(payload.id)
           this.ownerRecovery.forgetRoute(payload.id)
           this.listeners.emitExit(payload)
         })
@@ -89,7 +92,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   canProvideAuthoritativeBufferSnapshot = (id: string): boolean =>
     this.freshSpawns.canProvideSnapshot(id)
 
-  spawn = (opts: PtySpawnOptions): Promise<PtySpawnResult> => this.ownerRecovery.spawn(opts)
+  spawn = async (opts: PtySpawnOptions): Promise<PtySpawnResult> =>
+    this.freshSpawns.decorateFallbackSpawn(opts, await this.ownerRecovery.spawn(opts))
 
   attach = (id: string): ReturnType<IPtyProvider['attach']> =>
     attachDaemonOwnedSession(this.providerFor(id), this.fallback, id)
@@ -146,35 +150,31 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     this.providerFor(id).setPtyBackgrounded?.(id, background)
   }
 
-  shutdown = (id: string, opts: Parameters<IPtyProvider['shutdown']>[1]) =>
-    shutdownRoutedDegradedSession(id, opts, this.providerFor(id), this.sessionProviders)
-
-  async sendSignal(id: string, signal: string): Promise<void> {
-    await this.providerFor(id).sendSignal(id, signal)
+  shutdown = (id: string, opts: Parameters<IPtyProvider['shutdown']>[1]) => {
+    if (!opts.keepHistory) {
+      this.freshSpawns.clearFallbackColdRestore(id)
+    }
+    return shutdownRoutedDegradedSession(id, opts, this.providerFor(id), this.sessionProviders)
   }
 
-  async getCwd(id: string): Promise<string> {
-    return this.providerFor(id).getCwd(id)
-  }
+  sendSignal = (id: string, signal: string): Promise<void> =>
+    this.providerFor(id).sendSignal(id, signal)
 
-  async getInitialCwd(id: string): Promise<string> {
-    return this.providerFor(id).getInitialCwd(id)
-  }
+  getCwd = (id: string): Promise<string> => this.providerFor(id).getCwd(id)
 
-  async getAppliedSize(id: string): Promise<{ cols: number; rows: number } | null> {
-    return (await this.providerFor(id).getAppliedSize?.(id)) ?? null
-  }
+  getInitialCwd = (id: string): Promise<string> => this.providerFor(id).getInitialCwd(id)
 
-  async getBufferSnapshot(
+  getAppliedSize = async (id: string): Promise<{ cols: number; rows: number } | null> =>
+    (await this.providerFor(id).getAppliedSize?.(id)) ?? null
+
+  getBufferSnapshot = async (
     id: string,
     opts?: PtyProviderBufferSnapshotOptions
-  ): Promise<PtyProviderBufferSnapshot | null> {
-    return (await this.providerFor(id).getBufferSnapshot?.(id, opts)) ?? null
-  }
+  ): Promise<PtyProviderBufferSnapshot | null> =>
+    (await this.providerFor(id).getBufferSnapshot?.(id, opts)) ?? null
 
-  supportsVisibleProjectionSnapshot(id: string): boolean {
-    return this.providerFor(id).supportsVisibleProjectionSnapshot?.(id) === true
-  }
+  supportsVisibleProjectionSnapshot = (id: string): boolean =>
+    this.providerFor(id).supportsVisibleProjectionSnapshot?.(id) === true
 
   clearBuffer = (id: string): Promise<void> => this.providerFor(id).clearBuffer(id)
   resetInputModes = (id: string): Promise<void> => this.providerFor(id).resetInputModes(id)
@@ -287,6 +287,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     this.listeners.onExit(callback)
 
   ackColdRestore(sessionId: string): void {
+    this.freshSpawns.clearFallbackColdRestore(sessionId)
     findDaemonAdapter(this.sessionProviders, this.allDaemonAdapters(), sessionId)?.ackColdRestore(
       sessionId
     )
@@ -306,6 +307,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   }
 
   dispose(): void {
+    this.freshSpawns.clearAllFallbackColdRestores()
     this.disposeProviderOnly()
     for (const adapter of this.allDaemonAdapters()) {
       adapter.dispose()
@@ -341,17 +343,11 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     await Promise.all(this.allDaemonAdapters().map((adapter) => adapter.disconnectOnly()))
   }
 
-  getCurrentAdapter(): DaemonPtyAdapter {
-    return this.current
-  }
+  getCurrentAdapter = (): DaemonPtyAdapter => this.current
 
-  getLegacyAdapters(): readonly DaemonPtyAdapter[] {
-    return this.legacy
-  }
+  getLegacyAdapters = (): readonly DaemonPtyAdapter[] => this.legacy
 
-  getAllAdapters(): readonly DaemonPtyAdapter[] {
-    return this.allDaemonAdapters()
-  }
+  getAllAdapters = (): readonly DaemonPtyAdapter[] => this.allDaemonAdapters()
 
   private providerFor(sessionId: string): IPtyProvider {
     const routed = this.sessionProviders.get(sessionId)

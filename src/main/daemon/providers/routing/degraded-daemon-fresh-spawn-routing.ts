@@ -1,3 +1,10 @@
+import { join } from 'node:path'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import {
+  ColdRestorePayloadCache,
+  coldRestorePayloadFromInfo
+} from '../../history/restoration/cold-restore-payload-cache'
+import { HistoryReader } from '../../history/restoration/history-reader'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 
@@ -7,12 +14,14 @@ export class DegradedDaemonFreshSpawnRouter {
   private target: IPtyProvider
   private recovery: Promise<boolean> | null = null
   private retryAfterMs = 0
+  private readonly fallbackColdRestores = new ColdRestorePayloadCache()
 
   constructor(
     private readonly current: IPtyProvider,
     private readonly fallback: IPtyProvider,
     private readonly sessionProviders: Map<string, IPtyProvider>,
-    private readonly probeCurrent: (() => Promise<boolean>) | null
+    private readonly probeCurrent: (() => Promise<boolean>) | null,
+    private readonly historyPath?: string
   ) {
     this.target = fallback
   }
@@ -75,4 +84,45 @@ export class DegradedDaemonFreshSpawnRouter {
     }
     return result
   }
+
+  /** Attach restorable daemon history as `coldRestore` for fallback spawns until acknowledged. */
+  async decorateFallbackSpawn(
+    opts: PtySpawnOptions,
+    result: PtySpawnResult
+  ): Promise<PtySpawnResult> {
+    if (
+      result.exitedBeforeSpawnReply ||
+      result.coldRestore ||
+      this.sessionProviders.get(result.id) !== this.fallback
+    ) {
+      return result
+    }
+    const cached = this.fallbackColdRestores.get(result.id)
+    if (cached) {
+      return { ...result, coldRestore: cached }
+    }
+    if (opts.attachOnly || result.isReattach || opts.isNewSession || !opts.sessionId) {
+      return result
+    }
+    try {
+      const historyDir =
+        this.historyPath ?? join(getAppEnvironment().getPath('userData'), 'terminal-history')
+      const reader = new HistoryReader(historyDir)
+      if ((await reader.probeRestorableHistoryAsync(result.id)).status === 'none') {
+        return result
+      }
+      const restoreInfo = await reader.detectColdRestore(result.id)
+      const coldRestore = restoreInfo ? coldRestorePayloadFromInfo(restoreInfo) : null
+      if (!coldRestore) {
+        return result
+      }
+      this.fallbackColdRestores.set(result.id, coldRestore)
+      return { ...result, coldRestore }
+    } catch {
+      return result
+    }
+  }
+
+  clearFallbackColdRestore = (id: string): boolean => this.fallbackColdRestores.delete(id)
+  clearAllFallbackColdRestores = (): void => this.fallbackColdRestores.clear()
 }

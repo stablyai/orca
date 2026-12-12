@@ -208,7 +208,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     const results = await Promise.allSettled(
       panes.map((pane) => this.ensureRestoredPaneStarted(pane, { wslUserAct: true }))
     )
-    return { started: results.every((result) => result.status === 'fulfilled' && result.value) }
+    return { started: results.every((r) => r.status === 'fulfilled' && r.value) }
   }
 
   /** Starts a pending terminal row in its own pane, resuming the agent the host recorded there. */
@@ -251,10 +251,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     try {
       const startSessionId =
         sessionId ??
-        (await claimMovedPaneHistorySession(
-          (selector) => this.resolveTerminalWorkspaceLaunchScope(selector),
-          { worktreeId, tabId: tab.parentTabId, leafId: tab.leafId }
-        ))
+        (await claimMovedPaneHistorySession(this, worktreeId, tab, wslUserAct === true, this.store))
       const created = await this.createRuntimeOwnedMobileSessionTerminal(
         worktreeId,
         targetsHost,
@@ -319,12 +316,9 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
         }
       )
       if (created.tab.ptyId && resumedRecord) {
+        const hostId = this.getWorkspaceSessionHostIdForWorktree(worktreeId)
         void markResumedRecordLive(
-          (edit) =>
-            this.commitWorkspaceSessionEdit(
-              this.getWorkspaceSessionHostIdForWorktree(worktreeId),
-              edit
-            ),
+          (e) => this.commitWorkspaceSessionEdit(hostId, e),
           paneKey,
           resumedRecord
         ).catch((err: unknown) => console.warn('[layout] could not mark a resumed pane live', err))
