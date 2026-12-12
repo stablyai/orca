@@ -14,6 +14,8 @@ import {
 } from './plugin-host-runtime-call'
 import { listPluginProjects, listPluginWorkspaces } from './plugin-host-workspace-list'
 import { recordPluginOpenedTerminal } from './plugin-opened-terminals'
+import { readPluginAgentModels, readPluginAgentsCatalog } from './plugin-host-agent-catalog'
+import { checkAgentLaunchModelPreferences } from '../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 
 const api = PLUGIN_HOST_API
 const DEFAULT_READ_LINES = 200
@@ -140,8 +142,30 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
       truncated: truncated === true || limited === true || tail.length > limit
     }
   }),
+  'agents.catalog': bind(api['agents.catalog'], async ({ workspaceId }, { services, scope }) =>
+    readPluginAgentsCatalog(services, workspaceId, scope.signal)
+  ),
+  'agents.models': bind(
+    api['agents.models'],
+    async ({ workspaceId, agent, surface }, { services, scope }) =>
+      readPluginAgentModels(services, workspaceId, agent, surface ?? 'terminal', scope.signal)
+  ),
   'agent.launch': bind(api['agent.launch'], async (params, ctx) => {
     const prompt = params.prompt?.trim() ? params.prompt : undefined
+    const checked = checkAgentLaunchModelPreferences({
+      agent: params.agent,
+      surface: 'terminal',
+      model: params.model,
+      effort: params.effort,
+      // The execution host verifies an OpenCode model itself before it starts one.
+      openCodeModelLaunchSupported: true
+    })
+    if ('refusal' in checked) {
+      throw new PluginHostCallError(
+        'invalid_params',
+        checked.refusal.message.replaceAll('--model', '`model`').replaceAll('--effort', '`effort`')
+      )
+    }
     const published = Promise.withResolvers<unknown>()
     const launch = effect(
       ctx,
@@ -151,6 +175,7 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
         agent: params.agent,
         // A terminal, so `terminal.read` and `terminal.sendText` reach the agent the call returns.
         surface: 'terminal',
+        ...(checked.preferences ? { sessionOptions: { ...checked.preferences } } : {}),
         ...(prompt ? { prompt: { text: prompt, delivery: 'submit' } } : {}),
         presentation: 'background',
         launchSource: 'plugin'
