@@ -36,6 +36,7 @@ type WorkerShowFields = {
   lastReport?: string
   note?: string
   attention?: string[]
+  pendingQuestionId?: string
   waitingOnHuman?: string
   lastError?: string
   autoReleaseAt?: string
@@ -77,6 +78,7 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       lastReport: value.lastReport ?? undefined,
       note: value.server ? value.observation?.reason : undefined,
       attention: actionableAttention(value.projection),
+      pendingQuestionId: value.projection?.pendingQuestionId,
       // Silence means checked and clear; an older host or unreadable pane never evaluated it.
       waitingOnHuman:
         value.observation === undefined || !('agentWait' in value.observation)
@@ -115,6 +117,7 @@ type WorkerListRow = {
   coordinatedFrom?: string
   asOf?: string
   attention?: string[]
+  pendingQuestionId?: string
   autoReleaseAt?: string
   next?: string
 }
@@ -153,6 +156,7 @@ export const WORKER_LIST_VIEW: OrchestrationAgentView<ScopedWorkerList, WorkerLi
         coordinatedFrom: worker.coordinatedFrom ?? undefined,
         asOf: worker.server?.asOf,
         attention: actionableAttention(projection),
+        pendingQuestionId: projection?.pendingQuestionId,
         autoReleaseAt: projection?.autoReleaseAt ?? worker.resource?.autoReleaseAt ?? undefined,
         next: projection
           ? renderOrchestrationArgv(projection.nextAction.argv)

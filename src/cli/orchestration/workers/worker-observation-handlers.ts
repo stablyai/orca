@@ -1,6 +1,7 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import {
+  orchestrationCliName,
   printOrchestrationReceipt,
   printOrchestrationResult,
   renderOrchestrationArgv
@@ -57,6 +58,12 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
         // `input` is a question the worker asked that awaits an answer, as worker-list shows.
         if (value.projection.attention) {
           lines.push(`Attention: ${value.projection.attention.categories.join(',') || 'none'}`)
+        }
+        const question = value.projection.pendingQuestionId
+        if (question) {
+          lines.push(
+            `Pending question: ${question} (answer with ${orchestrationCliName()} orchestration reply --id ${question} --body '...')`
+          )
         }
       }
       // Older runtimes omit agentWait; absence is unknown, distinct from an evaluated null.
