@@ -37,6 +37,7 @@ import {
   getExpectedTeardownScope,
   recordProcessGoneCrash
 } from './main-window-lifecycle-flags'
+import { watchGpuFallbackRecoveredLaunchPrompt } from '../gpu-recovery/gpu-fallback-recovered-launch-gate'
 import { presentGpuFallbackRecoveredLaunchPrompt } from '../gpu-recovery/gpu-lifecycle'
 import {
   resumeSyntheticTitleSpinnerTimer,
@@ -191,6 +192,10 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   })
   window.once('show', () => {
     logStartupMilestone('window-shown')
+  })
+  // Before any await: no show (or fallback reveal) can fire before these listeners attach.
+  trackMainWindowShown(window)
+  watchGpuFallbackRecoveredLaunchPrompt(window, () => {
     void presentGpuFallbackRecoveredLaunchPrompt(window)
   })
   const trayCreateFallback = setTimeout(createTray, TRAY_CREATE_FALLBACK_MS)
@@ -209,8 +214,6 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   }
   window.webContents.on('did-finish-load', onFirstWindowLoad)
   state.mainWindow = window
-  // Before any await: no show (or fallback reveal) can fire before these listeners attach.
-  trackMainWindowShown(window)
   state.hasOpenedMainWindow = true
   window.on('closed', () => {
     if (state.mainWindow === window) {
