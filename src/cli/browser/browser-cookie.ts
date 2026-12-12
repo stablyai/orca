@@ -13,6 +13,7 @@ import {
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getBrowserCommandTarget } from './browser-command-target'
+import { BROWSER_COOKIE_IMPORT_HANDLERS } from './browser-cookie-import'
 
 function getOptionalCookieExpiry(flags: Map<string, string | boolean>): number | undefined {
   if (!flags.has('expires')) {
@@ -30,6 +31,7 @@ function getOptionalCookieExpiry(flags: Map<string, string | boolean>): number |
 }
 
 export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
+  ...BROWSER_COOKIE_IMPORT_HANDLERS,
   'cookie get': async ({ flags, client, cwd, json }) => {
     const url = getOptionalStringFlag(flags, 'url')
     const target = await getBrowserCommandTarget(flags, cwd, client)

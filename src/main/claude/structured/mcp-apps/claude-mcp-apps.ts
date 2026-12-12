@@ -146,3 +146,29 @@ export function createClaudeMcpApps(
       liveMcp(sessions, sessionId).mcp.readResource(read.server, read.uri)
   }
 }
+
+const isTextPart = (part: unknown): part is { type: 'text'; text: string } =>
+  typeof part === 'object' &&
+  part !== null &&
+  'type' in part &&
+  part.type === 'text' &&
+  'text' in part &&
+  typeof part.text === 'string'
+
+/** Claude reads only a prompt's last text block, so the context leads that block. */
+export function withClaudeMcpAppContext(
+  content: unknown[],
+  context: string | null | undefined
+): unknown[] {
+  if (!context) {
+    return content
+  }
+  // Claude attaches the file an `@path` names after a space or at the start; the app's words name
+  // none, so a zero-width space keeps each `@` from following one. The person's own mentions stay.
+  const inert = context.replaceAll('@', '\u200B@')
+  const last = content.findLastIndex(isTextPart)
+  const part = content[last]
+  return isTextPart(part)
+    ? content.with(last, { ...part, text: `${inert}\n\n${part.text}` })
+    : [...content, { type: 'text', text: inert }]
+}

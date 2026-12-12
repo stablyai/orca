@@ -28,13 +28,13 @@ export type RelayReconnectDependencies = RetryTimerDependencies & {
 type RecoveryGate = 'external-signal' | 'fresh-credential'
 // evidence: an earlier refusal in the attempt, when the final error names no verdict, keeps that verdict standing.
 // spare: a speculative dial beside a still-live session (foreground hedge, lease rotation).
-type DialOutcome = { evidence?: Error | null; spare?: boolean }
+// directorRefusal: a director 401 earlier in the attempt, which paces retries without reaching the screen.
+type DialOutcome = { evidence?: Error | null; spare?: boolean; directorRefusal?: Error }
 type RetainableRelaySession = Pick<MobileRelayRpcSession, 'getFailure' | 'notifyForeground'>
 
 export class RelayReconnectController {
   /** Recovery dials mark the network they go out on (`handoffs.beginDial`, STA-20052). */
   readonly failureCount = new RelayRecoveryFailureCount(RELAY_STABLE_CONNECTION_MS)
-  private readonly evidence = new RelayRecoveryEvidence()
   private activeRelayConnectedAt: number | null = null
   private lastForegroundReturnAt: number | null = null
   private nextAttemptAt = 0
@@ -46,6 +46,7 @@ export class RelayReconnectController {
   private readonly retryTimer: RelayRetryTimer
   private readonly credentials = new RelayCredentialEligibility(() => this.dependencies.now())
   private readonly delays = new RelayRetryDelays((length) => this.dependencies.randomBytes(length))
+  private readonly evidence = new RelayRecoveryEvidence(this.delays, () => this.dependencies.now())
 
   constructor(
     private readonly dependencies: RelayReconnectDependencies,
@@ -241,7 +242,7 @@ export class RelayReconnectController {
   registerFailure(error: Error | null, scheduleRetry = true, dial: DialOutcome = {}): void {
     // Bank rejection evidence before gated early return, except when a live authenticated relay disproves revocation.
     if (!this.activeSession) {
-      this.evidence.record(dial.evidence ?? error)
+      this.evidence.record(dial.evidence ?? error, dial.directorRefusal ?? error)
     }
     const now = this.dependencies.now()
     // Booked before any gate return, so a later reset or demand never dials ahead of it.
@@ -272,7 +273,7 @@ export class RelayReconnectController {
     // single immediate dial (never ahead of Retry-After) instead of this failure's backoff.
     const delay = this.failureCount.staleDial
       ? Math.max(0, this.retryAfterUntil - now)
-      : this.delays.failureDelayMs(hostOffline, failureCount, redial, this.retryAfterUntil - now)
+      : this.evidence.failureDelayMs(hostOffline, failureCount, redial, this.retryAfterUntil - now)
     this.nextAttemptAt = now + delay
     if (nextGate) {
       this.holdGate(scheduleRetry, nextGate)

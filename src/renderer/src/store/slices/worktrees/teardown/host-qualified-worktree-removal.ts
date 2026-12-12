@@ -14,7 +14,7 @@ import {
 import { captureWorktreeOperationGenerationGuard } from '@/lib/workspace/ownership/worktree-operation-generation'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
-import { WORKTREE_REMOVAL_HOST_CHANGED_ERROR } from '../listing/worktree-slice-constants'
+import { getWorktreeRemovalHostChangedError } from '../listing/worktree-slice-constants'
 import { translate } from '@/i18n/i18n'
 import { cleanupEphemeralVmRuntimesForDeleted } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
 import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
@@ -80,7 +80,7 @@ export function beginHostQualifiedRemoval(
     removalRoute.executionHostId !== requiredExecutionHostId
   ) {
     get().clearWorktreeDeleteState(worktreeId)
-    return { ok: false, error: WORKTREE_REMOVAL_HOST_CHANGED_ERROR }
+    return { ok: false, error: getWorktreeRemovalHostChangedError() }
   }
   const sameIdSurvivingHostId = resolveSameIdSurvivingHostId(
     get(),
@@ -100,7 +100,7 @@ export function beginHostQualifiedRemoval(
           () =>
             new Error(
               requiredExecutionHostId
-                ? WORKTREE_REMOVAL_HOST_CHANGED_ERROR
+                ? getWorktreeRemovalHostChangedError()
                 : ambiguousWorkspaceOwnerMessage(get(), worktreeId)
             ),
           // Recheck with the same confirmed/focus-free resolver or stable ownership can falsely appear changed.

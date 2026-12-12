@@ -81,6 +81,6 @@ export function migrateFolderWorkspaceToWorktreeMeta(args: {
   state.worktreeMeta = worktreeMeta
   state.worktreeLineageById ??= {}
   state.workspaceLineageByChildKey ??= {}
-  migrateWorktreeIdentity(state, oldKey, worktreeId)
+  migrateWorktreeIdentity(state, oldKey, worktreeId, false, getRepoExecutionHostId(anchorRepo))
   return worktreeId
 }
