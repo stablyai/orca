@@ -63,7 +63,6 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   has(key: string): boolean {
     return this.get(key) !== undefined
   }
-
   private forkDraft(): AcceptedAgentStatuses {
     if (this.pending) {
       return this
@@ -81,7 +80,6 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     draft.pending = new Map()
     return draft
   }
-
   replace(replacements: Iterable<AgentStatusReplacement>): AcceptedAgentStatuses {
     const draft = this.forkDraft()
     for (const [key, value] of replacements) {
@@ -107,7 +105,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
 
   refresh(keys: readonly string[]): AcceptedAgentStatuses {
     const draft = this.forkDraft()
-    draft.refreshes = keys
+    draft.refreshes = keys.length > 0 ? Array.from(keys) : EMPTY_REFRESHES
     draft.draftVersion += 1
     return draft
   }
@@ -210,6 +208,12 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       changes.length > 0
         ? collectSessionRevisionChanges(changes, this.moved)
         : { titleChanged: false, sessionChanged: false, changedTabs: null }
+    const titleRevision =
+      Math.max(this.titleRevision, this.ownerHead.titleRevision, base?.titleRevision ?? 0) +
+      Number(revisionDelta.titleChanged)
+    const sessionRevision =
+      Math.max(this.sessionRevision, this.ownerHead.sessionRevision, base?.sessionRevision ?? 0) +
+      Number(revisionDelta.sessionChanged)
     const changedSessionTabs = revisionDelta.changedTabs
     return () => {
       for (let i = 0; i < operations.length; i += 1) {
@@ -221,14 +225,10 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
           this.rows.set(key, value)
         }
       }
-      this.titleRevision =
-        Math.max(this.titleRevision, this.ownerHead.titleRevision, base?.titleRevision ?? 0) +
-        Number(revisionDelta.titleChanged)
-      this.sessionRevision =
-        Math.max(this.sessionRevision, this.ownerHead.sessionRevision, base?.sessionRevision ?? 0) +
-        Number(revisionDelta.sessionChanged)
-      this.ownerHead.titleRevision = this.titleRevision
-      this.ownerHead.sessionRevision = this.sessionRevision
+      this.titleRevision = titleRevision
+      this.sessionRevision = sessionRevision
+      this.ownerHead.titleRevision = titleRevision
+      this.ownerHead.sessionRevision = sessionRevision
       this.commitSeq = ++this.ownerHead.commitSeq
       if (changedSessionTabs?.size) {
         this.sessionTabIndex.journal.publish(changedSessionTabs)

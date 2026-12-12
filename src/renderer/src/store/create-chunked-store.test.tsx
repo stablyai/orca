@@ -639,6 +639,101 @@ describe('createChunkedStore invariants', () => {
     expect(useAppStore.getState().agentStatusByPaneKey.has(mutateKey1)).toBe(false)
     expect(useAppStore.getState().agentStatusByPaneKey.has(mutateKey2)).toBe(false)
 
+    // Appending to a pending draft inside a providerSession getter during statuses.prepare() forces restaging so both rows commit
+    const prepKeyA = 'tab-prep-append:12121212-1212-4121-8121-121212121212'
+    const prepKeyB = 'tab-prep-append:34343434-3434-4343-8343-343434343434'
+    let prepAppended = false
+    let prepDraft!: ReturnType<AppState['agentStatusByPaneKey']['replace']>
+    const prepEntryA = {
+      ...entry,
+      paneKey: prepKeyA,
+      get providerSession() {
+        if (!prepAppended) {
+          prepAppended = true
+          prepDraft.replace([[prepKeyB, { ...entry, paneKey: prepKeyB, agentType: 'codex' }]])
+        }
+        return { id: 'sess-prep-a', key: 'session_id' as const }
+      }
+    }
+    prepDraft = useAppStore.getState().agentStatusByPaneKey.replace([[prepKeyA, prepEntryA]])
+    useAppStore.setState({ agentStatusByPaneKey: prepDraft })
+    expect(prepAppended).toBe(true)
+    expect(useAppStore.getState().agentStatusByPaneKey.has(prepKeyA)).toBe(true)
+    expect(useAppStore.getState().agentStatusByPaneKey.has(prepKeyB)).toBe(true)
+
+    // Mutating a foreign pending draft inside a staging getter forces restaging so both foreign rows commit
+    const foreignMutA = 'tab-foreign-mut:56565656-5656-4565-8565-565656565656'
+    const foreignMutB = 'tab-foreign-mut:78787878-7878-4787-8787-787878787878'
+    let foreignAppended = false
+    let foreignMutDraft!: ReturnType<AppState['agentStatusByPaneKey']['replace']>
+    const foreignMutEntryA = {
+      ...entry,
+      paneKey: foreignMutA,
+      get agentType(): 'claude' {
+        if (!foreignAppended) {
+          foreignAppended = true
+          foreignMutDraft.replace([
+            [foreignMutB, { ...entry, paneKey: foreignMutB, agentType: 'codex' }]
+          ])
+        }
+        return 'claude'
+      }
+    }
+    foreignMutDraft = acceptedAgentStatuses().replace([[foreignMutA, foreignMutEntryA]])
+    useAppStore.setState({ agentStatusByPaneKey: foreignMutDraft })
+    expect(foreignAppended).toBe(true)
+    expect(Array.from(useAppStore.getState().agentStatusByPaneKey.keys())).toEqual([
+      foreignMutA,
+      foreignMutB
+    ])
+
+    // Throwing titleRevision Proxy getter fails during staging with zero row or projection mutations
+    const proxyKey = 'tab-proxy-rev:90909090-9090-4909-8909-909090909090'
+    const rawProxyDraft = useAppStore
+      .getState()
+      .agentStatusByPaneKey.replace([[proxyKey, { ...entry, paneKey: proxyKey }]])
+    const throwingRevProxy = new Proxy(rawProxyDraft, {
+      get(target, prop, receiver) {
+        if (prop === 'titleRevision') {
+          throw new Error('titleRevision boom')
+        }
+        const value = Reflect.get(target, prop, target)
+        return typeof value === 'function' ? value.bind(receiver) : value
+      }
+    })
+    expect(() => {
+      useAppStore.setState({ agentStatusByPaneKey: throwingRevProxy })
+    }).toThrow('titleRevision boom')
+    expect(useAppStore.getState().agentStatusByPaneKey.has(proxyKey)).toBe(false)
+    expect(
+      useAppStore.getState().agentStatusByPaneKey.projection.terminalLeafAgentTypes('tab-proxy-rev')
+    ).toEqual({})
+
+    // Refresh keys with throwing second element fail before commit without queueing notices for the first element
+    const refreshKey1 = 'tab-refresh-throw:abababab-abab-4aba-8aba-abababababab'
+    let refreshNotifies = 0
+    const unsubRefresh = useAppStore.getState().agentStatusByPaneKey.subscribe(refreshKey1, () => {
+      refreshNotifies += 1
+    })
+    try {
+      const badRefreshKeys: string[] = [refreshKey1]
+      Object.defineProperty(badRefreshKeys, 1, {
+        enumerable: true,
+        get() {
+          throw new Error('refresh element boom')
+        }
+      })
+      badRefreshKeys.length = 2
+      expect(() => {
+        const badDraft = useAppStore.getState().agentStatusByPaneKey.refresh(badRefreshKeys)
+        useAppStore.setState({ agentStatusByPaneKey: badDraft })
+      }).toThrow('refresh element boom')
+      useAppStore.setState((s) => ({ sortEpoch: s.sortEpoch + 1 }))
+      expect(refreshNotifies).toBe(0)
+    } finally {
+      unsubRefresh()
+    }
+
     // Rebuilding projection preserves nextRowRevision monotonicity, notification delivery after listener reconciliation, same-pane session removal, and accepted tab fallback order
     const orderTabId = 'tab-order-preserve'
     const orderLeafA = '88888888-8888-4888-8888-888888888888'

@@ -217,11 +217,12 @@ export class AgentStatusProjection {
     fullResync = false
   ): () => void {
     const data = this.data
-    if (isAgentStatusProjectionNoop(data, state, changes, refreshKeys, fullResync)) {
+    const ownedRefreshKeys = refreshKeys.length > 0 ? Array.from(refreshKeys) : EMPTY_KEYS
+    if (isAgentStatusProjectionNoop(data, state, changes, ownedRefreshKeys, fullResync)) {
       return NOOP_AGENT_PROJECTION_COMMIT
     }
     const capturedInputs = captureAgentStatusProjectionInputs(state)
-    const topology = stageProjectionTopology(data, state, changes, refreshKeys)
+    const topology = stageProjectionTopology(data, state, changes, ownedRefreshKeys)
     const publishTerminalTypes = stageTerminalLeafAgentTypes(data, state, topology.changedKeys)
     const publishTransitions = stageAcceptedAgentTransitions(data, state, changes)
     const rows = stageProjectionRows(data, state, topology)
@@ -238,15 +239,26 @@ export class AgentStatusProjection {
       const changed = new Set(topology.changedKeys)
       for (const [key, next] of rows.prepared) {
         changed.add(key)
-        data.rowsForSource.get(key)?.forEach((rowKey) => changed.add(rowKey))
-        next.rows.forEach((row) => changed.add(row.paneKey))
+        const oldRowKeys = data.rowsForSource.get(key)
+        if (oldRowKeys) {
+          for (let i = 0; i < oldRowKeys.length; i += 1) {
+            changed.add(oldRowKeys[i])
+          }
+        }
+        for (let i = 0; i < next.rows.length; i += 1) {
+          changed.add(next.rows[i].paneKey)
+        }
       }
       data.fullResync ||= fullResync
-      refreshKeys.forEach((key) => data.notices.add(`status\0${key}`))
+      for (let i = 0; i < ownedRefreshKeys.length; i += 1) {
+        data.notices.add(`status\0${ownedRefreshKeys[i]}`)
+      }
       if (senderLocationsChanged) {
         data.notices.add('sender-locations')
       }
-      movedSenders.forEach((channel) => data.notices.add(channel))
+      for (let i = 0; i < movedSenders.length; i += 1) {
+        data.notices.add(movedSenders[i])
+      }
       publishCounts()
       publishTerminalTypes()
       publishTransitions()
