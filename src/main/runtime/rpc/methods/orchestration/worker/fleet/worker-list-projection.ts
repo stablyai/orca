@@ -126,12 +126,16 @@ export async function projectWorkerListFleet(
     includeModelWait?: boolean
     /** Withdraws the attention read while it is still queued. */
     signal?: AbortSignal
+    /** Read-only callers: never install the chat host; uninstalled session records read unverifiable. */
+    observeOnly?: true
   }
 ) {
   const db = runtime.getOrchestrationDb()
   const now = Date.now()
   const statuses = runtime.getOrchestrationFleetAgentStatusSnapshot()
-  await ensureSessionWorkerRecords(runtime, rows)
+  if (!options.observeOnly) {
+    await ensureSessionWorkerRecords(runtime, rows)
+  }
   // Off the runtime's thread: observation rows for every listed worker.
   const attention =
     rows.length > 0

@@ -55,7 +55,8 @@ async function readOrchestrationOverview(
   }
   const fleet = await projectWorkerListFleet(runtime, rows.workers, {
     limit: Math.max(rows.workers.length, 1),
-    completeProjection: true
+    completeProjection: true,
+    observeOnly: true
   })
   const statusByPane = new Map(
     runtime
@@ -69,11 +70,17 @@ async function readOrchestrationOverview(
     fleet.workers.map(async (projection) => {
       const row = workerRows.get(projection.dispatchId)
       const detail = details.get(projection.dispatchId)
-      const facts = await workerFacts(runtime, db, projection, {
-        handle: row?.agentTerminalHandle ?? null,
-        orcaSessionId: detail?.orcaSessionId ?? null
-      })
       const launch = detail?.startOptions ? workerStartOptionsLaunch(detail.startOptions) : null
+      const facts = await workerFacts(
+        runtime,
+        db,
+        projection,
+        {
+          handle: row?.agentTerminalHandle ?? null,
+          orcaSessionId: detail?.orcaSessionId ?? null
+        },
+        launch
+      )
       const workspace = projection.workspace?.id ?? row?.worktreeId ?? null
       const question = rows.questions.find((q) => q.dispatchId === projection.dispatchId)
       const worker: OrchestrationOverviewWorker = {
@@ -89,16 +96,7 @@ async function readOrchestrationOverview(
           : null,
         host: projection.host.kind === 'local' ? 'local' : projection.host.id,
         liveness: projection.liveness.verdict,
-        ...withMail(
-          {
-            ...facts,
-            agent: facts.agent ?? launch?.agent ?? null,
-            effectiveModel: facts.effectiveModel ?? launch?.model ?? null,
-            effectiveEffort: facts.effectiveEffort ?? launch?.effort ?? null
-          },
-          unread.get(`dispatch:${projection.dispatchId}`) ?? 0,
-          question
-        )
+        ...withMail(facts, unread.get(`dispatch:${projection.dispatchId}`) ?? 0, question)
       }
       return { runId: projection.runId, worker }
     })

@@ -43,8 +43,8 @@ ORCA orchestration worker-start --environment local --spec "<task>" --worktree c
 `ORCA_ENVIRONMENT` or a pairing code in your shell selects. Put it on every
 start you mean to run here, and on the commands that create or list that
 Run's Tasks and workers (`run-create`, `task-create`, `task-list`,
-`worker-list`) so they reach the same Orca; a start on a paired server takes
-`--on <server>` instead.
+`worker-list`, `overview`) so they reach the same Orca; a start on a paired
+server takes `--on <server>` instead.
 
 `<agent>` is an Orca agent id: one the user named, else the agent you are
 running as when the worker shares your execution host. Otherwise, such as a
@@ -131,11 +131,11 @@ Never:
 - Lost track? `ORCA orchestration inbox --terminal run:<run_id> --limit 50`
   shows mail `check` already handled.
 - Several Runs at once, or a session that seems stuck?
-  `ORCA orchestration overview` (`--run <run_id>`, `--active-only`, `--json`)
-  shows every active Run's coordinator and workers in one read-only snapshot:
-  who is `blocked_on_prompt`, the mail queued behind that prompt, unanswered
-  questions, and each session's effective model and effort. It takes no mail;
-  run it once when you need it, never in a loop.
+  `ORCA orchestration overview --environment local` (`--run <run_id>`,
+  `--active-only`, `--json`) shows every active Run's coordinator and workers
+  in one read-only snapshot: who is `blocked_on_prompt`, the mail queued behind
+  that prompt, unanswered questions, and each session's effective model and
+  effort. It takes no mail; run it once when you need it, never in a loop.
 
 Finished workers close on their own unless `worker-list` gives one a `next`; follow
 it. Kept-open workers, including new-workspace ones, stay open for the user.

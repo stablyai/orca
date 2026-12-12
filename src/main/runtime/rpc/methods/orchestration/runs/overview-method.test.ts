@@ -6,6 +6,17 @@ import type { RpcContext } from '../../../core'
 import type { AgentStatusState } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { FleetAgentStatusEvidence } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { OrchestrationOverview } from '../../../../../../shared/orchestration/overview/orchestration-overview'
+import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  HOST_TEST_SESSION,
+  hostTestOperationId
+} from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
+  type QueuedMessageTestRig
+} from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 
 const harness = createOrchestrationRpcHarness()
 let db: OrchestrationDb
@@ -20,6 +31,7 @@ const PANE = {
   w4: 'tab_w4:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4'
 }
 const OBSERVED_AT = Date.UTC(2026, 11, 1)
+const CHAT_WORKER = `orca_session_id:${HOST_TEST_SESSION}`
 const HANDLE_BY_PANE = new Map([
   [PANE.coordA, 'term_coordA'],
   [PANE.coordB, 'term_coordB'],
@@ -275,5 +287,110 @@ describe('orchestration.overview', () => {
 
     expect({ changes: changes(), mail: mailState() }).toEqual(before)
     expect(before.mail.every((m) => m.read === 0)).toBe(true)
+  })
+
+  it('observes chat workers without installing the chat host', async () => {
+    const runId = run('Chat swarm', PANE.coordA)
+    const dispatchId = worker(runId, 'Chat task', CHAT_WORKER)
+    const ensureHost = vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
+
+    const [chatRun] = (await overview()).runs
+
+    expect(ensureHost).not.toHaveBeenCalled()
+    expect(chatRun.workers).toMatchObject([
+      { dispatchId, liveness: 'unverifiable', state: 'unknown' }
+    ])
+  })
+
+  it('derives coordinator state only from confirmed status or a live prompt probe', async () => {
+    const restored = run('Restored after restart', PANE.coordA)
+    const unbound = run('Pane runs another process', PANE.coordB)
+    mail(restored, `run:${restored}`, 'Queued')
+    mail(unbound, `run:${unbound}`, 'Queued')
+    const restoredStatus = hookStatus(PANE.coordA, 'waiting', null)
+    statuses = [
+      { ...restoredStatus, activity: { ...restoredStatus.activity, restoredUnconfirmed: true } },
+      {
+        ...hookStatus(PANE.coordB, 'waiting', null),
+        binding: { kind: 'unresolved', reason: 'stale_incarnation' }
+      }
+    ]
+    const coordinator = async (runId: string) =>
+      (await overview()).runs.find((r) => r.runId === runId)?.coordinator
+
+    expect(await coordinator(restored)).toMatchObject({
+      state: 'unknown',
+      unreadMessages: 1,
+      queuedBehindPromptCount: 0
+    })
+    expect(await coordinator(unbound)).toMatchObject({
+      state: 'unknown',
+      queuedBehindPromptCount: 0
+    })
+
+    vi.mocked(runtime.getTerminalInteractiveWait).mockResolvedValue({
+      source: 'prompt-text',
+      reason: 'agent-trust-workspace'
+    })
+    expect(await coordinator(restored)).toMatchObject({
+      state: 'blocked_on_prompt',
+      prompt: 'agent-trust-workspace',
+      queuedBehindPromptCount: 1
+    })
+  })
+
+  describe('with a live chat worker', () => {
+    let rig: QueuedMessageTestRig | null = null
+
+    afterEach(async () => {
+      setStructuredAgentSessionHost(null)
+      await rig?.dispose()
+      rig = null
+    })
+
+    it('reports the effort the chat holds now, not the one its launch confirmed', async () => {
+      rig = await createQueuedMessageTestRig({
+        agent: 'claude',
+        restartable: true,
+        probeOwner: async () => ({ outcome: 'pid-absent' }),
+        hostDeps: {
+          resolveSwitchAccountHome: async () => ({
+            variable: 'CODEX_HOME',
+            path: '/private-fixture/codex'
+          })
+        }
+      })
+      setStructuredAgentSessionHost(rig.host)
+      const runId = run('Chat swarm', PANE.coordA)
+      worker(runId, 'Chat task', CHAT_WORKER)
+      const effort = async () => (await overview()).runs[0].workers[0].effectiveEffort
+      expect(
+        await rig.host.setOption(QUEUED_RIG_CALLER, {
+          envelope: rig.envelope(
+            { key: 'effort', value: 'high' },
+            'agentSession.setOption',
+            hostTestOperationId()
+          ),
+          key: 'effort',
+          value: 'high'
+        })
+      ).toMatchObject({ ok: true })
+      expect(await effort()).toBe('high')
+
+      // Switching agents drops the chat's saved picks, so it now runs codex's default effort.
+      const switched = rig.send('Continue on codex', undefined, {
+        targetSelection: { agent: 'codex' }
+      })
+      expect(await switched.result).toMatchObject({ ok: true })
+      await eventually(() =>
+        expect(rig!.store.getRecord(HOST_TEST_SESSION)?.provider).toBe('codex')
+      )
+
+      expect((await overview()).runs[0].workers[0]).toMatchObject({
+        agent: 'codex',
+        effectiveModel: null,
+        effectiveEffort: null
+      })
+    })
   })
 })
