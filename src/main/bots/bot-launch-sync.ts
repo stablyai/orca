@@ -6,6 +6,8 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { workspaceConversationKeys } from '../runtime/agent-session/records/agent-session-conversation-key-index'
+import { botLookAround } from '../../shared/bots/bot-look-around'
+import { backgroundRunSessionIds } from './bot-background-run-history'
 import { botHomeRootOf } from './bot-home-chat-name'
 import { botEffectiveLaunchOptions } from './bot-start-options'
 import { requireStructuredHost } from './bot-structured-host'
@@ -38,6 +40,13 @@ function excludedNonHomeRoots(
       if (run.chatSessionId) {
         excluded.add(rootOf(run.chatSessionId))
       }
+    }
+  }
+  // A look with its own agent setup is not a home chat; syncing the bot's launch would replace it.
+  const lookBot = runtime.bots.list().find((entry) => entry.id === botId)
+  if (lookBot && botLookAround(lookBot).agentSetup) {
+    for (const id of backgroundRunSessionIds(runtime.lookAround.get(botId))) {
+      excluded.add(rootOf(id))
     }
   }
   return excluded
