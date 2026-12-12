@@ -105,6 +105,14 @@ it('verifies credentials on the execution host instead of trusting the globally 
   await expect(
     assertProjectAgentAccess({ store: runtime, cwd: beta, agent: 'claude', env })
   ).rejects.toMatchObject({ code: 'project_agent_access_denied' })
+  await expect(
+    assertProjectAgentAccess({
+      store: runtime,
+      cwd: alpha,
+      agent: 'claude',
+      env: { ...env, ANTHROPIC_API_KEY: 'test-key' }
+    })
+  ).rejects.toThrow('could not be verified')
   await writeFile(
     join(profile, '.claude.json'),
     JSON.stringify({
@@ -113,14 +121,6 @@ it('verifies credentials on the execution host instead of trusting the globally 
   )
   await expect(
     assertProjectAgentAccess({ store: runtime, cwd: alpha, agent: 'claude', env })
-  ).rejects.toThrow('could not be verified')
-  await expect(
-    assertProjectAgentAccess({
-      store: runtime,
-      cwd: alpha,
-      agent: 'claude',
-      env: { ...env, ANTHROPIC_API_KEY: 'test-key' }
-    })
   ).rejects.toThrow('could not be verified')
 })
 

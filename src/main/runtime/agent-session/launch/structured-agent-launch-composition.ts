@@ -1,7 +1,6 @@
 // Compose shared admission, cwd, environment, visuals and child sealing; agent parts add only agent-specific inputs and never set cwd/sealed env.
 
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
-import type { VerifiedAgentLaunchAccess } from '../../../../shared/agent-accounts/access/agent-access-policy'
 import { verifiedStructuredLaunchAccess } from './structured-agent-launch-access'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -41,11 +40,7 @@ export type StructuredAgentLaunchSources = {
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
-  verifyLaunchAccess?: (
-    record: AgentSessionRecord,
-    cwd: string,
-    env: Record<string, string>
-  ) => Promise<VerifiedAgentLaunchAccess>
+  verifyLaunchAccess?: StructuredAgentAdapterContext['deps']['verifyLaunchAccess']
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
@@ -293,7 +288,7 @@ export function composeStructuredLaunch<L>(
       inheritedEnvToDelete: merged.inheritedEnvToDelete,
       ...(cliRuntimeCommand ? { cliRuntimeCommand } : {})
     })
-    const access = await verifiedStructuredLaunchAccess(sources, record, cwd, child)
+    const access = await verifiedStructuredLaunchAccess(sources, record, cwd, child, launch)
     admittedRecord(definition, sources.store, identity.sessionId)
     return {
       ...launch,

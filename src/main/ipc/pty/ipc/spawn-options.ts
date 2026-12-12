@@ -5,6 +5,7 @@ import { assemblePtySpawnLaunchOptions, seedPtySpawnSize } from '../spawn/spawn-
 import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
 import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/native-account-launch'
 import type { PtyIpcSpawnState } from './spawn-state'
+import { preparedPtyAgentAccess } from '../../../agent-launch/access/project-agent-access-pty'
 
 /** Carries deletions to provider-owned environments, including persistent older daemons. */
 export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<void> {
@@ -46,6 +47,21 @@ export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<vo
     spawnIntent: isRestoreSpawnIntent(args.spawnIntent) ? args.spawnIntent : undefined,
     getSettings: ctx.deps.getSettings,
     store: ctx.deps.store,
+    assertAgentAccess: ctx.preAdoptedStablePane
+      ? undefined
+      : preparedPtyAgentAccess({
+          store: ctx.deps.store,
+          workspaceId: args.worktreeId,
+          cwd: ctx.cwd,
+          agent: args.launchAgent ?? (ctx.isClaudeLaunch ? 'claude' : undefined),
+          command: args.command,
+          connectionId: args.connectionId,
+          wsl: ctx.codexSelectionTarget.runtime === 'wsl',
+          selectedCodexHomePath: ctx.selectedCodexHomePath,
+          skipCodexHomeEnv: ctx.skipCodexHomeEnv,
+          stripInheritedOrcaCodexHome: ctx.stripInheritedOrcaCodexHome,
+          cleanupSessionId: ctx.ownsNewIncarnation ? ctx.effectiveSessionId : undefined
+        }),
     claudeAuth: ctx.claudeAuth
   })
   ctx.spawnOptions = launch.spawnOptions

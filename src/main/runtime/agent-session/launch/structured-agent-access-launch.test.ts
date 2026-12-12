@@ -5,7 +5,18 @@ import { expect, it, vi } from 'vitest'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
 import { composeStructuredLaunch } from './structured-agent-launch-composition'
-import { assertProjectAgentAccess } from '../../../agent-launch/access/project-agent-access'
+import {
+  assertProjectAgentAccess,
+  verifiedLaunchAccount
+} from '../../../agent-launch/access/project-agent-access'
+import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
+import { accountAccessConfigFixture } from '../../../agent-launch/access/account-access-config.test-fixture'
+import type * as FsPromises from 'node:fs/promises'
+
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof FsPromises>()
+  return { ...fs, readFile: vi.fn(fs.readFile) }
+})
 
 it('refuses a cold launch using the final per-session environment before it can return a process launch', async () => {
   const root = await mkdtemp(join(tmpdir(), 'access-cold-'))
@@ -53,6 +64,7 @@ it('refuses a cold launch using the final per-session environment before it can 
     }
     let sessionEnv: Record<string, string> = { OPENAI_API_KEY: 'synthetic-bot-key' }
     let deleted: string[] = []
+    let launchArgs: string[] = []
     const resolve = composeStructuredLaunch(
       CODEX_STRUCTURED_AGENT,
       {
@@ -65,18 +77,19 @@ it('refuses a cold launch using the final per-session environment before it can 
         resolveBaseEnvironment: async () => ({}),
         resolveAgentEnvironment: async () => ({}),
         resolveSessionEnv: async () => sessionEnv,
-        verifyLaunchAccess: async (_record, launchCwd, env) => {
+        verifyLaunchAccess: async (_record, launchCwd, env, configuration) => {
           await assertProjectAgentAccess({
             store: policyStore,
             cwd: launchCwd,
             agent: 'codex',
-            env
+            env,
+            args: configuration?.args ?? undefined
           })
           return { accountId: 'saved', enforceAccountAccess: true }
         }
       },
       async () => ({
-        launch: {},
+        launch: { args: launchArgs },
         env: { HOME: root, CODEX_HOME: home },
         inheritedEnvToDelete: deleted
       })
@@ -96,6 +109,9 @@ it('refuses a cold launch using the final per-session environment before it can 
     const launch = await resolve(request)
     expect(launch.accessAccountId).toBe('saved')
     expect(launch.env.CODEX_HOME).toBe(home)
+    launchArgs = ['-c', 'model_provider=custom']
+    await expect(resolve(request)).rejects.toThrow('could not be verified')
+    launchArgs = []
     vi.stubEnv('OPENAI_API_KEY', 'synthetic-parent-key')
     await expect(resolve(request)).rejects.toThrow('could not be verified')
     deleted = ['OPENAI_API_KEY']
@@ -105,5 +121,72 @@ it('refuses a cold launch using the final per-session environment before it can 
   } finally {
     vi.unstubAllEnvs()
     await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('checks Claude SDK settings and command arguments before returning a cold native launch', async () => {
+  const f = await accountAccessConfigFixture()
+  try {
+    const record = {
+      ...agentSessionRecordFixture(),
+      provider: 'claude' as const,
+      providerHandleChain: [],
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: f.claude },
+      launchDirectory: f.cwd
+    }
+    let settings: Record<string, unknown> = { apiKeyHelper: 'never-execute-this' }
+    let prefixArgs: string[] = []
+    const resolve = composeStructuredLaunch(
+      CLAUDE_STRUCTURED_AGENT,
+      {
+        store: {
+          selectWritableRecord: () => ({ kind: 'writable', record }),
+          requireWritableRecord: () => record,
+          pinLaunchDirectory: async () => record
+        },
+        resolveWorkspacePath: async () => f.cwd,
+        resolveBaseEnvironment: async () => ({}),
+        resolveAgentEnvironment: async () => ({}),
+        verifyLaunchAccess: async (_record, cwd, env, configuration) => {
+          const accountId = await verifiedLaunchAccount(
+            f.store,
+            'claude',
+            env,
+            cwd,
+            configuration?.args,
+            configuration?.settings
+          )
+          await assertProjectAgentAccess({
+            store: f.store,
+            cwd,
+            agent: 'claude',
+            identity: { accountId: accountId ?? null }
+          })
+          return { accountId: accountId ?? null, enforceAccountAccess: true }
+        }
+      },
+      async () => ({
+        launch: { prefixArgs, options: { settings } },
+        env: f.env,
+        inheritedEnvToDelete: []
+      })
+    )
+    const request = {
+      identity: {
+        sessionId: record.sessionId,
+        providerHandle: null,
+        workspaceId: record.location.workspaceId,
+        hostId: 'local',
+        agent: 'claude' as const
+      },
+      spawnToken: 'test-spawn'
+    }
+    await expect(resolve(request)).rejects.toThrow('could not be verified')
+    settings = { fastMode: false }
+    expect((await resolve(request)).accessAccountId).toBe('claude-saved')
+    prefixArgs = ['--settings', '{"env":{"ANTHROPIC_API_KEY":"synthetic"}}']
+    await expect(resolve(request)).rejects.toThrow('could not be verified')
+  } finally {
+    await f.dispose()
   }
 })

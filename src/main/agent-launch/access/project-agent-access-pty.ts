@@ -5,6 +5,27 @@ import { buildInheritedLocalPtyEnvironment } from '../../providers/local-pty/loc
 import { stripInheritedOrcaCodexHomeOverride } from '../../ipc/pty/host-env/codex-home'
 import { clearProviderPtyState } from '../../ipc/pty/provider/state-cleanup'
 import { assertProjectAgentAccess } from './project-agent-access'
+import type { PtySpawnOptions } from '../../providers/pty/provider-contract'
+import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+
+type PreparedAccessInput = Parameters<typeof assertPreparedPtyAgentAccess>[0]
+
+/** Used after project defaults and all launch-option transformations. */
+export function preparedPtyAgentAccess(input: Omit<PreparedAccessInput, 'env' | 'envToDelete'>) {
+  return async (spawn: PtySpawnOptions, shell: AgentStartupShell): Promise<void> => {
+    const checked = await assertPreparedPtyAgentAccess({
+      ...input,
+      command: spawn.command ?? input.command,
+      env: spawn.env,
+      envToDelete: spawn.envToDelete,
+      shell
+    })
+    if (checked) {
+      spawn.env = checked.env
+      spawn.envToDelete = checked.envToDelete
+    }
+  }
+}
 
 export async function assertPreparedPtyAgentAccess(
   input: Parameters<typeof assertProjectAgentAccess>[0] & {

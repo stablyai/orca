@@ -23,6 +23,9 @@ import { readCodexAuthIdentity } from '../../codex-accounts/credentials/codex-au
 import { isCodexSubscriptionAuth } from '../../codex-accounts/credentials/codex-account-identity'
 import { projectAgentAccessScope, type AgentAccessScopeStore } from './project-agent-access-scope'
 import { ProjectAgentAccessError } from './project-agent-access-error'
+import { codexSettingsOverrideAccount } from './codex-settings-account-access'
+import { agentAccessCommandArgs } from './agent-access-command-args'
+import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 
 type AccountAccessSettings = Partial<
   Pick<GlobalSettings, 'agentAccessPolicy' | 'claudeManagedAccounts' | 'codexManagedAccounts'>
@@ -35,10 +38,24 @@ type ProjectAgentAccessInput = {
   cwd?: string
   agent: string | null | undefined
   command?: string
+  args?: readonly string[]
+  shell?: AgentStartupShell
   identity?: { accountId: string | null }
   env?: Readonly<NodeJS.ProcessEnv>
   connectionId?: string | null
   wsl?: boolean
+}
+
+function readAccessPolicy(store: AgentAccessStore) {
+  const raw = store.getSettings().agentAccessPolicy
+  if (raw === undefined) {
+    return undefined
+  }
+  const parsed = AgentAccessPolicySchema.safeParse(raw)
+  if (!parsed.success) {
+    throw new ProjectAgentAccessError('Agent access: the saved policy could not be verified.')
+  }
+  return parsed.data
 }
 
 async function resolveAccess(input: ProjectAgentAccessInput) {
@@ -47,16 +64,8 @@ async function resolveAccess(input: ProjectAgentAccessInput) {
   if (!store || !agent) {
     return
   }
-  const raw = store.getSettings().agentAccessPolicy
-  if (raw === undefined) {
-    return
-  }
-  const parsed = AgentAccessPolicySchema.safeParse(raw)
-  if (!parsed.success) {
-    throw new ProjectAgentAccessError('Agent access: the saved policy could not be verified.')
-  }
-  const policy = parsed.data
-  if (!hasAgentAccessRules(policy)) {
+  const policy = readAccessPolicy(store)
+  if (!policy || !hasAgentAccessRules(policy)) {
     return
   }
   if (input.connectionId) {
@@ -81,8 +90,9 @@ export async function assertProjectAgentAllowed(input: ProjectAgentAccessInput):
   if (!access) {
     return
   }
+  const policy = readAccessPolicy(access.store)
   for (const id of access.scope.projectIds) {
-    const agents = access.policy.projects[id]?.agents
+    const agents = policy?.projects[id]?.agents
     if (agents && !agents[accountProvider(access.agent)]) {
       throw new ProjectAgentAccessError(
         `Agent access: ${access.agent} is not allowed in this project.`
@@ -102,33 +112,41 @@ export async function checkProjectAgentAccess(input: ProjectAgentAccessInput): P
   }
   const { store, agent, policy, scope } = access
   const enforceAccountAccess = agentNeedsAccountVerification(policy, scope.projectIds, agent)
+  const args = input.args ?? agentAccessCommandArgs(input.command, input.shell)
   const accountId = input.identity
     ? input.identity.accountId
     : enforceAccountAccess
-      ? input.wsl
+      ? input.wsl || args === null
         ? undefined
         : await verifiedLaunchAccount(
             store,
             accountProvider(agent),
             input.env ?? process.env,
-            input.cwd
+            input.cwd,
+            args
           )
       : undefined
-  const denial = agentAccessDenial({ policy, ...scope, agent, accountId })
+  const currentPolicy = readAccessPolicy(store)
+  if (!currentPolicy || !hasAgentAccessRules(currentPolicy)) {
+    return false
+  }
+  const denial = agentAccessDenial({ policy: currentPolicy, ...scope, agent, accountId })
   if (denial) {
     throw new ProjectAgentAccessError(`Agent access: ${denial}`)
   }
-  return enforceAccountAccess
+  return agentNeedsAccountVerification(currentPolicy, scope.projectIds, agent)
 }
 
 export async function verifiedLaunchAccount(
   store: { getSettings: () => AccountAccessSettings },
   provider: string,
   inputEnv: Readonly<NodeJS.ProcessEnv>,
-  cwd?: string
+  cwd?: string,
+  args: readonly string[] | null = [],
+  additionalSettings: readonly unknown[] = []
 ): Promise<string | undefined> {
   const env = normalizeAgentAccessEnvironment(inputEnv)
-  if (!env) {
+  if (!env || args === null) {
     return undefined
   }
   const settings = store.getSettings()
@@ -136,7 +154,10 @@ export async function verifiedLaunchAccount(
     if (!settings.claudeManagedAccounts?.length) {
       return undefined
     }
-    if (claudeEnvironmentOverridesAccount(env) || (await claudeSettingsOverrideAccount(env, cwd))) {
+    if (
+      claudeEnvironmentOverridesAccount(env) ||
+      (await claudeSettingsOverrideAccount(env, cwd, args, additionalSettings))
+    ) {
       return undefined
     }
     const login = await readClaudeFolderLoginAsync(
@@ -156,7 +177,7 @@ export async function verifiedLaunchAccount(
     if (!settings.codexManagedAccounts?.length) {
       return undefined
     }
-    if (env.OPENAI_API_KEY) {
+    if (env.OPENAI_API_KEY || (await codexSettingsOverrideAccount(env, args))) {
       return undefined
     }
     const home = env.CODEX_HOME ?? join(env.HOME ?? homedir(), '.codex')
