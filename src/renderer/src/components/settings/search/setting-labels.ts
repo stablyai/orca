@@ -102,6 +102,12 @@ export const SETTING_LABELS: Partial<Record<keyof GlobalSettings, string>> = {
       'Scroll to Bottom on Input'
     )
   },
+  get terminalAgentExitResumePrompt() {
+    return translate(
+      'auto.components.settings.settingLabels.terminalAgentExitResumePrompt',
+      'Offer to Resume a Stopped Agent'
+    )
+  },
   get terminalColorOverrides() {
     return translate(
       'auto.components.settings.settingLabels.terminalColorOverrides',

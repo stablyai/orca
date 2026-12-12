@@ -1,3 +1,6 @@
+import { useCallback, useEffect } from 'react'
+import { registerPaneAgentRestartExecutor } from '@/lib/agent-session/resume/pane-agent-restart'
+import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { usePaneAccountRestartStartup } from '../account-restart/use-pane-account-restart-startup'
 import { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'
 import { useExitedPaneActions } from '../process-exit/use-exited-pane-actions'
@@ -87,11 +90,12 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
     worktreeId
   })
 
-  const { handleRestartExitedPane, handleCloseExitedPane } = useExitedPaneActions({
-    executeClosePane,
-    setPaneProcessExitsByPaneId,
-    handleRestartPane
-  })
+  const { handleRestartExitedPane, handleRestartExitedPaneAgent, handleCloseExitedPane } =
+    useExitedPaneActions({
+      executeClosePane,
+      setPaneProcessExitsByPaneId,
+      handleRestartPane
+    })
 
   const { panePtyLayoutBindings } = useSavedPanePtyBindings({
     managerRef,
@@ -99,6 +103,37 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
     savedLayout,
     tabId
   })
+
+  const findPane = useCallback(
+    (leafId: string) =>
+      managerRef.current?.getPanes().find((candidate) => candidate.leafId === leafId),
+    [managerRef]
+  )
+  // A chat's Resume or Start new session restarts its pane in place, as an account switch does.
+  useEffect(
+    () =>
+      registerPaneAgentRestartExecutor(tabId, {
+        run: (leafId, startup) => {
+          const pane = findPane(leafId)
+          if (!pane) {
+            return false
+          }
+          handleRestartPane(pane.id, startup, { focus: false })
+          return true
+        },
+        // An ended host terminal has no shell left to stop; the local restart creates a new one.
+        hostTerminal: (leafId) => {
+          const pane = findPane(leafId)
+          const transport = pane ? paneTransportsRef.current.get(pane.id) : undefined
+          const ptyId = transport?.isConnected() ? transport.getPtyId() : null
+          const remote = ptyId ? parseRemoteRuntimePtyId(ptyId) : null
+          return remote?.environmentId
+            ? { environmentId: remote.environmentId, handle: remote.handle }
+            : null
+        }
+      }),
+    [findPane, handleRestartPane, paneTransportsRef, tabId]
+  )
 
   useReadyPaneAccountRestarts({
     consumePendingPaneAccountRestart,
@@ -110,7 +145,7 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
     panePtyLayoutBindings
   })
 
-  return { handleRestartExitedPane, handleCloseExitedPane }
+  return { handleRestartExitedPane, handleRestartExitedPaneAgent, handleCloseExitedPane }
 }
 
 export type TerminalPaneProcessExitController = ReturnType<typeof useTerminalPaneProcessExitActions>

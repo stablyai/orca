@@ -69,7 +69,7 @@ export type ResolvedAgentLaunchCommand =
   | {
       ok: true
       command: string
-      resumeLaunch: { agentCommand: string; agentArgs?: string }
+      resumeLaunch: { agentCommand: string; agentArgs?: string; launchModelArgs?: string }
       appliedSessionOptions: Record<string, SessionOptionValue>
       startupEnv?: Readonly<Record<string, string>>
     }
@@ -174,6 +174,9 @@ export function resolveAgentLaunchCommand(args: {
     ...(resolvedOptions.permissionArgs ?? [])
   ]
   const resumeArgs = render(insertBeforeTerminator(args.agent, keptTokens, resumeOptionArgs))
+  // Kept apart from the resume recipe, which leaves most agents' model out: only a pane restart puts it back.
+  const launchModelArgs =
+    args.agent === 'antigravity' ? '' : render(sessionModelArgs(resolvedOptions.args, true))
   return {
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
@@ -184,13 +187,28 @@ export function resolveAgentLaunchCommand(args: {
       resolvedOptions.permissionArgs ||
       resumeOptionArgs.length > 0
         ? { agentArgs: resumeArgs }
-        : {})
+        : {}),
+      ...(launchModelArgs ? { launchModelArgs } : {})
     },
     appliedSessionOptions: resolvedOptions.appliedValues,
     ...(args.suppressStartupUpdatePrompt && STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent]
       ? { startupEnv: STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] }
       : {})
   }
+}
+
+/** The resolved `--model <id>` (or `--model=<id>`, or Codex's `-m <id>`) tokens, without any other launch option. */
+function sessionModelArgs(tokens: readonly string[], shortFlag = false): string[] {
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]
+    if (token.startsWith('--model=')) {
+      return [token]
+    }
+    if ((token === '--model' || (shortFlag && token === '-m')) && index + 1 < tokens.length) {
+      return [token, tokens[index + 1]]
+    }
+  }
+  return []
 }
 
 function insertBeforeTerminator(
