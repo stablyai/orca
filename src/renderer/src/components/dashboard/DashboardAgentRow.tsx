@@ -45,6 +45,7 @@ import { agentChildRowMessageLine } from '@/components/agent/status/agent-child-
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { useAgentRowMenuTrigger } from '@/components/sidebar/workspace-actions/context-menu/agent-row-menu-target'
 
 function formatTimeAgo(ts: number, now: number, t: Translate = translate): string {
   const delta = now - ts
@@ -150,14 +151,18 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
     setExpanded((prev) => !prev)
   }, [])
   // Why: stop propagation so the surrounding card's click handler can't override our tab activation.
+  const activate = useCallback(() => {
+    onActivate(agent.tab.id, agent.activationPaneKey ?? agent.paneKey)
+    void viewClaudeAgentFromRow(agent)
+  }, [onActivate, agent])
   const handleActivate = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation()
-      onActivate(agent.tab.id, agent.activationPaneKey ?? agent.paneKey)
-      void viewClaudeAgentFromRow(agent)
+      activate()
     },
-    [onActivate, agent]
+    [activate]
   )
+  const menuTrigger = useAgentRowMenuTrigger(agent, activate, sendTargetStatus)
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
   const startedAt = agent.startedAt > 0 ? agent.startedAt : null
   const doneAt = lastEnteredDoneAt(agent)
@@ -283,6 +288,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
         sendTargetStatus === 'disabled' && 'cursor-default opacity-60'
       )}
       data-workspace-agent-row=""
+      {...menuTrigger}
       data-focused-agent-pane={highlighted ? 'true' : undefined}
       data-current={view?.current ? 'true' : undefined}
       aria-current={view?.current ? 'true' : undefined}

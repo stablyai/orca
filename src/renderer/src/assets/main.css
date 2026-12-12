@@ -3299,10 +3299,24 @@ html.native-shell .app-layout {
   box-shadow: none;
 }
 
-/* Active and selected cards already use box-shadow. */
-[data-worktree-card-surface][data-worktree-card-menu-open] {
+/* Active and selected cards already use box-shadow. An agent row's own menu outlines just that row. */
+[data-worktree-card-surface][data-worktree-card-menu-open]:not(:has([data-agent-row-menu-open])) {
   outline: 1px solid color-mix(in oklab, var(--worktree-sidebar-ring) 60%, transparent);
   outline-offset: -1px;
+}
+
+/* Important: lineage rows set their own washes and inset rings later in this file. */
+.agent-disclosure-row[data-agent-row-menu-open] {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--worktree-sidebar-ring) 60%, transparent) !important;
+}
+
+.agent-disclosure-row[data-agent-row-menu-open]:not([data-focused-agent-pane='true']) {
+  background: var(--worktree-sidebar-accent) !important;
+}
+
+.agent-disclosure-row[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--ring);
 }
 
 /* #19624: mix text tokens toward sidebar in oklab for theme-stable perceptual dimming; preserve unread amber at full brightness. */

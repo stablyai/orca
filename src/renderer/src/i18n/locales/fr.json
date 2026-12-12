@@ -26597,6 +26597,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "Ouvrir",
+        "copyId": "Copier l'ID"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "Retirer {{name}} d'Orca ?",
         "ghostHostLine": "{{host}} n'est plus un hôte enregistré. Ses fichiers y restent.",

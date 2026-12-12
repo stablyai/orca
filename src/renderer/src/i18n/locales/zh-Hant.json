@@ -26533,6 +26533,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "開啟",
+        "copyId": "複製 ID"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "要從 Orca 中移除 {{name}}？",
         "ghostHostLine": "{{host}} 已不再是已儲存的主機。檔案會留在該主機上。",

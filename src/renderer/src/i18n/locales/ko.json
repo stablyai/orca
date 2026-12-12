@@ -25545,6 +25545,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "열기",
+        "copyId": "ID 복사"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "{{name}}을(를) Orca에서 제거할까요?",
         "ghostHostLine": "{{host}}은(는) 더 이상 저장된 호스트가 아닙니다. 파일은 그대로 남습니다.",

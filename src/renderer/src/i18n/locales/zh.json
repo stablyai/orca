@@ -25556,6 +25556,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "打开",
+        "copyId": "复制 ID"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "要从 Orca 中移除 {{name}}？",
         "ghostHostLine": "{{host}} 已不再是已保存的主机。文件会保留在该主机上",

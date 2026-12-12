@@ -26462,6 +26462,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "Aç",
+        "copyId": "Kimliği kopyala"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "{{name}} Orca'dan kaldırılsın mı?",
         "ghostHostLine": "{{host}} artık kayıtlı bir ana makine değil. Dosyalar orada kalır.",

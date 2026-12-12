@@ -25545,6 +25545,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "開く",
+        "copyId": "ID をコピー"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "{{name}} を Orca から削除しますか?",
         "ghostHostLine": "{{host}} は保存済みのホストではなくなりました。ファイルはそのホストに残ります。",
