@@ -5,6 +5,11 @@ import {
   MAIN_WINDOW_KEY,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import {
+  appendMainHeldPtyInput,
+  settleHeldPtyInput,
+  type MainHeldPtyInputSegment
+} from '../../ipc/pty/delivery/pty-window-holder-bridge'
 import type { WorkspaceOwnerDiff } from '../../../shared/window-ownership/window-owner-resolution'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
@@ -28,7 +33,7 @@ export async function quiesceAffectedSources(params: {
   readonly quiesceTimeoutMs: number
   readonly skipWindows?: ReadonlySet<string>
 }): Promise<{
-  readonly heldInputByPty: Map<string, string>
+  readonly heldInputByPty: Map<string, MainHeldPtyInputSegment[]>
   readonly quiescedTransfers: QuiescedTransferRecord[]
   readonly failedSources: QuiesceFailureRecord[]
 }> {
@@ -51,7 +56,7 @@ export async function quiesceAffectedSources(params: {
       workspacesBySource.set(change.fromWindowKey, [change.workspace])
     }
   }
-  const heldInputByPty = new Map<string, string>()
+  const heldInputByPty = new Map<string, MainHeldPtyInputSegment[]>()
   const quiescedTransfers: QuiescedTransferRecord[] = []
   const failedSources: QuiesceFailureRecord[] = []
   if (workspacesBySource.size === 0) {
@@ -85,16 +90,17 @@ export async function quiesceAffectedSources(params: {
           return
         }
         const allowedWorkspaces = new Set(workspaces)
-        for (const [ptyId, text] of Object.entries(response.heldInput)) {
-          if (text.length === 0) {
+        for (const [ptyId, segments] of Object.entries(response.heldInput)) {
+          if (segments.length === 0) {
             continue
           }
           // Only accept held input for PTYs bound to the workspaces requested in this release (R5).
           const ptyWorkspace = state.workspaceByPty.get(ptyId)
           if (!ptyWorkspace || !allowedWorkspaces.has(ptyWorkspace)) {
+            settleHeldPtyInput(segments, false)
             continue
           }
-          heldInputByPty.set(ptyId, (heldInputByPty.get(ptyId) ?? '') + text)
+          appendMainHeldPtyInput(heldInputByPty, ptyId, segments)
         }
         if (response.flushIncomplete && ports.windows.isLive(sourceWindowKey)) {
           failedSources.push({

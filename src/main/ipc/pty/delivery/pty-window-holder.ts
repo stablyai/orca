@@ -286,13 +286,16 @@ export class PtyWindowHolderRegistry {
 }
 
 export {
+  appendMainHeldPtyInput,
   clearPtyWindowHolder,
   disposeActivePtyWindowHolders,
   movePtyToWindow,
   resolvePtyHolderWindow,
   setActivePtyWindowHolderBridges,
   setDefaultPtyHolderWindow,
+  settleHeldPtyInput,
   type HeldInputRefusalReason,
   type HeldInputRefusedNotice,
+  type MainHeldPtyInputSegment,
   type MovePtyToWindowOptions
 } from './pty-window-holder-bridge'

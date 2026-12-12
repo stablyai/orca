@@ -41,8 +41,8 @@ export function subscribeRuntimeLayout(
   onStatus: (status: RuntimeLayoutStreamStatus) => void,
   /** Each frame's stream position, a skipped frame's too: a reply may name any frame. A frame
    *  that sends the stream back for a snapshot reports none; the snapshot's position covers it. */
-  onPosition?: (seq: number) => void
-): { close: () => void } {
+  onPosition?: (seq: number, isSnapshot?: boolean) => void
+): { close: () => void; resync?: (reason?: unknown) => void } {
   // Bumped whenever a stream is given up, so its late callbacks change nothing.
   let generation = 0
   let handle: { unsubscribe: () => void } | null = null
@@ -106,7 +106,7 @@ export function subscribeRuntimeLayout(
     resyncs += 1
     console.warn('[workspace-layout] layout stream resubscribes:', reason)
     release()
-    void open()
+    void open(true)
   }
 
   const receive = (streamGeneration: number, value: unknown): void => {
@@ -115,8 +115,10 @@ export function subscribeRuntimeLayout(
     }
     const seq = readWorkspaceLayoutFramePosition(value)
     const sourceSeq = readWorkspaceLayoutFrameSourcePosition(value)
+    let isSnapshot = false
     try {
       const frame = readWorkspaceLayoutStreamFrame(value)
+      isSnapshot = frame?.type === 'snapshot'
       // A newer host's frame type is skipped; a malformed frame of a known type lost a change.
       if (frame || isKnownWorkspaceLayoutFrameType(value)) {
         deliver(streamGeneration, frame)
@@ -132,7 +134,7 @@ export function subscribeRuntimeLayout(
     } finally {
       const position = sourceSeq ?? seq
       if (position !== undefined && streamGeneration === generation) {
-        onPosition?.(position)
+        onPosition?.(position, isSnapshot)
       }
     }
   }
@@ -179,11 +181,12 @@ export function subscribeRuntimeLayout(
     onFrame(frame)
   }
 
-  const open = async (): Promise<void> => {
+  const open = async (refresh = false): Promise<void> => {
     const streamGeneration = ++generation
     setStatus({ state: 'connecting' })
+    const subscribeParams = refresh && params.environmentId ? { ...params, refresh: true } : params
     try {
-      const opened = await subscribeRuntimeRpc(target, 'layout.subscribe', params, {
+      const opened = await subscribeRuntimeRpc(target, 'layout.subscribe', subscribeParams, {
         onEvent: (result) => receive(streamGeneration, result),
         onError: (error) => lose(streamGeneration, error),
         onClose: () => lose(streamGeneration)
@@ -207,6 +210,11 @@ export function subscribeRuntimeLayout(
         stop({ state: 'closed' })
       } else if (state === 'connecting' || state === 'live') {
         stop({ state: 'closed' })
+      }
+    },
+    resync: (reason: unknown = new Error('layout stream stalled')) => {
+      if (state === 'connecting' || state === 'live') {
+        resync(generation, reason)
       }
     }
   }

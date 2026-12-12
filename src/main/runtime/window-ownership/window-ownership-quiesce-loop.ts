@@ -1,3 +1,7 @@
+import {
+  appendMainHeldPtyInput,
+  type MainHeldPtyInputSegment
+} from '../../ipc/pty/delivery/pty-window-holder-bridge'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import type { WorkspaceOwnerChange } from '../../../shared/window-ownership/window-owner-resolution'
 import {
@@ -14,13 +18,11 @@ import type { WindowOwnershipState } from './window-ownership-state'
 const MAX_REQUIESCE_ROUNDS = 2
 
 function mergeHeldInputMaps(
-  target: Map<string, string>,
-  incoming: ReadonlyMap<string, string>
+  target: Map<string, MainHeldPtyInputSegment[]>,
+  incoming: ReadonlyMap<string, readonly MainHeldPtyInputSegment[]>
 ): void {
-  for (const [ptyId, text] of incoming) {
-    if (text.length > 0) {
-      target.set(ptyId, (target.get(ptyId) ?? '') + text)
-    }
+  for (const [ptyId, segments] of incoming) {
+    appendMainHeldPtyInput(target, ptyId, segments)
   }
 }
 
@@ -73,7 +75,7 @@ export async function quiesceAndCommitLoop(params: {
   readonly targetWindowKey?: string
   readonly skipQuiesceForWindows?: ReadonlySet<string>
   readonly commit: (args: {
-    readonly heldInputByPty: ReadonlyMap<string, string>
+    readonly heldInputByPty: ReadonlyMap<string, readonly MainHeldPtyInputSegment[]>
     readonly deliveredHeldPtys: Set<string>
     readonly quiescedWorkspacesBySource: ReadonlyMap<string, ReadonlySet<WorkspaceIdentity>>
     readonly allowReQuiesce: boolean
@@ -83,7 +85,7 @@ export async function quiesceAndCommitLoop(params: {
 > {
   const { state, ports, locked, quiesceTimeoutMs, targetWindowKey, skipQuiesceForWindows, commit } =
     params
-  const heldInputByPty = new Map<string, string>()
+  const heldInputByPty = new Map<string, MainHeldPtyInputSegment[]>()
   const deliveredHeldPtys = new Set<string>()
   const quiescedWorkspacesBySource = new Map<string, Set<WorkspaceIdentity>>()
   const quiescedTransfers: QuiescedTransferRecord[] = []

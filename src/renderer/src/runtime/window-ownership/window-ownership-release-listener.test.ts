@@ -110,14 +110,14 @@ describe('window ownership release listener draft flush budget', () => {
         transferId: 'tx-slow',
         workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/w1')]
       })
-      expect(captureOwnershipHeldInput('pty-1', 'typed-while-flushing')).toBe(true)
+      expect(captureOwnershipHeldInput('pty-1', 'typed-while-flushing', 'driving')).toBe(true)
 
       await vi.advanceTimersByTimeAsync(100)
 
       expect(replies).toEqual([
         {
           transferId: 'tx-slow',
-          heldInput: { 'pty-1': 'typed-while-flushing' },
+          heldInput: { 'pty-1': [{ data: 'typed-while-flushing', inputKind: 'driving' }] },
           flushIncomplete: true
         }
       ])

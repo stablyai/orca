@@ -81,6 +81,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
             windowKey,
             wanted,
             emit: forward,
+            ...(params?.refresh === true ? { refresh: true } : {}),
             onRefused: (code) => {
               refusedCode = code
               ended = true

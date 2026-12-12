@@ -57,6 +57,7 @@ export type SubscribeRemoteWindowOptions = {
   readonly wanted?: (key: string) => boolean
   readonly emit: (frame: WorkspaceLayoutStreamFrame) => void
   readonly onRefused?: (code: string) => void
+  readonly refresh?: boolean
 }
 
 export type RemoteLayoutStructuralDelta =

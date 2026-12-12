@@ -229,7 +229,7 @@ export async function executeGroupRelease(
     }
     const held = params.skipQuiesce
       ? {
-          byPty: new Map<string, string>(),
+          byPty: new Map(),
           delivered: new Set<string>(),
           transfers: [],
           failedSources: []

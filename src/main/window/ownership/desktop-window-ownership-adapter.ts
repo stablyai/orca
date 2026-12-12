@@ -5,7 +5,12 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
-import { clearPtyWindowHolder, movePtyToWindow } from '../../ipc/pty/delivery/pty-window-holder'
+import {
+  clearPtyWindowHolder,
+  movePtyToWindow,
+  settleHeldPtyInput,
+  type MainHeldPtyInputSegment
+} from '../../ipc/pty/delivery/pty-window-holder'
 import { scheduleRebuildAppMenu } from '../../menu/app-menu-rebuild-scheduler'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
@@ -73,35 +78,31 @@ export function installDesktopWindowOwnershipAdapter(
   const movePtyToOwnerKey = (
     ptyId: string,
     targetWindowKey: string,
-    heldInput?: string
+    heldInput?: readonly MainHeldPtyInputSegment[]
   ): boolean => {
+    const opts = heldInput && heldInput.length > 0 ? { heldInput } : undefined
     if (targetWindowKey === MAIN_WINDOW_KEY) {
       const mainEntry = appWindowByKey(MAIN_WINDOW_KEY)
-      if (!mainEntry) {
-        // Main is closed (§6.2): detach from source, drain heldInput, and leave unheld until main reopens.
-        return movePtyToWindow(ptyId, null, {
-          ...(heldInput ? { heldInput } : {}),
-          allowUnheldFallback: true
-        })
-      }
-      return movePtyToWindow(ptyId, mainEntry.window, heldInput ? { heldInput } : undefined)
+      return mainEntry
+        ? movePtyToWindow(ptyId, mainEntry.window, opts)
+        : movePtyToWindow(ptyId, null, { ...opts, allowUnheldFallback: true })
     }
     const targetEntry = appWindowByKey(targetWindowKey)
-    if (!targetEntry) {
-      return false
-    }
-    return movePtyToWindow(ptyId, targetEntry.window, heldInput ? { heldInput } : undefined)
+    return targetEntry ? movePtyToWindow(ptyId, targetEntry.window, opts) : false
   }
 
   const ipc = installDesktopWindowOwnershipIpc({
     runtime,
-    onLateHeldInput: (ptyId, text, allowedWorkspaces) => {
+    onLateHeldInput: (ptyId, segments, allowedWorkspaces) => {
       const ws = runtime.windowOwnership.workspaceOfPty(ptyId)
       if (!ws || !allowedWorkspaces.has(ws)) {
+        settleHeldPtyInput(segments, false)
         return
       }
       const ownerKey = runtime.windowOwnership.groups.ownerOfPty(ptyId) ?? MAIN_WINDOW_KEY
-      movePtyToOwnerKey(ptyId, ownerKey, text)
+      if (!movePtyToOwnerKey(ptyId, ownerKey, segments)) {
+        settleHeldPtyInput(segments, false)
+      }
     }
   })
 

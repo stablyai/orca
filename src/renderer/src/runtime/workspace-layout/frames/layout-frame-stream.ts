@@ -6,6 +6,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
   beginLayoutFramePositions,
+  clearLayoutFrameResync,
   endLayoutFramePositions,
   layoutFramePositionKey,
   noteLayoutFrameEpoch,
@@ -45,7 +46,11 @@ export function openLayoutFrameStream(
   const key = source.positionKey ?? layoutFramePositionKey(source.target)
   const local = source.target.kind === 'local' && !source.subscribeParams?.environmentId
   let open = true
-  beginLayoutFramePositions(key)
+  let resyncStream: (() => void) | undefined
+  const onStall = (): void => {
+    resyncStream?.()
+  }
+  beginLayoutFramePositions(key, onStall)
   const stream = subscribeRuntimeLayout(
     source.target,
     source.subscribeParams ?? {},
@@ -63,7 +68,7 @@ export function openLayoutFrameStream(
       if (status.state === 'connecting' && !open) {
         // The stream reopens after a loss; replies wait for its frames again.
         open = true
-        beginLayoutFramePositions(key)
+        beginLayoutFramePositions(key, resyncStream ? onStall : undefined)
         onOpen(true)
       } else if (status.state !== 'connecting' && status.state !== 'live') {
         open = false
@@ -73,10 +78,20 @@ export function openLayoutFrameStream(
       source.onStatus?.(status)
     },
     // After flush, check store before releasing replies: held tabs can still show the window’s tree.
-    (seq) => queueMicrotask(() => open && noteLayoutFramePosition(seq, key))
+    (seq, isSnapshot) =>
+      queueMicrotask(
+        () => open && noteLayoutFramePosition(seq, key, isSnapshot ? { snapshot: true } : undefined)
+      )
   )
+  resyncStream = stream.resync
+    ? () => stream.resync?.(new Error('layout stream stalled'))
+    : undefined
+  if (!resyncStream) {
+    clearLayoutFrameResync(key, onStall)
+  }
   return {
     close: () => {
+      clearLayoutFrameResync(key, onStall)
       stream.close()
       // A closed server stream sends no more frames: replies waiting on it show now.
       if (!local && open) {

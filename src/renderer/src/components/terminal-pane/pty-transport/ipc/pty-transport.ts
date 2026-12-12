@@ -2,6 +2,7 @@ import { watchAttachMiss } from './ipc-pty-attach-miss-hold'
 import { getConnectionExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { attachIpcPty } from './ipc-pty-attach'
 import { connectIpcPty } from './ipc-pty-connect'
+import { createIpcPtyInputMethods } from './ipc-pty-input-methods'
 import { createLocalPtySessionMetadataTracker } from './local-pty-effective-shell'
 import { createIpcPtySessionHandlers } from './ipc-pty-session-handlers'
 import { markTerminalProviderSessionLive } from '../../../terminal/provider-snapshots/terminal-provider-snapshot-revived-reask'
@@ -9,6 +10,9 @@ import { createPtyInputWriteQueue } from '../input/pty-input-write-queue'
 import { createPtyOutputProcessor } from '../output/pty-output-processor'
 import { createPtyPreconnectInputBuffer } from '../input/pty-preconnect-input-buffer'
 import {
+  clearPtyDetachedFromWindow,
+  isOwnershipReleaseHeld,
+  writeAcceptedPtyBatchOrHoldDuringRelease,
   writeAcceptedPtyOrHoldDuringRelease,
   writePtyOrHoldDuringRelease
 } from '../../../../runtime/window-ownership/pty-ownership-release-hold'
@@ -40,6 +44,8 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
     isWritable: (id) => !destroyed && connected && ptyId === id,
     write: writePtyOrHoldDuringRelease,
     writeAccepted: writeAcceptedPtyOrHoldDuringRelease,
+    writeAcceptedBatch: writeAcceptedPtyBatchOrHoldDuringRelease,
+    isHeldForOwnershipRelease: isOwnershipReleaseHeld,
     onDrainFailure: (id) => {
       if (ptyId === id) {
         storedCallbacks.onWriteUnavailable?.()
@@ -82,6 +88,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
   const bind = (id: string): void => {
     ptyId = id
     connected = true
+    clearPtyDetachedFromWindow(id)
     localMetadata.onBind(id)
     markTerminalProviderSessionLive(id)
   }
@@ -126,6 +133,15 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
           })
     })
   }
+
+  const inputMethods = createIpcPtyInputMethods({
+    opts,
+    inputWriteQueue,
+    preconnectInputBuffer,
+    isDestroyed: () => destroyed,
+    isConnected: () => connected,
+    getPtyId: () => ptyId
+  })
 
   return {
     getPendingEscapeTailAnsi: outputProcessor.getPendingEscapeTailAnsi,
@@ -228,48 +244,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
       storedCallbacks = {}
     },
 
-    sendInput(data, inputKind) {
-      if (!destroyed && inputKind === 'driving') {
-        opts.onDrivingInputAttempt?.(ptyId)
-      }
-      if (!destroyed && preconnectInputBuffer?.isBuffering()) {
-        return preconnectInputBuffer.enqueue(data, 'ordinary', inputKind, opts.onPreconnectInput)
-      }
-      return !destroyed && connected && ptyId
-        ? inputWriteQueue.enqueue(ptyId, data, inputKind)
-        : false
-    },
-
-    sendInputImmediate(data) {
-      if (!destroyed && preconnectInputBuffer?.isBuffering()) {
-        return preconnectInputBuffer.enqueue(
-          data,
-          'immediate',
-          'query-reply',
-          opts.onPreconnectInput
-        )
-      }
-      return !destroyed && connected && ptyId
-        ? inputWriteQueue.enqueueQueryReply(ptyId, data)
-        : false
-    },
-
-    ...(connectionId
-      ? {}
-      : {
-          async sendInputAccepted(data: string, inputKind: TerminalInputKind): Promise<boolean> {
-            if (!destroyed && inputKind === 'driving') {
-              opts.onDrivingInputAttempt?.(ptyId)
-            }
-            if (!destroyed && preconnectInputBuffer?.isBuffering()) {
-              return preconnectInputBuffer.enqueueAccepted(data, inputKind, opts.onPreconnectInput)
-            }
-            if (destroyed || !connected || !ptyId) {
-              return false
-            }
-            return inputWriteQueue.enqueueAccepted(ptyId, data, inputKind)
-          }
-        }),
+    ...inputMethods,
 
     claimViewport(cols, rows) {
       if (!connected || !ptyId) {

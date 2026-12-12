@@ -1,6 +1,10 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { clearOwnershipReleaseHoldForPty } from '../../../../runtime/window-ownership/pty-ownership-release-hold'
+import {
+  clearOwnershipReleaseHoldForPty,
+  clearPtyDetachedFromWindow,
+  markPtyDetachedFromWindow
+} from '../../../../runtime/window-ownership/pty-ownership-release-hold'
 import { getTerminalNoticeLifetime } from '../../provider-notices/terminal-notice-lifetime'
 import { captureTerminalNoticeExitHandler } from './pty-notice-exit'
 import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../../shared/terminal/replay/terminal-scrollback-limits'
@@ -122,6 +126,7 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
       clearProcessedPtyCharTotal(payload.id)
       clearReceivedPtyCharTotal(payload.id)
       clearOwnershipReleaseHoldForPty(payload.id)
+      clearPtyDetachedFromWindow(payload.id)
       const sidecars = ptyExitSidecars.get(payload.id)
       ptyExitSidecars.delete(payload.id)
       const primary = ptyExitHandlers.get(payload.id)
@@ -146,6 +151,7 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
     clearProcessedPtyCharTotal(payload.id)
     clearReceivedPtyCharTotal(payload.id)
     clearPreHandlerPtyState(payload.id)
+    markPtyDetachedFromWindow(payload.id)
     clearOwnershipReleaseHoldForPty(payload.id, { drainRemaining: true })
   })
   if (unsubscribeDetached) {

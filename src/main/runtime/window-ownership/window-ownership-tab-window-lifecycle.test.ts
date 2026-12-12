@@ -15,7 +15,7 @@ import { applyLayoutCommand } from '../../../shared/workspace-layout/workspace-l
 import type { WorkspaceLayoutModel } from '../../../shared/workspace-layout/workspace-layout-model'
 import '../../../shared/workspace-layout/persistence/workspace-layout-save'
 import { WindowOwnershipService } from './window-ownership'
-import type { WindowOwnershipPorts } from './window-ownership-ports'
+import type { MainOwnershipReleaseResponse, WindowOwnershipPorts } from './window-ownership-ports'
 
 const HOST = LOCAL_EXECUTION_HOST_ID
 const WS_ID = workspaceIdentityOf(HOST, WS)
@@ -47,11 +47,7 @@ function harness() {
     | ((
         windowKey: string,
         request: { transferId: string; tabIds?: readonly string[] }
-      ) => Promise<{
-        transferId: string
-        heldInput: Record<string, string>
-        flushIncomplete?: boolean
-      } | null>)
+      ) => Promise<MainOwnershipReleaseResponse | null>)
     | null = null
 
   const ports: WindowOwnershipPorts = {
@@ -93,8 +89,9 @@ function harness() {
       listRegisteredWindowKeys: () => [...live]
     },
     ptys: {
-      movePtyToWindow: (ptyId, to, text) => {
+      movePtyToWindow: (ptyId, to, segments) => {
         holders.set(ptyId, to)
+        const text = segments?.map((segment) => segment.data).join('')
         held.push({ ptyId, to, ...(text ? { text } : {}) })
         return true
       },
@@ -178,7 +175,7 @@ describe('tab window transfer failure and crash recovery lifecycle', () => {
     // 1. Draft flush incomplete on tab window close returns false, keeps the tab window and delivers held keys back.
     h.setReleaseOverride(async (_key, req) => ({
       transferId: req.transferId,
-      heldInput: { 'pty-b': 'draft-keys' },
+      heldInput: { 'pty-b': [{ data: 'draft-keys', inputKind: 'driving' }] },
       flushIncomplete: true
     }))
     const closeIncomplete = await h.service.handleWindowClosing(tabWindow, null)
@@ -209,10 +206,7 @@ describe('tab window transfer failure and crash recovery lifecycle', () => {
     const tabRendererId = h.rendererIds.get(tabWindow)!
 
     // Hold the workspace transfer lock with another tab move on the same workspace.
-    let resolveOtherRelease!: (res: {
-      transferId: string
-      heldInput: Record<string, string>
-    }) => void
+    let resolveOtherRelease!: (res: MainOwnershipReleaseResponse) => void
     let otherTransferId = ''
     h.setReleaseOverride(
       (_windowKey, request) =>

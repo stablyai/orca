@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import {
   isTerminalInputTooLarge,
@@ -12,6 +13,7 @@ import {
   isPtyWindowSlotLive,
   type HeldInputRefusalReason,
   type HeldInputRefusedNotice,
+  type MainHeldPtyInputSegment,
   type PtyWindowDeliverySlot
 } from './pty-window-holder'
 
@@ -73,23 +75,39 @@ function reportHeldInputRefused(
 export function writeHeldInputAfterMove(
   session: PtyIpcSession,
   ptyId: string,
-  heldInput: string,
+  heldInput: readonly MainHeldPtyInputSegment[],
   previousSlot: PtyWindowDeliverySlot | null,
   nextSlot: PtyWindowDeliverySlot | null,
   onHeldInputRefused?: (notice: HeldInputRefusedNotice) => void
 ): void {
-  const report = (error?: unknown): void =>
-    reportHeldInputRefused(
-      session,
-      ptyId,
-      heldInput,
-      previousSlot,
-      nextSlot,
-      onHeldInputRefused,
-      error
-    )
-  const runWrite = (): boolean | Promise<boolean> =>
-    session.writePtyInput({ id: ptyId, data: heldInput, inputKind: 'driving' })
+  if (heldInput.length === 0) {
+    return
+  }
+  const writeSegment = (segment: MainHeldPtyInputSegment): boolean | Promise<boolean> => {
+    const args = { id: ptyId, data: segment.data, inputKind: segment.inputKind }
+    if (segment.ackId !== undefined && ptyOwnership.get(ptyId) === LOCAL_EXECUTION_HOST_ID) {
+      return (session.writePtyInputAccepted ?? session.writePtyInput)(args)
+    }
+    return session.writePtyInput(args)
+  }
+  const finishSegment = (
+    segment: MainHeldPtyInputSegment,
+    accepted: boolean,
+    error?: unknown
+  ): void => {
+    if (!accepted) {
+      reportHeldInputRefused(
+        session,
+        ptyId,
+        segment.data,
+        previousSlot,
+        nextSlot,
+        onHeldInputRefused,
+        error
+      )
+    }
+    segment.onSettled?.(accepted)
+  }
   const trackTail = (tail: Promise<void>): void => {
     session.pendingHeldInputWriteByPty.set(ptyId, tail)
     void tail.finally(() => {
@@ -98,44 +116,56 @@ export function writeHeldInputAfterMove(
       }
     })
   }
+  const drainRemainingAsync = async (
+    firstPending: Promise<boolean>,
+    firstSegment: MainHeldPtyInputSegment,
+    nextIndex: number
+  ): Promise<void> => {
+    try {
+      finishSegment(firstSegment, await firstPending)
+    } catch (error) {
+      finishSegment(firstSegment, false, error)
+    }
+    for (let index = nextIndex; index < heldInput.length; index += 1) {
+      const segment = heldInput[index]
+      try {
+        finishSegment(segment, await writeSegment(segment))
+      } catch (error) {
+        finishSegment(segment, false, error)
+      }
+    }
+  }
 
   // Small held input writes synchronously; large pastes chain asynchronously to preserve order.
   const priorTail = session.pendingHeldInputWriteByPty.get(ptyId)
   if (!priorTail) {
-    let result: boolean | Promise<boolean>
-    try {
-      result = runWrite()
-    } catch (error) {
-      report(error)
-      return
-    }
-    if (typeof result === 'boolean') {
-      if (!result) {
-        report()
+    for (let index = 0; index < heldInput.length; index += 1) {
+      const segment = heldInput[index]
+      let result: boolean | Promise<boolean>
+      try {
+        result = writeSegment(segment)
+      } catch (error) {
+        finishSegment(segment, false, error)
+        continue
       }
+      if (typeof result === 'boolean') {
+        finishSegment(segment, result)
+        continue
+      }
+      trackTail(drainRemainingAsync(result, segment, index + 1))
       return
     }
-    trackTail(
-      result.then(
-        (accepted) => {
-          if (!accepted) {
-            report()
-          }
-        },
-        (error) => report(error)
-      )
-    )
     return
   }
 
   trackTail(
     priorTail.then(async () => {
-      try {
-        if (!(await runWrite())) {
-          report()
+      for (const segment of heldInput) {
+        try {
+          finishSegment(segment, await writeSegment(segment))
+        } catch (error) {
+          finishSegment(segment, false, error)
         }
-      } catch (error) {
-        report(error)
       }
     })
   )

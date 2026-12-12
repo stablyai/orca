@@ -178,6 +178,7 @@ export type PtyIpcSession = {
   ) => boolean
   setDefaultWindow: (window: PtyRendererDelivery | null | undefined) => PtyWindowDeliverySlot | null
   writePtyInput: (args: PtyWritePayload) => boolean | Promise<boolean>
+  writePtyInputAccepted?: (args: PtyWritePayload) => boolean | Promise<boolean>
 }
 
 const unsetSessionFn = (): never => {
