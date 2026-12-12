@@ -127,7 +127,8 @@ export function resolveChatRuntimeFields(
   }
 }
 
-function botNamed(runtime: OrcaRuntimeService, selector: string): Bot {
+/** A bot by id or name (any case), read from the roster alone: no bot's waits or items are built. */
+export function botNamed(runtime: OrcaRuntimeService, selector: string): Bot {
   runtime.bots.assertEnabled()
   const bots = runtime.bots.list()
   const key = selector.toLowerCase()

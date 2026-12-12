@@ -37,7 +37,7 @@ import { settleHttpLinkBrowserOpen } from './http-link-browser-completion'
 
 export type HttpLinkSourceOwner =
   | { kind: 'local' }
-  | { kind: 'runtime'; runtimeEnvironmentId: string }
+  | { kind: 'runtime'; runtimeEnvironmentId: string; executionHostId?: ExecutionHostId }
   | { kind: 'ssh'; connectionId: string }
   | { kind: 'unknown' }
 

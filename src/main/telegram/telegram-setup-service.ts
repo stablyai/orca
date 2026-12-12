@@ -202,6 +202,9 @@ export async function finishTelegramConnect(p: {
   const replace =
     p.input.replaceTelegramBotId !== telegramBotId ? p.input.replaceTelegramBotId : undefined
   const status = await commitTelegramLink(p.host, p.updateBot, cred, replace)
+  if (status) {
+    p.host.disableGroupPrivacy(telegramBotId)
+  }
   return status
     ? { status: 'connected', bot: status }
     : { status: 'auth_error', error: BOT_TELEGRAM_LINK_LIMIT }

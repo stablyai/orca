@@ -4,7 +4,7 @@ import { BotChatClose } from '../../../../shared/rpc-contract/bots-params'
 import { closeBotChat } from '../../../bots/bot-chat-close'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
-import { botNamed } from './bots-chats'
+import { botNamed } from './bots-chat-agent'
 import { namedOrCallerBot } from './bots-caller-bot'
 
 const BOT_CHAT_CLOSE_METHOD = defineMethod({

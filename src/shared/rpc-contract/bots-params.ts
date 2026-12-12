@@ -16,6 +16,7 @@ import { botLookAround, patchLookAround } from '../bots/bot-look-around'
 import { withBotOfferAnswer } from '../bots/bot-offer-answers'
 import { normalizeBotFallbackAgents } from '../bots/bot-fallback'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
+import { withUnrecordedBotHomeAgents } from '../bots/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
@@ -96,6 +97,9 @@ export const BotMemoryUndo = lazyZodSchema(() =>
   BotChat.extend({ id: requiredString('Missing change id') })
 )
 
+/** The calling bot's own asks, named by its run's token; there is no way to name another bot's. */
+export const BotAsks = lazyZodSchema(() => z.object({ botToken: OptionalString }))
+
 /** A bot's chats; from a bot's own chat with no botId, that bot's, with the calling chat marked. */
 export const BotChats = lazyZodSchema(() =>
   z.object({
@@ -169,7 +173,12 @@ export type BotHostUpdates = BotUpdateParams['updates'] &
   Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers'> &
   Pick<
     Bot,
-    'acceptedOffers' | 'handedPairedWorkspaces' | 'itemsSeen' | 'itemActivityMarks' | 'shares'
+    | 'acceptedOffers'
+    | 'handedPairedWorkspaces'
+    | 'itemsSeen'
+    | 'itemsCleared'
+    | 'itemActivityMarks'
+    | 'shares'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
@@ -341,5 +350,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
       next.fallbackAgents = normalized
     }
   }
-  return next
+  return rest.agent !== undefined && rest.agent !== bot.agent
+    ? withUnrecordedBotHomeAgents(next, bot.agent)
+    : next
 }

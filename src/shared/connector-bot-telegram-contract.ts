@@ -103,7 +103,8 @@ export type ConnectorTelegramFinishConnectInput = {
   botId: string
   token: string
   botUsername?: string
-  ownerUserId: string
+  /** Unset for a pasted token: the bot has no owner until its pair code is sent. */
+  ownerUserId?: string
   ownerName?: string
   ownerUsername?: string
   clearExistingWebhook?: boolean
@@ -115,6 +116,20 @@ export type ConnectorTelegramFinishConnectResult =
   | { status: 'connected'; bot: ConnectorTelegramBotStatus }
   | { status: 'webhook_conflict'; webhookUrl: string }
   | { status: 'auth_error'; error: string }
+
+/** Telegram rejected a pasted token. */
+export const BOT_TELEGRAM_TOKEN_REJECTED = 'unauthorized'
+/** A pasted token's bot already delivers its updates somewhere else. */
+export const BOT_TELEGRAM_TOKEN_IN_USE = 'conflict'
+/** Connecting failed for another reason; sending the same token again may work. */
+export const BOT_TELEGRAM_CONNECT_FAILED = 'connect_failed'
+/** The Telegram bot is no longer connected on that host. */
+export const BOT_TELEGRAM_NOT_CONNECTED = 'not_connected'
+
+/** A bot connected by token waits for its owner to send `code` in a DM. */
+export type ConnectorTelegramClaimResult =
+  | { status: 'pending'; bot: ConnectorTelegramBotStatus; code: string }
+  | { status: 'claimed'; bot: ConnectorTelegramBotStatus }
 
 export type ConnectorTelegramCheckPrivacyResult =
   | {

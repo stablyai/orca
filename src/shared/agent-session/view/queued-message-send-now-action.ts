@@ -5,8 +5,7 @@ import {
 
 export type QueuedMessageSendNowAction = 'steer' | 'interrupt' | 'send'
 
-/** Steer a running turn, interrupt it where the agent takes no mid-turn message or the card is
- *  for another agent, or send. */
+/** Steer, interrupt (no mid-turn messages, or a pick for another agent), or send. */
 export function queuedMessageCardSendNowAction(
   card: Pick<QueuedMessageCard, 'hold' | 'command' | 'targetsOtherAgent'>,
   agentWorking: boolean,

@@ -11,9 +11,17 @@ export type WindowsSecurityAddon = typeof WindowsSecurityModule
 /** Raw staged `.node` binaries omit `index.js`'s `hasNativeExport` wrapper, and stale builds may lack newer exports. */
 export type RawWindowsSecurityBinding = Omit<
   WindowsSecurityAddon,
-  'hasNativeExport' | 'compareAndWriteGenericCredential'
+  'hasNativeExport' | 'compareAndWriteGenericCredential' | 'dpapiUnprotectData' | 'dpapiProtectData'
 > &
-  Partial<Pick<WindowsSecurityAddon, 'hasNativeExport' | 'compareAndWriteGenericCredential'>>
+  Partial<
+    Pick<
+      WindowsSecurityAddon,
+      | 'hasNativeExport'
+      | 'compareAndWriteGenericCredential'
+      | 'dpapiUnprotectData'
+      | 'dpapiProtectData'
+    >
+  >
 
 /** The addon (every path namespaced, async writes ordered per path) and the token's user SID. */
 export type WindowsSecurity = {
@@ -204,6 +212,28 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
       isolatedSpawnBreaksAwayFromJob: () => raw.isolatedSpawnBreaksAwayFromJob(),
       tcpClientOwnerAsync: (clientHost, clientPort, serverHost, serverPort) =>
         raw.tcpClientOwnerAsync(clientHost, clientPort, serverHost, serverPort),
+      // hasNativeExport catches a stale PACKAGE binary too: index.js always defines the forwarder,
+      // so a plain typeof check would pass and the native call would throw a bare TypeError instead.
+      dpapiUnprotectData: (blob) => {
+        if (
+          typeof raw.dpapiUnprotectData !== 'function' ||
+          raw.hasNativeExport?.('dpapiUnprotectData') === false
+        ) {
+          throw new Error(
+            'dpapiUnprotectData is unavailable in windows-security; rebuild the addon'
+          )
+        }
+        return raw.dpapiUnprotectData(blob)
+      },
+      dpapiProtectData: (data) => {
+        if (
+          typeof raw.dpapiProtectData !== 'function' ||
+          raw.hasNativeExport?.('dpapiProtectData') === false
+        ) {
+          throw new Error('dpapiProtectData is unavailable in windows-security; rebuild the addon')
+        }
+        return raw.dpapiProtectData(data)
+      },
       // Staged orcad binaries are loaded directly (.node) without index.js's hasNativeExport wrapper.
       hasNativeExport: (name) =>
         typeof raw.hasNativeExport === 'function'

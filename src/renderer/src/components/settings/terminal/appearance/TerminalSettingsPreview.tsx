@@ -138,6 +138,7 @@ export function TerminalSettingsPreview({
     )
     skipInitialOptionMutationRef.current = true
     skipInitialThemeRewriteRef.current = true
+    Terminal.strings.promptLabel = t('terminal.inputAriaLabel', 'Terminal input')
     // Use DOM rendering to spare scarce WebGL contexts; disableStdin reaches xterm’s internal textarea when wrapper attributes cannot.
     const terminal = new Terminal({
       ...buildDefaultTerminalOptions(),
@@ -176,6 +177,12 @@ export function TerminalSettingsPreview({
     // Mount once; later changes flow through option-mutation effects.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    const promptLabel = t('terminal.inputAriaLabel', 'Terminal input')
+    Terminal.strings.promptLabel = promptLabel
+    terminalRef.current?.textarea?.setAttribute('aria-label', promptLabel)
+  }, [t])
 
   // Mutate options for normal xterm repaint; pinned rows/cols need no refit.
   useEffect(() => {

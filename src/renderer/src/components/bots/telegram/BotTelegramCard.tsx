@@ -21,7 +21,7 @@ import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { telegramCardFace } from './bot-telegram-card-face'
 import { telegramBotOpenUrl } from './telegram-setup-step'
-import { openTelegramSetup } from './TelegramSetupMount'
+import { openTelegramClaim, openTelegramSetup } from './TelegramSetupMount'
 
 const TELEGRAM = { id: 'telegram', Icon: TelegramIcon } as const
 
@@ -184,6 +184,20 @@ export function BotTelegramCard({
     openTelegramSetup(bot, link.telegramBotId)
   }
 
+  // Back to the pair code screen; the host makes a fresh code if the last one expired.
+  const finishSetup = (): void => {
+    void runCardAction(setBusy, async () => {
+      const res = await botTelegramCalls(bot.hostId).claimState({
+        telegramBotId: link.telegramBotId
+      })
+      if (res.ok && res.value.status === 'pending') {
+        openTelegramClaim(bot, { bot: res.value.bot, code: res.value.code })
+        return
+      }
+      void refreshBotTelegram(bot.hostId)
+    })
+  }
+
   const exportDiagnostics = (): void => {
     void runCardAction(setBusy, async () => {
       const res = await botTelegramCalls(bot.hostId).exportDiagnostics({
@@ -258,6 +272,14 @@ export function BotTelegramCard({
           { handle: face.handle }
         )}
       </TelegramNoticeStrip>
+    ) : face.kind === 'unclaimed' ? (
+      <TelegramNoticeStrip
+        actionLabel={t('bots.telegram.card.finishSetup', 'Finish setup')}
+        disabled={busy}
+        onAction={finishSetup}
+      >
+        {t('bots.telegram.card.waitingForPairCode', 'Waiting for the pair code')}
+      </TelegramNoticeStrip>
     ) : face.kind === 'auth-error' ? (
       <TelegramNoticeStrip
         actionLabel={t('bots.telegram.card.reconnect', 'Reconnect')}
@@ -315,7 +337,8 @@ export function BotTelegramCard({
               </p>
             </div>
           </BotConnectorSection>
-          <BotWhoCanAskInsetList bot={bot} service={people} />
+          {/* Nobody can ask yet, not even the owner: there is no owner until the code is sent. */}
+          {face.kind === 'unclaimed' ? null : <BotWhoCanAskInsetList bot={bot} service={people} />}
         </>
       }
     />
