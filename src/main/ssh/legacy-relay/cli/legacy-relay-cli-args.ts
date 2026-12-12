@@ -46,11 +46,17 @@ export function stringFlag(flags: Map<string, string | boolean>, name: string): 
 }
 
 export function numberFlag(flags: Map<string, string | boolean>, name: string): number | undefined {
-  const value = stringFlag(flags, name)
-  if (value === undefined) {
+  const raw = flags.get(name)
+  if (raw === undefined) {
     return undefined
   }
-  const parsed = Number(value)
+  if (typeof raw !== 'string') {
+    throw new Error(`--${name} requires a value; it was passed with none.`)
+  }
+  if (raw.trim() === '') {
+    throw new Error(`Invalid numeric value for --${name}`)
+  }
+  const parsed = Number(raw)
   if (!Number.isFinite(parsed)) {
     throw new Error(`Invalid numeric value for --${name}`)
   }
