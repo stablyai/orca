@@ -9,6 +9,7 @@ import type { OrcaManagedAuthGateState } from '../../../../shared/orca-profiles/
 import { isManagedAuthBlocked } from '../../../../shared/orca-profiles/orca-managed-auth-gate'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from './OrcaSignInProgress'
 import { ManagedSignInGateStatusError } from './ManagedSignInGateStatusError'
+import { appStoreActions } from '@/store/actions'
 
 function gateHeading(
   gate: OrcaManagedAuthGateState,
@@ -82,10 +83,10 @@ export function ManagedSignInGate({
   const t = useTranslate()
   const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
   const authStatusError = useAppStore((state) => state.orcaProfileAuthStatusError)
-  const fetchAuthStatus = useAppStore((state) => state.fetchOrcaProfileAuthStatus)
-  const refreshAuth = useAppStore((state) => state.refreshCurrentOrcaProfileAuth)
-  const selectOrg = useAppStore((state) => state.selectOrcaProfileOrg)
-  const signOut = useAppStore((state) => state.signOutCurrentOrcaProfile)
+  const fetchAuthStatus = appStoreActions.fetchOrcaProfileAuthStatus
+  const refreshAuth = appStoreActions.refreshCurrentOrcaProfileAuth
+  const selectOrg = appStoreActions.selectOrcaProfileOrg
+  const signOut = appStoreActions.signOutCurrentOrcaProfile
   const [retryingStatus, setRetryingStatus] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [switchingOrg, setSwitchingOrg] = useState(false)

@@ -56,6 +56,8 @@ type JournalTurnBuilder = {
   endPosition: PositionedJournalItem
   turnItemIds: Set<string>
   sentMidTurn?: boolean
+  answeredSteer?: boolean
+  notAnswered?: boolean
 }
 
 function isFoldableSelfOpenedTurn(
@@ -95,6 +97,8 @@ export async function buildAntigravityJournalTurns(input: {
   commandTurnItemIds: ReadonlySet<string>
   rejectedSubmissionIds: ReadonlySet<string>
   queuedSubmissionIds: ReadonlySet<string>
+  answeredSteerSubmissionIds?: ReadonlySet<string>
+  notAnsweredSubmissionIds?: ReadonlySet<string>
   hasForeignHistory: boolean
   priorBoundaryPosition: PositionedJournalItem | null
   signal: AbortSignal
@@ -218,7 +222,9 @@ export async function buildAntigravityJournalTurns(input: {
         sentMidTurn:
           scopedCandidate?.userItemId !== undefined &&
           scopedCandidate.userItemId !== scopedCandidate.itemId &&
-          scopedCandidate.userItemId !== item.itemId
+          scopedCandidate.userItemId !== item.itemId,
+        answeredSteer: input.answeredSteerSubmissionIds?.has(item.itemId) === true,
+        notAnswered: input.notAnsweredSubmissionIds?.has(item.itemId) === true
       }
       builders.push(entry)
       if (associated) {
@@ -300,7 +306,10 @@ export async function buildAntigravityJournalTurns(input: {
           startPosition: entry.startPosition,
           endPosition: entry.endPosition,
           turnItemIds: entry.turnItemIds,
-          unansweredSteer: entry.sentMidTurn === true && !hasAssistText
+          unansweredSteer:
+            !hasAssistText &&
+            (entry.notAnswered === true ||
+              (entry.sentMidTurn === true && entry.answeredSteer !== true))
         }
       })
   }
