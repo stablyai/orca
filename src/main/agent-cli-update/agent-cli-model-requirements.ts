@@ -33,7 +33,7 @@ const listSchema = lazyZodSchema(() =>
 export type AgentCliModelRequirementList = z.infer<typeof listSchema>
 
 const BUNDLED_LIST = listSchema.parse(bundled)
-let lastSeenSignature = JSON.stringify(BUNDLED_LIST)
+let lastInvalidatedSignature = JSON.stringify(BUNDLED_LIST)
 
 async function fetchList(): Promise<AgentCliModelRequirementList> {
   const response = await getMainHttpClient().fetch(LIST_URL, {
@@ -50,9 +50,7 @@ const readPublishedList = createAgentCliCachedLookup('model list', fetchList)
 
 /** The published list, else the one this build shipped with. */
 async function currentList(): Promise<AgentCliModelRequirementList> {
-  const list = (await readPublishedList()) ?? BUNDLED_LIST
-  lastSeenSignature = JSON.stringify(list)
-  return list
+  return (await readPublishedList()) ?? BUNDLED_LIST
 }
 
 export async function refreshModelRequirementsOnDemand(): Promise<{
@@ -61,8 +59,8 @@ export async function refreshModelRequirementsOnDemand(): Promise<{
 }> {
   const list = (await readPublishedList({ onDemandTtlMs: ON_DEMAND_TTL_MS })) ?? BUNDLED_LIST
   const signature = JSON.stringify(list)
-  const changed = signature !== lastSeenSignature
-  lastSeenSignature = signature
+  const changed = signature !== lastInvalidatedSignature
+  lastInvalidatedSignature = signature
   return { list, changed }
 }
 

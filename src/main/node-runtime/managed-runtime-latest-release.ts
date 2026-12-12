@@ -21,7 +21,8 @@ export function hourlyLookup<T>(
   let latest: { value: T; at: number; invalidated?: boolean } | null = null
   let lookup: Promise<void> | null = null
   let generation = 0
-  return {
+  let lookupGeneration = 0
+  const api: HourlyLookup<T> = {
     latest: () => latest?.value,
     invalidate: () => {
       generation += 1
@@ -30,13 +31,23 @@ export function hourlyLookup<T>(
       }
     },
     refresh: async (signal) => {
+      const targetGeneration = generation
       if (latest && !latest.invalidated && Date.now() - latest.at < REFRESH_MS) {
         return
       }
-      lookup ??= lookUp()
+      if (!lookup) {
+        signal?.throwIfAborted()
+        lookupGeneration = generation
+        lookup = lookUp()
+      }
+      const joinedGeneration = lookupGeneration
       await waitForPromiseWithSignal(lookup, signal)
+      if (joinedGeneration < targetGeneration) {
+        return api.refresh(signal)
+      }
     }
   }
+  return api
 
   function lookUp(): Promise<void> {
     const deadline = AbortSignal.timeout(LOOKUP_DEADLINE_MS)

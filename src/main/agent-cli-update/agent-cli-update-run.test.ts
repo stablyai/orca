@@ -195,7 +195,6 @@ describe('runAgentCliUpdate', () => {
     refreshModelRequirementsOnDemand.mockResolvedValueOnce({ list: { models: [] }, changed: false })
     await checkAgentCliUpdates({}, ['codex'], { refreshModelList: true })
     expect(invalidateAgentCliReleaseCache).not.toHaveBeenCalled()
-
     const req = { id: 'gpt-next', name: 'GPT-Next', minVersion: '0.173.0' }
     refreshModelRequirementsOnDemand.mockResolvedValueOnce({
       list: { models: [{ agent: 'codex', ...req }] },
@@ -203,7 +202,6 @@ describe('runAgentCliUpdate', () => {
     })
     latestAgentCliRelease.mockResolvedValueOnce('0.173.0')
     readSplitModelsNeedingCliUpdate.mockResolvedValueOnce({ reachable: [req], channelLagged: [] })
-
     expect(await checkAgentCliUpdates({}, ['codex'], { refreshModelList: true })).toMatchObject({
       updates: [
         { agent: 'codex', installedVersion: '0.172.0', latestVersion: '0.173.0', models: [req] }
@@ -217,12 +215,13 @@ describe('runAgentCliUpdate', () => {
     const opus = { id: 'claude-opus-5-5', name: 'Opus 5.5', minVersion: '2.1.280' }
     const switchCmd = 'brew uninstall --cask claude-code && brew install --cask claude-code@latest'
     readSplitModelsNeedingCliUpdate.mockResolvedValue({ reachable: [], channelLagged: [opus] })
-
+    const mockBrew = (latestCask: string) =>
+      latestAgentCliRelease.mockImplementation(async (s: AgentCliReleaseSource) =>
+        s.kind === 'homebrew-cask' && s.cask === 'claude-code@latest' ? latestCask : '2.1.275'
+      )
     found = '/opt/homebrew/Caskroom/claude-code/2.1.275/claude'
     onDisk = new Map([[found, '2.1.275']])
-    latestAgentCliRelease.mockImplementation(async (s: AgentCliReleaseSource) =>
-      s.kind === 'homebrew-cask' && s.cask === 'claude-code@latest' ? '2.1.280' : '2.1.275'
-    )
+    mockBrew('2.1.280')
     expect(await checkAgentCliUpdates({}, ['claude'])).toEqual({
       updates: [],
       current: ['claude'],
@@ -236,13 +235,10 @@ describe('runAgentCliUpdate', () => {
         }
       ]
     })
-
     // Behind stable cask when @latest < minVersion: updates[] + channelLags without switchCommand.
     found = '/opt/homebrew/Caskroom/claude-code/2.1.270/claude'
     onDisk.set(found, '2.1.270')
-    latestAgentCliRelease.mockImplementation(async (s: AgentCliReleaseSource) =>
-      s.kind === 'homebrew-cask' && s.cask === 'claude-code@latest' ? '2.1.279' : '2.1.275'
-    )
+    mockBrew('2.1.279')
     const behindLag = await checkAgentCliUpdates({}, ['claude'])
     expect(behindLag.updates).toHaveLength(1)
     expect(behindLag.channelLags).toEqual([
@@ -253,7 +249,6 @@ describe('runAgentCliUpdate', () => {
         models: [opus]
       }
     ])
-
     // Already on claude-code@latest: never emits switchCommand.
     found = '/opt/homebrew/Caskroom/claude-code@latest/2.1.275/claude'
     onDisk.set(found, '2.1.275')

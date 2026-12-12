@@ -38,7 +38,8 @@ export function applyAgentCliCheckAnswer(
 ): AgentCliUpdateHost {
   const nextUpdates = mergeByAgent(host.updates, updates, eligible)
   const nextLags = mergeByAgent(host.channelLags ?? [], channelLags, eligible)
-  const runs = agentCliUpdateRunsAfterCheck(host.runs, atLatest, sentAt)
+  const eligibleAtLatest = atLatest?.filter((agent) => eligible.has(agent))
+  const runs = agentCliUpdateRunsAfterCheck(host.runs, eligibleAtLatest, sentAt)
   const stale = host.updated !== undefined && nextUpdates.some((u) => host.updated?.[u.agent])
   if (
     runs === host.runs &&

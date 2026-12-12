@@ -27,3 +27,19 @@ it('forces the next refresh after invalidate while preserving the last value on 
   await lookup.refresh()
   expect(lookup.latest()).toBe('2.1.280')
 })
+
+it('completes a post-invalidation refresh when invalidate runs mid-flight', async () => {
+  let resolveFirst!: (v: string) => void
+  const fetchLatest = vi
+    .fn<() => Promise<string>>()
+    .mockImplementationOnce(() => new Promise<string>((r) => (resolveFirst = r)))
+    .mockResolvedValueOnce('2.1.280')
+  const lookup = hourlyLookup(fetchLatest)
+  const first = lookup.refresh()
+  lookup.invalidate()
+  const refreshed = lookup.refresh()
+  resolveFirst('2.1.275')
+  await Promise.all([first, refreshed])
+  expect(lookup.latest()).toBe('2.1.280')
+  expect(fetchLatest).toHaveBeenCalledTimes(2)
+})

@@ -20,7 +20,9 @@ export function createAgentCliCachedLookup<T>(
     null
   let lookup: Promise<void> | null = null
   let gen = 0
+  let lookupGen = 0
   const read = async (options?: { onDemandTtlMs?: number }): Promise<T | null> => {
+    const targetGen = gen
     const now = Date.now()
     const ttl =
       last?.failures === 0 && options?.onDemandTtlMs !== undefined
@@ -28,6 +30,9 @@ export function createAgentCliCachedLookup<T>(
         : (last?.ttlMs ?? 0)
     if (!last || now < last.at || (last.failures === 0 && last.stale) || now - last.at >= ttl) {
       const startedGen = gen
+      if (!lookup) {
+        lookupGen = startedGen
+      }
       lookup ??= Promise.resolve()
         .then(fetchValue)
         .then((value) => {
@@ -51,7 +56,11 @@ export function createAgentCliCachedLookup<T>(
         .finally(() => {
           lookup = null
         })
+      const joinedGen = lookupGen
       await lookup
+      if (joinedGen < targetGen && last?.failures === 0 && last.stale) {
+        return read(options)
+      }
     }
     return last?.value ?? null
   }

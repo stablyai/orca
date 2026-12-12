@@ -216,4 +216,20 @@ describe('release lookup failure backoff', () => {
     vi.setSystemTime(Date.now() + 1_000)
     expect(await latestAgentCliRelease(codexSource)).toBe('0.174.0')
   })
+
+  it('re-fetches before returning when invalidate happens during an in-flight lookup', async () => {
+    let done!: (res: Response) => void
+    fetch
+      .mockImplementationOnce(() => new Promise<Response>((r) => (done = r)))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tag_name: 'rust-v0.173.0' })))
+    const { invalidateAgentCliReleaseCache, latestAgentCliRelease } =
+      await import('./agent-cli-latest-release')
+    const first = latestAgentCliRelease(codexSource)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    invalidateAgentCliReleaseCache()
+    const refreshed = latestAgentCliRelease(codexSource)
+    done(new Response(JSON.stringify({ tag_name: 'rust-v0.172.0' })))
+    expect(await Promise.all([first, refreshed])).toEqual(['0.172.0', '0.173.0'])
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
 })
