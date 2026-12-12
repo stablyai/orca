@@ -61,6 +61,7 @@ export async function runLegacyRelayCliCall<T>(
       abort()
     }
   }, SWITCH_POLL_MS)
+  revoked.unref?.()
   try {
     if (relaySignal.aborted) {
       abort()

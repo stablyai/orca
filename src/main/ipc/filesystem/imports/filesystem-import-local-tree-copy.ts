@@ -12,6 +12,7 @@ import {
 } from '../../../filesystem/asar-transparent-fs'
 import { assertWindowsUsableEntryName } from '../../../filesystem/windows-entry-name'
 import { assertNotCopyIntoSelf } from '../../../../shared/copy-path'
+import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
 
 export async function preScanForSymlinks(dirPath: string): Promise<boolean> {
   const entries = await readdirWithFileTypes(dirPath)
@@ -45,7 +46,7 @@ export async function recursiveCopyDir(srcDir: string, destDir: string): Promise
 
 async function copyDirectoryContents(srcDir: string, destDir: string): Promise<void> {
   const entries = await readdirWithFileTypes(srcDir)
-  for (const entry of entries) {
+  await mapWithConcurrencyUntilFailure(entries, 8, async (entry) => {
     const srcPath = join(srcDir, entry.name)
     const dstPath = join(destDir, entry.name)
     const statResult = await lstat(srcPath)
@@ -56,13 +57,13 @@ async function copyDirectoryContents(srcDir: string, destDir: string): Promise<v
       assertWindowsUsableEntryName(dstPath)
       await mkdir(dstPath, { recursive: false })
       await copyDirectoryContents(srcPath, dstPath)
-      continue
+      return
     }
     if (!statResult.isFile()) {
       throw new Error(`Unsupported file type in '${entry.name}'`)
     }
     await copyLocalFileNoFollow(srcPath, dstPath, statResult)
-  }
+  })
 }
 
 export async function copyLocalFileNoFollow(

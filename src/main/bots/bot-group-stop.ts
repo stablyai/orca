@@ -1,6 +1,7 @@
 import { botGroupRemoteKey, botGroupRoom } from '../../shared/bots/bot-group'
 import { structuredAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { mapWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -90,7 +91,7 @@ async function returnStoppedQueuedCards(
   groupId: string
 ): Promise<void> {
   let returned = false
-  for (const sessionId of sessionIds) {
+  await mapWithConcurrency(sessionIds, 8, async (sessionId) => {
     const { journal } = await host.conversation(sessionId)
     const stopped = (await journal.queuedMessages.list()).flatMap((card) => {
       const message =
@@ -100,14 +101,14 @@ async function returnStoppedQueuedCards(
       return message ? [{ message, operationId: card.messageId }] : []
     })
     if (stopped.length === 0) {
-      continue
+      return
     }
     await journal.queuedMessages.returnStopped(stopped.map(({ operationId }) => operationId))
     for (const { message, operationId } of stopped) {
       recordTurnError(groups, message.id, operationId, new BotFailureError('groupTurnInactive'))
     }
     returned = true
-  }
+  })
   if (returned) {
     groups.changed(groupId)
   }

@@ -11,6 +11,7 @@ import {
 } from '../../shared/bots/bot-group'
 import type { Bot } from '../../shared/bot-types'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
 import {
   deliverPeerMail,
   peerMailPairing,
@@ -50,15 +51,19 @@ export async function checkRemoteComputers(
 ): Promise<Map<string, string>> {
   const group = groupId === undefined ? undefined : groups.store.get(groupId)
   const kept = new Set((group?.remoteMembers ?? []).map(botGroupRemoteKey))
-  const computers = new Map<string, string>()
-  for (const environmentId of new Set(
-    (requested ?? [])
-      .filter((bot) => !kept.has(botGroupRemoteKey(bot)))
-      .map((bot) => bot.environmentId)
-  )) {
-    computers.set(environmentId, (await requireRemoteComputer(groups, environmentId)).name)
-  }
-  return computers
+  const envIds = [
+    ...new Set(
+      (requested ?? [])
+        .filter((bot) => !kept.has(botGroupRemoteKey(bot)))
+        .map((bot) => bot.environmentId)
+    )
+  ]
+  const resolved = await mapWithConcurrencyUntilFailure(
+    envIds,
+    4,
+    async (id) => [id, (await requireRemoteComputer(groups, id)).name] as const
+  )
+  return new Map(resolved)
 }
 
 /**

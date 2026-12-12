@@ -134,6 +134,7 @@ export function checkForwardChannel(
         }
       }
       poll = setInterval(check, FORWARD_CHANNEL_FAILURE_LOG_POLL_MS)
+      poll.unref?.()
       check()
     }
     const dial = (): void => {
@@ -147,6 +148,7 @@ export function checkForwardChannel(
           everConnected = true
           clearTimeout(timer)
           timer = setTimeout(onTimeout, channelTimeoutMs)
+          timer.unref?.()
         }
         current.write(FORWARD_CHANNEL_CHECK_BYTES)
       })
@@ -158,6 +160,7 @@ export function checkForwardChannel(
         } else if (!settled) {
           // Why: the startup wait can end on its grace timer before ssh has bound the listener.
           redial = setTimeout(dial, FORWARD_CHANNEL_REDIAL_MS)
+          redial.unref?.()
         }
       })
     }

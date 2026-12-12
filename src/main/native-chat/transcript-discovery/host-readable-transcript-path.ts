@@ -116,6 +116,7 @@ let getAdditionalCodexHomePaths: (() => readonly string[]) | undefined
 const guestRealDirs = new Map<string, { realDir: Promise<string | null>; expiresAt: number }>()
 // Also bounds how long a retargeted symlink keeps resolving to its former directory.
 const GUEST_REAL_DIR_TTL_MS = 30_000
+const MAX_GUEST_REAL_DIRS = 512
 
 export function configureHostReadableTranscriptPathSources(options: {
   getAdditionalCodexHomePaths?: () => readonly string[]
@@ -172,12 +173,24 @@ async function guestSymlinkTarget(
 ): Promise<string | null> {
   const dir = posix.dirname(guestPath)
   const key = `${distro}\0${dir}`
+  const now = Date.now()
   let entry = guestRealDirs.get(key)
-  if (!entry || Date.now() >= entry.expiresAt) {
+  if (!entry || now >= entry.expiresAt) {
+    for (const [cachedKey, cached] of guestRealDirs) {
+      if (now >= cached.expiresAt) {
+        guestRealDirs.delete(cachedKey)
+      }
+    }
+    if (guestRealDirs.size >= MAX_GUEST_REAL_DIRS) {
+      const oldest = guestRealDirs.keys().next().value
+      if (oldest !== undefined) {
+        guestRealDirs.delete(oldest)
+      }
+    }
     const resolve = deps.resolveGuestRealDir ?? resolveGuestRealDirUnlessStopped
     entry = {
       realDir: resolve(distro, dir).catch(() => null),
-      expiresAt: Date.now() + GUEST_REAL_DIR_TTL_MS
+      expiresAt: now + GUEST_REAL_DIR_TTL_MS
     }
     guestRealDirs.set(key, entry)
   }
