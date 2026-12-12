@@ -50,7 +50,7 @@ function assertRegisteredRepo(repoPath: string, store: Store, repoId?: string): 
   return repo
 }
 
-function assertRegisteredRepoForBranch(
+export function assertRegisteredRepoForBranch(
   args: Pick<HostedReviewForBranchArgs, 'repoPath' | 'repoId' | 'repoOwnerExecutionHostId'>,
   store: Store
 ): Repo {
@@ -75,7 +75,7 @@ function assertRegisteredRepoForBranch(
   return matches[0]
 }
 
-async function resolveHostedReviewWorktreePath(
+export async function resolveHostedReviewWorktreePath(
   repo: Repo,
   store: Store,
   worktreePath: string | undefined,

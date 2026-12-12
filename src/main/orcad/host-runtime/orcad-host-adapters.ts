@@ -13,6 +13,8 @@ import { getOrcadCliLauncherPath } from '../serve-startup/orcad-cli-launcher'
 import { createOrcadSecretStore, type OrcadSecretStore } from '../credentials/orcad-secret-store'
 import { setSpeechServiceFactories } from '../../speech/speech-runtime-service'
 import { orcadSpeechServiceFactories } from './orcad-speech-services'
+import { createOrcadCnbReviewCredential } from '../credentials/orcad-cnb-review-credential'
+import { setCnbReviewCredentialManagement } from '../../host/cnb-review-credential'
 
 let quitRegisteredHandlers = (): void => {}
 
@@ -64,5 +66,8 @@ export function installOrcadHostAdapters(): void {
   setAppEnvironment(createNodeAppEnvironment())
   orcadSecretStore = createOrcadSecretStore()
   setSecretStore(orcadSecretStore)
+  setCnbReviewCredentialManagement(
+    createOrcadCnbReviewCredential(resolveOrcadPath('userData'), orcadSecretStore)
+  )
   setSpeechServiceFactories(orcadSpeechServiceFactories)
 }

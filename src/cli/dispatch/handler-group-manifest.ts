@@ -44,6 +44,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: ['account add', 'account list', 'account select', 'account rm'],
     load: async () => (await import('../accounts/account.js')).ACCOUNT_HANDLERS
   },
+  {
+    name: 'cnb-review-credential',
+    keys: ['account cnb set', 'account cnb clear'],
+    load: async () => (await import('../accounts/cnb-review-credential.js')).CNB_CREDENTIAL_HANDLERS
+  },
   AUTH_HANDLER_GROUP,
   {
     name: 'artifacts',

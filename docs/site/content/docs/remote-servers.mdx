@@ -37,6 +37,12 @@ orca account add --agent codex
 orca account list
 ```
 
+For native CNB pull requests and checks, configure a separate CNB access token on the standalone
+Orca server. Pipe it from a secret manager to `orca account cnb set` on that server. The command
+reads stdin, and the server stores the token sealed with its account-private credential key. Storage
+requires sealing to be available. Run `orca account cnb clear` to remove the saved token. Desktop
+Orca continues to manage its own CNB credential under **Settings → Integrations**.
+
 Install or refresh agent skills without a Settings UI:
 
 ```bash
