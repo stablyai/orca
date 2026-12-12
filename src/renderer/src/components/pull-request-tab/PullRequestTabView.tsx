@@ -131,6 +131,10 @@ export function PullRequestTabView({
     (filePath: string) => setTabState({ reviewKey, tab: 'diff', scrollToFilePath: filePath }),
     [reviewKey]
   )
+  const handleScrollToFileHandled = useCallback(
+    () => setTabState((prev) => ({ ...prev, scrollToFilePath: null })),
+    []
+  )
 
   const diffStats = useMemo(() => {
     let additions = 0
@@ -231,9 +235,7 @@ export function PullRequestTabView({
             baseSha={details?.baseSha}
             pendingViewedPaths={liveDetails.pendingViewedPaths}
             scrollToFilePath={scrollToFilePath}
-            onScrollToFileHandled={() =>
-              setTabState((prev) => ({ ...prev, scrollToFilePath: null }))
-            }
+            onScrollToFileHandled={handleScrollToFileHandled}
             onRetry={liveDetails.invalidateCurrentDetailsCache}
             onCommentAdded={(comment) => {
               liveDetails.appendOptimisticComment(comment)

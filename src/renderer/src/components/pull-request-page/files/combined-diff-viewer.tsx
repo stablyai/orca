@@ -302,8 +302,10 @@ export function PRFilesCombinedDiffViewer({
     [prUrl]
   )
 
-  const imageUploadAddress = () =>
-    githubCommentImageUploadAddress({ repoPath, repoId, sourceContext, type: 'pr', prRepo })
+  const imageUploadAddress = useCallback(
+    () => githubCommentImageUploadAddress({ repoPath, repoId, sourceContext, type: 'pr', prRepo }),
+    [prRepo, repoId, repoPath, sourceContext]
+  )
 
   const handleAddLineComment = useCallback(
     async (
