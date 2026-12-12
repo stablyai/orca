@@ -16,7 +16,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { WorkspaceEmojiSuggestionPopover } from '@/components/workspace-emoji/WorkspaceEmojiSuggestionPopover'
 import type { WorktreeJumpPaletteController } from './use-worktree-jump-palette-controller'
-import { WorktreeJumpPaletteEntry } from './rows/worktree-jump-palette-entry'
+import { WorktreeJumpPaletteEntryList } from './rows/worktree-jump-palette-entry'
 import { WorktreeJumpPaletteLoadingSkeleton } from './rows/worktree-jump-palette-loading-skeleton'
 import { usePaletteKeyboardSelectionReveal } from './selection/use-palette-keyboard-selection-reveal'
 import { FooterKey, PaletteState } from './rows/worktree-jump-palette-row-content'
@@ -228,14 +228,7 @@ export function WorktreeJumpPaletteSurface({
                 {controller.botScopeNote}
               </div>
             ) : null}
-            {controller.listEntries.map((entry, index) => (
-              <WorktreeJumpPaletteEntry
-                key={controller.listEntryRenderKeys[index] ?? entry.id}
-                entry={entry}
-                renderKey={controller.listEntryRenderKeys[index] ?? entry.id}
-                controller={controller}
-              />
-            ))}
+            <WorktreeJumpPaletteEntryList controller={controller} />
           </>
         )}
         <WorktreeJumpPaletteTaskSearchStatus

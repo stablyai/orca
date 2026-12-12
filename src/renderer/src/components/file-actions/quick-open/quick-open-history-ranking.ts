@@ -7,16 +7,25 @@ import {
 // One listing serves every keystroke; rebuilding its membership set per query scanned it all again.
 const availablePaths = new WeakMap<readonly string[], ReadonlySet<string>>()
 
-export function rankQuickOpenFilesWithHistory(
-  query: string,
-  files: readonly string[],
-  history: readonly string[]
-): { path: string; score: number }[] {
+function getAvailableQuickOpenPaths(files: readonly string[]): ReadonlySet<string> {
   let available = availablePaths.get(files)
   if (!available) {
     available = new Set(files)
     availablePaths.set(files, available)
   }
+  return available
+}
+
+export function hasAvailableQuickOpenFile(files: readonly string[], candidate: string): boolean {
+  return candidate.length > 0 && getAvailableQuickOpenPaths(files).has(candidate)
+}
+
+export function rankQuickOpenFilesWithHistory(
+  query: string,
+  files: readonly string[],
+  history: readonly string[]
+): { path: string; score: number }[] {
+  const available = getAvailableQuickOpenPaths(files)
   const eligibleHistory = history.filter((path) => available.has(path))
   const recent = rankQuickOpenFiles(
     query,

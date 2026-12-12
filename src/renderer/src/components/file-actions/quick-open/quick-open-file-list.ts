@@ -93,7 +93,7 @@ export function useRuntimeFileListForWorktree({
   const excludeRequest = useKeyedExcludeRequest(target.excludeRequest)
 
   const operationOwner = useFileListOperationOwner(worktreeId)
-  const operationOwnerKey = JSON.stringify(operationOwner)
+  const operationOwnerKey = useMemo(() => JSON.stringify(operationOwner), [operationOwner])
   const operationOwnerRef = useRef(operationOwner)
   operationOwnerRef.current = operationOwner
   const operationRoute = getFileExplorerOperationRoute(operationOwner)
@@ -114,7 +114,10 @@ export function useRuntimeFileListForWorktree({
   const remoteQueryTooLarge = usesRuntimePathSearch && isQuickOpenRemoteQueryTooLarge(remoteQuery)
   const includeIgnored = useAppStore((state) => state.settings?.showGitIgnoredFiles ?? true)
   const followSymlinks = useAppStore((state) => state.settings?.followSymlinkedDirectories ?? false)
-  const recentKey = JSON.stringify(recentPaths ?? [])
+  const recentKey = useMemo(
+    () => (recentPaths?.length ? recentPaths.join('\0') : ''),
+    [recentPaths]
+  )
   const listingKey = `${worktreePath ?? ''}\n${operationOwnerKey}\n${excludeRequest.key}\n${includeIgnored}\n${followSymlinks}\n${activeTargetStatus ?? ''}`
   // Why: a capped listing can omit matches, so only then pay for a host scan per query.
   const hostNameFilter =
