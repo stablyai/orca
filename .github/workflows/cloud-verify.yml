@@ -30,14 +30,13 @@ defaults:
     working-directory: cloud
 
 jobs:
-  # Public-repository hosted runners preserve Blacksmith allowance for macOS.
   security:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     name: Secret scan
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 1
 
@@ -87,28 +86,33 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-pnpm
         with:
           package-json-file: cloud/package.json
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
-          check-latest: true
+          package-manager-cache: false
 
       - run: pnpm install --frozen-lockfile
       - name: Audit production and development dependencies
+        id: cloud-audit
+        background: true
         run: pnpm audit --json > security-dependencies.json
-      - uses: actions/upload-artifact@v4
+      - run: pnpm build
+      - run: pnpm typecheck
+      - wait: cloud-audit
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: cloud-dependency-audit
           path: cloud/security-dependencies.json
           retention-days: 30
-      - run: pnpm build
-      - run: pnpm typecheck
 
   containers:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
@@ -123,7 +127,18 @@ jobs:
       APP: ${{ matrix.app }}
       TRIVY_IMAGE: aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            cloud
+            src/packages/process-host
+          persist-credentials: false
+
+      - name: Pull Trivy image
+        id: trivy-image
+        background: true
+        run: docker pull -q "$TRIVY_IMAGE"
 
       - name: Build or resolve the runtime image
         run: |
@@ -144,6 +159,8 @@ jobs:
             node --input-type=module -e "await import(\"./apps/$1/dist/$module.js\")"
           ' sh "$APP"
 
+      - wait: trivy-image
+
       - name: Scan every severity and retain the complete inventory
         run: |
           mkdir -p security-reports
@@ -162,7 +179,7 @@ jobs:
             --ignorefile '' --show-suppressed --exit-code 1 \
             /repo/security-reports/fixable.json
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: cloud-container-security-${{ matrix.app }}
@@ -194,16 +211,18 @@ jobs:
       ORCA_CLOUD_DATABASE_TEST_URL: postgres://relay_test:relay_test@127.0.0.1:5432/orca_relay_test
       ORCA_RELAY_TEST_POSTGRES_URL: postgres://relay_test:relay_test@127.0.0.1:5432/orca_relay_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-pnpm
         with:
           package-json-file: cloud/package.json
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
-          check-latest: true
+          package-manager-cache: false
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm test

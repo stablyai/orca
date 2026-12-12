@@ -3,6 +3,7 @@ import { macDaemonJobLabel } from '../executable-host/macos/macos-daemon-job-lab
 import { releaseMacDaemonJob } from '../executable-host/macos/macos-daemon-job-state'
 import {
   listMacDaemonJobVersions,
+  listMacHandoverDaemonJobLabels,
   listMacRelayDaemonJobLabels,
   listMacRustDaemonJobLabels
 } from '../executable-host/macos/macos-retired-daemon-jobs'
@@ -40,11 +41,12 @@ async function bootOutMacDaemonJobs(userDataPath: string): Promise<void> {
     const service = `gui/${uid}/${macDaemonJobLabel(userDataPath, version)}`
     await releaseMacDaemonJob(service, Date.now() + MAC_JOB_EXIT_WAIT_MS).catch(() => false)
   }
-  const [rustLabels, relayLabels] = await Promise.all([
+  const [handoverLabels, rustLabels, relayLabels] = await Promise.all([
+    listMacHandoverDaemonJobLabels(userDataPath).catch(() => []),
     listMacRustDaemonJobLabels(userDataPath).catch(() => []),
     listMacRelayDaemonJobLabels(userDataPath).catch(() => [])
   ])
-  for (const label of [...rustLabels, ...relayLabels]) {
+  for (const label of [...handoverLabels, ...rustLabels, ...relayLabels]) {
     await releaseMacDaemonJob(`gui/${uid}/${label}`, Date.now() + MAC_JOB_EXIT_WAIT_MS).catch(
       () => false
     )

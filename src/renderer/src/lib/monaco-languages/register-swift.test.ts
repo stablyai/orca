@@ -19,7 +19,9 @@ let e = #""" x "# + 1
 let f = #"""# + 1
 let g = #""
 let h = #"
-let i = 1`
+let i = 1
+let long = #################"before "################ after"#################
+let next = 1`
 
 it('keeps Swift tokens intact after raw strings that contain quotes', async () => {
   monaco.languages.register({ id: 'swift' })
@@ -52,4 +54,6 @@ it('keeps Swift tokens intact after raw strings that contain quotes', async () =
   expect(typeAt(14, 'let')).toBe('keyword.swift')
   expect(typeAt(15, 'let')).toBe('keyword.swift')
   expect(typeAt(16, 'let')).toBe('keyword.swift')
+  expect(typeAt(17, 'after')).toBe('string.swift')
+  expect(typeAt(18, 'let')).toBe('keyword.swift')
 })

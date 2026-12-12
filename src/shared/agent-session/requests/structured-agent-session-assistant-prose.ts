@@ -1,3 +1,9 @@
+import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
+import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
+import { codexBrowserCompletionTitle } from '../journal/codex-browser-completion'
+import { withoutNativeChatVisualDirectiveLines } from '../../native-chat/visuals/native-chat-visual-directive'
+import { antigravityAssistantEchoDisplayText } from '../view/messages/antigravity-task-notice-echo-display-text'
+import { isQuietBotMessageBlocks, isQuietBotResult } from '../../bot-quiet-result'
 import type { NativeChatBlock } from '../../native-chat/native-chat-types'
 
 // The cloud redacts webhook keys from every post, so one the blocks split must reach it whole. A key
@@ -61,4 +67,32 @@ export function assistantProse(blocks: readonly NativeChatBlock[]): string {
       return index === 0 || inKey ? text : `\n${text}`
     })
     .join('')
+}
+
+/** A root agent message's prose, without visual directives, which belong only in the transcript;
+ *  empty for any other row. */
+export function rootAssistantProse(item: AgentJournalRenderItem): string {
+  const { body } = item
+  if (
+    !isRootAgentJournalItem(item) ||
+    body.kind !== 'message' ||
+    body.role !== 'assistant' ||
+    codexBrowserCompletionTitle(item) !== null
+  ) {
+    return ''
+  }
+  const echo = antigravityAssistantEchoDisplayText(item)
+  return withoutNativeChatVisualDirectiveLines(
+    echo !== undefined ? (echo ?? '') : assistantProse(body.blocks)
+  )
+}
+
+export function isQuietAssistantRow(
+  item: AgentJournalRenderItem | undefined,
+  prose: string
+): boolean {
+  return (
+    isQuietBotResult(prose) ||
+    (item?.body.kind === 'message' && isQuietBotMessageBlocks(item.body.blocks))
+  )
 }

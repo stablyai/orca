@@ -10,12 +10,12 @@ import {
   getConsentState,
   setOptIn as telemetrySetOptIn
 } from '../../../diagnostics/telemetry/telemetry'
-import { useAppStore } from '../../../store/index'
 import { PrivacyDiagnosticsSection } from './PrivacyDiagnosticsSection'
 import { PRIVACY_SETTING_ANCHORS } from './privacy-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { appStoreActions } from '@/store/actions'
 
 export type EnvBlockedReason = 'do_not_track' | 'orca_disabled' | 'ci'
 export type BlockedReason = { kind: 'env'; reason: EnvBlockedReason }
@@ -60,7 +60,7 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
   const [consent, setConsent] = useState<TelemetryConsentState | null>(null)
   const [inFlight, setInFlight] = useState(false)
   const mountedRef = useMountedRef()
-  const fetchSettings = useAppStore((s) => s.fetchSettings)
+  const fetchSettings = appStoreActions.fetchSettings
 
   useEffect(() => {
     let stale = false

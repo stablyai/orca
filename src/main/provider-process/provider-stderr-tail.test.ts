@@ -1,6 +1,6 @@
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
-import { ProviderStderrTail } from './provider-stderr-tail'
+import { ProviderStderrTail, providerStderrDetail } from './provider-stderr-tail'
 
 const MAX = 16
 
@@ -36,5 +36,11 @@ describe('ProviderStderrTail line cap', () => {
       expect(capture([input.slice(0, split), input.slice(split)])).toEqual(expected)
     }
     expect(capture([...input])).toEqual(expected)
+  })
+})
+
+describe('providerStderrDetail', () => {
+  it('caps the error detail without splitting a surrogate pair at the limit', () => {
+    expect(providerStderrDetail(`  ${'a'.repeat(399)}😀tail\n`)).toBe('a'.repeat(399))
   })
 })
