@@ -37,6 +37,7 @@ import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
+import { getAccountsClaudeEntriesByKey } from '../accounts-claude-search'
 
 export function renderClaudeAccountsSection(
   model: AccountsPaneSectionModel,
@@ -124,7 +125,7 @@ export function renderClaudeAccountsSection(
             'accounts.claude.profileSwitching',
             'Switching applies to the next Claude you start in any tab.'
           )}
-          keywords={['claude', 'account', 'rate limit', 'status bar', 'quota']}
+          keywords={[...getAccountsClaudeEntriesByKey().accounts.keywords, 'rate limit']}
           className="space-y-3 py-3"
         >
           <div className="flex items-center justify-between gap-3">

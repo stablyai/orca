@@ -2,8 +2,8 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
-export const getInputPaneSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getInputPaneEntriesByKey = createLocalizedCatalog(() => ({
+  middleClickPaste: {
     title: translate(
       'auto.components.settings.input.search.0e98af0293',
       'Middle-click paste from selection'
@@ -29,4 +29,8 @@ export const getInputPaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.input.search.886597d6b3', 'macos')
     ]
   }
-])
+}))
+
+export const getInputPaneSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getInputPaneEntriesByKey())
+)

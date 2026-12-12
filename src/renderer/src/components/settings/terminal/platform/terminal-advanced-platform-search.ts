@@ -18,8 +18,8 @@ export function getTerminalLimitSearchKeywords(t?: Translate): string[] {
   ]
 }
 
-export const getTerminalAdvancedSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getTerminalAdvancedEntriesByKey = createLocalizedCatalog(() => ({
+  maxRunningTerminals: {
     title: translate('settings.terminal.limit.label', 'Maximum running terminals'),
     description: translate(
       'settings.terminal.limit.description',
@@ -27,7 +27,7 @@ export const getTerminalAdvancedSearchEntries = createLocalizedCatalog(() => [
     ),
     keywords: getTerminalLimitSearchKeywords()
   },
-  {
+  scrollbackRows: {
     title: translate('auto.components.settings.terminal.search.edd38f8bb8', 'Scrollback rows'),
     description: translate(
       'auto.components.settings.terminal.search.f7d56b6281',
@@ -44,7 +44,7 @@ export const getTerminalAdvancedSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.56fff3d113', 'memory')
     ]
   },
-  {
+  wordSeparators: {
     title: translate('auto.components.settings.terminal.search.10344a316c', 'Word separators'),
     description: translate(
       'auto.components.settings.terminal.search.3ab64c47d8',
@@ -61,10 +61,14 @@ export const getTerminalAdvancedSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.affb14efd4', 'selection')
     ]
   }
-])
+}))
 
-export const getTerminalMacOptionSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getTerminalAdvancedSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getTerminalAdvancedEntriesByKey())
+)
+
+export const getTerminalMacOptionEntriesByKey = createLocalizedCatalog(() => ({
+  optionAsAlt: {
     title: translate('auto.components.settings.terminal.search.9bd7229927', 'Option as Alt'),
     description: translate(
       'auto.components.settings.terminal.search.1f8b00f5ce',
@@ -91,12 +95,16 @@ export const getTerminalMacOptionSearchEntries = createLocalizedCatalog(() => [
       'ghostty'
     ]
   }
-])
+}))
+
+export const getTerminalMacOptionSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getTerminalMacOptionEntriesByKey())
+)
 
 export const TERMINAL_MAC_YEN_SETTING_ID = 'terminal-mac-jis-yen-to-backslash'
 
-export const getTerminalMacYenSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getTerminalMacYenEntriesByKey = createLocalizedCatalog(() => ({
+  jisYenToBackslash: {
     targetSectionId: TERMINAL_MAC_YEN_SETTING_ID,
     title: translate(
       'auto.components.settings.terminal.search.694b8764ac',
@@ -118,4 +126,8 @@ export const getTerminalMacYenSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.4cec42dbf7', 'intl')
     ]
   }
-])
+}))
+
+export const getTerminalMacYenSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getTerminalMacYenEntriesByKey())
+)

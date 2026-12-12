@@ -2,8 +2,8 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
-export const getTerminalClipboardSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getTerminalClipboardEntriesByKey = createLocalizedCatalog(() => ({
+  copyOnSelect: {
     title: translate(
       'auto.components.settings.terminal.clipboard.search.5639f17c59',
       'Copy on select'
@@ -60,7 +60,7 @@ export const getTerminalClipboardSearchEntries = createLocalizedCatalog(() => [
       )
     ]
   },
-  {
+  osc52ClipboardWrites: {
     title: translate(
       'auto.components.settings.terminal.clipboard.search.eacb392fe3',
       'Allow TUI clipboard writes (OSC 52)'
@@ -125,7 +125,7 @@ export const getTerminalClipboardSearchEntries = createLocalizedCatalog(() => [
       )
     ]
   },
-  {
+  trimGutterOnCopy: {
     title: translate('components.settings.TerminalInteraction.4ed43d5060', 'Trim gutter on copy'),
     description: translate(
       'components.settings.TerminalInteraction.copyTrimsGutterDescription',
@@ -159,4 +159,8 @@ export const getTerminalClipboardSearchEntries = createLocalizedCatalog(() => [
       )
     ]
   }
-])
+}))
+
+export const getTerminalClipboardSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getTerminalClipboardEntriesByKey())
+)

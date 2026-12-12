@@ -36,6 +36,9 @@ export const GENERAL_SETTING_ANCHORS = {
   reviewNotes: 'general-editor-review-notes'
 } as const
 
+export type GeneralSettingAnchor =
+  (typeof GENERAL_SETTING_ANCHORS)[keyof typeof GENERAL_SETTING_ANCHORS]
+
 // A search result for a General sub-page opens that page at this row.
 export const GENERAL_SUB_PAGE_ENTRY_ANCHORS: readonly (readonly [GeneralSubPage, string])[] = [
   ['folder', GENERAL_SETTING_ANCHORS.folder],
@@ -89,4 +92,15 @@ export function generalSetting(
   entry: SettingsSearchEntry
 ): GeneralSearchDescriptor {
   return { sectionId, page: GENERAL_SETTING_OWNERS[sectionId] ?? null, entry }
+}
+
+export function findGeneralSearchKeywords(
+  descriptors: readonly GeneralSearchDescriptor[],
+  sectionId: GeneralSettingAnchor
+): string[] {
+  const descriptor = descriptors.find((candidate) => candidate.sectionId === sectionId)
+  if (!descriptor) {
+    throw new Error(`No General search entry for ${sectionId}`)
+  }
+  return descriptor.entry.keywords ?? []
 }

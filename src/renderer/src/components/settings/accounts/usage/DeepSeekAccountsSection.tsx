@@ -17,8 +17,8 @@ import { UnsealedCredentialNotice } from '../../../provider-accounts/UnsealedCre
 import { PrepaidBalanceDetails } from '../../../status-bar/usage/PrepaidBalanceDetails'
 import {
   ACCOUNTS_DEEPSEEK_SECTION_ID,
-  DEEPSEEK_ROW_SEARCH_KEYWORDS,
-  getAccountsDeepSeekBalanceRowSearchEntry
+  getAccountsDeepSeekBalanceRowSearchEntry,
+  getDeepSeekRowSearchKeywords
 } from '../accounts-deepseek-search'
 import { useDeepSeekCredentials } from './use-deepseek-credentials'
 import {
@@ -223,7 +223,7 @@ export function DeepSeekAccountsSection({
         <SearchableSetting
           title={t('auto.components.settings.DeepSeekAccountsSection.keyTitle', 'API key')}
           description={deepseekKeyDescription(host, t)}
-          keywords={DEEPSEEK_ROW_SEARCH_KEYWORDS}
+          keywords={getDeepSeekRowSearchKeywords()}
           className="space-y-2 py-3"
         >
           <div className="flex items-center justify-between gap-2">

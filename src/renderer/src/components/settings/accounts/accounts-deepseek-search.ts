@@ -5,8 +5,8 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 export const ACCOUNTS_DEEPSEEK_SECTION_ID = 'accounts-deepseek'
 
-export const getAccountsDeepSeekSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getAccountsDeepSeekEntriesByKey = createLocalizedCatalog(() => ({
+  deepSeekApi: {
     targetSectionId: ACCOUNTS_DEEPSEEK_SECTION_ID,
     title: translate('auto.components.settings.accounts.search.deepseek.title', 'DeepSeek API'),
     description: translate(
@@ -39,17 +39,18 @@ export const getAccountsDeepSeekSearchEntries = createLocalizedCatalog(() => [
       )
     ]
   }
-])
+}))
 
-export const DEEPSEEK_ROW_SEARCH_KEYWORDS = [
-  'deepseek',
-  'dsh',
-  'api key',
-  'balance',
+export const getAccountsDeepSeekSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getAccountsDeepSeekEntriesByKey())
+)
+
+// Rows reuse the provider entry's localized keywords so the row filter agrees with global search.
+export const getDeepSeekRowSearchKeywords = createLocalizedCatalog(() => [
+  ...getAccountsDeepSeekEntriesByKey().deepSeekApi.keywords,
   'credits',
-  'usage',
-  'status bar'
-]
+  'usage'
+])
 
 /** Balance row filter; never add it to getAccountsPaneSearchEntries (duplicate global result). */
 export const getAccountsDeepSeekBalanceRowSearchEntry = createLocalizedCatalog(
@@ -62,6 +63,6 @@ export const getAccountsDeepSeekBalanceRowSearchEntry = createLocalizedCatalog(
       'auto.components.settings.DeepSeekAccountsSection.balanceDescription',
       'Live prepaid balance for the linked DeepSeek API account.'
     ),
-    keywords: DEEPSEEK_ROW_SEARCH_KEYWORDS
+    keywords: getDeepSeekRowSearchKeywords()
   })
 )

@@ -11,12 +11,14 @@ type BrowserLinkRoutingModifierSettingProps = {
   settings: Pick<GlobalSettings, 'openLinksInApp' | 'openLinksInAppModifierInverts'>
   isMac: boolean
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  searchKeywords: string[]
 }
 
 export function BrowserLinkRoutingModifierSetting({
   settings,
   isMac,
-  updateSettings
+  updateSettings,
+  searchKeywords
 }: BrowserLinkRoutingModifierSettingProps): React.JSX.Element {
   const t = useTranslate()
   const openLinksInApp = settings.openLinksInApp === true
@@ -24,20 +26,7 @@ export function BrowserLinkRoutingModifierSetting({
   const description = getLinkRoutingModifierDescription({ openLinksInApp, isMac }, t)
 
   return (
-    <SearchableSetting
-      title={title}
-      description={description}
-      keywords={[
-        'browser',
-        'links',
-        'routing',
-        'shift',
-        'modifier',
-        'invert',
-        'opposite',
-        isMac ? 'cmd' : 'ctrl'
-      ]}
-    >
+    <SearchableSetting title={title} description={description} keywords={searchKeywords}>
       <div className="ml-4 border-l border-border pl-4">
         <SettingsSwitchRow
           label={title}

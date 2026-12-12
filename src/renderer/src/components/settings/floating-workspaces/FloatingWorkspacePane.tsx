@@ -92,17 +92,8 @@ export function FloatingWorkspacePane({
           'auto.components.settings.FloatingWorkspacePane.37df688d6f',
           'Enable the floating workspace and choose where new tabs start.'
         )}
-        keywords={[
-          'floating workspace',
-          'floating terminal',
-          'terminal',
-          ...(includeBrowser ? ['browser'] : []),
-          'markdown',
-          'note',
-          'global',
-          'quick panel',
-          'launch directory'
-        ]}
+        // The pane-level search gate above already filtered this sole row.
+        forceVisible
         className="divide-y divide-border"
       >
         <SettingsSwitchRow

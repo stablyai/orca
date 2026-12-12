@@ -2,8 +2,8 @@ import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 
-export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getAccountsClaudeEntriesByKey = createLocalizedCatalog(() => ({
+  accounts: {
     title: translate('auto.components.settings.accounts.search.be3a748ebb', 'Claude accounts'),
     description: translate(
       'auto.components.settings.accounts.search.dd75a73991',
@@ -22,7 +22,7 @@ export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.accounts.search.f2d666a886', 'optional')
     ]
   },
-  {
+  runningSessionSwitch: {
     title: translate(
       'accounts.claude.switchSessions.settingTitle',
       'When you switch accounts while Claude is running in terminals'
@@ -38,4 +38,8 @@ export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('accounts.claude.switchSessions.keyword.running', 'running')
     ]
   }
-])
+}))
+
+export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getAccountsClaudeEntriesByKey())
+)

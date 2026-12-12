@@ -1,4 +1,5 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
+import { getGeneralEditorSearchKeywords } from './general-editor-search'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -26,7 +27,13 @@ export function EditorWordWrapSetting({
         'auto.components.settings.GeneralEditorSettingsSection.9b18de6eea',
         'Wrap long lines in file editors instead of requiring horizontal scrolling.'
       )}
-      keywords={['editor', 'code', 'word wrap', 'wrap', 'horizontal scroll', 'long lines']}
+      keywords={[
+        ...getGeneralEditorSearchKeywords(GENERAL_SETTING_ANCHORS.editorWrap),
+        'word wrap',
+        'wrap',
+        'horizontal scroll',
+        'long lines'
+      ]}
       className="flex items-center justify-between gap-4 py-3"
     >
       <div className="min-w-0 flex-1 space-y-0.5">

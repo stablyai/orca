@@ -25,8 +25,8 @@ export const ACCOUNTS_SECTION_IDS = {
   deepseek: ACCOUNTS_DEEPSEEK_SECTION_ID
 } as const
 
-export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getAccountsLocationEntriesByKey = createLocalizedCatalog(() => ({
+  location: {
     title: translate('auto.components.settings.accounts.search.5e2101f61f', 'Account location'),
     description: translate(
       'auto.components.settings.accounts.search.b84a5b0c8a',
@@ -42,7 +42,11 @@ export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.accounts.search.e02c136ad0', 'auth')
     ]
   }
-])
+}))
+
+export const getAccountsLocationSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getAccountsLocationEntriesByKey())
+)
 
 export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
   {
@@ -97,8 +101,8 @@ export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
-export const getAccountsOpencodeSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getAccountsOpencodeEntriesByKey = createLocalizedCatalog(() => ({
+  sessionCookie: {
     title: translate(
       'auto.components.settings.accounts.search.f0e6678f99',
       'OpenCode Go session cookie'
@@ -119,7 +123,7 @@ export const getAccountsOpencodeSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.accounts.search.86edc96bc9', 'status bar')
     ]
   },
-  {
+  workspaceId: {
     title: translate(
       'auto.components.settings.accounts.search.8eef999193',
       'OpenCode Go workspace id'
@@ -140,7 +144,11 @@ export const getAccountsOpencodeSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.accounts.search.86edc96bc9', 'status bar')
     ]
   }
-])
+}))
+
+export const getAccountsOpencodeSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getAccountsOpencodeEntriesByKey())
+)
 
 export const getAccountsMiniMaxSearchEntries = createLocalizedCatalog(() => [
   {
@@ -167,8 +175,8 @@ export const getAccountsMiniMaxSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
-export const getAccountsGrokSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getAccountsGrokEntriesByKey = createLocalizedCatalog(() => ({
+  usage: {
     targetSectionId: ACCOUNTS_SECTION_IDS.grok,
     title: translate('auto.components.settings.accounts.search.f4a8c2e1b7', 'Grok (xAI) Usage'),
     description: translate(
@@ -187,7 +195,11 @@ export const getAccountsGrokSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.accounts.search.86edc96bc9', 'status bar')
     ]
   }
-])
+}))
+
+export const getAccountsGrokSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getAccountsGrokEntriesByKey())
+)
 
 export const getAccountsAntigravitySearchEntries = createLocalizedCatalog(() => [
   {
@@ -209,8 +221,8 @@ export const getAccountsAntigravitySearchEntries = createLocalizedCatalog(() => 
   }
 ])
 
-export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getAccountsCursorEntriesByKey = createLocalizedCatalog(() => ({
+  usage: {
     targetSectionId: ACCOUNTS_SECTION_IDS.cursor,
     title: translate('auto.components.settings.accounts.search.cursor.39bbdebe13', 'Cursor usage'),
     description: translate(
@@ -240,10 +252,14 @@ export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
       )
     ]
   }
-])
+}))
 
-export const getAccountsZcodePlanSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getAccountsCursorSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getAccountsCursorEntriesByKey())
+)
+
+export const getAccountsZcodePlanEntriesByKey = createLocalizedCatalog(() => ({
+  codingPlan: {
     title: translate(
       'auto.components.settings.accounts.search.zcodePlan.0db9d0465f',
       'GLM coding plan'
@@ -273,7 +289,11 @@ export const getAccountsZcodePlanSearchEntries = createLocalizedCatalog(() => [
       )
     ]
   }
-])
+}))
+
+export const getAccountsZcodePlanSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getAccountsZcodePlanEntriesByKey())
+)
 
 export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   ...getAccountsLocationSearchEntries(),

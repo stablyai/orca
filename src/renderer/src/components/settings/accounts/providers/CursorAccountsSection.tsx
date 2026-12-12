@@ -12,10 +12,15 @@ import type { CursorAccountStatus } from '../../../../../../shared/agent-usage/r
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import { ACCOUNTS_SECTION_IDS, getAccountsCursorEntriesByKey } from '../accounts-search'
+import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 const CURSOR_USAGE_DASHBOARD_URL = 'https://cursor.com/dashboard/spending'
-const SEARCH_KEYWORDS = ['cursor', 'usage', 'plan', 'spend', 'billing', 'rate limit']
+const getSearchKeywords = createLocalizedCatalog(() => [
+  ...getAccountsCursorEntriesByKey().usage.keywords,
+  'plan',
+  'billing'
+])
 
 function credentialSourceLabel(
   source: CursorAccountStatus['credentialSource'],
@@ -216,7 +221,7 @@ export function CursorAccountsSection(): React.JSX.Element {
               'auto.components.settings.CursorAccountsSection.usageDescription',
               'Cursor bills two pools that reset with your billing cycle, plus on-demand spend once they run out.'
             )}
-            keywords={SEARCH_KEYWORDS}
+            keywords={getSearchKeywords()}
             className="py-3"
           >
             <div className="space-y-1">
@@ -263,7 +268,7 @@ export function CursorAccountsSection(): React.JSX.Element {
               'auto.components.settings.CursorAccountsSection.noAllowance',
               'Cursor reported no usage allowance for this account.'
             )}
-            keywords={SEARCH_KEYWORDS}
+            keywords={getSearchKeywords()}
             className="py-3"
           >
             <p className="text-xs text-muted-foreground">{unavailableReason}</p>

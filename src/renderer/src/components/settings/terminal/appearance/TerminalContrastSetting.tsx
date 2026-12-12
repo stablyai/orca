@@ -14,6 +14,7 @@ import {
   normalizeTerminalMinimumContrastRatio
 } from '../../../../../../shared/terminal-themes/terminal-minimum-contrast-settings'
 import { useTranslate } from '@/i18n/use-translate'
+import { getTerminalRenderingEntriesByKey } from './terminal-typography-search'
 
 type ContrastMode = 'auto' | 'off' | 'custom'
 
@@ -54,18 +55,9 @@ export function TerminalContrastSetting({ settings, updateSettings }: Props): Re
       title={title}
       description={description}
       keywords={[
-        'terminal',
-        'contrast',
-        'minimum',
-        'ratio',
-        'readability',
+        ...getTerminalRenderingEntriesByKey().colorContrast.keywords,
         'accessibility',
-        'wcag',
-        'powerline',
-        'statusline',
-        'dim',
-        'washed out',
-        'colors'
+        'washed out'
       ]}
     >
       <SettingsRow

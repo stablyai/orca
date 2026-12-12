@@ -2,7 +2,12 @@ import { getAutomaticUpdatesSettingCopy } from '../updates/automatic-updates-cop
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getGeneralConfirmationSearchEntries } from './general-confirmations-search'
 import { getGeneralSubPageTitle } from './general-sub-pages'
-import { GENERAL_SETTING_ANCHORS, generalSetting } from './general-setting-anchors'
+import {
+  findGeneralSearchKeywords,
+  GENERAL_SETTING_ANCHORS,
+  generalSetting,
+  type GeneralSettingAnchor
+} from './general-setting-anchors'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { getGeneralEditorSearchEntries } from '../editor/general-editor-search'
 import { translate } from '@/i18n/i18n'
@@ -96,8 +101,8 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
   })
 ])
 
-export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getGeneralNavigationEntriesByKey = createLocalizedCatalog(() => ({
+  tabOrder: {
     title: translate('auto.components.settings.general.search.b180c1041b', 'Tab order'),
     description: translate(
       'auto.components.settings.general.search.e53d585ed6',
@@ -118,7 +123,7 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.fb84767421', 'switch')
     ]
   },
-  {
+  previewTabs: {
     title: translate('settings.general.previewTabs.title', 'Preview tabs'),
     description: translate(
       'settings.general.previewTabs.description',
@@ -138,7 +143,11 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.browsing', 'browsing')
     ]
   }
-])
+}))
+
+export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getGeneralNavigationEntriesByKey())
+)
 
 export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [
   {
@@ -184,25 +193,27 @@ export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
+export const getCheckForUpdatesSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('auto.components.settings.general.search.0504f69ba0', 'Check for updates'),
+  description: translate(
+    'auto.components.settings.general.search.79ff46776e',
+    'Check for app updates and install a newer Orca version.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('settings.general.search.keywords.about', 'about'),
+    ...translateSearchKeyword('auto.components.settings.general.search.f89a94773c', 'update'),
+    ...translateSearchKeyword('auto.components.settings.general.search.9e86ccd05c', 'version'),
+    ...translateSearchKeyword(
+      'auto.components.settings.general.search.c9d8c1ce66',
+      'release notes'
+    ),
+    ...translateSearchKeyword('auto.components.settings.general.search.e49e739a59', 'download')
+  ]
+}))
+
 export const getGeneralUpdateSearchEntries = createLocalizedCatalog(() => [
   ...(isWebClientLocation() ? [] : [getAutomaticUpdatesSettingCopy()]),
-  {
-    title: translate('auto.components.settings.general.search.0504f69ba0', 'Check for updates'),
-    description: translate(
-      'auto.components.settings.general.search.79ff46776e',
-      'Check for app updates and install a newer Orca version.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('settings.general.search.keywords.about', 'about'),
-      ...translateSearchKeyword('auto.components.settings.general.search.f89a94773c', 'update'),
-      ...translateSearchKeyword('auto.components.settings.general.search.9e86ccd05c', 'version'),
-      ...translateSearchKeyword(
-        'auto.components.settings.general.search.c9d8c1ce66',
-        'release notes'
-      ),
-      ...translateSearchKeyword('auto.components.settings.general.search.e49e739a59', 'download')
-    ]
-  },
+  getCheckForUpdatesSearchEntry(),
   {
     title: getUpdateDelayTitle(),
     description: getUpdateDelayDescription(),
@@ -236,6 +247,10 @@ export function getGeneralPaneSearchEntries(
     ...getGeneralUpdateSearchEntries(),
     ...getGeneralSupportSearchEntries()
   ]
+}
+
+export function getGeneralWorkspaceSearchKeywords(sectionId: GeneralSettingAnchor): string[] {
+  return findGeneralSearchKeywords(getGeneralWorkspaceSearchDescriptors(), sectionId)
 }
 
 export const getGeneralWorkspaceSearchEntries = createLocalizedCatalog(() =>

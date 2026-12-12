@@ -4,6 +4,7 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 import { clampNumber, resolvePaneStyleOptions } from '@/lib/terminal/appearance/terminal-theme'
 import { useTranslate } from '@/i18n/use-translate'
+import { getTerminalPaneAppearanceEntriesByKey } from './terminal-pane-appearance-search'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 type TerminalPaneAppearanceSectionProps = {
@@ -31,7 +32,7 @@ export function TerminalPaneAppearanceSection({
           'auto.components.settings.TerminalAppearanceSection.db632cb50e',
           'Opacity applied to panes that are not currently active.'
         )}
-        keywords={['pane', 'opacity', 'dimming']}
+        keywords={getTerminalPaneAppearanceEntriesByKey().inactivePaneOpacity.keywords}
       >
         <NumberField
           label={t(
@@ -64,7 +65,7 @@ export function TerminalPaneAppearanceSection({
           'auto.components.settings.TerminalAppearanceSection.a14a427ae4',
           'Thickness of the pane divider line.'
         )}
-        keywords={['pane', 'divider', 'thickness']}
+        keywords={getTerminalPaneAppearanceEntriesByKey().dividerThickness.keywords}
       >
         <NumberField
           label={t(

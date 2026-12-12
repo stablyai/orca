@@ -11,11 +11,13 @@ import { useTranslate } from '@/i18n/use-translate'
 type BrowserSearchEngineSettingProps = {
   selectedSearchEngine: SearchEngine
   onSearchEngineChange: (engine: SearchEngine) => void
+  searchKeywords: string[]
 }
 
 export function BrowserSearchEngineSetting({
   selectedSearchEngine,
-  onSearchEngineChange
+  onSearchEngineChange,
+  searchKeywords
 }: BrowserSearchEngineSettingProps): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -25,19 +27,7 @@ export function BrowserSearchEngineSetting({
         'auto.components.settings.BrowserPane.7b225c78f5',
         'Search engine used when typing non-URL text in the address bar.'
       )}
-      keywords={[
-        'browser',
-        'search',
-        'engine',
-        'google',
-        'duckduckgo',
-        'bing',
-        'kagi',
-        'session',
-        'private',
-        'token',
-        'omnibox'
-      ]}
+      keywords={searchKeywords}
       className="flex items-start justify-between gap-4 py-3"
     >
       <div className="space-y-0.5">

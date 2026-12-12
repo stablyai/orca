@@ -9,6 +9,7 @@ import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { PRAutoRefreshSetting } from './PRAutoRefreshSetting'
 import { prAutoRefreshMatchesSearch } from './pr-auto-refresh-search'
+import { getGitProviderApiBudgetEntriesByKey } from './git-provider-api-budget-search'
 
 type GitProviderApiBudgetPaneProps = {
   settingsSearchQuery?: string
@@ -44,13 +45,7 @@ export function GitProviderApiBudgetPane({
         'auto.components.settings.GitPane.aa204f185f',
         'Current GitHub CLI REST, Search, and GraphQL rate limits.'
       ),
-      keywords: [
-        t('auto.components.settings.GitPane.32dca11189', 'github'),
-        t('auto.components.settings.GitPane.895d3f70b8', 'gh'),
-        t('auto.components.settings.GitPane.2cde9044a8', 'graphql'),
-        t('auto.components.settings.GitPane.b9c011fbc2', 'rate limit'),
-        t('auto.components.settings.GitPane.cdd793134e', 'api budget')
-      ]
+      keywords: getGitProviderApiBudgetEntriesByKey().githubApiBudget.keywords
     }) ? (
       <SearchableSetting
         key="github-api-budget"
@@ -59,7 +54,7 @@ export function GitProviderApiBudgetPane({
           'auto.components.settings.GitPane.aa204f185f',
           'Current GitHub CLI REST, Search, and GraphQL rate limits.'
         )}
-        keywords={['github', 'gh', 'graphql', 'rate limit', 'api budget']}
+        keywords={getGitProviderApiBudgetEntriesByKey().githubApiBudget.keywords}
         className="space-y-3 py-3"
       >
         <GitHubRateLimitPanel target={target} />
@@ -71,12 +66,7 @@ export function GitProviderApiBudgetPane({
         'auto.components.settings.GitPane.c4f610d057',
         'Current GitLab CLI REST rate-limit headers when available.'
       ),
-      keywords: [
-        t('auto.components.settings.GitPane.8a527d48e3', 'gitlab'),
-        t('auto.components.settings.GitPane.3072428ac7', 'glab'),
-        t('auto.components.settings.GitPane.b9c011fbc2', 'rate limit'),
-        t('auto.components.settings.GitPane.cdd793134e', 'api budget')
-      ]
+      keywords: getGitProviderApiBudgetEntriesByKey().gitlabApiBudget.keywords
     }) ? (
       <SearchableSetting
         key="gitlab-api-budget"
@@ -85,7 +75,7 @@ export function GitProviderApiBudgetPane({
           'auto.components.settings.GitPane.c4f610d057',
           'Current GitLab CLI REST rate-limit headers when available.'
         )}
-        keywords={['gitlab', 'glab', 'rate limit', 'api budget']}
+        keywords={getGitProviderApiBudgetEntriesByKey().gitlabApiBudget.keywords}
         className="space-y-3 py-3"
       >
         <GitLabRateLimitPanel target={target} />

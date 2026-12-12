@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { searchKeywordTranslator } from '../../search/settings-search-keywords'
 
-function getRepositoryGitWorktreeSearchParts(repo: Repo, t: Translate = translate) {
+export function getRepositoryGitWorktreeSearchParts(repo: Repo, t: Translate = translate) {
   const translateSearchKeyword = searchKeywordTranslator(t)
   const entries = {
     externalWorktrees: {

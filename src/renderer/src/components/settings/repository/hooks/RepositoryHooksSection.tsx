@@ -40,7 +40,10 @@ import { OrcaYamlApprovalRow } from './OrcaYamlApprovalRow'
 import { RepositoryIssueCommandSetting } from './RepositoryIssueCommandSetting'
 import { useRepositoryHookSettingsDraft } from './use-repository-hook-settings-draft'
 import { useRepositoryIssueCommand } from './use-repository-issue-command'
-import { getRepositoryHookScriptDescription } from './repository-git-hooks-search-entries'
+import {
+  getRepositoryGitHooksSearchParts,
+  getRepositoryHookScriptDescription
+} from './repository-git-hooks-search-entries'
 
 type RepositoryHooksSectionProps = {
   repo: WorkspaceHookOwner
@@ -129,6 +132,7 @@ export function RepositoryHooksSection({
     t
   )
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false)
+  const hookSearchRows = getRepositoryGitHooksSearchParts(repo, t)
 
   return (
     <div ref={flushScriptDraftOnUnmount}>
@@ -161,6 +165,7 @@ export function RepositoryHooksSection({
             hostId={selectedHostId}
             hasSharedSetup={hasSharedSetupScript}
             forceVisible={forceVisible}
+            searchKeywords={[...hookSearchRows.orcaYaml.keywords, 'scripts']}
           />
         ) : null}
         <SearchableSetting
@@ -169,13 +174,11 @@ export function RepositoryHooksSection({
           className="py-4"
           forceVisible={forceVisible}
           keywords={[
-            'setup',
+            ...hookSearchRows.setup.keywords,
             'script',
             'command',
             'local',
-            'local settings scripts',
             'orca.yaml',
-            'orca.yaml hooks',
             'hook'
           ]}
         >
@@ -233,7 +236,7 @@ export function RepositoryHooksSection({
           )}
           className="py-4"
           forceVisible={forceVisible}
-          keywords={['setup run policy', 'ask', 'run by default', 'skip by default']}
+          keywords={hookSearchRows.whenToRunSetup.keywords}
         >
           <RepositorySetupRunPolicySetting
             isFolder={isFolder}
@@ -273,13 +276,11 @@ export function RepositoryHooksSection({
             className="py-4"
             forceVisible={forceVisible}
             keywords={[
-              'archive',
+              ...hookSearchRows.archive.keywords,
               'script',
               'command',
               'local',
-              'local settings scripts',
               'orca.yaml',
-              'orca.yaml hooks',
               'hook'
             ]}
           >
@@ -309,6 +310,7 @@ export function RepositoryHooksSection({
             repo={gitRepo}
             repoHostIdentity={repoHostIdentity}
             forceVisible={forceVisible}
+            searchKeywords={[...hookSearchRows.issueCommand.keywords, 'agent']}
           />
         ) : null}
         <SearchableSetting
@@ -319,15 +321,7 @@ export function RepositoryHooksSection({
           )}
           className="py-4"
           forceVisible={forceVisible}
-          keywords={[
-            'advanced',
-            'command source',
-            'orca.yaml',
-            'shared',
-            'local',
-            'both',
-            'authoritative'
-          ]}
+          keywords={hookSearchRows.advanced.keywords}
         >
           <RepositoryHookCommandSourceSetting
             setupOnly={!showArchive}
@@ -354,11 +348,13 @@ export function RepositoryHooksSection({
 function RepositoryIssueCommandRow({
   repo,
   repoHostIdentity,
-  forceVisible
+  forceVisible,
+  searchKeywords
 }: {
   repo: Repo
   repoHostIdentity: string
   forceVisible: boolean
+  searchKeywords: string[]
 }): React.JSX.Element {
   const t = useTranslate()
   const issueCommand = useRepositoryIssueCommand({
@@ -378,7 +374,7 @@ function RepositoryIssueCommandRow({
       )}
       className="py-4"
       forceVisible={forceVisible}
-      keywords={['github issue command', 'issue command', 'workflow', 'agent', 'github']}
+      keywords={searchKeywords}
     >
       <RepositoryIssueCommandSetting {...issueCommand} />
     </SearchableSetting>

@@ -1,4 +1,5 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
+import { getGeneralEditorSearchKeywords } from './general-editor-search'
 import type React from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
@@ -28,7 +29,7 @@ export function RichMarkdownSpellcheckSetting({
         'auto.components.settings.GeneralEditorSettingsSection.5195f0b9ef',
         'Show browser spelling underlines and suggestions while editing rich Markdown.'
       )}
-      keywords={['spellcheck', 'spell check', 'spelling', 'markdown', 'red underline']}
+      keywords={getGeneralEditorSearchKeywords(GENERAL_SETTING_ANCHORS.spellcheck)}
     >
       <SettingsSwitchRow
         label={t(

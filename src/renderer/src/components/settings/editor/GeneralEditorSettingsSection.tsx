@@ -1,4 +1,5 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
+import { getGeneralEditorSearchKeywords } from './general-editor-search'
 import { useState } from 'react'
 import type React from 'react'
 import {
@@ -111,7 +112,7 @@ export function GeneralEditorSettingsSection({
             'auto.components.settings.GeneralEditorSettingsSection.1bec6d8318',
             'How long Orca waits after your last edit before saving automatically.'
           )}
-          keywords={['autosave', 'delay', 'milliseconds']}
+          keywords={getGeneralEditorSearchKeywords(GENERAL_SETTING_ANCHORS.autoSaveDelay)}
           className="flex items-center justify-between gap-4 py-3"
         >
           <div className="min-w-0 flex-1 space-y-0.5">
@@ -174,7 +175,7 @@ export function GeneralEditorSettingsSection({
             'auto.components.settings.GeneralEditorSettingsSection.51161d1647',
             'Show the minimap overview when editing a file.'
           )}
-          keywords={['minimap', 'overview', 'code', 'scroll']}
+          keywords={getGeneralEditorSearchKeywords(GENERAL_SETTING_ANCHORS.minimap)}
         >
           <SettingsSwitchRow
             label={t('auto.components.settings.GeneralEditorSettingsSection.6690b1ffb9', 'Minimap')}
@@ -195,7 +196,7 @@ export function GeneralEditorSettingsSection({
             'settings.general.inlineBlameDescription',
             'Show who last changed the cursor line, and when, at the end of the line.'
           )}
-          keywords={['blame', 'git', 'author', 'annotation']}
+          keywords={getGeneralEditorSearchKeywords(GENERAL_SETTING_ANCHORS.inlineBlame)}
         >
           <SettingsSwitchRow
             label={t('settings.general.inlineBlameTitle', 'Inline git blame')}
@@ -219,7 +220,7 @@ export function GeneralEditorSettingsSection({
             'auto.components.settings.GeneralEditorSettingsSection.b492397d34',
             'Preferred presentation format for showing git diffs by default.'
           )}
-          keywords={['diff', 'view', 'inline', 'side-by-side', 'split']}
+          keywords={getGeneralEditorSearchKeywords(GENERAL_SETTING_ANCHORS.diffView)}
           className="flex items-center justify-between gap-4 py-3"
         >
           <div className="min-w-0 flex-1 space-y-0.5">
@@ -274,7 +275,7 @@ export function GeneralEditorSettingsSection({
             'auto.components.settings.GeneralEditorSettingsSection.4aa4d9fb73',
             'Wrap long lines in diff editors instead of requiring horizontal scrolling.'
           )}
-          keywords={['diff', 'word wrap', 'wrap', 'markdown', 'long lines']}
+          keywords={getGeneralEditorSearchKeywords(GENERAL_SETTING_ANCHORS.diffWrap)}
           className="flex items-center justify-between gap-4 py-3"
         >
           <div className="min-w-0 flex-1 space-y-0.5">
@@ -320,7 +321,7 @@ export function GeneralEditorSettingsSection({
             'auto.components.settings.GeneralEditorSettingsSection.1b87897af9',
             'Show or hide the file tree when opening combined diff views.'
           )}
-          keywords={['diff', 'tree', 'file tree', 'combined diff', 'sidebar']}
+          keywords={getGeneralEditorSearchKeywords(GENERAL_SETTING_ANCHORS.diffTree)}
           className="flex items-center justify-between gap-4 py-3"
         >
           <div className="min-w-0 flex-1 space-y-0.5">
@@ -378,7 +379,7 @@ export function GeneralEditorSettingsSection({
             'auto.components.settings.GeneralEditorSettingsSection.5f02e6fb21',
             'Show local markdown review note controls in markdown files.'
           )}
-          keywords={['markdown', 'review', 'notes', 'annotations', 'agents']}
+          keywords={getGeneralEditorSearchKeywords(GENERAL_SETTING_ANCHORS.reviewNotes)}
         >
           <SettingsSwitchRow
             label={t(

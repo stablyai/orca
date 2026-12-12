@@ -18,9 +18,14 @@ import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/u
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import { getAccountsCopilotEntriesByKey } from '../accounts-copilot-search'
+import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 const COPILOT_SETTINGS_URL = 'https://github.com/settings/copilot'
-const SEARCH_KEYWORDS = ['copilot', 'github', 'aic', 'ai credits', 'usage', 'rate limit']
+const getSearchKeywords = createLocalizedCatalog(() => [
+  ...getAccountsCopilotEntriesByKey().usage.keywords,
+  'rate limit'
+])
 
 function secondaryBucketLabel(name: string, t: Translate): string {
   if (name === COPILOT_CHAT_BUCKET_NAME) {
@@ -258,7 +263,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
               'auto.components.settings.CopilotAccountsSection.usageDescription',
               'The status bar shows your remaining AI credits. Chat and Completions appear in usage details.'
             )}
-            keywords={SEARCH_KEYWORDS}
+            keywords={getSearchKeywords()}
             className="py-3"
           >
             <div className="space-y-1.5">
@@ -314,7 +319,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
               'auto.components.settings.CopilotAccountsSection.noAllowance',
               'Copilot reported no AI credit allowance for this account.'
             )}
-            keywords={SEARCH_KEYWORDS}
+            keywords={getSearchKeywords()}
             className="py-3"
           >
             <p className="text-xs text-muted-foreground">{unavailableReason}</p>

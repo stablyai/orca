@@ -6,11 +6,13 @@ import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 type BrowserLocalhostWorktreeLabelsSettingProps = {
   settings: Pick<GlobalSettings, 'localhostWorktreeLabelsEnabled'>
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  searchKeywords: string[]
 }
 
 export function BrowserLocalhostWorktreeLabelsSetting({
   settings,
-  updateSettings
+  updateSettings,
+  searchKeywords
 }: BrowserLocalhostWorktreeLabelsSettingProps): React.JSX.Element {
   const t = useTranslate()
   const title = t(
@@ -23,11 +25,7 @@ export function BrowserLocalhostWorktreeLabelsSetting({
   )
 
   return (
-    <SearchableSetting
-      title={title}
-      description={description}
-      keywords={['browser', 'localhost', 'ports', 'worktree', 'tabs', 'favicon', 'labels']}
-    >
+    <SearchableSetting title={title} description={description} keywords={searchKeywords}>
       <SettingsSwitchRow
         label={title}
         description={description}

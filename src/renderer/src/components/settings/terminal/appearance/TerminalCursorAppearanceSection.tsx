@@ -8,6 +8,7 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { useTranslate } from '@/i18n/use-translate'
+import { getTerminalCursorEntriesByKey } from './terminal-typography-search'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 type TerminalCursorAppearanceSectionProps = {
@@ -30,7 +31,7 @@ export function TerminalCursorAppearanceSection({
           'auto.components.settings.TerminalAppearanceSection.d455f2ef4f',
           'Default cursor appearance for Orca terminal panes.'
         )}
-        keywords={['terminal', 'cursor', 'bar', 'block', 'underline']}
+        keywords={getTerminalCursorEntriesByKey().cursorShape.keywords}
       >
         <SettingsRow
           label={t('auto.components.settings.TerminalAppearanceSection.4adb9364f4', 'Cursor shape')}
@@ -73,7 +74,7 @@ export function TerminalCursorAppearanceSection({
           'auto.components.settings.TerminalAppearanceSection.2de6b5a699',
           'Uses the blinking variant of the selected cursor shape.'
         )}
-        keywords={['terminal', 'cursor', 'blink']}
+        keywords={getTerminalCursorEntriesByKey().cursorBlink.keywords}
       >
         <SettingsSwitchRow
           label={t(
@@ -91,7 +92,7 @@ export function TerminalCursorAppearanceSection({
           'auto.components.settings.TerminalAppearanceSection.04cdf85dec',
           'Opacity of the terminal cursor.'
         )}
-        keywords={['terminal', 'cursor', 'opacity', 'transparency']}
+        keywords={getTerminalCursorEntriesByKey().cursorOpacity.keywords}
       >
         <NumberField
           label={t(

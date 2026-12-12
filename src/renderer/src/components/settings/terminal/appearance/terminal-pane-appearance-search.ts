@@ -3,8 +3,8 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
-export const getTerminalPaneAppearanceSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getTerminalPaneAppearanceEntriesByKey = createLocalizedCatalog(() => ({
+  inactivePaneOpacity: {
     title: translate(
       'auto.components.settings.terminal.search.6e795fc619',
       'Inactive pane opacity'
@@ -19,7 +19,7 @@ export const getTerminalPaneAppearanceSearchEntries = createLocalizedCatalog(() 
       ...translateSearchKeyword('auto.components.settings.terminal.search.6c4c85ba43', 'dimming')
     ]
   },
-  {
+  dividerThickness: {
     title: translate('auto.components.settings.terminal.search.9ae234eae2', 'Divider thickness'),
     description: translate(
       'auto.components.settings.terminal.search.e58d4040d0',
@@ -31,7 +31,11 @@ export const getTerminalPaneAppearanceSearchEntries = createLocalizedCatalog(() 
       ...translateSearchKeyword('auto.components.settings.terminal.search.f637a7dee9', 'thickness')
     ]
   }
-])
+}))
+
+export const getTerminalPaneAppearanceSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getTerminalPaneAppearanceEntriesByKey())
+)
 
 export const getTerminalScrollOnUserInputSearchEntry = createLocalizedCatalog(() => [
   {
@@ -61,8 +65,8 @@ export const getTerminalScrollOnUserInputSearchEntry = createLocalizedCatalog(()
   }
 ])
 
-export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getTerminalPaneInteractionEntriesByKey = createLocalizedCatalog(() => ({
+  scrollSpeed: {
     title: translate(
       'auto.components.settings.terminal.search.scrollSpeed.dd481aaad2',
       'Scroll speed'
@@ -82,8 +86,7 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
       ...translateSearchKeyword('auto.components.settings.terminal.search.tui', 'tui')
     ]
   },
-  ...getTerminalScrollOnUserInputSearchEntry(),
-  {
+  closeRunningTerminalsConfirm: {
     title: translate(
       'auto.components.settings.terminal.search.1b00063795',
       'Ask before closing running terminals'
@@ -105,7 +108,7 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
       ...translateSearchKeyword('auto.components.settings.terminal.search.stop', 'stop')
     ]
   },
-  {
+  focusFollowsMouse: {
     title: translate('auto.components.settings.terminal.search.64f6b4fdf6', 'Focus follows mouse'),
     description: translate(
       'auto.components.settings.terminal.search.17cc3ea102',
@@ -123,7 +126,7 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
       ...translateSearchKeyword('auto.components.settings.terminal.search.f036794286', 'active')
     ]
   },
-  {
+  predictiveEcho: {
     title: translate(
       'components.settings.TerminalPredictiveEcho.title',
       'Remote predictive local echo'
@@ -144,7 +147,7 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
       ...translateSearchKeyword('auto.components.settings.terminal.search.39ea7c0d28', 'terminal')
     ]
   },
-  {
+  predictedTextStyle: {
     title: translate(
       'components.settings.TerminalPredictiveEcho.styleTitle',
       'Predicted text style'
@@ -162,6 +165,18 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
       ...translateSearchKeyword('components.settings.terminal.search.remote', 'remote'),
       ...translateSearchKeyword('auto.components.settings.terminal.search.39ea7c0d28', 'terminal')
     ]
-  },
-  ...getTerminalClipboardSearchEntries()
-])
+  }
+}))
+
+export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(() => {
+  const entries = getTerminalPaneInteractionEntriesByKey()
+  return [
+    entries.scrollSpeed,
+    ...getTerminalScrollOnUserInputSearchEntry(),
+    entries.closeRunningTerminalsConfirm,
+    entries.focusFollowsMouse,
+    entries.predictiveEcho,
+    entries.predictedTextStyle,
+    ...getTerminalClipboardSearchEntries()
+  ]
+})

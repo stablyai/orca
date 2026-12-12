@@ -7,6 +7,7 @@ import { AgentIcon } from '../../../agent/icons/AgentIcon'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
+import { getAccountsGeminiEntriesByKey } from '../accounts-gemini-search'
 
 export function renderGeminiAccountsSection(
   model: AccountsPaneSectionModel,
@@ -37,15 +38,7 @@ export function renderGeminiAccountsSection(
             'auto.components.settings.AccountsPane.d676c41fc6',
             'Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google. This uses credentials issued to the Gemini CLI app, not Orca. May break if Google updates the CLI. Use at your own risk.'
           )}
-          keywords={[
-            'gemini',
-            'cli',
-            'oauth',
-            'credentials',
-            'experimental',
-            'rate limit',
-            'status bar'
-          ]}
+          keywords={getAccountsGeminiEntriesByKey().cliCredentials.keywords}
           className="flex items-center justify-between gap-4 py-3"
         >
           <div className="space-y-0.5">

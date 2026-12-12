@@ -23,8 +23,8 @@ export const getTerminalWindowsAdministratorSearchEntry = createLocalizedCatalog
   }
 ])
 
-export const getTerminalWindowsShellSearchEntry = createLocalizedCatalog(() => [
-  {
+export const getTerminalWindowsShellEntriesByKey = createLocalizedCatalog(() => ({
+  defaultShell: {
     title: translate(
       'auto.components.settings.terminal.windows.search.94792c10ac',
       'Default shell'
@@ -76,57 +76,67 @@ export const getTerminalWindowsShellSearchEntry = createLocalizedCatalog(() => [
       )
     ]
   }
-])
+}))
 
-export const getTerminalWindowsPowershellImplementationSearchEntry = createLocalizedCatalog(() => [
-  {
-    title: translate(
-      'auto.components.settings.terminal.windows.search.6efd8b2174',
-      'PowerShell version'
-    ),
-    description: translate(
-      'auto.components.settings.terminal.windows.search.41a69bc24d',
-      'Choose whether the PowerShell shell option launches Windows PowerShell or PowerShell 7+ for new terminal panes.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.windows.search.e7d2793b03',
-        'terminal'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.windows.search.28ff08ed35',
-        'windows'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.windows.search.2d99cd91be',
-        'powershell'
-      ),
-      translate(
-        'auto.components.settings.terminal.windows.search.f9162f0b8e',
-        'windows powershell'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.windows.search.768613e483',
-        'powershell 7'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.windows.search.d414022016',
-        'pwsh'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.windows.search.4af2f7526e',
-        'version'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.windows.search.d57f870938',
-        'advanced'
-      )
-    ]
-  }
-])
+export const getTerminalWindowsShellSearchEntry = createLocalizedCatalog(() =>
+  Object.values(getTerminalWindowsShellEntriesByKey())
+)
 
-export const getTerminalRightClickToPasteSearchEntry = createLocalizedCatalog(() => [
-  {
+export const getTerminalWindowsPowershellImplementationEntriesByKey = createLocalizedCatalog(
+  () => ({
+    powershellVersion: {
+      title: translate(
+        'auto.components.settings.terminal.windows.search.6efd8b2174',
+        'PowerShell version'
+      ),
+      description: translate(
+        'auto.components.settings.terminal.windows.search.41a69bc24d',
+        'Choose whether the PowerShell shell option launches Windows PowerShell or PowerShell 7+ for new terminal panes.'
+      ),
+      keywords: [
+        ...translateSearchKeyword(
+          'auto.components.settings.terminal.windows.search.e7d2793b03',
+          'terminal'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.terminal.windows.search.28ff08ed35',
+          'windows'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.terminal.windows.search.2d99cd91be',
+          'powershell'
+        ),
+        translate(
+          'auto.components.settings.terminal.windows.search.f9162f0b8e',
+          'windows powershell'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.terminal.windows.search.768613e483',
+          'powershell 7'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.terminal.windows.search.d414022016',
+          'pwsh'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.terminal.windows.search.4af2f7526e',
+          'version'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.terminal.windows.search.d57f870938',
+          'advanced'
+        )
+      ]
+    }
+  })
+)
+
+export const getTerminalWindowsPowershellImplementationSearchEntry = createLocalizedCatalog(() =>
+  Object.values(getTerminalWindowsPowershellImplementationEntriesByKey())
+)
+
+export const getTerminalRightClickToPasteEntriesByKey = createLocalizedCatalog(() => ({
+  rightClickToPaste: {
     title: translate(
       'auto.components.settings.terminal.windows.search.f0b8448570',
       'Right-click to paste'
@@ -154,4 +164,8 @@ export const getTerminalRightClickToPasteSearchEntry = createLocalizedCatalog(()
       )
     ]
   }
-])
+}))
+
+export const getTerminalRightClickToPasteSearchEntry = createLocalizedCatalog(() =>
+  Object.values(getTerminalRightClickToPasteEntriesByKey())
+)

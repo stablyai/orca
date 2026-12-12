@@ -14,7 +14,7 @@ function MemorySaverFixture(): React.JSX.Element | null {
   return (
     <div className="settings-view-shell bg-background p-8 text-foreground">
       <SettingsGroup>
-        <BrowserDefaultZoomSetting value={0} onChange={() => {}} />
+        <BrowserDefaultZoomSetting value={0} onChange={() => {}} searchKeywords={[]} />
         <BrowserMemorySaverSetting settings={settings} updateSettings={updateSettings} />
       </SettingsGroup>
     </div>

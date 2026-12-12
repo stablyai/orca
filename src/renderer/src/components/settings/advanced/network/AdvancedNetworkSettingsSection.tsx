@@ -16,7 +16,10 @@ import { Collapsible, CollapsibleTrigger } from '../../../ui/collapsible'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Textarea } from '../../../ui/textarea'
-import { getAdvancedNetworkSearchEntries } from './advanced-network-search'
+import {
+  getAdvancedNetworkSearchEntries,
+  getAdvancedNetworkEntriesByKey
+} from './advanced-network-search'
 import { NodeDistMirrorSettingField } from './NodeDistMirrorSettingField'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useSettingsTargetReveal } from '../../section-layout/settings-target-highlight'
@@ -233,17 +236,7 @@ export function AdvancedNetworkSettingsSection({
         'auto.components.settings.AdvancedNetworkSettingsSection.823e0f15b1',
         'Proxy URL for Orca network requests and local terminal children.'
       )}
-      keywords={[
-        'proxy',
-        'http_proxy',
-        'https_proxy',
-        'no_proxy',
-        'network',
-        'bypass',
-        'localhost',
-        'mirror',
-        'nodejs'
-      ]}
+      keywords={getAdvancedNetworkEntriesByKey().network.keywords}
       className="space-y-3 py-3"
     >
       <div className="flex items-center justify-between gap-4">

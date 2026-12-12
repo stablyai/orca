@@ -11,11 +11,13 @@ import { useTranslate } from '@/i18n/use-translate'
 type BrowserDefaultZoomSettingProps = {
   value: number
   onChange: (value: number) => void
+  searchKeywords: string[]
 }
 
 export function BrowserDefaultZoomSetting({
   value,
-  onChange
+  onChange,
+  searchKeywords
 }: BrowserDefaultZoomSettingProps): React.JSX.Element {
   const t = useTranslate()
   const selectedZoomLevel = normalizeBrowserPageZoomLevel(value)
@@ -27,7 +29,7 @@ export function BrowserDefaultZoomSetting({
         'auto.components.settings.BrowserDefaultZoomSetting.siteDefault',
         "Zoom for sites you haven't zoomed."
       )}
-      keywords={['browser', 'zoom', 'scale', 'default', 'page zoom', 'site', 'percentage']}
+      keywords={[...searchKeywords, 'site']}
       className="flex items-center justify-between gap-4 py-3"
     >
       <div className="space-y-0.5">

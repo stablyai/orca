@@ -23,6 +23,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { WindowMaterialSetting } from '../../appearance/WindowMaterialSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { COLOR_OVERRIDE_GROUPS } from './terminal-window-color-groups'
+import { getTerminalWindowEntriesByKey } from './terminal-window-search'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 type TerminalWindowSectionProps = {
@@ -62,7 +63,7 @@ export function TerminalWindowSection({
           'auto.components.settings.TerminalWindowSection.03acb60aa0',
           'Controls the transparency of the terminal background.'
         )}
-        keywords={['opacity', 'transparency', 'background', 'alpha']}
+        keywords={getTerminalWindowEntriesByKey().backgroundOpacity.keywords}
       >
         <NumberField
           label={t(
@@ -92,7 +93,7 @@ export function TerminalWindowSection({
             'settings.windowMaterial.description',
             'What shows behind translucent terminals. Requires restart.'
           )}
-          keywords={['window', 'blur', 'background', 'transparency', 'vibrancy', 'acrylic']}
+          keywords={getTerminalWindowEntriesByKey().windowMaterial.keywords}
           className="space-y-3 py-2"
         >
           <WindowMaterialSetting settings={settings} updateSettings={updateSettings} />
@@ -105,7 +106,7 @@ export function TerminalWindowSection({
           'auto.components.settings.TerminalWindowSection.25e2f8e8e1',
           'Horizontal padding around the terminal grid in pixels.'
         )}
-        keywords={['padding', 'horizontal', 'spacing', 'margin']}
+        keywords={getTerminalWindowEntriesByKey().horizontalPadding.keywords}
       >
         <NumberField
           label={t(
@@ -129,7 +130,7 @@ export function TerminalWindowSection({
           'auto.components.settings.TerminalWindowSection.1846f6ee6a',
           'Vertical padding around the terminal grid in pixels.'
         )}
-        keywords={['padding', 'vertical', 'spacing', 'margin']}
+        keywords={getTerminalWindowEntriesByKey().verticalPadding.keywords}
       >
         <NumberField
           label={t('auto.components.settings.TerminalWindowSection.44c6f429e9', 'Vertical padding')}
@@ -153,7 +154,7 @@ export function TerminalWindowSection({
           'auto.components.settings.TerminalWindowSection.1d1920dc8a',
           'Hide the mouse cursor when typing in the terminal.'
         )}
-        keywords={['mouse', 'hide', 'typing', 'cursor']}
+        keywords={getTerminalWindowEntriesByKey().hideMouseWhileTyping.keywords}
         className="flex items-center justify-between gap-4 py-2"
       >
         <div className="space-y-0.5">
@@ -184,7 +185,7 @@ export function TerminalWindowSection({
           'auto.components.settings.TerminalWindowSection.e86e09b5c7',
           'Override individual terminal colors.'
         )}
-        keywords={['color', 'override', 'ansi', 'palette', 'theme']}
+        keywords={getTerminalWindowEntriesByKey().colorOverrides.keywords}
         className="space-y-3"
       >
         <div className="space-y-2">

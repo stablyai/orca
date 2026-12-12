@@ -3,8 +3,8 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 
-export const getAdvancedNetworkSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  {
+export const getAdvancedNetworkEntriesByKey = createLocalizedCatalog(() => ({
+  network: {
     title: translate(
       'auto.components.settings.AdvancedNetworkSettingsSection.c46cdbbd4e',
       'Network'
@@ -28,4 +28,8 @@ export const getAdvancedNetworkSearchEntries = createLocalizedCatalog((): Settin
       ...translateSearchKeyword('auto.components.settings.general.search.nodeDistNodejs', 'nodejs')
     ]
   }
-])
+}))
+
+export const getAdvancedNetworkSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] =>
+  Object.values(getAdvancedNetworkEntriesByKey())
+)

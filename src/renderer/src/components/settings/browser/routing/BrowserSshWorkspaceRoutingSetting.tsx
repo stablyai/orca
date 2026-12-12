@@ -16,11 +16,13 @@ type BrowserSshWorkspaceRoutingSettingProps = {
     'browserSshWorkspaceRoutingEnabled' | 'browserSshWorkspaceRoutingDisabledTargetIds'
   >
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  searchKeywords: string[]
 }
 
 export function BrowserSshWorkspaceRoutingSetting({
   settings,
-  updateSettings
+  updateSettings,
+  searchKeywords
 }: BrowserSshWorkspaceRoutingSettingProps): React.JSX.Element {
   const t = useTranslate()
   const title = getBrowserSshWorkspaceRoutingTitle(t)
@@ -33,18 +35,7 @@ export function BrowserSshWorkspaceRoutingSetting({
       id={BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID}
       title={title}
       description={description}
-      keywords={[
-        'browser',
-        'ssh',
-        'remote',
-        'proxy',
-        'tunnel',
-        'routing',
-        'host',
-        'network',
-        'egress',
-        'traffic'
-      ]}
+      keywords={[...searchKeywords, 'remote', 'host', 'egress', 'traffic']}
     >
       <SettingsRow
         label={title}

@@ -12,7 +12,6 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { matchesSettingsSearch } from '../search/settings-search'
 import { AutoRenameBranchFromWorkSetting } from './AutoRenameBranchFromWorkSetting'
 import {
-  JIRA_ISSUE_KEY_CASING_KEYWORDS,
   JiraIssueKeyCasingSetting,
   getJiraIssueKeyCasingDescription,
   getJiraIssueKeyCasingTitle
@@ -25,20 +24,11 @@ import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
 import { getKeepLocalMainUpToDateTitle } from './keep-local-main-up-to-date-setting'
 import {
   KEEP_LOCAL_MAIN_UP_TO_DATE_DESCRIPTION,
-  KEEP_LOCAL_MAIN_UP_TO_DATE_KEYWORDS,
   KeepLocalMainUpToDateSetting
 } from './KeepLocalMainUpToDateSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
-
-const SOURCE_CONTROL_GROUP_ORDER_KEYWORDS = [
-  'group order',
-  'changes first',
-  'staged first',
-  'untracked first',
-  'source control',
-  'git changes'
-]
+import { getGitPaneEntriesByKey } from './git-search'
 
 export function shouldShowAutoRenameBranchSetting(
   searchQuery: string,
@@ -82,7 +72,7 @@ export function SourceControlGroupOrderSetting({
     <SearchableSetting
       title={title}
       description={description}
-      keywords={SOURCE_CONTROL_GROUP_ORDER_KEYWORDS}
+      keywords={getGitPaneEntriesByKey().sourceControlGroupOrder.keywords}
       className="max-w-none"
     >
       <SettingsRow
@@ -139,11 +129,7 @@ export function GitPane({
         'auto.components.settings.GitPane.1ffaadf0a0',
         'Prefix added to branch names when creating worktrees.'
       ),
-      keywords: [
-        t('auto.components.settings.GitPane.cc63fce906', 'branch naming'),
-        t('auto.components.settings.GitPane.2351aa5a31', 'git username'),
-        t('auto.components.settings.GitPane.813e15b346', 'custom')
-      ]
+      keywords: getGitPaneEntriesByKey().branchPrefix.keywords
     }) ? (
       <BranchPrefixSetting
         // A fresh row per host, so one host's unsaved draft never shows on another.
@@ -157,7 +143,7 @@ export function GitPane({
     matchesSettingsSearch(searchQuery, {
       title: getJiraIssueKeyCasingTitle(t),
       description: getJiraIssueKeyCasingDescription(t),
-      keywords: JIRA_ISSUE_KEY_CASING_KEYWORDS
+      keywords: getGitPaneEntriesByKey().jiraKeyCasing.keywords
     }) ? (
       <JiraIssueKeyCasingSetting
         key="jira-issue-key-casing"
@@ -168,7 +154,7 @@ export function GitPane({
     matchesSettingsSearch(searchQuery, {
       title: keepLocalMainUpToDateTitle,
       description: KEEP_LOCAL_MAIN_UP_TO_DATE_DESCRIPTION,
-      keywords: KEEP_LOCAL_MAIN_UP_TO_DATE_KEYWORDS
+      keywords: getGitPaneEntriesByKey().keepLocalMainUpToDate.keywords
     }) ? (
       <KeepLocalMainUpToDateSetting
         key={`refresh-base-ref:${runtimeTargetEnvironmentId(hostScope.target) ?? 'local'}`}
@@ -183,7 +169,7 @@ export function GitPane({
         'auto.components.settings.GitPane.sourceControlGroupOrderDescription',
         'Choose whether Staged Changes or Changes appear first in Source Control.'
       ),
-      keywords: SOURCE_CONTROL_GROUP_ORDER_KEYWORDS
+      keywords: getGitPaneEntriesByKey().sourceControlGroupOrder.keywords
     }) ? (
       <SourceControlGroupOrderSetting
         key="source-control-group-order"

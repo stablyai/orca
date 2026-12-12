@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover'
 import { cn } from '@/lib/class-names'
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { getRepositoryGitWorktreeSearchParts } from './repository-git-worktree-search-entries'
 import {
   getWorktreeSymlinkPathFilterState,
   type WorktreeSymlinkPathSuggestion
@@ -110,19 +111,7 @@ export function WorktreeSymlinksSection({
         'auto.components.settings.WorktreeSymlinksSection.b07ef5a8b6',
         'Paths to materialize from the primary checkout into newly created worktrees.'
       )}
-      keywords={[
-        repo.displayName,
-        'apfs',
-        'clone',
-        'copy',
-        'symlink',
-        'symlinks',
-        'worktree',
-        'link',
-        'shared',
-        'env',
-        'node_modules'
-      ]}
+      keywords={getRepositoryGitWorktreeSearchParts(repo, t).sharedPaths.keywords}
     >
       <SettingsGroup
         title={t(

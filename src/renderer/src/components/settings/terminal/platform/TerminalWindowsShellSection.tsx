@@ -3,6 +3,7 @@ import { WINDOWS_GIT_BASH_SHELL } from '../../../../../../shared/shell/launch/wi
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useTranslate } from '@/i18n/use-translate'
+import { getTerminalWindowsShellEntriesByKey } from './terminal-windows-search'
 import { ShellIcon } from '../../../terminal/shells/ShellIcon'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
@@ -47,17 +48,7 @@ export function TerminalWindowsShellSection({
           'auto.components.settings.TerminalPane.bd68f3170d',
           'Choose the default shell for new terminal panes on Windows.'
         )}
-        keywords={[
-          'terminal',
-          'windows',
-          'shell',
-          'powershell',
-          'cmd',
-          'command prompt',
-          'git bash',
-          'bash.exe',
-          'default'
-        ]}
+        keywords={getTerminalWindowsShellEntriesByKey().defaultShell.keywords}
       >
         <SettingsRow
           className="flex-col items-stretch @lg:flex-row @lg:items-center"

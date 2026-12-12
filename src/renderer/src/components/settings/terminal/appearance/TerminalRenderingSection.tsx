@@ -9,7 +9,10 @@ import { TerminalContrastSetting } from './TerminalContrastSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { resolveTerminalBoldBrightColors } from '@/lib/pane-manager/pane-terminal-options'
-import { getTerminalBoldBrightSearchEntry } from './terminal-typography-search'
+import {
+  getTerminalBoldBrightSearchEntry,
+  getTerminalRenderingEntriesByKey
+} from './terminal-typography-search'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
 type TerminalRenderingSectionProps = {
@@ -38,16 +41,7 @@ export function TerminalRenderingSection({
           'auto.components.settings.TerminalPane.f07dfb4466',
           'Controls whether the terminal uses xterm.js WebGL rendering. Auto tries WebGL when the renderer is supported, with a conservative Linux fallback for software or unknown GPU renderers.'
         )}
-        keywords={[
-          'terminal',
-          'gpu',
-          'acceleration',
-          'webgl',
-          'renderer',
-          'rendering',
-          'graphics',
-          'linux'
-        ]}
+        keywords={getTerminalRenderingEntriesByKey().gpuAcceleration.keywords}
       >
         <SettingsRow
           label={t('auto.components.settings.TerminalPane.37389522c6', 'GPU acceleration')}

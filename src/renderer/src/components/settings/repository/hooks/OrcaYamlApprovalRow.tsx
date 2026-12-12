@@ -16,6 +16,7 @@ type OrcaYamlApprovalRowProps = {
   hostId: ExecutionHostId
   hasSharedSetup: boolean
   forceVisible?: boolean
+  searchKeywords: string[]
 }
 
 export async function requestSettingsOrcaYamlApproval(
@@ -59,7 +60,8 @@ export function OrcaYamlApprovalRow({
   repoId,
   hostId,
   hasSharedSetup,
-  forceVisible = false
+  forceVisible = false,
+  searchKeywords
 }: OrcaYamlApprovalRowProps): React.JSX.Element {
   const t = useTranslate()
   const [pending, setPending] = useState(false)
@@ -122,7 +124,7 @@ export function OrcaYamlApprovalRow({
       description={description}
       className="py-4"
       forceVisible={forceVisible}
-      keywords={['orca.yaml', 'approve', 'approval', 'trust', 'revoke', 'scripts', 'hooks']}
+      keywords={searchKeywords}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 space-y-1">

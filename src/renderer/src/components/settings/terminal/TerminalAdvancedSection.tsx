@@ -16,7 +16,11 @@ import { SettingsRow, SettingsSegmentedControl } from '../form-controls/Settings
 
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { getTerminalWindowsPowershellImplementationSearchEntry } from './platform/terminal-windows-search'
+import {
+  getTerminalWindowsPowershellImplementationSearchEntry,
+  getTerminalWindowsPowershellImplementationEntriesByKey
+} from './platform/terminal-windows-search'
+import { getTerminalAdvancedEntriesByKey } from './platform/terminal-advanced-platform-search'
 import { TerminalMacKeyboardSection } from './platform/TerminalMacKeyboardSection'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
@@ -116,7 +120,7 @@ export function TerminalAdvancedSection({
           'auto.components.settings.TerminalPane.c3810b2b42',
           'Retained desktop terminal rows.'
         )}
-        keywords={['terminal', 'scrollback', 'rows', 'buffer', 'memory']}
+        keywords={getTerminalAdvancedEntriesByKey().scrollbackRows.keywords}
       >
         <SettingsRow
           alignTop={scrollbackMode === 'custom'}
@@ -205,7 +209,7 @@ export function TerminalAdvancedSection({
           'settings.terminal.wordSeparators.description',
           'Characters treated as word boundaries for double-click selection, including space.'
         )}
-        keywords={['word', 'separator', 'boundary', 'double-click', 'selection']}
+        keywords={getTerminalAdvancedEntriesByKey().wordSeparators.keywords}
       >
         <SettingsRow
           label={wordSeparatorsLabel}
@@ -260,14 +264,8 @@ export function TerminalAdvancedSection({
             'Choose whether the PowerShell shell option launches Windows PowerShell or PowerShell 7+ for new terminal panes.'
           )}
           keywords={[
-            'terminal',
-            'windows',
-            'powershell',
-            'pwsh',
-            'powershell 7',
-            'windows powershell',
-            'version',
-            'advanced'
+            ...getTerminalWindowsPowershellImplementationEntriesByKey().powershellVersion.keywords,
+            'windows powershell'
           ]}
         >
           <SettingsRow

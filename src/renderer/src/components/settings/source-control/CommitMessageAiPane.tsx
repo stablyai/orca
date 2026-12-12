@@ -36,6 +36,7 @@ import { matchesSettingsSearch } from '../search/settings-search'
 import { getSettingOwnershipSummary } from '../page/setting-ownership'
 import { useTranslate } from '@/i18n/use-translate'
 import { HostedReviewCreationDefaults } from './HostedReviewCreationDefaults'
+import { getCommitMessageAiPaneEntriesByKey } from './commit-message-ai-search'
 
 type CommitMessageAiPaneProps = {
   settings: GlobalSettings
@@ -164,14 +165,7 @@ export function CommitMessageAiPane({
         'auto.components.settings.CommitMessageAiPane.7bcad2b200',
         'Adds action recipes for Source Control commit, pull request, branch-name, and fix actions.'
       ),
-      keywords: [
-        t('auto.components.settings.CommitMessageAiPane.0b7eafe55f', 'ai'),
-        t('auto.components.settings.CommitMessageAiPane.ca433708cb', 'commit'),
-        t('auto.components.settings.CommitMessageAiPane.8cd2be0948', 'message'),
-        t('auto.components.settings.CommitMessageAiPane.34d0348e34', 'generate'),
-        t('auto.components.settings.CommitMessageAiPane.4ec89c319e', 'agent'),
-        t('auto.components.settings.CommitMessageAiPane.d54c64163d', 'enabled')
-      ]
+      keywords: getCommitMessageAiPaneEntriesByKey().sourceControlAiActions.keywords
     })
   ) {
     sections.push(
@@ -185,7 +179,7 @@ export function CommitMessageAiPane({
           'auto.components.settings.CommitMessageAiPane.7bcad2b200',
           'Adds action recipes for Source Control commit, pull request, branch-name, and fix actions.'
         )}
-        keywords={['ai', 'commit', 'message', 'generate', 'agent', 'enabled']}
+        keywords={getCommitMessageAiPaneEntriesByKey().sourceControlAiActions.keywords}
         className="flex items-center justify-between gap-4 py-3"
       >
         <div className="space-y-1">
@@ -275,16 +269,7 @@ export function CommitMessageAiPane({
         'auto.components.settings.CommitMessageAiPane.e9d46a544d',
         'Defaults used when the hosted-review composer opens.'
       ),
-      keywords: [
-        t('auto.components.settings.CommitMessageAiPane.19e10a12bb', 'hosted review'),
-        t('auto.components.settings.CommitMessageAiPane.b388463881', 'pull request'),
-        t('auto.components.settings.CommitMessageAiPane.fdee745b87', 'merge request'),
-        t('auto.components.settings.CommitMessageAiPane.02bab6542c', 'pr'),
-        t('auto.components.settings.CommitMessageAiPane.ebed4d2a29', 'draft'),
-        t('auto.components.settings.CommitMessageAiPane.6c84ba6de3', 'template'),
-        t('auto.components.settings.CommitMessageAiPane.34d0348e34', 'generate'),
-        t('auto.components.settings.CommitMessageAiPane.2c5436c018', 'open')
-      ]
+      keywords: getCommitMessageAiPaneEntriesByKey().prCreationDefaults.keywords
     })
   ) {
     const prDefaults = config.prCreationDefaults ?? {}

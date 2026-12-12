@@ -2,8 +2,8 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
-const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
-  {
+export const getTerminalTypographyEntriesByKey = createLocalizedCatalog(() => ({
+  fontSize: {
     title: translate('auto.components.settings.terminal.search.8afdce471f', 'Font size'),
     description: translate(
       'auto.components.settings.terminal.search.0fe0073f0c',
@@ -18,7 +18,7 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.33031c1465', 'text size')
     ]
   },
-  {
+  fontFamily: {
     title: translate('auto.components.settings.terminal.search.651c993c32', 'Font family'),
     description: translate(
       'auto.components.settings.terminal.search.0acdc17891',
@@ -33,7 +33,7 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.b0bb76ae6b', 'font')
     ]
   },
-  {
+  fontWeight: {
     title: translate('auto.components.settings.terminal.search.7fabc609fa', 'Font weight'),
     description: translate(
       'auto.components.settings.terminal.search.98c18f2c77',
@@ -48,7 +48,7 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.20ce287cc6', 'weight')
     ]
   },
-  {
+  lineHeight: {
     title: translate('auto.components.settings.terminal.search.c1794a43d7', 'Line height'),
     description: translate(
       'auto.components.settings.terminal.search.36a1b38bc8',
@@ -67,7 +67,7 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.b2f52cb96c', 'spacing')
     ]
   },
-  {
+  ligatures: {
     title: translate('auto.components.settings.terminal.search.e3dae5017c', 'Font ligatures'),
     description: translate(
       'auto.components.settings.terminal.search.893aa92997',
@@ -98,7 +98,11 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
       )
     ]
   }
-])
+}))
+
+const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() =>
+  Object.values(getTerminalTypographyEntriesByKey())
+)
 
 export const getTerminalTypographySearchEntries = createLocalizedCatalog(() => [
   ...getTerminalTypographySearchEntryCatalog()
@@ -108,8 +112,8 @@ export const getTerminalAdvancedTypographySearchEntries = createLocalizedCatalog
   getTerminalTypographySearchEntryCatalog().slice(2)
 )
 
-export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getTerminalRenderingEntriesByKey = createLocalizedCatalog(() => ({
+  gpuAcceleration: {
     title: translate('auto.components.settings.terminal.search.b1061a2826', 'GPU acceleration'),
     description: translate(
       'auto.components.settings.terminal.search.8f9f953de7',
@@ -129,7 +133,7 @@ export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.1abcf4d7de', 'linux')
     ]
   },
-  {
+  colorContrast: {
     title: translate(
       'auto.components.settings.terminal.search.minimumContrast.26ffe2edb6',
       'Color contrast'
@@ -177,7 +181,11 @@ export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [
         'colors'
       )
     ]
-  },
+  }
+}))
+
+export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [
+  ...Object.values(getTerminalRenderingEntriesByKey()),
   ...getTerminalBoldBrightSearchEntry()
 ])
 
@@ -204,8 +212,8 @@ export const getTerminalBoldBrightSearchEntry = createLocalizedCatalog(() => [
   }
 ])
 
-export const getTerminalCursorSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getTerminalCursorEntriesByKey = createLocalizedCatalog(() => ({
+  cursorShape: {
     title: translate('auto.components.settings.terminal.search.990137dab4', 'Cursor shape'),
     description: translate(
       'auto.components.settings.terminal.search.275a9d6395',
@@ -219,7 +227,7 @@ export const getTerminalCursorSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.eefd1d8332', 'underline')
     ]
   },
-  {
+  cursorBlink: {
     title: translate('auto.components.settings.terminal.search.b03d01fd49', 'Blinking Cursor'),
     description: translate(
       'auto.components.settings.terminal.search.a27f6edf52',
@@ -231,7 +239,7 @@ export const getTerminalCursorSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.25f606d9e5', 'blink')
     ]
   },
-  {
+  cursorOpacity: {
     title: translate('auto.components.settings.terminal.search.317af36f37', 'Cursor opacity'),
     description: translate(
       'auto.components.settings.terminal.search.d4f7d1ce5c',
@@ -247,4 +255,8 @@ export const getTerminalCursorSearchEntries = createLocalizedCatalog(() => [
       )
     ]
   }
-])
+}))
+
+export const getTerminalCursorSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getTerminalCursorEntriesByKey())
+)

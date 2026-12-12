@@ -15,6 +15,7 @@ import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import {
   getGeneralCliSearchEntries,
+  getGeneralNavigationEntriesByKey,
   getGeneralNavigationSearchEntries,
   getGeneralUpdatesCardSearchEntries
 } from './general-search'
@@ -182,19 +183,7 @@ function GeneralRootSettings({
               'settings.general.previewTabs.description',
               'Single-clicking a file reuses one preview tab until you edit or pin it.'
             )}
-            keywords={[
-              'preview',
-              'tab',
-              'editor',
-              'explorer',
-              'reuse',
-              'replace',
-              'italic',
-              t(
-                'auto.components.settings.GeneralPane.editor_preview_tabs',
-                'Reuse a preview tab when browsing files'
-              )
-            ]}
+            keywords={[...getGeneralNavigationEntriesByKey().previewTabs.keywords, 'editor']}
           >
             <SettingsSwitchRow
               label={t('settings.general.previewTabs.title', 'Preview tabs')}

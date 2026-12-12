@@ -4,23 +4,9 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { matchesSettingsSearch } from '../search/settings-search'
+import { getGitPaneEntriesByKey } from './git-search'
 
 type SourceControlCompareBasePolicy = 'repository-default' | 'branch-upstream'
-
-export const COMPARE_AGAINST_UPSTREAM_KEYWORDS = [
-  'compare base',
-  'default compare base',
-  'default branch',
-  'repository default',
-  'branch upstream',
-  'current branch',
-  'upstream',
-  'local changes',
-  'origin/master',
-  'committed changes',
-  'diff base',
-  'source control'
-]
 
 function getCompareAgainstUpstreamTitle(t: Translate = translate): string {
   return t('auto.components.settings.GitPane.074f7aa0d6', 'Default compare base')
@@ -37,7 +23,7 @@ export function compareAgainstUpstreamMatchesSearch(searchQuery: string, t?: Tra
   return matchesSettingsSearch(searchQuery, {
     title: getCompareAgainstUpstreamTitle(t),
     description: getCompareAgainstUpstreamDescription(t),
-    keywords: COMPARE_AGAINST_UPSTREAM_KEYWORDS
+    keywords: getGitPaneEntriesByKey().defaultCompareBase.keywords
   })
 }
 
@@ -59,7 +45,7 @@ export function CompareAgainstUpstreamSetting({
     <SearchableSetting
       title={title}
       description={description}
-      keywords={COMPARE_AGAINST_UPSTREAM_KEYWORDS}
+      keywords={getGitPaneEntriesByKey().defaultCompareBase.keywords}
       className="max-w-none"
     >
       <SettingsRow

@@ -11,8 +11,14 @@ import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-u
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import { ACCOUNTS_SECTION_IDS, getAccountsGrokEntriesByKey } from '../accounts-search'
+import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 const GROK_CLI_DOCS_URL = 'https://docs.x.ai/build/overview'
+const getSearchKeywords = createLocalizedCatalog(() => [
+  ...getAccountsGrokEntriesByKey().usage.keywords,
+  'usage',
+  'credits'
+])
 
 export function GrokAccountsSection(): React.JSX.Element {
   const t = useTranslate()
@@ -181,7 +187,7 @@ export function GrokAccountsSection(): React.JSX.Element {
                     'Included monthly usage for Grok unified-billing accounts.'
                   )
             }
-            keywords={['grok', 'xai', 'usage', 'credits', 'oauth']}
+            keywords={getSearchKeywords()}
             className="py-3"
           >
             <div className="flex items-center gap-2 text-xs">
@@ -209,7 +215,7 @@ export function GrokAccountsSection(): React.JSX.Element {
               'auto.components.settings.GrokAccountsSection.a8f4139350',
               'Grok reported no usage percentage for this account.'
             )}
-            keywords={['grok', 'xai', 'usage', 'credits', 'oauth']}
+            keywords={getSearchKeywords()}
             className="py-3"
           >
             <p className="text-xs text-muted-foreground">{unavailableReason}</p>

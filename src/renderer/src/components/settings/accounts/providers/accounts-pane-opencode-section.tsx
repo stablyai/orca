@@ -8,6 +8,7 @@ import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { DebouncedSettingsTextInput } from '../../form-controls/DebouncedSettingsTextInput'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { OpenCodeGoCredentials } from '../usage/accounts-pane-opencode-credentials'
+import { getAccountsOpencodeEntriesByKey } from '../accounts-search'
 
 export function renderOpenCodeAccountsSection(
   model: AccountsPaneSectionModel,
@@ -39,7 +40,7 @@ export function renderOpenCodeAccountsSection(
             'auto.components.settings.AccountsPane.0335bd31d5',
             'Paste the full opencode.ai Cookie header, including __Host-console_session, for rate limit fetching.'
           )}
-          keywords={['opencode', 'cookie', 'session', 'console', 'rate limit', 'status bar']}
+          keywords={getAccountsOpencodeEntriesByKey().sessionCookie.keywords}
           className="space-y-2 py-3"
         >
           <Label>
@@ -96,7 +97,7 @@ export function renderOpenCodeAccountsSection(
             'auto.components.settings.AccountsPane.d70a5287a4',
             'Optional workspace ID override if the automatic lookup fails.'
           )}
-          keywords={['opencode', 'workspace', 'id', 'wrk', 'rate limit', 'status bar']}
+          keywords={getAccountsOpencodeEntriesByKey().workspaceId.keywords}
           className="space-y-2 py-3"
         >
           <Label>

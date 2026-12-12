@@ -2,8 +2,8 @@ import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 
-export const getAccountsGeminiSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getAccountsGeminiEntriesByKey = createLocalizedCatalog(() => ({
+  cliCredentials: {
     title: translate(
       'auto.components.settings.accounts.search.d819755b02',
       'Use Gemini CLI credentials'
@@ -31,4 +31,8 @@ export const getAccountsGeminiSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.accounts.search.86edc96bc9', 'status bar')
     ]
   }
-])
+}))
+
+export const getAccountsGeminiSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getAccountsGeminiEntriesByKey())
+)

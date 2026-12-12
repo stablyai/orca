@@ -1,4 +1,4 @@
-import type { SettingsSearchEntry } from '../search/settings-search'
+import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
 import { isMacUserAgent } from '../../../app-shell/platform/user-agent-platform'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -25,13 +25,13 @@ import {
   type BrowserShortcutPlatform
 } from './routing/browser-terminal-link-action-search'
 
-export function getBrowserPaneSearchEntries(
+export function getBrowserPaneSearchEntriesByKey(
   platform: BrowserShortcutPlatform = { isMac: isMacUserAgent() },
   t: Translate = translate
-): SettingsSearchEntry[] {
+) {
   const translateSearchKeyword = searchKeywordTranslator(t)
-  return [
-    {
+  return {
+    homePage: {
       title: t('auto.components.settings.browser.search.1c2aff8f82', 'Default home page'),
       description: t(
         'auto.components.settings.browser.search.a942905148',
@@ -48,7 +48,7 @@ export function getBrowserPaneSearchEntries(
         ...translateSearchKeyword('auto.components.settings.browser.search.4596a52cf7', 'landing')
       ]
     },
-    {
+    searchEngine: {
       title: t('auto.components.settings.browser.search.5a70844e54', 'Default search engine'),
       description: t(
         'auto.components.settings.browser.search.0628d5943b',
@@ -72,7 +72,7 @@ export function getBrowserPaneSearchEntries(
         ...translateSearchKeyword('auto.components.settings.browser.search.0bb34eacc9', 'query')
       ]
     },
-    {
+    defaultZoom: {
       title: t('auto.components.settings.browser.search.f6de9e25a0', 'Default zoom'),
       description: t(
         'auto.components.settings.browser.search.c3d89ed4d0',
@@ -94,7 +94,7 @@ export function getBrowserPaneSearchEntries(
         )
       ]
     },
-    {
+    linkRouting: {
       title: t('auto.components.settings.browser.search.f0eb09ce09', 'Link routing'),
       description: getBrowserLinkRoutingDescription(platform, undefined, t),
       keywords: [
@@ -113,7 +113,7 @@ export function getBrowserPaneSearchEntries(
         ...translateSearchKeyword('auto.components.settings.browser.search.a7a07d5415', 'editor')
       ]
     },
-    {
+    linkRoutingModifier: {
       title: getLinkRoutingModifierTitle(false, t),
       description: getLinkRoutingModifierDescription(
         {
@@ -147,7 +147,7 @@ export function getBrowserPaneSearchEntries(
         platform.isMac ? 'cmd' : 'ctrl'
       ]
     },
-    {
+    terminalLinkActions: {
       title: t(
         'auto.components.settings.BrowserTerminalLinkActionsSetting.titleV2',
         'File and URL link clicks'
@@ -158,7 +158,7 @@ export function getBrowserPaneSearchEntries(
       ),
       keywords: getTerminalLinkActionSearchKeywords(platform, t)
     },
-    {
+    localhostLabels: {
       title: t('auto.components.settings.browser.search.e2e32ba6da', 'Localhost worktree labels'),
       description: t(
         'auto.components.settings.browser.search.4e0fdf0a3f',
@@ -177,7 +177,7 @@ export function getBrowserPaneSearchEntries(
         ...translateSearchKeyword('auto.components.settings.browser.search.660c1dd007', 'labels')
       ]
     },
-    {
+    sessionCookies: {
       title: t('auto.components.settings.browser.search.f1da035bcb', 'Session & cookies'),
       description: t(
         'auto.components.settings.browser.search.060ac1fcba',
@@ -202,8 +202,7 @@ export function getBrowserPaneSearchEntries(
         ...translateSearchKeyword('auto.components.settings.browser.search.7539f6336c', 'profile')
       ]
     },
-    // Append entries because BrowserPane indexes this catalog by position.
-    {
+    clientHostedRemote: {
       title: getBrowserClientHostedRemoteTitle(t),
       description: getBrowserClientHostedRemoteDescription(t),
       keywords: [
@@ -231,7 +230,7 @@ export function getBrowserPaneSearchEntries(
         )
       ]
     },
-    {
+    sshWorkspaceRouting: {
       title: getBrowserSshWorkspaceRoutingTitle(t),
       description: getBrowserSshWorkspaceRoutingDescription(t),
       keywords: [
@@ -258,9 +257,41 @@ export function getBrowserPaneSearchEntries(
         )
       ]
     },
-    getBrowserUserAgentSearchEntry(),
-    getBrowserSitePermissionsSearchEntry(),
-    getBrowserProfileScopeSearchEntry(),
-    getLinkRoutingBackgroundSearchEntry(t)
-  ]
+    userAgent: getBrowserUserAgentSearchEntry(),
+    sitePermissions: getBrowserSitePermissionsSearchEntry(),
+    profileScope: getBrowserProfileScopeSearchEntry(),
+    linkRoutingBackground: getLinkRoutingBackgroundSearchEntry(t)
+  } satisfies Record<string, SettingsSearchEntry>
+}
+
+export function getBrowserPaneSearchEntries(
+  platform?: BrowserShortcutPlatform,
+  t?: Translate
+): SettingsSearchEntry[] {
+  return Object.values(getBrowserPaneSearchEntriesByKey(platform, t))
+}
+
+/** Which pane rows the settings search query keeps visible, keyed like the entries. */
+export function getBrowserPaneSearchMatches(
+  searchQuery: string,
+  entries: ReturnType<typeof getBrowserPaneSearchEntriesByKey>
+) {
+  const matches = (entry: SettingsSearchEntry): boolean =>
+    matchesSettingsSearch(searchQuery, [entry])
+  return {
+    homePage: matches(entries.homePage),
+    searchEngine: matches(entries.searchEngine),
+    defaultZoom: matches(entries.defaultZoom),
+    linkRouting: matches(entries.linkRouting),
+    linkRoutingModifier: matches(entries.linkRoutingModifier),
+    terminalLinkActions: matches(entries.terminalLinkActions),
+    localhostLabels: matches(entries.localhostLabels),
+    sessionCookies: matches(entries.sessionCookies),
+    clientHostedRemote: matches(entries.clientHostedRemote),
+    sshWorkspaceRouting: matches(entries.sshWorkspaceRouting),
+    userAgent: matches(entries.userAgent),
+    sitePermissions: matches(entries.sitePermissions),
+    profileScope: matches(entries.profileScope),
+    linkRoutingBackground: matches(entries.linkRoutingBackground)
+  }
 }

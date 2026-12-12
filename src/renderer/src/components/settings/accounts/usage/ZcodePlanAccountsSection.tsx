@@ -30,18 +30,15 @@ import {
 } from './usage-credential-host'
 import type { UsageHostSettingsModel } from './use-usage-host-settings'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { getAccountsZcodePlanEntriesByKey } from '../accounts-search'
+import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
-const SEARCH_KEYWORDS = [
-  'glm',
-  'zai',
+const getSearchKeywords = createLocalizedCatalog(() => [
+  ...getAccountsZcodePlanEntriesByKey().codingPlan.keywords,
   'z.ai',
-  'zhipu',
-  'bigmodel',
-  'coding plan',
   'usage',
-  'rate limit',
   'zcode'
-]
+])
 
 function siteLabel(site: ZcodePlanSite, t: Translate = translate): string {
   if (site === 'bigmodel') {
@@ -249,7 +246,7 @@ export function ZcodePlanAccountsSection({
             'auto.components.settings.ZcodePlanAccountsSection.siteDescription',
             'Pick the console your Coding Plan belongs to: Z.AI for the international site, Zhipu BigModel for the mainland site.'
           )}
-          keywords={SEARCH_KEYWORDS}
+          keywords={getSearchKeywords()}
           className="space-y-2 py-3"
         >
           <Label htmlFor="zcode-plan-site">
@@ -281,7 +278,7 @@ export function ZcodePlanAccountsSection({
         <SearchableSetting
           title={t('auto.components.settings.ZcodePlanAccountsSection.keyTitle', 'API key')}
           description={zcodePlanKeyDescription(host, t)}
-          keywords={SEARCH_KEYWORDS}
+          keywords={getSearchKeywords()}
           className="space-y-2 py-3"
         >
           <div className="flex items-center justify-between gap-2">
@@ -363,7 +360,7 @@ export function ZcodePlanAccountsSection({
               'auto.components.settings.ZcodePlanAccountsSection.usageDescription',
               'Live quota windows for the linked Coding Plan, refreshed with the status bar usage cycle.'
             )}
-            keywords={SEARCH_KEYWORDS}
+            keywords={getSearchKeywords()}
             className="py-3"
           >
             <div className="space-y-1">

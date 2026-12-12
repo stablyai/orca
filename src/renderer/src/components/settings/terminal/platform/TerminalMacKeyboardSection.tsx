@@ -3,7 +3,11 @@ import { joinSentences } from '../../../../../../shared/text/sentence-joining'
 import { useDetectedOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-option-as-alt'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { TERMINAL_MAC_YEN_SETTING_ID } from './terminal-advanced-platform-search'
+import {
+  getTerminalMacOptionEntriesByKey,
+  getTerminalMacYenEntriesByKey,
+  TERMINAL_MAC_YEN_SETTING_ID
+} from './terminal-advanced-platform-search'
 import {
   SettingsRow,
   SettingsSegmentedControl,
@@ -42,21 +46,7 @@ export function TerminalMacKeyboardSection({
           'auto.components.settings.TerminalPane.2561d3fc1b',
           'Controls whether the macOS Option key sends Alt/Esc sequences or composes characters.'
         )}
-        keywords={[
-          'terminal',
-          'option',
-          'alt',
-          'key',
-          'meta',
-          'compose',
-          'mac',
-          'macos',
-          'keyboard',
-          'german',
-          'international',
-          'readline',
-          'ghostty'
-        ]}
+        keywords={getTerminalMacOptionEntriesByKey().optionAsAlt.keywords}
       >
         <SettingsRow
           alignTop
@@ -132,17 +122,7 @@ export function TerminalMacKeyboardSection({
           'auto.components.settings.TerminalPane.1c337bef4a',
           'Controls whether pressing the JIS Yen (¥) key sends a backslash (\\\\) instead.'
         )}
-        keywords={[
-          'terminal',
-          'yen',
-          'backslash',
-          'japanese',
-          'keyboard',
-          'mac',
-          'macos',
-          'jis',
-          'intl'
-        ]}
+        keywords={getTerminalMacYenEntriesByKey().jisYenToBackslash.keywords}
       >
         <SettingsSwitchRow
           label={t(

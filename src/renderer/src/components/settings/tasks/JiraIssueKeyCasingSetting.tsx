@@ -5,14 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
-
-export const JIRA_ISSUE_KEY_CASING_KEYWORDS = [
-  'jira',
-  'issue key',
-  'branch naming',
-  'uppercase',
-  'lowercase'
-]
+import { getGitPaneEntriesByKey } from '../source-control/git-search'
 
 export function getJiraIssueKeyCasingTitle(t: Translate = translate): string {
   return t('auto.components.settings.GitPane.8cdbaf4b03', 'Jira key casing')
@@ -42,7 +35,7 @@ export function JiraIssueKeyCasingSetting({
     <SearchableSetting
       title={title}
       description={description}
-      keywords={JIRA_ISSUE_KEY_CASING_KEYWORDS}
+      keywords={getGitPaneEntriesByKey().jiraKeyCasing.keywords}
       className="max-w-none"
     >
       <SettingsRow

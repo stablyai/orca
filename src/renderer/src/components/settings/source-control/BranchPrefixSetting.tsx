@@ -12,6 +12,7 @@ import {
   useSettingsHostLabel
 } from '../host-scope/use-host-setting'
 import { useTranslate } from '@/i18n/use-translate'
+import { getGitPaneEntriesByKey } from './git-search'
 
 /** The host that creates a workspace names its branch, so the prefix is read and written on that host. */
 export function BranchPrefixSetting({
@@ -65,7 +66,7 @@ export function BranchPrefixSetting({
         'auto.components.settings.GitPane.1ffaadf0a0',
         'Prefix added to branch names when creating worktrees.'
       )}
-      keywords={['branch naming', 'git username', 'custom']}
+      keywords={getGitPaneEntriesByKey().branchPrefix.keywords}
       className="space-y-3 py-3"
     >
       <div className="space-y-0.5">

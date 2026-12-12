@@ -7,13 +7,13 @@ import {
   PR_AUTO_REFRESH_KEYWORDS
 } from './pr-auto-refresh-search'
 
-export const getGitProviderApiBudgetSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getGitProviderApiBudgetEntriesByKey = createLocalizedCatalog(() => ({
+  prUpdates: {
     title: getPRAutoRefreshTitle(),
     description: getPRAutoRefreshDescription(),
     keywords: PR_AUTO_REFRESH_KEYWORDS
   },
-  {
+  githubApiBudget: {
     title: translate('auto.components.settings.git.search.52d52b099d', 'GitHub API budget'),
     description: translate(
       'auto.components.settings.git.search.1139f61512',
@@ -27,7 +27,7 @@ export const getGitProviderApiBudgetSearchEntries = createLocalizedCatalog(() =>
       ...translateSearchKeyword('auto.components.settings.git.search.40f9b815fd', 'api budget')
     ]
   },
-  {
+  gitlabApiBudget: {
     title: translate('auto.components.settings.git.search.b7562365cd', 'GitLab API budget'),
     description: translate(
       'auto.components.settings.git.search.2b4a72885d',
@@ -40,4 +40,8 @@ export const getGitProviderApiBudgetSearchEntries = createLocalizedCatalog(() =>
       ...translateSearchKeyword('auto.components.settings.git.search.40f9b815fd', 'api budget')
     ]
   }
-])
+}))
+
+export const getGitProviderApiBudgetSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getGitProviderApiBudgetEntriesByKey())
+)

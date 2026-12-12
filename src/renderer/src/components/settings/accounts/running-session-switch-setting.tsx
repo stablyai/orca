@@ -4,6 +4,7 @@ import type { AccountSwitchCopy } from '@/lib/provider-accounts/account-switch-c
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { getAccountsClaudeEntriesByKey } from './accounts-claude-search'
 
 const POLICIES: readonly ClaudeAccountSwitchRunningSessions[] = ['ask', 'restart', 'keep']
 
@@ -30,11 +31,10 @@ export function RunningSessionSwitchSetting({
       title={title}
       description={description}
       keywords={[
-        ...(copy.agent === 'antigravity' ? ['antigravity', 'agy'] : ['claude']),
+        ...(copy.agent === 'antigravity'
+          ? ['antigravity', 'agy', 'switch', 'restart', 'running']
+          : getAccountsClaudeEntriesByKey().runningSessionSwitch.keywords),
         'account',
-        'switch',
-        'restart',
-        'running',
         'session'
       ]}
       className="flex items-center justify-between gap-4 py-3"

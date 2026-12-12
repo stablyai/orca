@@ -35,6 +35,7 @@ import {
   type HostSettingScope
 } from '../workspaces/directory/host-scoped-setting-scope'
 import { useTranslate } from '@/i18n/use-translate'
+import { getTerminalPaneInteractionEntriesByKey } from './appearance/terminal-pane-appearance-search'
 
 type TerminalPredictiveEchoSettingProps = {
   settings: GlobalSettings
@@ -231,16 +232,7 @@ export function TerminalPredictiveEchoSetting({
           'components.settings.TerminalPredictiveEcho.searchDescription',
           'Show typed characters immediately in high-latency remote SSH and remote runtime terminals before the host echoes back.'
         )}
-        keywords={[
-          'predictive',
-          'local echo',
-          'remote',
-          'ssh',
-          'latency',
-          'lag',
-          'typing',
-          'terminal'
-        ]}
+        keywords={getTerminalPaneInteractionEntriesByKey().predictiveEcho.keywords}
       >
         <div data-settings-row="">
           {showScopePicker && (
@@ -308,7 +300,7 @@ export function TerminalPredictiveEchoSetting({
           'components.settings.TerminalPredictiveEcho.styleDescription',
           'How unconfirmed typed characters look on remote terminals until the host confirms them.'
         )}
-        keywords={['predictive', 'echo', 'underline', 'dim', 'style', 'remote', 'terminal']}
+        keywords={getTerminalPaneInteractionEntriesByKey().predictedTextStyle.keywords}
       >
         <SettingsRow
           label={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Predicted text style')}

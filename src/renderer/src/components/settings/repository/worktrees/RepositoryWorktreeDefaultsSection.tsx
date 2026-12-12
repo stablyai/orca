@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { BaseRefPicker } from '../../../source-control/BaseRefPicker'
 import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { getRepositoryGitWorktreeSearchParts } from './repository-git-worktree-search-entries'
 import { useTranslate } from '@/i18n/use-translate'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
@@ -36,6 +37,7 @@ export function RepositoryWorktreeDefaultsSection({
   forceVisible
 }: RepositoryWorktreeDefaultsSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const searchEntries = getRepositoryGitWorktreeSearchParts(repo, t)
   const isLegacyRepo = isLegacyRepoForExternalWorktreeVisibility(repo)
   const globalVisibility =
     settings?.worktreeVisibilityDefaults?.external ?? (isLegacyRepo ? 'show' : 'hide')
@@ -62,7 +64,7 @@ export function RepositoryWorktreeDefaultsSection({
           'auto.components.settings.RepositoryPane.externalWorktreesDescription',
           'Override whether worktrees created outside Orca appear for this project.'
         )}
-        keywords={[repo.displayName, 'external', 'non-Orca', 'visibility', 'sidebar']}
+        keywords={[...searchEntries.externalWorktrees.keywords, 'non-Orca']}
         className="space-y-2 py-3"
         forceVisible={forceVisible}
       >
@@ -123,7 +125,7 @@ export function RepositoryWorktreeDefaultsSection({
           'auto.components.settings.RepositoryPane.8984d06520',
           'Default base branch or ref when creating worktrees.'
         )}
-        keywords={[repo.displayName, 'base ref', 'branch']}
+        keywords={searchEntries.base.keywords}
         className="space-y-3 py-3"
         forceVisible={forceVisible}
       >
@@ -145,14 +147,7 @@ export function RepositoryWorktreeDefaultsSection({
           'auto.components.settings.RepositoryPane.e63bb96a9b',
           'Project-specific directory for new worktrees.'
         )}
-        keywords={[
-          repo.displayName,
-          'worktree path',
-          'workspace path',
-          'directory',
-          'relative',
-          '../worktrees'
-        ]}
+        keywords={searchEntries.location.keywords}
         className="space-y-2 py-3"
         forceVisible={forceVisible}
       >

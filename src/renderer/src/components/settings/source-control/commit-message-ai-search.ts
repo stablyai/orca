@@ -4,8 +4,8 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 export const PR_CREATION_DEFAULTS_SETTING_ID = 'source-control-pr-creation-defaults'
 
-export const getCommitMessageAiPaneSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getCommitMessageAiPaneEntriesByKey = createLocalizedCatalog(() => ({
+  sourceControlAiActions: {
     title: translate(
       'auto.components.settings.commit.message.ai.search.24dbdfca78',
       'Show Source Control AI actions'
@@ -53,7 +53,7 @@ export const getCommitMessageAiPaneSearchEntries = createLocalizedCatalog(() => 
       )
     ]
   },
-  {
+  actionRecipes: {
     title: translate(
       'auto.components.settings.commit.message.ai.search.3c4e5e5938',
       'Action recipes'
@@ -125,7 +125,7 @@ export const getCommitMessageAiPaneSearchEntries = createLocalizedCatalog(() => 
       )
     ]
   },
-  {
+  prCreationDefaults: {
     targetSectionId: PR_CREATION_DEFAULTS_SETTING_ID,
     title: translate(
       'auto.components.settings.commit.message.ai.search.eefd33788c',
@@ -159,7 +159,19 @@ export const getCommitMessageAiPaneSearchEntries = createLocalizedCatalog(() => 
       ...translateSearchKeyword(
         'auto.components.settings.commit.message.ai.search.181cdb0637',
         'open'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.CommitMessageAiPane.19e10a12bb',
+        'hosted review'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.CommitMessageAiPane.fdee745b87',
+        'merge request'
       )
     ]
   }
-])
+}))
+
+export const getCommitMessageAiPaneSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getCommitMessageAiPaneEntriesByKey())
+)

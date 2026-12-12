@@ -12,12 +12,14 @@ type BrowserHomePageSettingProps = {
   value: string
   onChange: (value: string) => void
   onSave: (url: string | null) => void
+  searchKeywords: string[]
 }
 
 export function BrowserHomePageSetting({
   value,
   onChange,
-  onSave
+  onSave,
+  searchKeywords
 }: BrowserHomePageSettingProps): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -27,7 +29,7 @@ export function BrowserHomePageSetting({
         'auto.components.settings.BrowserHomePageSetting.6a37540f4b',
         'URL opened when creating a new browser tab. Leave empty to open a blank tab.'
       )}
-      keywords={['browser', 'home', 'homepage', 'default', 'url', 'new tab', 'blank']}
+      keywords={searchKeywords}
       className="flex items-start justify-between gap-4 py-3"
     >
       <div className="min-w-0 shrink space-y-0.5">

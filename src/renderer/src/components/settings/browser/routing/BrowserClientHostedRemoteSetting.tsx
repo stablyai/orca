@@ -11,11 +11,13 @@ import {
 type BrowserClientHostedRemoteSettingProps = {
   settings: Pick<GlobalSettings, 'browserClientHostedRemoteEnabled'>
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  searchKeywords: string[]
 }
 
 export function BrowserClientHostedRemoteSetting({
   settings,
-  updateSettings
+  updateSettings,
+  searchKeywords
 }: BrowserClientHostedRemoteSettingProps): React.JSX.Element {
   const t = useTranslate()
   const title = getBrowserClientHostedRemoteTitle(t)
@@ -26,18 +28,7 @@ export function BrowserClientHostedRemoteSetting({
       id={BROWSER_CLIENT_HOSTED_REMOTE_SETTINGS_TARGET_ID}
       title={title}
       description={description}
-      keywords={[
-        'browser',
-        'remote',
-        'client',
-        'host',
-        'hosted',
-        'desktop',
-        'webview',
-        'placement',
-        'render',
-        'stream'
-      ]}
+      keywords={[...searchKeywords, 'hosted', 'render', 'stream']}
     >
       <SettingsRow
         label={title}

@@ -4,7 +4,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '../../../store/index'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { getBrowserPaneSearchEntries } from './browser-search'
+import { getBrowserPaneSearchEntriesByKey, getBrowserPaneSearchMatches } from './browser-search'
 import { getBrowserLinkRoutingDescription } from './routing/browser-link-routing-copy'
 import { getBrowserUsePaneSearchEntries } from './use/browser-use-search'
 import { BrowserHomePageSetting } from './BrowserHomePageSetting'
@@ -121,21 +121,8 @@ export function BrowserPane({
 
   const selectedSearchEngine = browserDefaultSearchEngine ?? 'google'
 
-  const browserSearchEntries = getBrowserPaneSearchEntries(undefined, t)
-  const showHomePage = matchesSettingsSearch(searchQuery, [browserSearchEntries[0]])
-  const showSearchEngine = matchesSettingsSearch(searchQuery, [browserSearchEntries[1]])
-  const showDefaultZoom = matchesSettingsSearch(searchQuery, [browserSearchEntries[2]])
-  const showLinkRouting = matchesSettingsSearch(searchQuery, [browserSearchEntries[3]])
-  const showLinkRoutingModifier = matchesSettingsSearch(searchQuery, [browserSearchEntries[4]])
-  const showTerminalLinkActions = matchesSettingsSearch(searchQuery, [browserSearchEntries[5]])
-  const showLocalhostLabels = matchesSettingsSearch(searchQuery, [browserSearchEntries[6]])
-  const showCookies = matchesSettingsSearch(searchQuery, [browserSearchEntries[7]])
-  const showClientHostedRemote = matchesSettingsSearch(searchQuery, [browserSearchEntries[8]])
-  const showSshWorkspaceRouting = matchesSettingsSearch(searchQuery, [browserSearchEntries[9]])
-  const showUserAgent = matchesSettingsSearch(searchQuery, [browserSearchEntries[10]])
-  const showSitePermissions = matchesSettingsSearch(searchQuery, [browserSearchEntries[11]])
-  const showProfileScope = matchesSettingsSearch(searchQuery, [browserSearchEntries[12]])
-  const showLinkRoutingBackground = matchesSettingsSearch(searchQuery, [browserSearchEntries[13]])
+  const browserSearchEntries = getBrowserPaneSearchEntriesByKey(undefined, t)
+  const searchMatches = getBrowserPaneSearchMatches(searchQuery, browserSearchEntries)
   const showPasswords = matchesSettingsSearch(searchQuery, [getBrowserPasswordsSearchEntry(t)])
   // Browser tabs run in this desktop app; the web client has none to free.
   const showMemorySaver =
@@ -258,17 +245,17 @@ export function BrowserPane({
         </SettingsGroup>
       ) : null}
 
-      {showHomePage ||
-      showSearchEngine ||
-      showDefaultZoom ||
+      {searchMatches.homePage ||
+      searchMatches.searchEngine ||
+      searchMatches.defaultZoom ||
       showMemorySaver ||
-      showUserAgent ||
-      showSitePermissions ||
-      showLinkRouting ||
-      showLinkRoutingModifier ||
-      showLinkRoutingBackground ? (
+      searchMatches.userAgent ||
+      searchMatches.sitePermissions ||
+      searchMatches.linkRouting ||
+      searchMatches.linkRoutingModifier ||
+      searchMatches.linkRoutingBackground ? (
         <SettingsGroup>
-          {showHomePage ? (
+          {searchMatches.homePage ? (
             <BrowserHomePageSetting
               value={homePageDraft}
               onChange={setHomePageDraft}
@@ -276,22 +263,25 @@ export function BrowserPane({
                 setBrowserDefaultUrl(url)
                 setHomePageDraftState(createBrowserHomePageDraftState(url ?? ''))
               }}
+              searchKeywords={browserSearchEntries.homePage.keywords}
             />
           ) : null}
 
-          {showSearchEngine ? (
+          {searchMatches.searchEngine ? (
             <BrowserSearchEngineSetting
               selectedSearchEngine={selectedSearchEngine}
               onSearchEngineChange={(engine) => {
                 setBrowserDefaultSearchEngine(engine === 'google' ? null : engine)
               }}
+              searchKeywords={browserSearchEntries.searchEngine.keywords}
             />
           ) : null}
 
-          {showDefaultZoom ? (
+          {searchMatches.defaultZoom ? (
             <BrowserDefaultZoomSetting
               value={browserDefaultZoomLevel}
               onChange={setBrowserDefaultZoomLevel}
+              searchKeywords={browserSearchEntries.defaultZoom.keywords}
             />
           ) : null}
 
@@ -299,28 +289,29 @@ export function BrowserPane({
             <BrowserMemorySaverSetting settings={settings} updateSettings={updateSettings} />
           ) : null}
 
-          {showUserAgent ? <BrowserUserAgentSetting /> : null}
+          {searchMatches.userAgent ? <BrowserUserAgentSetting /> : null}
 
-          {showSitePermissions ? <BrowserSitePermissionsSetting /> : null}
+          {searchMatches.sitePermissions ? <BrowserSitePermissionsSetting /> : null}
 
-          {showLinkRouting ? (
+          {searchMatches.linkRouting ? (
             <BrowserLinkRoutingSetting
               settings={settings}
               linkRoutingDescription={linkRoutingDescription}
-              isMac={isMac}
               updateSettings={updateSettings}
+              searchKeywords={browserSearchEntries.linkRouting.keywords}
             />
           ) : null}
 
-          {showLinkRoutingModifier ? (
+          {searchMatches.linkRoutingModifier ? (
             <BrowserLinkRoutingModifierSetting
               settings={settings}
               isMac={isMac}
               updateSettings={updateSettings}
+              searchKeywords={browserSearchEntries.linkRoutingModifier.keywords}
             />
           ) : null}
 
-          {showLinkRoutingBackground ? (
+          {searchMatches.linkRoutingBackground ? (
             <BrowserLinkRoutingBackgroundSetting
               settings={settings}
               updateSettings={updateSettings}
@@ -329,7 +320,7 @@ export function BrowserPane({
         </SettingsGroup>
       ) : null}
 
-      {showTerminalLinkActions ? (
+      {searchMatches.terminalLinkActions ? (
         <BrowserTerminalLinkActionsSetting
           settings={settings}
           isMac={isMac}
@@ -337,22 +328,23 @@ export function BrowserPane({
         />
       ) : null}
 
-      {showLocalhostLabels || showProfileScope ? (
+      {searchMatches.localhostLabels || searchMatches.profileScope ? (
         <SettingsGroup>
-          {showLocalhostLabels ? (
+          {searchMatches.localhostLabels ? (
             <BrowserLocalhostWorktreeLabelsSetting
               settings={settings}
               updateSettings={updateSettings}
+              searchKeywords={browserSearchEntries.localhostLabels.keywords}
             />
           ) : null}
 
-          {showProfileScope ? (
+          {searchMatches.profileScope ? (
             <BrowserProfileScopeSetting settings={settings} updateSettings={updateSettings} />
           ) : null}
         </SettingsGroup>
       ) : null}
 
-      {showClientHostedRemote || showSshWorkspaceRouting ? (
+      {searchMatches.clientHostedRemote || searchMatches.sshWorkspaceRouting ? (
         <SettingsGroup
           title={t('settings.browser.remoteBrowsing.heading', 'Remote browsing')}
           description={t(
@@ -360,22 +352,27 @@ export function BrowserPane({
             'Where remote workspace pages render, and where their network traffic leaves from.'
           )}
         >
-          {showClientHostedRemote ? (
-            <BrowserClientHostedRemoteSetting settings={settings} updateSettings={updateSettings} />
+          {searchMatches.clientHostedRemote ? (
+            <BrowserClientHostedRemoteSetting
+              settings={settings}
+              updateSettings={updateSettings}
+              searchKeywords={browserSearchEntries.clientHostedRemote.keywords}
+            />
           ) : null}
 
-          {showSshWorkspaceRouting ? (
+          {searchMatches.sshWorkspaceRouting ? (
             <BrowserSshWorkspaceRoutingSetting
               settings={settings}
               updateSettings={updateSettings}
+              searchKeywords={browserSearchEntries.sshWorkspaceRouting.keywords}
             />
           ) : null}
         </SettingsGroup>
       ) : null}
 
-      {showCookies || showPasswordsSection || showExtensions ? (
+      {searchMatches.sessionCookies || showPasswordsSection || showExtensions ? (
         <SettingsGroup>
-          {showCookies ? (
+          {searchMatches.sessionCookies ? (
             <BrowserSessionCookiesSection
               defaultProfile={defaultProfile}
               nonDefaultProfiles={nonDefaultProfiles}
@@ -394,6 +391,7 @@ export function BrowserPane({
                   browserSuggestSignInImport: settings.browserSuggestSignInImport === false
                 })
               }
+              searchKeywords={browserSearchEntries.sessionCookies.keywords}
             />
           ) : null}
 

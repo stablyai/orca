@@ -3,8 +3,8 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
-export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getGitPaneEntriesByKey = createLocalizedCatalog(() => ({
+  branchPrefix: {
     title: translate('auto.components.settings.git.search.25eac7e904', 'Branch prefix'),
     description: translate(
       'auto.components.settings.git.search.5ecd91c5ef',
@@ -16,7 +16,7 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.git.search.769ddd7f81', 'custom')
     ]
   },
-  {
+  jiraKeyCasing: {
     title: translate('auto.components.settings.git.search.f760fc929e', 'Jira key casing'),
     description: translate(
       'auto.components.settings.git.search.jiraIssueKeyCasingDescription',
@@ -30,7 +30,7 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.git.search.lowercase', 'lowercase')
     ]
   },
-  {
+  keepLocalMainUpToDate: {
     title: translate(
       'auto.components.settings.git.search.410e821889',
       'Keep local main up to date'
@@ -57,7 +57,7 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.git.search.035134fcd9', 'worktree')
     ]
   },
-  {
+  sourceControlGroupOrder: {
     title: translate(
       'auto.components.settings.git.search.85983bb4f9',
       'Source control group order'
@@ -84,7 +84,7 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.git.search.gitChanges', 'git changes')
     ]
   },
-  {
+  defaultCompareBase: {
     title: translate('auto.components.settings.git.search.1ad8060ddc', 'Default compare base'),
     description: translate(
       'auto.components.settings.git.search.compareAgainstUpstreamDescription',
@@ -131,6 +131,10 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
         'source control'
       )
     ]
-  },
+  }
+}))
+
+export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
+  ...Object.values(getGitPaneEntriesByKey()),
   ...getAutoRenameBranchSearchEntries()
 ])

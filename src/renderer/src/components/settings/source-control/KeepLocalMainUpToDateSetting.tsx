@@ -16,23 +16,10 @@ import {
 } from './keep-local-main-up-to-date-setting'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { getGitPaneEntriesByKey } from './git-search'
 
 export const KEEP_LOCAL_MAIN_UP_TO_DATE_DESCRIPTION =
   'When you create a workspace, Orca refreshes the remote base and safely fast-forwards your matching local branch, such as main or master. This keeps commands like git diff main...HEAD from comparing against stale history. Orca skips the update if that branch has uncommitted changes or local-only commits.'
-export const KEEP_LOCAL_MAIN_UP_TO_DATE_KEYWORDS = [
-  'main',
-  'master',
-  'origin/main',
-  'git diff',
-  'behind main',
-  'up to date',
-  'stale main',
-  'refresh local main',
-  'base ref',
-  'fresh base',
-  'safely',
-  'worktree'
-]
 
 /** The host that creates a workspace refreshes its local base, so the switch reads and writes that host. */
 export function KeepLocalMainUpToDateSetting({
@@ -59,7 +46,7 @@ export function KeepLocalMainUpToDateSetting({
       id={KEEP_LOCAL_MAIN_UP_TO_DATE_SECTION_ID}
       title={title}
       description={KEEP_LOCAL_MAIN_UP_TO_DATE_DESCRIPTION}
-      keywords={KEEP_LOCAL_MAIN_UP_TO_DATE_KEYWORDS}
+      keywords={getGitPaneEntriesByKey().keepLocalMainUpToDate.keywords}
       className="flex items-center justify-between gap-4 py-3"
     >
       <div className="space-y-0.5">

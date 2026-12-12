@@ -9,6 +9,7 @@ import { WSL_DEFAULT_DISTRO_KEY } from '../../../provider-accounts/provider-acco
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { getAccountsLocationEntriesByKey } from '../accounts-search'
 
 export function renderAccountsLocationSection(
   model: AccountsPaneSectionModel,
@@ -45,7 +46,7 @@ export function renderAccountsLocationSection(
         'Choose whether provider accounts are inspected and added in {{value0}} or WSL.',
         { value0: getHostRuntimeLabel(t) }
       )}
-      keywords={['account', 'location', 'windows', 'wsl', 'linux', 'provider', 'auth']}
+      keywords={getAccountsLocationEntriesByKey().location.keywords}
     >
       <SettingsRow
         label={t('auto.components.settings.AccountsPane.46cf7e7495', 'Account location')}

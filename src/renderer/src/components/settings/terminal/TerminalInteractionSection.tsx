@@ -7,8 +7,15 @@ import { TerminalPredictiveEchoSetting } from './TerminalPredictiveEchoSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { getTerminalScrollOnUserInputSearchEntry } from './appearance/terminal-pane-appearance-search'
-import { getTerminalRightClickToPasteSearchEntry } from './platform/terminal-windows-search'
+import {
+  getTerminalPaneInteractionEntriesByKey,
+  getTerminalScrollOnUserInputSearchEntry
+} from './appearance/terminal-pane-appearance-search'
+import { getTerminalClipboardEntriesByKey } from './terminal-clipboard-search'
+import {
+  getTerminalRightClickToPasteSearchEntry,
+  getTerminalRightClickToPasteEntriesByKey
+} from './platform/terminal-windows-search'
 import { OSC52_CLIPBOARD_SETTING_ID } from '../../terminal-pane/clipboard/osc52-clipboard-setting-anchor'
 import { isMacPlatform } from '../../terminal-pane/links/terminal-link-open-hints'
 import { useTranslate } from '@/i18n/use-translate'
@@ -73,14 +80,7 @@ export function TerminalInteractionSection({
           'Tune normal terminal scrollback, fast modifier scrolling, and full-screen TUI wheel speed.'
         )}
         keywords={[
-          'terminal',
-          'scroll',
-          'scrolling',
-          'speed',
-          'wheel',
-          'mouse',
-          'trackpad',
-          'tui',
+          ...getTerminalPaneInteractionEntriesByKey().scrollSpeed.keywords,
           'opencode',
           'fast scroll'
         ]}
@@ -197,7 +197,7 @@ export function TerminalInteractionSection({
         <SearchableSetting
           title={t('auto.components.settings.TerminalPane.9c178cf8aa', 'Right-click to paste')}
           description={rightClickPasteDescription}
-          keywords={['terminal', 'right click', 'paste', 'context menu']}
+          keywords={getTerminalRightClickToPasteEntriesByKey().rightClickToPaste.keywords}
         >
           <SettingsSwitchRow
             label={t('auto.components.settings.TerminalPane.9c178cf8aa', 'Right-click to paste')}
@@ -218,7 +218,7 @@ export function TerminalInteractionSection({
           'auto.components.settings.TerminalPane.9129b7e805',
           'Hovering a terminal pane activates it without needing to click.'
         )}
-        keywords={['focus', 'follows', 'mouse', 'hover', 'pane', 'ghostty', 'active']}
+        keywords={getTerminalPaneInteractionEntriesByKey().focusFollowsMouse.keywords}
       >
         <SettingsSwitchRow
           label={t('auto.components.settings.TerminalPane.8c07bc4d7a', 'Focus follows mouse')}
@@ -241,20 +241,7 @@ export function TerminalInteractionSection({
           'components.settings.TerminalInteraction.copyOnSelectDescription',
           'Automatically copy text you select in a terminal or chat to the clipboard.'
         )}
-        keywords={[
-          'clipboard',
-          'copy',
-          'select',
-          'selection',
-          'highlight',
-          'chat',
-          'auto',
-          'automatic',
-          'x11',
-          'linux',
-          'gnome',
-          'paste'
-        ]}
+        keywords={getTerminalClipboardEntriesByKey().copyOnSelect.keywords}
       >
         <SettingsSwitchRow
           label={t('auto.components.settings.TerminalPane.8f3e7bc91f', 'Copy on select')}
@@ -277,18 +264,7 @@ export function TerminalInteractionSection({
           'components.settings.TerminalInteraction.copyTrimsGutterDescription',
           'Drop the left gutter agent output is painted behind, so copied text is not indented. Only the indent every selected line shares is removed.'
         )}
-        keywords={[
-          'clipboard',
-          'copy',
-          'gutter',
-          'indent',
-          'margin',
-          'leading',
-          'whitespace',
-          'spaces',
-          'selection',
-          'paste'
-        ]}
+        keywords={getTerminalClipboardEntriesByKey().trimGutterOnCopy.keywords}
       >
         <SettingsSwitchRow
           label={t('components.settings.TerminalInteraction.4ed43d5060', 'Trim gutter on copy')}
@@ -315,21 +291,7 @@ export function TerminalInteractionSection({
           'auto.components.settings.TerminalPane.69c64a479c',
           'Let Zellij, tmux, Neovim, fzf, and Grok copy to the system clipboard over the PTY (including over SSH).'
         )}
-        keywords={[
-          'osc 52',
-          'osc52',
-          'clipboard',
-          'zellij',
-          'tmux',
-          'neovim',
-          'nvim',
-          'fzf',
-          'grok',
-          'ssh',
-          'remote',
-          'copy',
-          'paste'
-        ]}
+        keywords={getTerminalClipboardEntriesByKey().osc52ClipboardWrites.keywords}
       >
         <SettingsSwitchRow
           label={t(

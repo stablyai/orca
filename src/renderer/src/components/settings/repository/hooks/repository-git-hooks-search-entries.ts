@@ -33,55 +33,63 @@ export function getRepositoryHookScriptDescription(
       )
 }
 
+type RepositoryHooksSearchRepo = Pick<Repo, 'kind' | 'displayName'> & Partial<Pick<Repo, 'id'>>
+
 export function getRepositoryGitHooksSearchEntries(
-  repo: Pick<Repo, 'kind' | 'displayName'> & Partial<Pick<Repo, 'id'>>,
+  repo: RepositoryHooksSearchRepo,
   t: Translate = translate,
   options: { showArchive?: boolean } = {}
 ): SettingsSearchEntry[] {
-  const translateSearchKeyword = searchKeywordTranslator(t)
+  const rows = getRepositoryGitHooksSearchParts(repo, t)
   return [
-    ...(repo.id && isProjectGroupHookTrustKey(repo.id)
-      ? []
-      : [
-          {
-            title: t(
-              'components.settings.RepositoryHooksSection.orcaYamlApprovalTitle',
-              'orca.yaml scripts'
-            ),
-            description: t(
-              'components.settings.RepositoryHooksSection.orcaYamlApprovalDescription',
-              'Approve shared repository scripts to run without prompting.'
-            ),
-            keywords: [
-              repo.displayName,
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.603c68b68c',
-                'orca.yaml'
-              ),
-              ...translateSearchKeyword(
-                'components.settings.RepositoryHooksSection.keywordApprove',
-                'approve'
-              ),
-              ...translateSearchKeyword(
-                'components.settings.RepositoryHooksSection.keywordApproval',
-                'approval'
-              ),
-              ...translateSearchKeyword(
-                'components.settings.RepositoryHooksSection.keywordTrust',
-                'trust'
-              ),
-              ...translateSearchKeyword(
-                'components.settings.RepositoryHooksSection.keywordRevoke',
-                'revoke'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.8655e3387b',
-                'hooks'
-              )
-            ]
-          }
-        ]),
-    {
+    ...(repo.id && isProjectGroupHookTrustKey(repo.id) ? [] : [rows.orcaYaml]),
+    rows.setup,
+    ...(options.showArchive === false ? [] : [rows.archive]),
+    rows.advanced,
+    rows.whenToRunSetup,
+    ...(isFolderRepo(repo) ? [] : [rows.issueCommand])
+  ]
+}
+
+// Keyed so the hook rows filter on the same localized keywords as their search entries.
+export function getRepositoryGitHooksSearchParts(repo: RepositoryHooksSearchRepo, t: Translate) {
+  const translateSearchKeyword = searchKeywordTranslator(t)
+  return {
+    orcaYaml: {
+      title: t(
+        'components.settings.RepositoryHooksSection.orcaYamlApprovalTitle',
+        'orca.yaml scripts'
+      ),
+      description: t(
+        'components.settings.RepositoryHooksSection.orcaYamlApprovalDescription',
+        'Approve shared repository scripts to run without prompting.'
+      ),
+      keywords: [
+        repo.displayName,
+        ...translateSearchKeyword(
+          'auto.components.settings.repository.search.603c68b68c',
+          'orca.yaml'
+        ),
+        ...translateSearchKeyword(
+          'components.settings.RepositoryHooksSection.keywordApprove',
+          'approve'
+        ),
+        ...translateSearchKeyword(
+          'components.settings.RepositoryHooksSection.keywordApproval',
+          'approval'
+        ),
+        ...translateSearchKeyword(
+          'components.settings.RepositoryHooksSection.keywordTrust',
+          'trust'
+        ),
+        ...translateSearchKeyword(
+          'components.settings.RepositoryHooksSection.keywordRevoke',
+          'revoke'
+        ),
+        ...translateSearchKeyword('auto.components.settings.repository.search.8655e3387b', 'hooks')
+      ]
+    },
+    setup: {
       title: t('auto.components.settings.repository.search.810b9f4106', 'Setup script'),
       description: getRepositoryHookScriptDescription(repo, 'setup', t),
       keywords: [
@@ -107,46 +115,36 @@ export function getRepositoryGitHooksSearchEntries(
         ...translateSearchKeyword('auto.components.settings.repository.search.bf460fded8', 'yaml')
       ]
     },
-    ...(options.showArchive === false
-      ? []
-      : [
-          {
-            title: t('auto.components.settings.repository.search.1617bc353d', 'Archive script'),
-            description: getRepositoryHookScriptDescription(repo, 'archive', t),
-            keywords: [
-              repo.displayName,
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.8655e3387b',
-                'hooks'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.4c17787d7b',
-                'archive'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.fbfd2386e8',
-                'archive script'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.a1a4c51d58',
-                'archive command'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.6b80f7d3c8',
-                'local settings scripts'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.9cad92fe77',
-                'orca.yaml hooks'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.bf460fded8',
-                'yaml'
-              )
-            ]
-          }
-        ]),
-    {
+    archive: {
+      title: t('auto.components.settings.repository.search.1617bc353d', 'Archive script'),
+      description: getRepositoryHookScriptDescription(repo, 'archive', t),
+      keywords: [
+        repo.displayName,
+        ...translateSearchKeyword('auto.components.settings.repository.search.8655e3387b', 'hooks'),
+        ...translateSearchKeyword(
+          'auto.components.settings.repository.search.4c17787d7b',
+          'archive'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.repository.search.fbfd2386e8',
+          'archive script'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.repository.search.a1a4c51d58',
+          'archive command'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.repository.search.6b80f7d3c8',
+          'local settings scripts'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.repository.search.9cad92fe77',
+          'orca.yaml hooks'
+        ),
+        ...translateSearchKeyword('auto.components.settings.repository.search.bf460fded8', 'yaml')
+      ]
+    },
+    advanced: {
       title: t('auto.components.settings.repository.search.cc11699c3d', 'Advanced'),
       description: t(
         'auto.components.settings.repository.search.d141897c90',
@@ -182,7 +180,7 @@ export function getRepositoryGitHooksSearchEntries(
         )
       ]
     },
-    {
+    whenToRunSetup: {
       title: t('auto.components.settings.repository.search.cedbe6c02c', 'When to run setup'),
       description: t(
         'auto.components.settings.repository.search.c00a549e03',
@@ -213,46 +211,42 @@ export function getRepositoryGitHooksSearchEntries(
         )
       ]
     },
-    ...(isFolderRepo(repo)
-      ? []
-      : [
-          {
-            title: t(
-              'auto.components.settings.repository.search.aced2fc1be',
-              'Custom GitHub issue command'
-            ),
-            description: t(
-              'auto.components.settings.repository.search.d42d1e49c0',
-              'File-based linked-issue command configured via orca.yaml and optional local override.'
-            ),
-            keywords: [
-              repo.displayName,
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.2011a6a4f2',
-                'github issue command'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.66b584bd6c',
-                'issue command'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.ec70364df2',
-                'workflow'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.9dc60d7f6d',
-                'github'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.603c68b68c',
-                'orca.yaml'
-              ),
-              ...translateSearchKeyword(
-                'auto.components.settings.repository.search.bc7e504b8e',
-                '.orca/issue-command'
-              )
-            ]
-          }
-        ])
-  ]
+    issueCommand: {
+      title: t(
+        'auto.components.settings.repository.search.aced2fc1be',
+        'Custom GitHub issue command'
+      ),
+      description: t(
+        'auto.components.settings.repository.search.d42d1e49c0',
+        'File-based linked-issue command configured via orca.yaml and optional local override.'
+      ),
+      keywords: [
+        repo.displayName,
+        ...translateSearchKeyword(
+          'auto.components.settings.repository.search.2011a6a4f2',
+          'github issue command'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.repository.search.66b584bd6c',
+          'issue command'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.repository.search.ec70364df2',
+          'workflow'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.repository.search.9dc60d7f6d',
+          'github'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.repository.search.603c68b68c',
+          'orca.yaml'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.repository.search.bc7e504b8e',
+          '.orca/issue-command'
+        )
+      ]
+    }
+  }
 }

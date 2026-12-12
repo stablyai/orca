@@ -1,22 +1,14 @@
 import type { SourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { PR_CREATION_DEFAULTS_SETTING_ID } from './commit-message-ai-search'
+import {
+  getCommitMessageAiPaneEntriesByKey,
+  PR_CREATION_DEFAULTS_SETTING_ID
+} from './commit-message-ai-search'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
 type HostedReviewDefaultKey = keyof NonNullable<SourceControlAiSettings['prCreationDefaults']>
-
-const KEYWORDS = [
-  'hosted review',
-  'pull request',
-  'merge request',
-  'pr',
-  'draft',
-  'template',
-  'generate',
-  'open'
-]
 
 function getHostedReviewDefaultRows(t: Translate = translate): {
   key: HostedReviewDefaultKey
@@ -88,7 +80,7 @@ export function HostedReviewCreationDefaults({
         'auto.components.settings.CommitMessageAiPane.e9d46a544d',
         'Defaults used when the hosted-review composer opens.'
       )}
-      keywords={KEYWORDS}
+      keywords={getCommitMessageAiPaneEntriesByKey().prCreationDefaults.keywords}
       className="space-y-3 py-3"
     >
       <div className="space-y-0.5">

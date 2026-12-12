@@ -2,8 +2,8 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
-export const getTerminalWindowSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getTerminalWindowEntriesByKey = createLocalizedCatalog(() => ({
+  backgroundOpacity: {
     title: translate('auto.components.settings.terminal.search.9b41f4be64', 'Background opacity'),
     description: translate(
       'auto.components.settings.terminal.search.4c643695aa',
@@ -22,7 +22,7 @@ export const getTerminalWindowSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.7db59c4738', 'alpha')
     ]
   },
-  {
+  windowMaterial: {
     title: translate('settings.windowMaterial.fc2ba9b528', 'Window material'),
     description: translate(
       'settings.windowMaterial.description',
@@ -43,7 +43,7 @@ export const getTerminalWindowSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('settings.windowMaterial.keywords.acrylic', 'acrylic')
     ]
   },
-  {
+  horizontalPadding: {
     title: translate('auto.components.settings.terminal.search.cfdaed8dae', 'Horizontal padding'),
     description: translate(
       'auto.components.settings.terminal.search.75691e4911',
@@ -59,7 +59,7 @@ export const getTerminalWindowSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f25d948664', 'margin')
     ]
   },
-  {
+  verticalPadding: {
     title: translate('auto.components.settings.terminal.search.3fdccf0277', 'Vertical padding'),
     description: translate(
       'auto.components.settings.terminal.search.4655567c37',
@@ -72,7 +72,7 @@ export const getTerminalWindowSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f25d948664', 'margin')
     ]
   },
-  {
+  hideMouseWhileTyping: {
     title: translate(
       'auto.components.settings.terminal.search.9d81f938fd',
       'Hide mouse while typing'
@@ -88,7 +88,7 @@ export const getTerminalWindowSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.6eaf7ee0e4', 'cursor')
     ]
   },
-  {
+  colorOverrides: {
     title: translate('auto.components.settings.terminal.search.a5e5d2bca5', 'Color overrides'),
     description: translate(
       'auto.components.settings.terminal.search.3023e01415',
@@ -102,4 +102,8 @@ export const getTerminalWindowSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.0ce176909a', 'theme')
     ]
   }
-])
+}))
+
+export const getTerminalWindowSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getTerminalWindowEntriesByKey())
+)

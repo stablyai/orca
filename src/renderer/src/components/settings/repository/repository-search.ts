@@ -23,6 +23,58 @@ type RepositoryPaneSearchOptions = {
   windowsRuntimeSupported?: boolean
 }
 
+export function getRepositoryDisplayNameSearchEntry(repo: Repo, t: Translate = translate) {
+  const translateSearchKeyword = searchKeywordTranslator(t)
+  return {
+    title: t('auto.components.settings.repository.search.7f380f89ea', 'Display name'),
+    description: t(
+      'auto.components.settings.repository.search.883aad2801',
+      'Project-specific display details for the sidebar and tabs.'
+    ),
+    keywords: [
+      repo.displayName,
+      repo.path,
+      ...translateSearchKeyword(
+        'auto.components.settings.repository.search.92af66c7ce',
+        'project name'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.repository.search.cd73b976d7',
+        'repository name'
+      )
+    ]
+  }
+}
+
+export function getRepositoryIconSearchEntry(repo: Repo, t: Translate = translate) {
+  const translateSearchKeyword = searchKeywordTranslator(t)
+  return {
+    title: t('auto.components.settings.repository.search.0fe07b9e90', 'Project icon'),
+    description: t(
+      'auto.components.settings.repository.search.a1f3a2bd47',
+      'Project icon and color used in the sidebar and tabs.'
+    ),
+    keywords: [
+      repo.displayName,
+      ...translateSearchKeyword(
+        'auto.components.settings.repository.search.6438a94c63',
+        'project icon'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.repository.search.b2546efab5',
+        'repository icon'
+      ),
+      ...translateSearchKeyword('auto.components.settings.repository.search.8d045419b1', 'color'),
+      ...translateSearchKeyword('auto.components.settings.repository.search.6d8de2f090', 'hex'),
+      ...translateSearchKeyword('auto.components.settings.repository.search.c1075178cf', 'badge'),
+      ...translateSearchKeyword('auto.components.settings.repository.search.cb4b4de666', 'avatar'),
+      ...translateSearchKeyword('auto.components.settings.repository.search.9dc60d7f6d', 'github'),
+      ...translateSearchKeyword('auto.components.settings.repository.search.1e73e840ff', 'emoji'),
+      ...translateSearchKeyword('auto.components.settings.repository.search.27733eb6c1', 'favicon')
+    ]
+  }
+}
+
 function getRepositorySearchParts(
   repo: Repo,
   options: RepositoryPaneSearchOptions = {},
@@ -53,50 +105,8 @@ function getRepositorySearchParts(
       )
     ]
   }
-  const displayName = {
-    title: t('auto.components.settings.repository.search.7f380f89ea', 'Display name'),
-    description: t(
-      'auto.components.settings.repository.search.883aad2801',
-      'Project-specific display details for the sidebar and tabs.'
-    ),
-    keywords: [
-      repo.displayName,
-      repo.path,
-      ...translateSearchKeyword(
-        'auto.components.settings.repository.search.92af66c7ce',
-        'project name'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.repository.search.cd73b976d7',
-        'repository name'
-      )
-    ]
-  }
-  const icon = {
-    title: t('auto.components.settings.repository.search.0fe07b9e90', 'Project icon'),
-    description: t(
-      'auto.components.settings.repository.search.a1f3a2bd47',
-      'Project icon and color used in the sidebar and tabs.'
-    ),
-    keywords: [
-      repo.displayName,
-      ...translateSearchKeyword(
-        'auto.components.settings.repository.search.6438a94c63',
-        'project icon'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.repository.search.b2546efab5',
-        'repository icon'
-      ),
-      ...translateSearchKeyword('auto.components.settings.repository.search.8d045419b1', 'color'),
-      ...translateSearchKeyword('auto.components.settings.repository.search.6d8de2f090', 'hex'),
-      ...translateSearchKeyword('auto.components.settings.repository.search.c1075178cf', 'badge'),
-      ...translateSearchKeyword('auto.components.settings.repository.search.cb4b4de666', 'avatar'),
-      ...translateSearchKeyword('auto.components.settings.repository.search.9dc60d7f6d', 'github'),
-      ...translateSearchKeyword('auto.components.settings.repository.search.1e73e840ff', 'emoji'),
-      ...translateSearchKeyword('auto.components.settings.repository.search.27733eb6c1', 'favicon')
-    ]
-  }
+  const displayName = getRepositoryDisplayNameSearchEntry(repo, t)
+  const icon = getRepositoryIconSearchEntry(repo, t)
   const github = !isFolder
     ? {
         title: t('auto.components.settings.repository.search.eefc3e51ef', 'GitHub account'),

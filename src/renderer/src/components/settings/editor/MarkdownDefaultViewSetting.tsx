@@ -1,4 +1,5 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
+import { getGeneralEditorSearchKeywords } from './general-editor-search'
 import type React from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
@@ -35,7 +36,12 @@ export function MarkdownDefaultViewSetting({
       id={GENERAL_SETTING_ANCHORS.markdownView}
       title={title}
       description={description}
-      keywords={['markdown', 'default', 'view', 'source', 'rich', 'editor', 'raw']}
+      keywords={[
+        ...getGeneralEditorSearchKeywords(GENERAL_SETTING_ANCHORS.markdownView),
+        'default',
+        'editor',
+        'raw'
+      ]}
       className="flex items-center justify-between gap-4 py-3"
     >
       <div className="min-w-0 flex-1 space-y-0.5">

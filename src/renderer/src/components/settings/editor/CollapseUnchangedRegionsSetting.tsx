@@ -5,16 +5,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
-
-const KEYWORDS = [
-  'diff',
-  'collapse',
-  'hide unchanged',
-  'unchanged lines',
-  'fold',
-  'context lines',
-  'hunk'
-]
+import { getGeneralEditorSearchKeywords } from './general-editor-search'
 
 function getTitle(t: Translate = translate): string {
   return t(
@@ -46,7 +37,12 @@ export function CollapseUnchangedRegionsSetting({
       id={GENERAL_SETTING_ANCHORS.collapseUnchanged}
       title={title}
       description={description}
-      keywords={KEYWORDS}
+      keywords={[
+        ...getGeneralEditorSearchKeywords(GENERAL_SETTING_ANCHORS.collapseUnchanged),
+        'unchanged lines',
+        'context lines',
+        'hunk'
+      ]}
       className="flex items-center justify-between gap-4 py-3"
     >
       <div className="min-w-0 flex-1 space-y-0.5">

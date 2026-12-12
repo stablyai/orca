@@ -1,5 +1,10 @@
 import { getAutoSaveSearchEntry } from './GeneralAutoSaveSetting'
-import { GENERAL_SETTING_ANCHORS, generalSetting } from '../general/general-setting-anchors'
+import {
+  findGeneralSearchKeywords,
+  GENERAL_SETTING_ANCHORS,
+  generalSetting,
+  type GeneralSettingAnchor
+} from '../general/general-setting-anchors'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
@@ -243,6 +248,11 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
     ]
   })
 ])
+
+// Rows filter on their global entry's localized keywords so in-page search matches it.
+export function getGeneralEditorSearchKeywords(sectionId: GeneralSettingAnchor): string[] {
+  return findGeneralSearchKeywords(getGeneralEditorSearchDescriptors(), sectionId)
+}
 
 export const getGeneralEditorSearchEntries = createLocalizedCatalog(() =>
   getGeneralEditorSearchDescriptors().map(({ entry }) => entry)

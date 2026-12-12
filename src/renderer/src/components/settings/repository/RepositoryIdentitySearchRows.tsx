@@ -9,6 +9,10 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
 import { getRepositoryIconSectionId } from './repository-settings-targets'
+import {
+  getRepositoryDisplayNameSearchEntry,
+  getRepositoryIconSearchEntry
+} from './repository-search'
 import { RepositoryIconPicker } from './identity/RepositoryIconPicker'
 import { RepoSettingsDraftInput } from './RepositorySettingsDraftInput'
 import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
@@ -56,7 +60,7 @@ export function RepositoryIdentitySearchRows(
           'auto.components.settings.RepositoryPane.b0a0c14a1c',
           'Project-specific display details for the sidebar and tabs.'
         )}
-        keywords={[repo.displayName, repo.path, 'project name', 'repository name']}
+        keywords={getRepositoryDisplayNameSearchEntry(repo, t).keywords}
         className="space-y-2 py-3"
         forceVisible={forceVisible}
       >
@@ -78,16 +82,7 @@ export function RepositoryIdentitySearchRows(
           'auto.components.settings.RepositoryPane.e641c359de',
           'Project icon and color used in the sidebar and tabs.'
         )}
-        keywords={[
-          repo.displayName,
-          repo.path,
-          'project icon',
-          'repository icon',
-          'color',
-          'badge',
-          'emoji',
-          'favicon'
-        ]}
+        keywords={[...getRepositoryIconSearchEntry(repo, t).keywords, repo.path]}
         className="space-y-2 py-3"
         id={getRepositoryIconSectionId(repo.id)}
         forceVisible={forceVisible}

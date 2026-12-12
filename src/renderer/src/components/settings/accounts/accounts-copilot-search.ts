@@ -4,8 +4,8 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 
 export const ACCOUNTS_COPILOT_SECTION_ID = 'accounts-copilot'
 
-export const getAccountsCopilotSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getAccountsCopilotEntriesByKey = createLocalizedCatalog(() => ({
+  usage: {
     targetSectionId: ACCOUNTS_COPILOT_SECTION_ID,
     title: translate(
       'auto.components.settings.accounts.search.copilot.title',
@@ -44,4 +44,8 @@ export const getAccountsCopilotSearchEntries = createLocalizedCatalog(() => [
       )
     ]
   }
-])
+}))
+
+export const getAccountsCopilotSearchEntries = createLocalizedCatalog(() =>
+  Object.values(getAccountsCopilotEntriesByKey())
+)

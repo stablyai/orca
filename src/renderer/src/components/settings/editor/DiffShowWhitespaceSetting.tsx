@@ -1,4 +1,5 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
+import { getGeneralEditorSearchKeywords } from './general-editor-search'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -26,7 +27,7 @@ export function DiffShowWhitespaceSetting({
         'auto.components.settings.GeneralEditorSettingsSection.94a479cef3',
         'Show leading and trailing whitespace differences in diffs.'
       )}
-      keywords={['diff', 'whitespace', 'spaces', 'tabs', 'trim', 'indentation']}
+      keywords={getGeneralEditorSearchKeywords(GENERAL_SETTING_ANCHORS.diffWhitespace)}
       className="flex items-center justify-between gap-4 py-3"
     >
       <div className="min-w-0 flex-1 space-y-0.5">

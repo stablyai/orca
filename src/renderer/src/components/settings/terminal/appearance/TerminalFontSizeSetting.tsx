@@ -6,6 +6,7 @@ import { Input } from '../../../ui/input'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useTranslate } from '@/i18n/use-translate'
+import { getTerminalTypographyEntriesByKey } from './terminal-typography-search'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 
 const MIN_TERMINAL_FONT_SIZE = 10
@@ -51,7 +52,7 @@ export function TerminalFontSizeSetting({
         'auto.components.settings.TerminalFontSizeSetting.0f4c92e595',
         'Default terminal font size for new panes and live updates.'
       )}
-      keywords={['terminal', 'typography', 'text size']}
+      keywords={getTerminalTypographyEntriesByKey().fontSize.keywords}
       forceVisible={forceVisible}
     >
       <SettingsRow
