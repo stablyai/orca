@@ -74,7 +74,9 @@ vi.mock('./items/use-bot-items', async () => {
     }
   }
 })
-vi.mock('./use-bot-chat-tree', () => ({ useBotChatTree: () => ({ chats: [] }) }))
+vi.mock('./use-bot-chat-tree', () => ({
+  useBotChatTree: () => ({ chats: [], state: 'ready', refreshFailed: false, landed: true, retry })
+}))
 vi.mock('@/lib/bot-own-work', () => ({
   useBotOthersWorkScope: () => ({
     hasChat: () => false,

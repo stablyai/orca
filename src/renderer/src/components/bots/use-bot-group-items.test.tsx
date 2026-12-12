@@ -6,6 +6,7 @@ import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotActivityRead } from '../../../../shared/bots/bot-activity-schema'
+import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import type { BotItemFilter } from '../../../../shared/bots/bot-item-groups'
 import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
 import { BOT_ITEM_LIMITS } from '../../../../shared/bots/bot-items'
@@ -40,8 +41,9 @@ const rpcResolvers = vi.hoisted(() => ({
   items: new Map<string, ((value: BotItemsListRead) => void)[]>(),
   chatTree: new Map<
     string,
-    ((value: { chats: []; workspaceChats: Record<string, string> }) => void)[]
+    ((value: { chats: BotChatTreeChat[]; workspaceChats: Record<string, string> }) => void)[]
   >(),
+  failNextChatTree: new Set<string>(),
   statusCalls: new Array<{ target: unknown; params: unknown }>()
 }))
 
@@ -77,6 +79,9 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
       return enqueueResolver(rpcResolvers.items, key)
     }
     if (method === 'bots.chatTree' && key) {
+      if (rpcResolvers.failNextChatTree.delete(key)) {
+        return Promise.reject(new Error('chatTree unavailable'))
+      }
       return enqueueResolver(rpcResolvers.chatTree, key)
     }
     if (method === 'bots.chats.own') {
@@ -116,14 +121,16 @@ function GroupItemsHarness({
   members,
   filter = FILTER,
   now = 10_000,
+  chatIdsOf,
   onResult
 }: {
   members: readonly Bot[]
   filter?: BotItemFilter
   now?: number
+  chatIdsOf?: (bot: Bot) => readonly string[] | null
   onResult: (value: BotGroupItems) => void
 }): React.JSX.Element {
-  const result = useBotGroupItems(members, filter, now)
+  const result = useBotGroupItems(members, filter, now, chatIdsOf)
   const publishResult = useEffectEvent(onResult)
   useLayoutEffect(() => {
     publishResult(result)
@@ -163,6 +170,7 @@ afterEach(() => {
   rpcResolvers.activity.clear()
   rpcResolvers.items.clear()
   rpcResolvers.chatTree.clear()
+  rpcResolvers.failNextChatTree.clear()
   rpcResolvers.statusCalls.length = 0
   vi.restoreAllMocks()
 })
@@ -520,4 +528,110 @@ it('produces no new member report on an idle member refresh or a 60 s clock tick
     await Promise.resolve()
   })
   expect(readLatest()!.reads[0]).toBe(settledRead)
+})
+
+it('surfaces chat-tree failure with retry in group scope so an itemless worker approval is not silently dropped', async () => {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const workerBot: Bot = { ...largeBots[0], id: 'worker-bot', name: 'Kestrel' }
+  const members: readonly Bot[] = [workerBot]
+  const chatIdsOf = (): readonly string[] => ['room-harbor']
+  rpcResolvers.failNextChatTree.add('worker-bot')
+
+  let latest: BotGroupItems | null = null
+  const readLatest = (): BotGroupItems | null => latest
+  render(
+    <GroupItemsHarness
+      members={members}
+      chatIdsOf={chatIdsOf}
+      onResult={(value) => {
+        latest = value
+      }}
+    />
+  )
+
+  await waitFor(() => {
+    expect(rpcResolvers.items.get('worker-bot')?.length ?? 0).toBeGreaterThanOrEqual(1)
+    expect(rpcResolvers.activity.get('worker-bot')?.length ?? 0).toBeGreaterThanOrEqual(1)
+  })
+  for (const resolve of rpcResolvers.items.get('worker-bot')?.splice(0) ?? []) {
+    resolve({ items: [], counts: {}, seenEventId: 'e1' })
+  }
+  for (const resolve of rpcResolvers.activity.get('worker-bot')?.splice(0) ?? []) {
+    resolve({
+      activity: {
+        workers: [
+          {
+            kind: 'worker',
+            key: 'w-itemless',
+            dispatchId: 'disp-itemless',
+            title: 'Deploy Harbor',
+            dot: 'permission',
+            origin: { kind: 'session', label: 'Harbor' },
+            paneKey: 'p1',
+            workspaceId: 'ws1',
+            at: 1,
+            worker: null
+          }
+        ],
+        inProgress: [],
+        completed: [],
+        automations: [],
+        waits: []
+      }
+    })
+  }
+
+  // Items succeeded, but chatTree failed: panel must not report ready/empty and must expose Retry.
+  await waitFor(() => {
+    expect(readLatest()?.failedRetry).not.toBeNull()
+  })
+  expect(readLatest()!.ready).toBe(false)
+  expect(readLatest()!.needs).toEqual([])
+
+  // Retry re-requests bots.chatTree and recovers the itemless worker's pending approval.
+  act(() => readLatest()!.failedRetry!())
+  await waitFor(() => {
+    expect(rpcResolvers.chatTree.get('worker-bot')?.length ?? 0).toBeGreaterThanOrEqual(1)
+  })
+  for (const resolve of rpcResolvers.chatTree.get('worker-bot')?.splice(0) ?? []) {
+    resolve({
+      chats: [
+        {
+          chatId: 'room-harbor',
+          title: 'Harbor',
+          origin: 'side',
+          live: 'idle',
+          lastActiveAt: 1,
+          unread: false,
+          closed: false,
+          running: [
+            {
+              key: 'w-itemless',
+              dispatchId: 'disp-itemless',
+              title: 'Deploy Harbor',
+              state: 'needs-you',
+              startedAt: 1
+            }
+          ],
+          runningTotal: 1,
+          finished: [],
+          finishedTotal: 0,
+          failedTotal: 0
+        }
+      ],
+      workspaceChats: {}
+    })
+  }
+
+  await waitFor(() => {
+    expect(readLatest()?.ready).toBe(true)
+  })
+  expect(readLatest()!.failedRetry).toBeNull()
+  expect(readLatest()!.needs).toHaveLength(1)
+  expect(readLatest()!.needs[0]).toMatchObject({
+    kind: 'session',
+    row: { kind: 'worker', key: 'w-itemless', dot: 'permission' }
+  })
+  expect(readLatest()!.needsYou).toBe(1)
+  expect(consoleError).toHaveBeenCalled()
 })

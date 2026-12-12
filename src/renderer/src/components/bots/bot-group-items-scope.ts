@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
@@ -12,10 +12,11 @@ import type { BotItem } from '../../../../shared/bots/bot-items'
 import { botActivityRowWaitsOnOwner, botNeedsYouCount } from '../../../../shared/bots/bot-now'
 import { scopeBotActivityForStatus } from '../../../../shared/bots/bot-others-work'
 import { botAutomationCardRows, botNextRun } from './bot-automation-card'
-import type { BotItemsShownList } from './items/use-bot-items-shown-list'
+import type { BotItemsShownList, BotItemsShownReadState } from './items/use-bot-items-shown-list'
 import type { StoppedForSignIn } from './BotNeedRow'
 import { useBotActivity } from './use-bot-activity'
 import { useBotChatTree } from './use-bot-chat-tree'
+import type { BotHostReadState } from './use-bot-host-read'
 import { useBotNeedsYouCount, useBotNow, type BotNeedView } from './use-bot-now'
 
 export type ResolvedNeedChat = { chatId: string | null; chat: BotChatTreeChat | null }
@@ -29,14 +30,35 @@ export function useScopedMemberNow(
   memberKey: string,
   chatIds: readonly string[] | null,
   readItems: readonly BotItem[] | undefined,
-  { items: listItems, staleDays }: Pick<BotItemsShownList, 'items' | 'staleDays'>,
+  list: Pick<BotItemsShownList, 'items' | 'staleDays'>,
+  shownRead: BotItemsShownReadState,
   now: number
 ) {
+  const { items: listItems, staleDays } = list
   const botNow = useBotNow(bot)
   const botNeedsYou = useBotNeedsYouCount(bot, botNow)
   const activity = useBotActivity(bot)
   const others = useBotOthersWorkScope(bot)
-  const { chats } = useBotChatTree(bot)
+  const chatTree = useBotChatTree(bot)
+  const { chats, retry: chatRetry } = chatTree
+  const scoped = Boolean(chatIds && chatIds.length > 0)
+  const chatReady = !scoped || chatTree.state === 'ready'
+  const chatFailed =
+    scoped && (chatTree.state === 'failed' || (chatTree.refreshFailed && !chatTree.landed))
+  const itemsState: BotHostReadState =
+    chatIds !== null && chatIds.length === 0
+      ? 'ready'
+      : shownRead.refreshFailed && !shownRead.landed
+        ? 'failed'
+        : shownRead.state
+  const itemsFailed = itemsState === 'failed'
+  const state: BotHostReadState =
+    itemsFailed || chatFailed ? 'failed' : !chatReady ? 'loading' : itemsState
+  const { retry: itemsRetry } = shownRead
+  const retry = useCallback(() => {
+    void (itemsFailed && itemsRetry())
+    void (chatFailed && chatRetry())
+  }, [itemsFailed, itemsRetry, chatFailed, chatRetry])
   const nextAt = botNextRun(botAutomationCardRows(bot, activity, now))?.nextAt ?? null
   const computed = useMemo(() => {
     const byDispatch = botItemsByDispatch(readItems ?? [])
@@ -47,15 +69,14 @@ export function useScopedMemberNow(
       itemOf: (id: string) => byDispatch.get(id) ?? null,
       workerChatOf: (k: string) => workers.get(k)?.chatId ?? null
     }
-    const matches = (chat: string | null) =>
-      chatIds === null || (chat !== null && chatIds.includes(chat))
+    const matches = (c: string | null) => chatIds === null || (c !== null && chatIds.includes(c))
     const needChats = new Map<string, ResolvedNeedChat>()
     const needs: BotNeedView[] = []
-    for (const need of botNow.needs) {
-      const chatId = botNeedChat(need, lookup)
+    for (const n of botNow.needs) {
+      const chatId = botNeedChat(n, lookup)
       if (matches(chatId)) {
-        const key = `${memberKey}:${need.key}`
-        needs.push({ ...need, key })
+        const key = `${memberKey}:${n.key}`
+        needs.push({ ...n, key })
         needChats.set(key, { chatId, chat: chatId ? (chatById.get(chatId) ?? null) : null })
       }
     }
@@ -67,8 +88,9 @@ export function useScopedMemberNow(
             key: `${memberKey}:${r.key}`,
             hostId: bot.hostId
           }))
-    const scoped = Boolean(chatIds && chatIds.length > 0)
-    const own = scoped ? scopeBotActivityForStatus(activity, others, bot.hostId) : null
+    const own =
+      chatIds && chatIds.length > 0 ? scopeBotActivityForStatus(activity, others, bot.hostId) : null
+    const allChats = chatIds === null
     return {
       needs: needs.length === 0 ? NO_NEEDS : needs,
       needChats: needChats.size === 0 ? NO_NEED_CHATS : needChats,
@@ -78,17 +100,16 @@ export function useScopedMemberNow(
             botNow.ownNeeds.filter((n) => matches(botNeedChat(n, lookup))).length,
             botItemsNeedingOwner(listItems, staleDays, now)
           )
-        : chatIds === null
+        : allChats
           ? botNeedsYou
           : 0,
       working: own
         ? [...own.workers, ...own.inProgress].filter(
             (r) => !botActivityRowWaitsOnOwner(r.dot) && matches(botActivityRowChat(r, lookup))
           ).length
-        : chatIds === null
+        : allChats
           ? botNow.working
-          : 0,
-      nextAt
+          : 0
     }
   }, [
     bot,
@@ -102,12 +123,21 @@ export function useScopedMemberNow(
     botNeedsYou,
     activity,
     others,
-    chats,
-    nextAt
+    chats
   ])
-  const { needs, needChats, stoppedForSignIn, needsYou, working, nextAt: nextRunAt } = computed
+  const { needs, needChats, stoppedForSignIn, needsYou, working } = computed
   return useMemo(
-    () => ({ needs, needChats, stoppedForSignIn, needsYou, working, nextAt: nextRunAt }),
-    [needs, needChats, stoppedForSignIn, needsYou, working, nextRunAt]
+    () => ({
+      needs,
+      needChats,
+      stoppedForSignIn,
+      needsYou,
+      working,
+      nextAt,
+      chatReady,
+      state,
+      retry
+    }),
+    [needs, needChats, stoppedForSignIn, needsYou, working, nextAt, chatReady, state, retry]
   )
 }

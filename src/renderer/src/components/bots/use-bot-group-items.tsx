@@ -47,6 +47,8 @@ type MemberRead = {
   working: number
   /** When it next runs something, for the header's Idle line. */
   nextAt: number | null
+  /** False while a group-scoped member's chat tree has not loaded yet. */
+  chatReady: boolean
   offline: boolean
 }
 
@@ -73,24 +75,15 @@ const MemberReader = memo(function MemberReader({
   const seenEventId = emptyScope ? '' : realSeen
   const list = useBotItemsShownGroups(bot, shownReadSource, filter, now, seenEventId ?? '')
   const offline = useBotHostOffline(bot.hostId)
+  const { chatIds } = filter
   const readItems = shownReadSource.read?.items
-  const scopedNow = useScopedMemberNow(bot, memberKey, filter.chatIds, readItems, list, now)
-  const { retry } = shownRead
-  // A kept list whose first refresh since opening failed counts as failed, so the group offers Retry as it
-  // did when nothing was kept.
-  const state: BotHostReadState = emptyScope
-    ? 'ready'
-    : shownRead.refreshFailed && !shownRead.landed
-      ? 'failed'
-      : shownRead.state
+  const scopedNow = useScopedMemberNow(bot, memberKey, chatIds, readItems, list, shownRead, now)
   // The list's parts, not the object the hook builds each render, so a report goes up only on change.
   const { read: listRead, scoped, items: listItems, shown, staleDays } = list
   const { closedTotal, loadMoreClosed, closedEnded, closedEndAt } = list
   const memberRead = useMemo<MemberRead>(
     () => ({
       bot,
-      state,
-      retry,
       seenEventId,
       list: {
         read: listRead,
@@ -108,8 +101,6 @@ const MemberReader = memo(function MemberReader({
     }),
     [
       bot,
-      state,
-      retry,
       seenEventId,
       listRead,
       scoped,
@@ -305,7 +296,9 @@ export function useBotGroupItems(
   )
   const ready =
     shownReads.length === shownMemberCount &&
-    shownReads.every((read) => read.list.read !== null && read.seenEventId !== null)
+    shownReads.every(
+      (read) => read.list.read !== null && read.seenEventId !== null && read.chatReady
+    )
   const groups = useMemo(() => {
     const grouped = groupBotsItems(
       shownReads.map((read) => ({
