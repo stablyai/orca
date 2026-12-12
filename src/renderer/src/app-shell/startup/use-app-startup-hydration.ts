@@ -72,16 +72,8 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
       const startupStartedAt = performance.now()
       logRendererStartupDiagnostic('startup-chain-start')
       try {
-        // Profiles need no synchronous read here; overlap their IPC with settings.
+        // Overlap independent startup IPC reads with settings; mark rejections handled until their later awaits. Delay browser profiles until runtime connection, since failed reads clear them.
         void actions.fetchOrcaProfiles()
-        // Publish local settings first; a remote owner’s defaults can wait a full connect timeout.
-        await timeRendererStartupStep('fetch-settings', () =>
-          actions.fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
-        )
-        // Publish composed terminal appearance before panes mount so hidden startup PTYs can answer queries.
-        const settings = useAppStore.getState().settings
-        publishTerminalViewAttributesAtAppStart(settings, getSystemPrefersDark())
-        // Overlap keybindings/onboarding with scans; mark rejections handled until their later awaits. Delay browser profiles until runtime connection, since failed reads clear them.
         const keybindingsPromise = timeRendererStartupStep('fetch-keybindings', () =>
           actions.fetchKeybindings()
         )
@@ -90,8 +82,25 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
           window.api.onboarding.get()
         )
         onboardingPromise.catch(() => {})
+        const persistedUIPromise = timeRendererStartupStep('ui-get', () => window.api.ui.get())
+        persistedUIPromise.catch(() => {})
+        const runtimeHostsPromise = timeRendererStartupStep(
+          'list-runtime-session-hosts',
+          listRuntimeSessionHostsForStartup
+        )
+        runtimeHostsPromise.catch(() => {})
+        // Before the session read: a moved project's local rows must leave before the host's merge in.
+        const wslMovedProjectsPromise = useAppStore.getState().fetchWslMovedProjects()
+        wslMovedProjectsPromise.catch(() => {})
+        // Publish local settings first; a remote owner’s defaults can wait a full connect timeout.
+        await timeRendererStartupStep('fetch-settings', () =>
+          actions.fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
+        )
+        // Publish composed terminal appearance before panes mount so hidden startup PTYs can answer queries.
+        const settings = useAppStore.getState().settings
+        publishTerminalViewAttributesAtAppStart(settings, getSystemPrefersDark())
         // Hydrate saved view settings before catalog/session work so first paint reflects them.
-        const persistedUI = await timeRendererStartupStep('ui-get', () => window.api.ui.get())
+        const persistedUI = await persistedUIPromise
         uiHydrated = timeRendererStartupSyncStep('hydrate-persisted-ui', () =>
           hydratePersistedUIAfterStartupRead({
             persistedUI,
@@ -99,15 +108,6 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
             hydratePersistedUI: actions.hydratePersistedUI
           })
         )
-        // Runtime session hosts need no repo state; overlap their IPC and handle rejection until the later await.
-        const runtimeHostsPromise = timeRendererStartupStep(
-          'list-runtime-session-hosts',
-          listRuntimeSessionHostsForStartup
-        )
-        runtimeHostsPromise.catch(() => {})
-        // Before the session read: a moved project's local rows must leave before the host's merge in.
-        // Started before the repo list too; this startup load does not prune, so it need not wait.
-        const wslMovedProjectsPromise = useAppStore.getState().fetchWslMovedProjects()
         // Desktop-only read; must land before the first live host catalog so that answer can drop deleted projects.
         const hostCatalogSeedPromise = timeRendererStartupStep('seed-host-repo-catalogs', () =>
           useAppStore.getState().seedReposFromHostCatalogSnapshots()
