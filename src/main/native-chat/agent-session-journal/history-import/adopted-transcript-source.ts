@@ -80,7 +80,7 @@ export function adoptedTranscriptSourceObserver(input: {
   signal?: AbortSignal
 }) {
   let sessionId: string | null =
-    input.agent === 'claude' || input.agent === 'codex'
+    input.agent === 'claude' || input.agent === 'codex' || input.agent === 'qoder-cn'
       ? sessionIdFromFileName(input.filePath)
       : null
   let cwd: string | null = null
@@ -116,9 +116,16 @@ export function adoptedTranscriptSourceObserver(input: {
     if (!record) {
       return cwd !== null
     }
-    if (input.agent === 'claude') {
+    if (input.agent === 'claude' || input.agent === 'qoder-cn') {
       sessionId = extractString(record.sessionId) ?? sessionId
       cwd ??= extractString(record.cwd)
+      if (
+        input.agent === 'qoder-cn' &&
+        record.type === 'workspace-directories' &&
+        Array.isArray(record.directories)
+      ) {
+        cwd ??= extractString(record.directories[0])
+      }
     } else if (input.agent === 'codex' && record.type === 'session_meta' && !sawCodexMetadata) {
       sawCodexMetadata = true
       const payload = asRecord(record.payload)
@@ -203,7 +210,7 @@ const ADOPTED_SUMMARY_BYTES = 1024 * 1024
 
 function folderCheckedTranscriptAgent(agent: AgentType) {
   // Droid, Kimi, and DSH load a session only in the folder it was saved in.
-  if (agent === 'droid' || agent === 'kimi' || agent === 'dsh') {
+  if (agent === 'droid' || agent === 'kimi' || agent === 'dsh' || agent === 'qoder-cn') {
     return agent
   }
   const transcriptAgent = agent === 'pi' ? 'omp' : resolveNativeChatTranscriptAgent(agent)

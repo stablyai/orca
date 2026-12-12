@@ -32,6 +32,9 @@ export const STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY =
 // Hosts before this advertised resume-history.v1 without a Copilot transcript importer and refused at create.
 export const STRUCTURED_AGENT_SESSION_COPILOT_RESUME_RUNTIME_CAPABILITY =
   'agent-session.structured.copilot-resume.v1' as const
+// Earlier Qoder CN hosts can start ACP chats but cannot import CLI history into them.
+export const STRUCTURED_AGENT_SESSION_QODER_CN_RESUME_RUNTIME_CAPABILITY =
+  'agent-session.structured.qoder-cn-resume.v1' as const
 // Alias-dependent actions need actual-source selected-path correspondence, absent on v1 hosts.
 export const STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY =
   'agent-session.structured.resume-linked-cwd.v1' as const
@@ -84,6 +87,7 @@ export const STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES = [
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_COPILOT_RESUME_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_QODER_CN_RESUME_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_CLI_SOURCE_RUNTIME_CAPABILITY,

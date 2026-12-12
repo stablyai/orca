@@ -12,7 +12,7 @@ export type RecordIdImportResult =
 /** A transcript's newest words, for an agent whose records carry stable ids: those ids are the
  *  journal's record ids. `observe` sees lines until it returns true; `validate` runs after them. */
 export async function prepareRecordIdTranscriptImport(input: {
-  agent: 'antigravity' | 'droid' | 'kimi' | 'dsh'
+  agent: 'antigravity' | 'droid' | 'kimi' | 'dsh' | 'qoder-cn'
   sessionId: string
   filePath: string
   decode: (

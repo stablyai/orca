@@ -108,6 +108,23 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     extensions: ['.jsonl'],
     directoryPredicate: (name) => name !== SUBAGENT_DIR_NAME
   },
+  'qoder-cn': {
+    rootDirs: (options, wslHomeDirs) =>
+      sessionRootDirs(
+        options.qoderCnProjectsDir ??
+          join(
+            resolveAbsoluteDirOverride(
+              process.env.QODERCN_CONFIG_DIR,
+              join(homedir(), '.qoder-cn')
+            ),
+            'projects'
+          ),
+        wslHomeDirs,
+        ['.qoder-cn', 'projects']
+      ),
+    extensions: ['.jsonl'],
+    directoryPredicate: (name) => name !== SUBAGENT_DIR_NAME
+  },
   codebuddy: {
     rootDirs: (options, wslHomeDirs) => [
       options.codebuddyProjectsDir ?? CODEBUDDY_PROJECTS_DIR,
