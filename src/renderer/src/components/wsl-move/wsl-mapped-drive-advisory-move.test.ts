@@ -63,7 +63,8 @@ describe('the drive share the advisory reads', () => {
       { letter: 'W', share: '\\\\wsl.localhost\\orca-qa-g16' }
     ])
     await expect(classifiedDriveShare('W')).resolves.toBe('\\\\wsl.localhost\\orca-qa-g16')
-    expect(mappedDrives).toHaveBeenCalledWith(['W'])
+    // Settled answers only: a cold letter is not classified for the advisory.
+    expect(mappedDrives).toHaveBeenCalledWith(['W'], { knownOnly: true })
   })
 
   it('is unknown when main fails, has no answer, or there is no drive bridge', async () => {

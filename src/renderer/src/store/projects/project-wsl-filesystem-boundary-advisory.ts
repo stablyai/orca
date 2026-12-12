@@ -41,7 +41,7 @@ function getProjectWslRuntimeDistro(
 
 /** What the advisory reads about a drive mapped into a distro; the defaults load lazily, past the store. */
 export type MappedDriveAdvisoryDeps = {
-  /** The share a drive letter maps to, from main's drive classifier (never opening it); null if local or unknown. */
+  /** The share a drive letter maps to in main's settled answers (no new lookup); null if local or unknown. */
   driveShare: (letter: string) => Promise<string | null>
   /** The existing move onto `distro`'s host for `repo`; null where no host takes it. */
   moveToHost: (repo: Repo, distro: string) => { distro: string; open: () => void } | null
@@ -163,9 +163,8 @@ export async function warnIfProjectCrossesWslFilesystemBoundary(
       return
     }
     // A letter classified as a distro's share is that distro's files, not a Windows drive. A letter
-    // that can't be classified (or is local) keeps the usual advisory, never a guess. The lookup
-    // reuses main's drive classifier (at most one PowerShell run per letter per session, never
-    // opening the drive or booting a distro).
+    // not yet classified (cold), unnamed or local keeps the usual advisory, never a guess. Only
+    // main's settled answers are read: no new lookup, no drive opened, no distro booted.
     if (await warnedForMappedDrive(repo, distro, mappedDriveDeps)) {
       return
     }
