@@ -53,6 +53,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.pyi': 'python',
   '.rs': 'rust',
   '.zig': 'zig',
+  '.odin': 'odin',
   '.go': 'go',
   '.java': 'java',
   '.kt': 'kotlin',
