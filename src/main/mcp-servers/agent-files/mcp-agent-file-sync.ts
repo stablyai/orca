@@ -62,31 +62,29 @@ export type McpAgentFileSyncDeps = {
 }
 
 export async function syncMcpAgentFiles(deps: McpAgentFileSyncDeps): Promise<void> {
-  const { entries, file } = await readHostEntries(deps.folder)
+  const [{ entries, file }, ledger] = await Promise.all([
+    readHostEntries(deps.folder),
+    deps.ledger.read()
+  ])
   const agentFiles = agentFilesOf(file)
   for (const agent of MCP_FILE_AGENTS) {
     if (agentFiles[agent] && deps.launcher === null) {
       deps.log(`[mcp-servers] Orca's CLI wasn't found, so ${agent}'s MCP file is left as it is`)
       continue
     }
-    const launcher = deps.launcher
+    const { launcher, userDataPath, context } = deps
     const wanted = new Map<string, McpAgentFileEntry>(
       agentFiles[agent] && launcher !== null
         ? entries
             .filter((entry) => !mcpServerSettingsOf(entry.extras).agentsOff.includes(agent))
             .map((entry) => [
-              mcpAgentFileEntryName(entry.server.name, deps.userDataPath),
-              mcpAgentFileEntry(
-                { userDataPath: deps.userDataPath, launcher },
-                entry.id,
-                agent,
-                deps.context.platform
-              )
+              mcpAgentFileEntryName(entry.server.name, userDataPath),
+              mcpAgentFileEntry({ userDataPath, launcher }, entry.id, agent, context.platform)
             ])
         : []
     )
     try {
-      await syncAgentFile(agent, wanted, deps)
+      await syncAgentFile(agent, wanted, deps, ledger.files)
     } catch (error) {
       deps.log(`[mcp-servers] couldn't update ${agent}'s MCP file: ${String(error)}`)
     }
@@ -96,7 +94,8 @@ export async function syncMcpAgentFiles(deps: McpAgentFileSyncDeps): Promise<voi
 async function syncAgentFile(
   agent: McpFileAgent,
   wanted: ReadonlyMap<string, McpAgentFileEntry>,
-  deps: McpAgentFileSyncDeps
+  deps: McpAgentFileSyncDeps,
+  ledgerFiles: Readonly<Record<string, { agent: McpFileAgent }>>
 ): Promise<void> {
   const [location] = await agentMcpConfigLocations(agent, deps.context)
   if (!location) {
@@ -108,11 +107,10 @@ async function syncAgentFile(
     markers: mcpAgentFileMarkers(deps.userDataPath)
   }
   // A file Orca wrote where GROK_HOME (or the others) used to point loses its entries too.
-  const retired = Object.entries((await deps.ledger.read()).files)
-    .filter(([path, record]) => record.agent === agent && path !== location.path)
-    .map(([path]) => path)
-  for (const path of retired) {
-    await syncFile(path, edit, new Map(), deps)
+  for (const [path, record] of Object.entries(ledgerFiles)) {
+    if (record.agent === agent && path !== location.path) {
+      await syncFile(path, edit, new Map(), deps)
+    }
   }
   await syncFile(location.path, edit, wanted, deps)
 }

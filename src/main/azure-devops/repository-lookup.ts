@@ -46,19 +46,28 @@ export async function readPushRepositoryIds(
   if (!urls) {
     return null
   }
-  const ids: string[] = []
+  const repoBaseLower = repo.webBaseUrl.toLowerCase()
+  const repoOrigin = new URL(repo.webBaseUrl).origin
+  const pushRepos: NonNullable<ReturnType<typeof parseAzureDevOpsRepoRef>>[] = []
   for (const url of new Set(urls)) {
-    if (url === repo.webBaseUrl.toLowerCase()) {
+    if (url === repoBaseLower) {
       continue
     }
     const pushRepo = parseAzureDevOpsRepoRef(url)
     // The token belongs to the origin's server; never send it to another push host.
-    const sameServer = new URL(url).origin === new URL(repo.webBaseUrl).origin
-    const id = pushRepo && sameServer ? (await getRepository(pushRepo)).id : null
-    if (!id) {
+    const sameServer = new URL(url).origin === repoOrigin
+    if (!pushRepo || !sameServer) {
       return null
     }
-    ids.push(id)
+    pushRepos.push(pushRepo)
+  }
+  const resolved = await Promise.all(pushRepos.map((pushRepo) => getRepository(pushRepo)))
+  const ids: string[] = []
+  for (const item of resolved) {
+    if (!item.id) {
+      return null
+    }
+    ids.push(item.id)
   }
   return ids
 }
