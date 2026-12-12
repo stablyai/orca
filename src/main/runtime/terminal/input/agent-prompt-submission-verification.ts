@@ -53,10 +53,13 @@ export function resolveAgentPromptEffectTimeoutMs(agent: TerminalAgent | null | 
     : AGENT_PROMPT_EFFECT_TIMEOUT_MS
 }
 
+export type TerminalSendSettlementAgent = 'antigravity' | 'claude' | 'codex' | 'dsh'
+
 export function isTerminalSendSettlementAgent(
   agent: TerminalAgent | null | undefined
-): agent is 'antigravity' | 'claude' | 'codex' {
-  return agent === 'antigravity' || agent === 'claude' || agent === 'codex'
+): agent is TerminalSendSettlementAgent {
+  // dsh's turn start arrives as its UserPromptSubmit hook or its terminal status; a brief it never takes stays unobserved.
+  return agent === 'antigravity' || agent === 'claude' || agent === 'codex' || agent === 'dsh'
 }
 
 export function buildAcceptedAgentPromptDelivery(args: {
@@ -68,7 +71,7 @@ export function buildAcceptedAgentPromptDelivery(args: {
   baseline: AgentPromptActivity
   submit: RuntimeTerminalPromptSubmit
 }): {
-  settlementAgent: 'antigravity' | 'claude' | 'codex' | null
+  settlementAgent: TerminalSendSettlementAgent | null
   inputAccepted: RuntimeTerminalPromptDelivery
 } {
   const settlementAgent = isTerminalSendSettlementAgent(args.foregroundAgent)
