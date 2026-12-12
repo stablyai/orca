@@ -3,27 +3,56 @@ import {
   type HttpLinkActionDestinations
 } from '@/lib/browser/navigation/http-link-destinations'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
+import { translate } from '@/i18n/i18n'
 
 export function isMacPlatform(): boolean {
   return navigator.userAgent.includes('Mac')
 }
 
-function terminalLinkActionHintPrefix(showActions: boolean): string {
-  return showActions ? 'Click for actions, ' : ''
-}
-
 export function getTerminalFileOpenHint(showActions = true): string {
-  const prefix = terminalLinkActionHintPrefix(showActions)
-  return isMacPlatform()
-    ? `${prefix}⌘+click to open, or ⇧⌘+click for default app`
-    : `${prefix}Ctrl+click to open, or Shift+Ctrl+click for default app`
+  if (isMacPlatform()) {
+    return showActions
+      ? translate(
+          'auto.components.terminal.pane.linkOpenHints.fileMacActions',
+          'Click for actions, ⌘+click to open, or ⇧⌘+click for default app'
+        )
+      : translate(
+          'auto.components.terminal.pane.linkOpenHints.fileMac',
+          '⌘+click to open, or ⇧⌘+click for default app'
+        )
+  }
+  return showActions
+    ? translate(
+        'auto.components.terminal.pane.linkOpenHints.fileOtherActions',
+        'Click for actions, Ctrl+click to open, or Shift+Ctrl+click for default app'
+      )
+    : translate(
+        'auto.components.terminal.pane.linkOpenHints.fileOther',
+        'Ctrl+click to open, or Shift+Ctrl+click for default app'
+      )
 }
 
 export function getTerminalOrcaFileOpenHint(showActions = true): string {
-  const prefix = showActions ? 'Click for actions or ' : ''
-  return isMacPlatform()
-    ? `${prefix}⌘+click to open in Orca`
-    : `${prefix}Ctrl+click to open in Orca`
+  if (isMacPlatform()) {
+    return showActions
+      ? translate(
+          'auto.components.terminal.pane.linkOpenHints.orcaFileMacActions',
+          'Click for actions or ⌘+click to open in Orca'
+        )
+      : translate(
+          'auto.components.terminal.pane.linkOpenHints.orcaFileMac',
+          '⌘+click to open in Orca'
+        )
+  }
+  return showActions
+    ? translate(
+        'auto.components.terminal.pane.linkOpenHints.orcaFileOtherActions',
+        'Click for actions or Ctrl+click to open in Orca'
+      )
+    : translate(
+        'auto.components.terminal.pane.linkOpenHints.orcaFileOther',
+        'Ctrl+click to open in Orca'
+      )
 }
 
 // Why: Shift+modifier on a local HTML file always takes the other link-routing destination.
@@ -69,39 +98,121 @@ export function terminalUrlOpenHintOptionsFor(
 // With inversion, Shift means the other destination; name the resolved one instead of always promising the system browser.
 export function getTerminalUrlOpenHint(options: TerminalUrlOpenHintOptions = {}): string {
   const invertsToOrca = options.modifierInverts === true && options.openLinksInApp !== true
-  const prefix = terminalLinkActionHintPrefix(options.showActions !== false)
+  const showActions = options.showActions !== false
   if (invertsToOrca) {
-    return isMacPlatform()
-      ? `${prefix}⌘+click to open, or ⇧⌘+click to open in Orca`
-      : `${prefix}Ctrl+click to open, or Shift+Ctrl+click to open in Orca`
+    if (isMacPlatform()) {
+      return showActions
+        ? translate(
+            'auto.components.terminal.pane.linkOpenHints.urlInvertOrcaMacActions',
+            'Click for actions, ⌘+click to open, or ⇧⌘+click to open in Orca'
+          )
+        : translate(
+            'auto.components.terminal.pane.linkOpenHints.urlInvertOrcaMac',
+            '⌘+click to open, or ⇧⌘+click to open in Orca'
+          )
+    }
+    return showActions
+      ? translate(
+          'auto.components.terminal.pane.linkOpenHints.urlInvertOrcaOtherActions',
+          'Click for actions, Ctrl+click to open, or Shift+Ctrl+click to open in Orca'
+        )
+      : translate(
+          'auto.components.terminal.pane.linkOpenHints.urlInvertOrcaOther',
+          'Ctrl+click to open, or Shift+Ctrl+click to open in Orca'
+        )
   }
-  return isMacPlatform()
-    ? `${prefix}⌘+click to open, or ⇧⌘+click for system browser`
-    : `${prefix}Ctrl+click to open, or Shift+Ctrl+click for system browser`
+  if (isMacPlatform()) {
+    return showActions
+      ? translate(
+          'auto.components.terminal.pane.linkOpenHints.urlSystemMacActions',
+          'Click for actions, ⌘+click to open, or ⇧⌘+click for system browser'
+        )
+      : translate(
+          'auto.components.terminal.pane.linkOpenHints.urlSystemMac',
+          '⌘+click to open, or ⇧⌘+click for system browser'
+        )
+  }
+  return showActions
+    ? translate(
+        'auto.components.terminal.pane.linkOpenHints.urlSystemOtherActions',
+        'Click for actions, Ctrl+click to open, or Shift+Ctrl+click for system browser'
+      )
+    : translate(
+        'auto.components.terminal.pane.linkOpenHints.urlSystemOther',
+        'Ctrl+click to open, or Shift+Ctrl+click for system browser'
+      )
 }
 
 export function getTerminalUrlSystemBrowserHint(): string {
-  return isMacPlatform() ? '⇧⌘+click for system browser' : 'Shift+Ctrl+click for system browser'
+  return isMacPlatform()
+    ? translate(
+        'auto.components.terminal.pane.linkOpenHints.urlSystemOnlyMac',
+        '⇧⌘+click for system browser'
+      )
+    : translate(
+        'auto.components.terminal.pane.linkOpenHints.urlSystemOnlyOther',
+        'Shift+Ctrl+click for system browser'
+      )
 }
 
 // Invert the hint too when plain click already opens the system browser.
 export function getTerminalUrlOrcaBrowserHint(): string {
-  return isMacPlatform() ? '⇧⌘+click to open in Orca' : 'Shift+Ctrl+click to open in Orca'
+  return isMacPlatform()
+    ? translate(
+        'auto.components.terminal.pane.linkOpenHints.urlOrcaOnlyMac',
+        '⇧⌘+click to open in Orca'
+      )
+    : translate(
+        'auto.components.terminal.pane.linkOpenHints.urlOrcaOnlyOther',
+        'Shift+Ctrl+click to open in Orca'
+      )
 }
 
 export function getTerminalWorktreePathOpenHint(
   canOpenWithSystemDefault: boolean,
   showActions = true
 ): string {
-  const prefix = terminalLinkActionHintPrefix(showActions)
   if (!canOpenWithSystemDefault) {
-    const directPrefix = showActions ? 'Click for actions or ' : ''
-    return isMacPlatform()
-      ? `${directPrefix}⌘+click to switch workspace`
-      : `${directPrefix}Ctrl+click to switch workspace`
+    if (isMacPlatform()) {
+      return showActions
+        ? translate(
+            'auto.components.terminal.pane.linkOpenHints.worktreeMacActions',
+            'Click for actions or ⌘+click to switch workspace'
+          )
+        : translate(
+            'auto.components.terminal.pane.linkOpenHints.worktreeMac',
+            '⌘+click to switch workspace'
+          )
+    }
+    return showActions
+      ? translate(
+          'auto.components.terminal.pane.linkOpenHints.worktreeOtherActions',
+          'Click for actions or Ctrl+click to switch workspace'
+        )
+      : translate(
+          'auto.components.terminal.pane.linkOpenHints.worktreeOther',
+          'Ctrl+click to switch workspace'
+        )
   }
 
-  return isMacPlatform()
-    ? `${prefix}⌘+click to switch workspace, or ⇧⌘+click to open in Finder`
-    : `${prefix}Ctrl+click to switch workspace, or Shift+Ctrl+click to open folder`
+  if (isMacPlatform()) {
+    return showActions
+      ? translate(
+          'auto.components.terminal.pane.linkOpenHints.worktreeFinderMacActions',
+          'Click for actions, ⌘+click to switch workspace, or ⇧⌘+click to open in Finder'
+        )
+      : translate(
+          'auto.components.terminal.pane.linkOpenHints.worktreeFinderMac',
+          '⌘+click to switch workspace, or ⇧⌘+click to open in Finder'
+        )
+  }
+  return showActions
+    ? translate(
+        'auto.components.terminal.pane.linkOpenHints.worktreeFolderOtherActions',
+        'Click for actions, Ctrl+click to switch workspace, or Shift+Ctrl+click to open folder'
+      )
+    : translate(
+        'auto.components.terminal.pane.linkOpenHints.worktreeFolderOther',
+        'Ctrl+click to switch workspace, or Shift+Ctrl+click to open folder'
+      )
 }
