@@ -113,7 +113,10 @@ export async function installOrcadBundle(
   const requiredArtifacts = options.requiredArtifacts
   const installModel = requiredArtifacts
     ? { ...slotModel, requiredArtifacts: () => [...requiredArtifacts] }
-    : slotModel
+    : {
+        ...slotModel,
+        requiredArtifacts: (host) => slotModel.requiredArtifacts(host, options.target)
+      }
   if (
     !localNodeDigest &&
     (await isRemoteInstallComplete(options.conn, installModel, remoteDir, options.host, {

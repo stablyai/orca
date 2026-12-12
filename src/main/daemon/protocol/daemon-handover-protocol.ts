@@ -1,5 +1,21 @@
 import type { RustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
 
+export type CanImportHandoverRequest = {
+  id: string
+  type: 'canImportHandover'
+}
+
+export type CanImportHandoverResult =
+  | { ok: true }
+  | {
+      ok: false
+      reason:
+        | 'private_host_active'
+        | 'handover_export_in_progress'
+        | 'handover_import_in_progress'
+        | 'spawns_in_flight'
+    }
+
 export type ExportHandoverStateRequest = {
   id: string
   type: 'exportHandoverState'
@@ -34,6 +50,7 @@ export type ImportHandoverStateRequest = {
 export type ImportHandoverStateResult = {
   ok: true
   importedCount: number
+  failedCount?: number
 }
 
 export type CompleteHandoverRetirementRequest = {
@@ -52,6 +69,7 @@ export type RebindEndpointRequest = {
 }
 
 export type DaemonHandoverRequest =
+  | CanImportHandoverRequest
   | ExportHandoverStateRequest
   | AbortHandoverStateRequest
   | ImportHandoverStateRequest
