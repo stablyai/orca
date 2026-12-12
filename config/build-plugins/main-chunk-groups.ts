@@ -12,6 +12,7 @@ import {
   normalizeModulePath,
   PACKED_LAZY_CHUNK_PREFIX,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
+  GITHUB_CACHE_WORKER_ENTRY_NAMES,
   STT_WORKER_ENTRY_NAMES,
   UNPACKED_CHUNK_PREFIX,
   UNPACKED_MAIN_ENTRY_NAMES,
@@ -24,6 +25,7 @@ import {
 import { GUARDED_ENTRY_NAMES } from './plain-node-entry-guard'
 
 export {
+  GITHUB_CACHE_WORKER_ENTRY_NAMES,
   LIGHTWEIGHT_CORE_ENTRY_NAMES,
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   PACKED_LAZY_CHUNK_PREFIX,
@@ -38,8 +40,8 @@ export {
 }
 
 export const MAX_UNPACKED_MAIN_CHUNKS = 27
-export const MAX_PRE_WHEN_READY_CHUNKS = 26
-export const MAX_TOTAL_MAIN_CHUNKS = 48
+export const MAX_PRE_WHEN_READY_CHUNKS = 27
+export const MAX_TOTAL_MAIN_CHUNKS = 49
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -124,6 +126,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       const lightweightWorkerIds = reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES)
       const watchdogWorkerIds = reachableFor(WATCHDOG_WORKER_ENTRY_NAMES)
       const sttWorkerIds = reachableFor(STT_WORKER_ENTRY_NAMES)
+      const githubCacheWorkerIds = reachableFor(GITHUB_CACHE_WORKER_ENTRY_NAMES)
       const sessionScannerIds = reachableFor(SESSION_SCANNER_WORKER_ENTRY_NAMES)
       const zodFreeWorkerIds = reachableFor(ZOD_FREE_WORKER_ENTRY_NAMES)
       const zodLightWorkerIds = reachableFor(ZOD_LIGHT_WORKER_ENTRY_NAMES)
@@ -263,6 +266,8 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           chunkNameByModuleId.set(id, 'packed-worker-watchdog')
         } else if (sttWorkerIds.has(id)) {
           chunkNameByModuleId.set(id, 'packed-worker-stt')
+        } else if (githubCacheWorkerIds.has(id)) {
+          chunkNameByModuleId.set(id, 'packed-worker-github-cache')
         } else if (zodFreeWorkerIds.has(id)) {
           chunkNameByModuleId.set(id, 'packed-worker-zodfree')
         } else if (packedWorkerIds.has(id)) {

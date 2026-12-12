@@ -62,7 +62,10 @@ export const SESSION_SCANNER_WORKER_ENTRY_NAMES = [
 
 // Isolate Zod-free unpacked/packed workers from mega CLI/daemon/worker startup bundles
 // so each V8 isolate stays small instead of loading ~4.5 MB of unrelated modules (~35 MB V8 heap).
+export const GITHUB_CACHE_WORKER_ENTRY_NAMES = ['github-cache-writer-worker-entry'] as const
+
 export const ZOD_FREE_WORKER_ENTRY_NAMES = [
+  'github-cache-writer-worker-entry',
   'agent-identity-worker-entry',
   'orchestration-reader-entry',
   'worktree-catalog-worker-entry',
@@ -71,7 +74,7 @@ export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'codex-history-disk-usage-worker-entry',
   'codex-rollout-history-references-worker-entry',
   'computer-sidecar',
-  'github-cache-writer-worker-entry',
+
   'parcel-watcher-process-entry',
   'wsl-transcript-fs-process-entry',
   'stt-worker'
@@ -160,6 +163,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-worker-light', priority: 32 },
   { name: 'packed-worker-watchdog', priority: 31.5 },
   { name: 'packed-worker-stt', priority: 31.2 },
+  { name: 'packed-worker-github-cache', priority: 31.1 },
   { name: 'packed-worker-zodfree', priority: 31 },
   { name: 'packed-workers-pdf', priority: 30 },
   { name: 'packed-workers-startup', priority: 28 },
