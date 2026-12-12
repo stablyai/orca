@@ -1,3 +1,5 @@
+import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { computeEditorFontSize } from '../../../../../../shared/editor/editor-font-zoom'
@@ -153,13 +155,18 @@ export function useMarkdownPreviewSourceFoundation({
     }
     return getMarkdownPreviewSourceRelativePath(filePath, sourceWorktree.path)
   }, [filePath, sourceWorktree])
-  const markdownComments = useMemo(
-    () =>
-      (allDiffComments ?? []).filter(
-        (comment) => comment.filePath === sourceRelativePath && isMarkdownComment(comment)
-      ),
-    [allDiffComments, sourceRelativePath]
-  )
+  const markdownComments = useMemo(() => {
+    if (sourceRelativePath === null) {
+      return []
+    }
+    const matchesPath = pathSpellingMatcher(
+      sourceRelativePath,
+      lazyWorktreeHostFoldsUnicodeSpellings(sourceRoutingWorktreeId)
+    )
+    return (allDiffComments ?? []).filter(
+      (comment) => isMarkdownComment(comment) && matchesPath(comment.filePath)
+    )
+  }, [allDiffComments, sourceRelativePath, sourceRoutingWorktreeId])
   const editorFontZoomLevel = useAppStore((s) => s.editorFontZoomLevel)
   const editorFontSize = computeEditorFontSize(14, editorFontZoomLevel)
   const isDark = useDocumentDarkTheme()

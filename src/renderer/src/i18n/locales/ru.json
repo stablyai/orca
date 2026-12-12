@@ -27264,6 +27264,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "Открыть",
+        "copyId": "Копировать ID"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "Убрать {{name}} из Orca?",
         "ghostHostLine": "{{host}} больше не сохранённый хост. Файлы остаются на нём.",

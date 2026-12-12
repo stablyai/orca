@@ -102,6 +102,18 @@ describe('the mapped-drives IPC', () => {
     await ask()
     expect(state.classify).toHaveBeenCalledWith(['D'])
   })
+
+  it('asked for known answers only, never starts a classification for an unanswered letter', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration reads only these store methods
+    registerWslDriveProjectHandlers(store as never, {} as never)
+    state.classify.mockClear()
+    const answers = await state.handlers.get('wslDriveProject:mappedDrives')!({}, ['W'], {
+      knownOnly: true
+    })
+    expect(answers).not.toContainEqual(expect.objectContaining({ letter: 'W' }))
+    expect(state.classify).not.toHaveBeenCalled()
+  })
 })
 
 describe('acknowledging "runs on Windows" notices', () => {

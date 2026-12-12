@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useAppStore } from '@/store'
 import { WorkspaceCleanupConfirmStep } from './removal/workspace-cleanup-confirm-step'
