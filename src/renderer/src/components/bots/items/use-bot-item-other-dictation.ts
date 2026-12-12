@@ -1,0 +1,80 @@
+import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { dictationSeparators } from '../../../../../shared/speech/dictation/dictation-transcript-spacing'
+import { registerDictationComposerTarget } from '../../dictation/dictation-insertion-target'
+import { useNativeChatDictation } from '../../native-chat/composer/editor/use-native-chat-dictation'
+
+type TextSelection = { start: number; end: number; text: string }
+
+/** Dictation button state and target registration for the Needs-you "Other…" inline textarea. */
+export function useBotItemOtherDictation({
+  rowRef,
+  fieldRef,
+  value,
+  onChange,
+  active
+}: {
+  rowRef: RefObject<HTMLDivElement | null>
+  fieldRef: RefObject<HTMLTextAreaElement | null>
+  value: string
+  onChange: (next: string) => void
+  active: boolean
+}) {
+  const valueRef = useRef(value)
+  const onChangeRef = useRef(onChange)
+  const selectionRef = useRef<TextSelection | null>(null)
+  useLayoutEffect(() => {
+    valueRef.current = value
+    onChangeRef.current = onChange
+  })
+  const dictation = useNativeChatDictation(fieldRef, false)
+
+  useLayoutEffect(() => {
+    const element = rowRef.current
+    if (!active || !element) {
+      return
+    }
+    return registerDictationComposerTarget(element, (raw) => {
+      if (!element.isConnected || element.closest('fieldset')?.disabled) {
+        return false
+      }
+      const text = raw.replace(/[\r\n\u2028\u2029]/g, ' ')
+      const current = valueRef.current
+      const input = fieldRef.current
+      const placed =
+        input &&
+        input.value === current &&
+        input.selectionStart !== null &&
+        input.selectionEnd !== null
+          ? { start: input.selectionStart, end: input.selectionEnd }
+          : selectionRef.current?.text === current
+            ? selectionRef.current
+            : null
+      const start = Math.min(placed?.start ?? current.length, current.length)
+      const end = Math.max(start, Math.min(placed?.end ?? current.length, current.length))
+      const before = current.slice(0, start)
+      const after = current.slice(end)
+      const { leading, trailing } = dictationSeparators(before, text, after)
+      const next = `${before}${leading}${text}${trailing}${after}`
+      const caret = start + leading.length + text.length
+      valueRef.current = next
+      selectionRef.current = { start: caret, end: caret, text: next }
+      onChangeRef.current(next)
+      if (input && input.ownerDocument.activeElement === input) {
+        requestAnimationFrame(() => {
+          if (fieldRef.current === input && input.ownerDocument.activeElement === input) {
+            input.setSelectionRange(caret, caret)
+          }
+        })
+      }
+      return true
+    })
+  }, [active, fieldRef, rowRef])
+
+  return {
+    dictation,
+    showButton: !dictation.dictationDisabled || dictation.isDictating,
+    recordSelection: (input: HTMLTextAreaElement, text = input.value) => {
+      selectionRef.current = { start: input.selectionStart, end: input.selectionEnd, text }
+    }
+  }
+}

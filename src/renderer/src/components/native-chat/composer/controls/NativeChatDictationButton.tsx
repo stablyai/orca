@@ -10,7 +10,8 @@ export function NativeChatDictationButton({
   isHoldMode,
   onToggle,
   onHoldStart,
-  onHoldEnd
+  onHoldEnd,
+  compact = false
 }: {
   disabled: boolean
   isDictating: boolean
@@ -18,6 +19,8 @@ export function NativeChatDictationButton({
   onToggle: () => void
   onHoldStart: () => void
   onHoldEnd: () => void
+  /** Compact 24px button for inline fields such as Needs-you "Other…" rows. */
+  compact?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const label = isDictating
@@ -30,7 +33,7 @@ export function NativeChatDictationButton({
         <Button
           type="button"
           variant={isDictating ? 'secondary' : 'ghost'}
-          size="icon-sm"
+          size={compact ? 'icon-xs' : 'icon-sm'}
           aria-label={label}
           disabled={disabled}
           onClick={isHoldMode ? undefined : onToggle}
@@ -56,9 +59,17 @@ export function NativeChatDictationButton({
               onHoldEnd()
             }
           }}
-          className="pointer-coarse:size-11"
+          className={
+            compact
+              ? 'text-muted-foreground hover:text-foreground pointer-coarse:size-9'
+              : 'pointer-coarse:size-11'
+          }
         >
-          {isDictating ? <Square className="size-3.5 fill-current" /> : <Mic className="size-4" />}
+          {isDictating ? (
+            <Square className={compact ? 'size-3 fill-current' : 'size-3.5 fill-current'} />
+          ) : (
+            <Mic className={compact ? 'size-3.5' : 'size-4'} />
+          )}
         </Button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
