@@ -205,7 +205,16 @@ describe('nativeChat mobile frame bounds', () => {
     }
     const sent = frames.flatMap((frame) => frame.messages ?? [])
     expect(sent.slice(0, -1)).toEqual(rows)
-    expect(sent.at(-1)).toMatchObject({ id: 'row-6', role: 'system' })
+    expect(sent.at(-1)).toMatchObject({ id: 'row-6', role: 'assistant' })
+  })
+
+  it('keeps appended oversized rows as the system placeholder', async () => {
+    const frames = await subscribeOpenCode({ transcriptInPlaceUpdates: 1 })
+    const huge = { ...row(6), blocks: [{ type: 'text' as const, text: 'x'.repeat(5_000_000) }] }
+    watched.args?.onAppend([huge])
+
+    const sent = frames.flatMap((frame) => frame.messages ?? [])
+    expect(sent).toMatchObject([{ id: 'row-6', role: 'system' }])
   })
 
   it('delivers a lone row that fits the frame cap instead of a placeholder', async () => {

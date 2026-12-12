@@ -235,7 +235,7 @@ export const NATIVE_CHAT_METHODS = [
                   return
                 }
                 const sanitized = sanitizeForClient(messages, clientKind)
-                for (const batch of nativeChatRpcStreamBatches(sanitized, appendBudget)) {
+                for (const batch of nativeChatRpcStreamBatches(sanitized, appendBudget, true)) {
                   emit({ type: 'updated', messages: batch })
                 }
               }
