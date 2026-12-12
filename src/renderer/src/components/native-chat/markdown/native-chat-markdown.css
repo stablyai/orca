@@ -1,4 +1,8 @@
 /* Shared markdown also renders sidebar comments, so chat styling stays opt-in. */
+.native-chat-markdown {
+  --chat-paragraph-spacing: calc(var(--spacing) * 2.5 * var(--chat-paragraph-spacing-scale, 1));
+}
+
 /* Bold and headings stand out by weight alone, in the text color around them (body text in
    replies, the bubble's color in user messages); a theme may still color bold. :where keeps this
    below the link-label rule, so bold link text takes the link color. */

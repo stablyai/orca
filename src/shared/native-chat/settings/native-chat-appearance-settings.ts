@@ -9,6 +9,8 @@ export type NativeChatAppearanceSettings = {
   codeFontSize?: number
   /** Body prose line-height multiplier, 1.2–2.2; absent = 1.5 (20px at 13px). */
   lineHeight?: number
+  /** Paragraph and list block spacing as a percentage of the current default, 50–200. */
+  paragraphSpacing?: number
   /** Transcript and composer width; absent = comfortable (46rem). */
   width?: 'comfortable' | 'wide' | 'full'
   /** Chat contrast, 50–150; absent = 100. */
@@ -87,6 +89,9 @@ export const DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE = 12
 export const DEFAULT_NATIVE_CHAT_LINE_HEIGHT = 1.5
 export const MIN_NATIVE_CHAT_LINE_HEIGHT = 1.2
 export const MAX_NATIVE_CHAT_LINE_HEIGHT = 2.2
+export const DEFAULT_NATIVE_CHAT_PARAGRAPH_SPACING = 100
+export const MIN_NATIVE_CHAT_PARAGRAPH_SPACING = 50
+export const MAX_NATIVE_CHAT_PARAGRAPH_SPACING = 200
 export const DEFAULT_NATIVE_CHAT_CONTRAST = 100
 
 const APPEARANCE_SETTING_KEYS = new Set([
@@ -94,6 +99,7 @@ const APPEARANCE_SETTING_KEYS = new Set([
   'fontSize',
   'codeFontSize',
   'lineHeight',
+  'paragraphSpacing',
   'width',
   'contrast',
   'matchTerminalInterface'
@@ -134,6 +140,12 @@ export function normalizeNativeChatAppearanceSettings(
     DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE
   )
   const lineHeight = normalizeLineHeight('lineHeight' in value ? value.lineHeight : undefined)
+  const paragraphSpacing = normalizeSize(
+    'paragraphSpacing' in value ? value.paragraphSpacing : undefined,
+    MIN_NATIVE_CHAT_PARAGRAPH_SPACING,
+    MAX_NATIVE_CHAT_PARAGRAPH_SPACING,
+    DEFAULT_NATIVE_CHAT_PARAGRAPH_SPACING
+  )
   const contrast = normalizeSize('contrast' in value ? value.contrast : undefined, 50, 150, 100)
   const matchTerminalInterface =
     'matchTerminalInterface' in value && value.matchTerminalInterface === true
@@ -147,6 +159,7 @@ export function normalizeNativeChatAppearanceSettings(
     ...(fontSize !== DEFAULT_NATIVE_CHAT_FONT_SIZE ? { fontSize } : {}),
     ...(codeFontSize !== DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE ? { codeFontSize } : {}),
     ...(lineHeight !== DEFAULT_NATIVE_CHAT_LINE_HEIGHT ? { lineHeight } : {}),
+    ...(paragraphSpacing !== DEFAULT_NATIVE_CHAT_PARAGRAPH_SPACING ? { paragraphSpacing } : {}),
     ...(width ? { width } : {}),
     ...(contrast !== DEFAULT_NATIVE_CHAT_CONTRAST ? { contrast } : {}),
     ...(matchTerminalInterface ? { matchTerminalInterface } : {})
@@ -163,6 +176,7 @@ export function resolveNativeChatAppearanceSettings(
     fontSize: normalized?.fontSize ?? DEFAULT_NATIVE_CHAT_FONT_SIZE,
     codeFontSize: normalized?.codeFontSize ?? DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE,
     lineHeight: normalized?.lineHeight ?? DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
+    paragraphSpacing: normalized?.paragraphSpacing ?? DEFAULT_NATIVE_CHAT_PARAGRAPH_SPACING,
     width: normalized?.width ?? 'comfortable',
     contrast: normalized?.contrast ?? DEFAULT_NATIVE_CHAT_CONTRAST,
     matchTerminalInterface: normalized?.matchTerminalInterface ?? false
