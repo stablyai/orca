@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { workItemsCacheKey } from '@/store/github/cache/cache-identity'
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import type { Repo } from '../../../../shared/repository/repo-types'

@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { useShallow } from 'zustand/react/shallow'
-import { shallow } from 'zustand/shallow'
+import { useShallow, shallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'

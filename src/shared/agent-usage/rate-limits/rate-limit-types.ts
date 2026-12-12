@@ -231,6 +231,21 @@ export type AntigravityAccountUsage = {
   rateLimits: ProviderRateLimits | null
 }
 
+/** Why an inactive Antigravity account has no reading, or that its read is in flight. */
+export type InactiveAntigravityReadStatus =
+  | 'reading'
+  | 'failed'
+  | 'sign-in-hold'
+  | 'unsupported-sign-in'
+  | 'old-agy'
+  /** This host never reads inactive accounts (Windows, or a non-host target). */
+  | 'not-read'
+
+export type InactiveAntigravityRead = {
+  accountId: string
+  status: InactiveAntigravityReadStatus
+}
+
 export type GrokAccountStatus = {
   signedIn: boolean
   email: string | null
@@ -303,6 +318,8 @@ export type RateLimitState = {
   antigravityAccounts?: AntigravityAccountUsage[]
   /** Used-percent samples of each active provider window since its last reset; absent on older hosts. */
   usageHistory?: UsageHistoryByWindow
+  /** Last inactive-read outcome per saved Antigravity account without a reading; absent on older hosts. */
+  inactiveAntigravityReads?: InactiveAntigravityRead[]
 }
 
 export type RuntimeTargetUsageProvider = 'claude' | 'codex'

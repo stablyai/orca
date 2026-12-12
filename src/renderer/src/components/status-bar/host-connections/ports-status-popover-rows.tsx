@@ -22,6 +22,7 @@ import { useAppStore } from '@/store/index'
 import type { WorkspacePort } from '../../../../../shared/workspace/ports/workspace-ports'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 function PortAction({
   label,
@@ -80,13 +81,12 @@ export function PortRow({
   external?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
   const localhostLabelRoute = useLocalhostLabelRouteForPort(port)
-  const createBrowserTab = useAppStore((s) => s.createBrowserTab)
-  const setRemoteBrowserPageHandle = useAppStore((s) => s.setRemoteBrowserPageHandle)
-  const replaceWorkspacePortScans = useAppStore((s) => s.replaceWorkspacePortScans)
-  const setWorkspacePortScanRefreshing = useAppStore((s) => s.setWorkspacePortScanRefreshing)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const createBrowserTab = appStoreActions.createBrowserTab
+  const setRemoteBrowserPageHandle = appStoreActions.setRemoteBrowserPageHandle
+  const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
+  const setWorkspacePortScanRefreshing = appStoreActions.setWorkspacePortScanRefreshing
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const runtimeTarget = useWorktreeRuntimeTarget(
     port.kind === 'workspace' ? port.owner.worktreeId : activeWorktreeId
   )
@@ -106,7 +106,7 @@ export function PortRow({
       event.stopPropagation()
       recordFeatureInteraction('ports')
       const openInOrcaBrowser = resolvePortOpenInOrcaBrowser({
-        settings,
+        settings: useAppStore.getState().settings,
         // Keyboard activation has no pointer modifier intent for the system-browser escape hatch.
         event: event.detail > 0 ? event : null,
         isMac: navigator.userAgent.includes('Mac')
@@ -138,7 +138,6 @@ export function PortRow({
       port,
       recordFeatureInteraction,
       runtimeTarget,
-      settings,
       setRemoteBrowserPageHandle
     ]
   )

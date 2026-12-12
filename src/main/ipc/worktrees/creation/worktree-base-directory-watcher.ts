@@ -1,3 +1,4 @@
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { watchForPathAvailability } from '../../../filesystem/path-availability-watch'
@@ -191,10 +192,7 @@ async function replaceWatch(
     }
     const activeWatch = await subscribeTarget(target, mainWindow, store)
     if (generation !== syncGeneration) {
-      activeWatch.disposed = true
-      await activeWatch.subscription.unsubscribe().catch((error) => {
-        console.warn(`[worktree-base-watcher] failed to unwatch stale ${target.path}:`, error)
-      })
+      await disposeActiveWatch(activeWatch, 'stale')
       return
     }
     applyActiveGitStatusRefBinding(activeWatch)
@@ -205,6 +203,18 @@ async function replaceWatch(
   }
 }
 
+async function disposeActiveWatch(watch: ActiveWatch, label?: string): Promise<void> {
+  watch.disposed = true
+  clearTimeout(watch.notifyTimer ?? undefined)
+  disposeWorktreeHeadIdentityRefreshState(watch.headIdentityRefresh)
+  watch.watcherFailureRefresh.dispose()
+  clearPendingWorktreeBaseNotifications(watch)
+  await watch.subscription.unsubscribe().catch((error) => {
+    const prefix = label ? ` ${label}` : ''
+    console.warn(`[worktree-base-watcher] failed to unwatch${prefix} ${watch.path}:`, error)
+  })
+}
+
 async function removeWatch(key: string): Promise<void> {
   const watch = activeWatches.get(key)
   if (!watch) {
@@ -212,15 +222,10 @@ async function removeWatch(key: string): Promise<void> {
   }
   activeWatches.delete(key)
   updateGitCommonWatchIndex(watch, false)
-  watch.disposed = true
-  clearTimeout(watch.notifyTimer ?? undefined)
-  disposeWorktreeHeadIdentityRefreshState(watch.headIdentityRefresh)
-  watch.watcherFailureRefresh.dispose()
-  clearPendingWorktreeBaseNotifications(watch)
-  await watch.subscription.unsubscribe().catch((error) => {
-    console.warn(`[worktree-base-watcher] failed to unwatch ${watch.path}:`, error)
-  })
+  await disposeActiveWatch(watch)
 }
+
+const WORKTREE_BASE_WATCH_SYNC_CONCURRENCY = 8
 
 export async function syncWorktreeBaseDirectoryWatchers(
   store: Store,
@@ -231,26 +236,26 @@ export async function syncWorktreeBaseDirectoryWatchers(
   if (generation !== syncGeneration) {
     return
   }
-  for (const key of activeWatches.keys()) {
+  const staleKeys = [...activeWatches.keys()].filter((key) => !targets.has(key))
+  await mapWithConcurrency(staleKeys, WORKTREE_BASE_WATCH_SYNC_CONCURRENCY, async (key) => {
     if (generation !== syncGeneration) {
       return
     }
-    if (!targets.has(key)) {
-      await removeWatch(key)
+    await removeWatch(key)
+  })
+  if (generation !== syncGeneration) {
+    return
+  }
+  await mapWithConcurrency(
+    [...targets.values()],
+    WORKTREE_BASE_WATCH_SYNC_CONCURRENCY,
+    async (target) => {
       if (generation !== syncGeneration) {
         return
       }
+      await replaceWatch(target, mainWindow, store, generation)
     }
-  }
-  for (const target of targets.values()) {
-    if (generation !== syncGeneration) {
-      return
-    }
-    await replaceWatch(target, mainWindow, store, generation)
-    if (generation !== syncGeneration) {
-      return
-    }
-  }
+  )
 }
 
 export function setWorktreeBaseDirectoryWatcherSyncContext(
