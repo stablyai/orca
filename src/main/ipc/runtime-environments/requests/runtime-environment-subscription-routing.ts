@@ -30,7 +30,8 @@ import { prepareSharedHostOutboundParams } from '../shared-host-folder-scope'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 // A browser pane on a host's page or dev server is use the host's idle probes cannot see. A
-// browser-host lease is not: it stays attached for as long as this app runs.
+// browser-host lease is not: it is held while it hosts pages and released two minutes after the
+// last one, and on a WSL host it is idle-passive, so it never holds that host awake.
 const HOLDING_STREAMS = IDLE_HOLDING_BROWSER_STREAMS
 
 export async function subscribeRuntimeEnvironment(

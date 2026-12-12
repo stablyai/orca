@@ -40,8 +40,9 @@ export async function runRelayedRequestPreflight(args: {
       link.replies.cancel(request.id)
       return null
     }
-    // A poll's status read (tagged background) starts no browser-host lease: the lease would hold
-    // the host awake for as long as this app runs, with no one using it (E9).
+    // A poll's status read (tagged background) starts no browser-host lease: each start restarts
+    // the lease's two-minute release after its last page, so polls alone would keep it held with
+    // no one using it (E9). On a WSL host the lease is idle-passive and never holds it awake.
     if (request.method === 'status.get' && !args.background) {
       await args.prepareBrowserHost?.(host)
     }
