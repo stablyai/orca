@@ -2648,12 +2648,6 @@ html.native-shell .app-layout {
   width: var(--window-controls-width, 0px);
 }
 
-/* Native overlay buttons placed on the leading edge by the system layout. */
-.window-controls-leading-spacer {
-  flex-shrink: 0;
-  width: var(--window-controls-leading-width, 0px);
-}
-
 .right-sidebar-header-drag {
   -webkit-app-region: drag;
   user-select: none;

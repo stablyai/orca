@@ -176,9 +176,8 @@ export const uiClipboardAndWindowControlsApi = {
   ): Promise<{ ok: boolean; reason?: string }> => ipcRenderer.invoke('clipboard:writeFile', args),
   getZoomLevel: (): number => webFrame.getZoomLevel(),
   setZoomLevel: (level: number): void => webFrame.setZoomLevel(level),
-  hasNativeTitleBarOverlay: process.argv.includes('--orca-title-bar-overlay'),
-  syncWindowChrome: (zoomFactor: number): void =>
-    ipcRenderer.send('ui:sync-window-chrome', zoomFactor),
+  syncTrafficLights: (zoomFactor: number): void =>
+    ipcRenderer.send('ui:sync-traffic-lights', zoomFactor),
   setMarkdownEditorFocused: (focused: boolean): void => {
     ipcRenderer.send('ui:setMarkdownEditorFocused', focused)
   },

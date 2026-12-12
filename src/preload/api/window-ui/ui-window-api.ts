@@ -67,9 +67,7 @@ export type UiWindowApi = {
   ) => Promise<{ ok: boolean; reason?: string }>
   getZoomLevel: () => number
   setZoomLevel: (level: number) => void
-  /** True when the window was created with Electron's native Window Controls Overlay. */
-  hasNativeTitleBarOverlay?: boolean
-  syncWindowChrome: (zoomFactor: number) => void
+  syncTrafficLights: (zoomFactor: number) => void
   setMarkdownEditorFocused: (focused: boolean) => void
   setRichMarkdownContextMenuTarget: (target: RichMarkdownContextMenuTableTarget | null) => void
   markPlainTextContextMenuTarget: () => void
