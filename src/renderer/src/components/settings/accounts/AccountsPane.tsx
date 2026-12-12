@@ -9,18 +9,14 @@ import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
 import { getAccountsGeminiSearchEntries } from './accounts-gemini-search'
 import {
   getAccountsCodexSearchEntries,
-  getAccountsGrokSearchEntries,
   getAccountsAntigravitySearchEntries,
   getAccountsLocationSearchEntries,
   getAccountsOpencodeSearchEntries
 } from './accounts-search'
 import { getRemoteAccountsPaneScope } from '../../provider-accounts/provider-account-scope'
-import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
-import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
+import { ProviderAccordion, ProviderGroup, ProviderHostContext } from './ProviderSection'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { providerAccountMatchesView } from '../../provider-accounts/provider-account-visibility'
-import { GrokAccountsSection } from './providers/GrokAccountsSection'
-import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
 import { AntigravityAccountsSection } from './providers/AntigravityAccountsSection'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { renderAccountsUsageSections } from './accounts-pane-usage-sections'
@@ -116,16 +112,6 @@ export function AccountsPane({
     ? accountRuntime.label
     : getRuntimeSentenceLabel(accountRuntime)
   const localAccountRuntimeSentenceLabel = getRuntimeSentenceLabel(localAccountRuntime)
-  // Reassure desktop users that remote scope did not delete local accounts (#8186); web clients cannot switch back to local accounts.
-  const remoteAccountScopeNotice =
-    isRemoteAccountScope && !isWebClientLocation() ? (
-      <ProviderHostScopeControl
-        labelPrefix={t('auto.components.settings.AccountsPane.accountScopePrefix', 'Account scope')}
-        scope={getRemoteAccountsPaneScope(remoteServerName, t)}
-        className="text-xs"
-      />
-    ) : null
-
   const roster = useAccountsPaneRoster(scopeEnvironmentId)
   const remoteRateLimits =
     scopeEnvironmentId && roster.ownerUsage?.environmentId === scopeEnvironmentId
@@ -256,8 +242,6 @@ export function AccountsPane({
     localAccountRuntime,
     localAccountRuntimeSentenceLabel,
     isRemoteAccountScope,
-    remoteServerName,
-    remoteAccountScopeNotice,
     accountRuntime,
     accountRuntimeSentenceLabel,
     accountRuntimeUnavailable,
@@ -305,99 +289,110 @@ export function AccountsPane({
   const managedDataShown = !searchQuery || /opencode|devin|account/i.test(searchQuery)
   const matches = (entries: ReturnType<typeof getAccountsLocationSearchEntries>): boolean =>
     matchesSettingsSearch(searchQuery, entries)
-  const localSection = (
-    entries: ReturnType<typeof getAccountsLocationSearchEntries>,
-    node: React.JSX.Element
-  ): React.JSX.Element | null => (readsOwnerLocalAccounts && matches(entries) ? node : null)
   const automaticSwitchLabel = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
-  const devinKey = `devin:${accountOwnerKey}`
-  const visibleSections = [
-    automaticSwitching && matchesSettingsSearch(searchQuery, { title: automaticSwitchLabel }) ? (
-      <AutomaticAccountSwitchingSetting
-        key={`automatic-switch:${accountOwnerKey}`}
-        label={automaticSwitchLabel}
-        switching={automaticSwitching}
-      />
-    ) : null,
-    wslSupportedPlatform &&
-    !isRemoteAccountScope &&
-    !wslHostDistro &&
-    matches(getAccountsLocationSearchEntries())
-      ? renderAccountsLocationSection(model, t)
-      : null,
-    claudeSectionShown ? renderClaudeAccountsSection(model, t, intlLocale) : null,
-    codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null,
-    matches(getAccountsAntigravitySearchEntries()) ? (
-      <AntigravityAccountsSection
-        key={`antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
-        owner={accountOwner}
-        accountSwitchingEnabled={accountOrder !== undefined}
-        reorderEnabled={automaticSwitching?.enabled === true}
-        pausedAccounts={automaticSwitching?.pausedAccounts}
-        target={{ runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }}
-        label={accountRuntimeSentenceLabel}
-        ownerPlatform={accountOwnerPlatform}
-      />
-    ) : null,
-    // A paired web client can't change its server's setting yet.
-    !isWebClientLocation()
-      ? localSection(getAccountsGeminiSearchEntries(), renderGeminiAccountsSection(model, t))
-      : null,
-    matches(getAccountsGrokSearchEntries()) ? (
-      readsOwnerLocalAccounts ? (
-        <GrokAccountsSection key="grok" />
-      ) : scopeEnvironmentId ? (
-        <RemoteCliUsageAccountsSection
-          key={`grok:${accountOwnerKey}`}
-          provider="grok"
-          environmentId={scopeEnvironmentId}
-          hostLabel={remoteServerLabel ?? ''}
-          usage={remoteRateLimits?.grok ?? null}
-          authConfigured={remoteRateLimits?.grokAuthConfigured === true}
-          loaded={roster.ownerUsage?.environmentId === scopeEnvironmentId}
-          onRefreshed={(next) => roster.applyRemoteUsageSnapshot(scopeEnvironmentId, 'grok', next)}
-        />
-      ) : null
-    ) : null,
-    managedDataShown ? (
-      <ManagedDataAccountsSection key={accountOwnerKey} provider="opencode" target={accountOwner} />
-    ) : null,
-    matches(getAccountsOpencodeSearchEntries()) ? renderOpenCodeAccountsSection(model, t) : null,
-    managedDataShown ? (
-      <ManagedDataAccountsSection key={devinKey} provider="devin" target={accountOwner} />
-    ) : null,
-    ...renderAccountsUsageSections({
-      searchQuery,
-      accountOwnerKey,
-      isRemoteAccountScope,
-      readsOwnerGrokCursor: readsOwnerLocalAccounts,
-      remoteCliUsage:
-        !readsOwnerLocalAccounts && scopeEnvironmentId
-          ? {
-              environmentId: scopeEnvironmentId,
-              hostLabel: remoteServerLabel ?? '',
-              rateLimits: remoteRateLimits,
-              loaded: roster.ownerUsage?.environmentId === scopeEnvironmentId,
-              onRefreshed: (provider, next) =>
-                roster.applyRemoteUsageSnapshot(scopeEnvironmentId, provider, next)
-            }
-          : null,
-      usageCredentialHost,
-      usageCredentialHostNamed: Boolean(remoteServerName?.trim()),
-      usageHostSettings,
-      miniMaxRateLimits,
-      deepSeekRateLimits: isRemoteAccountScope
-        ? (remoteRateLimits?.deepseek ?? null)
-        : deepSeekRateLimits,
-      recordFeatureInteraction
-    })
-  ]
+  const scope = isRemoteAccountScope ? getRemoteAccountsPaneScope(remoteServerName, t) : null
+  const usage = renderAccountsUsageSections({
+    searchQuery,
+    accountOwnerKey,
+    isRemoteAccountScope,
+    readsOwnerLocalAccounts,
+    remoteCliUsage:
+      !readsOwnerLocalAccounts && scopeEnvironmentId
+        ? {
+            environmentId: scopeEnvironmentId,
+            hostLabel: remoteServerLabel ?? '',
+            rateLimits: remoteRateLimits,
+            loaded: roster.ownerUsage?.environmentId === scopeEnvironmentId,
+            onRefreshed: (provider, next) =>
+              roster.applyRemoteUsageSnapshot(scopeEnvironmentId, provider, next)
+          }
+        : null,
+    usageCredentialHost,
+    usageCredentialHostNamed: Boolean(remoteServerName?.trim()),
+    usageHostSettings,
+    miniMaxRateLimits,
+    deepSeekRateLimits: isRemoteAccountScope
+      ? (remoteRateLimits?.deepseek ?? null)
+      : deepSeekRateLimits,
+    recordFeatureInteraction
+  })
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       {renderAccountsRemovalDialogs(model, removeCodexTarget, removeClaudeTarget, t)}
       <CodexResetConfirmation {...resetDialogProps} />
-      <SettingsSectionStack sections={visibleSections} />
+      <div>
+        {automaticSwitching &&
+        matchesSettingsSearch(searchQuery, { title: automaticSwitchLabel }) ? (
+          <AutomaticAccountSwitchingSetting
+            key={`automatic-switch:${accountOwnerKey}`}
+            label={automaticSwitchLabel}
+            switching={automaticSwitching}
+          />
+        ) : null}
+        <ProviderHostContext scope={scope} localLabel={localAccountRuntime.label} />
+      </div>
+      {wslSupportedPlatform &&
+      !isRemoteAccountScope &&
+      !wslHostDistro &&
+      matches(getAccountsLocationSearchEntries())
+        ? renderAccountsLocationSection(model, t)
+        : null}
+
+      <ProviderAccordion searching={Boolean(searchQuery)}>
+        <ProviderGroup
+          title={t('accounts.switchable', 'Switchable accounts')}
+          sections={[
+            claudeSectionShown ? renderClaudeAccountsSection(model, t, intlLocale) : null,
+            codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null,
+            matches(getAccountsAntigravitySearchEntries()) ? (
+              <AntigravityAccountsSection
+                key={`antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
+                owner={accountOwner}
+                accountSwitchingEnabled={accountOrder !== undefined}
+                reorderEnabled={automaticSwitching?.enabled === true}
+                pausedAccounts={automaticSwitching?.pausedAccounts}
+                target={{ runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }}
+                label={accountRuntimeSentenceLabel}
+                ownerPlatform={accountOwnerPlatform}
+              />
+            ) : null,
+            managedDataShown ? (
+              <ManagedDataAccountsSection
+                key={accountOwnerKey}
+                provider="opencode"
+                target={accountOwner}
+              />
+            ) : null,
+            managedDataShown ? (
+              <ManagedDataAccountsSection
+                key={`devin:${accountOwnerKey}`}
+                provider="devin"
+                target={accountOwner}
+              />
+            ) : null
+          ]}
+        />
+        <ProviderGroup title={t('accounts.cliUsage', 'CLI usage')} sections={usage.cli} />
+        <ProviderGroup
+          title={t('accounts.credentials', 'Usage credentials')}
+          sections={[
+            matches(getAccountsOpencodeSearchEntries())
+              ? renderOpenCodeAccountsSection(model, t)
+              : null,
+            ...usage.credentials
+          ]}
+        />
+        {/* A paired web client can't change its server's setting yet. */}
+        {readsOwnerLocalAccounts &&
+        !isWebClientLocation() &&
+        matches(getAccountsGeminiSearchEntries()) ? (
+          <ProviderGroup
+            title={t('accounts.legacy', 'Legacy')}
+            sections={[renderGeminiAccountsSection(model, t)]}
+          />
+        ) : null}
+      </ProviderAccordion>
     </div>
   )
 }

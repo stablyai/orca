@@ -1,4 +1,6 @@
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useEffect, useState } from 'react'
+import { SetupCommand } from './SetupCommand'
 import { Trash2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -16,7 +18,7 @@ import {
   DialogDescription,
   DialogFooter
 } from '../../../ui/dialog'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { ProviderSection } from '../ProviderSection'
 import { AccountCard } from '../account-card'
 import { AccountRowActionButton, SavedAccountList } from '../provider-account-list'
 
@@ -34,7 +36,6 @@ export function ManagedDataAccountsSection({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [removeId, setRemoveId] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
   const environmentId = target.kind === 'environment' ? target.environmentId : null
 
   useEffect(() => {
@@ -90,34 +91,32 @@ export function ManagedDataAccountsSection({
 
   const command = `orca account add --agent ${provider}`
   return (
-    <SettingsGroup
+    <ProviderSection
+      id={`accounts-${provider}`}
+      icon={<AgentIcon agent={provider} size={18} />}
+      status={
+        state
+          ? (state.accounts.find((account) => account.id === state.activeAccountId)?.label ??
+            t('accounts.managedData.system', 'System default'))
+          : t('accounts.statusUnavailable', 'Status unavailable')
+      }
+      error={error ? t('accounts.checkFailed', 'Account check failed') : null}
+      add={{}}
       title={
         provider === 'opencode'
           ? t('auto.lib.agent.catalog.e7a4ca5103', 'OpenCode')
           : t('auto.lib.agent.catalog.fc80296033', 'Devin')
       }
-      description={t(
-        'accounts.managedData.description',
-        'Add accounts by running this command in a terminal on the Orca host. Selection applies to new explicit agent launches on that host; direct SSH relay and Windows-hosted WSL launches use their own credentials.'
-      )}
     >
-      <div className="space-y-3 py-3">
-        <code className="text-xs">{command}</code>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              void window.api.ui
-                .writeClipboardText(command)
-                .then(() => setCopied(true))
-                .catch((cause: unknown) => setError(String(cause)))
-            }}
-          >
-            {copied
-              ? t('accounts.managedData.copied', 'Copied')
-              : t('accounts.managedData.add', 'Copy setup command')}
-          </Button>
+      <div className="space-y-2 py-2">
+        <p className="text-settings-detail text-muted-foreground">
+          {t(
+            'accounts.managedData.setup',
+            'Run on the selected host, then refresh. Direct SSH and Windows-hosted WSL use their own logins.'
+          )}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <SetupCommand command={command} />
           <Button
             variant="ghost"
             size="sm"
@@ -126,7 +125,7 @@ export function ManagedDataAccountsSection({
               void refresh()
             }}
           >
-            {t('accounts.managedData.refresh', 'Refresh accounts')}
+            {t('accounts.refresh', 'Refresh')}
           </Button>
         </div>
         {!state && !error && (
@@ -232,6 +231,6 @@ export function ManagedDataAccountsSection({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </SettingsGroup>
+    </ProviderSection>
   )
 }

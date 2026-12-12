@@ -58,12 +58,16 @@ export function renderCodexSystemDefaultButton(
                   'Codex reported this {{value0}} login is out of date.',
                   { value0: accountRuntimeSentenceLabel }
                 )
-            : getCodexSystemDefaultSubtitle(
-                systemCodexIdentity,
-                accountRuntimeSentenceLabel,
-                t,
-                clearsHiddenWslLanes(systemDefaultLanes)
-              )}
+            : !systemCodexIdentity &&
+                accountRuntime.runtime === 'host' &&
+                !clearsHiddenWslLanes(systemDefaultLanes)
+              ? t('accounts.currentCodex', 'Use the existing Codex login.')
+              : getCodexSystemDefaultSubtitle(
+                  systemCodexIdentity,
+                  accountRuntimeSentenceLabel,
+                  t,
+                  clearsHiddenWslLanes(systemDefaultLanes)
+                )}
         </span>
       }
       onSelect={() =>

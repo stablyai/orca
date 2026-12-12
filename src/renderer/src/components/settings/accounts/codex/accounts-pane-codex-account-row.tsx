@@ -172,9 +172,11 @@ export function renderCodexAccountRow(
       }
       orderHandle={orderHandle}
       tags={
-        <AccountCardTag tone="runtime">
-          {getCodexAccountRuntimeLabel(account, accountRuntime.label)}
-        </AccountCardTag>
+        accountRuntimeView.runtime === 'wsl' && (
+          <AccountCardTag tone="runtime">
+            {getCodexAccountRuntimeLabel(account, accountRuntime.label)}
+          </AccountCardTag>
+        )
       }
       active={isActive}
       paused={isPaused}

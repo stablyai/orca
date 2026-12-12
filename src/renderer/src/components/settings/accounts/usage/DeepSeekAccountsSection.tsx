@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { ExternalLink, Loader2, Lock, LockOpen, RefreshCw, ShieldCheck } from 'lucide-react'
+import { ExternalLink, Loader2, Lock, LockOpen, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -11,7 +11,7 @@ import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { ProviderSection, ProviderRefresh } from '../ProviderSection'
 import { UnsealedCredentialNotice } from '../../../provider-accounts/UnsealedCredentialNotice'
 import { PrepaidBalanceDetails } from '../../../status-bar/usage/PrepaidBalanceDetails'
 import {
@@ -71,30 +71,51 @@ export function DeepSeekAccountsSection({
     deepseekRateLimits?.status === 'error' ? (deepseekRateLimits.error ?? null) : null
 
   return (
-    <div id={ACCOUNTS_DEEPSEEK_SECTION_ID} className="scroll-mt-6">
-      <SettingsGroup
-        title={
-          <span className="flex items-center gap-2">
-            <AgentIcon agent="dsh" size={16} />
-            {t('auto.components.settings.DeepSeekAccountsSection.title', 'DeepSeek API')}
-          </span>
-        }
-        description={t(
-          'auto.components.settings.DeepSeekAccountsSection.subtitle',
-          'Track your DeepSeek API prepaid balance in the status bar and on mobile.'
-        )}
-        action={
-          <a
-            href={DEEPSEEK_API_KEYS_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {t('auto.components.settings.DeepSeekAccountsSection.consoleLink', 'Get API key')}
-            <ExternalLink className="size-3" />
-          </a>
-        }
-      >
+    <ProviderSection
+      id={ACCOUNTS_DEEPSEEK_SECTION_ID}
+      title={t('auto.components.settings.DeepSeekAccountsSection.title', 'DeepSeek API')}
+      icon={<AgentIcon agent="dsh" size={18} />}
+      status={
+        detailsUnavailable
+          ? t('accounts.detailsUnavailable', 'Details unavailable')
+          : access === 'checking'
+            ? t('accounts.loading', 'Loading…')
+            : apiKeyConfigured
+              ? t('accounts.keySaved', 'Key saved')
+              : envKeyConfigured
+                ? t('accounts.envKey', 'Environment key')
+                : t('accounts.noKey', 'No key')
+      }
+      error={
+        access === 'unreachable' || access === 'outdated' || unreadableNotice
+          ? t('accounts.statusUnavailable', 'Status unavailable')
+          : deepseekRateLimits?.status === 'error'
+            ? t('accounts.refreshFailed', 'Refresh failed')
+            : null
+      }
+      action={
+        hostLabel === null ? (
+          <ProviderRefresh
+            label={t(
+              'auto.components.settings.DeepSeekAccountsSection.refreshBalance',
+              'Refresh balance'
+            )}
+            busy={refreshing}
+            onRefresh={handleRefreshBalance}
+          />
+        ) : null
+      }
+    >
+      <div aria-busy={credentialBusy || refreshing}>
+        <a
+          href={DEEPSEEK_API_KEYS_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        >
+          {t('auto.components.settings.DeepSeekAccountsSection.consoleLink', 'Get API key')}
+          <ExternalLink className="size-3" />
+        </a>
         <div className="flex items-start gap-3 py-3">
           <ShieldCheck
             className={cn(
@@ -190,25 +211,6 @@ export function DeepSeekAccountsSection({
             )}
             {balanceError ? <p className="text-xs text-destructive">{balanceError}</p> : null}
           </div>
-          {hostLabel === null ? (
-            <Button
-              variant="outline"
-              size="xs"
-              disabled={refreshing}
-              onClick={() => void handleRefreshBalance()}
-              className="shrink-0"
-            >
-              {refreshing ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <RefreshCw className="size-3" />
-              )}
-              {t(
-                'auto.components.settings.DeepSeekAccountsSection.refreshBalance',
-                'Refresh balance'
-              )}
-            </Button>
-          ) : null}
         </div>
 
         {webClient ? (
@@ -304,7 +306,7 @@ export function DeepSeekAccountsSection({
             <PrepaidBalanceDetails balance={balance} />
           </SearchableSetting>
         ) : null}
-      </SettingsGroup>
-    </div>
+      </div>
+    </ProviderSection>
   )
 }

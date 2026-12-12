@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { ExternalLink, Loader2, Lock, LockOpen, RefreshCw, ShieldCheck } from 'lucide-react'
+import { ExternalLink, Loader2, Lock, LockOpen, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -29,7 +29,7 @@ import {
   type UsageCredentialHost
 } from './usage-credential-host'
 import type { UsageHostSettingsModel } from './use-usage-host-settings'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { ProviderSection, ProviderRefresh } from '../ProviderSection'
 import { appStoreActions } from '@/store/actions'
 
 const SEARCH_KEYWORDS = [
@@ -107,32 +107,53 @@ export function ZcodePlanAccountsSection({
   const staleUsageError = usage?.status === 'error' ? (usage.error ?? null) : null
 
   return (
-    <div id="accounts-zcode" className="scroll-mt-6">
-      <SettingsGroup
-        title={
-          <span className="flex items-center gap-2">
-            <AgentIcon agent="zcode" size={16} />
-            {t('auto.components.settings.ZcodePlanAccountsSection.title', 'GLM Coding Plan')}
-          </span>
-        }
-        description={t(
-          'auto.components.settings.ZcodePlanAccountsSection.subtitle',
-          'Track Z.AI or Zhipu (BigModel) GLM Coding Plan usage in the status bar. Save the plan API key here — no ZCode CLI setup needed.'
-        )}
-        action={
-          consoleUrl ? (
-            <a
-              href={consoleUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-            >
-              {t('auto.components.settings.ZcodePlanAccountsSection.consoleLink', 'Get API key')}
-              <ExternalLink className="size-3" />
-            </a>
-          ) : null
-        }
-      >
+    <ProviderSection
+      id="accounts-zcode"
+      title={t('auto.components.settings.ZcodePlanAccountsSection.title', 'GLM Coding Plan')}
+      icon={<AgentIcon agent="zcode" size={18} />}
+      status={
+        detailsUnavailable
+          ? t('accounts.detailsUnavailable', 'Details unavailable')
+          : access === 'checking'
+            ? t('accounts.loading', 'Loading…')
+            : apiKeyConfigured
+              ? t('accounts.keySaved', 'Key saved')
+              : status?.zcodeCliConfigured
+                ? t('accounts.zcodeLogin', 'ZCode CLI')
+                : t('accounts.noKey', 'No key')
+      }
+      error={
+        access === 'unreachable' || access === 'outdated' || unreadableNotice
+          ? t('accounts.statusUnavailable', 'Status unavailable')
+          : usage?.status === 'error'
+            ? t('accounts.refreshFailed', 'Refresh failed')
+            : null
+      }
+      action={
+        hostLabel === null ? (
+          <ProviderRefresh
+            label={t(
+              'auto.components.settings.ZcodePlanAccountsSection.refreshUsage',
+              'Refresh usage'
+            )}
+            busy={refreshing}
+            onRefresh={handleRefreshUsage}
+          />
+        ) : null
+      }
+    >
+      <div aria-busy={credentialBusy || refreshing}>
+        {consoleUrl ? (
+          <a
+            href={consoleUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          >
+            {t('auto.components.settings.ZcodePlanAccountsSection.consoleLink', 'Get API key')}
+            <ExternalLink className="size-3" />
+          </a>
+        ) : null}
         <div className="flex items-start gap-3 py-3">
           <ShieldCheck
             className={cn(
@@ -217,22 +238,6 @@ export function ZcodePlanAccountsSection({
             )}
             {staleUsageError ? <p className="text-xs text-destructive">{staleUsageError}</p> : null}
           </div>
-          {hostLabel === null ? (
-            <Button
-              variant="outline"
-              size="xs"
-              disabled={refreshing}
-              onClick={() => void handleRefreshUsage()}
-              className="shrink-0"
-            >
-              {refreshing ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <RefreshCw className="size-3" />
-              )}
-              {t('auto.components.settings.ZcodePlanAccountsSection.refreshUsage', 'Refresh usage')}
-            </Button>
-          ) : null}
         </div>
 
         {webClient ? (
@@ -383,7 +388,7 @@ export function ZcodePlanAccountsSection({
             </div>
           </SearchableSetting>
         ) : null}
-      </SettingsGroup>
-    </div>
+      </div>
+    </ProviderSection>
   )
 }

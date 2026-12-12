@@ -1,3 +1,4 @@
+import { SettingsGroupDisclosure } from '../../section-layout/SettingsGroupDisclosure'
 import { ExternalLink, ShieldCheck } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -16,19 +17,21 @@ import {
   type UsageCredentialHost
 } from './usage-credential-host'
 import type { UsageHostSettingsModel } from './use-usage-host-settings'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { ProviderSection } from '../ProviderSection'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 
 export function MiniMaxAccountsSection({
   host,
   usageSettings,
   miniMaxRateLimits,
-  recordFeatureInteraction
+  recordFeatureInteraction,
+  searching
 }: {
   host: UsageCredentialHost
   usageSettings: UsageHostSettingsModel
   /** This computer's poll; null for another host, whose usage it does not describe. */
   miniMaxRateLimits: ProviderRateLimits | null
+  searching: boolean
   recordFeatureInteraction: (featureId: FeatureInteractionId) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -50,30 +53,38 @@ export function MiniMaxAccountsSection({
     void usageSettings.update({ minimaxEndpoint: value })
   }
   return (
-    <div id={ACCOUNTS_SECTION_IDS.minimax} className="scroll-mt-6">
-      <SettingsGroup
-        title={
-          <span className="flex items-center gap-2">
-            <MiniMaxIcon size={16} />
-            {t('auto.components.settings.AccountsPane.5d63bbfbec', 'MiniMax')}
-          </span>
-        }
-        description={t(
-          'auto.components.settings.AccountsPane.usageTracking',
-          'Configure MiniMax usage tracking for your account.'
-        )}
-        action={
-          <a
-            href={consoleUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {t('auto.components.settings.AccountsPane.0d8e77bc40', 'Open console')}
-            <ExternalLink className="size-3" />
-          </a>
-        }
-      >
+    <ProviderSection
+      id={ACCOUNTS_SECTION_IDS.minimax}
+      title={t('auto.components.settings.AccountsPane.5d63bbfbec', 'MiniMax')}
+      icon={<MiniMaxIcon size={18} />}
+      status={
+        credentials.access === 'checking'
+          ? t('accounts.loading', 'Loading…')
+          : configured
+            ? t('accounts.credentialsSaved', 'Credentials saved')
+            : t('accounts.noCredentials', 'Not configured')
+      }
+      error={
+        credentials.access === 'unreachable' ||
+        credentials.access === 'outdated' ||
+        credentials.miniMaxCookieUnreadable ||
+        credentials.miniMaxApiKeyUnreadable
+          ? t('accounts.statusUnavailable', 'Status unavailable')
+          : miniMaxRateLimits?.status === 'error'
+            ? t('accounts.refreshFailed', 'Refresh failed')
+            : null
+      }
+    >
+      <div aria-busy={miniMaxCredentialBusy}>
+        <a
+          href={consoleUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        >
+          {t('auto.components.settings.AccountsPane.0d8e77bc40', 'Open console')}
+          <ExternalLink className="size-3" />
+        </a>
         <div className="flex items-start gap-3 py-3">
           <ShieldCheck
             className={cn(
@@ -150,21 +161,7 @@ export function MiniMaxAccountsSection({
           consoleUrl={consoleUrl}
         />
 
-        <div>
-          <div className="flex items-center justify-between gap-3 pt-4 pb-3">
-            <div className="space-y-1">
-              <h4 className="text-xs font-semibold text-muted-foreground">
-                {t('auto.components.settings.AccountsPane.9dd50d3f75', 'Advanced')}
-              </h4>
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'auto.components.settings.AccountsPane.174fb408f9',
-                  'Leave these defaults alone unless MiniMax usage refresh points at the wrong workspace or model.'
-                )}
-              </p>
-            </div>
-          </div>
-
+        <SettingsGroupDisclosure flush forceOpen={searching}>
           <SearchableSetting
             title={t('auto.components.settings.AccountsPane.bf160bb6c0', 'Group ID override')}
             description={t(
@@ -213,8 +210,8 @@ export function MiniMaxAccountsSection({
               className="text-xs"
             />
           </SearchableSetting>
-        </div>
-      </SettingsGroup>
-    </div>
+        </SettingsGroupDisclosure>
+      </div>
+    </ProviderSection>
   )
 }

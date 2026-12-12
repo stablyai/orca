@@ -4,11 +4,13 @@ import { matchesSettingsSearch } from '../search/settings-search'
 import { getAccountsCopilotSearchEntries } from './accounts-copilot-search'
 import { getAccountsDeepSeekBalanceRowSearchEntry } from './accounts-deepseek-search'
 import {
+  getAccountsGrokSearchEntries,
   getAccountsCursorSearchEntries,
   getAccountsDeepSeekSearchEntries,
   getAccountsMiniMaxSearchEntries,
   getAccountsZcodePlanSearchEntries
 } from './accounts-search'
+import { GrokAccountsSection } from './providers/GrokAccountsSection'
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
@@ -22,13 +24,13 @@ export function renderAccountsUsageSections(options: {
   searchQuery: string
   accountOwnerKey: string
   isRemoteAccountScope: boolean
-  readsOwnerGrokCursor: boolean
+  readsOwnerLocalAccounts: boolean
   remoteCliUsage?: {
     environmentId: string
     hostLabel: string
     rateLimits: RateLimitState | null
     loaded: boolean
-    onRefreshed: (provider: 'cursor' | 'copilot', next: RateLimitState | null) => void
+    onRefreshed: (provider: 'grok' | 'cursor' | 'copilot', next: RateLimitState | null) => void
   } | null
   usageCredentialHost: UsageCredentialHost
   /** Whether the remote label is the environment's real name, not the prose fallback. */
@@ -37,12 +39,12 @@ export function renderAccountsUsageSections(options: {
   miniMaxRateLimits: RateLimitState['minimax']
   deepSeekRateLimits: RateLimitState['deepseek']
   recordFeatureInteraction: (feature: FeatureInteractionId) => void
-}): (React.JSX.Element | null)[] {
+}): { cli: (React.JSX.Element | null)[]; credentials: (React.JSX.Element | null)[] } {
   const {
     searchQuery,
     accountOwnerKey,
     isRemoteAccountScope,
-    readsOwnerGrokCursor,
+    readsOwnerLocalAccounts,
     remoteCliUsage,
     usageCredentialHost,
     usageCredentialHostNamed,
@@ -52,65 +54,70 @@ export function renderAccountsUsageSections(options: {
     recordFeatureInteraction
   } = options
 
-  return [
-    matchesSettingsSearch(searchQuery, getAccountsMiniMaxSearchEntries()) ? (
-      <MiniMaxAccountsSection
-        key={`minimax:${accountOwnerKey}`}
-        host={usageCredentialHost}
-        usageSettings={usageHostSettings}
-        miniMaxRateLimits={isRemoteAccountScope ? null : miniMaxRateLimits}
-        recordFeatureInteraction={recordFeatureInteraction}
+  function cliSection(
+    provider: 'grok' | 'cursor' | 'copilot',
+    local: React.JSX.Element
+  ): React.JSX.Element | null {
+    if (readsOwnerLocalAccounts) {
+      return local
+    }
+    if (!remoteCliUsage) {
+      return null
+    }
+    return (
+      <RemoteCliUsageAccountsSection
+        key={`${provider}:${accountOwnerKey}`}
+        provider={provider}
+        environmentId={remoteCliUsage.environmentId}
+        hostLabel={remoteCliUsage.hostLabel}
+        usage={remoteCliUsage.rateLimits?.[provider] ?? null}
+        authConfigured={remoteCliUsage.rateLimits?.[`${provider}AuthConfigured`] === true}
+        loaded={remoteCliUsage.loaded}
+        onRefreshed={(next) => remoteCliUsage.onRefreshed(provider, next)}
       />
-    ) : null,
-    matchesSettingsSearch(searchQuery, getAccountsCursorSearchEntries()) ? (
-      readsOwnerGrokCursor ? (
-        <CursorAccountsSection key="cursor" />
-      ) : remoteCliUsage ? (
-        <RemoteCliUsageAccountsSection
-          key={`cursor:${accountOwnerKey}`}
-          provider="cursor"
-          environmentId={remoteCliUsage.environmentId}
-          hostLabel={remoteCliUsage.hostLabel}
-          usage={remoteCliUsage.rateLimits?.cursor ?? null}
-          authConfigured={remoteCliUsage.rateLimits?.cursorAuthConfigured === true}
-          loaded={remoteCliUsage.loaded}
-          onRefreshed={(next) => remoteCliUsage.onRefreshed('cursor', next)}
+    )
+  }
+  return {
+    cli: [
+      matchesSettingsSearch(searchQuery, getAccountsGrokSearchEntries())
+        ? cliSection('grok', <GrokAccountsSection key="grok" />)
+        : null,
+      matchesSettingsSearch(searchQuery, getAccountsCursorSearchEntries())
+        ? cliSection('cursor', <CursorAccountsSection key="cursor" />)
+        : null,
+      matchesSettingsSearch(searchQuery, getAccountsCopilotSearchEntries())
+        ? cliSection('copilot', <CopilotAccountsSection key="copilot" />)
+        : null
+    ],
+    credentials: [
+      matchesSettingsSearch(searchQuery, getAccountsMiniMaxSearchEntries()) ? (
+        <MiniMaxAccountsSection
+          searching={Boolean(searchQuery)}
+          key={`minimax:${accountOwnerKey}`}
+          host={usageCredentialHost}
+          usageSettings={usageHostSettings}
+          miniMaxRateLimits={isRemoteAccountScope ? null : miniMaxRateLimits}
+          recordFeatureInteraction={recordFeatureInteraction}
+        />
+      ) : null,
+      matchesSettingsSearch(searchQuery, getAccountsZcodePlanSearchEntries()) ? (
+        <ZcodePlanAccountsSection
+          key={`zcode:${accountOwnerKey}`}
+          host={usageCredentialHost}
+          usageSettings={usageHostSettings}
+        />
+      ) : null,
+      matchesSettingsSearch(searchQuery, [
+        ...getAccountsDeepSeekSearchEntries(),
+        getAccountsDeepSeekBalanceRowSearchEntry()
+      ]) ? (
+        <DeepSeekAccountsSection
+          key={`deepseek:${accountOwnerKey}`}
+          host={usageCredentialHost}
+          hostNamed={usageCredentialHostNamed}
+          deepseekRateLimits={deepSeekRateLimits}
         />
       ) : null
-    ) : null,
-    matchesSettingsSearch(searchQuery, getAccountsCopilotSearchEntries()) ? (
-      readsOwnerGrokCursor ? (
-        <CopilotAccountsSection key="copilot" />
-      ) : remoteCliUsage ? (
-        <RemoteCliUsageAccountsSection
-          key={`copilot:${accountOwnerKey}`}
-          provider="copilot"
-          environmentId={remoteCliUsage.environmentId}
-          hostLabel={remoteCliUsage.hostLabel}
-          usage={remoteCliUsage.rateLimits?.copilot ?? null}
-          authConfigured={remoteCliUsage.rateLimits?.copilotAuthConfigured === true}
-          loaded={remoteCliUsage.loaded}
-          onRefreshed={(next) => remoteCliUsage.onRefreshed('copilot', next)}
-        />
-      ) : null
-    ) : null,
-    matchesSettingsSearch(searchQuery, getAccountsZcodePlanSearchEntries()) ? (
-      <ZcodePlanAccountsSection
-        key={`zcode:${accountOwnerKey}`}
-        host={usageCredentialHost}
-        usageSettings={usageHostSettings}
-      />
-    ) : null,
-    matchesSettingsSearch(searchQuery, [
-      ...getAccountsDeepSeekSearchEntries(),
-      getAccountsDeepSeekBalanceRowSearchEntry()
-    ]) ? (
-      <DeepSeekAccountsSection
-        key={`deepseek:${accountOwnerKey}`}
-        host={usageCredentialHost}
-        hostNamed={usageCredentialHostNamed}
-        deepseekRateLimits={deepSeekRateLimits}
-      />
-    ) : null
-  ]
+    ]
+  }
 }

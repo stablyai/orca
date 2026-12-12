@@ -20,6 +20,15 @@ export type AntigravityAccountAction = 'List' | 'ReadCurrent' | 'AddCurrent' | '
 /** A failed account action, shown on the card it acted on: a saved account, or agy's current login. */
 export type AntigravityAccountError = { message: string; accountId: string | null }
 
+export function currentAgyExpiry(state: AntigravityAccountState | null): number | undefined {
+  // agy's login, saved or not, that is expired for good: agy renews an expired access token on its
+  // next run, unless it signs in with gcloud, has no refresh token, or says it's signed out.
+  const current = state?.currentAccount
+  return current?.cannotRefresh || state?.agyAdcAuth || state?.chatAgySignedOut
+    ? current?.expiredAt
+    : undefined
+}
+
 /** agy's Google logins, which agy in the terminal and Google-account chats share: the current
  *  login, then saved accounts. With `signIn`, signing in and adding an account run in Orca. */
 export function AntigravityAgyAccountRows({
@@ -50,14 +59,7 @@ export function AntigravityAgyAccountRows({
   const signInAlert = signIn?.alert ? <ActionError message={signIn.alert} /> : null
   // Until Orca reads agy's login it can't tell which account holds it, so nothing changed yet.
   const unread = state?.currentAccount?.unread === true
-  // agy's login, saved or not, that is expired for good: agy renews an expired access token on its
-  // next run, unless it signs in with gcloud, has no refresh token, or says it's signed out.
-  const current = state?.currentAccount
-  const currentExpiredAt =
-    current?.expiredAt !== undefined &&
-    (current.cannotRefresh || state?.agyAdcAuth || state?.chatAgySignedOut)
-      ? current.expiredAt
-      : undefined
+  const currentExpiredAt = currentAgyExpiry(state)
   // agy started with AGY_ADC_AUTH signs in with gcloud; the Google logins below wait unused.
   const adc = state?.agyAdcAuth === true
   const expiredTag = t('accounts.antigravity.expired', 'Expired')

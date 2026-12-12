@@ -500,7 +500,7 @@ orca skills update --all
 
 ## Account (host-local runtime)
 
-On a headless host running Orca (`orca serve` or the desktop app), add managed Claude/Codex accounts when the remote client cannot use **Add account** (remote runtime scope disables that button):
+To add a Claude or Codex account from the terminal, run these commands on the machine running Orca (`orca serve` or the desktop app).
 
 ```bash
 orca account list
@@ -508,7 +508,9 @@ orca account add                 # Claude by default
 orca account add --agent codex
 ```
 
-`account add` runs `claude login` / `codex login` in **this** terminal on the host, then registers the captured credentials with the local runtime. Codex uses device authorization so the browser can finish on another machine. Run these on the machine that owns the accounts — not through a client-only remote session.
+For **Codex device code** sign-in, `orca account add --agent codex` starts `codex login --device-auth`. Open the URL printed in the terminal on any device, enter the code, and approve the sign-in. Return to the terminal and run `orca account list` to confirm the account was added.
+
+For Claude, `orca account add` starts `claude login` in the same terminal. Both commands register the account with the local Orca runtime.
 
 Switch which saved account new agents launch with, for any provider with saved accounts (Claude, Codex, OpenCode, Devin, Antigravity):
 

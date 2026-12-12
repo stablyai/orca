@@ -1,21 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
-import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { ShieldCheck } from 'lucide-react'
 import { isLinuxUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../../store/index'
 import { Badge } from '../../../ui/badge'
-import { Button } from '../../../ui/button'
 import type { CursorAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import { CliProviderSection } from './CliProviderSection'
 import { appStoreActions } from '@/store/actions'
 
-const CURSOR_USAGE_DASHBOARD_URL = 'https://cursor.com/dashboard/spending'
 const SEARCH_KEYWORDS = ['cursor', 'usage', 'plan', 'spend', 'billing', 'rate limit']
 
 function credentialSourceLabel(
@@ -114,31 +109,17 @@ export function CursorAccountsSection(): React.JSX.Element {
       : null
 
   return (
-    <div id={ACCOUNTS_SECTION_IDS.cursor} className="scroll-mt-6">
-      <SettingsGroup
-        title={
-          <span className="flex items-center gap-2">
-            <AgentIcon agent="cursor" size={16} />
-            {t('auto.components.settings.CursorAccountsSection.title', 'Cursor')}
-          </span>
-        }
-        description={t(
-          'auto.components.settings.CursorAccountsSection.subtitle',
-          'Shows your Cursor plan usage from the sign-in already on this computer. Orca only reads it — it never changes your Cursor login.'
-        )}
-        action={
-          <a
-            href={CURSOR_USAGE_DASHBOARD_URL}
-            target="_blank"
-            onClick={openAppHttpLinkFromAnchor}
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {t('auto.components.settings.CursorAccountsSection.dashboardLink', 'Cursor dashboard')}
-            <ExternalLink className="size-3" />
-          </a>
-        }
-      >
+    <CliProviderSection
+      provider="cursor"
+      loading={loading}
+      signedIn={signedIn}
+      identity={status?.email ?? status?.displayName}
+      expired={signedIn && !tokenFresh}
+      failed={Boolean(status?.error || cursorUsage?.status === 'error')}
+      refreshing={refreshing}
+      onRefresh={handleRefreshUsage}
+    >
+      <div aria-busy={loading || refreshing}>
         <div className="flex items-start gap-3 py-3">
           <ShieldCheck
             className={cn(
@@ -194,20 +175,6 @@ export function CursorAccountsSection(): React.JSX.Element {
             )}
             {status?.error ? <p className="text-xs text-destructive">{status.error}</p> : null}
           </div>
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={refreshing}
-            onClick={() => void handleRefreshUsage()}
-            className="shrink-0"
-          >
-            {refreshing ? (
-              <Loader2 className="size-3 animate-spin" />
-            ) : (
-              <RefreshCw className="size-3" />
-            )}
-            {t('auto.components.settings.CursorAccountsSection.refreshUsage', 'Refresh usage')}
-          </Button>
         </div>
 
         {pools.length > 0 || monthly ? (
@@ -270,7 +237,7 @@ export function CursorAccountsSection(): React.JSX.Element {
             <p className="text-xs text-muted-foreground">{unavailableReason}</p>
           </SearchableSetting>
         ) : null}
-      </SettingsGroup>
-    </div>
+      </div>
+    </CliProviderSection>
   )
 }

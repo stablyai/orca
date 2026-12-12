@@ -1,19 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
-import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { ShieldCheck } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../../store/index'
 import { Badge } from '../../../ui/badge'
-import { Button } from '../../../ui/button'
 import type { GrokAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import { CliProviderSection } from './CliProviderSection'
 import { appStoreActions } from '@/store/actions'
-const GROK_CLI_DOCS_URL = 'https://docs.x.ai/build/overview'
 
 export function GrokAccountsSection(): React.JSX.Element {
   const t = useTranslate()
@@ -70,31 +65,17 @@ export function GrokAccountsSection(): React.JSX.Element {
       : null
 
   return (
-    <div id={ACCOUNTS_SECTION_IDS.grok} className="scroll-mt-6">
-      <SettingsGroup
-        title={
-          <span className="flex items-center gap-2">
-            <AgentIcon agent="grok" size={16} />
-            {t('auto.components.settings.GrokAccountsSection.a1b2c3d4e5', 'Grok (xAI)')}
-          </span>
-        }
-        description={t(
-          'auto.components.settings.GrokAccountsSection.f6e5d4c3b2',
-          'Shows weekly credit usage from your Grok CLI sign-in (session file ~/.grok/auth.json).'
-        )}
-        action={
-          <a
-            href={GROK_CLI_DOCS_URL}
-            target="_blank"
-            onClick={openAppHttpLinkFromAnchor}
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {t('auto.components.settings.GrokAccountsSection.0d8e77bc40', 'Grok CLI docs')}
-            <ExternalLink className="size-3" />
-          </a>
-        }
-      >
+    <CliProviderSection
+      provider="grok"
+      loading={loading}
+      signedIn={signedIn}
+      identity={status?.email}
+      expired={signedIn && !tokenFresh}
+      failed={Boolean(status?.error || grokUsage?.status === 'error')}
+      refreshing={refreshing}
+      onRefresh={handleRefreshUsage}
+    >
+      <div aria-busy={loading || refreshing}>
         <div className="flex items-start gap-3 py-3">
           <ShieldCheck
             className={cn(
@@ -148,20 +129,6 @@ export function GrokAccountsSection(): React.JSX.Element {
             )}
             {status?.error ? <p className="text-xs text-destructive">{status.error}</p> : null}
           </div>
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={refreshing}
-            onClick={() => void handleRefreshUsage()}
-            className="shrink-0 gap-1"
-          >
-            {refreshing ? (
-              <Loader2 className="size-3 animate-spin" />
-            ) : (
-              <RefreshCw className="size-3" />
-            )}
-            {t('auto.components.settings.GrokAccountsSection.3325d996cb', 'Refresh usage')}
-          </Button>
         </div>
 
         {usageWindow ? (
@@ -216,7 +183,7 @@ export function GrokAccountsSection(): React.JSX.Element {
             <p className="text-xs text-muted-foreground">{unavailableReason}</p>
           </SearchableSetting>
         ) : null}
-      </SettingsGroup>
-    </div>
+      </div>
+    </CliProviderSection>
   )
 }

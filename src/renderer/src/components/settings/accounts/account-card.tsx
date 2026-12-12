@@ -27,11 +27,7 @@ export function AccountCardPlaceholder({
 }: {
   children: React.ReactNode
 }): React.JSX.Element {
-  return (
-    <div className="rounded-md border border-dashed border-border/70 px-3 py-4 text-xs text-muted-foreground">
-      {children}
-    </div>
-  )
+  return <div className="rounded-md px-3 py-4 text-xs text-muted-foreground">{children}</div>
 }
 
 /** One saved account in Settings → Accounts. With `onSelect` the whole card picks it; its actions
@@ -131,19 +127,16 @@ export function AccountCard({
         }}
         aria-disabled={selectDisabled || undefined}
         // The stretched hit area makes the card's padding pick the account too; aria-disabled keeps tooltip focus/hover reachable.
-        className="flex w-full min-w-0 flex-1 flex-col gap-0.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring after:absolute after:inset-0 after:rounded-md aria-disabled:cursor-default"
+        className="flex min-w-0 flex-[1_0_min(100%,12rem)] flex-col gap-0.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring after:absolute after:inset-0 after:rounded-md aria-disabled:cursor-default"
       >
         {body}
       </button>
     ) : (
-      <div className="flex w-full min-w-0 flex-1 flex-col gap-0.5">{body}</div>
+      <div className="flex min-w-0 flex-[1_0_min(100%,12rem)] flex-col gap-0.5">{body}</div>
     )
   const content = (
     <div
-      className={cn(
-        'flex min-w-0 items-center justify-between gap-2.5 @max-[420px]:flex-col @max-[420px]:items-start',
-        orderHandle ? 'flex-1' : 'w-full'
-      )}
+      className={cn('flex min-w-0 flex-wrap items-center gap-2', orderHandle ? 'flex-1' : 'w-full')}
     >
       {tooltip && !editing ? (
         <Tooltip>
@@ -156,14 +149,12 @@ export function AccountCard({
         primaryContent
       )}
       {usage || actions ? (
-        <div className="relative flex shrink-0 items-center justify-end gap-3 @max-[420px]:w-full">
+        <div className="relative flex max-w-full flex-wrap items-center gap-2">
           {usage ? (
             <div className="flex shrink-0 items-center gap-1.5 empty:hidden">{usage}</div>
           ) : null}
           {actions ? (
-            <div className="flex shrink-0 items-center justify-end gap-0.5 @max-[420px]:ml-auto">
-              {actions}
-            </div>
+            <div className="flex shrink-0 items-center justify-end gap-0.5">{actions}</div>
           ) : null}
         </div>
       ) : null}
@@ -173,16 +164,13 @@ export function AccountCard({
     <div
       data-account-card=""
       className={cn(
-        '@container relative rounded-md border px-3 py-2.5 transition-colors',
+        '@container relative rounded-md px-3 py-2 transition-colors',
         orderHandle && 'pl-6',
         attention
-          ? 'border-destructive/50 bg-destructive/5'
+          ? 'bg-destructive/5'
           : active
-            ? 'border-foreground/20 bg-accent/15'
-            : cn(
-                'border-border/70',
-                onSelect && !editing && 'hover:border-border hover:bg-accent/8'
-              )
+            ? 'bg-foreground/10'
+            : onSelect && !editing && 'hover:bg-foreground/5'
       )}
     >
       {orderHandle ? (

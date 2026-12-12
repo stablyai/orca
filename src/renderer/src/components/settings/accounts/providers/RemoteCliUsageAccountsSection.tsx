@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
-import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { ShieldCheck } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   applyOwnerAccountsSnapshot,
@@ -18,12 +16,9 @@ import { COPILOT_AIC_BUCKET_NAME } from '../../../../../../shared/agent-usage/ra
 import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { Badge } from '../../../ui/badge'
-import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { CliProviderSection } from './CliProviderSection'
 import {
-  REMOTE_CLI_PROVIDER_META,
-  remoteCliHeaderCopy,
   remoteCliSearchKeywords,
   remoteCliSignedOutCopy,
   type RemoteCliUsageProvider
@@ -119,9 +114,7 @@ export function RemoteCliUsageAccountsSection({
     })
   }
 
-  const meta = REMOTE_CLI_PROVIDER_META[provider]
   const keywords = remoteCliSearchKeywords(provider)
-  const header = remoteCliHeaderCopy(provider, hostLabel, t)
   const grokWindow = provider === 'grok' ? (usage?.weekly ?? usage?.monthly ?? null) : null
   const cursorPools = provider === 'cursor' ? (usage?.buckets ?? []) : []
   const cursorMonthly = provider === 'cursor' ? (usage?.monthly ?? null) : null
@@ -162,28 +155,16 @@ export function RemoteCliUsageAccountsSection({
       : null
 
   return (
-    <div id={meta.sectionId} className="scroll-mt-6">
-      <SettingsGroup
-        title={
-          <span className="flex items-center gap-2">
-            <AgentIcon agent={meta.agent} size={16} />
-            {header.title}
-          </span>
-        }
-        description={header.description}
-        action={
-          <a
-            href={meta.docsUrl}
-            target="_blank"
-            onClick={openAppHttpLinkFromAnchor}
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {header.linkLabel}
-            <ExternalLink className="size-3" />
-          </a>
-        }
-      >
+    <CliProviderSection
+      provider={provider}
+      loading={awaitingReading}
+      signedIn={signedIn}
+      unavailable={usageUnavailable}
+      failed={Boolean(statusError || usage?.status === 'error')}
+      refreshing={refreshing}
+      onRefresh={handleRefreshUsage}
+    >
+      <div aria-busy={awaitingReading || refreshing}>
         <div className="flex items-start gap-3 py-3">
           <ShieldCheck
             className={cn(
@@ -226,20 +207,6 @@ export function RemoteCliUsageAccountsSection({
               </>
             )}
           </div>
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={refreshing}
-            onClick={handleRefreshUsage}
-            className="shrink-0"
-          >
-            {refreshing ? (
-              <Loader2 className="size-3 animate-spin" />
-            ) : (
-              <RefreshCw className="size-3" />
-            )}
-            {t('auto.components.settings.GrokAccountsSection.3325d996cb', 'Refresh usage')}
-          </Button>
         </div>
 
         {provider === 'grok' && grokWindow ? (
@@ -379,7 +346,7 @@ export function RemoteCliUsageAccountsSection({
             </div>
           </SearchableSetting>
         ) : null}
-      </SettingsGroup>
-    </div>
+      </div>
+    </CliProviderSection>
   )
 }
