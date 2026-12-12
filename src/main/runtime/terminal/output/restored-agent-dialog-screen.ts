@@ -14,6 +14,7 @@ import {
   type AntigravityDeliveryScreenHold
 } from '../wait/antigravity-mail-screen-guard'
 import { providerVisibleScreenHasComposerDraft } from '../input/agent-composer-draft-reader'
+import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
 
 export type TrustedTerminalScreen = {
   lines: readonly string[]
@@ -112,7 +113,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
   /** Coalesced, non-blocking provider frame capture when waiting delivery is held on a reattached pane. */
   protected requestDeliveryProviderScreen(ptyId: string, onLanded: () => void): void {
     if (
-      !this.isAntigravityMailGuardTarget(ptyId) ||
+      (!this.isAntigravityMailGuardTarget(ptyId) && this.getPaneTerminalAgent(ptyId) !== 'omp') ||
       !this.providerSnapshotPreferredPtys.has(ptyId) ||
       this.readCurrentProviderVisibleState(ptyId) ||
       this.deliveryProviderCaptureInFlight.has(ptyId)
@@ -175,9 +176,13 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     })
   }
 
-  protected providerScreenHasComposerDraft(ptyId: string): boolean {
+  protected providerScreenHasComposerDraft(ptyId: string): boolean | null {
     if (!this.providerSnapshotPreferredPtys.has(ptyId)) {
       return false
+    }
+    if (this.getPaneTerminalAgent(ptyId) === 'omp') {
+      const screen = this.readCurrentProviderVisibleState(ptyId)
+      return screen ? Boolean(readOmpComposerDraft(screen)) : null
     }
     const isAntigravity = this.isAntigravityMailGuardTarget(ptyId)
     return providerVisibleScreenHasComposerDraft(

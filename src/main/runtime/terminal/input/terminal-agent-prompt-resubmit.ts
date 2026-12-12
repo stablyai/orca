@@ -2,7 +2,6 @@ import { OrcaRuntimeWithTitlelessPaneAgentIdentity } from '../wait/titleless-pan
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import {
   AGENT_PROMPT_SUBMIT,
-  isHeldAgentPromptDraft,
   openCodeCollapsesPaste
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'
@@ -13,6 +12,7 @@ import {
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import {
+  composerHoldsPrompt,
   readAgentComposerDraftFromScreen,
   readRecognizedAgentComposerDraftFromContext,
   verifyDeferredPointerOnProviderScreen,
@@ -133,7 +133,8 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         const draft = await this.readHeldPromptDraft(ptyId, agent)
         // An unreadable screen can't show the notice was taken: report it as one that may wait.
         return (
-          isCurrent() && (draft === null || isHeldAgentPromptDraft(draft, notice, 1 + resubmits))
+          isCurrent() &&
+          (draft === null || composerHoldsPrompt(agent, draft, notice, 1 + resubmits))
         )
       } catch {
         return isCurrent()
@@ -194,7 +195,8 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         // Retry only our prompt: Enter could submit user text or answer an overlay.
         const holdsPrompt = async (): Promise<boolean> =>
           prompt !== undefined &&
-          isHeldAgentPromptDraft(
+          composerHoldsPrompt(
+            agent,
             (await this.readHeldPromptDraft(ptyId, agent)) ?? undefined,
             prompt,
             1 + resubmits
@@ -270,6 +272,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     const state = this.readWholeScreenModel(ptyId)
     if (
       !state ||
+      (agent === 'omp' && state.emulator.isAlternateScreen) ||
       state.unrepaintedReflowGrid !== undefined ||
       state.outputSequence < this.getPtyOutputSequence(ptyId) ||
       state.emulator.isSynchronizedOutput
@@ -284,9 +287,9 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     if (draft === null) {
       // Unrecognised composers (cursor/droid/amp, or focus-out frames) keep pre-fix Enter instead
       // of releasing into a blind redrive that would double-stage over the first pointer.
-      return isAntigravity ? 'unreadable' : 'matched'
+      return isAntigravity || agent === 'omp' ? 'unreadable' : 'matched'
     }
-    return isHeldAgentPromptDraft(draft || undefined, pointer, 0) ? 'matched' : 'missing'
+    return composerHoldsPrompt(agent, draft, pointer, 0) ? 'matched' : 'missing'
   }
 
   /** The composer's text: undefined when empty, null when the screen could not be read. */

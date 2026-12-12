@@ -13,6 +13,7 @@ import {
   isAntigravityScreenInputVeto
 } from '../wait/antigravity-readiness-screen'
 import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
+import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
 import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { readPiComposerDraft } from '../../../../shared/terminal/input/pi-composer'
 import {
@@ -23,6 +24,29 @@ import {
 import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
 
 export type DeferredPointerComposerState = 'matched' | 'missing' | 'unreadable'
+
+export function composerHoldsPrompt(
+  agent: TerminalAgent | null,
+  draft: string | undefined,
+  prompt: string,
+  absorbedEnters: number
+): boolean {
+  if (agent !== 'omp') {
+    return isHeldAgentPromptDraft(draft, prompt, absorbedEnters)
+  }
+  // OMP wraps the full notice, so a paste chip or a matching suffix is insufficient.
+  if (!draft) {
+    return false
+  }
+  let remaining = prompt.trim()
+  for (const row of draft.trim().split('\n')) {
+    if (!row || !remaining.startsWith(row)) {
+      return false
+    }
+    remaining = remaining.slice(row.length).trimStart()
+  }
+  return remaining.length === 0
+}
 
 const MAX_COMPOSER_FOOTER_LINES = 12
 const OPENCODE_BOX_GUTTER = '┃'
@@ -141,6 +165,9 @@ export function readRecognizedAgentComposerDraftFromContext(
   if (isAntigravity) {
     return readAntigravityComposerDraft(context)
   }
+  if (agent === 'omp') {
+    return readOmpComposerDraft(context)
+  }
   if (agent === 'pi') {
     const piDraft = readPiComposerDraft(context)
     if (piDraft !== null) {
@@ -177,6 +204,9 @@ export function readAgentComposerDraftFromScreen(
         : readAntigravityComposerDraftFromLines(screen.lines)) || undefined
     )
   }
+  if (agent === 'omp') {
+    return readOmpComposerDraft(context ?? screen) || undefined
+  }
   if (agent === 'pi') {
     const piDraft = readPiComposerDraft(context)
     return piDraft === null ? screen.draft : piDraft || undefined
@@ -192,20 +222,26 @@ export function readAgentComposerDraftFromScreen(
 
 /** Classifies a deferred pointer on a provider-preferred snapshot (no live cursor context). */
 export function verifyDeferredPointerOnProviderScreen(
-  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft'> | null,
+  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'isAlternateScreen'> | null,
   pointer: string,
   agent: TerminalAgent | null,
   isAntigravity: boolean
 ): DeferredPointerComposerState {
-  if (!screen || !screen.lines.some((line) => line.trim() !== '')) {
+  if (
+    !screen ||
+    (agent === 'omp' && screen.isAlternateScreen) ||
+    !screen.lines.some((line) => line.trim() !== '')
+  ) {
     return 'unreadable'
   }
-  if (isAntigravity) {
-    const agyDraft = readAntigravityComposerDraftFromLines(screen.lines)
-    if (agyDraft === null) {
+  if (isAntigravity || agent === 'omp') {
+    const draft = isAntigravity
+      ? readAntigravityComposerDraftFromLines(screen.lines)
+      : readOmpComposerDraft(screen)
+    if (draft === null) {
       return 'unreadable'
     }
-    return isHeldAgentPromptDraft(agyDraft || undefined, pointer, 0) ? 'matched' : 'missing'
+    return composerHoldsPrompt(agent, draft, pointer, 0) ? 'matched' : 'missing'
   }
   if (agent === 'opencode' || agent === 'opencode2' || agent === 'pi' || agent === 'copilot') {
     return screen.draft && isHeldAgentPromptDraft(screen.draft, pointer, 0)

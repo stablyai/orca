@@ -1,5 +1,6 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { antigravityComposerHoldsDraft } from '../../../../shared/terminal/input/antigravity-composer'
+import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
 import { openCodeComposerHoldsDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { piComposerHoldsDraft } from '../../../../shared/terminal/input/pi-composer'
 import {
@@ -21,7 +22,6 @@ export function isPtyActivelyTyping(facts: TerminalRunFactsRegister, ptyId: stri
   return lastTypedAt !== null && Date.now() - lastTypedAt < ACTIVE_TYPING_HOLD_MS
 }
 
-// Why: OpenCode, Pi, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
 function hasComposerDraft(
   agent: TerminalAgent | null,
   context: TerminalCursorContext | null
@@ -31,6 +31,9 @@ function hasComposerDraft(
   }
   if (context && agent === 'pi') {
     return piComposerHoldsDraft(context)
+  }
+  if (context && agent === 'omp') {
+    return Boolean(readOmpComposerDraft(context) ?? readTerminalComposerTypedText(context))
   }
   if (context && agent === 'antigravity') {
     return antigravityComposerHoldsDraft(context)
@@ -48,7 +51,7 @@ export function evaluatePtyDeliveryHold(args: {
   state: RuntimeHeadlessTerminal | null
   hydrationPending: boolean
   agent: TerminalAgent | null
-  providerHasDraft?: boolean
+  providerHasDraft?: boolean | null
 }): PtyDeliveryHold {
   if (args.awaitingUserInput) {
     return 'prompt'
@@ -59,6 +62,9 @@ export function evaluatePtyDeliveryHold(args: {
   const { ptyId, facts, state } = args
   if (isPtyActivelyTyping(facts, ptyId)) {
     return 'draft'
+  }
+  if (args.providerHasDraft === null) {
+    return 'restoring'
   }
   const draft =
     (!!state && hasComposerDraft(args.agent, state.emulator.getCursorLineContext())) ||
@@ -77,6 +83,10 @@ export function evaluatePtyDeliveryHold(args: {
   const restoring = !state && args.hydrationPending
   const unattributedSince = facts.noteUnattributedDraft(ptyId, unattributed && (draft || restoring))
   const holdSince = drivingInputAt ?? unattributedSince
+  // OMP appends a notice to the same draft even after the typing timeout expires.
+  if (args.agent === 'omp' && draft && holdSince !== null) {
+    return 'draft'
+  }
   const holding =
     (draft || (unattributed && restoring)) &&
     holdSince !== null &&
