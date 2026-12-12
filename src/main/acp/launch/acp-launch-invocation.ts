@@ -1,9 +1,12 @@
 // What a chat's or probe's launch runs, and what resolving it reads.
-import type {
-  StructuredAgentCommand,
-  StructuredAgentCommandSettings,
-  StructuredAgentResolutionOperation
+import {
+  assertStructuredAgentResolutionCurrent,
+  type StructuredAgentCommand,
+  type StructuredAgentCommandSettings,
+  type StructuredAgentResolutionOperation
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
+import { antigravityChatAuthEnvironment } from '../../antigravity/antigravity-chat-auth-environment'
+import { overlayLaunchEnvironment } from '../../../shared/shell/launch/environment-overlay'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
@@ -98,4 +101,27 @@ export function acpProcessEnvironment(launch: {
   return launch.spec.sharedToolProcess
     ? withoutCallerIdentity(launch.env, launch.envToDelete)
     : { env: launch.env, envToDelete: launch.envToDelete }
+}
+
+export async function resolveAcpOverlayEnvironment(input: {
+  spec: Pick<AcpLaunchSpec, 'env' | 'resolveLaunchEnvironment'>
+  env: Record<string, string>
+  envToDelete: string[]
+  auth?: AntigravityChatAuthConfig
+  operation?: StructuredAgentResolutionOperation
+}): Promise<{ env: Record<string, string>; envToDelete: string[] }> {
+  const [authEnv, specLaunchEnv] = await Promise.all([
+    input.auth ? antigravityChatAuthEnvironment(input.auth, input.env) : undefined,
+    input.spec.resolveLaunchEnvironment ? input.spec.resolveLaunchEnvironment(input.env) : undefined
+  ])
+  if (input.auth || input.spec.resolveLaunchEnvironment) {
+    assertStructuredAgentResolutionCurrent(input.operation)
+  }
+  return overlayLaunchEnvironment(
+    { env: input.env, envToDelete: input.envToDelete },
+    process.platform,
+    authEnv,
+    specLaunchEnv,
+    input.spec.env
+  )
 }

@@ -1,7 +1,4 @@
-import {
-  antigravityChatAuthEnvironment,
-  launchAntigravityChatAuth
-} from '../../antigravity/antigravity-chat-auth-environment'
+import { launchAntigravityChatAuth } from '../../antigravity/antigravity-chat-auth-environment'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
 import type { McpServer } from '../generated/acp-protocol.generated'
 import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
@@ -117,6 +114,7 @@ export type {
 } from './acp-launch-invocation'
 import {
   resolveAcpLaunchUserOverrides,
+  resolveAcpOverlayEnvironment,
   type AcpLaunchInvocation,
   type AcpLaunchInvocationDeps
 } from './acp-launch-invocation'
@@ -154,16 +152,13 @@ async function readAcpLaunchInvocation(
     ? { ...baseSpec, dialect: baseSpec.dialectForAuth(auth) }
     : baseSpec
   const scrubbed = spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth) ?? []
-  const authEnv = auth ? await antigravityChatAuthEnvironment(auth, env) : undefined
-  if (auth) {
-    assertStructuredAgentResolutionCurrent(deps.operation)
-  }
-  const resolved = overlayLaunchEnvironment(
-    { env, envToDelete: scrubbed },
-    process.platform,
-    authEnv,
-    spec.env
-  )
+  const resolved = await resolveAcpOverlayEnvironment({
+    spec,
+    env,
+    envToDelete: scrubbed,
+    auth,
+    operation: deps.operation
+  })
   const kept =
     deps.chat !== undefined &&
     acpSpecRelays(spec) &&
