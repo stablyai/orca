@@ -119,6 +119,32 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getAlwaysShowSidebarHeaderControlsEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
+    title: translate(
+      'auto.components.settings.appearance.search.alwaysShowSidebarHeaderControls.title',
+      'Always show sidebar header buttons'
+    ),
+    description: translate(
+      'auto.components.settings.appearance.search.alwaysShowSidebarHeaderControls.description',
+      'Keep the Projects and Bots header buttons visible instead of showing them on hover.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'),
+      ...translateSearchKeyword('auto.components.settings.appearance.search.6cf5f54ce1', 'button'),
+      ...translateSearchKeyword('auto.components.settings.appearance.search.ac79fe4a04', 'show'),
+      ...translateSearchKeyword(
+        'auto.components.settings.appearance.search.alwaysShowSidebarHeaderControls.hover',
+        'hover'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.appearance.search.alwaysShowSidebarHeaderControls.header',
+        'header'
+      )
+    ]
+  })
+)
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show tasks button'),
@@ -184,5 +210,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ]
   },
   getLeftSidebarAppearanceEntry(),
-  getShowPinnedWorktreesInGroupsEntry()
+  getShowPinnedWorktreesInGroupsEntry(),
+  getAlwaysShowSidebarHeaderControlsEntry()
 ])

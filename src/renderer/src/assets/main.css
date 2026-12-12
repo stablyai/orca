@@ -29,6 +29,8 @@
 
 /* Gate hover hiding behind can-hover so touch controls remain visible. */
 @custom-variant can-hover (@media (hover: hover));
+/* Set on the sidebar by the "Always show sidebar header buttons" setting. */
+@custom-variant sidebar-header-controls-always ([data-sidebar-header-controls='always'] &);
 /* Set by use-reduce-visual-effects for the setting or OS reduced transparency. */
 @custom-variant reduce-effects (&:where(:root[data-reduce-effects] *));
 
