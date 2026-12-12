@@ -59,7 +59,11 @@ export function parseAgentSessionInteractionCommand(
   }
   const command = match[1]!.toLowerCase()
   const mode: AgentSessionInteractionMode | null =
-    command === 'plan' ? 'plan' : command === 'default' && agent === 'codex' ? 'default' : null
+    command === 'plan'
+      ? 'plan'
+      : command === 'default' && (agent === 'codex' || agent === 'zcode')
+        ? 'default'
+        : null
   if (mode === null) {
     return null
   }

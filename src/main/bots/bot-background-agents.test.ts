@@ -13,10 +13,12 @@ const at = (day: number, hour: number) => new Date(2026, 10, day, hour).getTime(
 
 describe('background runs by agent', () => {
   it.each(BOT_AGENTS)(
-    '%s runs memory upkeep; Look around only on Claude Code and Codex',
+    '%s runs memory upkeep; Look around on Claude Code, Codex and ZCode',
     (agent) => {
       expect(tidyNowRefusal({ agent, paused: false }, idle)).toBeNull()
-      expect(lookAroundSupported(agent)).toBe(agent === 'claude' || agent === 'codex')
+      expect(lookAroundSupported(agent)).toBe(
+        agent === 'claude' || agent === 'codex' || agent === 'zcode'
+      )
     }
   )
 

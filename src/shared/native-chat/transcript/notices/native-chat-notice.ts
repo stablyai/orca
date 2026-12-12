@@ -7,6 +7,10 @@ import {
 import { readClaudeModelFallbackFrame } from './claude-model-fallback'
 import { readCodexModelRerouteFrame } from './codex-model-reroute'
 import {
+  AGENT_SESSION_MODEL_SWITCH_PRESENTATION,
+  readAgentSessionModelSwitchFrame
+} from '../../../agent-session/journal/agent-session-model-switch'
+import {
   readAgentAccountSwitchFrame,
   type AgentAccountSwitchNotice
 } from './agent-account-switch-notice'
@@ -75,6 +79,8 @@ export type NativeChatNoticeLook =
   | { kind: 'host-status'; presentation: AgentSessionHostStatusPresentation }
   | { kind: 'plan' }
   | { kind: 'model-fallback'; provider: 'claude' | 'codex'; from: string; to: string }
+  /** A provider's own model switch, centered with its icon. */
+  | { kind: 'model-switch'; from: string; to: string }
   /** A turn finishing on the account it started on, or a chat that couldn't start on the selected one. */
   | ({ kind: 'account-switch' } & AgentAccountSwitchNotice)
   /** A permission pick that couldn't apply to the running reply and waits for the next message. */
@@ -159,6 +165,12 @@ export function nativeChatNoticeLook(
     presentation === LOOK_AROUND_OFF_NOTE_PRESENTATION
   ) {
     return { kind: 'aside' }
+  }
+  if (presentation === AGENT_SESSION_MODEL_SWITCH_PRESENTATION) {
+    const modelSwitch = readAgentSessionModelSwitchFrame(block.providerFrame)
+    if (modelSwitch) {
+      return { kind: 'model-switch', ...modelSwitch }
+    }
   }
   // Orca stopped the reply, not the agent: stored red for clients that predate it, read as a notice.
   if (presentation === AGENT_SESSION_ORCA_STOP_PRESENTATION) {

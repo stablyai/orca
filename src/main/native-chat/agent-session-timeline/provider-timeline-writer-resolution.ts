@@ -48,7 +48,7 @@ export type ProviderTimelineWrittenItem = {
 export type ProviderTimelineTurnVerdict =
   | { kind: 'resolved'; item: ProviderTimelineWrittenItem }
   | { kind: 'dropped'; reason: 'turn-settled'; turnItemId: string }
-  | { kind: 'dropped' }
+  | { kind: 'dropped'; heldItemId?: string }
 
 export type ProviderTimelineSettlementResolution =
   | {
@@ -81,7 +81,7 @@ export type ProviderTimelineSettlementResolution =
 
 type View = JournalTimelineView
 
-function requestRow(request: ProviderTimelineRequest, incarnation: number) {
+export function requestRow(request: ProviderTimelineRequest, incarnation: number) {
   const identity = createLegacyProviderTimelineIdentityScheme(request).request({
     generation: request.generation,
     key: request.key,

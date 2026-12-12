@@ -109,7 +109,7 @@ export async function dispatchNativeChatStructuredComposerText(
   const { interactionModeCommand, ...sendIntent } = intent
   if (!interactionModeCommand) {
     const pickedModeSkill =
-      agentSessionInteractionCommand('codex', prompt) !== null &&
+      agentSessionInteractionCommand(transport.agent ?? 'codex', prompt) !== null &&
       skills.some((skill) => prompt.trimEnd().toLowerCase() === `/${skill.name}`.toLowerCase())
     // A sent command releases the draft now, as a pending message does; a refusal hands it back.
     const { handled, ...command } = pickedModeSkill
