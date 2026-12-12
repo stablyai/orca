@@ -6432,7 +6432,7 @@
                 "message": "Codex 用量将在下次运行 Codex 时更新"
               }
             },
-            "remoteOwnerNotConfigured": "未在 {{server}} 上配置",
+            "remoteOwnerNotConfigured": "未配置",
             "remoteOwnerSignInSavedHere": "其登录信息仅保存在此电脑上",
             "claudeNoUsageFromHost": "{{server}} 无用量数据",
             "claudeUnknownOnHost": "无法从 {{server}} 获取 Claude 用量，可能未在那里登录，或使用的是 API 密钥计费",
