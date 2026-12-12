@@ -129,4 +129,24 @@ describe('useBotItemCommentAttachments capability handling', () => {
     )
     expect(result.current.blocked).not.toContain('needs an update')
   })
+
+  it('drops prior verified capabilities and shows can’t-reach when host contact is revoked', () => {
+    setHostStatus(
+      runtimeEnvironmentStatusFromSnapshot({
+        environmentId: ENV_ID,
+        pairingRevision: 1,
+        sequence: 2,
+        checkedAt: 200,
+        status: runtimeStatus([]),
+        verification: 'blocked',
+        retired: true,
+        transport: 'disconnected'
+      })
+    )
+    const { result } = renderHook(() => useBotItemCommentAttachments(BOT, ITEM, TARGET))
+    expect(result.current.session).toBeNull()
+    expect(result.current.blocked).toBe(
+      `Can't reach ${HOST_NAME}. Check that it's online and connected, then try again.`
+    )
+  })
 })

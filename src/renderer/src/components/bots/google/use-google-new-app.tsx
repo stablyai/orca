@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { GOOGLE_SETUP_NEW_APP_RUNTIME_CAPABILITY } from '../../../../../shared/google/google-connect-types'
@@ -26,13 +26,26 @@ export function useGoogleNewApp(
 ): { newApp: () => void; updateNotice: React.ReactNode } {
   const t = useTranslate()
   const host = useGoogleHostLabel(target)
+  const targetKey = target.kind === 'local' ? 'local' : target.environmentId
+  const requestIdRef = useRef(0)
   const [notice, setNotice] = useState<
     { kind: 'update' } | { kind: 'error'; message: string } | null
   >(null)
+  useEffect(() => {
+    requestIdRef.current += 1
+    setNotice(null)
+    return () => {
+      requestIdRef.current += 1
+    }
+  }, [targetKey])
   const newApp = (): void => {
+    const requestId = ++requestIdRef.current
     setNotice(null)
     void supportsGoogleNewApp(target).then(
       (supported) => {
+        if (requestIdRef.current !== requestId) {
+          return
+        }
         if (!supported) {
           setNotice({ kind: 'update' })
           return
@@ -41,10 +54,17 @@ export function useGoogleNewApp(
         start()
       },
       (error: unknown) => {
-        setNotice({
-          kind: 'error',
-          message: error instanceof Error ? error.message : String(error)
-        })
+        if (requestIdRef.current !== requestId) {
+          return
+        }
+        const message =
+          (error instanceof Error ? error.message : String(error)).trim() ||
+          t(
+            'bots.groups.attachmentsHostUnreachable',
+            "Can't reach {{host}}. Check that it's online and connected, then try again.",
+            { host }
+          )
+        setNotice({ kind: 'error', message })
       }
     )
   }
