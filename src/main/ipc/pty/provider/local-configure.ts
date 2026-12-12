@@ -101,7 +101,7 @@ export function configureLocalPtyProvider(args: {
         ? loadWslHookRelayManager()
         : Promise.resolve(null)
     ])
-    const env = buildPtyHostEnv(id, baseEnv, {
+    const env = await buildPtyHostEnv(id, baseEnv, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
       userDataPath: getAppEnvironment().getPath('userData'),

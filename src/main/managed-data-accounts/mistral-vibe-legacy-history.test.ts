@@ -114,7 +114,9 @@ async function scan() {
     ...isolatedScanRoots(root),
     wslHomeDirs: [],
     mistralVibeSessionDirs: stores.map((store) => store.rootDir),
-    mistralVibeLegacySessionDirs: stores.map((store) => store.legacyRootDir)
+    mistralVibeLegacyPrefixes: Object.fromEntries(
+      stores.map((store) => [store.legacyRootDir, [store.prefix]])
+    )
   })
   return {
     sessions: result.sessions.filter((row) => row.agent === 'mistral-vibe'),

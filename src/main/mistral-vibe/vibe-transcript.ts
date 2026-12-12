@@ -2,12 +2,8 @@ import { isVibeSourceFileError } from './vibe-stored-session-error'
 import { TranscriptCandidateReadError } from '../native-chat/transcript-discovery/readable-transcript-candidate'
 import { dirname, join, basename } from 'node:path'
 import { homedir } from 'node:os'
-import { vibeSessionLogging, vibeSessionRoot, vibeSessionSaveDir } from './vibe-session-paths'
-import {
-  isVibeLegacyMetaPath,
-  setVibeLegacyPrefix,
-  VIBE_LEGACY_CHAT_REFUSAL
-} from './vibe-legacy-session'
+import { readVibeSessionLogging, vibeSessionRoot, vibeSessionSaveDir } from './vibe-session-paths'
+import { isVibeLegacyMetaPath, VIBE_LEGACY_CHAT_REFUSAL } from './vibe-legacy-session'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { admitTranscriptPath } from '../native-chat/transcript-discovery/transcript-path-admission'
@@ -55,9 +51,8 @@ export async function findVibeTranscript(
     ) {
       // Sessions saved before the unified store keep their own folder beside it.
       const { findVibeLegacyTranscript } = await import('./vibe-legacy-duplicates')
-      const { saveDir, prefix } = await vibeSessionLogging(home, cwd)
-      setVibeLegacyPrefix(saveDir, prefix)
-      return findVibeLegacyTranscript(saveDir, sessionId, signal)
+      const { saveDir, prefix } = await readVibeSessionLogging(home)
+      return findVibeLegacyTranscript(saveDir(cwd ?? home), prefix, sessionId, signal)
     }
     throw new TranscriptCandidateReadError(error.message, { cause: error })
   }

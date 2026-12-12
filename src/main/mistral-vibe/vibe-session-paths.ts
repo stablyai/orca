@@ -42,10 +42,7 @@ export function configuredVibeSessionSaveDir(
 }
 
 /** Vibe's `session_logging`: earlier folders are `<save_dir>/<prefix>_*`, beside `unified`. */
-export async function vibeSessionLogging(
-  home: string,
-  cwd = home
-): Promise<{ saveDir: string; prefix: string }> {
+export async function readVibeSessionLogging(home: string) {
   let config: Awaited<ReturnType<typeof readVibeHomeConfig>> = {}
   try {
     config = parse(await readFile(join(home, 'config.toml'), 'utf8'))
@@ -66,11 +63,11 @@ export async function vibeSessionLogging(
     typeof logging.session_prefix === 'string'
       ? logging.session_prefix
       : 'session'
-  return { saveDir: configuredVibeSessionSaveDir(home, cwd, config), prefix }
+  return { saveDir: (cwd: string) => configuredVibeSessionSaveDir(home, cwd, config), prefix }
 }
 
 export async function vibeSessionSaveDir(home: string, cwd = home): Promise<string> {
-  return (await vibeSessionLogging(home, cwd)).saveDir
+  return (await readVibeSessionLogging(home)).saveDir(cwd)
 }
 
 export async function vibeSessionRoot(home: string, cwd = home): Promise<string> {

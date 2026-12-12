@@ -278,7 +278,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         : Promise.resolve(undefined),
       isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null)
     ])
-    buildPtyHostEnv(sessionId, env, {
+    await buildPtyHostEnv(sessionId, env, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
       userDataPath: getAppEnvironment().getPath('userData'),

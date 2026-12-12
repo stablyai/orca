@@ -14,7 +14,6 @@ import { vibeHistoryMessages } from './vibe-history-messages'
 import { hasNewerVibeLegacyCopy, isVibeLegacySessionImported } from './vibe-legacy-duplicates'
 import { vibeLegacyEntries } from './vibe-legacy-entries'
 import {
-  isVibeLegacyFolderResumable,
   isVibeLegacyMetaPath,
   readVibeLegacyMeta,
   readVibeLegacyRecords,
@@ -84,10 +83,6 @@ export async function scanVibeLegacyHistory(
 ): Promise<AiVaultSession | null> {
   signal?.throwIfAborted()
   const directory = dirname(file.path)
-  if (!isVibeLegacyFolderResumable(directory)) {
-    // Vibe answers "Session not found" and opens an empty session for another prefix.
-    return null
-  }
   const meta = await readVibeLegacyMeta(directory, signal)
   if (
     meta.parentSessionId ||

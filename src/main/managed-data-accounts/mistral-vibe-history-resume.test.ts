@@ -19,7 +19,7 @@ import { scanAiVaultSessions } from '../ai-vault/session-scanner'
 import { applyManagedDataAccountEnvironment } from './launch-environment'
 import * as accounts from './service'
 
-it.each(['default', 'custom'])(
+it.each(['default', 'absolute', 'relative'])(
   'resumes a %s History store in its owning Vibe account after switching accounts',
   async (layout) => {
     const root = await mkdtemp(join(tmpdir(), 'orca-vibe-history-resume-'))
@@ -33,11 +33,11 @@ it.each(['default', 'custom'])(
       await service.add('mistral-vibe', root, 'A')
       const home = service.launchEnvironment('mistral-vibe').VIBE_HOME
       const saved =
-        layout === 'custom' ? join(root, 'separate-history') : join(home, 'logs', 'session')
-      if (layout === 'custom') {
+        layout === 'default' ? join(home, 'logs', 'session') : join(root, 'separate-history')
+      if (layout !== 'default') {
         await writeFile(
           join(home, 'config.toml'),
-          `[session_logging]\nsave_dir = ${JSON.stringify(saved)}`
+          `[session_logging]\nsave_dir = ${JSON.stringify(layout === 'relative' ? 'separate-history' : saved)}`
         )
       }
       const sessionId = 'a4e3289a-785a-4488-b238-f404d687c1b6'
@@ -75,6 +75,7 @@ it.each(['default', 'custom'])(
           agent: 'mistral-vibe' as const,
           platform: process.platform,
           cmdOverrides: {},
+          launchCwd: root,
           providerSession
         }
         const identified = await resolveVibeTerminalSession(
@@ -101,7 +102,9 @@ it.each(['default', 'custom'])(
       const result = await scanAiVaultSessions({
         ...isolatedScanRoots(root),
         wslHomeDirs: [],
-        mistralVibeSessionDirs: (await resolveVibeHistoryStores()).map((store) => store.rootDir)
+        mistralVibeSessionDirs: (await resolveVibeHistoryStores([root])).map(
+          (store) => store.rootDir
+        )
       })
       const session = result.sessions.find((row) => row.sessionId === sessionId)
       expect.assert(session)
@@ -119,7 +122,7 @@ it.each(['default', 'custom'])(
         ),
         embedCwd: false
       })
-      const env = await resolveVibeHistoryResumeEnv({ ...startup.env }, true)
+      const env = await resolveVibeHistoryResumeEnv({ ...startup.env }, true, startup.cwd)
       applyManagedDataAccountEnvironment(env, { launchAgent: session.agent })
       const output = execSync(startup.command, {
         cwd: startup.cwd,

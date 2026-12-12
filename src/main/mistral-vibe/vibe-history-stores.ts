@@ -9,34 +9,35 @@ import {
   VIBE_RESUME_FILE_ENV
 } from '../../shared/agent-launch/environment/managed-data-account-resume'
 import { vibeHistoryHomes } from './vibe-transcript'
-import { vibeSessionLogging } from './vibe-session-paths'
-import {
-  isVibeLegacyMetaPath,
-  isVibeLegacyFolderResumable,
-  setVibeLegacyPrefix
-} from './vibe-legacy-session'
+import { readVibeSessionLogging } from './vibe-session-paths'
+import { isVibeLegacyMetaPath, vibeLegacyFolderPrefix } from './vibe-legacy-session'
 import { VibeTerminalStartupRefusal } from './vibe-worktree-startup'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 
-function vibeStorePaths(cwd?: string) {
-  return vibeHistoryHomes().map(async (home) => {
-    const { saveDir, prefix } = await vibeSessionLogging(home, cwd)
-    setVibeLegacyPrefix(saveDir, prefix)
-    return { home, rootDir: join(saveDir, 'unified'), legacyRootDir: saveDir }
-  })
+async function vibeAccountStores(home: string, cwds?: readonly string[]) {
+  const { saveDir, prefix } = await readVibeSessionLogging(home)
+  return [...new Set((cwds?.length ? cwds : [home]).map(saveDir))].map((legacyRootDir) => ({
+    home,
+    rootDir: join(legacyRootDir, 'unified'),
+    legacyRootDir,
+    prefix
+  }))
 }
 
-export async function resolveVibeHistoryStores(cwd?: string) {
-  const stores = await Promise.allSettled(vibeStorePaths(cwd))
-  return stores.flatMap((store) => (store.status === 'fulfilled' ? [store.value] : []))
+export async function resolveVibeHistoryStores(cwds?: readonly string[]) {
+  const stores = await Promise.allSettled(
+    vibeHistoryHomes().map((home) => vibeAccountStores(home, cwds))
+  )
+  return stores.flatMap((store) => (store.status === 'fulfilled' ? store.value : []))
 }
 
 async function findVibeStoreOwner(id: string, filePath: string | undefined, cwd?: string) {
   const name = filePath ? basename(filePath) : 'CURRENT'
   const { readVibeStoredIdentity } = await import('./vibe-stored-projection')
+  const cwds = cwd ? [cwd] : undefined
   const stores = filePath
-    ? await resolveVibeHistoryStores(cwd)
-    : await Promise.all(vibeStorePaths(cwd))
+    ? await resolveVibeHistoryStores(cwds)
+    : (await Promise.all(vibeHistoryHomes().map((home) => vibeAccountStores(home, cwds)))).flat()
   const owners = (
     await Promise.all(
       stores.map(async ({ home, rootDir }) => {
@@ -111,7 +112,7 @@ export async function resolveVibeHistoryResumeEnv(
     return launchEnv
   }
   const owner = isVibeLegacyMetaPath(filePath)
-    ? await findLegacyHistoryOwner(filePath)
+    ? await findLegacyHistoryOwner(filePath, cwd)
     : await findVibeStoreOwner(basename(dirname(filePath)), filePath, cwd)
   const managed = getManagedDataAccountService().environmentForHome('mistral-vibe', owner.home)
   return {
@@ -123,14 +124,14 @@ export async function resolveVibeHistoryResumeEnv(
   }
 }
 
-async function findLegacyHistoryOwner(filePath: string) {
-  const stores = await resolveVibeHistoryStores()
+async function findLegacyHistoryOwner(filePath: string, cwd?: string) {
+  const stores = await resolveVibeHistoryStores(cwd ? [cwd] : undefined)
   const directory = dirname(filePath)
   const expected = join(basename(directory), basename(filePath))
   const owners = await Promise.all(
-    stores.map(async ({ home, legacyRootDir }) => {
+    stores.map(async ({ home, legacyRootDir, prefix }) => {
       const admitted = await admitTranscriptPath(legacyRootDir, filePath)
-      return admitted?.relativePath === expected && isVibeLegacyFolderResumable(directory)
+      return admitted?.relativePath === expected && vibeLegacyFolderPrefix(directory) === prefix
         ? home
         : null
     })

@@ -7,7 +7,7 @@ import {
 import {
   VIBE_LEGACY_MESSAGES,
   VIBE_LEGACY_META,
-  isVibeLegacyFolderResumable,
+  vibeLegacyFolderPrefix,
   readVibeLegacyMeta,
   vibeLegacyFolderShortId
 } from './vibe-legacy-session'
@@ -16,6 +16,7 @@ import { vibeStoreRevision } from './vibe-store-revision'
 import { isVibeObject } from './vibe-wire-values'
 
 async function sameShortIdFolders(directory: string, signal?: AbortSignal): Promise<string[]> {
+  const prefix = vibeLegacyFolderPrefix(directory)
   const shortId = vibeLegacyFolderShortId(directory)
   const entries = await wslGatedReaddir(dirname(directory), 'scan', signal)
   return entries
@@ -23,7 +24,7 @@ async function sameShortIdFolders(directory: string, signal?: AbortSignal): Prom
       (entry) =>
         entry.isDirectory() &&
         vibeLegacyFolderShortId(entry.name) === shortId &&
-        isVibeLegacyFolderResumable(join(dirname(directory), entry.name))
+        vibeLegacyFolderPrefix(entry.name) === prefix
     )
     .map((entry) => entry.name)
     .sort()
@@ -71,6 +72,7 @@ export async function hasNewerVibeLegacyCopy(
 /** The copy of `sessionId` Vibe would resume from this save_dir, as its `meta.json` path. */
 export async function findVibeLegacyTranscript(
   saveDir: string,
+  prefix: string,
   sessionId: string,
   signal?: AbortSignal
 ): Promise<string | null> {
@@ -81,7 +83,7 @@ export async function findVibeLegacyTranscript(
         (entry) =>
           entry.isDirectory() &&
           vibeLegacyFolderShortId(entry.name) === sessionId.slice(0, 8) &&
-          isVibeLegacyFolderResumable(join(saveDir, entry.name))
+          vibeLegacyFolderPrefix(entry.name) === prefix
       )
       .map((entry) => entry.name)
   } catch {
@@ -178,9 +180,7 @@ export async function vibeLegacyStoreRevision(metaPath: string, signal?: AbortSi
   if (!own) {
     return undefined
   }
-  const hash = createHash('sha256')
-    .update(own.revision)
-    .update(String(isVibeLegacyFolderResumable(directory)))
+  const hash = createHash('sha256').update(own.revision)
   try {
     for (const name of await sameShortIdFolders(directory, signal)) {
       if (name === basename(directory)) {

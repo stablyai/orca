@@ -195,12 +195,11 @@ export function buildAgentResumeStartupPlan(args: {
   const resumeCommand = `${claudeResumeFolderPrefix(args.claudeResumeFolder, shell, args.typedLineShell)}${agentLaunch}`
   const env = suppression.env ? { ...args.agentEnv, ...suppression.env } : args.agentEnv
   const agentCwd = args.providerSession.cwd
+  // Vibe resolves a relative save_dir against the process cwd before applying --workdir.
+  const enterRecordedCwd =
+    args.agent === 'mistral-vibe' || (args.launchCwd && !args.resumeInLaunchCwd)
   const launchCommand =
-    args.agent !== 'mistral-vibe' &&
-    agentCwd &&
-    args.launchCwd &&
-    !args.resumeInLaunchCwd &&
-    !isSameFolder(agentCwd, args.launchCwd)
+    agentCwd && enterRecordedCwd && (!args.launchCwd || !isSameFolder(agentCwd, args.launchCwd))
       ? buildAiVaultResumeShellCommand({
           resumeCommand,
           cwd: agentCwd,

@@ -69,7 +69,7 @@ export type AiVaultScanOptions = {
   dshSessionsDir?: string
   mistralVibeSessionDirs?: readonly string[]
   /** Each account's `session_logging.save_dir`, where earlier `session_*` folders sit. */
-  mistralVibeLegacySessionDirs?: readonly string[]
+  mistralVibeLegacyPrefixes?: Readonly<Record<string, readonly string[]>>
   /** Orca's chat journal database (`agent-session-domain.db`) for embedded sessions lacking native files. */
   orcaJournalDbPath?: string
   /** Folder workspace id -> directory path for journal records without a pinned launchDirectory. */

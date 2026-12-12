@@ -1,4 +1,4 @@
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import {
   openTranscriptReadStream,
   wslGatedLstat
@@ -24,16 +24,8 @@ export function vibeLegacyFolderShortId(directory: string): string | null {
   return LEGACY_FOLDER.exec(basename(directory))?.[2] ?? null
 }
 
-const prefixes = new Map<string, string>()
-
-export function setVibeLegacyPrefix(saveDir: string, prefix: string): void {
-  prefixes.set(resolve(saveDir), prefix)
-}
-
-/** Vibe resumes only folders named with the store's current `session_prefix`. */
-export function isVibeLegacyFolderResumable(directory: string): boolean {
-  const prefix = prefixes.get(resolve(dirname(directory))) ?? 'session'
-  return LEGACY_FOLDER.exec(basename(directory))?.[1] === prefix
+export function vibeLegacyFolderPrefix(directory: string): string | undefined {
+  return LEGACY_FOLDER.exec(basename(directory))?.[1]
 }
 
 export function isVibeLegacyMetaPath(path: string): boolean {

@@ -78,6 +78,7 @@ async function agentDiscoveries(
   ) {
     return rootDirs.map((rootDir) => ({ agent, rootDir, files: [] }))
   }
+  const { filePredicate } = source
   const discover = async (rootDir: string): Promise<SessionFileDiscovery> => {
     const discovery = await discoverFiles({
       rootDir,
@@ -85,7 +86,7 @@ async function agentDiscoveries(
       agent,
       issues,
       extensions: [...source.extensions],
-      filePredicate: source.filePredicate,
+      filePredicate: filePredicate && ((path) => filePredicate(path, options)),
       selectFiles: source.selectFiles,
       contentDependencyPath: source.contentDependencyPath,
       contentRevision: source.contentRevision,

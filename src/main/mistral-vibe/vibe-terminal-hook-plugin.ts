@@ -1,10 +1,10 @@
 import type { BuildPtyHostEnvOptions } from '../ipc/pty/host-env/types'
 import { isTuiAgentEnabled } from '../../shared/agent-launch/catalog/tui-agent-selection'
-import { mkdirSync, readlinkSync, symlinkSync } from 'node:fs'
+import { mkdir, readFile, readlink, symlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
+import { writePluginFileAtomically } from '../plugins/installation/plugin-atomic-file-write'
 import {
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines
@@ -15,10 +15,22 @@ const pluginName = 'orca-terminal-status'
 const VIBE_HOOK_ENV = 'ORCA_VIBE_TERMINAL_HOOKS'
 const events = ['session_start', 'pre_agent', 'pre_tool', 'post_tool', 'post_agent', 'notification']
 
-export function enableVibeTerminalHooks(
+async function writePluginAsset(target: string, contents: string): Promise<void> {
+  const existing = await readFile(target, 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') {
+      throw error
+    }
+    return undefined
+  })
+  if (existing !== contents) {
+    await writePluginFileAtomically(target, contents, { mode: 0o755 })
+  }
+}
+
+export async function enableVibeTerminalHooks(
   env: Record<string, string>,
   options: Pick<BuildPtyHostEnvOptions, 'launchAgent' | 'isWsl' | 'disabledTuiAgents'>
-): void {
+): Promise<void> {
   if (
     options.launchAgent !== 'mistral-vibe' ||
     process.platform !== 'darwin' ||
@@ -34,7 +46,8 @@ export function enableVibeTerminalHooks(
   const plugin = getSharedManagedScriptPath(pluginName)
   const destination = join(accountHome, 'plugins', pluginName)
   try {
-    writeManagedScript(
+    await mkdir(join(plugin, 'ai.mistral.vibe'), { recursive: true })
+    await writePluginAsset(
       join(plugin, 'plugin.json'),
       JSON.stringify({
         $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
@@ -43,7 +56,7 @@ export function enableVibeTerminalHooks(
         extensions: { 'ai.mistral.vibe': { schemaVersion: 1 } }
       })
     )
-    writeManagedScript(
+    await writePluginAsset(
       join(plugin, 'ai.mistral.vibe', 'hooks.toml'),
       `${events
         .map((event) =>
@@ -56,7 +69,7 @@ export function enableVibeTerminalHooks(
         )
         .join('\n\n')}\n`
     )
-    writeManagedScript(
+    await writePluginAsset(
       join(plugin, 'report.sh'),
       [
         '#!/bin/sh',
@@ -81,13 +94,13 @@ export function enableVibeTerminalHooks(
         ''
       ].join('\n')
     )
-    mkdirSync(dirname(destination), { recursive: true })
+    await mkdir(dirname(destination), { recursive: true })
     try {
-      symlinkSync(plugin, destination, 'dir')
+      await symlink(plugin, destination, 'dir')
     } catch (error) {
       if (
         !(error instanceof Error && 'code' in error && error.code === 'EEXIST') ||
-        readlinkSync(destination) !== plugin
+        (await readlink(destination)) !== plugin
       ) {
         return
       }
