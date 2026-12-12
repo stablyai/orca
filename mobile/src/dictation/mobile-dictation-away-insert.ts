@@ -6,6 +6,7 @@ import {
   TERMINAL_INPUT_SEND_OPTIONS
 } from '../terminal/input-delivery/terminal-send-request'
 import { insertDictationText } from './mobile-dictation-text-insertion'
+import { isMobileNativeChatAskScope } from '../session/native-chat/composer/drafts/mobile-native-chat-text-destinations'
 
 // Where a dictation's words go when its screen is gone or behind another: the chat's draft, or the terminal's input.
 export type MobileDictationAwayTarget =
@@ -23,6 +24,10 @@ export async function insertMobileDictationAway(
 ): Promise<boolean> {
   const { target } = owner
   if (target?.field === 'chat') {
+    // A question card's answer is gone with its screen; the clipboard keeps the words instead.
+    if (isMobileNativeChatAskScope(target.scope)) {
+      return false
+    }
     editMobileNativeChatDraft(
       target.scope,
       (current) => insertDictationText(current, text, null).text
