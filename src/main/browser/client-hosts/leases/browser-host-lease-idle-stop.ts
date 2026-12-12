@@ -16,13 +16,18 @@ export function browserHostLeaseIdleCapabilities(environmentId: string): string[
   return isWslOrcadEnvironmentId(environmentId) ? [IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY] : []
 }
 
-/** A WSL host its Orca stopped idle is never dialled again by a lease's reconnect: each dial
- *  spawns wsl.exe, which can boot the distro. The lease ends; a person's next call starts one. */
-export function browserHostLeaseReconnectRefused(environmentId: string): boolean {
-  return isWslHostIdleStopped(environmentId)
-}
-
-/** Not recoverable, so the lease ends instead of reconnecting. */
+/** Not recoverable, so a lease or tunnel ends instead of reconnecting. */
 export function browserHostLeaseIdleStoppedError(): RemoteRuntimeClientError {
   return new RemoteRuntimeClientError(RUNTIME_IDLE_STOPPED_ERROR_CODE, RUNTIME_IDLE_STOPPED_MESSAGE)
+}
+
+/** A WSL host its Orca stopped idle is never dialled by a lease or a browser tunnel, first attach
+ *  or reconnect: each dial spawns wsl.exe, which can boot the distro. Only a person's call wakes
+ *  it, and a new lease follows that call (E9). */
+export function browserHostIdleStopRefusal(
+  environmentId: string | undefined
+): RemoteRuntimeClientError | null {
+  return environmentId && isWslHostIdleStopped(environmentId)
+    ? browserHostLeaseIdleStoppedError()
+    : null
 }

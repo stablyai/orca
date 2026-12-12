@@ -22,8 +22,8 @@ export type RemoteRuntimeTransportSubscriptionCallbacks<TResult = unknown> = {
   onResponse: (response: RuntimeRpcResponse<TResult>) => void
   onBinary?: (bytes: Uint8Array<ArrayBufferLike>) => void
   onError: (error: RemoteRuntimeClientError) => void
-  /** `closeCode`: the socket's close code, when the server closed it. */
-  onClose?: (closeCode?: number) => void
+  /** `closeCode` and `closeReason`: the socket's close frame, when the server closed it. */
+  onClose?: (closeCode?: number, closeReason?: string) => void
 }
 
 export type RemoteRuntimeSubscriptionOptions = RemoteRuntimeSocketLivenessOptions & {
