@@ -235,6 +235,23 @@ export const agentHookTransportBlockedSchema = lazyZodSchema(() =>
   z.object({ count: z.number().int().nonnegative() }).strict()
 )
 
+export const RUST_NATIVE_DAEMON_LAUNCH_DETAILS = [
+  'spawn_failed',
+  'exited_early',
+  'connect_failed',
+  'ping_failed',
+  'private_host_active',
+  'connect_timeout',
+  'rpc_timeout',
+  'adopt_failed',
+  'export_incomplete',
+  'staged_launch_failed',
+  'rebind_failed',
+  'other'
+] as const
+
+export type RustNativeDaemonLaunchDetail = (typeof RUST_NATIVE_DAEMON_LAUNCH_DETAILS)[number]
+
 // Tracks Rust native daemon launches and Node fallback reasons so Node fallbacks can be retired safely.
 export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>
   z
@@ -251,7 +268,8 @@ export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>
         'startup_timeout',
         'handover_failed',
         'disabled_after_failure'
-      ])
+      ]),
+      detail: z.enum(RUST_NATIVE_DAEMON_LAUNCH_DETAILS).optional()
     })
     .strict()
 )
