@@ -14,6 +14,7 @@ import {
   hasEnabledWorkspaceCleanupRule,
   type WorkspaceCleanupRules
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { serializeWorkspaceCleanupRulesForHost } from './use-workspace-cleanup-host-rules'
 import type {
   WorkspaceCleanupPreview,
   WorkspaceCleanupReport
@@ -22,6 +23,24 @@ import type {
 // The host reads Git state for every workspace before it answers; matches the CLI's wait.
 const EVALUATE_TIMEOUT_MS = 10 * 60 * 1000
 const REPORT_TIMEOUT_MS = 30_000
+
+export function useWorkspaceCleanupRulesPreview(
+  owner: RuntimeClientTarget,
+  supportsBotWorkspaces = true
+): (rules: WorkspaceCleanupRules) => Promise<WorkspaceCleanupPreview> {
+  return useCallback(
+    (rules: WorkspaceCleanupRules) =>
+      callRuntimeRpc(
+        owner,
+        'workspaceCleanup.preview',
+        {
+          rules: serializeWorkspaceCleanupRulesForHost(rules, supportsBotWorkspaces)
+        },
+        { timeoutMs: EVALUATE_TIMEOUT_MS }
+      ),
+    [owner, supportsBotWorkspaces]
+  )
+}
 
 export type WorkspaceCleanupHostReport =
   | { state: 'loading' }
@@ -33,7 +52,8 @@ export type WorkspaceCleanupHostReport =
 /** What the selected host's runner did and would do now; refreshed when it finishes a run. */
 export function useWorkspaceCleanupHostActivity(
   owner: RuntimeClientTarget,
-  rules: WorkspaceCleanupRules | null
+  rules: WorkspaceCleanupRules | null,
+  supportsBotWorkspaces = true
 ): {
   hostReport: WorkspaceCleanupHostReport
   /** What the host's current rules match now; null until read or while no rule is on. */
@@ -156,16 +176,7 @@ export function useWorkspaceCleanupHostActivity(
     setCleaningUp(false)
   }, [owner, t])
 
-  const previewRules = useCallback(
-    (nextRules: WorkspaceCleanupRules): Promise<WorkspaceCleanupPreview> =>
-      callRuntimeRpc<WorkspaceCleanupPreview>(
-        owner,
-        'workspaceCleanup.preview',
-        { rules: nextRules },
-        { timeoutMs: EVALUATE_TIMEOUT_MS }
-      ),
-    [owner]
-  )
+  const previewRules = useWorkspaceCleanupRulesPreview(owner, supportsBotWorkspaces)
 
   return {
     hostReport: reportState?.ownerKey === ownerKey ? reportState.hostReport : { state: 'loading' },

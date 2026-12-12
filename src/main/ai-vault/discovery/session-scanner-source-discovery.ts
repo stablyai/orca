@@ -6,9 +6,11 @@ import type {
 import { discoverFiles } from './session-scanner-discovery'
 import { opencodeDiscoveries } from '../scanners/opencode/session-scanner-opencode-sources'
 import { zcodeDiscoveries } from '../scanners/zcode/session-scanner-zcode-sources'
+import { devinDatabaseDiscoveries } from '../scanners/devin/session-scanner-devin-sources'
 import { hermesDiscoveries } from '../scanners/hermes/session-scanner-hermes-sources'
 import { antigravityDiscoveries } from '../scanners/antigravity/session-scanner-antigravity-sources'
 import { cursorAcpDiscoveries } from '../scanners/cursor/session-scanner-cursor-acp-sessions'
+import { orcaJournalDiscoveries } from '../scanners/orca-journal/session-scanner-orca-journal-sources'
 import { AI_VAULT_AGENT_SOURCES, type AiVaultAgentSource } from './session-scanner-agent-sources'
 import { normalizedWslHomeDirs, realDirAliases } from './session-scanner-roots'
 import { configureOpenCodeWslReaders } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
@@ -31,6 +33,7 @@ export async function discoverAiVaultSessionSources(args: {
       ...opencodeDiscoveries(options, wslHomeDirs, limitPerAgent, issues),
       ...zcodeDiscoveries(options, wslHomeDirs, limitPerAgent, issues),
       ...hermesDiscoveries(options, wslHomeDirs, limitPerAgent, issues),
+      ...devinDatabaseDiscoveries(options, wslHomeDirs, limitPerAgent, issues),
       ...antigravityDiscoveries(options, wslHomeDirs, limitPerAgent, issues),
       ...cursorAcpDiscoveries(options, wslHomeDirs, limitPerAgent, issues)
     ]),
@@ -51,7 +54,9 @@ export async function discoverAiVaultSessionSources(args: {
       )
     )
   ])
-  return [...custom, ...agents.flat()]
+  const native = [...custom, ...agents.flat()]
+  const journal = await orcaJournalDiscoveries(options, limitPerAgent, issues, native)
+  return [...native, ...journal]
 }
 
 async function agentDiscoveries(
@@ -81,6 +86,7 @@ async function agentDiscoveries(
       issues,
       extensions: [...source.extensions],
       filePredicate: source.filePredicate,
+      selectFiles: source.selectFiles,
       contentDependencyPath: source.contentDependencyPath,
       directoryPredicate: source.directoryPredicate,
       keepScopeFiles: scopeWalksAgentFiles(agent, options.scopePaths),

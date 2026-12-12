@@ -1,9 +1,11 @@
+import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/providers/opencode-terminal-title'
 import { isQoderComposerReady } from './qoder-terminal-readiness'
 import { memoizeTitleClassification } from '../../../../shared/agent-status/title/terminal-title-classification-memo'
 import { detectAgentStatusFromTitle } from '../../../../shared/agent-status/title/agent-title-status'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TerminalCursorContext } from '../../../../shared/terminal/input/terminal-composer-draft'
 import {
   evaluateAgentStateRules,
   hasQuietReadyRules,
@@ -18,6 +20,7 @@ import {
   isSettledAfter,
   isUnblockedAfter
 } from '../../agent-state-rules/blocked-text-layer'
+import { detectAntigravityAnnouncementBlockedReason } from './antigravity-readiness-screen'
 
 // Include Orca ready titles and agents that state rest in words.
 const EXPLICIT_IDLE_TITLE_RE = /(^|\s)(ready|idle|done)(\s|$|[.!?])/i
@@ -55,10 +58,11 @@ export function isKnownReadyPromptBody(
   waitText: string,
   agent: TuiAgent | null,
   readScreenLines: () => readonly string[] | null,
-  hasOutputClock: boolean
+  hasOutputClock: boolean,
+  readCursor?: (rowsAroundCursor: number) => TerminalCursorContext | null
 ): boolean {
   if (agent === 'qoder' || agent === 'qoder-cn') {
-    return isQoderComposerReady(readScreenLines())
+    return isQoderComposerReady(readScreenLines(), readCursor)
   }
   // With an output clock, this agent settles only after quiet.
   if (hasOutputClock && holdsReadyTextToQuiet(agent)) {
@@ -109,6 +113,20 @@ export function detectTerminalWaitBlockedReason(
   return findActionableTerminalWaitBlockedSignal(normalized)?.reason ?? null
 }
 
+/** Readiness-only blocked reason: blocking dialogs plus agy's dismissible announcement card (#51191). */
+export function detectTuiIdleBlockedReason(
+  text: string,
+  agent: TuiAgent | null,
+  screenLines?: readonly string[] | null
+): RuntimeTerminalWaitBlockedReason | null {
+  return (
+    detectTerminalWaitBlockedReason(text) ??
+    (agent === 'antigravity' || agent === null
+      ? detectAntigravityAnnouncementBlockedReason(screenLines ?? null, text)
+      : null)
+  )
+}
+
 export function findActionableTerminalWaitBlockedSignal(
   normalized: string
 ): { reason: RuntimeTerminalWaitBlockedReason; index: number } | null {
@@ -128,6 +146,53 @@ function findDismissedStartupModalIndex(normalized: string): number | null {
   const live = findPromptAnchorIndexes(normalized).live
   const muse = findMuseReadyPromptIndex(normalized)
   return live === null || muse === null ? (live ?? muse) : Math.max(live, muse)
+}
+
+/** Combines tail/screen blocked text, live title, hook and lifecycle timestamps into a permission verdict. */
+export function resolveAuthoritativeWaitPermission(
+  terminal: {
+    waitText: string
+    waitBlockedAt: number | null
+    title: string | null
+    titleStatus: AgentStatus | null
+    titleStatusIsLive: boolean
+  },
+  explicitStatus: { status: AgentStatus; updatedAt: number } | null,
+  lifecycle: { status: AgentStatus | null; updatedAt: number } | null | undefined,
+  observedOnScreen = false
+): RuntimeTerminalWaitBlockedReason | null {
+  const blockedByWaitText = detectTerminalWaitBlockedReason(terminal.waitText)
+  if (!blockedByWaitText) {
+    return null
+  }
+  const liveTitleClearsBlockedText =
+    terminal.titleStatusIsLive &&
+    terminal.titleStatus !== null &&
+    terminal.titleStatus !== 'permission' &&
+    (!observedOnScreen ||
+      terminal.titleStatus !== 'idle' ||
+      detectExplicitIdleStatusFromTitle(terminal.title ?? '') === 'idle') &&
+    !isOpenCodeNativeTitle(terminal.title) &&
+    blockedByWaitText !== 'agent-approval-prompt'
+  if (liveTitleClearsBlockedText && lifecycle?.status !== terminal.titleStatus) {
+    return null
+  }
+  if (blockedByWaitText === 'agent-approval-prompt') {
+    return blockedByWaitText
+  }
+  const newestPermissionAt = Math.max(
+    explicitStatus?.status === 'permission' ? explicitStatus.updatedAt : -1,
+    lifecycle?.status === 'permission' ? lifecycle.updatedAt : -1,
+    terminal.waitBlockedAt ?? -1
+  )
+  const newestClearAt = Math.max(
+    explicitStatus && explicitStatus.status !== 'permission' ? explicitStatus.updatedAt : -1,
+    lifecycle?.status && lifecycle.status !== 'permission' ? lifecycle.updatedAt : -1
+  )
+  return (observedOnScreen && newestClearAt < 0) ||
+    (newestPermissionAt >= 0 && newestPermissionAt >= newestClearAt)
+    ? blockedByWaitText
+    : null
 }
 
 // Muse keeps its bare-cwd OSC title; its composer (❯ under a rule, labeled "voice input" only where voice exists) proves readiness.

@@ -1,4 +1,4 @@
-// Refuse unrelated live Orca app processes before installer/process work; target-scoped isolated mode leaves real installs/apps elsewhere untouched.
+// Refuse unrelated live Orca app processes before installer/process work; isolated mode refuses a machine with a registered per-user install.
 
 import path from 'node:path'
 import { assertWin32, isElevated } from './platform-guard.mjs'
@@ -6,6 +6,7 @@ import { runCommandSync } from './powershell-runner.mjs'
 import { captureBaseline } from './window-watch.mjs'
 import { locateInstalledExe } from './installer-steps.mjs'
 import { findDaemonProcesses } from './daemon-processes.mjs'
+import { discoverInstallRegistryState } from './registry-shortcut-backup.mjs'
 
 // Find app processes by excluding daemon-entry.js from Orca.exe command lines; exe path scopes isolated-target refusals.
 export function findAppProcesses() {
@@ -67,6 +68,22 @@ export function preflight({ baselinePath, allowExistingInstall = false, installD
     )
   }
 
+  if (isolated) {
+    // Mirror NSIS uninstallOldVersion: before installing to /D it runs the registered uninstaller
+    // against InstallLocation (or the uninstaller's folder), deleting that install and stopping its app.
+    // No existsSync check: PowerShell 5.1 stdout uses the OEM code page, so a non-ASCII path can arrive garbled.
+    const { uninstallString, installLocation } = discoverInstallRegistryState({ failClosed: true })
+    const uninstaller = /"([^"]+)"/.exec(uninstallString ?? '')?.[1]
+    const registeredTarget = uninstaller ? installLocation || path.dirname(uninstaller) : null
+    if (registeredTarget && !isPathUnder(registeredTarget, installDir)) {
+      throw new Error(
+        `Refusing to run: a per-user Orca install is registered at ${registeredTarget}. The installer ` +
+          `uninstalls it before installing to --install-dir, which deletes it and stops its ` +
+          `running app. Run on a machine without a per-user Orca install (a CI runner or VM).`
+      )
+    }
+  }
+
   const appProcesses = findAppProcesses()
   if (isolated) {
     const inTarget = appProcesses.filter((p) => p.path && isPathUnder(p.path, installDir))
@@ -102,8 +119,8 @@ export function preflight({ baselinePath, allowExistingInstall = false, installD
     throw new Error(
       isolated
         ? `Refusing to run: an install already exists in the isolated target dir ` +
-            `${existingInstall}. Pass --allow-existing-install to overwrite it (isolated mode ` +
-            `never touches the real install elsewhere), or point --install-dir at an empty dir.`
+            `${existingInstall}. Pass --allow-existing-install to overwrite it, or point ` +
+            `--install-dir at an empty dir.`
         : `Refusing to run: an Orca install already exists at ${existingInstall}. ` +
             `This run would silently OVERWRITE it with the --from/--to versions and ` +
             `leave the --to version installed — destroying a real Orca install on a ` +

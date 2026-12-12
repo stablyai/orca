@@ -18,6 +18,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   getCreatedBranchCopy,
   getAutomationReviewCopy,
+  getDeletedArchiveApproveCopy,
   getTitle,
   getDescription,
   getScriptHeading
@@ -53,13 +54,20 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
   const versionOnly = modalData.versionOnly === true
   const repoWideTrust = modalData.repoWideTrust === true
   const automation = modalData.automation === true
+  const sharedFolder = typeof modalData.sharedFolder === 'string' ? modalData.sharedFolder : ''
   const previouslyApproved = versionOnly && modalData.previouslyApproved === true
   const reviewCopy =
     modalData.skippedSetupReview === 'created-branch'
       ? getCreatedBranchCopy(t)
       : modalData.skippedSetupReview === 'automation'
         ? getAutomationReviewCopy(t)
-        : null
+        : modalData.skippedSetupReview === 'deleted-archive'
+          ? getDeletedArchiveApproveCopy(repoName, t)
+          : null
+  const hideRunOnce =
+    automation ||
+    modalData.skippedSetupReview === 'deleted-archive' ||
+    modalData.skippedSetupReview === 'settings'
   const onResolve = typeof modalData.onResolve === 'function' ? modalData.onResolve : null
 
   const resolveAndClose = useCallback(
@@ -107,9 +115,14 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
             <Trans
               i18n={i18n}
               defaults={
-                reviewCopy?.description ?? getDescription(scriptKind, previouslyApproved, t)
+                reviewCopy?.description ??
+                getDescription(scriptKind, previouslyApproved, t, Boolean(sharedFolder))
               }
-              components={{ code: <code />, repo: <>{repoName}</> }}
+              components={{
+                code: <code />,
+                repo: <>{repoName}</>,
+                folder: <code className="wrap-anywhere">{sharedFolder}</code>
+              }}
             />
           </DialogDescription>
         </DialogHeader>
@@ -142,7 +155,7 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
           <Button variant="ghost" onClick={() => resolveAndClose('skip')}>
             {t('auto.components.sidebar.OrcaYamlTrustDialog.43b7bec4cd', "Don't run")}
           </Button>
-          {(!automation || versionOnly) && (
+          {(!hideRunOnce || versionOnly) && (
             <Button
               variant={repoWideTrust ? 'secondary' : 'default'}
               autoFocus={!repoWideTrust}

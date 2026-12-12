@@ -15,7 +15,6 @@ export default function NativeChatView(props: NativeChatViewProps): React.JSX.El
     <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
       {props.mode === 'structured' ? (
         <NativeChatTabTranscriptScope
-          key={props.sessionId}
           tabId={props.tabId}
           isVisible={props.isVisible}
           sessionId={props.sessionId}

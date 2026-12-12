@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { OrcadDaemonHealthVerdict } from '../../../shared/remote-runtime/orcad-distribution/orcad-health-types'
 import { existsSync, readFileSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { encodeNdjson } from '../../../shared/json-stream/main-process-ndjson-framer'
@@ -17,7 +18,7 @@ const RESOLVER_HEALTH_CHECK_TIMEOUT_MS = 3_000
 export const E2E_FORCE_DAEMON_HEALTH_UNREACHABLE_ENV = 'ORCA_E2E_FORCE_DAEMON_HEALTH_UNREACHABLE'
 
 // Rejected means handshake refusal or malformed reply; unreachable includes live but slow daemons.
-export type DaemonHealth = 'healthy' | 'unreachable' | 'rejected' | 'pty-spawn-unhealthy'
+export type DaemonHealth = OrcadDaemonHealthVerdict
 
 export type DaemonHealthCheck = {
   verdict: DaemonHealth
@@ -76,6 +77,7 @@ export function checkDaemonHealthWithCoverage(
     }
     const removeSocketListeners = (): void => {
       sock?.off('error', onError)
+      sock?.off('close', onError)
       sock?.off('connect', onConnect)
       sock?.off('data', onData)
     }
@@ -85,8 +87,10 @@ export function checkDaemonHealthWithCoverage(
         type: 'hello',
         version: PROTOCOL_VERSION,
         token,
-        clientId: 'health-check',
-        role: 'control'
+        // Unique per probe: the daemon evicts an older control socket that reuses a clientId.
+        clientId: `health-check-${randomUUID()}`,
+        role: 'control',
+        windowsProviderRelay: true
       }
       sock?.write(encodeNdjson(hello))
     }
@@ -144,6 +148,7 @@ export function checkDaemonHealthWithCoverage(
     }
     sock = connect({ path: socketPath })
     sock.on('error', onError)
+    sock.on('close', onError)
     sock.on('connect', onConnect)
 
     let buffer = ''
@@ -215,7 +220,8 @@ export function getMacDaemonSystemResolverHealth(
         token,
         // Unique per probe: the daemon evicts an older control socket that reuses a clientId.
         clientId: `resolver-health-check-${randomUUID()}`,
-        role: 'control'
+        role: 'control',
+        windowsProviderRelay: true
       }
       sock?.write(encodeNdjson(hello))
     }

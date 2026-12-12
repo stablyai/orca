@@ -1,5 +1,7 @@
 import { common, createLowlight } from 'lowlight'
 import { detectMobileFileLanguage } from './mobile-file-language'
+import { tokenKindForClasses } from './mobile-file-syntax-tokens'
+import { trimSyntaxSegmentsToLineBoundary } from './mobile-code-line-display'
 
 export type MobileSyntaxTokenKind =
   | 'plain'
@@ -23,17 +25,13 @@ export type MobileHighlightedDiffLine<TLine> = TLine & {
   highlighted: boolean
 }
 
-type LowlightNode = {
-  type: string
-  value?: string
-  properties?: {
-    className?: unknown
-  }
-  children?: LowlightNode[]
-}
+type LowlightRoot = ReturnType<ReturnType<typeof createLowlight>['highlight']>
+type LowlightChild = LowlightRoot['children'][number]
 
-const lowlight = createLowlight(common)
-const MAX_FILE_HIGHLIGHT_CHARS = 48_000
+let lowlightInstance: ReturnType<typeof createLowlight> | null = null
+const getLowlight = (): ReturnType<typeof createLowlight> =>
+  (lowlightInstance ??= createLowlight(common))
+export const MAX_FILE_HIGHLIGHT_CHARS = 48_000
 const MAX_FILE_HIGHLIGHT_SEGMENTS = 3_000
 const MAX_DIFF_HIGHLIGHT_CHARS = 24_000
 const MAX_DIFF_HIGHLIGHT_LINES = 500
@@ -64,7 +62,7 @@ const LANGUAGE_ALIASES = new Map([
 export function resolveMobileSyntaxLanguage(filePath: string, preferredLanguage?: string): string {
   const detected = detectMobileFileLanguage(filePath, preferredLanguage)
   const normalized = LANGUAGE_ALIASES.get(detected) ?? detected
-  return lowlight.registered(normalized) ? normalized : 'plaintext'
+  return getLowlight().registered(normalized) ? normalized : 'plaintext'
 }
 
 export function highlightMobileCode(
@@ -73,73 +71,160 @@ export function highlightMobileCode(
   maxHighlightChars = MAX_FILE_HIGHLIGHT_CHARS,
   maxHighlightSegments = MAX_FILE_HIGHLIGHT_SEGMENTS
 ): { segments: MobileSyntaxSegment[]; highlighted: boolean } {
-  if (code.length === 0) {
-    return { segments: [{ text: '', kind: 'plain' }], highlighted: false }
-  }
-
   const normalizedLanguage = LANGUAGE_ALIASES.get(language) ?? language
-  if (!lowlight.registered(normalizedLanguage) || normalizedLanguage === 'plaintext') {
+  if (
+    code.length === 0 ||
+    maxHighlightChars <= 0 ||
+    maxHighlightSegments <= 1 ||
+    normalizedLanguage === 'plaintext' ||
+    !getLowlight().registered(normalizedLanguage)
+  ) {
     return { segments: [{ text: code, kind: 'plain' }], highlighted: false }
   }
+  const engine = getLowlight()
 
   const highlightLength = getHighlightBoundary(code, maxHighlightChars)
-  const highlightedCode = code.slice(0, highlightLength)
   try {
-    const tree = lowlight.highlight(normalizedLanguage, highlightedCode) as LowlightNode
-    const segments = mergeAdjacentSegments(flattenLowlightNodes(tree.children ?? [], 'plain'))
-    if (segments.length > maxHighlightSegments) {
+    const tree = engine.highlight(normalizedLanguage, code.slice(0, highlightLength))
+    const segments: MobileSyntaxSegment[] = []
+    // Reserve one slot for the plain remainder when the AST exceeds the segment budget, keeping the highlighted prefix.
+    const cursor = { consumedChars: 0, limitReached: false }
+    flattenLowlightNodesInto(tree.children, 'plain', segments, maxHighlightSegments - 1, cursor)
+    if (segments.length === 0) {
       return { segments: [{ text: code, kind: 'plain' }], highlighted: false }
     }
-    if (highlightLength < code.length) {
-      appendSegment(segments, { text: code.slice(highlightLength), kind: 'plain' })
+    const end = Math.min(cursor.consumedChars, highlightLength)
+    const plainStart = cursor.limitReached
+      ? trimSyntaxSegmentsToLineBoundary(code, segments, end)
+      : highlightLength
+    if (plainStart < code.length) {
+      appendSegmentText(segments, code.slice(plainStart), 'plain')
     }
-    return { segments, highlighted: true }
+    const highlighted = !cursor.limitReached || segments.some((segment) => segment.kind !== 'plain')
+    return { segments, highlighted }
   } catch {
     return { segments: [{ text: code, kind: 'plain' }], highlighted: false }
   }
 }
 
-export function highlightMobileDiffLines<TLine extends { text: string }>(
+const isDeleteKind = (kind: string | undefined): boolean =>
+  kind === 'delete' || kind === 'removed' || kind === 'del'
+const isAddKind = (kind: string | undefined): boolean => kind === 'add' || kind === 'added'
+
+export function highlightMobileDiffLines<TLine extends { text: string; kind?: string }>(
   lines: TLine[],
   language: string
 ): MobileHighlightedDiffLine<TLine>[] {
+  const normalizedLanguage = LANGUAGE_ALIASES.get(language) ?? language
+  const engine = getLowlight()
+  if (!engine.registered(normalizedLanguage) || normalizedLanguage === 'plaintext') {
+    return lines.map((line) => plainHighlightedLine(line))
+  }
+
+  // Highlight diff lines per side (context+add and context+delete) and split around excluded long lines so delimiters never leak across gaps.
+  const maxLineChars = Math.min(MAX_FILE_HIGHLIGHT_CHARS, 8_000)
+  const eligible: number[] = []
+  const excludedLines = new Set<number>()
+  let hasDelete = false
   let attemptedChars = 0
   let attemptedLines = 0
-  let highlightedSegments = 0
-  let exhaustedHighlightBudget = false
-
-  return lines.map((line) => {
-    const canHighlight =
-      !exhaustedHighlightBudget &&
-      attemptedLines < MAX_DIFF_HIGHLIGHT_LINES &&
-      attemptedChars + line.text.length <= MAX_DIFF_HIGHLIGHT_CHARS &&
-      highlightedSegments < MAX_DIFF_HIGHLIGHT_SEGMENTS
-    if (!canHighlight) {
-      return plainHighlightedLine(line)
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!
+    // A chat edit's region break: no string or comment carries across it.
+    if (line.kind === 'gap') {
+      excludedLines.add(index)
+      continue
     }
-
+    if (
+      attemptedLines >= MAX_DIFF_HIGHLIGHT_LINES ||
+      attemptedChars + line.text.length > MAX_DIFF_HIGHLIGHT_CHARS
+    ) {
+      break
+    }
     attemptedLines += 1
     attemptedChars += line.text.length
-    if (line.text.trim().length === 0) {
-      return plainHighlightedLine(line)
+    if (line.text.length > maxLineChars) {
+      excludedLines.add(index)
+      continue
     }
-    const result = highlightMobileCode(
-      line.text,
-      language,
-      Math.min(MAX_FILE_HIGHLIGHT_CHARS, 8_000),
-      MAX_DIFF_LINE_HIGHLIGHT_SEGMENTS
-    )
-    if (
-      !result.highlighted ||
-      highlightedSegments + result.segments.length > MAX_DIFF_HIGHLIGHT_SEGMENTS
-    ) {
-      exhaustedHighlightBudget = true
-      return plainHighlightedLine(line)
+    if (line.text.trim().length > 0) {
+      eligible.push(index)
+      if (isDeleteKind(line.kind)) {
+        hasDelete = true
+      }
     }
+  }
 
-    highlightedSegments += result.segments.length
-    return { ...line, ...result }
-  })
+  const output = lines.map((line) => plainHighlightedLine(line))
+  if (eligible.length === 0) {
+    return output
+  }
+
+  const budget = { segments: 0 }
+  const highlightRun = (indices: number[], onlyDeletes: boolean): void => {
+    // A deletion-side run keeps only its deleted rows; one with none would be lexed for nothing.
+    if (onlyDeletes && !indices.some((i) => isDeleteKind(lines[i]!.kind))) {
+      return
+    }
+    const tree = engine.highlight(normalizedLanguage, indices.map((i) => lines[i]!.text).join('\n'))
+    const perLine: MobileSyntaxSegment[][] = indices.map(() => [])
+    splitLowlightNodesByLine(tree.children, 'plain', perLine, { lineIndex: 0 })
+    for (let i = 0; i < indices.length; i += 1) {
+      const targetIndex = indices[i]!
+      const line = lines[targetIndex]!
+      if (onlyDeletes && !isDeleteKind(line.kind)) {
+        continue
+      }
+      const segs = perLine[i]!
+      if (
+        segs.length === 0 ||
+        segs.length > MAX_DIFF_LINE_HIGHLIGHT_SEGMENTS ||
+        budget.segments + segs.length > MAX_DIFF_HIGHLIGHT_SEGMENTS
+      ) {
+        break
+      }
+      budget.segments += segs.length
+      output[targetIndex] = { ...line, segments: segs, highlighted: true }
+    }
+  }
+  const highlightSide = (indices: number[], onlyDeletes = false): void => {
+    if (excludedLines.size === 0) {
+      if (indices.length > 0) {
+        highlightRun(indices, onlyDeletes)
+      }
+      return
+    }
+    let start = 0
+    for (let i = 0; i < indices.length; i += 1) {
+      if (i > start) {
+        for (let k = indices[i - 1]! + 1; k < indices[i]!; k += 1) {
+          if (excludedLines.has(k)) {
+            highlightRun(indices.slice(start, i), onlyDeletes)
+            start = i
+            break
+          }
+        }
+      }
+    }
+    if (start < indices.length) {
+      highlightRun(indices.slice(start), onlyDeletes)
+    }
+  }
+
+  try {
+    if (hasDelete) {
+      highlightSide(eligible.filter((i) => !isDeleteKind(lines[i]!.kind)))
+      highlightSide(
+        eligible.filter((i) => !isAddKind(lines[i]!.kind)),
+        true
+      )
+    } else {
+      highlightSide(eligible)
+    }
+  } catch {
+    return output
+  }
+  return output
 }
 
 export function buildPlainMobileDiffSyntaxLines<TLine extends { text: string }>(
@@ -156,99 +241,87 @@ function getHighlightBoundary(code: string, maxHighlightChars: number): number {
   return boundary > 0 ? boundary + 1 : maxHighlightChars
 }
 
-function flattenLowlightNodes(
-  nodes: LowlightNode[],
-  inheritedKind: MobileSyntaxTokenKind
-): MobileSyntaxSegment[] {
-  const segments: MobileSyntaxSegment[] = []
-  for (const node of nodes) {
+function flattenLowlightNodesInto(
+  nodes: readonly LowlightChild[],
+  inheritedKind: MobileSyntaxTokenKind,
+  out: MobileSyntaxSegment[],
+  maxSegments: number,
+  cursor: { consumedChars: number; limitReached: boolean }
+): void {
+  for (let index = 0; index < nodes.length && !cursor.limitReached; index += 1) {
+    const node = nodes[index]!
+    if (node.type === 'text' && node.value) {
+      if (out.length >= maxSegments && out.at(-1)?.kind !== inheritedKind) {
+        cursor.limitReached = true
+        return
+      }
+      appendSegmentText(out, node.value, inheritedKind)
+      cursor.consumedChars += node.value.length
+    } else if (node.type === 'element') {
+      const kind = tokenKindForClasses(node.properties?.className) ?? inheritedKind
+      flattenLowlightNodesInto(node.children, kind, out, maxSegments, cursor)
+    }
+  }
+}
+
+function splitLowlightNodesByLine(
+  nodes: readonly LowlightChild[],
+  inheritedKind: MobileSyntaxTokenKind,
+  lines: MobileSyntaxSegment[][],
+  cursor: { lineIndex: number }
+): void {
+  for (let index = 0; index < nodes.length; index += 1) {
+    const node = nodes[index]!
     if (node.type === 'text') {
-      appendSegment(segments, { text: node.value ?? '', kind: inheritedKind })
+      const value = node.value
+      if (!value) {
+        continue
+      }
+      let start = 0
+      while (start <= value.length && cursor.lineIndex < lines.length) {
+        const nl = value.indexOf('\n', start)
+        if (nl === -1) {
+          if (start < value.length) {
+            appendSegmentText(lines[cursor.lineIndex]!, value.slice(start), inheritedKind)
+          }
+          break
+        }
+        if (nl > start) {
+          appendSegmentText(lines[cursor.lineIndex]!, value.slice(start, nl), inheritedKind)
+        }
+        cursor.lineIndex += 1
+        start = nl + 1
+      }
       continue
     }
     if (node.type !== 'element') {
       continue
     }
     const kind = tokenKindForClasses(node.properties?.className) ?? inheritedKind
-    for (const segment of flattenLowlightNodes(node.children ?? [], kind)) {
-      appendSegment(segments, segment)
-    }
+    splitLowlightNodesByLine(node.children, kind, lines, cursor)
   }
-  return segments
 }
 
-function tokenKindForClasses(className: unknown): MobileSyntaxTokenKind | null {
-  const classes = Array.isArray(className)
-    ? className.filter((value): value is string => typeof value === 'string')
-    : typeof className === 'string'
-      ? className.split(/\s+/)
-      : []
-
-  const tokens = new Set(classes.map((value) => value.replace(/^hljs-/, '')))
-  // Buckets follow highlight.js's GitHub theme, except `attr` (JSON/YAML keys) is green as on github.com.
-  if (tokens.has('subst')) {
-    return 'plain'
-  }
-  if (hasAny(tokens, ['comment', 'quote'])) {
-    return 'comment'
-  }
-  if (hasAny(tokens, ['keyword', 'doctag', 'template-tag', 'language_'])) {
-    return 'keyword'
-  }
-  if (hasAny(tokens, ['name', 'selector-tag', 'selector-pseudo', 'attr'])) {
-    return 'tag'
-  }
-  if (hasAny(tokens, ['string', 'regexp', 'symbol', 'bullet'])) {
-    return 'string'
-  }
-  if (hasAny(tokens, ['number', 'literal', 'attribute', 'selector-class', 'selector-id'])) {
-    return 'number'
-  }
-  if (hasAny(tokens, ['type', 'built_in'])) {
-    return 'type'
-  }
-  if (hasAny(tokens, ['title', 'function'])) {
-    return 'function'
-  }
-  if (hasAny(tokens, ['variable', 'template-variable'])) {
-    return 'variable'
-  }
-  if (hasAny(tokens, ['meta', 'section'])) {
-    return 'meta'
-  }
-  return null
-}
-
-function hasAny(values: Set<string>, candidates: string[]): boolean {
-  return candidates.some((candidate) => values.has(candidate))
-}
-
-function mergeAdjacentSegments(segments: MobileSyntaxSegment[]): MobileSyntaxSegment[] {
-  const merged: MobileSyntaxSegment[] = []
-  for (const segment of segments) {
-    appendSegment(merged, segment)
-  }
-  return merged
-}
-
-function appendSegment(segments: MobileSyntaxSegment[], segment: MobileSyntaxSegment): void {
-  if (!segment.text) {
+function appendSegmentText(
+  segments: MobileSyntaxSegment[],
+  text: string,
+  kind: MobileSyntaxTokenKind
+): void {
+  if (!text) {
     return
   }
   const previous = segments.at(-1)
-  if (previous?.kind === segment.kind) {
-    previous.text += segment.text
-    return
+  if (previous?.kind === kind) {
+    previous.text += text
+  } else {
+    segments.push({ text, kind })
   }
-  segments.push({ ...segment })
 }
 
-function plainHighlightedLine<TLine extends { text: string }>(
+const plainHighlightedLine = <TLine extends { text: string }>(
   line: TLine
-): MobileHighlightedDiffLine<TLine> {
-  return {
-    ...line,
-    segments: [{ text: line.text, kind: 'plain' }],
-    highlighted: false
-  }
-}
+): MobileHighlightedDiffLine<TLine> => ({
+  ...line,
+  segments: [{ text: line.text, kind: 'plain' }],
+  highlighted: false
+})

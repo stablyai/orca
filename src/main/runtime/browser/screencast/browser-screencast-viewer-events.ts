@@ -9,7 +9,11 @@ import {
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import type { BrowserScreencastParams } from './browser-screencast-contracts'
 
-type ScreencastViewer = { emit?: (event: BrowserScreencastResult) => void; pairedDeviceId?: string }
+type ScreencastViewer = {
+  emit?: (event: BrowserScreencastResult) => void
+  pairedDeviceId?: string
+  isBotShare?: boolean
+}
 
 /** Starts the page events this viewer asked for beyond frames; returns what stops them. */
 export function startScreencastViewerEvents(
@@ -18,7 +22,7 @@ export function startScreencastViewerEvents(
     BrowserScreencastParams,
     'pagePrompts' | 'fileChoosers' | 'agentCursor' | 'downloads' | 'downloadCopyStreams' | 'prints'
   >,
-  { emit, pairedDeviceId }: ScreencastViewer
+  { emit, pairedDeviceId, isBotShare }: ScreencastViewer
 ): (() => void) | null {
   if (!emit) {
     return null
@@ -29,6 +33,7 @@ export function startScreencastViewerEvents(
     stops.push(
       addBrowserPagePromptViewer(page.guestWebContentsId, {
         pairedDeviceId,
+        ownerOnlyAllowed: !isBotShare,
         show: (request) => emit({ type: 'pagePrompt', request }),
         close: (requestId) => emit({ type: 'pagePromptClosed', requestId })
       })
@@ -76,12 +81,14 @@ function watchDownloadsWithCopies(
 ): () => void {
   let stopped = false
   const stop = browserManager.watchDownloads(browserPageId, (event) => {
-    // A client-hosted page's download went to its workspace, not a file this host keeps.
+    // A client-hosted page's download went to its workspace, and a claimed one is deleted once
+    // its feature reads it: neither is a file this host keeps.
     if (
       event.type !== 'downloadFinished' ||
       event.download.status !== 'completed' ||
       !event.download.savePath ||
-      event.download.remoteDestination
+      event.download.remoteDestination ||
+      event.download.claimLabel
     ) {
       emit(event)
       return

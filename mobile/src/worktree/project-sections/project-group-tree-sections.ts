@@ -32,7 +32,7 @@ export type GroupFolderRows = {
   /** The row a project section files a row under. */
   groupingRootOf: (row: Worktree) => Worktree
   /** The rows that count in their own projects: not the folder workspaces, which belong to none,
-   * nor a hidden project's rows, which show only under their folder workspace (#43083). */
+   * nor a hidden project's rows in a folder lane, which show only there (#43083). */
   projectRows: Worktree[]
 }
 
@@ -78,7 +78,9 @@ export function bindGroupFolderRows(
     folderRowsByGroupId,
     bound,
     groupingRootOf: (row) => groupingRoots.get(getWorktreeRowIdentity(row)) ?? displayRootOf(row),
-    projectRows: rows.filter((row) => !folders.has(row) && !isInHiddenProject(row))
+    projectRows: rows.filter(
+      (row) => !folders.has(row) && !(bound.has(row) && isInHiddenProject(row))
+    )
   }
 }
 
@@ -87,7 +89,7 @@ export function planProjectGroupTree<S extends object>(args: {
   entries: readonly ProjectEntry[]
   catalog: Pick<ProjectSectionCatalog, 'projectGroups' | 'projectOrderBy' | 'repoOrder'>
   folderRowsByGroupId: ReadonlyMap<string, Worktree[]>
-  /** While searching, a group with nothing matching is left out, as projects are. */
+  /** Whether search or the project filter has narrowed the list. */
   narrowed: boolean
   projectSection: (entry: ProjectEntry) => S
   groupSection: (key: string, title: string, folderRows: readonly Worktree[]) => S
@@ -119,14 +121,12 @@ export function planProjectGroupTree<S extends object>(args: {
           rows.filter((row) => row.workspaceKind === 'folder-workspace').length
         ])
       ),
+      hideEmptyGroups: args.narrowed,
       projectOrderBy: args.catalog.projectOrderBy,
       repoOrder: args.catalog.repoOrder
     },
     {
       group: (group, depth, count) => {
-        if (args.narrowed && count === 0) {
-          return false
-        }
         groupPath.length = depth
         const key = getProjectGroupHeaderKey(group.id)
         placements.set(key, {

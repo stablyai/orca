@@ -27,7 +27,11 @@ export function branchRefLabels(refs: readonly string[]): ReadonlyMap<string, st
   return new Map(
     refs.map((ref) => {
       const label = branchRefLabel(ref)
-      return [ref, (identities.get(label)?.size ?? 0) > 1 ? ref : label]
+      // A short label starting with refs/ can equal another row's full ref.
+      if (label.startsWith('refs/') || (identities.get(label)?.size ?? 0) > 1) {
+        return [ref, ref]
+      }
+      return [ref, label]
     })
   )
 }

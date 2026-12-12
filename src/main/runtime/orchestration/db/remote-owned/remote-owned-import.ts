@@ -15,16 +15,16 @@ import {
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import {
   abandonRemoteDispatchStop,
+  getRemoteDispatch,
   isRemoteDispatchTerminal,
   recordRemoteDispatchReport,
   recordRemoteDispatchState
 } from './remote-dispatch-records'
-import {
-  adoptRemoteAttempt,
-  currentRemoteAttempt,
-  noteRemoteRunLinkPeerRun
-} from './remote-placements'
+import { recordRemoteDispatchProgress } from './remote-dispatch-progress'
+import { adoptRemoteAttempt, currentRemoteAttempt } from './remote-placements'
+import { noteRemoteRunLinkPeerRun } from './remote-placement-hold'
 import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
+import { workerReportSignInMessage } from '../../workers/launch/worker-agent-computer-words'
 import {
   closeRemoteRunLink,
   getRemoteRunLink,
@@ -62,7 +62,8 @@ export function importRemoteOwnedItem(
   } = { name: server.environment_id }
 ): ImportedRemoteOwnedMail | undefined {
   const parsed = parseRemoteOwnedItem(item)
-  return runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
+  let crewChanged = false
+  const imported = runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
     const link = getRemoteRunLink(db, item.conversationId)
     if (!link || link.environment_id !== server.environment_id) {
       throw unreadable(item, `it names no Run this Orca placed on ${server.environment_id}`)
@@ -93,10 +94,21 @@ export function importRemoteOwnedItem(
       )
     }
     noteRemoteRunLinkPeerRun(db, link.conversation_id, parsed.value.peerRunId)
-    return parsed.kind === 'worker_mail'
-      ? importWorkerMail(db, link, parsed.value, options.deletedChat)
-      : importWorkerState(db, link, parsed.value)
+    if (parsed.kind === 'worker_mail') {
+      crewChanged = Boolean(
+        parsed.value.dispatchId &&
+        parsed.value.taskId &&
+        !getRemoteDispatch(db, parsed.value.dispatchId)
+      )
+      return importWorkerMail(db, link, parsed.value, options.deletedChat)
+    }
+    crewChanged = !parsed.value.progress
+    return importWorkerState(db, link, parsed.value)
   })
+  if (crewChanged) {
+    db.crewChanges.notify()
+  }
+  return imported
 }
 
 type ParsedItem =
@@ -189,15 +201,21 @@ function importWorkerMail(
     from: mail.message.from,
     body: mail.message.body
   })
+  // The server can only say "this computer"; here it has the name this Orca paired it under.
+  const signIn = workerReportSignInMessage(
+    mail.message.payload,
+    link.server_name ?? link.environment_id
+  )
   db.insertMessage({
     id: mail.id,
     from: presented.from,
     to,
     subject: mail.message.subject,
-    body: presented.body,
+    body: signIn ? `${signIn}\n${presented.body}` : presented.body,
     type: mail.message.type,
     priority: mail.message.priority,
     threadId: mail.message.threadId ?? undefined,
+    replyTo: mail.message.replyTo ?? undefined,
     payload: mail.message.payload ?? undefined,
     runId: link.run_id
   })
@@ -219,10 +237,16 @@ function importWorkerState(
   state: RemoteOwnedWorkerState
 ): undefined {
   const { dispatch, task } = state
+  if (state.progress) {
+    recordRemoteDispatchProgress(db, link, dispatch, state.progress)
+    return undefined
+  }
   adoptRemoteAttempt(db, link, {
     taskId: dispatch.taskId,
     dispatchId: dispatch.id,
-    agent: dispatch.agent
+    agent: dispatch.agent,
+    worktreeId: dispatch.worktreeId,
+    earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId
   })
   const record = recordRemoteDispatchState(
     db,

@@ -2,17 +2,22 @@ import { answersThroughOutbox } from '../../shared/agent-session/journal/journal
 // The ends of chat turns their conversation didn't ask for: one adopted for its prompt tells how it
 // went and never what it said; an Orca-typed turn of a chat posting to Slack posts its reply too.
 import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import type { ChatNews } from './external-conversation-chat'
 import type { ConversationEvent } from './external-conversation-events'
 import { connectorFailure } from './external-conversation-failure'
 import type { SlackMirrorTurn } from './slack-mirror'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
-import type { ConversationReplyFill, FilledTurn } from './external-conversation-reply-fill'
+import type {
+  ConversationReplyFill,
+  EndedTurnReplies,
+  FilledTurn
+} from './external-conversation-reply-fill'
+import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import { connectorReplyWords } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { isSlackDirectMessage } from '../../shared/connectors/slack-direct-message'
+import type { TurnLeave } from './external-conversation-thread-leaves'
 export type { SlackMirrorTurn } from './slack-mirror'
 
 export type ChatTurnEnd = {
@@ -26,6 +31,8 @@ export type ChatTurnEnd = {
   workersChecked: () => Promise<unknown>
   /** Still the same signed-in account: false after a reset, so the end reaches no one. */
   current: () => boolean
+  /** A leave of its thread made in this turn, confirmed once as the turn ends. */
+  leave: TurnLeave
 }
 
 /** An adopted turn's end: how it went, never what it said or the links its work opened. A success
@@ -61,7 +68,11 @@ export function endAdoptedTurn(
 
 /** Its reply posts after the owner's words: held while their post failed, until Retry or Dismiss,
  *  across a restart too. A quiet result still ends the turn, with no words. */
-export function endMirroredTurn(end: ChatTurnEnd, mirrored: SlackMirrorTurn): void {
+export function endMirroredTurn(
+  end: ChatTurnEnd,
+  mirrored: SlackMirrorTurn,
+  link: ExternalConversationLink
+): void {
   void end.news.readTurn().then(async (read) => {
     if (!end.current()) {
       return
@@ -70,17 +81,19 @@ export function endMirroredTurn(end: ChatTurnEnd, mirrored: SlackMirrorTurn): vo
     if (!end.current()) {
       return
     }
-    const message = read.lastAssistantMessage
+    const message = turnReply(link, read)
     mirrored.release({
       ...end.ended,
       ...end.turnFor(read),
       origin: 'local',
       mirror: true,
-      ...(message && !isQuietBotResult(message) ? { lastAssistantMessage: message } : {}),
+      ...(message ? { lastAssistantMessage: message } : {}),
       ...(end.news.outcome === 'failure'
         ? { failure: connectorFailure(read.failure, end.agent) }
         : {})
     })
+    // Its line posts on its own once its end is let go and taken, kept owed until it posts.
+    end.leave.settle('held')
   })
 }
 
@@ -115,36 +128,53 @@ export type RepliedTurnEnd = 'told' | 'not-covered' | 'unsafe'
 
 /**
  * A turn that answered requests admitted through the reply outbox: their rows are filled, and a
- * conversation they cover hears the turn's state only (design item 125 §3).
+ * conversation they cover hears the turn's state only (design item 125 §3). A usage-limit-cut
+ * report turn reuses the same pause check and state-only emit with no outbox rows.
  */
 export async function endRepliedTurn(
   end: ChatTurnEnd,
   turn: EndedChatTurn,
   link: ExternalConversationLink,
   links: () => Promise<ConnectorWorkLink[]>,
-  fill: ConversationReplyFill | null | undefined
+  fill: ConversationReplyFill | null | undefined,
+  reportCurrentLink?: () => ExternalConversationLink | undefined
 ): Promise<RepliedTurnEnd> {
   // A reset meanwhile: the end reaches no one, either way.
   if (!end.current()) {
     return 'told'
   }
-  if (!fill || !turn.stamps?.length) {
+  const failure = turnFailure(end, turn)
+  const reportUsageLimit =
+    !turn.stamps?.length &&
+    Boolean(reportCurrentLink) &&
+    answersThroughOutbox(link.source) &&
+    end.news.outcome === 'failure' &&
+    failure.failure?.category === 'usage_limit'
+  if (!fill || (!turn.stamps?.length && !reportUsageLimit)) {
     return 'not-covered'
   }
   if (!turn.turnItemId) {
-    return 'unsafe'
+    return reportUsageLimit ? 'not-covered' : 'unsafe'
   }
-  const failure = turnFailure(end, turn)
   let threw = false
+  const stamps = turn.stamps ?? []
   const { covered, resumesAt } = await fill({
     sessionId: end.news.sessionId,
     turnItemId: turn.turnItemId,
-    stamps: turn.stamps,
+    stamps,
+    ...(reportUsageLimit ? { reportUsageLimit: true as const } : {}),
     ...(turn.opener ? { openerItemId: turn.opener.itemId } : {}),
     outcome: end.news.outcome,
-    prose: turn.turnProse ?? '',
+    ...(turn.steered ? { steered: true as const } : {}),
+    prose: (link.bot ? turn.turnBotProse : turn.turnProse) ?? '',
+    ...(link.bot && turn.turnProse ? { earlierProse: turn.turnProse } : {}),
+    toolsRan: turn.turnToolsRan === true,
+    postsUntil: end.ended.at,
+    // A leave line owed at this end would post before a retry's answer: no retry then.
+    ...(end.leave.owed ? { left: true as const } : { live: true as const }),
+    ...(turn.turnAnsweredOthers ? {} : retryAskerOf(turn.opener?.body, stamps)),
     bot: Boolean(link.bot),
-    links: link.bot ? await links() : [],
+    links: link.bot && !reportUsageLimit ? await links() : [],
     ...turnTimesOf(end.ended),
     ...failure
   }).catch((error: unknown): FilledTurn => {
@@ -156,7 +186,9 @@ export async function endRepliedTurn(
   // rows were already sent and gone or the fill failed (recovery drains what is left): never also as
   // a full end.
   const outboxed =
-    covered.has(link.externalId) || (answersThroughOutbox(link.source) && stampsName(turn, link))
+    reportUsageLimit ||
+    covered.has(link.externalId) ||
+    (answersThroughOutbox(link.source) && stampsName(turn, link))
   if (!end.current()) {
     return 'told'
   }
@@ -164,7 +196,15 @@ export async function endRepliedTurn(
     return threw ? 'unsafe' : 'not-covered'
   }
   await end.workersChecked()
-  if (end.current()) {
+  const liveLink = reportCurrentLink?.()
+  if (
+    end.current() &&
+    (!reportUsageLimit ||
+      (liveLink !== undefined &&
+        liveLink.bot?.kind !== 'bot-chat' &&
+        liveLink.source === link.source &&
+        liveLink.externalId === link.externalId))
+  ) {
     // The cloud keeps the thread's failure from whichever of this and the reply lands last.
     // Paused with a time the app shows: the thread says when it picks the work up (Phase 1 §4).
     end.emit({
@@ -182,7 +222,10 @@ export async function endRepliedTurn(
           }
         : {})
     })
+    end.leave.settle('end')
+    return 'told'
   }
+  end.leave.settle()
   return 'told'
 }
 
@@ -246,6 +289,40 @@ function ownerDmAnswer(link: ExternalConversationLink, turn: EndedChatTurn): boo
 
 /** The words a turn's end carries: a bot's quiet marker carries none, however many turns it ended. */
 export function turnReply(link: ExternalConversationLink, turn: EndedChatTurn): string | undefined {
-  const message = turn.lastAssistantMessage
-  return link.bot && message && isQuietBotResult(message) ? undefined : message
+  if (!link.bot) {
+    return turn.lastAssistantMessage
+  }
+  const message = turn.turnBotProse || turn.lastAssistantMessage
+  return message ? (connectorReplyWords(message, { bot: true }) ?? undefined) : undefined
+}
+
+/** How a retry of the turn is asked, only when one request opened it (or a continuation of one cut
+ *  request) and the turn answered no other. A turn that answered several requests gets no retry. */
+export function retryAskerOf(
+  body: AgentJournalItemBody | undefined,
+  stamps: readonly { account: string; deliveryId: string; carried?: readonly string[] }[]
+): Pick<EndedTurnReplies, 'askedBy'> {
+  const opener = body?.kind === 'message' ? body : undefined
+  const claimed = opener?.connectorClaim?.origin
+  const one = opener?.connectorDelivery ?? claimed?.[0]
+  if (
+    !opener ||
+    !one ||
+    // A carried delivery is another request folded into this one: no single request then.
+    one.carried?.length ||
+    !stamps.every(
+      (stamp) =>
+        stamp.account === one.account &&
+        stamp.deliveryId === one.deliveryId &&
+        !stamp.carried?.length
+    )
+  ) {
+    return {}
+  }
+  // Orca's own ask, like its continuations: no person's name on it, so the chat never shows it as
+  // theirs, and it acts for someone Orca can't name, never the owner.
+  const { connectorConversation } = opener
+  return {
+    askedBy: { origin: 'connector', ...(connectorConversation ? { connectorConversation } : {}) }
+  }
 }

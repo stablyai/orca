@@ -1,15 +1,70 @@
 import type { RuntimeNotifier } from './runtime-notifier-contract'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { OrcaRuntimeWithPtyController } from '../../terminal/lifecycle/orca-runtime-pty-controller'
+import {
+  guardDesktopSurface,
+  guardWindowRelays,
+  setWindowPtyRelayLists,
+  type WindowRelayLists
+} from './window-relay-guard'
+import { setRuntimeDesktopSurfaceGate } from '../../construction/runtime-desktop-surface'
+import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+import { windowOwns } from '../../session-tabs/person/person-workspace-target'
+
+/** A workspace, or a terminal whose tabs' workspace is its holder's list. */
+export type WindowTarget = string | Pick<RuntimePtyWorktreeRecord, 'worktreeId'>
 
 export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyController {
   setNotifier(notifier: RuntimeNotifier | null): void {
-    this.notifier = notifier
+    const lists = this.windowRelayLists()
+    this.notifier = notifier ? guardWindowRelays(notifier, lists) : null
+    setRuntimeDesktopSurfaceGate(notifier ? (surface) => guardDesktopSurface(surface, lists) : null)
+    setWindowPtyRelayLists(notifier ? lists : null)
     if (notifier) {
       this.repositoryForkBackfill.start()
+      queueMicrotask(() => this.retrySleptMailboxWakes())
     }
+  }
+
+  /** The window's notifier for a workspace's tabs, or a terminal's; none for a teammate's own
+   *  workspace, which no window shows. */
+  protected windowNotifierFor(of: WindowTarget): RuntimeNotifier | null {
+    return windowOwns(this.tabWorkspaceOf(of)) ? this.notifier : null
+  }
+
+  /** The workspace whose tabs a target is: itself, or the one a terminal is filed under. */
+  protected tabWorkspaceOf(of: WindowTarget): string {
+    return typeof of === 'string' ? of : of.worktreeId
+  }
+
+  /** A live terminal's record, for where its facts go (`isOwnerPty`). */
+  ptyRecordOf(
+    ptyId: string
+  ): Pick<RuntimePtyWorktreeRecord, 'worktreeId' | 'title' | 'manualTitle'> | undefined {
+    return this.ptysById.get(ptyId)
+  }
+
+  protected abstract getPtyRecordForPaneKey(paneKey: string): RuntimePtyWorktreeRecord | null
+
+  /** The terminal a pane's status is about, live or kept after it ended, for where it goes. */
+  ptyOfStatusPane(paneKey: string): Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'worktreeId'> | null {
+    return this.getPtyRecordForPaneKey(paneKey)
   }
 
   protected countTerminalSideEffectConsumingClientEventListeners(): number {
     return this.clientEvents.countTerminalSideEffectConsumers()
+  }
+
+  /** What the window guard reads to tell a teammate's own workspace's PTYs, pages and tabs. */
+  protected windowRelayLists(): WindowRelayLists {
+    return {
+      heldPty: (ptyId) => this.isTeammatePtyId(ptyId),
+      heldPage: (browserPageId) => {
+        const registry = getRuntimeBrowserPageRegistry(this)
+        const page = registry.getPage(browserPageId)
+        // Filed under a teammate's own workspace, or theirs while it starts.
+        return page ? !windowOwns(page.workspaceId) : registry.heldBy(browserPageId) !== null
+      }
+    }
   }
 }

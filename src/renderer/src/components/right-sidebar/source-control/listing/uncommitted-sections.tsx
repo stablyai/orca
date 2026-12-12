@@ -31,7 +31,7 @@ import type { SourceControlRowOpenEvent } from './split-open'
 const SECTION_LABELS: Record<SourceControlDisplaySectionArea, { key: string; fallback: string }> = {
   staged: {
     key: 'auto.components.right.sidebar.SourceControl.48a003c1b1',
-    fallback: 'Staged Changes'
+    fallback: 'Staged'
   },
   unstaged: {
     key: 'auto.components.right.sidebar.SourceControl.d4ef4bafc5',
@@ -89,6 +89,7 @@ export function SourceControlUncommittedSections(props: {
   handleUnstage: (path: string, oldPath?: string) => Promise<void>
   requestDiscardEntry: (entry: GitStatusEntry) => void
   diffCommentCountByPath: Map<string, number>
+  workingTreeAbsentPaths: ReadonlySet<string>
 }): React.JSX.Element {
   const embedded = useSourceControlScope() !== null
   const t = useTranslate()
@@ -113,7 +114,12 @@ export function SourceControlUncommittedSections(props: {
             <SectionHeader
               label={t(sectionLabel.key, sectionLabel.fallback)}
               count={items.length}
-              conflictCount={items.filter((entry) => entry.conflictStatus === 'unresolved').length}
+              // The Conflicts section's own count already says it; repeating it reads as a duplicate.
+              conflictCount={
+                id === 'conflicts'
+                  ? 0
+                  : items.filter((entry) => entry.conflictStatus === 'unresolved').length
+              }
               isCollapsed={isCollapsed}
               onToggle={() => props.toggleSection(id)}
               actions={
@@ -207,6 +213,7 @@ export function SourceControlUncommittedSections(props: {
                   handleUnstage={props.handleUnstage}
                   requestDiscardEntry={props.requestDiscardEntry}
                   diffCommentCountByPath={props.diffCommentCountByPath}
+                  workingTreeAbsentPaths={props.workingTreeAbsentPaths}
                 />
               </div>
             )}

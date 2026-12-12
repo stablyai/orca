@@ -11,6 +11,26 @@ export const sameBand = (a: readonly RowPick[], b: readonly RowPick[]): boolean 
 /** A row by its uid and where it was: found there at once unless the rows have moved since. */
 export type RowPick = { uid: string; at: number }
 
+/** A window's range, and the rows it drew there (uid and place), which an update finds again. */
+export type WindowRange = { start: number; end: number; band: readonly RowPick[] }
+
+/** Whether `range` already covers `items[start..end)` at the exact same positions and UIDs. */
+export function sameWindowRange(
+  range: WindowRange,
+  items: readonly BotItem[],
+  start: number,
+  end: number
+): boolean {
+  return (
+    range.start === start &&
+    range.end === end &&
+    range.band.length === end - start &&
+    range.band.every(
+      (pick, offset) => pick.at === start + offset && items[pick.at]?.uid === pick.uid
+    )
+  )
+}
+
 export type IndexOf = (pick: RowPick | null) => number
 /** How far from where it was a pick is looked for before the whole list is indexed. */
 export const NEAR_ROWS = 8

@@ -5,14 +5,18 @@ import type {
   TabContentType,
   TabGroup
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { resolveUnifiedTabLabel } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import {
+  disambiguatePlainShellTabTitles,
+  resolveUnifiedTabLabel,
+  type PlainShellDisambiguatedLabel
+} from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import { resolveTerminalDisplayLabel } from '../../../../../shared/workspace-layout/tab-groups/terminal-display-label'
+import { readLiveTabLabel } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '../../../store/types'
 import { sanitizeRecentTabIds } from '../../../store/slices/tabs/tab-selection-history'
-import {
-  getActiveTabNavOrder,
-  type VisibleTabRef
-} from '../../../lib/workspace/tabs/order/group-tab-order'
+import type { VisibleTabRef } from '../../../lib/workspace/tabs/order/group-tab-order'
+import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
 import {
   getActiveEntityIdForTabType,
   type TypeCyclableTab
@@ -87,11 +91,28 @@ function getTabLabel(
   tab: Tab | undefined,
   generatedTitlesEnabled: boolean,
   fallback: string,
-  state: AppState
+  state: AppState,
+  worktreeId: string,
+  disambiguatedTerminalTitles: ReadonlyMap<string, PlainShellDisambiguatedLabel>
 ): string {
-  return tab?.contentType === 'agent-session'
-    ? readStructuredChatTabName(tab, state)
-    : resolveUnifiedTabLabel(tab, generatedTitlesEnabled, fallback)
+  const effectiveTab =
+    tab && readLiveTabLabel(tab.id, tab.label) !== tab.label
+      ? { ...tab, label: readLiveTabLabel(tab.id, tab.label) }
+      : tab
+  if (effectiveTab?.contentType === 'agent-session') {
+    return readStructuredChatTabName(effectiveTab, state)
+  }
+  if (effectiveTab?.contentType === 'terminal') {
+    return resolveTerminalDisplayLabel({
+      tab: effectiveTab,
+      worktreeTerminalTabs: state.tabsByWorktree?.[effectiveTab.worktreeId] ?? [],
+      generatedTitlesEnabled,
+      disambiguatedTitles:
+        effectiveTab.worktreeId === worktreeId ? disambiguatedTerminalTitles : undefined,
+      fallback
+    })
+  }
+  return resolveUnifiedTabLabel(effectiveTab, generatedTitlesEnabled, fallback)
 }
 
 function toSwitcherItem(
@@ -99,13 +120,22 @@ function toSwitcherItem(
   tabById: ReadonlyMap<string, Tab>,
   dirtyFileIds: ReadonlySet<string>,
   generatedTitlesEnabled: boolean,
-  state: AppState
+  state: AppState,
+  worktreeId: string,
+  disambiguatedTerminalTitles: ReadonlyMap<string, PlainShellDisambiguatedLabel>
 ): RecentTabSwitcherItem {
   const backingTab = entry.tabId ? tabById.get(entry.tabId) : undefined
   return {
     ...entry,
     key: getVisibleTabKey(entry),
-    label: getTabLabel(backingTab, generatedTitlesEnabled, entry.id, state),
+    label: getTabLabel(
+      backingTab,
+      generatedTitlesEnabled,
+      entry.id,
+      state,
+      worktreeId,
+      disambiguatedTerminalTitles
+    ),
     contentType: backingTab?.contentType ?? (entry.type === 'editor' ? 'editor' : entry.type),
     isDirty: entry.type === 'editor' && dirtyFileIds.has(entry.id)
   }
@@ -156,7 +186,7 @@ export function buildRecentTabSwitcherModel(
   worktreeId: string,
   mode: CtrlTabOrderMode
 ): RecentTabSwitcherModel | null {
-  const visibleEntries = getActiveTabNavOrder(state, worktreeId)
+  const visibleEntries = displayedTabNavOrder(state, worktreeId).refs
   if (visibleEntries.length <= 1) {
     return null
   }
@@ -170,9 +200,21 @@ export function buildRecentTabSwitcherModel(
       .map((file) => file.id)
   )
   const generatedTitlesEnabled = state.settings?.tabAutoGenerateTitle === true
+  const disambiguatedTerminalTitles = disambiguatePlainShellTabTitles(
+    state.tabsByWorktree?.[worktreeId] ?? [],
+    generatedTitlesEnabled
+  )
   const itemByKey = new Map(
     visibleEntries.map((entry) => {
-      const item = toSwitcherItem(entry, tabById, dirtyFileIds, generatedTitlesEnabled, state)
+      const item = toSwitcherItem(
+        entry,
+        tabById,
+        dirtyFileIds,
+        generatedTitlesEnabled,
+        state,
+        worktreeId,
+        disambiguatedTerminalTitles
+      )
       return [item.key, item] as const
     })
   )

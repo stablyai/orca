@@ -7,6 +7,14 @@ import { previousAgentSessionRuntimeStartedAt } from '../records/agent-session-r
 import { agentSessionRuntimeIncarnation } from '../records/agent-session-runtime-attribution'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import {
+  listProviderRelaysAtLaunch,
+  providerRelayChatsIdleStoppedThisRun,
+  providerRelayRunLiveness
+} from '../../../provider-relay/app-provider-relays'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { isUnplannedAgentSessionOrcaStop } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
+import type { KeptAgentRebind } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-kept-agent'
 
 export const STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER =
   'trusted-local:launch-continuation'
@@ -27,6 +35,11 @@ export type StructuredAgentSessionLaunchContinuation = {
   /** Whether this start continued on its own. Off, every cut waits for the person, and only a
    *  dismissal tells a coordinator. */
   automatic: boolean
+  /** Kept chats whose agent ended before its reattach, cut once every reattach settled. */
+  goneCut?: Promise<ReadonlySet<string>>
+  /** No continuation ran (no host, or it failed), or the last run's record or offers could not be
+   *  read, so the sets above may not say all the last run cut. */
+  cutUnknown?: true
 }
 
 export type StructuredAgentSessionLaunchContinuationDeps = {
@@ -34,21 +47,94 @@ export type StructuredAgentSessionLaunchContinuationDeps = {
     StructuredAgentSessionRestartResume,
     'adoptCrashCuts' | 'continueAfterRestart' | 'passOverAutomatic' | 'list' | 'listFailures'
   >
-  store: Pick<AgentSessionRecordStore, 'listHeldSessionIds' | 'replacedRuntime'>
+  store: Pick<AgentSessionRecordStore, 'listHeldSessionIds' | 'replacedRuntime'> &
+    Partial<Pick<AgentSessionRecordStore, 'isSessionExplicitlyClosed' | 'readOnly'>>
   /** When this process started: what settlement wrote since then is this start's reading of the crash. */
   startedAt: number
-  /** When the run that just ended started; unknown when no earlier run left a record. */
-  previousRunStartedAt: () => Promise<number | undefined>
+  /** When the run that just ended started; undefined when no earlier run left a record, null when
+   *  one could not be read. */
+  previousRunStartedAt: () => Promise<number | null | undefined>
   resumeWorkOnRestart: () => boolean
+  /** Chats whose agent the terminal host kept running; they were never cut and reattach live. */
+  keptRunning?: () => Promise<ReadonlySet<string>>
+  /** Chats whose detached agent the terminal host idle-stopped after its work ended: not cut. */
+  finishedWhileDetached?: () => ReadonlySet<string>
+  rebindKeptAgent?: (sessionId: string) => Promise<KeptAgentRebind>
 }
+
+function isExplicitlyClosedSession(
+  store: StructuredAgentSessionLaunchContinuationDeps['store'],
+  sessionId: string
+): boolean {
+  return store.readOnly !== true && store.isSessionExplicitlyClosed?.(sessionId) === true
+}
+
+/** Reattaches are cheap (no agent starts), but a burst of them still shares the startup. */
+const KEPT_REBIND_CONCURRENCY = 4
 
 export async function continueStructuredAgentSessionsAtLaunch(
   deps: StructuredAgentSessionLaunchContinuationDeps,
   onReserved: (rows: StructuredAgentSessionResumeCandidate[]) => void = () => {}
 ): Promise<StructuredAgentSessionLaunchContinuation> {
+  const listedKept = (await deps.keptRunning?.().catch(() => null)) ?? new Set<string>()
+  // Kept chats reattach beside the offers below, which never wait on them; one whose agent ended
+  // meanwhile was cut after all and takes the ordinary crash cut once its reattach settles.
+  const gone = new Set<string>()
+  const rebinds = mapWithConcurrency(
+    [...listedKept],
+    KEPT_REBIND_CONCURRENCY,
+    async (sessionId) => {
+      const rebound = await (
+        deps.rebindKeptAgent?.(sessionId) ?? Promise.resolve('unresolved')
+      ).catch((error: unknown) => {
+        console.warn('[agent-session] reattaching a kept chat agent failed', error)
+        return 'unresolved' as const
+      })
+      if (rebound === 'gone') {
+        gone.add(sessionId)
+      }
+    }
+  )
+  const continued = continueColdChats(deps, listedKept, onReserved)
+  // A kept agent that ended before its reattach takes the ordinary crash cut, after the offers.
+  const goneCut: Promise<ReadonlySet<string>> = Promise.all([rebinds, continued.catch(() => null)])
+    .then(async () => {
+      const held = new Set(gone.size > 0 ? deps.store.listHeldSessionIds() : [])
+      const cuts = [...gone].flatMap((sessionId) => {
+        const replaced = deps.store.replacedRuntime(sessionId)
+        return held.has(sessionId) &&
+          replaced?.runtime &&
+          !isExplicitlyClosedSession(deps.store, sessionId)
+          ? [{ sessionId, crashedRuntime: replaced.runtime }]
+          : []
+      })
+      if (cuts.length > 0) {
+        await deps.restartResume.adoptCrashCuts(cuts, deps.startedAt)
+      }
+      return new Set(cuts.map(({ sessionId }) => sessionId))
+    })
+    .catch((error: unknown) => {
+      console.warn('[agent-session] cutting kept chats whose agent ended failed', error)
+      return new Set<string>()
+    })
+  return continued.then((result) => ({ ...result, goneCut }))
+}
+
+async function continueColdChats(
+  deps: StructuredAgentSessionLaunchContinuationDeps,
+  kept: ReadonlySet<string>,
+  onReserved: (rows: StructuredAgentSessionResumeCandidate[]) => void
+): Promise<StructuredAgentSessionLaunchContinuation> {
+  const finished = deps.finishedWhileDetached?.() ?? new Set<string>()
   const heldByLastRun = deps.store
     .listHeldSessionIds()
-    .filter((sessionId) => deps.store.replacedRuntime(sessionId)?.runtime !== undefined)
+    .filter(
+      (sessionId) =>
+        !kept.has(sessionId) &&
+        !finished.has(sessionId) &&
+        !isExplicitlyClosedSession(deps.store, sessionId) &&
+        deps.store.replacedRuntime(sessionId)?.runtime !== undefined
+    )
   const offers = async () => [
     ...(await deps.restartResume.list()),
     ...(await deps.restartResume.listFailures())
@@ -59,7 +145,8 @@ export async function continueStructuredAgentSessionsAtLaunch(
   // person still gets the offer.
   const cuts = heldByLastRun.flatMap((sessionId) => {
     const replaced = deps.store.replacedRuntime(sessionId)
-    return replaced?.runtime && (replaced.runtimeEnd === 'crash' || !offered.has(sessionId))
+    return replaced?.runtime &&
+      (isUnplannedAgentSessionOrcaStop(replaced.runtimeEnd) || !offered.has(sessionId))
       ? [{ sessionId, crashedRuntime: replaced.runtime }]
       : []
   })
@@ -69,22 +156,27 @@ export async function continueStructuredAgentSessionsAtLaunch(
   const recordedBy = Date.now()
   // A crash offer is recorded by this start, so it is always newer than the run it read.
   const since = await deps.previousRunStartedAt()
+  // Unread offers, or a run that cannot be told apart, leave the cut set incomplete.
+  let cutUnknown = since === null
   const cutByLastRun = async (continued: ReadonlySet<string> = new Set()) => {
     const recorded = await offers()
       .then((rows) =>
         rows.flatMap((offer) =>
-          since === undefined || offer.recordedAt < since ? [] : [offer.sessionId]
+          since === undefined || since === null || offer.recordedAt < since ? [] : [offer.sessionId]
         )
       )
       .catch((error: unknown) => {
         console.warn('[agent-session] reading restart offers after continuing failed', error)
+        cutUnknown = true
         return []
       })
     return new Set([...heldByLastRun, ...recorded].filter((sessionId) => !continued.has(sessionId)))
   }
+  const unknownCut = () => (cutUnknown ? { cutUnknown: true as const } : {})
   try {
     if (!deps.resumeWorkOnRestart()) {
-      return { continued: new Set(), automatic: false, cutByLastRun: await cutByLastRun() }
+      const cut = await cutByLastRun()
+      return { continued: new Set(), automatic: false, cutByLastRun: cut, ...unknownCut() }
     }
     const answer = await deps.restartResume.continueAfterRestart(
       undefined,
@@ -105,7 +197,8 @@ export async function continueStructuredAgentSessionsAtLaunch(
         outcome.outcome === 'refused' ? [] : [outcome.sessionId]
       )
     )
-    return { continued, answer, automatic: true, cutByLastRun: await cutByLastRun(handedOff) }
+    const cut = await cutByLastRun(handedOff)
+    return { continued, answer, automatic: true, cutByLastRun: cut, ...unknownCut() }
   } finally {
     // Only this launch continues on its own what the last run cut; later launches leave it to a
     // person. A failure here must not hide what this launch already continued.
@@ -130,7 +223,23 @@ export function structuredAgentSessionLaunchContinuationDeps(
             host.deps.journalDatabase.stateDirectory,
             agentSessionRuntimeIncarnation()
           ),
-        resumeWorkOnRestart
+        resumeWorkOnRestart,
+        keptRunning: async () => {
+          await listProviderRelaysAtLaunch()
+          // Held chats whose run may still be going; each relayed run asks only its daemon start.
+          const held = host.deps.store
+            .listHeldSessionIds()
+            .filter((sessionId) => !isExplicitlyClosedSession(host.deps.store, sessionId))
+          const verdicts = await Promise.all(
+            held.map(async (sessionId) => {
+              const record = host.deps.store.getRecord(sessionId)
+              return record ? providerRelayRunLiveness(record) : 'gone'
+            })
+          )
+          return new Set(held.filter((_, index) => verdicts[index] !== 'gone'))
+        },
+        finishedWhileDetached: providerRelayChatsIdleStoppedThisRun,
+        rebindKeptAgent: host.mutations.rebindKeptAgent
       }
     : undefined
 }
@@ -182,7 +291,8 @@ export class StructuredAgentSessionLaunchContinuationOnce {
     const nothing = {
       continued: new Set<string>(),
       automatic: false,
-      cutByLastRun: new Set<string>()
+      cutByLastRun: new Set<string>(),
+      cutUnknown: true as const
     }
     if (!deps) {
       this.resolvedEmpty = !this.started

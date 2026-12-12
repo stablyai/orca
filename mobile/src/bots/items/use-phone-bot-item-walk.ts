@@ -1,5 +1,5 @@
-// Next and previous item on the item page, as the desktop's stepper walks: through the list the item was
-// opened from, fixed at open. Stepping onto a Closed item not read yet reads the next page first; the
+// Next and previous item on the item page, as the desktop's stepper walks: through the section the item
+// was opened from, fixed at open. Stepping onto a Closed item not read yet reads the next page first; the
 // current item stays up meanwhile. An item opened from elsewhere (a link, Needs you) has no walk.
 import { useEffect, useRef, useState } from 'react'
 import type { BotItem } from '../../../../src/shared/bots/bot-items'
@@ -10,6 +10,7 @@ import {
   type BotItemWalk
 } from '../../../../src/shared/bots/bot-item-walk'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { afterNeedsYouAnswers } from './needs-you-held-answers'
 import type { PhoneBotItems } from './use-phone-bot-items'
 
 type Open = {
@@ -97,11 +98,13 @@ export function usePhoneBotItemWalk({
   }
 
   return {
-    /** Opens `item` from the list, with `walk` the list as it shows now. */
-    open: ({ uid }: BotItem, walk: BotItemWalk) => {
-      setOpen(botItemWalkIndex(walk, uid) !== null ? { from: uid, uid, walk } : null)
-      pager.open(`item:${uid}`)
-    },
+    /** Opens `item` from the list, with `walk` its section as it shows now; null: no walk. Its held
+     *  Needs you answer goes first, so its page never asks it again. */
+    open: ({ uid }: BotItem, walk: BotItemWalk | null) =>
+      afterNeedsYouAnswers(() => {
+        setOpen(walk ? { from: uid, uid, walk } : null)
+        pager.open(`item:${uid}`)
+      }),
     /** The item shown on the page opened on `from`, and its stepper; none without a walk. */
     shown: (from: string): { uid: string; stepper: PhoneBotItemStepper | null } => {
       if (open?.from !== from) {

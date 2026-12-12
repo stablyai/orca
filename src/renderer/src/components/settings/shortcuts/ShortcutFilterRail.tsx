@@ -18,6 +18,7 @@ export type ShortcutRowModel = {
   groupTitle: string
   effective: readonly string[]
   modified: boolean
+  clearOnly: boolean
   warnings: readonly string[]
   terminalStatus?: ShortcutTerminalStatus
 }
@@ -109,6 +110,7 @@ export function matchesShortcutLocalSearch(
 }
 
 export function ShortcutFilterRail({
+  searchInputRef,
   query,
   onQueryChange,
   filter,
@@ -117,6 +119,7 @@ export function ShortcutFilterRail({
   visibleCount,
   totalCount
 }: {
+  searchInputRef: React.Ref<HTMLInputElement>
   query: string
   onQueryChange: (value: string) => void
   filter: ShortcutFilter
@@ -146,6 +149,7 @@ export function ShortcutFilterRail({
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
+            ref={searchInputRef}
             id="shortcut-filter-search"
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}

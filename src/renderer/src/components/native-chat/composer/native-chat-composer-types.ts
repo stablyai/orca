@@ -18,9 +18,9 @@ export type NativeChatRoomMention = {
   /** Stable identity for "recently mentioned", so a rename keeps its place. */
   recentKey?: string
   icon: React.ReactNode
-  /** A second line, such as what a bot is for; `@` matches it too. */
+  /** What a bot is for: `@` matches it and the hover title shows it, but the row does not. */
   detail?: string
-  /** A second line shown as written, in place of "For: …" (the chat's own bot: "Your other chats"). */
+  /** A line shown after the name, as written (the chat's own bot: "Your other chats"). */
   note?: string
   /** Shown before the note, such as an agent's status. */
   noteIcon?: React.ReactNode
@@ -51,7 +51,12 @@ export type NativeChatComposerProps = {
   /** Tab hosting the agent; used to resolve the live ptyId + runtime settings. */
   terminalTabId: string
   /** Input-only edit session: every submit saves, Escape cancels, and send-only actions are absent. */
-  editSession?: { save: () => void; cancel: () => void; canSave: boolean }
+  editSession?: {
+    save: () => void
+    cancel: () => void
+    canSave: boolean
+    saveBlockedReason?: string
+  }
   /** Stable split-leaf identity; unlike a PTY id, this survives reconnects. */
   paneKey: string
   /** Unsent-draft owner; defaults to paneKey, while structured chats share conversation scope. */
@@ -131,4 +136,16 @@ export type NativeChatComposerHandle = {
   contains: (node: Node | null) => boolean
   /** Sends the draft as Enter would, for a send control outside the composer. */
   submit?: () => void
+  /** Why notes can't go with the current draft now: this box is editing a queued message, is setting
+   *  a goal (which takes no images), or Enter would run the draft as a command. Null when Enter would
+   *  send it to the agent as a message. */
+  notesBlocked?: () => 'unavailable' | 'images' | 'editing' | 'goal' | 'command' | null
+  /** Attaches an image Orca drew as a chip, like a paste; resolves its attachment id. */
+  attachGeneratedImage?: (
+    image: Blob,
+    generated?: NativeChatGeneratedImageBytes
+  ) => Promise<string | null>
 }
+
+/** An image Orca drew, read ahead: its PNG bytes, and the file name it is saved under. */
+export type NativeChatGeneratedImageBytes = { png?: Uint8Array; fileName?: string }

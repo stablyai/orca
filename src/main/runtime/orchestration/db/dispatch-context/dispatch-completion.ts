@@ -97,11 +97,14 @@ export function failActiveDispatchForTask(
 
 // Late heartbeats from settled Dispatches must not mask a hung retry.
 export function recordHeartbeat(this: OrchestrationDb, dispatchId: string, at: string): void {
-  this.db
-    .prepare(
-      "UPDATE dispatch_contexts SET last_heartbeat_at = ? WHERE id = ? AND status = 'dispatched'"
-    )
-    .run(at, dispatchId)
+  // Heartbeats update only last_heartbeat_at; suppress worker-status notices that repeat host lineage reads.
+  this.withoutWorkerStatusNotice(() => {
+    this.db
+      .prepare(
+        "UPDATE dispatch_contexts SET last_heartbeat_at = ? WHERE id = ? AND status = 'dispatched'"
+      )
+      .run(at, dispatchId)
+  })
 }
 
 export function failDispatch(
@@ -113,9 +116,10 @@ export function failDispatch(
   // Reserve the WAL writer before reading to prevent SQLITE_BUSY_SNAPSHOT.
   const transaction = beginLifecycleWriteTransaction(this.db, FAIL_DISPATCH_SAVEPOINT)
   try {
-    const before = this.db.prepare('SELECT * FROM dispatch_contexts WHERE id = ?').get(ctxId) as
-      | DispatchContextRow
-      | undefined
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DISPATCH_CONTEXT_COLUMN_LIST names every DispatchContextRow column.
+    const before = this.db
+      .prepare(`SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts WHERE id = ?`)
+      .get(ctxId) as DispatchContextRow | undefined
     const workerBefore = this.getWorkerDispatch(ctxId)
     if (!before || !['pending', 'dispatched'].includes(before.status)) {
       const worker = workerBefore
@@ -205,9 +209,10 @@ export function failDispatch(
       })
     }
     this.closeQuestionsForDispatch(ctxId)
-    const updated = this.db.prepare('SELECT * FROM dispatch_contexts WHERE id = ?').get(ctxId) as
-      | DispatchContextRow
-      | undefined
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DISPATCH_CONTEXT_COLUMN_LIST names every DispatchContextRow column.
+    const updated = this.db
+      .prepare(`SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts WHERE id = ?`)
+      .get(ctxId) as DispatchContextRow | undefined
     commitLifecycleWriteTransaction(this.db, transaction)
     return updated
   } catch (cause) {

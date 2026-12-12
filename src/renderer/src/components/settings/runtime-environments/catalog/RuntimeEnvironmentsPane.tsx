@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { useAppStore } from '@/store/index'
+import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { EphemeralVmRuntimesSection } from '../../virtual-machines/runtimes/EphemeralVmRuntimesSection'
@@ -15,12 +16,13 @@ import {
   RuntimeEnvironmentSwitchDialog
 } from './runtime-environment-dialogs'
 import { RuntimeAddServerDialog } from '../pairing/runtime-add-server-dialog'
-import { RuntimeDefaultHostRow } from './runtime-default-host-row'
+import { RuntimeDefaultHostFallback } from './runtime-default-host-fallback'
 import { RuntimeInstallServerDialog } from '../managed-servers/runtime-install-server-dialog'
 import { RuntimeServerList } from '../server-rows/runtime-server-list'
 import { RuntimeServerListHeader } from '../server-rows/runtime-server-list-header'
 import { RuntimeShareComputerSection } from '../pairing/runtime-share-computer-section'
 import { useRuntimeServersPage } from '../runtime-servers-page-context'
+import { openRemoteServerUpdateDialog } from '../updates/RemoteServerUpdateDialog'
 import { WslHostsSection } from '../../wsl/hosts/WslHostsSection'
 import { useManagedServerCatalog } from '../managed-servers/use-managed-server-catalog'
 import { useRuntimeEnvironmentCatalog } from './use-runtime-environment-catalog'
@@ -44,15 +46,13 @@ export function RuntimeEnvironmentsPane({
   addServerIntentSignal
 }: RuntimeEnvironmentsPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const { dialog, setDialog, restoreAddFocus } = useRuntimeServersPage()
+  const { dialog, setDialog, restoreAddFocus, addButtonRef } = useRuntimeServersPage()
   const [pendingSwitchValue, setPendingSwitchValue] = useState<string | null>(null)
+  const switchTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [pendingRemove, setPendingRemove] = useState<PublicKnownRuntimeEnvironment | null>(null)
-  const remoteServerUpdates = useAppStore((state) => state.remoteServerUpdates)
+  const remoteServerUpdates = useRemoteServerUpdates()
   const remoteServerUpdatesRunning = useAppStore((state) => state.remoteServerUpdatesRunning)
   const refreshRemoteServerUpdates = useAppStore((state) => state.refreshRemoteServerUpdates)
-  const setRemoteServerUpdateDialogOpen = useAppStore(
-    (state) => state.setRemoteServerUpdateDialogOpen
-  )
   const consumedAddServerIntentSignalRef = useRef(0)
   const {
     environments,
@@ -120,6 +120,18 @@ export function RuntimeEnvironmentsPane({
   useEffect(() => {
     void refreshRemoteServerUpdates()
   }, [environmentIdsKey, refreshRemoteServerUpdates])
+  // A managed update leaves the server's update entry describing the old build. Its re-check waits
+  // out a running check or update, which would otherwise drop it.
+  const [updateCheckOwed, setUpdateCheckOwed] = useState(false)
+  const updatesBusy = useAppStore(
+    (state) => state.remoteServerUpdatesChecking || state.remoteServerUpdatesRunning
+  )
+  useEffect(() => {
+    if (updateCheckOwed && !updatesBusy) {
+      setUpdateCheckOwed(false)
+      void refreshRemoteServerUpdates()
+    }
+  }, [updateCheckOwed, updatesBusy, refreshRemoteServerUpdates])
   useEffect(() => {
     if (
       !addServerIntentSignal ||
@@ -170,7 +182,8 @@ export function RuntimeEnvironmentsPane({
       }
     })
   }
-  const requestSwitch = (value: string): void => {
+  const requestSwitch = (value: string, trigger: HTMLButtonElement | null): void => {
+    switchTriggerRef.current = trigger
     setSwitchError(null)
     setPendingSwitchValue(value)
   }
@@ -193,17 +206,14 @@ export function RuntimeEnvironmentsPane({
       keywords={searchEntry.keywords}
       className="max-w-none space-y-6"
     >
-      {canGeneratePairingUrl ? <RuntimeShareComputerSection /> : null}
+      {canGeneratePairingUrl ? (
+        <RuntimeShareComputerSection
+          isDefault={activeValue === LOCAL_RUNTIME_VALUE && environments.length > 0}
+        />
+      ) : null}
 
-      <RuntimeDefaultHostRow
-        allowLocalRuntime={allowLocalRuntime}
-        activeValue={activeValue}
-        environments={environments}
-        isBusy={isBusy}
-        onValueChange={requestSwitch}
-      />
-
-      <div className="space-y-2">
+      {/* Default-host deep links land on the list, where each row's menu changes the default. */}
+      <div data-settings-section="default-runtime" className="scroll-mt-8 space-y-2">
         <RuntimeServerListHeader />
         <RuntimeServerList
           environments={environments}
@@ -217,22 +227,35 @@ export function RuntimeEnvironmentsPane({
           removingId={removingId}
           isBusy={isBusy}
           managedCatalog={managedCatalog}
-          onOpenUpdate={() => setRemoteServerUpdateDialogOpen(true)}
           onConnect={(environment) => void connectEnvironment(environment)}
           onDisconnect={(environment) => void disconnectEnvironment(environment)}
           onRemove={(environment) => {
             setRemoveError(null)
             setPendingRemove(environment)
           }}
-          onMakeDefault={(environment) => requestSwitch(environment.id)}
-          onCheckForUpdates={(options) => {
-            setRemoteServerUpdateDialogOpen(true)
-            void refreshRemoteServerUpdates(options)
-          }}
+          onMakeDefault={(environment, trigger) => requestSwitch(environment.id, trigger)}
+          onMakeLocalDefault={
+            allowLocalRuntime ? (trigger) => requestSwitch(LOCAL_RUNTIME_VALUE, trigger) : undefined
+          }
+          onCheckForUpdates={(options, trigger) =>
+            openRemoteServerUpdateDialog(
+              () => (trigger?.isConnected ? trigger : addButtonRef.current),
+              options
+            )
+          }
           onRecheck={() => void loadEnvironments()}
           rechecking={isLoading}
-          onChanged={reloadAll}
-          onPasteAccessLink={(trigger) => setDialog('add', trigger)}
+          onChanged={() => {
+            reloadAll()
+            setUpdateCheckOwed(true)
+          }}
+        />
+        <RuntimeDefaultHostFallback
+          allowLocalRuntime={allowLocalRuntime}
+          activeValue={activeValue}
+          environments={environments}
+          isBusy={isBusy}
+          onUseThisComputer={(trigger) => requestSwitch(LOCAL_RUNTIME_VALUE, trigger)}
         />
       </div>
 
@@ -285,6 +308,15 @@ export function RuntimeEnvironmentsPane({
         switchingValue={switchingValue}
         switchError={switchError}
         getEnvironmentLabel={getEnvironmentLabel}
+        onCloseAutoFocus={(event) => {
+          const trigger = switchTriggerRef.current
+          switchTriggerRef.current = null
+          const target = trigger?.isConnected ? trigger : addButtonRef.current
+          if (target?.isConnected) {
+            event.preventDefault()
+            target.focus()
+          }
+        }}
         onOpenChange={(open) => {
           if (!open && switchingValue === null) {
             setSwitchError(null)

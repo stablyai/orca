@@ -6,7 +6,7 @@ import {
 } from './sidebar-inputs-desktop-facts'
 export { readRuntimeDesktopSidebarFacts } from './sidebar-inputs-desktop-facts'
 
-import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
+import { onWslHostStatusesChanged } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { savedWorkspaceCatalog } from '../../persistence/profile-save-domains'
@@ -224,15 +224,16 @@ export function sidebarInputsFeedDomains(
           watchCatalog(changed),
           store?.onWorkspaceSessionWritten?.(() => changed()),
           // Pins, settings (saved with or without notifying), UI, and catalog saves (repos, folders, SSH).
-          store?.onStateWritten?.((domains) => {
+          store?.onStateWritten?.((domains, options) => {
             if (
-              savedWorkspaceCatalog(domains) ||
-              DESKTOP_WRITE_DOMAINS.some((domain) => domains?.includes(domain))
+              !options?.onlyExternalConversationLinks &&
+              (savedWorkspaceCatalog(domains) ||
+                DESKTOP_WRITE_DOMAINS.some((domain) => domains?.includes(domain)))
             ) {
               changed(urgent)
             }
           }),
-          getWslHostService()?.onStatusesChanged(changed)
+          onWslHostStatusesChanged(changed)
         ]
         let watching = true
         void installationLoaded.then(() => {
@@ -257,8 +258,8 @@ export function sidebarInputsFeedDomains(
           // Manual repo order and project order live in the UI state.
           sources.store()?.onUIChanged?.(() => changed()),
           // Some catalog writes (a project rename) announce no event.
-          sources.store()?.onStateWritten?.((domains) => {
-            if (savedWorkspaceCatalog(domains)) {
+          sources.store()?.onStateWritten?.((domains, options) => {
+            if (!options?.onlyExternalConversationLinks && savedWorkspaceCatalog(domains)) {
               changed()
             }
           })

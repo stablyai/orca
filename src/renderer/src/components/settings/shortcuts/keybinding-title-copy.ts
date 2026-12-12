@@ -115,6 +115,11 @@ const STATIC_TITLE_COPY = {
   'editor.copyContext': () => translate('keybindings.title.258e7f75ec', 'Copy context'),
   'editor.previousChange': () => translate('keybindings.title.324e886c0f', 'Go to previous change'),
   'editor.nextChange': () => translate('keybindings.title.7055c70bdb', 'Go to next change'),
+  'editor.navigateBack': () => translate('keybindings.title.editorNavigateBack', 'Navigate back'),
+  'editor.navigateForward': () =>
+    translate('keybindings.title.editorNavigateForward', 'Navigate forward'),
+  'editor.goToSymbolInWorkspace': () =>
+    translate('keybindings.title.editorGoToSymbolInWorkspace', 'Go to symbol in workspace'),
   'editor.addReviewNote': () => translate('keybindings.title.9cb1023d40', 'Add review note'),
   'sourceControl.sendReviewNotes': () =>
     translate('keybindings.title.e9da9f872a', 'Send review notes to agent'),
@@ -125,7 +130,10 @@ const STATIC_TITLE_COPY = {
   'fileExplorer.copyRelativePath': () =>
     translate('keybindings.title.fileExplorerCopyRelativePath', 'Copy relative file path'),
   'fileExplorer.delete': () => translate('keybindings.title.fileExplorerDelete', 'Delete file'),
+  'fileExplorer.toggleDotfiles': () =>
+    translate('keybindings.title.fileExplorerToggleDotfiles', 'Toggle dotfiles'),
   'settings.search': () => translate('keybindings.title.3acf4e9eb1', 'Search settings'),
+  'page.search': () => translate('keybindings.title.pageSearch', 'Search this page'),
   'terminal.copySelection': () =>
     translate('keybindings.title.terminalCopySelection', 'Copy terminal selection'),
   'terminal.selectAll': () =>
@@ -201,6 +209,14 @@ const FORMER_TITLE_KEYWORDS_BY_ID = new Map<string, () => string[]>([
       translateSearchKeyword(
         'keybindings.searchKeyword.worktreePaletteFormerTitle',
         'Switch worktree'
+      )
+  ],
+  [
+    'tab.openQuickCommandsMenu',
+    () =>
+      translateSearchKeyword(
+        'keybindings.searchKeyword.quickCommandsMenuFormerTitle',
+        'Toggle Quick Commands menu'
       )
   ]
 ])

@@ -1,7 +1,7 @@
 import type { GitFileStatus, GitStatusEntry } from './git-status-types'
 
 type StatusPath = Pick<GitStatusEntry, 'path' | 'status'>
-import { normalizeRelativePath, splitPathSegments } from '../../file-access/cross-platform-path'
+import { normalizeRelativePath } from '../../file-access/cross-platform-path'
 
 const STATUS_PRIORITY: Record<GitFileStatus, number> = {
   deleted: 5,
@@ -27,16 +27,16 @@ export function getDominantStatus(statuses: Iterable<GitFileStatus>): GitFileSta
   return dominantStatus
 }
 
+// Git separates paths with '/' on every OS; a backslash is part of a POSIX file name.
 export function buildStatusMap(entries: readonly StatusPath[]): Map<string, GitFileStatus> {
   const statusByPath = new Map<string, GitFileStatus>()
 
   for (const entry of entries) {
-    const path = normalizeRelativePath(entry.path)
-    const existing = statusByPath.get(path)
+    const existing = statusByPath.get(entry.path)
     const resolved = existing
       ? (getDominantStatus([existing, entry.status]) ?? entry.status)
       : entry.status
-    statusByPath.set(path, resolved)
+    statusByPath.set(entry.path, resolved)
   }
 
   return statusByPath
@@ -52,7 +52,7 @@ export function buildFolderStatusMap(
       continue
     }
 
-    const segments = splitPathSegments(entry.path)
+    const segments = entry.path.split('/').filter(Boolean)
     if (segments.length <= 1) {
       continue
     }
@@ -81,11 +81,47 @@ export function shouldPropagateStatus(status: GitFileStatus): boolean {
   return status !== 'deleted'
 }
 
+// Code units below U+0300 never change under NFC, so ASCII and Latin-1 paths skip normalize().
+const MAY_CHANGE_UNDER_NFC = /[\u0300-\uffff]/
+
+function composedVariant(relativePath: string): string | null {
+  if (!MAY_CHANGE_UNDER_NFC.test(relativePath)) {
+    return null
+  }
+  const composed = relativePath.normalize('NFC')
+  return composed === relativePath ? null : composed
+}
+
+// Why: macOS lists names as stored, often decomposed (NFD), while Git reports them composed (NFC).
+// Only the lookup key is composed; on byte-exact hosts the listed path still wins when present.
+export function getPathDecoration<T>(
+  byPath: ReadonlyMap<string, T>,
+  relativePath: string
+): T | null {
+  if (byPath.size === 0) {
+    return null
+  }
+  const direct = byPath.get(relativePath)
+  if (direct !== undefined) {
+    return direct
+  }
+  const composed = composedVariant(relativePath)
+  return composed === null ? null : (byPath.get(composed) ?? null)
+}
+
+function hasPathOrComposed(paths: ReadonlySet<string>, relativePath: string): boolean {
+  if (paths.has(relativePath)) {
+    return true
+  }
+  const composed = composedVariant(relativePath)
+  return composed !== null && paths.has(composed)
+}
+
 export function isPathIgnored(ignored: Set<string>, relativePath: string): boolean {
   if (ignored.size === 0) {
     return false
   }
-  if (ignored.has(relativePath)) {
+  if (hasPathOrComposed(ignored, relativePath)) {
     return true
   }
   let candidate = relativePath
@@ -95,7 +131,7 @@ export function isPathIgnored(ignored: Set<string>, relativePath: string): boole
       return false
     }
     candidate = candidate.slice(0, idx)
-    if (ignored.has(candidate)) {
+    if (hasPathOrComposed(ignored, candidate)) {
       return true
     }
   }

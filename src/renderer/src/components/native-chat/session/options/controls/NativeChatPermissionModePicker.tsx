@@ -1,3 +1,5 @@
+// @protected-copy scope=file
+// The pill names the policy the agent runs under: a language pack must not reword what it says.
 import { memo } from 'react'
 import { ChevronDown, PencilRuler, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -13,9 +15,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+  isAgentChatPermissionChoice,
   isAgentChatPermissionMode,
   type AgentChatPermissionMode
 } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  agentChatPermissionModes,
+  savedChatPermissionMode
+} from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { agentPermissionSettingsSourceName } from '../../../../../../../shared/agent-launch/permissions/agent-permission-settings-source'
 import { nativeChatPermissionSettingsHint } from './native-chat-permission-settings-hint'
 import type {
@@ -94,7 +101,7 @@ export type NativeChatPermissionModePickerProps = {
   agent?: string | null
   disabled?: boolean
   currentLabel?: string
-  /** `icon` is the composer pill: the mode's icon and a chevron, named by its tooltip. */
+  /** `icon` is the composer pill: the mode's neutral icon alone, named by its tooltip. */
   appearance?: 'icon' | 'compact' | 'form'
   activeValue?: string
   onSelect: (mode: AgentChatPermissionMode) => void
@@ -192,7 +199,7 @@ function NativeChatPermissionModePickerInner({
             <Button
               type="button"
               variant={appearance === 'form' ? 'outline' : 'ghost'}
-              size="xs"
+              size={iconOnly ? 'icon-sm' : 'xs'}
               aria-label={
                 // An unrecognized value falls back to the title, which must not be said twice.
                 described === title
@@ -210,15 +217,12 @@ function NativeChatPermissionModePickerInner({
                 appearance === 'form'
                   ? 'h-8 w-64 max-w-full justify-between'
                   : iconOnly
-                    ? undefined
+                    ? 'size-7 pointer-coarse:size-11'
                     : 'min-w-0 shrink'
               }
             >
               {iconOnly ? (
-                <TriggerIcon
-                  className={`size-3.5 shrink-0 ${shown === 'full-access' ? 'text-status-warning' : ''}`}
-                  aria-hidden
-                />
+                <TriggerIcon className="size-3.5 shrink-0" aria-hidden />
               ) : isAgentChatPermissionMode(shown) ? (
                 <NativeChatPermissionModeName mode={shown} label={label} truncate />
               ) : (
@@ -227,7 +231,7 @@ function NativeChatPermissionModePickerInner({
                   <span className="truncate">{label}</span>
                 </>
               )}
-              <ChevronDown className="size-3" />
+              {iconOnly ? null : <ChevronDown className="size-3" />}
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
@@ -292,27 +296,35 @@ const NO_PENDING_MARK = (): void => {}
 export function NativeChatComposerPermissionPicker({
   surface,
   snapshot,
-  agent
+  agent,
+  switchAgent
 }: {
   surface: SessionOptionsSurface | null
   snapshot: readonly SessionOptionDescriptor[]
   agent?: string
+  switchAgent?: string
 }): React.JSX.Element | null {
   const descriptor = snapshot.find((entry) => entry.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
   const current = descriptor?.kind.type === 'select' ? descriptor.kind.currentValue : undefined
   if (!surface || !descriptor || descriptor.kind.type !== 'select') {
     return null
   }
+  const switchSupport = switchAgent ? agentChatPermissionModes(switchAgent) : null
   const modes = descriptor.kind.choices
     .map((choice) => choice.value)
     .filter(isAgentChatPermissionMode)
+    .filter((mode) => !switchSupport || switchSupport.modes.includes(mode))
   if (modes.length === 0) {
     return null
   }
   return (
     <NativeChatPermissionModePicker
-      current={current}
-      reported={descriptor.kind.reportedValue}
+      current={
+        switchSupport && isAgentChatPermissionChoice(current)
+          ? savedChatPermissionMode(switchSupport, current)
+          : current
+      }
+      reported={switchSupport ? undefined : descriptor.kind.reportedValue}
       appearance="icon"
       modes={modes}
       activeValue={descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined}

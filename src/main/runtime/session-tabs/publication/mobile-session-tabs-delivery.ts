@@ -37,35 +37,33 @@ type DeliveryHost = {
 /** One prepared sender walk serves every frame in a publication pass. */
 export function createMobileSessionTabsDelivery(
   host: DeliveryHost
-): (...args: DeliveryArgs) => Promise<void> {
+): (...args: DeliveryArgs) => Promise<boolean> {
   const pending: {
     args: DeliveryArgs
     source: unknown
     epoch: number | null
-    complete: () => void
+    delivered: boolean
+    complete: (delivered: boolean) => void
   }[] = []
   let scheduled = false
   const deliverNow = (args: DeliveryArgs, senderScope: () => SenderPass): void => {
     const [result, sequence, navigation, candidates, delivery] = args
-    const { agentSenderAssociations: _senders, ...tabsOnly } = result
-    let desktopFrame: RuntimeMobileSessionTabsResult | undefined
+    let frameWithSenders: RuntimeMobileSessionTabsResult | undefined
     for (const subscription of host.listeners(result.worktree, navigation, candidates)) {
       if (!host.subscribed(subscription)) {
         continue
       }
-      let frame = tabsOnly
-      if (subscription.clientKind !== 'mobile') {
-        desktopFrame ??= {
-          ...result,
-          agentSenderAssociations: senderScope()(result.worktree)
-        }
-        frame = desktopFrame
+      frameWithSenders ??= {
+        ...result,
+        agentSenderAssociations: senderScope()(result.worktree)
       }
       const supplied =
-        navigation === undefined ? host.project(frame, subscription.clientNavigationId) : frame
+        navigation === undefined
+          ? host.project(frameWithSenders, subscription.clientNavigationId)
+          : frameWithSenders
       host.deliver(subscription, supplied, sequence, delivery)
     }
-    const senders = desktopFrame?.agentSenderAssociations
+    const senders = frameWithSenders?.agentSenderAssociations
     if (navigation === undefined && senders) {
       host.senders.acknowledgeFrame(result.worktree, senders)
     }
@@ -81,11 +79,15 @@ export function createMobileSessionTabsDelivery(
         .withPreparedPublication(() => {
           let senderScope: SenderPass | undefined
           try {
-            for (const { args, source, epoch } of batch) {
-              if (host.source(args[0].worktree) !== source || host.epoch() !== epoch) {
+            for (const item of batch) {
+              if (
+                host.source(item.args[0].worktree) !== item.source ||
+                host.epoch() !== item.epoch
+              ) {
                 continue
               }
-              deliverNow(args, () => (senderScope ??= host.senders.buildForFramePass()))
+              deliverNow(item.args, () => (senderScope ??= host.senders.buildForFramePass()))
+              item.delivered = true
             }
           } finally {
             if (senderScope) {
@@ -95,7 +97,7 @@ export function createMobileSessionTabsDelivery(
         })
         .catch((error: unknown) => console.warn('[runtime] Sender frame publication failed', error))
         .finally(() => {
-          batch.forEach(({ complete }) => complete())
+          batch.forEach(({ complete, delivered }) => complete(delivered))
           scheduled = false
           if (pending.length) {
             schedule()
@@ -103,18 +105,21 @@ export function createMobileSessionTabsDelivery(
         })
     })
   }
-  return (...args): Promise<void> => {
+  return (...args): Promise<boolean> => {
     const [result, , navigation, candidates] = args
     const listeners = host.listeners(result.worktree, navigation, candidates)
-    args[3] = listeners
-    if (!listeners.some((subscription) => subscription.clientKind !== 'mobile')) {
-      deliverNow(args, () => {
-        throw new Error('Mobile frames do not contain sender associations')
-      })
-      return Promise.resolve()
+    if (listeners.length === 0) {
+      return Promise.resolve(true)
     }
-    const delivered = new Promise<void>((complete) => {
-      pending.push({ args, source: host.source(result.worktree), epoch: host.epoch(), complete })
+    args[3] = listeners
+    const delivered = new Promise<boolean>((complete) => {
+      pending.push({
+        args,
+        source: host.source(result.worktree),
+        epoch: host.epoch(),
+        delivered: false,
+        complete
+      })
     })
     schedule()
     return delivered

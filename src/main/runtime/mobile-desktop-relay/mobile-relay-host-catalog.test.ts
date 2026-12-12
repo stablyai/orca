@@ -16,6 +16,7 @@ function catalog(
   const serverRows: ServerWorktreeRows = {
     sync: () => undefined,
     refresh: async () => undefined,
+    sentAt: () => 1,
     rows: () => rows
   }
   const listing: MobileDesktopRelayListing = {

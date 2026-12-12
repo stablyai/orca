@@ -18,6 +18,7 @@ export type WorktreeStatusDropAtIndexArgs = {
   status: WorkspaceStatus
   dropIndex: number
   groups: readonly WorktreeDragGroup[]
+  sourceGroupKey?: string
   draggedCopies?: DraggedWorktreeCopies
 }
 
@@ -39,8 +40,8 @@ export type WorktreeReorderArgs = {
 export type WorktreeDropCommitContext = {
   scrollRef: React.RefObject<HTMLDivElement | null>
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
-  worktreeDragGroups: readonly WorktreeDragGroup[]
-  worktreeDragUnitGroups: readonly WorktreeDragUnitGroup[]
+  getWorktreeDragGroups: () => readonly WorktreeDragGroup[]
+  getWorktreeDragUnitGroups: () => readonly WorktreeDragUnitGroup[]
   computeWorktreeDrop: (pointerY: number) => WorktreeSidebarDropPreview | null
   computeWorktreeStatusDrop: (
     request: WorktreeStatusDropRequest
@@ -54,7 +55,7 @@ export type WorktreeDropCommitContext = {
     pickedCopies: DraggedWorktreeCopies,
     parentIdentity: string
   ) => boolean
-  captureFolderRetention?: (
+  captureParentRetention?: (
     point: WorktreeReorderDropPoint | undefined,
     pickedCopies: DraggedWorktreeCopies,
     sourceGroupKey: string

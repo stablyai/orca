@@ -10,7 +10,7 @@ import {
 import type { GenerationStore } from '../generations/generation-store'
 import type { GenerationHold } from '../generations/generation-deferred-commits'
 import { deriveHostCacheKey } from '../generations/host-cache-key'
-import { runShellEffect, type FlowManifest } from './mobile-web-shell-session-effects'
+import type { FlowManifest } from './mobile-web-shell-session-effects'
 import { documentMayTalk } from '../host-gates/mobile-web-shell-gates'
 import { readMobileWebShellReachability } from '../host-gates/mobile-web-shell-reachability'
 import { createMobileWebShellRuntime, type MobileWebShellRuntime } from './mobile-web-shell-runtime'
@@ -28,6 +28,7 @@ import {
 } from '../diagnostics/shell-lifecycle-log'
 import { shellPageFrame, type ShellPageFrame } from '../page-document/shell-page-frame'
 import { createShellPageDeadline } from './shell-page-deadline'
+import { useShellUpdateCheck, type ShellNoticeSlot } from './use-shell-update-check'
 import {
   createMobileWebShellSession,
   reduceMobileWebShellSession
@@ -36,8 +37,7 @@ import type {
   MobileWebShellReportedFailure,
   MobileWebShellSessionEffect,
   MobileWebShellSessionEvent,
-  MobileWebShellSessionState,
-  MobileWebShellUpdateNotice
+  MobileWebShellSessionState
 } from './mobile-web-shell-session-contract'
 
 export type MobileWebShellSessionView = {
@@ -50,10 +50,14 @@ export type MobileWebShellSessionView = {
   readonly ownsHostArea: boolean
   // Null until this connection's status opened the shown document's window; the bridge holds desktop-bound frames until then.
   readonly hostStatus: ReturnType<typeof useMobileWebShellGates>
-  // Explain fallback beside the running page without replacing it.
-  readonly updateNotice: MobileWebShellUpdateNotice | null
+  // Explain fallback beside the running page without replacing it; null unless this host and input's document is ready.
+  readonly noticeSlot: ShellNoticeSlot | null
   readonly retry: () => void
-  readonly reportShellFailure: (reason: MobileWebShellReportedFailure, reclaimed?: boolean) => void
+  readonly reportShellFailure: (
+    reason: MobileWebShellReportedFailure,
+    reclaimed?: boolean,
+    detail?: string
+  ) => void
   readonly reportDocumentStarted: () => void
   readonly reportDocumentLoaded: () => void
   readonly reportPageReady: () => void
@@ -67,7 +71,6 @@ export type MobileWebShellSessionView = {
   readonly pageFrame: ShellPageFrame
   // Project Back claims so claim-only events still rerender.
   readonly backClaimed: boolean
-  readonly store: GenerationStore
 }
 
 // Run reducer effects behind an epoch fence so unmount/host change/retry cannot apply abandoned results to the replacement session.
@@ -86,7 +89,8 @@ export function useMobileWebShellSession(args: {
   const runtimeRef = useRef<MobileWebShellRuntime | null>(null)
   runtimeRef.current ??= args.runtime ?? createMobileWebShellRuntime()
   const runtime = runtimeRef.current
-  const [store] = useState(() => runtime.createStore())
+  const [initialStore] = useState(() => runtime.createStore())
+  const storeRef = useRef<GenerationStore | null>(initialStore)
 
   const sessionRef = useRef(createMobileWebShellSession(routePathname, wide, appNamesRoute))
   const [state, setState] = useState(sessionRef.current.state)
@@ -94,6 +98,8 @@ export function useMobileWebShellSession(args: {
   const [pageFrame, setPageFrame] = useState(() => shellPageFrame(sessionRef.current))
   const [backClaimed, setBackClaimed] = useState(() => shellPageBackClaimed(sessionRef.current))
   const [downloadProgress] = useState(createDownloadProgressFeed)
+  const scope = `${hostId}\0${routePathname}\0${appNamesRoute}`
+  const [noticeSlot, updateCheck] = useShellUpdateCheck(scope, state)
   const hostKey = useMemo(() => deriveHostCacheKey(hostId), [hostId])
   const startedAtRef = useRef(runtime.now())
   const epochRef = useRef(0)
@@ -140,11 +146,12 @@ export function useMobileWebShellSession(args: {
       const next = stepped.session.state
       // Take the hold before any effect runs, so another shell's open-cache cannot commit under this one.
       if (next.kind === 'ready' || next.kind === 'activating') {
-        holdRef.current ??= store.holdGeneration(deriveHostCacheKey(hostIdRef.current), {
-          swap: () => dispatch(epoch, { type: 'update-swap' }),
-          askAgain: () => askPagesAgain(hostIdRef.current),
-          latestRound: latestAppResumeRound
-        })
+        holdRef.current ??=
+          storeRef.current?.holdGeneration(deriveHostCacheKey(hostIdRef.current), {
+            swap: () => dispatch(epoch, { type: 'update-swap' }),
+            askAgain: () => askPagesAgain(hostIdRef.current),
+            latestRound: latestAppResumeRound
+          }) ?? null
       } else {
         releaseHold()
       }
@@ -159,12 +166,13 @@ export function useMobileWebShellSession(args: {
       setPageReady(stepped.session.pageReady)
       setPageFrame(shellPageFrame(stepped.session))
       setBackClaimed(shellPageBackClaimed(stepped.session))
+      updateCheck.follow(stepped.session.updateNotice, previous.updateNotice)
       for (const effect of stepped.effects) {
         // Echo the resulting flow so reducer restarts can reject superseded completions.
         runEffectRef.current?.(epoch, stepped.session.flow, effect)
       }
     },
-    [cancelPending, downloadProgress, releaseHold, store]
+    [cancelPending, downloadProgress, releaseHold, updateCheck]
   )
 
   const invalidate = useCallback((): void => {
@@ -177,21 +185,24 @@ export function useMobileWebShellSession(args: {
 
   const runEffect = useCallback(
     async (epoch: number, flow: number, effect: MobileWebShellSessionEffect): Promise<void> => {
-      await runShellEffect(effect, {
-        store,
-        client,
-        hostId,
-        hostKey,
-        runtime,
-        flow,
-        startedAt: startedAtRef.current,
-        downloads: downloadsRef.current,
-        deadline,
-        manifest: manifestRef,
-        send: (event) => dispatch(epoch, event)
-      })
+      const store = storeRef.current
+      if (store !== null) {
+        await updateCheck.run(effect, {
+          store,
+          client,
+          hostId,
+          hostKey,
+          runtime,
+          flow,
+          startedAt: startedAtRef.current,
+          downloads: downloadsRef.current,
+          deadline,
+          manifest: manifestRef,
+          send: (event) => dispatch(epoch, event)
+        })
+      }
     },
-    [client, deadline, dispatch, hostId, hostKey, runtime, store]
+    [client, deadline, dispatch, hostId, hostKey, runtime, updateCheck]
   )
   // Install the runner after commit, before dispatching effects, so discarded renders cannot execute work.
   useEffect(() => {
@@ -209,8 +220,9 @@ export function useMobileWebShellSession(args: {
     setState(sessionRef.current.state)
     setPageReady(sessionRef.current.pageReady)
     setPageFrame(shellPageFrame(sessionRef.current))
+    updateCheck.reset(scope)
     return invalidate
-  }, [appNamesRoute, hostId, invalidate, routePathname, runtime])
+  }, [appNamesRoute, hostId, invalidate, routePathname, runtime, scope, updateCheck])
 
   // Log once per parked state identity; shared CHECKING keeps its first timer through checking-to-checking steps.
   useEffect(() => {
@@ -273,8 +285,13 @@ export function useMobileWebShellSession(args: {
   )
 
   const reportShellFailure = useCallback(
-    (reason: MobileWebShellReportedFailure, reclaimed = false) => {
-      const event = { type: 'shell-failed', reason, reclaimed } as const
+    (reason: MobileWebShellReportedFailure, reclaimed = false, detail?: string) => {
+      const event = {
+        type: 'shell-failed',
+        reason,
+        reclaimed,
+        ...(detail ? { detail } : {})
+      } as const
       // Profile reads come from the screen, not the view, so no retired document can send one.
       return reason === 'host-profile-unreadable'
         ? dispatch(epochRef.current, event)
@@ -283,28 +300,15 @@ export function useMobileWebShellSession(args: {
     [dispatch, reportFromView]
   )
 
-  const reportDocumentStarted = useCallback(
-    () => reportFromView({ type: 'document-started' }),
-    [reportFromView]
-  )
-
-  const reportDocumentLoaded = useCallback(
-    () => reportFromView({ type: 'document-loaded' }),
-    [reportFromView]
-  )
-
-  const reportPageReady = useCallback(
-    () => reportFromView({ type: 'page-ready' }),
-    [reportFromView]
-  )
-
-  const reportPagePainted = useCallback(
-    () => reportFromView({ type: 'page-painted' }),
-    [reportFromView]
-  )
-
-  const reportPageBackClaim = useCallback(
-    (claimed: boolean) => reportFromView({ type: 'page-back-claim', claimed }),
+  const viewReporters = useMemo(
+    () => ({
+      reportDocumentStarted: () => reportFromView({ type: 'document-started' }),
+      reportDocumentLoaded: () => reportFromView({ type: 'document-loaded' }),
+      reportPageReady: () => reportFromView({ type: 'page-ready' }),
+      reportPagePainted: () => reportFromView({ type: 'page-painted' }),
+      reportPageBackClaim: (claimed: boolean) =>
+        reportFromView({ type: 'page-back-claim', claimed })
+    }),
     [reportFromView]
   )
 
@@ -322,16 +326,11 @@ export function useMobileWebShellSession(args: {
     routeGrants: sessionRef.current.routeGrants,
     ownsHostArea: sessionRef.current.ownsHostArea,
     hostStatus,
-    updateNotice: sessionRef.current.updateNotice,
+    noticeSlot,
     retry,
     reportShellFailure,
-    reportDocumentStarted,
-    reportDocumentLoaded,
-    reportPageReady,
-    reportPagePainted,
-    reportPageBackClaim,
+    ...viewReporters,
     reportSwapSafe,
-    backClaimed,
-    store
+    backClaimed
   }
 }

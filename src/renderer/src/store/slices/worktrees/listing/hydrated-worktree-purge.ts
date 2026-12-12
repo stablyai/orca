@@ -1,11 +1,24 @@
 import { runAsAutomaticDeselection } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../../../shared/execution-host/execution-host'
 import {
   folderWorkspaceKey,
-  parseWorkspaceKey
+  parseWorkspaceKey,
+  worktreeWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity,
+  isWorktreeHostIdentity
+} from '../../../../../../shared/worktree/host-qualified-identity'
+import {
+  getRepoIdFromWorktreeId,
+  repoCatalogCoversWorktree
+} from '../../../../../../shared/worktree/id'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { findWslMovedProjectForWorkspace } from '../../../repos/wsl-moved-projects'
 import {
   selectDetectedWorktreesByRepo,
@@ -15,6 +28,32 @@ import { worktreeListingRefusal } from './detected-worktree-refresh-admission'
 import { worktreeCatalogVersionKey } from './worktree-catalog-version-state'
 import type { WorktreeRefreshResult } from './worktree-refresh-result'
 import type { WorktreeSliceGet, WorktreeSliceSet } from './worktree-slice-types'
+import {
+  getPerWorktreeRecords,
+  HOST_QUALIFIED_PER_WORKTREE_RECORD_KEYS
+} from '../teardown/per-worktree-state-maps'
+import {
+  filterOwnWorkspaceKeys,
+  isOwnWorkspaceKey,
+  ownWorkspaceKeys
+} from '@/lib/workspace/ownership/own-workspace-entries'
+
+// Why skip, not abort like the runtime-owner guard: every repo is listed by now, so no listing will ever cover this owner; keep only its rows.
+function hasUncoveredContestedOwner(
+  contestedPrimaryHostBySessionKey:
+    | Readonly<Record<string, ReturnType<typeof getRepoExecutionHostId>>>
+    | undefined,
+  worktreeId: string,
+  coveredOwners: ReadonlySet<string>
+): boolean {
+  const hostId =
+    contestedPrimaryHostBySessionKey?.[worktreeId] ??
+    contestedPrimaryHostBySessionKey?.[worktreeWorkspaceKey(worktreeId)]
+  if (!hostId || hostId === LOCAL_EXECUTION_HOST_ID) {
+    return false
+  }
+  return !coveredOwners.has(worktreeCatalogVersionKey(getRepoIdFromWorktreeId(worktreeId), hostId))
+}
 
 export function purgeHydratedWorktrees(
   set: WorktreeSliceSet,
@@ -23,7 +62,6 @@ export function purgeHydratedWorktrees(
 ): void {
   const state = get()
   if (
-    state.hasHydratedWorktreePurge ||
     state.workspaceSessionReady === false ||
     state.hydrationSucceeded === false ||
     results.length === 0
@@ -73,9 +111,10 @@ export function purgeHydratedWorktrees(
       validIds.add(key)
     }
   }
+  const hasWslMovedProjects = (state.wslMovedProjects ?? []).length > 0
   // Why: hydration kept only a moved project's chats, which stay on this computer.
-  if ((state.wslMovedProjects ?? []).length > 0) {
-    for (const key of Object.keys(state.unifiedTabsByWorktree)) {
+  if (hasWslMovedProjects) {
+    for (const key of Object.keys(state.unifiedTabsByWorktree ?? {})) {
       if (findWslMovedProjectForWorkspace(state, key)) {
         validIds.add(key)
       }
@@ -89,13 +128,106 @@ export function purgeHydratedWorktrees(
       validIds.add(worktree.id)
     }
   }
-  const stale = Object.keys(state.tabsByWorktree).filter((id) => !validIds.has(id))
+  // Protect any worktree with an uncovered remote host entry across all bare-keyed maps too.
+  for (const mapKey of HOST_QUALIFIED_PER_WORKTREE_RECORD_KEYS) {
+    const map: Readonly<Record<string, unknown>> | undefined = state[mapKey]
+    if (!map) {
+      continue
+    }
+    for (const rawKey of ownWorkspaceKeys(map)) {
+      if (!isWorktreeHostIdentity(rawKey)) {
+        continue
+      }
+      const bareId = getWorktreeIdFromHostIdentity(rawKey)
+      if (!isOwnWorkspaceKey(bareId)) {
+        continue
+      }
+      const hostId = getExecutionHostIdFromWorktreeHostIdentity(rawKey)
+      if (
+        hostId &&
+        hostId !== LOCAL_EXECUTION_HOST_ID &&
+        parseWorkspaceKey(bareId)?.type !== 'folder' &&
+        !coveredOwners.has(worktreeCatalogVersionKey(getRepoIdFromWorktreeId(bareId), hostId))
+      ) {
+        validIds.add(bareId)
+      }
+    }
+  }
+  const folderReposById = Map.groupBy(state.repos.filter(isFolderRepo), (repo) => repo.id)
+  const staleIds = new Set<string>()
+  const addStaleCandidate = (key: string): void => {
+    if (validIds.has(key)) {
+      return
+    }
+    const scope = parseWorkspaceKey(key)
+    if (scope?.type === 'folder') {
+      staleIds.add(key)
+      return
+    }
+    const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : key
+    const sessionHost = state.restoredRuntimeHostIdByWorkspaceSessionKey?.[key]
+    // Worktrees at other paths can be hidden by a kind change while their saved sessions still exist.
+    const outsideFolderCatalog = folderReposById
+      .get(getRepoIdFromWorktreeId(worktreeId))
+      ?.some(
+        (repo) =>
+          (!sessionHost || getRepoExecutionHostId(repo) === sessionHost) &&
+          !repoCatalogCoversWorktree(repo, worktreeId)
+      )
+    if (
+      validIds.has(worktreeId) ||
+      outsideFolderCatalog ||
+      // Why: a WSL-moved project may keep its chats under the `worktree:` alias.
+      validIds.has(worktreeWorkspaceKey(worktreeId)) ||
+      (hasWslMovedProjects && findWslMovedProjectForWorkspace(state, worktreeId) != null) ||
+      hasUncoveredContestedOwner(state.contestedPrimaryHostBySessionKey, worktreeId, coveredOwners)
+    ) {
+      return
+    }
+    staleIds.add(worktreeId)
+    // Why both: map purges match exact keys, so a `worktree:` alias would outlive its bare id.
+    staleIds.add(key)
+  }
+  for (const map of getPerWorktreeRecords(state)) {
+    if (!map) {
+      continue
+    }
+    // A viewed teammate's workspace is theirs; this window never purges it.
+    for (const id of ownWorkspaceKeys(map)) {
+      addStaleCandidate(id)
+    }
+  }
+  for (const mapKey of HOST_QUALIFIED_PER_WORKTREE_RECORD_KEYS) {
+    const map: Readonly<Record<string, unknown>> | undefined = state[mapKey]
+    if (!map) {
+      continue
+    }
+    for (const rawKey of ownWorkspaceKeys(map)) {
+      if (isWorktreeHostIdentity(rawKey)) {
+        const bareId = getWorktreeIdFromHostIdentity(rawKey)
+        if (!isOwnWorkspaceKey(bareId)) {
+          continue
+        }
+        addStaleCandidate(bareId)
+      } else {
+        addStaleCandidate(rawKey)
+      }
+    }
+  }
+  if (state.everActivatedWorktreeIds) {
+    for (const id of filterOwnWorkspaceKeys(state.everActivatedWorktreeIds)) {
+      addStaleCandidate(id)
+    }
+  }
+  const stale = [...staleIds]
   if (stale.length > 0) {
     console.warn(
-      `[worktree-purge] hydration-time purge removing stale state for ${stale.length} worktree(s):`,
+      `[worktree-purge] ${state.hasHydratedWorktreePurge ? 'post-listing' : 'hydration-time'} purge removing stale state for ${stale.length} worktree(s):`,
       stale
     )
     runAsAutomaticDeselection(() => get().purgeWorktreeTerminalState(stale))
   }
-  set({ hasHydratedWorktreePurge: true })
+  if (!state.hasHydratedWorktreePurge) {
+    set({ hasHydratedWorktreePurge: true })
+  }
 }

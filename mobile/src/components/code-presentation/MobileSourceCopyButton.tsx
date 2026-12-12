@@ -4,22 +4,46 @@ import { Check, Copy } from 'lucide-react-native'
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 type CopyFeedback = { status: 'copied'; text: string } | { status: 'failed' }
+
+/** A 32 pt icon box padded out to a 44 pt target: it lays out at 32, so neighbours space from the box.
+ *  The page ignores hitSlop, so the padding is the target. */
+export const paddedIconButton = {
+  width: spacing.xxl + spacing.xsm * 2,
+  height: spacing.xxl + spacing.xsm * 2,
+  margin: -spacing.xsm,
+  alignItems: 'center',
+  justifyContent: 'center'
+} as const
+
+/** A reply action on the chat's 24 pt icon column: the same 44 pt target, laid out at 24. */
+export const replyActionButton = {
+  ...paddedIconButton,
+  margin: -(spacing.xxl + spacing.xsm * 2 - spacing.xl) / 2
+} as const
+export const REPLY_ACTION_GLYPH_SIZE = 20
 
 export function MobileSourceCopyButton({
   text,
   accessibilityLabel,
-  partial = false
+  partial = false,
+  padded = false,
+  onIconColumn = false
 }: {
   text: string
   accessibilityLabel: string
   partial?: boolean
+  /** A 16 pt glyph in a 32 pt box with a 44 pt target, for the chat's reply and code actions. */
+  padded?: boolean
+  /** A 20 pt glyph on the chat's 24 pt icon column, under a reply. */
+  onIconColumn?: boolean
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const [feedback, setFeedback] = useState<CopyFeedback | null>(null)
@@ -111,8 +135,14 @@ export function MobileSourceCopyButton({
   const iconColor = failed ? colors.statusRed : copied ? colors.statusGreen : colors.textMuted
   return (
     <Pressable
-      style={({ pressed }) => [styles.button, partial && styles.partial, pressed && styles.pressed]}
-      hitSlop={10}
+      style={({ pressed }) =>
+        onIconColumn
+          ? [replyActionButton, pressed && pressedStyle]
+          : padded
+            ? [paddedIconButton, pressed && pressedStyle]
+            : [styles.button, partial && styles.partial, pressed && styles.pressed]
+      }
+      hitSlop={padded || onIconColumn ? undefined : 10}
       accessibilityRole="button"
       accessibilityLabel={failed ? failureLabel : accessibilityLabel}
       accessibilityLiveRegion={failed ? 'polite' : undefined}
@@ -122,13 +152,13 @@ export function MobileSourceCopyButton({
       disabled={text.length === 0}
       onPress={() => void copy()}
     >
-      <Icon size={14} color={iconColor} />
+      <Icon size={onIconColumn ? REPLY_ACTION_GLYPH_SIZE : padded ? 16 : 14} color={iconColor} />
       {partial ? <Text style={styles.label}>{label}</Text> : null}
     </Pressable>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   button: {
     width: 24,
     height: 24,

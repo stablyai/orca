@@ -52,12 +52,25 @@ export function useBotTranscriptFollow({
     ...input,
     showsTailRow: false,
     alignToViewportTop: useCallback(
-      (row: HTMLElement) =>
-        scrollTo(
-          row.getBoundingClientRect().top -
-            (scrollRef.current?.getBoundingClientRect().top ?? 0) +
-            (scrollRef.current?.scrollTop ?? 0)
-        ),
+      (row: HTMLElement, edge?: 'start' | 'end', inset = 0) => {
+        const scroller = scrollRef.current
+        if (!scroller) {
+          return
+        }
+        const scrollerRect = scroller.getBoundingClientRect()
+        // Unscale rect deltas when an ancestor animates with transform: scale() (e.g. popover zoom-in-95).
+        const scale = scroller.offsetHeight > 0 ? scrollerRect.height / scroller.offsetHeight : 1
+        const visualDelta = row.getBoundingClientRect().top - scrollerRect.top
+        const layoutDelta = scale > 0 ? visualDelta / scale : visualDelta
+        const rowTop = layoutDelta + scroller.scrollTop
+        if (edge === 'end') {
+          // The row's end at the viewport's bottom, for a row taller than the room below the header.
+          scrollTo(Math.max(0, rowTop + row.offsetHeight - scroller.clientHeight))
+          return
+        }
+        const stickyTop = Number.parseFloat(scroller.style.scrollPaddingTop) || 0
+        scrollTo(Math.max(0, rowTop - stickyTop - inset))
+      },
       [scrollTo]
     ),
     isAlignPending: useCallback(() => false, []),
@@ -95,21 +108,12 @@ export function useBotTranscriptFollow({
     { markProgrammaticScroll: marks.mark },
     scroll
   )
-  const { record: recordAnchor, clear: clearAnchor } = useBotTranscriptReaderAnchor({
+  const recordAnchor = useBotTranscriptReaderAnchor({
     scrollRef,
     contentRef,
     readerAtEnd: scroll.readerAtEnd,
     scrollTo
   })
-  const leaveEnd = scroll.readerLeavesEnd
-  const revealRow = useCallback(
-    (row: HTMLElement, behavior: ScrollBehavior): void => {
-      leaveEnd()
-      clearAnchor()
-      row.scrollIntoView({ block: 'start', behavior })
-    },
-    [clearAnchor, leaveEnd]
-  )
   const followScroll = scroll.onScroll
   const onScroll = useCallback(
     (event: React.UIEvent<HTMLDivElement>) => {
@@ -139,7 +143,7 @@ export function useBotTranscriptFollow({
     toolRunScroll,
     showJump: scroll.showJump,
     jumpToLatest: scroll.scrollToBottom,
-    revealRow,
+    leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
     scrollMessageToTop: scroll.scrollMessageToTop

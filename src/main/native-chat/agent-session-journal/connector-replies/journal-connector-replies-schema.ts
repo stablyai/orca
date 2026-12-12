@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS journal_connector_replies (
   cut_kind TEXT,
   claim_message_id TEXT,
   quiet_rule TEXT,
+  tools_ran INTEGER,
+  empty_retried INTEGER,
   PRIMARY KEY(account, delivery_id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS journal_connector_replies_open
@@ -36,14 +38,23 @@ CREATE INDEX IF NOT EXISTS journal_connector_replies_open
 
 // Columns later builds added the same way, with no user_version change: an older build never reads
 // them. turn_started_at: the answering turn's turn-started `at`, which its reply names. cut_turn_id / cut_kind: the cut that owes the row; claim_message_id: the continuation that
-// claimed it. quiet_rule: the quiet-marker rule the row was admitted under.
+// claimed it. quiet_rule: the quiet-marker rule the row was admitted under. tools_ran: a turn done
+// without an answer ran a tool call that may have changed something. empty_retried: its empty turn
+// was retried once. stop_covers_at: the `at` of a person's Stop, saved while the row was open, whose
+// cloud tells a message it takes back as covered by the turn it stopped.
 const ADDED_COLUMNS = [
   ['took_ms', 'INTEGER'],
   ['turn_started_at', 'INTEGER'],
   ['cut_turn_id', 'TEXT'],
   ['cut_kind', 'TEXT'],
   ['claim_message_id', 'TEXT'],
-  ['quiet_rule', 'TEXT']
+  ['quiet_rule', 'TEXT'],
+  ['tools_ran', 'INTEGER'],
+  ['empty_retried', 'INTEGER'],
+  ['stop_covers_at', 'INTEGER'],
+  ['directed_slack_ref', 'TEXT'],
+  ['ack_message_id', 'TEXT'],
+  ['acknowledgements', 'INTEGER']
 ] as const
 
 /** Creates the table, and adds the columns a table an earlier build made lacks. */
@@ -64,5 +75,11 @@ export function ensureJournalConnectorRepliesSchema(db: {
   db.exec(`CREATE INDEX IF NOT EXISTS journal_connector_replies_message
     ON journal_connector_replies(session_id, epoch, message_id) WHERE outcome IS NULL;
   CREATE INDEX IF NOT EXISTS journal_connector_replies_claim
-    ON journal_connector_replies(claim_message_id) WHERE claim_message_id IS NOT NULL`)
+    ON journal_connector_replies(claim_message_id) WHERE claim_message_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS journal_connector_replies_ack
+    ON journal_connector_replies(session_id, epoch, external_id)
+    WHERE directed_slack_ref IS NOT NULL AND outcome IS NULL;
+  CREATE INDEX IF NOT EXISTS journal_connector_replies_ack_message
+    ON journal_connector_replies(session_id, epoch, ack_message_id)
+    WHERE directed_slack_ref IS NOT NULL AND outcome IS NULL`)
 }

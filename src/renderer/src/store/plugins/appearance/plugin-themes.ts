@@ -13,6 +13,7 @@ import {
   applyPluginAppTheme,
   readCachedPluginAppTheme
 } from '../../../app-shell/appearance/document-theme'
+import { syncTitleBarOverlayColors } from '../../../app-shell/chrome/sync-title-bar-overlay-colors'
 import { useAppStore } from '../../index'
 import { useSettingsDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { pluginAppThemeSlotUpdate } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
@@ -64,6 +65,7 @@ export function usePluginAppThemeSync(): void {
     // Why before the list loads: the settings already say whether the cached paint still applies.
     if (settings && !loaded && cached && (cached.id !== selected || disabled)) {
       applyPluginAppTheme(null)
+      syncTitleBarOverlayColors()
     }
   }, [settings, loaded, selected, disabled])
 

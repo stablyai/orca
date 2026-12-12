@@ -17,6 +17,7 @@ import {
   useSavedPictureDescription
 } from '@/components/bots/generated-avatar-descriptions'
 import { isUploadAvatar, parseBotAvatar } from '../../../../../shared/bot-avatar'
+import { withSlackIconPublish } from '../../bots/use-bot-slack-icons'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import type { BotAvatarOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
@@ -37,7 +38,7 @@ export { BOT_PICTURE_SAVE_DELAY_MS }
 
 export function useBotPictureSetting(
   bot: Bot,
-  update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
+  save: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 ): {
   value: BotPictureValue
   custom: BotPictureCustom | null
@@ -54,10 +55,9 @@ export function useBotPictureSetting(
   /** A picture starts being taken in (a paste, drop or file): a choice from now. The returned call
    *  runs once it is read, whichever way. */
   beginIntake: () => () => void
-  /** How many pictures were uploaded so far (taken in, or a generated one picked), for telling
-   *  whether one came after a moment. */
-  uploads: () => number
 } {
+  // A saved look is drawn for Slack at once, without waiting for the Bots sidebar.
+  const update = withSlackIconPublish(save, bot.hostId)
   const t = useTranslate()
   const [kept, setKeptState] = useState(() => keptFrom(bot.avatar, 0, -1))
   const [shown, setShown] = useState(() => savedChoice(bot.avatar))
@@ -185,11 +185,9 @@ export function useBotPictureSetting(
     png: Promise<string | null>
   } | null>(null)
 
-  const uploads = useRef(0)
   const upload = (png: string, after: number): void => {
     nextChoice()
     noteBotPictureChoice(key)
-    uploads.current += 1
     const previous = live.kept
     const replacesUpload = isUploadAvatar(previous?.avatar ?? null)
     const shownPng = live.src?.startsWith(PNG_DATA_URL_PREFIX)
@@ -200,7 +198,9 @@ export function useBotPictureSetting(
     const pending = !known && replacesUpload
     const previousPng = pending ? readBotAvatarPng(bot).catch(() => null) : Promise.resolve(known)
     beforeUpload.current = { kept: previous, shown: live.shown, png: previousPng }
-    setKept({ id: live.nextKeptId++, avatar: null, png, after, replaced: live.kept })
+    const id = live.nextKeptId
+    live.nextKeptId += 1
+    setKept({ id, avatar: null, png, after, replaced: live.kept })
     show({ kind: 'custom' })
     if (pending) {
       live.waits += 1
@@ -269,7 +269,9 @@ export function useBotPictureSetting(
     nextChoice()
     const choice = savedChoice(avatar)
     if (choice.kind === 'custom') {
-      setKept(keptFrom(avatar, live.nextKeptId++, live.kept?.after ?? -1))
+      const id = live.nextKeptId
+      live.nextKeptId += 1
+      setKept(keptFrom(avatar, id, live.kept?.after ?? -1))
     }
     show(choice)
     live.saved = live.desired = choiceKey(choice, live.kept)
@@ -332,7 +334,6 @@ export function useBotPictureSetting(
     beginIntake: () => {
       noteBotPictureChoice(key)
       return beginBotPictureOp(key).end
-    },
-    uploads: () => uploads.current
+    }
   }
 }

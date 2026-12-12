@@ -1,44 +1,73 @@
+import { CLEAN_FRAME_CAPTURE_BUDGET_MS } from '../../../browser/cdp/screencast/browser-screencast-clean-frame'
 import { BrowserError } from '../../../browser/browser-error'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
-import { setBrowserGrabMode } from '../../../browser/element-grab/browser-grab-mode-sequencer'
+import {
+  setBrowserGrabMode,
+  cancelBrowserGrabMode,
+  isCurrentBrowserGrabRequest
+} from '../../../browser/element-grab/browser-grab-mode-sequencer'
+import { supersededGrabMode } from '../../../browser/element-grab/browser-grab-mode-admission'
 import { watchBrowserGuestDocument } from '../../../browser/element-grab/watch-browser-guest-document'
 import type { BrowserGuestDocumentEvent } from '../../../../shared/browser/annotations/browser-guest-document-event'
+import type { BrowserDomNavDirection } from '../../../../shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserGrabRect,
   BrowserGrabResult,
   BrowserCaptureSelectionScreenshotResult,
   BrowserExtractHoverResult,
+  BrowserNavigateGrabResult,
   BrowserSetGrabModeResult
 } from '../../../../shared/browser/element-grab/browser-grab-types'
 import type { BrowserAnnotationViewportBridgeMarker } from '../../../../shared/browser/annotations/browser-annotation-viewport-bridge'
 import type { BrowserCommandTargetParams } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import type { RuntimeBrowserTabCatalog } from '../tabs/browser-tab-catalog'
+import { PendingGrabEnables } from './browser-grab-pending-enables'
 
 type ResolvedGrabGuest = { browserPageId: string; resolveGuest: () => Electron.WebContents | null }
 
 /** The element picker for viewers of a page this host renders; the same guest code local panes drive over IPC. */
 export class RuntimeBrowserGrab {
+  private readonly pendingEnables = new PendingGrabEnables()
+
   constructor(
     private readonly targets: Pick<
       RuntimeBrowserCommandTargets,
       'resolveBrowserCommandTarget' | 'resolveBrowserPageWebContents'
     >,
-    private readonly catalog: Pick<RuntimeBrowserTabCatalog, 'resolveClientHostedBrowserPage'>
+    private readonly catalog: Pick<RuntimeBrowserTabCatalog, 'resolveClientHostedBrowserPage'>,
+    /** Streams viewers a frame captured after a teardown and returns the mark its frames carry, undefined if unstreamed, or null on failure. */
+    private readonly emitCleanFrame?: (
+      browserPageId: string,
+      signal?: AbortSignal,
+      timeoutMs?: number
+    ) => Promise<number | null | undefined> | number | null | undefined
   ) {}
 
-  private async resolveGrabGuest(params: BrowserCommandTargetParams): Promise<ResolvedGrabGuest> {
+  /** Passive lookups never wake, mount or wait on a page; a dormant page resolves no guest. */
+  private async resolveGrabGuest(
+    params: BrowserCommandTargetParams,
+    passive = false
+  ): Promise<ResolvedGrabGuest> {
     if (await this.catalog.resolveClientHostedBrowserPage(params)) {
       throw new BrowserError(
         'browser_error',
         'Client-hosted browser pages run element selection on the desktop that draws them.'
       )
     }
-    const target = await this.targets.resolveBrowserCommandTarget(params)
-    const { browserPageId } = this.targets.resolveBrowserPageWebContents(
-      target.worktreeId,
-      target.browserPageId
-    )
+    const target = await this.targets.resolveBrowserCommandTarget(params, { passive })
+    let browserPageId: string
+    try {
+      browserPageId = this.targets.resolveBrowserPageWebContents(
+        target.worktreeId,
+        target.browserPageId
+      ).browserPageId
+    } catch (error) {
+      if (!passive || !target.browserPageId) {
+        throw error
+      }
+      browserPageId = target.browserPageId
+    }
     // Queued operations re-resolve: the page may close or swap guests while one waits.
     const resolveGuest = (): Electron.WebContents | null => {
       try {
@@ -51,50 +80,148 @@ export class RuntimeBrowserGrab {
     return { browserPageId, resolveGuest }
   }
 
+  /**
+   * Holds an enable's cancellation from before page admission until the sequencer owns the
+   * request: until then a cancel finds no owner there, and the enable must not arm after it.
+   */
+  admitGrabSetMode(
+    params: BrowserCommandTargetParams & { enabled: boolean; requestId?: string },
+    run: () => Promise<BrowserSetGrabModeResult>
+  ): Promise<BrowserSetGrabModeResult> {
+    return this.pendingEnables.admit(params, run)
+  }
+
   async browserGrabSetMode(
-    params: BrowserCommandTargetParams & { enabled: boolean }
+    params: BrowserCommandTargetParams & { enabled: boolean; requestId?: string },
+    signal?: AbortSignal
   ): Promise<BrowserSetGrabModeResult> {
     const { browserPageId, resolveGuest } = await this.resolveGrabGuest(params)
-    return setBrowserGrabMode(browserPageId, params.enabled, resolveGuest)
+    if (this.pendingEnables.takeIfCancelled(params)) {
+      return supersededGrabMode()
+    }
+    let cleanFrameMark: number | undefined
+    const disableDeadlineAt =
+      !params.enabled && this.emitCleanFrame
+        ? Date.now() + CLEAN_FRAME_CAPTURE_BUDGET_MS
+        : undefined
+    const result = await setBrowserGrabMode(
+      browserPageId,
+      params.enabled,
+      resolveGuest,
+      undefined,
+      {
+        requestId: params.requestId,
+        afterClean:
+          disableDeadlineAt !== undefined
+            ? async (_guest, admitSignal) => {
+                // Keep clean capture inside grab admission and share one budget across teardown + capture.
+                const cleanSignal = signal ? AbortSignal.any([admitSignal, signal]) : admitSignal
+                const remainingMs = disableDeadlineAt - Date.now()
+                if (cleanSignal.aborted || remainingMs <= 0) {
+                  return false
+                }
+                const mark = await this.emitCleanFrame!(browserPageId, cleanSignal, remainingMs)
+                if (mark === null) {
+                  return false
+                }
+                cleanFrameMark = mark
+                return true
+              }
+            : undefined
+      }
+    )
+    // A viewer that disconnected before its await arrives would leave the page's clicks blocked by a picker
+    // with no wait and no timeout.
+    if (params.enabled && signal?.aborted) {
+      cancelBrowserGrabMode(browserPageId, resolveGuest, params.requestId, 'runtime')
+      return supersededGrabMode()
+    }
+    if (!params.enabled && result.ok && result.clean === true) {
+      return cleanFrameMark === undefined ? result : { ...result, cleanFrameMark }
+    }
+    return result
   }
 
   async browserGrabAwait(
-    params: BrowserCommandTargetParams & { opId: string },
+    params: BrowserCommandTargetParams & { opId: string; requestId?: string },
     signal?: AbortSignal
   ): Promise<BrowserGrabResult> {
     const { browserPageId, resolveGuest } = await this.resolveGrabGuest(params)
+    // A viewer that disconnects or gives up must not leave the page armed until the grab times out.
+    const abandon = (): void => {
+      cancelBrowserGrabMode(browserPageId, resolveGuest, params.requestId, 'runtime')
+    }
+    // Also when it gave up while the page was being resolved: nothing else retires the armed picker.
+    if (signal?.aborted) {
+      abandon()
+      return { opId: params.opId, kind: 'cancelled', reason: 'user' }
+    }
     const guest = resolveGuest()
     if (!guest) {
       return { opId: params.opId, kind: 'error', reason: 'Guest not ready' }
     }
-    // A viewer that disconnects or gives up must not leave the page armed until the grab times out.
-    const abandon = (): void => {
-      if (browserManager.hasActiveGrabOp(browserPageId)) {
-        browserManager.cancelGrabOp(browserPageId, 'user')
-      }
+    if (!isCurrentBrowserGrabRequest(browserPageId, guest, params.requestId, 'runtime')) {
+      return { opId: params.opId, kind: 'cancelled', reason: 'navigation' }
     }
-    if (signal?.aborted) {
-      return { opId: params.opId, kind: 'cancelled', reason: 'user' }
-    }
-    signal?.addEventListener('abort', abandon, { once: true })
+    // With no request ID a page-wide cancel could end a newer request's picker, so cancel only this op.
+    const abandonInFlight =
+      params.requestId === undefined
+        ? (): void => browserManager.cancelGrabOp(browserPageId, 'user', params.opId)
+        : abandon
+    signal?.addEventListener('abort', abandonInFlight, { once: true })
     try {
       return await browserManager.awaitGrabSelection(browserPageId, params.opId, guest)
     } finally {
-      signal?.removeEventListener('abort', abandon)
+      signal?.removeEventListener('abort', abandonInFlight)
     }
   }
 
-  async browserGrabCancel(params: BrowserCommandTargetParams): Promise<{ cancelled: boolean }> {
-    const { browserPageId, resolveGuest } = await this.resolveGrabGuest(params)
-    if (!resolveGuest()) {
-      return { cancelled: false }
+  async browserGrabCancel(
+    params: BrowserCommandTargetParams & { requestId?: string }
+  ): Promise<{ cancelled: boolean }> {
+    // An enable still waiting for its page has no sequencer owner yet; it must not arm after this.
+    const cancelledPending = this.pendingEnables.cancel(params)
+    // A same-ID retry's pending entry can hide an earlier enable the sequencer already owns.
+    try {
+      const { browserPageId, resolveGuest } = await this.resolveGrabGuest(params, true)
+      const cancelled = cancelBrowserGrabMode(
+        browserPageId,
+        resolveGuest,
+        params.requestId,
+        'runtime'
+      )
+      return { cancelled: cancelledPending || cancelled }
+    } catch (error) {
+      if (!cancelledPending) {
+        throw error
+      }
+      // The page is not resolvable passively; the pending enable is already cancelled.
+      return { cancelled: true }
     }
-    browserManager.cancelGrabOp(browserPageId, 'user')
-    return { cancelled: true }
+  }
+
+  async browserGrabPickedPresent(
+    params: BrowserCommandTargetParams & { selectionId: string; interactive?: boolean }
+  ): Promise<boolean | null> {
+    let resolved: ResolvedGrabGuest
+    try {
+      resolved = await this.resolveGrabGuest(params, true)
+    } catch {
+      return null
+    }
+    const { resolveGuest } = resolved
+    const guest = resolveGuest()
+    return guest
+      ? browserManager.isGrabPickedElementPresent(
+          params.selectionId,
+          guest,
+          params.interactive === true
+        )
+      : null
   }
 
   async browserGrabCaptureSelection(
-    params: BrowserCommandTargetParams & { rect: BrowserGrabRect }
+    params: BrowserCommandTargetParams & { rect: BrowserGrabRect; selectionId: string }
   ): Promise<BrowserCaptureSelectionScreenshotResult> {
     const { browserPageId, resolveGuest } = await this.resolveGrabGuest(params)
     const guest = resolveGuest()
@@ -104,6 +231,7 @@ export class RuntimeBrowserGrab {
     const screenshot = await browserManager.captureSelectionScreenshot(
       browserPageId,
       params.rect,
+      params.selectionId,
       guest
     )
     return screenshot
@@ -121,6 +249,22 @@ export class RuntimeBrowserGrab {
     }
     const payload = await browserManager.extractHoverPayload(browserPageId, guest)
     return payload ? { ok: true, payload } : { ok: false, reason: 'No element hovered' }
+  }
+
+  async browserGrabNavigate(
+    params: BrowserCommandTargetParams & { direction: BrowserDomNavDirection }
+  ): Promise<BrowserNavigateGrabResult> {
+    const { browserPageId, resolveGuest } = await this.resolveGrabGuest(params)
+    const guest = resolveGuest()
+    if (!guest) {
+      return { ok: false, reason: 'Guest not ready' }
+    }
+    const payload = await browserManager.navigateGrabSelection(
+      browserPageId,
+      params.direction,
+      guest
+    )
+    return payload ? { ok: true, payload } : { ok: false, reason: 'No element to navigate' }
   }
 
   async browserGrabViewportBridge(

@@ -1,3 +1,5 @@
+import { forgetPendingBrowserMute } from '../audio/browser-audio-actions'
+import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import type {
   BrowserSlice,
@@ -10,7 +12,10 @@ import { findWorkspace } from '../pages/browser-page-records'
 import { pickNeighbor } from '../../tabs/tab-selection-history'
 import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
-import { getFallbackTabTypeForWorktree, isLocalBrowserPageOwner } from '../hosts/browser-host-state'
+import {
+  getFallbackTabTypeForWorktree,
+  isDesktopActiveTrackedBrowserPage
+} from '../hosts/browser-host-state'
 import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
 import { destroyWorkspaceWebviews } from './browser-webview-cleanup'
@@ -18,6 +23,10 @@ import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import { landOnEmptiedWorktree } from '../../tabs/tabs-empty-workspace'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { forgetDesktopCreatedServerTab } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
+import {
+  forgetBrowserAgentPage,
+  forgetBrowserAgentWorktree
+} from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
 import {
   closeBrowserTabThroughLayoutOwner,
   withDrawnBrowserPages,
@@ -59,19 +68,12 @@ export function createBrowserCloseActions(
             return current
           }
 
+          forgetPendingBrowserMute(tabId)
           const closedPages = s.browserPagesByWorkspace[tabId] ?? []
-          const nextBrowserPagesByWorkspace = { ...s.browserPagesByWorkspace }
-          delete nextBrowserPagesByWorkspace[tabId]
-          const nextBrowserAnnotationsByPageId = { ...s.browserAnnotationsByPageId }
-          const nextBrowserAnnotationMarkerIdsByPageId = { ...s.browserAnnotationMarkerIdsByPageId }
-          const nextBrowserCertificateFailuresByPageId = {
-            ...s.browserCertificateFailuresByPageId
-          }
           for (const page of closedPages) {
-            delete nextBrowserAnnotationsByPageId[page.id]
-            delete nextBrowserAnnotationMarkerIdsByPageId[page.id]
-            delete nextBrowserCertificateFailuresByPageId[page.id]
+            discardKagiPrivateInitialNavigation(page.id)
           }
+          const nextBrowserPagesByWorkspace = omitRecordKeys(s.browserPagesByWorkspace, [tabId])
           docPageIdsToRelease = closedPages
             .filter((page) => page.docLocation)
             .map((page) => page.id)
@@ -81,9 +83,10 @@ export function createBrowserCloseActions(
                 const handle = s.remoteBrowserPageHandlesByPageId[page.id]
                 return handle ? [{ worktreeId: page.worktreeId, handle }] : []
               })
+          const closedPageIds = closedPages.map((page) => page.id)
           const nextRemoteBrowserPageHandlesByPageId = copyBrowserPageHandles(
             s.remoteBrowserPageHandlesByPageId,
-            closedPages.map((page) => page.id)
+            closedPageIds
           )
           for (const page of closedPages) {
             delete nextRemoteBrowserPageHandlesByPageId[page.id]
@@ -157,7 +160,6 @@ export function createBrowserCloseActions(
           delete nextRecentlyClosedBrowserPagesByWorkspace[tabId]
 
           // Omit only closed IDs; avoid rebuilding every pending entry and preserve no-op identity.
-          const closedPageIds = closedPages.map((page) => page.id)
           const nextPendingAddressBarFocusByPageId = omitRecordKeys(
             s.pendingAddressBarFocusByPageId,
             closedPageIds
@@ -184,10 +186,17 @@ export function createBrowserCloseActions(
             recentlyClosedTabKindsByWorktree: nextRecentlyClosedTabKindsByWorktree,
             recentlyClosedBrowserPagesByWorkspace: nextRecentlyClosedBrowserPagesByWorkspace,
             remoteBrowserPageHandlesByPageId: nextRemoteBrowserPageHandlesByPageId,
-            browserCertificateFailuresByPageId: nextBrowserCertificateFailuresByPageId,
+            browserCertificateFailuresByPageId: omitRecordKeys(
+              s.browserCertificateFailuresByPageId,
+              closedPageIds
+            ),
+            browserAudiblePageIds: omitRecordKeys(s.browserAudiblePageIds, closedPageIds),
             browserAudioMutedTabIds: omitRecordKeys(s.browserAudioMutedTabIds, [tabId]),
-            browserAnnotationsByPageId: nextBrowserAnnotationsByPageId,
-            browserAnnotationMarkerIdsByPageId: nextBrowserAnnotationMarkerIdsByPageId
+            browserAnnotationsByPageId: omitRecordKeys(s.browserAnnotationsByPageId, closedPageIds),
+            browserAnnotationMarkerIdsByPageId: omitRecordKeys(
+              s.browserAnnotationMarkerIdsByPageId,
+              closedPageIds
+            )
           }
         })
 
@@ -235,9 +244,10 @@ export function createBrowserCloseActions(
             : undefined
           if (
             activeWorkspace?.activePageId &&
-            isLocalBrowserPageOwner(
+            isDesktopActiveTrackedBrowserPage(
               state,
               activeBrowserWorktreeIdToNotify,
+              activeWorkspace.activePageId,
               activePage?.browserRuntimeEnvironmentId
             ) &&
             typeof window !== 'undefined' &&
@@ -280,9 +290,13 @@ export function createBrowserCloseActions(
       const hadBrowserTabs = workspaces.length > 0
       for (const workspace of workspaces) {
         const browserPagesByWorkspace = get().browserPagesByWorkspace
+        for (const page of browserPagesByWorkspace[workspace.id] ?? []) {
+          forgetBrowserAgentPage(page.id)
+        }
         get().closeBrowserTab(workspace.id, options)
         destroyWorkspaceWebviews(browserPagesByWorkspace, workspace.id)
       }
+      forgetBrowserAgentWorktree(worktreeId)
       set((s) => {
         const removedWorktreeIds = [worktreeId]
         const nextBrowserTabsByWorktree = omitRecordKeys(

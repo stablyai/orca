@@ -1,9 +1,9 @@
 import { StyleSheet } from 'react-native'
 
-import { colors, spacing, radii, typography } from '../../theme/mobile-theme'
+import { spacing, radii, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
-export const mobileSessionReaderStyles = themedStyleSheet(() => ({
+export const mobileSessionReaderStylesSheet = themedStyleSheet((colors) => ({
   markdownTextInput: {
     flex: 1,
     minHeight: 0,
@@ -25,12 +25,6 @@ export const mobileSessionReaderStyles = themedStyleSheet(() => ({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.lg,
     paddingBottom: spacing.xl
-  },
-  filePreviewText: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    lineHeight: 22,
-    fontFamily: typography.monoFamily
   },
   imagePreviewContainer: {
     flex: 1,

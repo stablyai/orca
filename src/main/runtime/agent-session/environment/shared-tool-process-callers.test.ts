@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SharedToolProcessSession, sharedToolProcessCaller } from './shared-tool-process-callers'
+import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
 
 const SEALED = {
   PATH: '/usr/bin',
@@ -12,7 +13,7 @@ const SEALED = {
   ORCA_ENVIRONMENT: ''
 }
 
-function launched() {
+function launched(sealed = SEALED) {
   const writes: Record<string, string | null>[] = []
   const withdrawn: string[] = []
   const session = SharedToolProcessSession.forLaunch(
@@ -26,7 +27,7 @@ function launched() {
         }
       }
     },
-    SEALED
+    sealed
   )!
   return { session, writes, withdrawn }
 }
@@ -69,5 +70,27 @@ describe('SharedToolProcessSession', () => {
     await publish
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(withdrawn).toEqual(['hermes-1'])
+  })
+
+  it('keeps an earlier overlapping launch caller until that launch ends', async () => {
+    const firstSealed = { ...SEALED, ORCA_AGENT_SESSION_SPAWN_TOKEN: 'spawn-1' }
+    const secondSealed = { ...SEALED, ORCA_AGENT_SESSION_SPAWN_TOKEN: 'spawn-2' }
+    const first = launched(firstSealed)
+    const second = launched(secondSealed)
+    await first.session.publishFor({ link: { handle: { nativeId: 'first' } } })
+    await second.session.publishFor({ link: { handle: { nativeId: 'second' } } })
+    pinProviderRelayFront({ chatKey: 'chat-a', spawnToken: 'spawn-1' }, 'daemon-a')
+    expect(first.session.keepWith('chat-a', 'owner')).toBe(true)
+    first.session.started()
+    pinProviderRelayFront({ chatKey: 'chat-a', spawnToken: 'spawn-2' }, 'daemon-b')
+    expect(second.session.keepWith('chat-a', 'owner')).toBe(true)
+    second.session.started()
+    const firstToken = first.writes[0].ORCA_AGENT_SESSION_TOOL_TOKEN!
+    expect(sharedToolProcessCaller(firstToken)).toMatchObject({
+      ORCA_AGENT_SESSION_ID: 'chat-a'
+    })
+    first.session.end()
+    expect(sharedToolProcessCaller(firstToken)).toBeNull()
+    second.session.end()
   })
 })
