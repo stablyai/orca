@@ -68,6 +68,7 @@ export function ChatBehaviorSetting({
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
+    entries.expandFinishedTurns,
     entries.linkPreviews,
     entries.composerSpellcheck,
     entries.composerMarkdown,
@@ -82,6 +83,7 @@ export function ChatBehaviorSetting({
   const queueFollowUps = nativeChatQueueFollowUps(settings)
   const scrollToLatestOnSend = nativeChatScrollsToLatestOnSend(settings)
   const markNewMessages = nativeChatMarksNewMessages(settings)
+  const expandFinishedTurns = settings.nativeChatExpandFinishedTurns === true
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
@@ -221,6 +223,20 @@ export function ChatBehaviorSetting({
           checked={markNewMessages}
           ariaLabel={entries.markNewMessages.title}
           onChange={() => updateSettings({ nativeChatMarkNewMessages: !markNewMessages })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.expandFinishedTurns}
+        id={entries.expandFinishedTurns.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.expandFinishedTurns.title}
+          description={entries.expandFinishedTurns.description}
+          checked={expandFinishedTurns}
+          ariaLabel={entries.expandFinishedTurns.title}
+          onChange={() => updateSettings({ nativeChatExpandFinishedTurns: !expandFinishedTurns })}
         />
       </SearchableSetting>
       <SearchableSetting

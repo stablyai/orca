@@ -130,6 +130,23 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       )
     ]
   },
+  expandFinishedTurns: {
+    targetSectionId: 'chat-expand-finished-turns',
+    title: translate(
+      'components.settings.nativeChat.expandFinishedTurnsTitle',
+      'Keep finished turns expanded'
+    ),
+    description: translate(
+      'components.settings.nativeChat.expandFinishedTurnsCopy',
+      'Keep the activity above each final reply visible. You can still collapse individual turns.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.expandFinishedTurnsSearchWorkedFor',
+        'worked for'
+      )
+    ]
+  },
   linkPreviews: {
     targetSectionId: 'chat-link-previews',
     title: translate('components.settings.nativeChat.linkPreviewsTitle', 'Link previews'),
