@@ -112,7 +112,8 @@ export function routeForeignDirectMessagesToOwnedMailboxes(
       ])
     }
     const limitedBranches = branches.map(
-      (branch) => `SELECT * FROM (${branch} ORDER BY candidate.sequence LIMIT ?)`
+      (branch) =>
+        `SELECT id, run_id, type, sequence FROM (${branch} ORDER BY candidate.sequence LIMIT ?)`
     )
     const rows = this.db
       .prepare(
@@ -150,14 +151,14 @@ export function routeForeignDirectMessagesToOwnedMailboxes(
       byMailbox.set(mailboxHandle, types)
     }
     for (const [mailboxHandle, ids] of idsByMailbox) {
-      const placeholders = ids.map(() => '?').join(',')
       this.db
         .prepare(
           `UPDATE messages INDEXED BY idx_messages_id SET to_handle = ?
            WHERE to_handle = ? AND read = 0 AND delivered_at IS NULL
-             AND delivery_contract = 'current_delivery' AND id IN (${placeholders})`
+             AND delivery_contract = 'current_delivery'
+             AND id IN (SELECT value FROM json_each(?))`
         )
-        .run(mailboxHandle, directHandle, ...ids)
+        .run(mailboxHandle, directHandle, JSON.stringify(ids))
     }
     this.db.exec('COMMIT')
     for (const [mailboxHandle, ids] of idsByMailbox) {

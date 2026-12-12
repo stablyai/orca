@@ -72,29 +72,26 @@ export function routeDirectMessagePage(
       this.db.exec('COMMIT')
       return { routedCount: 0, hasMore: false, types: [] }
     }
-    const placeholders = page.map(() => '?').join(',')
+    const pageIds = page.map((row) => row.id)
+    const pageIdsJson = JSON.stringify(pageIds)
     const result = this.db
       .prepare(
         `UPDATE messages INDEXED BY idx_messages_id SET to_handle = ?
          WHERE run_id = ? AND to_handle = ? AND read = 0
-           AND delivery_contract = 'current_delivery' AND id IN (${placeholders})`
+           AND delivery_contract = 'current_delivery' AND id IN (SELECT value FROM json_each(?))`
       )
-      .run(mailboxHandle, runId, directHandle, ...page.map((row) => row.id))
+      .run(mailboxHandle, runId, directHandle, pageIdsJson)
     if (freshDelivery) {
       this.db
         .prepare(
           `UPDATE messages INDEXED BY idx_messages_id
               SET delivered_at = NULL, pointer_pty_id = NULL, pointer_process_incarnation = NULL
-            WHERE id IN (${placeholders}) AND pointer_enter_pending = 0`
+            WHERE id IN (SELECT value FROM json_each(?)) AND pointer_enter_pending = 0`
         )
-        .run(...page.map((row) => row.id))
+        .run(pageIdsJson)
     }
     this.db.exec('COMMIT')
-    noteRoutedMessagesToRunMailbox(
-      this,
-      mailboxHandle,
-      page.map((row) => row.id)
-    )
+    noteRoutedMessagesToRunMailbox(this, mailboxHandle, pageIds)
     return {
       routedCount: Number(result.changes),
       hasMore: rows.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT,
@@ -161,21 +158,17 @@ export function routeUnreadDispatchMailboxToRunMailbox(
       this.db.exec('COMMIT')
       return { routedCount: 0, hasMore: false, types: [] }
     }
-    const placeholders = page.map(() => '?').join(',')
+    const pageIds = page.map((row) => row.id)
     const result = this.db
       .prepare(
         `UPDATE messages INDEXED BY idx_messages_id SET to_handle = ?
          WHERE run_id = ? AND to_handle = ? AND read = 0
            AND delivery_contract = 'current_delivery'
-           AND id IN (${placeholders})`
+           AND id IN (SELECT value FROM json_each(?))`
       )
-      .run(`run:${runId}`, runId, dispatchMailbox, ...page.map((row) => row.id))
+      .run(`run:${runId}`, runId, dispatchMailbox, JSON.stringify(pageIds))
     this.db.exec('COMMIT')
-    noteRoutedMessagesToRunMailbox(
-      this,
-      `run:${runId}`,
-      page.map((row) => row.id)
-    )
+    noteRoutedMessagesToRunMailbox(this, `run:${runId}`, pageIds)
     return {
       routedCount: Number(result.changes),
       hasMore: rows.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT,

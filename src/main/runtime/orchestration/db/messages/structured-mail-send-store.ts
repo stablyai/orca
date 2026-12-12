@@ -56,21 +56,17 @@ export function getStructuredMailSendsForMessages(
   this: OrchestrationDb,
   messageIds: readonly string[]
 ): StructuredMailSendRow[] {
-  const result: StructuredMailSendRow[] = []
-  for (let offset = 0; offset < messageIds.length; offset += 256) {
-    const page = messageIds.slice(offset, offset + 256)
-    result.push(
-      ...this.db
-        .prepare(
-          `SELECT ${SEND_COLUMNS} FROM structured_mail_sends
-           WHERE message_id IN (${page.map(() => '?').join(',')})
-           ORDER BY message_id,mailbox_handle,session_id,operation_id`
-        )
-        .all(...page)
-        .flatMap((row) => readStructuredMailSendRow(row) ?? [])
-    )
+  if (messageIds.length === 0) {
+    return []
   }
-  return result
+  return this.db
+    .prepare(
+      `SELECT ${SEND_COLUMNS} FROM structured_mail_sends
+       WHERE message_id IN (SELECT value FROM json_each(?))
+       ORDER BY message_id,mailbox_handle,session_id,operation_id`
+    )
+    .all(JSON.stringify(messageIds))
+    .flatMap((row) => readStructuredMailSendRow(row) ?? [])
 }
 
 /** Whether a chat still holds any of this mailbox's mail: one row, never all of them. */
@@ -194,25 +190,37 @@ export function moveStructuredMailSends(
   if (!first) {
     return [...rows]
   }
-  const marks = moving.map(() => '?').join(',')
-  const ids = moving.map((row) => row.message_id)
-  const from = moving.map((row) => row.operation_id)
+  const idsJson = JSON.stringify(moving.map((row) => row.message_id))
+  const fromJson = JSON.stringify(moving.map((row) => row.operation_id))
   this.db
     .prepare(
       `UPDATE structured_mail_sends SET operation_id = ?
-        WHERE mailbox_handle = ? AND session_id = ? AND message_id IN (${marks})
-          AND operation_id IN (${marks})`
+        WHERE mailbox_handle = ? AND session_id = ?
+          AND message_id IN (SELECT value FROM json_each(?))
+          AND operation_id IN (SELECT value FROM json_each(?))`
     )
-    .run(operationId, first.mailbox_handle, first.session_id, ...ids, ...from)
+    .run(operationId, first.mailbox_handle, first.session_id, idsJson, fromJson)
   this.db
     .prepare(
       `UPDATE messages SET whole_offer_operation_id = ?
-        WHERE id IN (${marks}) AND whole_offer_operation_id IN (${marks})`
+        WHERE id IN (SELECT value FROM json_each(?))
+          AND whole_offer_operation_id IN (SELECT value FROM json_each(?))`
     )
-    .run(operationId, ...ids, ...from)
+    .run(operationId, idsJson, fromJson)
+  const movedIds = new Set(
+    this.db
+      .prepare(
+        `SELECT message_id FROM structured_mail_sends
+          WHERE mailbox_handle = ? AND operation_id = ?
+            AND message_id IN (SELECT value FROM json_each(?))`
+      )
+      .all(first.mailbox_handle, operationId, idsJson)
+      .flatMap((row) => (typeof row?.message_id === 'string' ? [row.message_id] : []))
+  )
   return rows.map((row) =>
     row.operation_id !== operationId &&
-    this.getStructuredMailSend(row.mailbox_handle, row.message_id)?.operation_id === operationId
+    row.mailbox_handle === first.mailbox_handle &&
+    movedIds.has(row.message_id)
       ? { ...row, operation_id: operationId }
       : row
   )
