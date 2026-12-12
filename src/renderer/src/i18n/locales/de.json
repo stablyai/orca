@@ -8599,7 +8599,6 @@
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "Repositorys werden gesucht. Zum Beenden klicken.",
-          "a32bef9516": "Suche beenden",
           "2f8298f3c3": "Suche beenden",
           "8db50afe1a": "Repositorys aus Ordner importieren",
           "aa0247680d": "Getrennt importieren",
@@ -8651,10 +8650,7 @@
         "AddRepoStartSteps": {
           "87596c1446": "Weitere Möglichkeiten zum Hinzufügen",
           "acf895cb42": "Ein Projekt hinzufügen, um mit Orca zu beginnen.",
-          "d13757911c": "Projekt hinzufügen",
-          "d301db1c9a": "Repositorys werden gesucht. Zum Beenden klicken.",
-          "69ea7f8dc4": "Suche beenden",
-          "9906cae183": "Suche beenden"
+          "d13757911c": "Projekt hinzufügen"
         },
         "AddRepoStepIndicator": {
           "3bb655c117": "Zurück"

@@ -8388,7 +8388,6 @@
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "Analyse des dépôts en cours. Cliquez pour arrêter.",
-          "a32bef9516": "Arrêter l'analyse",
           "2f8298f3c3": "Interrompre l'analyse",
           "8db50afe1a": "Importer des dépôts depuis un dossier",
           "aa0247680d": "Importer séparément",
@@ -8441,10 +8440,7 @@
         "AddRepoStartSteps": {
           "87596c1446": "Autres moyens d'ajout",
           "acf895cb42": "Ajoutez un projet pour démarrer avec Orca.",
-          "d13757911c": "Ajouter un projet",
-          "d301db1c9a": "Analyse des dépôts en cours. Cliquez pour arrêter.",
-          "69ea7f8dc4": "Arrêter l'analyse",
-          "9906cae183": "Interrompre l'analyse"
+          "d13757911c": "Ajouter un projet"
         },
         "AddRepoStepIndicator": {
           "3bb655c117": "Retour"
