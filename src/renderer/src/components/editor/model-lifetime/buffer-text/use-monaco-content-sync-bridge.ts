@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type MutableRefObject } from 'react'
 import type { editor } from 'monaco-editor'
 import { syncContentUpdate, type MonacoContentSyncMode } from './monaco-content-sync'
+import { getModelText } from './monaco-model-file-text'
 import { isTabShowingDiskText, mayPushTabTextIntoModel } from './editor-stale-mount-guard'
 import {
   shouldIgnoreMonacoContentChange,
@@ -47,10 +48,8 @@ export function useMonacoContentSyncBridge(params: {
       return
     }
     const subscription = mountedEditor.onDidChangeModelContent(() => {
-      if (
-        editorRef.current !== mountedEditor ||
-        mountedEditor.getModel()?.uri.toString() !== modelKey
-      ) {
+      const model = mountedEditor.getModel()
+      if (editorRef.current !== mountedEditor || !model || model.uri.toString() !== modelKey) {
         return
       }
       if (
@@ -61,7 +60,7 @@ export function useMonacoContentSyncBridge(params: {
       ) {
         return
       }
-      const value = mountedEditor.getValue()
+      const value = getModelText(model)
       lastSyncedContentRef.current = value
       onContentChange(value)
     })

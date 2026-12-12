@@ -78,7 +78,6 @@ const SHARED_PACKAGE_PREFIXES = [
   'config/scripts/development/launch/run-electron-vite',
   'config/scripts/desktop-build/execution/run-electron-vite',
   'skills/',
-  'skill-guides/',
   'resources/build/',
   'resources/native-chat-visuals/',
   'resources/onboarding/',

@@ -34,6 +34,7 @@ import {
 } from './project-picker-runtime'
 import type { ProjectPickerChoice, ResolvedProjectSelection } from './project-picker-selection'
 import { useProjectPickerBrowse } from './useProjectPickerBrowse'
+import { appStoreActions } from '@/store/actions'
 
 type Props = {
   activeProject: {
@@ -60,7 +61,7 @@ export default function ProjectPicker({
   sourceTarget
 }: Props): React.JSX.Element {
   const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const projectSettings = useMemo(

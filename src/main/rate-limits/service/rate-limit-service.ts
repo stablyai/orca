@@ -128,11 +128,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.inactiveClaudeAccountsGeneration += 1
     this.inactiveClaudeCache.clear()
     this.inactiveClaudeFetching.clear()
-    for (const key of this.switchAccountChecks.keys()) {
-      if (key.startsWith('claude:')) {
-        this.switchAccountChecks.delete(key)
-      }
-    }
+    this.clearSwitchAccountChecks('claude:')
     this.lastInactiveClaudeFetchAt = 0
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
@@ -168,6 +164,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.antigravityFetchGeneration += 1
     this.antigravitySnapshotGeneration += 1
     this.antigravityAccounts = []
+    this.clearSwitchAccountChecks('antigravity:')
     this.activeFailureStreakByProvider.antigravity = 0
     this.providerUsageGate.clearSuspendedReading('antigravity')
     const nextAntigravity = this.isProviderUsageEnabled('antigravity')
@@ -322,7 +319,8 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
           this.inactiveCodexCache,
           this.inactiveCodexFetching
         ),
-        antigravityAccounts: this.antigravityAccounts
+        antigravityAccounts: this.antigravityAccounts,
+        inactiveAntigravityReads: this.publishedInactiveAntigravityReads()
       }
     }
   }

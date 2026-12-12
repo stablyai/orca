@@ -23,11 +23,12 @@ import {
   MAC_TRAFFIC_LIGHTS_WIDTH,
   WINDOW_CONTROLS_HEIGHT,
   WINDOW_CONTROLS_WIDTH,
-  hasCustomTitleBar,
+  hasCustomWindowControls,
   isMac,
   supportsLinuxTilingWindowMode
 } from './app-shell/chrome/app-window-chrome'
 import { useAppChromeLayout, type AppChromeLayout } from './app-shell/chrome/use-app-chrome-layout'
+import { useWindowControlsOverlay } from './app-shell/chrome/use-window-controls-overlay'
 import { useAppSessionPersistence } from './app-shell/storage/use-app-session-persistence'
 import { useAppShellServices } from './app-shell/use-app-shell-services'
 import { useAppStartupHydration } from './app-shell/startup/use-app-startup-hydration'
@@ -59,8 +60,9 @@ import { checkoutPerforceFileBeforeWrite } from './lib/perforce-checkout-before-
 // Both the desktop and the web entry load App, so every save in either one passes this guard.
 setRuntimeFileWriteGuard(checkoutPerforceFileBeforeWrite)
 
-// Only the macOS desktop app has a Dock badge.
-const showsDockBadge = isMac && !isWebClientLocation()
+// Local browser pages and the Space window have no event source on paired web clients.
+const desktop = !isWebClientLocation()
+const showsDockBadge = isMac && desktop
 
 function AppGlobalKeybindings({
   layout,
@@ -70,6 +72,11 @@ function AppGlobalKeybindings({
   floatingWorkspace: FloatingWorkspacePanelState
 }): null {
   useGlobalKeybindings({ layout, floatingWorkspace })
+  return null
+}
+
+function PersistedUIWriter(): null {
+  usePersistedUIWriter()
   return null
 }
 
@@ -83,8 +90,16 @@ function App(): React.JSX.Element {
       isManagedAuthBlocked(s.orcaProfileAuthStatus) ||
       (window.api.orcaProfiles?.initialManagedDevice === true && s.orcaProfileAuthStatus === null)
   )
-  const windowControlsWidth = tilingWindowMode ? '46px' : WINDOW_CONTROLS_WIDTH
-  const compactWorkspaceChrome = tilingWindowMode && layout.workspaceChromeActive
+  const nativeControls = useWindowControlsOverlay()
+  // A native overlay was fixed at window creation; tiling's close-only chrome applies to frameless windows only.
+  const tilingControls = tilingWindowMode && !nativeControls.active
+  const windowControlsWidth = nativeControls.active
+    ? `${nativeControls.trailing}px`
+    : tilingControls
+      ? '46px'
+      : WINDOW_CONTROLS_WIDTH
+  const leadingWindowControlsWidth = `${nativeControls.leading}px`
+  const compactWorkspaceChrome = tilingControls && layout.workspaceChromeActive
   const windowControlsHeight = compactWorkspaceChrome
     ? 'var(--workspace-tab-row-height)'
     : WINDOW_CONTROLS_HEIGHT
@@ -105,7 +120,6 @@ function App(): React.JSX.Element {
   useAppStartupHydration(onboardingGate.applyStartupOnboardingState)
   useAppSessionPersistence()
   useRuntimeGraphSync()
-  usePersistedUIWriter()
   useDocumentAppearance()
   useWindowVisibilityEffects()
   usePerforceFileChords()
@@ -116,9 +130,10 @@ function App(): React.JSX.Element {
   useLayoutEffect(() => {
     const root = document.documentElement.style
     root.setProperty('--window-controls-width', windowControlsWidth)
+    root.setProperty('--window-controls-leading-width', leadingWindowControlsWidth)
     root.setProperty('--window-controls-height', windowControlsHeight)
     root.setProperty('--mac-traffic-lights-width', MAC_TRAFFIC_LIGHTS_WIDTH)
-  }, [windowControlsHeight, windowControlsWidth])
+  }, [leadingWindowControlsWidth, windowControlsHeight, windowControlsWidth])
 
   const { cancelReturnFocusFrame } = floatingWorkspace
   const setAppRootNode = useCallback(
@@ -138,27 +153,28 @@ function App(): React.JSX.Element {
       data-linux-tiling-window-mode={tilingWindowMode || undefined}
       style={layoutStyle}
     >
+      <PersistedUIWriter />
       <TooltipProvider>
         {managedAuthBlocked ? (
           <ManagedSignInGate />
         ) : (
           <>
             <ConfirmationDialogProvider>
-              <BrowserPagePrompts />
+              {desktop && <BrowserPagePrompts />}
               <AddToChatPointMenuHost />
               <LinkRoutingPreferenceDialogProvider>
                 <AppBackgroundServices />
                 {showsDockBadge && (
                   <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
                 )}
-                <SpaceWindowStatePublisher />
+                {desktop && <SpaceWindowStatePublisher />}
                 <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
                 <AppRootSurfaces
                   floatingWorkspace={floatingWorkspace}
                   onboardingGate={onboardingGate}
                 />
-                <BrowserWebAuthnAccountDialog />
-                <BrowserExtensionInstallDialog />
+                {desktop && <BrowserWebAuthnAccountDialog />}
+                {desktop && <BrowserExtensionInstallDialog />}
               </LinkRoutingPreferenceDialogProvider>
             </ConfirmationDialogProvider>
             <PlainSshTerminalPanels />
@@ -184,8 +200,10 @@ function App(): React.JSX.Element {
           <AppGlobalKeybindings layout={layout} floatingWorkspace={floatingWorkspace} />
         </>
       )}
-      {/* Electron drag hit-testing follows DOM order, ignoring z-index; render controls last to keep them clickable. */}
-      {hasCustomTitleBar && <WindowControls closeOnly={tilingWindowMode} />}
+      {/* Electron drag hit-testing follows DOM order, ignoring z-index; render Linux controls last to keep them clickable. */}
+      {hasCustomWindowControls && !nativeControls.active && (
+        <WindowControls closeOnly={tilingWindowMode} />
+      )}
     </div>
   )
 }

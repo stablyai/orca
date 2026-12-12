@@ -38,6 +38,7 @@ import { useNewWorkspaceComposerFileDrop } from './use-new-workspace-composer-fi
 import { useComposerFileDragOver } from './use-composer-file-drag-over'
 import { PerforceCopyComposerOption } from '../../perforce-copies/PerforceCopyComposerOption'
 import { buildDefaultAgentSettingsUpdate } from '../../../../../shared/agent-launch/choices/default-agent-settings'
+import { appStoreActions } from '@/store/actions'
 
 // Lazy-load the project-location browser outside boot; warming shares this module entry with the click.
 const loadSetProjectLocationDialog = (): Promise<typeof SetProjectLocationDialogModule> =>
@@ -90,10 +91,10 @@ export default function NewWorkspaceComposerCard(
     connectionId: props.selectedRepoConnectionId,
     applyDrop: props.onNativeFileDrop
   })
-  const openModal = useAppStore((state) => state.openModal)
+  const openModal = appStoreActions.openModal
   const activeModal = useAppStore((state) => state.activeModal)
   const defaultTuiAgent = useAppStore((state) => state.settings?.defaultTuiAgent ?? null)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const projects = useAppStore((state) => state.projects)
   const repos = useAppStore((state) => state.repos)
   const nameInputFocusFrameRef = React.useRef<number | null>(null)

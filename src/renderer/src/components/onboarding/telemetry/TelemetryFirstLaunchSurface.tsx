@@ -1,6 +1,7 @@
 import { Suspense, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '../../../store/index'
+import { appStoreActions } from '@/store/actions'
 
 const LazyFirstLaunchBanner = lazyWithRetry(
   () => import('./FirstLaunchBanner').then((module) => ({ default: module.FirstLaunchBanner })),
@@ -10,7 +11,7 @@ const LazyFirstLaunchBanner = lazyWithRetry(
 export function TelemetryFirstLaunchSurface(): React.JSX.Element | null {
   const settings = useAppStore((s) => s.settings)
   // Rebase to main's saved consent after the IPC write, including when a mutation was rejected.
-  const fetchSettings = useAppStore((s) => s.fetchSettings)
+  const fetchSettings = appStoreActions.fetchSettings
   const [dismissedThisSession, setDismissedThisSession] = useState(false)
 
   if (!settings || dismissedThisSession) {
