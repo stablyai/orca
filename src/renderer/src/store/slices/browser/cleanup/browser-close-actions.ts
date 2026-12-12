@@ -1,3 +1,4 @@
+import { forgetPendingBrowserMute } from '../audio/browser-audio-actions'
 import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import type {
@@ -67,6 +68,7 @@ export function createBrowserCloseActions(
             return current
           }
 
+          forgetPendingBrowserMute(tabId)
           const closedPages = s.browserPagesByWorkspace[tabId] ?? []
           for (const page of closedPages) {
             discardKagiPrivateInitialNavigation(page.id)
