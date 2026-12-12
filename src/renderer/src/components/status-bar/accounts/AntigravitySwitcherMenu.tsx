@@ -1,3 +1,4 @@
+import { AccountPickerGroup, type PickerView } from './AccountPickerGroup'
 import React, { useCallback, useState } from 'react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
@@ -42,6 +43,7 @@ const noop = (): void => {}
 type AntigravitySwitcherProps = {
   antigravity: ProviderRateLimits
   ownerUsage: OwnerUsageRateLimits
+  picker?: PickerView
   asSubmenu?: boolean
   triggerContent?: React.ReactNode
 }
@@ -124,6 +126,7 @@ export function AntigravitySwitcherMenu(props: AntigravitySwitcherProps): React.
 function AntigravitySwitcherForOwner({
   antigravity,
   ownerUsage,
+  picker,
   asSubmenu = false,
   triggerContent,
   owner,
@@ -183,12 +186,12 @@ function AntigravitySwitcherForOwner({
     openSettingsPage()
   }, [openSettingsPage, openSettingsTarget, owner.target])
 
-  const handleSelectAccount = async (accountId: string): Promise<void> => {
+  const handleSelectAccount = async (accountId: string): Promise<'switched' | void> => {
     if (isSwitching) {
       return
     }
     setIsSwitching(true)
-    await runWithFinally(
+    return runWithFinally(
       async () => {
         try {
           const previous = state
@@ -211,10 +214,12 @@ function AntigravitySwitcherForOwner({
           ) {
             announceAntigravityAccountSwitch(next, accountId, runtimeTarget.runtime === 'host')
           }
+          return 'switched' as const
         } catch (cause) {
           console.error('Failed to switch Antigravity account from status bar:', cause)
           announceAntigravityAccountSwitchFailure(cause)
           void refresh({ fresh: true, quiet: true })
+          return undefined
         }
       },
       () => {
@@ -315,6 +320,43 @@ function AntigravitySwitcherForOwner({
       />
     ) : null
 
+  const panelFooter =
+    changed || resetCreditsFooter ? (
+      <div className="space-y-2">
+        {resetCreditsFooter}
+        {changed ? (
+          <p className="text-[11px] text-muted-foreground">
+            {t(
+              'accounts.antigravity.changed',
+              'The native account changed. Select a saved account again before launching agy.'
+            )}
+          </p>
+        ) : null}
+      </div>
+    ) : undefined
+  if (picker) {
+    return (
+      <AccountPickerGroup
+        picker={picker}
+        provider={antigravity}
+        onOpenChange={handleOpenChange}
+        busy={isSwitching}
+        notice={panelFooter}
+        rows={rows.map((row) => {
+          const live = row.active && (liveAccountId === null || liveAccountId === row.id)
+          return {
+            id: row.id,
+            label: row.label,
+            detail: row.detail,
+            active: row.current,
+            limits: live ? antigravity : row.cachedUsage,
+            fallback: !live && !row.cachedUsage ? renderRowUsage(row) : null,
+            select: row.current ? undefined : () => handleSelectAccount(row.id)
+          }
+        })}
+      />
+    )
+  }
   return (
     <ProviderDetailsMenu
       provider={antigravity}
@@ -326,21 +368,7 @@ function AntigravitySwitcherForOwner({
       )}
       variant="account"
       accountLabel={accountLabel}
-      panelFooter={
-        changed || resetCreditsFooter ? (
-          <div className="space-y-2">
-            {resetCreditsFooter}
-            {changed ? (
-              <p className="text-[11px] text-muted-foreground">
-                {t(
-                  'accounts.antigravity.changed',
-                  'The native account changed. Select a saved account again before launching agy.'
-                )}
-              </p>
-            ) : null}
-          </div>
-        ) : undefined
-      }
+      panelFooter={panelFooter}
       open={open}
       onOpenChange={handleOpenChange}
     >

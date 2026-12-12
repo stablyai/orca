@@ -1,4 +1,7 @@
-import { runWithFinally } from '@/lib/run-with-finally'
+import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
+import { getManagedAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
+import { AccountPickerGroup } from './AccountPickerGroup'
+import { useClaudeAccountSelection } from './use-claude-account-selection'
 import { useClaudeSwitcherState } from './use-claude-switcher-state'
 import type { ClaudeSwitcherMenuProps } from './ClaudeSwitcherMenu'
 import type { ChatAccountAction } from './ProviderAccountChatButton'
@@ -9,12 +12,7 @@ import React, { useCallback, useState } from 'react'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { emptyClaudeAccountsState } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import {
-  claudeRemoteWslDefaultUnavailableMessage,
-  selectClaudeProviderAccount
-} from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
-import { toast } from 'sonner'
-import { getClaudeAccountErrorDescription } from '../../../lib/provider-accounts/provider-account-action-errors'
+import { claudeRemoteWslDefaultUnavailableMessage } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getWindowsTerminalCapabilityOwnerKey,
@@ -25,21 +23,22 @@ import {
   getStatusBarPreferredWslDistro,
   shouldIncludeSettingsWslRuntime,
   toCodexStatusRuntimeTarget,
-  type ClaudeStatusSwitchGroup,
-  type CodexStatusRuntimeTarget
+  type ClaudeStatusSwitchGroup
 } from './status-bar-runtime-targets'
 import {
   buildClaudeStatusSwitchGroups,
   getClaudeStatusRuntimeKey,
   signedInClaudeAccountCount,
-  getClaudeStatusActiveId,
   normalizeClaudeStatusRuntimeTarget,
   resolveClaudeStatusAccountState
 } from './status-bar-claude-accounts'
-import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
 import { AccountRuntimeToggle } from '../composition/StatusBarAccountControls'
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
-import { isClaudeAccountNotChecked, renderClaudeRowUsage } from './AccountUsageGauge'
+import {
+  isClaudeAccountNotChecked,
+  renderClaudeRowUsage,
+  matchesClaudeReadingAccount
+} from './AccountUsageGauge'
 import { AccountSwitchSection, AccountSwitchSignedOutHeading } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
@@ -59,6 +58,7 @@ const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
 export function ClaudeSwitcherForOwner({
   claude,
   iconOnly,
+  picker,
   asSubmenu = false,
   triggerContent,
   renderTriggerContent,
@@ -73,9 +73,6 @@ export function ClaudeSwitcherForOwner({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const [isSwitching, setIsSwitching] = useState(false)
-  const fetchSettings = appStoreActions.fetchSettings
-  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const refreshClaudeRateLimitsForTarget = appStoreActions.refreshClaudeRateLimitsForTarget
   const fetchInactiveClaudeAccountUsage = appStoreActions.fetchInactiveClaudeAccountUsage
   const { runtimeTarget, wslHostDistro, chatOnHost } = claudeSwitcherScope(chatAction, owner)
@@ -138,71 +135,16 @@ export function ClaudeSwitcherForOwner({
     [fetchInactiveClaudeAccountUsage, hasActiveRuntimeEnvironment, loadAccounts, nativeChatPreview]
   )
 
-  const handleSelectAccount = async (
-    accountId: string | null,
-    target: CodexStatusRuntimeTarget
-  ): Promise<void> => {
-    if (isSwitching) {
-      return
-    }
-    const previousActiveAccountId = getClaudeStatusActiveId(accountState, target)
-    setIsSwitching(true)
-    await runWithFinally(
-      async () => {
-        try {
-          if (chatAction && !(await chatAction.canSwitch())) {
-            toast.error(
-              t(
-                'components.native-chat.usageLimitActions.accountUnavailable',
-                'This chat cannot move to another account. Hand it off to another agent instead.'
-              )
-            )
-            return
-          }
-          const { runningSessions, ...next } = await selectClaudeProviderAccount(runtimeTarget, {
-            accountId,
-            runtime: target.runtime,
-            wslDistro: target.wslDistro
-          })
-          recordFeatureInteraction('claude-account-switching')
-          if (mountedRef.current) {
-            setAccounts(next)
-          }
-          // Why: remote selections live on the server; local GlobalSettings are untouched, so refetching is pure churn.
-          if (!hasActiveRuntimeEnvironment) {
-            await fetchSettings()
-          }
-          const nextActiveAccountId = getClaudeStatusActiveId(next, target)
-          if (runningSessions || (!chatAction && previousActiveAccountId !== nextActiveAccountId)) {
-            void handleRunningClaudeSessionsAfterSwitch({
-              owner: runtimeTarget,
-              target,
-              before: { state: accountState, accountId: previousActiveAccountId ?? null },
-              after: { state: next, accountId: nextActiveAccountId ?? null },
-              ...(runningSessions ? { hostMove: runningSessions } : {})
-            })
-          }
-        } catch (error) {
-          console.error('Failed to switch Claude account from status bar:', error)
-          toast.error(
-            t('auto.components.settings.AccountsPane.2743cdc0af', 'Claude account update failed.'),
-            { description: getClaudeAccountErrorDescription(error) }
-          )
-        }
-      },
-      () => {
-        if (mountedRef.current) {
-          setIsSwitching(false)
-        }
-      }
-    )
-  }
+  const { isSwitching, handleSelectAccount } = useClaudeAccountSelection(
+    accountState,
+    runtimeTarget,
+    chatAction,
+    mountedRef,
+    setAccounts
+  )
 
   const handleSelectRuntime = async (group: ClaudeStatusSwitchGroup): Promise<void> => {
-    const currentKey = getClaudeStatusRuntimeKey(
-      normalizeClaudeStatusRuntimeTarget(accountState, toCodexStatusRuntimeTarget(claudeTarget))
-    )
-    if (hasActiveRuntimeEnvironment || wslHostDistro !== null || group.key === currentKey) {
+    if (hasActiveRuntimeEnvironment || wslHostDistro !== null || group.key === selectedRuntimeKey) {
       return
     }
     try {
@@ -241,6 +183,7 @@ export function ClaudeSwitcherForOwner({
     hostSnapshot: hasActiveRuntimeEnvironment ? ownerUsage.accounts : null,
     hostLabel: providerAccountHostLabel,
     menuOpen: open,
+    inline: Boolean(picker),
     asSubmenu,
     disabled: Boolean(chatAction),
     isWsl: wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl',
@@ -337,6 +280,73 @@ export function ClaudeSwitcherForOwner({
     </AccountSwitchRowItem>
   )
 
+  const topContent =
+    // Why: runtime selection refreshes this desktop's own usage, so a remote owner has none here.
+    chatAction || hasActiveRuntimeEnvironment || wslHostDistro !== null ? undefined : (
+      <AccountRuntimeToggle
+        groups={switchGroups}
+        value={selectedGroup?.key ?? selectedRuntimeKey}
+        onChange={(group) => void handleSelectRuntime(group)}
+        ariaLabel={t('auto.components.status.bar.StatusBar.11e2354daf', 'Claude usage runtime')}
+      />
+    )
+  if (picker && claude) {
+    const accountsById = new Map(accountState.accounts.map((a) => [a.id, a]))
+    return (
+      <AccountPickerGroup
+        picker={picker}
+        provider={claude}
+        onOpenChange={handleOpenChange}
+        busy={isSwitching || signingInId !== null}
+        runtime={topContent}
+        dialog={resetSlots.dialog}
+        reset={resetSlots.panelFooter}
+        rows={
+          rosterKnown
+            ? rows.map(({ target, inactiveUsage }) => {
+                const id = target.id
+                const account = id ? accountsById.get(id) : undefined
+                const signIn =
+                  target.needsSignIn ||
+                  (target.active && claude.usageMetadata?.failureKind === 'missing-credentials')
+                const live = target.active && !signIn && matchesClaudeReadingAccount(target, claude)
+                return {
+                  id,
+                  label: account ? getManagedAccountPrimaryLabel(account) : target.label,
+                  detail: [
+                    account?.displayName ? account.email : null,
+                    (account && target.runtimeTarget.runtime === 'host' && !signIn
+                      ? getClaudeAccountOrganizationLabel(account)
+                      : target.detail) ??
+                      target.hint ??
+                      (id === null ? t('accounts.picker.cliLogin', 'CLI sign-in') : null)
+                  ]
+                    .filter(Boolean)
+                    .join(' · '),
+                  active: target.active,
+                  limits: live ? claude : inactiveUsage?.rateLimits,
+                  fetching: !live && inactiveUsage?.isFetching,
+                  fallback:
+                    inactiveUsage?.rateLimits && isClaudeAccountNotChecked(inactiveUsage.rateLimits)
+                      ? notCheckedDescription
+                      : undefined,
+                  select:
+                    target.disabled || target.active || signIn
+                      ? undefined
+                      : () => handleSelectAccount(id, target.runtimeTarget),
+                  signIn: !signIn
+                    ? undefined
+                    : hasActiveRuntimeEnvironment || !id
+                      ? () => picker.controller.handleOpenProviderAccounts('claude')
+                      : () => void handleSignIn(id),
+                  signingIn: id !== null && signingInId === id
+                }
+              })
+            : []
+        }
+      />
+    )
+  }
   return (
     <ProviderDetailsMenu
       provider={claude}
@@ -376,17 +386,7 @@ export function ClaudeSwitcherForOwner({
         ) : undefined)
       }
       accountLabel={panelShowsActiveAccount && rosterKnown ? activeTarget?.label : undefined}
-      topContent={
-        // Why: runtime selection refreshes this desktop's own usage, so a remote owner has none here.
-        chatAction || hasActiveRuntimeEnvironment || wslHostDistro !== null ? undefined : (
-          <AccountRuntimeToggle
-            groups={switchGroups}
-            value={selectedGroup?.key ?? selectedRuntimeKey}
-            onChange={(group) => void handleSelectRuntime(group)}
-            ariaLabel={t('auto.components.status.bar.StatusBar.11e2354daf', 'Claude usage runtime')}
-          />
-        )
-      }
+      topContent={topContent}
       open={open}
       onOpenChange={handleOpenChange}
     >

@@ -52,7 +52,10 @@ function createCodexRestartStatusSelector() {
   }
 }
 
-export function CodexRestartStatusPrompt(): React.JSX.Element | null {
+export function CodexRestartStatusPrompt({
+  inline = false,
+  waiting = false
+}: { inline?: boolean; waiting?: boolean } = {}): React.JSX.Element | null {
   const t = useTranslate()
   const selectStaleCodexStatus = useMemo(() => createCodexRestartStatusSelector(), [])
   const staleCodexStatus = useAppStore(selectStaleCodexStatus)
@@ -62,11 +65,37 @@ export function CodexRestartStatusPrompt(): React.JSX.Element | null {
     return null
   }
 
+  const restart = () => queuePaneAccountRestarts(staleCodexStatus.stalePtyIds, 'codex')
+  const button = (
+    <Button
+      type="button"
+      disabled={waiting}
+      aria-label={
+        inline
+          ? t('accounts.picker.restartAll', 'Restart {{count}} Codex sessions across all hosts', {
+              count: staleCodexStatus.staleSessionCount,
+              defaultValue_one: 'Restart one Codex session across all hosts'
+            })
+          : undefined
+      }
+      onClick={inline ? restart : undefined}
+      variant="outline"
+      size="xs"
+      className="shrink-0"
+    >
+      {staleCodexStatus.staleSessionCount === 1
+        ? t('auto.components.status.bar.StatusBar.6cd6650b4c', 'Restart Session')
+        : t('auto.components.status.bar.StatusBar.cd9d7b40ff', 'Restart {{value0}} Sessions', {
+            value0: staleCodexStatus.staleSessionCount
+          })}
+    </Button>
+  )
   return (
     <div className="mx-1 mb-1 flex items-center gap-2 rounded-md border border-status-warning-border bg-status-warning-background px-2 py-1.5">
       <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-status-warning-text" />
       <div className="min-w-0 flex-1 text-xs font-medium text-status-warning-text">
         {/* Why: notices are per-PTY-session but restart is per-pane; show both counts so split panes don't look wrong. */}
+        {inline ? <div>{t('accounts.picker.allHosts', 'Across all hosts')}</div> : null}
         {t(
           'auto.components.status.bar.StatusBar.staleCodexSessions',
           '{{count}} Codex sessions are still on the old account.',
@@ -84,21 +113,19 @@ export function CodexRestartStatusPrompt(): React.JSX.Element | null {
           </span>
         ) : null}
       </div>
-      <DropdownMenuItem
-        asChild
-        onSelect={(event) => {
-          event.preventDefault()
-          queuePaneAccountRestarts(staleCodexStatus.stalePtyIds, 'codex')
-        }}
-      >
-        <Button type="button" variant="outline" size="xs" className="shrink-0">
-          {staleCodexStatus.staleSessionCount === 1
-            ? t('auto.components.status.bar.StatusBar.6cd6650b4c', 'Restart Session')
-            : t('auto.components.status.bar.StatusBar.cd9d7b40ff', 'Restart {{value0}} Sessions', {
-                value0: staleCodexStatus.staleSessionCount
-              })}
-        </Button>
-      </DropdownMenuItem>
+      {inline ? (
+        button
+      ) : (
+        <DropdownMenuItem
+          asChild
+          onSelect={(event) => {
+            event.preventDefault()
+            restart()
+          }}
+        >
+          {button}
+        </DropdownMenuItem>
+      )}
     </div>
   )
 }

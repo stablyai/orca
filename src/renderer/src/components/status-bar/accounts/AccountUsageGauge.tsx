@@ -198,7 +198,7 @@ export function AccountUsageGauge({
   )
 }
 
-function matchesClaudeReadingAccount(
+export function matchesClaudeReadingAccount(
   target: ClaudeStatusSwitchTarget,
   limits: ProviderRateLimits
 ): boolean {

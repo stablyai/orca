@@ -1,3 +1,6 @@
+import { summarizeCodexRestartStatus } from './codex-restart-status-summary'
+import { toast } from 'sonner'
+import { getCodexAccountErrorDescription } from '@/lib/provider-accounts/provider-account-action-errors'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CodexRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -118,12 +121,13 @@ export function useCodexSwitcherController(
   const handleSelectAccount = async (
     accountId: string | null,
     target: CodexStatusRuntimeTarget
-  ): Promise<void> => {
+  ): Promise<'switched' | 'review' | void> => {
     if (isSwitching || reauthenticatingAccountId !== null) {
       return
     }
     const previousActiveAccountId = getCodexStatusActiveId(accountState, target)
     setIsSwitching(true)
+    let result: 'switched' | 'review' | undefined
     try {
       const next = await selectCodexProviderAccount(runtimeTarget, {
         accountId,
@@ -157,12 +161,20 @@ export function useCodexSwitcherController(
           clearsEveryWslDistro: accountId === null
         })
       }
+      result =
+        summarizeCodexRestartStatus(useAppStore.getState()).staleTabCount > 0
+          ? 'review'
+          : 'switched'
     } catch (error) {
       console.error('Failed to switch Codex account from status bar:', error)
+      toast.error(t('accounts.picker.codexUpdateFailed', 'Codex account update failed.'), {
+        description: getCodexAccountErrorDescription(error)
+      })
     }
     if (mountedRef.current) {
       setIsSwitching(false)
     }
+    return result
   }
 
   const handleSignInAccount = (

@@ -28,6 +28,10 @@
         "ownerSilent": "The device that started this sign-in stopped answering.",
         "superseded": "An account change on this host stopped the sign-in. Start it again."
       }
+    },
+    "picker": {
+      "restartAll_one": "Restart one Codex session across all hosts",
+      "restartAll_other": "Restart {{count}} Codex sessions across all hosts"
     }
   },
   "activityInbox": {

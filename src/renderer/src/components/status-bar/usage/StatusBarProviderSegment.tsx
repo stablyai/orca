@@ -20,7 +20,7 @@ import {
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderIcon } from './provider-usage-panel'
-import { USAGE_WARNING_PERCENT } from './usage-health-tone'
+import { getUsageHealthTone, USAGE_WARNING_PERCENT } from './usage-health-tone'
 import { UsageBar } from './usage-meter'
 import { UsageErrorAlert, getUsageChipDescription } from './UsageErrorAlert'
 import {
@@ -46,8 +46,7 @@ import {
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useNow } from '@/lib/window-activity/use-now'
-
-const CALM_STALE_USAGE_MAX_AGE_MS = 30 * 60_000
+import { STALE_USAGE_MAX_AGE_MS, StatusBarAccountAlias } from './StatusBarAccountAlias'
 
 function MiniBar({
   usedPct,
@@ -56,7 +55,6 @@ function MiniBar({
   usedPct: number
   display: UsagePercentageDisplay
 }): React.JSX.Element {
-  // Why plain: usage is colored only inside a provider's details card, never in the status bar.
   return <UsageBar usedPercent={usedPct} display={display} className="h-[6px] w-[48px] shrink-0" />
 }
 
@@ -79,6 +77,10 @@ function WindowLabel({
   const t = useTranslate()
   const text = formatBareUsagePercentage(w.usedPercent, display, t)
   if (compact) {
+    const tone =
+      getUsageHealthTone(w.usedPercent) === 'healthy'
+        ? 'text-foreground'
+        : 'text-status-warning-foreground'
     const value = String(getDisplayedUsagePercentage(w.usedPercent, display))
     const at = text.indexOf(value)
     const unit = (part: string) =>
@@ -91,9 +93,9 @@ function WindowLabel({
           ''
         )}
         {at === -1 ? (
-          <span className="text-foreground">{text}</span>
+          <span className={tone}>{text}</span>
         ) : (
-          <span className="text-foreground">
+          <span className={tone}>
             {unit(text.slice(0, at))}
             {value}
             {unit(text.slice(at + value.length))}
@@ -129,10 +131,7 @@ export function ProviderLetterBadge({ p }: { p: ProviderRateLimits }): React.JSX
   )
 }
 
-/**
- * A provider at 80%+ used keeps its chip when the status bar runs out of room, whatever % display
- * the user chose. Why 80: the status bar's original threshold; it drives collapsing, not color.
- */
+/** A provider at 80%+ used keeps its chip when the status bar runs out of room. */
 export function isUsageUrgent(p: ProviderRateLimits): boolean {
   const tightest = getTightestUsageSection(p, undefined, 'all')
   return tightest !== null && clampUsedPercent(tightest.window.usedPercent) >= USAGE_WARNING_PERCENT
@@ -349,7 +348,7 @@ export function ProviderSegment({
   const isStale =
     p.status === 'error' &&
     !isUsageStatusNotice(p) &&
-    (!calm || calmClock - p.updatedAt > CALM_STALE_USAGE_MAX_AGE_MS)
+    (!calm || calmClock - p.updatedAt > STALE_USAGE_MAX_AGE_MS)
   const showBalance = isExtraUsageActive(p)
   const showGroupedPools =
     mode === 'verbose' && groupedBuckets.length > 0 && groupedBuckets.length === sections.length
@@ -369,6 +368,13 @@ export function ProviderSegment({
   return (
     <span className={chipClass} title={compactTitle}>
       <ProviderIcon provider={provider} size={12} />
+      {compactBar &&
+      !compact &&
+      !template &&
+      !hostLabel &&
+      p.usageMetadata?.readingAccount?.accountId ? (
+        <StatusBarAccountAlias reading={p} />
+      ) : null}
       {!template && mode === 'verbose' && tightest && !compact ? (
         <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />
       ) : null}
