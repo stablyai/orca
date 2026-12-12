@@ -226,7 +226,7 @@
         "resetAppearance": "채팅 모양 초기화",
         "resetDescription": "위의 기본값으로 복원합니다.",
         "resetKeyword": "초기화",
-        "comfortable": "편안하게",
+        "comfortable": "보통",
         "wide": "넓게",
         "full": "전체",
         "pixels": "px",
@@ -258,7 +258,7 @@
         }
       },
       "tilingWindowMode": {
-        "title": "바둑판식 창 관리자 모드",
+        "title": "타일링 창 관리자 모드",
         "description": "최소화·최대화 버튼을 숨기고 워크스페이스 탭을 맨 위쪽 가장자리로 옮깁니다. 창 이동과 크기 조절은 창 관리자로 하세요."
       },
       "reduceVisualEffects": {
@@ -22324,7 +22324,7 @@
           "subtitle": "이 터미널은 인식된 코딩 에이전트를 실행하고 있지 않습니다."
         },
         "empty": {
-          "title": "{{value0}}님과 채팅을 시작하세요",
+          "title": "{{value0}}과(와) 채팅을 시작하세요",
           "subtitle": "{{value0}}에게 코드 검사, 출력 설명 또는 변경을 요청하세요."
         }
       },
@@ -23314,10 +23314,10 @@
       "splitRight": "오른쪽으로 분할",
       "splitDown": "아래로 분할",
       "sideChat": {
-        "description": "이 채팅 옆의 포크에서 곁가지 질문하기",
+        "description": "이 채팅 옆의 포크에서 사이드 질문하기",
         "argumentHint": "<질문>",
         "pill": "사이드 채팅",
-        "placeholder": "곁가지 질문하기",
+        "placeholder": "사이드 질문하기",
         "notReady": "사이드 채팅이 아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.",
         "replyRunning": "이 응답이 끝나면 사용할 수 있습니다.",
         "noReply": "첫 응답 이후에 사용할 수 있습니다.",
