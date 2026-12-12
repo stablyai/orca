@@ -54,10 +54,10 @@ export async function retryCleanSubmoduleWorktreeRemove(
     return false
   }
   await gitExecFileAsync(['submodule', 'deinit', '--all'], { ...execOptions, cwd: targetPath })
-  // Last gate before force: an editor save or a new private ref during the scan/deinit must still refuse.
+  // Reachability first, cleanliness last: a save during the scan must not hide behind the earlier clean result.
   const stillSafe =
-    (await isCheckoutCleanForRemoval(targetPath, execOptions)) &&
-    (await submoduleTipsReachableElsewhere(targetPath, execOptions, options).catch(() => false))
+    (await submoduleTipsReachableElsewhere(targetPath, execOptions, options).catch(() => false)) &&
+    (await isCheckoutCleanForRemoval(targetPath, execOptions))
   if (!stillSafe) {
     // Deinit already cleared the checkouts; restore tracked contents so a refusal leaves the worktree usable.
     await gitExecFileAsync(['submodule', 'update', '--init', '--recursive'], {
@@ -206,12 +206,7 @@ export async function readGitlinkPaths(
   const gitlinks: string[] = []
   const keepGitlink = (entry: string): void => {
     if (entry.startsWith('160000 ')) {
-      const path = entry.slice(entry.indexOf('\t') + 1)
-      // Non-UTF-8 path bytes decode lossily; refuse rather than probe a mangled path and skip the store.
-      if (path.includes('\uFFFD')) {
-        throw new Error('Submodule path cannot be decoded losslessly')
-      }
-      gitlinks.push(path)
+      gitlinks.push(entry.slice(entry.indexOf('\t') + 1))
     }
   }
   let carry = ''
@@ -232,5 +227,34 @@ export async function readGitlinkPaths(
     }
   })
   keepGitlink(carry)
-  return gitlinks
+  if (!gitlinks.some((path) => path.includes('\uFFFD'))) {
+    return gitlinks
+  }
+  // A literal U+FFFD is valid; invalid bytes are not. Re-read as bytes and decode strictly (rare path).
+  const { stdout } = await gitExecFileAsync(['ls-files', '--stage', '-z'], {
+    cwd,
+    env,
+    wslDistro,
+    signal,
+    admissionTier,
+    timeout,
+    encoding: 'buffer',
+    maxBuffer: Number.MAX_SAFE_INTEGER
+  })
+  const bytes = Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout)
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  const strictGitlinks: string[] = []
+  for (const entryBytes of bytes.toString('latin1').split('\0')) {
+    if (!entryBytes.startsWith('160000 ')) {
+      continue
+    }
+    let entry: string
+    try {
+      entry = decoder.decode(Buffer.from(entryBytes, 'latin1'))
+    } catch {
+      throw new Error('Submodule path cannot be decoded losslessly')
+    }
+    strictGitlinks.push(entry.slice(entry.indexOf('\t') + 1))
+  }
+  return strictGitlinks
 }
