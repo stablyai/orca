@@ -27691,7 +27691,7 @@
           "running": "実行中"
         },
         "settingAsk": "待機中のセッションを再起動",
-        "settingChoose": "Ask",
+        "settingChoose": "確認する",
         "title": "{{account}} に切り替えました",
         "dontAskAgainHint": "これは、「設定」→「AI プロバイダーアカウント」でオフにできます。",
         "dontAskAgain": "今後は確認しない（自動で再起動する）",
