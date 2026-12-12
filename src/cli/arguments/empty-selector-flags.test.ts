@@ -9,6 +9,7 @@ import { REPEATED_FLAG_SEPARATOR } from './args'
 // --on started it on this machine, --bot acted on the caller's bot, and bot item --for/--chat sent the
 // item to the wrong bot or chat, jira --site / --reference-site used the selected Jira site, and
 // orchestration task --deps dropped a dependency edge while --run/--status/--id widened the scope,
+// orchestration check --run/--types widened what it read and --ack skipped the acknowledgment,
 // slack find --workspace / --search and slack read --before / --download / --out were dropped,
 // drive/docs/sheets --tab used the first tab and --folder put the file in My Drive's root,
 // computer --window-id / --window-index acted on the app's last window, bot tools add --name used the
@@ -69,6 +70,13 @@ describe('empty selector flags', () => {
     ['orchestration task-list', 'run', ['orchestration', 'task-list'], []],
     ['orchestration task-list', 'status', ['orchestration', 'task-list'], []],
     ['orchestration task-update', 'id', ['orchestration', 'task-update'], [['note', 'x']]],
+    ['orchestration check', 'run', ['orchestration', 'check'], []],
+    ['orchestration check', 'run', ['orchestration', 'check'], [], '   '],
+    ['orchestration check', 'ack', ['orchestration', 'check'], []],
+    ['orchestration check', 'ack', ['orchestration', 'check'], [], '   '],
+    ['orchestration check', 'types', ['orchestration', 'check'], []],
+    ['orchestration check', 'types', ['orchestration', 'check'], [], '   '],
+    ['orchestration check', 'terminal', ['orchestration', 'check'], [], '   '],
     ['orchestration worker-start', 'parent', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'worktree', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'on', ['orchestration', 'worker-start'], [['spec', 'x']]],
