@@ -8,10 +8,7 @@ import { IntegrationStatusPill } from '../../integrations/presentation/integrati
 import { SkillFreshnessStatusPill, skillStatusPill } from '../freshness/SkillFreshnessStatusPill'
 import { OnboardingInlineCommandTerminal } from '../../onboarding/OnboardingInlineCommandTerminal'
 import { AgentSkillSetupFailureNotice } from './AgentSkillSetupFailureNotice'
-import {
-  createTerminalSnapshot,
-  type SkillTerminalSnapshot
-} from '@/components/skills/setup/skill-terminal-snapshot'
+import { createTerminalSnapshot, type SkillTerminalSnapshot } from './skill-terminal-snapshot'
 import type { WslAgentSkillSetupPanelProps } from './wsl-agent-skill-setup-panel-props'
 import { Button } from '../../ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -61,7 +58,9 @@ export function WslAgentSkillSetupPanel({
 }: WslAgentSkillSetupPanelProps): React.JSX.Element {
   const t = useTranslate()
   const resolvedInstallLabel =
-    installLabel ?? t('auto.components.settings.AgentSkillSetupPanel.installLabel', 'Install')
+    wslCliStatus === 'check-failed'
+      ? t('bots.lark.setup.manualShort', 'Set up manually')
+      : (installLabel ?? t('auto.components.settings.AgentSkillSetupPanel.installLabel', 'Install'))
   const resolvedInstalledInstallLabel =
     installedInstallLabel ??
     (wslCliStatus === 'unknown'
@@ -218,23 +217,28 @@ export function WslAgentSkillSetupPanel({
       </IntegrationStatusPill>
     ) : wslCliStatus && wslCliStatus !== 'unknown' ? (
       skillStatusPill(wslCliStatus, t)
+    ) : installed && freshnessSkillName ? (
+      <SkillFreshnessStatusPill skillName={freshnessSkillName} hideCurrent={variant === 'row'} />
     ) : installed ? (
-      freshnessSkillName ? (
-        <SkillFreshnessStatusPill skillName={freshnessSkillName} hideCurrent={variant === 'row'} />
-      ) : (
-        <IntegrationStatusPill tone="connected">
-          {t('auto.components.settings.AgentSkillSetupPanel.9fcebceb2a', 'Installed')}
-        </IntegrationStatusPill>
-      )
+      <IntegrationStatusPill tone="connected">
+        {t('auto.components.settings.AgentSkillSetupPanel.9fcebceb2a', 'Installed')}
+      </IntegrationStatusPill>
     ) : (
       <IntegrationStatusPill tone="attention">
         {t('auto.components.settings.AgentSkillSetupPanel.5289300939', 'Not installed')}
       </IntegrationStatusPill>
     )
 
-  const showInstall = installed
-    ? showInstallWhenInstalled && wslCliStatus !== 'up-to-date' && wslCliStatus !== 'checking'
-    : wslCliStatus !== 'check-failed'
+  const liveStatus = (
+    <span className="inline-flex" role="status" aria-live="polite">
+      {statusPill}
+    </span>
+  )
+  const showInstall =
+    (!installed || showInstallWhenInstalled) &&
+    wslCliStatus !== 'up-to-date' &&
+    wslCliStatus !== 'checking'
+  const SetupIcon = terminalOpening ? Loader2 : Terminal
   const actionRow = (
     <div
       className={cn('flex flex-wrap items-center gap-2', variant === 'row' ? 'shrink-0' : 'mt-3')}
@@ -247,11 +251,7 @@ export function WslAgentSkillSetupPanel({
           onClick={openSetupTerminal}
           disabled={terminalOpen || installDisabled || terminalOpening}
         >
-          {terminalOpening ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <Terminal className="size-3.5" />
-          )}
+          <SetupIcon className={cn('size-3.5', terminalOpening && 'animate-spin')} />
           {terminalOpening
             ? t('auto.components.settings.AgentSkillSetupPanel.5f818f12ab', 'Preparing...')
             : installed
@@ -314,7 +314,7 @@ export function WslAgentSkillSetupPanel({
             title={
               <span className="flex flex-wrap items-center gap-2">
                 <span>{title}</span>
-                {statusPill}
+                {liveStatus}
               </span>
             }
             description={description}
@@ -352,7 +352,7 @@ export function WslAgentSkillSetupPanel({
                     <h3 className="text-[15px] font-semibold leading-tight text-foreground">
                       {title}
                     </h3>
-                    {statusPill}
+                    {liveStatus}
                   </div>
                   {error ? <p className="mt-1 text-[12px] text-destructive">{error}</p> : null}
                 </div>

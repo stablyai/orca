@@ -30,14 +30,16 @@ export function getWslCliSkillStatus(
     return 'checking'
   }
   if (
-    skill.error ||
+    skill.error !== null ||
+    !skill.settled ||
     skill.installedUnverifiable ||
     hasUnreadableAgentSkillSource(skill.sources, GLOBAL_AGENT_SKILL_SOURCE_KINDS)
   ) {
     return skill.installed ? 'unknown' : 'check-failed'
   }
   if (!skill.installed) {
-    return undefined
+    // An empty reply without any home roots cannot confirm an uninstall.
+    return skill.sources.some((source) => source.sourceKind === 'home') ? undefined : 'check-failed'
   }
   const copies = skill.skills.filter((copy) =>
     hasInstalledAgentSkill([copy], ORCA_CLI_SKILL_NAME, {
