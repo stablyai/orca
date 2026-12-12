@@ -26,6 +26,10 @@ function detailKey(row: NativeChatMessage): string {
   return row.automationRun ? `automation-run:${row.id}` : `automation-row:${row.id}`
 }
 
+export function mobileBotUpdateKey(row: NativeChatMessage) {
+  return `bot-fold:${row.mergedEvents?.at(-1)?.id ?? row.id}`
+}
+
 export function mobileBotUpdateGroups(
   rows: readonly NativeChatMessage[],
   resolveRow: MobileNativeChatTurnDisclosureResult['resolveRow'],
@@ -46,11 +50,10 @@ export function mobileBotUpdateGroups(
   const localDispatch = new Map<string, string>()
   const groups = new Map<string, MobileBotUpdateGroup>()
   let updates: NativeChatMessage[] = []
-  const keyOf = (row: NativeChatMessage) => `bot-fold:${row.mergedEvents?.at(-1)?.id ?? row.id}`
   function flush() {
     if (updates.length >= 2) {
       // A page prepended to an open group may change its first member.
-      const keys = updates.map(keyOf)
+      const keys = updates.map(mobileBotUpdateKey)
       const key = keys[0]!
       const openKeys = keys.filter(read)
       // A second arrival must not close a standalone row the reader opened.
@@ -69,22 +72,27 @@ export function mobileBotUpdateGroups(
   }
   rows.forEach((row, index) => {
     const dispatch = row.agentStartDispatchId ? `dispatch:${row.agentStartDispatchId}` : undefined
-    const identities = attention.size
-      ? row.from?.senders.flatMap((sender) => [
-          sender.party.address,
-          ...agentSenderIdentities(sender, undefined)
-        ])
-      : undefined
-    if (dispatch && identities) {
-      for (const id of identities) {
-        localDispatch.set(id, dispatch)
-      }
-    }
+    const needsAttention =
+      attention.size > 0 &&
+      row.from?.senders.some((sender) => {
+        const ids = [sender.party.address, ...agentSenderIdentities(sender, undefined)]
+        if (dispatch) {
+          for (const id of ids) {
+            localDispatch.set(id, dispatch)
+          }
+          return false
+        }
+        // A local worker's start can be outside the loaded page. Keep ambiguous updates visible.
+        const owner =
+          ids.find((id) => id.startsWith('dispatch:')) ??
+          ids.map((id) => localDispatch.get(id)).find(Boolean)
+        return !owner || attention.has(owner)
+      })
     if (
       receipts?.has(row.id) ||
       mergedRunFailures(row) ||
       (dispatch && attention.has(dispatch)) ||
-      identities?.some((id) => attention.has(localDispatch.get(id) ?? id))
+      needsAttention
     ) {
       flush()
       return

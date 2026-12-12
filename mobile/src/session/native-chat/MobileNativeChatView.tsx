@@ -273,13 +273,13 @@ export function MobileNativeChatView({
     actionablePromptIds
   })
 
-  const { list, reveal } = useMobileBotUpdateList(turns, renderItem, disclosures, {
+  const { list } = useMobileBotUpdateList(turns, renderItem, disclosures, {
     workerReceipts,
     workerDock,
     fontScale,
     releaseFollow: tail.releaseFollow,
     keyOf: rowKeys.keyOf,
-    target: itemNavigation?.target?.itemId
+    itemNavigation
   })
   const itemJump = useMobileNativeChatItemNavigation({
     navigation: itemNavigation,
@@ -289,8 +289,7 @@ export function MobileNativeChatView({
     hasMore,
     olderPages,
     loadEarlier,
-    tail,
-    reveal
+    tail
   })
   const header = mobileNativeChatListHeader(hasMore, olderPages, loadEarlier, styles)
   // Changing text size, face or spacing relays out every row, so preserve the page’s reading anchor.

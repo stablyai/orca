@@ -1,3 +1,5 @@
+import { nativeChatBotChatRowKind } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import type { MobileSessionItemNavigation } from '../../../mobile-session-item-target'
 import { MobileNativeChatInBotChatContext } from '../../mobile-native-chat-bot-identity'
 import { useCallback, useMemo, useContext, useLayoutEffect } from 'react'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
@@ -9,7 +11,7 @@ import type { MobileNativeChatDisclosureStore } from '../viewport/mobile-native-
 import { MobileBotUpdateGroupRow, stylesSheet } from '../messages/MobileBotUpdateGroupRow'
 import type { MobileNativeChatTurnDisclosureResult } from '../turn-state/mobile-native-chat-turn-disclosure-types'
 import type { useMobileNativeChatRowRenderer } from './use-mobile-native-chat-row-renderer'
-import { mobileBotUpdateGroups } from './mobile-bot-update-groups'
+import { mobileBotUpdateGroups, mobileBotUpdateKey } from './mobile-bot-update-groups'
 
 export function useMobileBotUpdateList(
   { listMessages, resolveRow, presentation }: MobileNativeChatTurnDisclosureResult,
@@ -21,14 +23,14 @@ export function useMobileBotUpdateList(
     workerReceipts,
     workerDock,
     fontScale,
-    target
+    itemNavigation
   }: {
     releaseFollow: () => void
     keyOf: (row: NativeChatMessage) => string
     workerReceipts: Parameters<typeof mobileBotUpdateGroups>[2]
     workerDock: Parameters<typeof mobileBotUpdateGroups>[3]
     fontScale: number
-    target?: string
+    itemNavigation?: MobileSessionItemNavigation | null
   }
 ) {
   const enabled = useContext(MobileNativeChatInBotChatContext)
@@ -48,8 +50,8 @@ export function useMobileBotUpdateList(
         : null,
     [enabled, listMessages, resolveRow, workerReceipts, workerDock, foldedMail, disclosures]
   )
+  const target = itemNavigation?.target.itemId
   const targetGroup = target ? groups?.get(target) : undefined
-  // Keep the target visible after the jump clears the navigation request.
   const projection = useMemo(() => {
     if (!groups?.size) {
       return null
@@ -87,12 +89,19 @@ export function useMobileBotUpdateList(
     }
     return { indices, rows, runs, inherited }
   }, [groups, listMessages, targetGroup, presentation.workRuns.heads, resolveRow, disclosures])
-  // Once formed, the group stays open independently of the detail that revealed it.
+  // A linked update may join a group later when the worker dock refreshes.
   useLayoutEffect(() => {
+    const linked = enabled && target ? listMessages.find((row) => row.id === target) : undefined
+    if (linked && nativeChatBotChatRowKind(linked) === 'update') {
+      const key = mobileBotUpdateKey(linked)
+      if (!disclosures.read(key)) {
+        disclosures.write(key, true)
+      }
+    }
     for (const key of projection?.inherited ?? []) {
       disclosures.write(key, true)
     }
-  }, [projection, disclosures])
+  }, [projection, disclosures, enabled, target, listMessages])
   const resolve = useCallback(
     (index: number, row: NativeChatMessage) => resolveRow(projection?.indices[index] ?? index, row),
     [projection, resolveRow]
@@ -113,6 +122,9 @@ export function useMobileBotUpdateList(
               fontScale={fontScale}
               open={open}
               onToggle={() => {
+                if (open && group === targetGroup) {
+                  itemNavigation?.complete('aborted')
+                }
                 if (!open) {
                   releaseFollow()
                   disclosures.write(group.key, true)
@@ -137,6 +149,7 @@ export function useMobileBotUpdateList(
       projection,
       renderItem,
       targetGroup,
+      itemNavigation,
       disclosures,
       fontScale,
       styles,
@@ -147,7 +160,6 @@ export function useMobileBotUpdateList(
   return {
     list: projection
       ? { rows: projection.rows, runs: projection.runs, resolveRow: resolve, renderItem: render }
-      : { rows: listMessages, runs: presentation.workRuns.heads, resolveRow, renderItem },
-    reveal: targetGroup ? () => disclosures.write(targetGroup.key, true) : undefined
+      : { rows: listMessages, runs: presentation.workRuns.heads, resolveRow, renderItem }
   }
 }
