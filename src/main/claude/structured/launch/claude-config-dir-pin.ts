@@ -1,3 +1,4 @@
+import { defaultAgentHomeDir } from '../../../../shared/app-profiles/app-profile-homes'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
@@ -28,7 +29,7 @@ export function defaultClaudeConfigDir(
 ): string {
   return (
     readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', platform)?.trim() ||
-    join(homedir(), '.claude')
+    defaultAgentHomeDir('CLAUDE_CONFIG_DIR', '.claude')
   )
 }
 
@@ -47,7 +48,11 @@ export function claudeConfigDirEnvPatch(
   const env = options.env ?? process.env
   const platform = options.platform ?? process.platform
   const resolved = accountHome.trim()
-  if (!resolved || samePath(resolved, defaultClaudeConfigDir(env, platform), platform)) {
+  // The folder the CLI uses with this env. Without the variable it is ~/.claude, also in a profile.
+  const cliDefault =
+    readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', platform)?.trim() ||
+    join(homedir(), '.claude')
+  if (!resolved || samePath(resolved, cliDefault, platform)) {
     return {}
   }
   return { CLAUDE_CONFIG_DIR: resolved }

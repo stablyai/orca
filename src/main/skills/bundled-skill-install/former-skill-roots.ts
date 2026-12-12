@@ -1,4 +1,5 @@
 import { join, resolve } from 'node:path'
+import { agentHomeDirIn } from '../../../shared/app-profiles/app-profile-homes'
 import type { BundledSkillOp } from '../../../shared/skills/bundled/bundled-skill-plan'
 import type { BundledSkillSource } from './bundled-skill-sources'
 import {
@@ -17,16 +18,17 @@ import {
   type BundledSkillTargetRoot
 } from './bundled-skill-targets'
 
-/** Roots Orca once installed into for agents that also read .agents/skills at the same level. */
+/** Roots Orca once installed into for agents that also read .agents/skills at the same level.
+ *  In an app profile, a global root is in the profile's agent folder. */
 const FORMER_SKILL_ROOTS: Record<
   BundledSkillTargetRequest['destination']['scope'],
-  readonly (readonly string[])[]
+  readonly ((scopeRoot: string) => string)[]
 > = {
   global: [
-    ['.gemini', 'skills'],
-    ['.factory', 'skills']
+    (home) => join(agentHomeDirIn(home, 'GEMINI_CLI_HOME', '.gemini'), 'skills'),
+    (home) => join(home, '.factory', 'skills')
   ],
-  workspace: [['.factory', 'skills']]
+  workspace: [(workspace) => join(workspace, '.factory', 'skills')]
 }
 
 /** Retiring writes in these roots, so installs lock them like targets. */
@@ -34,9 +36,7 @@ export function formerSkillRootPaths(
   destination: BundledSkillTargetRequest['destination']
 ): string[] {
   const scopeRoot = bundledSkillScopeRoot(destination)
-  return scopeRoot
-    ? FORMER_SKILL_ROOTS[destination.scope].map((segments) => join(scopeRoot, ...segments))
-    : []
+  return scopeRoot ? FORMER_SKILL_ROOTS[destination.scope].map((rootIn) => rootIn(scopeRoot)) : []
 }
 
 /** Orca only made a plain folder here; a linked one, or one a target links to, is another root. */
@@ -44,13 +44,13 @@ async function plainFormerRootRealPath(
   input: BundledSkillPlanInput,
   roots: readonly BundledSkillTargetRoot[],
   scopeRoot: string,
-  segments: readonly string[]
+  rootIn: (scopeRoot: string) => string
 ): Promise<string | null> {
   const { filesystem } = input
   const scopeRealPath = await resolveBundledSkillRealPath(filesystem, scopeRoot)
-  const realPath = await resolveBundledSkillRealPath(filesystem, join(scopeRoot, ...segments))
+  const realPath = await resolveBundledSkillRealPath(filesystem, rootIn(scopeRoot))
   const key = bundledSkillPathKey(realPath)
-  return key === bundledSkillPathKey(join(scopeRealPath, ...segments)) &&
+  return key === bundledSkillPathKey(rootIn(scopeRealPath)) &&
     !roots.some((root) => bundledSkillPathKey(root.realPath) === key)
     ? realPath
     : null
@@ -94,8 +94,8 @@ export async function planFormerRootPlacements(
     return []
   }
   const previous: NonNullable<BundledSkillOp['previous']>[number][] = []
-  for (const segments of FORMER_SKILL_ROOTS[destination.scope]) {
-    const root = join(scopeRoot, ...segments)
+  for (const rootIn of FORMER_SKILL_ROOTS[destination.scope]) {
+    const root = rootIn(scopeRoot)
     let rootRealPath: string | null | undefined
     for (const name of [source.name, ...(source.aliases ?? [])]) {
       const path = join(root, name)
@@ -108,7 +108,7 @@ export async function planFormerRootPlacements(
       if (observed.kind === 'absent' || observed.kind === 'unreadable') {
         continue
       }
-      rootRealPath ??= await plainFormerRootRealPath(input, roots, scopeRoot, segments)
+      rootRealPath ??= await plainFormerRootRealPath(input, roots, scopeRoot, rootIn)
       if (!rootRealPath) {
         break
       }

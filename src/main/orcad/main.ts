@@ -1,5 +1,7 @@
 import '../memory/host-malloc-tunables-claim'
 import '../ipc/pty/host-env/inherited-orca-identity-claim'
+// Before any module reads a path, so it reads an app profile's own folders.
+import './host-runtime/orcad-app-profile-env'
 import '../layout-owner/server-layout-owner-claim'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'

@@ -6,6 +6,7 @@ import { readEnvironmentVariable } from '../../../shared/shell/launch/environmen
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { hasCustomCodexHomeOverride } from '../../codex/configuration/homes/codex-real-home-path'
+import { agentHomeDirIn } from '../../../shared/app-profiles/app-profile-homes'
 
 /** The agents whose own MCP config Orca reads, in the order merged rows name them. */
 export const MCP_CONFIG_AGENTS = [
@@ -46,7 +47,7 @@ const envDir = (env: NodeJS.ProcessEnv, name: string): string | undefined =>
 export function codexSourceHome(context: AgentMcpConfigContext): string {
   return hasCustomCodexHomeOverride(context.env) && context.env.CODEX_HOME
     ? context.env.CODEX_HOME.trim()
-    : join(context.homeDir, '.codex')
+    : agentHomeDirIn(context.homeDir, 'CODEX_HOME', '.codex')
 }
 
 const xdgConfigHome = (context: AgentMcpConfigContext): string =>
@@ -88,8 +89,14 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
         ...(explicit ? [explicit] : [])
       ]
     }
-    case 'gemini':
-      return [join(homeDir, '.gemini', 'settings.json')]
+    case 'gemini': {
+      // A launch's GEMINI_CLI_HOME is the folder that the launched Gemini CLI reads.
+      const launchHome = context.forLaunch ? envDir(env, 'GEMINI_CLI_HOME') : undefined
+      const geminiDir = launchHome
+        ? join(launchHome, '.gemini')
+        : agentHomeDirIn(homeDir, 'GEMINI_CLI_HOME', '.gemini')
+      return [join(geminiDir, 'settings.json')]
+    }
     case 'copilot':
       return [join(envDir(env, 'COPILOT_HOME') ?? join(homeDir, '.copilot'), 'mcp-config.json')]
     case 'pi':

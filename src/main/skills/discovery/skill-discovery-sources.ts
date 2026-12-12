@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { agentHomeDirIn } from '../../../shared/app-profiles/app-profile-homes'
 import { basename, join, type posix } from 'node:path'
 import type {
   SkillDiscoverySource,
@@ -106,17 +107,23 @@ function providerRepoSources(
 }
 
 // Home folders these agents also read; they install into the canonical `~/.agents/skills` root.
-const HOME_SKILL_FOLDERS: readonly (readonly [AgentType, string, readonly string[]])[] = [
-  ['gemini', 'Gemini CLI home', ['.gemini', 'skills']],
+// The variable, when set, names the profile's agent folder that replaces the first folder.
+const HOME_SKILL_FOLDERS: readonly (readonly [
+  AgentType,
+  string,
+  readonly [string, ...string[]],
+  Parameters<typeof agentHomeDirIn>[1]?
+])[] = [
+  ['gemini', 'Gemini CLI home', ['.gemini', 'skills'], 'GEMINI_CLI_HOME'],
   ['droid', 'Droid home', ['.factory', 'skills']],
   ['opencode', 'OpenCode home', ['.config', 'opencode', 'skills']],
   ['pi', 'Pi home', ['.pi', 'agent', 'skills']],
   ['omp', 'OMP home', ['.omp', 'agent', 'skills']],
-  ['qoder', 'Qoder home', ['.qoder', 'skills']],
+  ['qoder', 'Qoder home', ['.qoder', 'skills'], 'QODER_CONFIG_DIR'],
   ['prime-agent', 'Prime Agent home', ['.prime', 'agent', 'skills']],
   // Muse also reads XDG config home.
   ['muse', 'Muse home', ['.config', 'muse', 'skills']],
-  ['copilot', 'Copilot home', ['.copilot', 'skills']]
+  ['copilot', 'Copilot home', ['.copilot', 'skills'], 'COPILOT_HOME']
 ]
 
 // Project folders these agents also read; they install into the canonical `.agents/skills` root.
@@ -146,6 +153,9 @@ export function buildSkillDiscoverySources(
 ): SkillScanRoot[] {
   const pathApi = args.pathApi ?? { basename, join }
   const home = args.homeDir ?? homedir()
+  // On this host, an app profile's agent folders replace the ones in the user's home.
+  const agentHome = (variable: Parameters<typeof agentHomeDirIn>[1], folder: string): string =>
+    args.pathApi ? pathApi.join(home, folder) : agentHomeDirIn(home, variable, folder)
   const cwd = args.cwd ?? process.cwd()
   const providerRootOverrides =
     args.providerRootOverrides ?? (args.pathApi ? {} : resolveEnvironmentSkillProviderRoots())
@@ -162,7 +172,7 @@ export function buildSkillDiscoverySources(
     source(
       'home-codex',
       'Codex home',
-      pathApi.join(home, '.codex', 'skills'),
+      pathApi.join(agentHome('CODEX_HOME', '.codex'), 'skills'),
       'home',
       ['codex'],
       'codex'
@@ -178,7 +188,7 @@ export function buildSkillDiscoverySources(
     source(
       'codex-plugin-cache',
       'Codex plugin cache',
-      pathApi.join(home, '.codex', 'plugins', 'cache'),
+      pathApi.join(agentHome('CODEX_HOME', '.codex'), 'plugins', 'cache'),
       'plugin',
       ['codex', 'agent-skills'],
       'codex'
@@ -187,11 +197,11 @@ export function buildSkillDiscoverySources(
     // WSL walks each root in the guest, where a relocated home linked to the default one cannot be
     // folded into one scan, so it keeps the relocated root alone.
     ...providerHomeSources(home, pathApi, providerRootOverrides, !args.pathApi),
-    ...HOME_SKILL_FOLDERS.map(([owner, label, segments]) =>
+    ...HOME_SKILL_FOLDERS.map(([owner, label, [folder, ...rest], variable]) =>
       source(
         `home-${owner}`,
         label,
-        pathApi.join(home, ...segments),
+        pathApi.join(variable ? agentHome(variable, folder) : pathApi.join(home, folder), ...rest),
         'home',
         ['agent-skills'],
         owner
