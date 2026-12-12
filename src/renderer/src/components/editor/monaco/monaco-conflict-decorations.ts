@@ -128,10 +128,14 @@ function parseGitConflictBlocks(content: string): ParsedConflictBlock[] {
     if (lineStartsWith(content, lineStart, lineEnd, '|||||||')) {
       current.baseLine = lineNumber
       current.baseText = content.slice(lineStart, lineEnd)
+      // In diff3 the separator follows the base section; an earlier `=======` was current-side text.
+      current.separatorLine = undefined
+      current.separatorText = undefined
       return
     }
 
-    if (lineEquals(content, lineStart, lineEnd, '=======')) {
+    // Git writes one separator; a later `=======` is incoming text, such as a Markdown heading underline.
+    if (current.separatorLine === undefined && lineEquals(content, lineStart, lineEnd, '=======')) {
       current.separatorLine = lineNumber
       current.separatorText = '======='
       return
