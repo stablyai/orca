@@ -27761,7 +27761,14 @@
         "about": "Claude 사용량 주기적 조회 정보"
       },
       "organizationSuffix": "조직 ···{{suffix}}",
-      "personalOrganization": "개인"
+      "personalOrganization": "개인",
+      "autoSwitch": {
+        "title": "계정 자동 전환",
+        "description": "활성 계정이 임계값에 도달하면, 자체 임계값 아래에 있는 계정 중 우선순위가 가장 높은 계정으로 전환합니다. 우선순위가 같으면 남은 할당량이 더 많은 계정을 고릅니다. 각 계정 행에서 비활성화하거나 우선순위를 지정할 수 있습니다.",
+        "threshold": "사용률 % 도달 시 전환",
+        "inRotation": "순환에 포함",
+        "priority": "우선순위(높을수록 먼저 사용)"
+      }
     },
     "codex": {
       "usageSignInLabel": "로그아웃됨",

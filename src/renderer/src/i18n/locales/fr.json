@@ -28259,7 +28259,14 @@
         "about": "À propos du suivi de l’utilisation de Claude"
       },
       "organizationSuffix": "Organisation ···{{suffix}}",
-      "personalOrganization": "Personnelle"
+      "personalOrganization": "Personnelle",
+      "autoSwitch": {
+        "title": "Changer de compte automatiquement",
+        "description": "Lorsque le compte actif atteint son seuil, Orca passe au compte de plus haute priorité encore sous son propre seuil. À priorité égale, celui qui a le plus de quota restant l'emporte. Désactivez ou classez les comptes dans leurs lignes.",
+        "threshold": "Changer à % d'utilisation",
+        "inRotation": "En rotation",
+        "priority": "Priorité (la plus élevée est utilisée en premier)"
+      }
     },
     "codex": {
       "usageSignInLabel": "Déconnecté",

@@ -12,6 +12,7 @@ import { ButtonGroup } from '../../../ui/button-group'
 import { Label } from '../../../ui/label'
 import { ClaudeIcon } from '../../../status-bar/accounts/provider-icons'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { ClaudeAutoSwitchSetting } from './claude-auto-switch-setting'
 import { ClaudeOAuthUsageSetting } from './claude-oauth-usage-setting'
 import { RunningSessionSwitchSetting } from '../running-session-switch-setting'
 import { claudeAccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
@@ -305,6 +306,9 @@ export function renderClaudeAccountsSection(
             updateSettings={updateSettings}
             recordFeatureInteraction={recordFeatureInteraction}
           />
+        )}
+        {isRemoteAccountScope ? null : (
+          <ClaudeAutoSwitchSetting settings={settings} updateSettings={updateSettings} />
         )}
         {isRemoteAccountScope ? null : (
           <RunningSessionSwitchSetting

@@ -27951,7 +27951,14 @@
         "about": "關於 Claude 用量輪詢"
       },
       "organizationSuffix": "組織 ···{{suffix}}",
-      "personalOrganization": "個人"
+      "personalOrganization": "個人",
+      "autoSwitch": {
+        "title": "自動切換帳戶",
+        "description": "目前帳戶達到門檻時，自動切換到仍低於自身門檻且優先順序最高的帳戶；優先順序相同時，選剩餘額度較多者。可在各帳戶所在列停用帳戶或設定優先順序。",
+        "threshold": "使用率達 % 時切換",
+        "inRotation": "參與輪替",
+        "priority": "優先順序（越高越先使用）"
+      }
     },
     "codex": {
       "usageSignInLabel": "已登出",

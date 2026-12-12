@@ -27761,7 +27761,14 @@
         "about": "关于 Claude 用量轮询"
       },
       "organizationSuffix": "组织 ···{{suffix}}",
-      "personalOrganization": "个人"
+      "personalOrganization": "个人",
+      "autoSwitch": {
+        "title": "自动切换账户",
+        "description": "当前账户达到阈值时，自动切换到仍低于自身阈值且优先级最高的账户；优先级相同时，选择剩余额度较多的账户。可在各账户所在行中停用账户或设置优先级。",
+        "threshold": "使用率达到 % 时切换",
+        "inRotation": "参与轮换",
+        "priority": "优先级（越高越先使用）"
+      }
     },
     "codex": {
       "usageSignInLabel": "已退出登录",
