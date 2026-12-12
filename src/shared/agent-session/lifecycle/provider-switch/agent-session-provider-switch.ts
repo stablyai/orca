@@ -14,8 +14,8 @@ import {
 
 export const AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION = 'harness-switched' as const
 
-import { isAgentSessionOptions, MAX_OPTION_KEY_OR_VALUE } from '../agent-session-options-guard'
-export { isAgentSessionOptions }
+const MAX_OPTION_KEY_OR_VALUE = 512
+const MAX_OPTIONS_COUNT = 32
 const MAX_DIVIDER_ID_LENGTH = 256
 
 /** Records that this chat switched harnesses with prior history, so the next ordinary turn carries
@@ -61,6 +61,25 @@ export function providerSwitchDividerItemId(switchedAtFence: number): string {
 
 function isProviderSwitchObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
+}
+
+export function isAgentSessionOptions(value: unknown): value is Record<string, string> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false
+  }
+  const entries = Object.entries(value)
+  return (
+    entries.length <= MAX_OPTIONS_COUNT &&
+    entries.every(
+      ([k, v]) =>
+        typeof k === 'string' &&
+        k.length > 0 &&
+        k.length <= MAX_OPTION_KEY_OR_VALUE &&
+        typeof v === 'string' &&
+        v.length > 0 &&
+        v.length <= MAX_OPTION_KEY_OR_VALUE
+    )
+  )
 }
 
 /** The options a queued card's turn runs with. While picks apply, a pick's own options decide (an
