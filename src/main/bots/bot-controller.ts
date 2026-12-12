@@ -42,7 +42,7 @@ import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-h
 import { withoutBotHandover } from './bot-side-chat-handover'
 import { newBotRecord } from './bot-new-record'
 import { readHostBotRoster } from './bot-host-roster'
-import { moveBotReportsUp, resolveBotReportsTo, saveBotReportsTo } from './bot-reports-to-store'
+import { moveBotReportsUp, saveBotReportsTo, settleBotReportsTo } from './bot-reports-to-store'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 
@@ -209,19 +209,13 @@ export class BotController {
       const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
       const asked = typeof edit === 'function' ? edit(home.bot) : edit
       // Checked here, inside the queue, so no two writes can close a cycle between them.
-      const plan = asked ? resolveBotReportsTo(store, botId, asked) : null
-      const updates = plan?.updates
-      if (!plan || !updates) {
-        // Only its line was asked for, so only pointers are saved: its own when the line changes,
-        // and those of reports that move. Its home, picture and link owners are left as stored, and
-        // the answer is the stored record, saved again or not: never a picture only the home holds.
-        const own = plan?.own ? saveBotReportsTo(store, [plan.own]) : false
-        if ((plan && saveBotReportsTo(store, plan.moved, reportsMoved)) || own) {
-          this.deps.notifyBotsWritten(false)
-        }
-        return plan ? requireStoredBot(store, botId) : home.bot
+      const plan = asked ? settleBotReportsTo(this.deps, store, botId, asked, reportsMoved) : null
+      if (!plan) {
+        // Only its line was asked for, and it is saved by now. Its answer is the stored record, saved
+        // again or not: never a picture only the home holds.
+        return asked ? requireStoredBot(store, botId) : home.bot
       }
-      const { moved } = plan
+      const { updates, moved } = plan
       const pictureChoice = [updates.avatar, updates.avatarColor, updates.avatarOutfit].some(
         (value) => value !== undefined
       )

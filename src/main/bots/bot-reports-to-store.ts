@@ -17,7 +17,7 @@ type ReportsToStore = Pick<BotStore, 'getBots' | 'saveBot'>
  *  owners, must not run for it, since any other change would cancel a pending open of its chat.
  *  `own` is then the bot's pointer when it changes, absent when it has that line already. Throws
  *  bot_reports_to_cycle or bot_reports_to_unknown, saving nothing. */
-export function resolveBotReportsTo(
+function resolveBotReportsTo(
   store: ReportsToStore,
   botId: string,
   updates: BotHostUpdates
@@ -61,6 +61,27 @@ export function saveBotReportsTo(
   }
   saved?.(moved)
   return moved.length > 0
+}
+
+/** `resolveBotReportsTo` for the general update, or null for an update that asks only for its line.
+ *  That one is saved here, as pointers alone: the bot's own when its line changes, and those of
+ *  reports that move. Its home, picture and link owners are left as stored. */
+export function settleBotReportsTo(
+  deps: { notifyBotsWritten: (catalogChanged: boolean) => void },
+  store: ReportsToStore,
+  botId: string,
+  updates: BotHostUpdates,
+  saved?: BotReportsMoved
+): { updates: BotHostUpdates; moved: BotReportsToChange[] } | null {
+  const plan = resolveBotReportsTo(store, botId, updates)
+  if (plan.updates) {
+    return { updates: plan.updates, moved: plan.moved }
+  }
+  const own = plan.own ? saveBotReportsTo(store, [plan.own]) : false
+  if (saveBotReportsTo(store, plan.moved, saved) || own) {
+    deps.notifyBotsWritten(false)
+  }
+  return null
 }
 
 /** A bot about to be deleted hands its reports to its own manager, so none is left pointing at it. */
