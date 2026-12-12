@@ -1640,9 +1640,6 @@
   "auto.components.settings.CommitMessageAiPane.15b60d54b2": {
     "ko": "예: ollama run llama3.1 {prompt}"
   },
-  "auto.components.settings.CommitMessageAiPane.6c84ba6de3": {
-    "ko": "템플릿"
-  },
   "auto.components.settings.CommitMessageAiPane.a69e1fe91a": {
     "ko": "프롬프트"
   },
@@ -1726,12 +1723,6 @@
   },
   "auto.components.settings.GeneralWorkspaceSettingsSection.ba3480642f": {
     "ko": "워크스페이스 중첩"
-  },
-  "auto.components.settings.GitPane.2351aa5a31": {
-    "ko": "Git 사용자 이름"
-  },
-  "auto.components.settings.GitPane.b9c011fbc2": {
-    "ko": "속도 제한"
   },
   "auto.components.settings.IntegrationsPane.1683acbac4": {
     "ko": "Orca가 PR, MR, 체크, 리뷰 상태에 사용할 소스 호스트를 연결합니다."
@@ -4681,9 +4672,6 @@
   },
   "auto.components.settings.CommitMessageAiPane.1ef29f8c29": {
     "ko": "텍스트 레시피에서 '사용자 지정 명령'을 사용할 때 Orca가 실행할 명령줄입니다."
-  },
-  "auto.components.settings.CommitMessageAiPane.4ec89c319e": {
-    "ko": "에이전트"
   },
   "auto.components.settings.SourceControlAiActionRecipeDefaults.ee0e5c2a48": {
     "ko": "기본 에이전트 사용"
