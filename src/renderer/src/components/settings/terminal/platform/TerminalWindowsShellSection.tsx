@@ -9,6 +9,7 @@ import { SettingsGroup } from '../../section-layout/SettingsGroup'
 type TerminalWindowsShellSectionProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void
   windowsShell: string
+  usePowerShell7: boolean
   gitBashAvailable: boolean
 }
 
@@ -24,9 +25,13 @@ function windowsShellLabel(shell: string, label: string): React.JSX.Element {
 export function TerminalWindowsShellSection({
   updateSettings,
   windowsShell,
+  usePowerShell7,
   gitBashAvailable
 }: TerminalWindowsShellSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const powerShellLabel = usePowerShell7
+    ? t('auto.components.settings.TerminalPane.96be03b8eb', 'PowerShell 7+')
+    : t('auto.components.settings.TerminalPane.eb7fc4d98a', 'PowerShell')
   const showGitBashOption = gitBashAvailable || windowsShell === WINDOWS_GIT_BASH_SHELL
   // New WSL choices need a distro; retain only existing WSL defaults here.
   const showWslOption = windowsShell === 'wsl.exe'
@@ -77,11 +82,8 @@ export function TerminalWindowsShellSection({
               options={[
                 {
                   value: 'powershell.exe',
-                  label: windowsShellLabel(
-                    'powershell.exe',
-                    t('auto.components.settings.TerminalPane.eb7fc4d98a', 'PowerShell')
-                  ),
-                  ariaLabel: t('auto.components.settings.TerminalPane.eb7fc4d98a', 'PowerShell')
+                  label: windowsShellLabel('powershell.exe', powerShellLabel),
+                  ariaLabel: powerShellLabel
                 },
                 {
                   value: 'cmd.exe',
