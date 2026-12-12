@@ -108,7 +108,8 @@ export function handleMarkdownPreviewSystemLinkClick({
       })
     return true
   }
-  void openMarkdownFileLinkWithSystemDefault(parsed.toString(), openInEditor)
+  // Why: classified.uri escapes a bare % that main's file URL decoder would reject.
+  void openMarkdownFileLinkWithSystemDefault(classified.uri, openInEditor)
   return true
 }
 

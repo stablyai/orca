@@ -115,6 +115,10 @@ const {
   verifyStaticAppImagePackage
 } = require('./scripts/desktop-distribution/appimage/static-appimage-package-contract.cjs')
 const {
+  appImageServeLauncherFpmArgs,
+  writeAppImageServeLauncher
+} = require('./scripts/desktop-distribution/appimage/appimage-serve-launcher.cjs')
+const {
   appImageNodeRuntimeFpmArgs,
   placeAppImageNodeRuntime,
   verifyAppImageNodeRuntimeServesPty
@@ -122,6 +126,13 @@ const {
 const {
   signWindowsUninstallerViaSignPath
 } = require('./scripts/desktop-distribution/windows/windows-uninstaller-signing.cjs')
+const {
+  buildElectronBuilderExtraMetadata,
+  isWindowsElectronBuilderTarget
+} = require('./scripts/desktop-distribution/windows/windows-pe-short-version.cjs')
+const {
+  verifyWindowsInstallerArchive
+} = require('./scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs')
 const {
   buildMacShipItScheduling
 } = require('./scripts/desktop-distribution/macos/macos-shipit-scheduling.cjs')
@@ -140,21 +151,34 @@ const { generateNodeCompileCache } = require('./scripts/generate-node-compile-ca
 // Dev channels need release bundle ID/signature/notarization so Squirrel.Mac accepts updates and macOS retains app identity.
 const isMacHourly = process.env.ORCA_MAC_HOURLY === '1'
 const isMacAdhoc = process.env.ORCA_MAC_ADHOC === '1'
-// Keep Windows dev flags separate: mac flags enable hardened runtime/notarization/global signing, which would demand an unavailable Windows cert.
+// Keep Windows/Linux dev flags separate: mac flags enable hardened runtime/notarization/global signing, which would demand an unavailable cert.
 const isWinHourly = process.env.ORCA_WIN_HOURLY === '1'
 const isWinAdhoc = process.env.ORCA_WIN_ADHOC === '1'
 const isWinDevChannel = isWinHourly || isWinAdhoc
+const isLinuxHourly = process.env.ORCA_LINUX_HOURLY === '1'
+const isLinuxAdhoc = process.env.ORCA_LINUX_ADHOC === '1'
+const isLinuxDevChannel = isLinuxHourly || isLinuxAdhoc
 const isMacRelease = process.env.ORCA_MAC_RELEASE === '1' || isMacHourly || isMacAdhoc
 const isLinuxArm64Release = process.env.ORCA_LINUX_ARM64_RELEASE === '1'
 const localBuildVersion =
-  isMacRelease || isWinDevChannel ? undefined : process.env.ORCA_LOCAL_BUILD_VERSION
-const isHourlyChannel = isMacHourly || isWinHourly
-const isAdhocChannel = isMacAdhoc || isWinAdhoc
+  isMacRelease || isWinDevChannel || isLinuxDevChannel
+    ? undefined
+    : process.env.ORCA_LOCAL_BUILD_VERSION
+const isHourlyChannel = isMacHourly || isWinHourly || isLinuxHourly
+const isAdhocChannel = isMacAdhoc || isWinAdhoc || isLinuxAdhoc
 const devChannelBuildVersion = isHourlyChannel
   ? process.env.ORCA_HOURLY_BUILD_VERSION
   : isAdhocChannel
     ? process.env.ORCA_ADHOC_BUILD_VERSION
     : undefined
+const rootPackageVersion = JSON.parse(
+  readFileSync(join(__dirname, '..', 'package.json'), 'utf8')
+).version
+const isWindowsBuild = isWindowsElectronBuilderTarget()
+const extraMetadata = buildElectronBuilderExtraMetadata({
+  versionOverride: devChannelBuildVersion ?? localBuildVersion,
+  packageVersion: rootPackageVersion
+})
 // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
 const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
 const appId = 'com.stablyai.orca'
@@ -194,9 +218,9 @@ const pluginAuthorTypingsResources = {
   filter: ['declarative/*.d.ts', 'types/*.d.ts']
 }
 // Packaged main/CLI/SSH/speech paths lack pnpm links; copy runtime closure so bare requires cannot fall through to checkout dependencies.
-// Ship only the 166KB emoji dataset used by worktree naming, not all 49MB of emojibase-data.
+// Ship the vendored 166KB emoji dataset used by worktree naming at the same runtime require path.
 const emojiShortcodeDatasetResource = {
-  from: 'node_modules/emojibase-data/en/shortcodes/emojibase.json',
+  from: 'src/shared/text/emojibase-en-shortcodes.json',
   to: 'node_modules/emojibase-data/en/shortcodes/emojibase.json'
 }
 // The native dependency rebuild runs after beforePack and replaces node-pty/build.
@@ -320,11 +344,12 @@ module.exports = {
   protocols: [{ name: 'Orca', schemes: ['orca'] }],
   releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
-  ...(devChannelBuildVersion
-    ? { extraMetadata: { version: devChannelBuildVersion } }
-    : localBuildVersion
-      ? { extraMetadata: { version: localBuildVersion } }
-      : {}),
+  // Temporary while on SignPath quota: omit the INTEGRITY/ELECTRONASAR resource from Orca.exe
+  // so Orca.exe stays byte-identical across patch releases and hits the signed PE cache.
+  // Re-enable once Windows signing moves to Azure Artifact Signing.
+  // electron-builder only accepts disableAsarIntegrity at top level, so scope it to Windows builds.
+  ...(isWindowsBuild ? { disableAsarIntegrity: true } : {}),
+  ...(Object.keys(extraMetadata).length > 0 ? { extraMetadata } : {}),
   directories: {
     buildResources: 'resources/build'
   },
@@ -347,15 +372,11 @@ module.exports = {
     // Worktree-local build, typecheck, test, and lint caches are development inputs.
     '!.cache{,/**/*}',
     '!.tmp{,/**/*}',
-    '!.anti-slop-plugin{,/**/*}',
     '!.mcp.json',
     '!docs{,/**/*}',
     '!mobile{,/**/*}',
     '!native{,/**/*}',
     '!skills{,/**/*}',
-    // Authoring guides/stubs compile into runtime artifacts; source trees only duplicate content.
-    '!skill-guides{,/**/*}',
-    '!skill-stubs{,/**/*}',
     '!tests{,/**/*}',
     // Examples have no runtime consumer and include adversarial hostile-panel; ship only resources/plugins/launch.
     '!examples{,/**/*}',
@@ -385,7 +406,7 @@ module.exports = {
     // extraResources already ships relay; duplicating it in asar added 14MB and let script-heuristic quarantine gut the whole archive (#20966/#20972).
     '!out/relay{,/**/*}',
     '!electron.vite.config.{js,ts,mjs,cjs}',
-    '!{.oxlintrc.json,.oxfmtrc.json,components.json,opencode.json,orca.yaml,pnpm-workspace.yaml,vite.web.config.ts}',
+    '!{.oxlintrc.json,.oxfmtrc.json,components.json,opencode.json,orca.yaml,pnpm-workspace.yaml}',
     '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,CHANGELOG.md,README.md}',
     '!{.env,.env.*,.npmrc,pnpm-lock.yaml}',
     '!tsconfig.json',
@@ -474,9 +495,12 @@ module.exports = {
     'out/mobile-web/**',
     'resources/**'
   ],
-  artifactBuildCompleted: ({ file, arch }) => {
+  artifactBuildCompleted: async ({ file, arch, target }) => {
     if (file.endsWith('.AppImage')) {
       verifyStaticAppImagePackage(file, arch)
+    }
+    if (file.endsWith('.exe') && (!target || target.name === 'nsis')) {
+      await verifyWindowsInstallerArchive(file)
     }
   },
   // electron-builder calls this with the context alone. The second parameter is the bundle root,
@@ -579,6 +603,7 @@ module.exports = {
     // FpmTarget replaces this with deb/rpm while building those artifacts from the shared app tree.
     if (context.electronPlatformName === 'linux') {
       writeFileSync(join(resourcesDir, 'package-type'), 'AppImage')
+      writeAppImageServeLauncher(context)
     }
     if (context.electronPlatformName === 'darwin') {
       applyMacHelperFolderUsageDescriptions(
@@ -606,6 +631,17 @@ module.exports = {
         'orca_menu_dead_key.node'
       )
       await signMacStandaloneHelper(menuDeadKeyAddon, 'Menu dead-key guard', context.packager)
+      const historySwipeAddon = buildMacNativeAddon(
+        resourcesDir,
+        architecture,
+        'macos-history-swipe',
+        'orca_history_swipe.node'
+      )
+      await signMacStandaloneHelper(
+        historySwipeAddon,
+        'History swipe lift monitor',
+        context.packager
+      )
       const version = context.packager.appInfo.version
       let commit = process.env.ORCA_BUILD_COMMIT || process.env.GITHUB_SHA || 'unknown'
       if (commit === 'unknown') {
@@ -982,18 +1018,17 @@ module.exports = {
     format: 'ULFO'
   },
   linux: {
-    // shared-mime-info already maps md/markdown: advertise handler only, leaving mimeapps.list defaults intact.
-    // Omit mdx because Ubuntu 24.04 maps it to application/x-genesis-32x-rom; claiming it would need a glob override.
-    mimeTypes: ['text/markdown', 'text/csv', 'text/tab-separated-values'],
+    // No document MIME types: registering a handler for a subtype no other app claims (like text/markdown on stock GNOME)
+    // makes Orca the double-click default because GLib picks the first registered handler before parent-type defaults (#33916).
+    // The orca:// scheme still registers via `protocols`.
     // Avoid GNOME Orca’s orca package and /usr/bin/orca names.
     executableName: 'orca-ide',
+    // Keep the desktop filename aligned with Electron's Wayland app_id and X11 WM_CLASS (#29171).
+    syncDesktopName: true,
     // Use icns to generate hicolor sizes; some Linux docks ignore a lone 1024px PNG.
     icon: 'resources/build/icon.icns',
     desktop: {
       entry: {
-        // Why: Electron reports WM_CLASS=orca for the visible Linux window;
-        // GNOME docks need an exact match to group it with orca-ide.desktop.
-        StartupWMClass: 'orca',
         // Why: without GenericName/Keywords, searches like "coding" or "agent" miss Orca,
         // and the bare name collides with the GNOME screen reader.
         GenericName: 'IDE',
@@ -1024,6 +1059,10 @@ module.exports = {
         from: 'native/computer-use-linux/runtime.py',
         to: 'computer-use-linux/runtime.py'
       },
+      {
+        from: 'native/linux-launcher-badge/launcher-badge.py',
+        to: 'linux-launcher-badge/launcher-badge.py'
+      },
       featureWallResources
     ],
     // Keep local artifacts aligned with the release pipeline.
@@ -1052,7 +1091,7 @@ module.exports = {
     afterInstall: 'resources/linux/packaging/after-install.sh',
     afterRemove: 'resources/linux/packaging/after-remove.sh',
     // Why: only an AppImage's files can vanish under a running daemon (see appimage-node-runtime.cjs).
-    fpm: appImageNodeRuntimeFpmArgs
+    fpm: [...appImageNodeRuntimeFpmArgs, ...appImageServeLauncherFpmArgs]
   },
   rpm: {
     packageName: 'orca-ide',
@@ -1073,7 +1112,11 @@ module.exports = {
     // Why: only an AppImage's files can vanish under a running daemon (see appimage-node-runtime.cjs).
     // Why: Electron's prebuilt ELFs share build-ids with every app on the same Electron version, so
     // rpmbuild's /usr/lib/.build-id links conflict with those apps' RPMs (e.g. Slack) on install.
-    fpm: [...appImageNodeRuntimeFpmArgs, '--rpm-rpmbuild-define=_build_id_links none']
+    fpm: [
+      ...appImageNodeRuntimeFpmArgs,
+      ...appImageServeLauncherFpmArgs,
+      '--rpm-rpmbuild-define=_build_id_links none'
+    ]
   },
   beforeBuild: electronBuilderNativeRebuild,
   // Dual-arch builds need target node-pty rebuilds or Intel Macs get arm64 binaries and posix_spawnp failure.

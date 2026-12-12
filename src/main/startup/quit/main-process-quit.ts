@@ -9,7 +9,7 @@ import {
   type NamedQuitTeardown
 } from './quit-teardown-deadline'
 import { quitTeardownStartGate } from './quit-teardown-start-gate'
-import { setUnreadDockBadgeCount } from '../../dock/unread-badge'
+import { disposeUnreadDockBadge, setUnreadDockBadgeCount } from '../../dock/unread-badge'
 import { destroySystemTray } from '../../tray/system-tray'
 import { waitForMacMenuBarRetirement } from '../../tray/mac-menu-bar-tray'
 import { applyTeamPolicyBeforeQuit, isQuittingForUpdate } from '../../updater/updater-service-slot'
@@ -19,6 +19,8 @@ import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
 import { mainProcessState as state } from '../main-process-state'
 import { isDevParentShutdownRequested } from '../configure-process'
 import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
+import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
+import { stopQuitService } from './quit-service-stop'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
@@ -35,12 +37,7 @@ function installBeforeQuitHandler(): void {
       })
     }
     state.isQuitting = true
-    fenceDesktopCore(state.core, () => {
-      state.unsubscribeAgentAwakeStatusChanges?.()
-      state.unsubscribeAgentAwakeStatusChanges = null
-      state.agentAwakeService?.dispose()
-      state.agentAwakeService = null
-    })
+    fenceDesktopCore(state.core)
   })
 }
 
@@ -63,6 +60,7 @@ function stopNativeObserversAndTray(updateQuitInProgress: boolean): void {
   // Remove the Windows tray icon only after renderer vetoes are past.
   destroySystemTray()
   setUnreadDockBadgeCount(0)
+  disposeUnreadDockBadge()
 }
 
 function retireBrowsers(): NamedQuitTeardown[] {
@@ -101,6 +99,13 @@ function installWillQuitHandler(): void {
     if (!quitTeardownStartGate.tryStart(event)) {
       return
     }
+    fenceMainProcessCloudOnQuit()
+    stopQuitService('hook status updates', () => state.core.uninstallHookStatusRepublish?.())
+    state.core.uninstallHookStatusRepublish = null
+    stopQuitService('keep-awake status updates', () => state.unsubscribeAgentAwakeStatusChanges?.())
+    state.unsubscribeAgentAwakeStatusChanges = null
+    stopQuitService('keep-awake', () => state.agentAwakeService?.dispose())
+    state.agentAwakeService = null
     // Not awaited: signals catalog git to stop without delaying quit; the startup sweep catches leftovers.
     void import('../../plugins/installation/plugin-git-repository')
       .then(({ abortPluginGitForShutdown }) => abortPluginGitForShutdown())

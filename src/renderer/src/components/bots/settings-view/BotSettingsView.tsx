@@ -2,7 +2,7 @@
 // (its header gear) and Settings › Bots. Hosts differ only in width, scrolling and where Back goes from the root.
 import { compactSettingsOwnsEscape } from '../../settings/page/settings-nav-drawer-dom'
 import { useResetOtherBotConnectorPage } from '../bot-connector-page'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { ChevronLeft, CloudOff } from 'lucide-react'
 import { BreadcrumbButton } from '@/components/ui/breadcrumb-button'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,11 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { useBotHome } from '../../settings/bots/use-bot-home-file'
 import { updateBotReporting } from '../bot-update-reporting'
+import {
+  type BotItemOpenRequest,
+  declineBotItemOpenRequest,
+  usePendingBotItemOpenRequest
+} from '../items/bot-item-open'
 import { useBotComputerName } from './BotComputerPage'
 import {
   createBotSettingsLeaveGuards,
@@ -169,21 +174,37 @@ export function BotSettingsView({
     cameFrom.current = null
     setBotSettingsPlace(host, { botId: bot.id, page: next })
   }
+  // Resolves false when the open subpage's guard kept the view where it is.
   const go = useCallback(
-    async (to: CrumbTarget): Promise<void> => {
+    async (to: CrumbTarget): Promise<boolean> => {
       if (page && !(await guards.ask())) {
-        return
+        return false
       }
       if (to === 'exit') {
         onExit()
-        return
+        return true
       }
       cameFrom.current = page
       setBotSettingsPlace(host, { botId: bot.id, page: null })
+      return true
     },
     [bot.id, guards, host, onExit, page]
   )
   const back = useCallback(() => go(page ? 'root' : 'exit'), [go, page])
+
+  // An item opened for this bot belongs in its Activity tab, which the panel's settings cover, so the
+  // panel leaves the way Back does, asking the open subpage first. Staying drops the ask.
+  const itemAsk = usePendingBotItemOpenRequest(bot)
+  const leaveForItem = useEffectEvent(async (ask: BotItemOpenRequest) => {
+    if (!(await go('exit'))) {
+      declineBotItemOpenRequest(ask)
+    }
+  })
+  useEffect(() => {
+    if (host === 'panel' && itemAsk) {
+      void leaveForItem(itemAsk)
+    }
+  }, [host, itemAsk])
 
   // Settings closes on a document-level Escape, so below the root this host takes it first.
   useEffect(() => {

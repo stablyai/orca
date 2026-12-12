@@ -1,8 +1,7 @@
 import {
-  AGENT_SETTINGS_TARGET_WAIT_MS,
-  agentSettingsInventoryState,
-  isAgentSettingsRowId
-} from '../agents/agent-settings-navigation'
+  isAgentsPaneDeepLinkTarget,
+  watchAgentsSettingsDeepLinkTarget
+} from './watch-agents-settings-target'
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { resolveGeneralSubPage } from '../general/general-sub-pages'
 import { useEffect, useRef } from 'react'
@@ -17,9 +16,9 @@ import {
 } from './settings-target-focus'
 import {
   cancelPendingSettingsDeepLinkTargetWatch,
-  cancelPendingSettingsSubsectionScrollFrame,
   getFallbackVisibleSection,
   getSettingsScrollTarget,
+  scheduleSettingsSubsectionScroll,
   scrollSubsectionIntoView
 } from './settings-navigation-foundations'
 
@@ -57,7 +56,8 @@ export function useSettingsPendingTargetEffect(
   useEffect(() => {
     const scrollTargetId = pendingScrollTargetRef.current
     const pendingNavSectionId = pendingNavSectionRef.current
-    if (!scrollTargetId || !isAgentSettingsRowId(scrollTargetId)) {
+    const waitsForAgentsLayout = isAgentsPaneDeepLinkTarget(scrollTargetId, pendingNavSectionId)
+    if (!waitsForAgentsLayout) {
       agentTargetDeadlineRef.current = null
     }
     // This pass re-evaluates the pending target; cancel the previous watch first.
@@ -115,41 +115,22 @@ export function useSettingsPendingTargetEffect(
         container.scrollTo({ top: 0 })
       }
       if (scrollTargetId !== pendingNavSectionId) {
-        if (isAgentSettingsRowId(scrollTargetId)) {
-          const root = container ?? document.body
-          if (agentTargetDeadlineRef.current?.id !== scrollTargetId) {
-            agentTargetDeadlineRef.current = {
-              id: scrollTargetId,
-              expires: Date.now() + AGENT_SETTINGS_TARGET_WAIT_MS
-            }
-          }
-          const remaining = Math.max(0, agentTargetDeadlineRef.current.expires - Date.now())
-          const dropTarget = (outcome: 'present' | 'failed'): void => {
-            if (gen !== null && pendingGenRef.current === gen) {
-              agentTargetDeadlineRef.current = null
-            }
-            settle(outcome)
-          }
-          pendingScrollTargetWatchRef.current = watchForSettingsDeepLinkTarget({
-            root,
-            timeoutMs: remaining,
-            cancelOnInteraction: true,
-            waitForLayout: true,
-            isTargetPresent: () =>
-              agentSettingsInventoryState(root) !== 'failed' &&
-              getSettingsScrollTarget(scrollTargetId, container) !== null,
-            isTargetUnavailable: () => agentSettingsInventoryState(root) !== 'pending',
-            onTargetPresent: () => {
-              if (pendingScrollTargetRef.current !== scrollTargetId) {
-                return
+        if (waitsForAgentsLayout) {
+          pendingScrollTargetWatchRef.current = watchAgentsSettingsDeepLinkTarget({
+            scrollTargetId,
+            container,
+            contentScrollRef,
+            pendingScrollTargetRef,
+            pendingSubsectionScrollFrameRef,
+            agentTargetDeadlineRef,
+            setHighlightedSettingsTarget,
+            focusRevealedTarget,
+            dropTarget: (outcome) => {
+              if (gen !== null && pendingGenRef.current === gen) {
+                agentTargetDeadlineRef.current = null
               }
-              scrollSubsectionIntoView(scrollTargetId, container)
-              setHighlightedSettingsTarget({ id: scrollTargetId })
-              focusRevealedTarget(scrollTargetId)
-              dropTarget('present')
-            },
-            onTimeout: () => dropTarget('failed'),
-            onCancel: () => dropTarget('failed')
+              settle(outcome)
+            }
           })
           notifyDestinationProgress()
           return
@@ -173,23 +154,9 @@ export function useSettingsPendingTargetEffect(
         }
         setHighlightedSettingsTarget({ id: scrollTargetId })
         focusRevealedTarget(scrollTargetId)
-        const scrollToSubsection = (): void => {
+        scheduleSettingsSubsectionScroll(pendingSubsectionScrollFrameRef, () =>
           scrollSubsectionIntoView(scrollTargetId, contentScrollRef.current)
-        }
-        scrollToSubsection()
-        cancelPendingSettingsSubsectionScrollFrame(pendingSubsectionScrollFrameRef)
-        let completed = false
-        let frameId: number | undefined
-        frameId = requestAnimationFrame(() => {
-          completed = true
-          if (pendingSubsectionScrollFrameRef.current === frameId) {
-            pendingSubsectionScrollFrameRef.current = null
-          }
-          scrollToSubsection()
-        })
-        if (!completed) {
-          pendingSubsectionScrollFrameRef.current = frameId
-        }
+        )
       }
       setActiveSectionId(pendingNavSectionId)
       pendingNavSectionRef.current = null

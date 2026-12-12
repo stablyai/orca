@@ -4,7 +4,6 @@ import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useWorkspaceFileBrowserActionPredicate } from '@/lib/browser/documents/file-preview'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
@@ -25,6 +24,7 @@ import { useFileExplorerLoadMore } from './use-file-explorer-load-more'
 import { useFileExplorerTreeLoadEffects } from './use-file-explorer-tree-load-effects'
 import { useFileExplorerWatch } from '../watching/useFileExplorerWatch'
 import type { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
+import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import type { useFileExplorerTree } from './useFileExplorerTree'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
@@ -44,10 +44,10 @@ type UseFileExplorerTreePaneStateParams = {
   effectiveExpanded: Set<string>
   expanded: Set<string>
   activeFileId: string | null
-  openFiles: OpenFile[]
   /** Search results cover the tree. */
   hasNameFilterQuery: boolean
   clearNameFilter: () => void
+  onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
   tree: ReturnType<typeof useFileExplorerTree>
   selection: ReturnType<typeof useFileExplorerSelection>
   selectedNode: TreeNode | null
@@ -84,9 +84,9 @@ export function useFileExplorerTreePaneState({
   effectiveExpanded,
   expanded,
   activeFileId,
-  openFiles,
   hasNameFilterQuery,
   clearNameFilter,
+  onOpenSearch,
   tree,
   selection,
   selectedNode,
@@ -155,7 +155,6 @@ export function useFileExplorerTreePaneState({
 
   const deletion = useFileDeletion({
     activeWorktreeId,
-    openFiles,
     closeFile,
     refreshDir,
     setSelectedPaths,
@@ -251,7 +250,6 @@ export function useFileExplorerTreePaneState({
     selectedPath: selection.selectedPath,
     setSelectedPath: setSingleSelectedPath,
     activeFileId,
-    openFiles,
     hasNameFilterQuery
   })
 
@@ -295,6 +293,7 @@ export function useFileExplorerTreePaneState({
     handleClick: handlers.handleClick,
     toggleDir,
     scrollToIndex: rowScrolling.scrollToIndex,
+    onOpenSearch,
     pathOwner
   })
 

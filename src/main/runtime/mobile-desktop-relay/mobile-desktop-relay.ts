@@ -225,11 +225,7 @@ export class MobileDesktopRelay {
     method: string
   ): Promise<RelayLink> {
     const key = linkKey(phone.connectionId, environmentId)
-    for (;;) {
-      const existing = this.links.get(key)
-      if (!existing) {
-        break
-      }
+    for (let existing = this.links.get(key); existing; existing = this.links.get(key)) {
       let endedHere = false
       const carries = await existing.carries(method, this.options.hosts, (refusal) => {
         if (this.links.get(key) === existing) {
@@ -248,6 +244,10 @@ export class MobileDesktopRelay {
         return existing
       }
       break
+    }
+    // Closed mid-routing: closePhoneConnection already ran, so nothing would end a new link.
+    if (phone.connected?.() === false) {
+      throw unavailable('The relayed request was cancelled.')
     }
     const link = new RelayLink(environmentId, phone, this.options.allocateStreamId, (opening) =>
       this.open(opening, method)

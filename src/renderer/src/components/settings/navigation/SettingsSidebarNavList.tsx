@@ -1,4 +1,4 @@
-import { useEffect, useRef, type UIEvent } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import type {
   SettingsNavIcon,
@@ -56,7 +56,7 @@ export function SettingsSidebarNavList({
   compact,
   setupRowVisible,
   onSelect,
-  onScroll
+  onPreloadSection
 }: {
   generalGroups: NavGroup[]
   repoSections: SettingsProjectNavSection[]
@@ -70,7 +70,7 @@ export function SettingsSidebarNavList({
   /** The checklist row above this list; showing or hiding it moves the list. */
   setupRowVisible: boolean
   onSelect: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
-  onScroll: (event: UIEvent<HTMLDivElement>) => void
+  onPreloadSection?: (sectionId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const listRef = useRef<HTMLDivElement>(null)
@@ -120,7 +120,6 @@ export function SettingsSidebarNavList({
     <div
       ref={listRef}
       data-settings-drawer-list=""
-      onScroll={onScroll}
       className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pt-1 pb-4"
     >
       <div className="space-y-5">
@@ -146,6 +145,8 @@ export function SettingsSidebarNavList({
                         aria-current={isActive ? 'page' : undefined}
                         data-current={isActive ? 'true' : undefined}
                         data-settings-nav-row=""
+                        onPointerEnter={() => onPreloadSection?.(section.id)}
+                        onFocus={() => onPreloadSection?.(section.id)}
                         onClick={() => onSelect(section.id)}
                         className={navItemClassName(isActive)}
                       >

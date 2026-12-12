@@ -274,6 +274,7 @@ export function MobileNativeChatOverlayContent({
       onOpenUrlInOrca={onOpenUrlInOrca}
       linkOpenMode={linkOpenMode}
       rewind={controller.nativeChatRewind}
+      rewindUnavailable={controller.nativeChatRewindUnavailable}
     >
       <MobileMarkdownLinksContext.Provider value={markdownLinks}>
         <MobileQueuedMessageComposerContext.Provider value={queuedComposerContext}>
@@ -330,6 +331,7 @@ export function MobileNativeChatOverlayContent({
                       onAnswerQuestion={controller.handleNativeChatQuestionAnswer}
                       questionAttachTo={controller.nativeChatQuestionAttachTo}
                       permission={controller.nativeChatPermission}
+                      workerDock={dockWorkers}
                       workerApprovals={controller.nativeChatWorkerApprovals}
                       onRespondPermission={controller.handleNativeChatRespondPermission}
                       composerTray={composerTray}

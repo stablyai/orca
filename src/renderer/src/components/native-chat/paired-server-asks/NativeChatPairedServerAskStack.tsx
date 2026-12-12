@@ -1,61 +1,123 @@
+import { useMemo } from 'react'
+import { useNativeChatMcpAppAsksShown } from '../mcp-apps/native-chat-mcp-app-chat'
 import { Server } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { usePairedServerAsks } from '@/components/bots/use-paired-server-asks'
+import {
+  usePairedServerAsks,
+  usePairedServerCardsForHosts
+} from '@/components/bots/use-paired-server-asks'
+import { usePairedServerHosts } from '@/components/bots/use-paired-server-client-mentions'
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
 import {
   usePairedServerAskDecisions,
   type PairedServerAskDecision
 } from './use-paired-server-ask-decisions'
+import {
+  clientAsksFromJournal,
+  mergePairedServerAskEntries,
+  pairedServerAskEntryKey,
+  resolveSenderChatPairedServerAsks,
+  senderChatReceivingHosts,
+  type PairedServerAskEntry
+} from './sender-chat-paired-server-asks'
 import { NativeChatPromptPill } from '../composer/editor/NativeChatPromptPill'
+import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { PairedServerAskCard } from '../../../../../shared/rpc-contract/paired-server-asks-params'
 
 type Decision = PairedServerAskDecision
 const DECISIONS: readonly string[] = ['allow', 'not_now', 'once', 'always', 'deny']
 const isDecision = (value: string): value is Decision => DECISIONS.includes(value)
+const NO_ITEMS: readonly { body: AgentJournalItemBody }[] = []
 
-/** A paired server's agents waiting to message agents here, pinned above the agent's Home chat composer:
+function useSenderChatPairedServerAsks(
+  journalItems: readonly { body: AgentJournalItemBody }[]
+): readonly PairedServerAskEntry[] {
+  const clientAsks = useMemo(() => clientAsksFromJournal(journalItems), [journalItems])
+  const reads = usePairedServerHosts(clientAsks.length > 0)
+  const hostIds = useMemo(() => senderChatReceivingHosts(clientAsks, reads), [clientAsks, reads])
+  const cardsByHost = usePairedServerCardsForHosts(hostIds)
+  return useMemo(
+    () => resolveSenderChatPairedServerAsks({ clientAsks, reads, cardsByHost }),
+    [clientAsks, reads, cardsByHost]
+  )
+}
+
+/** A paired server's agents waiting to message agents here, pinned above the composer in both the
+ *  receiving agent's Home chat and the sender's chat (for viewers who can act on that computer):
  *  one prompt per server, with nothing the server wrote. */
 export function NativeChatPairedServerAskStack({
   bot,
-  sessionId
+  sessionId,
+  items = NO_ITEMS,
+  session
 }: {
   bot: Bot | null
   sessionId: string
+  items?: readonly { body: AgentJournalItemBody }[]
+  /** Reads live tail and displayed history rows so pending prompts stay pinned on older pages and
+   *  held asks scrolled past the live tail remain answerable when viewed. */
+  session?: {
+    journalItems: readonly { body: AgentJournalItemBody }[]
+    liveJournalItems: readonly { body: AgentJournalItemBody }[]
+  }
 }): React.JSX.Element | null {
   const home = bot !== null && bot.chatSessionId === sessionId
-  const cards = usePairedServerAsks(home ? bot : null)
-  if (!home || cards.length === 0) {
+  const homeCards = usePairedServerAsks(home ? bot : null)
+  const liveItems = session?.liveJournalItems
+  const displayedItems = session?.journalItems
+  const senderItems = useMemo(() => {
+    if (!liveItems && !displayedItems) {
+      return items
+    }
+    if (!displayedItems || displayedItems === liveItems) {
+      return liveItems ?? NO_ITEMS
+    }
+    if (!liveItems || liveItems.length === 0) {
+      return displayedItems
+    }
+    return [...liveItems, ...displayedItems]
+  }, [liveItems, displayedItems, items])
+  const senderEntries = useSenderChatPairedServerAsks(senderItems)
+  const entries = useMemo(
+    () => mergePairedServerAskEntries(home && bot ? bot.hostId : null, homeCards, senderEntries),
+    [home, bot, homeCards, senderEntries]
+  )
+  useNativeChatMcpAppAsksShown(sessionId, entries.length > 0)
+  if (entries.length === 0) {
     return null
   }
-  return <PairedServerAskCards bot={bot} cards={cards} />
+  return <PairedServerAskCards botName={bot?.name} entries={entries} />
 }
 
 function PairedServerAskCards({
-  bot,
-  cards
+  botName,
+  entries
 }: {
-  bot: Bot
-  cards: readonly PairedServerAskCard[]
+  botName?: string
+  entries: readonly PairedServerAskEntry[]
 }): React.JSX.Element {
-  const { submitting, decide } = usePairedServerAskDecisions(bot)
+  const { submitting, decide } = usePairedServerAskDecisions()
   return (
     <div
       className="scrollbar-sleek max-h-[40%] min-h-0 shrink-[4] overflow-y-auto"
       data-native-chat-paired-server-asks=""
     >
-      {cards.map((card) => (
-        <div key={card.messageId} data-native-chat-paired-server-ask={card.messageId}>
-          <PairedServerAskCardView
-            card={card}
-            botName={bot.name}
-            submitting={submitting.get(card.messageId)}
-            onDecide={(decision) => decide(card, decision)}
-          />
-        </div>
-      ))}
+      {entries.map(({ hostId, card }) => {
+        const key = pairedServerAskEntryKey(hostId, card.messageId)
+        return (
+          <div key={key} data-native-chat-paired-server-ask={card.messageId}>
+            <PairedServerAskCardView
+              card={card}
+              botName={card.botName ?? botName ?? card.botId}
+              submitting={submitting.get(key)}
+              onDecide={(decision) => decide(hostId, card, decision)}
+            />
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -92,7 +154,11 @@ export function PairedServerAskCardView({
         { label: t('components.native-chat.pairedServerAsk.deny', 'Deny'), send: 'deny' }
       ]
     : [
-        { label: t('components.native-chat.pairedServerAsk.allow', 'Allow'), send: 'allow' },
+        { label: t('components.native-chat.pairedServerAsk.once', 'Allow once'), send: 'once' },
+        {
+          label: t('components.native-chat.pairedServerAsk.alwaysAllow', 'Always allow'),
+          send: 'allow'
+        },
         { label: t('components.native-chat.pairedServerAsk.notNow', 'Not now'), send: 'not_now' }
       ]
   const title = legacy

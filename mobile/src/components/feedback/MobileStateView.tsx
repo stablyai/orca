@@ -128,19 +128,18 @@ export function MobileStateButton({
   }
   // The page ignores hitSlop, so the 44 pt target is real padding around the 32 pt button.
   return (
-    <Pressable {...a11y} style={styles.actionTarget}>
-      {({ pressed }) => (
-        <View
-          style={[
-            styles.action,
-            styles.actionInTarget,
-            pressed && styles.actionPressed,
-            disabled && styles.actionDisabled
-          ]}
-        >
-          <Text style={styles.actionText}>{label}</Text>
-        </View>
-      )}
+    <Pressable
+      {...a11y}
+      // Keep opacity on Pressable (collapsable={false}) so pressing never reparents children during Android Fabric screen pops.
+      style={({ pressed }) => [
+        styles.actionTarget,
+        pressed && styles.actionPressed,
+        disabled && styles.actionDisabled
+      ]}
+    >
+      <View style={[styles.action, styles.actionInTarget]}>
+        <Text style={styles.actionText}>{label}</Text>
+      </View>
     </Pressable>
   )
 }

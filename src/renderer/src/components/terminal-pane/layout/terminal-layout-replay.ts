@@ -34,7 +34,8 @@ export function replayTerminalLayout(
 
     const createdPane = manager.splitPane(paneId, node.direction as TerminalPaneSplitDirection, {
       ratio: node.ratio,
-      leafId: getLeftmostLeafId(node.second)
+      leafId: getLeftmostLeafId(node.second),
+      activate: focusInitialPane
     })
     if (!createdPane) {
       restoreNode(node.first, paneId)

@@ -2,6 +2,7 @@
 // as its own step; a reply stays in its thread, and a revised draft keeps what it doesn't change.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type {
   GmailDraftView,
   GmailModifyView,
@@ -40,7 +41,7 @@ export function parseDraftRef(ref: string): string {
   const id = /^gmail:draft:([A-Za-z0-9_-]+)$/.exec(trimmed)?.[1] ?? trimmed
   if (!/^[A-Za-z0-9_-]+$/.test(id)) {
     throw new GoogleToolError(
-      `"${trimmed.slice(0, 80)}" isn't a draft id. Use the gmail:draft:… ref \`orca gmail draft\` prints.`
+      `"${sliceAtCodeUnitLimit(trimmed, 80)}" isn't a draft id. Use the gmail:draft:… ref \`orca gmail draft\` prints.`
     )
   }
   return id
@@ -190,23 +191,19 @@ const SYSTEM_LABELS = new Map([
   ['important', 'IMPORTANT']
 ])
 
+const labelKey = (name: string) => name.trim().toLowerCase()
+
 async function labelIds(
   api: GoogleApi,
   names: string[],
-  create: boolean
+  create: boolean,
+  existing: z.infer<typeof LabelSchema>[]
 ): Promise<{ ids: string[]; created: string[] }> {
-  if (names.some((name) => ['trash', 'spam'].includes(name.trim().toLowerCase()))) {
-    throw new GoogleToolError("Orca doesn't move mail to Trash or Spam; archive it instead.")
-  }
-  const needUser = names.some((name) => !SYSTEM_LABELS.has(name.trim().toLowerCase()))
-  const existing = needUser
-    ? (await api.get('gmail', `${GMAIL}/labels`, parseGoogleJson(LabelsSchema))).labels
-    : []
   const ids: string[] = []
   const created: string[] = []
   for (const raw of names) {
     const name = raw.trim()
-    const key = name.toLowerCase()
+    const key = labelKey(name)
     const system = SYSTEM_LABELS.get(key)
     const found =
       system ??
@@ -246,8 +243,21 @@ export async function modifyGmail(
     throw new GoogleToolError('Say which labels to --add or --remove.')
   }
   const targets = args.refs.map(parseGmailRef)
-  const add = await labelIds(api, args.add, true)
-  const remove = await labelIds(api, args.remove, false)
+  const names = [...args.add, ...args.remove]
+  if (names.some((name) => ['trash', 'spam'].includes(labelKey(name)))) {
+    throw new GoogleToolError("Orca doesn't move mail to Trash or Spam; archive it instead.")
+  }
+  const adding = new Set(args.add.map(labelKey))
+  const both = args.remove.find((name) => adding.has(labelKey(name)))
+  if (both !== undefined) {
+    throw new GoogleToolError(`"${both.trim()}" is in both --add and --remove; pick one.`)
+  }
+  const existing = names.some((name) => !SYSTEM_LABELS.has(labelKey(name)))
+    ? (await api.get('gmail', `${GMAIL}/labels`, parseGoogleJson(LabelsSchema))).labels
+    : []
+  // Removals resolve first so a missing one fails before --add creates any label.
+  const remove = await labelIds(api, args.remove, false, existing)
+  const add = await labelIds(api, args.add, true, existing)
   const labels = { addLabelIds: add.ids, removeLabelIds: remove.ids }
   const messages = targets.filter((target) => target.kind === 'msg').map((target) => target.id)
   if (messages.length > 0) {

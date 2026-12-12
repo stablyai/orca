@@ -10,12 +10,11 @@ export function useWorkspaceOptionsFilterBadge(): {
   showClearProjectFilter: boolean
 } {
   const filterState = useAppStore(selectSidebarFilterState)
-  const repos = useAppStore((s) => s.repos)
-  const hasProjectSelection = filterState.filterRepoIds.length > 0
+  const repos = useAppStore((s) => (s.filterRepoIds.length > 0 ? s.repos : null))
   const { listedRepoIds, hiddenRepoIds } = useMemo(() => {
     const listedRepoIds: string[] = []
     const hiddenRepoIds = new Set<string>()
-    if (hasProjectSelection) {
+    if (repos) {
       for (const repo of repos) {
         if (isRepoHidden(repo)) {
           hiddenRepoIds.add(repo.id)
@@ -31,19 +30,13 @@ export function useWorkspaceOptionsFilterBadge(): {
       }
     }
     return { listedRepoIds, hiddenRepoIds }
-  }, [hasProjectSelection, repos])
+  }, [repos])
   return useMemo(() => {
-    const { activeFilterCount, projectFilterCount, selectedRepoCount } =
-      summarizeActiveWorkspaceFilters(
-        sidebarWorkspaceRowFilters(filterState),
-        listedRepoIds,
-        (id) => hiddenRepoIds.has(id)
-      )
-    return {
-      hasAnyFilter: activeFilterCount > 0,
-      activeFilterCount,
-      showClearProjectFilter:
-        projectFilterCount > 0 && (listedRepoIds.length <= 1 || selectedRepoCount === 0)
-    }
+    const { activeFilterCount, showClearProjectFilter } = summarizeActiveWorkspaceFilters(
+      sidebarWorkspaceRowFilters(filterState),
+      listedRepoIds,
+      (id) => hiddenRepoIds.has(id)
+    )
+    return { hasAnyFilter: activeFilterCount > 0, activeFilterCount, showClearProjectFilter }
   }, [filterState, listedRepoIds, hiddenRepoIds])
 }

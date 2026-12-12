@@ -8,6 +8,8 @@ import type { AppState } from '@/store/types'
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { usePluginNewFiles } from '@/store/plugins/file-creation/plugin-new-files'
 import { useSettingsNavigationMetadata } from '@/components/settings/navigation/useSettingsNavigationMetadata'
+import { withoutUnlistedSessionWorkspaces } from '@/store/terminals/hydration/unlisted-session-workspaces'
+import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { dedupePaletteWorktrees } from '@/lib/workspace/search/palette-repo-resolution'
 import {
   readHiddenVmCheckouts,
@@ -50,7 +52,7 @@ export function useWorktreeJumpPaletteStoreState({
 }) {
   useTranslation()
   // Freeze age labels for one palette session; live status dots own their clock separately.
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- visibility intentionally starts a new session clock.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps, react/purity -- visibility intentionally starts a new session clock.
   const paletteNowMs = useMemo(() => Date.now(), [visible])
   const closeModal = useAppStore((state) => state.closeModal)
   const openModal = useAppStore((state) => state.openModal)
@@ -75,7 +77,9 @@ export function useWorktreeJumpPaletteStoreState({
     () =>
       resultsReady
         ? dedupePaletteWorktrees([
-            ...Object.values(worktreesByRepo).flat(),
+            ...withoutUnlistedSessionWorkspaces(Object.values(worktreesByRepo).flat(), (repoId) =>
+              getIndexedReposById(repos, repoId)
+            ),
             ...folderWorkspaces.map((folder) => {
               const result = resolveQualifiedIndexedFolderWorkspace(
                 { folderWorkspaces, repos, projectGroups },
@@ -174,6 +178,7 @@ export function useWorktreeJumpPaletteStoreState({
   )
   const sshTargetLabels = useAppStore((state) => state.sshTargetLabels)
   const sshConnectionStates = useAppStore((state) => state.sshConnectionStates)
+  const sshStateByEnvironment = useAppStore((state) => state.sshStateByEnvironment)
   const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const hideDefaultBranchWorkspace = useAppStore((state) => state.hideDefaultBranchWorkspace)
@@ -258,6 +263,7 @@ export function useWorktreeJumpPaletteStoreState({
     worktreeVisibilityDefaultsByHost,
     sshTargetLabels,
     sshConnectionStates,
+    sshStateByEnvironment,
     runtimeEnvironments,
     runtimeStatusByEnvironmentId,
     hideDefaultBranchWorkspace,

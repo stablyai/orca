@@ -1,9 +1,8 @@
-import type { KeyboardEvent, RefObject, UIEvent } from 'react'
+import type { KeyboardEvent, RefObject } from 'react'
 import { useDeferredValue, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, PanelLeftClose } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import { cn } from '@/lib/class-names'
 import { Button } from '../../ui/button'
 import {
   useSettingsSetupGuideProgress,
@@ -46,6 +45,7 @@ type SettingsSidebarProps = {
     checkout?: SettingsProjectHostSelection,
     authority?: SettingsActionAuthority
   ) => Promise<boolean>
+  onPreloadSection?: (sectionId: string) => void
   onOpenSearchResult: (
     result: SettingsSearchResult,
     authority?: SettingsActionAuthority
@@ -66,6 +66,7 @@ export function SettingsSidebar({
   setupGuideProgress: setupGuideProgressProp,
   onBack,
   onSelectSection,
+  onPreloadSection,
   onOpenSearchResult
 }: SettingsSidebarProps): React.JSX.Element {
   const t = useTranslate()
@@ -115,30 +116,21 @@ export function SettingsSidebar({
     () => rankSettingsSearchResults(deferredSearchQuery, searchCandidates),
     [searchCandidates, deferredSearchQuery]
   )
-  const searchResults = rankedResults.slice(0, SETTINGS_SEARCH_RESULT_LIMIT)
+  const searchResults = useMemo(
+    () => rankedResults.slice(0, SETTINGS_SEARCH_RESULT_LIMIT),
+    [rankedResults]
+  )
   const hiddenResultCount = rankedResults.length - searchResults.length
   const isSearching = searchQuery.trim() !== ''
   // The first result is highlighted until the user moves or picks, so Enter opens it.
   const [selectedResultKey, setSelectedResultKey] = useState<string | null>(null)
-  const [isListScrolled, setIsListScrolled] = useState(false)
   const navRef = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     const nav = navRef.current
-    if (!nav) {
-      return
-    }
-    if (compact && searchQuery.trim() !== '') {
+    if (nav && compact && searchQuery.trim() !== '') {
       nav.scrollTop = 0
     }
-    const scroller = compact ? nav : nav.querySelector('[data-settings-drawer-list]')
-    setIsListScrolled((scroller?.scrollTop ?? 0) > 0)
   }, [compact, searchQuery])
-  const handleListScroll = (event: UIEvent<HTMLElement>): void => {
-    const scrolled = event.currentTarget.scrollTop > 0
-    if (scrolled !== isListScrolled) {
-      setIsListScrolled(scrolled)
-    }
-  }
   const selectedResultIndex = Math.max(
     0,
     searchResults.findIndex((result) => result.key === selectedResultKey)
@@ -201,8 +193,6 @@ export function SettingsSidebar({
   // Hiding the app-sidebar prompt must not remove Settings’ stable checklist entry.
   const showSetupGuideTopRow =
     setupGuideProgress.ready && setupGuideProgress.doneCount < setupGuideProgress.total
-  const showOnboardingHairline = !compact && !isSearching && showSetupGuideTopRow && isListScrolled
-  const showSearchHairline = isListScrolled && !showOnboardingHairline
   const resolvedActiveCheckout =
     activeCheckout ?? repoSectionById.get(activeSectionId)?.activeCheckout
   return (
@@ -218,7 +208,6 @@ export function SettingsSidebar({
       <nav
         ref={navRef}
         id={drawer.drawerId || undefined}
-        onScroll={handleListScroll}
         aria-label={t('settings.navigation.sections', 'Settings sections')}
         className="flex min-h-0 flex-1 flex-col"
       >
@@ -251,7 +240,6 @@ export function SettingsSidebar({
             listboxId={listboxId}
             expanded={isSearching && searchResults.length > 0}
             activeOptionId={selectedResult ? getOptionId(selectedResultIndex) : undefined}
-            showScrollHairline={showSearchHairline}
             onQueryChange={changeSearchQuery}
             onKeyDown={handleSearchKeyDown}
           />
@@ -273,18 +261,12 @@ export function SettingsSidebar({
             // The deferred ranking can trail typing by a frame; don't announce a false empty state.
             pending={deferredSearchQuery !== searchQuery}
             onSelect={pickResult}
-            onScroll={handleListScroll}
           />
         ) : null}
         {compact && isSearching ? <CompactListBack onBack={onBack} /> : null}
 
         {!isSearching && showSetupGuideTopRow ? (
-          <div
-            className={cn(
-              'border-b px-3 pb-2 transition-colors',
-              showOnboardingHairline ? 'border-worktree-sidebar-divider' : 'border-transparent'
-            )}
-          >
+          <div className="px-3 pb-2">
             <SettingsSetupGuideNavRow
               progress={setupGuideProgress}
               setupActive={setupActive}
@@ -307,7 +289,7 @@ export function SettingsSidebar({
             compact={compact}
             setupRowVisible={showSetupGuideTopRow}
             onSelect={selectSection}
-            onScroll={handleListScroll}
+            onPreloadSection={onPreloadSection}
           />
         )}
       </nav>
