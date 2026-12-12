@@ -35195,6 +35195,7 @@
       "unavailableOnPage": "Non disponible sur cette page"
     },
     "usage": {
+      "blockedUntilReset": "Bloqué jusqu’à la réinitialisation de la limite {{window}} dans {{duration}}",
       "cursorModelsPool": "Modèles Cursor"
     }
   },

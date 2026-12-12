@@ -10,7 +10,12 @@ import { AccountSwitchList } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { InlineUsageBars } from '../usage/InlineProviderUsage'
 
-function accountRows(provider: 'codex' | 'claude', width = 520, language: 'en' | 'ru' = 'en') {
+function accountRows(
+  provider: 'codex' | 'claude',
+  width = 520,
+  language: 'en' | 'ru' = 'en',
+  overrides: Partial<ProviderRateLimits> = {}
+) {
   const limits: ProviderRateLimits = {
     provider,
     session: {
@@ -36,7 +41,8 @@ function accountRows(provider: 'codex' | 'claude', width = 520, language: 'en' |
         : null,
     updatedAt: 0,
     error: null,
-    status: 'ok'
+    status: 'ok',
+    ...overrides
   }
   return defineFixture({
     width,
@@ -75,3 +81,29 @@ export const narrowCodex = accountRows('codex', 336)
 export const narrowClaude = accountRows('claude', 336)
 export const russianCodex = accountRows('codex', 390, 'ru')
 export const russianClaude = accountRows('claude', 390, 'ru')
+
+// A spent weekly blocks the 5h until it resets; the hover reason is printed since titles never paint.
+export const claudeWeeklySpent = defineFixture({
+  ...accountRows('claude', 520, 'en', {
+    session: {
+      usedPercent: 0,
+      windowMinutes: 300,
+      resetsAt: Date.now() + 3 * 3_600_000 + 5_000,
+      resetDescription: null
+    },
+    weekly: {
+      usedPercent: 100,
+      windowMinutes: 10_080,
+      resetsAt: Date.now() + 52 * 3_600_000 + 5_000,
+      resetDescription: null
+    }
+  }),
+  interact: (frame) => {
+    const doc = frame.ownerDocument
+    const title = doc.querySelector<HTMLElement>('[role="img"][title]')?.title ?? '(none)'
+    const note = doc.createElement('pre')
+    note.style.cssText = 'position:fixed;left:12px;bottom:12px;font:12px ui-monospace,monospace'
+    note.textContent = `title: ${title}`
+    doc.body.appendChild(note)
+  }
+})

@@ -34588,6 +34588,7 @@
       "unavailableOnPage": "在此页面不可用"
     },
     "usage": {
+      "blockedUntilReset": "已阻止，{{window}} 限额将在 {{duration}} 后重置",
       "cursorModelsPool": "Cursor 模型"
     }
   },

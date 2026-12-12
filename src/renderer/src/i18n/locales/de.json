@@ -34599,6 +34599,7 @@
       "unavailableOnPage": "Auf dieser Seite nicht verfügbar"
     },
     "usage": {
+      "blockedUntilReset": "Gesperrt, bis das Limit {{window}} in {{duration}} zurückgesetzt wird",
       "cursorModelsPool": "Cursor-Modelle"
     }
   },

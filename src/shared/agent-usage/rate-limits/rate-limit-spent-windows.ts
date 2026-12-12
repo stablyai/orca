@@ -1,4 +1,5 @@
 import type { ExtraUsageBalance, ProviderRateLimits, RateLimitWindow } from './rate-limit-types'
+import { validResetAt } from './rate-limit-reset-format'
 
 function overageCarriesTurns(extra: ExtraUsageBalance | null | undefined): boolean {
   if (!extra?.enabled) {
@@ -46,6 +47,57 @@ export function spentLimitWindowsUntil(
     until = Math.max(until ?? window.resetsAt, window.resetsAt)
   }
   return until
+}
+
+/** Each window with no usable room until a spent window in its scope resets, mapped to that spent
+ *  window. Scopes are the account-wide windows (not Fable or ZCode's MCP month) and each grouped
+ *  pool. Blocked: resets no later than the spent window, or by length when either reset is unknown.
+ *  Nothing is blocked while overage carries turns. */
+export function getBlockedUsageWindows(
+  limits: ProviderRateLimits
+): ReadonlyMap<RateLimitWindow, RateLimitWindow> {
+  const blocked = new Map<RateLimitWindow, RateLimitWindow>()
+  if (overageCarriesTurns(limits.extraUsage)) {
+    return blocked
+  }
+  const accountWide = [
+    limits.session,
+    limits.weekly,
+    limits.provider === 'zcode' ? null : limits.monthly
+  ]
+  const scopes = new Map<string, (RateLimitWindow | null | undefined)[]>([['', accountWide]])
+  for (const bucket of limits.buckets ?? []) {
+    if (bucket.group) {
+      scopes.set(bucket.group, [...(scopes.get(bucket.group) ?? []), bucket])
+    }
+  }
+  for (const scope of scopes.values()) {
+    const windows = scope.filter((window): window is RateLimitWindow => window != null)
+    const until = spentLimitWindowsUntil(windows, Number.POSITIVE_INFINITY)
+    const setsUntil = (window: RateLimitWindow): boolean =>
+      window.usedPercent >= 100 && validResetAt(window.resetsAt) === until
+    const blocker = windows
+      .filter(setsUntil)
+      .reduce<RateLimitWindow | null>(
+        (longest, window) =>
+          longest && longest.windowMinutes >= window.windowMinutes ? longest : window,
+        null
+      )
+    if (until === undefined || !blocker) {
+      continue
+    }
+    for (const window of windows) {
+      const at = validResetAt(window.resetsAt)
+      const lapses =
+        at !== null && until !== null
+          ? at <= until
+          : window.windowMinutes > 0 && window.windowMinutes <= blocker.windowMinutes
+      if (lapses && !setsUntil(window)) {
+        blocked.set(window, blocker)
+      }
+    }
+  }
+  return blocked
 }
 
 /** Whether the reading affirmatively shows turns can run: an account-wide window with room, or

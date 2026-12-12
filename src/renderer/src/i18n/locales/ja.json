@@ -34602,6 +34602,7 @@
       "unavailableOnPage": "このページでは使用できません"
     },
     "usage": {
+      "blockedUntilReset": "{{window}} の上限が {{duration}} 後にリセットされるまでブロック中",
       "cursorModelsPool": "Cursor モデル"
     }
   },

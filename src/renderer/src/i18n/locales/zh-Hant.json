@@ -34664,6 +34664,7 @@
       "busyOn": "忙碌中：{{names}}"
     },
     "usage": {
+      "blockedUntilReset": "已封鎖，{{window}} 限額將在 {{duration}} 後重設",
       "cursorModelsPool": "Cursor 模型"
     }
   },
