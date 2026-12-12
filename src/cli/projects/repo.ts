@@ -88,11 +88,15 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const repo = getRequiredStringFlag(flags, 'repo')
     const visibility = getOptionalStringFlag(flags, 'external-worktree-visibility')
     const browserProfile = getOptionalStringFlag(flags, 'browser-profile')
-    if (visibility === undefined && browserProfile === undefined) {
+    const displayName = getOptionalStringFlag(flags, 'display-name')?.trim()
+    if (visibility === undefined && browserProfile === undefined && displayName === undefined) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Pass --external-worktree-visibility or --browser-profile.'
+        'Pass --display-name, --external-worktree-visibility or --browser-profile.'
       )
+    }
+    if (displayName === '') {
+      throw new RuntimeClientError('invalid_argument', '--display-name must not be empty.')
     }
     if (
       visibility !== undefined &&
@@ -112,6 +116,7 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<{ repo: Record<string, unknown> }>('repo.update', {
       repo,
       updates: {
+        ...(displayName === undefined ? {} : { displayName }),
         ...(visibility === undefined
           ? {}
           : { externalWorktreeVisibility: visibility === 'inherit' ? null : visibility }),
