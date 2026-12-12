@@ -53,6 +53,9 @@ export function formatCreatedItem(item: CreatedBotItemReceipt, chatTitle?: strin
   if (item.canceled === false) {
     return `Created item ${item.number} ${JSON.stringify(item.title)} (still open; cleanup failed: ${item.cancelError ?? 'unknown error'})`
   }
+  if (item.cancelError) {
+    return `Created item ${item.number} ${JSON.stringify(item.title)} (cancellation unconfirmed: ${item.cancelError})`
+  }
   const chat = chatTitle ? ` (owned by chat ${JSON.stringify(chatTitle)})` : ''
   return `Created and linked item ${item.number} ${JSON.stringify(item.title)}${chat}`
 }

@@ -499,9 +499,276 @@ describe('CLI bot context contract', () => {
     expect(text).toContain('truncated: showing 1 of 2')
     expect(text).toContain('Worktrees (1):')
     expect(text).toContain('host=runtime:srv_1')
-    expect(text).toContain('--worktree id:repo_1::/wt/one')
+    expect(text).toContain('--on srv_1 --worktree id:repo_1::/wt/one')
     expect(text).toContain('not covered: local')
+    expect(text).toContain('No active workers on this page.')
     expect(text).toContain('More: --workers-cursor worker_cur_2')
     expect(text).toContain('More: --items-cursor item_cur_2')
+  })
+
+  it('rejects empty --bot, propagates worker cursor invalid_argument, rejects unpaged worker replies, and rewrites warnings and worktree scope', async () => {
+    const emptyBotCalls: string[] = []
+    await expect(
+      BOT_CONTEXT_HANDLERS['bot context']({
+        flags: new Map<string, string | boolean>([['bot', '']]),
+        client: makeClient(async (method) => {
+          emptyBotCalls.push(method)
+          return { id: '1', ok: true, result: {}, _meta: { runtimeId: 'rt_1' } }
+        }),
+        cwd: '/tmp',
+        json: true
+      })
+    ).rejects.toThrow('--bot')
+    expect(emptyBotCalls).toEqual([])
+
+    const baseReplies = (method: string) => {
+      if (method === 'repo.list') {
+        return { id: '1', ok: true, result: { repos: [] }, _meta: { runtimeId: 'rt_1' } }
+      }
+      if (method === 'bots.items.list') {
+        return {
+          id: '3',
+          ok: true,
+          result: { botId: 'bot_1', botName: 'coord', items: [], counts: {} },
+          _meta: { runtimeId: 'rt_1' }
+        }
+      }
+      return undefined
+    }
+
+    // Rejected --workers-cursor propagates invalid_argument instead of emitting ok: true.
+    await expect(
+      BOT_CONTEXT_HANDLERS['bot context']({
+        flags: new Map<string, string | boolean>([['workers-cursor', 'bad_cur']]),
+        client: makeClient(async (method) => {
+          const base = baseReplies(method)
+          if (base) {
+            return base
+          }
+          if (method === 'worktree.ps') {
+            return {
+              id: '2',
+              ok: true,
+              result: { worktrees: [], totalCount: 0, truncated: false },
+              _meta: { runtimeId: 'rt_1' }
+            }
+          }
+          throw new RuntimeClientError('invalid_argument', 'Unknown cursor bad_cur')
+        }, true),
+        cwd: '/tmp',
+        json: true
+      })
+    ).rejects.toThrow('Unknown cursor bad_cur')
+
+    // Unpaged worker reply with --limit drops worker rows with a warning and prints unavailable text;
+    // absent hostScope shows unverifiable coverage, and truncated worktree.ps marks upper-bound total.
+    const logged: string[] = []
+    vi.spyOn(console, 'log').mockImplementation((line: string) => {
+      logged.push(line)
+    })
+
+    await BOT_CONTEXT_HANDLERS['bot context']({
+      flags: new Map<string, string | boolean>([['limit', '1']]),
+      client: makeClient(async (method) => {
+        const base = baseReplies(method)
+        if (base) {
+          return base
+        }
+        if (method === 'worktree.ps') {
+          return {
+            id: '2',
+            ok: true,
+            result: {
+              worktrees: [
+                {
+                  worktreeId: 'repo_1::/wt/a',
+                  repoId: 'repo_1',
+                  repo: 'app',
+                  hostId: 'local',
+                  path: '/wt/a',
+                  branch: 'feat/a',
+                  isArchived: false,
+                  isMainWorktree: false,
+                  hasHostSidebarActivity: true,
+                  parentWorktreeId: null,
+                  childWorktreeIds: [],
+                  displayName: 'a',
+                  workspaceStatus: 'in-progress',
+                  sortOrder: 0,
+                  linkedIssue: null,
+                  linkedPR: null,
+                  linkedLinearIssue: null,
+                  linkedGitLabMR: null,
+                  linkedGitLabIssue: null,
+                  comment: '',
+                  isPinned: false,
+                  isActive: true,
+                  unread: false,
+                  liveTerminalCount: 0,
+                  hasAttachedPty: false,
+                  lastOutputAt: null,
+                  preview: '',
+                  status: 'idle',
+                  agents: []
+                }
+              ],
+              totalCount: 201,
+              truncated: true
+            },
+            _meta: { runtimeId: 'rt_1' }
+          }
+        }
+        return {
+          id: '4',
+          ok: true,
+          result: {
+            workers: [
+              {
+                dispatchId: 'ctx_unbounded_1',
+                taskId: 'task_1',
+                runId: 'run_1',
+                workerState: 'working',
+                dispatchStatus: 'running',
+                agentTerminalHandle: 'term_1',
+                terminalState: 'active'
+              }
+            ],
+            counts: { active: 1 }
+          },
+          _meta: { runtimeId: 'rt_1' }
+        }
+      }, true),
+      cwd: '/tmp',
+      json: false
+    })
+
+    const unpagedText = logged.at(-1) ?? ''
+    expect(unpagedText).toContain('--worktree id:repo_1::/wt/a')
+    expect(unpagedText).not.toContain('--on ')
+    expect(unpagedText).toContain('of at most 201')
+    expect(unpagedText).toContain('scope: unverifiable')
+    expect(unpagedText).toContain('Workers unavailable (see Warnings).')
+    expect(unpagedText).not.toContain('ctx_unbounded_1')
+
+    // Filtering out a host's only row recomputes hostScope.hostIds, and worker-list --cursor warning is rewritten.
+    await BOT_CONTEXT_HANDLERS['bot context']({
+      flags: new Map<string, string | boolean>(),
+      client: makeClient(async (method) => {
+        const base = baseReplies(method)
+        if (base) {
+          return base
+        }
+        if (method === 'worktree.ps') {
+          return {
+            id: '2',
+            ok: true,
+            result: {
+              worktrees: [
+                {
+                  worktreeId: 'bot::home',
+                  repoId: 'bot',
+                  repo: 'bot',
+                  hostId: 'local',
+                  path: '/bots/coord',
+                  branch: '',
+                  isArchived: false,
+                  isMainWorktree: false,
+                  hasHostSidebarActivity: false,
+                  parentWorktreeId: null,
+                  childWorktreeIds: [],
+                  displayName: 'coord',
+                  workspaceStatus: 'todo',
+                  sortOrder: 0,
+                  linkedIssue: null,
+                  linkedPR: null,
+                  linkedLinearIssue: null,
+                  linkedGitLabMR: null,
+                  linkedGitLabIssue: null,
+                  comment: '',
+                  isPinned: false,
+                  isActive: false,
+                  unread: false,
+                  liveTerminalCount: 0,
+                  hasAttachedPty: false,
+                  lastOutputAt: null,
+                  preview: '',
+                  status: 'idle',
+                  agents: [],
+                  botHome: true
+                },
+                {
+                  worktreeId: 'repo_1::/wt/ssh',
+                  repoId: 'repo_1',
+                  repo: 'app',
+                  hostId: 'ssh:box',
+                  path: '/wt/ssh',
+                  branch: 'feat/ssh',
+                  isArchived: false,
+                  isMainWorktree: false,
+                  hasHostSidebarActivity: true,
+                  parentWorktreeId: null,
+                  childWorktreeIds: [],
+                  displayName: 'ssh',
+                  workspaceStatus: 'in-progress',
+                  sortOrder: 1,
+                  linkedIssue: null,
+                  linkedPR: null,
+                  linkedLinearIssue: null,
+                  linkedGitLabMR: null,
+                  linkedGitLabIssue: null,
+                  comment: '',
+                  isPinned: false,
+                  isActive: true,
+                  unread: false,
+                  liveTerminalCount: 0,
+                  hasAttachedPty: false,
+                  lastOutputAt: null,
+                  preview: '',
+                  status: 'idle',
+                  agents: []
+                }
+              ],
+              totalCount: 2,
+              truncated: false,
+              hostScope: { hostIds: ['local', 'ssh:box'], omittedHostIds: [] }
+            },
+            _meta: { runtimeId: 'rt_1' }
+          }
+        }
+        return {
+          id: '4',
+          ok: true,
+          result: {
+            workers: [],
+            counts: {},
+            page: { hasMore: true, nextCursor: 'cur_next', total: 3 },
+            warnings: [
+              'Showing 1 of 3 Dispatches, newest first; more are on later pages. Follow page.nextCursor with --cursor.',
+              'Showing the newest 1 of 2 workers on paired servers.',
+              'Unrelated host notice.'
+            ]
+          },
+          _meta: { runtimeId: 'rt_1' }
+        }
+      }, true),
+      cwd: '/tmp',
+      json: true
+    })
+
+    const filteredJson: {
+      result: {
+        worktrees: { hostScope?: { hostIds: string[]; omittedHostIds: string[] } }
+        warnings?: string[]
+      }
+    } = JSON.parse(logged.at(-1) ?? '{}')
+    expect(filteredJson.result.worktrees.hostScope).toEqual({
+      hostIds: ['ssh:box'],
+      omittedHostIds: []
+    })
+    expect(filteredJson.result.warnings).toEqual([
+      'Showing 1 of 3 Dispatches, newest first; more are on later pages. Follow workers.nextCursor with --workers-cursor cur_next.',
+      'Showing the newest 1 of 2 workers on paired servers. Pass --environment <server> (or `orca orchestration worker-list --on <server>`) to inspect more rows on a paired server.',
+      'Unrelated host notice.'
+    ])
   })
 })

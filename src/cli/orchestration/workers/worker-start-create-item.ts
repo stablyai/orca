@@ -7,7 +7,10 @@ import { callBots } from '../../bots/bot'
 import type { BotItemShowView, BotItemWriteView } from '../../bots/bot-items-format'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import type { CreatedItemFailureOutcome } from './worker-start-create-item-recovery'
+import {
+  isUncertainWorkerStartError,
+  type CreatedItemFailureOutcome
+} from './worker-start-create-item-recovery'
 
 export {
   augmentWorkerStartErrorWithCreatedItem,
@@ -193,7 +196,9 @@ export async function refreshRetainedBotItemStatus(
 export async function cancelCreatedBotItemAfterStartFailure(
   client: RuntimeClient,
   item: BotItem
-): Promise<Extract<CreatedItemFailureOutcome, { canceled: boolean }>> {
+): Promise<
+  Extract<CreatedItemFailureOutcome, { canceled: boolean } | { cancelUnconfirmed: true }>
+> {
   try {
     await callBots<BotItemWriteView>(client, 'bots.items.cancel', {
       ...callerChat(),
@@ -203,6 +208,16 @@ export async function cancelCreatedBotItemAfterStartFailure(
     return { canceled: true }
   } catch (error) {
     const cancelError = error instanceof Error ? error.message : String(error)
-    return { canceled: false, cancelError }
+    if (!isUncertainWorkerStartError(error)) {
+      return { canceled: false, cancelError }
+    }
+    const status = await refreshRetainedBotItemStatus(client, item)
+    if (status === 'canceled') {
+      return { canceled: true }
+    }
+    if (status === 'unconfirmed' || status === 'done') {
+      return { cancelUnconfirmed: true, cancelError, status }
+    }
+    return { canceled: false, cancelError, status }
   }
 }

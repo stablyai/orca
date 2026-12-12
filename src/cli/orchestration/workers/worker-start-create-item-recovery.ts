@@ -8,7 +8,8 @@ import type { CreatedBotItemReceipt } from './worker-output'
 
 export type CreatedItemFailureOutcome =
   | { canceled: true }
-  | { canceled: false; cancelError: string }
+  | { canceled: false; cancelError: string; status?: string }
+  | { cancelUnconfirmed: true; cancelError: string; status?: string }
   | { retained: true; status?: string }
 
 const CREATE_ITEM_VALUE_FLAGS = new Set([
@@ -130,11 +131,20 @@ export function buildCreatedBotItemReceipt(
         retained: true
       }
     }
+    if ('cancelUnconfirmed' in outcome) {
+      return {
+        number: item.number,
+        uid: item.uid,
+        title: item.title,
+        status: outcome.status ?? 'unconfirmed',
+        cancelError: outcome.cancelError
+      }
+    }
     return {
       number: item.number,
       uid: item.uid,
       title: item.title,
-      status: outcome.canceled ? 'canceled' : cliItemStatus(item.status),
+      status: outcome.canceled ? 'canceled' : (outcome.status ?? cliItemStatus(item.status)),
       canceled: outcome.canceled,
       ...(outcome.canceled ? {} : { cancelError: outcome.cancelError })
     }
@@ -218,25 +228,29 @@ export function augmentWorkerStartErrorWithCreatedItem(
   item: BotItem,
   outcome: CreatedItemFailureOutcome
 ): RuntimeClientError {
-  const itemCanceled = 'canceled' in outcome && outcome.canceled === true
+  const itemReusable = 'retained' in outcome || ('canceled' in outcome && !outcome.canceled)
   const createdItem = buildCreatedBotItemReceipt(item, { outcome })
   const note =
     'retained' in outcome
       ? `Created item ${item.number} ${JSON.stringify(item.title)} was kept open because the worker start outcome is still unconfirmed.`
-      : outcome.canceled
-        ? `Created item ${item.number} ${JSON.stringify(item.title)} was canceled because worker start failed.`
-        : `Created item ${item.number} ${JSON.stringify(item.title)} remains open because cleanup failed: ${outcome.cancelError}`
+      : 'cancelUnconfirmed' in outcome
+        ? `Created item ${item.number} ${JSON.stringify(item.title)} cancellation is unconfirmed (${outcome.cancelError}); check its status before reusing or canceling.`
+        : outcome.canceled
+          ? `Created item ${item.number} ${JSON.stringify(item.title)} was canceled because worker start failed.`
+          : `Created item ${item.number} ${JSON.stringify(item.title)} remains open because cleanup failed: ${outcome.cancelError}`
   const recoveryStep =
-    'canceled' in outcome && !outcome.canceled
-      ? `Reuse item ${item.number} with --item ${item.number} or cancel it with \`orca bot item cancel ${item.number} --reason "Worker start failed"\`.`
-      : undefined
+    'cancelUnconfirmed' in outcome
+      ? `Check item ${item.number} with \`orca bot item show ${item.number}\` before reusing it with --item ${item.number} or canceling it.`
+      : 'canceled' in outcome && !outcome.canceled
+        ? `Reuse item ${item.number} with --item ${item.number} or cancel it with \`orca bot item cancel ${item.number} --reason "Worker start failed"\`.`
+        : undefined
 
   const mergeDataAndMessage = (
     rawMessage: string,
     existing: unknown
   ): { message: string; data: Record<string, unknown> } => {
     const base = isRecord(existing) ? existing : {}
-    const rewritten = rewriteRecoveryFields(rawMessage, base, item.number, itemCanceled)
+    const rewritten = rewriteRecoveryFields(rawMessage, base, item.number, !itemReusable)
     const existingSteps = isStringArray(rewritten.data.nextSteps) ? rewritten.data.nextSteps : []
     return {
       message: `${rewritten.message}\n${note}`,
