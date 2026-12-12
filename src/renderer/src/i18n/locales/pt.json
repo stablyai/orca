@@ -34797,7 +34797,6 @@
     "failedDescription": "O Orca executou <code>{{command}}</code> em <strong>{{host}}</strong> para atualizar seu {{product}} de <strong>{{installedVersion}}</strong> para <strong>{{latestVersion}}</strong>, mas o comando falhou.",
     "failedDescriptionNoCommand": "O Orca não conseguiu atualizar seu {{product}} em <strong>{{host}}</strong>.",
     "cardLabel": "Atualizações de CLIs de agentes",
-    "cardLater": "Depois",
     "toastUpdating_one": "Atualizando {{current}} de {{count}} CLI",
     "toastUpdating_other": "Atualizando {{current}} de {{count}} CLIs",
     "toastUpdating_many": "Atualizando {{current}} de {{count}} CLIs",

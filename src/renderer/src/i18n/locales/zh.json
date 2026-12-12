@@ -34220,7 +34220,6 @@
     "failedDescription": "Orca 在 <strong>{{host}}</strong> 上运行了 <code>{{command}}</code>，以将你的 {{product}} 从 <strong>{{installedVersion}}</strong> 更新到 <strong>{{latestVersion}}</strong>，但运行失败",
     "failedDescriptionNoCommand": "Orca 无法更新你在 <strong>{{host}}</strong> 上的 {{product}}",
     "cardLabel": "智能体 CLI 更新",
-    "cardLater": "稍后",
     "copied": "已复制",
     "hideList": "收起列表",
     "manualSection": "需手动更新",

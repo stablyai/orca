@@ -34797,7 +34797,6 @@
     "failedDescription": "Orca a exécuté <code>{{command}}</code> sur <strong>{{host}}</strong> pour mettre à jour votre {{product}} de <strong>{{installedVersion}}</strong> vers <strong>{{latestVersion}}</strong>, et la commande a échoué.",
     "failedDescriptionNoCommand": "Orca n'a pas pu mettre à jour votre {{product}} sur <strong>{{host}}</strong>.",
     "cardLabel": "Mises à jour des CLI d'agents",
-    "cardLater": "Plus tard",
     "toastUpdating_one": "Mise à jour du CLI {{current}} sur {{count}}",
     "toastUpdating_other": "Mise à jour du CLI {{current}} sur {{count}}",
     "toastUpdating_many": "Mise à jour du CLI {{current}} sur {{count}}",

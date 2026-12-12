@@ -34220,7 +34220,6 @@
     "failedDescription": "Orca は <strong>{{host}}</strong> で <code>{{command}}</code> を実行し、{{product}} を <strong>{{installedVersion}}</strong> から <strong>{{latestVersion}}</strong> に更新しようとしましたが、失敗しました。",
     "failedDescriptionNoCommand": "Orca は <strong>{{host}}</strong> の {{product}} を更新できませんでした。",
     "cardLabel": "Agent CLI のアップデート",
-    "cardLater": "後で",
     "toastUpdating_other": "CLI を更新中（{{count}} 個中 {{current}} 個目）",
     "toastDone_other": "{{count}} 個の CLI を更新しました",
     "hideList": "一覧を非表示",
