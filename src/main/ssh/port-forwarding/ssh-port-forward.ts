@@ -7,8 +7,7 @@ import type {
   StartedPortForward
 } from './ssh-port-forward-provider'
 
-// Bound waiting for slow starts; their closed flag cleans up late results. Wait for closes because rebind needs the port.
-const TEARDOWN_START_WAIT_MS = 3_000
+import { settleTeardownOperations, type ForwardInTransit } from './ssh-port-forward-teardown'
 
 /** Overtaken starts hold nothing; do not roll back an edit after connection teardown. */
 export class PortForwardTornDownError extends Error {
@@ -18,16 +17,6 @@ export class PortForwardTornDownError extends Error {
   }
 }
 
-/** Track pending starts/closes until settled because either may still hold its port. */
-type ForwardInTransit = {
-  kind: 'starting' | 'closing'
-  connectionId: string
-  /** 0 while the OS picks a port for a start. */
-  localPort: number
-  closed: boolean
-  settled: Promise<unknown>
-}
-
 type SshPortForwardManagerCallbacks = {
   onForwardClosed?: (entry: PortForwardEntry, reason: PortForwardCloseReason) => void
 }
@@ -35,6 +24,7 @@ type SshPortForwardManagerCallbacks = {
 /** Owns forwards' listeners for any connection kind; each provider bridges one kind. */
 export class SshPortForwardManager<TConnection extends PortForwardConnection = SshConnection> {
   private forwards = new Map<string, StartedPortForward<TConnection>>()
+  private pendingCleanup = new Map<string, StartedPortForward<TConnection>>()
   private inTransit = new Set<ForwardInTransit>()
   private nextId = 1
   private providers: SshPortForwardProvider<TConnection>[]
@@ -117,7 +107,12 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
       })
       // Check during registration so teardown cannot miss this forward.
       if (starting.closed || conn.isDisposed()) {
-        await started.close()
+        try {
+          await this.closeTrackedForward(id, started, true)
+        } catch (error) {
+          starting.cleanupFailed = true
+          throw error
+        }
         throw new PortForwardTornDownError()
       }
       forward = started
@@ -195,21 +190,46 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
   }
 
   // Rebind callers must await async listener close or process exit.
-  private removeForwardAsync(id: string): Promise<PortForwardEntry | null> {
+  private removeForwardAsync(id: string, tornDown = false): Promise<PortForwardEntry | null> {
     const forward = this.forwards.get(id)
     if (!forward) {
       return Promise.resolve(null)
     }
     this.forwards.delete(id)
+    return this.closeTrackedForward(id, forward, tornDown)
+  }
+
+  private closeTrackedForward(
+    id: string,
+    forward: StartedPortForward<TConnection>,
+    tornDown: boolean
+  ): Promise<PortForwardEntry> {
     const closing: ForwardInTransit = {
       kind: 'closing',
       connectionId: forward.entry.connectionId,
       localPort: forward.entry.localPort,
       closed: true,
-      settled: forward.close()
+      tornDown,
+      settled: Promise.resolve()
     }
+    const settled = forward
+      .close()
+      .then(() => {
+        this.pendingCleanup.delete(id)
+        return forward.entry
+      })
+      .catch((error) => {
+        if (closing.tornDown) {
+          this.pendingCleanup.set(id, forward)
+        } else if (!this.forwards.has(id)) {
+          this.forwards.set(id, forward)
+        }
+        throw error
+      })
+      .finally(() => this.inTransit.delete(closing))
+    closing.settled = settled
     this.inTransit.add(closing)
-    return closing.settled.finally(() => this.inTransit.delete(closing)).then(() => forward.entry)
+    return settled
   }
 
   listForwards(connectionId?: string): PortForwardEntry[] {
@@ -228,10 +248,12 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
     return forward !== undefined && forward.isLive?.(conn) !== false
   }
 
-  /** Local ports held by forwards, including ones still starting or closing. */
+  /** Local ports held by forwards, including ones still starting, closing, or awaiting retry cleanup. */
   heldLocalPorts(): number[] {
     return [
-      ...[...this.forwards.values()].map(({ entry }) => entry.localPort),
+      ...[...this.forwards.values(), ...this.pendingCleanup.values()].map(
+        ({ entry }) => entry.localPort
+      ),
       ...[...this.inTransit].map((forward) => forward.localPort).filter((port) => port > 0)
     ]
   }
@@ -259,30 +281,29 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
     const toRemove = [...this.forwards.entries()]
       .filter(([, { entry }]) => owned(entry.connectionId))
       .map(([id]) => id)
+    const toRetry = [...this.pendingCleanup.entries()].filter(([, { entry }]) =>
+      owned(entry.connectionId)
+    )
     const inTransit = [...this.inTransit].filter((forward) => owned(forward.connectionId))
     for (const forward of inTransit) {
       forward.closed = true
+      forward.tornDown = true
     }
-    const removals = toRemove.map((id) => this.removeForwardAsync(id))
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const startWait = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, TEARDOWN_START_WAIT_MS)
+    const removals = toRemove.map((id) => this.removeForwardAsync(id, true))
+    const retries = toRetry.map(([id, forward]) => {
+      this.pendingCleanup.delete(id)
+      return this.closeTrackedForward(id, forward, true)
     })
-    const settled = inTransit.map((forward) => {
-      const done = forward.settled.catch(() => undefined)
-      return forward.kind === 'starting' ? Promise.race([done, startWait]) : done
-    })
-    try {
-      await Promise.all([...removals, ...settled])
-    } finally {
-      clearTimeout(timer)
-    }
+    await settleTeardownOperations(inTransit, [...removals, ...retries])
   }
 
   dispose(): void {
-    const ids = [...this.forwards.keys()]
-    for (const id of ids) {
+    for (const id of this.forwards.keys()) {
       this.removeForward(id)
     }
+    for (const forward of this.pendingCleanup.values()) {
+      forward.dispose()
+    }
+    this.pendingCleanup.clear()
   }
 }
