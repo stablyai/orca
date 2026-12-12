@@ -1,4 +1,9 @@
-import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  getRepoRoutingConnectionId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { createHash } from 'node:crypto'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -137,7 +142,25 @@ export function getAgentLaunchPlatformForRepo(
   repo: Pick<Repo, 'connectionId' | 'executionHostId' | 'path'>,
   projectRuntime?: ProjectExecutionRuntimeResolution
 ): NodeJS.Platform {
-  return getRepoRoutingConnectionId(repo)
-    ? remoteExecutionPlatform(repo.path)
-    : executionRuntimePlatform(projectRuntime, undefined, process.platform)
+  if (getRepoRoutingConnectionId(repo)) {
+    return remoteExecutionPlatform(repo.path)
+  }
+  // Why: launches follow getWorkspaceRuntimePreference, where a WSL-share path outranks the global default.
+  if (
+    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+    isWslUncPath(repo.path) &&
+    !isProjectRuntimeOverride(projectRuntime)
+  ) {
+    return executionRuntimePlatform(undefined, repo.path, process.platform)
+  }
+  return executionRuntimePlatform(projectRuntime, undefined, process.platform)
+}
+
+function isProjectRuntimeOverride(runtime: ProjectExecutionRuntimeResolution | undefined): boolean {
+  if (!runtime) {
+    return false
+  }
+  return runtime.status === 'resolved'
+    ? runtime.runtime.reason === 'project-override'
+    : runtime.repair.source === 'project-override'
 }
