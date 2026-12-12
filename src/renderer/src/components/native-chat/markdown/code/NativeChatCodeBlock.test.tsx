@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render } from '@testing-library/react'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { act, cleanup, render as renderBare } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { NativeChatCodeBlock, NativeChatDeferredCodeBlock } from './NativeChatCodeBlock'
+
+const render = (ui: React.ReactElement) => renderBare(ui, { wrapper: TooltipProvider })
 
 // The grammar's wasm can't load here; a marker stands in for the colored tokens.
 vi.mock('./NativeChatHighlightedCode', () => ({
