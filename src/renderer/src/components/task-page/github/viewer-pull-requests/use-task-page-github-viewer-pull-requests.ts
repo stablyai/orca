@@ -39,12 +39,15 @@ export type ViewerPullRequestListState = {
   hasMore: boolean
   loading: boolean
   loadingPage: number | null
+  /** The shown page's failed searches. */
   failures: ViewerPullRequestFailure[]
+  /** Each loaded page's failed searches; a page that missed an account is never served from cache. */
+  pageFailures: ViewerPullRequestFailure[][]
   /** No added project resolved to a GitHub account to search as. */
   noAccounts: boolean
 }
 
-export type ViewerPullRequestList = ViewerPullRequestListState & {
+export type ViewerPullRequestList = Omit<ViewerPullRequestListState, 'pageFailures'> & {
   active: boolean
   /** The query names the viewer as author or requested reviewer, so it is safe to run unscoped. */
   queryAnchored: boolean
@@ -61,7 +64,13 @@ const IDLE_STATE: ViewerPullRequestListState = {
   loading: false,
   loadingPage: null,
   failures: [],
+  pageFailures: [],
   noAccounts: false
+}
+
+// Pages load in order, so every earlier page is already in place.
+function placePage<T>(pages: T[], page: number, value: T): T[] {
+  return page === 0 ? [value] : [...pages.slice(0, page), value, ...pages.slice(page + 1)]
 }
 
 function errorMessage(error: unknown): string {
@@ -217,19 +226,17 @@ export function useTaskPageGitHubViewerPullRequests(model: TaskPageGitHubQuietRe
       }
       setState((current) => {
         const base = current.requestKey === requestKey ? current : { ...IDLE_STATE, requestKey }
+        // A loaded page picked while this one loaded keeps the view.
+        const currentPage = page === 0 || base.loadingPage === page ? page : base.currentPage
         return {
           ...base,
-          // Pages load in order, so every earlier page is already in place.
-          pages:
-            page === 0
-              ? [result.items]
-              : [...base.pages.slice(0, page), result.items, ...base.pages.slice(page + 1)],
-          // A loaded page picked while this one loaded keeps the view.
-          currentPage: page === 0 || base.loadingPage === page ? page : base.currentPage,
+          pages: placePage(base.pages, page, result.items),
+          pageFailures: placePage(base.pageFailures, page, result.failures),
+          currentPage,
           hasMore: result.hasMore,
           loading: false,
           loadingPage: null,
-          failures: result.failures,
+          failures: currentPage === page ? result.failures : base.failures,
           noAccounts: plan.accounts.length === 0
         }
       })
@@ -249,13 +256,14 @@ export function useTaskPageGitHubViewerPullRequests(model: TaskPageGitHubQuietRe
 
   const showViewerPage = useCallback(
     (page: number) => {
-      if (state.pages[page]) {
-        setState((current) => ({ ...current, currentPage: page, loadingPage: null }))
+      // A page that missed an account searches again rather than pass off its rows as complete.
+      if (state.pages[page] && state.pageFailures[page]?.length === 0) {
+        setState((current) => ({ ...current, currentPage: page, loadingPage: null, failures: [] }))
         return
       }
       void loadPage(page, { refresh: false })
     },
-    [loadPage, state.pages]
+    [loadPage, state.pageFailures, state.pages]
   )
 
   // Rows of added projects read their checks through that project, like the project list.
