@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -87,5 +87,75 @@ describe('KeybindingService dispatch overrides', () => {
     expect(getUnavailableKeybindingActionIds({ experimentalAgentDashboardPopout: true })).toEqual(
       []
     )
+  })
+})
+
+describe('KeybindingService file reloads', () => {
+  it('keeps the last good bindings, under whichever floating predicate is current, while the file is unreadable', () => {
+    const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+    homes.push(homePath)
+    let floatingActive = true
+    const service = new KeybindingService({
+      homePath,
+      platform: 'darwin',
+      getFloatingWorkspaceShortcutsActive: () => floatingActive
+    })
+    service.setActionBindings('sidebar.left.toggle', ['Mod+Alt+J'])
+    service.setActionBindings('floatingWorkspace.maximize', ['Mod+Alt+Shift+M'])
+    // Floating workspaces off while the file is good, a save caught mid-edit, then on and off again.
+    floatingActive = false
+    service.reload()
+    writeFileSync(service.getPath(), '{ "keybindings": {')
+    floatingActive = true
+    const active = service.reload()
+    floatingActive = false
+    const inactive = service.reload()
+
+    expect(active.overrides).toEqual({
+      'sidebar.left.toggle': ['Mod+Alt+J'],
+      'floatingWorkspace.maximize': ['Mod+Alt+Shift+M']
+    })
+    expect(active.diagnostics.map((diagnostic) => diagnostic.code)).toEqual(['readFailed'])
+    expect(inactive.overrides).toEqual({ 'sidebar.left.toggle': ['Mod+Alt+J'] })
+    expect(inactive.floatingWorkspaceShortcutsActive).toBe(false)
+  })
+
+  it('keeps the last good bindings when a section has the wrong shape, but drops only a bad entry', () => {
+    const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+    homes.push(homePath)
+    const service = new KeybindingService({ homePath, platform: 'darwin' })
+    service.setActionBindings('sidebar.left.toggle', ['Mod+Alt+J'])
+
+    writeFileSync(service.getPath(), JSON.stringify({ keybindings: [] }))
+    const wrongShape = service.reload()
+    writeFileSync(
+      service.getPath(),
+      JSON.stringify({
+        keybindings: { 'sidebar.left.toggle': ['Mod+Shift+U'], 'no.such.action': ['Mod+Alt+Q'] }
+      })
+    )
+    const badEntry = service.reload()
+
+    expect(wrongShape.overrides).toEqual({ 'sidebar.left.toggle': ['Mod+Alt+J'] })
+    expect(wrongShape.diagnostics.map((diagnostic) => diagnostic.code)).toEqual([
+      'sectionNotObject'
+    ])
+    expect(badEntry.overrides).toEqual({ 'sidebar.left.toggle': ['Mod+Shift+U'] })
+    expect(badEntry.diagnostics.map((diagnostic) => diagnostic.code)).toEqual(['unknownAction'])
+  })
+
+  it('publishes a re-read only when the file differs from what is published', () => {
+    const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+    homes.push(homePath)
+    const service = new KeybindingService({ homePath, platform: 'darwin' })
+    service.setActionBindings('sidebar.left.toggle', ['Mod+Alt+J'])
+
+    expect(service.reloadIfChanged()).toBeNull()
+
+    writeFileSync(
+      service.getPath(),
+      JSON.stringify({ keybindings: { 'sidebar.left.toggle': ['Mod+Shift+U'] } })
+    )
+    expect(service.reloadIfChanged()?.overrides['sidebar.left.toggle']).toEqual(['Mod+Shift+U'])
   })
 })

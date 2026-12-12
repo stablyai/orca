@@ -32,6 +32,7 @@ import { setTrustedBrowserRendererWebContentsId } from '../browser/browser-rende
 import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings/settings'
 import { installFloatingWorkspaceKeybindingSync } from '../../keybindings/floating-workspace-keybinding-sync'
+import { watchKeybindingFile } from '../../keybindings/keybinding-file-watch'
 import {
   registerLazySkillDeleteIpcHandlers,
   registerLazySkillsHandlers
@@ -150,6 +151,13 @@ export async function registerCoreHandlers(
       registerLazyKeybindingHandlers(keybindings, () => {
         void pluginService?.reconcileActivationState()
       })
+      app.once(
+        'will-quit',
+        watchKeybindingFile({
+          keybindings,
+          onChanged: () => pluginService?.reconcileActivationState()
+        })
+      )
       // Registration runs once per app; quitting stops the listener with the store it watches.
       app.once(
         'will-quit',

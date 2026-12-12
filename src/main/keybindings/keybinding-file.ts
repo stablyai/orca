@@ -8,6 +8,7 @@ import {
 } from '../../shared/keybindings/profile-defaults'
 import { keybindingFileDiagnostic } from '../../shared/keybindings/keybinding-diagnostic-copy'
 import type {
+  KeybindingActionId,
   KeybindingFileDiagnostic,
   KeybindingFileSnapshot,
   KeybindingOverrides
@@ -33,6 +34,29 @@ export function getUserKeybindingsPath(homePath: string): string {
 export type KeybindingReadOptions = {
   /** Absent = inactive: the floating actions stay inert until main says otherwise. */
   floatingWorkspaceShortcutsActive?: boolean
+}
+
+/** Resolves a file's parsed sections into the active map; the service reuses it to rebuild a kept read. */
+export function resolveFileOverrides(
+  platform: NodeJS.Platform,
+  sections: Pick<KeybindingFileSnapshot, 'commonOverrides' | 'platformOverrides'>,
+  defaultOverrides: KeybindingOverrides,
+  fallbackOverrides: KeybindingOverrides,
+  ignoredActionIds: readonly KeybindingActionId[],
+  diagnostics: KeybindingFileDiagnostic[]
+): KeybindingOverrides {
+  const keybindingPlatform = getKeybindingPlatform(platform)
+  const mergedOverrides = {
+    ...fallbackOverrides,
+    ...sections.commonOverrides,
+    ...sections.platformOverrides[keybindingPlatform]
+  }
+  return removeConflictingOverrides(
+    keybindingPlatform,
+    resolveKeybindingOverrides(platform, mergedOverrides, defaultOverrides, ignoredActionIds),
+    diagnostics,
+    ignoredActionIds
+  )
 }
 
 export function readKeybindingFile(
@@ -79,16 +103,13 @@ export function readKeybindingFile(
       ? parseBindingSection(document, 'root', diagnostics, { skipRootKeys: true })
       : parseBindingSection(document.keybindings, 'keybindings', diagnostics)
   const platformOverrides = parsePlatformOverrides(document, diagnostics)
-  const mergedOverrides = {
-    ...fallbackOverrides,
-    ...commonOverrides,
-    ...platformOverrides[keybindingPlatform]
-  }
-  const overrides = removeConflictingOverrides(
-    keybindingPlatform,
-    resolveKeybindingOverrides(platform, mergedOverrides, defaultOverrides, ignoredActionIds),
-    diagnostics,
-    ignoredActionIds
+  const overrides = resolveFileOverrides(
+    platform,
+    { commonOverrides, platformOverrides },
+    defaultOverrides,
+    fallbackOverrides,
+    ignoredActionIds,
+    diagnostics
   )
 
   return {
