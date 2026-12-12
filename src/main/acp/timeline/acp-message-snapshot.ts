@@ -2,7 +2,9 @@ import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { acpNamedTextKey } from './acp-turn-messages'
 
-export function acpMessageSnapshot(update: SessionUpdate): ProviderTimelineEvent | null {
+export function acpMessageSnapshot(
+  update: SessionUpdate
+): Extract<ProviderTimelineEvent, { type: 'text.snapshot' }> | null {
   if (
     (update.sessionUpdate !== 'agent_message_chunk' &&
       update.sessionUpdate !== 'agent_thought_chunk') ||
@@ -13,13 +15,10 @@ export function acpMessageSnapshot(update: SessionUpdate): ProviderTimelineEvent
   }
   const channel = update.sessionUpdate === 'agent_thought_chunk' ? 'reasoning' : 'assistant'
   return {
-    type: 'item.update',
-    item: acpNamedTextKey(update.messageId, channel),
-    body: {
-      kind: 'message',
-      role: channel,
-      blocks: [{ type: 'text', text: update.content.text }],
-      state: update._meta?.complete === true ? 'completed' : 'running'
-    }
+    type: 'text.snapshot',
+    item: { id: acpNamedTextKey(update.messageId, channel) },
+    channel,
+    text: update.content.text,
+    complete: update._meta?.complete === true
   }
 }

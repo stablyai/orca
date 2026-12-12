@@ -94,6 +94,15 @@ export type ProviderTimelineEvent =
       text: string
     } & Produced &
       Joined)
+  /** The complete current text, including corrections to previously streamed content. */
+  | ({
+      type: 'text.snapshot'
+      item: { id: string }
+      channel: ProviderTimelineTextChannel
+      text: string
+      complete: boolean
+    } & Produced &
+      Joined)
   /** Final text overrides accumulated deltas; join must match the same item. */
   | ({ type: 'text.close'; item: ProviderTimelineTextItem; text?: string } & Joined)
   /** A request that outlives its turn stays pending until answered or withdrawn. */

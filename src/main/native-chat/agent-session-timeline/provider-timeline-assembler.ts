@@ -106,7 +106,8 @@ export function createProviderTimelineAssembler(
 
   const applyDecided = (
     event: ProviderTimelineDecidedEvent,
-    onPublished?: () => void
+    onPublished?: () => void,
+    replacedText?: string
   ): ProviderTimelineApplyResult => {
     const serials = state.serials()
     const decision = decideProviderTimelineEvent({ context, state, serial: serials.next }, event)
@@ -126,7 +127,10 @@ export function createProviderTimelineAssembler(
     )
     const observed = onPublished && (() => !refused && onPublished())
     const plan = new ProviderTimelinePlan()
-    planProviderTimelineBarrier({ streams, state }, plan, event, decision)
+    planProviderTimelineBarrier({ streams, state }, plan, event, {
+      ...decision,
+      closes: replacedText ?? decision.closes
+    })
     planProviderTimelineWrites(
       context,
       plan,
@@ -181,6 +185,26 @@ export function createProviderTimelineAssembler(
       return settled
     }
     switch (event.type) {
+      case 'text.snapshot':
+        if (event.complete) {
+          return applyDecided(
+            {
+              type: 'item.update',
+              item: event.item.id,
+              join: event.join,
+              producer: event.producer,
+              body: {
+                kind: 'message',
+                role: event.channel,
+                blocks: [{ type: 'text', text: event.text }],
+                state: 'completed'
+              }
+            },
+            onPublished,
+            streams.key(event.item, event.join)
+          )
+        }
+        return applyProviderTimelineTextDelta(textHost, event)
       case 'text.delta':
         return applyProviderTimelineTextDelta(textHost, event)
       case 'text.close':

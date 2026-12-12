@@ -50,6 +50,8 @@ export function handleVibeNotification(
     }
     if (method === 'session/snapshot') {
       const snapshot = vibeObject(params.state)
+      const previous = owner.sessionEntries(sessionId)
+      const previousTurn = owner.activeTurns.get(sessionId)
       if (sessionId === owner.session.id) {
         owner.adopt(snapshot)
       } else {
@@ -57,6 +59,18 @@ export function handleVibeNotification(
         owner.childSessions.set(sessionId, child)
         owner.seedSnapshot(snapshot, child)
         owner.child(child)
+      }
+      const activeTurn = owner.activeTurns.get(sessionId)
+      for (const [id, entry] of owner.sessionEntries(sessionId)) {
+        if (
+          typeof entry.turnId === 'string' &&
+          (entry.turnId === activeTurn || entry.turnId === previousTurn) &&
+          (entry.type === 'reasoning' || (entry.type === 'message' && entry.role === 'assistant'))
+        ) {
+          for (const update of vibeEntryUpdates(entry, previous.get(id))) {
+            owner.update(update, sessionId)
+          }
+        }
       }
       return
     }

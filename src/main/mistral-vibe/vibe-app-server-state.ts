@@ -55,8 +55,8 @@ export class VibeAppServerState {
     this.seedUsage(session)
     this.activeTurns.delete(id)
     this.lastTurns.delete(id)
-    const entries = this.sessionEntries(id)
-    entries.clear()
+    const entries = new Map<string, VibeObject>()
+    this.entries.set(id, entries)
     const openers = new Map<string, string>()
     for (const entry of vibeObjects(state.history)) {
       entries.set(vibeString(entry.id), entry)
