@@ -21,7 +21,10 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client-target'
-import { fetchProjectHostSetupCompatibility } from '../projects/project-host-routing'
+import {
+  CATALOG_READ_TIMEOUTS,
+  fetchProjectHostSetupCompatibility
+} from '../projects/project-host-routing'
 import { mergeFetchedReposForHost } from './repo-catalog-identity'
 import { dropWorktreeRowsOfDroppedRepos } from './dropped-repo-worktree-rows'
 import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
@@ -48,7 +51,7 @@ export async function fetchRepoCatalogForTarget(
     target.kind === 'local'
       ? { repos: await window.api.repos.list(), deferredIcons: undefined }
       : callRuntimeRpc<{ repos: Repo[] } & DeferredCatalogIcons>(target, 'repo.list', params, {
-          timeoutMs: 15_000,
+          ...CATALOG_READ_TIMEOUTS,
           reuseRecentCompatibilityFailure: true
         })
   const [listing, projects] = await Promise.all([

@@ -13,6 +13,7 @@ import { isRemovedRuntimeHostId } from '../host-catalog/removed-runtime-host-row
 import {
   claimHostCatalogFence,
   isHostCatalogFenceCurrent,
+  isPublishedRepoCatalogCurrent,
   withHostCatalogIdentity
 } from '../host-catalog/host-catalog-fence'
 import type { RepoSlice } from './repo-state'
@@ -170,19 +171,17 @@ export function createRuntimeRepoCatalogActions(
       }
       // Let React publish the new viewport before choosing the first projects.
       await yieldToEventLoop()
-      if (!isHostCatalogFenceCurrent(get, fence)) {
+      const isCurrent = () => isPublishedRepoCatalogCurrent(get(), fence)
+      if (!isCurrent()) {
         return []
       }
       try {
         await discoverWorkspaces(finalizedHostRepos)
       } finally {
         if (pendingIcons?.size) {
-          void loadCatalogIcons(
-            environmentId,
-            pendingIcons,
-            () => isHostCatalogFenceCurrent(get, fence),
-            set
-          ).catch((error) => console.warn('Failed to load runtime project icons:', error))
+          void loadCatalogIcons(environmentId, pendingIcons, isCurrent, set).catch((error) =>
+            console.warn('Failed to load runtime project icons:', error)
+          )
         }
       }
       return finalizedHostRepos

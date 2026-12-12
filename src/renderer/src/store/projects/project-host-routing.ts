@@ -102,6 +102,9 @@ async function assertProjectHostSetupRuntimeCapability(target: RuntimeClientTarg
   )
 }
 
+// Older hosts send both sets of uploads. Keep the combined reply budget of two sequential reads.
+export const CATALOG_READ_TIMEOUTS = { timeoutMs: 15_000, responseTimeoutMs: 30_000 }
+
 export async function fetchProjectHostSetupCompatibility(
   target: RuntimeClientTarget,
   params?: { deferInlineIcons: true }
@@ -131,13 +134,14 @@ export async function fetchProjectHostSetupCompatibility(
         target,
         'project.list',
         params,
-        {
-          timeoutMs: 15_000
-        }
+        CATALOG_READ_TIMEOUTS
       ),
-      callRuntimeRpc<{ setups: ProjectHostSetup[] }>(target, 'projectHostSetup.list', undefined, {
-        timeoutMs: 15_000
-      })
+      callRuntimeRpc<{ setups: ProjectHostSetup[] }>(
+        target,
+        'projectHostSetup.list',
+        undefined,
+        CATALOG_READ_TIMEOUTS
+      )
     ])
     return {
       ...adoptEndpointProjectCatalog(target, projectResponse.projects, setupResponse.setups),
