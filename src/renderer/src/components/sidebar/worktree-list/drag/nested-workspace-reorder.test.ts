@@ -105,8 +105,20 @@ function seed(tree: Tree) {
   }
 }
 
+/** One pointer stream: motion and release pointer ids, and whether an independent pen contact starts mid-drag. */
+type DragStream = {
+  motion?: 'mouse' | 'pen'
+  release?: 'mouse' | 'pen'
+  independentPenDown?: boolean
+}
+
 /** Drags `dragged` by its center to pointerY and drops it; returns the rank order and un-nested ids. */
-function drag(tree: Tree, dragged: string, pointerY: number) {
+function drag(
+  tree: Tree,
+  dragged: string,
+  pointerY: number,
+  { motion = 'mouse', release = 'mouse', independentPenDown = false }: DragStream = {}
+) {
   const { worktrees, lineageById, repoMap, worktreeMap, rows, ...writes } = seed(tree)
   const projection = buildLineageRowProjection(rows, 'none', false)
   // DOM measurement is the seam: the virtualizer and element rects report a 40px row each.
@@ -199,12 +211,24 @@ function drag(tree: Tree, dragged: string, pointerY: number) {
       row.rowKey
     )
   )
-  const pointer = { pointerId: 1, clientX: 100, clientY: pointerY, bubbles: true }
+  // WSLg/X11 can report a mouse-initiated drag's motion as a pen pointerId (3) and its release as either pointer.
+  const at = { clientX: 100, clientY: pointerY, bubbles: true }
+  const mouse = { ...at, pointerId: 1, pointerType: 'mouse' }
+  const pen = { ...at, pointerId: 3, pointerType: 'pen' }
+  if (independentPenDown) {
+    act(() => {
+      window.dispatchEvent(new PointerEvent('pointerdown', { ...pen, buttons: 1 }))
+    })
+  }
   act(() => {
-    window.dispatchEvent(new PointerEvent('pointermove', pointer))
+    window.dispatchEvent(
+      new PointerEvent('pointermove', { ...(motion === 'pen' ? pen : mouse), buttons: 1 })
+    )
   })
   act(() => {
-    window.dispatchEvent(new PointerEvent('pointerup', pointer))
+    window.dispatchEvent(
+      new PointerEvent('pointerup', { ...(release === 'pen' ? pen : mouse), buttons: 0 })
+    )
   })
   hook.unmount()
   container.remove()
@@ -252,6 +276,24 @@ describe('dragging a nested workspace in the sidebar', () => {
       const at = (id: string): number => order.indexOf(id)
       expect(at('C') < at('Q') || at('C') > at('R'), `${order.join(' ')} at ${pointerY}`).toBe(true)
     }
+  })
+
+  it('keeps dragging when WSLg reports the motion as a pen pointer, and drops on either release', () => {
+    expect(drag(SIBLINGS, 'C', 160, { motion: 'pen' })).toEqual({
+      order: 'home P A C B D W',
+      unnested: []
+    })
+    expect(drag(SIBLINGS, 'C', 160, { motion: 'pen', release: 'pen' })).toEqual({
+      order: 'home P A C B D W',
+      unnested: []
+    })
+  })
+
+  it('does not adopt a pen contact that started on its own mid-drag', () => {
+    expect(drag(SIBLINGS, 'C', 160, { motion: 'pen', independentPenDown: true })).toEqual({
+      order: 'home P A B C D W',
+      unnested: []
+    })
   })
 })
 

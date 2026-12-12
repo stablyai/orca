@@ -76,7 +76,7 @@ export function useTerminalDockKeys({ activeHandle, sendInput }: UseTerminalDock
     if (typed === null) {
       return false
     }
-    writeTerminalLiveInputText(field, previous)
+    writeTerminalLiveInputText(field, previous, { start: previous.length, end: previous.length })
     sendKey(typed)
     return true
   }
