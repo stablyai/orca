@@ -18,7 +18,8 @@ import { parseTaskDeps } from './start/admission/task-deps-argument'
 import { WorkerStartParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   isWorkerStartTimeoutWithinTimerLimit,
-  resolveWorkerStartReadinessTimeoutMs
+  resolveWorkerStartReadinessTimeoutMs,
+  WORKER_START_TIMEOUT_TOO_LARGE_MESSAGE
 } from '../../../../../../shared/orchestration/orchestration-timing-budgets'
 import { buildOrchestrationTaskDisplayMetadata } from '../../../../../../shared/orchestration/orchestration-task-display'
 import { assertWorkerStartTaskSpecWithinPromptBudget } from './start/admission/worker-start-prompt-budget'
@@ -156,11 +157,8 @@ export async function prepareWorkerStart(
   }: Omit<WorkerStartContext, 'orchestrationMutation'>,
   followUp?: WorkerFollowUp
 ) {
-  if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      '--timeout-ms is too large for worker-start transport grace; the derived timeout must fit within the timer limit.'
-    )
+  if (!isWorkerStartTimeoutWithinTimerLimit(params)) {
+    throw new OrchestrationError('invalid_argument', WORKER_START_TIMEOUT_TOO_LARGE_MESSAGE)
   }
   if (params.on && params.terminal?.startsWith(ORCA_SESSION_ADDRESS_PREFIX)) {
     // Refused here, before any remote call: an Orca session ID names a chat only on its own host.

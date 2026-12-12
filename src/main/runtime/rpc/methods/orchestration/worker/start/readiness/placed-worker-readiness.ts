@@ -2,13 +2,14 @@ import type { RuntimeTerminalWait } from '../../../../../../../../shared/termina
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { agentStartupBlockedMessage } from '../../../../../../terminal/wait/agent-startup-blocked-message'
 import { waitForWorkerAgentReady } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
-import { watchSetupEnd, type SetupEndWatch } from './worker-setup-end-watch'
+import { watchSetupEnd, type SetupEnd, type SetupEndWatch } from './worker-setup-end-watch'
 import type { createStructuredWorkerSessionForWorktree } from '../placement/worker-placement-topology'
 import { persistWorkerSetupWaitOutcome, type WorkerSetupStageArgs } from './worker-setup-gate'
 import { continueWorkerStartInBackground } from './awaiting-worker-start-receipt'
 import { tearDownFailedWorkerStart } from './failed-worker-start-teardown'
 import {
   readinessStillPending,
+  SETUP_FAILED_BEFORE_AGENT,
   workerPanePtyId,
   type WorkerReadinessWaitArgs
 } from './worker-start-background-readiness'
@@ -25,7 +26,7 @@ type PlacedWorkerReadiness = {
   setupStage: WorkerSetupStageArgs
   readiness: WorkerReadinessWaitArgs
   timeoutMs: number
-  readinessDeadline: number
+  setupTimeoutMs: number
   onSetupFailed: () => void
 }
 
@@ -38,7 +39,7 @@ export async function handOverWhenReady(
       Parameters<typeof continueWorkerStartInBackground>[0],
       'runId' | 'taskId' | 'launch' | 'mode' | 'warning'
     >
-    handOver: (deliveryDeadline?: number) => Promise<unknown>
+    handOver: (deliveryDeadline: number) => Promise<unknown>
     bindTerminal: () => void
     onHandedOver: (outcome: unknown) => void
     fail: (error: unknown, failedStage?: string) => Promise<unknown>
@@ -56,7 +57,7 @@ export async function handOverWhenReady(
     : null
   let pending: Awaited<ReturnType<typeof awaitPlacedWorkerReadiness>>
   try {
-    pending = await awaitPlacedWorkerReadiness(args, setupWatch)
+    pending = await awaitPlacedWorkerReadiness(args, setupWatch, setupEnd)
   } catch (error) {
     setupEnd?.dispose()
     setupWatch?.dispose()
@@ -65,7 +66,7 @@ export async function handOverWhenReady(
   if (!pending) {
     setupEnd?.dispose()
     setupWatch?.dispose()
-    return args.handOver()
+    return args.handOver(Date.now() + args.timeoutMs)
   }
   return continueWorkerStartInBackground({
     ...args.receipt,
@@ -114,26 +115,39 @@ function watchLaunchSetupEnd(args: PlacedWorkerReadiness): SetupEndWatch | null 
   return ptyId ? watchSetupEnd(args.runtime, ptyId) : null
 }
 
-/** Waits, within the caller's budget, for the placed worker to take its brief. Null: it can now. Else
- *  its agent is not ready in a way waiting on can fix; a real failure throws. */
+/** Waits, within the caller's budgets, for the placed worker to take its brief. Null: it can now. Else
+ *  its Setup or agent is not done in a way waiting on can fix; a real failure throws. */
 async function awaitPlacedWorkerReadiness(
   args: PlacedWorkerReadiness,
-  setupWatch: StructuredWorkerSetupWatch | null
+  setupWatch: StructuredWorkerSetupWatch | null,
+  setupEnd: SetupEndWatch | null
 ): Promise<ReturnType<typeof readinessStillPending>> {
   const { runtime, structuredSession, setupStage } = args
   const terminalHandle = setupStage.terminalHandle
   let wait: StructuredWorkerSetupGate | RuntimeTerminalWait | null = null
   // Structured readiness comes from preamble delivery, not TUI idle; only repo wait-for-setup policy gates here.
   if (structuredSession) {
-    wait = setupWatch
-      ? await setupWatch.within(Math.max(0, args.readinessDeadline - Date.now()))
-      : null
-    // Setup still running at the budget: wait on in the background, as an agent not yet ready does.
+    wait = setupWatch ? await setupWatch.within(args.setupTimeoutMs) : null
+    // Setup still running at its budget: wait on in the background, as an agent not yet ready does.
     if (wait && !wait.satisfied && wait.status === 'timeout') {
       return {}
     }
   } else if (!args.workerChat) {
     // A chat takes its task as a queued send whatever it is doing, so nothing is waited on.
+    if (setupEnd) {
+      const ended = await setupEndWithin(setupEnd, args.setupTimeoutMs)
+      if (!ended) {
+        return {}
+      }
+      persistWorkerSetupWaitOutcome({
+        ...setupStage,
+        wait: { satisfied: !ended.failed, status: 'exited' }
+      })
+      if (ended.failed) {
+        args.onSetupFailed()
+        throw new Error(SETUP_FAILED_BEFORE_AGENT)
+      }
+    }
     try {
       const agentWait = await waitForWorkerAgentReady(runtime, terminalHandle, {
         ...args.readiness,
@@ -156,6 +170,16 @@ async function awaitPlacedWorkerReadiness(
     await settleReadinessWait(args, wait)
   }
   return null
+}
+
+function setupEndWithin(watch: SetupEndWatch, timeoutMs: number): Promise<SetupEnd | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), timeoutMs)
+    watch.onEnd((end) => {
+      clearTimeout(timer)
+      resolve(end)
+    })
+  })
 }
 
 /** A reused slept agent resumes in place first, so readiness, authority and custody are its woken

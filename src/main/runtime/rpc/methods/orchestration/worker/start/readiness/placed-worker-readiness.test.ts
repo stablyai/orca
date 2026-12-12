@@ -1,14 +1,57 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  SETUP_COMPLETE_MESSAGE,
+  SETUP_FAILED_MESSAGE_PREFIX
+} from '../../../../../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { WorkerEffect, WorkerSetupReceipt } from '../placement/worker-placement-topology'
 import { handOverWhenReady } from './placed-worker-readiness'
 
+const agent = vi.hoisted(() => ({ ready: false, waiting: new Set<() => void>() }))
+
+vi.mock('../../../../../../terminal/wait/launched-agent-composer-readiness', () => ({
+  freshLaunchPtyId: () => null,
+  waitForWorkerAgentReady: (
+    _runtime: unknown,
+    handle: string,
+    wait: { timeoutMs: number; signal?: AbortSignal }
+  ) =>
+    new Promise((resolve, reject) => {
+      const settle = (outcome: () => void) => {
+        clearTimeout(timer)
+        agent.waiting.delete(onReady)
+        outcome()
+      }
+      const onReady = () =>
+        settle(() => resolve({ handle, condition: 'tui-idle', satisfied: true, status: 'running' }))
+      const timer = setTimeout(() => settle(() => reject(new Error('timeout'))), wait.timeoutMs)
+      wait.signal?.addEventListener('abort', () => settle(() => reject(wait.signal?.reason)), {
+        once: true
+      })
+      if (agent.ready) {
+        onReady()
+      } else {
+        agent.waiting.add(onReady)
+      }
+    })
+}))
+
+function agentBecomesReady(): void {
+  agent.ready = true
+  for (const onReady of agent.waiting) {
+    onReady()
+  }
+}
+
 afterEach(() => {
   vi.useRealTimers()
+  agent.ready = false
+  agent.waiting.clear()
 })
 
 const BUDGET_MS = 60_000
+const SETUP_BUDGET_MS = 180_000
 const SETUP_LIMIT_MS = 2 * 60 * 60_000
 
 /** A structured worker start behind a running wait-for-setup Setup whose exit the test decides. */
@@ -67,7 +110,7 @@ function structuredStart() {
     },
     readiness: { agent: 'claude', reusesTerminal: false },
     timeoutMs: BUDGET_MS,
-    readinessDeadline: Date.now() + BUDGET_MS,
+    setupTimeoutMs: SETUP_BUDGET_MS,
     launchedAt: Date.now(),
     receipt: {
       runId: 'run-1',
@@ -97,12 +140,14 @@ function structuredStart() {
 }
 
 describe('a structured worker start behind wait-for-setup', () => {
-  it('hands over at once when Setup succeeds within the budget', async () => {
+  it("hands over with the agent's full budget when Setup outlasts it but not its own", async () => {
     vi.useFakeTimers()
     const worker = structuredStart()
-    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.advanceTimersByTimeAsync(120_000)
     worker.exitSetup(0)
+    const setupEndedAt = Date.now()
     expect(await worker.start).toBe('brief delivered')
+    expect(worker.handOver.mock.calls[0]?.[0]).toBe(setupEndedAt + BUDGET_MS)
     expect(worker.setup.state).toBe('succeeded')
   })
 
@@ -117,10 +162,10 @@ describe('a structured worker start behind wait-for-setup', () => {
     expect(worker.handOver).not.toHaveBeenCalled()
   })
 
-  it('keeps starting past the budget and hands over once Setup succeeds', async () => {
+  it("keeps starting past Setup's budget and hands over once Setup succeeds", async () => {
     vi.useFakeTimers()
     const worker = structuredStart()
-    await vi.advanceTimersByTimeAsync(BUDGET_MS)
+    await vi.advanceTimersByTimeAsync(SETUP_BUDGET_MS)
     expect(await worker.start).toMatchObject({
       state: 'starting',
       stage: 'awaiting_agent',
@@ -144,10 +189,10 @@ describe('a structured worker start behind wait-for-setup', () => {
     expect(worker.setupWaits()).toBe(1)
   })
 
-  it('fails the start when Setup fails after the budget', async () => {
+  it("fails the start when Setup fails after Setup's budget", async () => {
     vi.useFakeTimers()
     const worker = structuredStart()
-    await vi.advanceTimersByTimeAsync(BUDGET_MS)
+    await vi.advanceTimersByTimeAsync(SETUP_BUDGET_MS)
     expect(await worker.start).toMatchObject({ state: 'starting' })
 
     worker.exitSetup(1)
@@ -164,10 +209,10 @@ describe('a structured worker start behind wait-for-setup', () => {
   it('fails the start when Setup is still running 2 h after launch', async () => {
     vi.useFakeTimers()
     const worker = structuredStart()
-    await vi.advanceTimersByTimeAsync(BUDGET_MS)
+    await vi.advanceTimersByTimeAsync(SETUP_BUDGET_MS)
     expect(await worker.start).toMatchObject({ state: 'starting' })
 
-    await vi.advanceTimersByTimeAsync(SETUP_LIMIT_MS - BUDGET_MS - 1)
+    await vi.advanceTimersByTimeAsync(SETUP_LIMIT_MS - SETUP_BUDGET_MS - 1)
     expect(worker.onHandedOver).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
     await vi.waitFor(() =>
@@ -189,10 +234,10 @@ describe('a structured worker start behind wait-for-setup', () => {
     expect(worker.handOver).not.toHaveBeenCalled()
   })
 
-  it('fails the start, sending nothing, when Orca loses sight of Setup after the budget', async () => {
+  it("fails the start, sending nothing, when Orca loses sight of Setup after Setup's budget", async () => {
     vi.useFakeTimers()
     const worker = structuredStart()
-    await vi.advanceTimersByTimeAsync(BUDGET_MS)
+    await vi.advanceTimersByTimeAsync(SETUP_BUDGET_MS)
     expect(await worker.start).toMatchObject({ state: 'starting' })
 
     worker.loseSetup(new Error('terminal_handle_stale'))
@@ -203,5 +248,111 @@ describe('a structured worker start behind wait-for-setup', () => {
       })
     )
     expect(worker.handOver).not.toHaveBeenCalled()
+  })
+})
+
+function terminalStartBehindSetup(budgets: { timeoutMs: number; setupTimeoutMs: number }) {
+  let paneOutput: (chunk: string) => void = () => {}
+  const runtime = {
+    getTerminalPtyIdForHandle: () => 'pty-worker',
+    subscribeToTerminalData: (_ptyId: string, listener: (chunk: string) => void) => {
+      paneOutput = listener
+      return () => {}
+    },
+    readRecentTerminalOutput: () => '',
+    readTerminal: () => Promise.reject(new Error('no screen'))
+  }
+  let stage = 'terminal_readying'
+  const db = {
+    recordWorkerStage: ({ stage: next }: { stage: string }) => {
+      stage = next
+    },
+    getWorkerDispatch: () => ({ state: 'starting', stage })
+  }
+  const setup: WorkerSetupReceipt = {
+    requested: 'run',
+    effective: 'run',
+    source: 'repo',
+    hookFound: true,
+    startupPolicy: 'wait-for-setup',
+    state: 'running'
+  }
+  const handOver = vi.fn(async (_deliveryDeadline?: number) => 'brief delivered')
+  const onSetupFailed = vi.fn()
+  const start = handOverWhenReady({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the terminal wait reads only the methods faked above.
+    runtime: runtime as unknown as OrcaRuntimeService,
+    structuredSession: null,
+    workerChat: false,
+    setupStage: {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wait records and reads only the stage faked above.
+      db: db as unknown as OrchestrationDb,
+      dispatchId: 'dispatch-2',
+      worktreeId: 'worktree-1',
+      terminalHandle: 'term_worker',
+      setup,
+      effects: [{ kind: 'setup', action: 'run', state: 'running', terminalId: 'term_setup' }]
+    },
+    readiness: { agent: 'claude', reusesTerminal: false },
+    ...budgets,
+    launchedAt: Date.now(),
+    receipt: {
+      runId: 'run-1',
+      taskId: 'task-1',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the receipt only echoes these back.
+      launch: {} as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the receipt only echoes these back.
+      mode: {} as never
+    },
+    onSetupFailed,
+    handOver,
+    bindTerminal: () => {},
+    onHandedOver: vi.fn(),
+    fail: vi.fn(async () => undefined)
+  })
+  return { start, print: (line: string) => paneOutput(line), setup, onSetupFailed }
+}
+
+describe('a terminal worker start behind wait-for-setup', () => {
+  it("gives the agent its full budget after a Setup that outlasts it but not Setup's own", async () => {
+    vi.useFakeTimers()
+    const worker = terminalStartBehindSetup({
+      timeoutMs: BUDGET_MS,
+      setupTimeoutMs: SETUP_BUDGET_MS
+    })
+    await vi.advanceTimersByTimeAsync(120_000)
+    worker.print(SETUP_COMPLETE_MESSAGE)
+    await vi.advanceTimersByTimeAsync(BUDGET_MS - 1_000)
+    agentBecomesReady()
+    expect(await worker.start).toBe('brief delivered')
+    expect(worker.setup.state).toBe('succeeded')
+  })
+
+  it("answers at Setup's own budget while Setup still runs, before the agent's would end", async () => {
+    vi.useFakeTimers()
+    const worker = terminalStartBehindSetup({ timeoutMs: BUDGET_MS, setupTimeoutMs: 30_000 })
+    let receipt: unknown
+    void worker.start.then((value) => {
+      receipt = value
+    })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(receipt).toMatchObject({
+      state: 'starting',
+      stage: 'awaiting_agent',
+      setup: { state: 'running' }
+    })
+  })
+
+  it('fails the start as a Setup failure as soon as Setup fails', async () => {
+    vi.useFakeTimers()
+    const worker = terminalStartBehindSetup({
+      timeoutMs: BUDGET_MS,
+      setupTimeoutMs: SETUP_BUDGET_MS
+    })
+    const failed = expect(worker.start).rejects.toThrow('Setup failed, so its agent never started.')
+    await vi.advanceTimersByTimeAsync(10_000)
+    worker.print(`${SETUP_FAILED_MESSAGE_PREFIX}1); skipping agent startup.`)
+    await failed
+    expect(worker.onSetupFailed).toHaveBeenCalled()
   })
 })

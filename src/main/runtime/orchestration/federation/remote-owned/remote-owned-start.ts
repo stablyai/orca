@@ -174,7 +174,7 @@ export async function startRemoteOwnedWorker(
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
   const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
   const taskId = existingTask?.id ?? adoptedTaskId(forward.key)
-  const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
+  const budgets = resolveFederatedWorkerStartBudgets(params)
   // Before any link is written: a Task an earlier pairing with this server placed is not reused there.
   refuseTaskOfClosedPairing(db, taskId, server)
   const link = openRemoteRunLink(db, run.id, server, (handle, type) =>

@@ -50,6 +50,7 @@ import {
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
+import { resolveWorkerStartSetupTimeoutMs } from '../../../../../../../shared/orchestration/orchestration-timing-budgets'
 
 export async function startLocalWorker(args: {
   params: WorkerStartInput
@@ -224,9 +225,7 @@ export async function startLocalWorker(args: {
 
     const launchedAt = Date.now()
     failedStage = 'agent_readiness'
-    // A structured worker's setup gate and its preamble's wait share one deadline: the timeout.
     const timeoutMs = params.timeoutMs ?? 60_000
-    const readinessDeadline = Date.now() + timeoutMs
     const { requestId, readiness, carriedDelivery } = buildWorkerReadinessState({
       runtime,
       setupStage,
@@ -251,7 +250,7 @@ export async function startLocalWorker(args: {
     if (placement.startupPromptCarried) {
       bindTerminal()
     }
-    const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
+    const handOver = async (deliveryDeadline: number): Promise<unknown> => {
       bindTerminal()
       if (workerChat) {
         rebindReusedStructuredWorker(handle, db)
@@ -290,7 +289,7 @@ export async function startLocalWorker(args: {
       setupStage,
       readiness,
       timeoutMs,
-      readinessDeadline,
+      setupTimeoutMs: resolveWorkerStartSetupTimeoutMs(params),
       launchedAt,
       receipt: awaitingReceipt,
       onSetupFailed: () => onStage('setup_wait'),

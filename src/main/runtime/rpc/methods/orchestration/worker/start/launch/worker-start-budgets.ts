@@ -3,29 +3,28 @@ import {
   isWorkerStartTimeoutWithinTimerLimit,
   resolveFederationAttachDeadlineMs,
   resolveWorkerStartReadinessTimeoutMs,
-  resolveWorkerStartClientTimeoutMs
+  resolveWorkerStartClientTimeoutMs,
+  resolveWorkerStartWaitMs,
+  WORKER_START_TIMEOUT_TOO_LARGE_MESSAGE,
+  type WorkerStartWaitOptions
 } from '../../../../../../../../shared/orchestration/orchestration-timing-budgets'
 
 export function resolveFederatedWorkerStartBudgets(
-  timeoutMs: number | undefined,
+  options: WorkerStartWaitOptions,
   nowMs = Date.now()
 ) {
-  if (!isWorkerStartTimeoutWithinTimerLimit(timeoutMs)) {
-    throw new Error(
-      '--timeout-ms is too large for worker-start transport grace; the derived timeout must fit within the timer limit.'
-    )
+  if (!isWorkerStartTimeoutWithinTimerLimit(options)) {
+    throw new Error(WORKER_START_TIMEOUT_TOO_LARGE_MESSAGE)
   }
   // Match client normalization so invalid/non-positive timeouts use one default across local/federated transports.
-  const readinessTimeoutMs = resolveWorkerStartReadinessTimeoutMs(timeoutMs)
-  const outerDeadlineMs = nowMs + resolveWorkerStartClientTimeoutMs(readinessTimeoutMs)
+  const readinessTimeoutMs = resolveWorkerStartReadinessTimeoutMs(options.timeoutMs)
+  const waitMs = resolveWorkerStartWaitMs(options)
+  const outerDeadlineMs = nowMs + resolveWorkerStartClientTimeoutMs(waitMs)
   return {
     readinessTimeoutMs,
+    waitMs,
     outerDeadlineMs,
     preflightTimeoutMs: ORCHESTRATION_CONTRACT_PREFLIGHT_TIMEOUT_MS,
-    attachDeadlineMs: resolveFederationAttachDeadlineMs({
-      readinessTimeoutMs,
-      outerDeadlineMs,
-      nowMs
-    })
+    attachDeadlineMs: resolveFederationAttachDeadlineMs({ waitMs, outerDeadlineMs, nowMs })
   }
 }

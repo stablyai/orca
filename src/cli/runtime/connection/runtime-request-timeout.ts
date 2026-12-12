@@ -6,9 +6,10 @@ import {
 import {
   isWorkerStartTimeoutWithinTimerLimit,
   resolveWorkerStartClientTimeoutMs,
-  resolveWorkerStartReadinessTimeoutMs
+  resolveWorkerStartWaitMs,
+  WORKER_START_TIMEOUT_TOO_LARGE_MESSAGE,
+  type WorkerStartWaitOptions
 } from '../../../shared/orchestration/orchestration-timing-budgets'
-import { MAX_TIMER_DELAY_MS } from '../../../shared/concurrency/timer-delay'
 import { RuntimeClientError } from './types'
 
 const LONG_POLL_CLIENT_GRACE_MS = 10_000
@@ -20,16 +21,14 @@ export function resolveRuntimeMethodTimeoutMs(
   requestTimeoutMs: number
 ): number {
   if (method === 'orchestration.workerStart') {
-    const requestedValue = getTimeoutMsParam(params)
-    const requested = typeof requestedValue === 'number' ? requestedValue : Number(requestedValue)
-    if (!isWorkerStartTimeoutWithinTimerLimit(requested)) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        `--timeout-ms is too large for worker-start transport grace; the derived timeout must be <= ${MAX_TIMER_DELAY_MS}ms.`
-      )
+    const options = workerStartWaitOptions(params)
+    if (!isWorkerStartTimeoutWithinTimerLimit(options)) {
+      throw new RuntimeClientError('invalid_argument', WORKER_START_TIMEOUT_TOO_LARGE_MESSAGE)
     }
-    const readiness = resolveWorkerStartReadinessTimeoutMs(requested)
-    return Math.max(resolveWorkerStartClientTimeoutMs(readiness), requestTimeoutMs)
+    return Math.max(
+      resolveWorkerStartClientTimeoutMs(resolveWorkerStartWaitMs(options)),
+      requestTimeoutMs
+    )
   }
   if (method === 'orchestration.send') {
     return Math.max(resolveWorkerStartClientTimeoutMs(), requestTimeoutMs)
@@ -54,6 +53,25 @@ export function isWaitingCheck(params: unknown): boolean {
     'wait' in params &&
     (params as { wait: unknown }).wait === true
   )
+}
+
+function workerStartWaitOptions(params: unknown): WorkerStartWaitOptions {
+  const field = (key: string): unknown =>
+    typeof params === 'object' && params !== null ? Reflect.get(params, key) : undefined
+  const ms = (key: string) => {
+    const value = field(key)
+    return value === undefined ? undefined : Number(value)
+  }
+  const text = (key: string) => {
+    const value = field(key)
+    return typeof value === 'string' ? value : undefined
+  }
+  return {
+    timeoutMs: ms('timeoutMs'),
+    setupTimeoutMs: ms('setupTimeoutMs'),
+    worktree: text('worktree'),
+    setup: text('setup')
+  }
 }
 
 export function getTimeoutMsParam(params: unknown): unknown {

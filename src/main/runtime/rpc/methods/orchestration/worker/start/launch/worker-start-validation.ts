@@ -55,6 +55,29 @@ function detectHostAgentsForHint(runtime: OrcaRuntimeService): Promise<string[] 
 const TERMINAL_WITH_AGENT_REFUSAL =
   '--terminal continues the agent already running there, in its current conversation. To start fresh, use --worktree or --agent without --terminal.'
 
+function refuseInapplicableSetupOptions(
+  params: WorkerStartInput,
+  createsWorktree: boolean,
+  message: string
+): void {
+  if (
+    !createsWorktree &&
+    (params.name ||
+      params.repo ||
+      params.baseBranch ||
+      params.setup ||
+      params.setupTimeoutMs !== undefined)
+  ) {
+    throw new OrchestrationError('invalid_argument', message)
+  }
+  if (params.setup === 'skip' && params.setupTimeoutMs !== undefined) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      '--setup-timeout-ms waits on Setup, which --setup skip does not run.'
+    )
+  }
+}
+
 export function validateFederatedWorkerStartPlacement(
   params: WorkerStartInput,
   createsWorktree: boolean
@@ -71,12 +94,11 @@ export function validateFederatedWorkerStartPlacement(
       '--terminal cannot combine with remote new-worktree creation.'
     )
   }
-  if (!createsWorktree && (params.name || params.repo || params.baseBranch || params.setup)) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Creation and setup options apply only to remote new-child or new-top-level worktrees.'
-    )
-  }
+  refuseInapplicableSetupOptions(
+    params,
+    createsWorktree,
+    'Creation and setup options apply only to remote new-child or new-top-level worktrees.'
+  )
   if (params.terminal && params.agent) {
     throw new OrchestrationError('invalid_argument', TERMINAL_WITH_AGENT_REFUSAL)
   }
@@ -105,12 +127,11 @@ export async function prepareLocalWorkerStart(args: {
       '--terminal cannot combine with new-worktree creation.'
     )
   }
-  if (!createsWorktree && (params.name || params.repo || params.baseBranch || params.setup)) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Creation and setup options apply only to new-child or new-top-level worktrees.'
-    )
-  }
+  refuseInapplicableSetupOptions(
+    params,
+    createsWorktree,
+    'Creation and setup options apply only to new-child or new-top-level worktrees.'
+  )
   return resolveWorkerStartAgent({
     runtime,
     openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,

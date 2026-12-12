@@ -191,6 +191,10 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'orchestration worker-start': {
     for: '--for <message_id>     Link the worker to a question you are starting it to answer',
+    'timeout-ms':
+      "--timeout-ms <ms>      Wait this long for the agent to be ready, from Setup's end when Setup gates it (default 60000)",
+    'setup-timeout-ms':
+      "--setup-timeout-ms <ms> Wait this long for a new worktree's wait-for-setup Setup first (default 180000, or a larger --timeout-ms)",
     'retry-of':
       '--retry-of <dispatch_id> Retry a failed Dispatch in its workspace unless --worktree or --terminal is set'
   },
