@@ -10,10 +10,9 @@ import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inlin
 import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
 import { feedback, layout, spacing } from '../../../../theme/mobile-theme'
 import {
+  chatRowType,
   HALF_RULE_GAP,
   scaledTranscriptGlyphSize,
-  scaledType,
-  TEXT_SIZE,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
   TURN_LINE_HEIGHT,
@@ -25,7 +24,6 @@ import { MobileNativeChatReasoningBody } from '../message-content/MobileNativeCh
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import type { MobileNativeChatLiveLine as LiveLine } from '../turn-state/use-mobile-native-chat-turn-disclosure'
 import { useMobileRetryCountdownSeconds } from './use-mobile-retry-countdown-seconds'
-import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 
 // Keep the clock in the turn bar; the live line may disclose reasoning whose standalone row is hidden.
 export function MobileNativeChatLiveLine({
@@ -56,10 +54,9 @@ export function MobileNativeChatLiveLine({
   )
   // Android has no inline selection; the finished row's long-press sheet copies the live text too.
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
-  const bot = useContext(MobileNativeChatBotIdentityContext)
   const { hidden, underTurnBar } = line
-  const labelType = scaledType(TEXT_SIZE, fontScale, 5)
-  const glyphSize = scaledTranscriptGlyphSize(fontScale)
+  const labelType = chatRowType(fontScale)
+  const glyphSize = scaledTranscriptGlyphSize(fontScale, 14)
   // Keeps the 10 pt gap from the turn line to the live label text across text zoom levels.
   const underTurnBarStyle = underTurnBar
     ? {
@@ -96,9 +93,8 @@ export function MobileNativeChatLiveLine({
       >
         {hidden ? null : (
           <>
-            {/* Under the turn line of a chat with no face, the spinner starts on the text edge. */}
-            <View style={[styles.glyph, underTurnBar && !bot && styles.glyphOnEdge]}>
-              <LoadingSpinner size={glyphSize} color={colors.textSecondary} />
+            <View style={styles.glyph}>
+              <LoadingSpinner size={glyphSize} color={colors.textMuted} />
             </View>
             <Text style={[styles.label, labelType]} numberOfLines={1}>
               {label}
@@ -132,9 +128,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: 0,
     overflow: 'hidden'
   },
-  glyphOnEdge: {
-    alignItems: 'flex-start'
-  },
   // 16 pt under the row before it, which pads the other 8.
   apart: {
     marginTop: spacing.sm
@@ -155,7 +148,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     opacity: feedback.pressedOpacity
   },
   label: {
-    color: colors.textSecondary,
+    color: colors.textMuted,
     flexShrink: 1
   },
   caretOpen: {
