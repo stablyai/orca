@@ -50,6 +50,7 @@ export class ReaderSlot {
   >()
   private readonly running: JournalReaderRunningRecord
   failed = false
+  hasExited = false
   private failure?: Error
   private conversions = 0
   private readonly ready = Promise.withResolvers<void>()
@@ -87,7 +88,7 @@ export class ReaderSlot {
     this.running = new JournalReaderRunningRecord(claimJournalReaderRecord(this))
     const startup = setTimeout(() => {
       this.fail(new Error('journal SQL reader did not open within 10000 ms'))
-      void this.close()
+      void this.close().catch(() => {})
     }, 10000)
     void this.ready.promise.finally(() => clearTimeout(startup)).catch(() => {})
     // A hosted reader's release frees its relay budget; anything no caller takes frees it at once.
@@ -128,27 +129,25 @@ export class ReaderSlot {
     })
     this.worker.on('error', (error) => this.fail(error))
     this.worker.once('exit', (code) => {
+      this.hasExited = true
       if (!this.closing) {
         this.fail(new Error(`journal SQL reader exited (${code})`))
       }
       this.credit?.retire()
       this.exited.resolve()
     })
-    // Startup can fail before a caller awaits readiness.
-    void this.ready.promise.catch(() => {})
   }
 
   async prepareFork(
     input: JournalForkPreparationInput,
     release: () => void
   ): Promise<JournalSqlForkReader> {
-    const operation = { kind: 'fork-prepare', input } as const
-    const request = this.send(operation)
+    const request = this.send({ kind: 'fork-prepare', input })
     const result = await request.result
     if (result.type !== 'fork-prepared') {
       throw new Error('fork reader returned no preparation')
     }
-    const { chat } = describeJournalReaderOperation(operation)
+    const { chat } = describeJournalReaderOperation({ kind: 'fork-prepare', input })
     return new JournalSqlForkReader(this, request.id, release, chat)
   }
 
@@ -283,12 +282,13 @@ export class ReaderSlot {
     releaseJournalReaderRecord(this)
     this.running.release()
     return (this.closing ??= Promise.resolve()
-      .then(() => {
-        const error = new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed')
-        this.ready.reject(error)
-        this.rejectPending(error)
-        return this.worker.terminate()
-      })
+      .then(() =>
+        this.rejectPending(
+          new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed')
+        )
+      )
+      .then(() => this.worker.terminate())
+      .catch(() => {})
       .then(() => this.exited.promise))
   }
 
@@ -298,11 +298,11 @@ export class ReaderSlot {
     }
     this.failed = true
     this.failure ??= error
-    this.ready.reject(error)
     this.rejectPending(error)
   }
 
   private rejectPending(error: Error): void {
+    this.ready.reject(error)
     for (const pending of this.pending.values()) {
       pending.reject(error)
     }
