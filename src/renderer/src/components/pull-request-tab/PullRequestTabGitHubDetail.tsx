@@ -28,7 +28,7 @@ export function getLinkedIssueLabel(worktree: Worktree | null): string | null {
     return null
   }
   return (
-    worktree.linkedLinearIssue ??
+    worktree.linkedLinearIssue?.trim() ||
     (worktree.linkedIssue !== null ? `#${worktree.linkedIssue}` : null)
   )
 }

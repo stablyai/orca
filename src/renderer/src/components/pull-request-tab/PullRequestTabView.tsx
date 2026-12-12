@@ -306,6 +306,7 @@ export function PullRequestTabView({
               {activeWorktree ? <PullRequestTabLinkedIssueBox worktree={activeWorktree} /> : null}
               {isGitHub && displayWorkItem ? (
                 <PullRequestTabDescription
+                  key={liveDetails.detailsCacheKey ?? displayWorkItem.id}
                   item={displayWorkItem}
                   repoPath={repo?.path ?? null}
                   sourceContext={sourceContext}
