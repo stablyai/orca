@@ -54,6 +54,28 @@ describe('RelayedWslHostCatalog', () => {
     await catalog.refresh()
     expect(list).toHaveBeenCalledTimes(2)
   })
+
+  it('queues one fresh read behind an in-flight load on refreshFresh', async () => {
+    const first = Promise.withResolvers<RelayedWslHostMachine[]>()
+    let calls = 0
+    const catalog = new RelayedWslHostCatalog(
+      () => {
+        calls += 1
+        return calls === 1
+          ? first.promise
+          : Promise.resolve([
+              { pairedEnvironmentId: 'win', hosts: [{ ...view('win', 'Ubuntu'), stopped: true }] }
+            ])
+      },
+      () => {}
+    )
+    const inflight = catalog.refresh()
+    const fresh = catalog.refreshFresh()
+    first.resolve([{ pairedEnvironmentId: 'win', hosts: [view('win', 'Ubuntu')] }])
+    expect((await inflight)[0]?.stopped).toBeUndefined()
+    expect((await fresh)[0]?.stopped).toBe(true)
+    expect(calls).toBe(2)
+  })
 })
 
 describe('RelayVouchWatch', () => {

@@ -6,8 +6,10 @@ import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-wind
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { noteRemoteAgentOrchestrationChanged } from '@/runtime/agent-orchestration/remote-agent-orchestration'
 import { noteRemoteActivityMarksChanged } from '@/runtime/activity-marks/activity-mark-host-reads'
+import { relistOnRelayHostsChanged } from './relayed-wsl-host-client-events'
 
-/** Re-emits a server's events that renderer pages listen for as window events; true when handled. */
+/** Routes a server's events that renderer pages and catalogs follow: window events, change notes,
+ *  and a paired machine's relay-host-list re-read; true when handled. */
 export function emitRuntimeClientWindowEvent(
   environmentId: string,
   event: RuntimeClientEvent
@@ -41,5 +43,5 @@ export function emitRuntimeClientWindowEvent(
     emitWorkspaceCleanupRunFinishedWindowEvent({ environmentId, run: event.run })
     return true
   }
-  return false
+  return relistOnRelayHostsChanged(environmentId, event)
 }

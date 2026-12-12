@@ -1182,7 +1182,10 @@
         "signedOut": "Sesión cerrada en Orca",
         "signInChanged": "El inicio de sesión de Orca cambió",
         "updateNeeded": "Actualiza Orca en {{host}} para administrar sus bots aquí",
-        "offline": "No se puede conectar con {{host}}"
+        "offline": "No se puede conectar con {{host}}",
+        "relayedWslUpdateNeeded": "Actualiza Orca en este host WSL de {{machine}} para gestionar sus bots aquí",
+        "relayedWslStopped": "Este host WSL está detenido. Inícialo en Orca en {{machine}} para gestionar sus bots aquí",
+        "relayedWslIdle": "Este host WSL está en reposo en {{machine}}. Actívalo, o abre uno de sus espacios de trabajo, para gestionar sus bots aquí"
       },
       "connectorsOnHost": "Dónde pueden contactar las personas con los bots de {{host}}.",
       "enableOnHost": "Activar bots en {{host}}",
