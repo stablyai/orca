@@ -1,4 +1,8 @@
 import { localSessionSearchScanRoots } from '../discovery/ai-vault-scan-roots'
+import {
+  startHelperHealthProbe,
+  watchHelperReadyMessage
+} from '../../telemetry/bun-aot-runtime-health'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
@@ -101,6 +105,7 @@ export function spawnAiVaultServiceProcess(
           ...(process.platform === 'win32' ? { windowsHide: true } : {})
         })
       })()
+  watchHelperReadyMessage(child, startHelperHealthProbe('scanner', internalRuntimeExec !== null))
   lowerAiVaultServicePriority(child.pid)
   child.unref()
   return child

@@ -26,6 +26,7 @@ import {
   terminateBackendChild,
   type BackendChildMessage
 } from './backend-desktop-capabilities'
+import { startHelperHealthProbe } from '../telemetry/bun-aot-runtime-health'
 import { sendBackendBootstrap } from './backend-bootstrap'
 import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import {
@@ -86,6 +87,7 @@ export function spawnBackendChild(args: {
         ...withInheritedWorkerCompileCacheEnv(),
         stdio: ['ignore', 'ignore', 'pipe']
       })
+  const healthProbe = startHelperHealthProbe('backend', bridge !== null)
   let isReady = false,
     settled = false,
     disposed = false,
@@ -184,6 +186,7 @@ export function spawnBackendChild(args: {
         startupTimer.arm()
       } else if (isBackendReadyMessage(message, requiredCaps)) {
         isReady = true
+        healthProbe.markReady(childPid ?? child.pid)
         incarnation = message.incarnation
         settled = true
         startupTimer.clear()

@@ -1,9 +1,11 @@
 import type { ChildProcess } from 'node:child_process'
+import { startHelperHealthProbe } from '../../telemetry/bun-aot-runtime-health'
 import { randomUUID } from 'node:crypto'
 import { isDurableDaemonScopeSupported } from '../process-scopes/daemon-cgroup-scope'
 import { DAEMON_EXIT_ENDPOINT_OCCUPIED } from '../endpoint/publication/daemon-endpoint-ownership'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
+  resolveDaemonBunAotLaunch,
   spawnDaemonChildProcess,
   type DaemonChildSpawnOptions
 } from './daemon-launched-child-spawn'
@@ -104,6 +106,10 @@ async function launchDaemonChildAttempt(
 ): Promise<LaunchedDaemonChild> {
   const { pidPath, launchNonce } = options
   const child = spawnDaemonChildProcess(options, useDurableScope)
+  const healthProbe = startHelperHealthProbe(
+    'daemon',
+    resolveDaemonBunAotLaunch(options).internalChild !== null
+  )
 
   // Bound startup stderr while retaining the crash tail.
   let startupStderr = ''
@@ -192,6 +198,7 @@ async function launchDaemonChildAttempt(
           void fail(new Error('Daemon readiness identity is incomplete'))
           return
         }
+        healthProbe.markReady(readyIdentity.pid)
         launchedIdentity = {
           ...readyIdentity,
           launchNonce
