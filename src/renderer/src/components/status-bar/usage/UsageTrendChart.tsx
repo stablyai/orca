@@ -24,7 +24,8 @@ const PLOT_H = VB_H - PAD_T - PAD_B
 
 export function fmtUsageAxisTime(tMs: number, windowMinutes: number, compact = false): string {
   const d = new Date(tMs)
-  return windowMinutes <= 360
+  // Why: windows up to a day (5h, daily quotas) read better as times than as weekdays.
+  return windowMinutes <= 1440
     ? d.toLocaleTimeString(
         [],
         compact ? { hour: 'numeric' } : { hour: 'numeric', minute: '2-digit' }
