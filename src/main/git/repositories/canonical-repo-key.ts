@@ -1,7 +1,6 @@
 import type { LocalGitExecOptions } from '../refs/resolution/repo-default-base-ref'
 import type { GitExecOptions } from '../command-runner/git-exec-options'
 import { parseWslUncPath, toWslExecutionSpace } from '../../../shared/file-access/wsl-paths'
-import { normalizeRuntimePathForLocalPlatform } from '../../../shared/file-access/cross-platform-path'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { resolveRevParsePath } from '../worktrees/catalog/worktree-path-comparison'
 
@@ -13,27 +12,6 @@ export type CanonicalRepoKeyOptions = LocalGitExecOptions &
 const CACHE_MAX = 512
 type CachedRepoKey = { key: string; commonDir?: string }
 const cache = new Map<string, CachedRepoKey>()
-
-function stripWindowsExtendedPrefix(rawPath: string): string {
-  if (rawPath.startsWith('\\\\?\\UNC\\') || rawPath.startsWith('\\\\?\\unc\\')) {
-    return `\\\\${rawPath.slice(8)}`
-  }
-  if (rawPath.startsWith('\\\\?\\')) {
-    return rawPath.slice(4)
-  }
-  return rawPath
-}
-
-// Normalize Windows/WSL slash and case variants so `G:/repo` and `G:\repo` share one cache entry while keeping WSL/POSIX paths intact (#48150).
-function normalizeRepoCachePath(repoPath: string, wslDistro?: string): string {
-  if (wslDistro) {
-    return normalizeRuntimePathForLocalPlatform(repoPath, 'linux')
-  }
-  return normalizeRuntimePathForLocalPlatform(
-    stripWindowsExtendedPrefix(repoPath),
-    process.platform
-  )
-}
 
 /** Git < 2.31 echoes unsupported --path-format=absolute; resolve its relative answer to prevent key collisions. */
 export function readGitCommonDir(stdout: string, repoPath: string): string | undefined {
@@ -63,8 +41,7 @@ export function peekGitCommonDir(
   options: Pick<CanonicalRepoKeyOptions, 'wslDistro'> = {}
 ): string | undefined {
   const runtimeKey = options.wslDistro ? `wsl:${options.wslDistro}` : 'local'
-  const normalizedPath = normalizeRepoCachePath(repoPath, options.wslDistro)
-  return cache.get(`${runtimeKey}::${normalizedPath}`)?.commonDir
+  return cache.get(`${runtimeKey}::${repoPath}`)?.commonDir
 }
 
 /** `${runtimeKey}::${gitCommonDir}`, falling back to the caller's path. */
@@ -73,8 +50,7 @@ export async function getCanonicalRepoKey(
   options: CanonicalRepoKeyOptions = {}
 ): Promise<string> {
   const runtimeKey = options.wslDistro ? `wsl:${options.wslDistro}` : 'local'
-  const normalizedPath = normalizeRepoCachePath(repoPath, options.wslDistro)
-  const cacheKey = `${runtimeKey}::${normalizedPath}`
+  const cacheKey = `${runtimeKey}::${repoPath}`
   const cached = cache.get(cacheKey)
   if (cached !== undefined) {
     return remember(cacheKey, cached)
