@@ -1,5 +1,5 @@
 import React from 'react'
-import { Check, Filter, PanelLeftClose, Search } from 'lucide-react'
+import { Check, Filter, Search } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { HorizontalCollapse } from '@/components/ui/collapse'
@@ -15,6 +15,7 @@ import type {
   CombinedDiffFileTreeEntry,
   CombinedDiffFileTreeMode
 } from '../resolve-changes/combined-diff-section-identity'
+import { CombinedDiffFileTreeHeader } from './combined-diff-file-tree-header'
 import { CombinedDiffFileTreeRows } from './combined-diff-file-tree-rows'
 import { useCombinedDiffFileTreeResize } from './use-combined-diff-file-tree-resize'
 import { useTranslate } from '@/i18n/use-translate'
@@ -184,23 +185,15 @@ function CombinedDiffFileTreePanel({
       className="relative flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-border bg-background"
     >
       <div className="sticky top-0 z-20 shrink-0 bg-background">
-        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-            {t('auto.components.editor.CombinedDiffFileTree.481e63ca52', 'Files')}
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t(
-              'auto.components.editor.CombinedDiffFileTree.21783df79f',
-              'Collapse file tree'
-            )}
-            onClick={() => onCollapsedChange(true)}
-          >
-            <PanelLeftClose className="size-3.5" />
-          </Button>
-        </div>
+        <CombinedDiffFileTreeHeader
+          copyFilters={
+            mode === 'all'
+              ? { entries, mode, query, excludedExtensions, includeViewed, viewedSectionKeys }
+              : null
+          }
+          empty={visibleEntryCount === 0}
+          onCollapse={() => onCollapsedChange(true)}
+        />
         <div className="flex items-center gap-2 border-b border-border px-2 py-2">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
