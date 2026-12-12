@@ -19,7 +19,10 @@ import {
 import { preserveRuntimeAuthoredWorkspaceSessionFields } from '../../runtime-authored-workspace-session-fields'
 import { dropClosedTerminalTabs } from '../../closed-terminal-tab-write-fence'
 import { findWorktreeIdForTab } from '../../restoring-sessions/pane-identity-migration'
-import { invalidateLocalWorktreeMetadataPruneInputs } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
+import {
+  invalidateLocalWorktreeMetadataPruneInputs,
+  invalidateLocalWorktreeMetadataPruneInputsForOwners
+} from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { isWslMoveWorkspaceSessionFrozen } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import {
   removeWorkspaceSessionOwner,
@@ -188,7 +191,10 @@ export class SessionHostPartitionOperations {
     if (removed.length > 0) {
       forgetHeldWorktrees(context.runtime, LOCAL_EXECUTION_HOST_ID, removed)
       // Releasing session ownership unblocks metadata pruning for the same worktrees.
-      invalidateLocalWorktreeMetadataPruneInputs('missing-worktree-sessions-pruned')
+      invalidateLocalWorktreeMetadataPruneInputsForOwners(
+        removed,
+        'missing-worktree-sessions-pruned'
+      )
       scheduleSave(context.scheduling, [WORKSPACE_SESSION_DOMAINS[0]], LOCAL_EXECUTION_HOST_ID)
     }
     return removed
@@ -242,7 +248,7 @@ export function removeWorkspaceSessionOwnerInPartition(
     return forgot ? scheduleSave(scheduling, domains, resolved) : undefined
   }
   // Releasing session ownership may unblock metadata pruning; no other signal covers this write.
-  invalidateLocalWorktreeMetadataPruneInputs('session-owner-removed')
+  invalidateLocalWorktreeMetadataPruneInputsForOwners([worktreeId], 'session-owner-removed')
   if (resolved === LOCAL_EXECUTION_HOST_ID) {
     runtime.state.workspaceSession = session
   } else {

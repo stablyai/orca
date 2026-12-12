@@ -47,6 +47,8 @@ export type OrcadMigrationSourceDormantInspection = {
   blockedSessionItems: string[]
   /** Automations that move once their in-flight run finishes. */
   runningAutomationItems: string[]
+  /** Their share of `blockedCounts` and their unfinished runs: a wait, not a refusal, for a WSL move. */
+  inFlightAutomations: { automations: number; runs: number; runIds: string[] }
   /** Retained on this desktop after confirmed "Move anyway". */
   leftBehindItems: string[]
   /** Automations a local WSL move carries disabled, to re-enable on the host once it commits. */
@@ -259,6 +261,9 @@ export function collectOrcadMigrationSourceDormantState(
       : automationState.runningAutomationNames.map(
           (name) => `${name} is running; wait for it to finish, then connect again`
         ),
+    inFlightAutomations: leaveBehind
+      ? { automations: 0, runs: 0, runIds: [] }
+      : automationState.inFlight,
     leftBehindItems,
     automationsEnabledAtSource: automationState.enabledAtSourceIds
   }

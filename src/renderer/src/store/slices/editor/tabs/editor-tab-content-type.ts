@@ -1,9 +1,10 @@
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { OpenFile } from '../types/open-file'
+import { translate } from '@/i18n/i18n'
 
 export type EditorTabContentType = Extract<
   Tab['contentType'],
-  'editor' | 'diff' | 'conflict-review' | 'check-details' | 'git-graph'
+  'editor' | 'diff' | 'conflict-review' | 'check-details' | 'git-graph' | 'pull-request'
 >
 
 export function isEditorTabContentType(
@@ -14,20 +15,71 @@ export function isEditorTabContentType(
     contentType === 'diff' ||
     contentType === 'conflict-review' ||
     contentType === 'check-details' ||
-    contentType === 'git-graph'
+    contentType === 'git-graph' ||
+    contentType === 'pull-request'
   )
 }
 
 /** Editor tabs with no file behind them: their path is a synthetic id, never a workspace path. */
 export function isVirtualEditorFile(file: Pick<OpenFile, 'mode'>): boolean {
-  return file.mode === 'check-details' || file.mode === 'git-graph'
+  return file.mode === 'check-details' || file.mode === 'git-graph' || file.mode === 'pull-request'
 }
 
 export function editorTabContentTypeForMode(mode: OpenFile['mode']): EditorTabContentType {
   return mode === 'conflict-review' ||
     mode === 'check-details' ||
     mode === 'git-graph' ||
+    mode === 'pull-request' ||
     mode === 'diff'
     ? mode
     : 'editor'
+}
+
+export const PULL_REQUEST_TAB_ID_SUFFIX = '::pull-request'
+
+export function pullRequestTabId(worktreeId: string): string {
+  return `${worktreeId}${PULL_REQUEST_TAB_ID_SUFFIX}`
+}
+
+export function pullRequestTabWorktreeId(entityId: string, fallbackWorktreeId: string): string {
+  if (entityId.endsWith(PULL_REQUEST_TAB_ID_SUFFIX)) {
+    const owner = entityId.slice(0, -PULL_REQUEST_TAB_ID_SUFFIX.length)
+    if (owner) {
+      return owner
+    }
+  }
+  return fallbackWorktreeId
+}
+
+export function defaultPullRequestTabLabel(): string {
+  return translate('pullRequestTab.title', 'Pull Request')
+}
+
+export function buildRestoredPullRequestOpenFile(
+  entityId: string,
+  ownerWorktreeId: string,
+  label: string | undefined
+): OpenFile {
+  return {
+    id: entityId,
+    filePath: entityId,
+    relativePath: label || defaultPullRequestTabLabel(),
+    worktreeId: ownerWorktreeId,
+    language: 'plaintext',
+    isDirty: false,
+    mode: 'pull-request'
+  }
+}
+
+export function buildRestoredPullRequestFrameFile(
+  entityId: string,
+  workspaceKey: string,
+  label: string | undefined
+): { owner: string; file: OpenFile; view: { mode: 'pull-request' } } {
+  const owner = pullRequestTabWorktreeId(entityId, workspaceKey)
+  return {
+    owner,
+    view: { mode: 'pull-request' },
+    file: buildRestoredPullRequestOpenFile(entityId, owner, label)
+  }
 }

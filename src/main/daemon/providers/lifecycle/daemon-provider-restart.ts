@@ -23,7 +23,12 @@ import {
   getLegacyDaemonAdapters,
   type DaemonProvider
 } from './daemon-provider-routing'
-import { getDaemonProvider, getDaemonSpawner, replaceDaemonProvider } from './daemon-provider-state'
+import {
+  getDaemonProvider,
+  getDaemonSpawner,
+  getProviderRelayHostClient,
+  replaceDaemonProvider
+} from './daemon-provider-state'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonRespawnReason } from '../adapter/daemon-pty-adapter-options'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
@@ -52,6 +57,10 @@ import {
   relayRuntimeDirFor,
   shutdownLazyRelayClient
 } from '../../provider-relay/lazy-relay-daemon-host'
+import {
+  providerRelayChannel,
+  providerRelayChannelBound
+} from '../../../provider-relay/provider-relay-channel'
 
 // Restart only the current protocol, preserving legacy adapter instances.
 export async function restartDaemon(
@@ -121,12 +130,19 @@ async function runRestartDaemon(
 
   let info: Awaited<ReturnType<DaemonSpawner['ensureRunning']>>
   let killedRelayCount = 0
+  const primaryRelayHost = getProviderRelayHostClient()
   try {
-    killedRelayCount =
-      (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expectedDaemonPid))
-        .killedRelayCount ?? 0
+    const primaryCleanup = await cleanupDaemonForProtocol(
+      runtimeDir,
+      PROTOCOL_VERSION,
+      expectedDaemonPid
+    )
+    killedRelayCount = primaryCleanup.killedRelayCount ?? 0
+    if (primaryCleanup.cleaned) {
+      endProviderRelaysOfStoppedHost(primaryRelayHost)
+    }
     if (expectedDaemonPid === undefined) {
-      await shutdownLazyRelayClient()
+      const relayClient = await shutdownLazyRelayClient()
       // The terminal daemon is already stopped and the relay host is re-adopted on demand, so a relay
       // that will not stop must not leave the restart without a terminal daemon.
       const relayCleanup = await cleanupDaemonForProtocol(
@@ -139,6 +155,9 @@ async function runRestartDaemon(
         return null
       })
       killedRelayCount += relayCleanup?.killedRelayCount ?? 0
+      if (relayCleanup?.cleaned) {
+        endProviderRelaysOfStoppedHost(relayClient)
+      }
     }
 
     // Reuse the spawner captured by long-lived respawn closures.
@@ -219,6 +238,12 @@ async function runRestartDaemon(
   clearSeveredDaemon()
 
   return { killedCount: killedCount + killedRelayCount }
+}
+
+function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
+  if (client && providerRelayChannelBound(client)) {
+    providerRelayChannel(client).hostStopped()
+  }
 }
 
 async function assertDaemonEndpointOwner(

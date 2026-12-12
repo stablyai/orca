@@ -19,8 +19,8 @@ export function useNewWorktreeTargets(
 ) {
   const t = useMobileTranslation()
   const projectPickerItems = useMemo(
-    () => buildNewWorkspaceProjectOptions(repos, preferredProjectHostId),
-    [preferredProjectHostId, repos]
+    () => buildNewWorkspaceProjectOptions(repos, preferredProjectHostId, t),
+    [preferredProjectHostId, repos, t]
   )
   const selectedProjectId = selectedRepo ? getProjectIdentityKey(selectedRepo) : null
   const selectedProject =

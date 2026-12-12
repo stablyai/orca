@@ -14,7 +14,11 @@ it('settles a follow-up cancelled by the automatic dead-login Stop as not run', 
   const session = {
     capabilities: ['interrupt_cancel_queued_v1'],
     connection: { interrupt },
-    translator: { currentTurnId: 'turn-a', handle: () => {} },
+    translator: {
+      currentTurnId: 'turn-a',
+      handle: () => {},
+      journalPrompts: { markTurnStopped: () => () => {} }
+    },
     childWork: { observe: () => {} },
     backgroundTasks: { observe: () => {} },
     commands: { observe: () => false },

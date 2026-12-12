@@ -17,7 +17,7 @@ import {
   useWindowsTerminalCapabilities
 } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { getOwnerAccountRows } from './owner-account-rows'
-import { getCodexAccountSyncKey } from './provider-account-sync-key'
+import { getCodexAccountSyncKey, getCodexSwitcherSettings } from './provider-account-sync-key'
 import {
   getCodexStatusRuntimeKey,
   getStatusBarPreferredWslDistro,
@@ -58,13 +58,15 @@ export function useCodexSwitcherController(
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
   const refreshCodexRateLimitsForTarget = useAppStore((s) => s.refreshCodexRateLimitsForTarget)
   const fetchInactiveCodexAccountUsage = useAppStore((s) => s.fetchInactiveCodexAccountUsage)
-  const settings = useAppStore((s) => s.settings)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const settings = useAppStore((s) => getCodexSwitcherSettings(s.settings))
   const { target: runtimeTarget, wslHostDistro } = owner
   const activeRuntimeEnvironmentId = runtimeTargetEnvironmentId(runtimeTarget)
   const hasActiveRuntimeEnvironment = activeRuntimeEnvironmentId !== null
+  const runtimeEnvironments = useAppStore((s) =>
+    hasActiveRuntimeEnvironment ? s.runtimeEnvironments : null
+  )
   const providerAccountHostLabel = hasActiveRuntimeEnvironment
-    ? (runtimeEnvironments.find((environment) => environment.id === activeRuntimeEnvironmentId)
+    ? (runtimeEnvironments?.find((environment) => environment.id === activeRuntimeEnvironmentId)
         ?.name ?? t('auto.components.status.bar.StatusBar.remoteServerLabel', 'Remote server'))
     : undefined
   const windowsTerminalCapabilities = useWindowsTerminalCapabilities(

@@ -15,6 +15,7 @@ import { VoiceModelList } from '../dictation/setup/VoiceModelList'
 import { useDictationSetupPoller } from '../dictation/use-dictation-setup-poller'
 import {
   DictationHostUpdateError,
+  dictationModelLabel,
   isModelInFlight,
   type MobileSpeechModel,
   type MobileSpeechSetup
@@ -260,8 +261,9 @@ export default function VoiceSettingsScreen({
   const enabled = setup?.enabled ?? false
   const offersAuto = setup?.dictationHoldToRecord !== undefined
   const selectedModel = setup?.models.find((m) => m.id === setup.selectedModelId)
-  const selectedModelLabel =
-    selectedModel?.label ?? t('settings.voiceSettingsScreen.noneSelected', 'None selected')
+  const selectedModelLabel = selectedModel
+    ? dictationModelLabel(selectedModel, t)
+    : t('settings.voiceSettingsScreen.noneSelected', 'None selected')
   const loadErrorMessage = voiceSettingsErrorMessage(t, loadError)
   const errorMessage = voiceSettingsErrorMessage(t, error)
 

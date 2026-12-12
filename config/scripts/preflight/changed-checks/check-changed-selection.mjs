@@ -139,6 +139,8 @@ export const VERIFY_CHECKS = [
     args: ['config/scripts/skills/bundle-generation/generate-bundled-skill-guides.mjs', '--check'],
     inputs: [
       'skills/',
+      'src/cli/skills/guides/',
+      'src/cli/skills/stubs/',
       'config/scripts/skill-stub-composition',
       'config/scripts/skills/bundle-generation/skill-stub-composition'
     ]
