@@ -9,6 +9,7 @@ import { REPEATED_FLAG_SEPARATOR } from './args'
 // --on started it on this machine, --bot acted on the caller's bot, and bot item --for/--chat sent the
 // item to the wrong bot or chat, jira --site / --reference-site used the selected Jira site, and
 // orchestration task --deps dropped a dependency edge while --run/--status/--id widened the scope,
+// orchestration check --run/--types widened what it read and --ack skipped the acknowledgment,
 // slack find --workspace / --search and slack read --before / --download / --out were dropped,
 // drive/docs/sheets --tab used the first tab and --folder put the file in My Drive's root,
 // computer --window-id / --window-index acted on the app's last window, bot tools add --name used the
@@ -27,6 +28,7 @@ function clientWithSpy() {
 }
 
 const MIXED_FILES = `report.txt${REPEATED_FLAG_SEPARATOR}`
+const MIXED_LABELS = `bug${REPEATED_FLAG_SEPARATOR}`
 
 describe('empty selector flags', () => {
   beforeEach(() => vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, undefined))
@@ -68,10 +70,26 @@ describe('empty selector flags', () => {
     ['orchestration task-list', 'run', ['orchestration', 'task-list'], []],
     ['orchestration task-list', 'status', ['orchestration', 'task-list'], []],
     ['orchestration task-update', 'id', ['orchestration', 'task-update'], [['note', 'x']]],
+    ['orchestration check', 'run', ['orchestration', 'check'], []],
+    ['orchestration check', 'run', ['orchestration', 'check'], [], '   '],
+    ['orchestration check', 'ack', ['orchestration', 'check'], []],
+    ['orchestration check', 'ack', ['orchestration', 'check'], [], '   '],
+    ['orchestration check', 'types', ['orchestration', 'check'], []],
+    ['orchestration check', 'types', ['orchestration', 'check'], [], '   '],
+    ['orchestration check', 'terminal', ['orchestration', 'check'], [], '   '],
+    // A whitespace-only --question passed the server's presence check and delivered a blank question.
+    ['orchestration ask', 'question', ['orchestration', 'ask'], [['from', 'term_1']]],
+    ['orchestration ask', 'question', ['orchestration', 'ask'], [['from', 'term_1']], '   '],
     ['orchestration worker-start', 'parent', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'worktree', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'on', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'repo', ['orchestration', 'worker-start'], [['spec', 'x']]],
+    [
+      'orchestration worker-start',
+      'base-branch',
+      ['orchestration', 'worker-start'],
+      [['spec', 'x']]
+    ],
     ['bot new-chat', 'bot', ['bot', 'new-chat'], []],
     ['bot memory forget', 'bot', ['bot', 'memory', 'forget'], [['fact', 'x']]],
     ['bot chats', 'bot', ['bot', 'chats'], []],
@@ -151,6 +169,14 @@ describe('empty selector flags', () => {
     ['emulator kill', 'device', ['emulator', 'kill'], []],
     ['emulator list', 'worktree', ['emulator', 'list'], []],
     ['emulator attach', 'device', ['emulator', 'attach'], []],
+    ['emulator launch', 'activity', ['emulator', 'launch'], [['package', 'com.example.app']]],
+    [
+      'emulator launch',
+      'activity',
+      ['emulator', 'launch'],
+      [['package', 'com.example.app']],
+      '   '
+    ],
     ['jira issue', 'site', ['jira', 'issue'], [['key', 'PROJ-1']]],
     ['jira list', 'site', ['jira', 'list'], []],
     [
@@ -183,6 +209,8 @@ describe('empty selector flags', () => {
       `key-1${REPEATED_FLAG_SEPARATOR}`
     ],
     ['worktree create', 'reference', ['worktree', 'create'], [['name', 'api']]],
+    ['worktree create', 'base-branch', ['worktree', 'create'], [['name', 'api']]],
+    ['worktree create', 'base-branch', ['worktree', 'create'], [['name', 'api']], '   '],
     [
       'worktree create (blank among references)',
       'reference',
@@ -318,6 +346,21 @@ describe('empty selector flags', () => {
       [],
       `gmail:thread:2${REPEATED_FLAG_SEPARATOR}`
     ],
+    // A blank repeated --ref or --link used to link or create the item with only the surviving refs.
+    [
+      'bot item link (blank among refs)',
+      'ref',
+      ['bot', 'item', 'link'],
+      [['id', '1']],
+      `https://github.com/acme/api/pull/1${REPEATED_FLAG_SEPARATOR}`
+    ],
+    [
+      'bot item add (blank among links)',
+      'link',
+      ['bot', 'item', 'add'],
+      [['title', 't']],
+      `dispatch:ctx_1${REPEATED_FLAG_SEPARATOR}`
+    ],
     // A blank repeated --skill used to share only the skills that survived the drop.
     ['skills share', 'skill', ['skills', 'share'], [['bundle-name', 'team-skills']]],
     [
@@ -337,6 +380,35 @@ describe('empty selector flags', () => {
         ['title', 'Tasks']
       ],
       `Alpha${REPEATED_FLAG_SEPARATOR}`
+    ],
+    // A blank repeated --label used to write only the labels that survived the drop.
+    [
+      'jira label add (blank among labels)',
+      'label',
+      ['jira', 'label', 'add'],
+      [['key', 'PROJ-1']],
+      MIXED_LABELS
+    ],
+    [
+      'jira label set (blank among labels)',
+      'label',
+      ['jira', 'label', 'set'],
+      [['key', 'PROJ-1']],
+      MIXED_LABELS
+    ],
+    [
+      'linear label add (blank among labels)',
+      'label',
+      ['linear', 'label', 'add'],
+      [['id', 'ENG-1']],
+      MIXED_LABELS
+    ],
+    [
+      'linear create (blank among labels)',
+      'label',
+      ['linear', 'create'],
+      [['title', 'Follow-up']],
+      MIXED_LABELS
     ],
     ['slack read', 'before', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     ['slack read', 'download', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],

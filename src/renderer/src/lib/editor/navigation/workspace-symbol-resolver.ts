@@ -4,10 +4,8 @@ import type {
 } from '../../../../../shared/file-search/code-search-types'
 import { mapWithBoundedConcurrency } from './definition-candidate-ranking'
 import { GRAMMAR_SPECS, resolveGrammarForFile } from './language-grammar-registry'
-import {
-  findAllDefinitionsInText,
-  type DocumentSymbolKindName
-} from './tree-sitter-document-queries'
+import { findAllDefinitionsInText } from './navigation-worker-client'
+import type { DocumentSymbolKindName } from './tree-sitter-document-queries'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
 export type WorkspaceSymbolHit = {

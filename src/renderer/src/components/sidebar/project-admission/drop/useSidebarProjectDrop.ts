@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { hasNativeFileDragTypes } from '../../../../../../shared/file-import/native-file-drop'
 import {
   createOsFileDropSequence,
@@ -26,6 +26,7 @@ import type { AppState } from '@/store/types'
 import { resolveWslMappedDrivePath } from '../host-selection/wsl-mapped-drive-path'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { appStoreActions } from '@/store/actions'
 
 function getWslDropHosts(state: Pick<AppState, 'runtimeEnvironments' | 'settings'>) {
   return listWslHostWindowsPathAccess(
@@ -106,7 +107,7 @@ export function useSidebarProjectDrop(): {
   affordance: ReturnType<typeof getSidebarProjectDropAffordance>
 } {
   const t = useTranslate()
-  const openModal = useAppStore((s) => s.openModal)
+  const openModal = appStoreActions.openModal
   const { focusedRuntimeId, runtimeEnvironments, wslHostsEnabled } = useAppStore(
     useShallow((s) => {
       const focusedRuntimeId = getFocusedDropRuntimeId(s.settings)
