@@ -52,6 +52,12 @@ export function stageProjectionTopology(
   const bindingTabs = new Set<string>()
   const acceptedKeys = new Set<string>()
   const changedKeys = new Set<string>()
+  if (!previous) {
+    // Seed accepted-row order first so full rebuilds preserve acceptedByTab and icon rank ordering.
+    for (const key of state.agentStatusByPaneKey.keys()) {
+      changedKeys.add(key)
+    }
+  }
   for (let i = 0; i < changes.length; i += 1) {
     const paneKey = changes[i].paneKey
     acceptedKeys.add(paneKey)
@@ -236,11 +242,6 @@ export function stageProjectionTopology(
       nextFallback.set(row.paneKey, row)
       keys.add(row.paneKey)
       changedKeys.add(row.paneKey)
-    }
-  }
-  if (!previous) {
-    for (const key of state.agentStatusByPaneKey.keys()) {
-      changedKeys.add(key)
     }
   }
   const ownerOf = (tabId: string): string | undefined =>

@@ -3,7 +3,8 @@ import type { AgentStatusChange } from '../contracts/agent-status-contract'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import {
   AcceptedAgentStatusSessionTabIndex,
-  collectSessionRevisionChanges
+  collectSessionRevisionChanges,
+  sessionTabIdOf
 } from './accepted-agent-status-session-tab-index'
 
 export type AgentStatusReplacement = readonly [string, AgentStatusEntry | null]
@@ -116,15 +117,12 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   hasSessionTab(tabId: string): boolean {
     return this.sessionTabIndex.hasTab(this.rows, this.pending, this.moved, tabId)
   }
-
   sessionKeysForTab(tabId: string): Iterable<string> {
     return this.sessionTabIndex.keysForTab(this.rows, this.pending, this.moved, tabId)
   }
-
   sessionTabIds(): Iterable<string> {
     return this.sessionTabIndex.tabIds(this.rows, this.pending)
   }
-
   /** Tabs whose live session identity or iteration order changed since `previous`; null means resync. */
   sessionTabChangesSince(previous: AcceptedAgentStatuses): ReadonlySet<string> | null {
     if (!this.sharesOwner(previous) || this.pending !== null || previous.pending !== null) {
@@ -166,17 +164,14 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   pendingKey(key: string): boolean {
     return this.pending?.has(key) ?? false
   }
-
   get replacementCount(): number {
     return this.operations.length
   }
-
   *replacementsSince(offset: number): IterableIterator<AgentStatusReplacement> {
     for (let index = offset; index < this.operations.length; index++) {
       yield this.operations[index]
     }
   }
-
   stagedKeys(): IterableIterator<string> {
     return (this.pending ?? EMPTY_PENDING_MAP).keys()
   }
@@ -207,13 +202,24 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       return NOOP_COMMIT
     }
     const changes = this.changes()
+    const opTabIds = this.operations.map(([, v]) =>
+      v?.providerSession?.id ? sessionTabIdOf(v) : null
+    )
     const revisionDelta =
       changes.length > 0
         ? collectSessionRevisionChanges(changes, this.moved)
         : { titleChanged: false, sessionChanged: false, changedTabs: null }
     const changedSessionTabs = revisionDelta.changedTabs
     return () => {
-      // Anchor on ownerHead at commit time so nested commits during projection publication never regress revisions.
+      for (let i = 0; i < this.operations.length; i += 1) {
+        const [key, value] = this.operations[i]
+        this.sessionTabIndex.applyOperation(key, value, opTabIds[i])
+        if (value === null) {
+          this.rows.delete(key)
+        } else {
+          this.rows.set(key, value)
+        }
+      }
       this.titleRevision =
         Math.max(this.titleRevision, this.ownerHead.titleRevision, base?.titleRevision ?? 0) +
         Number(revisionDelta.titleChanged)
@@ -223,15 +229,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       this.ownerHead.titleRevision = this.titleRevision
       this.ownerHead.sessionRevision = this.sessionRevision
       this.commitSeq = ++this.ownerHead.commitSeq
-      for (const [key, value] of this.operations) {
-        this.sessionTabIndex.applyOperation(key, value)
-        if (value === null) {
-          this.rows.delete(key)
-        } else {
-          this.rows.set(key, value)
-        }
-      }
-      if (changedSessionTabs && changedSessionTabs.size > 0) {
+      if (changedSessionTabs?.size) {
         this.sessionTabIndex.journal.publish(changedSessionTabs)
       }
       this.sessionTabCursor = this.sessionTabIndex.journal.cursor()

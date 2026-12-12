@@ -517,12 +517,169 @@ describe('createChunkedStore invariants', () => {
       useAppStore.setState({ agentStatusByPaneKey: retryDraft })
     }).toThrow(/reconciliation exceeded maximum re-entrant retries/)
     expect(retryWrites).toBeGreaterThanOrEqual(9)
+    expect(useAppStore.getState().agentStatusByPaneKey.has(retryPaneKey)).toBe(false)
     expect(useAppStore.getState().runtimeEnvironments[0]?.pairedDeviceId).toBe(
       `device-${retryWrites}`
     )
     expect(useAppStore.getState().pairedDeviceIdByEnvironmentId.resolve().get('env-retry')).toBe(
       `device-${retryWrites}`
     )
+
+    // Throwing outer commit after a nested status commit restores projection and delivers nested notifications
+    const nestedKey = 'tab-throw-nested:66666666-6666-4666-8666-666666666666'
+    const rejectedKey = 'tab-throw-outer:77777777-7777-4777-8777-777777777777'
+    let nestedNotifies = 0
+    const unsubNested = useAppStore.getState().agentStatusByPaneKey.subscribe(nestedKey, () => {
+      nestedNotifies += 1
+    })
+    try {
+      let throwReads = 0
+      const throwingEntry = {
+        ...entry,
+        paneKey: rejectedKey,
+        get agentType(): 'claude' {
+          throwReads += 1
+          if (throwReads >= 2) {
+            useAppStore.getState().setAgentStatus(nestedKey, {
+              state: 'working',
+              prompt: 'nested-ok',
+              agentType: 'codex'
+            })
+            throw new Error('outer projection boom')
+          }
+          return 'claude'
+        }
+      }
+      const throwingDraft = useAppStore
+        .getState()
+        .agentStatusByPaneKey.replace([[rejectedKey, throwingEntry]])
+      expect(() => {
+        useAppStore.setState({ agentStatusByPaneKey: throwingDraft })
+      }).toThrow('outer projection boom')
+      expect(useAppStore.getState().agentStatusByPaneKey.has(nestedKey)).toBe(true)
+      expect(useAppStore.getState().agentStatusByPaneKey.has(rejectedKey)).toBe(false)
+      expect(nestedNotifies).toBeGreaterThanOrEqual(1)
+      expect(
+        useAppStore
+          .getState()
+          .agentStatusByPaneKey.projection.terminalLeafAgentTypes('tab-throw-outer')
+      ).toEqual({})
+    } finally {
+      unsubNested()
+    }
+
+    // Rebuilding projection preserves nextRowRevision monotonicity, notification delivery after listener reconciliation, same-pane session removal, and accepted tab fallback order
+    const orderTabId = 'tab-order-preserve'
+    const orderLeafA = '88888888-8888-4888-8888-888888888888'
+    const orderLeafB = '99999999-9999-4999-8999-999999999999'
+    const orderKeyA = `${orderTabId}:${orderLeafA}`
+    const orderKeyB = `${orderTabId}:${orderLeafB}`
+    useAppStore.setState((s) => ({
+      tabsByWorktree: {
+        ...s.tabsByWorktree,
+        'wt-r6': [
+          {
+            id: orderTabId,
+            ptyId: 'pty-r6',
+            worktreeId: 'wt-r6',
+            title: 'Order',
+            customTitle: null,
+            color: null,
+            defaultTitle: 'Terminal 1',
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ]
+      },
+      paneForegroundAgentByPaneKey: {
+        ...s.paneForegroundAgentByPaneKey,
+        [orderKeyB]: {
+          agent: 'codex',
+          shellForeground: false,
+          routingRevoked: false,
+          updatedAt: 1_700_000_000_000
+        }
+      }
+    }))
+    useAppStore.getState().setAgentStatus(orderKeyA, {
+      state: 'working',
+      prompt: 'initial-prompt',
+      agentType: 'claude'
+    })
+    useAppStore.getState().setAgentStatus(orderKeyB, {
+      state: 'working',
+      prompt: 'second-prompt',
+      agentType: 'codex'
+    })
+    // Trigger reconciliation from inside a pane listener and verify notifications do not wedge and list() updates on subsequent prompt writes
+    let listenerReconciled = false
+    let listenerCalls = 0
+    const unsubR6 = useAppStore.getState().agentStatusByPaneKey.subscribe(orderKeyA, () => {
+      listenerCalls += 1
+      if (!listenerReconciled) {
+        listenerReconciled = true
+        let innerReads = 0
+        const samePaneKey = 'tab-same-pane:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+        const samePaneOuter = {
+          ...entry,
+          paneKey: samePaneKey,
+          get agentType(): 'claude' {
+            innerReads += 1
+            if (innerReads === 2) {
+              const innerDraft = useAppStore.getState().agentStatusByPaneKey.replace([
+                [
+                  samePaneKey,
+                  {
+                    ...entry,
+                    paneKey: samePaneKey,
+                    providerSession: { id: 'sess-removed', key: 'session_id' as const }
+                  }
+                ]
+              ])
+              useAppStore.setState({ agentStatusByPaneKey: innerDraft })
+            }
+            return 'claude'
+          }
+        }
+        const beforeInnerRev = useAppStore.getState().agentStatusByPaneKey.sessionRevision
+        const samePaneDraft = useAppStore
+          .getState()
+          .agentStatusByPaneKey.replace([[samePaneKey, samePaneOuter]])
+        useAppStore.setState({ agentStatusByPaneKey: samePaneDraft })
+        // Inner added session (+1), outer removed it (+1) -> revision must advance by 2.
+        expect(useAppStore.getState().agentStatusByPaneKey.sessionRevision).toBe(beforeInnerRev + 2)
+      }
+    })
+    try {
+      useAppStore.getState().setAgentStatus(orderKeyA, {
+        state: 'working',
+        prompt: 'trigger-reconcile',
+        agentType: 'claude'
+      })
+      expect(listenerReconciled).toBe(true)
+      const callsAfterReconcile = listenerCalls
+      // Tab fallback order on layout-less tab must still prefer claude (first accepted key) over codex (foreground-only key).
+      expect(
+        useAppStore.getState().agentStatusByPaneKey.projection.tabBar().tabAgentTypesByTabId[
+          orderTabId
+        ]
+      ).toBe('claude')
+      // Warm list() cache, then update prompt: nextRowRevision must advance past reconciled bucket revision.
+      expect(
+        useAppStore.getState().agentStatusByPaneKey.projection.list('wt-r6')[0]?.entry.prompt
+      ).toBe('trigger-reconcile')
+      useAppStore.getState().setAgentStatus(orderKeyA, {
+        state: 'working',
+        prompt: 'post-reconcile-prompt',
+        agentType: 'claude'
+      })
+      expect(listenerCalls).toBeGreaterThan(callsAfterReconcile)
+      expect(
+        useAppStore.getState().agentStatusByPaneKey.projection.list('wt-r6')[0]?.entry.prompt
+      ).toBe('post-reconcile-prompt')
+    } finally {
+      unsubR6()
+    }
 
     // Throwing subscribeKeys observer must be isolated so later keyed observers still run
     let secondKeyedCalls = 0

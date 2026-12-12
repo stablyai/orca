@@ -120,6 +120,7 @@ export function withStatusTransaction(
     const transaction = createStatusTransaction()
     const agentStatuses = createAgentStatusTransactionOwner()
     let commitDepth = 0
+    let completedWrites = 0
     const wrap = (write: typeof set): typeof set => {
       const wrapped = (partial: StorePartial, replace?: boolean): void => {
         const current = get()
@@ -207,47 +208,64 @@ export function withStatusTransaction(
         } finally {
           transaction.hostStatuses = outerHostStatuses
         }
-        let outerCommitted = false
-        let commitFailed = true
+        const writesBeforeCommit = completedWrites
+        let finalized = false
         commitDepth += 1
         try {
-          agentDraft.commit()
-          outerCommitted = true
-          // Reconcile pairings and agent projection cleanly if a getter re-entered during projection publication.
+          agentDraft.commitProjection()
           let postCommitBase = get()
-          for (let reconcile = 0; postCommitBase !== committedBase; reconcile += 1) {
-            if (reconcile >= MAX_STAGING_RETRIES) {
-              throw new Error(
-                'Status transaction reconciliation exceeded maximum re-entrant retries'
+          if (postCommitBase === committedBase) {
+            agentDraft.commitFinalize()
+            finalized = true
+          } else {
+            // Re-entry interrupted projection publication before status rows committed; reconcile and commit atomically once settled.
+            for (let reconcile = 0; ; reconcile += 1) {
+              if (reconcile >= MAX_STAGING_RETRIES) {
+                throw new Error(
+                  'Status transaction reconciliation exceeded maximum re-entrant retries'
+                )
+              }
+              committedBase = postCommitBase
+              const reconcilePatch = clonePatch(replaceNext !== null ? null : mergePatch)
+              const reconcileView = createDraftOverlay(
+                replaceNext ?? postCommitBase,
+                reconcilePatch
               )
-            }
-            committedBase = postCommitBase
-            const reconcilePatch = clonePatch(replaceNext !== null ? null : mergePatch)
-            const reconcileView = createDraftOverlay(replaceNext ?? postCommitBase, reconcilePatch)
-            stagePairedDeviceIds(postCommitBase, reconcileView, undefined)
-            const reconciledAgent = agentStatuses.reconcile(postCommitBase, reconcileView)
-            if (get() === postCommitBase) {
-              reconciledAgent.commit()
-              agentDraft = reconciledAgent
-              if (replaceNext !== null) {
-                if (hasChangedEntry(replaceNext, reconcilePatch)) {
+              stagePairedDeviceIds(postCommitBase, reconcileView, undefined)
+              const reconciledAgent = agentStatuses.reconcile(postCommitBase, reconcileView)
+              if (get() === postCommitBase) {
+                reconciledAgent.commitProjection()
+                reconciledAgent.commitFinalize()
+                agentDraft = reconciledAgent
+                if (replaceNext !== null && hasChangedEntry(replaceNext, reconcilePatch)) {
                   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging reconciled fields onto replaceNext yields a complete AppState.
                   replaceNext = { ...replaceNext, ...reconcilePatch } as AppState
+                } else if (replaceNext === null) {
+                  mergePatch = reconcilePatch
                 }
-              } else {
-                mergePatch = reconcilePatch
+                finalized = true
+                break
               }
+              postCommitBase = get()
             }
-            postCommitBase = get()
           }
-          commitFailed = false
+        } catch (error) {
+          if (!finalized) {
+            try {
+              const latest = get()
+              agentStatuses.reconcile(latest, latest).commitProjection()
+            } catch {
+              // Preserve the original commit/reconciliation error.
+            }
+          }
+          throw error
         } finally {
           commitDepth -= 1
-          if (commitDepth === 0 && outerCommitted && commitFailed) {
+          if (commitDepth === 0 && !finalized && completedWrites > writesBeforeCommit) {
             try {
               agentStatuses.notify(get().agentStatusByPaneKey)
             } catch {
-              // Preserve the original reconciliation error.
+              // Preserve the original commit/reconciliation error.
             }
           }
         }
@@ -265,6 +283,7 @@ export function withStatusTransaction(
         } else {
           commitRootWrite()
         }
+        completedWrites += 1
         if (commitDepth === 0) {
           agentStatuses.notify(agentDraft.statuses)
         }
