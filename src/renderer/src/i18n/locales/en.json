@@ -31601,7 +31601,8 @@
         "filterEverywhere": "Everywhere",
         "allClearInGroup": "Nothing needs you in {{group}}",
         "showEverywhere": "Show everywhere",
-        "sourceBotSettings": "Bot settings"
+        "sourceBotSettings": "Bot settings",
+        "returnToGroup": "Everywhere. Show items from this group"
       },
       "panel": {
         "membersMore": "Members: {{names}} and {{count}} more",

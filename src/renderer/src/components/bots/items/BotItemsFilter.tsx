@@ -69,6 +69,7 @@ export function BotItemsFilterButton({
   items,
   filter,
   onFilter,
+  triggerRef,
   group = null,
   people = null
 }: {
@@ -76,6 +77,7 @@ export function BotItemsFilterButton({
   items: readonly BotItem[]
   filter: BotItemFilter
   onFilter: (filter: BotItemFilter) => void
+  triggerRef?: React.Ref<HTMLButtonElement>
   group?: BotItemsFilterGroup | null
   people?: BotItemsPeople | null
 }): React.JSX.Element {
@@ -115,6 +117,7 @@ export function BotItemsFilterButton({
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
+              ref={triggerRef}
               variant="ghost"
               size="icon-sm"
               aria-label={
