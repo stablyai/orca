@@ -103,6 +103,10 @@ export const WORK_METHODS = [
   { method: 'agentSession.conversationOutline', params: { sessionId: SESSION } },
   { method: 'agentSession.item', params: { sessionId: SESSION, itemId: 'item-1' } },
   {
+    method: 'agentSession.compactionRecap',
+    params: { sessionId: SESSION, itemId: 'item-1', locale: 'fr' }
+  },
+  {
     method: 'agentSession.backgroundCommand',
     params: {
       sessionId: SESSION,

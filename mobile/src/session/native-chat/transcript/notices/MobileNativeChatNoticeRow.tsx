@@ -6,6 +6,7 @@ import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPerm
 import { useContext, useId, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { AlertCircle, AlertTriangle, CircleCheck, Info } from 'lucide-react-native'
+import { MobileCompactionRecap } from './MobileCompactionRecap'
 import { MobileNativeChatInterruptedContinueButton } from './MobileNativeChatInterruptedContinueButton'
 import {
   nativeChatNoticeBlock,
@@ -190,8 +191,16 @@ export function MobileNativeChatNoticeRow({
     }
     case 'divider':
       return <MobileNativeChatDivider label={copy[look.label]} fontScale={fontScale} />
-    case 'compaction':
-      return <MobileNativeChatCompactionDivider {...{ look, fontScale }} failureText={lineText} />
+    case 'compaction': {
+      const divider = (
+        <MobileNativeChatCompactionDivider {...{ look, fontScale }} failureText={lineText} />
+      )
+      return look.failure ? (
+        divider
+      ) : (
+        <MobileCompactionRecap messageId={cardId}>{divider}</MobileCompactionRecap>
+      )
+    }
     case 'harness-switched':
       return (
         <MobileNativeChatDivider

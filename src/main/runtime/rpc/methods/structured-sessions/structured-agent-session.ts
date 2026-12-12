@@ -7,6 +7,7 @@ import { STRUCTURED_AGENT_SESSION_MCP_METHODS } from './catalog/structured-agent
 import { STRUCTURED_AGENT_SESSION_MCP_APP_METHODS } from './catalog/structured-agent-session-mcp-app'
 import { STRUCTURED_AGENT_SESSION_AUTO_REVIEW_METHODS } from './conversation/structured-agent-session-auto-review-approval'
 import { STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS } from './catalog/structured-agent-session-account-usage'
+import { COMPACTION_RECAP_METHOD } from './conversation/structured-agent-session-compaction-recap'
 import { STRUCTURED_AGENT_SESSION_SIGN_IN_ENV_METHODS } from './catalog/structured-agent-session-sign-in-env'
 import { STRUCTURED_AGENT_SESSION_USAGE_LIMIT_CONTINUE_METHODS } from './catalog/structured-agent-session-usage-limit-continue'
 import { STRUCTURED_AGENT_SESSION_SKIP_ASYNC_QUESTIONS_METHODS } from './conversation/structured-agent-session-skip-async-questions'
@@ -56,7 +57,6 @@ import { STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS } from './history/struct
 import { STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS } from './catalog/structured-agent-session-options-read'
 import {
   AttachParams,
-  ConversationCommandParams,
   CreateParams,
   CreateSupportParams,
   FindParams,
@@ -71,7 +71,7 @@ import '../../../../../shared/rpc-contract/structured-agent-session/structured-a
 import '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
 import '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { sendStructuredAgentSessionForClient } from './conversation/structured-agent-session-send-compatibility'
-import { runConversationCommandForClient } from './conversation/structured-agent-session-conversation-command'
+import { STRUCTURED_AGENT_SESSION_CONVERSATION_COMMAND_METHOD } from './conversation/structured-agent-session-conversation-command'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { refusingStructuredAgentSessionCreatesClosedFirst } from './creation/structured-agent-session-close-before-create'
@@ -105,13 +105,8 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       )
     }
   }),
-  defineMethod({
-    name: 'agentSession.conversationCommand',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: ConversationCommandParams,
-    handler: runConversationCommandForClient
-  }),
+  STRUCTURED_AGENT_SESSION_CONVERSATION_COMMAND_METHOD,
+  COMPACTION_RECAP_METHOD,
   defineMethod({
     name: 'agentSession.createSupport',
     permission: 'workspace',

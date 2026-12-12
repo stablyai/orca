@@ -38,6 +38,7 @@ import {
   type BotContextChange
 } from '../../../../../../shared/bots/bot-context-note'
 import { NativeChatDividerRow } from '../../NativeChatDividerRow'
+import { CodexCompactionRecap } from './CodexCompactionRecap'
 import { NativeChatCompactionNotice } from './NativeChatCompactionNotice'
 import { NativeChatHostStatusLine } from './NativeChatHostStatusLine'
 import * as Details from '../diagnostics/NativeChatProviderDetails'
@@ -130,7 +131,12 @@ export function NativeChatNoticeRow({
     )
   }
   if (look.kind === 'compaction') {
-    return <NativeChatCompactionNotice look={look} agentName={agentName} />
+    const divider = <NativeChatCompactionNotice look={look} agentName={agentName} />
+    return look.failure ? (
+      divider
+    ) : (
+      <CodexCompactionRecap messageId={messageId}>{divider}</CodexCompactionRecap>
+    )
   }
   if (look.kind === 'command-output') {
     // Why: command output is laid out in columns; proportional type breaks its grid.

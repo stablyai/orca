@@ -9,6 +9,7 @@ import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
 import { useMobileNativeChatDockedTaskList } from './input/tasks/use-mobile-native-chat-docked-task-list'
+import { useMobileCompactionRecap } from './transcript/notices/MobileCompactionRecap'
 import type { MobileNativeChatImageAttachments } from './composer/attachments/use-mobile-native-chat-image-attachments'
 import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 import { useMobileNativeChatFiles } from './links/use-mobile-native-chat-files'
@@ -205,9 +206,12 @@ export function MobileNativeChatOverlayContent({
   const host = { hostId, client: imageSource?.client ?? null, connState }
   const accounts = useMobileChatAccountSheets(agent, host, usageLimit, onOpenAccounts, onToast)
   const cliUpdate = useMobileChatCliUpdate({ client: imageSource?.client ?? null, connState })
+  const recapBlocked = !!inputLockReason || !!hostOutage || connState !== 'connected'
+  const recap = useMobileCompactionRecap(controller, recapBlocked)
   const noticeView = useMemo(
     () => ({
       hostName,
+      recap,
       ...(agent ? { agentName: tuiAgentDisplayName(agent) ?? agent } : {}),
       onRunInTerminal: runInTerminal,
       usageLimit,
@@ -231,6 +235,7 @@ export function MobileNativeChatOverlayContent({
     }),
     [
       hostName,
+      recap,
       agent,
       continuation,
       onClearSendError,
@@ -255,7 +260,7 @@ export function MobileNativeChatOverlayContent({
     >
       <MobileMarkdownLinksContext.Provider value={markdownLinks}>
         <MobileQueuedMessageComposerContext.Provider value={queuedComposerContext}>
-          <View style={styles.overlay}>
+          <View style={StyleSheet.absoluteFill}>
             <MobileNativeChatVisualContext.Provider value={visuals}>
               <MobileNativeChatRootItemSourceContext.Provider value={detailSource}>
                 <MobileNativeChatReplyRevealsContext.Provider value={replyReveals}>
@@ -388,7 +393,3 @@ export function MobileNativeChatOverlayContent({
     </MobileMarkdownSlackPeopleContext.Provider>
   )
 }
-
-const styles = StyleSheet.create({
-  overlay: StyleSheet.absoluteFill
-})

@@ -23436,6 +23436,12 @@
         "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
         "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
         "harnessSwitched": "Switched from {{from}} to {{to}}",
+        "recapFailed": "Could not generate the recap.",
+        "recapTitle": "Codex reconstruction",
+        "recapLoading": "Codex is reconstructing the context…",
+        "recapRetry": "Try again",
+        "askCodexRecap": "See what Codex remembers",
+        "recapHint": "Uses one model request to reconstruct the current context, including later messages.",
         "compactionTokens": "{{before}} → {{after}} tokens",
         "compactionTokensBefore": "from {{before}} tokens",
         "compactionTokensAfter": "now {{after}} tokens"

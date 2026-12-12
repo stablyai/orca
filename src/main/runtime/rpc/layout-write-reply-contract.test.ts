@@ -424,6 +424,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'terminal.setViewerColors',
   // Chat conversation reads, messages, approvals and options: no tab placement.
   'agentSession.accountUsage',
+  'agentSession.compactionRecap',
   'agentSession.acknowledgeAttention',
   'agentSession.agents',
   'agentSession.approveAutoReviewDenial',
