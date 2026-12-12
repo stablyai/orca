@@ -27,7 +27,8 @@ async function cursorChildEnv(
       resolveEnvironment: async () => ({ PATH: 'bin', HOME: '/home/me', ...shellEnv }),
       resolveCommand: () => '/opt/cursor/cursor-agent',
       homePath: '/home/me',
-      inheritedEnv: { PATH: 'bin', ...shellEnv }
+      inheritedEnv: { PATH: 'bin', ...shellEnv },
+      dataDirectory: '/home/me/.orca-data'
     }
   )
   return resolveProviderChildEnv(invocation, { PATH: 'bin', ...shellEnv })
