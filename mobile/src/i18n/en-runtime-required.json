@@ -506,6 +506,23 @@
     }
   },
   "chat": {
+    "approval": {
+      "allow": "Allow",
+      "allowForSession": "Allow for this session",
+      "allowToolCallTitle": "Allow this tool call?",
+      "applyFileChangesTitle": "Apply file changes?",
+      "approveActionTitle": "Approve this action?",
+      "approvePlan": "Approve plan",
+      "deny": "Deny",
+      "keepPlanning": "Keep planning",
+      "no": "No",
+      "planReviewTitle": "Review proposed plan",
+      "runCommandTitle": "Run a command?",
+      "stop": "Stop",
+      "title": "Allow {{value0}}?",
+      "writeAccess": "Write access: {{value0}}",
+      "yes": "Yes"
+    },
     "botCards": {
       "memory": {
         "added": "Added",

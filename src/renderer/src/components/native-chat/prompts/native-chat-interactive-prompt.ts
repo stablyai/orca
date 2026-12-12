@@ -9,6 +9,28 @@ const PIECES: Record<keyof typeof COPY, (values?: { value0: string }) => string>
   title: (values) => translate('components.native-chat.approval.title', COPY.title, values),
   allow: () => translate('components.native-chat.approval.allow', COPY.allow),
   deny: () => translate('components.native-chat.approval.deny', COPY.deny),
+  allowForSession: () =>
+    translate('components.native-chat.approval.allowForSession', COPY.allowForSession),
+  stop: () => translate('components.native-chat.approval.stop', COPY.stop),
+  yes: () => translate('components.native-chat.approval.yes', COPY.yes),
+  no: () => translate('components.native-chat.approval.no', COPY.no),
+  approvePlan: () => translate('components.native-chat.approval.plan.approve', COPY.approvePlan),
+  keepPlanning: () =>
+    translate('components.native-chat.approval.plan.keepPlanning', COPY.keepPlanning),
+  applyFileChangesTitle: () =>
+    translate('components.native-chat.approval.applyFileChanges.title', COPY.applyFileChangesTitle),
+  writeAccess: (values) =>
+    translate(
+      'components.native-chat.approval.applyFileChanges.writeAccess',
+      COPY.writeAccess,
+      values
+    ),
+  runCommandTitle: () =>
+    translate('components.native-chat.approval.runCommandTitle', COPY.runCommandTitle),
+  approveActionTitle: () =>
+    translate('components.native-chat.approval.approveActionTitle', COPY.approveActionTitle),
+  allowToolCallTitle: () =>
+    translate('components.native-chat.approval.allowToolCallTitle', COPY.allowToolCallTitle),
   planReviewTitle: () =>
     translate('components.native-chat.approval.plan.reviewTitle', COPY.planReviewTitle),
   planRefineHint: () =>
