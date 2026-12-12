@@ -20,6 +20,27 @@ describe('GitHub reference links', () => {
     expect(linksIn('row \\#1 here, plus #2')).toEqual(['#2'])
   })
 
+  it('keeps escapes in a retained block while the next paragraph grows', () => {
+    const paragraph = 'see \\#1 and #2\n\n'
+    const reply = (tail: string) => (
+      <CommentMarkdown
+        variant="document"
+        content={paragraph + tail}
+        githubRepo={githubRepo}
+        growing
+      />
+    )
+    const view = render(reply('next'))
+    view.rerender(reply('next paragraph'))
+    expect(Array.from(view.container.querySelectorAll('a'), (a) => a.textContent)).toEqual(['#2'])
+    expect(view.container.textContent).toContain('see #1 and #2')
+  })
+
+  it('keeps escapes aligned after GFM removes the task checkbox gap', () => {
+    expect(linksIn('- [ ] \\#3 then #4')).toEqual(['#4'])
+    expect(linksIn('- [ ] \\##1')).toEqual(['#1'])
+  })
+
   it('decides escaping at the hash of a qualified reference', () => {
     expect(linksIn('acme/widgets\\#1 and acme/widgets#2')).toEqual(['acme/widgets#2'])
   })

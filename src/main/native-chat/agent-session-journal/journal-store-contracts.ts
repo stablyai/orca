@@ -1,3 +1,4 @@
+import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import type { JournalOpenRecoveryResult } from './journal-sql-open-command'
 import type { JournalItemEcho } from './projection/journal-item-echo'
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
@@ -66,6 +67,15 @@ export type JournalPromptMutationInput = {
   expectedRevision: number
   kind?: 'approval' | 'question'
   resolution: AgentJournalResolution
+  options: JournalItemAppendOptions
+  /** A card Cancel after its own Stop or interrupt: its dismissal replaces the cancellation that
+   *  Stop or interrupt led the provider to write first. */
+  replacesProviderCancel?: true
+}
+
+/** Marks answered questions as handed to the provider; an item no longer resolved is left alone. */
+export type JournalPromptDeliveredInput = {
+  delivered: readonly string[]
   options: JournalItemAppendOptions
 }
 
@@ -242,7 +252,7 @@ export type JournalQueuedMessagesDeps = {
   readOnly: () => boolean
   state: () => JournalReducerState
   /** Fallback pause boundary when this handle could not write its reopen mark. */
-  reopenFloor: () => AgentJournalCursor | null
+  reopenFloor: () => JournalReopenFloor | null
   writer: JournalRowWriter
   /** Notify after legacy deletion that appends no row. */
   committed: () => void

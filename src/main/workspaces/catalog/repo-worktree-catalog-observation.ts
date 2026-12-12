@@ -36,6 +36,9 @@ export type WorktreeCatalogObservation = {
   witness: WorktreeCatalogWitness | undefined
   /** Scan end (scan start when fingerprinted before the scan), or the latest verifier answer that let a reader reuse these rows. */
   confirmedAt: number
+  /** Consecutive unavailable-root failures on this entry; drives desktop and runtime backoff reuse. */
+  unavailableRootFailureCount?: number
+  unavailableRootBackoffMs?: number
 }
 
 export type WorktreeCatalogFlightPlan = {

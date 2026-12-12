@@ -1,8 +1,8 @@
-// Atomic async JSON state store for local Telegram bots (~/.orca/telegram/state.json).
+// Atomic async JSON state store for local Telegram bots.
 import { chmod, mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { connectorStateFolder } from '../bots/profile-state-root'
 import {
   emptyTelegramBotState,
   parsePersistedTelegramState,
@@ -22,8 +22,8 @@ const MAX_SEEN_PEOPLE_PER_BOT = 2_000
 const MAX_GROUPS_PER_BOT = 256
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
-export function defaultTelegramStatePath(): string {
-  return join(homedir(), '.orca', 'telegram', 'state.json')
+export function defaultTelegramStatePath(userDataPath?: string): string {
+  return join(connectorStateFolder('telegram', userDataPath), 'state.json')
 }
 
 export class TelegramStateStore {
@@ -130,8 +130,8 @@ export class TelegramStateStore {
     await this.load()
     const bot = this.ensureBot(telegramBotId)
     bot.seenPeople[person.userId] = { ...person, lastSeenAt: now }
-    const entries = Object.entries(bot.seenPeople)
-    if (entries.length > MAX_SEEN_PEOPLE_PER_BOT) {
+    if (Object.keys(bot.seenPeople).length > MAX_SEEN_PEOPLE_PER_BOT) {
+      const entries = Object.entries(bot.seenPeople)
       entries.sort((a, b) => b[1].lastSeenAt - a[1].lastSeenAt)
       bot.seenPeople = Object.fromEntries(entries.slice(0, MAX_SEEN_PEOPLE_PER_BOT))
     }
