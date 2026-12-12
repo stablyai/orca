@@ -51,17 +51,17 @@ export function openBotItemInHome(uid: string, ownerBotId?: string): void {
 export type BotItemNumberOpen = 'opened' | 'missing' | 'unreachable' | 'cancelled'
 
 /**
- * An agent's link to its tracked work (`item:<n>`): the item with that number on `home`'s computer,
+ * An agent's link to its tracked work (`item:<n>`, or an ask's uid): that item on `home`'s computer,
  * shown in the panel botItemPanel picks. `openPage` shows a bot's page first where that panel is
  * another bot's (`always`: every time, as a link opened from outside does).
  */
 export async function openBotItemNumber(
   home: { bot: BotRef; group: boolean },
-  number: number,
+  number: number | string,
   openPage: (bot: Bot) => boolean,
   options: { always?: Bot; signal?: AbortSignal; fromOwnerRouting?: boolean } = {}
 ): Promise<BotItemNumberOpen> {
-  if (!options.fromOwnerRouting && !home.group) {
+  if (!options.fromOwnerRouting && !home.group && typeof number === 'number') {
     const homeBot = readHostBots(home.bot.hostId).find((entry) => entry.id === home.bot.id)
     if (homeBot && routeBotOpen(homeBot, { kind: 'itemNumber', number })) {
       return 'opened'

@@ -14,15 +14,16 @@ import {
 } from './electron-notification-chosen-sound'
 import { retainNotificationUntilRelease } from '../ipc/notifications/native-notification-lifecycle'
 import {
-  type NotificationClickRoute,
+  openBotItemNoticeClickRoute,
   openNotificationClickRoute,
+  resolveBotItemNoticeClickRoute,
   resolveChatNoticeClickRoute
 } from '../ipc/notifications/notification-click-route'
 
-function openOnClick(notification: Notification, route: NotificationClickRoute): void {
+function openOnClick(notification: Notification, open: () => void): void {
   const click = (): void => {
     release()
-    void openNotificationClickRoute(route)
+    open()
   }
   // Retained so the click listener outlives garbage collection until the banner leaves.
   const release = retainNotificationUntilRelease(notification, () => {
@@ -36,15 +37,21 @@ function openOnClick(notification: Notification, route: NotificationClickRoute):
 export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
   translateNotification: translateMain,
   isAwayForMobileNotifications: () => readDesktopAwayState(powerMonitor),
-  showNotification: ({ title, body, sound, worktreeId, paneKey }) => {
+  showNotification: ({ title, body, sound, worktreeId, paneKey, executionHost }) => {
     if (!Notification.isSupported()) {
       return false
     }
-    const clickRoute = resolveChatNoticeClickRoute(worktreeId, paneKey)
+    const chatRoute = executionHost ? null : resolveChatNoticeClickRoute(worktreeId, paneKey)
+    const itemRoute = resolveBotItemNoticeClickRoute(worktreeId, paneKey, executionHost)
+    const open = chatRoute
+      ? () => void openNotificationClickRoute(chatRoute)
+      : itemRoute
+        ? () => openBotItemNoticeClickRoute(itemRoute)
+        : null
     const show = ({ silent, play }: ChosenNotificationSound): void => {
       const notification = new Notification({ title, body, silent })
-      if (clickRoute) {
-        openOnClick(notification, clickRoute)
+      if (open) {
+        openOnClick(notification, open)
       }
       showDesktopNotification(notification)
       play?.()

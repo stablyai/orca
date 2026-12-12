@@ -40,7 +40,8 @@ async function openConnectorLink(source: string, sharing: boolean | null = true)
       },
       ui: {
         consumePendingBotLink: async () => pending.shift() ?? null,
-        onBotLinkPending: () => () => {}
+        onBotLinkPending: () => () => {},
+        onOpenBotItemNotice: () => () => {}
       }
     }
   })

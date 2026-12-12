@@ -328,7 +328,7 @@ export class RuntimeMobileNotificationController {
         volume: settings.customSoundVolume
       }
       try {
-        getRuntimeDesktopSurface().showNotification({ title, body, sound, worktreeId, paneKey })
+        getRuntimeDesktopSurface().showNotification({ ...notice, sound })
       } catch {
         // Headless runtimes still relay the notice to phones.
       }
