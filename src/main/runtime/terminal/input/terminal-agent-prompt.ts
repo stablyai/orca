@@ -220,7 +220,8 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     }
     const submits = withheldFor
       ? 0
-      : submitWithPaste
+      : // Why: only a send to a pane read as OMP retries the joined paste-and-Enter write.
+        submitWithPaste && this.getPtyAgent(ptyId) !== 'omp'
         ? 1
         : 1 +
           (await this.resubmitHeldAgentPromptForSend(
