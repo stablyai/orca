@@ -1,4 +1,5 @@
 import type React from 'react'
+import { AppWindow, Folder, GitFork } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '../../../store/index'
@@ -119,7 +120,7 @@ function GeneralPaneView({
     title: t('auto.components.settings.Settings.7807c11c4d', 'General')
   })
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <GeneralRootSettings {...props} query={query} showNavigation={showNavigation} />
       {query.trim() && !showNavigation ? (
         <GeneralSearchResults query={query} onSelect={props.onSelectSubPage} />
@@ -169,6 +170,63 @@ function GeneralRootSettings({
   }
   return (
     <>
+      {showNavigation || showRuntime || showDefaultWorktreeHost ? (
+        <SettingsGroup title={t('settings.general.workspaces.title', 'Workspaces')}>
+          {showNavigation ? (
+            <>
+              <SettingsNavigationRow
+                icon={<Folder className="size-4" />}
+                title={getGeneralSubPageTitle('folder', t)}
+                path={settings.workspaceDir}
+                value={
+                  nestWorkspaces.setting.state !== 'ready'
+                    ? undefined
+                    : nestWorkspaces.setting.value
+                      ? t('settings.general.folder.perProject', 'Folder per project')
+                      : t('settings.general.folder.oneFolder', 'One folder')
+                }
+                onClick={() => onSelectSubPage('folder')}
+              />
+              <SettingsNavigationRow
+                icon={<GitFork className="size-4" />}
+                title={getGeneralSubPageTitle('worktrees', t)}
+                description={t(
+                  'settings.general.worktrees.description',
+                  'Claude Code, GSD and other locations'
+                )}
+                value={visibilitySummary}
+                onClick={() => onSelectSubPage('worktrees')}
+              />
+              <SettingsNavigationRow
+                icon={<AppWindow className="size-4" />}
+                title={getGeneralSubPageTitle('open-in', t)}
+                description={t(
+                  'settings.general.openIn.description',
+                  'Apps in a workspace’s Open in menu'
+                )}
+                value={
+                  settings.openInApplications?.map((application) => application.label).join(', ') ||
+                  t('settings.general.openIn.none', 'No apps added')
+                }
+                onClick={() => onSelectSubPage('open-in')}
+              />
+            </>
+          ) : null}
+          {showDefaultWorktreeHost ? (
+            <DefaultWorktreeHostSetting settings={settings} updateSettings={updateSettings} />
+          ) : null}
+          {showRuntime ? (
+            <DefaultWindowsProjectRuntimeSetting
+              settings={settings}
+              updateSettings={updateSettings}
+              wslSupportedPlatform={Boolean(wslSupportedPlatform)}
+              wslAvailable={Boolean(wslAvailable)}
+              wslDistros={wslDistros}
+              wslCapabilitiesLoading={Boolean(wslCapabilitiesLoading)}
+            />
+          ) : null}
+        </SettingsGroup>
+      ) : null}
       {matchesSettingsSearch(query, tabsEntries) ? (
         <SettingsGroup title={t('settings.general.tabs.title', 'Tabs')}>
           <RecentTabOrderControl
@@ -212,61 +270,6 @@ function GeneralRootSettings({
           </SearchableSetting>
         </SettingsGroup>
       ) : null}
-      {showNavigation || showRuntime || showDefaultWorktreeHost ? (
-        <SettingsGroup title={t('settings.general.workspaces.title', 'Workspaces')}>
-          {showNavigation ? (
-            <>
-              <SettingsNavigationRow
-                title={getGeneralSubPageTitle('folder', t)}
-                description={settings.workspaceDir}
-                value={
-                  nestWorkspaces.setting.state !== 'ready'
-                    ? undefined
-                    : nestWorkspaces.setting.value
-                      ? t('settings.general.folder.perProject', 'Folder per project')
-                      : t('settings.general.folder.oneFolder', 'One folder')
-                }
-                onClick={() => onSelectSubPage('folder')}
-              />
-              <SettingsNavigationRow
-                title={getGeneralSubPageTitle('worktrees', t)}
-                description={t(
-                  'settings.general.worktrees.description',
-                  'Claude Code, GSD and other locations'
-                )}
-                value={visibilitySummary}
-                onClick={() => onSelectSubPage('worktrees')}
-              />
-              <SettingsNavigationRow
-                title={getGeneralSubPageTitle('open-in', t)}
-                description={t(
-                  'settings.general.openIn.description',
-                  'Apps in a workspace’s Open in menu'
-                )}
-                value={
-                  settings.openInApplications?.map((application) => application.label).join(', ') ||
-                  t('settings.general.openIn.none', 'No apps added')
-                }
-                onClick={() => onSelectSubPage('open-in')}
-              />
-            </>
-          ) : null}
-          {showDefaultWorktreeHost ? (
-            <DefaultWorktreeHostSetting settings={settings} updateSettings={updateSettings} />
-          ) : null}
-          {showRuntime ? (
-            <DefaultWindowsProjectRuntimeSetting
-              settings={settings}
-              updateSettings={updateSettings}
-              wslSupportedPlatform={Boolean(wslSupportedPlatform)}
-              wslAvailable={Boolean(wslAvailable)}
-              wslDistros={wslDistros}
-              wslCapabilitiesLoading={Boolean(wslCapabilitiesLoading)}
-            />
-          ) : null}
-        </SettingsGroup>
-      ) : null}
-      <GeneralConfirmationsSection settings={settings} updateSettings={updateSettings} />
       {showNavigation || matchesSettingsSearch(query, autoSaveEntries) ? (
         <SettingsGroup
           title={t('auto.components.settings.GeneralEditorSettingsSection.45c6e85c4d', 'Editor')}
@@ -289,6 +292,7 @@ function GeneralRootSettings({
           ) : null}
         </SettingsGroup>
       ) : null}
+      <GeneralConfirmationsSection settings={settings} updateSettings={updateSettings} />
       {matchesSettingsSearch(query, getGeneralCliSearchEntries()) ? (
         <CliSection
           currentPlatform={getDesktopPlatformFromUserAgent(navigator.userAgent)}

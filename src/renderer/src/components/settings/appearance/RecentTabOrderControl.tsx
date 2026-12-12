@@ -15,18 +15,24 @@ export function RecentTabOrderControl({
   updateSettings: (updates: { ctrlTabOrderMode?: CtrlTabOrderMode }) => Promise<void> | void
 }): React.JSX.Element {
   const t = useTranslate()
+  const labelId = React.useId()
+  const descriptionId = React.useId()
+  const description = t(
+    'settings.general.tabs.orderHelp',
+    'Cycle through tabs by last use or by position.'
+  )
   return (
     <SearchableSetting
       title={t('auto.components.settings.RecentTabOrderControl.b5cfdc0198', 'Tab order')}
-      description={t(
-        'auto.components.settings.RecentTabOrderControl.a867a0889f',
-        'Recent or tab strip.'
-      )}
+      description={description}
       keywords={keywords}
       className="max-w-none"
     >
       <SettingsRow
         label={t('auto.components.settings.RecentTabOrderControl.b5cfdc0198', 'Tab order')}
+        labelId={labelId}
+        description={description}
+        descriptionId={descriptionId}
         control={
           <Select
             value={ctrlTabOrderMode}
@@ -34,7 +40,11 @@ export function RecentTabOrderControl({
               void updateSettings({ ctrlTabOrderMode: value as CtrlTabOrderMode })
             }
           >
-            <SelectTrigger className="w-[180px]">
+            <SelectTrigger
+              aria-labelledby={labelId}
+              aria-describedby={descriptionId}
+              className="min-w-32 max-w-full"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

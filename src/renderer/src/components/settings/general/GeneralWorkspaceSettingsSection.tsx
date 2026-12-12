@@ -1,5 +1,5 @@
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
-import { getGeneralSubPageTitle, type GeneralSubPage } from './general-sub-pages'
+import type { GeneralSubPage } from './general-sub-pages'
 import type React from 'react'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -58,7 +58,7 @@ export function GeneralWorkspaceSettingsSection({
   const nestWorkspaces = useNestWorkspacesSetting(hostScope, settings, updateSettings)
   const nested = nestWorkspaces.setting.state === 'ready' && nestWorkspaces.setting.value
   return (
-    <SettingsGroup title={getGeneralSubPageTitle(page, t)}>
+    <SettingsGroup>
       {page === 'folder' ? (
         <div>
           <WorkspaceDirectorySetting settings={settings} updateSettings={updateSettings} />

@@ -813,7 +813,6 @@
           "084d8fac5b": "Privacy & Security",
           "23931df7e8": "Remote Hosts",
           "23c6874fdf": "AI Capabilities",
-          "8bd117d669": "Interface",
           "9abb9be3bc": "Set Up",
           "e1578cd4bc": "Workflows"
         },
@@ -3617,6 +3616,9 @@
         "staleTerminals_one": "{{count}} agent terminal uses an older MCP setup",
         "staleTerminals_other": "{{count}} agent terminals use an older MCP setup"
       }
+    },
+    "navigation": {
+      "preferences": "Preferences"
     },
     "network": {
       "proxyUrlErrors": {

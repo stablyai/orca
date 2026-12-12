@@ -1977,6 +1977,9 @@
       "hostUnsupported": "{{host}} üzerinde Artifact yayımlama kullanılamıyor."
     },
     "navigation": {
+      "preferences": "Tercihler",
+      "browse": "Ayarlara göz at",
+      "skip": "Ayarlar içeriğine geç",
       "accounts": {
         "description": "Claude, Codex, Antigravity, OpenCode Go, MiniMax ve Grok için isteğe bağlı hesap değiştirme ve kullanım ayarları."
       }
@@ -2036,6 +2039,7 @@
         "description": "Claude Code, GSD ve diğer konumlar"
       },
       "tabs": {
+        "orderHelp": "Sekmeler arasında son kullanıma veya konuma göre geçiş yapın.",
         "title": "Sekmeler"
       },
       "previewTabs": {
@@ -4543,7 +4547,6 @@
         "b35e92364b": "Bilgisayar Kullanımı",
         "cd50cec5d7": "Orca üzerinden birden fazla kodlama ajanını koordine edin.",
         "58a868e8e4": "Orkestrasyon",
-        "7c79d3b7bf": "Opsiyonel",
         "f70ac54d38": "AI Sağlayıcı Hesapları",
         "4121f7a0a2": "AI ajanlarını yönetin, bir varsayılan belirleyin ve komutları özelleştirin.",
         "b49abbd2f7": "Ajanlar",
@@ -11334,7 +11337,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "Sekme şeridi sırası",
           "6e6a3fcc61": "En son",
-          "a867a0889f": "Son kullanılan veya sekme şeridi sırası.",
           "b5cfdc0198": "Sekme Sırası"
         },
         "RepositoryHooksSection": {
@@ -11691,7 +11693,6 @@
           "cfa34f4465": "Branch adlandırması, taban ref'leri ve Git AI Yazarı.",
           "b07041697f": "GitHub, GitLab, Linear ve kaynak barındırma hizmetlerine bağlanın.",
           "c9ca101a3b": "Entegrasyonlar",
-          "f9b77539fd": "Çalışma alanı varsayılanları, uygulama kurulumu ve bakım.",
           "7807c11c4d": "Genel",
           "6855b0f77d": "Orca'yı paralel ajan çalışması için kullanışlı kılan temel iş akışlarını tamamlayın.",
           "6d119427ef": "Başlangıç kontrol listesi",
@@ -11708,7 +11709,6 @@
           "17bdee4ff1": "Kaydedilmemiş yapay zekâ ayarları atılsın mı?",
           "084d8fac5b": "Gizlilik ve Güvenlik",
           "23931df7e8": "Uzak Sunucular",
-          "8bd117d669": "Arayüz",
           "e1578cd4bc": "İş Akışları",
           "9abb9be3bc": "Kurulum",
           "23c6874fdf": "AI Özellikleri",

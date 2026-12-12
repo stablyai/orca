@@ -1100,6 +1100,7 @@
         "description": "工作区“打开方式”菜单中的应用"
       },
       "tabs": {
+        "orderHelp": "按最近使用顺序或位置切换标签页。",
         "title": "标签页"
       },
       "about": {
@@ -1772,6 +1773,9 @@
       }
     },
     "navigation": {
+      "preferences": "偏好设置",
+      "browse": "浏览设置",
+      "skip": "跳到设置内容",
       "accounts": {
         "description": "可以选择为 Claude、Codex、Antigravity、OpenCode Go、MiniMax 和 Grok 配置账户切换和用量"
       }
@@ -3560,7 +3564,6 @@
         "b35e92364b": "计算机控制",
         "cd50cec5d7": "通过 Orca 协调多个编码智能体",
         "58a868e8e4": "编排",
-        "7c79d3b7bf": "可选",
         "f70ac54d38": "AI 提供商账户",
         "4121f7a0a2": "管理智能体、默认项与命令",
         "b49abbd2f7": "智能体",
@@ -10273,7 +10276,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "标签条顺序",
           "6e6a3fcc61": "最近使用",
-          "a867a0889f": "最近或标签栏",
           "b5cfdc0198": "标签页顺序"
         },
         "RepositoryHooksSection": {
@@ -10630,7 +10632,6 @@
           "cfa34f4465": "分支命名、基础引用和 Git AI Author",
           "b07041697f": "连接 GitHub、GitLab、Linear 和代码托管服务",
           "c9ca101a3b": "集成",
-          "f9b77539fd": "工作区默认值、应用设置与维护",
           "7807c11c4d": "通用",
           "6855b0f77d": "完成 Orca 并行智能体工作流所需的核心步骤",
           "6d119427ef": "入门清单",
@@ -10647,7 +10648,6 @@
           "17bdee4ff1": "放弃未保存的 AI 设置？",
           "084d8fac5b": "隐私与安全",
           "23931df7e8": "远程主机",
-          "8bd117d669": "界面",
           "e1578cd4bc": "工作流程",
           "9abb9be3bc": "初始设置",
           "23c6874fdf": "AI 能力",
