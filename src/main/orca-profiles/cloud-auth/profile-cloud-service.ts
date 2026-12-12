@@ -39,6 +39,7 @@ import {
   startOrcaCloudSignInProgress
 } from './profile-cloud-sign-in-progress'
 import { clearRelayRegionPreferenceCache } from '../../runtime/mobile-cloud-relay/region-selection/relay-region-preference'
+import { describeOrcaCloudTransportError, OrcaCloudTransportError } from './profile-cloud-transport'
 
 import './profile-cloud-capability-refresh'
 import {
@@ -133,18 +134,15 @@ export async function connectCurrentOrcaProfile(
       profiles: outcome.list.profiles
     })
   } catch (error) {
+    if (error instanceof OrcaCloudTransportError) {
+      console.warn('[orca-cloud] Cloud transport failure:', describeOrcaCloudTransportError(error))
+    }
     const message = error instanceof Error ? error.message : String(error)
-    if (
-      message === 'orca_cloud_auth_timeout' &&
-      connectAttempts.isNewestCloudConnectAttempt(attempt)
-    ) {
+    const timedOut = message === 'orca_cloud_auth_timeout'
+    if (timedOut && connectAttempts.isNewestCloudConnectAttempt(attempt)) {
       return finish({ status: 'timed-out', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })
     }
-    if (
-      message === 'orca_cloud_auth_timeout' ||
-      message === 'orca_cloud_auth_denied' ||
-      message === 'orca_cloud_auth_cancelled'
-    ) {
+    if (timedOut || ['orca_cloud_auth_denied', 'orca_cloud_auth_cancelled'].includes(message)) {
       return finish({ status: 'cancelled', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })
     }
     return finish({
