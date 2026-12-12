@@ -2509,6 +2509,15 @@
           "label": "Large chat history",
           "description": "Suggest deleting Orca chats with their workspace when chat history grows large."
         }
+      },
+      "claudeUsageLimit": {
+        "label": "Claude usage near limit",
+        "description": "The selected Claude account reaches {{session}}% of its 5-hour limit or {{weekly}}% of its weekly limit. Once per window.",
+        "search": {
+          "claude": "claude",
+          "usage": "usage",
+          "limit": "limit"
+        }
       }
     },
     "automaticUpdates": {
@@ -27983,7 +27992,16 @@
         "about": "About Claude usage polling"
       },
       "organizationSuffix": "Organization ···{{suffix}}",
-      "personalOrganization": "Personal"
+      "personalOrganization": "Personal",
+      "usageLimitNotice": {
+        "systemAccount": "Your Claude login",
+        "session": "5-hour",
+        "weekly": "weekly",
+        "fableWeekly": "Fable weekly",
+        "title": "Claude is near its usage limit",
+        "bodyWithReset": "{{account}} has used {{percent}}% of its {{window}} limit. It resets {{reset}}.",
+        "body": "{{account}} has used {{percent}}% of its {{window}} limit."
+      }
     },
     "codex": {
       "signInAgain": "Sign in again",
