@@ -43,6 +43,7 @@ export function MobileNativeChatComposerAttachButton({
   structured,
   isAttaching,
   disabled,
+  offline = false,
   menu,
   plan,
   onGoal
@@ -52,6 +53,8 @@ export function MobileNativeChatComposerAttachButton({
   structured: boolean
   isAttaching: boolean
   disabled: boolean
+  /** The desktop is out: Photos still attach; what needs the host is off. */
+  offline?: boolean
   /** A structured chat's add-to-message sheet; without it the button opens the photo library. */
   menu?: AddSheet
   plan?: MobileNativeChatPlanSwitch
@@ -82,7 +85,8 @@ export function MobileNativeChatComposerAttachButton({
         }
         style={({ pressed }) => [inputStyles.controlButton, pressed && inputStyles.pressed]}
         onPress={attachPress}
-        disabled={isAttaching || disabled}
+        // Offline only Photos can still add something: it is kept on the phone until the host is back.
+        disabled={isAttaching || disabled || (offline && !onAttachImage)}
         hitSlop={COMPOSER_CONTROL_HIT_SLOP}
       >
         {isAttaching ? (
@@ -100,6 +104,7 @@ export function MobileNativeChatComposerAttachButton({
           onFiles={onAttachFiles}
           plan={plan}
           onGoal={onGoal}
+          offline={offline}
         />
       ) : null}
     </>
@@ -113,7 +118,8 @@ function AddToMessageSheet({
   onPhotos,
   onFiles,
   plan,
-  onGoal
+  onGoal,
+  offline
 }: {
   visible: boolean
   onClose: () => void
@@ -122,6 +128,7 @@ function AddToMessageSheet({
   onFiles: (() => void) | undefined
   plan: MobileNativeChatPlanSwitch | undefined
   onGoal: (() => void) | undefined
+  offline: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -168,6 +175,7 @@ function AddToMessageSheet({
           {onFiles ? (
             <ListRow
               key="files"
+              disabled={offline}
               title={t('session.nativeChatAttachActions.files', 'Files')}
               leading={icon(Paperclip)}
               onPress={closeThen(onFiles)}
@@ -178,12 +186,14 @@ function AddToMessageSheet({
       <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
         <ListRow
           key="workspaceFile"
+          disabled={offline}
           title={t('session.nativeChatAttachActions.workspaceFile', 'Workspace file')}
           leading={icon(AtSign)}
           onPress={closeThen(sheet.openFileMenu)}
         />
         <ListRow
           key="skills"
+          disabled={offline}
           title={t('session.nativeChatAttachActions.skills', 'Skills')}
           leading={icon(Package)}
           {...(sheet.skillCount > 0 ? { value: String(sheet.skillCount) } : {})}
@@ -191,6 +201,7 @@ function AddToMessageSheet({
         />
         <ListRow
           key="commands"
+          disabled={offline}
           title={t('session.nativeChatAttachActions.commands', 'Commands')}
           leading={icon(Terminal)}
           onPress={closeThen(() => sheet.openSlashMenu('command'))}
@@ -206,7 +217,7 @@ function AddToMessageSheet({
               accessory={
                 <MobileSwitch
                   value={planOn}
-                  disabled={plan.disabled || planPending !== null}
+                  disabled={offline || plan.disabled || planPending !== null}
                   accessibilityLabel={planLabel}
                   onValueChange={setPlan}
                 />
@@ -216,6 +227,7 @@ function AddToMessageSheet({
           {onGoal ? (
             <ListRow
               key="goal"
+              disabled={offline}
               title={t('session.nativeChatAttachActions.goal', 'Set a goal')}
               leading={icon(Goal)}
               onPress={closeThen(onGoal)}

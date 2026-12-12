@@ -23,6 +23,8 @@ export type MobileQueuedMessageCard = QueuedMessageCard & {
   needsAttention: boolean
   // Leave plain waits uncaptioned; the question or queue-pause row already explains the hold.
   caption: string | null
+  /** A phone-queued message whose kept image expired, which can still go with what it has left. */
+  sendWithoutImage?: true
 }
 
 function queuedMessageCardCaption(

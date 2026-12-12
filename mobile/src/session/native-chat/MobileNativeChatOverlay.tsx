@@ -361,6 +361,7 @@ export function MobileNativeChatOverlayContent({
                       }
                       attachments={images.attachments}
                       onRemoveAttachment={images.removeAttachment}
+                      cachedImageChips={images.cachedChips}
                       isAttaching={images.isAttaching}
                       onMicPress={onMicPress}
                       micActive={micActive}

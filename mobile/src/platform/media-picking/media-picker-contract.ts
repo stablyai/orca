@@ -9,6 +9,8 @@ export type PickedMobileImage = {
   readonly base64: string
   // Preview only; upload uses base64, and some sources cannot provide a local URI.
   readonly uri?: string
+  // Compact JPEG data URI (~160px) generated during fitting for low-memory composer thumbnails.
+  readonly thumbnailUri?: string
   // Non-image Files-app picks keep their name so the host saves the file under it.
   readonly fileName?: string
   // Decode hint for formats with no byte signature the phone recognizes (SVG, HEIC).

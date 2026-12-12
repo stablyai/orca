@@ -4,6 +4,14 @@ import {
   updateMobileNativeChatDraftInputs,
   type MobileNativeChatDraftDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
+import { localImageCacheOwnerKeyFromScope } from '../../../../files/attachments/mobile-local-image-cache-format'
+import {
+  createCachedImageStore,
+  LocalImageCacheRefusal,
+  localImageCacheRefusalMessage,
+  publishCachedChip,
+  type CachedChipUploadDeps
+} from './mobile-native-chat-cached-image-chips'
 import {
   countNativeChatDraftImagesInFlight,
   createNativeChatDraftImageReservation
@@ -54,6 +62,8 @@ export function useMobileNativeChatImageUpload(args: {
 }): {
   attachImage: (source: MobileImageSource | MobilePastedImages) => Promise<void>
   isAttaching: boolean
+  /** What a cached chip's upload needs, or null while the chat can't take one. */
+  chipUploadDeps: () => CachedChipUploadDeps | null
 } {
   const {
     activeHandleRef,
@@ -76,15 +86,32 @@ export function useMobileNativeChatImageUpload(args: {
     connStateRef.current = connState
   }, [connState])
 
+  const canUploadNow = useCallback(
+    () =>
+      client !== null &&
+      connStateRef.current === 'connected' &&
+      (activeHandleRef.current !== null || structuredNativeChat),
+    [activeHandleRef, client, structuredNativeChat]
+  )
+  const chipUploadDeps = useCallback(
+    (): CachedChipUploadDeps | null =>
+      client && canUploadNow()
+        ? {
+            client,
+            getConnectionId: getActiveWorktreeConnectionId,
+            isReady: canUploadNow,
+            showToast
+          }
+        : null,
+    [canUploadNow, client, getActiveWorktreeConnectionId, showToast]
+  )
+
   const attachImage = useCallback(
     async (source: MobileImageSource | MobilePastedImages): Promise<void> => {
       const scope = scopeKey
-      if (
-        !client ||
-        !scope ||
-        connState !== 'connected' ||
-        (!activeHandleRef.current && !structuredNativeChat)
-      ) {
+      // A tab's picks are kept on the phone first, so they attach offline too; other composers upload directly.
+      const ownerKey = localImageCacheOwnerKeyFromScope(scope)
+      if (!scope || (ownerKey === null && !canUploadNow())) {
         return
       }
       const destination = mobileNativeChatDraftDestination(scope)
@@ -113,6 +140,15 @@ export function useMobileNativeChatImageUpload(args: {
       const uploadedImages: UploadedNativeChatImage[] = []
       let uploadError: unknown = null
       const reservation = createNativeChatDraftImageReservation(destination)
+      const cached =
+        ownerKey === null
+          ? null
+          : createCachedImageStore({
+              ownerKey,
+              client,
+              canUploadNow,
+              getConnectionId: getActiveWorktreeConnectionId
+            })
       try {
         await uploadMobileNativeChatImages(source, {
           canContinue: () => destination.active,
@@ -153,7 +189,19 @@ export function useMobileNativeChatImageUpload(args: {
             }
           },
           onImageUploaded: (image) => {
-            uploadedImages.push(image)
+            if (!cached || !image.cacheId) {
+              uploadedImages.push(image)
+              return
+            }
+            // A kept chip shows at once and counts in the draft, no longer in this pick's hold.
+            publishCachedChip(
+              destination,
+              image,
+              chipUploadDeps(),
+              cached.takeInHand(image.cacheId)
+            )
+            reservation.add(-1)
+            return true
           },
           onUploadStart: () => {
             started = true
@@ -161,7 +209,9 @@ export function useMobileNativeChatImageUpload(args: {
             setIsAttaching(true)
             onUploadStart?.()
           },
-          fitImages: fitMobileAgentImages
+          fitImages: (image, maxImages, canContinue) =>
+            fitMobileAgentImages(image, maxImages, canContinue, { includeThumbnail: !!cached }),
+          ...(cached ? { storeImage: cached.storeImage, discardStored: cached.discardStored } : {})
         })
       } catch (error) {
         uploadError = error
@@ -197,11 +247,8 @@ export function useMobileNativeChatImageUpload(args: {
       if (uploadError !== null && destination.active) {
         const message = uploadError instanceof Error ? uploadError.message : String(uploadError)
         onError?.()
-        if (connStateRef.current !== 'connected') {
-          showToast(
-            translate('chat.useImageUpload.disconnected', 'Attach failed (disconnected)'),
-            1500
-          )
+        if (uploadError instanceof LocalImageCacheRefusal) {
+          showToast(localImageCacheRefusalMessage(uploadError), 2000)
           return
         }
         if (uploadError instanceof ImageLibraryPermissionError) {
@@ -229,13 +276,21 @@ export function useMobileNativeChatImageUpload(args: {
           )
           return
         }
+        // An offline pick reaches these checks too; only an otherwise unexplained failure blames the connection.
+        if (connStateRef.current !== 'connected') {
+          showToast(
+            translate('chat.useImageUpload.disconnected', 'Attach failed (disconnected)'),
+            1500
+          )
+          return
+        }
         showToast(translate('chat.useImageUpload.attachFailed', 'Attach failed'), 1500)
       }
     },
     [
-      activeHandleRef,
+      canUploadNow,
+      chipUploadDeps,
       client,
-      connState,
       getActiveWorktreeConnectionId,
       onUploadStart,
       onError,
@@ -243,10 +298,9 @@ export function useMobileNativeChatImageUpload(args: {
       clipboard,
       picker,
       scopeKey,
-      showToast,
-      structuredNativeChat
+      showToast
     ]
   )
 
-  return { attachImage, isAttaching }
+  return { attachImage, isAttaching, chipUploadDeps }
 }

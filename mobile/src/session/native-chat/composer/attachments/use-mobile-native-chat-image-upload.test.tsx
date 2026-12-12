@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../../src/shared/agent-session/agent-session-attachments'
 import { saveMobileClipboardImageAsTempFile } from '../../../../files/attachments/mobile-clipboard-image'
+import type * as MobileClipboardImage from '../../../../files/attachments/mobile-clipboard-image'
 import type * as MobileAgentImageFit from '../../../../files/attachments/mobile-agent-image-fit'
 import type { PickedMobileImage } from '../../../../platform/media-picking/media-picker-contract'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
@@ -41,8 +42,40 @@ vi.mock('../../../../platform/clipboard/clipboard', () => ({
 vi.mock('../../../../i18n/mobile-i18n', () => ({
   translate: (_key: string, fallback: string) => fallback
 }))
-vi.mock('../../../../files/attachments/mobile-clipboard-image', () => ({
+vi.mock('../../../../files/attachments/mobile-clipboard-image', async (importOriginal) => ({
+  ...(await importOriginal<typeof MobileClipboardImage>()),
   saveMobileClipboardImageAsTempFile: vi.fn()
+}))
+const fakeStore = vi.hoisted(() => {
+  const rows = new Map<string, string>()
+  const state = { refuseWrites: false }
+  return {
+    rows,
+    state,
+    store: {
+      available: () => true,
+      read: async (_table: string, keys: readonly string[]) => ({
+        status: 'ok' as const,
+        values: keys.map((key) => rows.get(key) ?? null)
+      }),
+      write: async (_table: string, ops: readonly { key: string; value: string | null }[]) => {
+        if (state.refuseWrites) {
+          return { written: false as const, refusal: 'unavailable' as const }
+        }
+        for (const op of ops) {
+          if (op.value === null) {
+            rows.delete(op.key)
+          } else {
+            rows.set(op.key, op.value)
+          }
+        }
+        return { written: true as const }
+      }
+    }
+  }
+})
+vi.mock('../../../../mobile-web-shell/bridge/page-storage/page-device-store', () => ({
+  readPageDeviceStore: () => fakeStore.store
 }))
 vi.mock('../../../../files/attachments/mobile-agent-image-fit', async (importOriginal) => ({
   ...(await importOriginal<typeof MobileAgentImageFit>()),
@@ -77,7 +110,10 @@ function fillDraft(scope: string, count: number): void {
   }
 }
 
-async function mountAttach(scopeOverride?: string) {
+async function mountAttach(
+  scopeOverride?: string,
+  connState: 'connected' | 'disconnected' = 'connected'
+) {
   const scope = scopeOverride ?? `upload-race-${++scopeSeq}`
   const toasts: string[] = []
   let current: ReturnType<typeof useMobileNativeChatImageUpload> | undefined
@@ -87,7 +123,7 @@ async function mountAttach(scopeOverride?: string) {
       client,
       activeHandleRef: { current: 'terminal-1' },
       getActiveWorktreeConnectionId: async () => null,
-      connState: 'connected',
+      connState,
       scopeKey: scope,
       structuredNativeChat: true,
       showToast: (message) => toasts.push(message),
@@ -321,5 +357,42 @@ describe('slot reservations across selections and overlapping picks', () => {
     expect(mounted.toasts).toEqual([
       'Up to {{max}} images per message. Remove other images or split the screenshot.'
     ])
+  })
+})
+
+describe('local copies of a tab composer’s picks', () => {
+  const tabScope = () => `host\0wt-${++scopeSeq}\0tab`
+
+  it('keeps an offline pick on the phone as a waiting chip instead of dropping it', async () => {
+    const mounted = await mountAttach(tabScope(), 'disconnected')
+    await act(async () => {
+      await mounted.attach()
+    })
+    expect(save).not.toHaveBeenCalled()
+    expect(readMobileNativeChatDraftInputs(mounted.scope).images).toEqual([
+      expect.objectContaining({ path: '', uploadState: 'waiting', durable: true })
+    ])
+    expect(mounted.toasts).toEqual([])
+  })
+
+  it('still uploads an online pick when the store refuses the write, keeping it in memory (C4)', async () => {
+    fakeStore.state.refuseWrites = true
+    try {
+      const mounted = await mountAttach(tabScope())
+      save.mockResolvedValue('/host/picked.png')
+      await act(async () => {
+        await mounted.attach()
+      })
+      expect(save).toHaveBeenCalledTimes(1)
+      expect(readMobileNativeChatDraftInputs(mounted.scope).images).toEqual([
+        expect.objectContaining({
+          path: '/host/picked.png',
+          uploadState: 'uploaded',
+          durable: false
+        })
+      ])
+    } finally {
+      fakeStore.state.refuseWrites = false
+    }
   })
 })

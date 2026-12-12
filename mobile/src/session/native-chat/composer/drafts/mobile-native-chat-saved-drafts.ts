@@ -1,9 +1,13 @@
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import { isValidLocalImageCacheId } from '../../../../files/attachments/mobile-local-image-cache-format'
 
 // The saved shape of a workspace's chat drafts, `{chatDrafts: {[tabId]: draft}}`, in either store.
 
-// Host paths only: a phone preview (data: or blob:) never outlives the page.
-export type MobileNativeChatSavedImage = { path: string }
+// Host path and/or local cache handle; phone data/blob URIs never outlive the page.
+export type MobileNativeChatSavedImage = {
+  path: string
+  cacheId?: string
+}
 export type MobileNativeChatSavedFile = {
   name: string
   mime: string
@@ -66,8 +70,14 @@ const parseSkill = (skill: Record<string, unknown>): AgentJournalSkillRef | null
     ? { name: skill.name, path: skill.path }
     : null
 
-const parseImage = (image: Record<string, unknown>): MobileNativeChatSavedImage | null =>
-  typeof image.path === 'string' && image.path !== '' ? { path: image.path } : null
+const parseImage = (image: Record<string, unknown>): MobileNativeChatSavedImage | null => {
+  const path = typeof image.path === 'string' ? image.path : ''
+  const cacheId = isValidLocalImageCacheId(image.cacheId) ? image.cacheId : undefined
+  if (path === '' && cacheId === undefined) {
+    return null
+  }
+  return cacheId ? { path, cacheId } : { path }
+}
 
 const parseFile = (file: Record<string, unknown>): MobileNativeChatSavedFile | null =>
   typeof file.path === 'string' &&

@@ -2,7 +2,12 @@ import { createContext } from 'react'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { MobileNativeChatImageSource } from '../../visual/mobile-native-chat-image-preview'
 
-export type MobileNativeChatViewedImage = { uri: string; label: string }
+export type MobileNativeChatViewedImage = {
+  uri: string
+  label: string
+  /** A composer chip's local copy, read in full once the viewer opens. */
+  cacheId?: string
+}
 
 export type MobileNativeChatRowActionsOptions = { rewindable?: true }
 

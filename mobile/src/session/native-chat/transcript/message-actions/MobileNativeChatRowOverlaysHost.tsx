@@ -2,8 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import type { AgentSessionRewindSurface } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { triggerMediumImpact } from '../../../../platform/haptics/haptics'
-import { MobileImageViewer } from '../../../../files/media/presentation/MobileImageViewer'
-import { MobileImageViewerActions } from '../../visual/MobileImageViewerActions'
+import { MobileCachedImageViewer } from '../../visual/MobileCachedImageViewer'
 import { MobileNativeChatMessageActionsSheet } from './MobileNativeChatMessageActionsSheet'
 import { MobileLinkActionSheet } from '../../../../browser/link-open/MobileLinkActionSheet'
 import { openMobileWebLink } from '../../../../browser/link-open/mobile-web-link-open'
@@ -104,7 +103,11 @@ export function MobileNativeChatRowOverlaysHost({
   const opened = useMemo(() => {
     const close = () => setShown(null)
     return shown?.image ? (
-      <MobileImageViewer {...shown.image} actions={MobileImageViewerActions} onClose={close} />
+      <MobileCachedImageViewer
+        key={shown.image.cacheId ?? shown.image.uri}
+        {...shown.image}
+        onClose={close}
+      />
     ) : shown?.actionsFor ? (
       <MobileNativeChatMessageActionsSheet
         message={shown.actionsFor.message}

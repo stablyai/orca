@@ -14,11 +14,9 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { MobileNativeChatComposerSuggestions } from './menus/MobileNativeChatComposerMenu'
 import { MobileNativeChatComposerPromptSuggestionSurface } from './field/MobileNativeChatComposerPromptSuggestionSurface'
 import { MobileNativeChatComposerModeRow } from './field/MobileNativeChatComposerModeRow'
-import { MobileNativeChatComposerAttachments } from './attachments/MobileNativeChatComposerAttachments'
-import type { PendingNativeChatFile } from './attachments/mobile-native-chat-file-attachment'
+import { useMobileNativeChatComposerAttachmentStrip } from './attachments/use-mobile-native-chat-composer-attachment-strip'
 import { MobileNativeChatComposerAttachButton } from './attachments/MobileNativeChatComposerAttachButton'
 import { useMobileNativeChatPickerPresentation } from '../input/session-options/use-mobile-native-chat-picker-presentation'
-import type { PendingNativeChatImage } from './attachments/mobile-native-chat-image-attachment'
 import { mobileNativeChatComposerPasteHandler } from './attachments/mobile-native-chat-composer-paste'
 import { useMobileNativeChatComposerMenu } from './menus/use-mobile-native-chat-composer-menu'
 import { useMobileNativeChatMentionBots } from './menus/use-mobile-native-chat-mention-bots'
@@ -50,8 +48,6 @@ import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/cata
 import { useThemedStyles } from '../../../theme/themed-styles'
 
 const NO_FILE_PATHS: string[] = []
-const NO_ATTACHMENTS: PendingNativeChatImage[] = []
-const NO_FILES: PendingNativeChatFile[] = []
 
 type Props = MobileNativeChatComposerProps
 
@@ -77,8 +73,9 @@ export function MobileNativeChatComposer({
   contextUsage = null,
   onAttachImage,
   onPasteImages,
-  attachments = NO_ATTACHMENTS,
+  attachments,
   onRemoveAttachment,
+  cachedImageChips,
   isAttaching = false,
   onMicPress,
   micActive = false,
@@ -114,13 +111,21 @@ export function MobileNativeChatComposer({
   const pickerState = useMobileNativeChatPickerPresentation(
     sessionOptions?.controller.optionPickerRequest
   )
-  const files = structured?.files ?? NO_FILES
-  const attachmentCount = attachments.length + files.length
+  const attachmentStrip = useMobileNativeChatComposerAttachmentStrip({
+    attachments,
+    structured,
+    offline,
+    editSession,
+    onRemoveAttachment,
+    cachedImageChips
+  })
+  const attachmentCount = attachmentStrip.count
   const hidden = useMobileNativeChatHiddenCharacters(draftScopeKey, value, attachmentCount)
+  // Offline an image paste stays on the phone; a long text paste stays text, its file needs the host.
   const onWebPaste = mobileNativeChatComposerPasteHandler({
-    disabled: disabled || offline || editSession?.locked === true,
+    disabled: disabled || editSession?.locked === true,
     onPasteImages,
-    onAttachPastedText: hidden.stripping(structured?.onAttachPastedText)
+    onAttachPastedText: offline ? undefined : hidden.stripping(structured?.onAttachPastedText)
   })
   // Only a structured chat's sends reach the host's mention context, as on the desktop.
   const mentionBots = useMobileNativeChatMentionBots(!roomMentions && structured !== null)
@@ -189,7 +194,6 @@ export function MobileNativeChatComposer({
   })
   const sending = delivery.sending
   const sessionOptionDispatching = sessionOptions?.controller.pendingId != null
-  const filesUploading = files.some((file) => file.path === null)
   const micLive = micActive || micStarting === true || micProcessing === true
   // An attachment alone is a valid send (desktop parity), so it rides even with no text.
   const canSend =
@@ -198,7 +202,7 @@ export function MobileNativeChatComposer({
     !sendDisabled &&
     !sending &&
     !isAttaching &&
-    !filesUploading &&
+    !attachmentStrip.busy &&
     !micLive &&
     !sessionOptionDispatching
 
@@ -209,6 +213,7 @@ export function MobileNativeChatComposer({
     if (
       !canSend ||
       delivery.inFlight() ||
+      attachmentStrip.revealBroken() ||
       // Before goal mode too, so an Orca command never becomes an objective.
       orca.consume(value) ||
       goal.consumeBareGoal(value, () => onChangeText(''))
@@ -295,12 +300,7 @@ export function MobileNativeChatComposer({
             onLayout={collapse.onContentLayout}
           >
             {collapsed ? null : <MobileNativeChatContextLimitLine {...modes.context} />}
-            <MobileNativeChatComposerAttachments
-              images={attachments}
-              files={files}
-              onRemoveImage={editSession?.locked ? undefined : onRemoveAttachment}
-              onRemoveFile={editSession?.locked ? undefined : structured?.onRemoveFile}
-            />
+            {attachmentStrip.strip}
             <Animated.View style={[collapse.field, collapse.fade]}>
               <MobileNativeChatComposerPromptSuggestionSurface
                 ref={fieldRef}
@@ -346,8 +346,7 @@ export function MobileNativeChatComposer({
                   onAttachFiles={structured?.onAttachFiles}
                   structured={structured !== null}
                   isAttaching={isAttaching}
-                  disabled={disabled || offline}
-                  menu={menu}
+                  {...{ disabled, offline, menu }}
                   plan={modes.plan}
                   onGoal={modes.onGoal}
                 />
@@ -394,7 +393,7 @@ export function MobileNativeChatComposer({
                   steerHead={headChord}
                   pickerOpen={menu.rows.length > 0}
                   sendDisabled={sendDisabled}
-                  attaching={isAttaching || filesUploading || micLive}
+                  attaching={isAttaching || attachmentStrip.busy || micLive}
                   onSend={(intent, keepFocus) => void handleSend(intent, keepFocus)}
                   onWidth={collapse.onSlotWidth}
                 />

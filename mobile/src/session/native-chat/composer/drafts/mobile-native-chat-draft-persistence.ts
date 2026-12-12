@@ -22,6 +22,7 @@ import {
   type DurableDraftRow,
   type DurableDraftRowBackend
 } from '../../../../drafts/durable-draft-rows'
+import { mobileLocalImageCache } from '../../../../files/attachments/mobile-local-image-cache'
 
 // Why this slot: every shell since 0.0.59 lets session pages keep it, and #37900 retired the terminal drafts it held.
 // It is the store for shells without the device store, and older documents may still write it.
@@ -41,6 +42,7 @@ type Workspace = {
   // Retirements seen before the load lands; the load must not bring those tabs back.
   retainedTabs: ReadonlySet<string> | null
   closedTabs: Set<string>
+  sweptImageCache: boolean
 }
 
 const workspaces = new Map<string, Workspace>()
@@ -127,6 +129,7 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
       worktreeId,
       retainedTabs: null,
       closedTabs: new Set(),
+      sweptImageCache: false,
       row: durableDraftRow(durableDraftRowKey('chat', worktreeId, ''), {
         backend: () => deviceStoreBackend(created, legacyKey),
         snapshot: () => snapshot(created),
@@ -169,15 +172,31 @@ function snapshot(workspace: Workspace): unknown {
   return savedDraftsValue(drafts)
 }
 
+export function isMobileNativeChatDraftRowLoaded(ownerKey: string): boolean {
+  for (const workspace of workspaces.values()) {
+    if (workspace.row.key === ownerKey && workspace.row.state() === 'loaded') {
+      return true
+    }
+  }
+  return false
+}
+
 /** Restores a workspace's saved chat drafts once per page; later calls wait for that load. */
 /** True once the saved drafts are in; a refused read leaves them for a later retry. */
 export async function loadMobileNativeChatDrafts(
   hostId: string,
   worktreeId: string
 ): Promise<boolean> {
-  const { row } = workspaceFor(hostId, worktreeId)
-  await row.load()
-  return row.state() === 'loaded'
+  const workspace = workspaceFor(hostId, worktreeId)
+  await workspace.row.load()
+  const loaded = workspace.row.state() === 'loaded'
+  if (loaded && !workspace.sweptImageCache) {
+    workspace.sweptImageCache = true
+    setTimeout(() => {
+      void mobileLocalImageCache.sweepOwner(workspace.row.key)
+    }, 0)
+  }
+  return loaded
 }
 
 /** Typing coalesces; clears save at once so a sent draft cannot come back. */
