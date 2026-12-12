@@ -313,12 +313,12 @@ export async function readCursorAuthSession(
       options.retryLinuxKeyringError === true,
       options.prompt
     )
+    if (process.platform === 'darwin' && ideToken.status !== 'ok') {
+      const error = 'error' in ideToken ? ideToken.error : 'Unable to decrypt the Cursor IDE login'
+      return { status: 'error', error, failureKind: 'keychain-unavailable' }
+    }
     if (ideToken.status === 'error') {
       return { status: 'error', error: ideToken.error }
-    }
-    if (ideToken.status === 'undecryptable' && process.platform === 'darwin') {
-      const error = 'Unable to decrypt the Cursor IDE login'
-      return { status: 'error', error, failureKind: 'keychain-unavailable' }
     }
     const session =
       ideToken.status === 'ok'

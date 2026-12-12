@@ -278,8 +278,8 @@ it('joins a pending desktop prompt through timeout without replacing it', async 
   await vi.advanceTimersToNextTimerAsync()
   expect(child.kill).toHaveBeenCalledOnce()
   expect(await Promise.all([first, second])).toMatchObject([
-    { status: 'error' },
-    { status: 'error' }
+    { status: 'error', failureKind: 'keychain-unavailable' },
+    { status: 'error', failureKind: 'keychain-unavailable' }
   ])
   expect(execFile).toHaveBeenCalledOnce()
 })
@@ -309,26 +309,41 @@ it('honors denial across overlap, forced full and RPC reads until another deskto
   expect(execFile).toHaveBeenCalledTimes(2)
 })
 
-it('keeps a rotated IDE login retryable on Refresh All without reopening Keychain', async () => {
+it('keeps a rotated IDE login retryable after denial without prompting on Refresh All', async () => {
   const { click, options } = macIde()
   const initial = nextKeychainPrompt()
   const first = click()
   ;(await initial).finish(null, 'fixture')
   expect(await first).toMatchObject({ status: 'ok' })
   ideProfile(safeStorageCbcEncrypt(jwt, 'v10', 'rotated', 1003))
-  const authReadResult = await readCursorAuthSession({ ...options, retryLinuxKeyringError: true })
-  expect(await fetchCursorRateLimits({ authReadResult })).toMatchObject({
+  const refreshAll = async () => {
+    const authReadResult = await readCursorAuthSession({ ...options, retryLinuxKeyringError: true })
+    return fetchCursorRateLimits({ authReadResult })
+  }
+  const retryable = {
     provider: 'cursor',
     status: 'error',
     usageMetadata: { failureKind: 'keychain-unavailable' }
-  })
+  }
+  expect(await refreshAll()).toMatchObject(retryable)
   expect(execFile).toHaveBeenCalledOnce()
+  const denied = nextKeychainPrompt()
+  const attempt = click()
+  ;(await denied).finish(new Error('denied'))
+  expect(await attempt).toMatchObject({ status: 'error' })
+  expect(await refreshAll()).toMatchObject(retryable)
+  expect(execFile).toHaveBeenCalledTimes(2)
   const replacement = nextKeychainPrompt()
   const recovery = click()
   ;(await replacement).finish(null, 'rotated')
   expect(await recovery).toMatchObject({ status: 'ok' })
   expect(await readCursorAuthSession(options)).toMatchObject({ status: 'ok' })
-  expect(execFile).toHaveBeenCalledTimes(2)
+  expect(execFile).toHaveBeenCalledTimes(3)
+  vi.mocked(readCursorDesktopProfile).mockResolvedValueOnce({ status: 'missing' })
+  expect(await refreshAll()).toMatchObject({
+    status: 'unavailable',
+    usageMetadata: { failureKind: 'missing-credentials' }
+  })
 })
 
 it('keeps a fresh key for this click, then replaces it only within the remaining budget', async () => {
