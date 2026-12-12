@@ -190,6 +190,9 @@ export function useSidebarResize<T extends HTMLElement>({
   })
 
   useEffect(() => {
+    if (!isResizing) {
+      return
+    }
     const onWindowMouseMove = (event: MouseEvent): void => dragHandlersRef.current.move(event)
     const onWindowStop = (): void => dragHandlersRef.current.stop()
     window.addEventListener('mousemove', onWindowMouseMove)
@@ -209,7 +212,7 @@ export function useSidebarResize<T extends HTMLElement>({
       isResizingRef.current = false
       resetDocumentStyles()
     }
-  }, [resetDocumentStyles])
+  }, [isResizing, resetDocumentStyles])
 
   const onResizeStart = useCallback(
     (event: React.MouseEvent) => {

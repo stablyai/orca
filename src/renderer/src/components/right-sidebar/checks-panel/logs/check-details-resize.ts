@@ -13,6 +13,7 @@ export function useCheckDetailsResize(enabled: boolean): {
   handleResizeStart: (event: ReactMouseEvent<HTMLDivElement>) => void
 } {
   const [detailsHeight, setDetailsHeight] = useState(DEFAULT_CHECK_DETAILS_HEIGHT)
+  const [isDragging, setIsDragging] = useState(false)
   const dragStartRef = useRef<{ y: number; height: number } | null>(null)
 
   const handleResizeStart = useCallback(
@@ -22,21 +23,46 @@ export function useCheckDetailsResize(enabled: boolean): {
       }
       event.preventDefault()
       dragStartRef.current = { y: event.clientY, height: detailsHeight }
+      setIsDragging(true)
     },
     [detailsHeight, enabled]
   )
 
   useEffect(() => {
+    if (!isDragging) {
+      return
+    }
+    let frameId: number | null = null
+    let pendingHeight: number | null = null
+
     const handleMouseMove = (event: MouseEvent): void => {
       const dragStart = dragStartRef.current
       if (!dragStart) {
         return
       }
-      setDetailsHeight(clampCheckDetailsHeight(dragStart.height + event.clientY - dragStart.y))
+      pendingHeight = clampCheckDetailsHeight(dragStart.height + event.clientY - dragStart.y)
+      if (frameId !== null) {
+        return
+      }
+      frameId = window.requestAnimationFrame(() => {
+        frameId = null
+        if (pendingHeight !== null) {
+          setDetailsHeight(pendingHeight)
+        }
+      })
     }
 
     const handleMouseUp = (): void => {
       dragStartRef.current = null
+      if (frameId !== null) {
+        cancelAnimationFrame(frameId)
+        frameId = null
+      }
+      if (pendingHeight !== null) {
+        setDetailsHeight(pendingHeight)
+        pendingHeight = null
+      }
+      setIsDragging(false)
     }
 
     document.addEventListener('mousemove', handleMouseMove)
@@ -44,8 +70,11 @@ export function useCheckDetailsResize(enabled: boolean): {
     return () => {
       document.removeEventListener('mousemove', handleMouseMove)
       document.removeEventListener('mouseup', handleMouseUp)
+      if (frameId !== null) {
+        cancelAnimationFrame(frameId)
+      }
     }
-  }, [])
+  }, [isDragging])
 
   return { detailsHeight, handleResizeStart }
 }

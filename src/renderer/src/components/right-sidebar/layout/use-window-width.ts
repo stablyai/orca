@@ -5,11 +5,23 @@ export function useWindowWidth(): number | null {
   const [windowWidth, setWindowWidth] = useState(() => getWindowWidth())
 
   useEffect(() => {
+    let frameId: number | null = null
     function update(): void {
-      setWindowWidth(getWindowWidth())
+      if (frameId !== null) {
+        return
+      }
+      frameId = window.requestAnimationFrame(() => {
+        frameId = null
+        setWindowWidth(getWindowWidth())
+      })
     }
     window.addEventListener('resize', update)
-    return () => window.removeEventListener('resize', update)
+    return () => {
+      window.removeEventListener('resize', update)
+      if (frameId !== null) {
+        cancelAnimationFrame(frameId)
+      }
+    }
   }, [])
 
   return windowWidth

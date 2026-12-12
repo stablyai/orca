@@ -100,6 +100,9 @@ export function useWorkspaceKanbanColumnResize(
   )
 
   useEffect(() => {
+    if (!isResizingColumn) {
+      return
+    }
     window.addEventListener('pointermove', handlePointerMove)
     window.addEventListener('pointerup', stopResize)
     window.addEventListener('pointercancel', stopResize)
@@ -117,7 +120,7 @@ export function useWorkspaceKanbanColumnResize(
       resizingRef.current = false
       resetDocumentStyles()
     }
-  }, [handlePointerMove, resetDocumentStyles, stopResize])
+  }, [handlePointerMove, isResizingColumn, resetDocumentStyles, stopResize])
 
   const onColumnResizeStart = useCallback((event: React.PointerEvent<HTMLElement>) => {
     if (event.button !== 0) {
