@@ -101,6 +101,25 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     )
   }
 
+  protected readSessionTabsFrameCacheInputs() {
+    return {
+      readHostMobileTerminalTheme: () => this.hostMobileTerminalTheme.read(),
+      readLivePtyWorktrees: () => this.createPtyLookup().liveWorktrees(),
+      savedWorkspaceTabsForWorktree: (w: string) =>
+        this.getWorkspaceSessionForWorktree(w)?.unifiedTabs?.[w],
+      projectFresh: (s: RuntimeMobileSessionTabsSnapshot, h?: RuntimeMobileSessionProjectionHost) =>
+        this.titledSessionTabsResult(
+          inlineRuntimeBrowserTabFavicons(this, s),
+          this.savedWorkspaceTabs(s.worktree),
+          h
+        ),
+      canVerifyOracle:
+        (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+        this.toMobileSessionTabsResult ===
+          OrcaRuntimeWithPruneMobileSessionTabGroupLayout.prototype.toMobileSessionTabsResult
+    }
+  }
+
   refreshStructuredConversationTabTitle(workspaceId: string, sessionId: string): void {
     // Each teammate's own workspace in the Home retitles its rows as the Home does.
     for (const list of [workspaceId, ...this.personChatTabs.listsOf(workspaceId)]) {
@@ -162,6 +181,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     ptyLookup?: MobileTerminalPtyLookup
   ): RuntimeMobileSessionProjectionHost {
     const resolvedPtyLookup = ptyLookup ?? this.createPtyLookup()
+    const mainWrites = this.captureMainOwnership()
     return {
       getRendererStatus: (paneKey) =>
         this.authoritativeWindowId ? windowStatusReplicaPool(this).get(paneKey) : undefined,
@@ -170,7 +190,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
       ptysById: this.ptysById,
       getPtyAvailability: (ptyId) => this.ptyController?.getPtyAvailability?.(ptyId) ?? null,
       isSessionTitlePublisher: (worktreeId, surfaceId) =>
-        this.isSessionTitlePublisher(worktreeId, surfaceId),
+        this.isSessionTitlePublisher(worktreeId, surfaceId, mainWrites(worktreeId)),
       getLiveBrowserTabs: (worktreeId) => this.getListedBrowserTabsByPageId(worktreeId),
       isRendererOwnedMobileBrowserTab: (...args) => this.isRendererOwnedMobileBrowserTab(...args),
       getProviderSessionRows: (paneKey) => this.getAgentProviderSessionRowsForPaneFn?.(paneKey),

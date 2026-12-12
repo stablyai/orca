@@ -1,7 +1,11 @@
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
-import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
+import {
+  EMPTY_WORKSPACE_SESSION_RECORD_FIELDS,
+  type WorkspaceSessionEntriesPatch
+} from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import type {
   WorkspaceSessionEntriesDiff,
@@ -20,7 +24,22 @@ export type KeyedDiffHostState = {
   unsettle: () => void
 }
 
-/** Diff scoped keyed entries, removals, and global fields against one host's acknowledged baseline. */
+export function seedAcknowledgedHostBaseline(session: WorkspaceSessionPatch): Map<string, unknown> {
+  const baseline: Record<string, unknown> = { ...getDefaultWorkspaceSession(), ...session }
+  const host = new Map<string, unknown>()
+  for (const [field, value] of Object.entries(baseline)) {
+    if (value !== undefined) {
+      host.set(field, value)
+    }
+  }
+  for (const field of EMPTY_WORKSPACE_SESSION_RECORD_FIELDS) {
+    if (!host.has(field)) {
+      host.set(field, {})
+    }
+  }
+  return host
+}
+
 export function diffAcknowledgedEntries(
   state: KeyedDiffHostState,
   hostId: ExecutionHostId,

@@ -139,6 +139,19 @@ export class WindowStatusReplicaPool {
     return worktrees
   }
 
+  /** Lightweight check for session-tabs freshness without allocating a status envelope or shaping empty rows. */
+  paneState(paneKey: string): 'absent' | 'empty' | 'active' {
+    if (this.activeWindowsByPane.has(paneKey)) {
+      return 'active'
+    }
+    for (const replica of this.byWindow.values()) {
+      if (replica.hasMember(paneKey)) {
+        return 'empty'
+      }
+    }
+    return 'absent'
+  }
+
   /** Merged lookup across the open windows: an active status row wins, else any window tracking the pane. */
   get(paneKey: string): { row: AgentStatusEntry | undefined } | undefined {
     const activeWindows = this.activeWindowsByPane.get(paneKey) ?? []

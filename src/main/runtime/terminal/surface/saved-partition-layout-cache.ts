@@ -21,11 +21,17 @@ import {
 } from './layout-cache-oracle-gate'
 import { diffChangedPartitionWorkspaces } from './saved-partition-session-diff'
 import {
+  buildViewWritePartitionAdvance,
+  type SavedPartitionViewAdvanceInput
+} from './saved-partition-view-advance'
+import {
   loadWholePartition,
   MAX_RELOADED_WORKSPACES,
   reloadWorkspaces,
   type PartitionLoad
 } from './workspace-layout-partition-reload'
+import { recordLoadDelta } from './partition-load-delta'
+import { recordPartialReloadDelta } from './workspace-layout-partition-merge'
 
 type LastPartition = {
   session: WorkspaceSessionState
@@ -73,12 +79,13 @@ function verifySavedPartitionRead(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   actual: LoadedWorkspaceLayoutRead,
-  source: 'session-cache' | 'incremental-reload'
+  source: 'session-cache' | 'incremental-reload',
+  allowLargePartition = false
 ): void {
   if (
     !(import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') ||
     !isMainLayoutCacheOracleEnabled() ||
-    workspaceKeys(session).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+    (!allowLargePartition && workspaceKeys(session).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)
   ) {
     return
   }
@@ -280,6 +287,31 @@ export function peekSavedPartition(
     return { loaded: sessionGetter() }
   }
   return null
+}
+
+/** Advance a cached saved partition after a view/fact-only window save without calling `loadWholePartition`. */
+export function advanceSavedPartitionForViewWrite(args: SavedPartitionViewAdvanceInput): boolean {
+  const { hostId, previousSession, nextSession, owner } = args
+  const hosts = owner ? lastByOwner.get(owner) : undefined
+  const previous = hosts?.get(hostId)
+  const built =
+    previous && previous.session === previousSession
+      ? buildViewWritePartitionAdvance({ ...args, previousLoad: previous.load })
+      : null
+  if (!previous || !built) {
+    return false
+  }
+  recordPartialReloadDelta(built.nextLoaded, {
+    previous: built.prevLoaded,
+    keys: built.deltaKeys,
+    moved: false
+  })
+  const nextLoad: PartitionLoad = { loaded: built.nextLoaded, refs: previous.load.refs }
+  recordLoadDelta(nextLoad, previous.load, built.deltaKeys, false)
+  storeSessionRead(hostId, nextSession, nextLoad)
+  hosts!.set(hostId, { session: nextSession, load: nextLoad })
+  verifySavedPartitionRead(hostId, nextSession, built.nextLoaded, 'incremental-reload', true)
+  return true
 }
 
 /** Read-only saved partition layout, loaded once per session reference and incrementally updated across workspace-scoped writes when `owner` is supplied. */

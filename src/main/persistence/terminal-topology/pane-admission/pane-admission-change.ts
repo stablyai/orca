@@ -24,8 +24,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /** A slice saves only its own records, so a map it first fills or empties patches key by key; replacing or dropping it would lose other workspaces' entries. */
 export function patchSlicedSession(
   stored: WorkspaceSessionState,
-  before: WorkspaceSessionState,
-  after: WorkspaceSessionState,
+  before: Partial<WorkspaceSessionState>,
+  after: Partial<WorkspaceSessionState>,
   touched?: TouchedSessionRecords
 ): WorkspaceSessionState {
   const sides: [Record<string, unknown>, Record<string, unknown>] = [{ ...before }, { ...after }]

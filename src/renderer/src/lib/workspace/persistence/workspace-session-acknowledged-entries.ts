@@ -6,7 +6,10 @@ import {
   keyedWriteHosts,
   TERMINAL_LAYOUTS_KEYED_FIELD
 } from './workspace-session-keyed-scopes'
-import { diffAcknowledgedEntries } from './workspace-session-acknowledged-entries-diff'
+import {
+  diffAcknowledgedEntries,
+  seedAcknowledgedHostBaseline
+} from './workspace-session-acknowledged-entries-diff'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
@@ -282,6 +285,13 @@ export class AcknowledgedWorkspaceSessionEntries {
     if (affectedFields.length > 0) {
       this.invalidateSettlement(affectedFields)
     }
+  }
+
+  /** Seed a host's baseline from what main returned on `session:get` so the first post-hydration save diffs instead of sending whole fields. */
+  seed(hostId: ExecutionHostId, session: WorkspaceSessionPatch): void {
+    this.byHost.set(hostId, seedAcknowledgedHostBaseline(session))
+    this.unsettled.delete(hostId)
+    this.unsettle()
   }
 
   /** Last value acknowledged by main for a single host partition field (used by write-parity oracle). */

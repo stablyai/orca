@@ -45,6 +45,8 @@ export type WorkspaceSessionHostRead = {
   contestedPrimaryHostBySessionKey: Record<string, ExecutionHostId>
   /** Runtime partitions this read actually loaded, so a later write may speak for all of their rows. */
   hydratedRuntimeSessionHostIds: ExecutionHostId[]
+  /** Raw main-owned partitions (`local` and `ssh:*`) returned by `session:get` for initial-save diffing. */
+  hydratedMainOwnedSessionsByHost?: Partial<Record<ExecutionHostId, WorkspaceSessionState>>
 }
 
 const WORKSPACE_SESSION_KEYED_FIELDS = [
@@ -260,13 +262,22 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
       activeWorkspaceKey: normalizedWorkspaceKey
     }
   }
+  const hydratedMainOwnedSessionsByHost: Partial<Record<ExecutionHostId, WorkspaceSessionState>> = {
+    [LOCAL_EXECUTION_HOST_ID]: slices[LOCAL_EXECUTION_HOST_ID]
+  }
+  for (const [hostId, slice] of sshPartitions) {
+    if (slice) {
+      hydratedMainOwnedSessionsByHost[hostId] = slice
+    }
+  }
   return {
     session: dedupeWorkspaceSessionBrowserWorkspaces(session),
     // Derive owners from surviving merged rows, never parked raw rows, or startup creates runtime placeholders for local winners.
     runtimeHostIdByWorkspaceSessionKey: buildRuntimeHostIdByWorkspaceSessionKey(merged.slices),
     contestedHostWorkspaceSessions: shadow,
     contestedPrimaryHostBySessionKey: primaryHostBySessionKey,
-    hydratedRuntimeSessionHostIds: [...runtimeHostIds].filter((hostId) => slices[hostId])
+    hydratedRuntimeSessionHostIds: [...runtimeHostIds].filter((hostId) => slices[hostId]),
+    hydratedMainOwnedSessionsByHost
   }
 }
 

@@ -35,6 +35,8 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { windowAcknowledgedSessionEntries } from '../../lib/workspace/persistence/workspace-session-acknowledged-entries'
+import { seedWindowLayoutCopy } from '../../lib/workspace/persistence/main-owned-session-saves'
 import { listRuntimeSessionHostsForStartup } from './startup-runtime-session-hosts'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { collectWslMovedWorkspaceKeysFromSession } from '../../store/repos/wsl-moved-projects'
@@ -204,6 +206,16 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
             actions.hydrateTabsSession(sessionRead.session, sessionHydrationOptions)
             actions.hydrateEditorSession(sessionRead.session, sessionHydrationOptions)
             actions.hydrateBrowserSession(sessionRead.session, sessionHydrationOptions)
+            for (const [hostId, rawSession] of Object.entries(
+              sessionRead.hydratedMainOwnedSessionsByHost ?? {}
+            )) {
+              if (!rawSession) {
+                continue
+              }
+              const parsedHostId = parseExecutionHostId(hostId)?.id ?? LOCAL_EXECUTION_HOST_ID
+              windowAcknowledgedSessionEntries.seed(parsedHostId, rawSession)
+              seedWindowLayoutCopy(parsedHostId, rawSession)
+            }
             startHydratedWorkspaceLayoutStreams()
           })
           restoreStructuredLaunchSurfaces()

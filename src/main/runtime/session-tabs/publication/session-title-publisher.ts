@@ -112,11 +112,15 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
     }
   }
 
-  protected isSessionTitlePublisher(worktreeId: string, surfaceId: string): boolean {
+  protected isSessionTitlePublisher(
+    worktreeId: string,
+    surfaceId: string,
+    mainWrites?: boolean
+  ): boolean {
     return !!(
       windowOwns(worktreeId) &&
       this.hasAuthoritativeWindow() &&
-      this.currentSessionTitlePublisher(worktreeId)?.surfaceIds.has(surfaceId)
+      this.currentSessionTitlePublisher(worktreeId, mainWrites)?.surfaceIds.has(surfaceId)
     )
   }
 

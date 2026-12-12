@@ -13,6 +13,7 @@ export type MobileTerminalPtyLookup = {
     tab: RuntimeMobileSessionTerminalTab,
     options?: { allowWorktreeOnlyMatch?: boolean }
   ) => RuntimePtyWorktreeRecord | null
+  liveWorktrees: () => ReadonlySet<string>
   invalidate: () => void
 }
 
@@ -38,6 +39,7 @@ export function createMobileTerminalPtyLookup(
 ): MobileTerminalPtyLookup {
   let paneOf: PtyPaneOf | null = null
   let byTabAndPaneKey: Map<string, IndexedPtyEntry> | null = null
+  let worktrees: Set<string> | null = null
 
   const readPaneOf = (): PtyPaneOf => {
     paneOf ??= capturePaneOf()
@@ -67,9 +69,19 @@ export function createMobileTerminalPtyLookup(
   }
 
   return {
+    liveWorktrees() {
+      if (!worktrees) {
+        worktrees = new Set()
+        for (const pty of source.listAll()) {
+          worktrees.add(pty.worktreeId)
+        }
+      }
+      return worktrees
+    },
     invalidate() {
       paneOf = null
       byTabAndPaneKey = null
+      worktrees = null
     },
     findPty(worktreeId, tab, options = {}) {
       const snapshotPtyId = tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] ?? null

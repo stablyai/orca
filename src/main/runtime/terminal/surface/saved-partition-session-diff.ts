@@ -70,7 +70,7 @@ function diffMapKeys(
   return true
 }
 
-function hasOrphanBrowserTab(session: WorkspaceSessionState, key: string): boolean {
+export function hasOrphanBrowserTab(session: WorkspaceSessionState, key: string): boolean {
   const browserTabs = session.browserTabsByWorktree?.[key]
   if (!browserTabs || browserTabs.length === 0) {
     return false
