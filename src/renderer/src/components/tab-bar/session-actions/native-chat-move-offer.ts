@@ -22,12 +22,17 @@ export type NativeChatMoveOffer = {
  *  an agent that can't resume elsewhere, or a host that can't stop an open chat to move it. */
 export function useNativeChatMoveOffer(
   worktreeId: string,
+  unifiedTabId: string,
   nativeChat: NativeChatTabSession | undefined
 ): NativeChatMoveOffer | null {
   const agent = MOVABLE_AGENTS.find((candidate) => candidate === nativeChat?.agent)
+  // The chat's own host, as its tab records it; the workspace's host only when the tab names none.
   const hostId = useAppStore(
     (state) =>
-      getAiVaultResumeWorkspaceExecutionHostId(state, worktreeId) ?? LOCAL_EXECUTION_HOST_ID
+      state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === unifiedTabId)
+        ?.executionHostId ??
+      getAiVaultResumeWorkspaceExecutionHostId(state, worktreeId) ??
+      LOCAL_EXECUTION_HOST_ID
   )
   const [hostCanMove, setHostCanMove] = useState(hostId === LOCAL_EXECUTION_HOST_ID)
   useEffect(() => {

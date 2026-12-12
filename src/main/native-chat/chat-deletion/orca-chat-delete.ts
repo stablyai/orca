@@ -164,9 +164,7 @@ async function holdQueuedFollowUpsForDelete(host: ChatHost, sessionId: string): 
   })
 }
 
-/** `forMove`: the chat is only closed to be filed elsewhere, so its queue stays and `admitClose`
- *  has the last word in each lane; a kept Codex run is stopped only for a chat that was open, and
- *  nothing is interrupted before the chat is admitted as idle. */
+/** `forMove`: only closes the chat, keeping its queue; `admitClose` must prove it idle before anything stops. */
 export type StopChatForMove = Required<Pick<StructuredAgentSessionCloseOptions, 'admitClose'>>
 
 /** Stops each session of the chat, holding queued follow-ups first and covering unopened kept Codex runs,
