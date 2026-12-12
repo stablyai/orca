@@ -57,6 +57,12 @@ export const LOCALIZATION_SURFACES = {
       QUEUE_BATCH_COPY
     ],
     runtimeRequiredPath: path.join('src', 'renderer', 'src', 'i18n', 'en-runtime-required.json'),
+    // Keys built at runtime whose every call passes the source's own English (pinned equal to
+    // en.json by bot-template-text.test.ts); omit from boot JSON.
+    sourceDefaultedKeys: [
+      /^bots\.templates\.(?!category\.)[^.]+\./,
+      /^bots\.templateSkills\.lines\./
+    ],
     // Desktop runtimes load built-in catalogs as-is; plural forms CLDR adds beyond `_other` are committed.
     fillsPluralForms: true,
     syncCatalogCommand: 'pnpm run sync:localization-catalog',

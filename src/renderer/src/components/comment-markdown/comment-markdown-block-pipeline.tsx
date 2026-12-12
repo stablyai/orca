@@ -172,7 +172,7 @@ export function useMarkdownBlocks(
     previous,
     math,
     knownGrammar ? (source) => parser.parse(source) : undefined,
-    (tail) => !content.includes('\uFEFF') && !markers?.some((marker) => tail.includes(marker)),
+    (tail) => !markers?.some((marker) => tail.includes(marker)),
     rendersAsText
   )
   setState({ parser, rendersAsText, split: next })

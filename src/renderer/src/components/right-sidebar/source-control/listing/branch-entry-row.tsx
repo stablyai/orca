@@ -29,7 +29,8 @@ export function BranchEntryRow({
   connectionId,
   onOpen,
   commentCount,
-  showPathHint = true
+  showPathHint = true,
+  workingFileAbsent = false
 }: {
   entry: GitBranchChangeEntry
   currentWorktreeId: string
@@ -41,6 +42,8 @@ export function BranchEntryRow({
   onOpen: (event?: SourceControlRowOpenEvent) => void
   commentCount: number
   showPathHint?: boolean
+  /** The uncommitted status shows this path gone from the working tree. */
+  workingFileAbsent?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const fileName = basename(entry.path)
@@ -52,7 +55,7 @@ export function BranchEntryRow({
       currentWorktreeId={currentWorktreeId}
       absolutePath={joinGitFilePath(worktreePath, entry.path)}
       relativePath={entry.path}
-      hasWorkingTreeFile={entry.status !== 'deleted'}
+      hasWorkingTreeFile={entry.status !== 'deleted' && !workingFileAbsent}
       connectionId={connectionId}
       onView={() => onOpen()}
       onRevealInExplorer={onRevealInExplorer}

@@ -37,13 +37,22 @@ const ES_NAMED_IMPORT_STATEMENT =
 const PYTHON_FROM_IMPORT_STATEMENT =
   /^[^\S\r\n]*from\s+(\.+[\w.]*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
 
-/** True when the cursor line itself is an import/export-from statement. */
+/** True when the cursor line itself is an import or `export ... from` statement (not an `export function/const` declaration). */
 export function isImportOrExportLine(lineText: string, family: LanguageFamilyId): boolean {
   if (family === 'ecmascript') {
-    return /^\s*(?:import|export)\b/.test(lineText)
+    return (
+      /^\s*import\b/.test(lineText) ||
+      /^\s*export\s+(?:type\s+)?(?:\*|\{)[^'"\n]*\bfrom\s*['"]/.test(lineText)
+    )
   }
   if (family === 'python') {
     return /^\s*from\s+\./.test(lineText)
+  }
+  if (family === 'rust') {
+    return /^\s*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?(?:use|mod)\b/.test(lineText)
+  }
+  if (family === 'php') {
+    return /^\s*use\b/.test(lineText)
   }
   return false
 }

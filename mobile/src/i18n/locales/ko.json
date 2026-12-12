@@ -118,7 +118,8 @@
       "sourceControl": "소스 제어"
     },
     "resume": {
-      "hostConnectionChanged": "호스트 연결이 변경되었습니다. 재개를 다시 시도하세요."
+      "hostConnectionChanged": "호스트 연결이 변경되었습니다. 재개를 다시 시도하세요.",
+      "metadataFailed": "워크스페이스 메타데이터를 불러올 수 없습니다."
     },
     "interrupted": {
       "failed": "중단된 채팅을 재개하지 못했습니다.",
@@ -327,7 +328,9 @@
       "checking": "데스크톱 브라우저의 스트리밍 지원 여부를 확인하는 중입니다.",
       "pageUnavailable": "아직 브라우저 페이지를 사용할 수 없습니다.",
       "timedOut": "브라우저 스트림 시간이 초과되었습니다.",
-      "stopped": "스트림이 중지되었습니다"
+      "stopped": "스트림이 중지되었습니다",
+      "dialogTitle": "브라우저 대화상자",
+      "failed": "브라우저 스트림에 실패했습니다."
     },
     "loadFailure": {
       "retry": "다시 시도",
@@ -341,7 +344,8 @@
       "certificateChallengeExpired": "이 인증서 승인이 만료되었습니다. 페이지를 다시 시도해 새로 요청하세요.",
       "certificateChallengeChanged": "인증서 요청이 변경되었습니다. 페이지를 다시 시도하고 새 경고를 확인하세요.",
       "certificateProceedFailed": "Orca가 이 인증서 요청을 승인하지 못했습니다. 페이지를 다시 시도한 후 다시 요청하세요.",
-      "certificateChallengeUnavailable": "이 인증서 요청은 더 이상 사용할 수 없습니다. 페이지를 다시 시도해 새로 요청하세요."
+      "certificateChallengeUnavailable": "이 인증서 요청은 더 이상 사용할 수 없습니다. 페이지를 다시 시도해 새로 요청하세요.",
+      "thisAddress": "이 주소"
     },
     "pagePrompt": {
       "downloadStarted": "호스트의 {{path}}에 다운로드하는 중",
@@ -384,6 +388,9 @@
       "dontAllow": "허용 안 함",
       "import": "가져오기",
       "refresh": "새로고침"
+    },
+    "interactions": {
+      "rightClick": "오른쪽 클릭"
     }
   },
   "chat": {
@@ -799,7 +806,7 @@
     "diffCard": {
       "copyDiff": "차이점 복사",
       "diffGap": "표시되지 않는 라인",
-      "diffTruncated": "잘린 차이점"
+      "diffTruncated": "변경 일부 생략"
     },
     "hostStatus": {
       "continuedOutside": "이 채팅 밖에서 이어졌습니다.",
@@ -954,7 +961,11 @@
       "notConnected": "Orca가 재시작 후 이 채팅에 다시 연결할 수 없어 에이전트에게 계속하도록 요청하지 않았습니다."
     },
     "sendError": {
-      "dismiss": "닫기"
+      "dismiss": "닫기",
+      "deliveryUnconfirmed": "전송 확인 불가 — 다시 시도하기 전에 채팅을 확인하세요",
+      "deliveryUnconfirmedRestored": "확인되지 않았습니다. 입력창으로 복원했습니다.",
+      "notSentDisconnected": "메시지 전송 안 됨(연결 끊김)",
+      "skillFileLimit": "메시지가 전송되지 않았습니다. 선택한 스킬 파일을 최대 {{max}}개 이하로 유지하고 다시 시도하세요."
     },
     "permission": {
       "needsAccessTo": "접근이 필요한 경로: ",
@@ -990,7 +1001,15 @@
       "queuedState": "대기 중",
       "resume": "재개",
       "resumeSending": "대기 중인 메시지 전송 재개",
-      "sendAll": "모두 보내기"
+      "sendAll": "모두 보내기",
+      "alreadySent": "이 메시지는 이미 전송되었습니다.",
+      "alreadySentInComposer": "이미 전송됨 — 입력한 텍스트는 입력창에 그대로 남아 있습니다.",
+      "cannotEdit": "이 메시지는 편집할 수 없습니다.",
+      "editInChatBox": "편집 내용이 채팅 입력창에 있습니다.",
+      "queueChangedMove": "대기열이 변경되었습니다. 메시지를 다시 이동해 보세요.",
+      "reconnectToEdit": "편집하려면 다시 연결하세요.",
+      "sendFailedWaitForAgent": "전송하지 못했습니다 — 에이전트가 완료되면 보내기를 탭하여 다시 시도하세요",
+      "stoppedBeforeSent": "전송되기 전에 중지됨"
     },
     "offlineQueue": {
       "failed": "보내지 못했습니다 — 보내기를 탭해 다시 시도하세요",
@@ -1503,6 +1522,28 @@
       "hostUpdateFeature": "첨부 파일 미리 보기를 사용하려면 더 최신 버전이 필요합니다.",
       "loading": "첨부 파일 불러오는 중…",
       "markdownTruncated": "전체 {{total}} 중 처음 {{loaded}}을(를) 표시 중입니다. 나머지를 보려면 소스를 탭하세요."
+    },
+    "agentSession": {
+      "launchFailed": "{{agent}} 채팅을 열 수 없습니다.",
+      "launchUnconfirmed": "{{agent}} 채팅 결과를 확인할 수 없습니다."
+    },
+    "fileAttachment": {
+      "attachFailed": "해당 파일을 첨부하지 못했습니다",
+      "uploadFailed": "{{name}}을(를) 업로드하지 못했습니다"
+    },
+    "promptSend": {
+      "answerInTerminalView": "터미널 보기에서 이 질문에 답변하세요",
+      "answerNotSent": "답변이 전송되지 않음",
+      "answerNotSentCheckChat": "답변이 전송되지 않음 — 다시 시도하기 전에 채팅을 확인하세요",
+      "answerNotSentDisconnected": "답변이 전송되지 않음(연결 끊김)",
+      "answerPartlySent": "답변이 일부만 전송됨 — 다시 시도하기 전에 채팅을 확인하세요",
+      "answerUnconfirmed": "답변 확인 불가 — 다시 시도하기 전에 채팅을 확인하세요",
+      "cancelNotSent": "취소가 전송되지 않음",
+      "cancelNotSentDisconnected": "취소가 전송되지 않음(연결 끊김)",
+      "cancelUnconfirmed": "취소 확인 불가 — 다시 시도하기 전에 채팅을 확인하세요",
+      "responseNotSent": "응답이 전송되지 않음",
+      "responseNotSentDisconnected": "응답이 전송되지 않음(연결 끊김)",
+      "responseUnconfirmed": "응답 확인 불가 — 다시 시도하기 전에 채팅을 확인하세요"
     }
   },
   "common": {
@@ -2048,7 +2089,8 @@
         "mcpManage": "MCP 서버 관리",
         "model": "모델 선택",
         "effort": "추론 수준 선택",
-        "planSwitch": "계획 모드로 전환"
+        "planSwitch": "계획 모드로 전환",
+        "buildSwitch": "빌드 모드로 전환"
       },
       "turnDiff": {
         "changed_one": "변경된 파일 {{count}}개",
@@ -2397,7 +2439,8 @@
       "serverUpdateRequired": "음성 받아쓰기를 사용하려면 이 서버의 Orca를 업데이트하세요.",
       "sessionLimit": "이 컴퓨터에서 받아쓰기 중인 기기가 너무 많습니다. 하나가 끝나면 다시 시도하세요.",
       "sessionLost": "받아쓰기 중 컴퓨터와의 연결이 끊어졌습니다. 다시 시도하세요.",
-      "updateFailed": "받아쓰기 설정을 업데이트하지 못했습니다."
+      "updateFailed": "받아쓰기 설정을 업데이트하지 못했습니다.",
+      "connectionTooSlow": "음성 받아쓰기를 사용하기에는 연결이 너무 느립니다. 연결이 개선되면 다시 시도하세요."
     },
     "controls": {
       "start": "받아쓰기",
@@ -2650,6 +2693,10 @@
       "timedOutHost": "호스트 응답 대기 시간이 초과되었습니다",
       "notFound": "호스트에서 파일을 찾을 수 없음: {{path}}",
       "directory": "디렉터리를 열 수 없음: {{path}}"
+    },
+    "mediaPreview": {
+      "noPlayableMedia": "이 파일에는 재생할 수 있는 미디어가 없습니다",
+      "tooLarge": "{{max}} MB보다 큰 파일은 모바일에서 미리 볼 수 없습니다"
     }
   },
   "home": {
@@ -2756,6 +2803,12 @@
     "activeAgents": {
       "heading": "활성",
       "seeAll": "모든 에이전트 보기"
+    },
+    "hostCard": {
+      "activeCount": "{{count}}개 활성",
+      "workspaceCount_one": "워크스페이스 {{count}}개",
+      "workspaceCount_other": "워크스페이스 {{count}}개",
+      "workspaceListUnavailable": "워크스페이스 목록을 사용할 수 없음"
     }
   },
   "hooks": {
@@ -2857,6 +2910,12 @@
       "update": "업데이트",
       "howToUpdate": "업데이트 방법",
       "title": "{{host}}의 Orca 업데이트"
+    },
+    "removalRefusal": {
+      "useAppHostList": "Orca 앱의 호스트 목록에서 이 호스트를 제거하세요."
+    },
+    "routeNotice": {
+      "worktreeMissing": "해당 워크스페이스가 이 호스트에 더 이상 존재하지 않습니다."
     }
   },
   "hostMutation": {
@@ -3027,6 +3086,15 @@
       "emptyUsesBranch": "비워 두면 브랜치 이름을 사용합니다.",
       "emptyUsesFolder": "비워 두면 폴더 이름을 사용합니다.",
       "failed": "워크스페이스 이름을 변경하지 못했습니다. {{reason}}"
+    },
+    "viewSettings": {
+      "desktopRejected": "데스크톱에서 해당 변경 사항을 적용하지 않았습니다."
+    },
+    "worktreeActions": {
+      "removeHostFailed": "호스트를 제거할 수 없습니다. 다시 시도하세요."
+    },
+    "worktreeDelete": {
+      "trustArchiveScriptFailed": "보관 스크립트를 신뢰하도록 설정하지 못했습니다."
     }
   },
   "navigation": {
@@ -3062,7 +3130,19 @@
     "groupProjects_one": "그룹 · 프로젝트 {{count}}개",
     "groupProjects_other": "그룹 · 프로젝트 {{count}}개",
     "groupSetupSkipped": "이 그룹의 설정이 해당 컴퓨터에서 아직 승인되지 않아 설정이 실행되지 않았습니다.",
-    "groupCreateUnconfirmed": "컴퓨터가 어떤 워크스페이스를 만들었는지 알려 주지 않았습니다. 다른 워크스페이스를 만들기 전에 확인하세요."
+    "groupCreateUnconfirmed": "컴퓨터가 어떤 워크스페이스를 만들었는지 알려 주지 않았습니다. 다른 워크스페이스를 만들기 전에 확인하세요.",
+    "errors": {
+      "connectBeforeCreate": "워크스페이스를 만들기 전에 {{repo}}에 연결하세요.",
+      "sshConnectFailed": "SSH 저장소에 연결하지 못했습니다.",
+      "sshStateReadFailed": "SSH 연결 상태를 읽지 못했습니다.",
+      "chooseSetupScript": "설정 스크립트 실행 여부를 선택하세요.",
+      "projectUnavailableOnHost": "이 항목의 프로젝트를 이 호스트에서 사용할 수 없습니다.",
+      "searchFailed": "검색에 실패했습니다",
+      "selectedAgentDisabled": "선택한 에이전트가 비활성화되어 있습니다. 만들기 전에 활성화된 에이전트를 선택하세요."
+    },
+    "projectTargets": {
+      "hostsConfigured": "호스트 {{count}}개 구성됨"
+    }
   },
   "notifications": {
     "desktopChannel": {
@@ -3957,7 +4037,8 @@
     "quickCommandLaunch": {
       "defaultLabel": "빠른 명령어",
       "editBeforeRunning": "실행하기 전에 이 빠른 명령어를 편집하세요.",
-      "runFailed": "{{label}}을(를) 실행하지 못했습니다."
+      "runFailed": "{{label}}을(를) 실행하지 못했습니다.",
+      "inserted": "{{label}} 삽입됨"
     },
     "quickCommandRow": {
       "copyCommand": "{{label}} 복사",
@@ -4511,6 +4592,23 @@
       "multilineTrailingBreak": "줄 바꿈으로 끝나므로 Enter가 입력될 수 있습니다.",
       "multilineConfirmAction": "그대로 보내기",
       "unbracketedBlocked": "전송되지 않음 — 보내기 전에 여러 줄 항목을 검토하세요"
+    },
+    "agentLaunch": {
+      "reservationTaken": "에이전트를 시작할 수 없습니다. 다시 시도하세요.",
+      "startFailed": "에이전트를 시작할 수 없습니다.",
+      "tabClosed": "에이전트 탭이 닫혀 에이전트가 중지되었습니다.",
+      "unconfirmed": "에이전트가 시작되었는지 확인할 수 없습니다. 다시 시도하기 전에 워크스페이스를 확인하세요."
+    },
+    "chatForkFeedback": {
+      "anchorChanged": "탭을 선택하고 다시 시도하세요.",
+      "desktopTabHidden": "{{agentName}}이(가) CLI에서 열렸지만 데스크톱 탭을 표시할 수 없습니다. 다시 시도하기 전에 호스트에 열려 있는 탭을 확인하세요.",
+      "mayHaveOpened": "{{agentName}}이(가) 이미 열렸을 수 있습니다. 다시 시도하기 전에 재연결하여 호스트에 열려 있는 탭을 확인하세요.",
+      "openFailed": "새 CLI에서 {{agentName}}을(를) 열 수 없습니다. 채팅 및 호스트 설정을 확인한 후 다시 시도하세요.",
+      "openFailedWithGuidance": "새 CLI에서 {{agentName}}을(를) 열 수 없습니다. {{guidance}}",
+      "reconnectCheckTabs": "다시 시도하기 전에 재연결하여 호스트에 열려 있는 탭을 확인하세요.",
+      "runtimeIncompatible": "호스트의 네이티브 워크스페이스에서 채팅을 연 다음 다시 시도하세요.",
+      "runtimeRepairRequired": "호스트의 프로젝트 런타임 설정을 검토하고 이 채팅의 네이티브 Windows 실행을 복원한 다음 다시 시도하세요.",
+      "sourceUnavailable": "채팅에 저장된 대화가 있는지 확인하고 호스트의 에이전트 명령과 설정을 검토한 다음 다시 시도하세요."
     }
   },
   "settings": {
@@ -4820,7 +4918,8 @@
       "title": "커밋 실패"
     },
     "commitMessageAi": {
-      "generateFailed": "커밋 메시지를 생성하지 못했습니다."
+      "generateFailed": "커밋 메시지를 생성하지 못했습니다.",
+      "emptyMessage": "생성된 커밋 메시지가 없습니다"
     },
     "commitRunners": {
       "actionFailed": "소스 제어 작업에 실패했습니다.",
@@ -5029,7 +5128,8 @@
       "noUpstream": "{{reviewLabel}} 생성 전에 커밋을 게시하세요.",
       "notReady": "이 브랜치는 아직 {{reviewLabel}} 생성 준비가 되지 않았습니다.",
       "unsupportedMergeRequests": "이 저장소에서는 MR 생성을 지원하지 않습니다.",
-      "unsupportedPullRequests": "이 저장소에서는 PR 생성을 지원하지 않습니다."
+      "unsupportedPullRequests": "이 저장소에서는 PR 생성을 지원하지 않습니다.",
+      "emptyDescription": "생성된 PR 설명이 없습니다"
     },
     "prLink": {
       "updatePullRequestFailed": "연결된 PR을 업데이트하지 못했습니다.",
@@ -5297,6 +5397,17 @@
       "unstageAll": "모두 언스테이징",
       "onThisBranch": "이 브랜치의 변경 사항 {{count}}",
       "versusBase": "{{base}} 대비"
+    },
+    "diff": {
+      "truncatedPreview": "... 모바일 미리보기에서 diff가 잘렸습니다 ..."
+    },
+    "reviewErrors": {
+      "failedToLoadJobLog": "작업 로그를 불러오지 못했습니다",
+      "requestFailed": "요청에 실패했습니다",
+      "unableToLoadPrDetails": "PR 세부 정보를 불러올 수 없습니다.",
+      "connectionChanged": "Orca 서버 연결이 변경되었습니다. 다시 시도하세요.",
+      "targetCheckTimedOut": "실행 중인 Orca 서버를 확인하는 중 시간이 초과되었습니다.",
+      "desktopUpdateRequired": "이 항목을 편집하거나 저장소 옵션을 불러오려면 Orca 데스크톱을 업데이트하세요."
     }
   },
   "tasks": {
@@ -5453,7 +5564,37 @@
       "moreActions": "추가 작업",
       "mergeConflicts": "GitHub에서 병합 충돌이 보고되었습니다.",
       "mergeMergeRequest": "MR 병합",
-      "mergePullRequest": "PR 병합"
+      "mergePullRequest": "PR 병합",
+      "addCommentFailed": "댓글을 추가하지 못했습니다",
+      "addLinearCommentFailed": "Linear 댓글을 추가하지 못했습니다",
+      "addReviewCommentFailed": "리뷰 댓글을 추가하지 못했습니다",
+      "copyLinkFailed": "링크를 복사하지 못했습니다",
+      "copyTextFailed": "텍스트를 복사하지 못했습니다",
+      "createLinearSubIssueFailed": "Linear 하위 이슈를 만들지 못했습니다",
+      "createSubIssueFailed": "하위 이슈를 만들지 못했습니다",
+      "githubMergeConflicts": "GitHub에서 병합 충돌이 보고되었습니다. 계속하려면 GitHub에서 여세요.",
+      "linearSubIssueNotFound": "하위 이슈를 찾을 수 없습니다",
+      "loadAssigneesFailed": "담당자를 불러오지 못했습니다",
+      "loadFileContentsFailed": "파일 내용을 불러오지 못했습니다",
+      "loadFileContentsUnavailable": "이 PR의 파일 내용을 불러올 수 없습니다.",
+      "loadLabelsFailed": "라벨을 불러오지 못했습니다",
+      "loadLinearSubIssueFailed": "Linear 하위 이슈를 불러오지 못했습니다",
+      "mergeFailed": "병합하지 못했습니다",
+      "missingPrHeadSha": "PR head SHA 없이는 댓글을 달 수 없습니다.",
+      "refreshChecksFailed": "검사를 새로고침하지 못했습니다",
+      "reopenThreadFailed": "스레드를 다시 열지 못했습니다",
+      "replyFailed": "답글을 달지 못했습니다",
+      "requestReviewersFailed": "리뷰어를 요청하지 못했습니다",
+      "rerunChecksFailed": "검사를 다시 실행하지 못했습니다",
+      "resolveThreadFailed": "스레드를 해결하지 못했습니다",
+      "syncViewedStateFailed": "읽음 상태를 GitHub와 동기화하지 못했습니다.",
+      "syncViewedStateUnavailable": "이 PR의 읽음 상태를 동기화할 수 없습니다.",
+      "updateGitHubIssueFailed": "GitHub 이슈를 업데이트하지 못했습니다",
+      "updateGitHubPullRequestFailed": "GitHub PR을 업데이트하지 못했습니다",
+      "updateGitLabItemFailed": "GitLab 항목을 업데이트하지 못했습니다",
+      "updateLinearIssueFailed": "Linear 이슈를 업데이트하지 못했습니다",
+      "updateReviewThreadFailed": "리뷰 스레드를 업데이트하지 못했습니다",
+      "updateViewedStateFailed": "읽음 상태를 업데이트하지 못했습니다"
     },
     "itemDetailContent": {
       "checks": "체크",
@@ -5843,7 +5984,8 @@
       "storageHint": "토큰은 이 호스트에 저장되며 OS가 지원하면 암호화됩니다.",
       "createToken": "API 토큰 만들기",
       "failed": "연결 실패",
-      "serverNeedsUpdate": "이 서버는 먼저 Orca 업데이트가 필요합니다. 대신 Orca 데스크톱에서 Jira를 연결하세요."
+      "serverNeedsUpdate": "이 서버는 먼저 Orca 업데이트가 필요합니다. 대신 Orca 데스크톱에서 Jira를 연결하세요.",
+      "updateHost": "모바일에서 Jira를 탐색하려면 이 호스트의 Orca를 업데이트하세요."
     },
     "github": {
       "needsNewerOrca": "GitHub 항목을 편집하려면 더 최신 버전이 필요합니다.",
@@ -5852,6 +5994,87 @@
     "trackerAccount": {
       "destinationChanged": "이 계정을 저장하는 컴퓨터가 변경되었습니다. 새 대상을 확인하려면 설정을 다시 여세요.",
       "destinationUnconfirmed": "이 계정을 저장할 컴퓨터를 확인할 수 없습니다. 다시 연결한 다음 다시 시도하세요."
+    },
+    "commentSend": {
+      "failed": "전송되지 않았습니다. 다시 전송해 보세요.",
+      "unconfirmed": "확인되지 않았습니다. 다시 보내기 전에 스레드를 확인하세요."
+    },
+    "itemDetail": {
+      "loadFailed": "세부 정보를 불러오지 못했습니다",
+      "notFound": "세부 정보를 찾을 수 없습니다"
+    },
+    "listErrors": {
+      "connectJiraFailed": "Jira에 연결하지 못했습니다",
+      "connectLinearFailed": "Linear에 연결하지 못했습니다",
+      "createLinearIssueFailed": "Linear 이슈를 만들지 못했습니다",
+      "createProviderIssueFailed": "{{provider}} 이슈를 만들지 못했습니다",
+      "createTaskFailed": "작업을 만들지 못했습니다",
+      "loadGitLabTasksFailed": "GitLab 작업을 불러오지 못했습니다",
+      "loadGitHubTasksFailed": "GitHub 작업을 불러오지 못했습니다",
+      "loadLinearContextFailed": "Linear 컨텍스트를 불러오지 못했습니다",
+      "loadMoreGitHubTasksFailed": "GitHub 작업을 더 불러오지 못했습니다",
+      "loadTasksFailed": "작업을 불러오지 못했습니다",
+      "updateIssueSourceFailed": "이슈 소스를 업데이트하지 못했습니다"
+    },
+    "projectBoard": {
+      "addProjectFailed": "프로젝트를 추가하지 못했습니다.",
+      "addRepoBeforeCreateWorkspace": "워크스페이스를 만들기 전에 프로젝트 항목의 저장소를 Orca에 추가하세요.",
+      "commentNotDeletableOnMobile": "이 프로젝트 댓글은 모바일에서 삭제할 수 없습니다.",
+      "commentNotEditableOnMobile": "이 프로젝트 댓글은 모바일에서 편집할 수 없습니다.",
+      "deleteCommentFailed": "댓글을 삭제하지 못했습니다",
+      "editCommentFailed": "댓글을 편집하지 못했습니다",
+      "expectedProjectUrlOrOwnerNumber": "프로젝트 URL 또는 owner/number 형식이어야 합니다.",
+      "issueTypeNotEditableOnMobile": "이 프로젝트 이슈 유형은 모바일에서 편집할 수 없습니다.",
+      "itemNotEditableOnMobile": "이 프로젝트 항목은 모바일에서 편집할 수 없습니다.",
+      "loadIssueTypesFailed": "이슈 유형을 불러오지 못했습니다",
+      "loadProjectViewFailed": "프로젝트 보기를 불러오지 못했습니다",
+      "mergePullRequestFailed": "PR을 병합하지 못했습니다",
+      "noSupportedViews": "이 프로젝트에는 지원되는 보기가 없습니다.",
+      "selectProjectFailed": "프로젝트를 선택하지 못했습니다",
+      "updateGitHubItemFailed": "GitHub 항목을 업데이트하지 못했습니다",
+      "updateGitHubStatusFailed": "GitHub 상태를 업데이트하지 못했습니다",
+      "updateIssueTypeFailed": "이슈 유형을 업데이트하지 못했습니다",
+      "updateItemFailed": "항목을 업데이트하지 못했습니다",
+      "updateProjectFieldFailed": "프로젝트 필드를 업데이트하지 못했습니다",
+      "updateStatusFailed": "상태를 업데이트하지 못했습니다"
+    },
+    "workspaceCreationErrors": {
+      "loadSparsePresetsFailed": "스파스 프리셋을 불러오지 못했습니다.",
+      "saveSparsePresetFailed": "스파스 프리셋을 저장하지 못했습니다.",
+      "searchBranchesFailed": "브랜치를 검색하지 못했습니다."
+    },
+    "hostedReview": {
+      "priorityUrgent": "긴급",
+      "noReviewers": "리뷰어 없음",
+      "unknownHead": "알 수 없는 head",
+      "base": "베이스",
+      "closePullRequestTitle": "PR 닫기",
+      "closePrConfirm": "PR #{{number}}을(를) 닫을까요?",
+      "closePrLabel": "PR 닫기",
+      "reopenPullRequestTitle": "PR 다시 열기",
+      "reopenPrConfirm": "PR #{{number}}을(를) 다시 열까요?",
+      "reopenPrLabel": "PR 다시 열기",
+      "closeMergeRequestTitle": "머지 리퀘스트 닫기",
+      "closeMrConfirm": "MR #{{number}}을(를) 닫을까요?",
+      "closeMrLabel": "MR 닫기",
+      "reopenMergeRequestTitle": "머지 리퀘스트 다시 열기",
+      "reopenMrConfirm": "MR #{{number}}을(를) 다시 열까요?",
+      "reopenMrLabel": "MR 다시 열기",
+      "closeIssueTitle": "이슈 닫기",
+      "closeIssueConfirm": "이슈 #{{number}}을(를) 닫을까요?",
+      "reopenIssueTitle": "이슈 다시 열기",
+      "reopenIssueConfirm": "이슈 #{{number}}을(를) 다시 열까요?"
+    },
+    "jiraFilters": {
+      "reported": "보고됨"
+    },
+    "repositories": {
+      "count_one": "저장소 {{count}}개",
+      "count_other": "저장소 {{count}}개",
+      "partialLoadFailed_one": "저장소 {{count}}개 중 {{failed}}개를 불러오지 못했습니다.",
+      "partialLoadFailed_other": "저장소 {{count}}개 중 {{failed}}개를 불러오지 못했습니다.",
+      "localHooks": "로컬 훅",
+      "repositoryHooks": "저장소 훅"
     }
   },
   "terminal": {
@@ -6016,6 +6239,10 @@
     },
     "terminalKeyRail": {
       "ctrlC": "Ctrl+C"
+    },
+    "bridge": {
+      "envelopeUngranted": "이 앱 버전에서는 추가 요청 필드를 보낼 수 없습니다. Orca 앱을 업데이트하세요",
+      "requestOversized": "이 작업은 한 번에 전송하는 데이터가 너무 많아 Orca에 전달할 수 없습니다. 더 적은 파일로 시도하세요."
     }
   },
   "automations": {
@@ -6546,7 +6773,7 @@
       "groupBy": "그룹화 기준",
       "showWorkers": "워커 에이전트 표시",
       "unreadOnly": "읽지 않은 항목만",
-      "markAllRead": "모두 읽은 것으로 표시",
+      "markAllRead": "모두 읽음으로 표시",
       "clearFinished": "완료된 항목 지우기",
       "more": "더 보기"
     },
@@ -9137,7 +9364,12 @@
       "backLabel": "봇",
       "reconnecting": "{{owner}}의 컴퓨터에 다시 연결 중…"
     },
-    "newAgentChatUnavailable": "사용할 수 없음"
+    "newAgentChatUnavailable": "사용할 수 없음",
+    "sharedAgents": {
+      "ownerOffline": "{{ownerName}}님의 컴퓨터가 오프라인입니다",
+      "unshared": "이 에이전트는 더 이상 공유되지 않습니다.",
+      "notSent": "전송되지 않았습니다. 다시 시도하세요."
+    }
   },
   "sidebar": {
     "cardSlot": {
@@ -9349,6 +9581,11 @@
       "openInBrowser": "브라우저에서 열기",
       "copied": "URL 복사됨",
       "copyUrl": "이미지 URL 복사"
+    }
+  },
+  "hosts": {
+    "endpointLabel": {
+      "unknown": "알 수 없는 엔드포인트"
     }
   }
 }
