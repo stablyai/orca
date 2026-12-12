@@ -151,18 +151,15 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
     setExpanded((prev) => !prev)
   }, [])
   // Why: stop propagation so the surrounding card's click handler can't override our tab activation.
-  const activate = useCallback(() => {
-    onActivate(agent.tab.id, agent.activationPaneKey ?? agent.paneKey)
-    void viewClaudeAgentFromRow(agent)
-  }, [onActivate, agent])
   const handleActivate = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation()
-      activate()
+    (e?: React.MouseEvent) => {
+      e?.stopPropagation()
+      onActivate(agent.tab.id, agent.activationPaneKey ?? agent.paneKey)
+      void viewClaudeAgentFromRow(agent)
     },
-    [activate]
+    [onActivate, agent]
   )
-  const menuTrigger = useAgentRowMenuTrigger(agent, activate, sendTargetStatus)
+  const menuTrigger = useAgentRowMenuTrigger(agent, handleActivate, sendTargetStatus)
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
   const startedAt = agent.startedAt > 0 ? agent.startedAt : null
   const doneAt = lastEnteredDoneAt(agent)

@@ -181,19 +181,16 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const shortTime = getCompactAgentTime(agent, now, intlLocale)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, cacheTimerActive)
 
-  const activate = useCallback(() => {
-    // Child agents activate their spawning parent pane because they have no pane of their own.
-    onActivate(agent.tab.id, agent.activationPaneKey ?? agent.paneKey)
-    void viewClaudeAgentFromRow(agent)
-  }, [agent, onActivate])
   const handleActivate = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation()
-      activate()
+    (e?: React.MouseEvent) => {
+      e?.stopPropagation()
+      // Child agents activate their spawning parent pane because they have no pane of their own.
+      onActivate(agent.tab.id, agent.activationPaneKey ?? agent.paneKey)
+      void viewClaudeAgentFromRow(agent)
     },
-    [activate]
+    [agent, onActivate]
   )
-  const menuTrigger = useAgentRowMenuTrigger(agent, activate, sendTargetStatus)
+  const menuTrigger = useAgentRowMenuTrigger(agent, handleActivate, sendTargetStatus)
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
   const timestamp = shortTime ? (
     <span

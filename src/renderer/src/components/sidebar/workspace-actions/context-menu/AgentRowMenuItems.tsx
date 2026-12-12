@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Folder, SquareArrowOutUpRight } from 'lucide-react'
 import {
   DropdownMenuContent,
@@ -19,12 +19,14 @@ export function AgentRowAwareMenuContent({
   agentRow,
   worktreeId,
   openedFromKeyboard,
+  onClose,
   children,
   ...props
 }: React.ComponentProps<typeof DropdownMenuContent> & {
   agentRow: AgentRowMenuTarget | null
   worktreeId: string
   openedFromKeyboard: boolean
+  onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -50,9 +52,10 @@ export function AgentRowAwareMenuContent({
       {agentRow ? (
         <>
           <AgentRowMenuItems
-            key={agentRow.agent.paneKey}
+            key={agentRow.event.timeStamp}
             target={agentRow}
             worktreeId={worktreeId}
+            onClose={onClose}
           />
           <DropdownMenuSeparator />
           <DropdownMenuSub>
@@ -74,19 +77,27 @@ export function AgentRowAwareMenuContent({
 
 function AgentRowMenuItems({
   target,
-  worktreeId
+  worktreeId,
+  onClose
 }: {
   target: AgentRowMenuTarget
   worktreeId: string
+  onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  // Snapshot at open, like the tab bar's menus, so the items cannot shift under the pointer.
+  const live = useRef(true)
+  useEffect(() => {
+    live.current = true
+    return () => {
+      live.current = false
+    }
+  }, [])
   const [tab] = useState(() =>
     resolveAgentRowMenuTab(useAppStore.getState(), worktreeId, target.agent)
   )
   return (
     <>
-      <DropdownMenuItem onSelect={target.open}>
+      <DropdownMenuItem onSelect={() => target.open()}>
         <SquareArrowOutUpRight className="size-3.5" />
         {t('components.sidebar.agentRowMenu.open', 'Open')}
       </DropdownMenuItem>
@@ -102,6 +113,12 @@ function AgentRowMenuItems({
           nativeChat={tab.localChat.nativeChat}
           leadingSeparator={false}
           menuKind="dropdown"
+          // Keyed per open, so a late fork completion closes only the menu that started it.
+          onComplete={() => {
+            if (live.current) {
+              onClose()
+            }
+          }}
         />
       ) : null}
     </>

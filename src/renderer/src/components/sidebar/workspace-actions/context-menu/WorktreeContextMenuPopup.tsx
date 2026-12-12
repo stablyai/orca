@@ -123,6 +123,7 @@ export function WorktreeContextMenuPopup({
           agentRow={agentRow}
           worktreeId={worktree.id}
           openedFromKeyboard={openedFromKeyboard}
+          onClose={() => setMenuOpenState(false)}
           className={cn('min-w-52', contentClassName)}
           sideOffset={0}
           align="start"

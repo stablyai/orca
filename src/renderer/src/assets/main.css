@@ -3314,7 +3314,6 @@ html.native-shell .app-layout {
   background: var(--worktree-sidebar-accent) !important;
 }
 
-/* An outline, not a box-shadow: lineage rows reset box-shadow later in this file. */
 .agent-disclosure-row[tabindex]:focus-visible {
   outline: 1px solid color-mix(in oklab, var(--worktree-sidebar-foreground) 70%, transparent);
   outline-offset: -1px;

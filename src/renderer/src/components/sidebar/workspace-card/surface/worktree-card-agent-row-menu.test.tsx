@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, beforeAll, expect, it } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -17,6 +17,11 @@ import {
 import WorktreeCard from './WorktreeCard'
 
 const declineConfirmation = async (): Promise<boolean> => false
+
+vi.mock('@/components/tab-bar/session-actions/native-chat-cli-fork-run', async (original) => ({
+  ...(await original<object>()),
+  runNativeChatCliFork: async (args: { onComplete?: () => void }) => args.onComplete?.()
+}))
 
 // The popup loads lazily on first right-click; a cold import must not count against findByRole's 1 s wait.
 beforeAll(async () => {
@@ -93,7 +98,6 @@ it.each(['compact', 'full'] as const)(
     expect(
       rowMenu.queryByRole('menuitem', { name: /^(Delet|Remove (Workspace|Project))/ })
     ).toBeNull()
-    // The row leads with its own agent and nests the workspace items.
     expect(rowMenu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(
       expect.arrayContaining(['Open', 'Workspace'])
     )
@@ -133,3 +137,14 @@ it.each(['compact', 'full'] as const)(
     expect(fireEvent.mouseDown(row!)).toBe(false)
   }
 )
+
+it('closes the row menu once Continue in terminal settles', async () => {
+  const { container } = renderAgentCard('compact')
+  fireEvent.contextMenu(container.querySelector('.agent-disclosure-row span')!)
+  const menu = within(await screen.findByRole('menu'))
+  const item = menu.getByRole('menuitem', { name: 'Continue in terminal' })
+  // A primary press ends the opening right-click's click suppression, as a real pick does.
+  fireEvent.pointerDown(item, { button: 0 })
+  fireEvent.click(item)
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+})

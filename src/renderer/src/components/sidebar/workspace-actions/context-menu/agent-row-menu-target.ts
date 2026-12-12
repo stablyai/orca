@@ -13,11 +13,9 @@ export type AgentRowMenuTarget = {
   event: Event
   element: HTMLElement
   agent: DashboardAgentRow
-  /** Same activation as clicking the row. */
   open: () => void
 }
 
-/** Stable per card, so opening a menu never re-renders its agent rows. */
 export const AgentRowMenuTargetContext = createContext<
   ((target: AgentRowMenuTarget) => void) | null
 >(null)
@@ -29,7 +27,6 @@ export function useAgentRowMenuTrigger(
   sendTargetStatus: string | undefined
 ): Pick<React.HTMLAttributes<HTMLElement>, 'tabIndex' | 'onContextMenu'> | undefined {
   const report = useContext(AgentRowMenuTargetContext)
-  // Send-target picking owns the rows' clicks; the plain workspace menu stays.
   if (!report || sendTargetStatus !== undefined) {
     return undefined
   }
@@ -42,7 +39,6 @@ export function useAgentRowMenuTrigger(
 
 export type AgentRowMenuTab = {
   reference: TabReference
-  /** Set only for a chat this computer runs, the one case that can continue in a local terminal. */
   localChat: { tab: { id: string; worktreeId: string }; nativeChat: NativeChatTabSession } | null
 }
 
