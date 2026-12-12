@@ -19,6 +19,9 @@
     "./scripts/test-runtime/node-worker/vitest-node-runtime-pool.ts",
     "./scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts",
     "../src/main/**/*",
+    // The journal export regression uses the real CLI archive writer and formatter.
+    "../src/cli/agents/chat-export-file.ts",
+    "../src/cli/agents/chat-export-markdown.ts",
     "../src/cli/runtime/connection/transport.ts",
     "../src/cli/runtime/connection/types.ts",
     "../src/cli/runtime/connection/runtime-access-denied.ts",

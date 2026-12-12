@@ -76,7 +76,11 @@ export const AGENT_CONVERSATION_REFUSAL_CODES = {
   unavailable: 'agent_unavailable',
   noTranscript: 'agent_no_transcript',
   terminalUnsupported: 'agent_terminal_unsupported',
-  sendUnkeyed: 'agent_send_unkeyed'
+  sendUnkeyed: 'agent_send_unkeyed',
+  invalidArgument: 'invalid_argument',
+  incompatibleRuntime: 'incompatible_runtime',
+  exportChanged: 'chat_export_changed',
+  exportIncomplete: 'chat_export_incomplete'
 } as const
 
 export const AGENT_WAIT_DEFAULT_MS = 60_000
