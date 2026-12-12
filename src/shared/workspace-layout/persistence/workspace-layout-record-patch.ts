@@ -147,13 +147,27 @@ function patchList(stored: Json[], before: Json[], after: Json[], idOf: (record:
   }
   // Unchanged relative order means renumbering only closed a removed record’s gap.
   const renumberedOnly = sameJson(kept(before, after), kept(after, before))
+  const afterIndexByRecord = new Map(after.map((record, idx) => [record, idx]))
+  let resultIndexById: Map<unknown, number> | null = null
+  const getResultIndexById = (): Map<unknown, number> => {
+    if (!resultIndexById) {
+      resultIndexById = new Map()
+      for (let i = 0; i < result.length; i += 1) {
+        const recordId = idOf(result[i])
+        if (!resultIndexById.has(recordId)) {
+          resultIndexById.set(recordId, i)
+        }
+      }
+    }
+    return resultIndexById
+  }
   for (const id of ids) {
     const old = beforeById.get(id)
     const next = afterById.get(id)
     if (sameJson(old, next)) {
       continue
     }
-    const index = result.findIndex((record) => idOf(record) === id)
+    const index = getResultIndexById().get(id) ?? -1
     // Do not materialize load-supplied siblings that the command merely renumbered.
     if (
       index === -1 &&
@@ -167,11 +181,20 @@ function patchList(stored: Json[], before: Json[], after: Json[], idOf: (record:
     if (!next) {
       if (index !== -1) {
         result.splice(index, 1)
+        resultIndexById = null
       }
     } else if (index !== -1) {
       result[index] = asJson(patchValue(result[index], old, next, 1))
     } else {
-      result.splice(insertionIndex(result, after, after.indexOf(next), idOf), 0, next)
+      const insertAt = insertionIndex(
+        result,
+        after,
+        afterIndexByRecord.get(next) ?? -1,
+        idOf,
+        getResultIndexById()
+      )
+      result.splice(insertAt, 0, next)
+      resultIndexById = null
     }
   }
   const order = (list: Json[]) => list.map(idOf).filter((id) => ids.has(id))
@@ -194,11 +217,12 @@ function insertionIndex(
   result: Json[],
   after: Json[],
   position: number,
-  idOf: (record: Json) => unknown
+  idOf: (record: Json) => unknown,
+  resultIndexById: ReadonlyMap<unknown, number>
 ): number {
-  for (const preceding of after.slice(0, position).toReversed()) {
-    const index = result.findIndex((record) => idOf(record) === idOf(preceding))
-    if (index !== -1) {
+  for (let i = position - 1; i >= 0; i -= 1) {
+    const index = resultIndexById.get(idOf(after[i]))
+    if (index !== undefined) {
       return index + 1
     }
   }

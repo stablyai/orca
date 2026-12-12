@@ -15,10 +15,17 @@ export function followTabClosesInView(
 ): LayoutViewRecord {
   let groups = record.groups
   for (const [key, byGroup] of Object.entries(record.groups)) {
+    const beforeWorkspace = before.workspaces[key]
+    const afterWorkspace = after.workspaces[key]
+    if (!beforeWorkspace || !afterWorkspace) {
+      continue
+    }
+    const beforeGroupsById = new Map(beforeWorkspace.groups.map((group) => [group.id, group]))
+    const afterGroupsById = new Map(afterWorkspace.groups.map((group) => [group.id, group]))
     for (const [groupId, selection] of Object.entries(byGroup)) {
       const shown = selection.activeTabId
-      const was = before.workspaces[key]?.groups.find((group) => group.id === groupId)
-      const now = after.workspaces[key]?.groups.find((group) => group.id === groupId)
+      const was = beforeGroupsById.get(groupId)
+      const now = afterGroupsById.get(groupId)
       if (!shown || !was || !now || now.tabOrder.includes(shown)) {
         continue
       }
@@ -65,8 +72,9 @@ function followGroupClosesInView(
     if (now.length === 0) {
       continue
     }
+    const nowGroupIds = new Set(now.map((candidate) => candidate.id))
     for (const group of was.groups) {
-      if (layout === null || now.some((candidate) => candidate.id === group.id)) {
+      if (layout === null || nowGroupIds.has(group.id)) {
         continue
       }
       const successor = findClosedGroupSuccessorId(layout, group.id)

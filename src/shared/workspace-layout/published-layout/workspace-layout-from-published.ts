@@ -56,7 +56,11 @@ function layoutTab(tab: PublishedTab): LayoutTab {
 export function workspaceLayoutFromPublished(published: PublishedWorkspaceLayout): WorkspaceLayout {
   const leaves: Record<string, LayoutLeaf> = {}
   const editorViews: Record<string, LayoutEditorView> = {}
+  const browserTabCreatedAtByEntityId = new Map<string, number>()
   for (const tab of published.tabs) {
+    if (tab.kind === 'browser' && !browserTabCreatedAtByEntityId.has(tab.entityId)) {
+      browserTabCreatedAtByEntityId.set(tab.entityId, tab.createdAt)
+    }
     if (tab.editorView) {
       editorViews[tab.id] = tab.editorView
     }
@@ -74,11 +78,7 @@ export function workspaceLayoutFromPublished(published: PublishedWorkspaceLayout
     browserTabs: published.browserTabs.map((tab) => ({
       ...tab,
       // A frame without it: the tab-bar tab showing this browser tab was created with it.
-      createdAt:
-        tab.createdAt ??
-        published.tabs.find((entry) => entry.kind === 'browser' && entry.entityId === tab.id)
-          ?.createdAt ??
-        0
+      createdAt: tab.createdAt ?? browserTabCreatedAtByEntityId.get(tab.id) ?? 0
     })),
     leaves
   }
