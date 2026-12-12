@@ -1,5 +1,5 @@
 import { shallow } from 'zustand/shallow'
-import { MessagesSquare } from 'lucide-react'
+import { MessagesSquare, SquareTerminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -30,7 +30,10 @@ export function TerminalPaneResumeInChatButton({
   )
   const pending = useCliChatResumePending(source)
   const updateRequired = source?.hostUpdateRequired === true
-  const label = t('components.tab.bar.SortableTabContextMenu.switchToChatView', 'Continue in chat')
+  const label = t(
+    'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewNativeChat',
+    'Resume in New Chat'
+  )
   const tooltip = updateRequired
     ? t(
         'components.native-chat.resumeInNewChat.hostUpdateRequired',
@@ -64,6 +67,41 @@ export function TerminalPaneResumeInChatButton({
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={4}>
         {tooltip}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+export function TerminalPaneChatToggleButton({
+  showingChat,
+  onToggle
+}: {
+  showingChat?: boolean
+  onToggle: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const label = showingChat
+    ? t('components.native-chat.toggle.showTerminal', 'Show terminal')
+    : t('components.tab.bar.SortableTabContextMenu.switchToChatView', 'Continue in chat')
+  const Icon = showingChat ? SquareTerminal : MessagesSquare
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="pane-title"
+          size="icon-xs"
+          aria-label={label}
+          onClick={(event) => {
+            event.stopPropagation()
+            onToggle()
+          }}
+        >
+          <Icon className="size-3" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={4}>
+        {label}
       </TooltipContent>
     </Tooltip>
   )

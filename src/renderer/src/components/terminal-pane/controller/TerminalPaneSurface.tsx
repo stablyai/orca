@@ -44,6 +44,7 @@ export function TerminalPaneSurface({
     activePaneRuntimeEnvironmentId,
     activePaneCanContinueInNewSession,
     activePaneCanResumeInChat,
+    activePaneCanToggleChat,
     activePaneIsChatLeaf,
     activatePaneTitleInteraction,
     beginPaneDragFromHeader,
@@ -306,6 +307,7 @@ export function TerminalPaneSurface({
           paneTransportsRef={paneTransportsRef}
           canShowTerminal={activePaneIsChatLeaf}
           onShowTerminal={handleToggleNativeChat}
+          onShowChat={activePaneCanToggleChat ? handleToggleNativeChat : undefined}
           canResumeInNewNativeChat={activePaneCanResumeInChat}
           canContinueAgentSessionInNewSession={activePaneCanContinueInNewSession}
           onContinueAgentSessionInNewSession={(pane) =>

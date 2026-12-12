@@ -277,7 +277,10 @@ function TerminalContextMenuItems({
       ) : canResumeInNewNativeChat ? (
         <DropdownMenuItem onSelect={onResumeInNewNativeChat}>
           <MessageSquare />
-          {t('components.tab.bar.SortableTabContextMenu.switchToChatView', 'Continue in chat')}
+          {t(
+            'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewNativeChat',
+            'Resume in New Chat'
+          )}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuSeparator />

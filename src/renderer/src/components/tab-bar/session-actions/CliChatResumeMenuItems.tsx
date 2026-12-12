@@ -28,7 +28,7 @@ export function CliChatResumeMenuItems({
     <>
       {leadingSeparator ? <ContextMenuSeparator /> : null}
       <AiVaultSessionSurfaceSwitchMenuItems
-        action="switch"
+        action="resume"
         menuKind="context"
         tooltipSide="right"
         chatPending={pending}
