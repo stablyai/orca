@@ -71,6 +71,9 @@ export function normalizeProjectOrderBy(
 }
 
 export function normalizeRightSidebarTab(tab: unknown): PersistedState['ui']['rightSidebarTab'] {
+  if (tab === 'checks') {
+    return 'source-control'
+  }
   if (
     tab === 'explorer' ||
     tab === 'search' ||
@@ -78,7 +81,6 @@ export function normalizeRightSidebarTab(tab: unknown): PersistedState['ui']['ri
     tab === 'workspaces' ||
     tab === 'pr-checks' ||
     tab === 'source-control' ||
-    tab === 'checks' ||
     tab === 'ports' ||
     tab === 'bot-activity' ||
     tab === 'bot-automations' ||

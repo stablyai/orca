@@ -51,9 +51,7 @@ export function ChecksList(
     setChecksExpanded,
     expandedCheckKeys,
     detailsByCheckKey,
-    shouldConstrainCheckList,
     detailsHeight,
-    handleResizeStart,
     rows,
     passingCount,
     failingCount,
@@ -154,10 +152,7 @@ export function ChecksList(
         )
       ) : !checksExpanded ? null : (
         <>
-          <div
-            className={cn('py-1', shouldConstrainCheckList && 'overflow-y-auto scrollbar-sleek')}
-            style={shouldConstrainCheckList ? { maxHeight: detailsHeight } : undefined}
-          >
+          <div className="py-1">
             {rows.map((row) => {
               const check = row.check
               const expanded = expandedCheckKeys.has(row.key)
@@ -229,20 +224,6 @@ export function ChecksList(
               )
             })}
           </div>
-          {shouldConstrainCheckList && (
-            <div
-              role="separator"
-              aria-orientation="horizontal"
-              title={t(
-                'auto.components.right.sidebar.checks.panel.content.7f793b571d',
-                'Drag to resize checks'
-              )}
-              className="group flex h-2 cursor-row-resize items-center border-b border-border"
-              onMouseDown={handleResizeStart}
-            >
-              <div className="h-px w-full bg-transparent transition-colors group-hover:bg-ring/40" />
-            </div>
-          )}
           {checks.length >= 100 && (
             <div className="border-b border-border px-3 py-1.5 text-[10px] text-muted-foreground">
               {t(

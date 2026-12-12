@@ -17,6 +17,7 @@ import {
 } from '../../components/sidebar/workspace-card/identity/child-workspaces-toggle-target'
 import { requestTerminalTabRename } from '../../components/tab-bar/terminal-tabs/terminal-tab-rename-request'
 import { useAppStore } from '../../store/index'
+import { createRightSidebarCommandEntries } from './right-sidebar-command-handlers'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -282,36 +283,14 @@ export function createAppCommandHandlers(
         claim('view.plugins', openPluginsFromShortcut)
       )
     ],
-    [
-      'sidebar.right.toggle',
-      () =>
-        rightSidebarVisibility.canShowRightSidebarForView(activeView)
-          ? claim('sidebar.right.toggle', () => actions.toggleRightSidebar())
-          : false
-    ],
-    [
-      'sidebar.explorer.toggle',
-      () =>
-        rightSidebarRevealable
-          ? claim('sidebar.explorer.toggle', () => actions.showRightSidebarFiles())
-          : false
-    ],
-    [
-      'sidebar.search.toggle',
-      () =>
-        rightSidebarRevealable
-          ? claim('sidebar.search.toggle', () => actions.showRightSidebarSearch())
-          : false
-    ],
-    [
-      'sidebar.sourceControl.toggle',
-      () =>
-        // Why: the terminal's own find bar owns this chord while it is open.
-        document.querySelector('[data-terminal-search-root]')
-          ? false
-          : revealRightSidebarTab('sidebar.sourceControl.toggle', 'source-control')
-    ],
-    ['sidebar.checks.toggle', () => revealRightSidebarTab('sidebar.checks.toggle', 'checks')],
-    ['sidebar.ports.toggle', () => revealRightSidebarTab('sidebar.ports.toggle', 'ports')]
+    ...createRightSidebarCommandEntries({
+      activeView,
+      rightSidebarRevealable,
+      claim,
+      revealRightSidebarTab,
+      toggleRightSidebar: () => actions.toggleRightSidebar(),
+      showRightSidebarFiles: () => actions.showRightSidebarFiles(),
+      showRightSidebarSearch: () => actions.showRightSidebarSearch()
+    })
   ])
 }

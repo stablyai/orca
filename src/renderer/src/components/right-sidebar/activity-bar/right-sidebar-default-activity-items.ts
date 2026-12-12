@@ -17,7 +17,6 @@ export function getDefaultRightSidebarActivityItems({
   t,
   explorerShortcut,
   sourceControlShortcut,
-  checksShortcut,
   portsShortcut,
   isBot = false,
   showsHomeTab = isBot,
@@ -28,7 +27,6 @@ export function getDefaultRightSidebarActivityItems({
   t: Translate
   explorerShortcut: string
   sourceControlShortcut: string
-  checksShortcut: string
   portsShortcut: string
   isBot?: boolean
   showsHomeTab?: boolean
@@ -127,13 +125,6 @@ export function getDefaultRightSidebarActivityItems({
       icon: GitBranch,
       title: t('auto.components.right.sidebar.index.0314901467', 'Source Control'),
       shortcut: sourceControlShortcut === 'Unassigned' ? '' : sourceControlShortcut,
-      gitOnly: true
-    },
-    {
-      id: 'checks',
-      icon: ListChecks,
-      title: t('auto.components.right.sidebar.index.83a10e3c44', 'Checks'),
-      shortcut: checksShortcut === 'Unassigned' ? '' : checksShortcut,
       gitOnly: true
     },
     {

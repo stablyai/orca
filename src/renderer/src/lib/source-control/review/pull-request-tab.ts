@@ -11,11 +11,7 @@ import {
 } from '../../workspace/ownership/worktree-operation-route'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import {
-  useActiveWorktree,
-  useWorktreeById
-} from '@/store/workspaces/selection/use-selected-worktree'
-import { useChecksPanelTerminalWorktree } from '@/components/right-sidebar/checks-panel/refresh/use-checks-panel-terminal-worktree'
+import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   buildRestoredPullRequestOpenFile,
@@ -167,30 +163,8 @@ export type ChecksPanelHostTarget = {
   rightSidebarOpen: boolean
   rightSidebarTab: AppState['rightSidebarTab']
   isPanelVisible: boolean
-  activeWorktree: ReturnType<typeof useActiveWorktree>
+  activeWorktree: ReturnType<typeof useWorktreeById>
   activeWorktreeId: string | null
-}
-
-export function useSidebarChecksPanelHostTarget(): ChecksPanelHostTarget {
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
-  const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
-  const isSidebarOpen = rightSidebarOpen && rightSidebarTab === 'checks'
-  const defaultActiveWorktree = useActiveWorktree()
-  const { worktree: activeWorktree } = useChecksPanelTerminalWorktree({
-    defaultActiveWorktree,
-    isPanelVisible: isSidebarOpen
-  })
-  const activeWorktreeId = activeWorktree?.id ?? null
-  const hasVisiblePrTab = useAppStore((s) =>
-    isSidebarOpen ? isPullRequestTabVisibleForWorktree(s, activeWorktreeId) : false
-  )
-  return {
-    rightSidebarOpen,
-    rightSidebarTab,
-    isPanelVisible: isSidebarOpen && !hasVisiblePrTab,
-    activeWorktree,
-    activeWorktreeId
-  }
 }
 
 export function usePinnedChecksPanelHostTarget(
@@ -204,34 +178,6 @@ export function usePinnedChecksPanelHostTarget(
     activeWorktree,
     activeWorktreeId: activeWorktree?.id ?? host.worktreeId
   }
-}
-
-export function isPullRequestTabVisibleForWorktree(
-  state: Pick<AppState, 'activeWorktreeId' | 'groupsByWorktree' | 'unifiedTabsByWorktree'>,
-  worktreeId: string | null
-): boolean {
-  const activeWorkspaceId = state.activeWorktreeId
-  if (!worktreeId || !activeWorkspaceId) {
-    return false
-  }
-  const groups = state.groupsByWorktree[activeWorkspaceId]
-  const tabs = state.unifiedTabsByWorktree[activeWorkspaceId]
-  if (!groups?.length || !tabs?.length) {
-    return false
-  }
-  for (const group of groups) {
-    if (!group.activeTabId) {
-      continue
-    }
-    const activeTab = tabs.find((tab) => tab.id === group.activeTabId)
-    if (!activeTab || activeTab.contentType !== 'pull-request') {
-      continue
-    }
-    if (pullRequestTabWorktreeId(activeTab.entityId, activeTab.worktreeId) === worktreeId) {
-      return true
-    }
-  }
-  return false
 }
 
 function resolveSideSplitTargetGroupId(placementWorkspaceId: string): string | undefined {
@@ -311,4 +257,16 @@ export async function openPullRequestTab(
     }
   )
   return true
+}
+
+export function canOpenActivePullRequestTab(): boolean {
+  const activeWorktreeId = useAppStore.getState().activeWorktreeId
+  return Boolean(activeWorktreeId && pullRequestTabScope(activeWorktreeId) !== null)
+}
+
+export function openActivePullRequestTab(): void {
+  const activeWorktreeId = useAppStore.getState().activeWorktreeId
+  if (activeWorktreeId) {
+    void openPullRequestTab(activeWorktreeId)
+  }
 }

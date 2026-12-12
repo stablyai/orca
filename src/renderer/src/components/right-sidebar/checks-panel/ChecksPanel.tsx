@@ -3,10 +3,7 @@ import {
   useChecksPanelControllerState,
   type ChecksPanelHostTarget
 } from './panel/use-checks-panel-controller-state'
-import {
-  usePinnedChecksPanelHostTarget,
-  useSidebarChecksPanelHostTarget
-} from '@/lib/source-control/review/pull-request-tab'
+import { usePinnedChecksPanelHostTarget } from '@/lib/source-control/review/pull-request-tab'
 import { useChecksPanelContextState } from './review-state/use-checks-panel-context-state'
 import { useChecksPanelReviewState } from './review-state/use-checks-panel-review-state'
 import { useChecksPanelGeneration } from './review-actions/use-checks-panel-generation'
@@ -26,7 +23,6 @@ import { useChecksPanelCheckAndReviewActions } from './review-actions/use-checks
 import { useChecksPanelBranchActions } from './review-actions/use-checks-panel-branch-actions'
 import { useChecksPanelCreateReview } from './review-actions/use-checks-panel-create-review'
 import { ChecksPanelEmptyContent } from './presentation/empty-content'
-import { ChecksPanelActiveContent } from './presentation/active-content'
 import { ChecksPanelLoadingAnnouncement } from './presentation/checks-panel-loading-announcement'
 import { PullRequestTabView } from '@/components/pull-request-tab/PullRequestTabView'
 import { usePullRequestTabFixChecksHandoff } from '@/lib/source-control/review/pull-request-tab-fix-handoff'
@@ -100,31 +96,6 @@ function deriveChecksPanelBodyState(model: ChecksPanelModel, t: ReturnType<typeo
   return { showActive, refreshError, coldChecks, commentsError, coldComments }
 }
 
-export function ChecksPanelBody({ model }: { model: ChecksPanelModel }): React.JSX.Element {
-  const t = useTranslate()
-  const { showActive, refreshError, coldChecks, commentsError, coldComments } =
-    deriveChecksPanelBodyState(model, t)
-  return (
-    <>
-      <ChecksPanelLoadingAnnouncement
-        loading={coldChecks || coldComments}
-        reviewKey={model.stateRequestKey}
-      />
-      {showActive ? (
-        <ChecksPanelActiveContent
-          model={model}
-          refreshError={refreshError}
-          coldChecks={coldChecks}
-          coldComments={coldComments}
-          commentsError={commentsError}
-        />
-      ) : (
-        <ChecksPanelEmptyContent model={model} />
-      )}
-    </>
-  )
-}
-
 export function PullRequestTab({
   worktreeId,
   isVisible
@@ -173,10 +144,4 @@ export function PullRequestTab({
       )}
     </>
   )
-}
-
-export default function ChecksPanel(): React.JSX.Element {
-  const target = useSidebarChecksPanelHostTarget()
-  const model = useChecksPanelModel(target)
-  return <ChecksPanelBody model={model} />
 }

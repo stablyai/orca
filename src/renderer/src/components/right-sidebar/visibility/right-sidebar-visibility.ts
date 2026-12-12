@@ -58,7 +58,7 @@ export function rightSidebarShowsPullRequestData(
   if (
     !canShowRightSidebarForView(state.activeView) ||
     !state.rightSidebarOpen ||
-    (state.rightSidebarTab !== 'checks' && state.rightSidebarTab !== 'source-control')
+    state.rightSidebarTab !== 'source-control'
   ) {
     return false
   }

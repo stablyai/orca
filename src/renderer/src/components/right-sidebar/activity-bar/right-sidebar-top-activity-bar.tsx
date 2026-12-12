@@ -66,7 +66,7 @@ export function RightSidebarTopActivityBar({
           active={effectiveTab === item.id}
           onClick={(fromKeyboard) => onSelectTab(item.id, fromKeyboard)}
           layout="top"
-          statusIndicator={item.id === 'checks' ? checksStatus : null}
+          statusIndicator={item.id === 'source-control' ? checksStatus : null}
           compact={topActivityLayout.compactIds.has(item.id)}
         />
       ))}

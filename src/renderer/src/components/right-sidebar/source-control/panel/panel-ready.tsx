@@ -58,7 +58,6 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     handleToggleSourceControlViewMode,
     hostedReview,
     isExecutingBulk,
-    openHostedReviewInChecks,
     isGitHistoryVisible,
     refreshBranchCompare,
     resolveSplitTargetGroupId,
@@ -108,11 +107,8 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
       resolveTargetGroupId: () => resolveSplitTargetGroupId(event),
       placementWorkspaceId
     }).then((opened) => {
-      if (!opened) {
-        if (focus === 'checks') {
-          consumePendingPullRequestTabFixChecks(currentWorktreeId)
-        }
-        openHostedReviewInChecks()
+      if (!opened && focus === 'checks') {
+        consumePendingPullRequestTabFixChecks(currentWorktreeId)
       }
     })
   }

@@ -7,7 +7,9 @@ import { buildEditorSessionData } from '../../workspace/persistence/workspace-se
 import { buildHydratedEditorSessionState } from '@/store/slices/editor/hydration/hydrated-editor-session-state'
 import { buildHydratedTabState } from '@/store/slices/tabs/tabs-hydration'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { isPullRequestTabVisibleForWorktree, pullRequestTabId } from './pull-request-tab'
+import { normalizeRightSidebarTab } from '../../../../../main/persistence/applying-settings/ui-selection-normalization'
+import { normalizeRightSidebarRoute } from '@/store/slices/right-sidebar/right-sidebar-route'
+import { pullRequestTabId } from './pull-request-tab'
 
 const WORKTREE_ID = 'repo-1::/tmp/wt-pr'
 
@@ -150,49 +152,11 @@ describe('pull-request tab persistence and visibility gate', () => {
     expect(hydratedTabs.groupsByWorktree[WORKTREE_ID]?.[0]?.activeTabId).toBe(id)
   })
 
-  it('reports the PR tab visible only when active in a group of the active workspace', () => {
-    const id = pullRequestTabId(WORKTREE_ID)
-    const tab = {
-      id,
-      entityId: id,
-      groupId: 'group-1',
-      worktreeId: WORKTREE_ID,
-      contentType: 'pull-request' as const,
-      label: 'PR #482',
-      customLabel: null,
-      color: null,
-      sortOrder: 0,
-      createdAt: 100
-    }
-    const baseState = {
-      activeWorktreeId: WORKTREE_ID,
-      groupsByWorktree: {
-        [WORKTREE_ID]: [{ id: 'group-1', worktreeId: WORKTREE_ID, activeTabId: id, tabOrder: [id] }]
-      },
-      unifiedTabsByWorktree: { [WORKTREE_ID]: [tab] },
-      openFiles: []
-    }
-
-    expect(isPullRequestTabVisibleForWorktree(baseState, WORKTREE_ID)).toBe(true)
-    expect(isPullRequestTabVisibleForWorktree(baseState, 'repo-1::/tmp/other')).toBe(false)
-    expect(
-      isPullRequestTabVisibleForWorktree(
-        {
-          ...baseState,
-          groupsByWorktree: {
-            [WORKTREE_ID]: [
-              { id: 'group-1', worktreeId: WORKTREE_ID, activeTabId: 'other-tab', tabOrder: [id] }
-            ]
-          }
-        },
-        WORKTREE_ID
-      )
-    ).toBe(false)
-    expect(
-      isPullRequestTabVisibleForWorktree(
-        { ...baseState, activeWorktreeId: 'repo-1::/tmp/other' },
-        WORKTREE_ID
-      )
-    ).toBe(false)
+  it('maps persisted checks sidebar tab to source-control on upgrade', () => {
+    expect(normalizeRightSidebarTab('checks')).toBe('source-control')
+    expect(normalizeRightSidebarRoute('checks')).toEqual({
+      rightSidebarTab: 'source-control',
+      rightSidebarExplorerView: 'files'
+    })
   })
 })

@@ -34,6 +34,10 @@ export function normalizeRightSidebarRoute(
   if (tab === 'search') {
     return { rightSidebarTab: 'explorer', rightSidebarExplorerView: 'files' }
   }
+  // Why: older builds persisted Checks as a standalone activity tab; PR summary lives in Source Control.
+  if (tab === 'checks') {
+    return { rightSidebarTab: 'source-control', rightSidebarExplorerView: 'files' }
+  }
   // Plugin keys are open-ended; validate shape so restart does not reset valid routes to Explorer.
   if (typeof tab === 'string' && isPluginPanelTabKey(tab)) {
     if (options?.installedPluginTabKeys && !options.installedPluginTabKeys.has(tab)) {
@@ -47,7 +51,6 @@ export function normalizeRightSidebarRoute(
     tab === 'workspaces' ||
     tab === 'pr-checks' ||
     tab === 'source-control' ||
-    tab === 'checks' ||
     tab === 'ports' ||
     tab === 'bot-activity' ||
     tab === 'bot-automations' ||

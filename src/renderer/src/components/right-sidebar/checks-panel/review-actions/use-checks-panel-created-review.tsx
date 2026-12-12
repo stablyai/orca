@@ -6,7 +6,6 @@ import type { ChecksPanelControllerState } from '../panel/use-checks-panel-contr
 import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
 import type { ChecksPanelPollingState } from '../refresh/use-checks-panel-polling'
 import type { ChecksPanelCheckAndReviewActionsState } from './use-checks-panel-check-and-review-actions'
-import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
 
 export type ChecksPanelCreatedReviewInput = Pick<
   ChecksPanelControllerState,
@@ -46,8 +45,6 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
     linkedPR,
     refreshLinkedGitHubPullRequest,
     repo,
-    setRightSidebarOpen,
-    setRightSidebarTab,
     updateWorktreeMeta
   } = model
   // Read outside the callback so its deps name exactly what it uses.
@@ -64,10 +61,6 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
     ): Promise<void> => {
       if (!repo || !branch) {
         return
-      }
-      if (createdReviewIsForeground(activeWorktreeId, panelShowsReview)) {
-        setRightSidebarOpen(true)
-        setRightSidebarTab('checks')
       }
       try {
         const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
@@ -133,8 +126,6 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       linkedPR,
       refreshLinkedGitHubPullRequest,
       repo,
-      setRightSidebarOpen,
-      setRightSidebarTab,
       updateWorktreeMeta
     ]
   )
