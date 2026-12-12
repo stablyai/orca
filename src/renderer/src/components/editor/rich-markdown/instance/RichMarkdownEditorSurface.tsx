@@ -210,6 +210,7 @@ export function RichMarkdownEditorSurface({
         <MarkdownTableOfContentsPanel
           key={scrollCacheKey}
           stateKey={scrollCacheKey}
+          itemsReady={showTableOfContents}
           items={tableOfContentsItems}
           onClose={onCloseTableOfContents ?? (() => {})}
           onNavigate={onNavigateTableOfContentsItem}
