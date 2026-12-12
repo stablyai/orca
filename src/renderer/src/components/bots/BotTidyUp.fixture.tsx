@@ -219,3 +219,14 @@ export const fortyRowsShowAll = defineFixture({
   interact: () =>
     document.querySelector<HTMLButtonElement>('[role="dialog"] button:not(ul button)')?.click()
 })
+export const fiveRowsAndTidied = defineFixture({
+  width: 640,
+  render: () => (
+    <BotTidyUpReview
+      run={{ ...RUN_WITH_TIDIED, learned: LEARNED_POOL.slice(0, 5) }}
+      open
+      onOpenChange={() => {}}
+      onUndo={() => {}}
+    />
+  )
+})

@@ -211,18 +211,6 @@ function BotTidyUpReviewBody({
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{meta}</DialogDescription>
       </DialogHeader>
-      {collapsed ? (
-        <button
-          type="button"
-          className="-mx-2 -my-1 w-fit cursor-pointer rounded-md px-2 py-1 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          onClick={() => {
-            pendingFocusRef.current = 'revealed'
-            setShowAll(true)
-          }}
-        >
-          {t('settings.bots.tidyUp.showAll', 'Show all ({{count}})', { count: rowCount })}
-        </button>
-      ) : null}
       {rowCount > 0 ? (
         <ul
           className={cn(
@@ -266,6 +254,18 @@ function BotTidyUpReviewBody({
             </li>
           ) : null}
         </ul>
+      ) : null}
+      {collapsed ? (
+        <button
+          type="button"
+          className="-mx-2 -my-1 w-fit cursor-pointer rounded-md px-2 py-1 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          onClick={() => {
+            pendingFocusRef.current = 'revealed'
+            setShowAll(true)
+          }}
+        >
+          {t('settings.bots.tidyUp.showAll', 'Show all ({{count}})', { count: rowCount })}
+        </button>
       ) : null}
       {showConfirm ? (
         <DialogFooter
