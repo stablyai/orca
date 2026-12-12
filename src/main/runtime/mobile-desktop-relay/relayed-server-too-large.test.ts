@@ -116,7 +116,8 @@ function relayedServer(first: Answer) {
     hostLabelOverrides: () => new Map(),
     getWorkspaceSession: () => null
   })
-  catalog.publishRowChanges(() => {})
+  const changed = vi.fn()
+  catalog.publishRowChanges(changed)
   const phone = { connectionId: 'phone-1', onClose: () => {} }
   // A Home read after a row notice: a snapshot poll, after the reuse window so nothing is shared.
   const noticeRead = async (options: { retryTooLarge?: true } = {}) => {
@@ -126,9 +127,12 @@ function relayedServer(first: Answer) {
   }
   return {
     call,
+    changed,
     noticeRead,
     serverRows,
     listing,
+    readyWatch: () => watches.at(-1)?.onChange?.({ catalog: false }),
+    rowsChanged: () => watches.at(-1)?.onRowsChanged?.(),
     holdNextRead: () => {
       holdNext = true
     },
@@ -291,5 +295,38 @@ describe('a relayed server too large for one reply', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(server.call).toHaveBeenCalledTimes(2)
     expect((await server.noticeRead()).worktrees).toHaveLength(1)
+  })
+
+  it('joins an in-flight retryTooLarge when a row notice arrives instead of announcing stale tooLarge', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const server = relayedServer('too-large-in-parts')
+    expect(await server.noticeRead()).toEqual({ worktrees: null, tooLarge: true })
+    server.readyWatch()
+    // Flush the opening ready notice without running a new RPC (marked tooLarge, no active retry).
+    await vi.advanceTimersByTimeAsync(600)
+    server.changed.mockClear()
+    expect(await server.serverRows.refresh('env-1', undefined, 'coarse')).toBeUndefined()
+    expect(server.call).toHaveBeenCalledTimes(1)
+
+    // Start a deferred retryTooLarge inside the active floor, then emit a row notice while it is in flight.
+    server.holdNextRead()
+    expect(await server.retryNow()).toEqual({ worktrees: null, tooLarge: true })
+    server.rowsChanged()
+    await vi.advanceTimersByTimeAsync(600)
+    // floorNoticeGate must join the active retry rather than returning undefined and announcing stale tooLarge.
+    expect(server.changed).not.toHaveBeenCalled()
+    expect(server.call).toHaveBeenCalledTimes(1)
+
+    // Advance past the floor so the held retry RPC dispatches, still in flight -> still no premature notice.
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(server.call).toHaveBeenCalledTimes(2)
+    expect(server.changed).not.toHaveBeenCalled()
+
+    // Once the retry resolves with rows, announcement fires after rows commit.
+    server.releaseHeldRead()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(server.changed).toHaveBeenCalledTimes(1)
+    const host = describeRelayHost(server.listing(), 'env-1')!
+    expect(server.serverRows.rows('env-1', relayHostFence(host.identity), 'coarse')).toHaveLength(1)
   })
 })

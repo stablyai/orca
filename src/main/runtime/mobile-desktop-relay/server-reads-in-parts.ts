@@ -262,7 +262,7 @@ export class ServerReadsInParts {
       return this.settle(server, first)
     }
     const handle = RuntimeRpcStagedReplyHandleSchema.safeParse(first.error.data)
-    server.parts = handle.success
+    const parts = handle.success
       ? (handle.data.partOffsets?.length ??
         Math.ceil(handle.data.length / RUNTIME_RPC_STAGED_REPLY_PART_CHARS))
       : 1
@@ -297,7 +297,8 @@ export class ServerReadsInParts {
         ...(first._meta ? { _meta: first._meta } : {})
       })
     } finally {
-      this.setFloor(server)
+      server.parts = parts
+      this.setFloor(server, parts)
     }
   }
 
