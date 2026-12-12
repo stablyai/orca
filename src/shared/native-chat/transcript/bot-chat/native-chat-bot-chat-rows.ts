@@ -12,6 +12,7 @@ import {
   type NativeChatBotCardKind
 } from '../../bot-cards/native-chat-bot-card-kind'
 import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
+import type { BotRequestCard } from '../../../bots/bot-request-card'
 
 export type NativeChatBotChatRowKind = 'hidden' | 'ask' | 'update' | 'kept'
 
@@ -134,4 +135,20 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
   }
   // A run that couldn't finish is a failure, which stays on its own row.
   return notice.automationResult?.outcome === 'finished' ? 'update' : 'kept'
+}
+
+/** A request this chat sent to a bot on its host, which its turn's handoff tracker counts; null for
+ *  any other row, a refused request or an ask to a paired computer's agent. */
+export function nativeChatTrackedBotRequest(message: NativeChatMessage): BotRequestCard | null {
+  if (message.role !== 'system') {
+    return null
+  }
+  const notice = nativeChatNoticeBlock(message.blocks)
+  const card = notice && !notice.failure ? nativeChatBotCardOf(notice) : null
+  return card?.kind === 'botRequest' &&
+    card.value.messageId &&
+    !card.value.refusal &&
+    !card.value.client
+    ? card.value
+    : null
 }

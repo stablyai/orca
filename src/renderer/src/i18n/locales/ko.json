@@ -23201,6 +23201,15 @@
         "botsOff": "봇이 꺼져 있습니다.",
         "couldNotTake": "{{bot}}이(가) 이 요청을 받지 못했습니다."
       },
+      "botHandoffs": {
+        "sentTo_one": "봇 {{count}}개에 보냄",
+        "sentTo_other": "봇 {{count}}개에 보냄",
+        "asked_one": "봇 {{count}}개에 질문함",
+        "asked_other": "봇 {{count}}개에 질문함",
+        "handedTo_one": "봇 {{count}}개에 인계함",
+        "handedTo_other": "봇 {{count}}개에 인계함",
+        "progress": "{{done}}/{{total}} 완료"
+      },
       "settings": "채팅 설정",
       "textAttachmentPreview": {
         "copiedContents": "내용을 복사했습니다",

@@ -26086,6 +26086,18 @@
         "botsOff": "Os bots estão desativados.",
         "couldNotTake": "{{bot}} não conseguiu assumir."
       },
+      "botHandoffs": {
+        "sentTo_one": "Enviado para {{count}} bot",
+        "sentTo_many": "Enviado para {{count}} bots",
+        "sentTo_other": "Enviado para {{count}} bots",
+        "asked_one": "Perguntado a {{count}} bot",
+        "asked_many": "Perguntado a {{count}} bots",
+        "asked_other": "Perguntado a {{count}} bots",
+        "handedTo_one": "Passado para {{count}} bot",
+        "handedTo_many": "Passado para {{count}} bots",
+        "handedTo_other": "Passado para {{count}} bots",
+        "progress": "{{done}}/{{total}} concluídos"
+      },
       "tidyUp": {
         "tidiedMemory": "Memória organizada",
         "changes_one": "{{count}} mudança",

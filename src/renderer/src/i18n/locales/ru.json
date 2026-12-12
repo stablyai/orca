@@ -25627,6 +25627,21 @@
         "botsOff": "Боты выключены.",
         "couldNotTake": "{{bot}} не смог это принять."
       },
+      "botHandoffs": {
+        "sentTo_one": "Отправлено {{count}} боту",
+        "sentTo_few": "Отправлено {{count}} ботам",
+        "sentTo_many": "Отправлено {{count}} ботам",
+        "sentTo_other": "Отправлено {{count}} ботам",
+        "asked_one": "Вопрос {{count}} боту",
+        "asked_few": "Вопрос {{count}} ботам",
+        "asked_many": "Вопрос {{count}} ботам",
+        "asked_other": "Вопрос {{count}} ботам",
+        "handedTo_one": "Передано {{count}} боту",
+        "handedTo_few": "Передано {{count}} ботам",
+        "handedTo_many": "Передано {{count}} ботам",
+        "handedTo_other": "Передано {{count}} ботам",
+        "progress": "Готово: {{done}}/{{total}}"
+      },
       "mcp": {
         "status": {
           "notStarted": "Не запущен",

@@ -23035,6 +23035,15 @@
         "botsOff": "Bots 已关闭",
         "couldNotTake": "{{bot}} 无法接收此请求"
       },
+      "botHandoffs": {
+        "sentTo_one": "已发送给 {{count}} 个 bot",
+        "sentTo_other": "已发送给 {{count}} 个 bot",
+        "asked_one": "已询问 {{count}} 个 bot",
+        "asked_other": "已询问 {{count}} 个 bot",
+        "handedTo_one": "已交给 {{count}} 个 bot",
+        "handedTo_other": "已交给 {{count}} 个 bot",
+        "progress": "已完成 {{done}}/{{total}}"
+      },
       "settings": "聊天设置",
       "textAttachmentPreview": {
         "copiedContents": "已复制内容",
