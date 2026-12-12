@@ -96,6 +96,26 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'sidebar.revealCurrent',
+    title: 'Reveal Current',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: [
+      'shortcut',
+      'sidebar',
+      'reveal',
+      'current',
+      'active',
+      'workspace',
+      'worktree',
+      'scroll',
+      'locate',
+      'crosshair'
+    ],
+    // Why: ship unbound like the sleeping toggle, so no existing chord is claimed on any platform.
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'terminal.clearPaneTitle',
     title: 'Clear Pane Title',
     group: 'Terminal Panes',

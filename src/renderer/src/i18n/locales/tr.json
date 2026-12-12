@@ -28933,6 +28933,7 @@
       "voiceDictation": "Dikte",
       "sidebarExplorerToggle": "Gezgin bölümünü göster",
       "sidebarFocusWorktreeList": "Worktree listesine odaklan",
+      "sidebarRevealCurrent": "Geçerli olanı göster",
       "tabNewTerminal": "Yeni terminal sekmesi",
       "tabNewAgent": "Yeni ajan sekmesi (varsayılan ajan)",
       "tabNewBrowser": "Yeni tarayıcı sekmesi",

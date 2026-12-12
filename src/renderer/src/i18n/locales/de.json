@@ -29176,6 +29176,7 @@
       "voiceDictation": "Diktieren",
       "sidebarExplorerToggle": "Datei-Explorer anzeigen",
       "sidebarFocusWorktreeList": "Worktree-Liste fokussieren",
+      "sidebarRevealCurrent": "Aktuelles anzeigen",
       "tabNewTerminal": "Neuen Terminal-Tab öffnen",
       "tabNewAgent": "Neuen Agenten-Tab öffnen (Standardagent)",
       "tabNewBrowser": "Neuen Browser-Tab öffnen",

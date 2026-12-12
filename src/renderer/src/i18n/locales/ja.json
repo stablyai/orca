@@ -28862,6 +28862,7 @@
       "voiceDictation": "ディクテーション",
       "sidebarExplorerToggle": "エクスプローラを表示",
       "sidebarFocusWorktreeList": "ワークツリーリストにフォーカス",
+      "sidebarRevealCurrent": "現在の項目を表示",
       "tabNewTerminal": "新規ターミナルタブ",
       "tabNewAgent": "新規 Agent タブ（デフォルト Agent）",
       "tabNewBrowser": "新規ブラウザタブ",
