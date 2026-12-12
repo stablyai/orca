@@ -11,6 +11,11 @@ import {
 import { AntigravityKeychainAccessError } from '../../antigravity/native-macos-credentials'
 import { fetchInactiveAntigravityAccountUsage } from '../../rate-limits/providers/antigravity/antigravity-inactive-account-usage'
 import { prepareHostAntigravityRunner } from '../../rate-limits/providers/antigravity/antigravity-usage-host-program'
+import { antigravityHostAccountHome } from '../../antigravity/antigravity-host-acp'
+import {
+  parseAntigravityUsageEnvelope,
+  projectAntigravityUsageLimits
+} from '../../rate-limits/providers/antigravity/antigravity-usage-response'
 import { HOST_TEST_NOW as NOW } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
   DESTINATION,
@@ -19,6 +24,7 @@ import {
   stopAgyHarnessRateLimits,
   storedAccount
 } from './automatic-antigravity-account-switch.test-fixture'
+import { agyCutId } from './automatic-antigravity-quota-cuts'
 import { agySwitchDeferral, withAgyDeferral } from './automatic-antigravity-switch-deferral'
 import type { AutomaticAccountSwitchCut } from './automatic-switch-adapter'
 
@@ -120,8 +126,8 @@ it('ends every wait: backoff floor, deferral and mid-run caps, deadline, and cut
   const second = entry('mid-2')
   // Only the attempt's first cut reached its accounts; the rest never ran.
   expect(midRun.defer([first, second], NOW, true).deferred).toHaveLength(2)
-  expect(midRun.cacheOnly(second, NOW + 60_000)).toBe(false)
-  expect(midRun.cacheOnly(first, NOW + 60_000)).toBe(true)
+  expect(midRun.cacheOnly(second)).toBe(false)
+  expect(midRun.cacheOnly(first)).toBe(true)
   midRun.defer([first], NOW + 10_000, true)
   expect(midRun.defer([first], NOW + 20_000, true).reasons).toHaveLength(1)
 
@@ -269,14 +275,79 @@ it.skipIf(process.platform === 'win32')(
       now: () => NOW + 10_000
     })
     const cut = await h.makeCut('chat-cache-miss', 'a', 'gemini-4-neon-high')
-    // A cut-short attempt a moment ago means no account is read again for a while.
-    agySwitchDeferral(h.service, () => true).defer([entry('other')], NOW, true)
+    // This cut's own attempt was cut short after it read its accounts, so it reads none again.
+    agySwitchDeferral(h.service, () => true).defer(
+      [{ trigger: cut, cutId: agyCutId(cut) }],
+      NOW,
+      true
+    )
     expect(await h.runSwitch([cut], NOW + 10_000)).toEqual({
       reasons: [{ cut, reason: 'could-not-check' }]
     })
     expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
     expect(h.vault().selectedAccountId).toBe('a')
     expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'still reads accounts for another cut right after a different cut was cut short',
+  async () => {
+    vi.mocked(prepareHostAntigravityRunner).mockResolvedValue({
+      homePath: root,
+      env: {},
+      platform: 'linux',
+      run: vi.fn(),
+      verifyVersion: vi.fn(async () => ({ supported: true as const, version: '1.5.26' }))
+    })
+    const roomy = parseAntigravityUsageEnvelope({
+      status: 'SUCCESS',
+      command: {
+        name: 'usage',
+        data: {
+          groups: [
+            {
+              name: 'Gemini Models',
+              buckets: [
+                {
+                  id: 'gemini-weekly',
+                  name: 'Weekly Limit Remaining',
+                  window: 'weekly',
+                  remaining_fraction: 0.8,
+                  reset_time: new Date(NOW + 3_600_000).toISOString()
+                }
+              ]
+            }
+          ]
+        }
+      }
+    })!
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValue({
+      kind: 'ok',
+      limits: projectAntigravityUsageLimits(roomy, NOW),
+      refreshedCredentials: null
+    })
+    const h = await createAgyHarness(root, {
+      accounts: [storedAccount('a', SOURCE), storedAccount('b', DESTINATION)],
+      withRateLimits: true,
+      now: () => NOW + 5_000
+    })
+    const chat = await h.makeCut('chat-3p-cut-short', 'a', 'claude-opus-5-5-high')
+    agySwitchDeferral(h.service, () => true).defer(
+      [{ trigger: chat, cutId: agyCutId(chat) }],
+      NOW,
+      true
+    )
+    // A terminal pane asks once per turn end, so a cache-only miss would end its turn unmoved.
+    const pane: AutomaticAccountSwitchCut = {
+      id: 'terminal:tab-1:leaf-1',
+      subject: { kind: 'terminal', paneKey: 'tab-1:leaf-1', ptyId: 'pty-1', resumes: true },
+      home: antigravityHostAccountHome(root),
+      launchedAccountId: 'a',
+      cut: { chain: 0, turnItemId: String(NOW - 1), turnEndedAt: NOW - 1, resetsAt: NOW + 60_000 }
+    }
+    expect(await h.runSwitch([pane], NOW + 5_000)).toMatchObject({ movedTo: 'b@example.invalid' })
+    expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
   }
 )
 

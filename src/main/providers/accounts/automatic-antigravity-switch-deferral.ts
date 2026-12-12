@@ -17,7 +17,6 @@ const DEADLINE_MS = 45_000
 const CUT_AGE_MS = 60_000
 const MAX_DEFERRALS = 4
 const MAX_MID_RUN_BUSY = 2
-const CACHE_ONLY_MS = 60_000
 // A finished cut keeps its reason this long, as the sweep's own skip window does.
 const FINISHED_KEEP_MS = 300_000
 const MAX_TRACKED = 1024
@@ -31,7 +30,7 @@ type CutState = {
   verifiedOnce: boolean
   finishedAt?: number
 }
-type ProviderState = { cuts: Map<string, CutState>; busyUntil: number; cacheOnlyUntil: number }
+type ProviderState = { cuts: Map<string, CutState>; busyUntil: number }
 
 const states = new WeakMap<object, ProviderState>()
 
@@ -47,11 +46,7 @@ export function agySwitchDeferral(
   service: object,
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
 ) {
-  const provider: ProviderState = states.get(service) ?? {
-    cuts: new Map(),
-    busyUntil: 0,
-    cacheOnlyUntil: 0
-  }
+  const provider: ProviderState = states.get(service) ?? { cuts: new Map(), busyUntil: 0 }
   states.set(service, provider)
   const { cuts } = provider
   /** A note would repeat an onward hop's own, and a chat that moved on needs none. */
@@ -118,9 +113,8 @@ export function agySwitchDeferral(
       }
       return { due, held, expired: stopped(ended) }
     },
-    /** True once this cut read its accounts, or right after any attempt was cut short. */
-    cacheOnly: (entry: Entry, now: number) =>
-      now < provider.cacheOnlyUntil || cuts.get(keyOf(entry))?.verifiedOnce === true,
+    /** True once this cut read its accounts in an attempt that was cut short. */
+    cacheOnly: (entry: Entry) => cuts.get(keyOf(entry))?.verifiedOnce === true,
     /** Busy: each cut waits again, or ends with a reason once a bound is spent. */
     defer(
       entries: readonly Entry[],
@@ -129,9 +123,6 @@ export function agySwitchDeferral(
       prior: readonly AutomaticAccountSwitchSkip[] = []
     ): { reasons: AutomaticAccountSwitchSkip[]; deferred?: AutomaticAccountSwitchCut[] } {
       provider.busyUntil = now + RETRY_MS
-      if (midRun) {
-        provider.cacheOnlyUntil = now + CACHE_ONLY_MS
-      }
       const reasons = [...prior]
       const deferred: AutomaticAccountSwitchCut[] = []
       entries.forEach((entry, index) => {
@@ -234,7 +225,7 @@ export async function openAgyAttempt<E extends Entry>(
   return {
     due,
     settle,
-    cacheOnly: (entry: E) => deferral.cacheOnly(entry, clock()),
+    cacheOnly: (entry: E) => deferral.cacheOnly(entry),
     /** Whether a failed selection ends quietly; one stopped before it published ends the attempt. */
     swallows(error: unknown, unpublished: boolean) {
       stop =
