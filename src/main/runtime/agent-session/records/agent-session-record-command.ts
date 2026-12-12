@@ -3,7 +3,6 @@ import type {
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
-import { withAcquiredAgentSessionAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import {
   cancelAgentSessionUsageLimitContinue,
   clearAgentSessionUsageLimitContinue,
@@ -16,15 +15,13 @@ import {
 } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionLastTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
 import {
-  launchedAgentSessionAccount,
-  withMovedAccountHome,
+  applyAgentSessionOwnerProof,
   type createAgentSessionOwnerProof
 } from '../ownership/agent-session-owner-proof'
 import { recordAgentSessionAcquisitionExit } from '../ownership/agent-session-acquisition-exit-transition'
 import {
   commitAgentSessionProcessIdentity,
   evictAgentSessionOwner,
-  proveAgentSessionOwner,
   releaseUnprovenAgentSessionOwner
 } from '../ownership/agent-session-lease-transitions'
 import {
@@ -188,23 +185,9 @@ export function applyAgentSessionRecordCommand(
     case 'process':
       next = commitAgentSessionProcessIdentity({ ...command.args, record })
       break
-    case 'prove': {
-      const { launchedAccount: _previous, ...proved } = withAcquiredAgentSessionAccount(
-        proveAgentSessionOwner({
-          ...command.args,
-          record,
-          leaseTtlMs: command.args.leaseTtlMs ?? command.leaseTtlMs
-        }),
-        command.args.accountAcquisition
-      )
-      const launchedAccount = launchedAgentSessionAccount(record, command.args)
-      next = withMovedAccountHome(
-        launchedAccount ? { ...proved, launchedAccount } : proved,
-        record,
-        command.args.movedAccountHome
-      )
+    case 'prove':
+      next = applyAgentSessionOwnerProof(record, command.args, command.leaseTtlMs)
       break
-    }
     case 'evict':
       next = evictAgentSessionOwner({ ...command.args, record })
       break

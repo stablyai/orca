@@ -22,17 +22,22 @@ import {
 
 import {
   agentSessionAccountHome,
+  agentSessionAccountHomePath,
   agentSessionAccountHomesEqual,
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { moveCodexThreadIntoAccountHome } from '../../history/resume/codex-thread-account-move'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveCodexCommandAsync } from '../../../codex-cli/command'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
-import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
+import type {
+  CodexStructuredLaunch,
+  CodexStructuredSessionAdapterDeps
+} from '../session-lifecycle/codex-structured-session-state'
 import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-structured-launch-args'
 import { codexReadOnlyThreadConfig } from '../prompts/codex-structured-read-only'
@@ -131,12 +136,51 @@ async function readCodexStructuredInvocation(
 }
 
 /** The host compares this with the selection to move an idle chat to a newly picked account. */
-export function codexLaunchedAccountHome(launch: Pick<CodexStructuredLaunch, 'codexHome'>): {
+export function codexLaunchedAccountHome(
+  launch: Pick<CodexStructuredLaunch, 'codexHome'>,
+  relay?: { readonly reattached: boolean; readonly rebuilt?: boolean }
+): {
   accountHome?: AgentSessionAccountHome
+  reattached?: true
 } {
-  return launch.codexHome
-    ? { accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, launch.codexHome) }
-    : {}
+  const reattached = relay?.reattached === true || relay?.rebuilt === true
+  return {
+    ...(launch.codexHome
+      ? { accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, launch.codexHome) }
+      : {}),
+    ...(reattached ? { reattached: true as const } : {})
+  }
+}
+
+/** On reattach, use the proved launch account home instead of the selection resolved now. */
+export function codexLiveAccount(
+  reattached: boolean,
+  start: {
+    launch: Pick<CodexStructuredLaunch, 'codexHome'>
+    account: AgentSessionAccountKind | undefined
+    setAccount?: (account: AgentSessionAccountKind | undefined) => void
+    deps: Pick<CodexStructuredSessionAdapterDeps, 'resolveAccountKind'>
+  },
+  openAccountHome: AgentSessionAccountHome | undefined
+): { codexHome: string | null; account: AgentSessionAccountKind | undefined } {
+  if (!reattached) {
+    return { codexHome: start.launch.codexHome, account: start.account }
+  }
+  const codexHome = agentSessionAccountHomePath(openAccountHome ?? null)
+  const account = codexHome ? start.deps.resolveAccountKind?.(codexHome) : undefined
+  start.setAccount?.(account)
+  return { codexHome, account }
+}
+
+export function withCodexLaunchOptions(
+  resolved: CodexStructuredLaunch,
+  options: Readonly<Record<string, string>> | undefined
+): CodexStructuredLaunch {
+  if (options === undefined) {
+    return resolved
+  }
+  const { model: _savedNextModel, ...settings } = resolved
+  return { ...settings, ...(options.model ? { model: options.model } : {}) }
 }
 
 /** Derive resume identity from the durable record and the account from the selection. */

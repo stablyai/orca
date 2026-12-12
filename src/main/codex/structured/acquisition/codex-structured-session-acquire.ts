@@ -1,5 +1,8 @@
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
-import { codexLaunchedAccountHome } from '../launch/codex-structured-launch-resolution'
+import {
+  codexLaunchedAccountHome,
+  withCodexLaunchOptions
+} from '../launch/codex-structured-launch-resolution'
 import {
   CODEX_STRUCTURED_HANDLE_NAMESPACE,
   isAgentSessionProviderHandleInNamespace
@@ -129,14 +132,7 @@ export async function acquireCodexStructuredSession(input: {
       .catch((error: unknown) => {
         throw launchPreparationFailure(error)
       })
-    const { model: _savedNextModel, ...launchSettings } = resolvedLaunch
-    const launch =
-      acquireInput.options === undefined
-        ? resolvedLaunch
-        : {
-            ...launchSettings,
-            ...(acquireInput.options.model ? { model: acquireInput.options.model } : {})
-          }
+    const launch = withCodexLaunchOptions(resolvedLaunch, acquireInput.options)
     acquisitions.assertCurrent(sessionId, attempt)
     account = launch.codexHome ? deps.resolveAccountKind?.(launch.codexHome) : undefined
     const startup = { attempt, signal: acquireInput.signal }
@@ -269,6 +265,9 @@ export async function acquireCodexStructuredSession(input: {
           deps,
           launch,
           account,
+          setAccount: (next) => {
+            account = next
+          },
           sessions,
           acquisitions,
           attempt,
@@ -284,7 +283,7 @@ export async function acquireCodexStructuredSession(input: {
         },
         openInput
       )
-    return { process, acquisitionGeneration, ...codexLaunchedAccountHome(launch) }
+    return { process, acquisitionGeneration, ...codexLaunchedAccountHome(launch, connection.relay) }
   } catch (error) {
     acquisitions.endings.retire(sessionId, acquisitionGeneration)
     if (sessions.get(sessionId)?.connection !== acquisition.connection) {

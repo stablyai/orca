@@ -191,7 +191,11 @@ describe('acquisition path', () => {
     }
 
     const launched = await acquire({}, { link: handleLink(), launchedAccountHome: launchedUnder })
-    expect(launched.launchedAccount).toEqual({ fence: 1, accountHome: launchedUnder })
+    expect(launched.launchedAccount).toEqual({
+      fence: 1,
+      accountHome: launchedUnder,
+      runKey: 'direct'
+    })
     const reattached = await acquire(
       {
         expectedFence: 1,
@@ -201,7 +205,164 @@ describe('acquisition path', () => {
       },
       { launchedAccountHome: selectedNow, reattached: true }
     )
-    expect(reattached.launchedAccount).toEqual({ fence: 2, accountHome: launchedUnder })
+    expect(reattached.launchedAccount).toEqual({
+      fence: 2,
+      accountHome: launchedUnder,
+      runKey: 'direct'
+    })
+  })
+
+  it('preserves Claude acquiredAccount on same-relay reattach and clears stale attribution after a commit-before-proof crash', async () => {
+    const store = await open()
+    const launchedUnder = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/first/home' }
+    const selectedNow = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/second/home' }
+    const recipeA = { route: 'managed' as const, accountId: 'first', home: launchedUnder.path }
+    const recipeB = { route: 'managed' as const, accountId: 'second', home: selectedNow.path }
+    const daemon = { instance: 'daemon-1', pid: 500, startedAtMs: 1_000 }
+
+    const { record: r1 } = await store.reserveOwner(reserveRequest())
+    await store.commitProcessIdentity({
+      sessionId: r1.sessionId,
+      fence: r1.lease.runtimeFence,
+      process: processIdentity({ spawnToken: r1.lease.reservedSpawnToken ?? 'spawn-a' }),
+      placement: { kind: 'relayed', relayId: 'relay-a', daemon },
+      now: NOW
+    })
+    const proved1 = await store.proveOwner({
+      sessionId: r1.sessionId,
+      fence: r1.lease.runtimeFence,
+      link: handleLink(),
+      launchedAccountHome: launchedUnder,
+      accountAcquisition: { generation: 'g1', recipe: recipeA },
+      now: NOW
+    })
+    expect(proved1.launchedAccount).toEqual({
+      fence: 1,
+      accountHome: launchedUnder,
+      accountId: 'first',
+      runKey: JSON.stringify(['daemon-1', 'relay-a'])
+    })
+
+    // Normal reattach on the same relay preserves both launchedAccount and acquiredAccount.recipe.
+    const { record: r2 } = await store.reserveOwner(
+      reserveRequest({
+        expectedFence: 1,
+        probe: { outcome: 'pid-absent' },
+        spawnToken: 'spawn-reattach-a',
+        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-reattach' }
+      })
+    )
+    await store.commitProcessIdentity({
+      sessionId: r2.sessionId,
+      fence: r2.lease.runtimeFence,
+      process: processIdentity({ spawnToken: 'spawn-reattach-a' }),
+      placement: { kind: 'relayed', relayId: 'relay-a', daemon },
+      now: NOW + 1
+    })
+    const reattachedA = await store.proveOwner({
+      sessionId: r2.sessionId,
+      fence: r2.lease.runtimeFence,
+      launchedAccountHome: selectedNow,
+      accountAcquisition: { generation: 'g2', recipe: recipeB },
+      reattached: true,
+      now: NOW + 1
+    })
+    expect(reattachedA.launchedAccount).toEqual({
+      fence: 2,
+      accountHome: launchedUnder,
+      accountId: 'first',
+      runKey: JSON.stringify(['daemon-1', 'relay-a'])
+    })
+    expect(reattachedA.acquiredAccount).toMatchObject({
+      fence: 2,
+      generation: 'g2',
+      recipe: recipeA
+    })
+
+    // Replacement child B commits relay-b, then fails before proof: prior launchedAccount stays intact.
+    const failOpId = operationId()
+    const { record: r3 } = await store.reserveOwner(
+      reserveRequest({
+        expectedFence: 2,
+        probe: { outcome: 'pid-absent' },
+        spawnToken: 'spawn-b-failed',
+        handoffOperationId: failOpId,
+        operation: { callerKey: 'client-1', operationId: failOpId, fingerprint: 'fp-fail' }
+      })
+    )
+    await store.commitProcessIdentity({
+      sessionId: r3.sessionId,
+      fence: r3.lease.runtimeFence,
+      process: processIdentity({ spawnToken: 'spawn-b-failed' }),
+      placement: { kind: 'relayed', relayId: 'relay-b-fail', daemon },
+      now: NOW + 2
+    })
+    await store.settleFailedAcquisition({
+      sessionId: r3.sessionId,
+      fence: r3.lease.runtimeFence,
+      spawnToken: 'spawn-b-failed',
+      callerKey: 'client-1',
+      operationId: failOpId,
+      exitProof: 'exit-proven',
+      outcome: { status: 'failed', code: 'agent_session_start_failed', message: 'failed' },
+      now: NOW + 3
+    })
+    expect(store.getRecord(r3.sessionId)?.launchedAccount).toEqual(reattachedA.launchedAccount)
+
+    // Crash between commit of replacement child B (relay-b) and proof, followed by reattach of B.
+    const fenceBeforeCrash = store.getRecord(r3.sessionId)!.lease.runtimeFence
+    const { record: r4 } = await store.reserveOwner(
+      reserveRequest({
+        expectedFence: fenceBeforeCrash,
+        probe: { outcome: 'pid-absent' },
+        spawnToken: 'spawn-b-crash',
+        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-crash' }
+      })
+    )
+    await store.commitProcessIdentity({
+      sessionId: r4.sessionId,
+      fence: r4.lease.runtimeFence,
+      process: processIdentity({ spawnToken: 'spawn-b-crash' }),
+      placement: { kind: 'relayed', relayId: 'relay-b', daemon },
+      now: NOW + 4
+    })
+    // Simulate crash + restart recovery releasing unproven lease without stopping relay-b.
+    await closeTestAgentSessionRecordStores()
+    const reopened = await open()
+    await reopened.reconcileOnRestart({
+      probe: async () => INDETERMINATE,
+      now: NOW + 5
+    })
+    await reopened.updateRecord(r4.sessionId, {
+      kind: 'release-unproven',
+      args: { expectedFence: r4.lease.runtimeFence, now: NOW + 5 }
+    })
+    const releasedFence = reopened.getRecord(r4.sessionId)!.lease.runtimeFence
+    const { record: r5 } = await reopened.reserveOwner(
+      reserveRequest({
+        expectedFence: releasedFence,
+        probe: { outcome: 'reservation-unused' },
+        spawnToken: 'spawn-b-reattach',
+        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-b-re' }
+      })
+    )
+    await reopened.commitProcessIdentity({
+      sessionId: r5.sessionId,
+      fence: r5.lease.runtimeFence,
+      process: processIdentity({ spawnToken: 'spawn-b-reattach' }),
+      placement: { kind: 'relayed', relayId: 'relay-b', daemon },
+      now: NOW + 6
+    })
+    const reattachedB = await reopened.proveOwner({
+      sessionId: r5.sessionId,
+      fence: r5.lease.runtimeFence,
+      launchedAccountHome: selectedNow,
+      accountAcquisition: { generation: 'g5', recipe: recipeB },
+      reattached: true,
+      now: NOW + 6
+    })
+    expect(reattachedB.launchedAccount).toBeUndefined()
+    expect(reattachedB.acquiredAccount).toBeUndefined()
   })
 
   it('accepts provider proof only for the reserved provider at the current fence', async () => {
