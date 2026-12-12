@@ -20,6 +20,7 @@ export function isLoopbackAddress(address: string): boolean {
     .toLowerCase()
     .replace(/^\[|\]$/g, '')
     .replace(/%.*$/, '')
+    .replace(/\.$/, '')
   if (host === 'localhost' || host.endsWith('.localhost') || host === '::1') {
     return true
   }

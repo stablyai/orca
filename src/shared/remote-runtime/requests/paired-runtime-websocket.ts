@@ -27,5 +27,10 @@ export function createPairedRuntimeWebSocket(endpoint: string, options: ClientOp
     return new WebSocket(endpoint, options)
   }
   const agent = protocol === 'wss:' ? agents.secure : agents.plain
-  return new WebSocket(endpoint, { ...options, agent })
+  // The agent is shared. Cancel only this socket's CONNECT if the dial ends early.
+  const pending = new AbortController()
+  const routedOptions = { ...options, agent, proxyConnectSignal: pending.signal }
+  const socket = new WebSocket(endpoint, routedOptions)
+  socket.once('close', () => pending.abort())
+  return socket
 }

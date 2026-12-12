@@ -417,12 +417,16 @@ describe('env-proxy-websocket-agent', () => {
     await expect(proxy.clientSocketCloses[1]).resolves.toBeUndefined()
   })
 
-  async function openPairedSockets(endpoint: string): Promise<void> {
-    const connection: PairedRuntimeConnection = {
+  function pairedConnection(endpoint: string): PairedRuntimeConnection {
+    return {
       endpoint,
       hostPublicKeyB64: Buffer.alloc(32, 1).toString('base64'),
       credential: { kind: 'token', deviceToken: 'tok-1' }
     }
+  }
+
+  async function openPairedSockets(endpoint: string): Promise<void> {
+    const connection = pairedConnection(endpoint)
     await new Promise<void>((resolve, reject) => {
       const opened = openRemoteRuntimeWebSocket(connection, {
         onOpen: (ws) => {
@@ -454,9 +458,33 @@ describe('env-proxy-websocket-agent', () => {
 
   describe('paired desktop routes', () => {
     afterEach(() => {
+      vi.useRealTimers()
       setPairedRuntimeProxyResolver(null)
       setNetworkProxySettingsSource(null)
       setDefaultProxySessionResolver(null)
+    })
+
+    it('closes a pending CONNECT when the paired RPC is aborted', async () => {
+      const proxy = await startConnectProxy({ hang: true })
+      cleanups.push(proxy.close)
+      setNetworkProxySettingsSource(() => ({ httpProxyUrl: `http://127.0.0.1:${proxy.port}` }))
+      setPairedRuntimeProxyResolver(lookupPairedRuntimeRoute)
+      // The tunnel's own deadline must not be what closes the proxy socket.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const controller = new AbortController()
+      const request = sendRemoteRuntimeRequestOnSocket(
+        pairedConnection('ws://paired.example:6768/rpc'),
+        'runtime.status',
+        {},
+        30_000,
+        undefined,
+        undefined,
+        controller.signal
+      )
+      await proxy.firstConnect
+      controller.abort(new Error('cancel paired request'))
+      await expect(request).rejects.toThrow('cancel paired request')
+      await expect(proxy.clientSocketCloses[0]).resolves.toBeUndefined()
     })
 
     it('tunnels private control, RPC and subscription dials without sending proxy credentials to the host', async () => {

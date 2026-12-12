@@ -19,7 +19,7 @@ import {
   resolveConfiguredOrSystemProxyEnv
 } from './system-proxy-child-env'
 import { coalescedResolveProxy } from './system-proxy-lookup-cache'
-import { parseSystemProxyRule } from './system-proxy-pac-rules'
+import { filterRulesForScheme, parseSystemProxyRule } from './system-proxy-pac-rules'
 
 // Data dials follow their control within seconds: one lookup serves them all, and a proxy
 // change (settings or a new session policy) starts over at once.
@@ -71,7 +71,8 @@ export async function lookupPairedRuntimeRoute(
   const settings = readNetworkProxySettings()
   if (settings?.httpProxyUrl?.trim()) {
     const port = Number(target.port || (target.protocol === 'wss:' ? 443 : 80))
-    const bypass = normalizeProxyBypassRules(settings.httpProxyBypassRules)
+    const rules = normalizeProxyBypassRules(settings.httpProxyBypassRules).split(';')
+    const bypass = filterRulesForScheme(rules, target.protocol.slice(0, -1))
     if (matchesProxyBypassRules({ host: target.hostname, port }, bypass, 'chromium')) {
       return null
     }

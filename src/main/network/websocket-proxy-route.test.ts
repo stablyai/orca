@@ -53,6 +53,17 @@ describe('lookupWebSocketRoute', () => {
     expect(await lookupPairedRuntimeRoute(new URL('ws://192.168.1.42:6769'))).toBeNull()
   })
 
+  it('only bypasses the configured WebSocket scheme at a shared port', async () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: 'http://app.example:3128',
+      httpProxyBypassRules: 'wss://192.168.1.42:6768'
+    }))
+    expect(await lookupPairedRuntimeRoute(new URL('wss://192.168.1.42:6768'))).toBeNull()
+    expect((await lookupPairedRuntimeRoute(new URL('ws://192.168.1.42:6768')))?.proxy.href).toBe(
+      'http://app.example:3128/'
+    )
+  })
+
   it('keeps paired routes strict across scheme, ALL_PROXY and system changes', async () => {
     const plain = new URL('ws://paired.example:6768')
     const secure = new URL('wss://paired.example:6768')
@@ -94,7 +105,14 @@ describe('lookupWebSocketRoute', () => {
       httpProxyUrl: 'http://app.example:3128',
       httpProxyBypassRules: '<-loopback>'
     }))
-    for (const host of ['127.0.0.1', 'localhost', '[::1]', '[::ffff:127.0.0.1]']) {
+    for (const host of [
+      '127.0.0.1',
+      'localhost',
+      'localhost.',
+      'app.localhost.',
+      '[::1]',
+      '[::ffff:127.0.0.1]'
+    ]) {
       expect(await lookupPairedRuntimeRoute(new URL(`ws://${host}:6768`))).toBeNull()
     }
   })
