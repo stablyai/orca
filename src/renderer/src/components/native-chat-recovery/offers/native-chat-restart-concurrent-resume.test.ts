@@ -77,7 +77,11 @@ it("resumes a second chat while the first still waits on its provider, and keeps
     // C, untouched, still needs the person and keeps its own Resume while A and B resume.
     const offer = store.getNativeChatRestartOffer()
     const run = store.getNativeChatRestartRun()
-    const view = resumeToastView(run, offer.candidates, resumeRunFailures(run, offer.failed))
+    const view = resumeToastView(
+      run,
+      offer.candidates,
+      resumeRunFailures(run, offer.failed, offer.candidates)
+    )
     expect(view.rows.find((row) => row.candidate.sessionId === 'c')).toEqual({
       candidate: cut('c'),
       state: 'needs-you'
@@ -184,6 +188,41 @@ it('keeps a chat a reply could not confirm out of Resume once a later run replac
     ])
     expect(startRestartContinue(store, ['a'])).toBe('busy')
     expect(host.requests).toEqual([{ sessionIds: ['a'] }, { sessionIds: ['b'] }])
+  } finally {
+    store.dispose()
+  }
+})
+
+it('offers Resume again once the host lists a later cut of a chat a reply could not confirm', async () => {
+  const a: ResumeCandidate = { ...cut('a'), work: { kind: 'turn', id: 'turn-1' } }
+  const host = scriptHost([a])
+  const store = createNativeChatRestartOccurrence({ kind: 'local' }, 'local', new Set())
+  const failuresShown = () => {
+    const offer = store.getNativeChatRestartOffer()
+    return resumeRunFailures(store.getNativeChatRestartRun(), offer.failed, offer.candidates)
+  }
+  try {
+    await store.readNativeChatRestartOffer()
+    const resumeA = store.continueNativeChatRestartOffer(['a'])
+    host.replies[0].resolve({ sessions: [a], continued: [{ sessionId: 'a', outcome: 'unknown' }] })
+    await resumeA
+
+    // The same cut listed again may be the one this request continued: open-only, never resent.
+    await store.readNativeChatRestartOffer()
+    expect(store.getNativeChatRestartOffer().failed).toMatchObject([
+      { sessionId: 'a', outcome: 'unconfirmed' }
+    ])
+    expect(failuresShown().get('a')).toMatchObject({ outcome: 'unconfirmed' })
+    expect(startRestartContinue(store, ['a'])).toBe('busy')
+
+    // A later cut of the chat is a new interruption: offered again while the report still shows.
+    const later: ResumeCandidate = { ...a, recordedAt: 2, work: { kind: 'turn', id: 'turn-2' } }
+    host.sessions = [later]
+    await store.readNativeChatRestartOffer()
+    expect(store.getNativeChatRestartOffer()).toMatchObject({ candidates: [later], failed: [] })
+    expect(failuresShown().has('a')).toBe(false)
+    expect(startRestartContinue(store, ['a'])).toBe('accepted')
+    expect(host.requests).toEqual([{ sessionIds: ['a'] }, { sessionIds: ['a'] }])
   } finally {
     store.dispose()
   }
