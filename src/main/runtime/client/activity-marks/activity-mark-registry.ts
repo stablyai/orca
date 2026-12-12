@@ -22,7 +22,7 @@ import {
 
 export type MarkStore = {
   getUI: () => PersistedUIState
-  updateUI: (updates: Partial<PersistedUIState>, options?: { originWebContentsId?: number }) => void
+  updateUI: (updates: Partial<PersistedUIState>) => void
   onUIChanged?: (listener: (ui: Readonly<PersistedUIState>) => void) => () => void
 }
 
@@ -109,11 +109,7 @@ export class ActivityMarkRegistry {
    * Applies a device's per-key changes; values are capped at this host's clock. `live`: the panes this host's
    * window has open, sent near the cap; eviction never picks one (nor a key just written).
    */
-  apply(
-    patch: ActivityMarkPatch,
-    live?: readonly string[],
-    options?: { originWebContentsId?: number }
-  ): { epoch: string; revision: number } {
+  apply(patch: ActivityMarkPatch, live?: readonly string[]): { epoch: string; revision: number } {
     if (live) {
       this.live = new Set(live)
     }
@@ -122,7 +118,6 @@ export class ActivityMarkRegistry {
     const { marks, applied } = applyActivityMarkPatch(this.current, patch, Date.now())
     if (!isActivityMarkPatchEmpty(applied)) {
       const updates: Partial<PersistedUIState> = {}
-      let evicted = false
       for (const field of ACTIVITY_MARK_FIELDS) {
         const changes = applied[field]
         if (!changes) {
@@ -139,7 +134,6 @@ export class ActivityMarkRegistry {
               )
             : marks[field]
         if (capped !== marks[field]) {
-          evicted = true
           for (const key of Object.keys(marks[field])) {
             if (!Object.hasOwn(capped, key)) {
               changes[key] = null
@@ -151,8 +145,7 @@ export class ActivityMarkRegistry {
         updates[field] = marks[field]
       }
       this.current = marks
-      // Echo back to the originating renderer only when host-side eviction dropped keys it did not delete.
-      this.store.updateUI(updates, evicted ? undefined : options)
+      this.store.updateUI(updates)
       if (!this.store.onUIChanged) {
         // A store without change notifications (headless tests) still reads back what it holds.
         this.refresh(this.store.getUI())

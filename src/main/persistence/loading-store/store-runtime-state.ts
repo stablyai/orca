@@ -115,7 +115,7 @@ export class StoreRuntimeState {
       originWebContentsId?: number
     ) => void
   >()
-  uiChangeListeners = new Set<(ui: PersistedState['ui'], originWebContentsId?: number) => void>()
+  uiChangeListeners = new Set<(ui: PersistedState['ui']) => void>()
   readonly workspaceSessionWriteListeners = new Set<WorkspaceSessionWriteListener>()
   readonly workspaceSessionOperationListeners = new Set<WorkspaceSessionOperationListener>()
   /** In-memory host/leaf binding generations; layout-owner builds only. */
