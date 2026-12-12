@@ -413,9 +413,6 @@ importers:
       '@vscode/ripgrep-universal':
         specifier: 1.18.0
         version: 1.18.0
-      '@vscode/tree-sitter-wasm':
-        specifier: ^0.3.1
-        version: 0.3.1
       '@xterm/addon-fit':
         specifier: 0.12.0-beta.336
         version: 0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=9a7d061fe203933fc15b19e3017d4d92813ad76e2ab0dceaf763124e2eba7b5d))
@@ -4566,9 +4563,6 @@ packages:
 
   '@vscode/ripgrep-universal@1.18.0':
     resolution: {integrity: sha512-kgrAVy1L/v/8erAjo+I720ifTf7o4rvYUwgsuEu97XAEBtPT9sk3HhcSgFpxMydvNmwdJtXo9/AVee7JjocTrg==}
-
-  '@vscode/tree-sitter-wasm@0.3.1':
-    resolution: {integrity: sha512-RJFoomET6FajjG511fmQxeBQfU6M24a0aFZPqpid+ttIxanWf1VGytBG0UmsGjt07qmIPJS8U31D+aecuCucsQ==}
 
   '@vscode/windows-process-tree@0.8.0':
     resolution: {integrity: sha512-TI+h2GRwX+igD/YYJMQQVAFcsCNSg7Te2yYxQpKMzwto5RsJ8d2KKgOeur/p/6sAOQwZvopiTDOClyTHEn9MhQ==}
@@ -10908,8 +10902,6 @@ snapshots:
   '@vitest/spy@5.1.0': {}
 
   '@vscode/ripgrep-universal@1.18.0': {}
-
-  '@vscode/tree-sitter-wasm@0.3.1': {}
 
   '@vscode/windows-process-tree@0.8.0(patch_hash=cf4e93cf04167076e5ca943578f08adc57626ebe1536b3b7794b565cf4045cb6)':
     dependencies:

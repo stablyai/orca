@@ -304,7 +304,6 @@
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.1",
     "@vscode/ripgrep-universal": "1.18.0",
-    "@vscode/tree-sitter-wasm": "^0.3.1",
     "@xterm/addon-fit": "0.12.0-beta.336",
     "@xterm/addon-image": "0.10.0-beta.335",
     "@xterm/addon-ligatures": "0.11.0-beta.334",
