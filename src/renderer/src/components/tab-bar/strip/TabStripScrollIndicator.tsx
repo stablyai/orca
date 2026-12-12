@@ -24,7 +24,6 @@ export function TabStripScrollIndicator({
   const [isHovered, setIsHovered] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [isScrolling, setIsScrolling] = useState(false)
-  const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Why write the thumb's style directly: it moves every scroll frame, and React state would re-render per frame.
   useLayoutEffect(() => {
@@ -34,10 +33,18 @@ export function TabStripScrollIndicator({
     if (!track || !thumb || !scrollContainer) {
       return
     }
+    let widthPx: number | undefined
+    let leftPx: number | undefined
     const syncThumb = (): void => {
       const layout = computeTabStripThumbLayout(track.clientWidth, scrollContainer)
-      thumb.style.width = `${layout.widthPx}px`
-      thumb.style.transform = `translateX(${layout.leftPx}px)`
+      if (widthPx !== layout.widthPx) {
+        widthPx = layout.widthPx
+        thumb.style.width = `${widthPx}px`
+      }
+      if (leftPx !== layout.leftPx) {
+        leftPx = layout.leftPx
+        thumb.style.transform = `translateX(${leftPx}px)`
+      }
     }
     syncThumb()
     scrollContainer.addEventListener('scroll', syncThumb, { passive: true })
@@ -56,21 +63,22 @@ export function TabStripScrollIndicator({
     if (!scrollContainer) {
       return
     }
+    let timeout: ReturnType<typeof setTimeout> | undefined
     const handleScroll = (): void => {
-      setIsScrolling(true)
-      if (scrollTimeoutRef.current) {
-        clearTimeout(scrollTimeoutRef.current)
+      if (timeout === undefined) {
+        setIsScrolling(true)
+      } else {
+        clearTimeout(timeout)
       }
-      scrollTimeoutRef.current = setTimeout(() => {
+      timeout = setTimeout(() => {
+        timeout = undefined
         setIsScrolling(false)
       }, 800)
     }
     scrollContainer.addEventListener('scroll', handleScroll, { passive: true })
     return () => {
       scrollContainer.removeEventListener('scroll', handleScroll)
-      if (scrollTimeoutRef.current) {
-        clearTimeout(scrollTimeoutRef.current)
-      }
+      clearTimeout(timeout)
     }
   }, [scrollContainerRef])
 
