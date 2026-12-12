@@ -50,9 +50,8 @@ export function stripAntigravitySessionSlotDir(slotDir: string): Promise<boolean
     if (!names) {
       return false
     }
-    const hasLoginToken = names.some(
-      (n) => n === AGY_LOGIN_TOKEN_PREFIX || n.startsWith(`${AGY_LOGIN_TOKEN_PREFIX}.`)
-    )
+    // The legacy token, the unified token and its session marker, and their staging temps.
+    const hasLoginToken = names.some((n) => n.startsWith(AGY_LOGIN_TOKEN_PREFIX))
     // Only strip mcp_oauth_tokens.json when linked to canonical; preserve standalone slot-local copies.
     const mcpPath = join(slotDir, MCP_TOKENS_FILE)
     const mcpStat = names.includes(MCP_TOKENS_FILE) ? await lstatSafe(mcpPath) : null

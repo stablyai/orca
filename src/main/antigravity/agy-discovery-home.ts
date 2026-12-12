@@ -20,6 +20,7 @@ import {
   waitForAntigravityCredentialSwitchSettlement
 } from './native-file-credential-switch-wait'
 import { reconcileAbandonedAntigravityCredentialSwitch } from './native-file-credentials'
+import { AGY_UNIFIED_LOGIN_FILES } from './agy-unified-login'
 
 // A crashed host's stdio child can briefly outlive it while its supervisor drains.
 const CRASH_GRACE_MS = 5 * 60_000
@@ -149,6 +150,10 @@ export async function agyDiscoveryHomeArgs(
       }
       ignoreMissing(error)
     })
+    // Newer agy signs in silently only with its unified token and session marker both present.
+    for (const name of AGY_UNIFIED_LOGIN_FILES) {
+      await copyFile(join(from, name), join(target, name)).catch(ignoreMissing)
+    }
     // Copy gateway config for personal homes (defaulting to ~/.gemini unless callers explicitly opt in/out).
     const includeGateway = options?.includeUserGatewayConfig ?? basename(sourceHome) === '.gemini'
     if (includeGateway) {
