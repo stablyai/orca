@@ -159,7 +159,6 @@ export async function findVibeLegacyTranscript(
 }
 
 const IMPORT_TTL_MS = 30_000
-const IMPORT_RETRY_MS = 5_000
 const IMPORT_SCAN_LIMIT = 20_000
 
 // Absent, or a record Vibe itself could not use: an answer, unlike a read that was refused.
@@ -167,56 +166,79 @@ const isSettledMiss = (error: unknown): boolean =>
   error instanceof SyntaxError ||
   (isVibeSourceFileError(error) && (error.code === 'ENOENT' || error.code === 'ENOTDIR'))
 
-type ImportedIds = { ids: Set<string>; complete: boolean }
+type ImportedIds = { ids: Set<string>; scannedAt: number }
+type PartialImportScan = { scannedAt: number; found: Map<string, string | null>; failed: string[] }
+
+// Summaries a scan could not read, with the answers it did get; the next read retries only those.
+const partialScans = new Map<string, PartialImportScan>()
+
+async function readImportSource(unified: string, name: string, signal: AbortSignal) {
+  const summary = await readVibeStoreJson(
+    join(unified, name, 'listing-summary.json'),
+    1024 * 1024,
+    signal
+  )
+  const entry = isVibeObject(summary) && isVibeObject(summary.entry) ? summary.entry : {}
+  const provenance = isVibeObject(entry.import_provenance) ? entry.import_provenance : {}
+  const source = isVibeObject(provenance.source) ? provenance.source : {}
+  return source.backend === 'legacy' && typeof source.session_id === 'string'
+    ? source.session_id
+    : null
+}
 
 async function readImportedIds(
   unified: string,
   signal: AbortSignal
 ): Promise<{ value: ImportedIds; cacheable: boolean }> {
-  const ids = new Set<string>()
-  let complete = true
-  let names: string[]
-  try {
-    names = (await wslGatedReaddir(unified, 'scan', signal))
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .slice(0, IMPORT_SCAN_LIMIT)
-  } catch (error) {
-    signal.throwIfAborted()
-    const settled = isSettledMiss(error)
-    return { value: { ids, complete: settled }, cacheable: settled }
+  const previous = partialScans.get(unified)
+  const retry = previous && Date.now() - previous.scannedAt <= IMPORT_TTL_MS ? previous : undefined
+  const scannedAt = retry?.scannedAt ?? Date.now()
+  const found = new Map(retry?.found)
+  let names = retry?.failed
+  if (!names) {
+    try {
+      names = (await wslGatedReaddir(unified, 'scan', signal))
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+        .slice(0, IMPORT_SCAN_LIMIT)
+    } catch (error) {
+      signal.throwIfAborted()
+      return { value: { ids: new Set(), scannedAt }, cacheable: isSettledMiss(error) }
+    }
   }
+  const failed: string[] = []
   for (let start = 0; start < names.length; start += 16) {
     await Promise.all(
       names.slice(start, start + 16).map(async (name) => {
         try {
-          const summary = await readVibeStoreJson(
-            join(unified, name, 'listing-summary.json'),
-            1024 * 1024,
-            signal
-          )
-          const entry = isVibeObject(summary) && isVibeObject(summary.entry) ? summary.entry : {}
-          const provenance = isVibeObject(entry.import_provenance) ? entry.import_provenance : {}
-          const source = isVibeObject(provenance.source) ? provenance.source : {}
-          if (source.backend === 'legacy' && typeof source.session_id === 'string') {
-            ids.add(source.session_id)
-          }
+          found.set(name, await readImportSource(unified, name, signal))
         } catch (error) {
           signal.throwIfAborted()
           // Vibe writes this summary lazily; without it the earlier copy stays listed.
-          complete &&= isSettledMiss(error)
+          if (isSettledMiss(error)) {
+            found.set(name, null)
+          } else {
+            failed.push(name)
+          }
         }
       })
     )
   }
-  // A refused summary is retried on a later read, not by every row of the same scan.
-  return { value: { ids, complete }, cacheable: true }
+  if (partialScans.get(unified) === previous) {
+    if (failed.length > 0) {
+      partialScans.set(unified, { scannedAt, found, failed })
+    } else {
+      partialScans.delete(unified)
+    }
+  }
+  const ids = new Set([...found.values()].filter((id) => id !== null))
+  // A refused summary is never a cached answer: the next lookup rereads just the refused ones.
+  return { value: { ids, scannedAt }, cacheable: failed.length === 0 }
 }
 
 const imports = createVibeSharedRead<ImportedIds>({
   read: readImportedIds,
-  isFresh: (_unified, { complete }, at) =>
-    Date.now() - at <= (complete ? IMPORT_TTL_MS : IMPORT_RETRY_MS)
+  isFresh: (_unified, { scannedAt }) => Date.now() - scannedAt <= IMPORT_TTL_MS
 })
 
 /** Vibe stops listing an earlier-format session once it has copied it into a unified one. */
@@ -230,6 +252,7 @@ export async function isVibeLegacySessionImported(
 
 export function clearVibeLegacyImportCache(): void {
   imports.clear()
+  partialScans.clear()
   siblingIndexes.clear()
 }
 
