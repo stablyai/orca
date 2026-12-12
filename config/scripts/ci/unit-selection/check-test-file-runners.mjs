@@ -35,6 +35,16 @@ const NON_UNIT_TEST_RUNNERS = [
     mirrors: ["testDir: '.'", "testMatch: '*.spec.ts'"]
   },
   {
+    name: 'mobile web Playwright (Mobile verify)',
+    include: ['tests/mobile-web/**/*.spec.ts'],
+    sources: ['tests/mobile-web/playwright.config.ts', '.github/workflows/mobile.yml'],
+    mirrors: [
+      "testDir: '.'",
+      "testMatch: '*.spec.ts'",
+      '--config tests/mobile-web/playwright.config.ts'
+    ]
+  },
+  {
     name: 'computer-use e2e',
     include: ['tests/e2e/desktop/computer-use/computer-*.e2e.ts'],
     sources: ['tests/e2e/vitest.config.ts'],
