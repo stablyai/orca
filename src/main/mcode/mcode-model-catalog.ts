@@ -1,0 +1,296 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { parse as parseYaml } from 'yaml'
+import { z } from 'zod'
+import type { CatalogModel } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import {
+  MCODE_DEFAULT_MODEL_ID,
+  MCODE_SESSION_OPTION_CATALOG
+} from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-mcode'
+import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { resolveMcodeDataDir } from '../../shared/agent-launch/environment/mcode-data-dir'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { MCODE_DIALECT } from '../acp/acp-dialects/mcode-dialect'
+import type { AcpModelConfigInput } from '../acp/discovery/acp-model-discovery-policy'
+import type { ModelInfo } from '../acp/generated/acp-protocol.generated'
+import { acpModelMenuModels } from '../acp/options/acp-model-menu'
+
+// mcode reads a field only when it has the type it expects.
+const optional = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefined)
+
+const modelSchema = lazyZodSchema(() =>
+  z.looseObject({
+    name: optional(z.string()),
+    enabled: optional(z.boolean()),
+    variants: optional(z.record(z.string(), z.unknown())),
+    thinking: optional(
+      z.looseObject({
+        effortOptions: optional(z.array(z.string())),
+        defaultEffort: optional(z.string())
+      })
+    ),
+    thinking_config: optional(z.looseObject({ mode: optional(z.string()) }))
+  })
+)
+const providerSchema = lazyZodSchema(() =>
+  z.looseObject({
+    models: optional(z.record(z.string(), modelSchema)),
+    model_order: optional(z.array(z.string())),
+    enabled: optional(z.boolean()),
+    withdrawn: optional(z.boolean()),
+    options: optional(z.looseObject({ baseURL: optional(z.string()) }))
+  })
+)
+const configSchema = lazyZodSchema(() =>
+  z.looseObject({
+    defaultModel: optional(z.string()),
+    provider: optional(z.record(z.string(), providerSchema)),
+    custom_provider: optional(z.record(z.string(), providerSchema))
+  })
+)
+
+type McodeConfig = z.infer<typeof configSchema>
+type McodeConfigModel = z.infer<typeof modelSchema>
+type McodeConfigProvider = z.infer<typeof providerSchema>
+
+const OFFICIAL_PROVIDER = 'minimax'
+const CUSTOM_PROVIDER_PREFIX = 'custom_provider:'
+const OFFICIAL_GATEWAY_ORIGINS = new Set(
+  ['agent.minimaxi.com', 'agent.minimax.io', 'agent.minimax.cn'].map((host) => `https://${host}`)
+)
+const THINKING_MODES = ['switchable', 'forced_on', 'forced_off', 'hidden'] as const
+
+/** A model as its config states it, before mcode flattens it; `''` is the `none-thinking` variant. */
+type McodeModel = {
+  providerId: string
+  modelId: string
+  name: string
+  variants: string[]
+  thinking?: (typeof THINKING_MODES)[number]
+  effortOptions: string[]
+  defaultEffort?: string
+}
+
+/** Mirrors mcode: `thinking_config` states the switch; a custom model with effort levels and no switch is forced on. */
+function configThinking(model: McodeConfigModel, custom: boolean): McodeModel['thinking'] {
+  const mode = THINKING_MODES.find((candidate) => candidate === model.thinking_config?.mode)
+  return mode ?? (custom && model.thinking?.effortOptions?.length ? 'forced_on' : undefined)
+}
+
+function configModel(
+  providerId: string,
+  modelId: string,
+  model: McodeConfigModel,
+  custom: boolean
+): McodeModel {
+  return {
+    providerId,
+    modelId,
+    name: model.name ?? modelId,
+    variants: [
+      ...new Set(
+        Object.entries(model.variants ?? {})
+          .filter(([, variant]) => !isDisabled(variant))
+          .map(([name]) => (name === 'none-thinking' ? '' : name))
+      )
+    ],
+    thinking: configThinking(model, custom),
+    effortOptions: model.thinking?.effortOptions ?? [],
+    defaultEffort: model.thinking?.defaultEffort
+  }
+}
+
+function isDisabled(variant: unknown): boolean {
+  return (
+    typeof variant === 'object' &&
+    variant !== null &&
+    'disabled' in variant &&
+    variant.disabled === true
+  )
+}
+
+/** Mirrors mcode: the variants a model lists, by its thinking mode; one entry is named without its variant. */
+function listedVariants(model: McodeModel): string[] {
+  const kept =
+    model.thinking === 'forced_on'
+      ? model.variants.filter((variant) => variant !== '')
+      : model.thinking === 'forced_off'
+        ? model.variants.filter((variant) => variant !== 'thinking')
+        : model.thinking === 'hidden'
+          ? model.variants.filter((variant) => variant !== '' && variant !== 'thinking')
+          : model.variants
+  return kept.length > 1 ? kept : []
+}
+
+/** Mirrors mcode's `session/new` entries: a thinking switch lists `#thinking` beside `#none-thinking`. */
+function sessionEntries(model: McodeModel): ModelInfo[] {
+  const variants = listedVariants(model)
+  return (variants.length > 0 ? variants : [undefined]).map((variant) => {
+    const off = variant === ''
+    const efforts = model.thinking === 'forced_off' || off ? [] : model.effortOptions
+    return {
+      modelId: `${model.providerId}/${model.modelId}${variant === undefined ? '' : `#${off ? 'none-thinking' : variant}`}`,
+      name: variant ? `${model.name} · ${variant}` : model.name,
+      _meta: {
+        'minimax-code/model': {
+          providerId: model.providerId,
+          modelId: model.modelId,
+          ...(model.thinking || efforts.length > 0
+            ? {
+                thinking: {
+                  ...(model.thinking ? { mode: model.thinking } : {}),
+                  ...(efforts.length > 0 ? { effortOptions: efforts } : {}),
+                  ...(model.defaultEffort && efforts.includes(model.defaultEffort)
+                    ? { defaultEffort: model.defaultEffort }
+                    : {})
+                }
+              }
+            : {})
+        }
+      }
+    }
+  })
+}
+
+/** A shipped model as its sessions list it: an on/off row is a thinking switch, any other always thinks. */
+function shippedModel(modelId: string, shipped: CatalogModel): McodeModel {
+  const effort = shipped.options.find((option) => option.id === 'effort')
+  const select = effort?.kind.type === 'select' ? effort.kind : undefined
+  const effortOptions = select?.choices.map((choice) => choice.value) ?? []
+  const stated = {
+    providerId: OFFICIAL_PROVIDER,
+    modelId,
+    name: modelId,
+    effortOptions,
+    ...(select ? { defaultEffort: select.defaultValue } : {})
+  }
+  return effortOptions.includes('on') && effortOptions.includes('off')
+    ? { ...stated, variants: ['', 'thinking'], thinking: 'switchable' }
+    : { ...stated, variants: [], thinking: 'forced_on' }
+}
+
+/** Official models stay within the shipped catalog: the config can only drop one or restage its thinking. */
+function officialModels(config: McodeConfig | null): McodeModel[] {
+  const declared = config?.provider?.[OFFICIAL_PROVIDER]?.models
+  return MCODE_SESSION_OPTION_CATALOG.models.flatMap((shipped) => {
+    const modelId = shipped.id.slice(shipped.id.indexOf('/') + 1)
+    const entry = declared?.[modelId]
+    if (declared && (!entry || entry.enabled === false)) {
+      return []
+    }
+    // The config restages a shipped model only where it states how the model thinks.
+    return entry && (entry.thinking_config || entry.thinking || entry.variants)
+      ? [configModel(OFFICIAL_PROVIDER, modelId, entry, false)]
+      : [shippedModel(modelId, shipped)]
+  })
+}
+
+/** mcode's migrated copy of the official provider: `minimax-legacy` and its numbered aliases, where it names
+ *  no base URL or an official gateway. mcode resolves it to official models only. */
+function isOfficialAlias(key: string, provider: McodeConfigProvider): boolean {
+  if (!/^minimax-legacy(?:-\d+)?$/.test(key)) {
+    return false
+  }
+  const baseURL = provider.options?.baseURL
+  if (!baseURL) {
+    return true
+  }
+  try {
+    const url = new URL(baseURL)
+    return !url.username && !url.password && OFFICIAL_GATEWAY_ORIGINS.has(url.origin.toLowerCase())
+  } catch {
+    return false
+  }
+}
+
+/** Mirrors mcode: a disabled or withdrawn provider serves no model, and a migrated copy only official ones. */
+function customModels(config: McodeConfig | null): McodeModel[] {
+  return Object.entries(config?.custom_provider ?? {}).flatMap(([key, provider]) => {
+    if (
+      provider.enabled === false ||
+      provider.withdrawn === true ||
+      isOfficialAlias(key, provider)
+    ) {
+      return []
+    }
+    const order = provider.model_order ?? []
+    const rank = (modelId: string) =>
+      order.includes(modelId) ? order.indexOf(modelId) : order.length
+    return Object.entries(provider.models ?? {})
+      .filter(([, model]) => model.enabled !== false)
+      .sort(([a], [b]) => rank(a) - rank(b))
+      .map(([modelId, model]) =>
+        configModel(`${CUSTOM_PROVIDER_PREFIX}${key}`, modelId, model, true)
+      )
+  })
+}
+
+/** The row mcode runs first: the one `defaultModel` names, else its shipped default, else the first listed. */
+function defaultRowId(
+  config: McodeConfig | null,
+  rows: readonly AgentSessionModelOption[]
+): string | undefined {
+  const reference = (config?.defaultModel ?? '').split('#')[0]!.trim()
+  // A default naming a migrated legacy copy runs the official model of that name.
+  const legacy = Object.entries(config?.custom_provider ?? {}).find(
+    ([key, provider]) =>
+      reference.startsWith(`${CUSTOM_PROVIDER_PREFIX}${key}/`) && isOfficialAlias(key, provider)
+  )
+  const named = legacy
+    ? `${OFFICIAL_PROVIDER}/${reference.slice(reference.indexOf('/') + 1)}`
+    : reference
+  return (
+    rows.find(
+      (row) =>
+        row.id === named || (named !== '' && !named.includes('/') && row.id.endsWith(`/${named}`))
+    )?.id ??
+    rows.find((row) => row.id === MCODE_DEFAULT_MODEL_ID)?.id ??
+    rows[0]?.id
+  )
+}
+
+/** The rows a chat's picker lists for these `session/new` entries, built as the chat builds them. */
+function pickerRows(entries: readonly ModelInfo[]): AgentSessionModelOption[] {
+  return acpModelMenuModels({
+    dialect: MCODE_DIALECT,
+    modelOption: null,
+    effortOption: null,
+    state: { availableModels: [...entries], currentModelId: entries[0]?.modelId ?? '' },
+    currentModel: undefined
+  })
+}
+
+/** The models mcode's config names, as a chat's picker lists them; no config lists what mcode ships. */
+export function mcodeConfigModelCatalog(config: McodeConfig | null): AgentSessionModelOption[] {
+  const rows = pickerRows(
+    [...officialModels(config), ...customModels(config)].flatMap(sessionEntries)
+  )
+  const defaultId = defaultRowId(config, rows)
+  return rows.map((row) => ({ ...row, isDefault: row.id === defaultId }))
+}
+
+/** mcode treats an unreadable config as none. */
+export function parseMcodeConfig(content: string | null): McodeConfig | null {
+  let document: unknown = null
+  try {
+    document = content === null ? null : parseYaml(content)
+  } catch {
+    // A parse error quotes the file, which can hold credentials.
+    return null
+  }
+  const parsed = configSchema.safeParse(document)
+  return parsed.success ? parsed.data : null
+}
+
+/** `config.yaml` of the account home a chat launches on. */
+export function mcodeConfigFile(env: NodeJS.ProcessEnv): string {
+  return join(resolveMcodeDataDir(env), 'config.yaml')
+}
+
+/** The models `config.yaml` names, read only; a file that cannot be read lists what mcode ships. */
+export async function readMcodeModelCatalog(
+  input: AcpModelConfigInput
+): Promise<AgentSessionModelOption[]> {
+  const content = await readFile(mcodeConfigFile(input.env), 'utf8').catch(() => null)
+  return mcodeConfigModelCatalog(parseMcodeConfig(content))
+}

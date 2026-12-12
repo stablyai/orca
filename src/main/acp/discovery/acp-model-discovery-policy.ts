@@ -55,6 +55,18 @@ export function acpModelCatalogProbeResult(
   }
 }
 
+/** The model a listing that names its default offers as the account's; undefined when it names none. */
+export function acpListingConfiguredDefault(
+  listing: { listingNamesConfiguredModel: boolean },
+  models: readonly AgentSessionModelOption[]
+): { model?: string } | undefined {
+  if (!listing.listingNamesConfiguredModel) {
+    return undefined
+  }
+  const named = models.find((model) => model.isDefault)?.id
+  return named ? { model: named } : {}
+}
+
 export function acpSessionPublishHooks(publish?: AgentModelCatalogProgress) {
   return {
     onProgress: publish
@@ -120,6 +132,12 @@ export type AcpModelDiscovery =
       /** Unsupported releases use session discovery when enabled, otherwise live-chat catalogs. */
       supportsVersion?(version: string): boolean
       otherReleasesListInSession?: true
+    }
+  | {
+      /** Reads the models the agent's config declares, with no session and no handshake. */
+      kind: 'config'
+      read(input: AcpModelConfigInput): Promise<AgentSessionModelOption[]>
+      listingNamesConfiguredModel: boolean
     }
   | AcpSessionModelDiscovery
   | { kind: 'unavailable'; reason: string }

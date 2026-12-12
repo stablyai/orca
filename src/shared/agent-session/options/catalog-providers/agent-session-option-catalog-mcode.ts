@@ -21,6 +21,9 @@ export const MCODE_MODEL_LABELS = {
   'MiniMax-M3': 'MiniMax M3'
 } as const
 
+/** The model mcode runs until its `config.yaml` names another. */
+export const MCODE_DEFAULT_MODEL_ID = 'minimax/MiniMax-M3.1-Flash'
+
 type EffortChoice = { value: string; label: string }
 
 // The `mcode` TUI reads effort from its config, so this choice reaches chats only.
@@ -50,7 +53,6 @@ export const MCODE_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
       id: 'minimax/MiniMax-M3.1-Flash',
       label: MCODE_MODEL_LABELS['MiniMax-M3.1-Flash'],
       contextWindowTokens: 512_000,
-      isDefault: true,
       options: [mcodeEffort(MCODE_EFFORT_CHOICES, 'default')]
     },
     // Listed as the model a chat names; its thinking switch is this row's effort.

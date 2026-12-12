@@ -9,6 +9,7 @@ import {
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { resolveMcodeDataDir } from '../../shared/agent-launch/environment/mcode-data-dir'
+import { mcodeConfigFile, readMcodeModelCatalog } from './mcode-model-catalog'
 
 // Chats and terminals share mcode's session store and `mvs_*` ids.
 const MCODE_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -57,10 +58,13 @@ export const MCODE_LAUNCH_SPEC = {
     checkAutoOffered: true
   },
   compaction: true,
+  // The listing reads config.yaml; it opens no session and no handshake.
   modelDiscovery: {
-    kind: 'unavailable',
-    reason: 'mcode lists its models only inside a session it cannot delete'
+    kind: 'config',
+    read: readMcodeModelCatalog,
+    listingNamesConfiguredModel: true
   },
+  modelConfigFiles: ({ env }) => [mcodeConfigFile(env)],
   instructions: deliverAppendSystemPromptFileInstructions,
   transcriptImport: null,
   sessionHistory: MCODE_SESSION_HISTORY,

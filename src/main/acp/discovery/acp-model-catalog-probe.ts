@@ -262,23 +262,23 @@ export function createAcpModelCatalogProbe(
             attemptedModels = result.attemptedModels
             configured = result.configured
           } else {
-            models = await runAgentModelCatalogSession(
-              () =>
-                gate.retain((deps.connect ?? createAcpAgentConnection)(launch, connectionOptions)),
-              async (connection) => {
-                const initialized = await connection.initialize()
-                assertStructuredAgentResolutionCurrent(operation)
-                observeAcpForkSupport(spec.agent, initialized)
-                gate.sessionStarted()
-                return listing.read(initialized, connection)
-              },
-              run
-            )
+            const connect = deps.connect ?? createAcpAgentConnection
+            models =
+              listing.kind === 'config'
+                ? await listing.read(configEffortsInput)
+                : await runAgentModelCatalogSession(
+                    () => gate.retain(connect(launch, connectionOptions)),
+                    async (connection) => {
+                      const initialized = await connection.initialize()
+                      assertStructuredAgentResolutionCurrent(operation)
+                      observeAcpForkSupport(spec.agent, initialized)
+                      gate.sessionStarted()
+                      return listing.read(initialized, connection)
+                    },
+                    run
+                  )
             // The listed default replaces one an earlier chat recorded.
-            if (listing.listingNamesConfiguredModel) {
-              const named = models.find((model) => model.isDefault)?.id
-              configured = named ? { model: named } : {}
-            }
+            configured = discoveryPolicy.acpListingConfiguredDefault(listing, models)
           }
         } catch (error) {
           throw gate.stopped(error)
