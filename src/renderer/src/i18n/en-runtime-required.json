@@ -4007,6 +4007,16 @@
       "count_other": "{{count}} running terminals"
     }
   },
+  "transferProgress": {
+    "heading": {
+      "upload": {
+        "active_one": "Uploading {{count}} item",
+        "active_other": "Uploading {{count}} items",
+        "done_one": "Uploaded {{count}} item",
+        "done_other": "Uploaded {{count}} items"
+      }
+    }
+  },
   "updates": {
     "failure": {
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",

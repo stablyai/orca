@@ -40,6 +40,15 @@ import {
 import { streamExternalFileToRuntime } from '../../runtime-transfers/runtime-upload-file-stream'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
 import { sweepAbandonedRuntimeUploadTempPath } from '../../runtime-transfers/runtime-upload-temp-sweep'
+import {
+  RUNTIME_UPLOAD_PROGRESS_CHANNEL,
+  throttleRuntimeUploadProgress
+} from '../../runtime-transfers/runtime-upload-progress'
+import { registerRuntimeUploadCancelHandlers } from '../../runtime-transfers/runtime-upload-cancel-ipc'
+import {
+  registerCancellableUpload,
+  scopeRuntimeUploadId
+} from '../../runtime-transfers/runtime-upload-cancellation'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 
@@ -231,6 +240,19 @@ export function registerFilesystemMutationHandlers(
     async (event, args: RuntimeUploadFileStreamRequest): Promise<{ byteLength: number }> => {
       const userDataPath = app.getPath('userData')
       const lifetime = abortWhenRendererGone(event.sender)
+      const uploadId = args.uploadId
+      // Why: replies to the frame that asked, so a second window's drop cannot
+      // move this one's progress bar.
+      const emit = uploadId
+        ? throttleRuntimeUploadProgress((progress) => {
+            if (!event.sender.isDestroyed()) {
+              event.sender.send(RUNTIME_UPLOAD_PROGRESS_CHANNEL, progress)
+            }
+          })
+        : null
+      const cancellation = uploadId
+        ? registerCancellableUpload(scopeRuntimeUploadId(event.sender.id, uploadId))
+        : null
       let request: RuntimeUploadFileStreamRequest | undefined
       try {
         request = {
@@ -241,7 +263,13 @@ export function registerFilesystemMutationHandlers(
         return await streamExternalFileToRuntime({
           ...request,
           userDataPath,
-          signal: lifetime.signal
+          signal: lifetime.signal,
+          cancelSignal: cancellation?.signal,
+          onProgress:
+            emit && uploadId
+              ? ({ sentBytes, totalBytes }) =>
+                  emit({ uploadId, sentBytes, totalBytes, fileSequence: args.fileSequence })
+              : undefined
         })
       } catch (error) {
         if (lifetime.signal.aborted && request) {
@@ -250,10 +278,13 @@ export function registerFilesystemMutationHandlers(
         }
         throw error
       } finally {
+        cancellation?.release()
         lifetime.dispose()
       }
     }
   )
+
+  registerRuntimeUploadCancelHandlers()
 
   // Terminal drops reference local paths in place; explorer imports copy into a picked destination.
   ipc.handle(

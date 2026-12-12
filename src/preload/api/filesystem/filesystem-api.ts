@@ -16,7 +16,8 @@ import type {
 } from '../../../shared/file-import/filesystem-import-result'
 import type {
   StagedRuntimeUploadSource as StagedExternalImportSource,
-  RuntimeUploadFileStreamRequest
+  RuntimeUploadFileStreamRequest,
+  RuntimeUploadProgressEvent
 } from '../../../shared/file-import/runtime-upload-staging-contract'
 import type {
   LocalLogTailChangedPayload,
@@ -253,6 +254,9 @@ export type FilesystemApi = {
     uploadExternalFileToRuntime: (
       args: RuntimeUploadFileStreamRequest
     ) => Promise<{ byteLength: number }>
+    onUploadProgress: (callback: (progress: RuntimeUploadProgressEvent) => void) => () => void
+    cancelRuntimeUpload: (args: { uploadId: string }) => Promise<void>
+    releaseRuntimeUpload: (args: { uploadId: string }) => Promise<void>
     resolveDroppedPathsForAgent: (
       args: {
         paths: string[]

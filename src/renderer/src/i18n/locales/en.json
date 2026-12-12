@@ -6668,6 +6668,9 @@
                 "uploadingFiles_other": "Uploading {{count}} files to runtime…",
                 "uploadingFilesToRemote_one": "Uploading {{count}} file to remote…",
                 "uploadingFilesToRemote_other": "Uploading {{count}} files to remote…"
+              },
+              "upload": {
+                "droppedInto": "Dropped into {{workspace}}"
               }
             }
           },
@@ -27521,6 +27524,26 @@
     "close": "Close",
     "save": "Save",
     "undo": "Undo"
+  },
+  "transferProgress": {
+    "cancelUpload": "Cancel upload",
+    "cancelling": "Cancelling…",
+    "cancelUnconfirmed": "Cancel sent; remote state unconfirmed",
+    "cancelled": "Cancelled",
+    "failed": "Failed",
+    "showItems": "Show items",
+    "hideItems": "Hide items",
+    "heading": {
+      "upload": {
+        "active_one": "Uploading {{count}} item",
+        "active_other": "Uploading {{count}} items",
+        "done_one": "Uploaded {{count}} item",
+        "done_other": "Uploaded {{count}} items",
+        "partial": "Uploaded {{doneCount}} of {{rowCount}}",
+        "cancelled": "Upload cancelled",
+        "failed": "Upload failed"
+      }
+    }
   },
   "terminal": {
     "codexRestart": {

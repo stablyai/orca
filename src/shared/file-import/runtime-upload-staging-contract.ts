@@ -41,6 +41,18 @@ export type RuntimeUploadFileStreamRequest = {
   worktree: string
   /** Destination path on the runtime, relative to the worktree. */
   relativePath: string
+  /** Progress key and cancel handle; every file of one dropped source shares it. */
+  uploadId?: string
+  /** Echoed on this file's progress events so a late one cannot count toward the next file. */
+  fileSequence?: number
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
 } & SshMutationExpectation
+
+/** Bytes of one file that have reached the runtime, sent to the renderer that started the upload. */
+export type RuntimeUploadProgressEvent = {
+  uploadId: string
+  sentBytes: number
+  totalBytes: number
+  fileSequence?: number
+}
