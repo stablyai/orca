@@ -97,6 +97,7 @@ export function receiveBotHomeMail(
       }
     },
     journalReads: runningTurnReads(opener),
+    publishBackgroundTasks: () => {},
     conversation: async () => ({
       journal: { queuedMessages: { failureHolds: async () => held } }
     }),
