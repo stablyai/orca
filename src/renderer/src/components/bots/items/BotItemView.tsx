@@ -13,6 +13,7 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
+import { botItemOtherDraftsScope } from './bot-item-other-drafts'
 import type { BotItemHeldAnswer } from '../../../../../shared/bots/bot-item-held-answers'
 import { NativeChatJumpToLatest } from '../../native-chat/viewport/scroll/NativeChatJumpToLatest'
 import { NativeChatPaneFileDropSurface } from '../../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
@@ -271,9 +272,11 @@ export function BotItemBody({
               comment.current?.answer(words)
             },
             steps,
-            sent
+            sent,
+            // The bot the steps and sends key by, not the card's owning bot, for a reassigned item.
+            otherDraftsScope: (askId: string) => botItemOtherDraftsScope(viewBot, item.uid, askId)
           },
-    [deleted, comment, quick, answerNone, answerWaiting, steps, sent]
+    [deleted, comment, quick, answerNone, answerWaiting, steps, sent, viewBot, item.uid]
   )
   const headerRef = useScrollToInitialBotItemQuestion(
     scrollRef,

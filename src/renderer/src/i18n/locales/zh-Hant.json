@@ -27775,6 +27775,7 @@
         "failed": "登入失敗。請再試一次。"
       }
     },
+    "remoteCodexAddFailed": "無法在 {{value0}} 上新增 Codex 帳戶。",
     "remoteScopeAccountsAddHere": "目前顯示由 {{value0}} 管理的帳戶。新帳戶會在該處登入；請在此裝置的瀏覽器中完成登入。",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "目前還無法從這裡將此主機的 WSL 帳戶切回系統預設。",
@@ -34229,7 +34230,6 @@
     "failedDescription": "Orca 在 <strong>{{host}}</strong> 上執行了 <code>{{command}}</code>，要將你的 {{product}} 從 <strong>{{installedVersion}}</strong> 更新至 <strong>{{latestVersion}}</strong>，但執行失敗。",
     "failedDescriptionNoCommand": "Orca 無法在 <strong>{{host}}</strong> 上更新你的 {{product}}。",
     "cardLabel": "代理程式 CLI 更新",
-    "cardLater": "稍後",
     "toastUpdating_other": "正在更新第 {{current}} 個 CLI，共 {{count}} 個",
     "toastDone_other": "已更新 {{count}} 個 CLI",
     "hideList": "隱藏清單",

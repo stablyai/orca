@@ -27772,6 +27772,7 @@
         "failed": "Anmeldung fehlgeschlagen. Erneut versuchen."
       }
     },
+    "remoteCodexAddFailed": "Für {{value0}} konnte kein Codex-Konto hinzugefügt werden.",
     "remoteScopeAccountsAddHere": "Angezeigt werden Konten, die von {{value0}} verwaltet werden. Neue Konten werden dort angemeldet; der Abschluss erfolgt im Browser dieses Geräts.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Die WSL-Umgebung dieses Hosts lässt sich von hier aus noch nicht auf den Systemstandard zurücksetzen.",
@@ -34218,7 +34219,6 @@
     "failedDescription": "Orca hat <code>{{command}}</code> auf <strong>{{host}}</strong> ausgeführt, um dein {{product}} von <strong>{{installedVersion}}</strong> auf <strong>{{latestVersion}}</strong> zu aktualisieren, und dabei ist ein Fehler aufgetreten.",
     "failedDescriptionNoCommand": "Orca konnte dein {{product}} auf <strong>{{host}}</strong> nicht aktualisieren.",
     "cardLabel": "Updates der Agenten-CLIs",
-    "cardLater": "Später",
     "toastUpdating_one": "CLI {{current}} von {{count}} wird aktualisiert",
     "toastUpdating_other": "CLI {{current}} von {{count}} wird aktualisiert",
     "toastDone_one": "{{count}} CLI aktualisiert",

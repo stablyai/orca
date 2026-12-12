@@ -28777,6 +28777,7 @@
         "failed": "Не удалось войти. Повторите попытку."
       }
     },
+    "remoteCodexAddFailed": "Не удалось добавить учётную запись Codex на {{value0}}.",
     "remoteScopeAccountsAddHere": "Показаны учётные записи под управлением {{value0}}. Новые учётные записи выполняют вход там; завершите вход в браузере этого устройства.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Вернуть WSL этого сервера к системной учётной записи по умолчанию отсюда пока нельзя.",
@@ -35373,7 +35374,6 @@
     "failedDescription": "Orca выполнила <code>{{command}}</code> на <strong>{{host}}</strong>, чтобы обновить {{product}} с <strong>{{installedVersion}}</strong> до <strong>{{latestVersion}}</strong>, но команда завершилась с ошибкой.",
     "failedDescriptionNoCommand": "Orca не удалось обновить {{product}} на <strong>{{host}}</strong>.",
     "cardLabel": "Обновления CLI агентов",
-    "cardLater": "Позже",
     "toastUpdating_one": "Обновление {{current}} из {{count}} CLI",
     "toastUpdating_other": "Обновление {{current}} из {{count}} CLI",
     "toastUpdating_few": "Обновление {{current}} из {{count}} CLI",

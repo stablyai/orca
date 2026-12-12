@@ -27573,6 +27573,7 @@
         "failed": "サインインに失敗しました。もう一度お試しください。"
       }
     },
+    "remoteCodexAddFailed": "{{value0}} に Codex アカウントを追加できませんでした。",
     "remoteScopeAccountsAddHere": "{{value0}} によって管理されているアカウントを表示しています。新規アカウントはそこにサインインします。このデバイスのブラウザで完了します。",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "このホストの WSL レーンをシステムデフォルトに戻す操作は、まだここからは行えません。",
@@ -34220,7 +34221,6 @@
     "failedDescription": "Orca は <strong>{{host}}</strong> で <code>{{command}}</code> を実行し、{{product}} を <strong>{{installedVersion}}</strong> から <strong>{{latestVersion}}</strong> に更新しようとしましたが、失敗しました。",
     "failedDescriptionNoCommand": "Orca は <strong>{{host}}</strong> の {{product}} を更新できませんでした。",
     "cardLabel": "Agent CLI のアップデート",
-    "cardLater": "後で",
     "toastUpdating_other": "CLI を更新中（{{count}} 個中 {{current}} 個目）",
     "toastDone_other": "{{count}} 個の CLI を更新しました",
     "hideList": "一覧を非表示",

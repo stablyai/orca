@@ -27573,6 +27573,7 @@
         "failed": "로그인하지 못했습니다. 다시 시도하세요."
       }
     },
+    "remoteCodexAddFailed": "{{value0}}에 Codex 계정을 추가할 수 없습니다.",
     "remoteScopeAccountsAddHere": "{{value0}}에서 관리하는 계정을 표시합니다. 거기에 새 계정이 로그인됩니다. 이 기기의 브라우저에서 완료합니다.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "이 호스트의 WSL 계정을 시스템 기본값으로 다시 전환하는 작업은 아직 여기에서 할 수 없습니다.",
@@ -34229,7 +34230,6 @@
     "failedDescription": "Orca가 <strong>{{host}}</strong>에서 <code>{{command}}</code>을(를) 실행해 {{product}}을(를) <strong>{{installedVersion}}</strong>에서 <strong>{{latestVersion}}</strong>(으)로 업데이트하려 했지만 실패했습니다.",
     "failedDescriptionNoCommand": "Orca가 <strong>{{host}}</strong>에서 {{product}}을(를) 업데이트할 수 없습니다.",
     "cardLabel": "에이전트 CLI 업데이트",
-    "cardLater": "나중에",
     "toastUpdating_one": "CLI {{count}}개 중 {{current}}번째 업데이트 중",
     "toastUpdating_other": "CLI {{count}}개 중 {{current}}번째 업데이트 중",
     "toastDone_one": "CLI {{count}}개 업데이트됨",

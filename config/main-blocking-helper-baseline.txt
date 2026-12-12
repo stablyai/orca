@@ -544,17 +544,15 @@
 7 src/main/ipc/ephemeral-vm/ephemeral-vm-runtime-handlers.ts
 4 src/main/ipc/ephemeral-vm/ephemeral-vm.ts
 2 src/main/ipc/ephemeral-vm/lazy-ephemeral-vm-handlers.ts # one-shot startup reconcile (only when VM state files exist) and first-invoke handler load; nothing blocks an empty boot
-15 src/main/ipc/filesystem/access/filesystem-auth.ts
-20 src/main/ipc/filesystem/access/local-file-access-resolution.ts
+13 src/main/ipc/filesystem/access/local-file-access-resolution.ts
 3 src/main/ipc/filesystem/filesystem.ts
-6 src/main/ipc/filesystem/mutations/filesystem-mutations.ts
-3 src/main/ipc/filesystem/mutations/filesystem-write-handlers.ts
+2 src/main/ipc/filesystem/mutations/filesystem-mutations.ts
+2 src/main/ipc/filesystem/mutations/filesystem-write-handlers.ts
 1 src/main/ipc/filesystem/reads/filesystem-chunk-read-handler.ts
-8 src/main/ipc/filesystem/reads/filesystem-read-handlers.ts
+5 src/main/ipc/filesystem/reads/filesystem-read-handlers.ts
 2 src/main/ipc/filesystem/reads/local-log-tail.ts
-1 src/main/ipc/filesystem/search/filesystem-content-search-handler.ts
-2 src/main/ipc/filesystem/search/filesystem-list-files.ts
-2 src/main/ipc/filesystem/search/filesystem-search-file-paths.ts
+1 src/main/ipc/filesystem/search/filesystem-list-files.ts
+1 src/main/ipc/filesystem/search/filesystem-search-file-paths.ts
 1 src/main/ipc/filesystem/search/markdown-documents.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-commit-generation-handlers.ts
 4 src/main/ipc/filesystem/source-control/filesystem-git-diff-handlers.ts
@@ -563,7 +561,7 @@
 1 src/main/ipc/filesystem/source-control/filesystem-git-model-discovery-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-pull-request-generation-handlers.ts
 4 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
-2 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
+1 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
 2 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
 1 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
 3 src/main/ipc/filesystem/watcher-process/parcel-watcher-entry-path.ts
@@ -574,7 +572,7 @@
 1 src/main/ipc/filesystem/watchers/wsl-watcher-spawn.ts
 1 src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
 1 src/main/ipc/linear/register-handlers.ts
-7 src/main/ipc/notebook.ts
+6 src/main/ipc/notebook.ts
 4 src/main/ipc/orca-uninstall.ts
 3 src/main/ipc/plugins/plugin-management-ipc.ts # moved from plugins.ts for lazy IPC loading
 1 src/main/ipc/plugins/plugins.ts # lazy loader references registerPluginManagementHandlers
@@ -603,7 +601,7 @@
 1 src/main/ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers.ts # diagnostics charge moved from direct registration; the module imports on first invoke, so mkdirSync never runs at boot
 2 src/main/ipc/register-core-handlers/lazy-rare-ipc-handlers.ts # charges moved from register-core-handlers; handlers import on first invoke, so the blocking helpers never run at boot
 2 src/main/ipc/register-core-handlers/lazy-setup-ipc-handlers.ts # cli and shell handler charges moved from register-core-handlers; modules import on first invoke, never at boot
-5 src/main/ipc/register-core-handlers/register-core-handlers.ts # clipboard path authorization moved here from window/clipboard/clipboard-ipc-handlers.ts
+4 src/main/ipc/register-core-handlers/register-core-handlers.ts # clipboard path authorization moved here from window/clipboard/clipboard-ipc-handlers.ts
 5 src/main/ipc/repos.ts
 1 src/main/ipc/repos/local-repo-registration.ts
 1 src/main/ipc/repos/nested-repo-import-handler.ts
@@ -631,14 +629,11 @@
 1 src/main/ipc/workspace-cleanup/workspace-cleanup-worktree-listing.ts
 1 src/main/ipc/worktrees.ts
 2 src/main/ipc/worktrees/create/register-worktree-create-handlers.ts
-3 src/main/ipc/worktrees/floating-workspace-directory.ts
 1 src/main/ipc/worktrees/listing/detected-provider-listing.ts
 3 src/main/ipc/worktrees/listing/detected-worktree-scan-cache.ts
 11 src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts
 1 src/main/ipc/worktrees/listing/ssh-worktree-fallback.ts
-1 src/main/ipc/worktrees/removal/registered-worktree-root-match.ts
 1 src/main/ipc/worktrees/removal/registered-worktree-root-probes.ts
-3 src/main/ipc/worktrees/removal/registered-worktree-roots-cache.ts
 1 src/main/ipc/worktrees/removal/worktree-removal-ownership.ts
 2 src/main/ipc/worktrees/worktree-remote.ts
 1 src/main/ipc/wsl/wsl-drive-project-handlers.ts
@@ -1061,14 +1056,9 @@
 1 src/main/runtime/browser/commands/browser-profiles.ts
 1 src/main/runtime/client/settings/runtime-client-settings.ts
 3 src/main/runtime/construction/desktop-workspace-services.ts
-2 src/main/runtime/files/chat-scratch-file-root.ts
-4 src/main/runtime/files/file-mutations.ts
-4 src/main/runtime/files/file-reads.ts
-1 src/main/runtime/files/file-target.ts
+1 src/main/runtime/files/file-reads.ts
 1 src/main/runtime/files/paths/orca-runtime-read-kitty-file.ts
-1 src/main/runtime/files/staged-file-save-commands.ts
 1 src/main/runtime/files/staged-file-saves.ts
-2 src/main/runtime/files/watch/file-watches.ts
 16 src/main/runtime/host-instance-identity.ts
 1 src/main/runtime/hosts/platform-probe/host-descriptor.ts
 3 src/main/runtime/hosts/runtime-status.ts

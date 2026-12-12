@@ -28070,6 +28070,7 @@
         "failed": "Échec de la connexion. Réessayez."
       }
     },
+    "remoteCodexAddFailed": "Impossible d’ajouter un compte Codex sur {{value0}}.",
     "remoteScopeAccountsAddHere": "Affichage des comptes gérés par {{value0}}. Les nouveaux comptes s'y connectent ; vous terminez dans le navigateur de cet appareil.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Revenir à la valeur par défaut du système pour le contexte WSL de cet hôte n'est pas encore possible d'ici.",
@@ -34797,7 +34798,6 @@
     "failedDescription": "Orca a exécuté <code>{{command}}</code> sur <strong>{{host}}</strong> pour mettre à jour votre {{product}} de <strong>{{installedVersion}}</strong> vers <strong>{{latestVersion}}</strong>, et la commande a échoué.",
     "failedDescriptionNoCommand": "Orca n'a pas pu mettre à jour votre {{product}} sur <strong>{{host}}</strong>.",
     "cardLabel": "Mises à jour des CLI d'agents",
-    "cardLater": "Plus tard",
     "toastUpdating_one": "Mise à jour du CLI {{current}} sur {{count}}",
     "toastUpdating_other": "Mise à jour du CLI {{current}} sur {{count}}",
     "toastUpdating_many": "Mise à jour du CLI {{current}} sur {{count}}",

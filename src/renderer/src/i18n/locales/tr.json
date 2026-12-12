@@ -27775,6 +27775,7 @@
         "failed": "Oturum açılamadı. Yeniden deneyin."
       }
     },
+    "remoteCodexAddFailed": "{{value0}} üzerinde Codex hesabı eklenemedi.",
     "remoteScopeAccountsAddHere": "{{value0}} tarafından yönetilen hesaplar gösteriliyor. Yeni hesaplar için oturum orada açılır; işlemi bu cihazın tarayıcısında tamamlarsınız.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Bu ana makinenin WSL kanalını sistem varsayılanına geri döndürmek henüz buradan yapılamıyor.",
@@ -34245,7 +34246,6 @@
     "failedDescription": "Orca, <strong>{{host}}</strong> üzerinde {{product}} sürümünü <strong>{{installedVersion}}</strong> sürümünden <strong>{{latestVersion}}</strong> sürümüne yükseltmek için <code>{{command}}</code> komutunu çalıştırdı ancak güncelleme yapılamadı.",
     "failedDescriptionNoCommand": "Orca, <strong>{{host}}</strong> üzerinde {{product}} güncellemesini yapamadı.",
     "cardLabel": "Ajan CLI güncellemeleri",
-    "cardLater": "Daha sonra",
     "toastUpdating_one": "CLI güncelleniyor: {{current}}/{{count}}",
     "toastUpdating_other": "CLI'ler güncelleniyor: {{current}}/{{count}}",
     "toastDone_one": "{{count}} CLI güncellendi",
