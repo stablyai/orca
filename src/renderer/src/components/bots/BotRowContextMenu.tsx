@@ -21,6 +21,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -80,6 +81,7 @@ export function BotRowMenuItems({
   onShare?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const shared = useSharedBotHostOf(bot.hostId) !== null
   const run = (work: Promise<unknown>): void => {
     work.catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
@@ -102,12 +104,14 @@ export function BotRowMenuItems({
         {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
         {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
       </ContextMenuItem>
-      <WorkspaceChatSplitMenuItem
-        worktreeId={folderWorkspaceKey(home.id)}
-        owner={bot.hostId}
-        disabled={offline}
-        Item={ContextMenuItem}
-      />
+      {!shared && (
+        <WorkspaceChatSplitMenuItem
+          worktreeId={folderWorkspaceKey(home.id)}
+          owner={bot.hostId}
+          disabled={offline}
+          Item={ContextMenuItem}
+        />
+      )}
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => window.api.ui.writeClipboardText(home.folderPath)}>
         <Copy className="size-3.5" />
