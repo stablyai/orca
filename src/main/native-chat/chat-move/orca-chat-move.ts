@@ -10,6 +10,9 @@ import { botOfSession } from '../../bots/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import { chatLineage, inLanes, ownsOpenDispatch } from '../chat-deletion/orca-chat-delete'
+import { agentSessionLeaseIsReleased } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { keptProviderRelay } from '../../provider-relay/app-provider-relays'
+import { providerRelayPlacedRun } from '../../provider-relay/provider-relay-placed-records'
 
 const refused = (reason: OrcaChatMoveRefusal): OrcaChatMoveResult => ({
   outcome: 'refused',
@@ -66,6 +69,17 @@ export async function moveOrcaChat(
       return refused('open')
     }
     const current = sessionIds.flatMap((id) => host.deps.store.getRecord(id) ?? [])
+    // A held lease or a kept run is an agent still alive somewhere, in the old folder.
+    if (
+      current.some(
+        (record) =>
+          !agentSessionLeaseIsReleased(record.lease) ||
+          providerRelayPlacedRun(record) !== null ||
+          keptProviderRelay(record.sessionId) !== undefined
+      )
+    ) {
+      return refused('open')
+    }
     if (ownsOpenDispatch(host, current)) {
       return refused('workers')
     }
