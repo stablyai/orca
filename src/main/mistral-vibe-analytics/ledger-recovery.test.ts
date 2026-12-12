@@ -9,11 +9,13 @@ import { openVibeLedger, vibeLedgerPath } from './ledger-database'
 import { vibeLiveUsageRoot, vibeUsageHash } from './live-usage-index'
 import type { VibeSessionRollup } from './types'
 
-const faults = vi.hoisted(() => ({
-  list: undefined as ((path: string) => Promise<void>) | undefined,
-  stat: undefined as ((path: string) => void) | undefined,
-  open: undefined as ((path: string) => void) | undefined
-}))
+const faults = vi.hoisted(
+  (): {
+    list?: (path: string) => Promise<void>
+    stat?: (path: string) => void
+    open?: (path: string) => void
+  } => ({})
+)
 vi.mock('node:fs/promises', async (load) => {
   const fs = await load<typeof FsPromises>()
   return {
@@ -196,7 +198,9 @@ it('retains the last verified totals from a corrupt database while another home 
   const retained = await scan(initial.processedFiles)
   expect(totals(retained)).toEqual({ damaged: 5, healthy: 7 })
   expect(retained.scanWarning).toContain(a)
-  expect(await readFile(path)).toEqual(broken)
+  const afterScan = await readFile(path)
+  expect(afterScan.length).toBe(broken.length)
+  expect(afterScan.equals(broken)).toBe(true)
   const olderCache = initial.processedFiles.map(
     ({ ledgerHomes: _ledgerHomes, readingRoster: _readingRoster, ...row }) => ({
       ...row,
@@ -236,5 +240,7 @@ it('isolates SQLite corruption encountered after opening the database and enumer
   const partial = await scan()
   expect(totals(partial)).toEqual({ healthy: 3 })
   expect(partial.scanWarning).toContain(a)
-  expect(await readFile(path)).toEqual(damaged)
+  const afterScan = await readFile(path)
+  expect(afterScan.length).toBe(damaged.length)
+  expect(afterScan.equals(damaged)).toBe(true)
 })
