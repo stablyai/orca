@@ -193,3 +193,51 @@ describe('skill frontmatter', () => {
     expect(declaredSkillMetadata(['---', ...frontmatter, '---'].join('\n'))).toEqual(expected)
   })
 })
+
+describe('fallback extraction skips fenced code blocks', () => {
+  it('reads the real heading and paragraph past a fenced block', () => {
+    expect(
+      summarizeSkillMarkdown(
+        [
+          '```bash',
+          '# Run staging deploy',
+          'pnpm deploy:staging',
+          '```',
+          '',
+          '# Deploy Helper',
+          '',
+          'Deploys the current branch to staging after running smoke tests.'
+        ].join('\n')
+      )
+    ).toEqual({
+      name: 'Deploy Helper',
+      description: 'Deploys the current branch to staging after running smoke tests.'
+    })
+  })
+
+  it('masks tilde fences, nested fences and unclosed fences', () => {
+    expect(
+      summarizeSkillMarkdown(
+        ['~~~sh', '# comment', 'run --flag', '~~~', '', '# Real Title', '', 'Real text.'].join('\n')
+      ).name
+    ).toBe('Real Title')
+    expect(
+      summarizeSkillMarkdown(
+        [
+          '````markdown',
+          '```sh',
+          '# inner comment',
+          '```',
+          '````',
+          '',
+          '# Outer',
+          '',
+          'Outer text.'
+        ].join('\n')
+      ).name
+    ).toBe('Outer')
+    expect(
+      summarizeSkillMarkdown(['```sh', '# never ends', 'plain text'].join('\n')).name
+    ).toBeNull()
+  })
+})

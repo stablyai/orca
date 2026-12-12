@@ -119,13 +119,42 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
   return data
 }
 
+// CommonMark fenced code blocks (``` or ~~~, matched by character and minimum length) hide a
+// skill's name and description; their lines become blanks so paragraph and heading reads skip them.
+function outsideFencedCodeBlocks(body: string): string {
+  let masked = ''
+  let fence: { marker: string; length: number } | null = null
+  for (const line of body.replace(/\r\n/g, '\n').split('\n')) {
+    const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (!fence) {
+      if (match) {
+        fence = { marker: match[1]![0]!, length: match[1]!.length }
+        masked += '\n'
+        continue
+      }
+      masked += `${line}\n`
+      continue
+    }
+    if (
+      match &&
+      match[1]![0] === fence.marker &&
+      match[1]!.length >= fence.length &&
+      !match[2]!.trim()
+    ) {
+      fence = null
+    }
+    masked += '\n'
+  }
+  return masked
+}
+
 function firstHeading(body: string): string | null {
-  const match = /^#\s+(.+)$/m.exec(body)
+  const match = /^#\s+(.+)$/m.exec(outsideFencedCodeBlocks(body))
   return match?.[1].trim() || null
 }
 
 function firstParagraph(body: string): string | null {
-  const lines = body.replace(/\r\n/g, '\n').split('\n')
+  const lines = outsideFencedCodeBlocks(body).split('\n')
   const paragraph: string[] = []
   for (const line of lines) {
     const trimmed = line.trim()
