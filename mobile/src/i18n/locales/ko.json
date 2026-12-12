@@ -5939,7 +5939,7 @@
       "editPreset": "프리셋 편집: {{name}}",
       "fullCheckout": "전체 체크아웃",
       "fullCheckoutSubtitle": "저장소 전체 사용",
-      "newPreset": "새로운 사전 설정",
+      "newPreset": "새 사전 설정",
       "noBranches": "일치하는 브랜치가 없습니다.",
       "searchBranches": "브랜치 검색",
       "sparseCheckoutTitle": "스파스 체크아웃"
