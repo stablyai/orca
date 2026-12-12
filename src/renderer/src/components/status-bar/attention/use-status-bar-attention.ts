@@ -2,7 +2,7 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { useAgentCliUpdateGroups } from '@/components/agent-cli-update/use-agent-cli-update-groups'
 import {

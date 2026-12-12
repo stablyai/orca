@@ -12,16 +12,17 @@ import {
 import { useRef } from 'react'
 import { getScreenSubmitShortcutLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { appStoreActions } from '@/store/actions'
 
 export function useTaskPageStoreBindings() {
   useTranslation()
   const settings = useAppStore((s) => s.settings)
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
   const taskResumeState = useAppStore((s) => s.taskResumeState)
-  const setTaskResumeState = useAppStore((s) => s.setTaskResumeState)
+  const setTaskResumeState = appStoreActions.setTaskResumeState
   const pageData = useAppStore((s) => s.taskPageData)
-  const openTaskPage = useAppStore((s) => s.openTaskPage)
-  const closeTaskPage = useAppStore((s) => s.closeTaskPage)
+  const openTaskPage = appStoreActions.openTaskPage
+  const closeTaskPage = appStoreActions.closeTaskPage
   const activeModal = useAppStore((s) => s.activeModal)
   const repos = useAppStore((s) => s.repos)
   const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
@@ -30,12 +31,12 @@ export function useTaskPageStoreBindings() {
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const repoMap = useRepoMap()
   const allWorktrees = useAllWorktrees()
-  const openModal = useAppStore((s) => s.openModal)
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const fetchWorkItemsAcrossRepos = useAppStore((s) => s.fetchWorkItemsAcrossRepos)
-  const fetchPRChecks = useAppStore((s) => s.fetchPRChecks)
-  const getCachedWorkItems = useAppStore((s) => s.getCachedWorkItems)
-  const setIssueSourcePreference = useAppStore((s) => s.setIssueSourcePreference)
+  const openModal = appStoreActions.openModal
+  const updateSettings = appStoreActions.updateSettings
+  const fetchWorkItemsAcrossRepos = appStoreActions.fetchWorkItemsAcrossRepos
+  const fetchPRChecks = appStoreActions.fetchPRChecks
+  const getCachedWorkItems = appStoreActions.getCachedWorkItems
+  const setIssueSourcePreference = appStoreActions.setIssueSourcePreference
   // Eviction alone cannot restart fetch because its dependencies exclude workItemsCache.
   const workItemsInvalidationNonce = useAppStore((s) => s.workItemsInvalidationNonce)
   const linearStatus = useAppStore((s) => s.linearStatus)
@@ -45,38 +46,38 @@ export function useTaskPageStoreBindings() {
   const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
   const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
   const preflightStatusLoading = useAppStore((s) => s.preflightStatusLoading)
-  const selectLinearWorkspace = useAppStore((s) => s.selectLinearWorkspace)
-  const searchLinearIssues = useAppStore((s) => s.searchLinearIssues)
-  const listLinearIssues = useAppStore((s) => s.listLinearIssues)
+  const selectLinearWorkspace = appStoreActions.selectLinearWorkspace
+  const searchLinearIssues = appStoreActions.searchLinearIssues
+  const listLinearIssues = appStoreActions.listLinearIssues
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
-  const invalidateLinearIssueLists = useAppStore((s) => s.invalidateLinearIssueLists)
-  const getCachedLinearIssues = useAppStore((s) => s.getCachedLinearIssues)
-  const fetchLinearIssue = useAppStore((s) => s.fetchLinearIssue)
-  const refreshLinearIssue = useAppStore((s) => s.refreshLinearIssue)
-  const getCachedLinearTeams = useAppStore((s) => s.getCachedLinearTeams)
-  const listLinearTeams = useAppStore((s) => s.listLinearTeams)
-  const getCachedLinearProjects = useAppStore((s) => s.getCachedLinearProjects)
-  const listLinearProjectsFromStore = useAppStore((s) => s.listLinearProjects)
-  const fetchLinearProject = useAppStore((s) => s.fetchLinearProject)
-  const listLinearProjectIssues = useAppStore((s) => s.listLinearProjectIssues)
-  const getCachedLinearCustomViews = useAppStore((s) => s.getCachedLinearCustomViews)
-  const listLinearCustomViews = useAppStore((s) => s.listLinearCustomViews)
-  const fetchLinearCustomView = useAppStore((s) => s.fetchLinearCustomView)
-  const listLinearCustomViewIssues = useAppStore((s) => s.listLinearCustomViewIssues)
-  const listLinearCustomViewProjects = useAppStore((s) => s.listLinearCustomViewProjects)
-  const patchLinearIssue = useAppStore((s) => s.patchLinearIssue)
-  const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
+  const invalidateLinearIssueLists = appStoreActions.invalidateLinearIssueLists
+  const getCachedLinearIssues = appStoreActions.getCachedLinearIssues
+  const fetchLinearIssue = appStoreActions.fetchLinearIssue
+  const refreshLinearIssue = appStoreActions.refreshLinearIssue
+  const getCachedLinearTeams = appStoreActions.getCachedLinearTeams
+  const listLinearTeams = appStoreActions.listLinearTeams
+  const getCachedLinearProjects = appStoreActions.getCachedLinearProjects
+  const listLinearProjectsFromStore = appStoreActions.listLinearProjects
+  const fetchLinearProject = appStoreActions.fetchLinearProject
+  const listLinearProjectIssues = appStoreActions.listLinearProjectIssues
+  const getCachedLinearCustomViews = appStoreActions.getCachedLinearCustomViews
+  const listLinearCustomViews = appStoreActions.listLinearCustomViews
+  const fetchLinearCustomView = appStoreActions.fetchLinearCustomView
+  const listLinearCustomViewIssues = appStoreActions.listLinearCustomViewIssues
+  const listLinearCustomViewProjects = appStoreActions.listLinearCustomViewProjects
+  const patchLinearIssue = appStoreActions.patchLinearIssue
+  const checkLinearConnection = appStoreActions.checkLinearConnection
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
   )
   const jiraStatus = useAppStore((s) => s.jiraStatus)
   const jiraStatusChecked = useAppStore((s) => s.jiraStatusChecked)
   const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
-  const selectJiraSite = useAppStore((s) => s.selectJiraSite)
-  const searchJiraIssues = useAppStore((s) => s.searchJiraIssues)
-  const listJiraIssues = useAppStore((s) => s.listJiraIssues)
-  const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
+  const selectJiraSite = appStoreActions.selectJiraSite
+  const searchJiraIssues = appStoreActions.searchJiraIssues
+  const listJiraIssues = appStoreActions.listJiraIssues
+  const checkJiraConnection = appStoreActions.checkJiraConnection
   const providerRuntimeContextKey = getProviderRuntimeContextKey(settings)
   const providerRuntimeContextKeyRef = useRef(providerRuntimeContextKey)
   // Submit handlers must fence against the current provider context immediately.

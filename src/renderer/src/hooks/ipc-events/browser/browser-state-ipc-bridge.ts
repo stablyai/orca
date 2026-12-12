@@ -22,10 +22,8 @@ import {
 import { acquireBrowserAutomationBootstrapLease } from './browser-automation-bootstrap-lease'
 import { listenForBrowserLoadStalls } from '@/components/browser-pane/navigate/use-browser-load-stall-status'
 import { markBrowserPageOpenedByPage } from '@/components/browser-pane/host-guest/lifecycle/browser-page-window-close'
-import {
-  setBrowserPageAgentViewportSize,
-  setBrowserPageScreencastViewportSize
-} from '@/components/browser-pane/host-guest/viewport/browser-page-viewport'
+import { setBrowserPageScreencastViewportSize } from '@/components/browser-pane/host-guest/viewport/browser-page-viewport'
+import { mirrorBrowserAgentViewports } from '@/components/browser-pane/assemble-chrome/viewport/browser-viewport-preset-apply'
 import { handleScreencastViewportApplied } from '@/components/browser-pane/host-guest/viewport/browser-page-viewport-box-sizing'
 import {
   beginAgentInputFocusGuard,
@@ -199,13 +197,7 @@ export function registerBrowserStateIpcBridge(
       capturePaintHolds.releaseAll()
     })
   }
-  const unsubscribeAgentViewport = window.api.browser.onAgentViewportApplied?.(
-    ({ browserPageId, width, height }) =>
-      setBrowserPageAgentViewportSize(browserPageId, { width, height })
-  )
-  if (unsubscribeAgentViewport) {
-    unsubs.push(unsubscribeAgentViewport)
-  }
+  unsubs.push(mirrorBrowserAgentViewports())
   const unsubScreencast = window.api.browser.onScreencastViewportApplied?.((event) =>
     handleScreencastViewportApplied(event, setBrowserPageScreencastViewportSize, (token) =>
       window.api.browser.screencastViewportReady?.(token)

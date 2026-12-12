@@ -13,6 +13,7 @@ import {
 } from '../list/ListGroup'
 import { MobileSearchField } from '../controls/MobileSearchField'
 import { SheetHeader } from '../nav-bar/SheetHeader'
+import { filterPickerOptions } from './picker-option-search'
 
 export type PickerOption<T extends string = string> = {
   value: T
@@ -83,13 +84,7 @@ function PickerModalContent<T extends string = string>({
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const [query, setQuery] = useState('')
-  const visibleOptions = searchable
-    ? options.filter((option) =>
-        `${option.label} ${option.subtitle ?? ''}`
-          .toLocaleLowerCase()
-          .includes(query.trim().toLocaleLowerCase())
-      )
-    : options
+  const visibleOptions = searchable ? filterPickerOptions(options, query) : options
   // Put option rows in shown child; closed BottomDrawer returns null, avoiding hidden-content rebuilds on parent renders.
   const hasIcons = visibleOptions.some((opt) => opt.renderIcon !== undefined)
   const sections: { title: string | undefined; options: PickerOption<T>[] }[] = []

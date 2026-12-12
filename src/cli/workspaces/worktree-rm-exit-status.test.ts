@@ -13,6 +13,7 @@ async function runRmAgainstKeptHost(kept: RuntimeWorktreeRemoveResult, json: boo
   // Run outside any Orca terminal or chat so the caller lookup makes no requests.
   vi.stubEnv('ORCA_TERMINAL_HANDLE', '')
   vi.stubEnv('ORCA_PANE_KEY', '')
+  vi.stubEnv('ORCA_AGENT_PANE', '')
   vi.stubEnv('ORCA_AGENT_SESSION_ID', '')
   vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(async (method) => {
     const result =
