@@ -1,0 +1,51 @@
+import {
+  hostAcceptsSettingWrite,
+  readHostOwnedSetting,
+  type HostOwnedSettings
+} from '../../../src/shared/settings/host-owned-settings'
+import { settingsField } from './mobile-settings-projection'
+
+export type HostChatSwitchKey =
+  | 'nativeChatAutoName'
+  | 'nativeChatAutoContinueAfterUsageLimit'
+  | 'nativeChatIdleCompaction'
+
+export type HostChatSettingKey = HostChatSwitchKey | 'nativeChatIdleStopMinutes'
+
+export const HOST_CHAT_SWITCH_KEYS: readonly HostChatSwitchKey[] = [
+  'nativeChatAutoName',
+  'nativeChatAutoContinueAfterUsageLimit',
+  'nativeChatIdleCompaction'
+]
+
+export type HostChatSettings = Partial<Pick<HostOwnedSettings, HostChatSettingKey>>
+
+/** The chat settings this host both reports and accepts; an older host leaves the rest out, so their rows hide. */
+export function hostChatSettings(settings: unknown): HostChatSettings {
+  if (settings === null || typeof settings !== 'object') {
+    return {}
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a non-null object; every field is parsed by its schema below.
+  const record = settings as Readonly<Record<string, unknown>>
+  const result: HostChatSettings = {}
+  for (const key of HOST_CHAT_SWITCH_KEYS) {
+    const value = hostAcceptsSettingWrite(record, key)
+      ? readHostOwnedSetting(record, key)
+      : undefined
+    if (value !== undefined) {
+      result[key] = value
+    }
+  }
+  const idleStop = hostAcceptsSettingWrite(record, 'nativeChatIdleStopMinutes')
+    ? readHostOwnedSetting(record, 'nativeChatIdleStopMinutes')
+    : undefined
+  if (idleStop !== undefined) {
+    result.nativeChatIdleStopMinutes = idleStop
+  }
+  return result
+}
+
+/** The settings member of a settings.get / settings.update reply, or undefined. */
+export function hostChatSettingsFromReply(reply: unknown): HostChatSettings {
+  return hostChatSettings(settingsField(reply, 'settings'))
+}
