@@ -17,6 +17,7 @@ export type StructuredAgentSessionStopEnding =
   | {
       cause: Exclude<StructuredAgentSessionStopCause, 'user-stop'>
       reason?: string
+      evictionReason?: string
       failure?: SubmissionRejectionFact
       quit?: AgentSessionResumeTrigger
       /** Idle retirement of unanswered sends records no active-work Stop. */

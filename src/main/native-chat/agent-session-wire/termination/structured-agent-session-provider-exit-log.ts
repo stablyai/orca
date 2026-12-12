@@ -18,6 +18,7 @@ export function logProviderChildExit(
   }
 ): void {
   const { close } = child
+  const closeReason = close?.evictionReason ?? close?.reason
   const fields = {
     scope: 'provider-exit',
     sessionId,
@@ -31,7 +32,7 @@ export function logProviderChildExit(
     reason: redactString(end.exit.reason),
     duringStartup: end.duringStartup,
     ...(close
-      ? { closeCause: close.cause, closeReason: close.reason && redactString(close.reason) }
+      ? { closeCause: close.cause, closeReason: closeReason ? redactString(closeReason) : null }
       : {}),
     ...(close?.quit ? { quit: true } : {}),
     ...(end.failure ? { failure: end.failure.kind } : {})

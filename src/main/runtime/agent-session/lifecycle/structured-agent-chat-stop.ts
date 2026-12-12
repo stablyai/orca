@@ -8,7 +8,9 @@ export async function stopStructuredAgentChats(agent: string, label: string): Pr
   }
   const ids = host.loadedSessionIds().filter((id) => host.sessionAgent(id) === agent)
   // Every close settles before the caller's fence releases, even when one rejects.
-  const closes = await Promise.allSettled(ids.map((id) => host.close(id, 'evict')))
+  const closes = await Promise.allSettled(
+    ids.map((id) => host.close(id, 'evict', undefined, 'managed-agent-stop'))
+  )
   // A close that could not prove its child gone keeps it loaded.
   const stillLoaded = host.loadedSessionIds().some((id) => ids.includes(id))
   if (stillLoaded || closes.some((close) => close.status === 'rejected')) {
