@@ -18,6 +18,12 @@ import {
 } from '../../../../components/composer-input/composer-input-styles'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 import { MobileNativeChatComposerFieldCopy } from './MobileNativeChatComposerFieldCopy'
+import { useChatHardwareEnterToSend } from '../../preferences/mobile-chat-keyboard-settings'
+import {
+  submitMobileChatHardwareReturn,
+  submitMobileChatKeyboardEvent
+} from './mobile-chat-keyboard-submit'
+import { hostOs } from '../../../../platform/host-os'
 import { mobileNativeChatComposerFieldKeyAction } from './mobile-native-chat-composer-field-key'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import type { MobilePalette } from '../../../../theme/mobile-theme'
@@ -51,6 +57,7 @@ export function MobileNativeChatComposerField({
   placeholder,
   ref,
   onKeyboardSubmit,
+  dictating = false,
   onAcceptSuggestion,
   onKeyPress,
   onWebPaste,
@@ -64,9 +71,36 @@ export function MobileNativeChatComposerField({
   const [scrollTop, setScrollTop] = useState(0)
   const [fieldHeight, setFieldHeight] = useState(0)
   const ownRef = useRef<TextInputInstance>(null)
+  const composing = useRef(false)
+  const composingText = useRef('')
+  const enterToSend = useChatHardwareEnterToSend()
+  const hardwareReturnEnabled =
+    enterToSend && Boolean(onKeyboardSubmit) && !dictating && !dictationPreview
   const input = ref ?? ownRef
   useTextInputSelectionReveal(input)
   const paste = useEffectEvent((event: ClipboardEvent) => onWebPaste?.(event))
+  const hardwareReturn = useEffectEvent(() => {
+    if (onKeyboardSubmit) {
+      submitMobileChatHardwareReturn({
+        enterToSend,
+        composing: composing.current,
+        dictating: dictating || Boolean(dictationPreview),
+        submit: onKeyboardSubmit
+      })
+    }
+  })
+  useEffect(() => {
+    const field: unknown = input.current
+    if (!(field instanceof HTMLElement)) {
+      return
+    }
+    field.setAttribute('data-orca-hardware-enter-to-send', String(hardwareReturnEnabled))
+    document.dispatchEvent(new Event('orca-chat-keyboard-policy'))
+    return () => {
+      field.removeAttribute('data-orca-hardware-enter-to-send')
+      document.dispatchEvent(new Event('orca-chat-keyboard-policy'))
+    }
+  }, [input, hardwareReturnEnabled])
   // react-native-web forwards no paste prop; its TextInput ref is the textarea itself.
   useEffect(() => {
     const field: unknown = input.current
@@ -74,29 +108,33 @@ export function MobileNativeChatComposerField({
       return
     }
     const listener = (event: ClipboardEvent) => paste(event)
-    field.addEventListener('paste', listener)
-    return () => field.removeEventListener('paste', listener)
-  }, [input])
-  // The text of the open composition, which the key handler cannot read from the field.
-  const composingText = useRef('')
-  useEffect(() => {
-    const field: unknown = input.current
-    if (!(field instanceof HTMLElement)) {
-      return
-    }
-    const update = (event: CompositionEvent) => {
-      composingText.current = event.data
-    }
-    const reset = () => {
+    const startComposition = () => {
+      composing.current = true
       composingText.current = ''
     }
-    field.addEventListener('compositionstart', reset)
-    field.addEventListener('compositionupdate', update)
-    field.addEventListener('compositionend', reset)
+    const updateComposition = (event: CompositionEvent) => {
+      composingText.current = event.data
+    }
+    const endComposition = () => {
+      composing.current = false
+      composingText.current = ''
+    }
+    const returnListener = () => {
+      if (document.activeElement === field) {
+        hardwareReturn()
+      }
+    }
+    field.addEventListener('paste', listener)
+    field.addEventListener('compositionstart', startComposition)
+    field.addEventListener('compositionupdate', updateComposition)
+    field.addEventListener('compositionend', endComposition)
+    field.addEventListener('orca-chat-hardware-return', returnListener)
     return () => {
-      field.removeEventListener('compositionstart', reset)
-      field.removeEventListener('compositionupdate', update)
-      field.removeEventListener('compositionend', reset)
+      field.removeEventListener('paste', listener)
+      field.removeEventListener('compositionstart', startComposition)
+      field.removeEventListener('compositionupdate', updateComposition)
+      field.removeEventListener('compositionend', endComposition)
+      field.removeEventListener('orca-chat-hardware-return', returnListener)
     }
   }, [input])
   const hasSuggestion = onAcceptSuggestion !== undefined
@@ -165,16 +203,31 @@ export function MobileNativeChatComposerField({
             composingText: composingText.current,
             primaryModifier: primaryModifierKey(),
             canSubmit: onKeyboardSubmit !== undefined,
-            canAcceptSuggestion: onAcceptSuggestion !== undefined && value === ''
+            canAcceptSuggestion:
+              onAcceptSuggestion !== undefined && value === '' && !dictating && !dictationPreview
           })
-          if (action === 'pass') {
+          if (action !== 'pass') {
+            event.preventDefault()
+            if (action === 'submit') {
+              onKeyboardSubmit?.(true)
+            } else if (action === 'accept-suggestion') {
+              onAcceptSuggestion?.()
+            }
             return
           }
-          event.preventDefault()
-          if (action === 'submit') {
-            onKeyboardSubmit?.()
-          } else if (action === 'accept-suggestion') {
-            onAcceptSuggestion?.()
+          if (onKeyboardSubmit) {
+            submitMobileChatKeyboardEvent(key, {
+              enterToSend,
+              requiresNativeHardwareReturn: hostOs() === 'ios',
+              composing: composing.current,
+              dictating: dictating || Boolean(dictationPreview),
+              primaryModifier: primaryModifierKey(),
+              submit: onKeyboardSubmit
+            })
+            // The DOM event and React's wrapper are not always the same object.
+            if (key.defaultPrevented) {
+              event.preventDefault()
+            }
           }
         }}
       />
