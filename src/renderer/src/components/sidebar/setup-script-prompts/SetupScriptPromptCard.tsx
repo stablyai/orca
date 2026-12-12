@@ -70,7 +70,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
   )
   const activeRepoHostIdentity = activeRepo ? getRepoHostIdentity(activeRepo) : null
   const dismissal = useSetupScriptPromptDismissal({ activeRepo, activeWorktreeId, activeWorktree })
-  const isDismissed = dismissal?.isDismissed ?? false
+  const isDismissed = dismissal?.isDismissed ?? true
   const dismissalRepoHostIdentity = dismissal?.dismissalRepoHostIdentity ?? null
   const editedSetupDraft =
     setupDraftEdit?.repoHostIdentity === activeRepoHostIdentity ? setupDraftEdit.draft : null

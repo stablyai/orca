@@ -1,6 +1,13 @@
+// @vitest-environment happy-dom
+
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { useAppStore } from '@/store/index'
 import { describe, expect, it } from 'vitest'
 import { getSetupScriptPromptDismissalKey } from '@/runtime/repo-hooks/setup-script-prompt'
-import { resolveSetupScriptPromptDismissal } from './useSetupScriptPromptDismissal'
+import {
+  resolveSetupScriptPromptDismissal,
+  useSetupScriptPromptDismissal
+} from './useSetupScriptPromptDismissal'
 
 describe('resolveSetupScriptPromptDismissal', () => {
   it('keeps a recipe dismissal across workspaces without leaking a local dismissal to an SSH twin', () => {
@@ -32,3 +39,55 @@ describe('resolveSetupScriptPromptDismissal', () => {
     expect(sshTwin.isDismissed).toBe(false)
   })
 })
+
+it.each([
+  { source: 'source', expected: 'local\0source' },
+  { source: null, expected: 'runtime:env\0checkout' }
+])(
+  'withholds the checkout key until the first VM snapshot resolves to $source',
+  async ({ source, expected }) => {
+    const originalApi = window.api
+    const records = source
+      ? [
+          {
+            id: 'vm',
+            workspaceId: 'workspace',
+            repoId: source,
+            recipeId: 'recipe',
+            status: 'running',
+            cleanupStatus: 'not_started',
+            createdAt: 1,
+            updatedAt: 1
+          }
+        ]
+      : []
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { ephemeralVm: { listRuntimes: async () => records } }
+    })
+    try {
+      const { result } = renderHook(() =>
+        useSetupScriptPromptDismissal({
+          activeRepo: {
+            id: 'checkout',
+            executionHostId: 'runtime:env',
+            path: '/repo',
+            displayName: 'repo',
+            kind: 'git',
+            badgeColor: '#888',
+            addedAt: 1
+          },
+          activeWorktreeId: 'workspace',
+          activeWorktree: { repoId: 'checkout' }
+        })
+      )
+      expect(result.current).toBeNull()
+      await act(() => useAppStore.getState().refreshEphemeralVmRuntimes())
+      expect(result.current?.dismissalRepoHostIdentity).toBe(expected)
+    } finally {
+      cleanup()
+      Object.defineProperty(window, 'api', { configurable: true, value: originalApi })
+      useAppStore.setState(useAppStore.getInitialState(), true)
+    }
+  }
+)

@@ -25,6 +25,8 @@ export type EphemeralVmWorkspaceRuntime = Pick<
 export type EphemeralVmLifecycleSlice = {
   /** Live (not cleaned up) VM runtimes by the workspace they back. */
   ephemeralVmRuntimesByWorkspaceId: Record<string, EphemeralVmWorkspaceRuntime>
+  /** An empty first snapshot still confirms that no workspaces have a VM. */
+  ephemeralVmRuntimesLoaded: boolean
   /** Workspaces whose VM resume is in flight; the record only flips when it finishes. */
   wakingEphemeralVmWorkspaceIds: Record<string, true>
   refreshEphemeralVmRuntimes: () => Promise<void>
@@ -120,6 +122,7 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
   EphemeralVmLifecycleSlice
 > = (set) => ({
   ephemeralVmRuntimesByWorkspaceId: {},
+  ephemeralVmRuntimesLoaded: false,
   wakingEphemeralVmWorkspaceIds: {},
   refreshEphemeralVmRuntimes: () => {
     const listRuntimes = window.api?.ephemeralVm?.listRuntimes
@@ -135,9 +138,10 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
         return latestRefresh
       }
       set((state) =>
+        state.ephemeralVmRuntimesLoaded &&
         sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next)
           ? state
-          : { ephemeralVmRuntimesByWorkspaceId: next }
+          : { ephemeralVmRuntimesByWorkspaceId: next, ephemeralVmRuntimesLoaded: true }
       )
     })()
     latestRefresh = refresh

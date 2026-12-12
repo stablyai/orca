@@ -1,7 +1,12 @@
 import { useAppStore } from '@/store/index'
 import { selectEphemeralVmWorkspaceRuntime } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import { isSetupScriptPromptDismissed } from '@/runtime/repo-hooks/setup-script-prompt'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  isRuntimeOwnedSshTargetId,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import {
   getRepoHostIdentity,
   getRepoHostIdentityForParts,
@@ -47,12 +52,26 @@ export function useSetupScriptPromptDismissal(input: {
 }): SetupScriptPromptDismissal | null {
   const { activeRepo, activeWorktreeId, activeWorktree } = input
   const dismissedEntries = useAppStore((s) => s.setupScriptPromptDismissedRepoIds)
-  const recipeSourceRepoId = useAppStore((state) =>
-    activeWorktreeId && activeRepo && activeWorktree?.repoId === activeRepo.id
-      ? selectEphemeralVmWorkspaceRuntime(state, activeWorktreeId)?.sourceRepoId
-      : undefined
-  )
-  return activeRepo
+  const host = activeRepo && parseExecutionHostId(getRepoExecutionHostId(activeRepo))
+  const mayBeRecipe =
+    host?.kind === 'runtime' || (host?.kind === 'ssh' && isRuntimeOwnedSshTargetId(host.targetId))
+  const hasRuntimeCatalog = typeof globalThis.window?.api?.ephemeralVm?.listRuntimes === 'function'
+  const recipeSourceRepoId = useAppStore((state) => {
+    // Never persist a disposable checkout key while its source is still unknown.
+    if (
+      mayBeRecipe &&
+      hasRuntimeCatalog &&
+      (!state.ephemeralVmRuntimesLoaded || (activeWorktreeId && !activeWorktree))
+    ) {
+      return null
+    }
+    if (!activeWorktreeId || !activeRepo || activeWorktree?.repoId !== activeRepo.id) {
+      return undefined
+    }
+    const runtime = selectEphemeralVmWorkspaceRuntime(state, activeWorktreeId)
+    return runtime ? (runtime.sourceRepoId ?? null) : undefined
+  })
+  return activeRepo && recipeSourceRepoId !== null
     ? resolveSetupScriptPromptDismissal(activeRepo, recipeSourceRepoId, dismissedEntries)
     : null
 }
