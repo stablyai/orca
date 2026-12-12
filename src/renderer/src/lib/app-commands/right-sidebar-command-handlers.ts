@@ -54,7 +54,7 @@ export function createRightSidebarCommandEntries({
     [
       'sidebar.checks.toggle',
       () =>
-        canOpenActivePullRequestTab()
+        rightSidebarRevealable && canOpenActivePullRequestTab()
           ? claim('sidebar.checks.toggle', openActivePullRequestTab)
           : false
     ],

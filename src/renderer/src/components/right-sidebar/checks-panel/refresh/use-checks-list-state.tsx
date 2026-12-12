@@ -11,7 +11,8 @@ import { sortChecksBySeverity } from '../../../../../../shared/source-control/ch
 import { summarizeProviderChecks } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import { createCheckRunDetailsRequestId } from '@/components/editor/check-details/actions/check-run-details-tab'
 import { translate } from '@/i18n/i18n'
-import { useCheckDetailsResize } from '../logs/check-details-resize'
+
+const DEFAULT_CHECK_DETAILS_HEIGHT = 260
 import {
   type CheckDetailsLoadState,
   type CheckDetailsStickySurface,
@@ -41,7 +42,6 @@ export function useChecksListState({
   checkDetailsContextKey,
   onLoadCheckDetails,
   worktreeId: worktreeIdOverride,
-  unconstrained = false,
   getGitLabProjectRef,
   githubRepository
 }: ChecksListProps) {
@@ -54,11 +54,6 @@ export function useChecksListState({
     {}
   )
   const detailsContextRef = useRef(checkDetailsContextKey)
-  // Expanded details use the sidebar scroller; constraining the list too would create nested scrollbars.
-  const shouldConstrainCheckList = !unconstrained && checksExpanded && expandedCheckKeys.size === 0
-  const { detailsHeight, handleResizeStart } = useCheckDetailsResize(
-    shouldConstrainCheckList && checks.length > 0
-  )
   detailsContextRef.current = checkDetailsContextKey
   const sorted = React.useMemo(() => sortChecksBySeverity(checks), [checks])
   const rows = React.useMemo(
@@ -312,9 +307,7 @@ export function useChecksListState({
     setChecksExpanded,
     expandedCheckKeys,
     detailsByCheckKey,
-    shouldConstrainCheckList,
-    detailsHeight,
-    handleResizeStart,
+    detailsHeight: DEFAULT_CHECK_DETAILS_HEIGHT,
     rows,
     passingCount,
     failingCount,

@@ -261,7 +261,7 @@ export async function openPullRequestTab(
 
 export function canOpenActivePullRequestTab(): boolean {
   const activeWorktreeId = useAppStore.getState().activeWorktreeId
-  return Boolean(activeWorktreeId && pullRequestTabScope(activeWorktreeId) !== null)
+  return Boolean(activeWorktreeId && pullRequestTabSupport(activeWorktreeId) === true)
 }
 
 export function openActivePullRequestTab(): void {
