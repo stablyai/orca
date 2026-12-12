@@ -16,7 +16,6 @@ import {
   type HostedReviewForBranchArgs,
   hostedReviewForBranchReply
 } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { registerCnbReviewHandlers } from './cnb-review-handlers'
 import { readHostedReviewForBranch } from '../../source-control/hosted-review'
 import { resolveRegisteredWorktreePath } from '../worktrees/removal/registered-worktree-roots-cache'
 import {
@@ -51,7 +50,7 @@ function assertRegisteredRepo(repoPath: string, store: Store, repoId?: string): 
   return repo
 }
 
-function assertRegisteredRepoForBranch(
+export function assertRegisteredRepoForBranch(
   args: Pick<HostedReviewForBranchArgs, 'repoPath' | 'repoId' | 'repoOwnerExecutionHostId'>,
   store: Store
 ): Repo {
@@ -76,7 +75,7 @@ function assertRegisteredRepoForBranch(
   return matches[0]
 }
 
-async function resolveHostedReviewWorktreePath(
+export async function resolveHostedReviewWorktreePath(
   repo: Repo,
   store: Store,
   worktreePath: string | undefined,
@@ -137,12 +136,6 @@ export function registerHostedReviewHandlers(
   stats: StatsCollector,
   ipc: IpcHandleRegistrar
 ): void {
-  registerCnbReviewHandlers(
-    store,
-    ipc,
-    (args) => assertRegisteredRepoForBranch(args, store),
-    (repo, worktreePath) => resolveHostedReviewWorktreePath(repo, store, worktreePath, 'cached-ok')
-  )
   ipc.handle('hostedReview:forBranch', async (_event, args: HostedReviewForBranchArgs) => {
     const repo = assertRegisteredRepoForBranch(args, store)
     const localGitOptions = {

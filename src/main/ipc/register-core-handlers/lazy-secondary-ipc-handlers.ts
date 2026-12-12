@@ -8,7 +8,10 @@ export const HOSTED_REVIEW_IPC_CHANNELS = [
   'hostedReview:forBranch',
   'hostedReview:getCreationEligibility',
   'hostedReview:create',
-  'hostedReview:createStacked',
+  'hostedReview:createStacked'
+] as const
+
+const CNB_REVIEW_IPC_CHANNELS = [
   'cnbReview:configuration',
   'cnbReview:setToken',
   'cnbReview:scopes',
@@ -80,6 +83,10 @@ export function registerLazySecondaryIpcHandlers(
   registerLazyIpcHandleGroup(HOSTED_REVIEW_IPC_CHANNELS, async (ipc) => {
     const { registerHostedReviewHandlers } = await import('../source-control/hosted-review')
     registerHostedReviewHandlers(store, stats, ipc)
+  })
+  registerLazyIpcHandleGroup(CNB_REVIEW_IPC_CHANNELS, async (ipc) => {
+    const { registerCnbReviewHandlers } = await import('../source-control/cnb-review-handlers')
+    registerCnbReviewHandlers(store, ipc)
   })
   registerLazyIpcHandleGroup(WORKSPACE_SPACE_IPC_CHANNELS, async (ipc) => {
     const { registerWorkspaceSpaceHandlers } = await import('../workspace-space/workspace-space')
