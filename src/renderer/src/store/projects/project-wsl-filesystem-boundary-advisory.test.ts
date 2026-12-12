@@ -66,7 +66,7 @@ describe('WSL filesystem boundary advisory on add', () => {
       )
       expect(injected.driveShare).toHaveBeenCalledWith('W')
       const [title, options] = warning.mock.calls[0]
-      expect(title).toBe("This project is orca-qa-g16's own files, opened through a drive letter")
+      expect(title).toBe("app is orca-qa-g16's own files, opened through a drive letter")
       expect(options.description).toBe(
         'W: maps to orca-qa-g16 over a network share. Git for this project runs in Ubuntu through /mnt/w, which is slow, and fails if that drive is not mounted there.'
       )
@@ -155,6 +155,33 @@ describe('WSL filesystem boundary advisory on add', () => {
       )
       expect(warning).toHaveBeenCalledOnce()
       expect(warning.mock.calls[0]?.[0]).toBe(OLD_TITLE)
+    })
+
+    it('names each project and keeps one toast per project, so stacked adds never collide', async () => {
+      const second: Repo = { ...mappedRepo, id: 'r2', displayName: 'mapapp4' }
+      const opened: string[] = []
+      const injected = {
+        driveShare: vi.fn(async () => '\\\\wsl.localhost\\orca-qa-g16'),
+        moveToHost: vi.fn((added: Repo, distro: string) => ({
+          distro,
+          open: () => opened.push(added.id)
+        }))
+      }
+      for (const added of [mappedRepo, second]) {
+        await warnIfProjectCrossesWslFilesystemBoundary(
+          added,
+          async () => [project()],
+          settings,
+          injected
+        )
+      }
+      const [first, next] = warning.mock.calls
+      expect(first[0]).toBe("app is orca-qa-g16's own files, opened through a drive letter")
+      expect(next[0]).toBe("mapapp4 is orca-qa-g16's own files, opened through a drive letter")
+      expect(first[1].id).not.toBe(next[1].id)
+      // The older toast's button moves the project it names, not the newer one.
+      first[1].action.onClick()
+      expect(opened).toEqual([mappedRepo.id])
     })
   })
 })

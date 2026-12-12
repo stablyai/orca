@@ -91,10 +91,12 @@ function warnMappedDriveBoundary(
   toast.warning(
     translate(
       'auto.store.slices.repos.wslMappedDriveBoundaryTitle',
-      "This project is {{distro}}'s own files, opened through a drive letter",
-      { distro: mapped.distro }
+      "{{name}} is {{distro}}'s own files, opened through a drive letter",
+      { name: repo.displayName, distro: mapped.distro }
     ),
     {
+      // One toast per project: stacked adds each keep their own, so a click moves the one it names.
+      id: `wsl-mapped-drive-boundary:${repo.id}`,
       description: move
         ? description
         : `${description} ${translate(
