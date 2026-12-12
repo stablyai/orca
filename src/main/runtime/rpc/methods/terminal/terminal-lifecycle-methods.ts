@@ -193,6 +193,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         ...(caller?.kind === 'local-cli' || !splitFocuses(runtime, context.callerScope, params)
           ? { activate: false }
           : {}),
+        ...(context.pairedDeviceId ? { pairedCaller: true } : {}),
         wslUserAct: true
       })
       bindCreatedTerminal(runtime, context, split.handle, params.keepOpen === true)
