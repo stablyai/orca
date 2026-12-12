@@ -9,6 +9,7 @@ import type {
   GmailReadView,
   GmailSearchView
 } from '../../shared/google/google-read-types'
+import { isCalendarMailbox } from '../../shared/google/calendar-attendee-list'
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
 import { formatFileSize } from '../../shared/text/format-bytes'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
@@ -259,10 +260,22 @@ export function formatContacts(view: ContactsFindView): string {
     cappedUntrusted(
       'names and titles as the people or their senders wrote them',
       view.people
-        .map(
-          (person) =>
-            `${inlineUntrusted(person.name, 80)} <${person.emails.map((email) => inlineUntrusted(email, 120)).join('>, <')}>${person.title ? ` · ${inlineUntrusted(person.title, 80)}` : ''} · ${SOURCE_NAMES[person.source]}`
-        )
+        .map((person) => {
+          const addresses =
+            person.emails.length > 0 && person.emails.every(isCalendarMailbox)
+              ? person.emails.map((email) => `<${email}>`).join(', ')
+              : 'invalid email address'
+          const label = [
+            inlineUntrusted(person.name, 80),
+            inlineUntrusted(person.title ?? '', 80),
+            SOURCE_NAMES[person.source]
+          ]
+            .filter(Boolean)
+            .join(' · ')
+            .replace(/[()\\]/g, '\\$&')
+          // An RFC address comment keeps pasted names and titles out of the recipient list.
+          return `${addresses} (${label})`
+        })
         .join('\n'),
       'Search a fuller name.'
     ),
