@@ -112,6 +112,26 @@ export function finishNativeChatComposerSubmission(
 }
 
 /** Coalesce typing, persist hand-backs/clears immediately, and remove empty drafts so sent input cannot return. */
+function samePastedTextFiles(
+  a: Readonly<Record<string, unknown>> | undefined,
+  b: Readonly<Record<string, unknown>> | undefined
+): boolean {
+  if (a === b) {
+    return true
+  }
+  const aKeys = a ? Object.keys(a) : []
+  const bKeys = b ? Object.keys(b) : []
+  if (aKeys.length !== bKeys.length) {
+    return false
+  }
+  for (const key of aKeys) {
+    if (!b || !Object.hasOwn(b, key) || !Object.is(a![key], b[key])) {
+      return false
+    }
+  }
+  return true
+}
+
 export function updateNativeChatComposerDraft(
   reference: string,
   change: NativeChatComposerDraftChange,
@@ -126,11 +146,13 @@ export function updateNativeChatComposerDraft(
   const current = records.get(scopeKey) ?? EMPTY_DRAFT
   const text = change.text ?? current.text
   const document = 'document' in change ? change.document : current.document
-  const pastedTextFiles = Object.fromEntries(
-    Object.entries(change.pastedTextFiles ?? current.pastedTextFiles ?? {}).filter(([id]) =>
-      text.includes(nativeChatPastedTextToken(id))
-    )
-  )
+  const sourcePasted = change.pastedTextFiles ?? current.pastedTextFiles
+  const hasSourcePasted = sourcePasted !== undefined && Object.keys(sourcePasted).length > 0
+  const pastedTextFiles = hasSourcePasted
+    ? Object.fromEntries(
+        Object.entries(sourcePasted).filter(([id]) => text.includes(nativeChatPastedTextToken(id)))
+      )
+    : undefined
   const images = change.images ?? current.images
   const unsavedText = change.unsavedText ?? current.unsavedText
   const targetSelection =
@@ -138,10 +160,10 @@ export function updateNativeChatComposerDraft(
   if (
     !position &&
     targetSelection === current.targetSelection &&
-    JSON.stringify(pastedTextFiles) === JSON.stringify(current.pastedTextFiles ?? {}) &&
     text === current.text &&
-    sameNativeChatComposerDraftDocument(document, current.document) &&
     unsavedText === current.unsavedText &&
+    samePastedTextFiles(pastedTextFiles, current.pastedTextFiles) &&
+    sameNativeChatComposerDraftDocument(document, current.document) &&
     sameNativeChatComposerDraftImages(images, current.images)
   ) {
     if (persist === 'immediate' && dirtyScopes.has(scopeKey)) {
@@ -164,7 +186,7 @@ export function updateNativeChatComposerDraft(
   const owner = current.owner ?? change.owner ?? resolveNativeChatComposerDraftOwner(scopeKey)
   const record: DraftRecord = {
     text,
-    ...(Object.keys(pastedTextFiles).length ? { pastedTextFiles } : {}),
+    ...(pastedTextFiles && Object.keys(pastedTextFiles).length ? { pastedTextFiles } : {}),
     ...(document ? { document } : {}),
     // Why: an unchanged row keeps its identity, so typing does not re-render every image consumer.
     images: sameNativeChatComposerDraftImages(images, current.images)

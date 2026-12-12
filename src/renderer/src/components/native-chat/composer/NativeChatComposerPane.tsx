@@ -187,13 +187,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setDraft,
       setCaret,
       setActiveSuggestion,
-      targetKey: JSON.stringify([
-        paneKey,
-        targetPtyId,
-        structuredTransport?.sessionId,
-        structuredTransport?.worktreeId,
-        structuredTransport?.runtimeEnvironmentId
-      ]),
+      targetKey: `${paneKey}\0${targetPtyId ?? ''}\0${structuredTransport?.sessionId ?? ''}\0${structuredTransport?.worktreeId ?? ''}\0${structuredTransport?.runtimeEnvironmentId ?? ''}`,
       agent,
       disabled,
       resolveAttachmentOwner: fileDrops.resolveAttachmentOwner,
