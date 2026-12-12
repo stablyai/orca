@@ -92,15 +92,19 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     expect(await publishStrandedAgyLoginFromSlots(home, home, 'present')).toBe(false)
     // Stranded, and the item recreated by another chat, moments after that check.
     await writeFile(slotLogin('chat-c'), LOGIN, { mode: 0o600 })
-    expect(await publishStrandedAgyLoginFromSlots(home, home, 'present')).toBe(false)
+    const seen = publishStrandedAgyLoginFromSlots(home, home, 'present')
 
-    // `agy logout` in a terminal removed the item.
+    // `agy logout` in a terminal removed the item before that check had read the slots.
     expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
+    expect(await seen).toBe(false)
     expect(await present(agyLogin())).toBe(false)
   })
 
   it('is not published when its chat was left running across a sign-out', async () => {
+    // Signed out a moment ago, then signed in.
+    expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
     await startChat('chat-c')
+    expect(await publishStrandedAgyLoginFromSlots(home, home, 'present')).toBe(false)
     // `agy logout` in a terminal, seen by Orca before the chat's agy next refreshes its login.
     expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
     await writeFile(slotLogin('chat-c'), LOGIN, { mode: 0o600 })

@@ -7,7 +7,6 @@
 import type { Dirent } from 'node:fs'
 import { readdir, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { performance } from 'node:perf_hooks'
 import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import { isNativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
 import {
@@ -188,12 +187,6 @@ export async function publishStrandedAgyLogin(
 export const antigravitySessionSlotsRoot = (dataDirectory: string): string =>
   join(dataDirectory, 'agy-sessions')
 
-// A scan reads every chat slot, so while agy has no keychain item, as when signed out, checks at
-// the same moment share one and it isn't repeated for a while unless it published a login. With
-// the item there every check scans: a login stranded since the last one mustn't outlast a sign-out.
-const QUIET_MS = 10_000
-let lastScan: { key: string; at: number; outcome: Promise<Outcome> } | undefined
-
 /** `publishStrandedAgyLogin` over every chat slot under Orca's `dataDirectory`, for a caller that
  *  just read whether agy has its keychain item. True when a login was published. */
 export async function publishStrandedAgyLoginFromSlots(
@@ -204,37 +197,22 @@ export async function publishStrandedAgyLoginFromSlots(
   if (!strandsLoginsHere()) {
     return false
   }
-  const key = [dataDirectory, userHome].join('\0')
-  const shares = keychainItem === 'absent'
-  if (shares && lastScan?.key === key && performance.now() - lastScan.at < QUIET_MS) {
-    return (await lastScan.outcome) === 'published'
-  }
   const slotsRoot = antigravitySessionSlotsRoot(dataDirectory)
-  const scan = {
-    key,
-    at: performance.now(),
-    outcome: readdir(slotsRoot, { withFileTypes: true })
-      .catch((): Dirent[] => [])
-      .then(async (entries) => {
-        const folders = entries
-          // Dirents read the entry itself, so a linked folder is never followed.
-          .filter((entry) => entry.isDirectory() && isNativeChatScratchFolderName(entry.name))
-          .map((entry) => join(slotsRoot, entry.name))
-        const outcome = await publishStrandedAgyLogin(folders, userHome, async () => keychainItem)
-        // Signed out with nothing to recover: a login a chat still running keeps in memory and
-        // strands here later is one the person signed out of.
-        if (keychainItem === 'absent' && outcome === 'none') {
-          await claimed(folders)
-        }
-        return outcome
-      })
-  }
-  if (shares) {
-    lastScan = scan
-  }
-  const published = (await scan.outcome) === 'published'
-  if (published && lastScan === scan) {
-    lastScan = undefined
-  }
-  return published
+  // Every check scans, in the order the checks came: one that saw the keychain item finishes
+  // before a later one that found it gone, as after a sign-out, looks for a login to publish.
+  const outcome = await inCredentialFileOrder(`${slotsRoot}.scan`, async () => {
+    const entries = await readdir(slotsRoot, { withFileTypes: true }).catch((): Dirent[] => [])
+    const folders = entries
+      // Dirents read the entry itself, so a linked folder is never followed.
+      .filter((entry) => entry.isDirectory() && isNativeChatScratchFolderName(entry.name))
+      .map((entry) => join(slotsRoot, entry.name))
+    const found = await publishStrandedAgyLogin(folders, userHome, async () => keychainItem)
+    // Signed out with nothing to recover: a login a chat still running keeps in memory and
+    // strands here later is one the person signed out of.
+    if (keychainItem === 'absent' && found === 'none') {
+      await claimed(folders)
+    }
+    return found
+  })
+  return outcome === 'published'
 }
