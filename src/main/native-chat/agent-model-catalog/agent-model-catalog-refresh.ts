@@ -26,6 +26,7 @@ import type { AgentModelCatalogReadOperation } from './agent-model-catalog-opera
 export type AgentModelCatalogLaunch = {
   agent: string
   records: AgentModelCatalogReadRecords
+  accountHome?: AgentModelCatalogReadParams['accountHome']
   workspacePath?: string | null
   inSessionWorkspace?: true
   legacy?: boolean

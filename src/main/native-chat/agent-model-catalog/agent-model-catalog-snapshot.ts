@@ -84,13 +84,15 @@ export function agentModelCatalogRequestKey(
         !params.legacy))
   return JSON.stringify({
     agent: params.agent,
-    account: record && [
-      record.provider,
-      record.accountHome,
-      record.location.executionHostId,
-      record.location.wslDistro,
-      deps.drivesRecord(record)
-    ],
+    account:
+      params.accountHome ??
+      (record && [
+        record.provider,
+        record.accountHome,
+        record.location.executionHostId,
+        record.location.wslDistro,
+        deps.drivesRecord(record)
+      ]),
     released: agentModelCatalogReleasedOwner(record),
     workspacePath: params.workspacePath,
     inSessionWorkspace:

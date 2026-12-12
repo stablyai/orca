@@ -34,6 +34,7 @@ export function createAgentModelCatalogLookup(
       launch: {
         agent: params.agent,
         records,
+        accountHome: params.accountHome,
         workspacePath: params.workspacePath,
         inSessionWorkspace: params.inSessionWorkspace,
         legacy: params.legacy,

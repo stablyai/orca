@@ -50,6 +50,14 @@ Hermes runs conversations and their tools in a per-profile gateway process. The 
 - Closing a chat or pressing Stop cancels its turn in the gateway.
 - One gateway serves every chat on the profile, so Orca's Hermes plugin hands each tool its own chat's Orca identity when the tool starts. The `orca` command inside a Hermes tool then acts as the chat or bot that ran it: orchestration, `orca bot`, `orca slack` and a bot's Google permission all work as they do in other chats. This needs Hermes 0.23.1 or later and Orca's agent status hooks for Hermes turned on. The hooks go into the Hermes home and the profile it runs (`hermes profile use`); after switching profiles, restart Orca or turn the hooks off and on so the new profile gets them. A gateway that was already running when Orca updated its plugin picks it up after `hermes gateway stop`.
 
+## Give each Hermes bot its own profile
+
+In the bot's settings, open **Agent** and enter an existing **Hermes profile for new chats** on the computer that runs the bot. Use `default` to select the root profile even when Hermes has another active profile. Leave it blank to keep using the host's Hermes settings.
+
+The model picker for the bot uses that profile. New chats and automation runs that start a new chat use it too. Existing chats, including the Home Chat and runs that send into it, keep their original profile. Start a new Home Chat to use the new profile there.
+
+Orca's Hermes status hooks must be enabled on the bot's computer. Orca installs its managed plugin in the selected profile when starting the first chat there, unless that profile explicitly disables the plugin.
+
 ## Remote hosts
 
 Install and sign in to Hermes on the machine that runs the workspace, such as a [Remote Orca Server](/docs/remote-servers). Chat is not available for SSH workspaces.

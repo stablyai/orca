@@ -8,6 +8,8 @@ import type {
   SharedToolProcessSessionEnvGap
 } from '../runtime/agent-session/environment/shared-tool-process-session-env'
 import { resolveHermesActiveProfileHome } from './hermes-default-home'
+import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   ensureHermesGatewayPluginCurrent,
   HERMES_SESSION_ENV_MINIMUM
@@ -28,6 +30,7 @@ const GATEWAY_OUTDATED = "Hermes' gateway runs an older Orca plugin and did not 
 
 export const publishHermesSessionToolEnv: PublishSharedToolProcessSessionEnv = async ({
   env,
+  accountHome,
   providerSessionId,
   values,
   live,
@@ -37,7 +40,7 @@ export const publishHermesSessionToolEnv: PublishSharedToolProcessSessionEnv = a
   if (!new RegExp(`^${HERMES_SESSION_ID_PATTERN}$`).test(providerSessionId)) {
     throw new Error('Hermes named its session with characters Orca does not write to a file name')
   }
-  const home = await chatProfileHome(env)
+  const home = await chatProfileHome(env, accountHome)
   // Without Orca's plugin loaded in this profile nothing reads the file; its tools keep no identity.
   const installed = home !== null && (await pluginEnabled(home))
   if (mustReach) {
@@ -81,20 +84,31 @@ export const publishHermesSessionToolEnv: PublishSharedToolProcessSessionEnv = a
 /** What keeps a Hermes chat launched with `env` from running Orca commands as itself, or null. */
 export const hermesSessionEnvGap: SharedToolProcessSessionEnvGap = async ({
   env,
+  accountHome,
   agentVersion
 }) => {
   if (!hasSessionEnv(agentVersion)) {
     return `Hermes ${agentVersion} can't give each chat's tools their own environment (${HERMES_SESSION_ENV_MINIMUM} or newer can)`
   }
-  const home = await chatProfileHome(env)
+  const home = await chatProfileHome(env, accountHome)
   if (home === null || !(await pluginEnabled(home))) {
     return "Orca's agent status hooks for Hermes are off in the Hermes profile its chats run in"
   }
   return (await ensureHermesGatewayPluginCurrent(home)) === 'stale' ? GATEWAY_OUTDATED : null
 }
 
-/** The launch pins HERMES_HOME; a chat on the root follows its active profile, as Hermes does. */
-async function chatProfileHome(env: Readonly<Record<string, string>>): Promise<string | null> {
+/** An explicit profile pins the plugin home, including when `default` points at the root. */
+async function chatProfileHome(
+  env: Readonly<Record<string, string>>,
+  accountHome?: AgentSessionAccountHome
+): Promise<string | null> {
+  if (
+    accountHome &&
+    isLegacyAgentSessionAccountHome(accountHome) &&
+    accountHome.hermesProfile !== undefined
+  ) {
+    return accountHome.path
+  }
   const pinned = env.HERMES_HOME?.trim()
   return pinned ? resolveHermesActiveProfileHome(pinned) : null
 }

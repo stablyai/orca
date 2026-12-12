@@ -58,7 +58,9 @@ export type BotChatTreeHost = BotActivityHost & {
   /** Whether the user deleted the chat this session was part of. */
   chatDeleted?: (sessionId: string) => boolean
   /** The effective launch seed options for a bot's new chats, including host defaults. */
-  launchOptions?: (bot: Pick<Bot, 'agent' | 'launch'>) => Readonly<Record<string, string>>
+  launchOptions?: (
+    bot: Pick<Bot, 'agent' | 'launch' | 'hermesProfile'>
+  ) => Readonly<Record<string, string>>
 }
 
 function handedWorker(row: ReturnType<typeof handedAgentRows>[number]): BotChatTreeWorker {
