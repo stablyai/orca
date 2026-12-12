@@ -27,6 +27,7 @@ import { isActionableStructuredAgentSessionPrompt } from '../../../../../../shar
 import { NativeChatNewRowsMarker } from '../../viewport/new-rows/NativeChatNewRowsMarker'
 import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/native-chat-new-rows-marker'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
+import { NativeChatBotHandoffTracker } from './NativeChatBotHandoffTracker'
 import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
 
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
@@ -142,10 +143,11 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
     workRun,
     itemNotes,
     updates,
-    needsYou
+    needsYou,
+    handoffs
   } = slot
-  // Rows drawn from the slot's own list: a note cluster's or a fold's members.
-  const members = itemNotes ?? updates ?? [message]
+  // Rows drawn from the slot's own list: a note cluster's, a fold's or a tracker's members.
+  const members = itemNotes ?? updates ?? handoffs ?? [message]
   const deliveryNotice = context.deliveryNotices?.get(message.id)
   const predecessors = context.taskListPredecessors.get(message.id)
   const expanded = turnKey ? context.expandedTurnIds.has(turnKey) : undefined
@@ -211,6 +213,8 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           revealedMember={revealedMember}
           renderUpdate={renderUpdate}
         />
+      ) : handoffs ? (
+        <NativeChatBotHandoffTracker handoffs={handoffs} />
       ) : needsYou ? (
         <NativeChatBotNeedsYouCards
           items={needsYou}

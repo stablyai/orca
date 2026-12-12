@@ -16,6 +16,7 @@ import {
 } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { NATIVE_CHAT_ONE_LINE_ROW_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
+import { nativeChatBotHandoffTrackers } from './native-chat-bot-handoff-trackers'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type {
   NativeChatMessageSlot,
@@ -30,6 +31,9 @@ export type BotChatSlotFields = {
   /** The items this note asked the owner about, drawn as Needs you cards. */
   needsYou?: readonly NativeChatBotAskedItem[]
   botUpdateKey?: string
+  /** Requests one turn sent to two or more bots, oldest first, with the slot's message as the
+   *  first, drawn as one tracker. */
+  handoffs?: readonly NativeChatMessage[]
 }
 
 function failedWorker(
@@ -57,7 +61,8 @@ export function nativeChatSlotIsBotUpdate(
     slot.openedPullRequests !== undefined ||
     slot.workRun !== undefined ||
     slot.itemNotes !== undefined ||
-    slot.needsYou !== undefined
+    slot.needsYou !== undefined ||
+    slot.handoffs !== undefined
   ) {
     return false
   }
@@ -103,8 +108,8 @@ function foldSlot(
   }
 }
 
-/** How drawn slots group: item asks draw as Needs you cards everywhere, and a bot's chat folds its
- *  background updates. */
+/** How drawn slots group: item asks draw as Needs you cards and a turn's requests to bots as one
+ *  tracker everywhere, and a bot's chat folds its background updates. */
 export function nativeChatGroupedSlots(
   slots: readonly NativeChatTranscriptSlot[],
   input: Pick<
@@ -126,10 +131,11 @@ export function nativeChatGroupedSlots(
       estimatedHeight: nativeChatMessageSlotHeight(next.message, next, input.typography)
     }
   })
+  const tracked = nativeChatBotHandoffTrackers(withQuestions, input.typography)
   if (!input.botChat) {
-    return withQuestions
+    return tracked
   }
-  return nativeChatBotChatFolds(withQuestions, input.workers ?? [], input)
+  return nativeChatBotChatFolds(tracked, input.workers ?? [], input)
 }
 
 export function nativeChatBotTimedAnchors(

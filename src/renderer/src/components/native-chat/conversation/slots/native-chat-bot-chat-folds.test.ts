@@ -131,6 +131,9 @@ function shape(slots: readonly NativeChatTranscriptSlot[]): string[] {
     if (slot.needsYou) {
       return [`needs-you:${slot.needsYou.map((item) => item.uid).join(',')}`]
     }
+    if (slot.handoffs) {
+      return [`handoffs:${slot.handoffs.map((message) => message.id).join(',')}`]
+    }
     return [slot.message.id]
   })
 }
@@ -481,4 +484,48 @@ it('estimates folded updates, handoffs, and clamped Needs you rows as one line d
   expect(slots[1]!.estimatedHeight).toBeGreaterThan(200)
   expect(slots[2]!.estimatedHeight).toBe(32)
   expect(slots[4]!.estimatedHeight).toBe(24)
+})
+
+it("draws one turn's requests to bots as one tracker and leaves every other row where it was", () => {
+  const request = (
+    id: string,
+    toBotId: string,
+    fields: { messageId?: string; refusal?: string } = { messageId: `mail-${id}` }
+  ): NativeChatMessage => ({
+    ...row(id, 'system', `Handed to ${toBotId}`),
+    blocks: [
+      {
+        type: 'text',
+        text: `Handed to ${toBotId}`,
+        presentation: 'bot-request',
+        botRequest: { toBotId, toBotName: toBotId, purpose: 'handoff', subject: id, ...fields }
+      }
+    ]
+  })
+  // The host keys none of Orca's request rows to a turn.
+  const turns: [string | undefined, NativeChatMessage][] = [
+    ['t1', row('ask', 'user', 'Split the launch.')],
+    ['t1', row('split', 'assistant', 'Splitting it.')],
+    [undefined, request('banner', 'forge')],
+    ['t1', mail('worker-start')],
+    [undefined, request('refused', 'pulse', { refusal: 'bot_paused' })],
+    [undefined, request('post', 'pulse')],
+    [undefined, request('market', 'scout')],
+    ['t2', row('again', 'user', 'One more.')],
+    [undefined, request('lone', 'forge')]
+  ]
+  const messages = turns.map(([, message]) => message)
+  const slots = buildNativeChatTranscriptSlots({
+    ...slotInput(messages, { botChat: false }),
+    turnKeys: turns.map(([turn]) => turn)
+  })
+  expect(shape(slots)).toEqual([
+    'ask',
+    'split',
+    'handoffs:banner,post,market',
+    'worker-start',
+    'refused',
+    'again',
+    'lone'
+  ])
 })
