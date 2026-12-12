@@ -116,9 +116,8 @@ export function applyStructuredSessionTabSnapshots(
     snapshots.map(({ worktree }) => worktree)
   )
   settleStructuredSessionMirror()
-  const { setTabLabel } = useAppStore.getState()
-  for (const { tabId, label } of drawnChatLabels) {
-    setTabLabel(tabId, label)
+  if (drawnChatLabels.length > 0) {
+    useAppStore.getState().setTabLabels(drawnChatLabels)
   }
   markStructuredAgentSessionLaunchesPublished(LOCAL_EXECUTION_HOST_ID, acceptedAgentSessions)
   if (options.authoritative) {

@@ -3,7 +3,7 @@ import { emitNativeChatToggled } from '@/components/native-chat/telemetry/native
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '../../types'
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
-import { findTabAndWorktree, patchTab, updateGroup } from './tab-group-state'
+import { findTabAndWorktree, patchTab, patchTabLabels, updateGroup } from './tab-group-state'
 import {
   dedupeTabOrder,
   reorderProjectedTabOrder
@@ -25,6 +25,7 @@ export function createTabsLabelActions(
   TabsSlice,
   | 'reorderUnifiedTabs'
   | 'setTabLabel'
+  | 'setTabLabels'
   | 'setTabViewMode'
   | 'toggleTabViewMode'
   | 'setTabCustomLabel'
@@ -232,6 +233,13 @@ export function createTabsLabelActions(
 
     setTabLabel: (tabId, label) => {
       set((state) => patchTab(state.unifiedTabsByWorktree, tabId, { label }) ?? state)
+    },
+
+    setTabLabels: (updates) => {
+      if (updates.length === 0) {
+        return
+      }
+      set((state) => patchTabLabels(state.unifiedTabsByWorktree, updates) ?? state)
     },
 
     setTabViewMode: (tabId, mode) => {
