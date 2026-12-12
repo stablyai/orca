@@ -8,6 +8,7 @@ import type { buildAgentResumeStartupPlan } from '../../../../../../shared/agent
 
 export type PendingStartupCommand = {
   command: string
+  appendEnter?: boolean
   resumeSource?: SavedResumeStartupSource
   isCurrent?: () => boolean
   env?: Record<string, string>

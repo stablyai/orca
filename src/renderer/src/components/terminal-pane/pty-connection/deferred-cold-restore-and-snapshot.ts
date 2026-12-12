@@ -11,7 +11,11 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layou
 
 import { shouldKeepHiddenStartupRendererQueriesLive } from './output/hidden-startup-renderer-query'
 import { createForegroundImmediateBudget } from './output/foreground-output-budgets'
-import type { FreshSpawnOptions, ColdRestoreAgentResumeStartup } from './startup/fresh-spawn-types'
+import type {
+  FreshSpawnOptions,
+  ColdRestoreAgentResumeStartup,
+  PendingStartupCommand
+} from './startup/fresh-spawn-types'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 import { bindCaptureTransportOutputCallbacks } from './lifecycle/transport-output-callbacks'
@@ -37,6 +41,7 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
     if (!session.pendingStartupCommand && session.shouldDeliverStartupViaTerminalPaste) {
       session.pendingStartupCommand = {
         command: startup.command,
+        appendEnter: startup.appendEnter,
         resumeSource: startup.resumeSource
       }
     }
@@ -143,7 +148,7 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
     session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport &&
     session.transport.getPtyId() === ptyId
   const runTerminalPasteStartupCommand = async (
-    command: string,
+    { command, appendEnter }: PendingStartupCommand,
     current: () => boolean
   ): Promise<boolean> => {
     const ptyId = session.transport.getPtyId()
@@ -164,7 +169,7 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
       return false
     }
     // Append Enter off leaves the pasted text editable at the prompt instead of submitting it.
-    if (session.paneStartup?.appendEnter === false) {
+    if (appendEnter === false) {
       return true
     }
     return session.transport.sendInput('\r', 'launch')
@@ -198,7 +203,7 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
         }
         const command = startup.command
         const submitted = session.shouldDeliverStartupViaTerminalPaste
-          ? await runTerminalPasteStartupCommand(command, isCurrent)
+          ? await runTerminalPasteStartupCommand(startup, isCurrent)
           : session.transport.sendInput(`${command}\r`, 'launch')
         if (submitted) {
           session.armStartupDraftReadinessObservation()
