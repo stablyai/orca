@@ -50,7 +50,6 @@ export type TerminalPasteTextOptions = {
   forceBracketedPaste?: boolean
   forceBracketedPasteForMultiline?: boolean
   windowsInputRecordNewline?: WindowsInputRecordNewline
-  recoverImagePasteWebglAtlas?: boolean
 }
 
 export type WindowsInputRecordNewline = 'alt-enter' | 'csi-u'

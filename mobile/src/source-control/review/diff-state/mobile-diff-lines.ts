@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/mobile-i18n'
 import { buildMobileDiffChanges, type MobileDiffChange } from './mobile-diff-line-changes'
 
 export type MobileDiffLineKind = 'context' | 'add' | 'delete'
@@ -11,11 +12,6 @@ export type MobileDiffLine = {
 
 const MAX_DIFF_CELLS = 200_000
 const MAX_MOBILE_DIFF_LINES = 20_000
-// The file tab has no truncation footer, so the marker row is its only notice.
-const TRUNCATED_LINE: MobileDiffLine = {
-  kind: 'context',
-  text: '... diff truncated for mobile preview ...'
-}
 
 export function buildMobileDiffLines(
   originalContent: string,
@@ -60,7 +56,14 @@ export function buildMobileDiffLines(
 
   const truncated = lines.length > MAX_MOBILE_DIFF_LINES
   if (truncated) {
-    lines[MAX_MOBILE_DIFF_LINES] = TRUNCATED_LINE
+    // The file tab has no truncation footer, so the marker row is its only notice.
+    lines[MAX_MOBILE_DIFF_LINES] = {
+      kind: 'context',
+      text: translate(
+        'sourceControl.diff.truncatedPreview',
+        '... diff truncated for mobile preview ...'
+      )
+    }
   }
   return { lines, truncated }
 }

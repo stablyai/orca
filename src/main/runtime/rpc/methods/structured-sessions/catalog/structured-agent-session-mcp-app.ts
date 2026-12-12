@@ -4,15 +4,21 @@ import type { AgentJournalMcpApp } from '../../../../../../shared/native-chat/mc
 import {
   AgentSessionMcpAppCallToolParams,
   AgentSessionMcpAppDocumentParams,
+  AgentSessionMcpAppModelContextParams,
   AgentSessionMcpAppReadResourceParams,
   type AgentSessionMcpAppCallToolResult,
   type AgentSessionMcpAppDocumentResult,
+  type AgentSessionMcpAppModelContextResult,
   type AgentSessionMcpAppReadResourceResult,
   type AgentSessionMcpAppRequestResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
+import {
+  MCP_APP_MODEL_CONTEXT_MAX_BYTES,
+  setMcpAppModelContext
+} from '../../../../../native-chat/mcp-apps/mcp-app-model-context'
 import { defineMethod, type RpcContext } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 
@@ -88,6 +94,27 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           ...(confirmed ? { confirmed } : {})
         })
       }) satisfies Promise<AgentSessionMcpAppCallToolResult>
+  }),
+  defineMethod({
+    name: 'agentSession.mcpAppSetModelContext',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AgentSessionMcpAppModelContextParams,
+    handler: ({ sessionId, itemId, content, structuredContent }, ctx) =>
+      answer(async () => {
+        const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
+        const text = [
+          ...(content ?? []).map((block) => block.text),
+          ...(structuredContent ? [JSON.stringify(structuredContent)] : [])
+        ].join('\n')
+        if (Buffer.byteLength(text, 'utf8') > MCP_APP_MODEL_CONTEXT_MAX_BYTES) {
+          throw new Error('The context is too large for the agent.')
+        }
+        // Only agents that answer app requests carry the context into their turns.
+        await agentOf(ctx, sessionId)
+        setMcpAppModelContext(sessionId, { itemId, server: app.server, tool: app.tool, text })
+        return null
+      }) satisfies Promise<AgentSessionMcpAppModelContextResult>
   }),
   defineMethod({
     name: 'agentSession.mcpAppReadResource',
