@@ -23,6 +23,9 @@ export class LazyRuntimeNestedRepoImport {
 
   scan: RuntimeNestedRepoImport['scan'] = async (...args) => (await this.load()).scan(...args)
 
+  findExistingCheckouts: RuntimeNestedRepoImport['findExistingCheckouts'] = async (...args) =>
+    (await this.load()).findExistingCheckouts(...args)
+
   import: RuntimeNestedRepoImport['import'] = async (...args) => (await this.load()).import(...args)
 }
 

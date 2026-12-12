@@ -12,7 +12,8 @@ const PROJECT_HOST_SETUP_CHANNELS = [
   'projectHostSetups:create',
   'projectHostSetups:update',
   'projectHostSetups:delete',
-  'projectHostSetups:setupExistingFolder'
+  'projectHostSetups:setupExistingFolder',
+  'projectHostSetups:findExistingCheckouts'
 ] as const
 const REPO_CREATION_CHANNELS = [
   'repos:isGitAvailable',
@@ -69,6 +70,7 @@ export function registerRepoHandlers(
   ipcMain.removeHandler('projectHostSetups:list')
   ipcMain.removeHandler('projectHostSetups:create')
   ipcMain.removeHandler('projectHostSetups:setupExistingFolder')
+  ipcMain.removeHandler('projectHostSetups:findExistingCheckouts')
   ipcMain.removeHandler('projectHostSetups:update')
   ipcMain.removeHandler('projectHostSetups:delete')
   ipcMain.removeHandler('projectGroups:checkHooks')
