@@ -67,7 +67,8 @@ export const BROWSER_SCREENCAST_METHODS = [
           sendBinary,
           registerBinaryMessageHandler,
           signal,
-          emit
+          emit,
+          agent: isAgentRpcCaller(caller)
         }
       )
   }),

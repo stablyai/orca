@@ -2,12 +2,16 @@ import { BrowserError } from '../../browser-error'
 import { getBrowserJavaScriptDialog } from '../../guest-lifecycle/prompts/browser-javascript-dialogs'
 import type { BrowserJavaScriptDialog } from '../../../../shared/browser/prompts/browser-javascript-dialog'
 import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
+import { scrubBrowserPasswordText } from '../../../browser-passwords/browser-password-agent-reply-scrub'
 
 const DIALOG_MESSAGE_QUOTE_MAX_CHARS = 500
 
-// Page-controlled text, so quote it and keep it short.
-export function quoteDialogMessage({ message }: BrowserJavaScriptDialog): string {
-  return JSON.stringify(ellipsizeCodeUnits(message, DIALOG_MESSAGE_QUOTE_MAX_CHARS))
+// Page-controlled text, so quote it and keep it short. A filled password is scrubbed before the cut,
+// which would leave a part the later reply scrub no longer matches.
+export function quoteDialogMessage(dialog: BrowserJavaScriptDialog): string {
+  return JSON.stringify(
+    ellipsizeCodeUnits(scrubBrowserPasswordText(dialog.message), DIALOG_MESSAGE_QUOTE_MAX_CHARS)
+  )
 }
 
 export function dialogAnswerHint(dialog: BrowserJavaScriptDialog, browserPageId: string): string {
