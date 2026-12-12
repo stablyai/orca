@@ -10,14 +10,53 @@ export const DEFAULT_BASE_REF_PROBES: readonly { ref: string; returnAs: string }
 
 export type GitExec = (argv: string[]) => Promise<{ stdout: string }>
 
+export type ReadDefaultBaseRefOptions = {
+  /** Remote to probe after `origin` and before local `main`/`master` (e.g. a non-`origin` primary remote). */
+  preferredRemote?: string | null
+}
+
+const ORIGIN_BASE_REF_PROBES = DEFAULT_BASE_REF_PROBES.filter(({ ref }) =>
+  ref.startsWith('refs/remotes/origin/')
+)
+const LOCAL_BASE_REF_PROBES = DEFAULT_BASE_REF_PROBES.filter(({ ref }) =>
+  ref.startsWith('refs/heads/')
+)
+
+function normalizePreferredRemote(preferredRemote: string | null | undefined): string | null {
+  const trimmed = preferredRemote?.trim()
+  if (!trimmed || trimmed === 'origin' || trimmed.startsWith('-') || trimmed.includes('/')) {
+    return null
+  }
+  return trimmed
+}
+
 /** Resolve the same default-base ordering through a host-owned Git executor; a failed read rejects. */
-export async function readDefaultBaseRefViaExec(exec: GitExec): Promise<string | null> {
+export async function readDefaultBaseRefViaExec(
+  exec: GitExec,
+  options?: ReadDefaultBaseRefOptions
+): Promise<string | null> {
   const originHeadRef = 'refs/remotes/origin/HEAD'
-  const refs = [originHeadRef, ...DEFAULT_BASE_REF_PROBES.map(({ ref }) => ref)]
+  const preferredRemote = normalizePreferredRemote(options?.preferredRemote)
+  const preferredHeadRef = preferredRemote ? `refs/remotes/${preferredRemote}/HEAD` : null
+  const preferredProbes = preferredRemote
+    ? [
+        { ref: `refs/remotes/${preferredRemote}/main`, returnAs: `${preferredRemote}/main` },
+        { ref: `refs/remotes/${preferredRemote}/master`, returnAs: `${preferredRemote}/master` }
+      ]
+    : []
+  const refs = [
+    originHeadRef,
+    ...ORIGIN_BASE_REF_PROBES.map(({ ref }) => ref),
+    ...(preferredHeadRef ? [preferredHeadRef] : []),
+    ...preferredProbes.map(({ ref }) => ref),
+    ...LOCAL_BASE_REF_PROBES.map(({ ref }) => ref)
+  ]
   // A character class forces exact matching instead of including descendants such as main/topic.
   const patterns = refs.map((ref) => `${ref.slice(0, -1)}[${ref.slice(-1)}]`)
   const { stdout } = await exec(['for-each-ref', '--format=%(refname)%00%(symref)', ...patterns])
   const presentRefs = new Set<string>()
+  let originHeadTarget: string | null = null
+  let preferredHeadTarget: string | null = null
   for (const line of iterateProcessOutputLines(stdout)) {
     const separator = line.indexOf('\0')
     if (separator === -1) {
@@ -26,14 +65,56 @@ export async function readDefaultBaseRefViaExec(exec: GitExec): Promise<string |
     const ref = line.slice(0, separator)
     const target = line.slice(separator + 1)
     if (ref === originHeadRef && target) {
-      return target.replace(/^refs\/remotes\//, '')
+      originHeadTarget = target.replace(/^refs\/remotes\//, '')
+    } else if (preferredHeadRef && ref === preferredHeadRef && target) {
+      preferredHeadTarget = target.replace(/^refs\/remotes\//, '')
     }
     presentRefs.add(ref)
   }
+  if (originHeadTarget) {
+    return originHeadTarget
+  }
+  const originProbe = ORIGIN_BASE_REF_PROBES.find(({ ref }) => presentRefs.has(ref))
+  if (originProbe) {
+    return originProbe.returnAs
+  }
+  if (preferredHeadTarget) {
+    return preferredHeadTarget
+  }
+  const preferredProbe = preferredProbes.find(({ ref }) => presentRefs.has(ref))
+  if (preferredProbe) {
+    return preferredProbe.returnAs
+  }
+  if (!preferredRemote) {
+    const uniqueRemoteHead = await readUniqueRemoteHeadViaExec(exec)
+    if (uniqueRemoteHead) {
+      return uniqueRemoteHead
+    }
+  }
   return (
-    DEFAULT_BASE_REF_PROBES.find(({ ref }) => presentRefs.has(ref))?.returnAs ??
+    LOCAL_BASE_REF_PROBES.find(({ ref }) => presentRefs.has(ref))?.returnAs ??
     readRemotelessDefaultBranchViaExec(exec)
   )
+}
+
+async function readUniqueRemoteHeadViaExec(exec: GitExec): Promise<string | null> {
+  const { stdout } = await exec([
+    'for-each-ref',
+    '--format=%(refname)%00%(symref)',
+    'refs/remotes/*/HEAD'
+  ])
+  const targets: string[] = []
+  for (const line of iterateProcessOutputLines(stdout)) {
+    const separator = line.indexOf('\0')
+    if (separator === -1) {
+      continue
+    }
+    const target = line.slice(separator + 1).trim()
+    if (target.startsWith('refs/remotes/')) {
+      targets.push(target.slice('refs/remotes/'.length))
+    }
+  }
+  return targets.length === 1 ? targets[0] : null
 }
 
 /**
@@ -65,9 +146,12 @@ async function readRemotelessDefaultBranchViaExec(exec: GitExec): Promise<string
 }
 
 /** Like readDefaultBaseRefViaExec, but a failed read counts as no default base. */
-export async function resolveDefaultBaseRefViaExec(exec: GitExec): Promise<string | null> {
+export async function resolveDefaultBaseRefViaExec(
+  exec: GitExec,
+  options?: ReadDefaultBaseRefOptions
+): Promise<string | null> {
   try {
-    return await readDefaultBaseRefViaExec(exec)
+    return await readDefaultBaseRefViaExec(exec, options)
   } catch {
     return null
   }

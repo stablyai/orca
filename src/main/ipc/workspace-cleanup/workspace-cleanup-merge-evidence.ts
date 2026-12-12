@@ -40,10 +40,12 @@ export function createWorkspaceCleanupRepoRefs(
   signal?: AbortSignal
 ): WorkspaceCleanupRepoRefs {
   const git = cleanupGit(repo.path, signal)
+  const preferredRemote = repo.gitRemoteIdentity?.remoteName
   let defaultBaseRef: Promise<string | null> | undefined
   const commitOids = new Map<string, Promise<string | null>>()
   return {
-    defaultBaseRef: () => (defaultBaseRef ??= resolveDefaultBaseRefViaExec(git)),
+    defaultBaseRef: () =>
+      (defaultBaseRef ??= resolveDefaultBaseRefViaExec(git, { preferredRemote })),
     commitOid: (qualifiedRef) => {
       let oid = commitOids.get(qualifiedRef)
       if (!oid) {
