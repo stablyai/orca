@@ -1,5 +1,6 @@
 // A bot's Slack thread chat posting the owner's Orca messages back to the thread: who it starts on
 // for, what each message's post came to, and what the chat shows of it, on desktop and phone alike.
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import type { ConnectorAsker } from './connector-cloud-contract'
 import type { ConnectorMessageAsker } from '../connector-message-asker'
 import type {
@@ -16,7 +17,7 @@ const MAX_OPENER_NAME = 80
 
 /** Who began a conversation, from the delivery that started it. */
 export function conversationOpener(asker: ConnectorAsker): ExternalConversationOpener {
-  const name = asker.name?.slice(0, MAX_OPENER_NAME)
+  const name = asker.name ? sliceAtCodeUnitLimit(asker.name, MAX_OPENER_NAME) : undefined
   return {
     role: asker.app ? 'member' : asker.role,
     ...(name ? { name } : {}),
