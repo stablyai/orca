@@ -73,6 +73,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     <div
       ref={scopeRef}
       className="relative"
+      data-agent-row-menu-scope={agentRow ? '' : undefined}
       {...{ [WORKTREE_CONTEXT_MENU_SCOPE_ATTR]: 'worktree' }}
       onContextMenuCapture={(event) => {
         if (

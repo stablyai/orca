@@ -3299,8 +3299,9 @@ html.native-shell .app-layout {
   box-shadow: none;
 }
 
-/* Active and selected cards already use box-shadow. An agent row's own menu outlines just that row. */
-[data-worktree-card-surface][data-worktree-card-menu-open]:not(:has([data-agent-row-menu-open])) {
+/* Active and selected cards already use box-shadow. An agent row's own menu outlines just that row,
+   including a row portaled into the card's details hover. */
+:not([data-agent-row-menu-scope]) > [data-worktree-card-surface][data-worktree-card-menu-open] {
   outline: 1px solid color-mix(in oklab, var(--worktree-sidebar-ring) 60%, transparent);
   outline-offset: -1px;
 }
@@ -3314,9 +3315,10 @@ html.native-shell .app-layout {
   background: var(--worktree-sidebar-accent) !important;
 }
 
+/* An outline, not a box-shadow: lineage rows reset box-shadow later in this file. */
 .agent-disclosure-row[tabindex]:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 1px var(--ring);
+  outline: 1px solid color-mix(in oklab, var(--worktree-sidebar-foreground) 70%, transparent);
+  outline-offset: -1px;
 }
 
 /* #19624: mix text tokens toward sidebar in oklab for theme-stable perceptual dimming; preserve unread amber at full brightness. */

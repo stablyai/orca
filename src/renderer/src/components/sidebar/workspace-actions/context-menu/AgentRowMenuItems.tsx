@@ -37,6 +37,15 @@ export function AgentRowAwareMenuContent({
           event.currentTarget.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
         }
       }}
+      onCloseAutoFocus={(event) => {
+        props.onCloseAutoFocus?.(event)
+        // A keyboard dismissal returns to the row; an item that moved focus elsewhere keeps it.
+        const active = document.activeElement
+        const row = agentRow?.element
+        if (openedFromKeyboard && row?.isConnected && (!active || active.contains(row))) {
+          row.focus({ preventScroll: true })
+        }
+      }}
     >
       {agentRow ? (
         <>
@@ -50,7 +59,9 @@ export function AgentRowAwareMenuContent({
             <DropdownMenuSubTrigger>
               {t('auto.components.sidebar.WorktreeContextMenu.workspaceSection', 'Workspace')}
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="min-w-52">{children}</DropdownMenuSubContent>
+            <DropdownMenuSubContent className="min-w-52" scrollable>
+              {children}
+            </DropdownMenuSubContent>
           </DropdownMenuSub>
         </>
       ) : (
