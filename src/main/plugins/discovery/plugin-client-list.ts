@@ -97,6 +97,7 @@ export async function listInstalledPluginsWhileDisabled(input: {
     workerState: () => ({ state: 'inactive', restarts: 0 }),
     activationError: () => null,
     captureLog: () => () => {},
+    isApprovedPlugin: () => false,
     options: {
       getPluginConsents: () => normalizePluginConsents(input.settings.pluginConsents),
       getDisabledPlugins: () => normalizePluginIdList(input.settings.disabledPlugins),

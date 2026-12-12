@@ -2,7 +2,12 @@ import type { PluginService } from '../plugin-service'
 
 export type PluginListProjectionContext = Pick<
   PluginService,
-  'getDiscovered' | 'activationState' | 'workerState' | 'activationError' | 'captureLog'
+  | 'getDiscovered'
+  | 'activationState'
+  | 'workerState'
+  | 'activationError'
+  | 'captureLog'
+  | 'isApprovedPlugin'
 > & {
   options: Pick<
     PluginService['options'],

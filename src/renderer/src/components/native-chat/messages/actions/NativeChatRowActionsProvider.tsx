@@ -1,3 +1,4 @@
+import { PluginChatActivityProvider } from '../../PluginChatActivity'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useMemo } from 'react'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -67,7 +68,11 @@ export function NativeChatRowActionsProvider({
           <NativeChatForkedFromContext.Provider value={openSource}>
             <NativeChatWaitingAgentMailContext.Provider value={chat.waitingAgentMail}>
               <NativeChatWaitingAgentMailRowsContext.Provider value={chat.waitingAgentRows}>
-                {children}
+                {target.kind === 'local' ? (
+                  <PluginChatActivityProvider>{children}</PluginChatActivityProvider>
+                ) : (
+                  children
+                )}
               </NativeChatWaitingAgentMailRowsContext.Provider>
             </NativeChatWaitingAgentMailContext.Provider>
           </NativeChatForkedFromContext.Provider>

@@ -40,3 +40,19 @@ export async function findOwnMcpServer(
   })?.id
   return typeof id === 'string' ? storedView(folder, id) : null
 }
+
+/** Approved plugin declarations use their own names. Chat tools use the names the host assigned. */
+export async function readPluginServerNames(folder = mcpHostListFolder()) {
+  const names = new Map<string, Map<string, string>>()
+  const entries = RawEntriesSchema.parse((await readHostFile(folder)).servers)
+  for (const raw of entries) {
+    const owner = pluginMarkOf(raw)
+    if (!owner || owner.unsorted || typeof raw.name !== 'string') {
+      continue
+    }
+    const servers = names.get(owner.key) ?? new Map<string, string>()
+    servers.set(owner.server, raw.name)
+    names.set(owner.key, servers)
+  }
+  return names
+}
