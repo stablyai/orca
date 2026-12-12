@@ -1,12 +1,10 @@
 #!/usr/bin/env node
-import { lstat, readFile, readdir, rm, rmdir } from 'node:fs/promises'
+import { lstat, mkdir, readFile, readdir, rm, rmdir, utimes } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { lock } from '../../../src/shared/filesystem/file-lock.ts'
 import { localRepositoryWorktrees } from './local-repository-worktrees.mjs'
 import { getDevBundleProcessTable } from '../development/electron-bundle-cache/dev-electron-bundle-cache.mjs'
 import { worktreeActiveSince } from './worktree-recent-activity.mjs'
 import { CHECKOUT_FORMAT } from '../../../tests/e2e/cross-version-wire/release-checkouts/release-checkout-publication.ts'
-import { withReleaseSourceFormatLease } from '../../../tests/e2e/cross-version-wire/release-checkouts/release-source-retention.ts'
 
 const COMMIT = '(?:[\\da-f]{40}|[\\da-f]{64})'
 const LOCAL_ENTRY = new RegExp(`^(${COMMIT})-format-([1-9]\\d*)$`)
@@ -41,59 +39,84 @@ async function removeEmptyDirectory(targetPath) {
   }
 }
 
-async function lockArtifactState(targetPath, nowMs, staleMs = 60_000) {
-  const lockPath = `${targetPath}.lock`
-  let info
-  try {
-    info = await lstat(lockPath)
-  } catch (error) {
-    if (error.code === 'ENOENT') {
-      return 'absent'
-    }
-    throw error
-  }
-  if (!info.isDirectory() || info.isSymbolicLink()) {
-    return 'unexpected'
-  }
-  let children
-  try {
-    children = await readdir(lockPath)
-  } catch (error) {
-    if (error.code === 'ENOENT') {
-      return 'absent'
-    }
-    if (error.code === 'ENOTDIR') {
-      return 'unexpected'
-    }
-    throw error
-  }
-  if (children.length > 0) {
-    return 'unexpected'
-  }
-  return nowMs - info.mtimeMs <= staleMs ? 'active' : 'stale'
-}
+const LOCK_HEARTBEAT_MS = 10_000
 
-/** Remove a stale empty lock directory without risking recursive deletion of unexpected contents. */
-async function tryClearStaleEmptyLock(targetPath) {
-  const lockPath = `${targetPath}.lock`
+async function hasExistingLockArtifact(targetPath) {
   try {
-    await rmdir(lockPath)
+    await lstat(`${targetPath}.lock`)
     return true
   } catch (error) {
     if (error.code === 'ENOENT') {
-      return true
-    }
-    if (
-      error.code === 'ENOTEMPTY' ||
-      error.code === 'EEXIST' ||
-      error.code === 'ENOTDIR' ||
-      error.code === 'EBUSY' ||
-      error.code === 'EPERM'
-    ) {
       return false
     }
     throw error
   }
+}
+
+/** Exclusive lock that never takes over existing/stale locks and releases with empty-only rmdir. */
+async function acquireCleanupLock(targetPath) {
+  const lockPath = `${targetPath}.lock`
+  try {
+    await mkdir(lockPath)
+  } catch (error) {
+    if (error.code === 'EEXIST' || (process.platform === 'win32' && error.code === 'EPERM')) {
+      throw Object.assign(new Error('Lock already held'), { code: 'ELOCKED' })
+    }
+    throw error
+  }
+  const owned = await lstat(lockPath, { bigint: true })
+  let compromised = null
+  const verify = async () => {
+    if (compromised) {
+      throw compromised
+    }
+    let current
+    try {
+      current = await lstat(lockPath, { bigint: true })
+    } catch (error) {
+      compromised = error
+      throw error
+    }
+    if (
+      !current.isDirectory() ||
+      current.isSymbolicLink() ||
+      current.dev !== owned.dev ||
+      current.ino !== owned.ino
+    ) {
+      compromised = new Error(`Lock ownership lost for ${lockPath}`)
+      throw compromised
+    }
+  }
+  const timer = setInterval(() => {
+    void verify()
+      .then(() => {
+        const now = new Date()
+        return utimes(lockPath, now, now)
+      })
+      .catch((error) => {
+        compromised ??= error
+      })
+  }, LOCK_HEARTBEAT_MS)
+  timer.unref?.()
+  const release = async () => {
+    clearInterval(timer)
+    try {
+      const current = await lstat(lockPath, { bigint: true })
+      if (
+        current.isDirectory() &&
+        !current.isSymbolicLink() &&
+        current.dev === owned.dev &&
+        current.ino === owned.ino
+      ) {
+        await removeEmptyDirectory(lockPath)
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') {
+        throw error
+      }
+    }
+  }
+  return { verify, release }
 }
 
 async function descend(root, parts) {
@@ -165,32 +188,22 @@ export async function reclaimReleaseTestCaches({
   const processTable = testsStopped ? '' : getProcessTable()
   const result = { entries: 0, logicalBytes: 0, protected: 0 }
 
-  async function processEntry(path, commit, format, recheckParents, verifyLease = () => {}) {
+  async function processEntry(path, commit, format, recheckParents, verifyLease = async () => {}) {
     const info = await directory(path)
     if (!info || info.mtimeMs > cutoff || !(await matchingStamp(path, commit, format))) {
       return
     }
-    const lockState = await lockArtifactState(path, nowMs)
-    if (lockState === 'unexpected') {
-      result.protected += 1
-      report(`skip unexpected lock path ${JSON.stringify(`${path}.lock`)}`)
-      return
+    if (!apply) {
+      if (await hasExistingLockArtifact(path)) {
+        result.protected += 1
+        report(`skip locked cache ${JSON.stringify(path)}`)
+        return
+      }
     }
-    if (!apply && lockState === 'active') {
-      result.protected += 1
-      report(`skip locked cache ${JSON.stringify(path)}`)
-      return
-    }
-    if (apply && lockState === 'stale' && !(await tryClearStaleEmptyLock(path))) {
-      result.protected += 1
-      report(`skip unexpected lock path ${JSON.stringify(`${path}.lock`)}`)
-      return
-    }
-    let release
+    let entryLock = null
     try {
       if (apply) {
-        // Avoid file-lock's recursive stale-rm; stale empty locks were already cleared with rmdir above.
-        release = await lock(path, { realpath: false, stale: Number.MAX_SAFE_INTEGER, retries: 0 })
+        entryLock = await acquireCleanupLock(path)
       }
     } catch (error) {
       if (error.code !== 'ELOCKED') {
@@ -203,7 +216,8 @@ export async function reclaimReleaseTestCaches({
     try {
       const bytes = await logicalBytes(path)
       if (apply) {
-        verifyLease()
+        await verifyLease()
+        await entryLock.verify()
         if (!(await recheckParents())) {
           return
         }
@@ -217,7 +231,8 @@ export async function reclaimReleaseTestCaches({
         ) {
           return
         }
-        verifyLease()
+        await verifyLease()
+        await entryLock.verify()
         await rm(path, { recursive: true, force: true })
       }
       result.entries += 1
@@ -226,7 +241,7 @@ export async function reclaimReleaseTestCaches({
         `${apply ? 'removed' : 'would remove'} ${JSON.stringify(path)} ${(bytes / 1024 ** 2).toFixed(1)} MiB logical`
       )
     } finally {
-      await release?.()
+      await entryLock?.release()
     }
   }
 
@@ -296,51 +311,31 @@ export async function reclaimReleaseTestCaches({
         }
         const formatRootPath = join(shared, entry.name)
         const maintenanceTarget = join(formatRootPath, 'maintenance')
-        const maintenanceLockState = await lockArtifactState(maintenanceTarget, nowMs)
-        if (maintenanceLockState === 'unexpected') {
-          result.protected += 1
-          report(`skip unexpected lock path ${JSON.stringify(`${maintenanceTarget}.lock`)}`)
-          continue
-        }
         if (!apply) {
-          if (maintenanceLockState === 'active') {
+          if (await hasExistingLockArtifact(maintenanceTarget)) {
             result.protected += 1
             report(`skip locked shared format ${entry.name}`)
             continue
           }
-          await visit(formatRootPath, () => {})
+          await visit(formatRootPath, async () => {})
         } else {
-          if (
-            maintenanceLockState === 'stale' &&
-            !(await tryClearStaleEmptyLock(maintenanceTarget))
-          ) {
-            result.protected += 1
-            report(`skip unexpected lock path ${JSON.stringify(`${maintenanceTarget}.lock`)}`)
-            continue
-          }
-          let locked = false
+          let formatLock = null
           try {
-            await withReleaseSourceFormatLease(shared, format, visit, {
-              realpath: false,
-              stale: Number.MAX_SAFE_INTEGER,
-              update: 10_000,
-              retries: {
-                retries: 0,
-                factor: 1,
-                minTimeout: 250,
-                maxTimeout: 250,
-                randomize: false
-              }
-            })
+            formatLock = await acquireCleanupLock(maintenanceTarget)
           } catch (error) {
             if (error.code !== 'ELOCKED') {
               throw error
             }
-            locked = true
             result.protected += 1
             report(`skip locked shared format ${entry.name}`)
+            continue
           }
-          if (!locked && testsStopped && format < CHECKOUT_FORMAT) {
+          try {
+            await visit(formatRootPath, formatLock.verify)
+          } finally {
+            await formatLock.release()
+          }
+          if (testsStopped && format < CHECKOUT_FORMAT) {
             await removeEmptyDirectory(formatRootPath)
           }
         }
