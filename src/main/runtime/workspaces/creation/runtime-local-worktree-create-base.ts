@@ -1,6 +1,10 @@
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 import type { WorktreeCreateBaseFallback } from '../../../../shared/worktree/create-types'
-import { hasLocalWorktreeBaseRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
+import {
+  hasLocalWorktreeBaseRef,
+  probeLocalExactCommitRef,
+  resolveExactLocalBranchRef
+} from '../../../git/worktrees/creation/worktree-base-ref-probe'
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import type {
   RemoteFetchResult,
@@ -16,12 +20,17 @@ export type RuntimeLocalWorktreeCreateBase = {
   baseFallback?: WorktreeCreateBaseFallback
 }
 
+export type PreprobedTrackingBase = {
+  remoteTrackingBase: RemoteTrackingBase
+}
+
 /** Resolve base/fallback before naming so branch reuse and conflict checks see the actual add base. */
 export async function resolveRuntimeLocalWorktreeCreateBase(args: {
   repoPath: string
   baseBranch: string
   localWorktreeGitOptions: LocalGitExecOptions
   allowLocalBaseFallback: boolean
+  preprobed?: PreprobedTrackingBase
   resolveRemoteTrackingBase: (
     repoPath: string,
     baseBranch: string,
@@ -39,45 +48,132 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
   ) => Promise<RemoteFetchResult>
   timing: WorktreeCreateTimingRecorder
 }): Promise<RuntimeLocalWorktreeCreateBase> {
-  const { repoPath, baseBranch, localWorktreeGitOptions: options } = args
+  const { repoPath, baseBranch, localWorktreeGitOptions: options, preprobed } = args
+  if (preprobed) {
+    return {
+      baseBranch,
+      remoteTrackingBase: preprobed.remoteTrackingBase,
+      deferredRefresh: 'tracking_ref'
+    }
+  }
   const remoteTrackingBase = await args.resolveRemoteTrackingBase(repoPath, baseBranch, options)
   if (!remoteTrackingBase) {
     const hasBase = await hasLocalWorktreeBaseRef(repoPath, baseBranch, options)
     return { baseBranch, remoteTrackingBase: null, deferredRefresh: hasBase ? null : 'origin' }
   }
-  const [hadRemoteRef, hasNamedLocalBaseRef] = await Promise.all([
-    args.hasRemoteTrackingRef(repoPath, remoteTrackingBase, options),
-    hasLocalWorktreeBaseRef(repoPath, baseBranch, options)
-  ])
-  if (hadRemoteRef) {
+  // Avoid probing local fallback refs when the remote-tracking ref is already present.
+  if (await args.hasRemoteTrackingRef(repoPath, remoteTrackingBase, options)) {
     return { baseBranch, remoteTrackingBase, deferredRefresh: 'tracking_ref' }
   }
-  if (hasNamedLocalBaseRef) {
-    // Existing local refs are the requested base; no fetch or fallback needed.
-    return { baseBranch, remoteTrackingBase: null, deferredRefresh: null }
+  // Confirm true absence before switching to a local branch so a transient object read error never picks a different branch.
+  const initialProbe = await probeLocalExactCommitRef(repoPath, remoteTrackingBase.ref, options)
+  if (initialProbe.status === 'present') {
+    return { baseBranch, remoteTrackingBase, deferredRefresh: 'tracking_ref' }
+  }
+  if (initialProbe.status === 'unknown') {
+    throw new Error(
+      `Could not verify base ref "${baseBranch}". Check your repository and try again.`
+    )
+  }
+  const namedLocalRef = await resolveExactLocalBranchRef(repoPath, baseBranch, options)
+  if (namedLocalRef) {
+    // Existing exact local branch is the requested base; no fetch or fallback needed.
+    return { baseBranch: namedLocalRef, remoteTrackingBase: null, deferredRefresh: null }
   }
   const refresh = await args.timing.time('refresh_base_ref', () =>
     args.refreshRemoteTrackingBase(repoPath, remoteTrackingBase, options)
   )
-  if (!refresh.ok) {
-    // Try fresh remote first; offline, allow its named local branch only with an explicit fallback result.
-    if (
-      args.allowLocalBaseFallback &&
-      (await hasLocalWorktreeBaseRef(repoPath, remoteTrackingBase.branch, options))
-    ) {
+  let trackingRefPresentAfterRefresh =
+    refresh.ok && (await args.hasRemoteTrackingRef(repoPath, remoteTrackingBase, options))
+  if (refresh.ok && refresh.cached && !trackingRefPresentAfterRefresh) {
+    const postCacheProbe = await probeLocalExactCommitRef(repoPath, remoteTrackingBase.ref, options)
+    if (postCacheProbe.status === 'present') {
+      trackingRefPresentAfterRefresh = true
+    } else if (postCacheProbe.status === 'unknown') {
+      throw new Error(
+        `Could not verify base ref "${baseBranch}". Check your repository and try again.`
+      )
+    }
+  }
+  if (!refresh.ok || (refresh.cached && !trackingRefPresentAfterRefresh)) {
+    // Try fresh remote first; offline or after a stale cached hit, allow its exact named local branch only with an explicit fallback result.
+    const fallbackLocalRef = args.allowLocalBaseFallback
+      ? await resolveExactLocalBranchRef(repoPath, remoteTrackingBase.branch, options)
+      : null
+    if (fallbackLocalRef) {
       return {
-        baseBranch: remoteTrackingBase.branch,
+        baseBranch: fallbackLocalRef,
         remoteTrackingBase: null,
         deferredRefresh: null,
         baseFallback: { requestedRef: remoteTrackingBase.base, localRef: remoteTrackingBase.branch }
       }
     }
     throw new Error(
-      `Could not refresh base ref "${baseBranch}" from "${remoteTrackingBase.remote}". Check your network and try again.`
+      !refresh.ok
+        ? `Could not refresh base ref "${baseBranch}" from "${remoteTrackingBase.remote}". Check your network and try again.`
+        : `Base ref "${baseBranch}" was not found after fetching.`
     )
   }
-  if (!(await args.hasRemoteTrackingRef(repoPath, remoteTrackingBase, options))) {
+  if (!trackingRefPresentAfterRefresh) {
     throw new Error(`Base ref "${baseBranch}" was not found after fetching.`)
   }
   return { baseBranch, remoteTrackingBase, deferredRefresh: null }
+}
+
+/** Revalidate a deferred tracking base after failed/cached refresh; switch to exact local branch only on proven absence. */
+export async function applyDeferredTrackingBaseFallbackIfAbsent(args: {
+  repoPath: string
+  base: RuntimeLocalWorktreeCreateBase
+  remoteTrackingBase: RemoteTrackingBase
+  refreshOk: boolean
+  allowLocalBaseFallback?: boolean
+  localWorktreeGitOptions: LocalGitExecOptions
+}): Promise<boolean> {
+  const {
+    repoPath,
+    base,
+    remoteTrackingBase,
+    refreshOk,
+    allowLocalBaseFallback,
+    localWorktreeGitOptions
+  } = args
+  const exactProbe = await probeLocalExactCommitRef(
+    repoPath,
+    remoteTrackingBase.ref,
+    localWorktreeGitOptions
+  )
+  if (exactProbe.status !== 'absent') {
+    return false
+  }
+  const namedLocalRef = await resolveExactLocalBranchRef(
+    repoPath,
+    base.baseBranch,
+    localWorktreeGitOptions
+  )
+  if (namedLocalRef) {
+    base.baseBranch = namedLocalRef
+    base.remoteTrackingBase = null
+    return true
+  }
+  if (allowLocalBaseFallback) {
+    const fallbackLocalRef = await resolveExactLocalBranchRef(
+      repoPath,
+      remoteTrackingBase.branch,
+      localWorktreeGitOptions
+    )
+    if (fallbackLocalRef) {
+      base.baseBranch = fallbackLocalRef
+      base.remoteTrackingBase = null
+      base.baseFallback = {
+        requestedRef: remoteTrackingBase.base,
+        localRef: remoteTrackingBase.branch
+      }
+      return true
+    }
+  }
+  throw new Error(
+    !refreshOk
+      ? `Could not refresh base ref "${base.baseBranch}" from "${remoteTrackingBase.remote}". Check your network and try again.`
+      : `Base ref "${base.baseBranch}" was not found after fetching.`
+  )
 }

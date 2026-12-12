@@ -18,7 +18,10 @@ import type {
   RemoteTrackingBase
 } from '../../repositories/runtime-remote-fetch-controller'
 import { staleRemoteTrackingBaseWarning } from '../../repositories/runtime-remote-tracking-base-fetch'
-import type { RuntimeLocalWorktreeCreateBase } from './runtime-local-worktree-create-base'
+import {
+  applyDeferredTrackingBaseFallbackIfAbsent,
+  type RuntimeLocalWorktreeCreateBase
+} from './runtime-local-worktree-create-base'
 import { isGeneratedWorktreeCreateName } from '../../../../shared/new-workspace/worktree-create-retry-policy'
 import {
   consumePreparedWorktreeCreate,
@@ -41,7 +44,13 @@ export type RuntimeLocalBaseRefRefresh = {
 export function startRuntimeLocalBaseRefRefresh(args: {
   repoPath: string
   base: RuntimeLocalWorktreeCreateBase
+  allowLocalBaseFallback?: boolean
   localWorktreeGitOptions: LocalGitExecOptions
+  hasRemoteTrackingRef?: (
+    repoPath: string,
+    base: RemoteTrackingBase,
+    options?: LocalGitExecOptions
+  ) => Promise<boolean>
   refreshRemoteTrackingBase: (
     repoPath: string,
     base: RemoteTrackingBase,
@@ -59,13 +68,41 @@ export function startRuntimeLocalBaseRefRefresh(args: {
     )
     // Handle refresh rejection even if naming throws before finish awaits it.
     void refresh.catch(() => undefined)
+    let settledResult: Promise<string | undefined> | null = null
     return {
-      finish: async (checkoutExistingBranch) =>
-        staleRemoteTrackingBaseWarning(
-          await args.timing.time('refresh_base_ref', () => refresh),
-          remoteTrackingBase,
-          checkoutExistingBranch
-        )
+      finish: (checkoutExistingBranch) => {
+        if (settledResult) {
+          return settledResult
+        }
+        settledResult = (async () => {
+          const result = await args.timing.time('refresh_base_ref', () => refresh)
+          if (
+            (!result.ok || result.cached) &&
+            args.hasRemoteTrackingRef &&
+            !(await args.hasRemoteTrackingRef(
+              args.repoPath,
+              remoteTrackingBase,
+              args.localWorktreeGitOptions
+            ))
+          ) {
+            // Confirm true absence before switching bases so a transient object read error never picks a different branch.
+            if (
+              await applyDeferredTrackingBaseFallbackIfAbsent({
+                repoPath: args.repoPath,
+                base: args.base,
+                remoteTrackingBase,
+                refreshOk: result.ok,
+                allowLocalBaseFallback: args.allowLocalBaseFallback,
+                localWorktreeGitOptions: args.localWorktreeGitOptions
+              })
+            ) {
+              return undefined
+            }
+          }
+          return staleRemoteTrackingBaseWarning(result, remoteTrackingBase, checkoutExistingBranch)
+        })()
+        return settledResult
+      }
     }
   }
   if (deferredRefresh === 'origin') {
@@ -110,8 +147,8 @@ export async function createRuntimeLocalGitWorktree(args: {
   addResult: AddWorktreeResult
   staleBaseWarning?: string
 }> {
-  const { baseBranch, remoteTrackingBase } = args.base
   const staleBaseWarning = await args.baseRefRefresh.finish(args.checkoutExistingBranch)
+  const { baseBranch, remoteTrackingBase } = args.base
   const sparseDirectories = args.request.sparseCheckout
     ? normalizeSparseDirectories(args.request.sparseCheckout.directories)
     : []
