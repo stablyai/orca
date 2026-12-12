@@ -99,8 +99,15 @@ export const BOT_LARK_METHODS = [
         // Checked before the secret is saved: a failed record update would orphan it, and saving
         // an App ID another agent holds would silently re-point it.
         const bots = ctx.runtime.bots.list()
-        if (!bots.some((bot) => bot.id === params.botId)) {
+        const targetBot = bots.find((bot) => bot.id === params.botId)
+        if (!targetBot) {
           return fail('bot_not_found')
+        }
+        if (
+          params.replaceAppId &&
+          !botLarkApps(targetBot).some((app) => app.appId === params.replaceAppId)
+        ) {
+          return fail('app_not_found')
         }
         if (
           bots.some(

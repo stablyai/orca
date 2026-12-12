@@ -22,10 +22,36 @@ import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
 import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
+import { openLarkUpdateCredentials } from './LarkSetupMount'
 import { larkCardFace } from './bot-lark-card-face'
 import { formatLarkPairingCommand, larkAppSettingsUrl } from './lark-setup-step'
 
 const LARK = { id: 'lark', Icon: LarkIcon } as const
+
+function LarkCardCallout({
+  title,
+  action,
+  spaced,
+  children
+}: {
+  title: string
+  action: React.ReactNode
+  spaced?: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div
+      className={`mb-3 ${spaced ? 'space-y-2' : 'space-y-1.5'} rounded-lg border border-border bg-card p-3`}
+    >
+      <div className="flex items-center gap-2">
+        <AttentionDot />
+        <p className="min-w-0 flex-1 text-xs font-medium text-foreground">{title}</p>
+        {action}
+      </div>
+      {children}
+    </div>
+  )
+}
 
 async function withBusy(
   setBusy: (busy: boolean) => void,
@@ -206,13 +232,27 @@ export function BotLarkCard({
 
   const pairingCode = face.kind === 'pairing-needed' ? face.live?.pairingCode : undefined
   const lead =
-    face.kind === 'pending-admin' ? (
-      <div className="mb-3 space-y-1.5 rounded-lg border border-border bg-card p-3">
-        <div className="flex items-center gap-2">
-          <AttentionDot />
-          <p className="min-w-0 flex-1 text-xs font-medium text-foreground">
-            {t('bots.lark.connection.pendingAdmin', 'Pending admin approval')}
-          </p>
+    face.kind === 'failed' ? (
+      <LarkCardCallout
+        title={t('bots.lark.connection.disconnected', 'Disconnected')}
+        action={
+          <Button size="xs" variant="outline" onClick={() => openLarkUpdateCredentials(bot, app)}>
+            {t('bots.lark.connection.updateCredentials', 'Update credentials')}
+          </Button>
+        }
+      >
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t(
+            'bots.lark.connection.failedDetail',
+            '{{service}} rejected the saved credentials. The app may have been deleted or its App Secret changed.',
+            { service }
+          )}
+        </p>
+      </LarkCardCallout>
+    ) : face.kind === 'pending-admin' ? (
+      <LarkCardCallout
+        title={t('bots.lark.connection.pendingAdmin', 'Pending admin approval')}
+        action={
           <Button
             size="xs"
             variant="outline"
@@ -221,7 +261,8 @@ export function BotLarkCard({
           >
             {t('bots.lark.setup.checkAgain', 'Check again')}
           </Button>
-        </div>
+        }
+      >
         <p className="text-xs leading-relaxed text-muted-foreground">
           <BotHowToAsk
             text={t(
@@ -231,18 +272,17 @@ export function BotLarkCard({
             )}
           />
         </p>
-      </div>
+      </LarkCardCallout>
     ) : pairingCode ? (
-      <div className="mb-3 space-y-2 rounded-lg border border-border bg-card p-3">
-        <div className="flex items-center gap-2">
-          <AttentionDot />
-          <p className="min-w-0 flex-1 text-xs font-medium text-foreground">
-            {t('bots.lark.connection.pairingNeeded', 'Pairing needed')}
-          </p>
+      <LarkCardCallout
+        title={t('bots.lark.connection.pairingNeeded', 'Pairing needed')}
+        spaced
+        action={
           <Button size="xs" variant="outline" onClick={() => void refreshBotLark(bot.hostId)}>
             {t('bots.lark.setup.checkAgain', 'Check again')}
           </Button>
-        </div>
+        }
+      >
         <p className="text-xs leading-relaxed text-muted-foreground">
           {t(
             'bots.lark.manual.pairingPrompt',
@@ -254,7 +294,7 @@ export function BotLarkCard({
           text={formatLarkPairingCommand(pairingCode)}
           label={t('bots.lark.manual.copyPairingCode', 'Copy pairing message')}
         />
-      </div>
+      </LarkCardCallout>
     ) : null
 
   return (

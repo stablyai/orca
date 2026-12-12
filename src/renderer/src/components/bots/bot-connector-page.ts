@@ -38,6 +38,12 @@ export function forgetBotConnectorPage(rowKey: string): void {
   }
 }
 
+export function replaceBotConnectorPage(fromRowKey: string, toRowKey: string): void {
+  if (openPage === fromRowKey) {
+    openBotConnectorPage(toRowKey)
+  }
+}
+
 /** Changing bots closes the previous bot's page even while another tab is visible. */
 export function useResetOtherBotConnectorPage(bot: BotRef | null): void {
   const prefix = bot ? botConnectorRowKey(bot, '') : null

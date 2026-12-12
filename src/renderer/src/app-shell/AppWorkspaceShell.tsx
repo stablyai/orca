@@ -6,6 +6,7 @@ import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-c
 import { useBotShareReceiveRequest } from '@/components/bots/sharing/bot-share-receive-open'
 import { useHandToBotRequest } from '@/components/bots/hand-to-bot/hand-to-bot-open'
 import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
+import { LarkSetupMount } from '@/components/bots/lark/LarkSetupMount'
 import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
 import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -151,6 +152,7 @@ const BotDialogMounts = memo(function BotDialogMounts(): React.JSX.Element {
       <SlackSetupMount />
       <DiscordSetupMount />
       <TelegramSetupMount />
+      <LarkSetupMount />
       <Suspense fallback={null}>
         <GitHubInstallMount />
       </Suspense>

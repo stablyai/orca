@@ -31248,7 +31248,8 @@
       "howToAsk": "How to ask",
       "titleSeparator": " · ",
       "removeFrom": "Remove from {{place}}…",
-      "actions": "{{name}} actions"
+      "actions": "{{name}} actions",
+      "reconnecting": "Reconnecting…"
     },
     "webhooks": {
       "hookCount": "{{count}} hooks",
@@ -34036,7 +34037,8 @@
         "linkExpiredLead": "Link expired,",
         "getNewLink": "get a new one",
         "waitingShort": "Waiting for scan…",
-        "copyLink": "Copy link"
+        "copyLink": "Copy link",
+        "updateCredentialsTitle": "Update {{service}} credentials"
       },
       "service": {
         "feishu": "Feishu",
@@ -34057,7 +34059,10 @@
         "connect": "Connect",
         "copyPairingCode": "Copy pairing message",
         "appIdPlaceholder": "cli_…",
-        "pairingPrompt": "Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app."
+        "pairingPrompt": "Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.",
+        "updateTail": "→ <strong>Credentials & Basic Info</strong>, then paste the <strong>App ID</strong> and <strong>App Secret</strong> below.",
+        "updateStorageNote": "Stored on {{host}}. Never sent to Orca Cloud.",
+        "saveAndReconnect": "Save & reconnect"
       },
       "manualFinish": {
         "title": "Finish in {{service}}",
@@ -34111,7 +34116,9 @@
         "checkFailed": "Could not check {{service}} approval status.",
         "diagnosticsFailed": "Could not export {{service}} diagnostics.",
         "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard",
-        "removeFailed": "Could not remove {{service}}. Try again."
+        "removeFailed": "Could not remove {{service}}. Try again.",
+        "updateCredentials": "Update credentials",
+        "failedDetail": "{{service}} rejected the saved credentials. The app may have been deleted or its App Secret changed."
       }
     },
     "toolOauth": {

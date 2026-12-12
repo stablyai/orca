@@ -13,7 +13,7 @@ const APP: BotLarkApp = {
 }
 
 describe('larkCardFace', () => {
-  it('distinguishes connected, pending-admin, disconnected, and pairing-needed states', () => {
+  it('distinguishes connected, reconnecting, pending-admin, failed, disconnected, and pairing-needed states', () => {
     expect(
       larkCardFace(APP, {
         status: 'ready',
@@ -29,6 +29,39 @@ describe('larkCardFace', () => {
         }
       })
     ).toMatchObject({ kind: 'connected', status: null, description: 'installed by Maya Lin' })
+
+    // Initial first-connect handshake must not flash Reconnecting…
+    expect(
+      larkCardFace(APP, {
+        status: 'ready',
+        lark: {
+          apps: [
+            {
+              ...APP,
+              botId: 'bot-scout',
+              wsState: 'connecting',
+              groupMsgStatus: 'active'
+            }
+          ]
+        }
+      })
+    ).toMatchObject({ kind: 'connected', status: null })
+
+    expect(
+      larkCardFace(APP, {
+        status: 'ready',
+        lark: {
+          apps: [
+            {
+              ...APP,
+              botId: 'bot-scout',
+              wsState: 'reconnecting',
+              groupMsgStatus: 'active'
+            }
+          ]
+        }
+      })
+    ).toMatchObject({ kind: 'reconnecting', status: { label: 'Reconnecting…', tone: 'neutral' } })
 
     expect(
       larkCardFace(APP, {
@@ -48,6 +81,22 @@ describe('larkCardFace', () => {
       kind: 'pending-admin',
       status: { tone: 'warning', listOnly: true }
     })
+
+    expect(
+      larkCardFace(APP, {
+        status: 'ready',
+        lark: {
+          apps: [
+            {
+              ...APP,
+              botId: 'bot-scout',
+              wsState: 'failed',
+              groupMsgStatus: 'pending_admin'
+            }
+          ]
+        }
+      })
+    ).toMatchObject({ kind: 'failed', status: { label: 'Disconnected', tone: 'attention' } })
 
     expect(
       larkCardFace(APP, {
