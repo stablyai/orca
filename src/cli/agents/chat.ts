@@ -3,6 +3,11 @@ import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { getRequiredWorktreeSelector } from '../workspace-selection/workspace-selector'
+import {
+  orcaChatMoveRefusalText,
+  type OrcaChatMoveResult
+} from '../../shared/agent-session/chat-move/orca-chat-move'
 
 type ChatRenameResult = { name: string | null; applied: boolean }
 
@@ -30,6 +35,28 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', 'Not renamed: the name has no visible text.')
     }
     printResult(result, json, (value) => `Renamed chat to "${value.name}".`)
+  },
+  'chat move': async ({ flags, client, cwd, json }) => {
+    // A chat can't move itself: it is open while it runs this.
+    const sessionId = getRequiredStringFlag(flags, 'session')
+    const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
+    const result = await client
+      .call<OrcaChatMoveResult>('agentSession.move', { sessionId, worktree })
+      .catch((error: unknown) => {
+        throw explainRenameRefusal(error, sessionId)
+      })
+    const moved = result.result
+    if (moved.outcome === 'refused') {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Not moved: ${orcaChatMoveRefusalText((_key, fallback) => fallback, moved.reason)}.`
+      )
+    }
+    const message =
+      moved.outcome === 'moved'
+        ? `Moved chat to ${moved.workspaceId}.`
+        : `The chat is already in ${moved.workspaceId}.`
+    printResult(result, json, () => message)
   }
 }
 
@@ -50,7 +77,7 @@ function explainRenameRefusal(error: unknown, sessionId: string): unknown {
   ) {
     return new RuntimeClientError(
       'incompatible_runtime',
-      'This Orca host cannot rename chats from the CLI. Update Orca on that host, or check that it has chats turned on.'
+      'This Orca host cannot rename or move chats from the CLI. Update Orca on that host, or check that it has chats turned on.'
     )
   }
   return error

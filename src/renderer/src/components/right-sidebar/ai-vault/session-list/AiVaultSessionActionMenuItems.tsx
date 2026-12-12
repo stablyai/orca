@@ -1,6 +1,7 @@
 import {
   Copy,
   FileJson,
+  FolderInput,
   FolderOpen,
   LocateFixed,
   MessageSquarePlus,
@@ -35,6 +36,7 @@ export function SessionActionMenuItems({
   onRevealLog,
   onOpenCwd,
   onRevealArtifacts,
+  onMoveToProject,
   deleteBlockedReason,
   onDelete
 }: {
@@ -59,6 +61,8 @@ export function SessionActionMenuItems({
   onRevealLog?: () => void
   onOpenCwd?: () => void
   onRevealArtifacts?: () => void
+  // Offered on Orca chats: files the chat under another project.
+  onMoveToProject?: () => void
   // Null when Delete is offered; otherwise the tooltip explaining why it isn't.
   deleteBlockedReason: string | null
   onDelete?: () => void
@@ -177,25 +181,29 @@ export function SessionActionMenuItems({
           {t('auto.components.right.sidebar.AiVaultSessionRow.copyLogPath', 'Copy Log Path')}
         </Item>
       ) : null}
+      {onMoveToProject || onDelete ? <Separator /> : null}
+      {onMoveToProject ? (
+        <Item onSelect={onMoveToProject}>
+          <FolderInput className="size-3.5" />
+          {t('chats.move.menu', 'Move to Project…')}
+        </Item>
+      ) : null}
       {onDelete ? (
-        <>
-          <Separator />
-          <MenuItemBlockedReason
-            reason={deleteBlockedReason}
-            label={deleteLabel}
-            side={menuKind === 'context' ? 'right' : 'left'}
-            render={(blocked) => (
-              <Item
-                variant="destructive"
-                {...blocked}
-                onSelect={deleteBlockedReason ? undefined : onDelete}
-              >
-                <Trash2 className="size-3.5" />
-                {deleteLabel}
-              </Item>
-            )}
-          />
-        </>
+        <MenuItemBlockedReason
+          reason={deleteBlockedReason}
+          label={deleteLabel}
+          side={menuKind === 'context' ? 'right' : 'left'}
+          render={(blocked) => (
+            <Item
+              variant="destructive"
+              {...blocked}
+              onSelect={deleteBlockedReason ? undefined : onDelete}
+            >
+              <Trash2 className="size-3.5" />
+              {deleteLabel}
+            </Item>
+          )}
+        />
       ) : null}
     </>
   )

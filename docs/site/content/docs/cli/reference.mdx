@@ -327,6 +327,12 @@ orca chat rename --name "Migrate auth"
 
 Renames a chat tab, the same as renaming it by hand. `--session` takes the `sessionId` that `orca agent launch` prints. Run inside a chat, it defaults to that chat; with `--environment` it is required.
 
+```bash
+orca chat move --session <sessionId> --worktree path:/Users/me/code/app --json
+```
+
+Moves a closed chat to another project on the same host, the same as Move to Project in Session History. The chat then shows under that project and runs there when reopened; its earlier parts (before `/clear`) move with it. An open chat, a group room's chat or a managed agent's Home Chat is refused.
+
 ## Files
 
 ```bash

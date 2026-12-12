@@ -18,6 +18,8 @@ export type AgentSessionWorkspaceRekey = {
   toWorkspaceKind: AgentSessionWorkspaceKind
   executionHostId?: ExecutionHostId
   toWslDistro?: string | null
+  /** The user moves only these chats: each leaves its pinned folder behind and is stamped `at`. */
+  chatMove?: { sessionIds: readonly string[]; at: number }
 }
 
 export type AgentSessionWorkspaceRekeyApplied = {
@@ -27,14 +29,15 @@ export type AgentSessionWorkspaceRekeyApplied = {
 }
 
 export function matchesAgentSessionWorkspaceRekey(
-  record: Pick<AgentSessionRecord, 'location'>,
+  record: Pick<AgentSessionRecord, 'location' | 'sessionId'>,
   entry: AgentSessionWorkspaceRekey
 ): boolean {
   return (
     entry.fromWorkspaceId !== entry.toWorkspaceId &&
     record.location.workspaceId === entry.fromWorkspaceId &&
     (entry.executionHostId === undefined ||
-      record.location.executionHostId === entry.executionHostId)
+      record.location.executionHostId === entry.executionHostId) &&
+    (entry.chatMove === undefined || entry.chatMove.sessionIds.includes(record.sessionId))
   )
 }
 
@@ -107,8 +110,9 @@ export function rekeyAgentSessionRecordWorkspaces(
     if (!target) {
       continue
     }
+    const { launchDirectory: _pinned, ...unpinned } = record
     records.set(sessionId, {
-      ...record,
+      ...(target.chatMove ? { ...unpinned, updatedAt: target.chatMove.at } : record),
       location: {
         ...record.location,
         workspaceId: target.toWorkspaceId,

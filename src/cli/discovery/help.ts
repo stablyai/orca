@@ -225,6 +225,12 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (command === 'chat rename' && flag === 'session') {
     return '--session <id>        Chat session id (defaults to the chat this runs in)'
   }
+  if (command === 'chat move' && flag === 'session') {
+    return '--session <id>        Chat session id of the chat to move'
+  }
+  if (command === 'chat move' && flag === 'worktree') {
+    return '--worktree <selector> Project to move the chat to'
+  }
   if (command === 'chat rename' && flag === 'name') {
     return '--name <text>         New name for the chat'
   }
