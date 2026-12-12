@@ -117,7 +117,7 @@ export function mergeHostBotListing(
 export function serverHostDownWord(host: MobileRelayHost, t: Translate): string | undefined {
   const health = serverHostHealth(host)
   const word =
-    serverHostHealthLabel(host) ??
+    serverHostHealthLabel(host, t) ??
     (health === 'disconnected' ? undefined : getHostHealthBadgeLabel(health))
   return (
     word ?? (host.relay === 'ready' && health !== 'disconnected' ? undefined : botsOfflineWord(t))
