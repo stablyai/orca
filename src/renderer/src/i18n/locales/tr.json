@@ -7716,7 +7716,12 @@
             "machine": "Makine",
             "currentWorkspace": "Mevcut çalışma alanı",
             "unreachable": "Ulaşılamıyor",
-            "show": "Göster"
+            "show": "Göster",
+            "order": "Sıralama",
+            "leastLeft": "Önce en az kalan",
+            "mostLeft": "Önce en çok kalan",
+            "soonestReset": "Önce en yakın sıfırlama",
+            "fixedOrder": "Sabit sıra"
           }
         }
       },

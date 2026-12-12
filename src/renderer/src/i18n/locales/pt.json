@@ -6530,7 +6530,12 @@
             "machine": "Máquina",
             "currentWorkspace": "Espaço de trabalho atual",
             "unreachable": "Inacessível",
-            "show": "Mostrar"
+            "show": "Mostrar",
+            "order": "Ordem",
+            "leastLeft": "Menos restante",
+            "mostLeft": "Mais restante",
+            "soonestReset": "Próxima redefinição",
+            "fixedOrder": "Ordem fixa"
           }
         }
       },

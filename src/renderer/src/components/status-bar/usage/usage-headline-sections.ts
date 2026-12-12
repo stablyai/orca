@@ -11,6 +11,7 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsageOrder } from '../../../../../shared/agent-usage/display/usage-order'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
@@ -69,11 +70,36 @@ function providerRosterSortRank(p: ProviderRateLimits): number {
   return p.usageMetadata?.ownerNotSetUp ? -3 : -2
 }
 
-/** Shared worst-first order for both the bottom bar and the Usage popover; non-readings trail at the end. */
+function soonestPrimaryReset(p: ProviderRateLimits): number | null {
+  const resets = getUsageWindowSections(p).flatMap(({ window }) => {
+    const resetsAt =
+      window && !isScopedUsageWindow(p, window) ? validResetAt(window.resetsAt) : null
+    return resetsAt === null ? [] : [resetsAt]
+  })
+  return resets.length > 0 ? Math.min(...resets) : null
+}
+
+function usageOrderRank(p: ProviderRateLimits, order: UsageOrder): number {
+  const rank = providerRosterSortRank(p)
+  if (rank < 0 || order === 'least-left') {
+    return rank
+  }
+  if (order === 'most-left') {
+    return 100 - rank
+  }
+  const reset = soonestPrimaryReset(p)
+  return reset === null ? 0 : Number.MAX_SAFE_INTEGER - reset
+}
+
+/** Shared order for both the bottom bar and the Usage popover; non-readings trail unless the order is fixed. */
 export function sortUsageRosterProviders(
-  providers: readonly ProviderRateLimits[]
+  providers: readonly ProviderRateLimits[],
+  order: UsageOrder = 'least-left'
 ): ProviderRateLimits[] {
-  const ranks = new Map(providers.map((provider) => [provider, providerRosterSortRank(provider)]))
+  if (order === 'fixed') {
+    return [...providers]
+  }
+  const ranks = new Map(providers.map((provider) => [provider, usageOrderRank(provider, order)]))
   return [...providers].sort((a, b) => (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3))
 }
 

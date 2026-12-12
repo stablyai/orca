@@ -7713,7 +7713,12 @@
             "machine": "Rechner",
             "currentWorkspace": "Aktueller Arbeitsbereich",
             "unreachable": "Nicht erreichbar",
-            "show": "Anzeigen"
+            "show": "Anzeigen",
+            "order": "Reihenfolge",
+            "leastLeft": "Am wenigsten übrig",
+            "mostLeft": "Am meisten übrig",
+            "soonestReset": "Nächste Zurücksetzung",
+            "fixedOrder": "Feste Reihenfolge"
           }
         }
       },

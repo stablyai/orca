@@ -6849,7 +6849,12 @@
             "machine": "Máquina",
             "currentWorkspace": "Espacio de trabajo actual",
             "unreachable": "No se puede conectar",
-            "show": "Mostrar"
+            "show": "Mostrar",
+            "order": "Orden",
+            "leastLeft": "Menos restante",
+            "mostLeft": "Más restante",
+            "soonestReset": "Próximo restablecimiento",
+            "fixedOrder": "Orden fijo"
           }
         }
       },

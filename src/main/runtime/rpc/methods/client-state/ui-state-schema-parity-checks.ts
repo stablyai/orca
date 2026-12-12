@@ -28,6 +28,8 @@ type MainOwnedUIState =
   | 'hiddenWslMovedProjectKeys'
   // The usage machine pick names this desktop's hosts, which a paired client's catalog does not share.
   | 'usageMachine'
+  // Each client keeps its own usage order (PAIRING_LOCAL_UI_FIELDS).
+  | 'usageOrder'
   // Teammates' own Activity marks: written only through agentActivity.mark on the host.
   | 'teammateActivityMarks'
 const _uiUpdateParity: AssertNoMissingKeys<

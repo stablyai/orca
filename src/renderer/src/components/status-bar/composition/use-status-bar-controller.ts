@@ -30,7 +30,6 @@ import {
 import { useProviderUsageRefresh } from '../usage/UsageRefreshButton'
 import { useUsageMachine } from '../usage/use-usage-host-options'
 import { usageAreaSurface } from '../../../../../shared/agent-usage/display/usage-machine'
-import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
@@ -175,24 +174,22 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showGitBlame = statusBarItems.includes('git-blame')
   const showFloatingTerminalToggle =
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
-  // Respect per-item visibility and match the Usage popover's order so non-readings clip first.
-  const rosterProviders = sortUsageRosterProviders(
-    [
-      showClaude ? visibleClaude : null,
-      showCodex ? visibleCodex : null,
-      showGemini ? visibleGemini : null,
-      showAntigravity ? visibleAntigravity : null,
-      showOpencodeGo ? visibleOpencodeGo : null,
-      showKimi ? visibleKimi : null,
-      showMiniMax ? visibleMiniMax : null,
-      showGrok ? visibleGrok : null,
-      showCursor ? visibleCursor : null,
-      showCopilot ? visibleCopilot : null,
-      showZcode ? visibleZcode : null,
-      showMuse ? visibleMuse : null,
-      showDeepSeek ? visibleDeepSeek : null
-    ].filter((p): p is ProviderRateLimits => p !== null)
-  )
+  // Respect per-item visibility; the bar and the popover each sort by the chosen order.
+  const rosterProviders = [
+    showClaude ? visibleClaude : null,
+    showCodex ? visibleCodex : null,
+    showGemini ? visibleGemini : null,
+    showAntigravity ? visibleAntigravity : null,
+    showOpencodeGo ? visibleOpencodeGo : null,
+    showKimi ? visibleKimi : null,
+    showMiniMax ? visibleMiniMax : null,
+    showGrok ? visibleGrok : null,
+    showCursor ? visibleCursor : null,
+    showCopilot ? visibleCopilot : null,
+    showZcode ? visibleZcode : null,
+    showMuse ? visibleMuse : null,
+    showDeepSeek ? visibleDeepSeek : null
+  ].filter((p): p is ProviderRateLimits => p !== null)
   const hasVisibleUsageMeters = rosterProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,

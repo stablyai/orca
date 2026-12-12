@@ -7742,7 +7742,12 @@
             "machine": "Machine",
             "currentWorkspace": "Current workspace",
             "unreachable": "Can’t reach",
-            "show": "Show"
+            "show": "Show",
+            "order": "Order",
+            "leastLeft": "Least left first",
+            "mostLeft": "Most left first",
+            "soonestReset": "Soonest reset first",
+            "fixedOrder": "Fixed order"
           }
         }
       },

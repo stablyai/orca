@@ -6718,7 +6718,12 @@
             "machine": "マシン",
             "currentWorkspace": "現在のワークスペース",
             "unreachable": "接続できません",
-            "show": "表示"
+            "show": "表示",
+            "order": "並び順",
+            "leastLeft": "残りが少ない順",
+            "mostLeft": "残りが多い順",
+            "soonestReset": "リセットが近い順",
+            "fixedOrder": "固定"
           }
         }
       },
