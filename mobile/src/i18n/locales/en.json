@@ -59,6 +59,19 @@
       "checkUpdatesStatus": "Check for updates, {{status}}",
       "checkUpdates": "Check for updates"
     },
+    "appLock": {
+      "title": "App lock",
+      "requireUnlock": "Require unlock",
+      "requireUnlockSubtitle": "Sessions stay connected and notifications keep arriving while locked.",
+      "lockAfter": "Lock after",
+      "delayImmediately": "Immediately",
+      "delay1Minute": "After 1 minute",
+      "delay5Minutes": "After 5 minutes",
+      "delay15Minutes": "After 15 minutes",
+      "footer": "Asks for Face ID, a fingerprint, or your phone\u2019s PIN when Orca opens or comes back from the background.",
+      "noCredential": "Set a PIN, pattern, or passcode on this phone first.",
+      "saveFailed": "Could not save. Try again."
+    },
     "browserSettingsScreen": {
       "askEachTime": "Ask each time",
       "desktopBrowser": "Orca browser on desktop",
@@ -72,6 +85,7 @@
       "phoneHint": "Safari, Chrome or another app"
     },
     "menuItems": {
+      "appLock": "App lock",
       "appearance": "Appearance",
       "terminal": "Terminal",
       "browser": "Browser",
@@ -465,6 +479,14 @@
       "connectTimedOut": "Your computer didn’t answer in {{seconds}} seconds.",
       "codeExpired": "This code expired or was already used. Show a new one on your computer."
     }
+  },
+  "appLock": {
+    "locked": "Orca is locked",
+    "lockedDetail": "Unlock to see your sessions and send anything.",
+    "prompt": "Unlock Orca",
+    "unlock": "Unlock",
+    "tryAgain": "Try again",
+    "readFailed": "Could not read the lock setting."
   },
   "appMove": {
     "play": {

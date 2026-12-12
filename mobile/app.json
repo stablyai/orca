@@ -85,11 +85,7 @@
       "usesCleartextTraffic": true,
       "allowBackup": false,
       "permissions": ["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"],
-      "blockedPermissions": [
-        "android.permission.SYSTEM_ALERT_WINDOW",
-        "android.permission.USE_BIOMETRIC",
-        "android.permission.USE_FINGERPRINT"
-      ],
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "package": "dev.orca.app",
       "versionCode": 41,
       "googleServicesFile": "./google-services.json"
@@ -141,6 +137,12 @@
         "expo-image-picker",
         {
           "photosPermission": "Allow Orca to attach photos from your library to a terminal session on your paired desktop."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow Orca to unlock the app with Face ID."
         }
       ],
       [

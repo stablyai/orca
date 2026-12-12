@@ -3,6 +3,7 @@ import {
   Globe,
   Info,
   LifeBuoy,
+  Lock,
   MessageSquare,
   Mic,
   Shield,
@@ -50,6 +51,12 @@ export function mobileSettingsMenuGroups({
       }
     ],
     [
+      {
+        id: 'appLock',
+        label: t('settings.menuItems.appLock', 'App lock'),
+        icon: Lock,
+        onPress: () => push('/app-lock-settings')
+      },
       {
         id: 'terminal',
         label: t('settings.menuItems.terminal', 'Terminal'),
