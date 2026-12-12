@@ -10,6 +10,7 @@ import { LAZY_HOST_RPC_METHOD_GROUPS } from './lazy-host-rpc-method-groups'
 import { LAZY_INTEGRATION_RPC_METHOD_GROUPS } from './lazy-integration-rpc-method-groups'
 
 export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
+  group(['pipelines.'], async () => (await import('./pipelines/pipelines')).PIPELINE_METHODS),
   ...LAZY_INTEGRATION_RPC_METHOD_GROUPS,
   ...LAZY_HOST_RPC_METHOD_GROUPS,
   group(['ssh.'], async () => (await import('./ssh/ssh')).SSH_METHODS),
