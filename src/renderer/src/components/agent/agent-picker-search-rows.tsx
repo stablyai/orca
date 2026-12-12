@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode, type Ref } from 'react'
 import { Check } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
-import { CommandItem } from '@/components/ui/command'
+import { CommandEmpty, CommandItem } from '@/components/ui/command'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
@@ -292,6 +292,29 @@ export function AgentPickerChoiceRows({
     </div>
   )
 }
+
+export const AgentPickerEmptySearch = ({
+  mode,
+  switcher,
+  label
+}: {
+  mode: 'none' | 'search' | 'command'
+  switcher: boolean
+  label: string
+}) =>
+  mode === 'none' ? null : mode === 'command' ? (
+    <CommandEmpty>{label}</CommandEmpty>
+  ) : (
+    <div
+      className={
+        switcher
+          ? 'px-3 py-6 text-center text-[13px] leading-5 text-muted-foreground'
+          : 'flex h-9 items-center px-2.5 text-xs text-muted-foreground'
+      }
+    >
+      {label}
+    </div>
+  )
 
 /** Back to the setup's search: its own, else the picker's shared one above the rail. */
 export function focusSetupSearch(list: HTMLElement | null): void {
