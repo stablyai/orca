@@ -24248,6 +24248,11 @@
         "couldNotTake": "{{bot}} couldn't take it."
       },
       "textAttachmentPreview": {
+        "viewMode": "View mode",
+        "preview": "Preview",
+        "source": "Source",
+        "markdownPreviewTooLarge": "This file is larger than the {{limit}} Markdown preview limit. Showing source instead.",
+        "markdownPreviewFailed": "Couldn't render Markdown preview. Showing source instead.",
         "copiedContents": "Copied contents",
         "copyContents": "Copy contents",
         "saveFile": "Save file",

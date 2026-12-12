@@ -56,7 +56,7 @@ export function MobileChatAttachmentRoute({ params }: { params: MobileFilePrevie
   const path = params.absolutePath ?? ''
   const kind = nativeChatAttachmentPreviewKind(path)
   // Markdown attachments render as prose with a Preview/Source switch and workspace-resolved file links.
-  if (kind === 'text' && isMarkdownPath(path)) {
+  if (kind === 'markdown' || (kind === 'text' && isMarkdownPath(path))) {
     return <MobileChatAttachmentMarkdownPreview params={params} />
   }
   // React Native's Image draws no SVG, so its markup reads as text; an image whose size can't be

@@ -114,12 +114,14 @@ function HeaderIconButton({
 export function NativeChatAttachmentPreviewHeader({
   filePath,
   title,
+  viewControls,
   copy,
   save,
   menu
 }: {
   filePath: string
   title: string
+  viewControls?: ReactNode
   copy?: NativeChatAttachmentPreviewCopyAction
   save: NativeChatAttachmentPreviewSaveAction
   menu?: NativeChatAttachmentPreviewMenu
@@ -155,6 +157,7 @@ export function NativeChatAttachmentPreviewHeader({
         </DialogTitle>
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
+        {viewControls}
         {copy ? (
           <HeaderIconButton
             label={copyName}

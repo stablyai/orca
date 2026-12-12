@@ -1,7 +1,12 @@
-import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
+import { Suspense, useMemo, useRef, useState, useEffect, useCallback } from 'react'
+import { Code, Eye } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { MarkdownPreview } from '@/components/editor/editor-lazy-views'
+import { MarkdownPreviewSizeGate } from '@/components/editor/markdown-preview/render-tree/MarkdownPreviewSizeGate'
 import { saveNativeChatAttachment } from '../files/native-chat-attachment-save'
 import { NativeChatAttachmentPreviewHeader } from '../files/NativeChatAttachmentPreviewHeader'
 import { useNativeChatAttachmentPreviewActions } from '../files/use-native-chat-attachment-preview-actions'
@@ -14,7 +19,16 @@ import {
   ATTACHMENT_TEXT_COPY_MAX_BYTES,
   type AttachmentTextSource
 } from '../../../../../../shared/attachment-text/attachment-text-source'
+import { formatBytesOneDecimal } from '../../../../../../shared/text/format-bytes'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
+import {
+  handleAttachmentMarkdownClickCapture,
+  MARKDOWN_ATTACHMENT_PREVIEW_MAX_BYTES,
+  MarkdownAttachmentPreviewTooLargeError,
+  readMarkdownAttachmentPreviewText,
+  resolveMarkdownAttachmentPreviewState,
+  type LoadedMarkdownAttachmentPreview
+} from './markdown-attachment-preview'
 import { formatAttachmentPreviewError } from './native-chat-text-attachment-error'
 import { createChatAttachmentReader } from './native-chat-text-attachment-read'
 import { chatTextAttachmentName } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
@@ -84,12 +98,14 @@ export function NativeChatTextAttachmentPreview({
   text,
   target,
   runtimeContext,
+  markdown = false,
   onClose
 }: {
   path: string
   text?: string
   target: RuntimeClientTarget | null
   runtimeContext?: RuntimeFileOperationArgs | null
+  markdown?: boolean
   onClose: () => void
 }) {
   const t = useTranslate()
@@ -97,6 +113,54 @@ export function NativeChatTextAttachmentPreview({
   const read = useMemo(() => createChatAttachmentReader(target, text), [target, text])
   const { source, revision, busy, error, setError, setBusy, demand, retry } =
     useAttachmentTextPreview(path, read)
+  const [viewMode, setViewMode] = useState<'preview' | 'source'>(() =>
+    markdown ? 'preview' : 'source'
+  )
+  const [loadedPreview, setLoadedPreview] = useState<LoadedMarkdownAttachmentPreview | null>(null)
+  const previewState = resolveMarkdownAttachmentPreviewState({
+    markdown,
+    text,
+    source,
+    error,
+    loadedPreview
+  })
+  const needsAsyncMarkdownLoad =
+    markdown &&
+    text === undefined &&
+    source.size !== null &&
+    !error &&
+    previewState.status === 'loading'
+
+  useEffect(() => {
+    if (!needsAsyncMarkdownLoad) {
+      return
+    }
+    let cancelled = false
+    void readMarkdownAttachmentPreviewText(source, MARKDOWN_ATTACHMENT_PREVIEW_MAX_BYTES).then(
+      (content) => {
+        if (!cancelled && !source.disposed) {
+          setLoadedPreview({ source, state: { status: 'ready', content } })
+        }
+      },
+      (cause: unknown) => {
+        if (!cancelled && !source.disposed) {
+          setLoadedPreview({
+            source,
+            state:
+              cause instanceof MarkdownAttachmentPreviewTooLargeError
+                ? { status: 'too-large' }
+                : { status: 'failed' }
+          })
+        }
+      }
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [needsAsyncMarkdownLoad, source])
+
+  const previewUnavailable = previewState.status === 'too-large' || previewState.status === 'failed'
+  const effectiveViewMode = !markdown || previewUnavailable ? 'source' : viewMode
   const [busyAction, setBusyAction] = useState<'copy' | 'save' | null>(null)
   const [copied, setCopied] = useState(false)
   const copiedTimerRef = useRef<number | null>(null)
@@ -190,7 +254,57 @@ export function NativeChatTextAttachmentPreview({
             saving: busy && busyAction === 'save'
           }}
           menu={menu}
+          viewControls={
+            markdown ? (
+              <ToggleGroup
+                type="single"
+                variant="segmented"
+                size="sm"
+                aria-label={t('components.native-chat.textAttachmentPreview.viewMode', 'View mode')}
+                value={effectiveViewMode}
+                onValueChange={(next) => {
+                  if (next === 'preview' || next === 'source') {
+                    setViewMode(next)
+                  }
+                }}
+              >
+                <ToggleGroupItem value="preview" disabled={previewUnavailable}>
+                  <Eye className="size-3.5" />
+                  {t('components.native-chat.textAttachmentPreview.preview', 'Preview')}
+                </ToggleGroupItem>
+                <ToggleGroupItem value="source">
+                  <Code className="size-3.5" />
+                  {t('components.native-chat.textAttachmentPreview.source', 'Source')}
+                </ToggleGroupItem>
+              </ToggleGroup>
+            ) : null
+          }
         />
+        {previewState.status === 'too-large' ? (
+          <p className="shrink-0 border-b border-border px-4 py-2 text-sm text-muted-foreground">
+            {t(
+              'components.native-chat.textAttachmentPreview.markdownPreviewTooLarge',
+              'This file is larger than the {{limit}} Markdown preview limit. Showing source instead.',
+              { limit: formatBytesOneDecimal(MARKDOWN_ATTACHMENT_PREVIEW_MAX_BYTES) }
+            )}
+          </p>
+        ) : null}
+        {previewState.status === 'failed' && !error ? (
+          <div
+            role="status"
+            className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-sm text-muted-foreground"
+          >
+            <span>
+              {t(
+                'components.native-chat.textAttachmentPreview.markdownPreviewFailed',
+                "Couldn't render Markdown preview. Showing source instead."
+              )}
+            </span>
+            <Button variant="outline" size="sm" disabled={busy} onClick={retry}>
+              {t('common.retry', 'Retry')}
+            </Button>
+          </div>
+        ) : null}
         {error ? (
           <div
             role="alert"
@@ -202,10 +316,45 @@ export function NativeChatTextAttachmentPreview({
             </Button>
           </div>
         ) : null}
-        <div className="flex min-h-0 flex-1 flex-col bg-editor-surface pt-2">
-          <AttachmentTextScrollView source={source} revision={revision} demand={demand} />
-        </div>
+        {effectiveViewMode === 'preview' ? (
+          <div
+            className="min-h-0 flex-1 overflow-hidden bg-editor-surface"
+            onClickCapture={(event) => handleAttachmentMarkdownClickCapture(event, path)}
+          >
+            {previewState.status === 'ready' ? (
+              <Suspense fallback={<MarkdownPreviewLoading />}>
+                <MarkdownPreviewSizeGate content={previewState.content}>
+                  <MarkdownPreview
+                    content={previewState.content}
+                    filePath={path}
+                    sourceRuntimeEnvironmentId={
+                      target?.kind === 'environment' ? target.environmentId : null
+                    }
+                    scrollCacheKey={`native-chat-attachment-preview:${path}`}
+                    markdownAnnotationsEnabled={false}
+                  />
+                </MarkdownPreviewSizeGate>
+              </Suspense>
+            ) : (
+              <MarkdownPreviewLoading />
+            )}
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col bg-editor-surface pt-2">
+            <AttachmentTextScrollView source={source} revision={revision} demand={demand} />
+          </div>
+        )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+function MarkdownPreviewLoading() {
+  const t = useTranslate()
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
+      <LoadingSpinner className="size-5" />
+      <span>{t('components.native-chat.attachmentPreview.loading', 'Loading attachment…')}</span>
+    </div>
   )
 }

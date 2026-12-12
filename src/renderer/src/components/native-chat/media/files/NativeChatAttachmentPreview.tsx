@@ -46,13 +46,14 @@ export function NativeChatAttachmentPreview({
   onClose
 }: Props) {
   const kind = nativeChatAttachmentPreviewKind(path)
-  if (text !== undefined || kind === 'text') {
+  if (text !== undefined || kind === 'text' || kind === 'markdown') {
     return (
       <NativeChatTextAttachmentPreview
         path={path}
         text={text}
         target={target}
         runtimeContext={runtimeContext}
+        markdown={kind === 'markdown'}
         onClose={onClose}
       />
     )
