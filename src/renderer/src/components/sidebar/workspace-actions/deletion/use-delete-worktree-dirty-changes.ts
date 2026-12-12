@@ -10,9 +10,6 @@ import {
   getDeleteWorktreeDirtyChangePreviews
 } from './delete-worktree-dirty-change-counts'
 
-const EMPTY_GIT_STATUS_BY_WORKTREE: Record<string, GitStatusEntry[]> = {}
-const EMPTY_GIT_STATUS_READ_ERROR_BY_WORKTREE: Record<string, string | undefined> = {}
-
 export function useDeleteWorktreeDirtyChanges({
   deleteTargets,
   gitStatusByWorktreeIdentity,
@@ -24,14 +21,8 @@ export function useDeleteWorktreeDirtyChanges({
   deleteStateByWorktreeId: Record<string, WorktreeDeleteState | undefined>
   repoMap: ReadonlyMap<string, Repo>
 }) {
-  const hasTargets = deleteTargets.length > 0
-  // Avoid subscribing to fleet-wide git status maps when no delete dialog is open.
-  const gitStatusByWorktree = useAppStore((s) =>
-    hasTargets ? s.gitStatusByWorktree : EMPTY_GIT_STATUS_BY_WORKTREE
-  )
-  const gitStatusReadErrorByWorktree = useAppStore((s) =>
-    hasTargets ? s.gitStatusReadErrorByWorktree : EMPTY_GIT_STATUS_READ_ERROR_BY_WORKTREE
-  )
+  const gitStatusByWorktree = useAppStore((s) => s.gitStatusByWorktree)
+  const gitStatusReadErrorByWorktree = useAppStore((s) => s.gitStatusReadErrorByWorktree)
   return useMemo(() => {
     const statusInput = {
       deleteTargets,

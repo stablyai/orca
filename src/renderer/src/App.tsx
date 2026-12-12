@@ -67,6 +67,11 @@ function AppGlobalKeybindings({
   return null
 }
 
+function PersistedUIWriter(): null {
+  usePersistedUIWriter()
+  return null
+}
+
 function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
   const tilingWindowMode = useAppStore(
@@ -99,7 +104,6 @@ function App(): React.JSX.Element {
   useAppStartupHydration(onboardingGate.applyStartupOnboardingState)
   useAppSessionPersistence()
   useRuntimeGraphSync()
-  usePersistedUIWriter()
   useDocumentAppearance()
   useWindowVisibilityEffects()
   // App owns active-selection removal; the Space window only mirrors selection.
@@ -131,6 +135,7 @@ function App(): React.JSX.Element {
       data-linux-tiling-window-mode={tilingWindowMode || undefined}
       style={layoutStyle}
     >
+      <PersistedUIWriter />
       <TooltipProvider>
         {managedAuthBlocked ? (
           <ManagedSignInGate />
