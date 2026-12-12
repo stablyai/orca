@@ -241,6 +241,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       workspaceStatus: getOptionalStringFlag(flags, 'workspace-status'),
       ...readFlags,
       ...parentFields,
+      // An explicit release: the workspace stops listing under its bot.
+      ...(flags.get('no-bot-owner') === true ? { botOwner: null } : {}),
       noParent: flags.get('no-parent') === true
     })
     const result = await withWorktreeSelectorRecovery(
