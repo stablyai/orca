@@ -8,6 +8,7 @@ import {
   commitDetachedRustPtyHostOwnership,
   detachSharedRustPtyHostClient,
   getActiveRustPtyHostClient,
+  hasPendingRustPtyHostInit,
   shutdownSharedRustPtyHostClient
 } from '../../pty/rust-pty-host/pty-backend'
 import type { RustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
@@ -16,7 +17,10 @@ import { hydrateOutputPlaneHandoverState } from '../sessions/session-handover-st
 import { resolveDaemonSessionScrollbackRows } from '../sessions/daemon-session-scrollback-window'
 import { extractUncShareHost } from '../../../shared/file-access/unc-host'
 import { Session } from '../sessions/session'
-import type { ExportHandoverStateResult } from '../protocol/daemon-handover-protocol'
+import type {
+  CanImportHandoverResult,
+  ExportHandoverStateResult
+} from '../protocol/daemon-handover-protocol'
 import {
   isHandoverBundleHeader,
   isHandoverPathInsideDir,
@@ -36,6 +40,23 @@ export type TerminalHostHandoverAccess = {
   onAdoptedSessionsAdded?: (sessions: readonly { sessionId: string; automatic: boolean }[]) => void
   onAdoptedSessionExit: (sessionId: string) => void
   reportReadinessEvent?: (event: string, details: Record<string, unknown>) => void
+}
+
+export function canImportTerminalHostHandover(
+  access: TerminalHostHandoverAccess
+): CanImportHandoverResult {
+  if (access.pendingCreations.size > 0 || hasPendingRustPtyHostInit()) {
+    return { ok: false, reason: 'spawns_in_flight' }
+  }
+  const activeClient = getActiveRustPtyHostClient()
+  if (
+    activeClient &&
+    !activeClient.isDetachedHost &&
+    [...access.sessions.values()].some((s) => s.isAlive)
+  ) {
+    return { ok: false, reason: 'private_host_active' }
+  }
+  return { ok: true }
 }
 
 export async function exportTerminalHostHandover(
@@ -163,6 +184,7 @@ export async function importTerminalHostHandover(
     if (
       existingClient &&
       !existingClient.isDetachedHost &&
+      access.pendingCreations.size === 0 &&
       [...access.sessions.values()].every((s) => !s.isAlive)
     ) {
       await shutdownSharedRustPtyHostClient()

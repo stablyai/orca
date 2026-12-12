@@ -10,8 +10,10 @@ import { REPEATED_FLAG_SEPARATOR } from './args'
 // item to the wrong bot or chat, jira --site / --reference-site used the selected Jira site, and
 // orchestration task --deps dropped a dependency edge while --run/--status/--id widened the scope,
 // slack find --workspace / --search and slack read --before / --download / --out were dropped,
-// drive/docs/sheets --tab used the first tab and --folder put the file in My Drive's root, and
-// computer --window-id / --window-index acted on the app's last window.
+// drive/docs/sheets --tab used the first tab and --folder put the file in My Drive's root,
+// computer --window-id / --window-index acted on the app's last window, bot tools add --name used the
+// derived name, bot tools connect --finish started a new sign-in, and webhooks calls --call listed
+// every call instead of one.
 function clientWithSpy() {
   const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
   const call = vi.spyOn(client, 'call').mockImplementation(async () => ({
@@ -77,6 +79,8 @@ describe('empty selector flags', () => {
     ['bot look-around set', 'bot', ['bot', 'look-around', 'set'], [['off', true]]],
     ['bot tools', 'bot', ['bot', 'tools'], []],
     ['bot tools rm', 'bot', ['bot', 'tools', 'rm'], [['name', 'n']]],
+    ['bot tools add', 'name', ['bot', 'tools', 'add'], [['source', 'https://mcp.example.com']]],
+    ['bot tools connect', 'finish', ['bot', 'tools', 'connect'], [['name', 'linear']]],
     ['bot work list', 'bot', ['bot', 'work', 'list'], []],
     ['bot item list', 'bot', ['bot', 'item', 'list'], []],
     ['bot item add', 'for', ['bot', 'item', 'add'], [['title', 't']]],
@@ -124,6 +128,8 @@ describe('empty selector flags', () => {
       `github.com${REPEATED_FLAG_SEPARATOR}`
     ],
     ['set offline', 'state', ['set', 'offline'], []],
+    ['webhooks calls', 'call', ['webhooks', 'calls'], [['hook', 'hk_1']]],
+    ['webhooks calls', 'call', ['webhooks', 'calls'], [['hook', 'hk_1']], '   '],
     [
       'emulator tap',
       'device',
@@ -155,6 +161,34 @@ describe('empty selector flags', () => {
         ['key', 'PROJ-1'],
         ['body', 'x']
       ]
+    ],
+    ['reference add', 'url', ['reference', 'add'], [['worktree', 'name:api']]],
+    // A blank entry among --url/--key values used to attach or detach fewer links than named.
+    [
+      'reference add (blank among urls)',
+      'url',
+      ['reference', 'add'],
+      [['worktree', 'name:api']],
+      `https://github.com/acme/api/pull/1${REPEATED_FLAG_SEPARATOR}`
+    ],
+    ['reference remove', 'key', ['reference', 'remove'], [['worktree', 'name:api']]],
+    [
+      'reference remove (blank among keys)',
+      'key',
+      ['reference', 'remove'],
+      [
+        ['worktree', 'name:api'],
+        ['url', 'https://github.com/acme/api/pull/1']
+      ],
+      `key-1${REPEATED_FLAG_SEPARATOR}`
+    ],
+    ['worktree create', 'reference', ['worktree', 'create'], [['name', 'api']]],
+    [
+      'worktree create (blank among references)',
+      'reference',
+      ['worktree', 'create'],
+      [['name', 'api']],
+      `https://github.com/acme/api/pull/1${REPEATED_FLAG_SEPARATOR}`
     ],
     [
       'reference add',
@@ -275,6 +309,14 @@ describe('empty selector flags', () => {
       ['bot', 'reply'],
       [['text', 'Notes attached']],
       `src/a.ts:1:looks good${REPEATED_FLAG_SEPARATOR}`
+    ],
+    // A blank repeated --ref used to archive or label only the mails that survived the drop.
+    [
+      'gmail archive (blank among refs)',
+      'ref',
+      ['gmail', 'archive'],
+      [],
+      `gmail:thread:2${REPEATED_FLAG_SEPARATOR}`
     ],
     ['slack read', 'before', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     ['slack read', 'download', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],

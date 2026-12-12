@@ -4,13 +4,8 @@ import type { DocPreviewFileFailureReason } from '../../../shared/document-previ
 import { FONT_FILE_MIME_TYPES } from '../../../shared/file-preview/font-file-extensions'
 import { MEDIA_FILE_MIME_TYPES } from '../../../shared/file-preview/media-mime-types'
 import { isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
-import {
-  DOC_PREVIEW_FILE_CHANGED_MESSAGE,
-  type DocPreviewFileChunk
-} from '../../../shared/document-preview/doc-preview-file-access'
 import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 import {
-  getDocPreviewGrant,
   resolveDocPreviewAuthorityPaths,
   resolveDocPreviewCandidatePath,
   resolveDocPreviewTargetPath,
@@ -26,7 +21,8 @@ import {
 import {
   openGrantedDocPreviewMedia,
   openWorkspaceDocPreviewMedia,
-  readRuntimeDocPreviewChunk,
+  readGrantedDocPreviewFileInChunks,
+  readRuntimeDocPreviewFileInChunks,
   RUNTIME_TOO_LARGE_ERROR,
   type DocPreviewMediaRequest,
   type DocPreviewMediaSource
@@ -36,8 +32,6 @@ import { REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE } from '../../media/remote-file-
 import { translateMain } from '../../i18n/main-i18n'
 
 const DOC_PREVIEW_READ_TIMEOUT_MS = 15_000
-// Why: under files.readDocPreviewChunk's 512 KiB cap, and a multiple of 3 so its base64 has no padding.
-const DOC_PREVIEW_CHUNK_BYTES = 384 * 1024
 
 const UNSERVABLE_ASSET_PREVIEW_MESSAGE = 'This workspace cannot send this file type to a preview.'
 
@@ -158,44 +152,6 @@ async function readRuntimeDocPreviewFile(
   }
 }
 
-/** A file too large for one reply, read by range under the same grant checks as a whole read. */
-async function readRuntimeDocPreviewFileInChunks(
-  grant: DocPreviewGrant,
-  environmentId: string,
-  params: RuntimeDocPreviewReadParams
-): Promise<{ bytes: Buffer; mimeType?: string }> {
-  const chunks: Buffer[] = []
-  let first: DocPreviewFileChunk | null = null
-  let offset = 0
-  do {
-    // Why: a closed preview revokes its grant; stop paging a file nobody will see.
-    if (!getDocPreviewGrant(grant.id)) {
-      throw new Error('Not found')
-    }
-    const chunk = await readRuntimeDocPreviewChunk(
-      environmentId,
-      params,
-      offset,
-      DOC_PREVIEW_CHUNK_BYTES
-    )
-    first ??= chunk
-    const bytes = Buffer.from(chunk.contentBase64, 'base64')
-    // Why: every chunk reports the opened file's version, so a rewrite between chunks is never spliced.
-    if (
-      bytes.length === 0 ||
-      offset + bytes.length > first.size ||
-      chunk.size !== first.size ||
-      chunk.mtimeMs !== first.mtimeMs ||
-      chunk.ctimeMs !== first.ctimeMs
-    ) {
-      throw new Error(DOC_PREVIEW_FILE_CHANGED_MESSAGE)
-    }
-    chunks.push(bytes)
-    offset += bytes.length
-  } while (offset < first.size)
-  return { bytes: Buffer.concat(chunks), mimeType: first.mimeType }
-}
-
 function notFoundOutcome(message = 'Not found'): DocPreviewReadOutcome {
   return { ok: false, status: 404, reason: 'unreadable', message }
 }
@@ -262,7 +218,22 @@ export async function readDocPreviewFile(
       const { grantedFile } = terminalRead
       // Classify the host's target, so a media-named link can't stream another file type.
       if (!media || !isDocPreviewMediaPath(grantedFile.absolutePath)) {
-        return toOutcome(await readDocPreviewGrantedFile(grantedFile), contentType)
+        try {
+          return toOutcome(await readDocPreviewGrantedFile(grantedFile), contentType)
+        } catch (error) {
+          if (!isTooLargeReadError(error)) {
+            throw error
+          }
+          const paged = await readGrantedDocPreviewFileInChunks(
+            grant,
+            grantedFile,
+            mediaRequest.signal
+          )
+          // The sniff the host applies to a whole text read.
+          return !paged.mimeType && isBinaryBuffer(paged.bytes)
+            ? UNSUPPORTED_ASSET_OUTCOME
+            : { ok: true, bytes: paged.bytes, contentType }
+        }
       }
       const source = await openGrantedDocPreviewMedia(grant, grantedFile, mediaRequest).catch(
         (error: unknown) => {

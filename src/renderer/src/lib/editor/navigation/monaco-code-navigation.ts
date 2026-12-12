@@ -29,6 +29,7 @@ import {
   getNavigationModelInstanceId,
   hydrateCrossFilePreviewModels
 } from './monaco-navigation-preview-models'
+import { registerAstEditorFeatures } from './monaco-ast-editor-features'
 import {
   registerExtraNavigationProviders,
   STANDALONE_FILE_HOST
@@ -237,10 +238,13 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
     }
   )
 
-  const extraDisposables = registerExtraNavigationProviders(monaco, {
-    resolveModelNavContext,
-    rememberCrossFileTarget
-  })
+  const extraDisposables = [
+    ...registerExtraNavigationProviders(monaco, {
+      resolveModelNavContext,
+      rememberCrossFileTarget
+    }),
+    ...registerAstEditorFeatures(monaco)
+  ]
 
   return () => {
     openerDisposable.dispose()

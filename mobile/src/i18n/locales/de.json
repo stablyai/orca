@@ -231,7 +231,7 @@
       "offline": "Offline",
       "fontAndSize": "Schriftart und Größe",
       "keyRow": "Tastenleiste",
-      "leaveAppFooter": "Bei Smartphone-Größe müssen CLI-Tools ihre Anzeige nicht neu aufbauen.",
+      "leaveAppFooter": "Timer stellen die Desktopgröße wieder her.",
       "noComputers": "Noch keine Computer gekoppelt.",
       "pinchFooter": "In einem Terminal mit zwei Fingern auf- oder zuziehen, um die Größe zu ändern.",
       "reorderKeys": "Tasten neu anordnen",
@@ -247,7 +247,7 @@
       "predictiveEchoStyleDim": "Abgedunkelt",
       "predictiveEchoStyleNone": "Keine",
       "typingHeading": "Eingabe",
-      "predictiveEchoFooter": "Vorausschauendes lokales Echo zeigt getippte Zeichen bei langsamen Verbindungen sofort an. Passwörter und Ansichten mit ausgeblendetem Cursor bleiben verborgen.",
+      "predictiveEchoFooter": "Zeigt Eingaben vor der Hostantwort.",
       "predictiveEcho": "Vorausschauendes lokales Echo",
       "predictiveEchoStyle": "Stil für vorausgesagten Text"
     },
@@ -2092,6 +2092,23 @@
       "viewedFile": "{{path}} angesehen"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} Updates",
+        "memoryUpdated": "Speicher aktualisiert",
+        "toolAdded": "Tool hinzugefügt",
+        "importDone": "Import abgeschlossen",
+        "ran": "Ausgeführt",
+        "automationCreated": "Automatisierung erstellt",
+        "automationUpdated": "Automatisierung aktualisiert",
+        "waitOver": "Wartezeit vorbei"
+      },
+      "botRequest": {
+        "asked": "Anfrage an",
+        "handedTo": "Übergeben an"
+      },
+      "clientAsk": {
+        "pairedComputer": "Gekoppelter Computer"
+      },
       "slashCommandDescriptions": {
         "newChat": "Neuen Chat starten",
         "compactContext": "Gesprächskontext komprimieren",
@@ -4679,7 +4696,6 @@
       "voice": "Spracheingabe"
     },
     "nativeChatSettingsScreen": {
-      "defaultViewFooter": "Einzelne Sitzungen lassen sich über ihr Menü umschalten (gedrückt halten).",
       "openInChat": "Agentensitzungen im Chat öffnen"
     },
     "menuScreen": {
@@ -4688,7 +4704,7 @@
     },
     "nativeChatText": {
       "heading": "TEXT",
-      "footer": "Im Chat mit zwei Fingern auf- oder zuziehen, um die Größe zu ändern; sie wird hier gespeichert.",
+      "footer": "Chattext mit zwei Fingern zoomen.",
       "size": "Textgröße",
       "sizeDefault": "Standard",
       "sizePoints": "{{size}} pt",
@@ -4703,10 +4719,7 @@
       "spacingCompact": "Kompakt",
       "spacingDefault": "Standard",
       "spacingRelaxed": "Weit",
-      "reset": "Texteinstellungen zurücksetzen",
-      "previewQuestion": "Warum schlägt der Resume-Test sporadisch fehl?",
-      "previewTools": "3 Dateien gelesen · pnpm test ausgeführt",
-      "previewAnswer": "Der Test wartet auf `setTimeout(0)`, während der Stream noch geleert wird, und besteht daher nur, wenn der Flush zuerst fertig ist."
+      "reset": "Texteinstellungen zurücksetzen"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Zustellungseinstellungen konnten nicht geladen werden. Für einen neuen Versuch diese Ansicht erneut öffnen.",

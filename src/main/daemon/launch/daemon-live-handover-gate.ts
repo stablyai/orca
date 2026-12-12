@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises'
+import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import { resolveDetachedRustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
+import { DaemonConnectionLostError, DaemonRequestTimeoutError } from '../protocol/daemon-errors'
 import { cgroupPathFromProc, scopeUnitFromCgroupPath } from '../process-scopes/daemon-cgroup-scope'
 import {
   isDaemonScopeUnit,
@@ -86,7 +88,65 @@ export function describeHandoverDeclineReason(reason: string | undefined): strin
   if (reason === 'detached_rust_host_inactive' || reason === 'non_rust_sessions_present') {
     return 'this install has no terminal host that can move running sessions'
   }
+  if (reason === 'private_host_active') {
+    return 'updated daemon already owns active terminals on a private host'
+  }
+  if (reason === 'handover_export_in_progress') {
+    return 'target daemon is already exporting or retiring'
+  }
+  if (reason === 'handover_import_in_progress') {
+    return 'target daemon already has a handover import in progress'
+  }
+  if (reason === 'spawns_in_flight') {
+    return 'target daemon has terminal spawns in flight'
+  }
   return reason || 'incumbent declined handover'
+}
+
+function safeLowerErrorMessage(error: unknown): string {
+  try {
+    return (error instanceof Error ? error.message : String(error)).toLowerCase()
+  } catch {
+    return ''
+  }
+}
+
+export function classifyHandoverFailureDetail(
+  error: unknown,
+  stage: 'connect' | 'staged_launch' | 'export' | 'import' | 'rebind'
+): RustNativeDaemonLaunchDetail {
+  const msg = safeLowerErrorMessage(error)
+  if (msg.includes('private host is active')) {
+    return 'private_host_active'
+  }
+  if (msg.includes('timed out connecting') || msg.includes('timed out waiting')) {
+    return 'connect_timeout'
+  }
+  if (stage === 'connect') {
+    return msg.includes('timed out') || msg.includes('timeout')
+      ? 'connect_timeout'
+      : 'connect_failed'
+  }
+  if (stage === 'staged_launch') {
+    return 'staged_launch_failed'
+  }
+  if (stage === 'rebind') {
+    return 'rebind_failed'
+  }
+  if (
+    error instanceof DaemonRequestTimeoutError ||
+    msg.includes('timed out') ||
+    msg.includes('timeout')
+  ) {
+    return 'rpc_timeout'
+  }
+  if (error instanceof DaemonConnectionLostError) {
+    return 'connect_failed'
+  }
+  if (stage === 'import') {
+    return 'adopt_failed'
+  }
+  return 'other'
 }
 
 export function logKeepingRunningDaemon(reason: string): void {

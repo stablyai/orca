@@ -197,9 +197,7 @@ class BrowserSessionRegistry {
 
   /** Called after startup has materialized the known profile sessions. */
   profileIdForSession(candidate: Electron.Session): string | null {
-    return (
-      this.listProfiles().find((p) => session.fromPartition(p.partition) === candidate)?.id ?? null
-    )
+    return this.profiles.idForSession(candidate, (partition) => session.fromPartition(partition))
   }
 
   /** The local browser profile a partition belongs to; tabs attach only in these. */
