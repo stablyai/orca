@@ -262,6 +262,25 @@ describe('terminal path helpers', () => {
   )
 
   it.each([
+    ['  in "/home/u/app/ci.yaml", line 12, column 5', 8, '/home/u/app/ci.yaml', 12, 5],
+    ['/home/u/app/a.js: line 12, col 5, Missing semicolon.', 3, '/home/u/app/a.js', 12, 5],
+    ['see src/a.ts line 3, column 5x', 5, 'src/a.ts', 3, null],
+    ['  in "/home/u/app/ci.yaml", line 12, column 5x', 8, '/home/u/app/ci.yaml', 12, null],
+    [
+      '  in "/home/u/app/ci.yaml", line 12, column 99999999999999999999',
+      8,
+      '/home/u/app/ci.yaml',
+      12,
+      null
+    ]
+  ])(
+    'reads the column printed after the line in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
     ['boom at a.pl line 3.', 9, 'a.pl', 3],
     ['boom at /home/u/lib/Foo.pm line 42, <STDIN> line 1.', 12, '/home/u/lib/Foo.pm', 42],
     ['PHP Warning:  Undefined variable $y in /home/u/a.php on line 12', 41, '/home/u/a.php', 12],
