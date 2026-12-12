@@ -277,7 +277,7 @@ jobs:
           retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
             const deadline = Date.now() + 15 * 60_000
-            const pollIntervalMs = 3_000
+            const pollIntervalMs = 15_000
             const maxTransientRetries = 5
             let consecutiveErrors = 0
             const isTransientError = (error) => {
@@ -306,7 +306,7 @@ jobs:
               } else if (String(headers['x-ratelimit-remaining']) === '0') {
                 const resetMs = Number(headers['x-ratelimit-reset']) * 1000 - Date.now() + 1000
                 if (Number.isFinite(resetMs) && resetMs > fallbackMs) {
-                  delayMs = Math.min(resetMs, 60_000)
+                  delayMs = Math.min(resetMs, 5 * 60_000)
                 }
               }
               return delayMs
@@ -547,13 +547,7 @@ jobs:
         if: steps.mobile-web-cache.outputs.cache-hit != 'true'
       - uses: ./.github/actions/build-mobile-web-bundle
         if: steps.mobile-web-cache.outputs.cache-hit != 'true'
-      - name: Save mobile web bundle cache on non-PR runs
-        if: ${{ !inputs.disable_cache && github.event_name != 'pull_request' && steps.mobile-web-cache.outputs.cache-hit != 'true' }}
-        continue-on-error: true
-        uses: actions/cache/save@v5
-        with:
-          path: out/mobile-web
-          key: orcad-mobile-web-v1-${{ hashFiles('mobile/**', 'src/shared/**', 'config/scripts/build/mobile-web-app/**', 'pnpm-lock.yaml') }}
+      # Upload the run artifact before saving the Actions cache so persistence lanes unblock immediately.
       - uses: actions/upload-artifact@v7
         with:
           name: orcad-mobile-web-bundle
@@ -561,6 +555,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
+      - name: Save mobile web bundle cache on non-PR runs
+        if: ${{ !inputs.disable_cache && github.event_name != 'pull_request' && steps.mobile-web-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: out/mobile-web
+          key: orcad-mobile-web-v1-${{ hashFiles('mobile/**', 'src/shared/**', 'config/scripts/build/mobile-web-app/**', 'pnpm-lock.yaml') }}
 
   linux_glibc_floor:
     needs: [changes, mobile_web_bundle]
@@ -904,8 +905,8 @@ jobs:
           retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
             const deadline = Date.now() + 35 * 60_000
-            const pollIntervalMs = 15_000
-            const maxTransientRetries = 5
+            const pollIntervalMs = 30_000
+            const maxTransientRetries = 10
             let consecutiveErrors = 0
             const isTransientError = (error) => {
               const status = error?.status ?? error?.response?.status
@@ -933,7 +934,7 @@ jobs:
               } else if (String(headers['x-ratelimit-remaining']) === '0') {
                 const resetMs = Number(headers['x-ratelimit-reset']) * 1000 - Date.now() + 1000
                 if (Number.isFinite(resetMs) && resetMs > fallbackMs) {
-                  delayMs = Math.min(resetMs, 60_000)
+                  delayMs = Math.min(resetMs, 5 * 60_000)
                 }
               }
               return delayMs

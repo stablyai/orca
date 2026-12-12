@@ -1,6 +1,5 @@
 import { createHash, type Hash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { open, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   ORCAD_VERSION,
@@ -11,7 +10,8 @@ import {
   writeOrcadArtifactVerificationRecord,
   type OrcadArtifactVerificationRecord
 } from './orcad-artifact-verification-record'
-import { fileSha256 } from '../../node-runtime/pinned-runtime-materializer'
+
+const HASH_BUFFER_BYTES = 256 * 1024
 
 export type ArtifactSource = { filename: string; path: string; executable?: boolean }
 export type ExpectedSha256 = { sha256: string; label: string }
@@ -59,6 +59,7 @@ export async function verifiedArtifactIdentity(
       signed: record.sources
     }
   }
+  const buffer = Buffer.allocUnsafe(HASH_BUFFER_BYTES)
   const combined = createHash('sha256')
   const sourceHashes = new Map<string, string>()
   const signed: SignedSource[] = []
@@ -67,7 +68,7 @@ export async function verifiedArtifactIdentity(
     if (!want) {
       throw new Error(`Packaged orcad template manifest omits ${source.filename}`)
     }
-    const actual = await hashSourceInto(source.path, combined)
+    const actual = await hashArtifactFile(source.path, buffer, combined)
     if (actual !== want.sha256) {
       throw new Error(
         `${want.label} checksum mismatch: expected ${want.sha256}, got ${actual ?? 'missing'}`
@@ -93,12 +94,26 @@ export async function verifiedArtifactIdentity(
   }
 }
 
-async function hashSourceInto(path: string, combined: Hash): Promise<string | null> {
+async function hashArtifactFile(
+  path: string,
+  buffer: Buffer,
+  combined?: Hash
+): Promise<string | null> {
   const own = createHash('sha256')
   try {
-    for await (const chunk of createReadStream(path)) {
-      combined.update(chunk)
-      own.update(chunk)
+    const file = await open(path, 'r')
+    try {
+      while (true) {
+        const { bytesRead } = await file.read(buffer, 0, buffer.length, null)
+        if (bytesRead === 0) {
+          break
+        }
+        const chunk = buffer.subarray(0, bytesRead)
+        combined?.update(chunk)
+        own.update(chunk)
+      }
+    } finally {
+      await file.close()
     }
   } catch {
     return null
@@ -197,8 +212,12 @@ export async function isCompleteArtifact(
     if ((await readFile(join(dir, ORCAD_VERSION_FILENAME), 'utf8')).trim() !== fullVersion) {
       return false
     }
+    const buffer = Buffer.allocUnsafe(HASH_BUFFER_BYTES)
     for (const source of sources) {
-      if ((await fileSha256(join(dir, source.filename))) !== sourceHashes.get(source.filename)) {
+      if (
+        (await hashArtifactFile(join(dir, source.filename), buffer)) !==
+        sourceHashes.get(source.filename)
+      ) {
         return false
       }
     }

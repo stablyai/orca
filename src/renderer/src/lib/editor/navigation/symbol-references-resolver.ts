@@ -128,7 +128,8 @@ export async function resolveSymbolReferences(
         wholeWord: true,
         includePattern: includePattern || undefined,
         excludePattern: buildRipgrepExcludePattern(normalizedCurrentRel),
-        maxResults: MAX_RIPGREP_REFERENCE_RESULTS
+        maxResults: MAX_RIPGREP_REFERENCE_RESULTS,
+        searchLane: 'navigation'
       },
       request.signal
     )
