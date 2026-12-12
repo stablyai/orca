@@ -247,6 +247,7 @@ export async function codexSettingsOverrideAccount(
       )
         ? user.projects
         : undefined
+    // A trusted thread config cannot prove that the app-server replaced its authenticated store.
     if (overridesSubscriptionProvider(effective)) {
       return true
     }

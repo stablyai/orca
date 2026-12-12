@@ -5,6 +5,9 @@ import { codexSystemRequirementsPaths } from './codex-system-requirements-path'
 import { macosManagedPreferences } from './macos-managed-preferences'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
+
+const WINDOWS_MANAGED_SETTINGS_TIMEOUT_MS = 4_000
 
 function managedToml(value: unknown): Record<string, unknown> {
   if (typeof value !== 'string') {
@@ -18,25 +21,32 @@ function managedToml(value: unknown): Record<string, unknown> {
   return parseToml(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
 }
 
-export async function codexManagedAccountSettings(
-  home: string
+async function readManagedAccountSettings(
+  home: string,
+  signal?: AbortSignal
 ): Promise<Record<string, unknown>[]> {
   const settings: Record<string, unknown>[] = []
+  const requirements = await codexSystemRequirementsPaths()
+  signal?.throwIfAborted()
   const paths = [
-    ...(await codexSystemRequirementsPaths()),
+    ...requirements,
     process.platform === 'win32'
       ? join(home, 'managed_config.toml')
       : '/etc/codex/managed_config.toml'
   ]
   for (const path of paths) {
+    signal?.throwIfAborted()
     try {
-      settings.push(parseToml(await readAgentAccessFile(path)))
+      const contents = await readAgentAccessFile(path)
+      signal?.throwIfAborted()
+      settings.push(parseToml(contents))
     } catch (error) {
       if (!isDefinitiveAbsence(error)) {
         throw error
       }
     }
   }
+  signal?.throwIfAborted()
   if (process.platform === 'darwin') {
     const preferences = await macosManagedPreferences('com.openai.codex')
     if (preferences === null) {
@@ -54,4 +64,26 @@ export async function codexManagedAccountSettings(
     }
   }
   return settings
+}
+
+export async function codexManagedAccountSettings(
+  home: string
+): Promise<Record<string, unknown>[]> {
+  if (process.platform !== 'win32') {
+    return readManagedAccountSettings(home)
+  }
+  const controller = new AbortController()
+  try {
+    const result = await withTimeoutResult(
+      readManagedAccountSettings(home, controller.signal),
+      WINDOWS_MANAGED_SETTINGS_TIMEOUT_MS
+    )
+    if (!result.ok) {
+      throw new Error('The managed Codex configuration could not be verified.')
+    }
+    return result.value
+  } finally {
+    // A stalled share can finish later; it must not start another read or revive this admission.
+    controller.abort()
+  }
 }

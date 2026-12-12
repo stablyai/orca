@@ -1,5 +1,5 @@
 import { agentAccessDenial } from '../../../shared/agent-accounts/access/agent-access-policy'
-import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, symlink, unlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -161,53 +161,201 @@ it('inherits restrictions through child worktrees and folder workspaces', async 
   )
 })
 
-it('rebuilds project scope when account verification yields to a newly restricted project', async () => {
-  const { root, alpha, store } = await catalog()
-  await isolateAccessSettings(root)
-  const profile = join(root, 'profile')
-  await mkdir(profile)
-  await writeFile(
-    join(profile, '.claude.json'),
-    JSON.stringify({ oauthAccount: { emailAddress: 'engineer@example.org' } })
-  )
-  const policy: AgentAccessPolicy = { projects: {}, accounts: { claude: { saved: ['alpha'] } } }
-  const runtime = {
-    ...store,
-    getProjects: () => [...store.getProjects!(), { id: 'new-project', sourceRepoIds: ['repo-a'] }],
-    getSettings: () => ({
-      agentAccessPolicy: policy,
-      claudeManagedAccounts: [
-        {
-          id: 'saved',
-          email: 'engineer@example.org',
-          managedAuthPath: profile,
-          authMethod: 'subscription-oauth' as const,
-          createdAt: 0,
-          updatedAt: 0,
-          lastAuthenticatedAt: 0
-        }
-      ]
-    })
-  }
-  const reader = vi.mocked(readAgentAccessFile).getMockImplementation()
-  if (!reader) {
-    throw new Error('Synthetic settings reader is unavailable')
-  }
-  vi.mocked(readAgentAccessFile).mockImplementation(async (file) => {
-    const text = await reader(file)
-    if (file === join(profile, '.claude.json')) {
-      policy.projects['new-project'] = { agents: {} }
+it.each([
+  'policy',
+  'repository membership',
+  'folder alias',
+  'physical alias',
+  'repository alias',
+  'lineage',
+  'presentation'
+])(
+  'rechecks %s changes during account verification without blocking unrelated edits',
+  async (kind) => {
+    const { root, alpha, beta, store } = await catalog()
+    await isolateAccessSettings(root)
+    const profile = join(root, 'profile')
+    await mkdir(profile)
+    const alias = join(root, 'alias')
+    await symlink(
+      kind === 'physical alias' ? beta : alpha,
+      alias,
+      process.platform === 'win32' ? 'junction' : 'dir'
+    )
+    await writeFile(
+      join(profile, '.claude.json'),
+      JSON.stringify({ oauthAccount: { emailAddress: 'engineer@example.org' } })
+    )
+    const policy: AgentAccessPolicy = {
+      projects: kind === 'policy' ? {} : { 'new-project': { agents: {} } },
+      accounts: { claude: { saved: ['alpha'] } }
     }
-    return text
-  })
-  await expect(
-    assertProjectAgentAccess({
+    const project = {
+      id: 'new-project',
+      displayName: 'Project',
+      sourceRepoIds:
+        kind === 'policy'
+          ? ['repo-a']
+          : kind === 'repository alias'
+            ? ['alias-repo']
+            : kind === 'folder alias'
+              ? []
+              : ['repo-b'],
+      members:
+        kind === 'folder alias' || kind === 'physical alias'
+          ? [
+              {
+                id: 'folder',
+                displayName: 'Folder',
+                kind: 'folder' as const,
+                sourcePath: kind === 'physical alias' ? alias : beta
+              }
+            ]
+          : []
+    }
+    const repo = { id: 'alias-repo', path: beta }
+    const workspaceId = `repo-a::${alpha}`
+    let parentWorktreeId: string | undefined
+    let presentation = 0
+    const runtime = {
+      ...store,
+      getRepos: () => [...store.getRepos(), repo],
+      getProjects: () => {
+        project.displayName = `Project ${presentation++}`
+        return [...store.getProjects!(), project]
+      },
+      getWorktreeLineage: (id: string) =>
+        id === workspaceId && parentWorktreeId ? { parentWorktreeId } : undefined,
+      getSettings: () => ({
+        agentAccessPolicy: policy,
+        claudeManagedAccounts: [
+          {
+            id: 'saved',
+            email: 'engineer@example.org',
+            managedAuthPath: profile,
+            authMethod: 'subscription-oauth' as const,
+            createdAt: 0,
+            updatedAt: 0,
+            lastAuthenticatedAt: 0
+          }
+        ]
+      })
+    }
+    const reader = vi.mocked(readAgentAccessFile).getMockImplementation()
+    if (!reader) {
+      throw new Error('Synthetic settings reader is unavailable')
+    }
+    let changed = false
+    vi.mocked(readAgentAccessFile).mockImplementation(async (file) => {
+      const text = await reader(file)
+      if (!changed && file === join(profile, '.claude.json')) {
+        changed = true
+        if (kind === 'policy') {
+          policy.projects['new-project'] = { agents: {} }
+        } else if (kind === 'repository membership') {
+          project.sourceRepoIds.push('repo-a')
+        } else if (kind === 'folder alias') {
+          project.members[0].sourcePath = alias
+        } else if (kind === 'physical alias') {
+          await unlink(alias)
+          await symlink(alpha, alias, process.platform === 'win32' ? 'junction' : 'dir')
+        } else if (kind === 'repository alias') {
+          repo.path = alias
+        } else if (kind === 'lineage') {
+          parentWorktreeId = `repo-b::${beta}`
+        }
+      }
+      return text
+    })
+    const launch = assertProjectAgentAccess({
+      store: runtime,
+      workspaceId,
+      cwd: alpha,
+      agent: 'claude',
+      env: { HOME: root, CLAUDE_CONFIG_DIR: profile }
+    })
+    await (kind === 'presentation'
+      ? expect(launch).resolves.toBeUndefined()
+      : expect(launch).rejects.toThrow('not allowed in this project'))
+  }
+)
+
+it.each([true, false])(
+  'verifies a newly matching project account allowlist (saved account allowed: %s)',
+  async (allowed) => {
+    const { root, alpha, store } = await catalog()
+    await isolateAccessSettings(root)
+    const profile = join(root, 'profile')
+    await mkdir(profile)
+    await writeFile(
+      join(profile, '.claude.json'),
+      JSON.stringify({ oauthAccount: { emailAddress: 'engineer@example.org' } })
+    )
+    const project = { id: 'restricted', sourceRepoIds: ['repo-b'] }
+    const policy: AgentAccessPolicy = {
+      projects: {
+        restricted: { agents: { claude: { accountIds: [allowed ? 'saved' : 'other'] } } }
+      },
+      accounts: {}
+    }
+    let pending = true
+    const runtime = {
+      ...store,
+      getProjects: () => {
+        if (pending) {
+          pending = false
+          queueMicrotask(() => {
+            project.sourceRepoIds = ['repo-a']
+          })
+        }
+        return [...store.getProjects!(), project]
+      },
+      getSettings: () => ({
+        agentAccessPolicy: policy,
+        claudeManagedAccounts: [
+          {
+            id: 'saved',
+            email: 'engineer@example.org',
+            managedAuthPath: profile,
+            authMethod: 'subscription-oauth' as const,
+            createdAt: 0,
+            updatedAt: 0,
+            lastAuthenticatedAt: 0
+          }
+        ]
+      })
+    }
+    const launch = assertProjectAgentAccess({
       store: runtime,
       cwd: alpha,
       agent: 'claude',
       env: { HOME: root, CLAUDE_CONFIG_DIR: profile }
     })
-  ).rejects.toThrow('not allowed in this project')
+    await (allowed
+      ? expect(launch).resolves.toBeUndefined()
+      : expect(launch).rejects.toThrow('not allowed in this project'))
+  }
+)
+
+it('allows a dynamic Codex prompt with only Claude account limits and retains applicable denials', async () => {
+  const { alpha, store } = await catalog()
+  const policy: AgentAccessPolicy = { projects: {}, accounts: { claude: { saved: ['alpha'] } } }
+  const input = {
+    store: { ...store, getSettings: () => ({ agentAccessPolicy: policy }) },
+    cwd: alpha,
+    agent: 'codex',
+    command: 'codex -- "$PROMPT"',
+    shell: 'posix' as const,
+    env: {}
+  }
+  await expect(assertProjectAgentAccess(input)).resolves.toBeUndefined()
+  policy.accounts.codex = { saved: ['alpha'] }
+  await expect(assertProjectAgentAccess(input)).rejects.toMatchObject({
+    code: 'project_agent_access_denied'
+  })
+  delete policy.accounts.codex
+  policy.projects.alpha = { agents: {} }
+  await expect(assertProjectAgentAccess(input)).rejects.toThrow('not allowed in this project')
 })
 
 it('rejects Codex API authentication and workspace mismatches even with cached subscription claims', async () => {

@@ -141,6 +141,17 @@ it('checks each project layer against explicit trust before accepting file crede
       `[projects.${root}]\ntrust_level="trusted"\n[projects.${child}]\ntrust_level="untrusted"`
     )
     await expect(verify()).resolves.toBeUndefined()
+    const trusted = `[projects.${root}]\ntrust_level="trusted"\n[projects.${child}]\ntrust_level="trusted"`
+    const file = 'cli_auth_credentials_store="file"'
+    await writeFile(join(nested, '.codex', 'config.toml'), file)
+    // Direct trust does not establish which cwd or cloud snapshot authenticated an app-server.
+    await writeFile(config, `${keyring}\n${trusted}`)
+    await expect(verify()).resolves.toBeUndefined()
+    await writeFile(config, `${file}\n${trusted}`)
+    await expect(verify()).resolves.toBeUndefined()
+    await writeFile(join(f.cwd, '.codex', 'config.toml'), file)
+    await expect(verify()).resolves.toBe('codex-saved')
+    await expect(verify(['-c', keyring])).resolves.toBeUndefined()
   } finally {
     await f.dispose()
   }

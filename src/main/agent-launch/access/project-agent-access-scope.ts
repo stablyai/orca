@@ -16,6 +16,12 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
+import {
+  accountProvider,
+  AgentAccessPolicySchema,
+  type AgentAccessPolicy
+} from '../../../shared/agent-accounts/access/agent-access-policy'
+import { ProjectAgentAccessError } from './project-agent-access-error'
 
 export type AgentAccessScopeStore = {
   getRepos(): readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[]
@@ -26,6 +32,40 @@ export type AgentAccessScopeStore = {
     key: WorkspaceKey
   ) => { parentWorkspaceKey: WorkspaceKey } | null | undefined
   getFolderWorkspace?: (id: string) => { folderPath: string; projectId?: string } | null | undefined
+}
+
+export function readAccessPolicy(store: {
+  getSettings(): { agentAccessPolicy?: AgentAccessPolicy }
+}) {
+  const raw = store.getSettings().agentAccessPolicy
+  if (raw === undefined) {
+    return undefined
+  }
+  const parsed = AgentAccessPolicySchema.safeParse(raw)
+  if (!parsed.success) {
+    throw new ProjectAgentAccessError('Agent access: the saved policy could not be verified.')
+  }
+  return parsed.data
+}
+
+export function policyProjectIds(
+  policy: AgentAccessPolicy | undefined,
+  agent: string
+): Set<string> {
+  return new Set([
+    ...Object.keys(policy?.projects ?? {}).filter(
+      (id) => policy?.projects[id].agents !== undefined
+    ),
+    ...Object.values(policy?.accounts[accountProvider(agent)] ?? {}).flat()
+  ])
+}
+
+export function scopeCoversPolicy(
+  projectIds: ReadonlySet<string>,
+  policy: AgentAccessPolicy | undefined,
+  agent: string
+) {
+  return [...policyProjectIds(policy, agent)].every((id) => projectIds.has(id))
 }
 
 // A stale registration can be ignored. An unreadable alias might still own the launch directory.
@@ -78,10 +118,34 @@ export async function projectAgentAccessScope(
   store: AgentAccessScopeStore,
   workspaceId: string,
   cwd: string,
-  relevantProjectIds?: ReadonlySet<string>
+  relevantProjectIds?: ReadonlySet<string>,
+  observeMembership?: (isCurrent: () => boolean) => void
 ): Promise<{ projectIds: string[]; ancestorProjectScopes: string[][] }> {
-  const catalog = (store.getProjects?.() ?? []).filter(
-    (project) => !relevantProjectIds || relevantProjectIds.has(project.id)
+  const observations: (() => boolean)[] = []
+  const snapshot = <T>(read: () => T): T => {
+    const value = read()
+    if (observeMembership) {
+      const key = JSON.stringify(value)
+      observations.push(() => JSON.stringify(read()) === key)
+    }
+    return value
+  }
+  const catalog = snapshot(() =>
+    (store.getProjects?.() ?? [])
+      .filter((project) => !relevantProjectIds || relevantProjectIds.has(project.id))
+      .map((project) => ({
+        id: project.id,
+        sourceRepoIds: [...project.sourceRepoIds],
+        members: (project.members ?? [])
+          .map((member) => ({
+            repoId: member.repoId,
+            sourcePath:
+              !member.sourceHostId || member.sourceHostId === 'local'
+                ? member.sourcePath
+                : undefined
+          }))
+          .filter((member) => member.repoId || member.sourcePath)
+      }))
   )
   const relevantRepoIds = new Set(
     catalog.flatMap((project) => [
@@ -89,7 +153,7 @@ export async function projectAgentAccessScope(
       ...(project.members ?? []).flatMap((member) => (member.repoId ? [member.repoId] : []))
     ])
   )
-  const repos = await Promise.all(
+  const repoPaths = snapshot(() =>
     store
       .getRepos()
       .filter(
@@ -97,17 +161,17 @@ export async function projectAgentAccessScope(
           getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
           (!relevantProjectIds || relevantRepoIds.has(repo.id))
       )
-      .map(async (repo) => ({ id: repo.id, root: await registeredRoot(repo.path) }))
+      .map((repo) => ({ id: repo.id, path: repo.path }))
+  )
+  const repos = await Promise.all(
+    repoPaths.map(async (repo) => ({ id: repo.id, root: await registeredRoot(repo.path) }))
   )
   const projects = await Promise.all(
     catalog.map(async (project) => ({
       ...project,
       roots: await Promise.all(
         (project.members ?? [])
-          .filter(
-            (member) =>
-              member.sourcePath && (!member.sourceHostId || member.sourceHostId === 'local')
-          )
+          .filter((member) => member.sourcePath)
           .map((member) => registeredRoot(member.sourcePath!))
       )
     }))
@@ -146,6 +210,7 @@ export async function projectAgentAccessScope(
   const seen = new Set<string>()
   let cursor: string | null = selected === FLOATING_TERMINAL_WORKTREE_ID ? null : selected || null
   while (cursor) {
+    const current = cursor
     if (seen.has(cursor)) {
       throw new Error('Agent access: workspace ancestry is inconsistent.')
     }
@@ -161,11 +226,14 @@ export async function projectAgentAccessScope(
         await projectsAt(
           cursor === selected ? canonicalCwd : root,
           worktree.repoId,
-          store.getWorktreeMeta(cursor)?.projectId
+          snapshot(() => store.getWorktreeMeta(current)?.projectId)
         )
       )
     } else if (key?.type === 'folder') {
-      const folder = store.getFolderWorkspace?.(key.folderWorkspaceId)
+      const folder = snapshot(() => {
+        const value = store.getFolderWorkspace?.(key.folderWorkspaceId)
+        return value && { folderPath: value.folderPath, projectId: value.projectId }
+      })
       if (!folder) {
         throw new Error('Agent access: workspace ownership could not be verified.')
       }
@@ -179,20 +247,29 @@ export async function projectAgentAccessScope(
     } else {
       throw new Error('Agent access: workspace ownership could not be verified.')
     }
-    const parent = store.getWorkspaceLineage?.(
-      key?.type === 'folder' ? `folder:${key.folderWorkspaceId}` : worktreeWorkspaceKey(cursor)
-    )
-    const parsed = parent && parseWorkspaceKey(parent.parentWorkspaceKey)
+    const lineageKey =
+      key?.type === 'folder'
+        ? (`folder:${key.folderWorkspaceId}` as const)
+        : worktreeWorkspaceKey(cursor)
+    const parent = snapshot(() => store.getWorkspaceLineage?.(lineageKey)?.parentWorkspaceKey)
+    const parsed = parent && parseWorkspaceKey(parent)
     cursor =
       parsed?.type === 'worktree'
         ? parsed.worktreeId
         : parsed?.type === 'folder'
           ? `folder:${parsed.folderWorkspaceId}`
-          : (store.getWorktreeLineage?.(cursor)?.parentWorktreeId ?? null)
+          : (snapshot(() => store.getWorktreeLineage?.(current)?.parentWorktreeId) ?? null)
   }
   if (levels.length === 0) {
     levels.push(await projectsAt(canonicalCwd))
   }
   const scopes = levels.map((_, index) => [...new Set(levels.slice(index).flat())])
+  observeMembership?.(() => {
+    try {
+      return observations.every((isCurrent) => isCurrent())
+    } catch {
+      return false
+    }
+  })
   return { projectIds: scopes[0], ancestorProjectScopes: scopes.slice(1) }
 }

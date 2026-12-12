@@ -23,7 +23,7 @@ it('uses the Windows system credential store even when launch variables point el
   try {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
     const result = { stdout: 'D:\\System Data', stderr: '', code: 0, timedOut: false, signal: null }
-    const lookup = vi.spyOn(host, 'runProcess').mockResolvedValue(result)
+    const lookup = vi.spyOn(host, 'runProcess').mockResolvedValue({ ...result, timedOut: true })
     vi.spyOn(requirements, 'codexSystemRequirementsPaths').mockResolvedValue([
       'D:\\System Data\\OpenAI\\Codex\\requirements.toml'
     ])
@@ -32,6 +32,10 @@ it('uses the Windows system credential store even when launch variables point el
       file === 'D:\\System Data\\OpenAI\\Codex\\config.toml' ? systemConfig : ''
     )
     const env = { ProgramData: 'C:\\unrelated', CODEX_HOME: 'C:\\synthetic\\account' }
+    await expect(
+      codexSettingsOverrideAccount(env, ['-c', 'cli_auth_credentials_store=file'])
+    ).resolves.toBe(true)
+    lookup.mockResolvedValue(result)
     await expect(codexSettingsOverrideAccount(env)).resolves.toBe(true)
     await expect(
       codexSettingsOverrideAccount(env, ['-c', 'cli_auth_credentials_store=file'])

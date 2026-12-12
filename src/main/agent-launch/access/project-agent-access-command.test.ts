@@ -7,11 +7,49 @@ import { accountAccessConfigFixture } from './account-access-config.test-fixture
 import { AGENT_IDENTITY_ENV_KEYS } from './project-agent-access-environment'
 import { assertProjectAgentAccess } from './project-agent-access'
 import { assertPreparedPtyAgentAccess } from './project-agent-access-pty'
-import { agentAccessCommandContext } from './agent-access-command-args'
+import { agentAccessCommandAgent, agentAccessCommandContext } from './agent-access-command-args'
+import { ProjectAgentAccessError } from './project-agent-access-error'
 
 vi.mock('./agent-access-settings-reader', () => ({ readAgentAccessFile: vi.fn() }))
 
 afterEach(() => vi.unstubAllEnvs())
+
+it('refuses excessive launcher nesting in identity and fallback parsing without a policy bypass', async () => {
+  const f = await accountAccessConfigFixture()
+  try {
+    const input = { cwd: f.cwd, env: f.env, shell: 'posix' as const }
+    const command = `${'command '.repeat(128)}claude`
+    const opaque = `${'command '.repeat(128)}CLAUDE_CONFIG_DIR="$SYNTHETIC_HOME" claude`
+    for (const nested of [command, opaque]) {
+      expect(() => agentAccessCommandContext(nested, f.env, f.cwd, 'posix')).toThrow(
+        ProjectAgentAccessError
+      )
+      expect(() => agentAccessCommandAgent(nested, 'posix')).toThrow(ProjectAgentAccessError)
+      await expect(
+        assertProjectAgentAccess({ ...input, store: f.store, command: nested })
+      ).rejects.toThrow('launcher nesting could not be verified')
+    }
+    for (const policy of [undefined, { projects: {}, accounts: {} }]) {
+      const store = {
+        ...f.store,
+        getSettings: () => ({ ...f.settings, agentAccessPolicy: policy })
+      }
+      await expect(assertProjectAgentAccess({ ...input, store, command })).resolves.toBeUndefined()
+    }
+    await expect(assertProjectAgentAccess({ store: f.store, env: f.env })).resolves.toBeUndefined()
+    const unsets = 'command exec env -u ANTHROPIC_API_KEY claude'
+    const env = { ...f.env, ANTHROPIC_API_KEY: 'synthetic-key' }
+    expect(agentAccessCommandContext(unsets, env, f.cwd, 'posix')?.env.ANTHROPIC_API_KEY).toBe(
+      undefined
+    )
+    expect(agentAccessCommandAgent(unsets, 'posix')).toBe('claude')
+    await expect(
+      assertProjectAgentAccess({ ...input, store: f.store, command: unsets, env })
+    ).resolves.toBeUndefined()
+  } finally {
+    await f.dispose()
+  }
+})
 
 it('checks the actual Codex arguments through image wrappers and rejects forbidden headless launches', async () => {
   const f = await accountAccessConfigFixture()

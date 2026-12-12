@@ -23,9 +23,10 @@ it.each(['resume', 'fresh'] as const)(
       const providerSession = { key: 'session_id' as const, id }
       const config = {
         agentCommand: command,
-        agentArgs: '--model synthetic',
+        agentArgs: '--teammate-mode auto',
         agentEnv: { SYNTHETIC_LAUNCH: 'configured' }
       }
+      const preparedEnv = { ...config.agentEnv, ORCA_AGENT_TEAMS_TEAM_ID: 'synthetic-leader' }
       const deps: PtySpawnIpcDeps = {
         ...makeRuntimePtySpawnTestDeps(),
         getSettings: undefined,
@@ -55,9 +56,10 @@ it.each(['resume', 'fresh'] as const)(
         sessionId: 'synthetic-codex-config'
       })
       ctx.effectiveSessionId = ctx.args.sessionId
-      ctx.effectiveLaunchConfig = config
+      // The previous spawn phase refreshed the Teams environment for this pane.
+      ctx.effectiveLaunchConfig = { ...config, agentEnv: preparedEnv }
       ctx.cwd = root
-      ctx.baseEnv = { HOME: root, CODEX_HOME: home }
+      ctx.baseEnv = { HOME: root, CODEX_HOME: home, ...preparedEnv }
       ctx.deps = {
         ...deps,
         prepareCodexResumeHome: (args) =>
@@ -73,9 +75,11 @@ it.each(['resume', 'fresh'] as const)(
       expect(ctx.launchCommand).toBe(outcome === 'resume' ? command : 'codex')
       expect(ctx.effectiveLaunchConfig).toEqual({
         ...config,
+        agentEnv: preparedEnv,
         agentCommand: outcome === 'resume' ? command : 'codex'
       })
       expect(config.agentCommand).toBe(command)
+      expect(config.agentEnv).toEqual({ SYNTHETIC_LAUNCH: 'configured' })
     } finally {
       await rm(root, { recursive: true, force: true })
     }

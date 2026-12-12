@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { realpath, rm, writeFile } from 'node:fs/promises'
+import { join, sep } from 'node:path'
 import * as os from 'node:os'
 import * as bounded from '../../../shared/file-content/node-bounded-file-reader'
 import * as registry from '../../windows/windows-native-registry'
@@ -94,6 +94,41 @@ it('checks default, registry-selected and legacy Windows requirements without tr
   await expect(read()).resolves.toBe(true)
 })
 
+it('refuses a stalled Windows requirements read even when it completes or rejects after the deadline', async () => {
+  vi.useFakeTimers()
+  try {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const share = '\\\\synthetic.invalid\\policy\\requirements.toml'
+    vi.spyOn(paths, 'codexSystemRequirementsPaths').mockResolvedValue([share])
+    let pending = Promise.withResolvers<string>()
+    vi.mocked(readAgentAccessFile).mockImplementation((path) =>
+      path === share
+        ? pending.promise
+        : Promise.reject(Object.assign(new Error('synthetic absent settings'), { code: 'ENOENT' }))
+    )
+    const read = () =>
+      codexSettingsOverrideAccount({ CODEX_HOME: 'C:\\synthetic\\account' }, [
+        '-c',
+        'cli_auth_credentials_store=file'
+      ])
+    const completedLate = read()
+    await vi.advanceTimersByTimeAsync(4_000)
+    await expect(completedLate).resolves.toBe(true)
+    pending.resolve('cli_auth_credentials_store="file"')
+    await pending.promise
+    await expect(completedLate).resolves.toBe(true)
+    pending = Promise.withResolvers<string>()
+    const rejectedLate = read()
+    await vi.advanceTimersByTimeAsync(4_000)
+    await expect(rejectedLate).resolves.toBe(true)
+    pending.reject(new Error('synthetic share failed after the deadline'))
+    await pending.promise.catch(() => undefined)
+    await expect(rejectedLate).resolves.toBe(true)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it.runIf(process.platform === 'darwin')(
   'refuses managed macOS credential stores and unreadable or malformed managed preferences',
   async () => {
@@ -110,17 +145,26 @@ it.runIf(process.platform === 'darwin')(
       const actualRead = bounded.readNodeFileWithinLimit
       const machine = join(f.root, 'machine.plist')
       const user = join(f.root, 'user.plist')
+      const canonicalRoot = await realpath(f.root)
+      const managedFiles = new Map([
+        ['/Library/Managed Preferences/com.openai.codex.plist', machine],
+        ['/Library/Managed Preferences/synthetic/com.openai.codex.plist', user]
+      ])
+      const unexpectedPaths: string[] = []
       let unreadable = false
       vi.spyOn(bounded, 'readNodeFileWithinLimit').mockImplementation((file, limit, options) => {
-        if (file.startsWith('/Library/Managed Preferences/')) {
+        const target = managedFiles.get(file)
+        if (target) {
           if (unreadable) {
             return Promise.reject(
               Object.assign(new Error('synthetic denied plist'), { code: 'EACCES' })
             )
           }
-          const target =
-            file === '/Library/Managed Preferences/com.openai.codex.plist' ? machine : user
           return actualRead(target, limit, options)
+        }
+        if (![f.root, canonicalRoot].some((root) => file.startsWith(root + sep))) {
+          unexpectedPaths.push(file)
+          return Promise.reject(new Error('unexpected path outside the synthetic settings'))
         }
         return actualRead(file, limit, options)
       })
@@ -159,6 +203,7 @@ it.runIf(process.platform === 'darwin')(
       await rm(user)
       unreadable = true
       await expect(verify()).resolves.toBeUndefined()
+      expect(unexpectedPaths).toEqual([])
     } finally {
       await f.dispose()
     }

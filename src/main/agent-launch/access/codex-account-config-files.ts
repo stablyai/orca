@@ -30,7 +30,8 @@ function disabledByUser(projects: unknown, directory: string): boolean {
   return isRecord(entry) && entry.trust_level === 'untrusted'
 }
 
-// Trust can disable a nearer file override while an ancestor's non-file store still applies.
+// A project's file store cannot prove an app-server's earlier auth cwd or managed cloud settings.
+// Trust can also disable a nearer file override while an ancestor's non-file store still applies.
 export async function projectMayOverrideStore(
   cwd: string,
   home: string,

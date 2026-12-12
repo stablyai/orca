@@ -126,7 +126,7 @@ function HostProjectAgentAccess({
   }
   return (
     <div className="space-y-3">
-      {roster.rosterLoadFailed && (!roster.claudeAccountsLoaded || !roster.codexAccountsLoaded) ? (
+      {roster.rosterLoadFailed ? (
         <p role="alert" className="text-sm text-destructive">
           {t(
             'auto.components.settings.AccountsPane.loadAccountsFailed',

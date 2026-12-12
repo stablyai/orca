@@ -14,6 +14,7 @@ import { normalizeAgentAccessEnvironment } from './project-agent-access-environm
 import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
 import { scanInterpreterArgv } from '../../../shared/agent-status/process/agent-command-line-entrypoint'
 import { codexCommandDirectory } from './codex-command-working-directory'
+import { ProjectAgentAccessError } from './project-agent-access-error'
 import {
   resolveStartupShell,
   tokenizeStartupCommand,
@@ -30,13 +31,20 @@ type CommandContext = {
 
 const POSIX_LAUNCHER = /^(?:command|exec|env)[ \t]+(?:--[ \t]+)?/
 
+function assertCommandUnwrapPass(pass: number): void {
+  if (pass >= 64) {
+    throw new ProjectAgentAccessError('Agent access: launcher nesting could not be verified.')
+  }
+}
+
 /** Identity parsing may fail while a known managed launcher still identifies the agent. */
 export function agentAccessCommandAgent(
   command: string | undefined,
   shell: AgentStartupShell = resolveStartupShell(process.platform)
 ) {
   let rest = extractAgentLaunchCommand(command ?? '').trimStart()
-  while (rest) {
+  for (let pass = 0; rest; pass += 1) {
+    assertCommandUnwrapPass(pass)
     const slice = unwrapAgentCommandSlice(rest, shell)
     const unwrapped = extractAgentLaunchCommand(
       unwrapCodexStartupImageCommand(rest.slice(slice.start, slice.end))
@@ -193,15 +201,15 @@ export function agentAccessCommandContext(
   if (!command) {
     return { command, args: [], env: inputEnv, cwd, scopeCwds: [] }
   }
-  const original = extractAgentLaunchCommand(command).trimStart()
-  let rest = original
+  let rest = extractAgentLaunchCommand(command).trimStart()
   const normalized = normalizeAgentAccessEnvironment(inputEnv)
   if (!normalized) {
     return null
   }
   const env = { ...normalized }
   const scopeCwds: string[] = []
-  while (rest) {
+  for (let pass = 0; rest; pass += 1) {
+    assertCommandUnwrapPass(pass)
     const unwrapped = unwrapCodexStartupImageCommand(rest)
     if (unwrapped !== rest) {
       rest = extractAgentLaunchCommand(unwrapped).trimStart()
