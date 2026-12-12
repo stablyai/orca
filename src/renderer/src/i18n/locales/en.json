@@ -34837,6 +34837,26 @@
   },
   "pullRequestTab": {
     "openAction": "Open pull request",
-    "title": "Pull Request"
+    "title": "Pull Request",
+    "titleInput": "Pull request title",
+    "editTitle": "Edit title",
+    "topBar": {
+      "linkCopied": "{{host}} link copied",
+      "copyFailed": "Could not copy link",
+      "copyLink": "Copy {{host}} link"
+    },
+    "views": "Pull request views",
+    "overview": "Overview",
+    "state": {
+      "merged": "Merged",
+      "closed": "Closed",
+      "draft": "Draft",
+      "open": "Open"
+    },
+    "decision": {
+      "approved": "Approved",
+      "changesRequested": "Changes requested",
+      "reviewRequired": "Review required"
+    }
   }
 }

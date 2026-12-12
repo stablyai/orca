@@ -350,7 +350,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
   )
 
   const handleOpenPR = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
+    (event: React.MouseEvent<HTMLElement>) => {
       if (activeReview?.url) {
         // Use shared link routing for in-app settings and the Shift+Cmd/Ctrl escape hatch.
         openChecksPanelHostedReviewUrl({

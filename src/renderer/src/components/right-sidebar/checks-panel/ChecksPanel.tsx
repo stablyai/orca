@@ -28,6 +28,7 @@ import { useChecksPanelCreateReview } from './review-actions/use-checks-panel-cr
 import { ChecksPanelEmptyContent } from './presentation/empty-content'
 import { ChecksPanelActiveContent } from './presentation/active-content'
 import { ChecksPanelLoadingAnnouncement } from './presentation/checks-panel-loading-announcement'
+import { PullRequestTabView } from '@/components/pull-request-tab/PullRequestTabView'
 import { getChecksPanelRefreshErrorBannerLine } from '../hosted-review/provider-actions/github-refresh-error-copy'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -73,8 +74,7 @@ export function useChecksPanelModel(target: ChecksPanelHostTarget) {
 
 export type ChecksPanelModel = ReturnType<typeof useChecksPanelModel>
 
-export function ChecksPanelBody({ model }: { model: ChecksPanelModel }): React.JSX.Element {
-  const t = useTranslate()
+function deriveChecksPanelBodyState(model: ChecksPanelModel, t: ReturnType<typeof useTranslate>) {
   const showActive = Boolean(model.activeWorktree && !model.isFolder && model.activeReview)
   // A classified GitHub failure says more than a manual one, so it wins; one banner either way.
   const refreshError =
@@ -96,6 +96,13 @@ export function ChecksPanelBody({ model }: { model: ChecksPanelModel }): React.J
       ? t('checksPanel.commentsUnavailable', 'Could not load comments.')
       : null)
   const coldComments = canShowLoading && !model.commentsLoaded && !commentsError
+  return { showActive, refreshError, coldChecks, commentsError, coldComments }
+}
+
+export function ChecksPanelBody({ model }: { model: ChecksPanelModel }): React.JSX.Element {
+  const t = useTranslate()
+  const { showActive, refreshError, coldChecks, commentsError, coldComments } =
+    deriveChecksPanelBodyState(model, t)
   return (
     <>
       <ChecksPanelLoadingAnnouncement
@@ -124,14 +131,32 @@ export function PullRequestTab({
   worktreeId: string
   isVisible: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
   const target = usePinnedChecksPanelHostTarget({ worktreeId, hostVisible: isVisible })
   const model = useChecksPanelModel(target)
+  const { showActive, refreshError, coldChecks, commentsError, coldComments } =
+    deriveChecksPanelBodyState(model, t)
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
-      <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col">
-        <ChecksPanelBody model={model} />
-      </div>
-    </div>
+    <>
+      <ChecksPanelLoadingAnnouncement
+        loading={coldChecks || coldComments}
+        reviewKey={model.stateRequestKey}
+      />
+      {showActive ? (
+        <PullRequestTabView
+          model={model}
+          refreshError={refreshError}
+          coldComments={coldComments}
+          commentsError={commentsError}
+        />
+      ) : (
+        <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
+          <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col">
+            <ChecksPanelEmptyContent model={model} />
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 
