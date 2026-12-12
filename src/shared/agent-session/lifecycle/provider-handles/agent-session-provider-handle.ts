@@ -18,7 +18,7 @@ import {
 } from './agent-session-provider-handle-encoding'
 
 /** Built-ins are only the fallback list; hosts advertise registered-agents and publish additional agents/capabilities through agentSession.agents. */
-export const AGENT_SESSION_PROVIDER_HANDLE_PROVIDERS = ['claude', 'codex'] as const
+export const AGENT_SESSION_PROVIDER_HANDLE_PROVIDERS = ['claude', 'codex', 'pi'] as const
 
 export type AgentSessionHandleProvider = (typeof AGENT_SESSION_PROVIDER_HANDLE_PROVIDERS)[number]
 
@@ -27,7 +27,7 @@ export type StructuredAgentId = string
 
 /** Built-in-specific features only; structured-chat support requires a valid agent slug and host registration. */
 export function isAgentSessionHandleProvider(value: unknown): value is AgentSessionHandleProvider {
-  return value === 'claude' || value === 'codex'
+  return value === 'claude' || value === 'codex' || value === 'pi'
 }
 
 /** The protocol whose id space a handle's `nativeId` lives in. Open: a new transport adds no arm. */

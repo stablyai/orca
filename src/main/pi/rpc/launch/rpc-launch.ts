@@ -20,7 +20,7 @@ export type PiRpcLaunchOptions = {
   command: string
   prefixArgs?: readonly string[]
   cwd: string
-  fullAccess: boolean
+  fullAccess?: boolean
   extraArgs?: readonly string[]
   env?: Record<string, string>
   envToDelete?: readonly string[]
@@ -133,9 +133,6 @@ export function piSessionlessToolLimit(
 
 /** Pi stores its own sessions; an explicit session file is shared with terminal resumes. */
 export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLaunch {
-  if (!options.fullAccess) {
-    throw new Error('Pi structured chat supports full access only')
-  }
   if (options.sessionFile !== undefined && !options.sessionFile.trim()) {
     throw new Error('Pi resume requires a session file')
   }
