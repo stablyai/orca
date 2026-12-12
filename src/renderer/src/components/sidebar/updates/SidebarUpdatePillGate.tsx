@@ -1,7 +1,11 @@
-import React, { Suspense, useCallback, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store/index'
-import { selectHasSidebarUpdatePill, type PillSession } from './sidebar-update-pill-model'
+import {
+  selectHasSidebarUpdatePill,
+  selectPillCooldownWakeAt,
+  type PillSession
+} from './sidebar-update-pill-model'
 
 const SidebarUpdatePill = lazy(() =>
   import('./SidebarUpdatePill').then((m) => ({ default: m.SidebarUpdatePill }))
@@ -13,6 +17,15 @@ export const SidebarUpdatePillGate = React.memo(function SidebarUpdatePillGate()
   const show = useAppStore(
     useCallback((s) => (void rev, selectHasSidebarUpdatePill(s, session)), [session, rev])
   )
+  const wakeAt = useAppStore(useCallback((s) => (void rev, selectPillCooldownWakeAt(s)), [rev]))
+  useEffect(() => {
+    if (!wakeAt) {
+      return
+    }
+    const delay = Math.min(86_400_000, Math.max(0, wakeAt - Date.now()))
+    const id = window.setTimeout(() => setRev((n) => n + 1), delay)
+    return () => window.clearTimeout(id)
+  }, [wakeAt])
   return show ? (
     <Suspense fallback={null}>
       <SidebarUpdatePill

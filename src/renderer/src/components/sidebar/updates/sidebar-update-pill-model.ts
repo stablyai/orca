@@ -107,6 +107,30 @@ export function classifyAppKind(st: PillState, isWeb: boolean) {
 const isDone = (h: cliRuns.AgentCliUpdateHost | undefined, a: Agent) =>
   Boolean(h && (h.updated?.[a] || !h.updates.some((u) => u.agent === a)))
 
+const unseenOfferClosedAt = (hosts: PillState['agentCliUpdates'], mem?: PillMem): number => {
+  for (const [hk, h] of hosts) {
+    if (h.updates.length > 0) {
+      const m = (mem ??= readPillMemory())
+      if (
+        !m.seen.size ||
+        h.updates.some((u) => !m.seen.has(`${hk}\n${u.agent}\n${u.latestVersion}`))
+      ) {
+        return m.memory.closedAt
+      }
+    }
+  }
+  return -1
+}
+
+/** Returns a constant wake timestamp when unseen CLI offers are waiting on cooldown, else 0. */
+export function selectPillCooldownWakeAt(
+  s: PillState,
+  o?: { mem?: PillMem; now?: number }
+): number {
+  const at = unseenOfferClosedAt(s.agentCliUpdates, o?.mem)
+  return at > 0 && at + DAY > (o?.now ?? Date.now()) ? at + DAY : 0
+}
+
 /** Allocation-free primitive boolean selector for `SidebarUpdatePillGate`. */
 export function selectHasSidebarUpdatePill(
   s: PillState,
@@ -127,7 +151,6 @@ export function selectHasSidebarUpdatePill(
     return true
   }
   let mem = o?.mem
-  let unseen = false
   for (const [hk, h] of hosts) {
     for (const a of cliDef.AGENT_CLI_UPDATE_AGENTS) {
       const r = h.runs[a]
@@ -139,14 +162,9 @@ export function selectHasSidebarUpdatePill(
         return true
       }
     }
-    if (!unseen && h.updates.length > 0) {
-      const m = (mem ??= readPillMemory())
-      unseen =
-        !m.seen.size || h.updates.some((u) => !m.seen.has(`${hk}\n${u.agent}\n${u.latestVersion}`))
-    }
   }
-  const at = mem?.memory.closedAt ?? 0
-  return unseen && (at <= 0 || Math.min(DAY, Math.max(0, at + DAY - (o?.now ?? Date.now()))) === 0)
+  const at = unseenOfferClosedAt(hosts, mem)
+  return at >= 0 && (at <= 0 || Math.min(DAY, Math.max(0, at + DAY - (o?.now ?? Date.now()))) === 0)
 }
 
 export function deriveSidebarUpdatePillView(

@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import * as cliDef from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import { resetPillMemoryCache } from './sidebar-update-pill-model'
-import { SidebarUpdatePillGate } from './SidebarUpdatePillGate'
+import { SidebarUpdatePill } from './SidebarUpdatePill'
 
 const MANY = cliDef.AGENT_CLI_UPDATE_AGENTS.map((agent, i) => ({
   agent,
@@ -26,7 +26,7 @@ export const popoverManyClis = defineFixture({
   },
   render: () => (
     <div className="bg-worktree-sidebar py-2">
-      <SidebarUpdatePillGate />
+      <SidebarUpdatePill session={null} onSessionChange={() => {}} onDismissed={() => {}} />
     </div>
   ),
   interact: async (el) => {
