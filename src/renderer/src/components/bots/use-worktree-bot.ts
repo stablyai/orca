@@ -1,11 +1,7 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useMemo } from 'react'
 import { useBots } from '@/lib/bot-catalog'
-import {
-  createBotOwnerMatcher,
-  isBotHome,
-  type BotHomeOwner
-} from '../../../../shared/bots/bot-homes'
+import { createBotOwnerMatcher, isBotHome } from '../../../../shared/bots/bot-homes'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { selectFolderAncestorsByIdentity } from '@/store/slices/worktrees/metadata/folder-ancestors-by-identity'
@@ -17,10 +13,10 @@ import { selectBotStoreInstallationId } from './use-bot-worker-statuses'
 
 export { selectFolderAncestorsByIdentity }
 
-export type BotOwnerMatcher = (row: Pick<Worktree, 'botOwner' | 'hostId'>) => Bot | undefined
-
 /** Matches a workspace's `botOwner` against listed bots using the sidebar's `createBotOwnerMatcher`. */
-export function useBotOwnerMatcher(enabled: boolean): BotOwnerMatcher | undefined {
+export function useBotOwnerMatcher(
+  enabled: boolean
+): ((row: Pick<Worktree, 'botOwner' | 'hostId'>) => unknown) | undefined {
   const bots = useBots(enabled)
   const installationKey = useAppStoreWithHostStatuses((s, statuses) =>
     bots.length === 0
@@ -32,15 +28,13 @@ export function useBotOwnerMatcher(enabled: boolean): BotOwnerMatcher | undefine
       return undefined
     }
     const installationIds = installationKey.split('\n')
-    const match = createBotOwnerMatcher(
+    return createBotOwnerMatcher(
       bots.map((bot, index) => ({
-        bot,
         botId: bot.id,
         hostId: bot.hostId,
         installationId: installationIds[index] || undefined
       }))
     )
-    return (row) => match(row)?.bot
   }, [bots, installationKey])
 }
 
@@ -60,10 +54,10 @@ export function useWorktreeBot(worktree: BotWorkerRow, botsEnabled: boolean): Bo
 }
 
 /** The bot owning the nearest of `folders` that is a bot's home. */
-export function botOfFolders<B extends BotHomeOwner>(
+export function botOfFolders(
   folders: readonly FolderWorkspace[],
-  bots: readonly B[]
-): B | null {
+  bots: readonly Bot[]
+): Bot | null {
   for (let i = 0; i < folders.length; i += 1) {
     const folder = folders[i]
     for (let j = 0; j < bots.length; j += 1) {

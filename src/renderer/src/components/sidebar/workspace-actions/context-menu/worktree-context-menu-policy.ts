@@ -77,6 +77,7 @@ export function hasWorktreeParentLink(
     // A saved parent on another machine is removable even while it can't be found.
     (storeKey !== undefined &&
       crossStoreLineageByStoreKey?.[storeKey]?.[worktreeWorkspaceKey(worktree.id)]) ||
+    // A workspace listed under an agent by durable botOwner alone still offers Move to Project.
     matchBotOwner?.(worktree)
   )
 }

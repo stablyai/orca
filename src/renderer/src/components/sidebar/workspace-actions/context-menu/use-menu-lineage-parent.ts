@@ -45,18 +45,15 @@ export function useMenuLineageParent(args: {
     menuOpen ? selectSidebarLineageParentIdentities(s, statuses) : undefined
   )
   const botsEnabled = useAppStore((s) => (menuOpen ? selectBotsEnabled(s) : false))
-  const needsBotOwnerCheck =
-    botsEnabled &&
-    (Boolean(worktree.botOwner && !worktree.botOwner.released) ||
-      args.activeContextWorktrees.some((item) => Boolean(item.botOwner && !item.botOwner.released)))
-  const matchBotOwner = useBotOwnerMatcher(needsBotOwnerCheck)
-  const hasLink = (item: Worktree): boolean =>
+  const matchBotOwner = useBotOwnerMatcher(
+    botsEnabled && Boolean(worktree.botOwner && !worktree.botOwner.released)
+  )
+  const hasLineageLink = (item: Worktree): boolean =>
     hasWorktreeParentLink(
       item,
       worktreeLineageById,
       args.workspaceLineageByChildKey,
-      crossStoreLineageByStoreKey,
-      matchBotOwner
+      crossStoreLineageByStoreKey
     )
   const cyclicLineageIds = useMemo(
     () =>
@@ -106,9 +103,14 @@ export function useMenuLineageParent(args: {
     ]
   )
   return {
-    hasParentLink: hasLink(worktree),
-    hasAnyContextLineage: args.activeContextWorktrees.some(hasLink),
-    matchBotOwner,
+    hasParentLink: hasWorktreeParentLink(
+      worktree,
+      worktreeLineageById,
+      args.workspaceLineageByChildKey,
+      crossStoreLineageByStoreKey,
+      matchBotOwner
+    ),
+    hasAnyContextLineage: args.activeContextWorktrees.some(hasLineageLink),
     cyclicLineageIds,
     validParent,
     eligibleParentCount
