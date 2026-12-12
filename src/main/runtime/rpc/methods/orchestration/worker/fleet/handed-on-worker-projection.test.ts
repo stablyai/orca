@@ -30,6 +30,29 @@ function settledWorker(followUpOf?: string): string {
   return dispatch.id
 }
 
+function failedStartWorker(createdTerminal = false): string {
+  const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
+  const { dispatch } = db.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: 10,
+    taskId: task.id,
+    startOptions: { agent: 'codex' }
+  })
+  if (createdTerminal) {
+    // Worker start records a new PTY's custody before dispatch authority attaches its handle.
+    db.recordCreatedWorkerTerminalCustody({
+      dispatchId: dispatch.id,
+      handle: 'term_pre_attach',
+      paneKey: 'pane_pre_attach',
+      processIncarnation: 'proc_pre_attach',
+      worktreeId: 'repo::worktree_pre_attach',
+      hostScope: null
+    })
+  }
+  db.failWorkerStart(dispatch.id, 'agent_readiness', 'terminal never became ready')
+  return dispatch.id
+}
+
 /** A predecessor whose one terminal row its follow-up took over, as the transfer writes it. */
 function handedOnPair(releaseState: string) {
   const predecessor = settledWorker()
@@ -81,5 +104,41 @@ describe('a settled worker whose terminal went to its follow-up', () => {
     const { predecessor } = handedOnPair('not_requested')
     const resource = db.getWorkerTerminalResourceFormerlyOwnedBy(predecessor)!
     expect(exposeWorkerTerminalResource(resource).priorOwnerDispatchIds).toEqual([predecessor])
+  })
+})
+
+describe('failed worker starts in fleet attention', () => {
+  it('clears action when startup failed before any terminal existed', () => {
+    const dispatchId = failedStartWorker()
+    const worker = project(dispatchId)
+
+    expect(worker.liveness).toEqual({
+      verdict: 'unverifiable',
+      reason: 'unsupervised_settled'
+    })
+    expect(worker.attention).toEqual({ categories: [], requiresAction: false })
+    expect(worker.nextAction).toEqual({ kind: 'none', argv: [] })
+  })
+
+  it('keeps failure attention and release guidance for a created PTY before attach', () => {
+    const dispatchId = failedStartWorker(true)
+    const [row] = db.listWorkerTerminalResources({ dispatchIds: [dispatchId], limit: 1 })
+    expect(row?.agentTerminalHandle).toBeNull()
+    expect(row?.resource).toMatchObject({
+      terminal_handle: 'term_pre_attach',
+      ownership_state: 'owned',
+      release_state: 'not_requested'
+    })
+
+    const worker = project(dispatchId)
+    expect(worker.liveness).toEqual({ verdict: 'unverifiable', reason: 'missing_status' })
+    expect(worker.attention).toEqual({
+      categories: ['failure', 'unverifiable'],
+      requiresAction: true
+    })
+    expect(worker.nextAction).toEqual({
+      kind: 'release',
+      argv: ['orchestration', 'worker-release', '--dispatch', dispatchId]
+    })
   })
 })
