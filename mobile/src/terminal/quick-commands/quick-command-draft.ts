@@ -11,6 +11,7 @@ import {
   MAX_QUICK_COMMAND_TERMINAL_TEXT_LENGTH,
   supportsTerminalAgentQuickCommand
 } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
+import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
 
 // Retain command and agent/prompt edits across Action switches so toggling cannot discard typing.
 export type QuickCommandDraft = {
@@ -108,7 +109,7 @@ export function draftToQuickCommand(
   const id =
     draft.id ??
     `quick-command-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-  const label = draft.label.trim().slice(0, MAX_QUICK_COMMAND_LABEL_LENGTH)
+  const label = sliceAtCodeUnitLimit(draft.label.trim(), MAX_QUICK_COMMAND_LABEL_LENGTH)
   if (draft.action === 'agent-prompt' && draft.agent) {
     return {
       id,
@@ -123,7 +124,7 @@ export function draftToQuickCommand(
     id,
     label,
     action: 'terminal-command',
-    command: draft.command.trimEnd().slice(0, MAX_QUICK_COMMAND_TERMINAL_TEXT_LENGTH),
+    command: sliceAtCodeUnitLimit(draft.command.trimEnd(), MAX_QUICK_COMMAND_TERMINAL_TEXT_LENGTH),
     appendEnter: draft.appendEnter,
     scope: draft.scope
   }
