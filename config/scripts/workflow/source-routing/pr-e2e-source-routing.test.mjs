@@ -146,7 +146,9 @@ describe('pr-e2e-source-routing', () => {
       'src/renderer/src/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-move.ts',
       'src/shared/workspace-layout/published-layout/server-layout-ids.ts',
       'src/shared/remote-runtime/session-graph/runtime-session-contracts.ts',
-      'src/shared/remote-runtime/remote-runtime-pty-id.ts'
+      'src/shared/remote-runtime/remote-runtime-pty-id.ts',
+      'src/shared/remote-runtime/control/remote-runtime-shared-control-reconnect.ts',
+      'src/shared/remote-runtime/control/remote-runtime-shared-control-frame-dispatch.ts'
     ]
     for (const file of guardedPaths) {
       expect(existsSync(resolve(REPO_ROOT, file)), `missing guarded path ${file}`).toBe(true)
@@ -154,15 +156,27 @@ describe('pr-e2e-source-routing', () => {
       expect(needsOldReleaseForPrE2e([file])).toBe(true)
     }
 
-    // Remote-client-only changes run this focused spec without paying the orcad build.
-    const remoteClientOnly = ['src/main/runtime/client/runtime-client-state.ts']
-    expect(selectPrE2eSpecs(remoteClientOnly)).toEqual([spec])
-    expect(needsOrcadForPrE2e(remoteClientOnly)).toBe(false)
+    // Remote-client and shared-control reconnect changes run this focused spec without paying the orcad build.
+    const focusedOnly = [
+      'src/main/runtime/client/runtime-client-state.ts',
+      'src/shared/remote-runtime/control/remote-runtime-shared-control-reconnect.ts',
+      'src/shared/remote-runtime/control/remote-runtime-shared-control-frame-dispatch.ts'
+    ]
+    for (const file of focusedOnly) {
+      expect(selectPrE2eSpecs([file])).toEqual([spec])
+      expect(needsOrcadForPrE2e([file])).toBe(false)
+    }
 
-    // Unrelated product changes do not trigger this spec.
-    const unrelated = ['src/shared/keybindings/definitions-core-4.ts']
-    expect(existsSync(resolve(REPO_ROOT, unrelated[0]))).toBe(true)
-    expect(selectPrE2eSpecs(unrelated)).toEqual([])
-    expect(needsOldReleaseForPrE2e(unrelated)).toBe(false)
+    // Unrelated client settings, managed-orcad, and non-paired changes do not trigger this spec.
+    const unrelated = [
+      'src/main/runtime/client/settings/runtime-client-source-control-ai-projection.ts',
+      'src/main/ipc/runtime-environments/managed-orcad/managed-orcad-actions.ts',
+      'src/shared/keybindings/definitions-core-4.ts'
+    ]
+    for (const file of unrelated) {
+      expect(existsSync(resolve(REPO_ROOT, file)), `missing unrelated path ${file}`).toBe(true)
+      expect(selectPrE2eSpecs([file]), `${file} should not trigger E2E`).toEqual([])
+      expect(needsOldReleaseForPrE2e([file])).toBe(false)
+    }
   })
 })

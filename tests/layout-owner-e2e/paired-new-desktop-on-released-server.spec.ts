@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
+import { toRemoteRuntimePtyId } from '../../src/shared/remote-runtime/remote-runtime-pty-id'
 import type {
   RuntimeTerminalListResult,
   RuntimeTerminalRead
@@ -13,7 +14,7 @@ import type {
 import { LAYOUT_INTENTS_RUNTIME_CAPABILITY } from '../../src/shared/workspace-layout/published-layout/layout-intents-capability'
 import { toHostSessionTabId } from '../../src/shared/workspace-layout/terminal-surface-id'
 import { expect, test } from './helpers/orca-app'
-import { expectReconnectedPaneEcho, readSessionTabs } from './helpers/layout-compat-baseline'
+import { readSessionTabs } from './helpers/layout-compat-baseline'
 import {
   launchPackagedServeHost,
   packagedExecutable,
@@ -26,12 +27,10 @@ import {
   launchPairedElectronClient,
   type PairedElectronClient
 } from './helpers/paired-electron-client'
-import { readPairedPaneContent } from './helpers/paired-host-terminal'
 import {
   flushDesktopSession,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
 } from './helpers/paired-server-new-path-probes'
-import { focusActiveTerminalInput } from './helpers/terminal'
 
 const PANE = '.pane[data-leaf-id]:visible'
 const TAB = '[data-testid="sortable-tab"]'
@@ -77,6 +76,29 @@ async function listLiveTerminals(
   return response.result.terminals
 }
 
+async function readLeafToPtyMap(
+  host: Awaited<ReturnType<typeof launchPackagedServeHost>>,
+  worktree: string
+): Promise<Record<string, string>> {
+  const terminals = await listLiveTerminals(host, worktree, true)
+  const entries = terminals
+    .flatMap((terminal) =>
+      terminal.leafId && typeof terminal.ptyId === 'string' && terminal.ptyId.length > 0
+        ? ([[terminal.leafId, terminal.ptyId]] as const)
+        : []
+    )
+    .sort(([left], [right]) => left.localeCompare(right))
+  return Object.fromEntries(entries)
+}
+
+async function readHostTerminalTabOrder(
+  host: Awaited<ReturnType<typeof launchPackagedServeHost>>,
+  worktree: string
+): Promise<string[]> {
+  const listed = await readSessionTabs(host.client, worktree)
+  return (listed.tabGroups?.[0]?.tabOrder ?? []).filter((parentTabId) => parentTabId.length > 0)
+}
+
 async function createTerminalTabOnDesktop(page: Page, expectedTabs: number): Promise<void> {
   await page.getByRole('button', { name: 'New tab' }).click({ force: true })
   await page
@@ -86,77 +108,141 @@ async function createTerminalTabOnDesktop(page: Page, expectedTabs: number): Pro
   await expect(page.locator(TAB)).toHaveCount(expectedTabs, { timeout: 30_000 })
 }
 
-async function typeAndVerifyEcho(args: {
+async function readDesktopLeafContent(page: Page, tabId: string, leafId: string): Promise<string> {
+  return page.evaluate(
+    ({ tabId, leafId }) => {
+      const pane = window.__paneManagers
+        ?.get(tabId)
+        ?.getPanes?.()
+        .find((entry) => entry.container.dataset.leafId === leafId)
+      return pane?.serializeAddon?.serialize?.() ?? ''
+    },
+    { tabId, leafId }
+  )
+}
+
+async function waitForPaneReady(args: {
   page: Page
+  environmentId: string
+  host: Awaited<ReturnType<typeof launchPackagedServeHost>>
+  worktree: string
+  tabId: string
+  leafId: string
+  expectedPtyId?: string
+}): Promise<{ handle: string; ptyId: string }> {
+  let resolved: { handle: string; ptyId: string } | null = null
+  await expect
+    .poll(
+      async () => {
+        const terminals = await listLiveTerminals(args.host, args.worktree, true)
+        const match = terminals.find(
+          (terminal) =>
+            terminal.leafId === args.leafId &&
+            Boolean(terminal.handle) &&
+            typeof terminal.ptyId === 'string' &&
+            terminal.ptyId.length > 0
+        )
+        if (!match?.handle || typeof match.ptyId !== 'string' || match.ptyId.length === 0) {
+          return 'missing-host-terminal'
+        }
+        if (args.expectedPtyId && match.ptyId !== args.expectedPtyId) {
+          return `pty-mismatch:${match.ptyId}`
+        }
+        const expectedRemotePtyId = toRemoteRuntimePtyId(match.handle, args.environmentId)
+        const desktopState = await args.page.evaluate(
+          ({ tabId, leafId }) => {
+            const state = window.__store?.getState()
+            const layoutPtyId =
+              state?.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[leafId] ?? null
+            const pane = window.__paneManagers
+              ?.get(tabId)
+              ?.getPanes?.()
+              .find((entry) => entry.container.dataset.leafId === leafId)
+            if (!pane) {
+              return { status: 'no-pane', layoutPtyId }
+            }
+            const xterm = pane.container.querySelector('.xterm')
+            const hasSpinner = Boolean(
+              pane.container.querySelector('[role="status"] svg.animate-spin')
+            )
+            return {
+              status: 'mounted',
+              layoutPtyId,
+              domPtyId: pane.container.dataset.ptyId ?? null,
+              recoveryState: pane.container.dataset.ptyRecoveryState ?? null,
+              visible: pane.container.offsetParent !== null && Boolean(xterm),
+              hasSpinner
+            }
+          },
+          { tabId: args.tabId, leafId: args.leafId }
+        )
+        if (
+          desktopState.status !== 'mounted' ||
+          !desktopState.visible ||
+          desktopState.hasSpinner ||
+          desktopState.recoveryState !== null ||
+          desktopState.domPtyId !== expectedRemotePtyId ||
+          desktopState.layoutPtyId !== expectedRemotePtyId
+        ) {
+          return JSON.stringify({ expectedRemotePtyId, desktopState })
+        }
+        resolved = { handle: match.handle, ptyId: match.ptyId }
+        return 'ready'
+      },
+      {
+        timeout: 60_000,
+        intervals: [250],
+        message: `Pane ${args.leafId} never reached bound ready state`
+      }
+    )
+    .toBe('ready')
+  return resolved!
+}
+
+/** Wait for the specific leaf to bind, type the command once (never resend), and assert both host and desktop output. */
+async function typeOnceAndVerifyEcho(args: {
+  page: Page
+  environmentId: string
   host: Awaited<ReturnType<typeof launchPackagedServeHost>>
   worktree: string
   tabId: string
   leafId: string
   markerExpr: string
   expectedMarker: string
-}): Promise<void> {
-  const sendCommand = async (): Promise<void> => {
-    const paneXterm = args.page.locator(`${PANE}[data-leaf-id="${args.leafId}"] .xterm`)
-    await expect(paneXterm).toBeVisible({ timeout: 30_000 })
-    await paneXterm.click()
-    await args.page.keyboard.type(`echo ${args.markerExpr}`)
-    await args.page.keyboard.press('Enter')
-  }
-  await sendCommand()
+  expectedPtyId?: string
+}): Promise<{ handle: string; ptyId: string }> {
+  const ready = await waitForPaneReady(args)
+  const paneXterm = args.page.locator(`${PANE}[data-leaf-id="${args.leafId}"] .xterm`)
+  await expect(paneXterm).toBeVisible({ timeout: 30_000 })
+  await paneXterm.click()
+  await args.page.keyboard.type(`echo ${args.markerExpr}`)
+  await args.page.keyboard.press('Enter')
 
-  let attempts = 0
   await expect
     .poll(
       async () => {
-        const terminals = await listLiveTerminals(args.host, args.worktree)
-        const handle = terminals.find((terminal) => terminal.leafId === args.leafId)?.handle
-        if (!handle) {
-          attempts += 1
-          if (attempts % 4 === 0) {
-            await sendCommand().catch(() => undefined)
-          }
-          return ''
-        }
         const read = await args.host.client.call<{ terminal: RuntimeTerminalRead }>(
           'terminal.read',
-          { terminal: handle, limit: 200 }
+          { terminal: ready.handle, limit: 200 }
         )
-        const output = read.result.terminal.tail.join('\n')
-        if (!output.includes(args.expectedMarker)) {
-          attempts += 1
-          if (attempts % 4 === 0) {
-            await sendCommand().catch(() => undefined)
-          }
-        }
-        return output
+        return read.result.terminal.tail.join('\n')
       },
       {
         timeout: 45_000,
-        intervals: [1_000],
-        message: `Host terminal for leaf ${args.leafId} never echoed ${args.expectedMarker}`
+        intervals: [500],
+        message: `Host terminal for leaf ${args.leafId} never echoed ${args.expectedMarker} after a single input`
       }
     )
     .toContain(args.expectedMarker)
 
   await expect
-    .poll(
-      () =>
-        args.page.evaluate(
-          ({ tabId, leafId }) => {
-            const pane = window.__paneManagers
-              ?.get(tabId)
-              ?.getPanes?.()
-              .find((entry) => entry.container.dataset.leafId === leafId)
-            return pane?.serializeAddon?.serialize?.() ?? ''
-          },
-          { tabId: args.tabId, leafId: args.leafId }
-        ),
-      {
-        timeout: 30_000,
-        message: `Desktop pane ${args.leafId} never rendered ${args.expectedMarker}`
-      }
-    )
+    .poll(() => readDesktopLeafContent(args.page, args.tabId, args.leafId), {
+      timeout: 30_000,
+      message: `Desktop pane ${args.leafId} never rendered ${args.expectedMarker}`
+    })
     .toContain(args.expectedMarker)
+
+  return ready
 }
 
 async function dragTabBefore(page: Page, sourceTabId: string, targetTabId: string): Promise<void> {
@@ -270,7 +356,7 @@ test.describe('paired current desktop on released server: end-to-end journey', (
     }
 
     try {
-      // 1. Seed two workspaces on the released server and one host-created terminal.
+      // 1. Seed two workspaces on the released server, each with an initial host-created terminal.
       const repo1 = await host.client.call<{ repo: { id: string } }>('repo.add', {
         path: testRepoPath,
         kind: 'git'
@@ -284,9 +370,14 @@ test.describe('paired current desktop on released server: end-to-end journey', (
       expect(hostWorktreeId1).not.toBe(hostWorktreeId2)
 
       const worktree1 = `id:${hostWorktreeId1}`
+      const worktree2 = `id:${hostWorktreeId2}`
       await host.client.call('terminal.create', {
         worktree: worktree1,
         title: 'host-initial'
+      })
+      await host.client.call('terminal.create', {
+        worktree: worktree2,
+        title: 'ws2-initial'
       })
 
       // 2. Connect the current desktop and confirm legacy released server capabilities.
@@ -305,7 +396,7 @@ test.describe('paired current desktop on released server: end-to-end journey', (
       expect(capabilities).not.toContain(LAYOUT_INTENTS_RUNTIME_CAPABILITY)
       expect(capabilities).not.toContain(LAYOUT_REMOTE_CLIENT_CAPABILITY)
 
-      // 3. List both workspaces and switch between them.
+      // 3. List both workspaces, observe workspace two rendered (tab + pane), then switch to workspace one.
       const [worktreeId1, worktreeId2] = await waitForWorkspacesListed(desktop.page, [
         testRepoPath,
         secondWorkspacePath
@@ -317,18 +408,35 @@ test.describe('paired current desktop on released server: end-to-end journey', (
         ({ id, envId }) => window.__store?.getState().setActiveWorktree(id, `runtime:${envId}`),
         { id: worktreeId2, envId: desktop.environmentId }
       )
+      await expect
+        .poll(() => desktop!.page.evaluate(() => window.__store?.getState().activeWorktreeId ?? ''))
+        .toBe(worktreeId2)
+      await expect(desktop.page.locator(TAB)).toHaveCount(1, { timeout: 60_000 })
+      await expect(desktop.page.locator(TAB).first()).toContainText('ws2-initial', {
+        timeout: 30_000
+      })
+      await expect(desktop.page.locator(PANE)).toHaveCount(1, { timeout: 60_000 })
+
       await desktop.page.evaluate(
         ({ id, envId }) => window.__store?.getState().setActiveWorktree(id, `runtime:${envId}`),
         { id: worktreeId1, envId: desktop.environmentId }
       )
+      await expect
+        .poll(() => desktop!.page.evaluate(() => window.__store?.getState().activeWorktreeId ?? ''))
+        .toBe(worktreeId1)
+      await expect(desktop.page.locator(TAB)).toHaveCount(1, { timeout: 60_000 })
+      await expect(desktop.page.locator(TAB).first()).toContainText('host-initial', {
+        timeout: 30_000
+      })
       await expect(desktop.page.locator(PANE)).toHaveCount(1, { timeout: 60_000 })
       expect(await isFrameDrawn(desktop, worktreeId1)).not.toBe(true)
 
-      // 4. Type into the host-created terminal, then open two more terminal tabs and type into one.
+      // 4. Type once into the host-created terminal, then open two more terminal tabs and type once into one.
       const tabA = (await readDomTabIds(desktop.page))[0]!
       const leafA = (await drawnLeaves(desktop.page))[0]!
-      await typeAndVerifyEcho({
+      await typeOnceAndVerifyEcho({
         page: desktop.page,
+        environmentId: desktop.environmentId,
         host,
         worktree: worktree1,
         tabId: tabA,
@@ -340,8 +448,9 @@ test.describe('paired current desktop on released server: end-to-end journey', (
       await createTerminalTabOnDesktop(desktop.page, 2)
       const tabB = (await readDomTabIds(desktop.page)).find((id) => id !== tabA)!
       const leafB = (await drawnLeaves(desktop.page))[0]!
-      await typeAndVerifyEcho({
+      const tabBReady = await typeOnceAndVerifyEcho({
         page: desktop.page,
+        environmentId: desktop.environmentId,
         host,
         worktree: worktree1,
         tabId: tabB,
@@ -366,7 +475,8 @@ test.describe('paired current desktop on released server: end-to-end journey', (
         )
         .toBe(3)
 
-      // 5. Reorder tabs (drag tabC before tabA) and confirm both desktop and server keep the order.
+      // 5. Reorder tabs (drag tabC before tabA) and confirm both desktop and server keep the order
+      // across a subsequent server-pushed snapshot (no snap-back).
       const expectedOrderAfterDrag = [tabC, tabA, tabB]
       const expectedLeafOrderAfterDrag = [leafC, leafA, leafB]
       await dragTabBefore(desktop.page, tabC, tabA)
@@ -392,19 +502,28 @@ test.describe('paired current desktop on released server: end-to-end journey', (
           { timeout: 30_000, message: 'Released server never persisted the reordered tab order' }
         )
         .toEqual(expectedLeafOrderAfterDrag)
-      // Confirm no snap-back on subsequent snapshots.
-      await desktop.page.waitForTimeout(1_500)
+
+      // Trigger a fresh session.tabs snapshot from the released server and observe it arrive on desktop.
+      await host.client.call('terminal.rename', {
+        terminal: tabBReady.handle,
+        title: 'tab-b-snapshot-probe'
+      })
+      await expect(desktop.page.locator(`${TAB}[data-tab-id="${tabB}"]`)).toContainText(
+        'tab-b-snapshot-probe',
+        { timeout: 30_000 }
+      )
       expect(await readDomTabIds(desktop.page)).toEqual(expectedOrderAfterDrag)
 
-      // 6. Split tabA, type into the new split pane, then close the split pane and close tabB.
+      // 6. Split tabA, type once into the new split pane, then close the split pane and close tabB.
       await desktop.page.locator(`${TAB}[data-tab-id="${tabA}"]`).click()
       await expect(desktop.page.locator(PANE)).toHaveCount(1, { timeout: 30_000 })
       await desktop.page.locator(`${PANE}[data-leaf-id="${leafA}"] .xterm`).click()
       await desktop.page.keyboard.press(SPLIT_RIGHT)
       await expect(desktop.page.locator(PANE)).toHaveCount(2, { timeout: 30_000 })
       const splitLeaf = (await drawnLeaves(desktop.page)).find((leaf) => leaf !== leafA)!
-      await typeAndVerifyEcho({
+      await typeOnceAndVerifyEcho({
         page: desktop.page,
+        environmentId: desktop.environmentId,
         host,
         worktree: worktree1,
         tabId: tabA,
@@ -485,7 +604,7 @@ test.describe('paired current desktop on released server: end-to-end journey', (
           ])
         )
 
-      // 8. Sleep the workspace from the sidebar, wake it, and prove input works with no lost terminal/editor tabs.
+      // 8. Sleep the workspace from the sidebar, wake it, and prove first-input works on the woken leaf.
       await desktop.page.locator(`${TAB}[data-tab-id="${tabA}"]`).click()
       await expect(desktop.page.locator(PANE)).toHaveCount(1, { timeout: 30_000 })
 
@@ -506,42 +625,21 @@ test.describe('paired current desktop on released server: end-to-end journey', (
         { id: worktreeId1, envId: desktop.environmentId }
       )
       await expect(desktop.page.locator(PANE)).toHaveCount(1, { timeout: 30_000 })
-      await expect
-        .poll(async () => (await listLiveTerminals(host, worktree1, true)).length, {
-          timeout: 30_000,
-          message: 'Slept pane on released server never woke a live PTY'
-        })
-        .toBeGreaterThanOrEqual(1)
-
       const wokeTabId = await desktop.page.evaluate(
         () => window.__store?.getState().activeTabId ?? ''
       )
-      const sendWakeEcho = async (): Promise<void> => {
-        await focusActiveTerminalInput(desktop!.page)
-        await desktop!.page.keyboard.type('echo RELEASED_WOKE_$((20+4))')
-        await desktop!.page.keyboard.press('Enter')
-      }
-      await sendWakeEcho()
-      let wakeAttempts = 0
-      await expect
-        .poll(
-          async () => {
-            const content = await readPairedPaneContent(desktop!.page, wokeTabId)
-            if (!content.includes('RELEASED_WOKE_24')) {
-              wakeAttempts += 1
-              if (wakeAttempts % 4 === 0) {
-                await sendWakeEcho().catch(() => undefined)
-              }
-            }
-            return content
-          },
-          {
-            timeout: 60_000,
-            intervals: [1_000],
-            message: 'Slept pane on released server never woke and answered input'
-          }
-        )
-        .toContain('RELEASED_WOKE_24')
+      expect(wokeTabId).toBe(tabA)
+      expect(await drawnLeaves(desktop.page)).toEqual([leafA])
+      await typeOnceAndVerifyEcho({
+        page: desktop.page,
+        environmentId: desktop.environmentId,
+        host,
+        worktree: worktree1,
+        tabId: tabA,
+        leafId: leafA,
+        markerExpr: 'RELEASED_WOKE_$((20+4))',
+        expectedMarker: 'RELEASED_WOKE_24'
+      })
 
       // Workspace sleep intentionally shuts down browser tabs; terminal and editor tabs must survive.
       const tabsAfterWake = await readDesktopTabs(desktop.page, worktreeId1)
@@ -575,38 +673,67 @@ test.describe('paired current desktop on released server: end-to-end journey', (
         )
       const openedExtraTabs = { ...openedEditor, browserTabId }
 
-      // 9. Restart the released server and verify reconnect, surviving tabs, and live echo.
-      const activeLeafBeforeServerRestart = (await drawnLeaves(desktop.page))[0]!
-      const activeTabBeforeServerRestart = await desktop.page.evaluate(
-        () => window.__store?.getState().activeTabId ?? ''
-      )
+      // Record post-wake leaf->PTY bindings and terminal tab order before both restarts.
+      // Released `orca-ide --serve` hosts live PTYs in its detached daemon (`@@`), so both a
+      // serve-process restart and a desktop restart preserve the exact same leaf->PTY ids
+      // (no replacement shell) and host terminal tab order.
+      const postWakeLeafToPty = await readLeafToPtyMap(host, worktree1)
+      expect(postWakeLeafToPty[leafA]).toBeTruthy()
+      const postWakeHostTabOrder = await readHostTerminalTabOrder(host, worktree1)
+      expect(postWakeHostTabOrder).toEqual([toHostSessionTabId(tabC), toHostSessionTabId(tabA)])
+
+      // 9. Restart the released server and verify reconnect, preserved leaf->PTY bindings, tab order, and echo on leafA.
       await host.restart()
-      await expectReconnectedPaneEcho({
+      await expect
+        .poll(
+          () =>
+            desktop!.page.evaluate(
+              async (selector) =>
+                (await window.api.runtimeEnvironments.getStatus({ selector, timeoutMs: 5_000 })).ok,
+              desktop!.environmentId
+            ),
+          { timeout: 60_000, message: 'Desktop never reconnected after released server restart' }
+        )
+        .toBe(true)
+
+      await expect
+        .poll(() => readLeafToPtyMap(host, worktree1), {
+          timeout: 30_000,
+          message: 'Released server restart did not preserve the post-wake leaf->PTY mapping'
+        })
+        .toEqual(postWakeLeafToPty)
+      await expect
+        .poll(() => readHostTerminalTabOrder(host, worktree1), {
+          timeout: 30_000,
+          message: 'Released server restart changed host terminal tab order'
+        })
+        .toEqual(postWakeHostTabOrder)
+
+      await typeOnceAndVerifyEcho({
         page: desktop.page,
         environmentId: desktop.environmentId,
-        leafId: activeLeafBeforeServerRestart,
-        host: host.client,
+        host,
         worktree: worktree1,
-        readDrawn: () => readPairedPaneContent(desktop!.page, activeTabBeforeServerRestart)
+        tabId: tabA,
+        leafId: leafA,
+        markerExpr: 'RELEASED_SERVER_RESTART_$((40+2))',
+        expectedMarker: 'RELEASED_SERVER_RESTART_42',
+        expectedPtyId: postWakeLeafToPty[leafA]
       })
 
-      const tabsBeforeDesktopRestart = await readDesktopTabs(desktop.page, worktreeId1)
-      expect(tabsBeforeDesktopRestart.map((tab) => tab.kind).sort()).toEqual([
+      expect(await readLeafToPtyMap(host, worktree1)).toEqual(postWakeLeafToPty)
+      const tabsAfterServerRestart = await readDesktopTabs(desktop.page, worktreeId1)
+      expect(tabsAfterServerRestart.map((tab) => tab.kind).sort()).toEqual([
         'browser',
         'editor',
         'terminal',
         'terminal'
       ])
-      const liveTerminalsBeforeDesktopRestart = (
-        await listLiveTerminals(host, worktree1, true)
-      ).map((terminal) => terminal.ptyId)
-      expect(liveTerminalsBeforeDesktopRestart.length).toBeGreaterThanOrEqual(1)
-
-      const hostTerminalOrderBeforeDesktopRestart =
-        (await readSessionTabs(host.client, worktree1)).tabGroups?.[0]?.tabOrder?.filter(
-          (parentTabId) => parentTabId.length > 0
-        ) ?? []
-      expect(hostTerminalOrderBeforeDesktopRestart).toHaveLength(2)
+      expect(
+        tabsAfterServerRestart
+          .filter((tab) => tab.kind === 'terminal')
+          .map((tab) => toHostSessionTabId(tab.entityId))
+      ).toEqual(postWakeHostTabOrder)
 
       // 10. Restart the current desktop while the released server stays up and verify full restore.
       await flushDesktopSession(desktop.page)
@@ -614,10 +741,9 @@ test.describe('paired current desktop on released server: end-to-end journey', (
       await desktop.quitPreservingProfile()
       desktop = null
 
-      // Server terminals must stay alive while desktop is offline.
-      expect(
-        (await listLiveTerminals(host, worktree1, true)).map((terminal) => terminal.ptyId)
-      ).toEqual(liveTerminalsBeforeDesktopRestart)
+      // Server shells and tab order must remain identical while desktop is offline.
+      expect(await readLeafToPtyMap(host, worktree1)).toEqual(postWakeLeafToPty)
+      expect(await readHostTerminalTabOrder(host, worktree1)).toEqual(postWakeHostTabOrder)
 
       desktop = await launchPairedElectronClient(host.offer, testInfo, 'released-server-journey', {
         reuseUserDataDir: userDataDir
@@ -663,30 +789,37 @@ test.describe('paired current desktop on released server: end-to-end journey', (
         )
         .toEqual({
           kinds: ['browser', 'editor', 'terminal', 'terminal'],
-          terminalHostIds: hostTerminalOrderBeforeDesktopRestart,
+          terminalHostIds: postWakeHostTabOrder,
           hasEditor: true,
           hasBrowser: true
         })
 
-      // Activate the previously active live terminal tab and prove input still reaches the same server PTY.
-      const restoredActiveTerminalTabId = (await readDesktopTabs(desktop.page, worktreeId1)).find(
+      // Activate tabA, assert leafA is drawn on the exact same server PTY, and type once without replacement.
+      const restoredTabA = (await readDesktopTabs(desktop.page, worktreeId1)).find(
         (tab) =>
-          tab.kind === 'terminal' &&
-          toHostSessionTabId(tab.entityId) === toHostSessionTabId(activeTabBeforeServerRestart)
+          tab.kind === 'terminal' && toHostSessionTabId(tab.entityId) === toHostSessionTabId(tabA)
       )?.id
-      expect(restoredActiveTerminalTabId).toBeDefined()
-      await desktop.page.locator(`${TAB}[data-tab-id="${restoredActiveTerminalTabId}"]`).click()
-      await expect(desktop.page.locator(PANE)).toHaveCount(1, { timeout: 30_000 })
-      const restoredLeaf = (await drawnLeaves(desktop.page))[0]!
-      await typeAndVerifyEcho({
+      expect(restoredTabA).toBeDefined()
+      await desktop.page.locator(`${TAB}[data-tab-id="${restoredTabA}"]`).click()
+      await expect
+        .poll(() => drawnLeaves(desktop!.page), {
+          timeout: 30_000,
+          message: `Restored tab ${restoredTabA} did not draw leaf ${leafA}`
+        })
+        .toEqual([leafA])
+      await typeOnceAndVerifyEcho({
         page: desktop.page,
+        environmentId: desktop.environmentId,
         host,
         worktree: worktree1,
-        tabId: restoredActiveTerminalTabId!,
-        leafId: restoredLeaf,
+        tabId: restoredTabA!,
+        leafId: leafA,
         markerExpr: 'RELEASED_RESTORE_$((20+5))',
-        expectedMarker: 'RELEASED_RESTORE_25'
+        expectedMarker: 'RELEASED_RESTORE_25',
+        expectedPtyId: postWakeLeafToPty[leafA]
       })
+      expect(await readLeafToPtyMap(host, worktree1)).toEqual(postWakeLeafToPty)
+      expect(await readHostTerminalTabOrder(host, worktree1)).toEqual(postWakeHostTabOrder)
 
       expect(pageErrors, 'Paired desktop emitted uncaught page errors').toEqual([])
     } finally {
