@@ -23,6 +23,13 @@ export function trackHandover(
   })
 }
 
+export function canHandOverWindowsSource(
+  client: Pick<DaemonClient, 'getDaemonIdentity'>,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  return platform !== 'win32' || client.getDaemonIdentity()?.windowsReleasableHostJob === true
+}
+
 export async function checkCanImportHandover(
   client: Pick<DaemonClient, 'request'>
 ): Promise<CanImportHandoverResult> {

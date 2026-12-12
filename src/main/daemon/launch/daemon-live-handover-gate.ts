@@ -39,9 +39,6 @@ export async function liveHandoverDeclineReason(
   }
 ): Promise<string | null> {
   const platform = options?.platform ?? process.platform
-  if (platform === 'win32') {
-    return 'Windows terminal jobs are still bound to the running daemon; keeping it so open terminals stay alive'
-  }
   if (kind === 'same-protocol') {
     return 'same-protocol live handover is temporarily disabled while per-platform takeover is rolled out'
   }
@@ -90,6 +87,9 @@ export function describeHandoverDeclineReason(reason: string | undefined): strin
   }
   if (reason === 'private_host_active') {
     return 'updated daemon already owns active terminals on a private host'
+  }
+  if (reason === 'windows_host_job_unreleasable') {
+    return 'running Windows daemon cannot release its host job; keeping it so open terminals stay alive'
   }
   if (reason === 'handover_export_in_progress') {
     return 'target daemon is already exporting or retiring'
