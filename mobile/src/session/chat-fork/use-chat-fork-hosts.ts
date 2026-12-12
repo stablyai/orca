@@ -10,6 +10,7 @@ import { loadHostCatalog } from '../../host-catalog/host-store'
 import { startRuntimeCapabilityProbe } from '../../transport/connection/runtime-capability-probe'
 import { useAllHostClients } from '../../transport/connection/use-all-host-clients'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { ChatForkHost, ChatForkHostStatus } from './chat-fork-selection'
 
 export type ChatForkHostRow = ChatForkHost & {
@@ -28,6 +29,7 @@ export function useChatForkHosts(input: {
   currentClient: RpcClient | null
   currentCapabilities: readonly string[] | undefined
 }): readonly ChatForkHostRow[] {
+  const t = useMobileTranslation()
   const profiles = useHostProfiles()
   const otherIds = useMemo(
     () => profiles.filter((host) => host.id !== input.currentHostId).map((host) => host.id),
@@ -37,7 +39,7 @@ export function useChatForkHosts(input: {
   const clients = useAllHostClients(otherIds, { closeUnusedOnRelease: true })
   const capabilities = useHostCapabilities(clients)
   return useMemo(() => {
-    const options = new Map(hostPickerOptions([...profiles]).map((row) => [row.value, row]))
+    const options = new Map(hostPickerOptions(t, [...profiles]).map((row) => [row.value, row]))
     const current: ChatForkHostRow = {
       hostId: input.currentHostId,
       status: 'ready',
@@ -74,6 +76,7 @@ export function useChatForkHosts(input: {
     })
     return [current, ...others]
   }, [
+    t,
     profiles,
     otherIds,
     clients,
