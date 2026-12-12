@@ -82,22 +82,22 @@ export function collectRemoteAnswers(
   const db = groups.runtime.getOrchestrationDb()
   const updated = new Map<string, BotGroupMessage>()
   const read: string[] = []
-  // Single deferred SAVEPOINT keeps one WAL read snapshot (zero write locks when nothing changes) while skipping message() Zod parses on no-ops (#53909).
+  // Keep the precheck and the merge on one snapshot, retaining mail for only one post at a time.
   groups.store.transaction(() => {
-    const askCache = new Map<string, { rows: MessageRow[]; answer: MessageRow | undefined }>()
-    const lookupAsk = (address: string, environmentId: string, requestId: string) => {
-      const key = `${address}\0${environmentId}\0${requestId}`
-      let entry = askCache.get(key)
-      if (!entry) {
-        const rows = db.listBotGroupRemoteAnswerMessages(address, environmentId, requestId)
-        entry = { rows, answer: rows.find((row) => isBotAnswer(row, requestId)) }
-        askCache.set(key, entry)
-      }
-      return entry
-    }
     for (const candidate of open) {
       if (!candidate.remoteAsks) {
         continue
+      }
+      const askCache = new Map<string, { rows: MessageRow[]; answer: MessageRow | undefined }>()
+      const lookupAsk = (address: string, environmentId: string, requestId: string) => {
+        const key = JSON.stringify([address, environmentId, requestId])
+        let entry = askCache.get(key)
+        if (!entry) {
+          const rows = db.listBotGroupRemoteAnswerMessages(address, environmentId, requestId)
+          entry = { rows, answer: rows.find((row) => isBotAnswer(row, requestId)) }
+          askCache.set(key, entry)
+        }
+        return entry
       }
       const candidateAddress = botGroupRoomMailAddress(candidate.groupId)
       const mayHaveRows = candidate.remoteAsks.some(
