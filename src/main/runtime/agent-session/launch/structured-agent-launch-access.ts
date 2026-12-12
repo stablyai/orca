@@ -9,7 +9,7 @@ export async function verifiedStructuredLaunchAccess(
   sources: Pick<StructuredAgentLaunchSources, 'verifyLaunchAccess'>,
   record: AgentSessionRecord,
   cwd: string,
-  child: SealedStructuredSessionChild,
+  child: Pick<SealedStructuredSessionChild, 'env' | 'envToDelete'>,
   launch: unknown
 ) {
   if (!sources.verifyLaunchAccess) {

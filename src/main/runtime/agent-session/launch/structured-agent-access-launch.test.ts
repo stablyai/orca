@@ -4,7 +4,12 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
-import { composeStructuredLaunch } from './structured-agent-launch-composition'
+import {
+  composeStructuredLaunch,
+  composeStructuredLaunchRead
+} from './structured-agent-launch-composition'
+import { acpLaunchSpecFor } from '../../../acp/launch/acp-launch-registry'
+import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
 import {
   assertProjectAgentAccess,
   verifiedLaunchAccount
@@ -121,6 +126,53 @@ it('refuses a cold launch using the final per-session environment before it can 
   } finally {
     vi.unstubAllEnvs()
     await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('refuses a conversation copy launch for a blocked agent and admits it once allowed', async () => {
+  const f = await accountAccessConfigFixture()
+  try {
+    const spec = acpLaunchSpecFor('opencode')
+    if (!spec) {
+      throw new Error('OpenCode launch spec missing')
+    }
+    const record = {
+      ...agentSessionRecordFixture(),
+      provider: 'opencode' as const,
+      providerHandleChain: [],
+      accountHome: { kind: 'opencode', locator: { kind: 'unmanaged' } } as const,
+      launchDirectory: f.cwd
+    }
+    const read = composeStructuredLaunchRead(
+      acpStructuredAgentDefinition(spec),
+      {
+        store: {
+          selectWritableRecord: () => ({ kind: 'writable', record }),
+          requireWritableRecord: () => record,
+          pinLaunchDirectory: async () => record
+        },
+        resolveWorkspacePath: async () => f.cwd,
+        resolveBaseEnvironment: async () => ({}),
+        resolveAgentEnvironment: async () => ({}),
+        verifyLaunchAccess: async (source, cwd, env) => {
+          await assertProjectAgentAccess({ store: f.store, cwd, agent: source.provider, env })
+          return { accountId: null, enforceAccountAccess: false }
+        }
+      },
+      async () => ({ launch: { command: 'opencode' }, env: f.env, inheritedEnvToDelete: [] })
+    )
+    const identity = {
+      sessionId: record.sessionId,
+      providerHandle: null,
+      workspaceId: record.location.workspaceId,
+      hostId: 'local',
+      agent: record.provider
+    }
+    await expect(read(identity)).rejects.toMatchObject({ code: 'project_agent_access_denied' })
+    f.settings.agentAccessPolicy.projects.project = { agents: { opencode: {} } }
+    await expect(read(identity)).resolves.toMatchObject({ cwd: f.cwd, command: 'opencode' })
+  } finally {
+    await f.dispose()
   }
 })
 

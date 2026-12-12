@@ -5,6 +5,7 @@ import {
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { inheritOmpLaunchEnvironment } from '../host-env/omp-launch-environment'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { resolveWindowsShellStartupFamily } from '../../../../shared/shell/launch/windows-terminal-shell'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -158,7 +159,7 @@ export function configureLocalPtyProvider(args: {
     return env
   }
   localProvider.configure({
-    assertSpawnAccess: async (id, spawn, env, cwd, wsl) => {
+    assertSpawnAccess: async (id, spawn, env, cwd, wsl, shellPath) => {
       try {
         await assertProjectAgentAccess({
           store: args.store,
@@ -166,6 +167,8 @@ export function configureLocalPtyProvider(args: {
           cwd,
           agent: spawn.launchAgent,
           command: spawn.command,
+          shell:
+            process.platform === 'win32' ? resolveWindowsShellStartupFamily(shellPath) : 'posix',
           wsl,
           env
         })

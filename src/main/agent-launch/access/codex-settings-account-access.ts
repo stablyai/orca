@@ -52,17 +52,21 @@ async function readConfig(path: string): Promise<Record<string, unknown> | null>
   }
 }
 
-function providerCredentials(value: unknown): boolean {
-  if (!isRecord(value)) {
-    return value !== undefined
+function overridesSubscriptionProvider(config: Record<string, unknown>): boolean {
+  const { model_provider: selected = 'openai', model_providers: providers } = config
+  if (selected !== 'openai') {
+    return true
   }
-  return Object.values(value).some(
-    (provider) =>
-      !isRecord(provider) ||
-      ['env_key', 'experimental_bearer_token', 'auth'].some((key) =>
-        Object.hasOwn(provider, key)
-      ) ||
-      provider.requires_openai_auth === false
+  if (!isRecord(providers)) {
+    return providers !== undefined
+  }
+  const provider = providers[selected]
+  if (!isRecord(provider)) {
+    return provider !== undefined
+  }
+  return (
+    ['env_key', 'experimental_bearer_token', 'auth'].some((key) => Object.hasOwn(provider, key)) ||
+    provider.requires_openai_auth === false
   )
 }
 
@@ -125,10 +129,7 @@ export async function codexSettingsOverrideAccount(
       selected = mergeConfig(isRecord(legacy) ? legacy : {}, file ?? {})
     }
     const effective = mergeConfig(mergeConfig(base, selected), overlay)
-    return (
-      (effective.model_provider !== undefined && effective.model_provider !== 'openai') ||
-      providerCredentials(effective.model_providers)
-    )
+    return overridesSubscriptionProvider(effective)
   } catch {
     return true
   }

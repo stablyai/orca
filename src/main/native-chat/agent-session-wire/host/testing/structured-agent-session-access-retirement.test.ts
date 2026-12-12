@@ -9,9 +9,9 @@ import {
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
-it.each([false, true])(
-  'preserves accepted work and refuses queued input despite retirement failure: %s',
-  async (failRetirement) => {
+it.each(['queued', 'queued with failure', 'no more input'] as const)(
+  'preserves accepted work and retires the denied child after the turn: %s',
+  async (scenario) => {
     let allowed = true
     const rig = await createQueuedMessageTestRig({
       agent: 'claude',
@@ -52,9 +52,12 @@ it.each([false, true])(
       )
       expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child).toBe(child)
       expect(child?.close).toBeFalsy()
-      const queued = rig.send('queued input must receive an access refusal', 'queue-if-active')
-      await queued.result
-      if (failRetirement) {
+      const queued =
+        scenario === 'no more input'
+          ? null
+          : rig.send('queued input must receive an access refusal', 'queue-if-active')
+      await queued?.result
+      if (scenario !== 'queued') {
         stop.mockRejectedValueOnce(new Error('synthetic retirement failure'))
       }
       await rig
@@ -64,9 +67,11 @@ it.each([false, true])(
           { ...turn, state: 'completed', completedAt: NOW + 1, outcome: 'success' },
           placement
         )
-      await eventually(async () =>
-        expect((await rig.handoff(queued.id))?.dispatchState).toBe('rejected')
-      )
+      if (queued) {
+        await eventually(async () =>
+          expect((await rig.handoff(queued.id))?.dispatchState).toBe('rejected')
+        )
+      }
       await eventually(() =>
         expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child).toBeNull()
       )

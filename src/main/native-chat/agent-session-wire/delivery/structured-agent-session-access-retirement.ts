@@ -16,13 +16,19 @@ export function createAgentAccessRetirement(
     StructuredAgentSessionHostSession,
     NonNullable<StructuredAgentSessionHostSession['child']>
   >()
-  const settle = async (id: string): Promise<void> => {
+  const settle = async (id: string, retry = true): Promise<void> => {
     const session = input.sessions.get(id)
     const child = session && pending.get(session)
     if (!session || !child) {
       return
     }
-    if (session.child !== child || child.close) {
+    if (session.child !== child) {
+      pending.delete(session)
+      return
+    }
+    if (child.close) {
+      // A failed close must be joined again, without the idle-only gate that skips closing children.
+      await input.stopAgent(id, { cause: 'evict', resting: true })
       pending.delete(session)
       return
     }
@@ -31,21 +37,35 @@ export function createAgentAccessRetirement(
     const revision = session.operationalRevision
     const reads = retainedWork(id)
     const work = await reads.currentWork()
-    if (!work || structuredAgentSessionChildHasOpenWork(reads, work)) {
+    if (
+      input.sessions.get(id) !== session ||
+      session.child !== child ||
+      !work ||
+      structuredAgentSessionChildHasOpenWork(reads, work)
+    ) {
       return
     }
-    await input.stopAgent(id, {
-      cause: 'evict',
-      resting: true,
-      onlyIf: () =>
-        session.child === child &&
-        !child.close &&
-        session.operationalRevision === revision &&
-        sameJournalCursor(cursor, session.journal.cursor()) &&
-        sameJournalCursor(physical, session.journal.physicalCursor()) &&
-        !structuredAgentSessionChildHasOpenWork(reads, work)
-    })
-    if (session.child !== child || child.close) {
+    try {
+      await input.stopAgent(id, {
+        cause: 'evict',
+        resting: true,
+        onlyIf: () =>
+          input.sessions.get(id) === session &&
+          session.child === child &&
+          !child.close &&
+          session.operationalRevision === revision &&
+          sameJournalCursor(cursor, session.journal.cursor()) &&
+          sameJournalCursor(physical, session.journal.physicalCursor()) &&
+          !structuredAgentSessionChildHasOpenWork(reads, work)
+      })
+    } catch (error) {
+      // The turn's final commit can be the last event. Recheck once before waiting for more.
+      if (!retry || input.sessions.get(id) !== session || session.child !== child) {
+        throw error
+      }
+      return settle(id, false)
+    }
+    if (session.child !== child) {
       pending.delete(session)
     }
   }

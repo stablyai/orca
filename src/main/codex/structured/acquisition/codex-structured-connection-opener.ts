@@ -183,7 +183,10 @@ export function codexConnectionOpener(
         sessionId,
         skillRoots,
         codexVersion: launch.codexVersion ?? null,
-        enforceAccountAccess: launch.enforceAccountAccess === true,
+        accountAccess: {
+          accountId: launch.accessAccountId ?? null,
+          enforceAccountAccess: launch.enforceAccountAccess === true
+        },
         ...(freshStart ? { freshStart } : {}),
         // A shared server runs no daemon tool front, and an ephemeral thread has no persisted
         // history to rebuild after a restart, so either ends with this app.

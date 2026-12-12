@@ -40,7 +40,7 @@ import {
 const IDLE_SERVER_STOP_MS = 60_000
 
 export type CodexSharedServerOpenOptions = {
-  enforceAccountAccess?: boolean
+  accountAccess?: Parameters<typeof codexSharedServerSpec>[3]
   sessionId: string
   /** Its run may outlive this app; false for a chat whose tools end with it (a bot's). */
   keepable?: boolean
@@ -105,8 +105,8 @@ export class CodexSharedServerPool {
     options: CodexSharedServerOpenOptions
   ): Promise<CodexAppServerConnection> {
     const keepable = options.keepable !== false
-    const launchSpec = await codexSharedServerSpec(launch, options.skillRoots, options.codexVersion)
-    launchSpec.enforceAccountAccess = options.enforceAccountAccess
+    const { skillRoots, codexVersion, accountAccess } = options
+    const launchSpec = await codexSharedServerSpec(launch, skillRoots, codexVersion, accountAccess)
     // A chat whose run ends with this app (a bot's) never shares a server that outlives it.
     const spec =
       keepable || !this.relaying ? launchSpec : { ...launchSpec, key: `${launchSpec.key}:app` }

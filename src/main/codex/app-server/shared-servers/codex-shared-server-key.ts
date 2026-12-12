@@ -14,6 +14,9 @@ import { compareAppVersions } from '../../../../shared/app-lifecycle/identity/ap
 import { parseCodexCliVersion } from '../../../../shared/agent-launch/startup/codex-cli-installation'
 import type { CodexAppServerLaunch } from '../codex-app-server-connection'
 import { parseTomlKeyPath } from '../../configuration/toml/config-toml-key-path'
+import type { VerifiedAgentLaunchAccess } from '../../../../shared/agent-accounts/access/agent-access-policy'
+import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { ProjectAgentAccessError } from '../../../agent-launch/access/project-agent-access-error'
 
 const THREAD_UNLOAD_DELAY = 'thread_unload_delay_secs'
 
@@ -56,12 +59,19 @@ async function launchGeneration(
   return codexVersion === null ? [randomUUID()] : [codexVersion, ...mtimes]
 }
 
-/** Chats share a server only when the binary, flags, account home, base env and skill roots match. */
+/** A running server keeps its login even if the account at the same home changes. */
 export async function codexSharedServerSpec(
   launch: CodexAppServerLaunch,
   skillRoots: readonly string[],
-  codexVersion: string | null = null
+  codexVersion: string | null = null,
+  access?: VerifiedAgentLaunchAccess
 ): Promise<CodexSharedServerSpec> {
+  if (access?.enforceAccountAccess && !access.accountId) {
+    throw new AgentSessionPreSpawnError(
+      new ProjectAgentAccessError('Agent access: the shared Codex account could not be verified.'),
+      { reason: 'projectAgentAccessDenied' }
+    )
+  }
   const generation = await launchGeneration(launch, codexVersion)
   const configs = configValues(launch.args)
   const version = parseCodexCliVersion(codexVersion)
@@ -92,6 +102,7 @@ export async function codexSharedServerSpec(
       JSON.stringify({
         command: launch.command,
         generation,
+        accountId: access?.accountId ?? undefined,
         args,
         env: Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
         envToDelete,
@@ -102,6 +113,7 @@ export async function codexSharedServerSpec(
     .digest('hex')
   return {
     key,
+    enforceAccountAccess: access?.enforceAccountAccess,
     codexVersion: version,
     // Otherwise the stock CLI runs the same from any folder, and a worktree cwd would pin that
     // folder (Windows can't delete it) for every chat on the server.

@@ -115,7 +115,14 @@ export async function spawnLocalPty(
       if (concurrentWinner) {
         return concurrentWinner
       }
-      await getOptions().assertSpawnAccess?.(id, args, finalEnv, plan.cwd, plan.isWslShell)
+      await getOptions().assertSpawnAccess?.(
+        id,
+        args,
+        finalEnv,
+        plan.cwd,
+        plan.isWslShell,
+        plan.shellPath
+      )
       checkCanceled()
       const pendingSpawn = spawn({
         shellPath: plan.shellPath,

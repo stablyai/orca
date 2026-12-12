@@ -4,7 +4,7 @@ import type { KeptProviderRelay } from '../../../provider-relay/app-provider-rel
 import { CodexKeptServers } from './codex-shared-server-kept-servers'
 import type { CodexSharedServer } from './codex-shared-server'
 import { codexSharedServerSpec } from './codex-shared-server-key'
-import { launch } from './codex-shared-server-pool-fixture'
+import { fakeCodex, launch } from './codex-shared-server-pool-fixture'
 import { assertKeptCodexAccountAccess } from '../../structured/acquisition/codex-kept-account-access'
 import {
   fakeProviderRelayChannel,
@@ -27,12 +27,45 @@ afterEach(() => {
   resetScriptedRelays()
 })
 
+it('isolates live Codex servers by verified account even when the same home is reused', async () => {
+  const { pool } = fakeCodex()
+  const open = (sessionId: string, accountId?: string | null) =>
+    pool.open(
+      launch(),
+      {},
+      {
+        sessionId,
+        skillRoots: [],
+        accountAccess: {
+          accountId: accountId ?? null,
+          enforceAccountAccess: accountId !== undefined
+        }
+      }
+    )
+  const first = await open('first', 'alpha')
+  const next = await open('next', 'beta')
+  const another = await open('another', 'beta')
+  const unrestricted = await open('unrestricted')
+  const shared = await open('shared')
+  try {
+    expect(first.pid).not.toBe(next.pid)
+    expect(next.pid).toBe(another.pid)
+    expect(unrestricted.pid).not.toBe(next.pid)
+    expect(unrestricted.pid).toBe(shared.pid)
+    await expect(open('unknown', null)).rejects.toMatchObject({
+      reason: 'projectAgentAccessDenied'
+    })
+  } finally {
+    await Promise.all([first, next, another, unrestricted, shared].map((lease) => lease.close()))
+  }
+})
+
 it('requires the original launch identity before attaching or reusing a restricted kept server', async () => {
   const channel = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
-  const spec = {
-    ...(await codexSharedServerSpec(launch(), [], 'codex-cli 0.167.0')),
+  const spec = await codexSharedServerSpec(launch(), [], 'codex-cli 0.167.0', {
+    accountId: 'allowed',
     enforceAccountAccess: true
-  }
+  })
   fixture.kept = {
     channel: channel.channel,
     info: { ...relay('relay-1'), chatKey: 'codex-pool:old-api-key:server' }

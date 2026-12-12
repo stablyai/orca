@@ -297,8 +297,12 @@ export function composeStructuredLaunchRead<L>(
       undefined,
       undefined
     )
+    // A conversation copy can start a separate provider with the unsealed launch.
+    const record = admittedRecord(definition, sources.store, identity.sessionId)
+    const child = { env, envToDelete: [...inheritedEnvToDelete] }
+    const access = await verifiedStructuredLaunchAccess(sources, record, cwd, child, launch)
     admittedRecord(definition, sources.store, identity.sessionId)
-    return { ...launch, cwd, env, envToDelete: [...inheritedEnvToDelete] }
+    return { ...launch, cwd, ...access, envToDelete: child.envToDelete }
   }
 }
 

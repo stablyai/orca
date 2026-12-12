@@ -75,6 +75,23 @@ it('checks Claude inline, file and SDK settings without trusting the saved login
   }
 })
 
+it('allows unused Codex providers until the launch selects them', async () => {
+  const f = await accountAccessConfigFixture()
+  try {
+    const input = { store: f.store, cwd: f.cwd, env: f.env, agent: 'codex' }
+    const unused = '[model_providers.other]\nenv_key="OTHER_KEY"'
+    for (const config of [unused, `model_provider="openai"\n${unused}`]) {
+      await writeFile(join(f.codex, 'config.toml'), config)
+      await expect(assertProjectAgentAccess(input)).resolves.toBeUndefined()
+      await expect(
+        assertProjectAgentAccess({ ...input, args: ['-c', 'model_provider=other'] })
+      ).rejects.toThrow('could not be verified')
+    }
+  } finally {
+    await f.dispose()
+  }
+})
+
 it('refuses Codex providers and credential overrides from TOML, profiles and CLI arguments', async () => {
   const f = await accountAccessConfigFixture()
   try {

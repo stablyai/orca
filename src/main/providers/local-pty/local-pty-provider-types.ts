@@ -7,7 +7,8 @@ export type LocalPtyProviderOptions = {
     spawn: PtySpawnOptions,
     env: Record<string, string>,
     cwd: string,
-    wsl: boolean
+    wsl: boolean,
+    shellPath: string
   ) => Promise<void>
   /** Agent command selects overlay directories; disk-presence fallback can shadow another agent. */
   buildSpawnEnv?: (

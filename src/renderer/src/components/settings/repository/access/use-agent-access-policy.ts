@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { AgentAccessPolicy } from '../../../../../../shared/agent-accounts/access/agent-access-policy'
@@ -8,8 +9,9 @@ const EMPTY_POLICY: AgentAccessPolicy = { projects: {}, accounts: {} }
 type Snapshot = { policy: AgentAccessPolicy; supported: boolean }
 
 export function useAgentAccessPolicy(environmentId: string | null) {
-  const local = useAppStore((state) => state.settings?.agentAccessPolicy)
-  const update = useAppStore((state) => state.updateSettingsOrThrow)
+  const local = useAppStore((state) =>
+    state.settings ? (state.settings.agentAccessPolicy ?? EMPTY_POLICY) : undefined
+  )
   const [remote, setRemote] = useState<Snapshot | null>(null)
   const [request, setRequest] = useState(0)
   const [saving, setSaving] = useState(false)
@@ -43,7 +45,7 @@ export function useAgentAccessPolicy(environmentId: string | null) {
     }
   }
   return {
-    policy: environmentId ? remote?.policy : (local ?? EMPTY_POLICY),
+    policy: environmentId ? remote?.policy : local,
     supported: !environmentId || remote?.supported,
     saving,
     error,
@@ -51,7 +53,7 @@ export function useAgentAccessPolicy(environmentId: string | null) {
     save: (policy: AgentAccessPolicy) =>
       savePolicy(policy, {
         environmentId,
-        update,
+        update: appStoreActions.updateSettingsOrThrow,
         saving: setSaving,
         error: setError,
         saved: setRemote,
