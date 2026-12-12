@@ -11,9 +11,7 @@ import {
   createLegacyProviderTimelineIdentityScheme,
   spellProviderTimelineKey
 } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
-import type { ProviderTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { AcpChildStops, AcpDialect } from '../acp-dialects/acp-dialect'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpBackgroundTaskChildWorkEvent } from '../timeline/acp-background-task-child-work'
 import { AcpLiveChildWork, acpChildWorkEntries } from './acp-live-child-work'
@@ -22,6 +20,8 @@ import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
 } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import type { AcpStructuredLaneDeps } from './acp-structured-lane-deps'
+import { AcpLaneContextUsage } from './acp-lane-context-usage'
 import type { AcpTextDrop } from '../timeline/acp-turn-messages'
 import { AcpAgentTurnQuiet } from './acp-agent-turn-quiet'
 import { AcpLaneBackpressure } from './acp-lane-backpressure'
@@ -33,28 +33,7 @@ type SubagentWork = { type: 'subagent.work'; evidence: AgentChildWorkEvidence[] 
 type TurnAdoption = { type: 'turn.adopt'; turn: string; userItemId: string; at: number }
 type LaneEntry = ProviderTimelineEvent | SubagentWork | OwnershipPublication | TurnAdoption
 
-export type AcpStructuredLaneDeps = {
-  sink: ProviderTimelineSink
-  sessionId: string
-  agent: string
-  agentName: string
-  generation: string
-  /** A relayed agent's requests are its process's: a reattach keeps their cards. */
-  requestGeneration?: string
-  providerSessionId: string
-  dialect: AcpDialect
-  logger: StructuredAgentSessionLogger
-  /** First provider event confirms receipt of an Orca send. */
-  onInputAccepted: (clientMessageId: string) => void
-  /** Permanent sink refusal prevents further journaling. */
-  onFailed: (reason: string) => void
-  onChildWorkEvidence?: (evidence: AgentChildWorkEvidence[]) => void
-  onChildWorkFailure?: (error: unknown) => void
-  now?: () => number
-  childStops?: () => AcpChildStops
-  /** An agent-started turn ended (quiet, Stop or a send): its messages stream no more. */
-  onAgentTurnEnded?: () => void
-}
+export type { AcpStructuredLaneDeps } from './acp-structured-lane-deps'
 
 export class AcpStructuredLane {
   readonly translator: AcpTimelineTranslator
@@ -69,12 +48,19 @@ export class AcpStructuredLane {
     () => this.deps.childStops?.(),
     (taskId) => this.translator.backgroundTasks.hidesFromChildWork(taskId)
   )
+  private readonly context?: AcpLaneContextUsage
   private failed = false
   private ended = false
   private disposed = false
   private readonly logger: StructuredAgentSessionLogger
 
   constructor(private readonly deps: AcpStructuredLaneDeps) {
+    if (deps.contextUsageResolver) {
+      this.context = new AcpLaneContextUsage(deps.contextUsageResolver, (event) => {
+        this.backlog.push(event)
+        this.drain()
+      })
+    }
     this.logger = neverThrowingStructuredAgentSessionLogger(deps.logger)
     this.requestIdentity = createLegacyProviderTimelineIdentityScheme({
       agent: deps.agent,
@@ -154,7 +140,7 @@ export class AcpStructuredLane {
     // Before the batch: a turn end published first would read as a wait on a task still in the dock.
     this.backlog.push(
       ...acpChildWorkEntries(this.translator.backgroundTasks.drainRemovals()),
-      ...events,
+      ...(this.context?.project(events) ?? events),
       ...acpChildWorkEntries(this.translator.subagents.drainEvidence())
     )
     const publish = this.translator.publication()
@@ -199,6 +185,7 @@ export class AcpStructuredLane {
       return
     }
     this.disposed = true
+    this.context?.cancel()
     this.backpressure.close()
     this.translator.dispose()
     this.agentTurn.dispose()
@@ -290,6 +277,7 @@ export class AcpStructuredLane {
       return
     }
     this.failed = true
+    this.context?.cancel()
     this.backpressure.close()
     this.translator.dispose()
     this.backlog.length = 0

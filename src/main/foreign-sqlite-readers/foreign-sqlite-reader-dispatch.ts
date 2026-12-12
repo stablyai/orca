@@ -5,6 +5,7 @@ import type {
 import { readBrowserHistorySqlite } from './readers/browser-history'
 import { readCursorProfile } from './readers/cursor-profile'
 import { readOpenCodeBinderSessions } from './readers/opencode-binder-sessions'
+import { readAntigravityContext } from './readers/antigravity-context'
 import { readOpenCodePromptFailure } from './readers/opencode-prompt-failure'
 import { readOpenCodeGoStoredCredential } from './readers/opencode-go-credential'
 import { readCodexStateThreadInfo } from './readers/codex-state-thread-info'
@@ -28,6 +29,8 @@ export function handleForeignSqliteReaderRequest(
           ok: true,
           value: readOpenCodeBinderSessions(request.dbPath, request.cursor)
         }
+      case 'antigravityContext':
+        return { id, ok: true, value: readAntigravityContext(request.dbPath) }
       case 'openCodePromptFailure':
         return { id, ok: true, value: readOpenCodePromptFailure(request) }
       case 'openCodeGoCredential':

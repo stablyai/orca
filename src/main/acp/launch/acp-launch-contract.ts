@@ -1,3 +1,4 @@
+import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
@@ -114,6 +115,11 @@ export type AcpLaunchAccount = {
 /** A chat whose agent the terminal host kept running when its launch resolved; `only`: the launch
  *  couldn't resolve its program or prepare its login, so only that agent's reattach may go on. */
 export type AcpKeptLaunch = 'running' | 'only'
+
+export type AcpContextUsageResolver = (usage: AgentSessionContextUsage) => {
+  live: AgentSessionContextUsage
+  refine?: (signal: AbortSignal) => Promise<AgentSessionContextUsage | undefined>
+}
 
 export type AcpLaunchSpec = {
   agent: TuiAgent
@@ -303,6 +309,12 @@ export type AcpLaunchSpec = {
   /** Observes out-of-band child-session state (such as local transcripts or swarm metadata) and
    *  emits extension notifications into the session lane; absent for protocol-only agents. */
   observeChildSessions?: AcpChildSessionObserverFactory
+  /** Supplement ACP estimates with a provider's session-local context measurements. */
+  contextUsageResolver?(input: {
+    launch: Pick<AcpStructuredLaunch, 'args' | 'env'>
+    providerSessionId: string
+    currentModel: () => string | undefined
+  }): AcpContextUsageResolver
   /** Prepares a per-chat session store (such as a derived `--app-data-dir` slot and lazy migration).
    *  Runs during launch preparation and again right before spawn if the account or direct login changed. */
   prepareSessionStore?(input: {
