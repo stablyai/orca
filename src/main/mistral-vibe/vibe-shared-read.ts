@@ -45,13 +45,14 @@ export function createVibeSharedRead<T>(options: {
     async get(key: string, signal?: AbortSignal): Promise<T> {
       signal?.throwIfAborted()
       let entry = entries.get(key)
-      if (entry?.settled) {
+      while (entry?.settled) {
         const { value, at } = entry.settled
-        if (await options.isFresh(key, value, at, signal)) {
+        const fresh = await options.isFresh(key, value, at, signal)
+        signal?.throwIfAborted()
+        if (fresh) {
           return value
         }
-        signal?.throwIfAborted()
-        // Another caller may have started the replacement during the freshness check.
+        // Another caller may have replaced it during the check; a settled replacement is checked too.
         const current = entries.get(key)
         entry = current && current !== entry ? current : undefined
       }

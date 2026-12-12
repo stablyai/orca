@@ -44,3 +44,34 @@ it('keeps one scan from cancelling, stalling or poisoning the read another scan 
   await expect(shared.get('store')).resolves.toBe(3)
   expect(reads.length).toBe(3)
 })
+
+it('answers a freshness check only with a value that is still fresh for a caller still waiting', async () => {
+  let reads = 0
+  const checks: ((fresh: boolean) => void)[] = []
+  const stale = new Set<number>()
+  const shared = createVibeSharedRead<number>({
+    read: async () => ({ value: ++reads, cacheable: true }),
+    isFresh: (_key, value) =>
+      value === 1 ? new Promise<boolean>((resolve) => checks.push(resolve)) : !stale.has(value)
+  })
+  await shared.get('store')
+
+  const cancelled = new Error('scan cancelled')
+  const aborted = new AbortController()
+  const abandoned = shared.get('store', aborted.signal)
+  await Promise.resolve()
+  aborted.abort(cancelled)
+  checks.shift()?.(true)
+  await expect(abandoned).rejects.toBe(cancelled)
+
+  const slow = shared.get('store')
+  const replacing = shared.get('store')
+  await Promise.resolve()
+  checks.pop()?.(false)
+  await expect(replacing).resolves.toBe(2)
+  // The replacement expired while the first check was still out: it is checked, not adopted.
+  stale.add(2)
+  checks.shift()?.(false)
+  await expect(slow).resolves.toBe(3)
+  expect(reads).toBe(3)
+})

@@ -3,7 +3,8 @@ import { basename, dirname, join } from 'node:path'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import {
   wslGatedLstat,
-  wslGatedReaddir
+  wslGatedReaddir,
+  wslGatedStat
 } from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
   VIBE_LEGACY_MESSAGES,
@@ -28,7 +29,8 @@ type SiblingIndex = {
 const SIBLING_RACY_MS = 2_000
 
 async function saveDirStamp(saveDir: string, signal?: AbortSignal) {
-  const stat = await wslGatedLstat(saveDir, 'scan', signal)
+  // The listing follows a linked save_dir, so its stamp must follow it too.
+  const stat = await wslGatedStat(saveDir, 'scan', signal)
   return { stamp: [stat.dev, stat.ino, stat.mtimeMs, stat.ctimeMs].join(':'), stat }
 }
 
@@ -157,6 +159,7 @@ export async function findVibeLegacyTranscript(
 }
 
 const IMPORT_TTL_MS = 30_000
+const IMPORT_RETRY_MS = 5_000
 const IMPORT_SCAN_LIMIT = 20_000
 
 // Absent, or a record Vibe itself could not use: an answer, unlike a read that was refused.
@@ -164,7 +167,12 @@ const isSettledMiss = (error: unknown): boolean =>
   error instanceof SyntaxError ||
   (isVibeSourceFileError(error) && (error.code === 'ENOENT' || error.code === 'ENOTDIR'))
 
-async function readImportedIds(unified: string, signal: AbortSignal) {
+type ImportedIds = { ids: Set<string>; complete: boolean }
+
+async function readImportedIds(
+  unified: string,
+  signal: AbortSignal
+): Promise<{ value: ImportedIds; cacheable: boolean }> {
   const ids = new Set<string>()
   let complete = true
   let names: string[]
@@ -175,7 +183,8 @@ async function readImportedIds(unified: string, signal: AbortSignal) {
       .slice(0, IMPORT_SCAN_LIMIT)
   } catch (error) {
     signal.throwIfAborted()
-    return { value: ids, cacheable: isSettledMiss(error) }
+    const settled = isSettledMiss(error)
+    return { value: { ids, complete: settled }, cacheable: settled }
   }
   for (let start = 0; start < names.length; start += 16) {
     await Promise.all(
@@ -200,12 +209,14 @@ async function readImportedIds(unified: string, signal: AbortSignal) {
       })
     )
   }
-  return { value: ids, cacheable: complete }
+  // A refused summary is retried on a later read, not by every row of the same scan.
+  return { value: { ids, complete }, cacheable: true }
 }
 
-const imports = createVibeSharedRead<Set<string>>({
+const imports = createVibeSharedRead<ImportedIds>({
   read: readImportedIds,
-  isFresh: (_unified, _ids, at) => Date.now() - at <= IMPORT_TTL_MS
+  isFresh: (_unified, { complete }, at) =>
+    Date.now() - at <= (complete ? IMPORT_TTL_MS : IMPORT_RETRY_MS)
 })
 
 /** Vibe stops listing an earlier-format session once it has copied it into a unified one. */
@@ -214,7 +225,7 @@ export async function isVibeLegacySessionImported(
   sessionId: string,
   signal?: AbortSignal
 ): Promise<boolean> {
-  return (await imports.get(join(dirname(directory), 'unified'), signal)).has(sessionId)
+  return (await imports.get(join(dirname(directory), 'unified'), signal)).ids.has(sessionId)
 }
 
 export function clearVibeLegacyImportCache(): void {

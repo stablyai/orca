@@ -111,12 +111,14 @@ async function findVibeStoreOwner(id: string, filePath: string | undefined, cwd?
       })
     )
   ).filter((owner) => owner !== null)
-  if (owners.length !== 1) {
+  // Lexical spellings of one account's store admit the same canonical file: one owner, not two.
+  const distinct = new Map(owners.map((owner) => [`${owner.home}\0${owner.transcriptPath}`, owner]))
+  if (distinct.size !== 1) {
     throw new VibeTerminalStartupRefusal(
       'Could not identify the account owning this Mistral Vibe session.'
     )
   }
-  return owners[0]
+  return [...distinct.values()][0]
 }
 
 /** A bare ID can name copies in different accounts. Resolve it only on the executing host. */
@@ -207,11 +209,11 @@ async function findLegacyHistoryOwner(filePath: string, cwd?: string) {
         : null
     })
   )
-  const matches = owners.filter((home) => home !== null)
-  if (matches.length !== 1) {
+  const matches = new Set(owners.filter((home) => home !== null))
+  if (matches.size !== 1) {
     throw new VibeTerminalStartupRefusal(
       'Could not identify the account owning this Mistral Vibe session.'
     )
   }
-  return { home: matches[0] }
+  return { home: [...matches][0] }
 }

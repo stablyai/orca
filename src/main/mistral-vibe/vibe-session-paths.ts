@@ -12,7 +12,7 @@ type VibeHomeConfigObservation = {
   status: 'read' | 'absent' | 'rejected'
 }
 
-/** `rejected`: a config.toml exists but is not a readable regular file within the bound. */
+/** `rejected`: a config.toml exists but is not a readable, parsable regular file within the bound. */
 export function observeVibeHomeConfig(
   home: string,
   signal?: AbortSignal
@@ -46,7 +46,7 @@ async function observeConfigFile(
         return { config: parse(contents.toString('utf8')), status: 'read' }
       } catch (error) {
         if (error instanceof TomlError) {
-          return { config: {}, status: 'read' }
+          return { config: {}, status: 'rejected' }
         }
         throw error
       }
