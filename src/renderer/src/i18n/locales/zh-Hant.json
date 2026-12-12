@@ -1677,7 +1677,18 @@
       "workspace": "工作區",
       "connectSshToInspect": "請先連線此 SSH 存放庫，再檢查或新增 MCP 設定檔。",
       "workspacePathUnavailable": "無法從此主機存取該工作區路徑。",
-      "workspacePathMissing": "磁碟上找不到該工作區路徑。"
+      "workspacePathMissing": "磁碟上找不到該工作區路徑。",
+      "errors": {
+        "configTooLarge": "MCP 設定超出檢視大小上限。",
+        "collectionTooLarge": "MCP 伺服器集合超出檢視上限。",
+        "entryNotObject": "伺服器項目必須是物件。",
+        "commandTooLong": "命令超出 MCP 檢視欄位上限。",
+        "urlTooLong": "URL 超出 MCP 檢視欄位上限。",
+        "envTooLarge": "環境變數超出 MCP 檢視欄位上限。",
+        "missingCommandOrUrl": "缺少命令或 URL。",
+        "missingUrl": "缺少 URL。",
+        "missingCommand": "缺少命令。"
+      }
     },
     "shortcuts": {
       "parseFailed": "無法解析快速鍵。",
