@@ -259,7 +259,8 @@
       },
       "tilingWindowMode": {
         "title": "Modo de gestor de ventanas en mosaico",
-        "description": "Oculta los botones de minimizar y maximizar y lleva las pestañas de espacios de trabajo al borde superior. Mueve y cambia el tamaño de la ventana con tu gestor de ventanas."
+        "description": "Oculta los botones de minimizar y maximizar y lleva las pestañas de espacios de trabajo al borde superior. Mueve y cambia el tamaño de la ventana con tu gestor de ventanas.",
+        "restartDescription": "Reinicia Orca para aplicar el cambio del marco de la ventana."
       },
       "reduceVisualEffects": {
         "description": "Desactiva el desenfoque detrás de diálogos y menús, y la translucidez de la ventana tras reiniciar. Ayuda en escritorios remotos y equipos sin GPU.",
@@ -815,6 +816,14 @@
         "notPng": "Los iconos del repositorio deben ser archivos PNG.",
         "tooLarge": "La imagen del icono del repositorio debe tener un tamaño máximo de 256 KB."
       }
+    },
+    "editor": {
+      "remoteJsonSchemas": "Descargar esquemas JSON",
+      "remoteJsonSchemasDescription": "Obtiene esquemas y asignaciones de nombres de archivo conocidas desde la web para la validación y el autocompletado de JSON. Desactívalo para uso sin conexión. Los esquemas del espacio de trabajo siguen funcionando.",
+      "remoteJsonSchemasKeywordSchema": "esquema",
+      "remoteJsonSchemasKeywordValidation": "validación",
+      "remoteJsonSchemasKeywordOffline": "sin conexión",
+      "remoteJsonSchemasKeywordPrivacy": "privacidad"
     },
     "editorFormatOnSave": {
       "description": "Formatea el texto antes de guardar manual o automáticamente. Configura un comando de formateo en Configuración > Proyectos. Desactivado de forma predeterminada.",
@@ -1487,7 +1496,13 @@
         "title": "Línea de comandos",
         "otherTerminals": "{{command}} en otros terminales",
         "skillTitle": "Skill de Orca para agentes",
-        "description": "Los terminales propios de Orca ya la tienen."
+        "description": "Los terminales propios de Orca ya la tienen.",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "El registro PATH de usuario de Windows solo está disponible en Windows.",
+          "readKeyFailed": "Orca no pudo leer la clave del registro PATH de usuario de Windows.",
+          "unsupportedFormat": "El valor del registro PATH de usuario de Windows tiene un formato no compatible.",
+          "readValueFailed": "Orca no pudo leer el valor del registro PATH de usuario de Windows."
+        }
       },
       "previewTabs": {
         "title": "Pestañas de vista previa",
@@ -1869,7 +1884,7 @@
         "hideDetails": "Ocultar detalles",
         "showDetails": "Ver detalles",
         "hide": "Ocultar",
-        "details": "Detalles",
+        "details": "Info",
         "copyDetails": "Copiar detalles",
         "copied": "Copiado",
         "copyFailed": "No se pudieron copiar los detalles.",
@@ -2186,7 +2201,8 @@
       "upgradeUnavailable": "Este grupo no tiene repositorios locales para actualizar.",
       "upgradeBannerTitle": "Actualizar a proyecto multirrepo",
       "upgradeBannerDescription": "Convierte este grupo de carpetas en un único proyecto multirrepo con worktrees coordinados y Control de código fuente unificado. Se conservan tus hooks personalizados y espacios de trabajo.",
-      "upgradeButton": "Actualizar a proyecto multirrepo"
+      "upgradeButton": "Actualizar a proyecto multirrepo",
+      "upgradedToMultiRepoSessionRekeyWarning": "Se actualizó «{{name}}» a un proyecto multirrepo, pero los chats existentes aún no se pudieron volver a vincular. Reinicia Orca para terminar de vincularlos."
     },
     "experimental": {
       "bunAotRuntime": {
@@ -2636,6 +2652,9 @@
           "removeProjectFailed": "No se ha podido eliminar el proyecto ",
           "wslFilesystemBoundaryTitle": "Este proyecto se almacena en una unidad de Windows",
           "wslFilesystemBoundaryDescription": "Git para este proyecto se ejecuta en {{distro}}, que llega a las unidades de Windows a través del puente del sistema de archivos WSL. Espera que git sea aproximadamente 20 veces más lento de lo que sería en una copia almacenada dentro de {{distro}}.",
+          "wslMappedDriveBoundaryTitle": "{{name}} son archivos propios de {{distro}}, abiertos mediante una letra de unidad",
+          "wslMappedDriveBoundaryDescription": "{{drive}} apunta a {{distro}} mediante un recurso compartido de red. Git para este proyecto se ejecuta en {{gitDistro}} a través de /mnt/{{letter}}, lo cual es lento y falla si esa unidad no está montada allí.",
+          "wslMappedDriveBoundaryNoHost": "Añádelo desde \\\\wsl.localhost\\{{distro}} en su lugar para ejecutar Git en su propia ruta.",
           "moveProjectFailed": "No se pudo mover el proyecto",
           "moveToGroupOtherHost": "No se pudo mover el proyecto al grupo",
           "moveToGroupOtherHostDesc": "El equipo donde se ejecuta este proyecto no tiene este grupo. Un proyecto solo puede unirse a grupos guardados en su propio equipo.",
@@ -3203,7 +3222,9 @@
         "chatOpenHideDetails": "Ocultar detalles"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "Las recetas con raíz aprovisionada no admiten sparse checkout."
+        "sparseCheckoutUnsupported": "Las recetas con raíz aprovisionada no admiten sparse checkout.",
+        "hostLocalProjectUnsupported": "Las VM efímeras necesitan un proyecto con un remoto de Git en red, como GitHub. Añade uno a este repositorio e inténtalo de nuevo cuando Orca vuelva a comprobarlo, lo cual puede tardar unos minutos.",
+        "remoteIdentityPending": "Orca todavía está comprobando el remoto de Git de este repositorio. Inténtalo de nuevo en unos momentos."
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "Este árbol de trabajo está oculto por los filtros de la barra lateral. El espacio de trabajo se abrió, pero no se muestra en Spaces."
@@ -4936,7 +4957,8 @@
               "def355ff38": "Se puede mergear",
               "e42c5bae67": "GitHub dice que este PR se puede mergear y los checks pasaron",
               "cbf0113af6": "GitHub dice que este PR se puede mergear",
-              "autoMergeOn": "Fusión automática activada"
+              "autoMergeOn": "Fusión automática activada",
+              "viewerMergeDenied": "Tu cuenta de GitHub no puede hacer merge en este repositorio"
             }
           }
         },
@@ -6621,7 +6643,8 @@
             "refreshing": "Actualizando…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "Clave de API · est.",
-            "apiSpendToday": "hoy {{value}}"
+            "apiSpendToday": "hoy {{value}}",
+            "showingMachine": "Mostrando uso de {{machine}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
@@ -6832,6 +6855,13 @@
             "logsHaveNoPrices": "Costo desconocido: los registros de {{provider}} no tienen precios",
             "partlyPriced": "Estimado según precios de lista de la API. Algunos modelos no tienen precio, por lo que el costo real es mayor.",
             "listPrices": "Estimado según precios de lista de la API"
+          },
+          "UsageOptionsMenu": {
+            "title": "Opciones de uso",
+            "machine": "Máquina",
+            "currentWorkspace": "Espacio de trabajo actual",
+            "unreachable": "No se puede conectar",
+            "show": "Mostrar"
           }
         }
       },
@@ -15632,7 +15662,8 @@
         },
         "PluginSettingsSection": {
           "reset": "Restablecer",
-          "title": "Ajustes"
+          "title": "Ajustes",
+          "resetSetting": "Restablecer {{title}} al valor predeterminado"
         },
         "FontAutocomplete": {
           "installedFontsUnavailable": "No se pudieron enumerar las fuentes instaladas. Escribe el nombre de cualquier fuente instalada para usarla."
@@ -22733,6 +22764,7 @@
           "unverifiableCount": "{{value0}} con estado no disponible",
           "workingCount": "{{value0}} trabajando"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} tokens",
         "started_one": "Inició {{count}} subagente",
         "started_other": "Inició {{count}} subagentes",
@@ -24925,6 +24957,7 @@
         "models": {
           "retired": "Ya no se ofrece. Bórralo para liberar espacio.",
           "sendsToOpenAi": "Envía tu audio a OpenAI.",
+          "openAiCompatibleLabel": "Compatible con OpenAI",
           "delete": "Borrar",
           "inUse": "En uso",
           "use": "Usar",
@@ -25977,6 +26010,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "Abrir",
+        "copyId": "Copiar ID"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "¿Quitar {{name}} de Orca?",
         "ghostHostLine": "{{host}} ya no es un host guardado. Sus archivos se quedan en él.",
@@ -27125,6 +27162,8 @@
         "timedOut": "Se agotó el tiempo de exportación"
       }
     },
+    "jsonSchemaProblems": "Problemas de JSON",
+    "jsonSchemaProblemsTruncated": "Mostrando los primeros {{shown}} de {{total}}",
     "gitBlame": {
       "uncommitted": "Cambios sin confirmar",
       "openCommitFailed": "No se pudo cargar el diff del commit",
@@ -29631,6 +29670,13 @@
     "updateHost": "Actualiza Orca en {{distro}} para ejecutar agentes allí en una carpeta de una unidad de Windows.",
     "warning": "Solo para agentes y terminales. El control de código fuente, los worktrees y las ramas permanecen en la entrada de Windows. Los cambios hechos desde Windows aparecen al actualizar. La búsqueda y la apertura rápida pueden ser lentas o agotar el tiempo en carpetas grandes. El Git que los agentes ejecutan allí por su cuenta puede informar cambios de fin de línea falsos y ser lento."
   },
+  "wslRuntimeRetired": {
+    "hint": "Para ejecutar agentes en WSL, añade el proyecto en su host de WSL en su lugar.",
+    "addedTitle": "{{name}} se ejecuta en Windows",
+    "pinnedBody": "Orca ya no ejecuta en WSL los proyectos guardados en unidades de Windows, por lo que Git, las terminales y los agentes de este proyecto se ejecutan en Windows. Para ejecutar agentes también en {{distro}}, añade también la carpeta a {{distro}}.",
+    "leaveProject": "WSL no se puede volver a seleccionar; puedes añadir el proyecto en su host de WSL en su lugar.",
+    "leaveDefault": "WSL no se puede volver a seleccionar; puedes añadir proyectos en su host de WSL en su lugar. Los proyectos que usan la opción predeterminada también dejan de usar WSL."
+  },
   "wslDriveUnc": {
     "label": "Ubicación",
     "description": "Orca abre este proyecto a través de WSL. Ábrelo en {{drivePath}}: Git se ejecuta en Windows, que aquí es mucho más rápido, y los terminales y agentes se quedan en {{distro}}.",
@@ -30306,6 +30352,7 @@
         "prompt": "El agente se detuvo en un aviso que necesita tu respuesta."
       },
       "earlierRunQueued": "Una ejecución programada anterior aún esperaba para iniciarse, así que Orca omitió esta.",
+      "sessionBusy": "Sesión ocupada",
       "precheckDidNotExit": "La comprobación previa no terminó en {{seconds}} s.",
       "newWorkspaceDidNotStart": "El nuevo espacio de trabajo y su agente no se iniciaron en {{seconds}} s.",
       "chatDidNotTakeRun": "El chat del agente no aceptó esta ejecución en {{seconds}} s.",
@@ -33457,7 +33504,12 @@
         "emptyBots": "No hay elementos de {{names}}",
         "emptyTitle": "Aún no hay elementos de este grupo",
         "filterNamed": "Filtrar elementos, filtrados por {{filter}}",
-        "filterBot": "Bot"
+        "filterBot": "Bot",
+        "filterShow": "Mostrar elementos de",
+        "filterEverywhere": "En todas partes",
+        "allClearInGroup": "Nada requiere tu atención en {{group}}",
+        "showEverywhere": "Mostrar en todas partes",
+        "sourceBotSettings": "Ajustes del bot"
       },
       "panel": {
         "membersMore": "Miembros: {{names}} y {{count}} más",
@@ -34582,7 +34634,8 @@
         "tokenRejected": "Token rechazado",
         "privacyOn": "La privacidad de grupos está activada",
         "finishSetup": "Completar configuración",
-        "waitingForPairCode": "Esperando el código de emparejamiento"
+        "waitingForPairCode": "Esperando el código de emparejamiento",
+        "diagnosticsCopyFailed": "No se pudo copiar el diagnóstico al portapapeles"
       },
       "whoCanAsk": {
         "loadFailed": "No se pudieron cargar las personas de Telegram. Inténtalo de nuevo.",
@@ -35364,6 +35417,10 @@
     "runtime": {
       "pairServerFirst": "Empareja primero este cliente web con un servidor de Orca."
     }
+  },
+  "pullRequestTab": {
+    "openAction": "Abrir pull request",
+    "title": "Pull Request"
   },
   "relayedWsl": {
     "errors": {
