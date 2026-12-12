@@ -121,12 +121,30 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['terminal', 'list'],
-    summary: 'List live Orca-managed terminals',
+    summary: 'List Orca-managed terminals, sleeping and not-started panes included',
     usage:
       'orca terminal list [--worktree <selector>] [--limit <n>] [--include-visual-layouts] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'limit', 'include-visual-layouts'],
     notes: [
-      'JSON omits visualLayouts by default; pass --include-visual-layouts when machine-readable tab and pane topology is required.'
+      'JSON omits visualLayouts by default; pass --include-visual-layouts when machine-readable tab and pane topology is required.',
+      'Each terminal has a state: live, sleeping (Agent Sleep stopped its agent), not-started (a tab the host restored with no process yet, as after a restart) or exited. resumeSession names the agent conversation the pane resumes when it starts, when one is recorded. Older hosts omit both and list live terminals only.',
+      'Start sleeping and not-started panes with `orca terminal wake`; opening their tab in Orca does the same.'
+    ]
+  },
+  {
+    path: ['terminal', 'wake'],
+    summary: 'Start sleeping or not-started panes in place, without showing them',
+    usage: 'orca terminal wake (--terminal <handle> | --all) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'all', 'worktree'],
+    notes: [
+      'Starts each pane as opening its tab would, resuming its recorded agent conversation, but never shows, switches to or focuses a window.',
+      '--all wakes every sleeping and not-started pane `orca terminal list` shows; add --worktree to wake one workspace only.',
+      'A woken pane may answer to a new handle: each result names it under terminal. A pane already running is reported as already-live.'
+    ],
+    examples: [
+      'orca terminal wake --terminal term_abc123 --json',
+      'orca terminal wake --all --json',
+      'orca terminal wake --all --environment beta'
     ]
   },
   {

@@ -2,7 +2,6 @@ import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtim
 import { readReachableCliStatus } from '../runtime/status/reachable-cli-status'
 import type {
   RuntimeTerminalFocus,
-  RuntimeTerminalListResult,
   RuntimeTerminalRead,
   RuntimeTerminalRename,
   RuntimeTerminalSetPaneTitle,
@@ -10,6 +9,10 @@ import type {
   RuntimeTerminalSplit,
   RuntimeTerminalWait
 } from '../../shared/terminal/runtime/runtime-terminal-contracts'
+import type {
+  RuntimeTerminalListing,
+  RuntimeTerminalWake
+} from '../../shared/terminal/runtime/runtime-terminal-wake-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { shouldUseRendererBackedInteractiveTerminal } from './codex-command-classification'
 import {
@@ -21,7 +24,8 @@ import {
   formatTerminalSetPaneTitle,
   formatTerminalShow,
   formatTerminalSplit,
-  formatTerminalWait
+  formatTerminalWait,
+  formatTerminalWake
 } from './terminal-format'
 import { printResult } from '../output/command-result-output'
 import {
@@ -71,7 +75,7 @@ const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }
 
 export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
   'terminal list': async ({ flags, client, cwd, json }) => {
-    const result = await client.call<WithAnnotatedHostScope<RuntimeTerminalListResult>>(
+    const result = await client.call<WithAnnotatedHostScope<RuntimeTerminalListing>>(
       'terminal.list',
       {
         worktree: await getOptionalWorktreeSelector(flags, 'worktree', cwd, client),
@@ -123,6 +127,25 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatTerminalRead)
   },
   'terminal send': terminalSendHandler,
+  'terminal wake': async ({ flags, client, cwd, json }) => {
+    const all = flags.get('all') === true
+    const terminal = getOptionalStringFlag(flags, 'terminal')
+    if (all === (terminal !== undefined)) {
+      throw new RuntimeClientError('invalid_argument', 'Pass --terminal <handle> or --all')
+    }
+    const result = await client.call<{ wake: RuntimeTerminalWake }>(
+      'terminal.wake',
+      all
+        ? { all: true, worktree: await getOptionalWorktreeSelector(flags, 'worktree', cwd, client) }
+        : { terminal },
+      // Each pane's start may wait out its agent's launch.
+      { timeoutMs: DEFAULT_TERMINAL_WAIT_RPC_TIMEOUT_MS }
+    )
+    printResult(result, json, formatTerminalWake)
+    if (result.result.wake.results.some((row) => row.outcome === 'failed')) {
+      process.exitCode = 1
+    }
+  },
   'terminal wait': async ({ flags, client, cwd, json }) => {
     const timeoutMs = getOptionalPositiveIntegerFlag(flags, 'timeout-ms')
     const result = await client.call<{ wait: RuntimeTerminalWait }>(

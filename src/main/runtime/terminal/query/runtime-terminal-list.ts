@@ -1,10 +1,11 @@
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type {
-  RuntimeTerminalListResult,
-  RuntimeTerminalSummary
-} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+  RuntimeTerminalListing,
+  RuntimeTerminalPaneState
+} from '../../../../shared/terminal/runtime/runtime-terminal-wake-contracts'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { PtyControllerInventory } from '../lifecycle/runtime-pty-controller-contract'
@@ -64,6 +65,13 @@ type RuntimeTerminalListDependencies = {
   ) => Iterable<RuntimeLeafRecord>
 }
 
+/** For lists that show or wake saved panes: those the tab lists show with no process behind them
+ *  (as after a restart), and the agent conversation each pane resumes when it starts. */
+export type SavedPaneReads = {
+  list: (worktreeId: string | null) => Promise<RuntimeLeafRecord[]>
+  resumeSession: (leaf: RuntimeLeafRecord) => { agent: string; id: string } | null
+}
+
 export class RuntimeTerminalList {
   constructor(private readonly deps: RuntimeTerminalListDependencies) {}
 
@@ -78,8 +86,9 @@ export class RuntimeTerminalList {
        *  teammate's own in their agent's Home, for them. */
       takes?: (filedIn: string) => boolean
       alternateScreenGridPreviews?: boolean
+      savedPanes?: SavedPaneReads
     }
-  ): Promise<RuntimeTerminalListResult> {
+  ): Promise<RuntimeTerminalListing> {
     const takes = opts.takes ?? ((filedIn: string) => windowOwns(filedIn))
     const inTarget = (filedIn: string, targetId: string | null) =>
       takes(filedIn) && (!targetId || physicalWorkspaceOf(filedIn) === targetId)
@@ -138,6 +147,21 @@ export class RuntimeTerminalList {
     )
     const terminals: RuntimeTerminalSummary[] = []
     const leafPtyIds = new Set<string>()
+    const listedPanes = new Set<string>()
+    const states = new Map<RuntimeTerminalSummary, RuntimeTerminalPaneState>()
+    const resumes = new Map<RuntimeTerminalSummary, { agent: string; id: string }>()
+    const pushLeaf = (leaf: RuntimeLeafRecord, state: RuntimeTerminalPaneState | null): void => {
+      const built = this.deps.buildLeafSummary(leaf, worktreesById, provenLivePtyIds)
+      // A pane no window mounted has no tab record to title it; its saved tab's title stands in.
+      const summary = built.title || !leaf.title ? built : { ...built, title: leaf.title }
+      listedPanes.add(`${leaf.tabId}:${leaf.leafId}`)
+      states.set(summary, state ?? leafState(summary))
+      const resume = opts.savedPanes?.resumeSession(leaf)
+      if (resume) {
+        resumes.set(summary, resume)
+      }
+      terminals.push(summary)
+    }
     if (graphEpoch !== null) {
       for (const leaf of this.deps.getLeaves()) {
         if (!inTarget(leaf.worktreeId, targetId)) {
@@ -157,12 +181,12 @@ export class RuntimeTerminalList {
         if (leaf.ptyId) {
           leafPtyIds.add(leaf.ptyId)
         }
-        terminals.push(this.deps.buildLeafSummary(leaf, worktreesById, provenLivePtyIds))
+        pushLeaf(leaf, this.deps.isSleptAgentLeaf(leaf) ? 'sleeping' : null)
       }
       if (!opts.requireFreshPtyLiveness) {
         for (const leaf of this.deps.unmountedSleptAgents(targetId ?? undefined, opts.handles)) {
           if (inTarget(leaf.worktreeId, targetId)) {
-            terminals.push(this.deps.buildLeafSummary(leaf, worktreesById, provenLivePtyIds))
+            pushLeaf(leaf, 'sleeping')
           }
         }
       }
@@ -177,14 +201,35 @@ export class RuntimeTerminalList {
       if (!inTarget(pty.worktreeId, targetId)) {
         continue
       }
-      terminals.push(this.deps.buildPtySummary(pty, worktreesById))
+      const summary = this.deps.buildPtySummary(pty, worktreesById)
+      listedPanes.add(`${summary.tabId}:${summary.leafId}`)
+      states.set(summary, summary.connected ? 'live' : 'exited')
+      terminals.push(summary)
+    }
+    // Every tab a client draws, a pane the host restored with no process yet included.
+    if (opts.savedPanes && !opts.requireFreshPtyLiveness) {
+      for (const leaf of await opts.savedPanes.list(targetId)) {
+        if (
+          inTarget(leaf.worktreeId, targetId) &&
+          !listedPanes.has(`${leaf.tabId}:${leaf.leafId}`)
+        ) {
+          pushLeaf(leaf, 'not-started')
+        }
+      }
     }
     const requestedHandles = opts.handles ? new Set(opts.handles) : null
     const matching = requestedHandles
       ? terminals.filter((terminal) => requestedHandles.has(terminal.handle))
       : terminals
     // Grid reads cost per pane, so only the returned rows of a preview-wanting list pay them.
-    const returned = matching.slice(0, limit)
+    const returned = matching.slice(0, limit).map((terminal) => {
+      const resumeSession = resumes.get(terminal)
+      return {
+        ...terminal,
+        state: states.get(terminal) ?? leafState(terminal),
+        ...(resumeSession ? { resumeSession } : {})
+      }
+    })
     const listed = opts.alternateScreenGridPreviews
       ? returned.map((terminal) => ({
           ...terminal,
@@ -222,4 +267,12 @@ export class RuntimeTerminalList {
       truncated: matching.length > limit
     }
   }
+}
+
+/** A pane's state from its summary: a pane that never had a process has nothing to have exited. */
+function leafState(summary: RuntimeTerminalSummary): RuntimeTerminalPaneState {
+  if (summary.connected) {
+    return 'live'
+  }
+  return summary.ptyId || summary.exitCause ? 'exited' : 'not-started'
 }
