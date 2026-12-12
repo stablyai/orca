@@ -54,8 +54,16 @@ export async function retryCleanSubmoduleWorktreeRemove(
     return false
   }
   await gitExecFileAsync(['submodule', 'deinit', '--all'], { ...execOptions, cwd: targetPath })
-  // An editor may have saved a parent file during the scan/deinit; never force-delete over it.
-  if (!(await isCheckoutCleanForRemoval(targetPath, execOptions))) {
+  // Last gate before force: an editor save or a new private ref during the scan/deinit must still refuse.
+  const stillSafe =
+    (await isCheckoutCleanForRemoval(targetPath, execOptions)) &&
+    (await submoduleTipsReachableElsewhere(targetPath, execOptions, options).catch(() => false))
+  if (!stillSafe) {
+    // Deinit already cleared the checkouts; restore tracked contents so a refusal leaves the worktree usable.
+    await gitExecFileAsync(['submodule', 'update', '--init', '--recursive'], {
+      ...execOptions,
+      cwd: targetPath
+    }).catch(() => null)
     return false
   }
   await gitExecFileAsync(['worktree', 'remove', '--force', worktreePath], execOptions)
@@ -198,7 +206,12 @@ export async function readGitlinkPaths(
   const gitlinks: string[] = []
   const keepGitlink = (entry: string): void => {
     if (entry.startsWith('160000 ')) {
-      gitlinks.push(entry.slice(entry.indexOf('\t') + 1))
+      const path = entry.slice(entry.indexOf('\t') + 1)
+      // Non-UTF-8 path bytes decode lossily; refuse rather than probe a mangled path and skip the store.
+      if (path.includes('\uFFFD')) {
+        throw new Error('Submodule path cannot be decoded losslessly')
+      }
+      gitlinks.push(path)
     }
   }
   let carry = ''
