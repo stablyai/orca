@@ -2,13 +2,15 @@ import { createNoActionSelectorRule } from './app-store-action-rule.mjs'
 import {
   allocates,
   expandThroughNamedHelper,
-  nestedFreshValues
+  nestedFreshValues,
+  writesOuterCache
 } from './app-store-freshness-analysis.mjs'
 import { createNoFullStateSpreadInSetRule } from './app-store-full-spread-rule.mjs'
 import { inspectWholeHotMapSelector } from './app-store-hot-map-rule.mjs'
 import {
   createPreferKeyScopedSelectorRule,
-  isObjectIsExpression,
+  isExplicitObjectIs,
+  isNullishExpression,
   isStoreKeyHooksSource,
   STORE_KEY_HOOK_SPECS,
   unwrapExpression
@@ -69,8 +71,26 @@ function returnedExpressions(selector) {
   return expressions
 }
 
-function unwrapShallowSelector(rawSelector, state) {
-  const selector = unwrapExpression(rawSelector)
+function resolveConstInit(id, state) {
+  if (id?.type !== 'Identifier') {
+    return null
+  }
+  const variable = variableFor(id, state)
+  if (!variable || variable.defs.length !== 1) {
+    return null
+  }
+  const def = variable.defs[0]
+  return def.type === 'Variable' &&
+    def.node.type === 'VariableDeclarator' &&
+    def.node.id?.type === 'Identifier' &&
+    def.node.parent?.kind === 'const' &&
+    def.node.init
+    ? def.node.init
+    : null
+}
+
+function unwrapShallowSelector(rawSelector, state, seen = new Set()) {
+  const selector = unwrapCallback(rawSelector, state)
   if (
     selector?.type === 'CallExpression' &&
     selector.callee.type === 'Identifier' &&
@@ -78,6 +98,16 @@ function unwrapShallowSelector(rawSelector, state) {
     state.shallowHooks.has(variableFor(selector.callee, state))
   ) {
     return { selector: selector.arguments[0], shallow: true }
+  }
+  if (selector?.type === 'Identifier' && !seen.has(selector)) {
+    const init = resolveConstInit(selector, state)
+    if (init) {
+      seen.add(selector)
+      const inner = unwrapShallowSelector(init, state, seen)
+      if (inner.shallow) {
+        return inner
+      }
+    }
   }
   return { selector, shallow: false }
 }
@@ -147,13 +177,20 @@ function variableFor(node, state) {
   return null
 }
 
-/** Inline function (incl. casts/useCallback), or a module-scope selector referenced by its lexical binding. */
-function resolveSelector(rawArgument, state) {
+/** Inline function (incl. casts/useCallback), module-scope function, or immutable const alias. */
+function resolveSelector(rawArgument, state, seen = new Set()) {
   const argument = unwrapCallback(rawArgument, state)
   if (functionNode(argument)) {
     return argument
   }
-  const definition = variableFor(argument, state)?.defs[0]
+  if (argument?.type !== 'Identifier' || seen.has(argument)) {
+    return null
+  }
+  const variable = variableFor(argument, state)
+  if (!variable || variable.defs.length !== 1) {
+    return null
+  }
+  const definition = variable.defs[0]
   const declaration = definition?.node
   if (
     definition?.type === 'FunctionName' &&
@@ -162,11 +199,16 @@ function resolveSelector(rawArgument, state) {
   ) {
     return declaration
   }
-  return definition?.type === 'Variable' &&
+  if (
+    definition?.type === 'Variable' &&
     declaration.type === 'VariableDeclarator' &&
-    isModuleScope(declaration.parent)
-    ? functionNode(unwrapExpression(declaration.init))
-    : null
+    declaration.parent?.kind === 'const' &&
+    declaration.init
+  ) {
+    seen.add(argument)
+    return resolveSelector(declaration.init, state, seen)
+  }
+  return null
 }
 
 const ANALYSIS_HELPERS = { resolveSelector, returnedExpressions, variableFor }
@@ -260,34 +302,58 @@ function isShallowFnArg(rawArg, state) {
   )
 }
 
-function classifyEqualityArg(rawArg, state) {
+function classifyEqualityArgRaw(rawArg, state, seen = new Set()) {
   const arg = unwrapExpression(rawArg)
-  if (!arg || isObjectIsExpression(arg, state.sourceCode)) {
-    return { canBeObjectIs: true, canBeShallow: false }
+  if (!arg || isNullishExpression(arg, state.sourceCode)) {
+    return { canBeObjectIs: false, canBeShallow: false, canBeNullish: true }
+  }
+  if (isExplicitObjectIs(arg, state.sourceCode)) {
+    return { canBeObjectIs: true, canBeShallow: false, canBeNullish: false }
+  }
+  if (isShallowFnArg(arg, state)) {
+    return { canBeObjectIs: false, canBeShallow: true, canBeNullish: false }
+  }
+  if (arg.type === 'Identifier' && !seen.has(arg)) {
+    const init = resolveConstInit(arg, state)
+    if (init) {
+      seen.add(arg)
+      return classifyEqualityArgRaw(init, state, seen)
+    }
   }
   if (arg.type === 'ConditionalExpression') {
-    const a = classifyEqualityArg(arg.consequent, state)
-    const b = classifyEqualityArg(arg.alternate, state)
+    const a = classifyEqualityArgRaw(arg.consequent, state, new Set(seen))
+    const b = classifyEqualityArgRaw(arg.alternate, state, new Set(seen))
     return {
       canBeObjectIs: a.canBeObjectIs || b.canBeObjectIs,
-      canBeShallow: a.canBeShallow || b.canBeShallow
+      canBeShallow: a.canBeShallow || b.canBeShallow,
+      canBeNullish: a.canBeNullish || b.canBeNullish
     }
   }
   if (arg.type === 'LogicalExpression') {
-    const right = classifyEqualityArg(arg.right, state)
+    const right = classifyEqualityArgRaw(arg.right, state, new Set(seen))
     if (arg.operator === '&&') {
-      return { canBeObjectIs: true, canBeShallow: right.canBeShallow }
+      return {
+        canBeObjectIs: true,
+        canBeShallow: right.canBeShallow,
+        canBeNullish: right.canBeNullish
+      }
     }
-    const left = classifyEqualityArg(arg.left, state)
+    const left = classifyEqualityArgRaw(arg.left, state, new Set(seen))
     return {
       canBeObjectIs: left.canBeObjectIs || right.canBeObjectIs,
-      canBeShallow: left.canBeShallow || right.canBeShallow
+      canBeShallow: left.canBeShallow || right.canBeShallow,
+      canBeNullish: right.canBeNullish
     }
   }
-  if (isShallowFnArg(arg, state)) {
-    return { canBeObjectIs: false, canBeShallow: true }
+  return { canBeObjectIs: false, canBeShallow: false, canBeNullish: false }
+}
+
+function classifyEqualityArg(rawArg, state) {
+  const raw = classifyEqualityArgRaw(rawArg, state)
+  return {
+    canBeObjectIs: raw.canBeObjectIs || raw.canBeNullish,
+    canBeShallow: raw.canBeShallow
   }
-  return { canBeObjectIs: false, canBeShallow: false }
 }
 
 function requireSelectorRule(sourceCode, filename) {
@@ -414,26 +480,23 @@ function noFreshSelectorResultRule(sourceCode, filename) {
         return null
       }
       const returns = returnedExpressions(selector).flatMap((expression) =>
-        expandThroughNamedHelper(expression, state, ANALYSIS_HELPERS)
+        expandThroughNamedHelper(expression, selector, state, ANALYSIS_HELPERS)
       )
-      // Module-scope selectors may hold a module-level memo cache (`if (hit) return cached; ... return next`),
-      // so require every return branch to allocate; inline selectors flag any allocating branch.
-      const moduleScoped = isModuleLevelSelector(selector)
-      const freshResult = moduleScoped
+      // Only exempt cache-hit/miss module selectors that write to an outer memo cache;
+      // plain module-scope selectors like `s => s.ids ?? []` must still flag allocating branches.
+      const memoizedModuleSelector =
+        isModuleLevelSelector(selector) && writesOuterCache(selector, state, variableFor)
+      const freshResult = memoizedModuleSelector
         ? returns.length > 0 &&
-          returns.every((expression) =>
-            allocates(expression, true, selector, state, ANALYSIS_HELPERS)
-          )
+          returns.every(({ expr, owner }) => allocates(expr, true, owner, state, ANALYSIS_HELPERS))
           ? returns[0]
           : null
-        : returns.find((expression) =>
-            allocates(expression, false, selector, state, ANALYSIS_HELPERS)
-          )
+        : returns.find(({ expr, owner }) => allocates(expr, false, owner, state, ANALYSIS_HELPERS))
       if (!freshResult) {
         return null
       }
       return {
-        node: freshResult,
+        node: freshResult.expr,
         message:
           keyHookSpec?.equalityIndex != null
             ? "This selector returns a fresh reference on every subscribed-key write; return a primitive/stable value or pass `shallow` from '@/store/shallow'."
@@ -455,13 +518,15 @@ function noNestedFreshUnderShallowRule(sourceCode, filename) {
       return null
     }
     const nestedFresh = returnedExpressions(selector)
-      .flatMap((expression) => expandThroughNamedHelper(expression, state, ANALYSIS_HELPERS))
-      .flatMap((expression) => nestedFreshValues(expression, selector, state, ANALYSIS_HELPERS))
-      .flatMap((expression) => expandThroughNamedHelper(expression, state, ANALYSIS_HELPERS))
-      .find((expression) => allocates(expression, false, selector, state, ANALYSIS_HELPERS))
+      .flatMap((expression) =>
+        expandThroughNamedHelper(expression, selector, state, ANALYSIS_HELPERS)
+      )
+      .flatMap(({ expr, owner }) => nestedFreshValues(expr, owner, state, ANALYSIS_HELPERS))
+      .flatMap(({ expr, owner }) => expandThroughNamedHelper(expr, owner, state, ANALYSIS_HELPERS))
+      .find(({ expr, owner }) => allocates(expr, false, owner, state, ANALYSIS_HELPERS))
     return nestedFresh
       ? {
-          node: nestedFresh,
+          node: nestedFresh.expr,
           message:
             'useShallow compares only one level deep, so this nested fresh reference changes on every store write and defeats the memo; project the primitives the component actually renders.'
         }

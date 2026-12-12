@@ -186,15 +186,25 @@ function isUnshadowedGlobal(node, sourceCode) {
   return !variable || variable.defs.length === 0
 }
 
-export function isObjectIsExpression(rawNode, sourceCode) {
+export function isNullishExpression(rawNode, sourceCode) {
   const node = unwrapExpression(rawNode)
   if (!node) {
     return true
   }
-  if (node.type === 'Identifier' && node.name === 'undefined') {
-    return isUnshadowedGlobal(node, sourceCode)
+  if (node.type === 'Literal' && node.value === null) {
+    return true
   }
-  if (node.type !== 'MemberExpression' || node.optional) {
+  if (node.type === 'UnaryExpression' && node.operator === 'void') {
+    return true
+  }
+  return (
+    node.type === 'Identifier' && node.name === 'undefined' && isUnshadowedGlobal(node, sourceCode)
+  )
+}
+
+export function isExplicitObjectIs(rawNode, sourceCode) {
+  const node = unwrapExpression(rawNode)
+  if (!node || node.type !== 'MemberExpression' || node.optional) {
     return false
   }
   const obj = unwrapExpression(node.object)
@@ -205,6 +215,10 @@ export function isObjectIsExpression(rawNode, sourceCode) {
     isUnshadowedGlobal(obj, sourceCode) &&
     prop === 'is'
   )
+}
+
+export function isObjectIsExpression(rawNode, sourceCode) {
+  return isNullishExpression(rawNode, sourceCode) || isExplicitObjectIs(rawNode, sourceCode)
 }
 
 function staticPropertyKey(member) {
@@ -324,8 +338,49 @@ export function createPreferKeyScopedSelectorRule(context) {
   const sourceCode = context.sourceCode
   const appStoreVars = new Set()
   const shallowVars = new Set()
+  const callbackVars = new Set()
   const trackedNames = new Set()
   const calls = []
+
+  const unwrapPreferKeySelector = (rawArg, seen = new Set()) => {
+    let arg = unwrapExpression(rawArg)
+    while (arg) {
+      if (arg.type === 'CallExpression' && arg.arguments.length >= 1) {
+        const argCallee = unwrapExpression(arg.callee)
+        const isTrackedWrapper =
+          argCallee?.type === 'Identifier' &&
+          trackedNames.has(argCallee.name) &&
+          (shallowVars.has(variableFor(argCallee, sourceCode)) ||
+            callbackVars.has(variableFor(argCallee, sourceCode)))
+        const isReactCallback =
+          argCallee?.type === 'MemberExpression' &&
+          !argCallee.computed &&
+          identifierName(argCallee.property) === 'useCallback' &&
+          identifierName(unwrapExpression(argCallee.object)) === 'React'
+        if (isTrackedWrapper || isReactCallback) {
+          arg = unwrapExpression(arg.arguments[0])
+          continue
+        }
+      }
+      if (arg.type === 'Identifier' && !seen.has(arg)) {
+        const variable = variableFor(arg, sourceCode)
+        const def = variable?.defs.length === 1 ? variable.defs[0] : null
+        if (
+          def?.type === 'Variable' &&
+          def.node.type === 'VariableDeclarator' &&
+          def.node.id?.type === 'Identifier' &&
+          def.node.parent?.kind === 'const' &&
+          def.node.init
+        ) {
+          seen.add(arg)
+          arg = unwrapExpression(def.node.init)
+          continue
+        }
+      }
+      break
+    }
+    return arg
+  }
 
   return {
     ImportDeclaration(node) {
@@ -339,7 +394,8 @@ export function createPreferKeyScopedSelectorRule(context) {
         const isShallow =
           imported === 'useShallow' &&
           (source === 'zustand/react/shallow' || isLocalShallowSource(source))
-        if (!isAppStore && !isShallow) {
+        const isCallback = imported === 'useCallback' && source === 'react'
+        if (!isAppStore && !isShallow && !isCallback) {
           continue
         }
         const variable = variableFor(specifier.local, sourceCode)
@@ -349,8 +405,10 @@ export function createPreferKeyScopedSelectorRule(context) {
         trackedNames.add(specifier.local.name)
         if (isAppStore) {
           appStoreVars.add(variable)
-        } else {
+        } else if (isShallow) {
           shallowVars.add(variable)
+        } else {
+          callbackVars.add(variable)
         }
       }
     },
@@ -370,17 +428,7 @@ export function createPreferKeyScopedSelectorRule(context) {
         if (!trackedNames.has(callee.name) || !appStoreVars.has(variableFor(callee, sourceCode))) {
           continue
         }
-        let arg = unwrapExpression(node.arguments[0])
-        if (arg?.type === 'CallExpression' && arg.arguments.length >= 1) {
-          const argCallee = unwrapExpression(arg.callee)
-          if (
-            argCallee?.type === 'Identifier' &&
-            trackedNames.has(argCallee.name) &&
-            shallowVars.has(variableFor(argCallee, sourceCode))
-          ) {
-            arg = unwrapExpression(arg.arguments[0])
-          }
-        }
+        const arg = unwrapPreferKeySelector(node.arguments[0])
         if (!arg || !FUNCTION_NODES.has(arg.type)) {
           continue
         }

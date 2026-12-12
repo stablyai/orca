@@ -403,4 +403,122 @@ export function uiHelper({
       'app-store-performance(no-full-state-spread-in-set)'
     ])
   })
+
+  it('catches module fallback selectors, .slice/.sort chains, helper local consts, (get, set)/args.set, useCallback aliases, equality aliases, while allowing memoized caches, ?? comparators, and flatMap(Object.keys/values)', () => {
+    const r3Bad = lintSnippet(
+      'src/renderer/src/components/sidebar/workspace-card/bad-r3.tsx',
+      `
+import { useCallback } from 'react'
+import { useAppStore } from '@/store'
+import { shallow, useShallow } from '@/store/shallow'
+import { useAppStoreKey, useAppStoreKeys2 } from '@/store/use-app-store-keys'
+
+const selectIds = (s: any) => s.settings?.wslDriveLegacyGitRepoIds ?? []
+
+function view(repos: any[]) {
+  const ids = repos.map((r) => r.id)
+  return { ids }
+}
+
+function idsOf(repos: any[]) {
+  const ids = repos.map((r) => r.id)
+  return ids
+}
+
+export function BadR3({ id, enabled }: { id: string; enabled: boolean }) {
+  const a = useAppStore(selectIds)
+  const b = useAppStoreKey('repos', (rs) => rs.map((r) => r.id).slice(0, 10))
+  const c = useAppStoreKey('repos', useShallow((rs) => rs.map((r) => ({ id: r.id })).sort()))
+  const d = useAppStoreKey('repos', useShallow((rs) => view(rs)))
+  const e = useAppStoreKey('repos', (rs) => idsOf(rs))
+  const f = useAppStore(useCallback((s: any) => s.notificationsMutedByWorktree?.[id], [id]))
+  const selectMapped = useCallback((rs: any[]) => rs.map((r) => r.id), [])
+  const g = useAppStoreKey('repos', selectMapped)
+  const eq = enabled ? shallow : Object.is
+  const h = useAppStoreKeys2('settings', 'activeModal', (s, m) => [s, m], eq)
+  const i = useAppStoreKey('repos', useShallow((rs) => rs.flatMap((r) => Object.entries(r))))
+  return [a, b, c, d, e, f, g, h, i]
+}
+`
+    )
+    expect(r3Bad.map((d) => d.code).toSorted()).toEqual(
+      [
+        'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(prefer-key-scoped-selector)',
+        'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(prefer-key-scoped-selector)',
+        'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(no-nested-fresh-under-shallow)'
+      ].toSorted()
+    )
+
+    const r3Good = lintSnippet(
+      'src/renderer/src/components/good-r3.tsx',
+      `
+import { useAppStore } from '@/store'
+import { shallow, useShallow } from '@/store/shallow'
+import { useAppStoreKey, useAppStoreKeys2 } from '@/store/use-app-store-keys'
+
+let cachedRows: readonly string[] | null = null
+function selectCachedRows(s: any) {
+  if (cachedRows) {
+    return cachedRows
+  }
+  const rows = s.repos.map((r: any) => r.id)
+  cachedRows = rows
+  return rows
+}
+
+const customEq = (a: unknown, b: unknown) => a === b
+
+export function GoodR3({ enabled }: { enabled: boolean }) {
+  const a = useAppStore(selectCachedRows)
+  const b = useAppStoreKey('activeWorktreeId', (id) => id?.slice(0, 8))
+  const c = useAppStoreKeys2(
+    'settings',
+    'activeModal',
+    (s, m) => [s, m],
+    (enabled ? customEq : undefined) ?? shallow
+  )
+  const d = useAppStoreKey('repos', useShallow((rs) => rs.flatMap((r) => Object.keys(r))))
+  const e = useAppStoreKey('repos', useShallow((rs) => rs.flatMap((r) => Object.values(r))))
+  return [a, b, c, d, e]
+}
+`
+    )
+    expect(r3Good).toEqual([])
+
+    const storeR3 = lintSnippet(
+      'src/renderer/src/store/slices/r3-spread.ts',
+      `
+export function teardown(
+  get: () => any,
+  set: (patch: (state: any) => Partial<any>) => void
+) {
+  set((state) => ({ ...state, sortEpoch: 1 }))
+}
+
+export function reconcile(args: {
+  set: Parameters<StateCreator<AppState>>[0]
+  get: Parameters<StateCreator<AppState>>[1]
+}) {
+  args.set((state) => ({ ...state, sortEpoch: 2 }))
+  args.set({ ...args.get(), sortEpoch: 3 })
+}
+
+export function validMap(map: Map<string, number>) {
+  map.set('a', 1)
+}
+`
+    )
+    expect(storeR3.map((d) => d.code)).toEqual([
+      'app-store-performance(no-full-state-spread-in-set)',
+      'app-store-performance(no-full-state-spread-in-set)',
+      'app-store-performance(no-full-state-spread-in-set)'
+    ])
+  })
 })
