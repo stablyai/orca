@@ -20,6 +20,7 @@ import type {
   JiraPrioritiesBySite
 } from './listing/jira-issue-sorter'
 import { jiraListPrioritiesForTarget } from '@/runtime/jira/runtime-jira-detail-client'
+import { loadJiraCurrentSprint, saveJiraCurrentSprint } from './listing/jira-current-sprint-storage'
 import { loadJiraLinkedView, saveJiraLinkedView } from './listing/jira-linked-view-storage'
 import {
   loadJiraViewMode,
@@ -104,7 +105,11 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
     setJiraViewModeState(mode)
     saveJiraViewMode(mode)
   }, [])
-  const [jiraCurrentSprint, setJiraCurrentSprint] = useState(false)
+  const [jiraCurrentSprint, setJiraCurrentSprintState] = useState(loadJiraCurrentSprint)
+  const setJiraCurrentSprint = useCallback((enabled: boolean) => {
+    setJiraCurrentSprintState(enabled)
+    saveJiraCurrentSprint(enabled)
+  }, [])
   const [jiraRefreshNonce, setJiraRefreshNonce] = useState(0)
   const [jiraProjectStatusOrder, setJiraProjectStatusOrder] = useState<{
     order: JiraProjectStatusOrder
