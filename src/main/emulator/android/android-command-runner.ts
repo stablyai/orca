@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { runProcess } from '@orca/process-host'
 import { basename } from 'node:path'
 import { emulatorProbe, emulatorProbeError } from '../emulator-probe'
@@ -42,7 +43,7 @@ export const execFileAndroidCommandRunner: AndroidCommandRunner = async (binary,
       bin: basename(binary),
       args,
       code: result.code,
-      stderr: result.stderr.slice(0, 400)
+      stderr: sliceAtCodeUnitLimit(result.stderr, 400)
     })
   }
   return result
