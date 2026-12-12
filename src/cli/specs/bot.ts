@@ -5,6 +5,7 @@ import {
 } from '../../shared/connector-action-contract'
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { BOT_MODEL_COMMAND_SPECS } from './bot-model'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
 
 const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.']
@@ -62,6 +63,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
     ]
   },
+  ...BOT_MODEL_COMMAND_SPECS,
   {
     path: ['bot', 'chats'],
     summary:

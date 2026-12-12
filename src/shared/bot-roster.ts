@@ -8,6 +8,7 @@ import {
   type Bot,
   type BotAgent
 } from './bot-types'
+import type { BotLaunch } from './bots/bot-launch'
 import { soulDescription } from './bot-soul'
 
 /** `--to bot:<name>` or `--to bot:<id>` mails that bot. */
@@ -24,6 +25,8 @@ export type BotRosterEntry = {
   specialty: string | null
   /** The places its connectors are linked to; linked is not proof the app is installed there. */
   linked: string[]
+  /** The model and options its new chats start on; absent follows the native chat defaults. */
+  launch?: BotLaunch
   /** True for the bot whose chat asked. */
   self?: true
   /** Its chats that take mail; `current` is the asking chat, on the caller's own entry. */
@@ -100,6 +103,7 @@ export function botRosterFields(
     | 'linearWorkspaces'
     | 'github'
     | 'discordServers'
+    | 'launch'
   >
 ): Omit<BotRosterEntry, 'specialty'> {
   return {
@@ -107,7 +111,8 @@ export function botRosterFields(
     name: bot.name,
     agent: bot.agent,
     paused: bot.paused,
-    linked: botLinkedPlaces(bot)
+    linked: botLinkedPlaces(bot),
+    ...(bot.launch ? { launch: bot.launch } : {})
   }
 }
 
