@@ -225,4 +225,18 @@ describe('LarkBridge status card recall', () => {
 
     expect(turn.statusMessageId).toBe('om_card_b')
   })
+
+  it('closes a status card only once when drainReplies and turn-ended race concurrently', async () => {
+    const { bridge, routed, owed, deleted, endTurn, close } = setup({ outcome: 'accepted' })
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    owed.push(answeredRow(1, 'oc_dm'))
+
+    // Fire drainReplies and turn-ended together without awaiting between them.
+    const draining = bridge.drainReplies(APP)
+    endTurn()
+    await draining
+
+    expect(deleted).toEqual(['om_card_1'])
+    close()
+  })
 })

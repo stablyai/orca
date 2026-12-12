@@ -8,24 +8,25 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import {
   buildConnectorAsker,
-  deliverLarkMessage,
+  deliverLarkAnswer,
   notifyLarkDispatchFailed,
   openLarkGroupThread,
+  postLarkPromptCard,
   type ActiveLarkTurnUi
 } from './lark-bridge-delivery'
-import { handleLarkSeamEvent } from './lark-bridge-events'
-import {
-  recallAnsweredTurnCards,
-  recallSupersededStatusCards,
-  releaseTurnSlot,
-  sweepOrphanLarkStatusCards
-} from './lark-status-cards'
 import { buildResolvedPromptCard, buildStatusCard } from './lark-cards'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { LarkReplyDrainer, larkReplyAccount } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
+import {
+  activateTurnStatusCard,
+  deletePendingStatusCard,
+  recallAnsweredTurnCards,
+  releaseTurnSlot,
+  sweepOrphanLarkStatusCards
+} from './lark-status-cards'
 
 export { larkReplyAccount } from './lark-reply-drainer'
 
@@ -50,7 +51,6 @@ export class LarkBridge {
   private readonly now: () => number
   private readonly patchThrottleMs: number
   private readonly turns = new Map<string, ActiveLarkTurnUi[]>()
-  private readonly persistedLastPatchedAt = new Map<string, number>()
   private readonly replyInThreadDisabled = new Set<string>()
   private readonly drainer: LarkReplyDrainer
   private unwatch: (() => void) | null = null
@@ -66,24 +66,10 @@ export class LarkBridge {
       getBotNameForApp: deps.getBotNameForApp,
       replyJournal: deps.replyJournal,
       replyInThreadDisabled: this.replyInThreadDisabled,
-      recallStatusCard: (client, externalId, deliveryIds) => {
-        this.persistedLastPatchedAt.delete(externalId)
-        const parsed = parseLarkConversationExternalId(externalId)
-        return recallAnsweredTurnCards(this.turns, client, externalId, deliveryIds, {
-          stateStore: deps.stateStore,
-          botName: parsed ? deps.getBotNameForApp(parsed.appId) : undefined
-        })
-      },
+      recallStatusCard: (client, externalId, deliveryIds) =>
+        recallAnsweredTurnCards(this.turns, client, externalId, deliveryIds, deps.stateStore),
       sweepOrphanStatusCards: (journal, client, appId) =>
-        sweepOrphanLarkStatusCards({
-          turns: this.turns,
-          persistedLastPatchedAt: this.persistedLastPatchedAt,
-          stateStore: deps.stateStore,
-          journal,
-          client,
-          appId,
-          botName: deps.getBotNameForApp(appId)
-        }),
+        sweepOrphanLarkStatusCards(this.turns, deps.stateStore, journal, client, appId),
       retryBaseMs: deps.outboxRetryBaseMs
     })
   }
@@ -104,7 +90,6 @@ export class LarkBridge {
     this.unwatch?.()
     this.unwatch = null
     this.turns.clear()
-    this.persistedLastPatchedAt.clear()
     this.drainer.stop()
   }
 
@@ -113,11 +98,6 @@ export class LarkBridge {
     for (const key of this.turns.keys()) {
       if (key.startsWith(prefix)) {
         this.turns.delete(key)
-      }
-    }
-    for (const key of this.persistedLastPatchedAt.keys()) {
-      if (key.startsWith(prefix)) {
-        this.persistedLastPatchedAt.delete(key)
       }
     }
     for (const key of this.replyInThreadDisabled) {
@@ -182,41 +162,14 @@ export class LarkBridge {
       lastPatchedAt: now,
       startedAt: now
     }
-    if (!turn.statusMessageId) {
-      const card = buildStatusCard({
-        statusText: 'Thinking…',
-        botName: routed.bot.name,
-        canStop: true,
-        stopValue: { action: 'stop', externalId }
-      })
-      turn.statusMessageId = (
-        await deliverLarkMessage(client, turn, 'interactive', card, {
-          replyInThreadDisabled: this.replyInThreadDisabled
-        }).catch(() => null)
-      )?.messageId
-    }
-    // Recall earlier live status cards while keeping per-turn slots in FIFO order so turn 1 ending preserves turn 2.
-    const queue = this.turns.get(externalId) ?? []
-    const recalledPersistedDeliveryIds = recallSupersededStatusCards({
-      queue,
+    await activateTurnStatusCard({
+      turns: this.turns,
+      turn,
+      externalId,
       stateStore: this.deps.stateStore,
       client,
-      appId: routed.app.appId,
-      externalId,
-      botName: routed.bot.name,
-      keepMessageId: turn.statusMessageId
+      replyInThreadDisabled: this.replyInThreadDisabled
     })
-    if (turn.statusMessageId) {
-      this.deps.stateStore.upsertPendingStatusCard({
-        appId: routed.app.appId,
-        externalId,
-        messageId: turn.statusMessageId,
-        deliveryIds: turn.deliveryIds,
-        createdAt: now
-      })
-    }
-    queue.push(turn)
-    this.turns.set(externalId, queue)
 
     const asker = buildConnectorAsker(routed)
     const reply = { account: larkReplyAccount(routed.app.appId) }
@@ -237,16 +190,18 @@ export class LarkBridge {
     try {
       delivery = await sendPromise
     } catch (error) {
-      await releaseTurnSlot(this.turns, client, externalId, turn, false, {
-        stateStore: this.deps.stateStore
-      })
+      await releaseTurnSlot(this.turns, client, externalId, turn, false, this.deps.stateStore)
       throw error
     }
     if (delivery.outcome !== 'accepted' || delivery.inTurn) {
-      await releaseTurnSlot(this.turns, client, externalId, turn, delivery.outcome === 'accepted', {
-        stateStore: this.deps.stateStore,
-        recalledPersistedDeliveryIds
-      })
+      await releaseTurnSlot(
+        this.turns,
+        client,
+        externalId,
+        turn,
+        delivery.outcome === 'accepted',
+        this.deps.stateStore
+      )
     }
   }
 
@@ -297,20 +252,67 @@ export class LarkBridge {
     return delivery.outcome === 'accepted'
   }
 
-  private handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
-    return handleLarkSeamEvent(
-      {
-        turns: this.turns,
-        persistedLastPatchedAt: this.persistedLastPatchedAt,
-        replyInThreadDisabled: this.replyInThreadDisabled,
-        stateStore: this.deps.stateStore,
-        getClient: this.deps.getClient,
-        getBotNameForApp: this.deps.getBotNameForApp,
-        getRouter: this.deps.getRouter,
-        now: this.now,
-        patchThrottleMs: this.patchThrottleMs
-      },
-      event
-    )
+  private async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
+    if (event.kind === 'snapshot' || event.conversation.source !== 'lark') {
+      return
+    }
+    const { externalId } = event.conversation
+    const parsed = parseLarkConversationExternalId(externalId)
+    const client = parsed ? this.deps.getClient(parsed.appId) : null
+    const queue = this.turns.get(externalId)
+    const turn = queue?.[0]
+    if (!parsed || !client || !queue || !turn) {
+      return
+    }
+    if (event.kind === 'activity') {
+      const cardTurn = queue.at(-1)
+      const now = this.now()
+      if (!cardTurn?.statusMessageId || now - cardTurn.lastPatchedAt < this.patchThrottleMs) {
+        return
+      }
+      cardTurn.lastPatchedAt = now
+      const card = buildStatusCard({
+        statusText: event.text ?? 'Working…',
+        botName: cardTurn.botName,
+        canStop: true,
+        stopValue: { action: 'stop', externalId }
+      })
+      await client.patchCardMessage(cardTurn.statusMessageId, card).catch(() => undefined)
+      return
+    }
+    if (event.kind === 'prompt' && !event.answered) {
+      const registered = await postLarkPromptCard(
+        client,
+        turn,
+        externalId,
+        event.prompt,
+        this.replyInThreadDisabled
+      )
+      if (registered) {
+        this.deps.getRouter().registerPendingPrompt(registered)
+      }
+      return
+    }
+    if (event.kind === 'turn-ended') {
+      const ended = queue.shift()!
+      if (queue.length === 0) {
+        this.turns.delete(externalId)
+      }
+      if (ended.statusMessageId) {
+        const cardId = ended.statusMessageId
+        ended.statusMessageId = undefined
+        await deletePendingStatusCard(client, this.deps.stateStore, ended.appId, cardId)
+      }
+      // Outbox-answered turns deliver via drainReplies(); deliver directly only for non-outboxed turns.
+      const markdown = !event.stateOnly ? event.lastAssistantMessage?.trim() : undefined
+      if (markdown) {
+        const tookSec = Math.max(1, Math.round((this.now() - ended.startedAt) / 1_000))
+        await deliverLarkAnswer(client, ended, markdown, `${ended.botName} · Took ${tookSec}s`, {
+          replyInThreadDisabled: this.replyInThreadDisabled
+        }).catch((error: unknown) =>
+          console.warn('[lark-bridge] direct turn-end delivery failed', error)
+        )
+      }
+    }
   }
 }

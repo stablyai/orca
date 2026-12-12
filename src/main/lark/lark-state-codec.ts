@@ -75,7 +75,7 @@ const LarkStateSnapshotSchema = lazyZodSchema(() =>
     threads: z.array(LarkThreadRecordSchema),
     seenPeople: z.array(LarkSeenPersonSchema),
     seenMessages: z.array(LarkSeenMessageSchema),
-    pendingStatusCards: z.array(LarkPendingStatusCardSchema).optional()
+    pendingStatusCards: z.array(z.unknown()).optional()
   })
 )
 
@@ -104,7 +104,12 @@ export function capForApp<T extends { appId: string }>(
   }
 }
 
-export type LarkStateSnapshot = z.infer<typeof LarkStateSnapshotSchema>
+export type LarkStateSnapshot = Omit<
+  z.infer<typeof LarkStateSnapshotSchema>,
+  'pendingStatusCards'
+> & {
+  pendingStatusCards?: LarkPendingStatusCard[]
+}
 
 export function parseSnapshot(raw: string): LarkStateSnapshot | 'corrupt' | 'newer' {
   let json: unknown
@@ -115,7 +120,19 @@ export function parseSnapshot(raw: string): LarkStateSnapshot | 'corrupt' | 'new
   }
   const parsed = LarkStateSnapshotSchema.safeParse(json)
   if (parsed.success) {
-    return parsed.data
+    const { pendingStatusCards: rawCards, ...rest } = parsed.data
+    const validCards = rawCards?.flatMap((entry) => {
+      const checked = LarkPendingStatusCardSchema.safeParse(entry)
+      if (!checked.success) {
+        console.warn('[lark] Skipping malformed pendingStatusCard entry in state snapshot')
+        return []
+      }
+      return [checked.data]
+    })
+    return {
+      ...rest,
+      ...(validCards !== undefined ? { pendingStatusCards: validCards } : {})
+    }
   }
   const version = typeof json === 'object' && json !== null && 'version' in json ? json.version : 0
   return typeof version === 'number' && version > 1 ? 'newer' : 'corrupt'

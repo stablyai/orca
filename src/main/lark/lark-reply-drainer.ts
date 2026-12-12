@@ -2,7 +2,8 @@
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import { deliverLarkAnswer, resolveLarkDeliveryTarget } from './lark-bridge-delivery'
+import { deliverLarkAnswer, type LarkDeliveryTarget } from './lark-bridge-delivery'
+import { parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 
@@ -149,14 +150,19 @@ export class LarkReplyDrainer {
         break
       }
     }
+    if (this.drainTokens.get(appId) === token && this.deps.sweepOrphanStatusCards) {
+      try {
+        await this.deps.sweepOrphanStatusCards(journal, client, appId)
+      } catch (error) {
+        hadFailure = true
+        console.warn('[lark-bridge] orphan status card sweep failed; will retry', { appId, error })
+      }
+    }
     if (hadFailure) {
       this.scheduleRetry(appId)
       return
     }
     this.retryAttempts.delete(appId)
-    if (this.drainTokens.get(appId) === token) {
-      await this.deps.sweepOrphanStatusCards?.(journal, client, appId).catch(() => undefined)
-    }
   }
 
   private async sendGroup(
@@ -171,12 +177,7 @@ export class LarkReplyDrainer {
     if (outcome === 'quiet' || outcome === 'unattributed' || outcome === 'stop_covered') {
       return
     }
-    const target = resolveLarkDeliveryTarget(
-      this.deps.stateStore,
-      appId,
-      externalId,
-      this.deps.getBotNameForApp(appId)
-    )
+    const target = this.resolveTarget(appId, externalId)
     if (!target) {
       return
     }
@@ -190,6 +191,24 @@ export class LarkReplyDrainer {
       replyInThreadDisabled: this.deps.replyInThreadDisabled,
       uuid: answerDeliveryId
     })
+  }
+
+  private resolveTarget(appId: string, externalId: string): LarkDeliveryTarget | null {
+    const parsed = parseLarkConversationExternalId(externalId)
+    if (!parsed || parsed.appId !== appId) {
+      return null
+    }
+    const botName = this.deps.getBotNameForApp(appId)
+    const thread = this.deps.stateStore.findThread(appId, { threadId: parsed.containerId })
+    return thread
+      ? {
+          appId,
+          botName,
+          chatId: thread.chatId,
+          replyToMessageId: thread.rootMessageId,
+          isGroup: true
+        }
+      : { appId, botName, chatId: parsed.containerId, isGroup: false }
   }
 
   private scheduleRetry(appId: string): void {

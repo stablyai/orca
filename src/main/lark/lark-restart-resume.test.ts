@@ -30,6 +30,7 @@ import {
 import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/journal-domain-dispatch-placement'
 import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
+import { readJournalDomainItems } from '../native-chat/agent-session-journal/journal-sql-item-reads'
 import { setConnectorClaimSource } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import { continuationEnvelopeOf } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-continuation-envelope'
 import Database from '../sqlite/sync-database'
@@ -106,9 +107,22 @@ function openSqliteJournal(dir: string) {
       throw error
     }
   }
+  const recordAlias = (providerItemId: string, messageId: string) => {
+    db.prepare(
+      `INSERT OR REPLACE INTO journal_item_aliases(session_id,epoch,provider_item_id,item_id,echo_declared)
+       VALUES(?,?,?,?,0)`
+    ).run(SESSION_ID, TARGET.epoch, providerItemId, agentJournalSubmissionKey(messageId))
+  }
+  const canonicalItemIds = async (itemIds: readonly string[]) => {
+    const res = readJournalDomainItems(db, TARGET, { kind: 'canonical-item-ids', itemIds })
+    if (res.kind !== 'canonical-item-ids') {
+      throw new Error(`unexpected journal read result: ${res.kind}`)
+    }
+    return res.items
+  }
   const messageItem = (messageId: string) =>
     readJournalDomainDispatchItem(db, TARGET, agentJournalSubmissionKey(messageId))!.item
-  return { db, journal, admit, messageItem }
+  return { db, journal, admit, recordAlias, canonicalItemIds, messageItem }
 }
 
 describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journal)', () => {
@@ -181,17 +195,22 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
     return { server, credStore }
   }
 
-  it('closes the pre-restart Thinking/Stop card and posts the auto-resumed reply exactly once', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'lark-restart-'))
+  /** Runs a pre-restart Lark DM that opens a Claude-aliased turn, then stops service1 + closes SQLite. */
+  async function runUntilMidTurnRestart(input: {
+    dirPrefix: string
+    inboundMessageId: string
+    admittedMessageId: string
+    cutAlias: string
+    prompt: string
+  }) {
+    const dir = mkdtempSync(join(tmpdir(), input.dirPrefix))
     dirs.push(dir)
     const { server, credStore } = await bootServerAndCreds(dir)
     const bot = makeTestBot({ id: 'bot-scout', name: 'Scout' })
-
-    // --- Run 1: inbound DM arrives, status card is posted, message is admitted, Claude turn starts ---
     const run1 = openSqliteJournal(dir)
     dbs.push(run1.db)
 
-    let admittedMessageId: string | null = null
+    let admitted = false
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seam only implements methods invoked by LarkBridge
     const seam1 = {
       watch: () => () => {},
@@ -200,21 +219,18 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
         _host: unknown,
         key: { source: 'lark'; externalId: string },
         deliveryId: string,
-        input: { prompt: string; reply?: { account: string } }
+        req: { prompt: string; reply?: { account: string } }
       ) => {
-        admittedMessageId = 'm-before-restart'
-        run1.admit(admittedMessageId, {
+        run1.admit(input.admittedMessageId, {
           kind: 'message',
           role: 'user',
-          blocks: [{ type: 'text', text: input.prompt }],
+          blocks: [{ type: 'text', text: req.prompt }],
           origin: 'connector',
           connectorConversation: key,
-          connectorDelivery: {
-            account: input.reply!.account,
-            conversation: key,
-            deliveryId
-          }
+          connectorDelivery: { account: req.reply!.account, conversation: key, deliveryId }
         })
+        run1.recordAlias(input.cutAlias, input.admittedMessageId)
+        admitted = true
         return { conversation: key, initial: { outcome: 'accepted' as const } }
       }
     } as unknown as ExternalConversationSeam
@@ -238,14 +254,14 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
     await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
       sender: { sender_id: { open_id: OWNER_OPEN_ID }, sender_type: 'user' },
       message: {
-        message_id: 'om_dm_lighthouse_1',
+        message_id: input.inboundMessageId,
         chat_id: CHAT_ID,
         chat_type: 'p2p',
         message_type: 'text',
-        content: JSON.stringify({ text: 'Write a short story about a lighthouse keeper.' })
+        content: JSON.stringify({ text: input.prompt })
       }
     })
-    await vi.waitFor(() => expect(admittedMessageId).toBe('m-before-restart'))
+    await vi.waitFor(() => expect(admitted).toBe(true))
 
     const statusCardOp = server.ops.find(
       (op) =>
@@ -254,38 +270,42 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
     expect(statusCardOp).toBeDefined()
     const preRestartStatusCardId = statusCardOp!.messageId
 
-    // Simulate abrupt mid-turn restart: stop Run 1 and close SQLite.
     service1.stop()
     await service1.stateStore.flush()
     run1.db.close()
 
-    // --- Run 2: reopen SQLite + lark-state.json, auto-resume the interrupted Claude-aliased turn ---
-    const run2 = openSqliteJournal(dir)
+    return { dir, server, bot, preRestartStatusCardId }
+  }
+
+  /** Reopens SQLite + lark-state.json and wires ConnectorReplyRecovery backed by real journal_item_aliases. */
+  async function bootAfterRestart(input: {
+    dir: string
+    server: FakeLarkServer
+    bot: ReturnType<typeof makeTestBot>
+    admittedMessageId: string
+    cutTurnId: string
+    cutAlias: string
+    continuationsSettled: Promise<unknown>
+  }) {
+    const run2 = openSqliteJournal(input.dir)
     dbs.push(run2.db)
 
-    const claudeCutAlias = 'claude:sess-restart-1:turn-cut-1'
-    const claudeResumeAlias = 'claude:sess-restart-1:turn-resumed-2'
-    const aliases: Record<string, string> = {
-      [claudeCutAlias]: agentJournalSubmissionKey('m-before-restart'),
-      [claudeResumeAlias]: agentJournalSubmissionKey('c-after-restart')
-    }
     const items: AgentJournalRenderItem[] = [
-      run2.messageItem('m-before-restart'),
+      run2.messageItem(input.admittedMessageId),
       {
-        itemId: 'legacy:claude:turn-cut-1',
+        itemId: `legacy:claude:${input.cutTurnId}`,
         revision: 2,
         sequence: 20,
         observedAt: NOW + 1_000,
         body: {
           kind: 'turn',
-          turnId: 'turn-cut-1',
+          turnId: input.cutTurnId,
           state: 'interrupted',
           startedAt: NOW + 500,
-          userItemId: claudeCutAlias
+          userItemId: input.cutAlias
         }
       }
     ]
-    const observers: (() => void)[] = []
     const chat = {
       conversation: async () => ({}),
       journalReads: async () => ({
@@ -298,24 +318,13 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
           },
           complete: true
         }),
-        canonicalItemIds: async (ids: readonly string[]) =>
-          ids.map((itemId) => ({ itemId, canonicalItemId: aliases[itemId] ?? itemId }))
+        canonicalItemIds: run2.canonicalItemIds
       }),
-      observeJournalPublications: (_sessionId: string, observer: () => void) => {
-        observers.push(observer)
-        return () => {
-          const i = observers.indexOf(observer)
-          if (i !== -1) {
-            observers.splice(i, 1)
-          }
-        }
-      }
+      observeJournalPublications: () => () => {}
     }
 
     let service2!: LarkHostService
     const filled = () => service2?.repliesFilled()
-    const fill = conversationReplyFill(() => run2.journal, filled)
-    const launchSettled = Promise.withResolvers<void>()
     const recovery = new ConnectorReplyRecovery({
       journal: () => run2.journal,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test chat implements only ReplyRecoveryChat
@@ -323,35 +332,58 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
       hasSession: () => true,
       isBot: () => true,
       agentOf: () => 'claude',
-      fillTurn: fill,
+      fillTurn: conversationReplyFill(() => run2.journal, filled),
       filled,
-      continuationsSettled: launchSettled.promise
+      continuationsSettled: input.continuationsSettled
     })
     setConnectorClaimSource((sessionId, cut) => recovery.claimFor(sessionId, cut))
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seam only implements watch
     const seam2 = { watch: () => () => {} } as unknown as ExternalConversationSeam
     service2 = new LarkHostService({
-      userDataPath: dir,
-      getBots: () => [bot],
+      userDataPath: input.dir,
+      getBots: () => [input.bot],
       seam: () => seam2,
       host: () => ({}),
       replyJournal: () => run2.journal,
-      credentialStore: new LarkCredentialStore(join(dir, 'apps.enc')),
-      stateStore: new LarkStateStore(join(dir, 'lark-state.json')),
+      credentialStore: new LarkCredentialStore(join(input.dir, 'apps.enc')),
+      stateStore: new LarkStateStore(join(input.dir, 'lark-state.json')),
       isEnabled: () => true,
-      domainOverride: server.baseUrl,
+      domainOverride: input.server.baseUrl,
       now: () => NOW + 5_000
     })
     services.push(service2)
     await service2.start()
-    await server.waitForClient(APP_SCOUT)
+    await input.server.waitForClient(APP_SCOUT)
 
-    // Boot recovery before launch continuation finishes: nothing closed yet, status card still live.
+    return { run2, items, recovery, service2 }
+  }
+
+  it('closes the pre-restart Thinking/Stop card and posts the auto-resumed reply exactly once', async () => {
+    const cutAlias = 'claude:sess-restart-1:turn-cut-1'
+    const resumeAlias = 'claude:sess-restart-1:turn-resumed-2'
+    const { dir, server, bot, preRestartStatusCardId } = await runUntilMidTurnRestart({
+      dirPrefix: 'lark-restart-',
+      inboundMessageId: 'om_dm_lighthouse_1',
+      admittedMessageId: 'm-before-restart',
+      cutAlias,
+      prompt: 'Write a short story about a lighthouse keeper.'
+    })
+
+    const launchSettled = Promise.withResolvers<void>()
+    const { run2, items, recovery } = await bootAfterRestart({
+      dir,
+      server,
+      bot,
+      admittedMessageId: 'm-before-restart',
+      cutTurnId: 'turn-cut-1',
+      cutAlias,
+      continuationsSettled: launchSettled.promise
+    })
+
     await recovery.boot()
     expect(server.ops.filter((op) => op.kind === 'delete')).toEqual([])
 
-    // Auto-resume builds continuation envelope through the real claim path and admits it.
     const { body: continuationBody } = await continuationEnvelopeOf(
       SESSION_ID,
       2,
@@ -362,9 +394,9 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
       'om_dm_lighthouse_1'
     ])
     run2.admit('c-after-restart', continuationBody)
+    run2.recordAlias(resumeAlias, 'c-after-restart')
     launchSettled.resolve()
 
-    // Resumed Claude turn finishes with the full story.
     items.push(
       run2.messageItem('c-after-restart'),
       {
@@ -391,13 +423,12 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
           outcome: 'success',
           startedAt: NOW + 5_500,
           completedAt: NOW + 6_500,
-          userItemId: claudeResumeAlias
+          userItemId: resumeAlias
         }
       }
     )
     await recovery.boot()
 
-    // Wait for LarkReplyDrainer to recall the old Thinking.../Stop card and post the resumed answer.
     await vi.waitFor(() =>
       expect(
         server.ops.some(
@@ -408,12 +439,9 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
       ).toBe(true)
     )
 
-    // 1. Pre-restart Thinking.../Stop card was deleted (not orphaned).
     expect(
       server.ops.filter((op) => op.kind === 'delete' && op.messageId === preRestartStatusCardId)
     ).toHaveLength(1)
-
-    // 2. Resumed answer posted exactly once; never posted "stopped before it answered".
     const answerOps = server.ops.filter(
       (op) => op.kind === 'send' && op.messageId !== preRestartStatusCardId
     )
@@ -424,146 +452,113 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
     recovery.dispose()
   })
 
-  it('recalls the pre-restart status card when an uncontinued restart cut resolves as interrupted', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'lark-restart-uncontinued-'))
-    dirs.push(dir)
-    const { server, credStore } = await bootServerAndCreds(dir)
-    const bot = makeTestBot({ id: 'bot-scout', name: 'Scout' })
+  it.each([
+    ['stopped', 'cancellation' as const, 'Stopped on Orca.'],
+    [
+      'failed',
+      'failure' as const,
+      'The agent on Orca stopped before it answered. Send again to retry.'
+    ]
+  ])(
+    'closes the card once and posts one notice when a resumed turn is %s',
+    async (_label, outcome, expectedText) => {
+      const cutAlias = `claude:sess-restart-${outcome}:turn-cut`
+      const resumeAlias = `claude:sess-restart-${outcome}:turn-resumed`
+      const inboundMessageId = `om_dm_${outcome}_1`
+      const admittedMessageId = `m-${outcome}-1`
+      const continuationId = `c-${outcome}-1`
+      const { dir, server, bot, preRestartStatusCardId } = await runUntilMidTurnRestart({
+        dirPrefix: `lark-restart-${outcome}-`,
+        inboundMessageId,
+        admittedMessageId,
+        cutAlias,
+        prompt: 'Run the report.'
+      })
 
-    const run1 = openSqliteJournal(dir)
-    dbs.push(run1.db)
+      const launchSettled = Promise.withResolvers<void>()
+      const { run2, items, recovery } = await bootAfterRestart({
+        dir,
+        server,
+        bot,
+        admittedMessageId,
+        cutTurnId: 'turn-cut',
+        cutAlias,
+        continuationsSettled: launchSettled.promise
+      })
 
-    let admitted = false
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal test seam
-    const seam1 = {
-      watch: () => () => {},
-      linkedChat: () => null,
-      start: async (
-        _host: unknown,
-        key: { source: 'lark'; externalId: string },
-        deliveryId: string,
-        input: { prompt: string; reply?: { account: string } }
-      ) => {
-        run1.admit('m-uncontinued-1', {
-          kind: 'message',
-          role: 'user',
-          blocks: [{ type: 'text', text: input.prompt }],
-          origin: 'connector',
-          connectorConversation: key,
-          connectorDelivery: { account: input.reply!.account, conversation: key, deliveryId }
-        })
-        admitted = true
-        return { conversation: key, initial: { outcome: 'accepted' as const } }
-      }
-    } as unknown as ExternalConversationSeam
+      const { body: continuationBody } = await continuationEnvelopeOf(
+        SESSION_ID,
+        2,
+        { work: { id: 'turn-cut' } },
+        continuationId
+      )
+      expect(continuationBody.connectorClaim?.origin.map((s) => s.deliveryId)).toEqual([
+        inboundMessageId
+      ])
+      run2.admit(continuationId, continuationBody)
+      run2.recordAlias(resumeAlias, continuationId)
+      launchSettled.resolve()
 
-    const service1 = new LarkHostService({
-      userDataPath: dir,
-      getBots: () => [bot],
-      seam: () => seam1,
-      host: () => ({}),
-      replyJournal: () => run1.journal,
-      credentialStore: credStore,
-      stateStore: new LarkStateStore(join(dir, 'lark-state.json')),
-      isEnabled: () => true,
-      domainOverride: server.baseUrl,
-      now: () => NOW
-    })
-    services.push(service1)
-    await service1.start()
-    await server.waitForClient(APP_SCOUT)
-
-    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: OWNER_OPEN_ID }, sender_type: 'user' },
-      message: {
-        message_id: 'om_dm_uncontinued_1',
-        chat_id: CHAT_ID,
-        chat_type: 'p2p',
-        message_type: 'text',
-        content: JSON.stringify({ text: 'Check deploys.' })
-      }
-    })
-    await vi.waitFor(() => expect(admitted).toBe(true))
-    const preRestartStatusCardId = server.ops.find(
-      (op) => op.kind === 'send' && op.content?.includes('Thinking…')
-    )!.messageId
-
-    service1.stop()
-    await service1.stateStore.flush()
-    run1.db.close()
-
-    const run2 = openSqliteJournal(dir)
-    dbs.push(run2.db)
-    const items: AgentJournalRenderItem[] = [
-      run2.messageItem('m-uncontinued-1'),
-      {
-        itemId: 'legacy:claude:turn-uncontinued-1',
+      items.push(run2.messageItem(continuationId), {
+        itemId: `legacy:claude:turn-${outcome}`,
         revision: 2,
-        sequence: 20,
-        observedAt: NOW + 1_000,
+        sequence: 31,
+        observedAt: NOW + 6_500,
         body: {
           kind: 'turn',
-          turnId: 'turn-uncontinued-1',
-          state: 'interrupted',
-          startedAt: NOW + 500,
-          userItemId: 'claude:sess-2:turn-uncontinued-1'
+          turnId: `turn-${outcome}`,
+          state: 'completed',
+          outcome,
+          startedAt: NOW + 5_500,
+          completedAt: NOW + 6_500,
+          userItemId: resumeAlias
         }
-      }
-    ]
-    const chat = {
-      conversation: async () => ({}),
-      journalReads: async () => ({
-        operationWindow: async () => ({
-          snapshot: {
-            sessionId: SESSION_ID,
-            cursor: { epoch: 'e', sequence: 99 },
-            items,
-            submissions: []
-          },
-          complete: true
-        }),
-        canonicalItemIds: async (ids: readonly string[]) =>
-          ids.map((itemId) => ({
-            itemId,
-            canonicalItemId:
-              itemId === 'claude:sess-2:turn-uncontinued-1'
-                ? agentJournalSubmissionKey('m-uncontinued-1')
-                : itemId
-          }))
-      }),
-      observeJournalPublications: () => () => {}
-    }
+      })
+      await recovery.boot()
 
-    let service2!: LarkHostService
-    const filled = () => service2?.repliesFilled()
-    const recovery = new ConnectorReplyRecovery({
-      journal: () => run2.journal,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test chat implements only ReplyRecoveryChat
-      chat: () => chat as never,
-      hasSession: () => true,
-      isBot: () => true,
-      agentOf: () => 'claude',
-      fillTurn: conversationReplyFill(() => run2.journal, filled),
-      filled,
+      await vi.waitFor(() =>
+        expect(
+          server.ops.some(
+            (op) =>
+              op.kind === 'send' &&
+              op.messageId !== preRestartStatusCardId &&
+              op.content?.includes(expectedText)
+          )
+        ).toBe(true)
+      )
+
+      expect(
+        server.ops.filter((op) => op.kind === 'delete' && op.messageId === preRestartStatusCardId)
+      ).toHaveLength(1)
+      const replyOps = server.ops.filter(
+        (op) => op.kind === 'send' && op.messageId !== preRestartStatusCardId
+      )
+      expect(replyOps).toHaveLength(1)
+      expect(replyOps[0]!.content).toContain(expectedText)
+
+      recovery.dispose()
+    }
+  )
+
+  it('recalls the pre-restart status card when an uncontinued restart cut resolves as interrupted', async () => {
+    const cutAlias = 'claude:sess-2:turn-uncontinued-1'
+    const { dir, server, bot, preRestartStatusCardId } = await runUntilMidTurnRestart({
+      dirPrefix: 'lark-restart-uncontinued-',
+      inboundMessageId: 'om_dm_uncontinued_1',
+      admittedMessageId: 'm-uncontinued-1',
+      cutAlias,
+      prompt: 'Check deploys.'
+    })
+
+    const { recovery } = await bootAfterRestart({
+      dir,
+      server,
+      bot,
+      admittedMessageId: 'm-uncontinued-1',
+      cutTurnId: 'turn-uncontinued-1',
+      cutAlias,
       continuationsSettled: Promise.resolve()
     })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seam only implements watch
-    const seam2 = { watch: () => () => {} } as unknown as ExternalConversationSeam
-    service2 = new LarkHostService({
-      userDataPath: dir,
-      getBots: () => [bot],
-      seam: () => seam2,
-      host: () => ({}),
-      replyJournal: () => run2.journal,
-      credentialStore: new LarkCredentialStore(join(dir, 'apps.enc')),
-      stateStore: new LarkStateStore(join(dir, 'lark-state.json')),
-      isEnabled: () => true,
-      domainOverride: server.baseUrl,
-      now: () => NOW + 5_000
-    })
-    services.push(service2)
-    await service2.start()
-    await server.waitForClient(APP_SCOUT)
 
     await recovery.boot()
 
@@ -586,7 +581,6 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
     const { server } = await bootServerAndCreds(dir)
     const bot = makeTestBot({ id: 'bot-scout', name: 'Scout' })
 
-    // Pre-seed state as if Orca crashed right after posting the card, before seam admission wrote an outbox row.
     const seeded = new LarkStateStore(join(dir, 'lark-state.json'))
     await seeded.load()
     seeded.upsertPendingStatusCard({
