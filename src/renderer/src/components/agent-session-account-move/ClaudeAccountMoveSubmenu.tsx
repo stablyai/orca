@@ -170,6 +170,11 @@ function claudeAccountMoveRefusalText(t: Translate, reason: ClaudeSessionMoveRef
         'components.agentSessionAccountMove.historyElsewhere',
         'This conversation is saved in a Claude folder Orca does not manage, so another account cannot resume it.'
       )
+    case 'other_organization':
+      return t(
+        'components.agentSessionAccountMove.otherOrganization',
+        'That account is in another organization, so Claude cannot resume this conversation there.'
+      )
     case 'already_there':
       return t(
         'components.agentSessionAccountMove.alreadyThere',

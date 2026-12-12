@@ -311,6 +311,26 @@ describe('moveClaudeSessionToAccount', () => {
     expect(stopped).toEqual(['pty-1'])
   })
 
+  it('keeps a conversation inside its organization', async () => {
+    const a = { ...managedAccount('account-a'), organizationUuid: 'org-work' }
+    const b = { ...managedAccount('account-b'), organizationUuid: 'org-home' }
+    const { runtime, stopped } = setupRuntime({
+      accounts: [a, b],
+      row: {
+        providerSession: {
+          key: 'session_id',
+          id: 's-a',
+          transcriptPath: transcriptIn(a.managedAuthPath, 's-a')
+        }
+      }
+    })
+    mockRouter({ prepared: b.managedAuthPath })
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+    ).toEqual({ ok: false, reason: 'other_organization' })
+    expect(stopped).toEqual([])
+  })
+
   it('leaves the terminal where it is when nothing can move', async () => {
     const a = managedAccount('account-a')
     const b = managedAccount('account-b')

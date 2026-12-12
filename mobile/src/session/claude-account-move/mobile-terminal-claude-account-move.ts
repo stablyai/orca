@@ -40,6 +40,7 @@ const SESSION_MOVE_REFUSALS = [
   'working',
   'already_there',
   'history_elsewhere',
+  'other_organization',
   'account_unavailable',
   'needs_sign_in',
   'busy',
@@ -220,6 +221,11 @@ export function mobileClaudeAccountMoveRefusalText(
       return t(
         'session.claudeAccountMove.historyElsewhere',
         'This conversation is saved in a Claude folder Orca does not manage, so another account cannot resume it.'
+      )
+    case 'other_organization':
+      return t(
+        'session.claudeAccountMove.otherOrganization',
+        'That account is in another organization, so Claude cannot resume this conversation there.'
       )
     case 'already_there':
       return t(
