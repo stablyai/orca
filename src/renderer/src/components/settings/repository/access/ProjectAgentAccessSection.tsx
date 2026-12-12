@@ -90,6 +90,7 @@ function HostProjectAgentAccess({
         label: agent.label,
         ...(id === 'claude'
           ? {
+              accountsLoading: !roster.claudeAccountsLoaded,
               accounts: roster.ownerClaudeAccounts.accounts.map((account) => ({
                 id: account.id,
                 email: account.email,
@@ -98,6 +99,7 @@ function HostProjectAgentAccess({
             }
           : id === 'codex'
             ? {
+                accountsLoading: !roster.codexAccountsLoaded,
                 accounts: roster.ownerCodexAccounts.accounts.map((account) => ({
                   id: account.id,
                   email: account.email,
@@ -124,6 +126,17 @@ function HostProjectAgentAccess({
   }
   return (
     <div className="space-y-3">
+      {roster.rosterLoadFailed && (!roster.claudeAccountsLoaded || !roster.codexAccountsLoaded) ? (
+        <p role="alert" className="text-sm text-destructive">
+          {t(
+            'auto.components.settings.AccountsPane.loadAccountsFailed',
+            'Could not load provider accounts.'
+          )}{' '}
+          <Button type="button" variant="ghost" size="sm" onClick={roster.reloadRoster}>
+            {t('common.retry', 'Retry')}
+          </Button>
+        </p>
+      ) : null}
       {policy ? (
         <ProjectAgentAccessSettings
           policy={policy}

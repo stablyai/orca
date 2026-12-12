@@ -60,3 +60,27 @@ export const unrestricted = defineFixture({
   width: 680,
   render: () => <AccessFixture restricted={false} />
 })
+
+function RemovedAccountFixture(): React.JSX.Element {
+  const [policy, setPolicy] = useState<AgentAccessPolicy>({
+    projects: {},
+    accounts: { claude: { 'former-team': ['studio'] }, codex: { 'former-team': [] } }
+  })
+  return (
+    <ProjectAgentAccessSettings
+      projectId="studio"
+      projects={[{ id: 'studio', label: 'Studio' }]}
+      agents={[
+        { id: 'claude', label: 'Claude', accounts: [] },
+        { id: 'codex', label: 'Codex', accounts: [] }
+      ]}
+      policy={policy}
+      onChange={setPolicy}
+    />
+  )
+}
+
+export const removedAccounts = defineFixture({
+  width: 380,
+  render: () => <RemovedAccountFixture />
+})

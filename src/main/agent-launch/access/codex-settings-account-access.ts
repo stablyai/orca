@@ -1,12 +1,11 @@
-import { realpath, stat } from 'node:fs/promises'
-import { readAgentAccessFile } from './agent-access-settings-reader'
+import { projectMayOverrideStore, readCodexAccountConfig } from './codex-account-config-files'
 import { codexSystemConfigPath } from './codex-system-config-path'
+import { codexManagedAccountSettings } from './codex-managed-account-settings'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
 import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { parseTomlKeyPath } from '../../codex/configuration/toml/config-toml-key-path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { CODEX_ACCESS_ENV_KEYS } from './project-agent-access-environment'
 
 const AUTH_CONFIG_ROOTS = new Set([
@@ -14,6 +13,7 @@ const AUTH_CONFIG_ROOTS = new Set([
   'model_providers',
   'profile',
   'profiles',
+  'projects',
   'project_root_markers',
   'cli_auth_credentials_store'
 ])
@@ -41,28 +41,28 @@ const CLI_VALUE_OPTIONS = new Set([
   '--remote-auth-token-env'
 ])
 
-function usesExecApiKey(args: readonly string[]): boolean {
+function firstSubcommand(args: readonly string[]): string | undefined {
   for (let index = 0; index < args.length; index += 1) {
     const token = args[index]
     if (token === '--') {
-      return false
+      return undefined
     }
     if (!token.startsWith('-')) {
-      return token === 'exec' || token === 'e' || token === 'review'
+      return token
     }
     if (CLI_VALUE_OPTIONS.has(token)) {
       index += 1
     }
   }
-  return false
+  return undefined
 }
 
 function environmentOverridesAccount(
   env: Readonly<NodeJS.ProcessEnv>,
-  args: readonly string[]
+  usesExecApiKey: boolean
 ): boolean {
   return CODEX_ACCESS_ENV_KEYS.some((key) => {
-    if (key === 'CODEX_API_KEY' && !usesExecApiKey(args)) {
+    if (key === 'CODEX_API_KEY' && !usesExecApiKey) {
       return false
     }
     const value = env[key]
@@ -105,17 +105,6 @@ function configOverride(text: string): Record<string, unknown> {
   }
 }
 
-async function readConfig(path: string): Promise<Record<string, unknown> | null> {
-  try {
-    return parseToml(await readAgentAccessFile(path))
-  } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return null
-    }
-    throw error
-  }
-}
-
 function overridesSubscriptionProvider(config: Record<string, unknown>): boolean {
   if (
     config.cli_auth_credentials_store !== undefined &&
@@ -140,64 +129,20 @@ function overridesSubscriptionProvider(config: Record<string, unknown>): boolean
   )
 }
 
-// Trust can disable a nearer file override while an ancestor's non-file store still applies.
-async function projectMayOverrideStore(
-  cwd: string,
-  home: string,
-  markers: unknown = ['.git']
-): Promise<boolean> {
-  if (
-    !Array.isArray(markers) ||
-    markers.some((name) => typeof name !== 'string' || /[/\\]/.test(name))
-  ) {
+function overridesManagedAccount(config: Record<string, unknown>): boolean {
+  // Managed profile and remote configuration selection differ across supported CLI builds.
+  if (config.profile !== undefined || config.config_server !== undefined) {
     return true
   }
-  const directories = [await realpath(cwd)]
-  if (markers.length) {
-    let current = directories[0]
-    search: while (true) {
-      for (const marker of markers) {
-        try {
-          const path = join(current, marker)
-          const metadata = await stat(path)
-          // Codex ignores an empty .git directory. Linked worktrees have a .git file instead.
-          if (marker === '.git' && metadata.isDirectory()) {
-            await stat(join(path, 'HEAD'))
-          }
-          break search
-        } catch (error) {
-          if (!isDefinitiveAbsence(error)) {
-            throw error
-          }
-        }
-      }
-      if (dirname(current) === current) {
-        directories.length = 1
-        break
-      }
-      current = dirname(current)
-      directories.push(current)
-    }
-  }
-  const accountHome = await realpath(home)
-  for (const dir of directories) {
-    // Codex skips the account layer even when a project's .codex links to that home.
-    const folder = await realpath(join(dir, '.codex')).catch((error: unknown) => {
-      if (isDefinitiveAbsence(error)) {
-        return null
-      }
-      throw error
-    })
-    if (!folder || folder === accountHome) {
-      continue
-    }
-    const project = await readConfig(join(folder, 'config.toml'))
-    const store = project?.cli_auth_credentials_store
-    if (store !== undefined && store !== 'file') {
-      return true
-    }
-  }
-  return false
+  const { profiles } = config
+  return (
+    overridesSubscriptionProvider(config) ||
+    (profiles !== undefined &&
+      (!isRecord(profiles) ||
+        Object.values(profiles).some(
+          (profile) => !isRecord(profile) || overridesSubscriptionProvider(profile)
+        )))
+  )
 }
 
 /** Saved subscription identity cannot establish ownership of a custom provider credential. */
@@ -206,18 +151,30 @@ export async function codexSettingsOverrideAccount(
   args: readonly string[] = [],
   cwd?: string
 ): Promise<boolean> {
-  if (environmentOverridesAccount(env, args)) {
+  const command = firstSubcommand(args)
+  const exec = command === 'exec' || command === 'e'
+  if (environmentOverridesAccount(env, exec || command === 'review')) {
     return true
   }
   try {
     const home = env.CODEX_HOME ?? join(env.HOME ?? homedir(), '.codex')
-    const system = (await readConfig(await codexSystemConfigPath())) ?? {}
-    const base = mergeConfig(system, (await readConfig(join(home, 'config.toml'))) ?? {})
+    // Managed requirements can override CLI flags; older builds do not let a file requirement relax other stores.
+    const managed = await codexManagedAccountSettings(home)
+    if (managed.some(overridesManagedAccount)) {
+      return true
+    }
+    let ignoreUser = false
     let overlay: Record<string, unknown> = {}
     for (let index = 0; index < args.length; index += 1) {
       const token = args[index]
       if (token === '--') {
         break
+      }
+      if (token === '--ignore-user-config') {
+        if (!exec || CLI_VALUE_OPTIONS.has(args[index - 1])) {
+          return true
+        }
+        ignoreUser = true
       }
       if (
         token === '--oss' ||
@@ -256,6 +213,10 @@ export async function codexSettingsOverrideAccount(
         return true
       }
     }
+    const system = (await readCodexAccountConfig(await codexSystemConfigPath())) ?? {}
+    // Exec still authenticates in CODEX_HOME when it suppresses the user and profile files.
+    const user = ignoreUser ? {} : ((await readCodexAccountConfig(join(home, 'config.toml'))) ?? {})
+    const base = mergeConfig(system, user)
     const profile = overlay.profile ?? base.profile
     let selected: Record<string, unknown> = {}
     if (profile !== undefined) {
@@ -264,19 +225,44 @@ export async function codexSettingsOverrideAccount(
       }
       const profiles = mergeConfig(base, overlay).profiles
       const legacy = isRecord(profiles) ? profiles[profile] : undefined
-      const file = await readConfig(join(home, `${profile}.config.toml`))
-      if (!file && !isRecord(legacy)) {
+      const file = ignoreUser
+        ? null
+        : await readCodexAccountConfig(join(home, `${profile}.config.toml`))
+      if (!ignoreUser && !file && !isRecord(legacy)) {
+        return true
+      }
+      if (ignoreUser && legacy !== undefined) {
+        // A system profile may still be selected independently of the skipped user files.
         return true
       }
       selected = mergeConfig(isRecord(legacy) ? legacy : {}, file ?? {})
     }
     const effective = mergeConfig(mergeConfig(base, selected), overlay)
-    return (
-      overridesSubscriptionProvider(effective) ||
-      (cwd !== undefined &&
-        overlay.cli_auth_credentials_store !== 'file' &&
-        (await projectMayOverrideStore(cwd, home, effective.project_root_markers)))
-    )
+    // Profile, command and managed trust overrides can enable a layer disabled by the user.
+    const userProjects =
+      profile === undefined &&
+      overlay.projects === undefined &&
+      !managed.some(
+        (layer) => layer.projects !== undefined || layer.project_root_markers !== undefined
+      )
+        ? user.projects
+        : undefined
+    if (overridesSubscriptionProvider(effective)) {
+      return true
+    }
+    if (cwd === undefined || overlay.cli_auth_credentials_store === 'file') {
+      return false
+    }
+    // Newer loaders apply managed discovery settings before searching for the project root.
+    for (const layer of managed) {
+      if (
+        layer.project_root_markers !== undefined &&
+        (await projectMayOverrideStore(cwd, home, layer.project_root_markers))
+      ) {
+        return true
+      }
+    }
+    return await projectMayOverrideStore(cwd, home, effective.project_root_markers, userProjects)
   } catch {
     return true
   }

@@ -12,7 +12,8 @@ import {
   agentAccessDenial,
   agentNeedsAccountVerification,
   hasAgentAccessRules,
-  AgentAccessPolicySchema
+  AgentAccessPolicySchema,
+  type AgentAccessPolicy
 } from '../../../shared/agent-accounts/access/agent-access-policy'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { readCodexAuthIdentity } from '../../codex-accounts/credentials/codex-auth-identity'
@@ -54,13 +55,34 @@ function readAccessPolicy(store: AgentAccessStore) {
   return parsed.data
 }
 
+function policyProjectIds(policy: AgentAccessPolicy | undefined, agent: string): Set<string> {
+  return new Set([
+    ...Object.keys(policy?.projects ?? {}).filter(
+      (id) => policy?.projects[id].agents !== undefined
+    ),
+    ...Object.values(policy?.accounts[accountProvider(agent)] ?? {}).flat()
+  ])
+}
+
+function scopeCoversPolicy(
+  projectIds: ReadonlySet<string>,
+  policy: AgentAccessPolicy | undefined,
+  agent: string
+) {
+  return [...policyProjectIds(policy, agent)].every((id) => projectIds.has(id))
+}
+
 async function resolveAccess(input: ProjectAgentAccessInput) {
   const { store } = input
-  if (
-    !store ||
-    (!input.agent && !input.command) ||
-    store.getSettings().agentAccessPolicy === undefined
-  ) {
+  if (!store || (!input.agent && !input.command)) {
+    return
+  }
+  const rawPolicy = store.getSettings().agentAccessPolicy
+  if (rawPolicy === undefined) {
+    return
+  }
+  const initialPolicy = AgentAccessPolicySchema.safeParse(rawPolicy)
+  if (initialPolicy.success && !hasAgentAccessRules(initialPolicy.data)) {
     return
   }
   const commandContext = agentAccessCommandContext(
@@ -77,9 +99,10 @@ async function resolveAccess(input: ProjectAgentAccessInput) {
   if (!agent) {
     return
   }
-  if (!hasAgentAccessRules(readAccessPolicy(store))) {
-    return
+  if (!initialPolicy.success) {
+    throw new ProjectAgentAccessError('Agent access: the saved policy could not be verified.')
   }
+  const policy = initialPolicy.data
   if (input.connectionId) {
     throw new ProjectAgentAccessError(
       'Agent access: this SSH host cannot verify the project policy. Launch through its Orca runtime.'
@@ -88,9 +111,12 @@ async function resolveAccess(input: ProjectAgentAccessInput) {
   if (!input.cwd) {
     throw new ProjectAgentAccessError('Agent access: the launch directory could not be verified.')
   }
+  const relevantProjectIds = policyProjectIds(policy, agent)
   const directories = [...new Set([input.cwd, ...(commandContext?.scopeCwds ?? [])])]
   const scopes = await Promise.all(
-    directories.map((cwd) => projectAgentAccessScope(store, input.workspaceId ?? '', cwd))
+    directories.map((cwd) =>
+      projectAgentAccessScope(store, input.workspaceId ?? '', cwd, relevantProjectIds)
+    )
   ).catch(() => {
     throw new ProjectAgentAccessError('Agent access: project ownership could not be verified.')
   })
@@ -115,24 +141,31 @@ async function resolveAccess(input: ProjectAgentAccessInput) {
       `Agent access: ${reason ?? 'the launch directory could not be verified.'}`
     )
   }
-  return { store, agent, scope, commandContext, recognized }
+  return { store, agent, scope, commandContext, recognized, relevantProjectIds }
 }
 
 /** Reject prohibited agents before creating a surface; final spawn still verifies the account. */
 export async function assertProjectAgentAllowed(input: ProjectAgentAccessInput): Promise<void> {
-  const access = await resolveAccess(input)
-  if (!access) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const access = await resolveAccess(input)
+    if (!access) {
+      return
+    }
+    const policy = readAccessPolicy(access.store)
+    if (!scopeCoversPolicy(access.relevantProjectIds, policy, access.agent)) {
+      continue
+    }
+    for (const id of access.scope.projectIds) {
+      const agents = policy?.projects[id]?.agents
+      if (agents && !agents[accountProvider(access.agent)]) {
+        throw new ProjectAgentAccessError(
+          `Agent access: ${access.agent} is not allowed in this project.`
+        )
+      }
+    }
     return
   }
-  const policy = readAccessPolicy(access.store)
-  for (const id of access.scope.projectIds) {
-    const agents = policy?.projects[id]?.agents
-    if (agents && !agents[accountProvider(access.agent)]) {
-      throw new ProjectAgentAccessError(
-        `Agent access: ${access.agent} is not allowed in this project.`
-      )
-    }
-  }
+  throw new ProjectAgentAccessError('Agent access: project ownership changed during verification.')
 }
 
 export async function assertProjectAgentAccess(input: ProjectAgentAccessInput): Promise<void> {
@@ -140,41 +173,47 @@ export async function assertProjectAgentAccess(input: ProjectAgentAccessInput): 
 }
 
 export async function checkProjectAgentAccess(input: ProjectAgentAccessInput): Promise<boolean> {
-  const access = await resolveAccess(input)
-  if (!access) {
-    return false
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const access = await resolveAccess(input)
+    if (!access) {
+      return false
+    }
+    const { store, agent, scope, commandContext } = access
+    // Ownership resolution can yield while the project gains or loses an account allowlist.
+    const policy = readAccessPolicy(store)
+    const enforceAccountAccess = agentNeedsAccountVerification(policy, scope.projectIds, agent)
+    const args = input.command
+      ? access.recognized
+        ? (commandContext?.args ?? null)
+        : null
+      : (input.args ?? [])
+    const accountId = input.identity
+      ? input.identity.accountId
+      : enforceAccountAccess
+        ? input.wsl || args === null
+          ? undefined
+          : await verifiedLaunchAccount(
+              store,
+              accountProvider(agent),
+              commandContext?.env ?? input.env ?? process.env,
+              commandContext?.cwd ?? input.cwd,
+              args
+            )
+        : undefined
+    const currentPolicy = enforceAccountAccess && !input.identity ? readAccessPolicy(store) : policy
+    if (!currentPolicy || !hasAgentAccessRules(currentPolicy)) {
+      return false
+    }
+    if (!scopeCoversPolicy(access.relevantProjectIds, currentPolicy, agent)) {
+      continue
+    }
+    const denial = agentAccessDenial({ policy: currentPolicy, ...scope, agent, accountId })
+    if (denial) {
+      throw new ProjectAgentAccessError(`Agent access: ${denial}`)
+    }
+    return agentNeedsAccountVerification(currentPolicy, scope.projectIds, agent)
   }
-  const { store, agent, scope, commandContext } = access
-  // Ownership resolution can yield while the project gains or loses an account allowlist.
-  const policy = readAccessPolicy(store)
-  const enforceAccountAccess = agentNeedsAccountVerification(policy, scope.projectIds, agent)
-  const args = input.command
-    ? access.recognized
-      ? (commandContext?.args ?? null)
-      : null
-    : (input.args ?? [])
-  const accountId = input.identity
-    ? input.identity.accountId
-    : enforceAccountAccess
-      ? input.wsl || args === null
-        ? undefined
-        : await verifiedLaunchAccount(
-            store,
-            accountProvider(agent),
-            commandContext?.env ?? input.env ?? process.env,
-            commandContext?.cwd ?? input.cwd,
-            args
-          )
-      : undefined
-  const currentPolicy = enforceAccountAccess && !input.identity ? readAccessPolicy(store) : policy
-  if (!currentPolicy || !hasAgentAccessRules(currentPolicy)) {
-    return false
-  }
-  const denial = agentAccessDenial({ policy: currentPolicy, ...scope, agent, accountId })
-  if (denial) {
-    throw new ProjectAgentAccessError(`Agent access: ${denial}`)
-  }
-  return agentNeedsAccountVerification(currentPolicy, scope.projectIds, agent)
+  throw new ProjectAgentAccessError('Agent access: project ownership changed during verification.')
 }
 
 export async function verifiedLaunchAccount(

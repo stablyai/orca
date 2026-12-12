@@ -123,11 +123,13 @@ export function stampTargetUsageReading(
 
 export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
   const [rosterRevision, reloadRoster] = useReducer((revision: number) => revision + 1, 0)
+  const [failedRevision, setFailedRevision] = useState<number | null>(null)
   const [ownerCodexAccounts, setCodexAccounts] =
     useState<CodexRateLimitAccountsState>(emptyCodexAccountsState)
   const [codexAccountsLoaded, setCodexAccountsLoaded] = useState(false)
   const [ownerClaudeAccounts, setClaudeAccounts] =
     useState<ClaudeRateLimitAccountsState>(emptyClaudeAccountsState)
+  const [claudeAccountsLoaded, setClaudeAccountsLoaded] = useState(false)
   // A remote host's usage comes only from its own stream; this desktop's polls describe other logins.
   const [ownerUsage, setOwnerUsage] = useState<{
     environmentId: string
@@ -145,6 +147,7 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
     // Keep remote watchers open for streamed usage after the initial snapshot; local watchers resolve once.
     const watcher = watchProviderAccounts(owner, {
       onSnapshot: (snapshot) => {
+        setFailedRevision(snapshot.failedProviders?.length ? rosterRevision : null)
         // Failed-provider rosters are substituted empty data; retain prior state and keep the loaded gate shut.
         if (!snapshot.failedProviders?.includes('codex')) {
           setCodexAccounts(snapshot.codex)
@@ -152,6 +155,7 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
         }
         if (!snapshot.failedProviders?.includes('claude')) {
           setClaudeAccounts(snapshot.claude)
+          setClaudeAccountsLoaded(true)
         }
         if (scopeEnvironmentId) {
           setOwnerUsage({ environmentId: scopeEnvironmentId, rateLimits: snapshot.rateLimits })
@@ -163,6 +167,7 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
         }
       },
       onError: (error) => {
+        setFailedRevision(rosterRevision)
         if (scopeEnvironmentId) {
           setOwnerUsage({ environmentId: scopeEnvironmentId, rateLimits: null })
         }
@@ -210,11 +215,13 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
     codexAccountsLoaded,
     setCodexAccountsLoaded,
     ownerClaudeAccounts,
+    claudeAccountsLoaded,
     setClaudeAccounts,
     ownerUsage,
     localTargetUsage,
     applyRemoteUsageSnapshot,
     applyLocalTargetUsage,
+    rosterLoadFailed: failedRevision === rosterRevision,
     reloadRoster
   }
 }

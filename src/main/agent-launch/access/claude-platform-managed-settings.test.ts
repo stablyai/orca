@@ -1,14 +1,20 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { join } from 'node:path'
+import type * as NodeOs from 'node:os'
 import { writeFile } from 'node:fs/promises'
 import * as files from '../../../shared/file-content/node-bounded-file-reader'
 import { claudePlatformManagedSettings } from './claude-platform-managed-settings'
+import { macosManagedPreferences } from './macos-managed-preferences'
 import * as folder from '../../claude-accounts/sign-in/claude-account-folder'
 import * as registry from '../../windows/windows-native-registry'
 import { accountAccessConfigFixture } from './account-access-config.test-fixture'
 import { claudeLaunchLogin } from './claude-settings-account-access'
 
 vi.mock('./agent-access-settings-reader', () => ({ readAgentAccessFile: vi.fn() }))
+vi.mock('node:os', async (original) => ({
+  ...(await original<typeof NodeOs>()),
+  userInfo: () => ({ username: 'fixture-owner' })
+}))
 afterEach(() => vi.restoreAllMocks())
 
 it('does not certify a saved Claude login when a Windows policy supplies another credential', async () => {
@@ -53,15 +59,22 @@ it.runIf(process.platform === 'darwin')(
     const f = await accountAccessConfigFixture()
     try {
       vi.mocked(claudePlatformManagedSettings).mockRestore()
+      vi.mocked(macosManagedPreferences).mockRestore()
       const read = () => claudeLaunchLogin(f.env, f.cwd, ['--setting-sources', ''])
       const original = files.readNodeFileWithinLimit
       const machine = join(f.root, 'machine.plist')
       const user = join(f.root, 'user.plist')
+      const unexpected: string[] = []
       vi.spyOn(files, 'readNodeFileWithinLimit').mockImplementation((file, limit, options) => {
+        if (file === '/Library/Managed Preferences/com.anthropic.claudecode.plist') {
+          return original(machine, limit, options)
+        }
+        if (file === '/Library/Managed Preferences/fixture-owner/com.anthropic.claudecode.plist') {
+          return original(user, limit, options)
+        }
         if (file.startsWith('/Library/Managed Preferences/')) {
-          const path =
-            file === '/Library/Managed Preferences/com.anthropic.claudecode.plist' ? machine : user
-          return original(path, limit, options)
+          unexpected.push(file)
+          throw new Error('unexpected managed preference path')
         }
         return original(file, limit, options)
       })
@@ -76,6 +89,7 @@ it.runIf(process.platform === 'darwin')(
       await expect(read()).resolves.toBeNull()
       await writeFile(machine, 'invalid plist')
       await expect(read()).resolves.toBeNull()
+      expect(unexpected).toEqual([])
     } finally {
       await f.dispose()
     }

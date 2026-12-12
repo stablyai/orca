@@ -82,12 +82,16 @@ it('verifies literal command-local account homes and unsets instead of the outer
         command: `CLAUDE_CONFIG_DIR=${quoteStartupArg(other, 'posix')} claude --resume synthetic`
       })
     ).rejects.toThrow('not allowed')
-    await expect(
-      assertProjectAgentAccess({
-        ...input,
-        command: `env CLAUDE_CONFIG_DIR=${quoteStartupArg(f.claude, 'posix')} claude --resume synthetic`
-      })
-    ).resolves.toBeUndefined()
+    for (const launcher of ['env ', 'env --\t']) {
+      const command = (dir: string) =>
+        `${launcher}CLAUDE_CONFIG_DIR=${quoteStartupArg(dir, 'posix')} claude --resume synthetic`
+      await expect(
+        assertProjectAgentAccess({ ...input, command: command(f.claude) })
+      ).resolves.toBeUndefined()
+      await expect(assertProjectAgentAccess({ ...input, command: command(other) })).rejects.toThrow(
+        'not allowed'
+      )
+    }
     await expect(
       assertProjectAgentAccess({
         ...input,

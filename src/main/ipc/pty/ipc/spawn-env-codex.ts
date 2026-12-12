@@ -33,6 +33,9 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     deps: ctx.deps,
     mark: (phase) => ctx.spawnTiming.mark(phase)
   })
+  if (args.launchAgent === 'codex') {
+    ctx.effectiveLaunchConfig = args.launchConfig
+  }
   ctx.codexResumeLaunch = hostEnv.codexResumeLaunch
   if (hostEnv.codexResumeLaunch.droppedResumeArgv && ctx.effectiveLaunchConfig) {
     ctx.effectiveLaunchConfig = {

@@ -3164,6 +3164,12 @@
         "unavailableAccounts": "Some permitted accounts are unavailable on this host. Their restrictions are retained.",
         "noAgents": "All agents are blocked in this project.",
         "accountLimits": "Account project limits",
+        "loadingAccount": "Loading account…",
+        "missingAccount": "Unavailable account",
+        "retainedProjects": "This limit still allows only {{projects}}.",
+        "confirmClear": "Clear this account limit across this host? Project rules will stay in place.",
+        "clearLimit": "Clear limit",
+        "reviewLimit": "Clear limit…",
         "accountLimitsDescription": "A saved account can be shared by several projects. Restrict it here to prevent it from starting anywhere else. These limits apply across this host.",
         "searchDescription": "Allowed agents, saved accounts, and account project limits.",
         "keyword": {

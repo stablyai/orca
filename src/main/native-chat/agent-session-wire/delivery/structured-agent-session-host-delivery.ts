@@ -110,9 +110,9 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     readChildWork: input.clientDelivery.readChildWork,
     childWorkOpen: input.clientDelivery.childWorkOpen
   }
-  const retainedWork = (sessionId: string, continuingId?: string) =>
-    retainedStructuredAgentSessionWork(workSources, sessionId, continuingId)
-  const deniedAccess = createAgentAccessRetirement(input, retainedWork)
+  const retainedWork = (sessionId: string, continuingId?: string, once?: true) =>
+    retainedStructuredAgentSessionWork(workSources, sessionId, continuingId, once)
+  const deniedAccess = createAgentAccessRetirement(input, (id) => retainedWork(id, undefined, true))
   const owesWork = async (sessionId: string, id: string): Promise<boolean> =>
     sessions.has(sessionId) &&
     (await structuredAgentSessionChildOwesWork(retainedWork(sessionId, id)))

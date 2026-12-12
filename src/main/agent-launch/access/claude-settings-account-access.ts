@@ -4,6 +4,7 @@ import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { basename, dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { parseGitdirMarkerPayload } from '../../../shared/git/metadata/gitdir-marker-payload'
 import { homedir } from 'node:os'
 import { claudeManagedSettingsFile } from '../../claude/configuration/claude-managed-settings-file'
@@ -250,12 +251,12 @@ export async function claudeLaunchLogin(
       }
       return null
     }
-    // Claude treats an empty managed file as {}, including when drop-ins supply the policy.
-    if (text === '' && managed.has(file)) {
+    // A zero-byte optional settings file contributes no policy. The state must prove a login.
+    if (text === '' && file !== state) {
       continue
     }
     try {
-      const parsed: unknown = JSON.parse(text)
+      const parsed = parseJsonWithoutByteOrderMark(text)
       if (settingsOverrideAccount(parsed)) {
         return null
       }

@@ -77,16 +77,30 @@ async function contains(root: string | null, path: string): Promise<boolean> {
 export async function projectAgentAccessScope(
   store: AgentAccessScopeStore,
   workspaceId: string,
-  cwd: string
+  cwd: string,
+  relevantProjectIds?: ReadonlySet<string>
 ): Promise<{ projectIds: string[]; ancestorProjectScopes: string[][] }> {
+  const catalog = (store.getProjects?.() ?? []).filter(
+    (project) => !relevantProjectIds || relevantProjectIds.has(project.id)
+  )
+  const relevantRepoIds = new Set(
+    catalog.flatMap((project) => [
+      ...project.sourceRepoIds,
+      ...(project.members ?? []).flatMap((member) => (member.repoId ? [member.repoId] : []))
+    ])
+  )
   const repos = await Promise.all(
     store
       .getRepos()
-      .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+      .filter(
+        (repo) =>
+          getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+          (!relevantProjectIds || relevantRepoIds.has(repo.id))
+      )
       .map(async (repo) => ({ id: repo.id, root: await registeredRoot(repo.path) }))
   )
   const projects = await Promise.all(
-    (store.getProjects?.() ?? []).map(async (project) => ({
+    catalog.map(async (project) => ({
       ...project,
       roots: await Promise.all(
         (project.members ?? [])

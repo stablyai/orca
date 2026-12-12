@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest'
 import { accountAccessConfigFixture } from './account-access-config.test-fixture'
 import { assertProjectAgentAccess, verifiedLaunchAccount } from './project-agent-access'
 import { nativeLaunchAccountConfiguration } from './native-launch-account-config'
+import { BYTE_ORDER_MARK } from '../../../shared/text/byte-order-mark'
 
 function sparseArgs(): string[] {
   const args: string[] = []
@@ -38,6 +39,10 @@ it('checks managed Claude overrides even when the base file is empty and user se
     const dir = join(f.root, 'managed-settings.d')
     await mkdir(dir)
     const helper = '{"customHeadersHelper":"never-run-this"}'
+    await writeFile(
+      join(f.claude, '.claude.json'),
+      `${BYTE_ORDER_MARK}{"oauthAccount":{"emailAddress":"engineer@example.org"}}`
+    )
     await writeFile(join(f.root, 'managed-settings.json'), '')
     await writeFile(join(dir, '.ignored.json'), helper)
     await writeFile(join(dir, 'ignored.json.bak'), helper)
@@ -45,6 +50,7 @@ it('checks managed Claude overrides even when the base file is empty and user se
     const override = join(dir, '10-policy.json')
     for (const contents of [
       helper,
+      BYTE_ORDER_MARK + helper,
       '{"env":{"ANTHROPIC_API_KEY":"synthetic"}}',
       '{"policyHelper":"never-run-this"}',
       '{broken'
@@ -126,6 +132,10 @@ it('uses the effective Claude setting sources while always checking explicit set
     const input = { store: f.store, cwd: f.cwd, env: f.env, agent: 'claude' }
     const helper = '{"apiKeyHelper":"never-run-this"}'
     await mkdir(join(f.cwd, '.claude'))
+    await writeFile(join(f.claude, 'settings.json'), '')
+    await writeFile(join(f.cwd, '.claude', 'settings.json'), '')
+    await writeFile(join(f.cwd, '.claude', 'settings.local.json'), '')
+    await expect(assertProjectAgentAccess(input)).resolves.toBeUndefined()
     await writeFile(join(f.cwd, '.claude', 'settings.json'), helper)
     await expect(assertProjectAgentAccess(input)).rejects.toThrow('could not be verified')
     await expect(
@@ -193,22 +203,24 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it('verifies a newly allowed account when limits are added during project resolution', async () => {
+it('verifies the account when limits are added during project resolution', async () => {
   const f = await accountAccessConfigFixture()
   try {
-    f.settings.agentAccessPolicy.projects.project = { agents: { codex: {} } }
-    const store = {
-      ...f.store,
-      getProjects: () => {
-        f.settings.agentAccessPolicy.projects.project = {
-          agents: { codex: { accountIds: ['codex-saved'] } }
+    const launch = (account: string) => {
+      f.settings.agentAccessPolicy.projects.project = { agents: { codex: {} } }
+      const store = {
+        ...f.store,
+        getProjects: () => {
+          f.settings.agentAccessPolicy.projects.project = {
+            agents: { codex: { accountIds: [account] } }
+          }
+          return [f.project]
         }
-        return [f.project]
       }
+      return assertProjectAgentAccess({ store, cwd: f.cwd, agent: 'codex', env: f.env })
     }
-    await expect(
-      assertProjectAgentAccess({ store, cwd: f.cwd, agent: 'codex', env: f.env })
-    ).resolves.toBeUndefined()
+    await expect(launch('codex-saved')).resolves.toBeUndefined()
+    await expect(launch('another-account')).rejects.toThrow('not allowed in this project')
   } finally {
     await f.dispose()
   }

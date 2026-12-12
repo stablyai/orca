@@ -28,6 +28,8 @@ type CommandContext = {
   scopeCwds: readonly string[]
 }
 
+const POSIX_LAUNCHER = /^(?:command|exec|env)[ \t]+(?:--[ \t]+)?/
+
 /** Identity parsing may fail while a known managed launcher still identifies the agent. */
 export function agentAccessCommandAgent(
   command: string | undefined,
@@ -39,10 +41,7 @@ export function agentAccessCommandAgent(
     const unwrapped = extractAgentLaunchCommand(
       unwrapCodexStartupImageCommand(rest.slice(slice.start, slice.end))
     ).trimStart()
-    const next =
-      shell === 'posix'
-        ? unwrapped.replace(/^(?:command|exec|env)[ \t]+(?:--[ \t]+)?/, '')
-        : unwrapped
+    const next = shell === 'posix' ? unwrapped.replace(POSIX_LAUNCHER, '') : unwrapped
     if (next === rest) {
       break
     }
@@ -221,12 +220,10 @@ export function agentAccessCommandContext(
       scopeCwds.push(cwd)
     }
     rest = rest.slice(slice.start, slice.end)
-    const launcher = shell === 'posix' && /^(?:command|exec|env)[ \t]+/.exec(rest)
+    const launcher = shell === 'posix' && POSIX_LAUNCHER.exec(rest)
     if (launcher) {
       rest = rest.slice(launcher[0].length)
-      if (rest.startsWith('-- ')) {
-        rest = rest.slice(3)
-      } else if (rest.startsWith('-')) {
+      if (rest.startsWith('-')) {
         return null
       }
       continue

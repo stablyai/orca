@@ -1,4 +1,5 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import {
@@ -12,6 +13,92 @@ import { useTranslate } from '@/i18n/use-translate'
 
 export type AccessAccount = { id: string; email: string; organization?: string | null }
 export type AccessProject = { id: string; label: string }
+
+export function UnavailableAccountLimitRow({
+  agentLabel,
+  accountId,
+  projects,
+  selected,
+  disabled,
+  loading,
+  onClear
+}: {
+  agentLabel: string
+  accountId: string
+  projects: readonly AccessProject[]
+  selected: readonly string[]
+  disabled: boolean
+  loading: boolean
+  onClear: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const id = useId()
+  const [confirming, setConfirming] = useState(false)
+  return (
+    <div data-settings-row="" role="group" aria-labelledby={id} className="space-y-2 py-3">
+      <div id={id} className="break-all text-sm font-medium">
+        {agentLabel} ·{' '}
+        {loading
+          ? t('settings.project.agentAccess.loadingAccount', 'Loading account…')
+          : t('settings.project.agentAccess.missingAccount', 'Unavailable account')}
+        <div className="text-xs font-normal text-muted-foreground">{accountId}</div>
+      </div>
+      <p className="break-words text-xs text-muted-foreground">
+        {selected.length === 0
+          ? t(
+              'settings.project.agentAccess.noProjects',
+              'This account cannot start in any project.'
+            )
+          : t(
+              'settings.project.agentAccess.retainedProjects',
+              'This limit still allows only {{projects}}.',
+              {
+                projects: selected
+                  .map((key) => projects.find((p) => p.id === key)?.label ?? key)
+                  .join(', ')
+              }
+            )}
+      </p>
+      {loading ? null : confirming ? (
+        <>
+          <p role="alert" className="text-sm">
+            {t(
+              'settings.project.agentAccess.confirmClear',
+              'Clear this account limit across this host? Project rules will stay in place.'
+            )}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => setConfirming(false)}>
+              {t('common.cancel', 'Cancel')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={disabled}
+              onClick={() => {
+                setConfirming(false)
+                onClear()
+              }}
+            >
+              {t('settings.project.agentAccess.clearLimit', 'Clear limit')}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={() => setConfirming(true)}
+        >
+          {t('settings.project.agentAccess.reviewLimit', 'Clear limit…')}
+        </Button>
+      )}
+    </div>
+  )
+}
 
 export function AccountProjectLimitRow({
   agentLabel,

@@ -11,6 +11,7 @@ import type {
 import type { AgentAccessPolicy } from '../../../shared/agent-accounts/access/agent-access-policy'
 import { assertProjectAgentAccess } from './project-agent-access'
 import { projectAgentAccessScope, type AgentAccessScopeStore } from './project-agent-access-scope'
+import { readAgentAccessFile } from './agent-access-settings-reader'
 
 vi.mock('./agent-access-settings-reader', () => ({ readAgentAccessFile: vi.fn() }))
 
@@ -137,7 +138,7 @@ it('inherits restrictions through child worktrees and folder workspaces', async 
   const child = join(root, 'child')
   await mkdir(child)
   const parentId = `repo-a::${alpha}`
-  const childId = `repo-a::${child}`
+  const childId = `child-repo::${child}`
   const inherited: AgentAccessScopeStore = {
     ...store,
     getWorktreeLineage: (id) => (id === childId ? { parentWorktreeId: parentId } : undefined),
@@ -146,6 +147,10 @@ it('inherits restrictions through child worktrees and folder workspaces', async 
       id === 'folder:task' ? { parentWorkspaceKey: `worktree:${parentId}` } : undefined
   }
   expect((await projectAgentAccessScope(inherited, childId, child)).projectIds).toEqual(['alpha'])
+  expect(
+    (await projectAgentAccessScope({ ...inherited, getWorktreeLineage: undefined }, childId, child))
+      .projectIds
+  ).toEqual([])
   expect((await projectAgentAccessScope(inherited, 'folder:task', child)).projectIds).toEqual([
     'folder-project',
     'alpha'
@@ -154,6 +159,55 @@ it('inherits restrictions through child worktrees and folder workspaces', async 
   await expect(projectAgentAccessScope(inherited, 'folder:task', child)).rejects.toThrow(
     'ancestry is inconsistent'
   )
+})
+
+it('rebuilds project scope when account verification yields to a newly restricted project', async () => {
+  const { root, alpha, store } = await catalog()
+  await isolateAccessSettings(root)
+  const profile = join(root, 'profile')
+  await mkdir(profile)
+  await writeFile(
+    join(profile, '.claude.json'),
+    JSON.stringify({ oauthAccount: { emailAddress: 'engineer@example.org' } })
+  )
+  const policy: AgentAccessPolicy = { projects: {}, accounts: { claude: { saved: ['alpha'] } } }
+  const runtime = {
+    ...store,
+    getProjects: () => [...store.getProjects!(), { id: 'new-project', sourceRepoIds: ['repo-a'] }],
+    getSettings: () => ({
+      agentAccessPolicy: policy,
+      claudeManagedAccounts: [
+        {
+          id: 'saved',
+          email: 'engineer@example.org',
+          managedAuthPath: profile,
+          authMethod: 'subscription-oauth' as const,
+          createdAt: 0,
+          updatedAt: 0,
+          lastAuthenticatedAt: 0
+        }
+      ]
+    })
+  }
+  const reader = vi.mocked(readAgentAccessFile).getMockImplementation()
+  if (!reader) {
+    throw new Error('Synthetic settings reader is unavailable')
+  }
+  vi.mocked(readAgentAccessFile).mockImplementation(async (file) => {
+    const text = await reader(file)
+    if (file === join(profile, '.claude.json')) {
+      policy.projects['new-project'] = { agents: {} }
+    }
+    return text
+  })
+  await expect(
+    assertProjectAgentAccess({
+      store: runtime,
+      cwd: alpha,
+      agent: 'claude',
+      env: { HOME: root, CLAUDE_CONFIG_DIR: profile }
+    })
+  ).rejects.toThrow('not allowed in this project')
 })
 
 it('rejects Codex API authentication and workspace mismatches even with cached subscription claims', async () => {

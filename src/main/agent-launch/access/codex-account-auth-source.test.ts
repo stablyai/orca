@@ -1,9 +1,10 @@
-import { mkdir, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, realpath, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { accountAccessConfigFixture } from './account-access-config.test-fixture'
 import { isolateAccessSettings } from './project-agent-access-settings.test-fixture'
 import { verifiedLaunchAccount } from './project-agent-access'
+import { readAgentAccessFile } from './agent-access-settings-reader'
 
 // accountAccessConfigFixture calls isolateAccessSettings to delegate in-root files to the real reader.
 vi.mock('./agent-access-settings-reader', () => ({ readAgentAccessFile: vi.fn() }))
@@ -47,6 +48,36 @@ it('requires file-backed auth after profile and command-line credential-store pr
   }
 })
 
+it('does not let a user setting or CLI flag bypass a managed credential-store requirement', async () => {
+  const f = await accountAccessConfigFixture()
+  const verify = () =>
+    verifiedLaunchAccount(f.store, 'codex', f.env, f.cwd, ['-c', 'cli_auth_credentials_store=file'])
+  try {
+    await writeFile(join(f.codex, 'config.toml'), 'cli_auth_credentials_store="file"')
+    await isolateAccessSettings(f.root, null, 'cli_auth_credentials_store="keyring"')
+    await expect(verify()).resolves.toBeUndefined()
+    await isolateAccessSettings(f.root, null, 'cli_auth_credentials_store="auto"')
+    await expect(verify()).resolves.toBeUndefined()
+    await isolateAccessSettings(f.root, null, 'cli_auth_credentials_store="file"')
+    await expect(verify()).resolves.toBe('codex-saved')
+    await isolateAccessSettings(f.root, null, '[')
+    await expect(verify()).resolves.toBeUndefined()
+    await isolateAccessSettings(f.root)
+    await expect(verify()).resolves.toBe('codex-saved')
+    const read = vi.mocked(readAgentAccessFile).getMockImplementation()!
+    vi.mocked(readAgentAccessFile).mockImplementation((path) =>
+      path === '/etc/codex/requirements.toml'
+        ? Promise.reject(
+            Object.assign(new Error('synthetic denied requirements'), { code: 'EACCES' })
+          )
+        : read(path)
+    )
+    await expect(verify()).resolves.toBeUndefined()
+  } finally {
+    await f.dispose()
+  }
+})
+
 it('checks project credential stores up to the project root and honors a stronger CLI selection', async () => {
   const f = await accountAccessConfigFixture()
   const nested = join(f.cwd, 'subdir')
@@ -67,6 +98,94 @@ it('checks project credential stores up to the project root and honors a stronge
     await writeFile(join(f.cwd, '.codex', 'config.toml'), 'cli_auth_credentials_store="keyring"')
     await expect(verify()).resolves.toBeUndefined()
     await expect(verify(['-c', 'cli_auth_credentials_store=file'])).resolves.toBe('codex-saved')
+  } finally {
+    await f.dispose()
+  }
+})
+
+it('checks each project layer against explicit trust before accepting file credentials', async () => {
+  const f = await accountAccessConfigFixture()
+  const nested = join(f.cwd, 'nested')
+  const verify = (args: string[] = []) =>
+    verifiedLaunchAccount(f.store, 'codex', f.env, nested, args)
+  try {
+    await mkdir(join(nested, '.codex'), { recursive: true })
+    await writeFile(join(f.cwd, '.git'), 'gitdir: synthetic')
+    await mkdir(join(f.cwd, '.codex'))
+    const trustKey = (dir: string) =>
+      JSON.stringify(
+        process.platform === 'win32' ? dir.replace(/[A-Z]/g, (letter) => letter.toLowerCase()) : dir
+      )
+    const root = trustKey(await realpath(f.cwd))
+    const child = trustKey(await realpath(nested))
+    const keyring = 'cli_auth_credentials_store="keyring"'
+    const config = join(f.codex, 'config.toml')
+    const disabled = `cli_auth_credentials_store="file"\n[projects.${root}]\ntrust_level="untrusted"`
+    await writeFile(join(f.cwd, '.codex', 'config.toml'), keyring)
+    await writeFile(config, disabled)
+    await expect(verify()).resolves.toBe('codex-saved')
+    await expect(
+      verify(['-c', `projects={${root}={trust_level="trusted"}}`])
+    ).resolves.toBeUndefined()
+    await expect(verify(['exec', '--ignore-user-config'])).resolves.toBeUndefined()
+    await isolateAccessSettings(f.root, null, `[projects.${root}]\ntrust_level="trusted"`)
+    await expect(verify()).resolves.toBeUndefined()
+    await isolateAccessSettings(f.root)
+    await writeFile(join(nested, '.codex', 'config.toml'), keyring)
+    await writeFile(config, `${disabled}\n[projects.${child}]\ntrust_level="untrusted"`)
+    await expect(verify()).resolves.toBe('codex-saved')
+    await writeFile(config, `${disabled}\n[projects.${child}]\ntrust_level="trusted"`)
+    await expect(verify()).resolves.toBeUndefined()
+    await writeFile(
+      config,
+      `[projects.${root}]\ntrust_level="trusted"\n[projects.${child}]\ntrust_level="untrusted"`
+    )
+    await expect(verify()).resolves.toBeUndefined()
+  } finally {
+    await f.dispose()
+  }
+})
+
+it('checks project roots used by legacy and managed discovery', async () => {
+  const f = await accountAccessConfigFixture()
+  const verify = () => verifiedLaunchAccount(f.store, 'codex', f.env, f.cwd)
+  try {
+    await mkdir(join(f.root, '.git'))
+    await mkdir(join(f.root, '.codex'))
+    await writeFile(join(f.root, '.codex', 'config.toml'), 'cli_auth_credentials_store="keyring"')
+    await expect(verify()).resolves.toBeUndefined()
+    await writeFile(join(f.root, '.git', 'HEAD'), 'ref: refs/heads/main\n')
+    await writeFile(join(f.codex, 'config.toml'), 'project_root_markers=[]')
+    await expect(verify()).resolves.toBe('codex-saved')
+    await isolateAccessSettings(f.root, null, 'project_root_markers=[".git"]')
+    await expect(verify()).resolves.toBeUndefined()
+  } finally {
+    await f.dispose()
+  }
+})
+
+it('checks the system store when exec suppresses the user and profile layers', async () => {
+  const f = await accountAccessConfigFixture()
+  const verify = (...args: string[]) => verifiedLaunchAccount(f.store, 'codex', f.env, f.cwd, args)
+  try {
+    const user = join(f.codex, 'config.toml')
+    const file = 'cli_auth_credentials_store="file"'
+    const keyring = 'cli_auth_credentials_store="keyring"'
+    await isolateAccessSettings(f.root, keyring)
+    await writeFile(user, file)
+    await writeFile(join(f.codex, 'work.config.toml'), file)
+    await expect(verify('exec', '--ignore-user-config')).resolves.toBeUndefined()
+    await expect(verify('e', '-p', 'work', '--ignore-user-config')).resolves.toBeUndefined()
+    await expect(verify('exec', '--', '--ignore-user-config')).resolves.toBe('codex-saved')
+    await isolateAccessSettings(f.root, file)
+    await writeFile(user, keyring)
+    await writeFile(join(f.codex, 'work.config.toml'), keyring)
+    await expect(verify('exec')).resolves.toBeUndefined()
+    await expect(verify('exec', '-p', 'work', '--ignore-user-config')).resolves.toBe('codex-saved')
+    await expect(verify('-m', 'model', 'exec', '--ignore-user-config')).resolves.toBe('codex-saved')
+    await expect(verify('exec', '--ignore-user-config', '-c', keyring)).resolves.toBeUndefined()
+    await isolateAccessSettings(f.root, file, keyring)
+    await expect(verify('exec', '--ignore-user-config')).resolves.toBeUndefined()
   } finally {
     await f.dispose()
   }

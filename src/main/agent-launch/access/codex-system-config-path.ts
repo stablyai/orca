@@ -2,11 +2,10 @@ import { win32 } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { windowsPowerShellPath, windowsSystemRoot } from '@orca/process-host/windows-system-binary'
 
-/** Codex resolves ProgramData through the OS known folder, independently of launch env overrides. */
-export async function codexSystemConfigPath(): Promise<string> {
-  if (process.platform !== 'win32') {
-    return '/etc/codex/config.toml'
-  }
+let resolvedWindowsPath: string | undefined
+let pendingWindowsPath: Promise<string> | undefined
+
+async function resolveWindowsPath(): Promise<string> {
   const root = windowsSystemRoot()
   const result = await runProcess({
     program: windowsPowerShellPath(),
@@ -33,4 +32,20 @@ export async function codexSystemConfigPath(): Promise<string> {
     throw new Error('Agent access: the Windows system configuration directory is unverified.')
   }
   return win32.join(folder, 'OpenAI', 'Codex', 'config.toml')
+}
+
+/** Cache only the trusted OS location; every admission still reads current configuration contents. */
+export async function codexSystemConfigPath(): Promise<string> {
+  if (process.platform !== 'win32') {
+    return '/etc/codex/config.toml'
+  }
+  if (resolvedWindowsPath !== undefined) {
+    return resolvedWindowsPath
+  }
+  pendingWindowsPath ??= resolveWindowsPath()
+    .then((path) => (resolvedWindowsPath = path))
+    .finally(() => {
+      pendingWindowsPath = undefined
+    })
+  return pendingWindowsPath
 }

@@ -17,11 +17,17 @@ import type {
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import {
   AccountProjectLimitRow,
+  UnavailableAccountLimitRow,
   type AccessAccount,
   type AccessProject
 } from './AccountProjectLimitRow'
 
-export type AccessAgent = { id: string; label: string; accounts?: readonly AccessAccount[] }
+export type AccessAgent = {
+  id: string
+  label: string
+  accounts?: readonly AccessAccount[]
+  accountsLoading?: boolean
+}
 
 export function ProjectAgentAccessSettings({
   policy,
@@ -41,6 +47,27 @@ export function ProjectAgentAccessSettings({
   const t = useTranslate()
   const id = useId()
   const allowed = policy.projects[projectId]?.agents
+  const unavailable = Object.entries(policy.accounts).flatMap(([provider, limits]) => {
+    const agent = agents.find((item) => item.id === provider)
+    return Object.entries(limits)
+      .filter(([accountId]) => !agent?.accounts?.some((item) => item.id === accountId))
+      .map(([accountId, selected]) => ({ agent, provider, accountId, selected }))
+  })
+  const setLimit = (agentId: string, accountId: string, selected?: string[]) => {
+    const provider = { ...policy.accounts[agentId] }
+    if (selected === undefined) {
+      delete provider[accountId]
+    } else {
+      provider[accountId] = selected
+    }
+    const accounts = { ...policy.accounts }
+    if (Object.keys(provider).length === 0) {
+      delete accounts[agentId]
+    } else {
+      accounts[agentId] = provider
+    }
+    onChange({ ...policy, accounts })
+  }
   const setAgents = (next: ProjectAgentAccess['agents']) => {
     const projects = { ...policy.projects }
     if (next === undefined) {
@@ -193,7 +220,7 @@ export function ProjectAgentAccessSettings({
           </p>
         ) : null}
       </SettingsGroup>
-      {agents.some((agent) => agent.accounts?.length) ? (
+      {unavailable.length > 0 || agents.some((agent) => agent.accounts?.length) ? (
         <SettingsGroup
           title={t('settings.project.agentAccess.accountLimits', 'Account project limits')}
           description={t(
@@ -211,24 +238,22 @@ export function ProjectAgentAccessSettings({
                 projectId={projectId}
                 disabled={disabled}
                 selected={policy.accounts[agent.id]?.[account.id]}
-                onChange={(selected) => {
-                  const provider = { ...policy.accounts[agent.id] }
-                  if (selected === undefined) {
-                    delete provider[account.id]
-                  } else {
-                    provider[account.id] = selected
-                  }
-                  const accounts = { ...policy.accounts }
-                  if (Object.keys(provider).length === 0) {
-                    delete accounts[agent.id]
-                  } else {
-                    accounts[agent.id] = provider
-                  }
-                  onChange({ ...policy, accounts })
-                }}
+                onChange={(selected) => setLimit(agent.id, account.id, selected)}
               />
             ))
           )}
+          {unavailable.map(({ agent, provider, accountId, selected }) => (
+            <UnavailableAccountLimitRow
+              key={JSON.stringify([provider, accountId, selected, policy.revision])}
+              agentLabel={agent?.label ?? provider}
+              accountId={accountId}
+              selected={selected}
+              projects={projects}
+              disabled={disabled}
+              loading={agent?.accountsLoading === true}
+              onClear={() => setLimit(provider, accountId)}
+            />
+          ))}
         </SettingsGroup>
       ) : null}
     </div>

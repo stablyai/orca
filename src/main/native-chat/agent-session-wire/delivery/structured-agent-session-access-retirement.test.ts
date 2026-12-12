@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { createAgentAccessRetirement } from './structured-agent-session-access-retirement'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import {
@@ -206,4 +207,80 @@ it('rechecks a row-free operational revision change once', async () => {
     outcome: { state: 'rejected' }
   })
   expect(session.child).toBeNull()
+})
+
+it('returns denial after one stale work snapshot and retries retirement on the next commit', async () => {
+  let allowed = true
+  const rig = await createQueuedMessageTestRig({
+    hostDeps: {
+      assertAgentAccess: async () => {
+        if (!allowed) {
+          throw new Error('synthetic denial')
+        }
+      }
+    },
+    wrapAdapter: (scripted) => ({ ...scripted, changeThreadGoal: async () => ({ ok: true }) })
+  })
+  const retirementRead = new AsyncLocalStorage<boolean>()
+  let moving = true
+  let staleReads = 0
+  let restore = () => {}
+  try {
+    await eventually(() =>
+      expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    const { journal } = await rig.host.conversation(SESSION)
+    await rig.host.flushStreamedEvents(SESSION)
+    const display = (id: string) =>
+      journal.appendItem(
+        { provider: 'orca', clientMessageId: `${SENT_SESSION_REQUEST_PRESENTATION}:${id}` },
+        sentSessionRequestBody({ purpose: 'question', recipient: 'synthetic', subject: '' }),
+        {
+          fence: rig.store.getRecord(SESSION)!.lease.runtimeFence,
+          turnScope: AGENT_JOURNAL_THREAD_SCOPE
+        }
+      )
+    const retained = retainedWork.retainedStructuredAgentSessionWork
+    const factory = vi
+      .spyOn(retainedWork, 'retainedStructuredAgentSessionWork')
+      .mockImplementation((...args) => {
+        const reads = retained(...args)
+        return {
+          ...reads,
+          currentWork: () => retirementRead.run(true, reads.currentWork)
+        }
+      })
+    const read = journal.reads.work.bind(journal.reads)
+    const worker = vi.spyOn(journal.reads, 'work').mockImplementation(async (...args) => {
+      const answer = await read(...args)
+      if (retirementRead.getStore() && moving) {
+        await display(String(++staleReads))
+      }
+      return answer
+    })
+    restore = () => {
+      worker.mockRestore()
+      factory.mockRestore()
+    }
+    allowed = false
+    const change = { kind: 'set' as const, objective: 'Synthetic objective' }
+    await expect(
+      rig.host.changeThreadGoal(QUEUED_RIG_CALLER, {
+        change,
+        envelope: rig.envelope({ change }, 'agentSession.threadGoal', hostTestOperationId())
+      })
+    ).resolves.toMatchObject({
+      ok: false,
+      refusal: { details: { reason: 'projectAgentAccessDenied' } }
+    })
+    expect(staleReads).toBeGreaterThan(0)
+    expect(rig.host.loadedSessionIds()).toEqual([SESSION])
+    moving = false
+    await display('quiescent')
+    await eventually(() => expect(rig.host.loadedSessionIds()).toEqual([]))
+  } finally {
+    moving = false
+    restore()
+    await rig.dispose()
+  }
 })

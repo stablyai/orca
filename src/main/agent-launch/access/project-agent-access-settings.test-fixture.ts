@@ -6,15 +6,22 @@ import type * as Reader from './agent-access-settings-reader'
 import * as managed from '../../claude/configuration/claude-managed-settings-file'
 import * as platform from './claude-platform-managed-settings'
 import * as codex from './codex-system-config-path'
+import * as requirements from './codex-system-requirements-path'
+import * as preferences from './macos-managed-preferences'
 
 /** Keep real fixture files while hiding machine and ancestor settings outside the fixture. */
 export async function isolateAccessSettings(
   root: string,
-  systemCodexConfig: string | null = null
+  systemCodexConfig: string | null = null,
+  systemCodexRequirements: string | null = null
 ): Promise<void> {
   const actual = await vi.importActual<typeof Reader>('./agent-access-settings-reader')
   vi.spyOn(platform, 'claudePlatformManagedSettings').mockResolvedValue([])
   vi.spyOn(codex, 'codexSystemConfigPath').mockResolvedValue('/etc/codex/config.toml')
+  vi.spyOn(requirements, 'codexSystemRequirementsPaths').mockResolvedValue([
+    '/etc/codex/requirements.toml'
+  ])
+  vi.spyOn(preferences, 'macosManagedPreferences').mockResolvedValue([])
   vi.spyOn(managed, 'claudeManagedSettingsFile').mockReturnValue(
     join(root, 'managed-settings.json')
   )
@@ -31,11 +38,18 @@ export async function isolateAccessSettings(
       }
       return systemCodexConfig
     }
+    if (file === '/etc/codex/requirements.toml') {
+      if (systemCodexRequirements === null) {
+        throw outside()
+      }
+      return systemCodexRequirements
+    }
     if (![root, canonicalRoot].some((base) => inside(base, file))) {
       throw outside()
     }
     const canonicalFile = await realpath(file)
-    if (!inside(canonicalRoot, canonicalFile)) {
+    // Windows relative() folds case even in case-sensitive directories.
+    if (canonicalFile !== canonicalRoot && !canonicalFile.startsWith(canonicalRoot + sep)) {
       throw outside()
     }
     return actual.readAgentAccessFile(canonicalFile)
