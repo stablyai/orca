@@ -54,7 +54,7 @@ export default function IMessageSetupDialog({ bot, close }: { bot: Bot; close: (
       t('bots.imessage.separate', 'Separate Apple Account'),
       t(
         'bots.imessage.separateHint',
-        "{{name}} replies from its own address. {{name}}'s Mac login must stay active.",
+        '{{name}} replies from its own address. Needs another Mac user or Mac.',
         { name }
       )
     ]
@@ -78,7 +78,7 @@ export default function IMessageSetupDialog({ bot, close }: { bot: Bot; close: (
         connector={brand}
         title={title}
         intro=""
-        line={t('bots.imessage.host', 'For {{name}} on {{host}}', {
+        line={t('bots.imessage.host', 'for {{name}} on {{host}}', {
           name,
           host: host || t('bots.imessage.mac', 'this Mac')
         })}
@@ -94,7 +94,9 @@ export default function IMessageSetupDialog({ bot, close }: { bot: Bot; close: (
               <RadioGroupItem value={id} variant="inset" />
               <span className="space-y-0.5">
                 <span className="block text-[13.5px] leading-[18px] font-medium">{label}</span>
-                <span className="block text-xs leading-[17.5px] text-muted-foreground">{hint}</span>
+                <span className="block text-settings-detail leading-[17.5px] text-muted-foreground">
+                  {hint}
+                </span>
               </span>
             </label>
           ))}

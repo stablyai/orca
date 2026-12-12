@@ -8,7 +8,8 @@ const radioGroupVariants = cva('', {
   variants: {
     layout: {
       default: 'grid gap-2',
-      inset: 'grid gap-0 divide-y overflow-hidden rounded-lg border',
+      inset:
+        'grid gap-px overflow-hidden rounded-lg border [&>label+label]:relative [&>label+label]:before:absolute [&>label+label]:before:inset-x-3.5 [&>label+label]:before:-top-px [&>label+label]:before:border-t',
       // Sidebar-style rows carry their own padding.
       // Why: an auto column widens to a row's nowrap text; grid-cols-1 lets rows truncate.
       rows: 'grid grid-cols-1 gap-0.5',
