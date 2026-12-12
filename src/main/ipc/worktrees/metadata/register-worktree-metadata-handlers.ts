@@ -112,7 +112,8 @@ export function registerWorktreeMetadataHandlers(
       workspaceLineage: store.getAllWorkspaceLineage(),
       crossStoreLineage: store.getAllCrossStoreWorkspaceLineage(),
       installationId,
-      ...(revision !== null ? { revision } : {})
+      // Why: an unread installation id is transient; a revision here would pin it until lineage next changes.
+      ...(revision !== null && installationId !== undefined ? { revision } : {})
     }
   })
 

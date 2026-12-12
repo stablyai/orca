@@ -34,7 +34,8 @@ async function callerTerminal(
 
 export function formatPairingOffer(offer: PairingCreateOfferResult): string {
   if (!offer.available) {
-    return `Pairing is unavailable (${offer.reason}). ${offer.guidance}`
+    const cause = offer.relayFailure ? `: ${offer.relayFailure.code}` : ''
+    return `Pairing is unavailable (${offer.reason}${cause}). ${offer.guidance}`
   }
   const lines: string[] = []
   if (offer.scope === 'mobile') {
@@ -109,6 +110,27 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
     )
     printResult(response, json, formatPairingOffer)
     if (!response.result.available) {
+      process.exitCode = 1
+    }
+  },
+  'pair mobile': async ({ client, flags, json }) => {
+    if (client.isRemote) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Run `orca pair mobile [target-host]` against your local Orca desktop (without --environment or --host) so the QR opens on screen.'
+      )
+    }
+    const targetHost = getOptionalStringFlag(flags, 'target-host')?.trim() || undefined
+    const response = await client.call<{ opened: boolean; host: string }>(
+      'desktop.openMobilePairing',
+      targetHost ? { environmentId: targetHost } : {}
+    )
+    printResult(response, json, ({ opened, host: openedHost }) =>
+      opened
+        ? `Opened Settings → Mobile in Orca desktop for ${escapeTerminalControlCharacters(openedHost, true)}. Scan the QR code shown on screen.`
+        : 'Orca desktop window is not open. Open Orca desktop and go to Settings → Mobile.'
+    )
+    if (!response.result.opened) {
       process.exitCode = 1
     }
   },

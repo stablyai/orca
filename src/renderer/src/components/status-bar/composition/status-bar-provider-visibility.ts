@@ -1,4 +1,10 @@
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import type {
+  AntigravityAccountUsage,
+  ProviderRateLimits,
+  RateLimitState
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 
@@ -20,6 +26,8 @@ export type UsageProviderSettings = Pick<
   cursorAuthConfigured: boolean
   copilotAuthConfigured: boolean
   deepseekApiKeyConfigured?: boolean
+  // Derived in the status bar from PATH detection, saved accounts, or remote sign-out status.
+  antigravityConfigured?: boolean
 }
 
 type UsageProviderSnapshots = {
@@ -49,10 +57,15 @@ export function isProviderConfigured(
   provider: ProviderRateLimits | null | undefined
 ): provider is ProviderRateLimits {
   // Older main processes may omit newer provider keys during HMR.
-  if (provider == null || provider.status === 'unavailable') {
+  if (provider == null) {
     return false
   }
-  if (provider.status === 'fetching' && !hasUsageData(provider)) {
+  // An API-key login with tracking on has today's spend to show in place of plan windows.
+  if (provider.status === 'unavailable') {
+    return Boolean(provider.apiSpend)
+  }
+  // A refresh keeps the settled spend, which stays visible while it runs.
+  if (provider.status === 'fetching' && !hasUsageData(provider) && !provider.apiSpend) {
     return false
   }
   return true
@@ -73,7 +86,8 @@ export function hasUsageProviderSettings(
     settings?.cursorAuthConfigured === true ||
     settings?.copilotAuthConfigured === true ||
     settings?.zcodePlanApiKeyConfigured === true ||
-    settings?.deepseekApiKeyConfigured === true
+    settings?.deepseekApiKeyConfigured === true ||
+    settings?.antigravityConfigured === true
   )
 }
 
@@ -117,6 +131,9 @@ export function hasUsageProviderSettingsForProvider(
   if (providerId === 'deepseek') {
     return settings.deepseekApiKeyConfigured === true
   }
+  if (providerId === 'antigravity') {
+    return settings.antigravityConfigured === true
+  }
   return false
 }
 
@@ -133,6 +150,70 @@ export function createPendingProviderSnapshot(providerId: UsageProviderId): Prov
     updatedAt: 0,
     error: null,
     status: 'fetching'
+  }
+}
+
+export function isAntigravityUsageConfigured(options: {
+  remoteOwned: boolean
+  isWslOwner: boolean
+  detectedAgentIds: readonly TuiAgent[] | null
+  disabledTuiAgents: readonly TuiAgent[] | undefined
+  antigravity: ProviderRateLimits | null | undefined
+  antigravityAccounts: readonly AntigravityAccountUsage[] | undefined
+}): boolean {
+  const hasAccounts = (options.antigravityAccounts?.length ?? 0) > 0
+  if (options.remoteOwned && !options.isWslOwner) {
+    // Remote hosts publish providerDisabledUsageSnapshot (unavailable, updatedAt 0, no error/metadata) when disabled.
+    const remoteDisabled =
+      options.antigravity?.status === 'unavailable' &&
+      options.antigravity.updatedAt === 0 &&
+      options.antigravity.error === null &&
+      options.antigravity.usageMetadata === undefined
+    if (remoteDisabled) {
+      return false
+    }
+    return hasAccounts || options.antigravity?.usageMetadata?.failureKind === 'missing-credentials'
+  }
+  if (!isTuiAgentEnabled('antigravity', options.disabledTuiAgents)) {
+    return false
+  }
+  if (options.isWslOwner) {
+    return hasAccounts
+  }
+  // If the displayed runtime proved agy is missing, do not let another runtime's PATH detection override it.
+  if (options.antigravity?.usageMetadata?.failureKind === 'cli-unavailable' && !hasAccounts) {
+    return false
+  }
+  return options.detectedAgentIds?.includes('antigravity') === true || hasAccounts
+}
+
+export function buildStatusBarUsageSettings(options: {
+  rateLimits: RateLimitState
+  settings: GlobalSettings | null | undefined
+  remoteOwned: boolean
+  isWslOwner: boolean
+  detectedAgentIds: readonly TuiAgent[] | null
+}): Partial<UsageProviderSettings> {
+  const { rateLimits, settings, remoteOwned } = options
+  // Use owner-specific durable setup flags; viewer credentials cannot establish remote configuration.
+  return {
+    ...(remoteOwned ? {} : settings),
+    minimaxCookieConfigured: rateLimits.minimaxCookieConfigured,
+    minimaxApiKeyConfigured: rateLimits.minimaxApiKeyConfigured,
+    opencodeGoApiKeyConfigured: rateLimits.opencodeGoApiKeyConfigured,
+    grokAuthConfigured: rateLimits.grokAuthConfigured,
+    cursorAuthConfigured: rateLimits.cursorAuthConfigured,
+    copilotAuthConfigured: rateLimits.copilotAuthConfigured,
+    zcodePlanApiKeyConfigured: rateLimits.zcodePlanApiKeyConfigured,
+    deepseekApiKeyConfigured: rateLimits.deepseekApiKeyConfigured,
+    antigravityConfigured: isAntigravityUsageConfigured({
+      remoteOwned,
+      isWslOwner: options.isWslOwner,
+      detectedAgentIds: options.detectedAgentIds,
+      disabledTuiAgents: settings?.disabledTuiAgents,
+      antigravity: rateLimits.antigravity,
+      antigravityAccounts: rateLimits.antigravityAccounts
+    })
   }
 }
 

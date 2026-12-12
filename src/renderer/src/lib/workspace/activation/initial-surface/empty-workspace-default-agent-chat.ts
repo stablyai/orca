@@ -4,7 +4,7 @@ import { acquireAgentLaunchChoices } from '../../../agent-session/launch/invento
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import {
-  getAgentDetectionTargetKeyForWorktree,
+  getContextualAgentDetectionTargetKeyForWorktree,
   parseAgentDetectionTargetKey
 } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
@@ -38,7 +38,7 @@ function defaultChatHost(state: AppState, worktreeId: string): DefaultChatHost |
   }
   // Why: an unresolved owner is an unknown host, not the local machine.
   const target = parseAgentDetectionTargetKey(
-    getAgentDetectionTargetKeyForWorktree(state, worktreeId)
+    getContextualAgentDetectionTargetKeyForWorktree(state, worktreeId)
   )
   return target && { target, preferences }
 }

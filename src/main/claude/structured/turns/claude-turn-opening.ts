@@ -75,26 +75,44 @@ export function createClaudeTurnOpener(deps: {
   isSuppressed: () => boolean
   startedSend: () => ClaudeStartedSend | null
   open: (turn: ClaudeCurrentTurn, observedAt: number) => void
-}): (frame: Record<string, unknown>, source: ClaudeTurnSource | null, observedAt: number) => void {
-  return (frame, source, observedAt) => {
-    if (!source?.assistant || !isRootClaudeFrame(frame)) {
-      return
+}) {
+  let pendingOrigin: string | undefined
+  return {
+    noteOrigin: (origin: string | undefined) => {
+      if (!deps.isTurnOpen() && origin) {
+        pendingOrigin = origin
+      }
+    },
+    clearOrigin: () => {
+      pendingOrigin = undefined
+    },
+    ensureOpen: (
+      frame: Record<string, unknown>,
+      source: ClaudeTurnSource | null,
+      observedAt: number
+    ) => {
+      if (!source?.assistant || !isRootClaudeFrame(frame)) {
+        return
+      }
+      const send = deps.startedSend()
+      if ((!send && deps.isSuppressed()) || deps.isTurnOpen()) {
+        return
+      }
+      const originTurnItemId = send ? undefined : pendingOrigin
+      pendingOrigin = undefined
+      deps.open(
+        {
+          sessionId: source.sessionId,
+          turnId: source.uuid,
+          startedAt: observedAt,
+          ...(send?.requestedAt === undefined ? {} : { requestedAt: send.requestedAt }),
+          userItemId: send
+            ? agentJournalSubmissionKey(send.clientMessageId)
+            : claudeProviderResumedTurnTimingAnchor(source.sessionId, source.uuid),
+          ...(originTurnItemId ? { originTurnItemId } : {})
+        },
+        observedAt
+      )
     }
-    const send = deps.startedSend()
-    if ((!send && deps.isSuppressed()) || deps.isTurnOpen()) {
-      return
-    }
-    deps.open(
-      {
-        sessionId: source.sessionId,
-        turnId: source.uuid,
-        startedAt: observedAt,
-        ...(send?.requestedAt === undefined ? {} : { requestedAt: send.requestedAt }),
-        userItemId: send
-          ? agentJournalSubmissionKey(send.clientMessageId)
-          : claudeProviderResumedTurnTimingAnchor(source.sessionId, source.uuid)
-      },
-      observedAt
-    )
   }
 }

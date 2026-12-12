@@ -275,6 +275,15 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
         guest.removeListener('dom-ready', onEarlyDomReady)
         console.warn('[browser-passwords] Failed to load password guest service:', error)
       })
+    void import('../../browser/cookies/sign-in-import/browser-sign-in-import-offers')
+      .then(({ attachBrowserSignInImportGuest }) => {
+        if (!guest.isDestroyed()) {
+          attachBrowserSignInImportGuest(guest)
+        }
+      })
+      .catch((error) => {
+        console.warn('[browser-sign-in-import] Failed to load sign-in import offers:', error)
+      })
     if (!routeGuest) {
       startBrowserPageAttach(guest)
     }
