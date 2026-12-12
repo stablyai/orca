@@ -2,27 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { cn } from '@/lib/class-names'
 
 function observeScrollEdgeFades(scroller: HTMLElement, read: () => void): () => void {
-  let rafId: number | null = null
-  const scheduleRead = (): void => {
-    if (typeof requestAnimationFrame === 'undefined') {
-      read()
-      return
-    }
-    if (rafId !== null) {
-      return
-    }
-    rafId = requestAnimationFrame(() => {
-      rafId = null
-      read()
-    })
-  }
-
-  scroller.addEventListener('scroll', scheduleRead, { passive: true })
-  const resizes = new ResizeObserver(scheduleRead)
+  scroller.addEventListener('scroll', read, { passive: true })
+  const resizes = new ResizeObserver(read)
   const observed = new Set<Element>()
   const observeContent = (): void => {
-    // Only direct children can change scrollHeight; observing every descendant creates O(N) observers.
-    const content = new Set<Element>([scroller, ...scroller.children])
+    const content = new Set<Element>([scroller, ...scroller.querySelectorAll('*')])
     for (const element of observed) {
       if (!content.has(element)) {
         resizes.unobserve(element)
@@ -37,22 +21,13 @@ function observeScrollEdgeFades(scroller: HTMLElement, read: () => void): () => 
     }
   }
   observeContent()
-  const mutations = new MutationObserver((records) => {
-    for (const record of records) {
-      if (record.type === 'childList' && record.target === scroller) {
-        observeContent()
-        break
-      }
-    }
-    scheduleRead()
+  const mutations = new MutationObserver(() => {
+    observeContent()
+    read()
   })
   mutations.observe(scroller, { childList: true, subtree: true, characterData: true })
   return () => {
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId)
-      rafId = null
-    }
-    scroller.removeEventListener('scroll', scheduleRead)
+    scroller.removeEventListener('scroll', read)
     resizes.disconnect()
     mutations.disconnect()
   }

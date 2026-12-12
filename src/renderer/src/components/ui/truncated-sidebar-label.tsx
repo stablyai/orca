@@ -1,8 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useLayoutEffect, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
-
-const HOVER_OPEN_DELAY_MS = 300
 
 export function isSidebarLabelTruncated(
   element: Pick<HTMLElement, 'clientWidth' | 'scrollWidth'> &
@@ -51,81 +49,67 @@ export function TruncatedSidebarLabel({
   tooltipSideOffset = 8,
   checkVerticalTruncation = false
 }: TruncatedSidebarLabelProps): React.JSX.Element {
-  const nodeRef = useRef<HTMLSpanElement | null>(null)
-  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [tooltipMounted, setTooltipMounted] = useState(false)
-  const [open, setOpen] = useState(false)
+  const nodeRef = React.useRef<HTMLSpanElement | null>(null)
+  const resizeObserverRef = React.useRef<ResizeObserver | null>(null)
+  const removeResizeListenerRef = React.useRef<(() => void) | null>(null)
+  const [truncated, setTruncated] = useState(false)
 
-  const clearHoverTimer = useCallback(() => {
-    if (hoverTimerRef.current !== null) {
-      clearTimeout(hoverTimerRef.current)
-      hoverTimerRef.current = null
-    }
-  }, [])
-
-  useEffect(() => clearHoverTimer, [clearHoverTimer])
-
-  // Measure truncation lazily on hover/focus instead of attaching a ResizeObserver to every sidebar card.
-  const handlePointerEnter = useCallback(() => {
-    const node = nodeRef.current
-    if (!node || !isSidebarLabelTruncated(node, { checkVerticalTruncation })) {
-      return
-    }
-    setTooltipMounted(true)
-    clearHoverTimer()
-    hoverTimerRef.current = setTimeout(() => {
-      hoverTimerRef.current = null
-      const current = nodeRef.current
-      if (current && isSidebarLabelTruncated(current, { checkVerticalTruncation })) {
-        setOpen(true)
-      }
-    }, HOVER_OPEN_DELAY_MS)
-  }, [checkVerticalTruncation, clearHoverTimer])
-
-  const handlePointerLeave = useCallback(() => {
-    clearHoverTimer()
-  }, [clearHoverTimer])
-
-  const handleFocus = useCallback(() => {
-    const node = nodeRef.current
-    if (!node || !isSidebarLabelTruncated(node, { checkVerticalTruncation })) {
-      return
-    }
-    setTooltipMounted(true)
-    setOpen(true)
-  }, [checkVerticalTruncation])
-
-  const handleOpenChange = useCallback(
-    (nextOpen: boolean) => {
-      clearHoverTimer()
-      if (!nextOpen) {
-        setOpen(false)
-        return
-      }
-      const node = nodeRef.current
-      setOpen(Boolean(node && isSidebarLabelTruncated(node, { checkVerticalTruncation })))
+  const measureTruncated = useCallback(
+    (element: HTMLSpanElement | null) => {
+      const nextTruncated = element
+        ? isSidebarLabelTruncated(element, { checkVerticalTruncation })
+        : false
+      setTruncated((current) => (current === nextTruncated ? current : nextTruncated))
     },
-    [checkVerticalTruncation, clearHoverTimer]
+    [checkVerticalTruncation]
   )
 
+  const handleRef = useCallback(
+    (node: HTMLSpanElement | null): void => {
+      resizeObserverRef.current?.disconnect()
+      resizeObserverRef.current = null
+      removeResizeListenerRef.current?.()
+      removeResizeListenerRef.current = null
+
+      nodeRef.current = node
+      if (!node) {
+        measureTruncated(null)
+        return
+      }
+
+      measureTruncated(node)
+      const updateTruncated = () => measureTruncated(node)
+      if (typeof ResizeObserver === 'undefined') {
+        window.addEventListener('resize', updateTruncated)
+        removeResizeListenerRef.current = () =>
+          window.removeEventListener('resize', updateTruncated)
+        return
+      }
+
+      const observer = new ResizeObserver(updateTruncated)
+      observer.observe(node)
+      resizeObserverRef.current = observer
+    },
+    [measureTruncated]
+  )
+
+  // Text can change scrollWidth without firing ResizeObserver; remeasure without remounting the observer.
+  useLayoutEffect(() => {
+    measureTruncated(nodeRef.current)
+  }, [measureTruncated, text])
+
   const label = (
-    <span
-      ref={nodeRef}
-      className={cn(VARIANT_CLASS_NAMES[variant], className)}
-      onPointerEnter={tooltipEnabled && !tooltipMounted ? handlePointerEnter : undefined}
-      onPointerLeave={tooltipEnabled && !tooltipMounted ? handlePointerLeave : undefined}
-      onFocus={tooltipEnabled && !tooltipMounted ? handleFocus : undefined}
-    >
+    <span ref={handleRef} className={cn(VARIANT_CLASS_NAMES[variant], className)}>
       {text}
     </span>
   )
 
-  if (!tooltipEnabled || !tooltipMounted) {
+  if (!tooltipEnabled || !truncated) {
     return label
   }
 
   return (
-    <Tooltip open={open} onOpenChange={handleOpenChange}>
+    <Tooltip>
       <TooltipTrigger asChild>{label}</TooltipTrigger>
       <TooltipContent
         side={tooltipSide}
