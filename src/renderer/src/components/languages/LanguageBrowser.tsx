@@ -3,10 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { useAppStore } from '@/store'
 import { usePluginLanguagePackStore } from '@/store/plugins/localization/plugin-language-packs'
-import {
-  getRendererLanguageDetection,
-  SUPPORTED_UI_LOCALES
-} from '../../../../shared/i18n/ui-locale'
+import { getRendererLanguageDetection, DESKTOP_UI_LOCALES } from '../../../../shared/i18n/ui-locale'
 import { isPluginUiLanguage, UI_LANGUAGE_SYSTEM } from '../../../../shared/i18n/ui-language'
 import {
   isUsablePluginLanguagePack,
@@ -122,7 +119,7 @@ export function LanguageBrowser({
           }
         ]
       : []),
-    ...SUPPORTED_UI_LOCALES.flatMap((locale) => {
+    ...DESKTOP_UI_LOCALES.flatMap((locale) => {
       // Why: built-ins keep Orca's curated names ("中文（简体）", "Português (Brasil)") so variants stay distinct.
       const names = { ...languageNames(locale), native: getUiLanguageNativeLabel(locale) }
       if (!matches(names.native, names.english, locale)) {

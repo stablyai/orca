@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { XIcon } from 'lucide-react'
 import { Dialog } from '@/components/ui/dialog'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import { SUPPORTED_UI_LOCALES } from '../../../../shared/i18n/ui-locale'
+import { DESKTOP_UI_LOCALES } from '../../../../shared/i18n/ui-locale'
 import { getUiLanguageNativeLabel } from '@/i18n/supported-languages'
 import type { LanguageRowModel } from './LanguagePackRow'
 import { LanguagePickerView, type LanguagePickerViewProps } from './LanguagePickerView'
@@ -26,7 +26,7 @@ function DialogSurface({ children }: { children: ReactNode }): React.JSX.Element
 function builtIns(current: string, extra: Partial<LanguageRowModel> = {}): LanguageRowModel[] {
   return [
     { id: 'system', name: 'System', hint: 'English', hintLang: 'en' },
-    ...SUPPORTED_UI_LOCALES.map((locale) => {
+    ...DESKTOP_UI_LOCALES.map((locale) => {
       const english = languageNames(locale).english
       const name = getUiLanguageNativeLabel(locale)
       return { id: locale, name, nameLang: locale, hint: english === name ? undefined : english }
