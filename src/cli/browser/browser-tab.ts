@@ -23,6 +23,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
 import { isBrowserTabSplitDirection } from '../../shared/browser/workspaces/browser-tab-split-direction'
 import { getBrowserWorktreeSelector } from '../workspace-selection/workspace-selector'
@@ -135,13 +136,20 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       .catch((error: unknown): never => {
         // Why: the tab already exists, so running the whole command again would open a second one.
         const { browserPageId } = result.result
+        // Why the remote flag: without it the copied command would ask the local Orca instead.
+        const environment = client.environmentSelector
+        const remote = !client.isRemote
+          ? ''
+          : environment
+            ? ` --environment ${quoteCliCommandArgument(environment)}`
+            : ' --pairing-code <the same code>'
         throw new RuntimeClientError(
           error instanceof RuntimeClientError ? error.code : 'runtime_error',
           `Created tab ${browserPageId}, but could not switch the window to it: ${error instanceof Error ? error.message : String(error)}`,
           {
             browserPageId,
             nextSteps: [
-              `To switch without opening another tab, run: orca worktree activate --worktree ${worktree}`
+              `To switch without opening another tab, run: orca worktree activate${remote} --worktree ${quoteCliCommandArgument(worktree)}`
             ]
           }
         )
