@@ -38,6 +38,7 @@ import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/ba
 import {
   buildSendCallOptions,
   formatSendAgentReceipt,
+  readRequireItemChat,
   resolveSendDeliveryOptions,
   type OrchestrationSendResult
 } from './send-interrupt-options'
@@ -66,6 +67,8 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const threadId = getPresentStringFlag(flags, 'thread-id')
     const on = getPresentStringFlag(flags, 'on')
     const onClient = getPresentStringFlag(flags, 'on-client')
+    const itemChatTarget = { type, to: toFlag, item, chat, on, onClient }
+    const requireItemChat = readRequireItemChat(flags, itemChatTarget)
     const files = attachedFiles(flags, cwd)
     const body = await readTextOrFileFlag(flags, cwd, 'body', false)
     // Older runtimes read '' as no body and complete the Task without its report.
@@ -122,6 +125,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       to,
       chat,
       item,
+      ...(requireItemChat ? { requireItemChat: true } : {}),
       ...(forQuestion !== undefined ? { forQuestion } : {}),
       ...files,
       run,
@@ -155,7 +159,8 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       interrupt,
       delivery,
       deliveryRuntimeId,
-      sendParams
+      sendParams,
+      requireItemChat
     )
     const response = await callOrchestrationMutation<OrchestrationSendResult>(
       client,

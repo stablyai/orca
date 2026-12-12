@@ -22,6 +22,7 @@ import { mayReachBot, refuse } from './bot-recipient'
 import { sendToBot } from './bot-request-send'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { assertNoStatusFiles, recordedStatusSender } from './bot-status-note'
+import { itemChatUnavailable } from './item-chat-unavailable'
 import { itemMailFilesBody, withItemMailFiles } from './bot-item-mail-files'
 
 /** `--chat new`: the receiving bot starts a new chat for a handoff or question. */
@@ -42,8 +43,8 @@ export function assertNewChatAddress(to: string, type: string | undefined): void
  *  receipt when a bot took it. */
 export async function routeBotMail(
   context: Parameters<typeof sendToBot>[0],
-  input: Omit<Parameters<typeof sendToBot>[1], 'newChat' | 'chatPicked'> & {
-    params: { chat?: string; item?: string; files?: string[] }
+  input: Omit<Parameters<typeof sendToBot>[1], 'newChat' | 'chatPicked' | 'requiredItemChat'> & {
+    params: { chat?: string; item?: string; files?: string[]; requireItemChat?: true }
     /** From a paired Orca: files it uploaded to this Orca's store for the item's chat. */
     attachments?: readonly string[]
   }
@@ -57,9 +58,13 @@ export async function routeBotMail(
   )
   assertNoStatusFiles(statusSender, input.params.files)
   const rawChat = await chatForItem(context.runtime, input.to, input.params, statusSender)
-  const chat = input.homeOnceClosed
-    ? await chatUnlessClosed(context.runtime, input.to, rawChat)
-    : rawChat
+  const chat =
+    input.homeOnceClosed && !input.params.requireItemChat
+      ? await chatUnlessClosed(context.runtime, input.to, rawChat)
+      : rawChat
+  if (input.params.requireItemChat && chat === undefined) {
+    throw itemChatUnavailable()
+  }
   const mail = await withItemMailFiles(context.runtime, input, chat)
   const newChat = chat === BOT_NEW_CHAT
   let to = mail.to
@@ -75,11 +80,15 @@ export async function routeBotMail(
       ...mail,
       to,
       newChat,
-      chatPicked: mail.params.item !== undefined,
+      chatPicked: mail.params.item !== undefined && !mail.params.requireItemChat,
+      ...(mail.params.requireItemChat ? { requiredItemChat: chat } : {}),
       pairedDevice: !!context.pairedDeviceId
     }))
   if (toBot) {
     return { receipt: toBot.receipt }
+  }
+  if (input.params.requireItemChat) {
+    throw itemChatUnavailable()
   }
   // Ordinary mail takes no image blocks: its admitted files all go in its body.
   return mail.images === input.images ? { to } : { to, body: itemMailFilesBody(mail) }
@@ -113,7 +122,7 @@ async function chatUnlessClosed(
 async function chatForItem(
   runtime: OrcaRuntimeService,
   to: string,
-  { chat, item }: { chat?: string; item?: string },
+  { chat, item, requireItemChat }: { chat?: string; item?: string; requireItemChat?: true },
   /** A recorded status may name its sender's own item: it lands on that item, not in a chat. */
   statusSender: Bot | null = null
 ): Promise<string | undefined> {
@@ -137,7 +146,13 @@ async function chatForItem(
       `Item ${record.number} is not ${bot.name}'s, so pick one that \`orca bot item list --bot "${bot.name}"\` lists.`
     )
   }
-  return (await botChatTakingMail(runtime, bot, record.chatId)) ? record.chatId : undefined
+  if (await botChatTakingMail(runtime, bot, record.chatId)) {
+    return record.chatId
+  }
+  if (requireItemChat) {
+    throw itemChatUnavailable()
+  }
+  return undefined
 }
 
 function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string, item?: string): Bot {

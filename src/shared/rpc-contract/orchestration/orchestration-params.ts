@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { parseBotAddress } from '../../bot-roster'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   OptionalBoolean,
@@ -49,6 +50,29 @@ export function sendInterruptArgumentError(params: {
   }
   if (!params.to?.startsWith('dispatch:') || params.to.length <= 'dispatch:'.length) {
     return '--interrupt requires --to dispatch:<id>.'
+  }
+  return undefined
+}
+
+export function requireItemChatArgumentError(params: {
+  type?: string
+  to?: string
+  item?: string
+  chat?: string
+  on?: string
+  onClient?: string
+}): string | undefined {
+  if (params.on !== undefined || params.onClient !== undefined) {
+    return '--require-item-chat only supports a bot on this host. No message was sent.'
+  }
+  if (
+    params.to === undefined ||
+    parseBotAddress(params.to) === null ||
+    !params.item ||
+    params.chat !== undefined ||
+    (params.type !== 'question' && params.type !== 'handoff')
+  ) {
+    return '--require-item-chat needs --to bot:<name>, --item <n>, and --type question or handoff. No message was sent.'
   }
   return undefined
 }

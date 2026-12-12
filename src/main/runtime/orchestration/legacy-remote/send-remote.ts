@@ -35,6 +35,13 @@ export async function sendRemoteMessage(args: {
   replyTo?: string
 }) {
   const { params, runtime, db, from, senderPaneKey, remoteAttachment } = args
+  if (params.requireItemChat) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      '--require-item-chat only supports a bot on this host. No message was sent.',
+      { effectsApplied: false }
+    )
+  }
   rejectFederatedExplicitTarget(params, remoteAttachment.home_run_id)
   assertWorkerCanReport({
     dispatchId: remoteAttachment.dispatch_id,

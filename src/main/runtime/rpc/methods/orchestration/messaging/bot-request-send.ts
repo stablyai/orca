@@ -22,18 +22,17 @@ import {
 } from '../../../../../bots/bot-request-policy'
 import { generateId } from '../../../../orchestration/db/generated-id'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import type { RpcContext } from '../../../core'
 import {
   botAddressReach,
   readActingSender,
   receivingBot,
   refuse,
-  toOtherChat,
-  type ActingMail
+  toOtherChat
 } from './bot-recipient'
 import { exposeMessage } from './mailbox-message-receipt'
-import { botChatMailReachNow } from '../../bots-chats'
+import { itemChatUnavailable } from './item-chat-unavailable'
+import { botChatMailReachNow, botChatTakingMailNow } from '../../bots-chats'
 import { resolveItem } from '../../bots-items-write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import { botRequestChain, botRequestSendKey } from './bot-request-chain'
@@ -43,26 +42,12 @@ import { sessionCallerOf } from '../../../../orchestration/addressing/orchestrat
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
 import { statusNoteInstead } from './bot-status-note'
 import { groupRequestChat } from './bot-group-request-chat'
-import type { SendBotRequestArgs, SendParamsInput } from './bot-request-send-args'
+import type { BotMailToSend, SendBotRequestArgs } from './bot-request-send-args'
 
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
 export async function sendToBot(
   context: RpcContext,
-  mail: ActingMail & {
-    params: SendParamsInput
-    from: string
-    to: string
-    routing: { run: RunRow | undefined }
-    /** `--chat new`: the request opens a new chat on the receiving bot. */
-    newChat?: boolean
-    /** Chosen by the sender (an item made for another bot), so it can find the mail it sent. */
-    messageId?: string
-    /** The recipient isn't woken until the caller runs `nudge`: an item it names is made first. */
-    holdNudge?: boolean
-  } & Pick<
-      SendBotRequestArgs,
-      'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'chatPicked' | 'homeOnceClosed'
-    >
+  mail: BotMailToSend
 ): Promise<{ receipt: unknown; nudge: () => void } | null> {
   const { runtime } = context
   const db = runtime.getOrchestrationDb()
@@ -230,6 +215,15 @@ async function admitBotRequestMail(
   /** `reserved`: the request's place is already held, so only its mail is stored. */
   /** `held`: the chat a failed turn holds that this request queues in, named to the sender. */
   const admit = (address: string, reserved = false, held?: HeldChat | null) => {
+    if (
+      args.requiredItemChat !== undefined &&
+      (item?.chatId !== args.requiredItemChat ||
+        item.ownerBotId !== target.id ||
+        address !== args.to ||
+        !botChatTakingMailNow(runtime, target, args.requiredItemChat))
+    ) {
+      throw itemChatUnavailable()
+    }
     const recipient =
       address.startsWith('run:') && receiving.via === 'address'
         ? { ok: true as const, to: address, runId: address.slice('run:'.length) }
@@ -304,7 +298,14 @@ async function admitBotRequestMail(
   if (receiving.via === 'address') {
     const home = receiving.chat !== null && receiving.chat === target.chatSessionId
     const held = await failureHeldChat(runtime, receiving.chat, home)
+    if (args.requiredItemChat !== undefined) {
+      const current = item && (await runtime.botItems.store().get(item.uid))
+      if (current?.chatId !== args.requiredItemChat || current.ownerBotId !== target.id) {
+        throw itemChatUnavailable()
+      }
+    }
     const closedToHome =
+      args.requiredItemChat === undefined &&
       args.homeOnceClosed === true &&
       receiving.chat !== null &&
       botChatMailReachNow(runtime, target, receiving.chat).kind === 'closed'

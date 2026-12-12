@@ -39,6 +39,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'index-status',
   'interactive',
   'interrupt',
+  'require-item-chat',
   'join',
   'keep-open',
   'json',
