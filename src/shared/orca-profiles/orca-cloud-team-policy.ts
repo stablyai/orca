@@ -1,32 +1,10 @@
 import { compareAppVersions, isValidAppVersion } from '../app-lifecycle/identity/app-version'
-import type { PluginMarketplaceGitSource } from '../plugins/catalog/plugin-marketplace'
 import type { OrcaCloudCapabilities } from './orca-cloud-capabilities'
 import type { OrcaProfileAuthStatus } from './orca-profiles'
 
-export type RequiredPluginRule = {
-  pluginKey: string
-  catalog: 'official' | 'community' | PluginMarketplaceGitSource
-  version: string
-}
+import type { OrcaCloudTeamPolicy } from './orca-cloud-team-policy-schema'
 
-export type OrcaCloudTeamPolicy = {
-  orgIds: string[]
-  reportingOrgIds?: string[]
-  internalCatalogs?: PluginMarketplaceGitSource[]
-  internalCatalogAttribution?: { catalog: PluginMarketplaceGitSource; teamNames: string[] }[]
-  requiredPlugins?: string[]
-  requiredPluginRules?: RequiredPluginRule[]
-  blockedPlugins?: string[]
-  updateChannel?: 'stable' | 'rc'
-  updateDelayDays?: number
-  minimumVersion?: string
-  disableUpdates?: boolean
-  forceUpdates?: boolean
-  forceUpdateDelayDays?: number
-  forceUsesMemberDelay?: boolean
-  restartDeadlineHours?: number
-  disableTelemetry?: boolean
-}
+export type { RequiredPluginRule, OrcaCloudTeamPolicy } from './orca-cloud-team-policy-schema'
 
 export const ORCA_CLOUD_TEAM_SETTINGS = 'team_settings'
 export const ORCA_CLOUD_DESKTOP_REPORTING = 'desktop.deviceReporting'

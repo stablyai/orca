@@ -40,3 +40,6 @@ export const orcaCloudTeamPolicySchema = lazyZodSchema(() =>
     disableTelemetry: z.boolean().optional()
   })
 )
+
+export type RequiredPluginRule = z.infer<typeof requiredPluginRuleSchema>
+export type OrcaCloudTeamPolicy = z.infer<typeof orcaCloudTeamPolicySchema>
