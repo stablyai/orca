@@ -150,6 +150,7 @@ export const BotTelegramDisconnect = lazyZodSchema(() =>
 
 export const BotIMessageSetup = lazyZodSchema(() =>
   z.discriminatedUnion('action', [
+    z.object({ action: z.literal('state') }),
     z.object({ botId: Id, action: z.literal('check') }),
     z.object({ botId: Id, action: z.literal('allow') }),
     z.object({ botId: Id, action: z.literal('connect'), login: Id, owner: Id.optional() }),
@@ -158,4 +159,4 @@ export const BotIMessageSetup = lazyZodSchema(() =>
     z.object({ botId: Id, action: z.literal('disconnect') })
   ])
 )
-export type IMessageAction = z.infer<typeof BotIMessageSetup>
+export type IMessageAction = Exclude<z.infer<typeof BotIMessageSetup>, { action: 'state' }>

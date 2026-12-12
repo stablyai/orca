@@ -153,7 +153,6 @@ const buttonVariants = cva(
         inline: 'h-6 gap-1 px-0 has-[>svg]:px-0',
         // A ghost name inside a row label: `inline`'s height, padded so its hover fill clears the text.
         inlineChip: 'h-6 gap-1 px-1.5',
-        setup: 'h-8 px-[15px] text-[13px]',
         sm: 'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5',
         // A rail page's header and toolbar bands: every control there is 28px.
         toolbar: 'h-7 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2',
