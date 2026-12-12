@@ -80,6 +80,20 @@ export class CodexComposerPredictions {
     }
     this.readers.add(sessionId)
     this.everRead.add(sessionId)
+    this.resumeUnread(sessionId)
+  }
+
+  /**
+   * A dispatch held back the sample of a turn that finished while one was in flight; with no
+   * further event to wake it, an attached reader would never see that turn's suggestion.
+   */
+  readonly dispatchSettled = (sessionId: string): void => {
+    if (this.readers.has(sessionId)) {
+      this.resumeUnread(sessionId)
+    }
+  }
+
+  private resumeUnread(sessionId: string): void {
     const session = this.sessions.get(sessionId)
     const state = session && this.states.get(session)
     if (session && state?.unreadTurnId && !state.inFlight && isIdle(session)) {

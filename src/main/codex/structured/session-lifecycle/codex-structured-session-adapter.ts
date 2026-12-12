@@ -253,6 +253,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     } finally {
       session.dispatchPending = false
       requestEndWait.settleCodexRequestEndWaiters(session)
+      this.predictions.dispatchSettled(input.sessionId)
     }
   }
 
