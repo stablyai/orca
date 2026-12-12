@@ -48,7 +48,6 @@ function RailShell({
         />
       </div>
       <div className="flex-1 bg-background" />
-      {help.dialog}
     </div>
   )
 }

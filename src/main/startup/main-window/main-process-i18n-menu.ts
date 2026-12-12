@@ -16,6 +16,7 @@ import {
   sendOpenCrashReport,
   sendOpenFeatureTour,
   sendOpenSetupGuide,
+  sendOpenFeedback,
   sendOpenWorktreePalette
 } from './main-window-actions'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
@@ -54,6 +55,8 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
       recordCrashBreadcrumb('crash_report_opened')
       sendOpenCrashReport(targetWindow instanceof BrowserWindow ? targetWindow : null)
     },
+    onOpenFeedback: (targetWindow) =>
+      sendOpenFeedback(targetWindow instanceof BrowserWindow ? targetWindow : null),
     onOpenFeatureTour: (targetWindow) => {
       recordCrashBreadcrumb('feature_tour_opened')
       // Route to the invoking renderer so hidden tests/multiple windows do not depend on global focus.
