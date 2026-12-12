@@ -1,3 +1,5 @@
+// @protected-copy scope=file
+// Why: the language switch and its switch-back escape hatch.
 import type { PluginLanguagePackRegistration } from '../../../../../shared/plugins/artifacts/plugin-language-pack-artifact'
 import { isUsablePluginLanguagePack } from '../../../../../shared/plugins/languages/plugin-language-pack-coverage'
 import type { UiLanguage } from '../../../../../shared/i18n/ui-language'
