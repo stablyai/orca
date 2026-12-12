@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { writeAgentCliUpdateCardMemory } from '@/components/agent-cli-update/agent-cli-update-card-offer'
+import {
+  AGENT_CLI_UPDATE_CARD_INTERVAL_MS,
+  writeAgentCliUpdateCardMemory
+} from '@/components/agent-cli-update/agent-cli-update-card-offer'
 import { agentCliUpdateRows } from '@/components/status-bar/updates/AgentCliUpdateList'
 import { useAppStore } from '@/store/index'
 import type { AgentCliUpdateHost } from '@/store/slices/runtime-host-updates/agent-cli-updates'
@@ -245,5 +248,37 @@ describe('SidebarUpdatePill', () => {
     expect(model.selectHasSidebarUpdatePill(useAppStore.getState())).toBe(true)
     writeAgentCliUpdateCardMemory({ closedAt: Date.now(), seen: ['\ncodex\n2'] })
     expect(model.selectHasSidebarUpdatePill(useAppStore.getState())).toBe(false)
+  })
+
+  it('refreshes mounted pill on cooldown expiry and Later alongside required Orca update', async () => {
+    await import('./SidebarUpdatePill')
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(200_000_000))
+    writeAgentCliUpdateCardMemory({
+      closedAt: Date.now() - AGENT_CLI_UPDATE_CARD_INTERVAL_MS + 1000,
+      seen: ['\nclaude\n2']
+    })
+    setSt({
+      updateStatus: AVAIL,
+      agentCliUpdates: H([X]),
+      checkAgentCliUpdatesOnOpen: async () => {}
+    })
+    render(<SidebarUpdatePillGate />)
+    await act(() => Promise.resolve())
+    expect(btn('Orca update')).toBeTruthy()
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(btn('2 updates')).toBeTruthy()
+
+    vi.useRealTimers()
+    window.localStorage.clear()
+    model.resetPillMemoryCache()
+    setSt({ updateStatus: { ...READY, requiredByTeam: true }, agentCliUpdates: H([X]) })
+    fireEvent.click(btn('2 updates'))
+    fireEvent.click(await fBtn('Later'))
+    expect(btn('Orca v1.5.0 ready')).toBeTruthy()
+    expect(btn('Restart')).toBeTruthy()
+    fireEvent.click(btn('Orca v1.5.0 ready'))
+    expect(screen.queryByRole('button', { name: 'Later' })).toBeNull()
+    expect(screen.queryByText('Codex CLI')).toBeNull()
   })
 })

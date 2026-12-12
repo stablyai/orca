@@ -20,6 +20,7 @@ export type PillState = Pick<
   'updateStatus' | 'dismissedUpdateVersion' | 'updateUserInitiatedCycle' | 'agentCliUpdates'
 >
 type PillMem = { memory: cliCard.AgentCliUpdateCardMemory; seen: ReadonlySet<string> }
+type PillOpts = { isWeb?: boolean; mem?: PillMem; now?: number; t?: Translate; rev?: number }
 
 const DAY = cliCard.AGENT_CLI_UPDATE_CARD_INTERVAL_MS
 const { agentCliUpdateBusy: isBusy, agentCliUpdateStartable: isStartable } = cliRuns
@@ -109,24 +110,22 @@ const isDone = (h: cliRuns.AgentCliUpdateHost | undefined, a: Agent) =>
 
 const unseenOfferClosedAt = (hosts: PillState['agentCliUpdates'], mem?: PillMem): number => {
   for (const [hk, h] of hosts) {
-    if (h.updates.length > 0) {
-      const m = (mem ??= readPillMemory())
-      if (
-        !m.seen.size ||
-        h.updates.some((u) => !m.seen.has(`${hk}\n${u.agent}\n${u.latestVersion}`))
-      ) {
-        return m.memory.closedAt
-      }
+    if (!h.updates.length) {
+      continue
+    }
+    const m = (mem ??= readPillMemory())
+    if (
+      !m.seen.size ||
+      h.updates.some((u) => !m.seen.has(`${hk}\n${u.agent}\n${u.latestVersion}`))
+    ) {
+      return m.memory.closedAt
     }
   }
   return -1
 }
 
 /** Returns a constant wake timestamp when unseen CLI offers are waiting on cooldown, else 0. */
-export function selectPillCooldownWakeAt(
-  s: PillState,
-  o?: { mem?: PillMem; now?: number }
-): number {
+export function selectPillCooldownWakeAt(s: PillState, o?: PillOpts, _rev?: number): number {
   const at = unseenOfferClosedAt(s.agentCliUpdates, o?.mem)
   return at > 0 && at + DAY > (o?.now ?? Date.now()) ? at + DAY : 0
 }
@@ -135,7 +134,8 @@ export function selectPillCooldownWakeAt(
 export function selectHasSidebarUpdatePill(
   s: PillState,
   session?: PillSession | null,
-  o?: { isWeb?: boolean; mem?: PillMem; now?: number }
+  o?: PillOpts,
+  _rev?: number
 ): boolean {
   if (classifyAppKind(s, o?.isWeb ?? isPairedWebClientWindow())) {
     return true
@@ -172,7 +172,7 @@ export function deriveSidebarUpdatePillView(
   groups: readonly cliList.AgentCliUpdateGroup[],
   session: PillSession | null,
   mem: PillMem = readPillMemory(),
-  o: { now?: number; isWeb?: boolean; t?: Translate } = {}
+  o: PillOpts = {}
 ) {
   const { updateStatus: s, agentCliUpdates: hosts } = st
   const { isWeb = isPairedWebClientWindow(), t = translate } = o
