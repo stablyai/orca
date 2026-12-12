@@ -38,6 +38,14 @@ export const AgentSendParams = lazyZodSchema(() =>
   })
 )
 
+export const AgentOpenParams = lazyZodSchema(() =>
+  z.object({
+    id: requiredString('Missing agent ID'),
+    /** Make the reopened tab the active one; otherwise it is shown without taking focus. */
+    focus: z.boolean().optional()
+  })
+)
+
 export const AgentWaitParams = lazyZodSchema(() =>
   z.object({
     requestId: z

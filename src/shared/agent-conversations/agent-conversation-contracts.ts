@@ -38,6 +38,18 @@ export type AgentShowResult = {
 
 export type AgentReadTool = { name: string; state?: string }
 
+/** The chat `orca agent open` gave its tab back. Opening never starts an agent or sends a turn. */
+export type AgentOpenResult = {
+  orcaSessionId: string
+  /** The session running the conversation now, which a /clear may have moved on. */
+  sessionId: string
+  workspaceId: string
+  agent: string
+  /** The tab was made the active one: this host's window was asked to show it, or the calling
+   *  paired device's own view selected it. False when no focus was asked for, or that view could not take it. */
+  focused: boolean
+}
+
 /** Every entry may say `shortened`: its text was cut to fit one reply; the app keeps it whole. */
 export type AgentReadEntry = AgentReadEntryBody & { shortened?: true }
 
@@ -76,7 +88,9 @@ export const AGENT_CONVERSATION_REFUSAL_CODES = {
   unavailable: 'agent_unavailable',
   noTranscript: 'agent_no_transcript',
   terminalUnsupported: 'agent_terminal_unsupported',
-  sendUnkeyed: 'agent_send_unkeyed'
+  sendUnkeyed: 'agent_send_unkeyed',
+  botChat: 'agent_bot_chat',
+  openRefused: 'agent_open_refused'
 } as const
 
 export const AGENT_WAIT_DEFAULT_MS = 60_000

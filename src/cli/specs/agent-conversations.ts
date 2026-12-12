@@ -47,6 +47,24 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['agent', 'open'],
+    summary: 'Give a closed chat its tab back in Orca, by its Orca session ID',
+    usage: 'orca agent open <id> [--focus] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'focus'],
+    booleanFlags: ['focus'],
+    positionalArgs: ['id'],
+    notes: [
+      '<id> is the `orca_session_id:` ID from `orca agent list` or Copy Orca Session ID.',
+      'Gives a chat that has no tab (closed by hand, or dropped by a restart) its tab back in its workspace, as Session History does. It never starts, wakes or messages the agent and adds no turn; `orca agent send` is what messages a chat.',
+      "--focus also makes the tab the active one and brings Orca to it; without it the tab is shown without taking focus. On a paired host, --focus makes it active in the calling device's own view and never moves that host's window.",
+      "Terminal agents are refused: `orca terminal switch` brings one back only while its PTY is still connected, and fails with `terminal_exited` once it has exited. A bot's own chats are refused too: `orca bot chats open` opens those. An ID no agent here has is refused."
+    ],
+    examples: [
+      'orca agent open orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595',
+      'orca agent open orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --focus --json'
+    ]
+  },
+  {
     path: ['agent', 'send'],
     summary: 'Send a message to a chat agent, by its Orca session ID',
     usage: 'orca agent send <id> <text> [--now] [--retry-request <id>] [--json]',

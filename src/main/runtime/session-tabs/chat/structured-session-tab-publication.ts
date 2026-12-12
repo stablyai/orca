@@ -42,6 +42,8 @@ export type StructuredSessionTabPublicationInput = {
   placedByWindow?: boolean
   /** Where the creating paired client opens the chat. */
   placement?: { groupId?: string; afterTabId?: string }
+  /** An explicit open: clients that still hide this row must show it again, without selecting it. */
+  republish?: boolean
 }
 
 /** Caller opens require a committed lifetime; legacy opens retain their best-effort Retry surface. */
@@ -132,6 +134,7 @@ export type StructuredSessionRawPublicationInput = Pick<
   | 'tabId'
   | 'placement'
   | 'placedByWindow'
+  | 'republish'
 > & {
   eligible?: () => boolean
   savedOrder?: MainSessionTabRows
@@ -178,7 +181,22 @@ export function projectStructuredSessionTab(
       if (input.eligible?.() === false) {
         throw new Error('Chat tab publication was superseded')
       }
+      if (!input.republish) {
+        return
+      }
+      // An explicit open must reach clients that still hide this row, and must not select it.
+      runtime.reopenClosedMobileSessionTab(snapshotWorktreeId, id)
+      const republished = runtime.storeMobileSessionSnapshot(snapshotWorktreeId, {
+        ...existing,
+        snapshotVersion: existing.snapshotVersion + 1
+      })
+      if (input.notify !== false) {
+        emit(republished)
+      }
       return
+    }
+    if (input.republish) {
+      runtime.reopenClosedMobileSessionTab(snapshotWorktreeId, id)
     }
     const priorGroups = existing.tabGroups ?? []
     const groupId =
