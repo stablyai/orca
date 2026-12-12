@@ -3,7 +3,10 @@
 
 import { stat } from 'node:fs/promises'
 import type { AcpLaunchSpec, AcpTextTaskHome } from '../acp/launch/acp-launch-contract'
-import type { AgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  requireLegacyAgentSessionAccountHome,
+  type AgentSessionAccountHome
+} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { resolveAntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { agyCredentialPresence } from './agy-credential-presence'
 import { antigravityKeyringFallbackMarker } from './native-credential-backend'
@@ -19,6 +22,7 @@ import {
   scrubAgyOrcaHomeEnvironment
 } from './antigravity-agy-orca-home-environment'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
+import { antigravityCanonicalAppDataDir } from './antigravity-session-store'
 
 /** A naming run for a chat on agy's own home or one Orca owns, signed in as that chat is. */
 export function antigravityChatNamingHome(
@@ -31,6 +35,10 @@ export function antigravityChatNamingHome(
     return null
   }
   const home = { variable: 'GEMINI_HOME', path: folder }
+  const chatAppDataDir = antigravityCanonicalAppDataDir(
+    requireLegacyAgentSessionAccountHome(chatHome).path,
+    !onAgyHome
+  )
   return {
     home,
     spec: {
@@ -38,7 +46,7 @@ export function antigravityChatNamingHome(
       scrubEnvironment: scrubAgyOrcaHomeEnvironment,
       prepareSessionStore: undefined,
       prepareCopyStore: undefined,
-      account: antigravityAgyNamingAccount(folder),
+      account: antigravityAgyNamingAccount(folder, chatAppDataDir),
       args: (options) => [...orcaHomeSpec.args(options), ...agyOrcaHomeArgs(home)]
     },
     admits: (launch) => admitsAntigravityNaming(onAgyHome, launch)

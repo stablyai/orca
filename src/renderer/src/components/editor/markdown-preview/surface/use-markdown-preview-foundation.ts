@@ -11,6 +11,7 @@ import { getMarkdownDocumentIndex } from '../../markdown/documents/markdown-doc-
 import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
 import { previewHasAnnotationBlockKey } from '../review/markdown-preview-annotation-shortcut'
 import { selectMarkdownTableOfContents } from '../../markdown/navigation/markdown-toc-visibility-gate'
+import { buildMarkdownPreviewTableOfContents } from '../../markdown/navigation/markdown-preview-table-of-contents'
 import type { NotesSendMenuScope } from '../../review-note-delivery/NotesSendMenu'
 import { useMarkdownPreviewSourceFoundation } from './use-markdown-preview-source-foundation'
 
@@ -58,7 +59,8 @@ export function useMarkdownPreviewFoundation({
     () =>
       selectMarkdownTableOfContents(
         showTableOfContents && !exceedsMarkdownRichModeSizeLimit(renderedContent),
-        renderedContent
+        renderedContent,
+        buildMarkdownPreviewTableOfContents
       ),
     [renderedContent, showTableOfContents]
   )
@@ -72,6 +74,8 @@ export function useMarkdownPreviewFoundation({
     : true
   const [activeAnnotationBlockKey, setActiveAnnotationBlockKey] = useState<string | null>(null)
   const activeAnnotationBlockKeyRef = useRef(activeAnnotationBlockKey)
+  // Text selected in the block when its composer opened; the note quotes it instead of the whole block.
+  const annotationSelectionRef = useRef<{ blockKey: string; selectedText: string } | null>(null)
   useEffect(() => {
     activeAnnotationBlockKeyRef.current = activeAnnotationBlockKey
   }, [activeAnnotationBlockKey])
@@ -128,6 +132,7 @@ export function useMarkdownPreviewFoundation({
     activeAnnotationBlockKey,
     setActiveAnnotationBlockKey,
     activeAnnotationBlockKeyRef,
+    annotationSelectionRef,
     reviewNotesCopied,
     setReviewNotesCopied,
     copiedReviewNoteId,

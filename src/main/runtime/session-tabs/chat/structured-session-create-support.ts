@@ -18,6 +18,7 @@ import {
 import type { AgentSessionAttachParams } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
 import { structuredAgentCreateSupportAt } from '../../agent-session/launch/structured-agent-create-support-at'
+import type { StructuredAgentCreateSupportOptions } from '../../agent-session/launch/structured-agent-create-support-at'
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { hasPersistedStructuredAgentSessionStore as hasPersistedStructuredAgentSessionStoreOnDisk } from '../../agent-session/records/agent-session-record-store-slot'
@@ -32,13 +33,6 @@ import {
 } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
-import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
-
-type CreateSupportOptions = { requireInstalledChatProgram?: boolean }
-type CreateSupport = StructuredAgentCreateSupportReply & {
-  installation?: AgentCliInstallationProblem
-}
 
 export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport extends OrcaRuntimeWithStructuredResumeFolderCheck {
   protected abstract restoreStructuredAgentSessionTabsOnce(
@@ -49,14 +43,14 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     RestoreStructuredAgentSessionTabsOnceMethods['restoreStructuredAgentSessionTabsOnce']
   >
 
-  /** A workspace, or a repo a workspace is about to be created in, which runs where the repo does.
-   *  `requireInstalledChatProgram` is for launches with no chat tab to offer Orca's install. */
+  /** A workspace, or a repo a workspace is about to be created in, which runs where the repo does. */
   async getStructuredAgentSessionCreateSupport(
     place: string | { repo: string },
     agent: StructuredAgentId,
-    options?: CreateSupportOptions
-  ): Promise<CreateSupport> {
-    const at = { ...options, agent, runtime: this }
+    options?: StructuredAgentCreateSupportOptions
+  ): ReturnType<typeof structuredAgentCreateSupportAt> {
+    const accountHome = () => this.resolveStructuredAgentAccountHome(agent, 'read')
+    const at = { ...options, agent, runtime: this, accountHome }
     if (typeof place === 'string') {
       const target = () => this.resolveRuntimeFileTarget(place)
       const location = await this.resolveStructuredAgentSessionLocation(place)
@@ -165,7 +159,9 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
         ) => AgentSessionAccountHome | Promise<AgentSessionAccountHome>)
       | null
   ): Promise<AgentSessionAttachParams & { hostLaunchDirectory?: string }> {
-    const support = await this.getStructuredAgentSessionCreateSupport(input.worktree, input.agent)
+    const support = await this.getStructuredAgentSessionCreateSupport(input.worktree, input.agent, {
+      resumesConversation: input.resumeFrom !== undefined
+    })
     // Adopting a conversation reads the agent's own transcript, so only an agent registered with an
     // importer adopts.
     const transcriptImport = structuredAgentRuntimeMetadata(input.agent)?.transcriptImport

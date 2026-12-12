@@ -88,7 +88,10 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
       : input
     const resolution = await super.resolveCreate(baseInput, childHostId)
     const placed = botCaller.home
-      ? enforceCreateLineageHostBoundary(botCreatedLineage(resolution, botCaller), childHostId)
+      ? enforceCreateLineageHostBoundary(
+          botCreatedLineage(resolution, botCaller, input),
+          childHostId
+        )
       : resolution
     return botCaller.botOwner ? { ...placed, botOwner: botCaller.botOwner } : placed
   }

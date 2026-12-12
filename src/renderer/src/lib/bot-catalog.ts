@@ -12,7 +12,7 @@ import {
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { selectBotsEnabled } from './bots-enabled'
@@ -48,7 +48,13 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
 import { isHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
 
-export { openBotChat, openBotHome, openBotHomeTab, openBotHomeTabById } from './bot-home-open'
+export {
+  openBotChat,
+  openBotHome,
+  openBotHomeTab,
+  openBotHomeTabById,
+  openBotWorkspace
+} from './bot-home-open'
 
 export { isHome, readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
 

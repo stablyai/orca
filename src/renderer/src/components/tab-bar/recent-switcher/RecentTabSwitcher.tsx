@@ -19,6 +19,7 @@ import {
   type RecentTabSwitcherItem
 } from './recent-tab-switching'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 
 const LazyRecentTabSwitcherOverlay = lazyWithRetry(
   () =>
@@ -52,6 +53,10 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
     (direction: 1 | -1): void => {
       const store = useAppStore.getState()
       const current = switcherRef.current
+      // Why: the chord stays claimed, but must not switch tabs hidden behind a modal.
+      if (!current && isModalBackdropShown()) {
+        return
+      }
       const targetWorktreeId =
         current?.targetWorktreeId ??
         (isFloatingWorkspacePanelFocused() ? FLOATING_TERMINAL_WORKTREE_ID : store.activeWorktreeId)

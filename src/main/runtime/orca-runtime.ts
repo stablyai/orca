@@ -13,6 +13,7 @@ import { publishSettingsChanges } from './client/settings/runtime-settings-chang
 import { publishWorkspaceViewChanges } from './client/settings/runtime-workspace-view-change-events'
 import { publishBotViewChanges } from '../bots/bot-view-change-publication'
 import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
+import { followBotPermissionDefault } from '../bots/bot-home-permission-sync'
 import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
 import { OrcaRuntimeWithClosedTabReopen } from './session-tabs/reopen/closed-tab-reopen-runtime'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
@@ -216,6 +217,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     watchPairedServerAskListening(this, this.store?.onSettingsChanged?.bind(this.store))
     this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)
+    followBotPermissionDefault(this, this.store?.onSettingsChanged?.bind(this.store))
   }
 
   private readonly structuredAgentAvailability = new LazyStructuredAgentAvailability(
@@ -349,7 +351,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     peekOpenedAgentSessionRecordStore()
 }
 // Linear installs these methods on the final runtime prototype below.
-// oxlint-disable-next-line typescript/consistent-type-definitions -- SAFETY: This merge models the installed Linear API.
+// oxlint-disable-next-line typescript/consistent-type-definitions, typescript/no-unsafe-declaration-merging -- SAFETY: This merge models the installed Linear API.
 interface OrcaRuntimeService extends RuntimeLinearCommandSurface {}
 
 type OrcaRuntimeServiceExport = RuntimeCommandSurfaceHost<OrcaRuntimeService>

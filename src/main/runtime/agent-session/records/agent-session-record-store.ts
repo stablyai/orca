@@ -26,6 +26,7 @@ import type {
 import { readAgentSessionWorkspaceAttention } from './agent-session-workspace-attention'
 import type { AgentSessionConversationKeys } from './agent-session-conversation-key-index'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
+import type { AtRestAgentSessionOptionsReplacement } from './agent-session-record-options'
 import type { AgentSessionProcessIdentityCommit } from '../ownership/agent-session-lease-transitions'
 import type {
   AgentSessionFailedAcquisitionSettlement,
@@ -78,9 +79,10 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     readonly hostId: string,
     journalDatabase: JournalSqlDatabase,
     deletedChats: readonly DeletedChat[],
-    private readonly teammateHomeBots: TeammateHomeBots
+    private readonly teammateHomeBots: TeammateHomeBots,
+    loadedLocalFolderWorkspaceIds?: ReadonlySet<string>
   ) {
-    super(transactions, journalDatabase, deletedChats)
+    super(transactions, journalDatabase, deletedChats, loadedLocalFolderWorkspaceIds)
     const founding = createAgentSessionFoundingStore(transactions)
     this.founding = {
       ...founding,
@@ -108,7 +110,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     deletedChats?: readonly DeletedChat[]
     teammateHomeBots: TeammateHomeBots
   }): AgentSessionRecordStore {
-    const { clearPredecessors, ...records } = args.records
+    const { clearPredecessors, localFolderWorkspaceIds, ...records } = args.records
     const transactions = new AgentSessionStoreTransactions(
       args.journalDatabase,
       records,
@@ -121,7 +123,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
       args.hostId,
       args.journalDatabase,
       args.deletedChats ?? [],
-      args.teammateHomeBots
+      args.teammateHomeBots,
+      localFolderWorkspaceIds
     )
   }
 
@@ -280,13 +283,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   renewLease = (args: AgentSessionLeaseRenewal): Promise<AgentSessionRecord> =>
     this.renewLeases([args]).then(([renewed]) => renewed)
 
-  async renewLeases(renewals: readonly AgentSessionLeaseRenewal[]): Promise<AgentSessionRecord[]> {
-    return this.commitStoreCommand({
-      kind: 'renew',
-      renewals,
-      leaseTtlMs: AGENT_SESSION_LEASE_TTL_MS
-    })
-  }
+  renewLeases = (renewals: readonly AgentSessionLeaseRenewal[]): Promise<AgentSessionRecord[]> =>
+    this.commitStoreCommand({ kind: 'renew', renewals, leaseTtlMs: AGENT_SESSION_LEASE_TTL_MS })
 
   async evictProvenDeadOwner(args: {
     sessionId: string
@@ -379,4 +377,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
 
   replaceSessionOptions = (args: AgentSessionOptionsReplacement): Promise<AgentSessionRecord> =>
     this.updateRecord(args.sessionId, { kind: 'options', args })
+
+  replaceAtRestOptions = (replacements: readonly AtRestAgentSessionOptionsReplacement[]) =>
+    this.commitStoreCommand({ kind: 'replace-options-batch', replacements })
 }

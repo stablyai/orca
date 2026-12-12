@@ -102,8 +102,14 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillNamePrefix: 'skill:',
     readsSkillFoldersOf: ['claude']
   },
-  // Hermes' ACP sends an unregistered `/word` to the model as text, so a picked skill would not load.
-  hermes: null,
+  // Hermes loads ~/.hermes/skills (project roots require explicit trust); its ACP advertises
+  // built-ins only, so running chats keep the folder scan and deduplicate any reported skill rows.
+  hermes: {
+    skillPrefix: '/',
+    skillSourceOwner: 'hermes',
+    skipsSharedSkillFolders: true,
+    keepsScannedSkills: true
+  },
   // Both report their user and project skills as `skill:<name>`, at rest too.
   kimi: null,
   // Kiro loads `.kiro/skills` only (never `.agents/skills`) and reports skills once a session starts.
@@ -117,7 +123,14 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   // Orca knows no skill folders of theirs; their sessions report what they load as commands.
   kilo: null,
   'mimo-code': null,
-  omp: null,
+  // OMP expands `/skill:<name>` from its own roots, `.agents/skills`, and project folders of
+  // Claude, Codex, and OpenCode; once a session reports commands, that list stays authoritative.
+  omp: {
+    skillPrefix: '/',
+    skillSourceOwner: 'omp',
+    skillNamePrefix: 'skill:',
+    readsProjectSkillFoldersOf: ['claude', 'codex', 'opencode']
+  },
   // No folder scan until Gemini's ACP is checked to load a picked skill.
   gemini: null,
   // Droid reports skills only once a session starts, so resting chats rely on the scan.

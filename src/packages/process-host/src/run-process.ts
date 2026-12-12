@@ -121,7 +121,9 @@ export function runProcess(
           stderr: spec.captureStderrAsBytes ? '' : stderr.text(),
           ...(spec.captureStderrAsBytes ? { stderrBytes: stderr.buffer() } : {}),
           timedOut,
-          outputTruncated: stdout.truncated() || stderr.truncated()
+          outputTruncated: stdout.truncated() || stderr.truncated(),
+          stdoutTruncated: stdout.truncated(),
+          stderrTruncated: stderr.truncated()
         })
       )
 

@@ -1,13 +1,22 @@
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import type * as fs from 'node:fs/promises'
+import { expect, it, vi } from 'vitest'
 import { getConflictResolutions } from '../../source-control/listing/source-control-entry-actions'
 import {
   parseUnmergedStageRecord,
   unmergedEntryFromStages,
   unmergedXyFromStages
 } from './git-status-conflict-entries'
+
+const { lstat } = vi.hoisted(() => ({ lstat: vi.fn() }))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof fs>()
+  lstat.mockImplementation(actual.lstat)
+  return { ...actual, lstat }
+})
 
 it('maps ls-files stage sets to the porcelain v2 unmerged key', () => {
   const keys = [[1], [2], [1, 2], [3], [1, 3], [2, 3], [1, 2, 3]].map(unmergedXyFromStages)
@@ -63,3 +72,23 @@ it.each([
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+it.each([
+  ['what?.md', 'what\uF03F.md'],
+  ['plain.md', 'plain.md']
+])(
+  'finds the conflicted %s on a WSL share where the index has no worktree mode',
+  async (gitPath, shareName) => {
+    const worktree = String.raw`\\wsl.localhost\Ubuntu\home\u\repo`
+    lstat.mockImplementationOnce(async (filePath: string) => {
+      if (filePath !== `${worktree}\\${shareName}`) {
+        throw Object.assign(new Error('missing'), { code: 'ENOENT' })
+      }
+      return {}
+    })
+
+    expect(
+      await unmergedEntryFromStages(worktree, gitPath, 'UD', ['100644', '100644'])
+    ).toMatchObject({ status: 'modified' })
+  }
+)

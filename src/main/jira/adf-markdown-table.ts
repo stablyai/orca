@@ -1,3 +1,16 @@
+export function escapeTablePipes(value: string): string {
+  const result: string[] = []
+  let slashes = 0
+  for (const char of value) {
+    if (char === '|' && slashes % 2 === 0) {
+      result.push('\\')
+    }
+    result.push(char)
+    slashes = char === '\\' ? slashes + 1 : 0
+  }
+  return result.join('')
+}
+
 export function formatMarkdownTable(rows: string[][]): string {
   const columnCount = rows.reduce((max, row) => Math.max(max, row.length), 0)
   if (columnCount === 0) {

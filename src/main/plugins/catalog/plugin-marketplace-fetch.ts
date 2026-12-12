@@ -30,12 +30,17 @@ import {
   listCatalogObjects,
   listCatalogPaths,
   LS_TREE_PATH_CHUNK_CHARS,
+  pluginGitFetchesBlobsOnDemand,
   readCatalogRound
 } from './plugin-catalog-fetch-round'
 import { resolvePluginGitRefCommit } from '../installation/plugin-git-ref-resolution'
 import {
+  catalogLoadsImagesOnDemand,
+  catalogReads,
+  catalogsWithoutSingleImages
+} from './plugin-catalog-read-state'
+import {
   PluginGitFullDownloadRequired,
-  pluginGitUrlResolvesToHttps,
   readPluginGitCommit,
   type PluginGitObjectFetcher
 } from '../installation/plugin-git-repository'
@@ -71,39 +76,45 @@ export async function fetchPluginMarketplace(
   source: PluginMarketplaceRegisteredSource,
   options: FetchPluginMarketplaceOptions = {}
 ): Promise<PluginMarketplaceFetchResult> {
+  const { url } = source.source
   const cached = options.cachedSnapshot
   if (cached?.schemaVersion === 2) {
-    const remoteCommit = await resolvePluginGitRefCommit({
-      url: source.source.url,
-      ref: source.source.ref
-    })
+    const remoteCommit = await resolvePluginGitRefCommit({ url, ref: source.source.ref })
+    const read = catalogLoadsImagesOnDemand(url, cached.marketplaceCommit)
     if (
       remoteCommit === cached.marketplaceCommit &&
-      (await allSnapshotImagesCached(cached.marketplace, options.imageCache ?? null))
+      // A blobless catalog's uncached images load when shown, so they need no new read.
+      (read === true ||
+        (await allSnapshotImagesCached(cached.marketplace, options.imageCache ?? null)) ||
+        (read === undefined && (await pluginGitFetchesBlobsOnDemand(url))))
     ) {
       return { marketplaceCommit: cached.marketplaceCommit, marketplace: cached.marketplace }
     }
   }
+  let readBlobless = false
   const { commit, value } = await readPluginGitCommit(
     {
-      url: source.source.url,
+      url,
       ref: source.source.ref,
       workingDirectory: tmpdir(),
       maxDownloadBytes: MARKETPLACE_DOWNLOAD_MAX_BYTES,
       // Why: preview assets dominate catalog repositories; only the blobs extraction reads are fetched.
       // SSH, also when an insteadOf rewrite leads there, keeps one download: each blob round opens a
       // connection, and a touch key or confirming agent prompts for every one.
-      blobless: await pluginGitUrlResolvesToHttps(source.source.url)
+      blobless: !catalogsWithoutSingleImages.has(url) && (await pluginGitFetchesBlobsOnDemand(url))
     },
-    (repository, commit, blobFetcher) =>
-      readMarketplaceAtCommit(
+    (repository, commit, blobFetcher) => {
+      readBlobless = blobFetcher !== undefined
+      return readMarketplaceAtCommit(
         repository,
         commit,
-        source.source.url,
+        url,
         blobFetcher,
         options.imageCache ?? null
       )
+    }
   )
+  catalogReads.set(url, { commit, blobless: readBlobless })
   return { marketplaceCommit: commit, marketplace: value.marketplace, images: value.images }
 }
 
@@ -224,7 +235,8 @@ async function extractBatchedMarketplaceImages(
       readBlob,
       (entry, read, remainingBudget) =>
         fillMonorepoReleaseImages(entry, catalogUrl, read, state.memo, remainingBudget),
-      state.memo
+      state.memo,
+      state.blobFetcher !== undefined
     )
     if (missing.size === 0) {
       return extracted

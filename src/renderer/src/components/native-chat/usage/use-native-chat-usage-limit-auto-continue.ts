@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { antigravityChatAuthMethodLabel } from '@/components/provider-accounts/AntigravityChatAuthMethodItems'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -17,6 +19,7 @@ import {
   nativeChatUsageLimitAutoContinueUnavailable,
   usageLimitContinueAtForCut,
   usageLimitLimitedAccountForCut,
+  usageLimitLimitedAccountMethodForCut,
   usageLimitContinueResetForCut,
   usageLimitContinueStateForCut,
   usageLimitSwitchResetAtForCut
@@ -38,11 +41,14 @@ export function useNativeChatUsageLimitAutoContinue(
   continueAt: number | undefined
   /** The account the chat moved to, out of quota itself until `continueAt`. */
   limitedAccount: string | undefined
+  /** This cut's turn while another saved account may take it over (display only). */
+  switchHold: boolean
 } {
   const capability = useStructuredAgentSessionHostCapabilityState(
     target,
     AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY
   )
+  const t = useTranslate()
   const feed = useMemo(() => getStructuredAgentSessionStatusFeed(target), [target])
   const turnItemId = cut?.turnItemId
   const limited = turnItemId !== undefined
@@ -86,6 +92,14 @@ export function useNativeChatUsageLimitAutoContinue(
           resetsAt
         })
   )
+  const limitedAccountMethod = useSyncExternalStore(subscribe, () =>
+    turnItemId === undefined
+      ? undefined
+      : usageLimitLimitedAccountMethodForCut(
+          feed.getSnapshot().get(sessionId)?.usageLimitContinue,
+          { turnItemId, resetsAt }
+        )
+  )
   const switchResetAt = useSyncExternalStore(subscribe, () =>
     turnItemId === undefined
       ? undefined
@@ -93,6 +107,12 @@ export function useNativeChatUsageLimitAutoContinue(
           turnItemId,
           resetsAt
         })
+  )
+  const switchHold = useSyncExternalStore(
+    subscribe,
+    () =>
+      turnItemId !== undefined &&
+      feed.getSnapshot().get(sessionId)?.usageLimitSwitch?.turnItemId === turnItemId
   )
   const turnEndedAt = cut?.turnEndedAt
   // A row on screen when its cut ages out hides the automatic line; the host alone decides sends.
@@ -204,8 +224,13 @@ export function useNativeChatUsageLimitAutoContinue(
           : limitedAccount !== undefined
             ? continueAt
             : Math.min(resetsAt, continueAt),
-      limitedAccount
+      limitedAccount:
+        (limitedAccount &&
+          limitedAccountMethod &&
+          antigravityChatAuthMethodLabel(limitedAccountMethod, t)) ||
+        limitedAccount,
+      switchHold
     }),
-    [auto, unavailable, resetsAt, continueAt, limitedAccount]
+    [auto, unavailable, resetsAt, continueAt, limitedAccount, limitedAccountMethod, t, switchHold]
   )
 }
