@@ -13,8 +13,10 @@ import {
 import { translateMain } from '../i18n/main-i18n'
 import { reserveNotificationCooldown } from '../../shared/notifications/notification-burst-cooldown'
 import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
+import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import { isNotificationSourceEnabled } from '../../shared/notifications/notification-source-gate'
 import { notificationDeliveryId } from '../../shared/notifications/notification-delivery-id'
+import { unscopeSharedFolderWorkspaceKey } from '../../shared/workspace/identity/shared-folder-workspace-id'
 
 type NativeNotificationReservation = {
   isCurrent: () => boolean
@@ -47,6 +49,8 @@ export type NotificationDeliveryDependencies = {
   recordAnnounced?: (request: NotificationDispatchRequest) => void
   /** Whether the chat behind a structured notification answers a Slack thread. */
   repliesInSlack?: (sessionId: string) => boolean
+  /** Authoritative local check for bot chats when the renderer's bot catalog is not yet hydrated. */
+  isBotSession?: (request: NotificationDispatchRequest) => boolean
 }
 
 export type NotificationDeliveryService = {
@@ -98,6 +102,18 @@ export function createNotificationDeliveryService(
       if (deps.wasRead?.(request)) {
         return { delivered: false, reason: 'already-read' }
       }
+      const isBotSession =
+        request.source === 'agent-task-complete' &&
+        (request.agentBotSession === true || deps.isBotSession?.(request) === true)
+      if (
+        isBotSession &&
+        request.agentState === 'done' &&
+        (request.agentTurnOutcome === undefined || request.agentTurnOutcome === 'success') &&
+        request.agentLastAssistantMessage &&
+        isQuietBotResult(request.agentLastAssistantMessage)
+      ) {
+        return { delivered: false, reason: 'quiet-bot-reply' }
+      }
       // Desktop gates must not suppress tray attention.
       if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
         if (!deps.isWindowVisible(deps.findActiveWindow())) {
@@ -120,11 +136,19 @@ export function createNotificationDeliveryService(
       const readNotificationOptions = (): ReturnType<typeof buildNotificationOptions> => {
         if (!notificationOptions) {
           const sessionId = request.structuredOrigin?.sessionId
-          notificationOptions = buildNotificationOptions(
+          const agentRepliesInSlack =
             sessionId &&
-              notificationNeedsSlackReplyCheck(request) &&
-              deps.repliesInSlack?.(sessionId)
-              ? { ...request, agentRepliesInSlack: true }
+            notificationNeedsSlackReplyCheck(request) &&
+            deps.repliesInSlack?.(sessionId)
+              ? true
+              : undefined
+          notificationOptions = buildNotificationOptions(
+            agentRepliesInSlack || (isBotSession && !request.agentBotSession)
+              ? {
+                  ...request,
+                  ...(agentRepliesInSlack ? { agentRepliesInSlack: true as const } : {}),
+                  ...(isBotSession ? { agentBotSession: true as const } : {})
+                }
               : request,
             translateMain
           )
@@ -151,6 +175,20 @@ export function createNotificationDeliveryService(
           )
         ) {
           const options = readNotificationOptions()
+          const mobileWorktreeId = request.worktreeId
+            ? unscopeSharedFolderWorkspaceKey(request.worktreeId)
+            : request.worktreeId
+          const mobileStructuredOrigin = request.structuredOrigin
+            ? {
+                ...request.structuredOrigin,
+                scope: {
+                  ...request.structuredOrigin.scope,
+                  workspaceId: unscopeSharedFolderWorkspaceKey(
+                    request.structuredOrigin.scope.workspaceId
+                  )
+                }
+              }
+            : undefined
           deps.dispatchMobileNotification({
             type: 'notification',
             emittedAt: deps.now(),
@@ -158,7 +196,7 @@ export function createNotificationDeliveryService(
             ...(!desktopAllowed ? { desktopAllowed: false } : {}),
             title: options.title,
             body: options.body,
-            worktreeId: request.worktreeId,
+            worktreeId: mobileWorktreeId,
             ...(request.workspaceExecutionHostId !== undefined
               ? { workspaceExecutionHostId: request.workspaceExecutionHostId }
               : {}),
@@ -169,7 +207,7 @@ export function createNotificationDeliveryService(
             // Push needs real agent state to distinguish input/completion and silence running agents.
             ...(request.agentState ? { agentState: request.agentState } : {}),
             ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
-            ...(request.structuredOrigin ? { structuredOrigin: request.structuredOrigin } : {})
+            ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})
           })
           deps.recordAnnounced?.(request)
         }

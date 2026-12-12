@@ -7,14 +7,22 @@ import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 export type SessionSearchScopeCatalog = {
   repos: readonly Pick<
     Repo,
-    'id' | 'path' | 'kind' | 'worktreeBasePath' | 'connectionId' | 'executionHostId'
+    | 'id'
+    | 'path'
+    | 'kind'
+    | 'folderUpgradeGitRootPath'
+    | 'worktreeBasePath'
+    | 'connectionId'
+    | 'executionHostId'
   >[]
   projects: readonly Pick<Project, 'id' | 'sourceRepoIds'>[]
   projectHostSetups: readonly Pick<
     ProjectHostSetup,
     'projectId' | 'repoId' | 'path' | 'worktreeBasePath'
   >[]
-  worktreeMeta: Readonly<Record<string, Pick<WorktreeMeta, 'projectId' | 'priorWorktreeIds'>>>
+  worktreeMeta: Readonly<
+    Record<string, Pick<WorktreeMeta, 'projectId' | 'priorWorktreeIds' | 'taskFolderRoot'>>
+  >
   settings: Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces' | 'workspaceDirHistory'>
 }
 

@@ -613,7 +613,7 @@ describe('enforceRelayedUpdaterFrame', () => {
     const replies: string[] = []
     const link = {
       abortController: new AbortController(),
-      replies: { text: (raw: string) => raw }
+      replies: { text: (raw: string) => ({ frame: raw }) }
     }
     const phone = { reply: (frame: string) => replies.push(frame) }
     const host: MobileDesktopRelayHost = {
@@ -719,7 +719,7 @@ describe('enforceRelayedUpdaterFrame', () => {
         result: olderHost
       })
     )
-    expect(JSON.parse(rewritten!).result.remoteUpdateSupport).toEqual({
+    expect(JSON.parse(rewritten!.frame).result.remoteUpdateSupport).toEqual({
       installMode: 'interactive',
       automatic: false,
       reason: 'pinned-update-unsupported'

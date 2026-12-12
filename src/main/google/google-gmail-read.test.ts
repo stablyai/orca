@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GoogleApi } from './google-api-client'
-import { readGmail } from './google-gmail-read'
+import { downloadGmailAttachment, readGmail } from './google-gmail-read'
 import type { Message } from './google-gmail-message'
 
 const threadId = 'abc123'
@@ -20,22 +20,24 @@ const textMessage = (id: string, text: string): Message => ({
   payload: { mimeType: 'text/plain', body: { data: Buffer.from(text).toString('base64url') } }
 })
 
-function threadApi(messages: Message[]): GoogleApi {
+function fakeApi(respond: (url: string) => unknown): GoogleApi {
   const unexpected = () => Promise.reject(new Error('Unexpected Google call'))
   return {
     email: 'reader@example.com',
     find: unexpected,
     send: unexpected,
     bytes: unexpected,
-    get: async (_service, _url, read) => {
-      const thread = read({ id: threadId, messages })
-      if (thread === null) {
-        throw new Error('Unreadable thread')
+    get: async (_service, url, read) => {
+      const value = read(respond(url))
+      if (value === null) {
+        throw new Error('Unexpected Gmail response shape')
       }
-      return thread
+      return value
     }
   }
 }
+
+const threadApi = (messages: Message[]): GoogleApi => fakeApi(() => ({ id: threadId, messages }))
 
 describe('readGmail', () => {
   const longText = `x${'😀'.repeat(12_000)}y`
@@ -79,5 +81,37 @@ describe('readGmail', () => {
     expect(new Set(attachments).size).toBe(40)
     expect(bodies.get('gmail:msg:start') ?? '').toBe(prefix)
     expect(bodies.get('gmail:msg:end') ?? '').toBe(suffix)
+  })
+})
+
+describe('downloadGmailAttachment', () => {
+  it('lists and downloads a message whose top-level part is the attachment', async () => {
+    const zip = Buffer.from([80, 75, 3, 4, 0, 255])
+    const message: Message = {
+      id: 'dmarc1',
+      threadId: 'dmarc1',
+      payload: {
+        partId: '',
+        mimeType: 'application/zip',
+        filename: 'report.zip',
+        body: { attachmentId: 'report', size: zip.length }
+      }
+    }
+    const api = fakeApi((url) =>
+      url.includes('/attachments/report') ? { data: zip.toString('base64url') } : message
+    )
+
+    const view = await readGmail(api, { ref: 'gmail:msg:dmarc1' })
+    const attachments = view.messages[0]?.attachments ?? []
+    expect(attachments).toEqual([
+      {
+        ref: 'gmail:att:dmarc1:top',
+        name: 'report.zip',
+        type: 'application/zip',
+        size: zip.length
+      }
+    ])
+    const got = await downloadGmailAttachment(api, attachments[0]?.ref ?? '')
+    expect(Buffer.from(got.data, 'base64')).toEqual(zip)
   })
 })

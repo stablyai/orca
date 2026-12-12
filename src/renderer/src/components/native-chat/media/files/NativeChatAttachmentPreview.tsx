@@ -1,15 +1,10 @@
 import { Suspense, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { CsvViewer, ImageViewer, MediaViewer } from '@/components/editor/editor-lazy-views'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
 import {
@@ -25,10 +20,11 @@ import {
   type NativeChatAttachmentPreviewKind
 } from '../../../../../../shared/native-chat/attachments/native-chat-attachment-preview-kind'
 import { chatTextAttachmentName } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { nativeChatFileType } from '../../files/NativeChatFileCard'
 import { NativeChatTextAttachmentPreview } from '../text/NativeChatTextAttachmentPreview'
 import { createChatAttachmentReader } from '../text/native-chat-text-attachment-read'
 import { saveNativeChatAttachment } from './native-chat-attachment-save'
+import { NativeChatAttachmentPreviewHeader } from './NativeChatAttachmentPreviewHeader'
+import { useNativeChatAttachmentPreviewActions } from './use-native-chat-attachment-preview-actions'
 
 // The editor pages CSVs past this size; a larger one opens as paged text instead of a grid.
 const CSV_GRID_MAX_BYTES = 1024 * 1024
@@ -38,17 +34,38 @@ type Props = {
   /** A live paste's text, which may not be saved anywhere yet. */
   text?: string
   target: RuntimeClientTarget | null
+  runtimeContext?: RuntimeFileOperationArgs | null
   onClose: () => void
 }
 
-export function NativeChatAttachmentPreview({ path, text, target, onClose }: Props) {
+export function NativeChatAttachmentPreview({
+  path,
+  text,
+  target,
+  runtimeContext,
+  onClose
+}: Props) {
   const kind = nativeChatAttachmentPreviewKind(path)
   if (text !== undefined || kind === 'text') {
     return (
-      <NativeChatTextAttachmentPreview path={path} text={text} target={target} onClose={onClose} />
+      <NativeChatTextAttachmentPreview
+        path={path}
+        text={text}
+        target={target}
+        runtimeContext={runtimeContext}
+        onClose={onClose}
+      />
     )
   }
-  return <FilePreviewDialog path={path} kind={kind} target={target} onClose={onClose} />
+  return (
+    <FilePreviewDialog
+      path={path}
+      kind={kind}
+      target={target}
+      runtimeContext={runtimeContext}
+      onClose={onClose}
+    />
+  )
 }
 
 /** The stored attachment's base64 ranges as read; each decodes alone, so Save writes them as they are. */
@@ -139,6 +156,7 @@ function FilePreviewDialog({
   path,
   kind,
   target,
+  runtimeContext,
   onClose
 }: Omit<Props, 'text'> & { kind: NativeChatAttachmentPreviewKind }) {
   const t = useTranslate()
@@ -213,42 +231,58 @@ function FilePreviewDialog({
     )
   }
 
+  const menu = useNativeChatAttachmentPreviewActions({
+    path,
+    canEditInApp: viewable,
+    target,
+    runtimeContext,
+    onOpened: onClose
+  })
+
   if (state.status === 'tooLargeForGrid') {
-    return <NativeChatTextAttachmentPreview path={path} target={target} onClose={onClose} />
+    return (
+      <NativeChatTextAttachmentPreview
+        path={path}
+        target={target}
+        runtimeContext={runtimeContext}
+        onClose={onClose}
+      />
+    )
   }
-  const size = loaded?.size ?? (state.status === 'loading' ? state.total : 0)
+
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex h-[88vh] max-h-[calc(100vh-2rem)] min-h-0 w-[calc(100vw-2rem)] max-w-6xl flex-col overflow-hidden sm:max-w-6xl">
-        <DialogHeader className="mr-8 min-w-0 shrink-0 text-left">
-          <DialogTitle>
-            <span className="block truncate">{name}</span>
-          </DialogTitle>
-          <DialogDescription>
-            <span className="block truncate">
-              {size > 0
-                ? `${nativeChatFileType(path)} · ${formatBytesOneDecimal(size)}`
-                : nativeChatFileType(path)}
-            </span>
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={saving || (viewable && !loaded)}
-            onClick={save}
+      <DialogContent
+        surface="panel"
+        showCloseButton={false}
+        aria-describedby={undefined}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          if (event.currentTarget instanceof HTMLElement) {
+            event.currentTarget.focus({ preventScroll: true })
+          }
+        }}
+        className="flex h-[88vh] max-h-[calc(100vh-2rem)] min-h-0 w-[calc(100vw-2rem)] max-w-6xl flex-col overflow-hidden sm:max-w-6xl"
+      >
+        <NativeChatAttachmentPreviewHeader
+          filePath={path}
+          title={name}
+          save={{
+            onSave: save,
+            disabled: saving || (viewable && !loaded),
+            saving
+          }}
+          menu={menu}
+        />
+        {saveError ? (
+          <div
+            role="alert"
+            className="shrink-0 border-b border-border bg-muted/30 px-4 py-2 text-sm text-muted-foreground"
           >
-            {saving ? <LoadingSpinner className="size-3.5" /> : null}
-            {t('components.native-chat.textAttachmentPreview.saveFile', 'Save file')}
-          </Button>
-          {saveError ? (
-            <span role="alert" className="text-sm text-muted-foreground">
-              {saveError}
-            </span>
-          ) : null}
-        </div>
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border">
+            {saveError}
+          </div>
+        ) : null}
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {!viewable ? (
             <PreviewMessage>
               {t(

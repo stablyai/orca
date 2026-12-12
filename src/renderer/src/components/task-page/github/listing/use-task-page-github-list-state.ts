@@ -58,7 +58,8 @@ export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
   // Distinguish explicit refresh nonce changes from repo/filter reruns while the nonce is already positive.
   const lastFetchedNonceRef = useRef(-1)
   // Why: invalidation-nonce analog of lastFetchedNonceRef; a preference flip must force past fetch-dedupe or the fan-out collapses onto a stale in-flight request from the pre-flip source.
-  const lastFetchedInvalidationNonceRef = useRef(0)
+  // Seeded with the nonce at mount: a flip before mount already moved the cache and in-flight keys, so only a flip while mounted forces.
+  const lastFetchedInvalidationNonceRef = useRef(workItemsInvalidationNonce)
   const paginationGenerationRef = useRef(0)
   // Why: entering Tasks with fresh cache still verifies remote status once, reconciled into existing rows to avoid a full table shuffle.
   const landingGitHubRefreshKeysRef = useRef<ReadonlySet<string>>(new Set())

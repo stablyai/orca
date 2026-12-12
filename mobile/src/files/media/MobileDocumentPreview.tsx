@@ -10,7 +10,7 @@ import {
   type DocumentKind
 } from '../../platform/document-viewing/document-opener-contract'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
-import type { MobileFileMedia } from './mobile-file-media'
+import type { MobileWorktreeFileMedia } from './mobile-file-media'
 import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { MobileLoadErrorState, MobileStateButton } from '../../components/feedback/MobileStateView'
 import { translate } from '../../i18n/mobile-i18n'
@@ -64,7 +64,7 @@ export function MobileDocumentPreview({
   kind
 }: {
   /** A workspace file, or a chat attachment in the host's attachment store. */
-  media: Pick<MobileFileMedia, 'worktreeId' | 'relativePath'> | { attachmentPath: string }
+  media: Pick<MobileWorktreeFileMedia, 'worktreeId' | 'relativePath'> | { attachmentPath: string }
   kind: DocumentKind
 }) {
   const styles = useThemedStyles(filePreviewStylesSheet)

@@ -46,6 +46,7 @@ export const piRpcMessageSchema = lazyZodSchema(() =>
     timestamp: z.number().optional()
   })
 )
+export type PiRpcMessage = z.infer<typeof piRpcMessageSchema>
 export const piRpcMessageEventSchema = lazyZodSchema(() =>
   z.object({
     type: z.enum(['message_start', 'message_update', 'message_end']),

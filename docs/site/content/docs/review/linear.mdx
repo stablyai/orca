@@ -1,5 +1,6 @@
 ---
 title: Linear items drawer
+description: Browse, create, update, and link Linear issues to Orca worktrees with inline images, saved drafts, board/list views, and agent CLI support.
 ---
 
 import { Callout } from '@/components/docs/prose'
@@ -19,7 +20,7 @@ Linear sits next to hosted review providers in the task drawer. Browse, create, 
 - Creating a worktree from a Linear issue opens the interactive workspace composer (same path as GitHub items) so issue-command automation, SSH, and folder workspaces apply. Orca pre-fills the name and attaches the issue ID. When Linear exposes a branch name for the issue, Orca uses that as the worktree branch (same naming Linear would suggest), not only a slug of the title. The issue detail menu can **Copy suggested branch name**.
 - After create, open **Edit Worktree Details** on the workspace card and use the **Issue** field with the **Linear** chip (or paste a Linear URL) to link or change the issue without recreating the worktree. GitHub and Linear share that one field — saving a new link replaces the previous provider link.
 - Open an issue detail view to update fields such as status, assignee, priority, labels, and estimate. Priority renders with Linear's own priority icons so the drawer matches what you see in Linear itself.
-- When you launch an agent from a Linear issue, Orca includes any inline images and media embedded in the issue's description, comments, and sub-issues in the prompt context, so the agent can see the mock-up or bug repro without you having to paste screenshots by hand.
+- When you launch an agent from a Linear issue, Orca includes any inline images and media embedded in the issue's description, comments, and sub-issues in the prompt context, so the agent can see the mock-up or bug repro without you having to paste screenshots by hand. Private Linear images in an issue description load in the drawer too, instead of showing a broken image.
 - **New Linear issue** and **New Linear project** keep title/description (and project name, summary, and brief) if you dismiss the dialog by accident — Escape, Cancel, outside click, or close. Text restores when you reopen the dialog in the same app session; drafts clear after a successful create and do not survive an app restart. Team/project pickers still use their usual open-time defaults.
 - Long lists paginate with a **Load more** action — useful when a project has more issues than fit in the initial drawer.
 - Layout choices stick across restarts: list vs board, group-by, order-by, visible columns, and attribute filters. Attribute filters are stored **per Linear workspace**, so switching workspace does not apply another workspace's facets.

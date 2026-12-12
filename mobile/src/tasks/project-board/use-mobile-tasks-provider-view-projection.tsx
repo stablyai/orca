@@ -1,5 +1,5 @@
 import type { PickerProjectionModel } from './use-mobile-tasks-picker-projection'
-import { JIRA_FILTER_LABELS } from '../providers/jira/mobile-jira-issue-filters'
+import { jiraFilterLabel as labelJiraFilter } from '../providers/jira/mobile-jira-issue-filters'
 import { jiraSiteLabel } from '../providers/jira/jira-mobile-connection'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { PickerOption } from '../../components/sheets/PickerModal'
@@ -58,7 +58,7 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
   const gitlabFilterLabel =
     gitlabFilterOptions(t).find((filter) => filter.value === gitlabFilter)?.label ??
     t('tasks.providerViewProjection.openState', 'Open')
-  const jiraFilterLabel = JIRA_FILTER_LABELS[jiraFilter]
+  const jiraFilterLabel = labelJiraFilter(t, jiraFilter)
   const jiraSelectedSite =
     jiraConnection.selection && jiraConnection.selection !== 'all'
       ? (jiraConnection.sites.find((site) => site.id === jiraConnection.selection) ?? null)

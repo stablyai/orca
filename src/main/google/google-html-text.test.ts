@@ -80,6 +80,10 @@ describe('htmlToText tag boundaries', () => {
     expect(htmlToText('<script>'.repeat(size / 8))).toBe('')
   })
 
+  it('trims line-end whitespace in linear time', () => {
+    expect(htmlToText(`${' '.repeat(200_000)}x`)).toBe('x')
+  })
+
   it('keeps list markers, block breaks and decoded entities', () => {
     expect(
       htmlToText(
@@ -87,5 +91,23 @@ describe('htmlToText tag boundaries', () => {
           '<table><tr><td>Cell</td></tr></table>&lt;tag&gt;'
       )
     ).toBe('Title\n- One\n- Two\nQ\nCell\n<tag>')
+  })
+})
+
+describe('htmlToText table cells', () => {
+  it('spaces cells apart only between their visible text', () => {
+    expect(
+      htmlToText(
+        '<table><tr><th>Item</th><th>Qty</th><TH>Price</TH></tr>' +
+          '<tr><td><b>Widget</b></td><td>2</td><td class="x">$3</td ></tr>' +
+          '<tr><td>Gadget<td>&#160;</td><td>1</tr></table>Total'
+      )
+    ).toBe('Item Qty Price\nWidget 2 $3\nGadget\u00a01\nTotal')
+    expect(
+      htmlToText(
+        '<table><tr><td></td><td>Shop now</td><td>&nbsp;</td></tr>' +
+          '<tr><td><p>Left</p></td>\n  <td><p>Right</p></td></tr></table>'
+      )
+    ).toBe('Shop now\nLeft\n\n  Right')
   })
 })

@@ -1,3 +1,4 @@
+import type { BrowserCookieSourceSitesResult } from '../../../shared/browser/cookies/browser-cookie-source-sites'
 import type { CopyBrowserServerDownload } from '../../../shared/browser/downloads/browser-server-download-copy'
 import type { BrowserGuestMetadata } from '../../../shared/browser/guest-lifecycle/browser-guest-metadata'
 import type { BrowserSessionCookieApi } from './browser-session-cookie-api'
@@ -6,6 +7,7 @@ import type { BrowserDevToolsDockBounds } from '../../../shared/browser/devtools
 import type { BrowserSetAnnotationViewportBridgeArgs } from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
 import type { BrowserAgentPresenceApi } from './browser-agent-presence-api'
 import type { BrowserPasskeyRequestApi } from './browser-passkey-request-api'
+import type { BrowserSignInImportApi } from './browser-sign-in-import-api'
 import type { BrowserTabAudioApi } from './browser-tab-audio-api'
 import type { ManagedBrowserProfileOwner } from '../../../shared/browser/profiles/browser-profile-scope'
 import type { BrowserExtensionToolbarApi } from './browser-extension-toolbar-api'
@@ -51,6 +53,10 @@ import type {
   BrowserPopupEvent,
   BrowserTargetUrlChangedEvent
 } from '../../../shared/browser/guest-lifecycle/browser-guest-events'
+import type {
+  BrowserDataImportRequest,
+  BrowserDataImportResult
+} from '../../../shared/browser/import/browser-data-import-types'
 import type {
   BrowserCertificateFailure,
   BrowserCertificateProceedResult,
@@ -140,6 +146,10 @@ export type BrowserApi = {
     browserPageId: string
     colorScheme: BrowserSiteColorScheme | null
   }) => Promise<BrowserPageSiteDisplay | null>
+  setPageSiteFitWidth: (args: {
+    browserPageId: string
+    fitWidth: boolean
+  }) => Promise<BrowserPageSiteDisplay | null>
   reportViewportScrollState?: (args: {
     browserPageId: string
     state: BrowserViewportScrollState
@@ -220,11 +230,26 @@ export type BrowserApi = {
     environmentId: string
   }) => Promise<DetectedBrowserInfo[] | null>
   sessionImportFromBrowser: (
-    args: BrowserProfileCookieImportArgs & { browserFamily: string; browserProfile?: string }
+    args: BrowserProfileCookieImportArgs & {
+      browserFamily: string
+      browserProfile?: string
+      /** Registrable domains to import; omitted imports every site. */
+      sites?: string[]
+    }
   ) => Promise<BrowserCookieImportResult>
+  /** This desktop's source profile sites, most cookies first. */
+  sessionListSourceSites: (args: {
+    browserFamily: string
+    browserProfile?: string
+  }) => Promise<BrowserCookieSourceSitesResult>
+  sessionImportDataFromBrowser: (args: BrowserDataImportRequest) => Promise<BrowserDataImportResult>
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionImportFromBrowserForClientHost: (
-    args: BrowserClientHostCookieImportArgs & { browserFamily: string; browserProfile?: string }
+    args: BrowserClientHostCookieImportArgs & {
+      browserFamily: string
+      browserProfile?: string
+      sites?: string[]
+    }
   ) => Promise<BrowserCookieImportResult | null>
   /** Import sources of a paired server's or SSH host's jars on this desktop, keyed by browser profile ID. */
   sessionClientRouteImportSources: (
@@ -279,11 +304,13 @@ export type BrowserApi = {
   BrowserSessionCookieApi &
   BrowserAgentPresenceApi &
   BrowserPasskeyRequestApi &
+  BrowserSignInImportApi &
   BrowserTabAudioApi
 
 export type DetectedBrowserProfileInfo = {
   name: string
   directory: string
+  account?: string
 }
 
 export type DetectedBrowserInfo = {

@@ -77,6 +77,31 @@ export function connectionHostStatus(client: HostStatusClient): LandedStatus | u
   return entry?.epoch === live.epoch ? entry.landed : undefined
 }
 
+/** Seeds this connection's landed status from a complete fresh shell init so sync readers and readHostStatusReply reuse it. */
+export function seedConnectionHostStatus(client: HostStatusClient, status: HostStatusReply): void {
+  const live = statusConnection(client)
+  if (!live) {
+    return
+  }
+  const { connection, epoch } = live
+  let entry = statuses.get(connection)
+  if (entry?.epoch !== epoch) {
+    entry = { epoch }
+    statuses.set(connection, entry)
+  }
+  if (entry.landed) {
+    return
+  }
+  const runtimeId = typeof status.runtimeId === 'string' ? status.runtimeId : undefined
+  const reply: RpcResponse = {
+    id: 'shell-host-status',
+    ok: true,
+    result: status,
+    ...(runtimeId ? { _meta: { runtimeId } } : {})
+  }
+  entry.landed = { reply, status }
+}
+
 /** Sends status.get, joining one already out on this connection; a readable answer becomes the connection's status. */
 export function sendHostStatusRead(
   client: HostStatusClient,

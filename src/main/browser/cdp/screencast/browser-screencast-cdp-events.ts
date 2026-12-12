@@ -73,6 +73,7 @@ type BrowserScreencastFrameHandlerDeps = {
     rawMetadata: BrowserScreencastFrameMetadata
   ) => boolean
   ackScreencastFrame: (sessionId: number | undefined) => void
+  ackDuplicateScreencastFrame?: (sessionId: number | undefined) => void
   scheduleNavigationFrameCapture: (reason?: 'navigation' | 'viewport-recovery') => void
   clearNavigationCaptureTimer: () => void
   bumpSnapshotGeneration: () => void
@@ -83,8 +84,15 @@ type BrowserScreencastFrameHandlerDeps = {
 export function createBrowserScreencastFrameHandler(
   deps: BrowserScreencastFrameHandlerDeps
 ): (params: unknown) => void {
-  const { options, isClosed, isStopping, queueFrame, isDuplicateRawLiveFrame, ackScreencastFrame } =
-    deps
+  const {
+    options,
+    isClosed,
+    isStopping,
+    queueFrame,
+    isDuplicateRawLiveFrame,
+    ackScreencastFrame,
+    ackDuplicateScreencastFrame
+  } = deps
   const { scheduleNavigationFrameCapture, clearNavigationCaptureTimer, bumpSnapshotGeneration } =
     deps
   const { observeGuestViewSize } = deps
@@ -116,7 +124,7 @@ export function createBrowserScreencastFrameHandler(
       if (isDuplicateRawLiveFrame?.(data, metadata)) {
         bumpSnapshotGeneration()
         clearNavigationCaptureTimer()
-        ackScreencastFrame(sessionId)
+        ;(ackDuplicateScreencastFrame ?? ackScreencastFrame)(sessionId)
         return
       }
       const decoded = Buffer.from(data, 'base64')

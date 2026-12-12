@@ -2,7 +2,7 @@
 import React, { useState } from 'react'
 import { Webhook } from 'lucide-react'
 import { ConnectorStatus } from '@/components/bots/BotConnectorRow'
-import { useBotForWorkspace } from '@/components/bots/bot-workspace'
+import { useBotForChat } from '@/components/bots/bot-workspace'
 import { useWebhookActions } from '@/components/bots/webhooks/use-webhook-actions'
 import { useWebhookSummary, WEBHOOK_AGO_TICK_MS } from '@/components/bots/webhooks/use-webhook-data'
 import { useNow } from '@/lib/window-activity/use-now'
@@ -58,7 +58,7 @@ export function NativeChatWebhookCard({
   hookId: string
 }): React.JSX.Element {
   const say = sayWith(useTranslate())
-  const chatBot = useBotForWorkspace(owner.worktreeId)
+  const chatBot = useBotForChat(owner)
   const bots = useBots()
   const read = useWebhookSummary(owner.target, hookId)
   const shows = webhookCardShows(
