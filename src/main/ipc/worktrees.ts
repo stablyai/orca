@@ -165,8 +165,11 @@ export function registerWorktreeHandlers(
     registerWorktreeHookInspectionHandler(context, ipc)
   })
   registerLazyIpcHandleGroup(WORKTREE_HOOK_FILE_CHANNELS, async (ipc) => {
-    const { registerWorktreeHookFileHandlers } =
-      await import('./hooks/register-worktree-hook-file-handlers')
-    registerWorktreeHookFileHandlers(context, ipc)
+    const [{ registerWorktreeHookFileHandlers }, { broadcastWhenWslDistroRunning }] =
+      await Promise.all([
+        import('./hooks/register-worktree-hook-file-handlers'),
+        import('./preflight/preflight-wsl-refusal-retry')
+      ])
+    registerWorktreeHookFileHandlers(context, ipc, broadcastWhenWslDistroRunning)
   })
 }

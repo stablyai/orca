@@ -31,6 +31,8 @@ describe('Mistral Vibe composer rule (#56911)', () => {
       ]
     ],
     ['a turn that ended', ['  All green.', TOP, '>', BOTTOM, '~/repo   ctx ▁ 4%']],
+    ['completed output mentioning Ctrl+C', [...BANNER, 'Ctrl+C to stop the server.', ...COMPOSER]],
+    ['completed compaction', [...BANNER, '✓ Compaction completed.', ...COMPOSER]],
     [
       'a 48-column pane',
       [
@@ -56,12 +58,22 @@ describe('Mistral Vibe composer rule (#56911)', () => {
     ['generating', ['⏵ Ran pytest', ' ⡇ Generating… (12s Esc/Ctrl+C to interrupt)', ...COMPOSER]],
     ['waiting on subagents', ['◷ Waiting for 2 subagents… (8s Ctrl+C to interrupt)', ...COMPOSER]],
     ['waiting, shrunk beside a loop chip', ['◷ Waiting…          ◷ loop in 4m', ...COMPOSER]],
+    ['speaking a summary', ['▂▅▇ speaking Esc/Ctrl+C to stop          ◷ loop in 4m', ...COMPOSER]],
     [
       'its app server crashed',
       [...BANNER, '  App server closed unexpectedly. Press Ctrl+C to exit.', ...COMPOSER]
     ]
   ])('does not read the composer as idle while %s', (_name, lines) => {
     expect(verdict(lines)).toBeNull()
+  })
+
+  it.each(['■', '□'])('holds the empty composer during the %s phase of compaction', (glyph) => {
+    expect(
+      verdict([...BANNER, `${glyph} Compacting conversation history...`, ...COMPOSER])
+    ).toEqual({
+      ruleId: 'compaction_in_progress',
+      state: 'hold'
+    })
   })
 })
 

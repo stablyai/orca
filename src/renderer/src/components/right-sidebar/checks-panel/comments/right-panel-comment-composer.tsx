@@ -197,7 +197,14 @@ export function RightPanelCommentComposer({
             setError(codeHostErrorText(result))
           }
         } catch (err) {
-          setError(err instanceof Error ? err.message : 'Failed to post comment.')
+          setError(
+            err instanceof Error
+              ? err.message
+              : translate(
+                  'auto.components.right.sidebar.ChecksPanel.postCommentFailed',
+                  'Failed to post comment.'
+                )
+          )
         }
       },
       () => setSubmitting(false)

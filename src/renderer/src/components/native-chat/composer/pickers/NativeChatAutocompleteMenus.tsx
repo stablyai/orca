@@ -15,6 +15,7 @@ import { PickerGroupHeading } from '../../NativeChatPickerGroupHeading'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
+import { localizeSkillUnavailableReason } from '../../../../../../shared/native-chat/input/composer/native-chat-reported-skill'
 import type { NativeChatMentionFiles } from './use-native-chat-mention-files'
 import { nativeChatMentionValue } from '../native-chat-composer-types'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -175,13 +176,18 @@ function PickerOption({
   const description =
     item.kind === 'command'
       ? localizeSlashCommandDescription(item.name, item.description)
-      : item.description
+      : item.unavailableReason
+        ? localizeSkillUnavailableReason(item.unavailableReason, t)
+        : item.description
+  const unavailable = item.kind === 'skill' && Boolean(item.unavailableReason)
   return (
     <PickerOptionButton
       id={`${listboxId}-option-${index}`}
       selected={index === activeIndex}
       activeItemRef={activeItemRef}
       onChoose={() => onChoose(item)}
+      unavailable={unavailable}
+      className={unavailable ? 'opacity-50' : undefined}
     >
       {item.kind === 'skill' ? (
         <Package className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
@@ -327,10 +333,7 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
         className={cn((member || chat) && 'items-center', opens && '!pr-20')}
       >
         {chat ? (
-          <NativeChatChatNameOption
-            match={chat}
-            icon={room?.mentions.find((entry) => entry.id === chat.botId)?.icon}
-          />
+          <NativeChatChatNameOption match={chat} mentions={room?.mentions} />
         ) : (
           <NativeChatMentionOption
             value={path}

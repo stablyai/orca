@@ -48,14 +48,14 @@ function Highlighted({
 /** One `@` menu row for a bot's chat found by its name: the bot's picture, then "Bot › Chat". */
 export function NativeChatChatNameOption({
   match,
-  icon
+  mentions
 }: {
   match: NativeChatChatNameMatch<NativeChatMentionChat>
-  icon: React.ReactNode
+  mentions: readonly NativeChatRoomMention[] | undefined
 }): React.JSX.Element {
   return (
     <>
-      {icon}
+      {mentions?.find((mention) => mention.id === match.botId)?.icon}
       <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
         <span className="min-w-0 truncate">
           <span className="text-muted-foreground">{match.botName} › </span>

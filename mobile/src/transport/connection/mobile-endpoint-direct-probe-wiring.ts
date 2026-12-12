@@ -1,5 +1,6 @@
 import { MobileEndpointNudgeRouter } from './mobile-endpoint-nudge-router'
 import { DirectReturnProbe } from '../relay/mobile-direct-return-probe'
+import { sampleRoundTripMs } from '../relay/mobile-direct-path-latency'
 import type { MobileEndpointSupervisorDependencies } from './mobile-endpoint-supervisor-contract'
 import type { MobileEndpointHysteresis } from './mobile-endpoint-hysteresis'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
@@ -35,6 +36,8 @@ export function createSupervisorDirectReturnProbe(args: {
     canAttempt: () =>
       args.isActive() && !args.isOperationInFlight() && args.logical.getActivePath() === 'relay',
     adoptsAtOnce: () => args.logical.getState() !== 'connected',
+    sampleRelayRoundTripMs: (signal) =>
+      sampleRoundTripMs(args.logical, args.dependencies.now, signal),
     onProbeResult: (reachable) => args.directGrace().recordDirectProbe(reachable),
     beginOperation: args.onBeginOperation,
     migrate: (client, path, abort) => args.logical.migrateTo(client, path, undefined, abort),
@@ -51,7 +54,7 @@ export function createSupervisorNudgeRouter(args: {
   setForeground: (foreground: boolean, fromBackground?: boolean) => void
   directProbe: () => DirectReturnProbe
   directGrace: () => MobileRelayDirectGraceTimer
-  dependencies: Pick<MobileEndpointSupervisorDependencies, 'readLocalNetwork'>
+  dependencies: Pick<MobileEndpointSupervisorDependencies, 'readLocalNetwork' | 'onNetworkMoved'>
 }): MobileEndpointNudgeRouter {
   return new MobileEndpointNudgeRouter({
     logical: args.logical,
@@ -62,6 +65,7 @@ export function createSupervisorNudgeRouter(args: {
     scheduleDirectProbe: () => args.directProbe().schedule(0),
     readLocalNetwork: args.dependencies.readLocalNetwork,
     onNetworkChange: () => void args.directGrace().refreshLastGoodPath(),
+    onNetworkMoved: args.dependencies.onNetworkMoved,
     onLocalNetworkArrival: () => args.directProbe().arrive()
   })
 }
@@ -99,6 +103,39 @@ export function isForegroundHedgeSuperseded(
       latestInbound != null &&
       latestInbound !== inboundBefore)
   )
+}
+
+// Logs the hedge once its dial starts (the recovery dial first checks the abort right before dialing),
+// and its abort once the retained session answers or the direct path cut over.
+export function trackForegroundHedge(
+  logical: StableLogicalRpcClient,
+  inboundBefore: number,
+  resumeGeneration: number,
+  log: RelayRecoveryLog
+): { superseded: () => boolean; finish: () => void } {
+  let fired = false
+  let superseded = false
+  return {
+    superseded: () => {
+      superseded ||= isForegroundHedgeSuperseded(logical, inboundBefore, resumeGeneration)
+      if (!fired && !superseded) {
+        fired = true
+        relayDiagnosticLog.logRelayForegroundHedge(log, 'fired')
+      }
+      return superseded
+    },
+    finish: () => {
+      if (!fired || !superseded) {
+        return
+      }
+      if (logical.getActivePath() !== 'relay') {
+        relayDiagnosticLog.logRelayForegroundHedge(log, 'direct-won')
+      } else if (logical.getGeneration() === resumeGeneration) {
+        // A new relay generation is the hedge itself winning, not an abort.
+        relayDiagnosticLog.logRelayForegroundHedge(log, 'relay-answered')
+      }
+    }
+  }
 }
 
 export type SupervisorRuntime = {

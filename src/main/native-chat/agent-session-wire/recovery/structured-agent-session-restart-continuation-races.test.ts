@@ -2,7 +2,10 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalSubmission
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -361,6 +364,66 @@ describe('restart continuation abort and settlement race invariants', () => {
           expect(texts).toContain(AGENT_SESSION_RESTART_CONTINUATION_NOTE)
         }
       }
+    }
+  })
+
+  it('preserves an accepted verdict on the final zero-budget check even when an async journal read finishes after 0ms in an uncapped pool', async () => {
+    vi.useFakeTimers()
+    try {
+      let resolveSubmission: ((submission: AgentJournalSubmission) => void) | undefined
+      const settlement = new StructuredAgentSessionSendSettlement(() => ({
+        submission: () =>
+          new Promise<AgentJournalSubmission>((resolve) => {
+            resolveSubmission = resolve
+          }),
+        cursor: async () => ({ epoch: 'e', sequence: 1 }),
+        activeTurnId: () => null
+      }))
+      openSettlements.push(settlement)
+
+      let calls = 0
+      const pending = settledVerdict(
+        {
+          awaitSettlement: async (sessionId, clientMessageId, signal, budgetMs) => {
+            calls += 1
+            if (calls === 1) {
+              return undefined
+            }
+            const res = await settlement.wait(sessionId, clientMessageId, { signal, budgetMs })
+            return res?.value && 'submission' in res.value ? res.value.submission : undefined
+          },
+          awaitDispatched: async () => undefined
+        },
+        'chat-final-zero-budget',
+        'msg-final-zero-budget',
+        { dispatchState: 'pending' },
+        undefined,
+        25
+      )
+
+      // Advance past the 25ms budget so the final budgetMs=0 check starts, then advance past 0ms before the async read finishes.
+      await vi.advanceTimersByTimeAsync(25)
+      expect(calls).toBe(2)
+      expect(resolveSubmission).toBeDefined()
+      await vi.advanceTimersByTimeAsync(5)
+
+      resolveSubmission!({
+        clientMessageId: 'msg-final-zero-budget',
+        fence: 1,
+        payloadFingerprint: 'fp',
+        dispatchState: 'accepted',
+        providerItemId: 'prov-msg-1',
+        reason: null,
+        submittedAt: BASE_TIME,
+        resolvedAt: BASE_TIME
+      })
+
+      expect(await pending).toEqual({
+        sessionId: 'chat-final-zero-budget',
+        outcome: 'continued'
+      })
+    } finally {
+      vi.useRealTimers()
     }
   })
 })

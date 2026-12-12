@@ -32,7 +32,7 @@ const CODEX = "codex '--dangerously-bypass-approvals-and-sandbox'"
 const CODEX_LAUNCH =
   "codex '-c' 'check_for_update_on_startup=false' '-c' 'disable_paste_burst=true' '--dangerously-bypass-approvals-and-sandbox'"
 const AGENT_COMMAND = {
-  codex: { command: `${CODEX_LAUNCH} 'don'"'"'t stop'`, agentCommand: CODEX },
+  codex: { command: `${CODEX_LAUNCH} '--' 'don'"'"'t stop'`, agentCommand: CODEX },
   aider: {
     command: "aider '--yes-always' '--no-check-update' '--no-show-release-notes'",
     agentCommand: "aider '--yes-always'"

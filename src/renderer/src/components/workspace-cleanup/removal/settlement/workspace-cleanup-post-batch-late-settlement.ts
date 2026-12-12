@@ -1,6 +1,7 @@
 import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
 import type {
   WorkspaceCleanupFailure,
+  WorkspaceCleanupKeptReplacementFolder,
   WorkspaceCleanupRemoveOptions,
   WorkspaceCleanupRemoveResult
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
@@ -12,6 +13,7 @@ import {
   type SkippedWorkspaceCleanupAncestor
 } from './workspace-cleanup-ancestor-skips'
 import {
+  createWorkspaceCleanupErrorFailure,
   getWorkspaceCleanupTimeoutFailure,
   trackWorkspaceCleanupLateSettlement,
   waitForWorkspaceCleanupRemovalWithTimeout,
@@ -124,7 +126,11 @@ export function createPostBatchLateSettlementReporter({
         const failures = reconciled.result.failures.filter(
           (failure) => !state.supersededTimeouts.has(failure)
         )
-        if (reconciled.result.removedIds.length > 0 || failures.length > 0) {
+        if (
+          reconciled.result.removedIds.length > 0 ||
+          failures.length > 0 ||
+          (reconciled.result.keptReplacementFolders?.length ?? 0) > 0
+        ) {
           reportResult({ ...reconciled.result, failures }, reconciled.pendingSettlementFailures)
         }
       })
@@ -158,7 +164,10 @@ async function reconcilePostBatchLateSettlement(
   const settledCandidate = state.blockerIndex.findByIdentity(settledIdentity)
   if (settledCandidate) {
     state.provisionallyBlocked.delete(settledCandidate)
-    if (lateResult.failures.length === 0) {
+    if (
+      lateResult.failures.length === 0 &&
+      (lateResult.keptReplacementFolders?.length ?? 0) === 0
+    ) {
       state.blockerIndex.remove(settledCandidate)
     }
   }
@@ -166,6 +175,7 @@ async function reconcilePostBatchLateSettlement(
   const removedIds: string[] = []
   const removedIdentities: string[] = []
   const lateFailures: WorkspaceCleanupFailure[] = []
+  const keptReplacementFolders: WorkspaceCleanupKeptReplacementFolder[] = []
   const pendingSettlementFailures = new Set<WorkspaceCleanupFailure>()
 
   const { unblocked, updatedFailures } = reclassifySkippedWorkspaceCleanupAncestors({
@@ -186,7 +196,9 @@ async function reconcilePostBatchLateSettlement(
         worktreeId: ancestor.worktreeId,
         executionHostId: getWorkspaceCleanupCandidateHostId(ancestor),
         displayName: ancestor.displayName,
+        ...(ancestor.branch ? { branch: ancestor.branch } : {}),
         provisional,
+        ...(!provisional ? { reasonCode: 'nested-workspace-failed' as const } : {}),
         message: getSkippedAncestorMessage(provisional)
       }
       if (provisional) {
@@ -211,12 +223,7 @@ async function reconcilePostBatchLateSettlement(
       })
     } catch (error: unknown) {
       state.blockerIndex.add(ancestor)
-      lateFailures.push({
-        worktreeId: ancestor.worktreeId,
-        executionHostId: getWorkspaceCleanupCandidateHostId(ancestor),
-        displayName: ancestor.displayName,
-        message: error instanceof Error ? error.message : String(error)
-      })
+      lateFailures.push(createWorkspaceCleanupErrorFailure(ancestor, error))
       continue
     }
     const outcome = await waitForWorkspaceCleanupRemovalWithTimeout(
@@ -238,25 +245,18 @@ async function reconcilePostBatchLateSettlement(
       })
       continue
     }
-    const result =
+    const result: WorkspaceCleanupRemoveResult =
       outcome.status === 'fulfilled'
         ? outcome.result
         : {
             removedIds: [],
             removedIdentities: [],
-            failures: [
-              {
-                worktreeId: ancestor.worktreeId,
-                executionHostId: getWorkspaceCleanupCandidateHostId(ancestor),
-                displayName: ancestor.displayName,
-                message:
-                  outcome.error instanceof Error ? outcome.error.message : String(outcome.error)
-              }
-            ]
+            failures: [createWorkspaceCleanupErrorFailure(ancestor, outcome.error)]
           }
     removedIds.push(...result.removedIds)
     removedIdentities.push(...(result.removedIdentities ?? []))
-    if (result.failures.length > 0) {
+    keptReplacementFolders.push(...(result.keptReplacementFolders ?? []))
+    if (result.failures.length > 0 || (result.keptReplacementFolders?.length ?? 0) > 0) {
       state.blockerIndex.add(ancestor)
       lateFailures.push(...result.failures)
     }
@@ -264,7 +264,12 @@ async function reconcilePostBatchLateSettlement(
 
   releaseSettledPostBatchState(state)
   return {
-    result: { removedIds, removedIdentities, failures: lateFailures },
+    result: {
+      removedIds,
+      removedIdentities,
+      failures: lateFailures,
+      ...(keptReplacementFolders.length > 0 ? { keptReplacementFolders } : {})
+    },
     pendingSettlementFailures:
       pendingSettlementFailures.size > 0 ? pendingSettlementFailures : undefined
   }

@@ -220,7 +220,10 @@ export function registerRuntimeClientIpcBridge(
   unsubs.push(() => setRuntimeEnvironmentCatalogSource(null))
   // `orca environment add/rm` edits the registry without any renderer request (#25251).
   const stopCatalogChanged = window.api.runtimeEnvironments?.onCatalogChanged?.(() => {
-    void refreshRuntimeEnvironmentCatalog()
+    // A newly added host has no status, so it is never subscribed until probed (#55586).
+    void refreshRuntimeEnvironmentCatalog().then(
+      () => stopped || useAppStore.getState().probeUnprobedRuntimeEnvironments()
+    )
   })
   if (stopCatalogChanged) {
     unsubs.push(stopCatalogChanged)
