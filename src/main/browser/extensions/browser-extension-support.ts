@@ -22,12 +22,33 @@ export function takePendingSavedBrowserTabs(): SavedBrowserTabsSource | null {
   return pending
 }
 
-/** Avoid loading the browser-extension startup graph when extensions are disabled. */
+/** Avoid loading the browser-extension startup graph when extensions are disabled or before first paint. */
 export async function initializeBrowserExtensionSupportIfEnabled(options: {
   enabled: boolean
   savedBrowserTabs?: SavedBrowserTabsSource
+  deferInstall?: (task: () => void) => void
 }): Promise<void> {
   if (options.enabled) {
+    setBrowserExtensionSupportEnabled(true)
+    if (options.deferInstall) {
+      pendingSavedBrowserTabs = options.savedBrowserTabs ?? null
+      options.deferInstall(() => {
+        if (!isBrowserExtensionSupportEnabled()) {
+          return
+        }
+        void import('./browser-extension-startup')
+          .then(({ initializeBrowserExtensionSupport }) => {
+            initializeBrowserExtensionSupport({
+              enabled: true,
+              savedBrowserTabs: options.savedBrowserTabs
+            })
+          })
+          .catch((error: unknown) => {
+            console.warn('[browser-extensions] Could not initialize extension support:', error)
+          })
+      })
+      return
+    }
     const { initializeBrowserExtensionSupport } = await import('./browser-extension-startup')
     initializeBrowserExtensionSupport(options)
     return
