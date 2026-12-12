@@ -1,4 +1,5 @@
 // Forwarded commands and results share the host-bound runtime subscription.
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
   BROWSER_CLIENT_AUTOMATION_RESULT_CHUNK_MAX_BYTES,
   BROWSER_CLIENT_AUTOMATION_STAGED_RESULT_MAX_BYTES
@@ -241,7 +242,7 @@ async function resultParams(
     ok: false,
     error: {
       code: error.code.slice(0, MAX_ERROR_CODE_LENGTH),
-      message: error.message.slice(0, MAX_ERROR_MESSAGE_LENGTH),
+      message: sliceAtCodeUnitLimit(error.message, MAX_ERROR_MESSAGE_LENGTH),
       ...(error.data === undefined ? {} : { data: error.data })
     }
   })
