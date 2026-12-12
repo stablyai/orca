@@ -59,7 +59,7 @@ function isAiVaultSearchSort(value: unknown): value is AiVaultSearchSort {
 }
 
 function isAiVaultGroup(value: unknown): value is AiVaultGroup {
-  return value === 'project' || value === 'folder' || value === 'agent'
+  return value === 'project' || value === 'workspace' || value === 'folder' || value === 'agent'
 }
 
 export function normalizeAiVaultViewOptions(value: unknown): AiVaultViewOptions {
