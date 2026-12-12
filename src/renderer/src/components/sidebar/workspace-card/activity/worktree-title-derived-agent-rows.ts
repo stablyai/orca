@@ -23,7 +23,9 @@ import {
   collectRuntimePaneLeafIds,
   liveSlotIdsAreDense
 } from '../../../../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
-import { resolveRootlessTerminalLayoutLeafId } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import {
+  resolveRootlessTerminalLayoutLeafId
+} from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import {
   isTerminalLeafId,
   makePaneKey
@@ -67,6 +69,7 @@ export function buildTitleDerivedAgentRows(args: TitleDerivedAgentRowsInput): Da
   const paneForegroundAgentByPaneKey = args.paneForegroundAgentByPaneKey ?? EMPTY_PANE_FOREGROUND
 
   for (const tab of args.tabs) {
+    const ptyIds = ptyIdsByTabId[tab.id] ?? []
     if (!tabHasLivePty(ptyIdsByTabId, tab.id)) {
       continue
     }
@@ -89,20 +92,24 @@ export function buildTitleDerivedAgentRows(args: TitleDerivedAgentRowsInput): Da
         .map(([paneId]) => Number(paneId))
         .filter((paneId) => paneId >= FIRST_PANE_ID)
       const liveSlotsAreDense = liveSlotIdsAreDense(liveSlotIds, leafIds.length)
+      const rootlessLeafId =
+        leafIds.length === 0 &&
+        paneTitleEntries.length === 1 &&
+        liveSlotIds.length === 1 &&
+        ptyIds.length === 1 &&
+        layout &&
+        !layout.root &&
+        Object.keys(layout.ptyIdsByLeafId ?? {}).filter(isTerminalLeafId).length === 0
+          ? resolveRootlessTerminalLayoutLeafId(layout)
+          : null
       for (const [paneId, title] of paneTitleEntries) {
         const slot = Number(paneId)
-        // Why: a just-created + tab can already have a pane title and live PTY while
-        // layout.root is still null; the unique bound leaf is that pane (#18113).
-        const rootlessLeafId =
-          leafIds.length === 0 && paneTitleEntries.length === 1 && layout && !layout.root
-            ? resolveRootlessTerminalLayoutLeafId(layout)
-            : null
         const leafId =
           rootlessLeafId ??
           resolveLeafIdForTitleFallback({
             layout,
             leafIds,
-            ptyIds: ptyIdsByTabId[tab.id] ?? [],
+            ptyIds,
             liveSlotIds,
             liveSlotsAreDense,
             paneId: slot,
