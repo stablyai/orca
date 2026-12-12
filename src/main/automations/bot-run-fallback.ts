@@ -1,3 +1,4 @@
+import { botStartOptions } from '../bots/bot-start-options'
 import type { AccountSwitchSettings } from '../providers/accounts/automatic-account-switch'
 import { subscriptionSpentUntil } from '../../shared/agent-accounts/next-account-in-order'
 import { getObservedAccountUsage } from '../../shared/agent-usage/rate-limits/account-usage-observations'
@@ -16,8 +17,14 @@ import type { AutomationBotLauncher } from './launch/automation-launch'
 
 type Provider = 'claude' | 'codex'
 type Request = Parameters<AutomationBotLauncher>[0]
+type LaunchSettings = ReturnType<Parameters<typeof botStartOptions>[0]>
 
-function subscription(setup: BotAgentSetup, reading: ProviderRateLimits | null, now: number) {
+function subscription(
+  setup: BotAgentSetup,
+  reading: ProviderRateLimits | null,
+  now: number,
+  settings: LaunchSettings
+) {
   if (
     !reading ||
     reading.status !== 'ok' ||
@@ -29,7 +36,8 @@ function subscription(setup: BotAgentSetup, reading: ProviderRateLimits | null, 
   ) {
     return 'unknown'
   }
-  const fable = setup.launch?.model?.toLowerCase().includes('fable')
+  const model = botStartOptions(() => settings, setup, true).model
+  const fable = model?.toLowerCase().includes('fable')
   if (subscriptionSpentUntil(reading, fable ? 'fableWeekly' : undefined, now) !== undefined) {
     return 'spent'
   }
@@ -51,7 +59,8 @@ export function shouldUseAutomationFallback(
   primary: BotAgentSetup,
   fallback: BotAgentSetup,
   read: (provider: Provider) => ProviderRateLimits | null,
-  now: number
+  now: number,
+  settings?: LaunchSettings
 ): boolean {
   const from = primary.agent
   const to = fallback.agent
@@ -63,8 +72,8 @@ export function shouldUseAutomationFallback(
     return false
   }
   return (
-    subscription(primary, read(from), now) === 'spent' &&
-    subscription(fallback, read(to), now) === 'room'
+    subscription(primary, read(from), now, settings) === 'spent' &&
+    subscription(fallback, read(to), now, settings) === 'room'
   )
 }
 
@@ -85,7 +94,7 @@ export function withRunFallback(runtime: OrcaRuntimeService, request: Request): 
     return request
   }
   const now = Date.now()
-  const settings: AccountSwitchSettings = runtime.requireStore().getSettings()
+  const settings: AccountSwitchSettings & LaunchSettings = runtime.requireStore().getSettings()
   const read = (provider: Provider) => {
     const accountId =
       provider === 'claude'
@@ -103,7 +112,7 @@ export function withRunFallback(runtime: OrcaRuntimeService, request: Request): 
       ? getObservedAccountUsage(usage, { accountId, runtime: 'host', wslDistro: null })
       : null
   }
-  if (!shouldUseAutomationFallback(target.bot, fallback.data, read, now)) {
+  if (!shouldUseAutomationFallback(target.bot, fallback.data, read, now, settings)) {
     return request
   }
   return { ...request, target: { ...target, bot: botOnSetup(target.bot, fallback.data) } }
