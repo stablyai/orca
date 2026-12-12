@@ -8,7 +8,7 @@ import {
   getProjectIdentityKey,
   getProjectProviderIdentity
 } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
-import type { Translate } from '../../../i18n/mobile-i18n'
+import { translate, type Translate } from '../../../i18n/mobile-i18n'
 import { getTranslatedHostContextLabel } from '../../../worktree/row-presentation/worktree-host-context-labels'
 
 type WorkspaceRepo = Pick<Repo, 'id' | 'displayName' | 'path'> &
@@ -33,7 +33,8 @@ export type NewWorkspaceRunTargetOption<TRepo extends WorkspaceRepo> = {
 
 export function buildNewWorkspaceProjectOptions<TRepo extends WorkspaceRepo>(
   repos: readonly TRepo[],
-  preferredHostId?: ExecutionHostId | null
+  preferredHostId?: ExecutionHostId | null,
+  t: Translate = translate
 ): NewWorkspaceProjectOption<TRepo>[] {
   const canonicalPreferredHost = preferredHostId ? canonicalExecutionHostId(preferredHostId) : null
   const options = new Map<string, NewWorkspaceProjectOption<TRepo>>()
@@ -64,7 +65,13 @@ export function buildNewWorkspaceProjectOptions<TRepo extends WorkspaceRepo>(
       ? `${providerIdentity.owner}/${providerIdentity.repo}`
       : ''
     const hostCount = hostIdsByProject.get(option.id)?.size ?? 0
-    const detail = providerDetail || (hostCount > 1 ? `${hostCount} hosts configured` : '')
+    const detail =
+      providerDetail ||
+      (hostCount > 1
+        ? t('newWorkspace.projectTargets.hostsConfigured', '{{count}} hosts configured', {
+            count: hostCount
+          })
+        : '')
     return detail ? { ...option, detail } : option
   })
 }

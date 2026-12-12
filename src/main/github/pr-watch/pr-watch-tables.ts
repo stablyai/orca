@@ -150,9 +150,12 @@ export function insertPRChatAction(db: Database.Database, action: PRChatAction):
   return Number(result.changes) > 0
 }
 
+const PR_CHAT_ACTION_COLUMNS =
+  'chat_id, anchor_item_id, anchor_revision, forge_host, owner, repo, number, kind, head_sha, observed_at'
+
 export function readPRChatActions(db: Database.Database): PRChatAction[] {
   return db
-    .prepare('SELECT * FROM pr_chat_actions ORDER BY observed_at')
+    .prepare(`SELECT ${PR_CHAT_ACTION_COLUMNS} FROM pr_chat_actions ORDER BY observed_at`)
     .all()
     .flatMap(actionFromRow)
 }

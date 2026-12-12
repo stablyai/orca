@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { botTarget } from '@/lib/bot-hosts'
 import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
@@ -148,6 +148,7 @@ export function useBotRowLine(
       startingSessionIds,
       rows,
       chatSessionId: bot.chatSessionId,
+      chatStartedAt: bot.chatStartedAt,
       links,
       chats,
       waits,
