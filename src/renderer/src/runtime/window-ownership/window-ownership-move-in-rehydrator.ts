@@ -46,7 +46,7 @@ export type WindowOwnershipMoveInRehydratorDeps = {
   ) => Promise<WorkspaceSessionState>
   readonly confirmRehydration?: (
     hostId: ExecutionHostId,
-    workspaceKeys?: readonly string[]
+    workspaceKeys: readonly string[]
   ) => Promise<void>
   readonly releaseRehydrationBarrier?: (hostId: ExecutionHostId) => Promise<void>
   readonly acknowledged: Pick<AcknowledgedWorkspaceSessionEntries, 'forget'>
@@ -192,7 +192,7 @@ export function createWindowOwnershipMoveInRehydrator(
         if (applied && deps.confirmRehydration) {
           try {
             await timers.raceWithTimeout(
-              deps.confirmRehydration(hostId, isRuntimePartition ? undefined : applied),
+              deps.confirmRehydration(hostId, applied),
               Math.max(deadline - Date.now(), Math.min(requestTimeoutMs, 1_000)),
               'session:confirm-rehydration'
             )

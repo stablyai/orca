@@ -259,21 +259,17 @@ export function registerSessionReadAndFlushHandlers(
     'session:confirm-rehydration',
     (event, hostId?: string | null, workspaceKeys?: readonly string[] | null) => {
       const senderWindowKey = resolveFullWindowSender(event)?.windowKey ?? null
-      if (!senderWindowKey || !runtime.windowOwnership) {
+      if (!senderWindowKey || !runtime.windowOwnership || !Array.isArray(workspaceKeys)) {
         return
       }
-      if (Array.isArray(workspaceKeys)) {
-        const keys = workspaceKeys.filter(
-          (key): key is string => typeof key === 'string' && key.length > 0
-        )
-        runtime.windowOwnership.runtimeRehydration?.markWorkspacesHydrated?.(
-          senderWindowKey,
-          hostId,
-          keys
-        )
-      } else {
-        runtime.windowOwnership.runtimeRehydration?.markPartitionHydrated(senderWindowKey, hostId)
-      }
+      const keys = workspaceKeys.filter(
+        (key): key is string => typeof key === 'string' && key.length > 0
+      )
+      runtime.windowOwnership.runtimeRehydration?.markWorkspacesHydrated?.(
+        senderWindowKey,
+        hostId,
+        keys
+      )
     }
   )
   ipcMain.handle('session:release-rehydration-barrier', (event, hostId?: string | null) => {

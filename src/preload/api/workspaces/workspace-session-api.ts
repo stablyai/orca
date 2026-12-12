@@ -54,10 +54,10 @@ export type WorkspaceSessionApi = {
       reason?: 'user' | 'cleanup'
     }) => Promise<void>
     flush: () => Promise<void>
-    /** Confirm the renderer applied a move-in rehydration read so main can lift unhydrated protection. */
+    /** Confirm the renderer applied a move-in rehydration read for the given workspaces so main can lift unhydrated protection. */
     confirmRehydration?: (
       hostId: ExecutionHostId,
-      workspaceKeys?: readonly string[]
+      workspaceKeys: readonly string[]
     ) => Promise<void>
     /** Release main's pending runtime move-in rehydration barrier after retries exhaust. */
     releaseRehydrationBarrier?: (hostId: ExecutionHostId) => Promise<void>

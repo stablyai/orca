@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import {
   MAIN_WINDOW_KEY,
@@ -205,5 +208,63 @@ describe('createWindowOwnershipMoveInRehydrator failure bounds and confirmation'
     expect(confirmOk).toHaveBeenCalledWith(LOCAL_EXECUTION_HOST_ID, [WS_KEY])
     expect(events).toEqual(['hydrate-ok', 'confirm-ok'])
     rehydratorOk.dispose()
+  })
+
+  it('passes applied workspace keys (not whole partition) when confirming a runtime partition move-in', async () => {
+    const runtimeHost = toRuntimeExecutionHostId('env-1')
+    const wsB = 'repo-rt::/remote/ws-b'
+    const wsBIdentity = workspaceIdentityOf(runtimeHost, wsB)
+    let snapshot: WindowOwnershipSnapshot = {
+      claims: [],
+      ownerByWorkspace: { [wsBIdentity]: 'win-other' }
+    }
+    const listeners = new Set<() => void>()
+    const { store } = makeFakeStore()
+    const confirmRehydration = vi.fn(async () => {})
+    const getSession = vi.fn(async () => ({
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: {
+        [wsB]: [
+          {
+            id: 'tab-b',
+            ptyId: null,
+            worktreeId: wsB,
+            title: 'Terminal',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 100
+          }
+        ]
+      }
+    }))
+
+    const rehydrator = createWindowOwnershipMoveInRehydrator({
+      store,
+      getSession,
+      confirmRehydration,
+      releaseRehydrationBarrier: vi.fn(async () => {}),
+      acknowledged: { forget: vi.fn() },
+      getSnapshot: () => snapshot,
+      subscribeSnapshot: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      getWindowKey: () => MAIN_WINDOW_KEY,
+      retryDelaysMs: [5],
+      requestTimeoutMs: 500,
+      onResumeAfterHold: vi.fn(),
+      runHydration: (apply) => apply()
+    })
+
+    snapshot = { claims: [], ownerByWorkspace: { [wsBIdentity]: MAIN_WINDOW_KEY } }
+    for (const listener of listeners) {
+      listener()
+    }
+    await rehydrator.waitForWriteHold()
+
+    expect(getSession).toHaveBeenCalledWith(runtimeHost, { deferHydrationConfirm: true })
+    expect(confirmRehydration).toHaveBeenCalledWith(runtimeHost, [wsB])
+    rehydrator.dispose()
   })
 })
