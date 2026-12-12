@@ -20,6 +20,8 @@ import { translateWorkspaceBoardStatusLabel } from '../../workspace-status/prese
 
 type WorkspaceKanbanSettingsMenuProps = {
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
+  workspaceBoardHideMainWorktrees: boolean
+  onWorkspaceBoardHideMainWorktreesChange: (hide: boolean) => void
   syncTaskStatusFromWorkspaceBoard: boolean
   onSyncTaskStatusFromWorkspaceBoardChange: (enabled: boolean) => void
   onRenameStatus: (statusId: string, label: string) => void
@@ -32,6 +34,8 @@ type WorkspaceKanbanSettingsMenuProps = {
 
 export default function WorkspaceKanbanSettingsMenu({
   workspaceStatuses,
+  workspaceBoardHideMainWorktrees,
+  onWorkspaceBoardHideMainWorktreesChange,
   syncTaskStatusFromWorkspaceBoard,
   onSyncTaskStatusFromWorkspaceBoardChange,
   onRenameStatus,
@@ -82,7 +86,31 @@ export default function WorkspaceKanbanSettingsMenu({
           }
         }}
       >
-        <div className="px-1 pb-2">
+        <div className="space-y-1 px-1 pb-2">
+          <div className="flex items-start justify-between gap-3 rounded-md px-1.5 py-1.5 hover:bg-worktree-sidebar-accent/70">
+            <span className="min-w-0 space-y-0.5">
+              <span className="block text-[12px] font-medium leading-4 text-foreground">
+                {t(
+                  'auto.components.sidebar.WorkspaceKanbanSettingsMenu.hideMainWorktrees',
+                  'Hide primary repo worktrees'
+                )}
+              </span>
+              <span className="block text-[11px] leading-4 text-muted-foreground">
+                {t(
+                  'auto.components.sidebar.WorkspaceKanbanSettingsMenu.hideMainWorktreesDescription',
+                  "Exclude each repository's primary (main) checkout from the board. Task worktrees and folder workspaces stay visible."
+                )}
+              </span>
+            </span>
+            <Switch
+              checked={workspaceBoardHideMainWorktrees}
+              onCheckedChange={onWorkspaceBoardHideMainWorktreesChange}
+              aria-label={t(
+                'auto.components.sidebar.WorkspaceKanbanSettingsMenu.hideMainWorktrees',
+                'Hide primary repo worktrees'
+              )}
+            />
+          </div>
           <div className="flex items-start justify-between gap-3 rounded-md px-1.5 py-1.5 hover:bg-worktree-sidebar-accent/70">
             <span className="min-w-0 space-y-0.5">
               <span className="block text-[12px] font-medium leading-4 text-foreground">

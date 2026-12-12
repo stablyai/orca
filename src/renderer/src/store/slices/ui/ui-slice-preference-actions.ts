@@ -256,6 +256,12 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       set({ workspaceBoardColumnWidth: clamped })
     },
 
+    workspaceBoardHideMainWorktrees: false,
+    setWorkspaceBoardHideMainWorktrees: (hide) => {
+      window.api.ui.set({ workspaceBoardHideMainWorktrees: hide }).catch(console.error)
+      set({ workspaceBoardHideMainWorktrees: hide })
+    },
+
     syncTaskStatusFromWorkspaceBoard: false,
     setSyncTaskStatusFromWorkspaceBoard: (enabled) => {
       window.api.ui.set({ syncTaskStatusFromWorkspaceBoard: enabled }).catch(console.error)
