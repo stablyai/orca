@@ -2,6 +2,7 @@
 // and the phone's host list both draw, so order, folds, paging and trailing text never diverge.
 import { visibleWithOverflow } from '../list-overflow'
 import {
+  botChatTreeWorkerIsWorking,
   CHAT_TREE_CAPS,
   chatFoldCounts,
   type BotChatFold,
@@ -149,7 +150,11 @@ function movedCounts(
   if (lines.length === 0) {
     return { waiting: 0, running: 0 }
   }
-  const counted = new Set(chat.running.map((worker) => worker.worktreeId))
+  const counted = new Set(
+    chat.running
+      .filter((worker) => worker.state === 'needs-you' || botChatTreeWorkerIsWorking(worker))
+      .map((worker) => worker.worktreeId)
+  )
   const own = lines.filter((line) => !counted.has(line.id))
   const waiting = own.filter((line) => lineLive.get(line.id) === 0).length
   return { waiting, running: own.length - waiting }

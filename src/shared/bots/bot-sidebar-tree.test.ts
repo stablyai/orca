@@ -137,6 +137,17 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
     expect(tree.chats[0]?.trailing).toEqual({ kind: 'summary', counts: { waiting: 1, running: 0 } })
   })
 
+  it('still counts a moved live line when Home Chat’s worker in it rests', () => {
+    const tree = view({
+      chats: [
+        { ...home(), running: [{ ...running('kept'), idle: true }], runningTotal: 1 },
+        source()
+      ],
+      lineLive: new Map([['kept', 1]])
+    })
+    expect(tree.chats[0]?.trailing).toEqual({ kind: 'summary', counts: { waiting: 0, running: 1 } })
+  })
+
   it('keeps an idle line whose chat has no tab hidden, unless it is open', () => {
     const idle = view({ homeOpen: true })
     expect(linesOf(idle)).toEqual([['home', []]])
