@@ -32,6 +32,8 @@ import type { WorkspacePortScanResult } from '../../../../../shared/workspace/po
 import type { AppState } from '@/store/types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { InstalledBrowser } from '../../../../../shared/browser/installed-browsers/installed-browser'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { OpenHttpLinkOptions, WorkspaceHttpLinkBrowserOpener } from './http-link-destinations'
 import { settleHttpLinkBrowserOpen } from './http-link-browser-completion'
 
@@ -53,6 +55,7 @@ export type HttpLinkStoreState = HttpLinkBrowserTabState & {
       | 'openLinksInAppModifierInverts'
       | 'activeRuntimeEnvironmentId'
       | 'localhostWorktreeLabelsEnabled'
+      | 'extraLinkBrowser'
     >
   > | null
   setActiveWorktree: (worktreeId: string, executionHostId?: ExecutionHostId) => void
@@ -140,6 +143,15 @@ export async function openSystemHttpLinkReportingOutcome(url: string): Promise<b
     showBrowserOpenFailure(null)
     return false
   }
+}
+
+/** The installed browser chosen in settings, offered only where this desktop can launch it. */
+export function configuredExtraLinkBrowser(): InstalledBrowser | null {
+  const browser = storeAccessor?.()?.settings?.extraLinkBrowser
+  // The web client's API proxy answers every method, so only the desktop app can launch one.
+  return browser && !isWebClientLocation() && window.api?.shell?.openUrlInInstalledBrowser
+    ? browser
+    : null
 }
 
 export type HttpLinkDestination = 'orca-browser' | 'system-browser' | 'none'
@@ -282,15 +294,16 @@ function executeHttpLink(
     return 'orca-browser'
   }
 
+  const openSystem = opts.systemBrowserOpener ?? openSystemHttpLink
   const localhostRoute = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null
   if (localhostRoute) {
     void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
       if (opts.linkContext?.isCurrentRequest?.() !== false) {
-        void openSystemHttpLink(labeledUrl)
+        void openSystem(labeledUrl)
       }
     })
   } else {
-    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLink)
+    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystem)
   }
   return 'system-browser'
 }

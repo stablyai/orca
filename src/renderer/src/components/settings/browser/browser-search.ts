@@ -20,6 +20,7 @@ import {
   getBrowserSshWorkspaceRoutingDescription,
   getBrowserSshWorkspaceRoutingTitle
 } from './routing/browser-ssh-workspace-routing-copy'
+import { getExtraLinkBrowserSearchEntry } from './routing/browser-extra-link-browser-copy'
 import {
   getTerminalLinkActionSearchKeywords,
   type BrowserShortcutPlatform
@@ -261,6 +262,7 @@ export function getBrowserPaneSearchEntries(
     getBrowserUserAgentSearchEntry(),
     getBrowserSitePermissionsSearchEntry(),
     getBrowserProfileScopeSearchEntry(),
-    getLinkRoutingBackgroundSearchEntry(t)
+    getLinkRoutingBackgroundSearchEntry(t),
+    getExtraLinkBrowserSearchEntry(t)
   ]
 }

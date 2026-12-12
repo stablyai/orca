@@ -39,6 +39,8 @@ export const SHELL_IPC_CHANNELS = [
   'shell:openInExternalEditor',
   'shell:openForwardedUrl',
   'shell:openUrl',
+  'shell:listInstalledBrowsers',
+  'shell:openUrlInInstalledBrowser',
   'shell:openFilePath',
   'shell:openFileUri',
   'shell:pathsExist',

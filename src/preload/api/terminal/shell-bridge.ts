@@ -7,6 +7,10 @@ import type {
   ShellOpenLocalPathResult
 } from '../../../shared/shell/opening/shell-open-types'
 import type { RuntimeFileOpenPosition } from '../../../shared/file-access/runtime-editor-file-open'
+import type {
+  InstalledBrowser,
+  InstalledBrowserOpenResult
+} from '../../../shared/browser/installed-browsers/installed-browser'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { ShellPathExistence } from '../../../shared/file-access/path-existence-batch'
 import type { PreloadApi } from '../../api-types'
@@ -31,6 +35,15 @@ export const shellApi = {
     ipcRenderer.invoke('shell:openInExternalEditor', request),
 
   openUrl: (url: string): Promise<void> => ipcRenderer.invoke('shell:openUrl', url),
+
+  listInstalledBrowsers: (): Promise<InstalledBrowser[]> =>
+    ipcRenderer.invoke('shell:listInstalledBrowsers'),
+
+  openUrlInInstalledBrowser: (
+    browserId: string,
+    url: string
+  ): Promise<InstalledBrowserOpenResult> =>
+    ipcRenderer.invoke('shell:openUrlInInstalledBrowser', browserId, url),
 
   openForwardedUrl: (request: ForwardedUrlOpenRequest): Promise<ForwardedUrlOpenResult> =>
     ipcRenderer.invoke('shell:openForwardedUrl', request),

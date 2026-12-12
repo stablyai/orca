@@ -17,6 +17,7 @@ import { BrowserLinkRoutingSetting } from './routing/BrowserLinkRoutingSetting'
 import { BrowserLinkRoutingModifierSetting } from './routing/BrowserLinkRoutingModifierSetting'
 import { BrowserLinkRoutingBackgroundSetting } from './routing/BrowserLinkRoutingBackgroundSetting'
 import { BrowserTerminalLinkActionsSetting } from './routing/BrowserTerminalLinkActionsSetting'
+import { BrowserExtraLinkBrowserSetting } from './routing/BrowserExtraLinkBrowserSetting'
 import { BrowserLocalhostWorktreeLabelsSetting } from './routing/BrowserLocalhostWorktreeLabelsSetting'
 import { BrowserClientHostedRemoteSetting } from './routing/BrowserClientHostedRemoteSetting'
 import { BrowserSshWorkspaceRoutingSetting } from './routing/BrowserSshWorkspaceRoutingSetting'
@@ -137,6 +138,7 @@ export function BrowserPane({
   const showSitePermissions = matchesSettingsSearch(searchQuery, [browserSearchEntries[11]])
   const showProfileScope = matchesSettingsSearch(searchQuery, [browserSearchEntries[12]])
   const showLinkRoutingBackground = matchesSettingsSearch(searchQuery, [browserSearchEntries[13]])
+  const showExtraLinkBrowser = matchesSettingsSearch(searchQuery, [browserSearchEntries[14]])
   const showPasswords = matchesSettingsSearch(searchQuery, [getBrowserPasswordsSearchEntry(t)])
   // Browser tabs run in this desktop app; the web client has none to free.
   const showMemorySaver =
@@ -267,7 +269,8 @@ export function BrowserPane({
       showSitePermissions ||
       showLinkRouting ||
       showLinkRoutingModifier ||
-      showLinkRoutingBackground ? (
+      showLinkRoutingBackground ||
+      showExtraLinkBrowser ? (
         <SettingsGroup>
           {showHomePage ? (
             <BrowserHomePageSetting
@@ -326,6 +329,10 @@ export function BrowserPane({
               settings={settings}
               updateSettings={updateSettings}
             />
+          ) : null}
+
+          {showExtraLinkBrowser ? (
+            <BrowserExtraLinkBrowserSetting settings={settings} updateSettings={updateSettings} />
           ) : null}
         </SettingsGroup>
       ) : null}

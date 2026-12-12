@@ -231,7 +231,10 @@ export function buildFileLinkActions(
       ? buildHttpLinkActions(
           localHtmlFileDestinations(),
           (browserDestination) =>
-            openDetectedFilePath(filePath, line, column, { ...deps, browserDestination }),
+            // Local HTML files get no installed-browser row: that launcher only opens http(s).
+            browserDestination === 'installed-browser'
+              ? undefined
+              : openDetectedFilePath(filePath, line, column, { ...deps, browserDestination }),
           undefined,
           t
         )
