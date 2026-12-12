@@ -125,6 +125,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     setReturnTo(left ? botItemWalkReturnRow(left.walk, left.uid, listed) : null)
   }
   const scroll = React.useRef<HTMLDivElement | null>(null)
+  const filterTrigger = React.useRef<HTMLButtonElement | null>(null)
   const gutterResize = useRightSidebarGutterResize(scroll)
   const filteredBots = members.filter((bot) => filter.botIds?.includes(bot.id))
   const named = [
@@ -317,9 +318,19 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             working={merged.working}
             next={merged.next}
             now={clock}
+            onReturnToGroup={
+              scope === 'all'
+                ? () => {
+                    setScope('group')
+                    const focusTarget = filterTrigger.current ?? scroll.current
+                    focusTarget?.focus({ preventScroll: true })
+                  }
+                : undefined
+            }
             filter={
               members.length > 0 ? (
                 <BotItemsFilterButton
+                  triggerRef={filterTrigger}
                   items={merged.shown}
                   filter={filter}
                   onFilter={setFilter}
