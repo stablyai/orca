@@ -13,7 +13,10 @@ import { windowsRuntimeDefaultWslDistro } from '../../../../shared/execution-hos
 import { sameWslDistroName } from '../../../../shared/file-access/windows-path-access'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { WslHostStatus } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type {
+  WslHostConnectionState,
+  WslHostStatus
+} from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
 type KnownEnvironments = readonly Pick<PublicKnownRuntimeEnvironment, 'id' | 'orcadDeployment'>[]
@@ -33,7 +36,7 @@ export type DefaultWslHostFolderPick =
   | { kind: 'picked'; linuxPath: string }
   /** A runtime-default pick on a Windows drive: this computer adds it, as before the mapping. */
   | { kind: 'windows-drive'; windowsPath: string }
-  /** Cancelled, or refused with its own message. */
+  /** Cancelled, or refused or failed with its own message. */
   | { kind: 'none' }
 
 /**
@@ -85,16 +88,26 @@ export function oneClickAddHost(
  */
 export async function pickDefaultWslHostFolder(
   host: OneClickAddHost,
-  environments: KnownEnvironments
+  environments: KnownEnvironments,
+  hostState: WslHostConnectionState | undefined
 ): Promise<DefaultWslHostFolderPick> {
   const access = getWindowsPathAccess(toRuntimeExecutionHostId(host.environmentId), environments)
   if (!access) {
     return { kind: 'not-wsl' }
   }
+  if (hostState !== 'ready') {
+    // Why: a runtime call's wake only boots a host Orca stopped idle; one stopped from outside
+    // (`wsl --terminate`) stays parked or unconnected. The click is the user's, so Start it.
+    // Lazy: that module imports the store, which imports this one.
+    const { startWslHostAndReloadProjects } =
+      await import('@/runtime/hosts/wsl/wsl-host-user-start')
+    if (!(await startWslHostAndReloadProjects(host.environmentId))) {
+      return { kind: 'none' }
+    }
+  }
   let windowsDrivePath: string | null = null
   const linuxPath = await pickWslHostFolder(access, {
-    // Reads only a running host: it wakes a stopped one only while the click's gesture is
-    // active and this host owns the focused workspace. Otherwise the picker opens at the root.
+    // The host is connected by now; if the read still fails, the picker opens at the root.
     readHome: async () =>
       (await browseRuntimeServerDirectory(host.environmentId, '~')).resolvedPath,
     pickDirectory: (args) => window.api.shell.pickDirectory(args),

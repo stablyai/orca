@@ -199,7 +199,22 @@ export function createRepoAddActions(
       })
       if (host) {
         // Why: Windows' picker reaches a WSL host's distro; add its Linux path on that host (#63243).
-        const picked = await pickDefaultWslHostFolder(host, runtimeEnvironments)
+        let picked: Awaited<ReturnType<typeof pickDefaultWslHostFolder>>
+        try {
+          picked = await pickDefaultWslHostFolder(
+            host,
+            runtimeEnvironments,
+            state.wslHostStatuses[host.environmentId]?.state
+          )
+        } catch (err) {
+          // A failed add is always told; only a cancel is silent.
+          console.error('Failed to add project:', err)
+          toast.error(translate('auto.store.slices.repos.c6e022ddfc', 'Failed to add project'), {
+            description: err instanceof Error ? err.message : String(err),
+            duration: ERROR_TOAST_DURATION
+          })
+          return null
+        }
         if (picked.kind === 'picked') {
           return get().addRepoPath(picked.linuxPath, undefined, {
             runtimeEnvironmentId: host.environmentId

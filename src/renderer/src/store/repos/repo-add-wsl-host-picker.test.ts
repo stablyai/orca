@@ -18,6 +18,10 @@ vi.mock('../../runtime/rpc/calls/runtime-rpc-call', () => ({
     throw new Error('stop after the add request is built')
   }
 }))
+const connectHost = vi.hoisted(() => vi.fn<(environmentId: string) => Promise<boolean>>())
+vi.mock('@/components/status-bar/host-connections/runtime-environment-explicit-connect', () => ({
+  connectRuntimeHostAndReloadProjects: connectHost
+}))
 vi.mock('sonner', async (importOriginal) => {
   const actual = await importOriginal<typeof SonnerModule>()
   return {
@@ -82,6 +86,8 @@ describe('one-click addRepo and WSL hosts', () => {
     pickDirectory.mockReset()
     pickFolder.mockReset()
     addLocal.mockReset()
+    connectHost.mockReset()
+    connectHost.mockResolvedValue(true)
     addLocal.mockResolvedValue({ error: 'stop after the local add request' })
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     Object.defineProperty(navigator, 'userAgent', {
@@ -113,6 +119,66 @@ describe('one-click addRepo and WSL hosts', () => {
         params: { path: '/home/me/app', kind: 'git' }
       }
     ])
+  })
+
+  it.each(['idle', 'distro-stopped'] as const)(
+    'starts a %s host before picking, as after an outside `wsl --terminate`',
+    async (state) => {
+      useAppStore.setState({
+        wslHostStatuses: {
+          [WSL_ENV]: { environmentId: WSL_ENV, distro: 'Ubuntu', state, detail: null }
+        }
+      })
+      pickDirectory.mockImplementation(async () => {
+        expect(connectHost).toHaveBeenCalledWith(WSL_ENV, expect.any(String))
+        return '\\\\wsl.localhost\\Ubuntu\\home\\me\\app'
+      })
+
+      await useAppStore.getState().addRepo()
+
+      expect(connectHost).toHaveBeenCalledTimes(1)
+      expect(addRequests()).toHaveLength(1)
+    }
+  )
+
+  it('does not start a host that is already ready', async () => {
+    useAppStore.setState({
+      wslHostStatuses: {
+        [WSL_ENV]: { environmentId: WSL_ENV, distro: 'Ubuntu', state: 'ready', detail: null }
+      }
+    })
+    pickDirectory.mockResolvedValue(null)
+
+    await useAppStore.getState().addRepo()
+
+    expect(connectHost).not.toHaveBeenCalled()
+    expect(pickDirectory).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells a failed start and opens no picker', async () => {
+    useAppStore.setState({
+      wslHostStatuses: {
+        [WSL_ENV]: { environmentId: WSL_ENV, distro: 'Ubuntu', state: 'idle', detail: null }
+      }
+    })
+    connectHost.mockRejectedValue(new Error('wsl.exe failed'))
+
+    await expect(useAppStore.getState().addRepo()).resolves.toBeNull()
+
+    expect(toastError).toHaveBeenCalledWith(expect.stringContaining('start Ubuntu'))
+    expect(pickDirectory).not.toHaveBeenCalled()
+    expect(addRequests()).toEqual([])
+  })
+
+  it('tells a failure while picking instead of returning null silently', async () => {
+    pickDirectory.mockRejectedValue(new Error('dialog failed'))
+
+    await expect(useAppStore.getState().addRepo()).resolves.toBeNull()
+
+    expect(toastError).toHaveBeenCalledWith('Failed to add project', {
+      description: 'dialog failed',
+      duration: expect.any(Number)
+    })
   })
 
   it('maps a WSL Windows runtime default on this computer to its WSL host, not a bridge path', async () => {
