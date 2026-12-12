@@ -259,7 +259,8 @@
       },
       "tilingWindowMode": {
         "title": "Modo de gestor de ventanas en mosaico",
-        "description": "Oculta los botones de minimizar y maximizar y lleva las pestañas de espacios de trabajo al borde superior. Mueve y cambia el tamaño de la ventana con tu gestor de ventanas."
+        "description": "Oculta los botones de minimizar y maximizar y lleva las pestañas de espacios de trabajo al borde superior. Mueve y cambia el tamaño de la ventana con tu gestor de ventanas.",
+        "restartDescription": "Reinicia Orca para aplicar el cambio del marco de la ventana."
       },
       "reduceVisualEffects": {
         "description": "Desactiva el desenfoque detrás de diálogos y menús, y la translucidez de la ventana tras reiniciar. Ayuda en escritorios remotos y equipos sin GPU.",
@@ -815,6 +816,14 @@
         "notPng": "Los iconos del repositorio deben ser archivos PNG.",
         "tooLarge": "La imagen del icono del repositorio debe tener un tamaño máximo de 256 KB."
       }
+    },
+    "editor": {
+      "remoteJsonSchemas": "Descargar esquemas JSON",
+      "remoteJsonSchemasDescription": "Obtiene esquemas y asignaciones de nombres de archivo conocidas desde la web para la validación y el autocompletado de JSON. Desactívalo para uso sin conexión. Los esquemas del espacio de trabajo siguen funcionando.",
+      "remoteJsonSchemasKeywordSchema": "esquema",
+      "remoteJsonSchemasKeywordValidation": "validación",
+      "remoteJsonSchemasKeywordOffline": "sin conexión",
+      "remoteJsonSchemasKeywordPrivacy": "privacidad"
     },
     "editorFormatOnSave": {
       "description": "Formatea el texto antes de guardar manual o automáticamente. Configura un comando de formateo en Configuración > Proyectos. Desactivado de forma predeterminada.",
@@ -6622,7 +6631,8 @@
             "refreshing": "Actualizando…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "Clave de API · est.",
-            "apiSpendToday": "hoy {{value}}"
+            "apiSpendToday": "hoy {{value}}",
+            "showingMachine": "Mostrando uso de {{machine}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
@@ -6833,6 +6843,13 @@
             "logsHaveNoPrices": "Costo desconocido: los registros de {{provider}} no tienen precios",
             "partlyPriced": "Estimado según precios de lista de la API. Algunos modelos no tienen precio, por lo que el costo real es mayor.",
             "listPrices": "Estimado según precios de lista de la API"
+          },
+          "UsageOptionsMenu": {
+            "title": "Opciones de uso",
+            "machine": "Máquina",
+            "currentWorkspace": "Espacio de trabajo actual",
+            "unreachable": "No se puede conectar",
+            "show": "Mostrar"
           }
         }
       },
@@ -22734,6 +22751,7 @@
           "unverifiableCount": "{{value0}} con estado no disponible",
           "workingCount": "{{value0}} trabajando"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} tokens",
         "started_one": "Inició {{count}} subagente",
         "started_other": "Inició {{count}} subagentes",
@@ -27126,6 +27144,8 @@
         "timedOut": "Se agotó el tiempo de exportación"
       }
     },
+    "jsonSchemaProblems": "Problemas de JSON",
+    "jsonSchemaProblemsTruncated": "Mostrando los primeros {{shown}} de {{total}}",
     "gitBlame": {
       "uncommitted": "Cambios sin confirmar",
       "openCommitFailed": "No se pudo cargar el diff del commit",
@@ -34588,7 +34608,8 @@
         "tokenRejected": "Token rechazado",
         "privacyOn": "La privacidad de grupos está activada",
         "finishSetup": "Completar configuración",
-        "waitingForPairCode": "Esperando el código de emparejamiento"
+        "waitingForPairCode": "Esperando el código de emparejamiento",
+        "diagnosticsCopyFailed": "No se pudo copiar el diagnóstico al portapapeles"
       },
       "whoCanAsk": {
         "loadFailed": "No se pudieron cargar las personas de Telegram. Inténtalo de nuevo.",
@@ -35370,6 +35391,10 @@
     "runtime": {
       "pairServerFirst": "Empareja primero este cliente web con un servidor de Orca."
     }
+  },
+  "pullRequestTab": {
+    "openAction": "Abrir pull request",
+    "title": "Pull Request"
   },
   "relayedWsl": {
     "errors": {

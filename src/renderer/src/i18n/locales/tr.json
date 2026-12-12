@@ -967,6 +967,8 @@
         "timedOut": "Dışa aktarma zaman aşımına uğradı"
       }
     },
+    "jsonSchemaProblems": "JSON sorunları",
+    "jsonSchemaProblemsTruncated": "Toplam {{total}} sorundan ilk {{shown}} tanesi gösteriliyor",
     "diffTooLarge": {
       "title": "Dosya, diff için çok büyük",
       "detail": "Dosyanın sürümlerinden biri 10 MB’tan büyük; bu nedenle Orca dosyayı metin diff’i için yüklemiyor.",
@@ -1240,7 +1242,8 @@
       },
       "tilingWindowMode": {
         "title": "Döşemeli pencere yöneticisi modu",
-        "description": "Simge durumuna küçültme ve ekranı kaplama düğmelerini gizler, çalışma alanı sekmelerini üst kenara taşır. Pencereyi pencere yöneticinizle taşıyıp yeniden boyutlandırın."
+        "description": "Simge durumuna küçültme ve ekranı kaplama düğmelerini gizler, çalışma alanı sekmelerini üst kenara taşır. Pencereyi pencere yöneticinizle taşıyıp yeniden boyutlandırın.",
+        "restartDescription": "Pencere çerçevesi değişikliğini uygulamak için Orca’yı yeniden başlatın."
       },
       "reduceVisualEffects": {
         "description": "Yeniden başlatınca iletişim kutularının ve menülerin arkasındaki bulanıklığı ve pencere saydamlığını kapatır. Uzak masaüstlerinde ve GPU’su olmayan cihazlarda yardımcı olur.",
@@ -1783,6 +1786,14 @@
         "notPng": "Repo simgeleri PNG dosyaları olmalıdır.",
         "tooLarge": "Repo simgesi görseli 256 KB veya daha küçük olmalıdır."
       }
+    },
+    "editor": {
+      "remoteJsonSchemas": "JSON şemalarını indir",
+      "remoteJsonSchemasDescription": "JSON doğrulama ve tamamlama için web’den şemaları ve bilinen dosya adı eşlemelerini alır. Çevrimdışı kullanım için kapatın. Çalışma alanı şemaları çalışmaya devam eder.",
+      "remoteJsonSchemasKeywordSchema": "şema",
+      "remoteJsonSchemasKeywordValidation": "doğrulama",
+      "remoteJsonSchemasKeywordOffline": "çevrimdışı",
+      "remoteJsonSchemasKeywordPrivacy": "gizlilik"
     },
     "editorFormatOnSave": {
       "description": "Elle ve otomatik kaydetmeden önce metni biçimlendirin. Biçimlendirici komutunu Ayarlar > Projeler bölümünde yapılandırın. Varsayılan olarak kapalıdır.",
@@ -7501,7 +7512,8 @@
             "refreshing": "Yenileniyor…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "API anahtarı · tahm.",
-            "apiSpendToday": "bugün {{value}}"
+            "apiSpendToday": "bugün {{value}}",
+            "showingMachine": "{{machine}} kullanımı gösteriliyor"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "{{value0}}/{{value1}} güncelleniyor",
@@ -7698,6 +7710,13 @@
             "logsHaveNoPrices": "Maliyet bilinmiyor: {{provider}} günlüklerinde fiyat yok",
             "partlyPriced": "API liste fiyatlarına göre tahmin edilmiştir. Bazı modellerin fiyatı olmadığından gerçek maliyet daha yüksektir.",
             "listPrices": "API liste fiyatlarına göre tahmin edilmiştir"
+          },
+          "UsageOptionsMenu": {
+            "title": "Kullanım seçenekleri",
+            "machine": "Makine",
+            "currentWorkspace": "Mevcut çalışma alanı",
+            "unreachable": "Ulaşılamıyor",
+            "show": "Göster"
           }
         }
       },
@@ -23623,6 +23642,7 @@
           "unverifiableCount": "Durum bilgisi alınamıyor: {{value0}}",
           "workingCount": "{{value0}} çalışıyor"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} token",
         "unnamed": "Alt ajan",
         "started_one": "{{count}} alt ajan başlatıldı",
@@ -33796,7 +33816,8 @@
         "tokenRejected": "Belirteç reddedildi",
         "privacyOn": "Grup gizliliği açık",
         "finishSetup": "Kurulumu tamamla",
-        "waitingForPairCode": "Eşleştirme kodu bekleniyor"
+        "waitingForPairCode": "Eşleştirme kodu bekleniyor",
+        "diagnosticsCopyFailed": "Tanılama verileri panoya kopyalanamadı"
       },
       "whoCanAsk": {
         "loadFailed": "Telegram kişileri yüklenemedi. Yeniden deneyin.",
@@ -34770,6 +34791,10 @@
     "runtime": {
       "pairServerFirst": "Önce bu web istemcisini bir Orca sunucusuyla eşleştirin."
     }
+  },
+  "pullRequestTab": {
+    "openAction": "Pull request’i aç",
+    "title": "Pull Request"
   },
   "relayedWsl": {
     "errors": {

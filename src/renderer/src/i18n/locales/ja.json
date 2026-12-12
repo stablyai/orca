@@ -287,7 +287,8 @@
       },
       "tilingWindowMode": {
         "title": "タイル型ウィンドウマネージャーモード",
-        "description": "最小化ボタンと最大化ボタンを非表示にし、ワークスペースのタブを上端に移動します。ウィンドウの移動とサイズ変更はウィンドウマネージャーで行います。"
+        "description": "最小化ボタンと最大化ボタンを非表示にし、ワークスペースのタブを上端に移動します。ウィンドウの移動とサイズ変更はウィンドウマネージャーで行います。",
+        "restartDescription": "ウィンドウ枠の変更を適用するには、Orca を再起動してください。"
       },
       "uiZoom": {
         "zoomOut": "ズームアウト",
@@ -951,6 +952,14 @@
         "notPng": "リポジトリアイコンには PNG ファイルを使用してください。",
         "tooLarge": "リポジトリアイコンの画像は 256 KB 以下にしてください。"
       }
+    },
+    "editor": {
+      "remoteJsonSchemas": "JSON スキーマをダウンロード",
+      "remoteJsonSchemasDescription": "JSON の検証と補完のために、Web からスキーマと既知のファイル名マッピングを取得します。オフラインで使用する場合はオフにしてください。ワークスペースのスキーマは引き続き機能します。",
+      "remoteJsonSchemasKeywordSchema": "スキーマ",
+      "remoteJsonSchemasKeywordValidation": "検証",
+      "remoteJsonSchemasKeywordOffline": "オフライン",
+      "remoteJsonSchemasKeywordPrivacy": "プライバシー"
     },
     "windowMaterial": {
       "description": "半透明のターミナルの背後に表示されるものです。再起動が必要です。",
@@ -6507,7 +6516,8 @@
             "refreshing": "更新中…",
             "apiSpendTokens": "{{tokens}} トークン",
             "apiKeyEstimate": "API キー · 推定",
-            "apiSpendToday": "本日 {{value}}"
+            "apiSpendToday": "本日 {{value}}",
+            "showingMachine": "{{machine}} の使用量を表示中"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "{{value0}}/{{value1}}を更新中",
@@ -6702,6 +6712,13 @@
             "logsHaveNoPrices": "コスト不明：{{provider}} のログに価格情報がありません",
             "partlyPriced": "API の定価に基づく推定値です。価格情報のないモデルが含まれるため、実際のコストはこれより高くなります。",
             "listPrices": "API の定価に基づく推定値"
+          },
+          "UsageOptionsMenu": {
+            "title": "使用量オプション",
+            "machine": "マシン",
+            "currentWorkspace": "現在のワークスペース",
+            "unreachable": "接続できません",
+            "show": "表示"
           }
         }
       },
@@ -26640,6 +26657,8 @@
         "timedOut": "エクスポートがタイムアウトしました"
       }
     },
+    "jsonSchemaProblems": "JSON の問題",
+    "jsonSchemaProblemsTruncated": "全 {{total}} 件中最初の {{shown}} 件を表示",
     "gitBlame": {
       "uncommitted": "未コミットの変更",
       "openCommitFailed": "コミットの差分を読み込めませんでした",
@@ -34064,7 +34083,8 @@
         "tokenRejected": "トークン拒否",
         "privacyOn": "グループプライバシーがオン",
         "finishSetup": "設定を完了",
-        "waitingForPairCode": "ペアリングコードを待機中"
+        "waitingForPairCode": "ペアリングコードを待機中",
+        "diagnosticsCopyFailed": "診断情報をクリップボードにコピーできませんでした"
       },
       "whoCanAsk": {
         "loadFailed": "Telegram からユーザーを読み込めませんでした。もう一度お試しください。",
@@ -34771,6 +34791,10 @@
     "runtime": {
       "pairServerFirst": "まずこの Web クライアントを Orca サーバーとペアリングしてください。"
     }
+  },
+  "pullRequestTab": {
+    "openAction": "プルリクエストを開く",
+    "title": "プルリクエスト"
   },
   "relayedWsl": {
     "errors": {

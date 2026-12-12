@@ -878,7 +878,8 @@
       },
       "tilingWindowMode": {
         "title": "Mode gestionnaire de fenêtres en mosaïque",
-        "description": "Masquer les boutons Réduire et Agrandir et placer les onglets des espaces de travail en haut. Déplacez et redimensionnez la fenêtre avec votre gestionnaire de fenêtres."
+        "description": "Masquer les boutons Réduire et Agrandir et placer les onglets des espaces de travail en haut. Déplacez et redimensionnez la fenêtre avec votre gestionnaire de fenêtres.",
+        "restartDescription": "Redémarrez Orca pour appliquer le changement de cadre de fenêtre."
       },
       "reduceVisualEffects": {
         "description": "Désactiver le flou derrière les boîtes de dialogue et les menus, et la translucidité de la fenêtre après un redémarrage. Utile pour les bureaux à distance et les machines sans GPU.",
@@ -1434,6 +1435,14 @@
         "notPng": "Les icônes de dépôt doivent être des fichiers PNG.",
         "tooLarge": "L’image de l’icône du dépôt doit faire 256 Ko maximum."
       }
+    },
+    "editor": {
+      "remoteJsonSchemas": "Télécharger les schémas JSON",
+      "remoteJsonSchemasDescription": "Récupère les schémas et les associations de noms de fichiers connus depuis le Web pour la validation et la complétion JSON. Désactivez cette option pour une utilisation hors ligne. Les schémas de l’espace de travail continuent de fonctionner.",
+      "remoteJsonSchemasKeywordSchema": "schéma",
+      "remoteJsonSchemasKeywordValidation": "validation",
+      "remoteJsonSchemasKeywordOffline": "hors ligne",
+      "remoteJsonSchemasKeywordPrivacy": "confidentialité"
     },
     "editorFormatOnSave": {
       "description": "Formate le texte avant les enregistrements manuels et automatiques. Configurez une commande de formatage dans Paramètres > Projets. Désactivé par défaut.",
@@ -7238,7 +7247,8 @@
             "refreshing": "Actualisation…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "Clé API · est.",
-            "apiSpendToday": "aujourd’hui {{value}}"
+            "apiSpendToday": "aujourd’hui {{value}}",
+            "showingMachine": "Affichage de l’utilisation de {{machine}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Mise à jour de {{value0}}/{{value1}}",
@@ -7452,6 +7462,13 @@
             "logsHaveNoPrices": "Coût inconnu : les journaux de {{provider}} ne contiennent pas de tarifs",
             "partlyPriced": "Estimé selon les tarifs catalogue de l’API. Certains modèles n’ont pas de tarif, le coût réel est donc plus élevé.",
             "listPrices": "Estimé selon les tarifs catalogue de l’API"
+          },
+          "UsageOptionsMenu": {
+            "title": "Options d’utilisation",
+            "machine": "Machine",
+            "currentWorkspace": "Espace de travail actuel",
+            "unreachable": "Injoignable",
+            "show": "Afficher"
           }
         }
       },
@@ -23526,6 +23543,7 @@
           "unverifiableCount": "{{value0}} au statut indisponible",
           "workingCount": "{{value0}} fonctionne"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} tokens",
         "unnamed": "Sous-agent",
         "started_one": "A lancé {{count}} sous-agent",
@@ -27310,6 +27328,8 @@
         "timedOut": "Délai d’exportation dépassé"
       }
     },
+    "jsonSchemaProblems": "Problèmes JSON",
+    "jsonSchemaProblemsTruncated": "Affichage des {{shown}} premiers sur {{total}}",
     "gitBlame": {
       "uncommitted": "Modifications non validées",
       "openCommitFailed": "Impossible de charger le diff du commit",
@@ -34588,7 +34608,8 @@
         "tokenRejected": "Jeton rejeté",
         "privacyOn": "Confidentialité de groupe activée",
         "finishSetup": "Terminer la configuration",
-        "waitingForPairCode": "En attente du code d’appairage"
+        "waitingForPairCode": "En attente du code d’appairage",
+        "diagnosticsCopyFailed": "Impossible de copier les diagnostics dans le presse-papiers"
       },
       "whoCanAsk": {
         "loadFailed": "Impossible de charger les personnes depuis Telegram. Réessayez.",
@@ -35370,6 +35391,10 @@
     "runtime": {
       "pairServerFirst": "Appairez d'abord ce client web avec un serveur Orca."
     }
+  },
+  "pullRequestTab": {
+    "openAction": "Ouvrir la pull request",
+    "title": "Pull Request"
   },
   "relayedWsl": {
     "errors": {

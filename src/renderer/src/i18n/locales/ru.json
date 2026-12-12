@@ -1048,6 +1048,8 @@
         "timedOut": "Время ожидания экспорта истекло"
       }
     },
+    "jsonSchemaProblems": "Проблемы JSON",
+    "jsonSchemaProblemsTruncated": "Показаны первые {{shown}} из {{total}}",
     "gitBlame": {
       "uncommitted": "Незакоммиченные изменения",
       "openCommitFailed": "Не удалось загрузить различия коммита",
@@ -1316,7 +1318,8 @@
       },
       "tilingWindowMode": {
         "title": "Режим тайлингового оконного менеджера",
-        "description": "Скрывает кнопки сворачивания и разворачивания и переносит вкладки рабочих пространств к верхнему краю. Перемещайте окно и меняйте его размер через оконный менеджер."
+        "description": "Скрывает кнопки сворачивания и разворачивания и переносит вкладки рабочих пространств к верхнему краю. Перемещайте окно и меняйте его размер через оконный менеджер.",
+        "restartDescription": "Перезапустите Orca, чтобы применить изменение рамки окна."
       },
       "reduceVisualEffects": {
         "description": "Отключить размытие за диалогами и меню, а после перезапуска — прозрачность окна. Помогает на удалённых рабочих столах и компьютерах без GPU.",
@@ -1881,6 +1884,14 @@
         "notPng": "Значки репозитория должны быть файлами PNG.",
         "tooLarge": "Размер изображения значка репозитория не должен превышать 256 КБ."
       }
+    },
+    "editor": {
+      "remoteJsonSchemas": "Загружать JSON-схемы",
+      "remoteJsonSchemasDescription": "Загружает схемы и известные сопоставления имён файлов из сети для проверки и автодополнения JSON. Отключите для работы офлайн. Схемы рабочего пространства продолжат работать.",
+      "remoteJsonSchemasKeywordSchema": "схема",
+      "remoteJsonSchemasKeywordValidation": "проверка",
+      "remoteJsonSchemasKeywordOffline": "офлайн",
+      "remoteJsonSchemasKeywordPrivacy": "конфиденциальность"
     },
     "editorFormatOnSave": {
       "description": "Форматировать текст перед ручным и автоматическим сохранением. Настройте команду форматирования в разделе «Настройки > Проекты». По умолчанию выключено.",
@@ -7783,7 +7794,8 @@
             "refreshing": "Обновление…",
             "apiSpendTokens": "{{tokens}} ток.",
             "apiKeyEstimate": "API-ключ · прибл.",
-            "apiSpendToday": "сегодня {{value}}"
+            "apiSpendToday": "сегодня {{value}}",
+            "showingMachine": "Показано использование с {{machine}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Обновление {{value0}}/{{value1}}",
@@ -8010,6 +8022,13 @@
             "logsHaveNoPrices": "Стоимость неизвестна: в журналах {{provider}} нет цен",
             "partlyPriced": "Оценка по прайсу API. Для некоторых моделей цена неизвестна, поэтому реальная стоимость выше.",
             "listPrices": "Оценка по прайсу API"
+          },
+          "UsageOptionsMenu": {
+            "title": "Параметры использования",
+            "machine": "Компьютер",
+            "currentWorkspace": "Текущее рабочее пространство",
+            "unreachable": "Не удаётся связаться",
+            "show": "Показать"
           }
         }
       },
@@ -24449,6 +24468,7 @@
           "unverifiableCount": "Статус недоступен: {{value0}}",
           "workingCount": "Работают: {{value0}}"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "Токенов: {{value0}}",
         "unnamed": "Дочерний агент",
         "started_one": "Запущен {{count}} дочерний агент",
@@ -35025,7 +35045,8 @@
         "tokenRejected": "Токен отклонён",
         "privacyOn": "Приватность в группах включена",
         "finishSetup": "Завершить настройку",
-        "waitingForPairCode": "Ожидание кода сопряжения"
+        "waitingForPairCode": "Ожидание кода сопряжения",
+        "diagnosticsCopyFailed": "Не удалось скопировать диагностику в буфер обмена"
       },
       "whoCanAsk": {
         "loadFailed": "Не удалось загрузить список пользователей Telegram. Повторите попытку.",
@@ -35970,6 +35991,10 @@
     "runtime": {
       "pairServerFirst": "Сначала выполните сопряжение этого веб-клиента с сервером Orca."
     }
+  },
+  "pullRequestTab": {
+    "openAction": "Открыть пул-реквест",
+    "title": "Пул-реквест"
   },
   "relayedWsl": {
     "errors": {
