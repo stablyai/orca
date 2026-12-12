@@ -1,10 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { createSequencedSetupAgentCommands } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
-import { createSetupCompletionScanner } from '../../orchestration/workers/launch/setup-completion-signal'
+import {
+  buildObservedSetupCommand,
+  createSetupCompletionScanner
+} from '../../orchestration/workers/launch/setup-completion-signal'
 import {
   provisionWorktreeTerminals,
   type WorktreeProvisionTerminalOptions
@@ -63,6 +66,50 @@ it.skipIf(process.platform === 'win32')(
         exitCode = code
       }).scan(output)
       expect(exitCode).toBe(3)
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'tracked setup and its gated agent keep the terminal PATH',
+  () => {
+    const directory = mkdtempSync(join(tmpdir(), 'orca-tracked-setup-path-'))
+    try {
+      for (const source of ['terminal', 'profile']) {
+        mkdirSync(join(directory, source))
+        writeFileSync(join(directory, source, 'tool'), `#!/bin/sh\necho ${source}\n`)
+        chmodSync(join(directory, source, 'tool'), 0o755)
+      }
+      writeFileSync(
+        join(directory, '.bash_profile'),
+        `export PATH="${join(directory, 'profile')}:$PATH"\n`
+      )
+      const runnerScriptPath = join(directory, 'setup.sh')
+      writeFileSync(runnerScriptPath, 'echo "setup:$(tool)"\n')
+      const run = (command: string, env?: Record<string, string>): string =>
+        execFileSync('bash', ['-c', command], {
+          env: {
+            ...process.env,
+            HOME: directory,
+            PATH: `${join(directory, 'terminal')}:${process.env.PATH}`,
+            ...env
+          },
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore']
+        })
+      const sequenced = createSequencedSetupAgentCommands({
+        runnerScriptPath,
+        startupCommand: 'echo "agent:$(tool)"',
+        platform: 'posix'
+      })
+
+      expect(run(buildObservedSetupCommand(runnerScriptPath, 'posix', 'token').command)).toContain(
+        'setup:terminal'
+      )
+      expect(run(sequenced.setupCommand, sequenced.setupEnv)).toContain('setup:terminal')
+      expect(run(sequenced.startupCommand, sequenced.startupEnv)).toContain('agent:terminal')
     } finally {
       rmSync(directory, { recursive: true, force: true })
     }

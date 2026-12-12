@@ -27,6 +27,7 @@ import { modelUnavailableSentence } from './agent-session-model-failure-words'
 import { quotingPersonDetail } from './agent-session-failure-quoted-detail'
 import { requestTimeoutSeconds } from './agent-session-request-timeout'
 import { namingAgent, SETUP_REFUSAL_SENTENCES } from './agent-session-setup-refusal-words'
+import { mcpServerFailureLead } from './agent-session-mcp-server-failure'
 import {
   DISPATCH_REJECTED_CANCELLED,
   DISPATCH_REJECTED_CODEX_QUEUE_FULL,
@@ -154,7 +155,7 @@ function couldNot(verb: 'couldNotStart' | 'couldNotRestart'): Sentence {
     return joinSentences(
       code && !START_REFUSAL_RESUMABLE[code]
         ? [failed, say('startNewChat')]
-        : [failed, ...startRetry(say, context)]
+        : [...mcpServerFailureLead(fact, say, failed), ...startRetry(say, context)]
     )
   }
 }
@@ -165,6 +166,8 @@ const FAILURE_SENTENCES = {
     joinSentences([say('providerStartFailed', agent(say, context)), ...startRetry(say, context)]),
   savedConversationMissing: (context, _fact, _surface, say) =>
     joinSentences([say('savedConversationMissing', agent(say, context)), say('startNewChat')]),
+  claudeBackgroundSessionOwned: (context, _fact, _surface, say) =>
+    joinSentences([say('claudeBackgroundSessionOwned'), ...startRetry(say, context)]),
   startFailed: couldNot('couldNotStart'),
   notSignedIn: (context, fact, surface, say) => notSignedInSentence(context, fact, say, surface),
   cliMissing: (context, _fact, _surface, say) => cliMissingSentence(context, say),
@@ -202,6 +205,7 @@ const FAILURE_SENTENCES = {
   providerUnavailable: namingAgent('providerUnavailable'),
   providerSafetyStopped: namingAgent('providerSafetyStopped'),
   providerResponseFailed: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
+  permissionCheckUnavailable: namingAgent('permissionCheckUnavailable'),
   contextFull: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
   providerRejected: quotingForAgent('providerRejected', 'providerRejectedQuoted'),
   pluginInputRequired: (context, fact, _surface, say) =>
@@ -271,7 +275,9 @@ const FAILURE_SENTENCES = {
       resetWords: context.usageLimitReset
     }),
   previousExitUnverifiable: namingAgent('previousExitUnverifiable'),
-  sessionNotRestored: namingAgent('sessionNotRestored')
+  sessionNotRestored: namingAgent('sessionNotRestored'),
+  sessionRestoredWithHistory: namingAgent('sessionRestoredWithHistory'),
+  sessionBackendChanged: (_context, _fact, _surface, say) => say('sessionBackendChanged')
 } satisfies Record<AgentSessionFailureKind, Sentence>
 
 /** The sentence a person reads for this fact on this surface; never a marker. */

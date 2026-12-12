@@ -3,8 +3,10 @@ import { Loader2, Search, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
+import { SortableAccountRows, type SavedAccountReorder } from './sortable-account-rows'
 
 export function AccountRowActionButton({
   icon,
@@ -53,7 +55,7 @@ export function AccountRowActionButton({
   )
 }
 
-export function SavedAccountList<T>({
+export function SavedAccountList<T extends { id: string }>({
   accounts,
   getSearchText,
   renderAccount,
@@ -62,17 +64,19 @@ export function SavedAccountList<T>({
   t = translate,
   searchPlaceholder,
   searchAriaLabel,
-  className
+  className,
+  reorder
 }: {
   accounts: readonly T[]
   getSearchText: (account: T) => string
-  renderAccount: (account: T) => React.ReactNode
+  renderAccount: (account: T, orderHandle?: React.ReactNode) => React.ReactNode
   emptyState?: React.ReactNode
   resetKey?: string
   t?: Translate
   searchPlaceholder?: string
   searchAriaLabel?: string
   className?: string
+  reorder?: SavedAccountReorder<T>
 }): React.JSX.Element | null {
   if (accounts.length === 0) {
     return emptyState ? <>{emptyState}</> : null
@@ -89,6 +93,7 @@ export function SavedAccountList<T>({
       searchPlaceholder={searchPlaceholder}
       searchAriaLabel={searchAriaLabel}
       className={className}
+      reorder={reorder}
     />
   )
 }
@@ -143,22 +148,24 @@ function AccountListScroller({ children }: { children: React.ReactNode }): React
   )
 }
 
-function SavedAccountListBody<T>({
+function SavedAccountListBody<T extends { id: string }>({
   accounts,
   getSearchText,
   renderAccount,
   t,
   searchPlaceholder,
   searchAriaLabel,
-  className
+  className,
+  reorder
 }: {
   accounts: readonly T[]
   getSearchText: (account: T) => string
-  renderAccount: (account: T) => React.ReactNode
+  renderAccount: (account: T, orderHandle?: React.ReactNode) => React.ReactNode
   t: Translate
   searchPlaceholder?: string
   searchAriaLabel?: string
   className?: string
+  reorder?: SavedAccountReorder<T>
 }): React.JSX.Element {
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -170,6 +177,7 @@ function SavedAccountListBody<T>({
         normalizeSearchValue(getSearchText(account)).includes(normalizedQuery)
       )
     : accounts
+  const canReorder = reorder && accounts.length > 1 && !normalizedQuery
 
   const placeholder = searchPlaceholder ?? t('accounts.search.placeholder', 'Search accounts…')
   const ariaLabel = searchAriaLabel ?? t('accounts.search.ariaLabel', 'Search accounts')
@@ -186,7 +194,7 @@ function SavedAccountListBody<T>({
     <div className={cn('@container space-y-2', className)}>
       <div className="flex h-[34px] w-full items-center gap-2 rounded-md border border-border/70 bg-muted/20 pl-3 pr-2 transition-colors focus-within:border-foreground/50">
         <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <input
+        <ImeInput
           ref={inputRef}
           type="text"
           value={query}
@@ -251,7 +259,16 @@ function SavedAccountListBody<T>({
         </div>
       ) : (
         <AccountListScroller>
-          {filteredAccounts.map((account) => renderAccount(account))}
+          {canReorder ? (
+            <SortableAccountRows
+              accounts={filteredAccounts}
+              renderAccount={renderAccount}
+              reorder={reorder}
+              t={t}
+            />
+          ) : (
+            filteredAccounts.map((account) => renderAccount(account))
+          )}
         </AccountListScroller>
       )}
     </div>

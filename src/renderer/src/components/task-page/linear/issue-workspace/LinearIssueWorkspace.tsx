@@ -1,9 +1,13 @@
+import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import React, { useCallback, useMemo } from 'react'
 import * as VisuallyHidden from 'radix-ui/visually-hidden'
 
 import { LinearIssueTextEditor } from '@/components/task-page/linear/issue-workspace/LinearIssueTextEditor'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { findLinearIssueWorkspaceAttachment } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
+import {
+  findScopedLinearAttachment,
+  linearIssueWorkspaceCandidates
+} from '@/lib/work-items/linear/linear-issue-workspace-attachment'
 import { openLinearIssueWorkspaceOrStart } from '@/lib/work-items/linear/linear-issue-workspace-open'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -17,6 +21,7 @@ import { LinearIssueSubIssues } from './linear-issue-sub-issues'
 import { useLinearIssueWorkspaceDetail } from './linear-issue-workspace-detail-state'
 import { LinearIssueWorkspaceHeader } from './linear-issue-workspace-header'
 import { LinearIssueWorkspaceSidebar } from './linear-issue-workspace-sidebar'
+import { useShallow } from 'zustand/react/shallow'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
@@ -38,6 +43,7 @@ type LinearIssueWorkspaceIssueProps = Omit<
   variant: 'sheet' | 'page'
   backLabel: string
   requestKey: string
+  hostEnvId: string | null | undefined
 }
 
 function LinearIssueWorkspaceIssue({
@@ -48,21 +54,34 @@ function LinearIssueWorkspaceIssue({
   variant,
   backLabel,
   sourceContext,
+  hostEnvId,
   requestKey
 }: LinearIssueWorkspaceIssueProps): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
-  const providerSettings = sourceContext ?? defaultScopeSource(settings)
+  const providerSettings = useMemo(
+    () => sourceContext ?? defaultScopeSource({ activeRuntimeEnvironmentId: hostEnvId }),
+    [sourceContext, hostEnvId]
+  )
   const allWorktrees = useAllWorktrees()
   const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
-  const attachmentWorkspaces = useMemo(
-    () => [...allWorktrees, ...folderWorkspaces.map(folderWorkspaceToWorktree)],
-    [allWorktrees, folderWorkspaces]
-  )
   const detail = useLinearIssueWorkspaceDetail({ issue, providerSettings, requestKey })
+  const candidates = useMemo(
+    () =>
+      linearIssueWorkspaceCandidates(
+        [...allWorktrees, ...folderWorkspaces.map(folderWorkspaceToWorktree)],
+        detail.displayed.identifier
+      ),
+    [allWorktrees, folderWorkspaces, detail.displayed.identifier]
+  )
+  // Only a tie can change the winning workspace when activity changes.
+  const matches = useAppStore(
+    useShallow((state) =>
+      candidates.length > 1 ? withWorkspaceActivityStamps(candidates, state) : candidates
+    )
+  )
   const attachedWorkspace = useMemo(
-    () => findLinearIssueWorkspaceAttachment(attachmentWorkspaces, detail.displayed),
-    [attachmentWorkspaces, detail.displayed]
+    () => findScopedLinearAttachment(matches, detail.displayed),
+    [matches, detail.displayed]
   )
   const attachedWorkspaceLabel = attachedWorkspace
     ? getWorktreeAttachmentLabel(attachedWorkspace)
@@ -165,7 +184,7 @@ export default function LinearIssueWorkspace({
   backLabel = 'Back',
   sourceContext
 }: LinearIssueWorkspaceProps): React.JSX.Element {
-  const settings = useAppStore((state) => state.settings)
+  const hostEnvId = useAppStore((state) => state.settings?.activeRuntimeEnvironmentId)
   if (!issue) {
     if (variant === 'page') {
       return (
@@ -174,7 +193,7 @@ export default function LinearIssueWorkspace({
     }
     return <Sheet open={false} onOpenChange={(open) => !open && onClose()} />
   }
-  const requestKey = `${sourceContext?.hostId ?? settings?.activeRuntimeEnvironmentId ?? 'local'}:${issue.workspaceId ?? 'selected'}:${issue.id}`
+  const requestKey = `${sourceContext?.hostId ?? hostEnvId ?? 'local'}:${issue.workspaceId ?? 'selected'}:${issue.id}`
   return (
     <LinearIssueWorkspaceIssue
       key={requestKey}
@@ -186,6 +205,7 @@ export default function LinearIssueWorkspace({
       backLabel={backLabel}
       sourceContext={sourceContext}
       requestKey={requestKey}
+      hostEnvId={hostEnvId}
     />
   )
 }

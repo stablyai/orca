@@ -91,6 +91,17 @@ export function reconcileClientOwnedTabPlacement(
 ): ClientOwnedPlacementResult {
   const layoutGroupIds = collectClientLayoutGroupIds(input.currentLayout)
   const rekeyTabId = (tabId: string): string => input.rekeyedTabIds.get(tabId) ?? tabId
+  const dedupeOrder = (tabIds: readonly string[]): string[] => {
+    const seen = new Set<string>()
+    const next: string[] = []
+    for (const tabId of tabIds) {
+      if (!seen.has(tabId)) {
+        seen.add(tabId)
+        next.push(tabId)
+      }
+    }
+    return next
+  }
   const working = new Map<string, WorkingGroup>()
   const groupOrder: string[] = []
   for (const group of input.currentGroups) {
@@ -99,7 +110,7 @@ export function reconcileClientOwnedTabPlacement(
         ? group
         : {
             ...group,
-            tabOrder: group.tabOrder.map(rekeyTabId),
+            tabOrder: dedupeOrder(group.tabOrder.map(rekeyTabId)),
             activeTabId: group.activeTabId ? rekeyTabId(group.activeTabId) : group.activeTabId,
             recentTabIds: (group.recentTabIds ?? []).map(rekeyTabId)
           }

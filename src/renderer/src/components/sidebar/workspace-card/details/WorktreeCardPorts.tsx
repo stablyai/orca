@@ -101,7 +101,6 @@ function PortAction({
 
 function WorktreePortRow({ port }: { port: WorkspacePort }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
   const localhostLabelRoute = useLocalhostLabelRouteForPort(port)
 
   const createBrowserTab = useAppStore((s) => s.createBrowserTab)
@@ -129,7 +128,7 @@ function WorktreePortRow({ port }: { port: WorkspacePort }): React.JSX.Element {
       event.stopPropagation()
       recordFeatureInteraction('ports')
       const openInOrcaBrowser = resolvePortOpenInOrcaBrowser({
-        settings,
+        settings: useAppStore.getState().settings,
         // Only pointer clicks carry system-browser modifier intent; keyboard activation has detail zero.
         event: event.detail > 0 ? event : null,
         isMac: navigator.userAgent.includes('Mac')
@@ -159,8 +158,7 @@ function WorktreePortRow({ port }: { port: WorkspacePort }): React.JSX.Element {
       localhostLabelRoute,
       recordFeatureInteraction,
       runtimeTarget,
-      setRemoteBrowserPageHandle,
-      settings
+      setRemoteBrowserPageHandle
     ]
   )
 

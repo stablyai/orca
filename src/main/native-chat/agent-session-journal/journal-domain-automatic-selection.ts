@@ -24,6 +24,8 @@ export function selectJournalAutomaticSubmission(
       !child.stopping &&
       selection.authority.child?.fence === child.fence
     ),
-    selection.mailJoinsTurn
+    selection.mailJoinsTurn,
+    selection.picks,
+    selection.takesSendNow === true
   )
 }

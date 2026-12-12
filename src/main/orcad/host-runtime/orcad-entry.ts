@@ -7,10 +7,14 @@ import { prepareOrcadSecretStoreAndMigrate } from '../credentials/orcad-secret-s
 import type { OrcadHandle, OrcadOptions } from '../serve-startup/orcad-start-contract'
 import { stampRuntimeSourceEnv } from '../../../shared/remote-runtime/host-catalog/runtime-source-env'
 import { ORCA_SERVE_SUPERVISED_ENV } from '../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
+import { trackManagedProviderRelayOwnership } from '../../provider-relay/provider-relay-ownership'
 
 /** Resolve after transport readiness publishes the desktop-compatible serve payload. */
 export async function startOrcad(options: OrcadOptions = {}): Promise<OrcadHandle> {
   installOrcadHostAdapters()
+  trackManagedProviderRelayOwnership()
+  // Worker-row writers read the boot id synchronously; prime it before any worker starts.
+  void import('../../system/system-boot').then(({ readSystemBootId }) => readSystemBootId())
   // Inherited terminal identity must not fence orcad’s CLI children to the launching desktop.
   stampRuntimeSourceEnv(process.env, null)
   const userDataPath = resolveUserDataPath()

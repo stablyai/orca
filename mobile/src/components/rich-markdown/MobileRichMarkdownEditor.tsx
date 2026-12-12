@@ -45,6 +45,7 @@ function MobileRichMarkdownEditorWebInner({
   editable,
   onChange,
   onOpenLink,
+  onOpenFile,
   loadImageSource,
   formatRowBottom,
   onEditingChange
@@ -110,6 +111,7 @@ function MobileRichMarkdownEditorWebInner({
     onChange,
     onFormatStateChange: setFormatState,
     onOpenLink: openLink,
+    onOpenFile,
     transport
   })
 
@@ -230,7 +232,7 @@ function MobileRichMarkdownEditorWebInner({
 export const MobileRichMarkdownEditor = memo(MobileRichMarkdownEditorWebInner)
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  container: { flex: 1, minHeight: 0, backgroundColor: colors.bgBase },
+  container: { flex: 1, minHeight: 0, backgroundColor: colors.chatCanvas },
   hostFrame: { flex: 1, minHeight: 0 },
-  host: { flex: 1, minHeight: 0, backgroundColor: colors.bgBase }
+  host: { flex: 1, minHeight: 0, backgroundColor: colors.chatCanvas }
 }))

@@ -6,6 +6,8 @@ import { publishHeadlessRuntimeGraph } from '../../runtime/session-graph/headles
 import { OffscreenBrowserBackend } from '../../browser/backends/offscreen-browser-backend'
 import { memorySaverIdleMs } from '../../browser/backends/offscreen-page-idle-freeing'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { setAgentBrowserUseEnabledResolver } from '../../browser/browser-team-policy'
+import { setGiteaApiBaseUrlResolver } from '../../gitea/auth-config'
 import { startMainProcessRelayService } from '../cloud-startup/main-process-relay-startup'
 import type { ServeOptions } from '../serve-launch/serve-options'
 import { printServeReady } from '../serve-launch/main-process-serve'
@@ -28,6 +30,8 @@ import { getBrowserIdentityModeStatus } from '../../browser/identity/mode/browse
 import { chatJournalHostServing } from './chat-journal-startup'
 import { e2eHeadlessServeWithoutBrowser } from '../serve-launch/e2e-headless-serve-without-browser'
 import { settleDesktopActivation } from './runtime-launch-activation'
+import { setRepoRemoteClientNotifier } from '../../ipc/repos/repos-changed-notification'
+import { startLazyFolderRepoGitUpgradeWatch } from '../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade'
 
 type RuntimeService = NonNullable<typeof state.core.runtime>
 
@@ -37,6 +41,10 @@ export async function launchServeMode(
   serveOptions: ServeOptions
 ): Promise<void> {
   // Headless serve has no first paint to prioritize; apply persisted proxy before relay/CLI/RPC fetchers.
+  setAgentBrowserUseEnabledResolver(
+    () => state.store?.getSettings().agentBrowserUseEnabled !== false
+  )
+  setGiteaApiBaseUrlResolver(() => state.store?.getSettings().giteaApiBaseUrl)
   await state.initialProxyApplicationReady
   connectMainProcessConnectorCloud()
   // Give WSL registration brief migration time without letting slow repair hold all RPC readiness.
@@ -95,6 +103,10 @@ export async function launchServeMode(
   await registerCliForHeadlessServe()
   // Headless automation cannot wait for a renderer that never opens.
   state.core.automations?.start()
+  // No window attaches here, so wire paired-client repo notifications and the Folder-to-Git upgrade watch
+  // that desktop starts with its window; otherwise Folder projects with a .git never upgrade (#59360).
+  setRepoRemoteClientNotifier(runtime)
+  startLazyFolderRepoGitUpgradeWatch(state.store!, null)
   // Arm history-removal GC without a window so interrupted serve deletions do not leak until desktop launch.
   void scheduleAllPendingHistoryTreeRemovals()
   emitServeBrowserIdentityActionLine(getBrowserIdentityModeStatus())

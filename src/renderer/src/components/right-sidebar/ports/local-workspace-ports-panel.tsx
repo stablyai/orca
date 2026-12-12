@@ -55,7 +55,6 @@ export function LocalWorkspacePortsPanel({
   const activeWorktree = useActiveWorktree()
   // Use workspace repoId directly because folder workspaces have only a synthetic ID, not a repo row.
   const activeRepoId = activeWorktree?.repoId ?? null
-  const settings = useAppStore((s) => s.settings)
   const createBrowserTab = useAppStore((s) => s.createBrowserTab)
   const setRemoteBrowserPageHandle = useAppStore((s) => s.setRemoteBrowserPageHandle)
   const scansByKey = useAppStore((s) => s.workspacePortScansByKey)
@@ -221,7 +220,7 @@ export function LocalWorkspacePortsPanel({
         createBrowserTab,
         setRemoteBrowserPageHandle,
         openInOrcaBrowser: resolvePortOpenInOrcaBrowser({
-          settings,
+          settings: useAppStore.getState().settings,
           event,
           isMac: navigator.userAgent.includes('Mac')
         }),
@@ -237,7 +236,7 @@ export function LocalWorkspacePortsPanel({
         )
       }
     },
-    [activeWorktree?.id, createBrowserTab, runtimeTarget, setRemoteBrowserPageHandle, settings]
+    [activeWorktree?.id, createBrowserTab, runtimeTarget, setRemoteBrowserPageHandle]
   )
 
   const handleForwardPort = useCallback(

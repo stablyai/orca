@@ -6,6 +6,7 @@ import {
   withBotThreadPaneHover
 } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { useAppStore } from '@/store/index'
+import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { resolveTerminalLigaturesEnabled } from '../../../../../shared/terminal/appearance/terminal-ligatures'
 import { resolveTerminalFontWeights } from '../../../../../shared/terminal/appearance/terminal-fonts'
 import { normalizeTerminalLineHeight } from '../../../../../shared/terminal/appearance/terminal-line-height-settings'
@@ -15,6 +16,7 @@ import {
   normalizeTerminalFastScrollSensitivity,
   normalizeTerminalScrollSensitivity,
   resolveTerminalCursorInactiveStyle,
+  resolveTerminalBoldBrightColors,
   resolveTerminalScrollOnUserInput
 } from '@/lib/pane-manager/pane-terminal-options'
 import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
@@ -89,11 +91,16 @@ export function createTerminalPaneManagerOptions(
         | (IDisposable & { sampleForegroundAgentOnFocus?: () => void })
         | undefined
       focusedBinding?.sampleForegroundAgentOnFocus?.()
-      const paneTitle = useAppStore.getState().runtimePaneTitlesByTabId[tabId]?.[pane.id]
+      const paneTitle = readLiveRuntimePaneTitle(
+        useAppStore.getState().runtimePaneTitlesByTabId,
+        tabId,
+        pane.id
+      )
       if (paneTitle) {
         context.deps.updateTabTitle(tabId, paneTitle)
       }
     },
+    restructureWhileUnzoomed: context.deps.restructureWhileUnzoomed,
     onLayoutChanged: () => {
       scheduleRuntimeGraphSync()
       context.deps.syncExpandedLayout()
@@ -178,6 +185,9 @@ export function createTerminalPaneManagerOptions(
         ),
         scrollOnUserInput: resolveTerminalScrollOnUserInput(
           currentSettings?.terminalScrollOnUserInput
+        ),
+        drawBoldTextInBrightColors: resolveTerminalBoldBrightColors(
+          currentSettings?.terminalBoldBrightColors
         ),
         macOptionIsMeta: context.deps.effectiveMacOptionAsAltRef.current === 'true',
         lineHeight: normalizeTerminalLineHeight(currentSettings?.terminalLineHeight),

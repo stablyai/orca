@@ -77,6 +77,10 @@ export function resolveHostGitHubCli(command: 'gh', args: string[]): ResolvedCom
   }
 }
 
+// gh's words for no usable login ("no oauth token found for <host>", "the token for <host> has expired");
+// a timeout or locked keyring is not one.
+export const GH_NOT_LOGGED_IN = /no oauth token|not logged in|has expired/i
+
 export function isHostCommandMissing(err: unknown, command: 'gh' | 'glab'): boolean {
   if (!err || typeof err !== 'object') {
     return false

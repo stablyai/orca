@@ -1,3 +1,4 @@
+import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import {
   queueKagiPrivateInitialNavigation,
   discardKagiPrivateInitialNavigation
@@ -10,6 +11,7 @@ import type {
   RemoteBrowserPageHandle
 } from '../browser-slice-contract'
 import {
+  assertBrowserPageIdUnused,
   buildBrowserPage,
   findPage,
   findWorkspace,
@@ -34,13 +36,16 @@ export function createBrowserPageCreateActions(
       if (!workspace) {
         return null
       }
+      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+        assertBrowserPageIdUnused(get(), options?.browserPageId)
+      }
       const page = buildBrowserPage(
         workspaceId,
         workspace.worktreeId,
         url,
         options?.title,
         options?.browserRuntimeEnvironmentId,
-        undefined,
+        ORCA_LAYOUT_OWNER_IS_MAIN ? options?.browserPageId : undefined,
         options?.docLocation
       )
       if (!options?.browserRuntimeEnvironmentId && !options?.docLocation) {
@@ -211,6 +216,7 @@ export function createBrowserPageCreateActions(
             ),
             remoteBrowserPageHandlesByPageId: nextRemoteBrowserPageHandlesByPageId,
             browserCertificateFailuresByPageId: nextBrowserCertificateFailuresByPageId,
+            browserAudiblePageIds: omitRecordKeys(s.browserAudiblePageIds, [pageId]),
             browserAnnotationsByPageId: nextBrowserAnnotationsByPageId,
             browserAnnotationMarkerIdsByPageId: nextBrowserAnnotationMarkerIdsByPageId
           }

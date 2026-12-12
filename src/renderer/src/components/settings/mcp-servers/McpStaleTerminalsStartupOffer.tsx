@@ -8,7 +8,13 @@ import { useAppStore } from '../../../store/index'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../../shared/mcp-servers/mcp-servers'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { ensureLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  onMcpServersChanged,
+  onMcpStaleSessionsRestarted
+} from '@/lib/mcp-servers-changed-window-event'
 import { remoteRestartRuntimeId } from '../../native-chat-recovery/offers/native-chat-remote-restart-offer'
 
 const MCP_STALE_TERMINALS_TOAST_PREFIX = 'mcp-stale-terminals:'
@@ -22,7 +28,14 @@ const RETRY_DELAYS_MS = [5_000, 15_000, 30_000] as const
 
 /** What each host was last asked: once per host run, however often its status changes. A run that
  *  never answered is asked again only once the host's contact is regained. */
-type Ask = { run: string; contact: number; unanswered: boolean }
+type Ask = {
+  run: string
+  contact: number
+  unanswered: boolean
+  shown: boolean
+  target: RuntimeClientTarget
+  hostName: string | null
+}
 const asks = new Map<string, Ask>()
 
 function askOnce(
@@ -35,7 +48,7 @@ function askOnce(
   if (previous?.run === host.run && (!previous.unanswered || previous.contact === host.contact)) {
     return
   }
-  const ask: Ask = { ...host, unanswered: false }
+  const ask: Ask = { ...host, unanswered: false, shown: false, target, hostName }
   asks.set(hostKey, ask)
   // A newer run of the host, or its removal, takes over.
   const current = () => asks.get(hostKey) === ask
@@ -45,12 +58,36 @@ function askOnce(
       if (delay > 0) {
         await new Promise((resolve) => setTimeout(resolve, delay))
       }
-      if (!current() || (await showMcpStaleTerminalsToast(target, hostName, current))) {
+      if (!current()) {
+        return
+      }
+      const outcome = await showMcpStaleTerminalsToast(target, hostName, current, () => {
+        ask.shown = false
+      })
+      if (outcome !== 'failed') {
+        ask.shown = outcome === 'shown'
         return
       }
     }
     ask.unanswered = true
   })()
+}
+
+function recheckHost(hostKey: string): void {
+  const ask = asks.get(hostKey)
+  // Only refresh or dismiss an already-open startup offer; edits show their own toast.
+  if (!ask || !ask.shown) {
+    return
+  }
+  const current = () => asks.get(hostKey) === ask && ask.shown
+  void import('./mcp-server-change-toast').then(async ({ showMcpStaleTerminalsToast }) => {
+    const outcome = await showMcpStaleTerminalsToast(ask.target, ask.hostName, current, () => {
+      ask.shown = false
+    })
+    if (outcome === 'none') {
+      ask.shown = false
+    }
+  })
 }
 
 export function McpStaleTerminalsStartupOffer(): null {
@@ -65,13 +102,35 @@ export function McpStaleTerminalsStartupOffer(): null {
     if (!localReady || isWebClientLocation()) {
       return
     }
-    // A host without the MCP switch on has no such terminals: it isn't asked at all.
+    // A host too old for MCP servers has no such terminals: it isn't asked at all.
     void ensureLocalRuntimeCapabilities().then((capabilities) => {
       if (capabilities?.includes(MCP_SERVERS_RUNTIME_CAPABILITY)) {
         askOnce('local', { run: 'local', contact: 0 }, { kind: 'local' }, null)
       }
     })
+    const recheck = (): void => recheckHost('local')
+    const stopChanged = onMcpServersChanged(recheck, LOCAL_EXECUTION_HOST_ID)
+    const stopRestarted = onMcpStaleSessionsRestarted(recheck, LOCAL_EXECUTION_HOST_ID)
+    return () => {
+      stopChanged()
+      stopRestarted()
+    }
   }, [localReady])
+  useEffect(() => {
+    const cleanups: (() => void)[] = []
+    for (const environment of environments) {
+      const target: RuntimeClientTarget = { kind: 'environment', environmentId: environment.id }
+      const hostId = getRuntimeTargetHostId(target)
+      const recheck = (): void => recheckHost(environment.id)
+      cleanups.push(onMcpServersChanged(recheck, hostId))
+      cleanups.push(onMcpStaleSessionsRestarted(recheck, hostId))
+    }
+    return () => {
+      for (const cleanup of cleanups) {
+        cleanup()
+      }
+    }
+  }, [environments])
   useEffect(() => {
     const enrolled = new Set(environments.map((environment) => environment.id))
     for (const hostKey of asks.keys()) {
@@ -81,13 +140,14 @@ export function McpStaleTerminalsStartupOffer(): null {
       }
     }
     for (const environment of environments) {
+      const target: RuntimeClientTarget = { kind: 'environment', environmentId: environment.id }
       const status = statuses.get(environment.id)
       const runtimeId = remoteRestartRuntimeId(status)
       if (runtimeId && status?.status?.capabilities?.includes(MCP_SERVERS_RUNTIME_CAPABILITY)) {
         askOnce(
           environment.id,
           { run: runtimeId, contact: status.hostContactEpoch ?? 0 },
-          { kind: 'environment', environmentId: environment.id },
+          target,
           environment.name || environment.id
         )
       }

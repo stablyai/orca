@@ -1,6 +1,6 @@
 import { mainI18n, translateMain } from '../i18n/main-i18n'
 import { app, BrowserWindow, nativeTheme, type WebContents, type Event } from 'electron'
-import { join } from 'node:path'
+import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import {
   isBackgroundLaunch,
@@ -12,8 +12,9 @@ import { installPrivilegedWindowNavigationPolicy } from './security/privileged-w
 import type { UIZoomDirection } from '../../shared/app-lifecycle/windows/ui-zoom-level'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
-import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
+import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 import { isMacAppPasteInput } from './editing/mac-app-paste-input'
+import { sendAppMenuPasteRequest } from './editing/app-menu-paste-request'
 
 const MIN_WIDTH = 480
 const MIN_HEIGHT = 360
@@ -69,7 +70,7 @@ function loadDashboardPopout(window: BrowserWindow): void {
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
     void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/popout.html`)
   } else {
-    void window.loadFile(join(__dirname, '../renderer/popout.html'))
+    void window.loadFile(desktopRendererHtmlPath('popout.html'))
   }
 }
 
@@ -115,7 +116,6 @@ export function createOrFocusDashboardPopout(
   const savedBounds = resolveRestoredBounds(nativeSettings)
 
   // Serve-only: this window lists saved WSL hosts and their Connect, as the main window does.
-  const wslArguments = wslHostsWindowArguments()
   const window = new BrowserWindow({
     width: savedBounds?.width ?? DEFAULT_WIDTH,
     height: savedBounds?.height ?? DEFAULT_HEIGHT,
@@ -128,13 +128,13 @@ export function createOrFocusDashboardPopout(
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
     // Use native movable/closable chrome on every platform; the popout renders no custom titlebar.
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
+      preload: desktopPreloadPath(),
       sandbox: true,
       // Chromium shares zoom by origin; isolate the session to keep popout zoom local.
       partition: DASHBOARD_POPOUT_PARTITION,
       // No webviews run here; disable embedding and omit host identity so client-placed pages stay mirrors.
       webviewTag: false,
-      ...(wslArguments.length > 0 ? { additionalArguments: wslArguments } : {})
+      additionalArguments: sharedPreloadWindowArguments()
     }
   })
   installPrivilegedWindowNavigationPolicy(window.webContents)
@@ -170,7 +170,7 @@ export function createOrFocusDashboardPopout(
     if (isMacAppPasteInput(input)) {
       // Kitty-mode xterm encodes Cmd+V as CSI u and consumes it, so the Edit menu accelerator never fires.
       event.preventDefault()
-      window.webContents.send('ui:appMenuPaste')
+      sendAppMenuPasteRequest(window.webContents)
     }
   })
   installCompanionWindowZoom(window, options.getKeybindings)

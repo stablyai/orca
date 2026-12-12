@@ -60,6 +60,9 @@ import { AutomationListTableHeader } from './AutomationListTableHeader'
 import { AutomationListToolbar } from './AutomationListToolbar'
 import { AutomationListGroupSection } from './AutomationListGroupSection'
 import { useAutomationListGroups } from './use-automation-list-groups'
+import { LIST_TABLE_SCROLL_EDGE_SENTINEL_CLASS } from '@/lib/list-interaction/list-table-layout'
+import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
+import { AUTOMATIONS_FLUSH_TABS_CLASS } from '../use-automations-list-chrome'
 
 const EMPTY_AUTOMATION_RUNS: ReadonlyMap<string, AutomationRun> = new Map()
 export type AutomationsListPanelProps = {
@@ -74,7 +77,8 @@ export type AutomationsListPanelProps = {
   onListFilterChange: (filter: AutomationListFilter) => void
   searchCounts: AutomationListSearchCounts
   hostCatalog: AutomationHostCatalogView
-  externalManagersUncheckedNotice: string | null
+  /** "Couldn't check {{host}}", below the host notices; given the toolbar as its focus fallback. */
+  uncheckedHostsLine: (focusFallbackRef: React.RefObject<HTMLElement | null>) => React.ReactNode
   onSelectHost: (filter: AutomationHostFilter) => void
   onRecoverHost: (
     action: AutomationHostRecoveryAction,
@@ -132,7 +136,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     onListFilterChange,
     searchCounts,
     hostCatalog,
-    externalManagersUncheckedNotice,
+    uncheckedHostsLine,
     onSelectHost,
     onRecoverHost,
     sortedListItems,
@@ -142,27 +146,14 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     selectedExternalKey,
     relativeNow,
     repoMap,
-    worktreeMap,
     repoForRow,
-    worktreeForRow,
-    projectHostSetups,
     sshConnectionStates,
-    sshStateByEnvironment,
-    runtimeStatusByEnvironmentId,
-    hostTargetFor,
     hostLabelById,
-    isActionEnabled,
     needsMigration,
     externalActionKey,
     selectAutomationRow,
     selectExternalKey,
     setActivePaneTab,
-    runNow,
-    openEditDialog,
-    toggleAutomation,
-    reviewSkippedSetup,
-    requestDeleteAutomation,
-    requestExternalAction,
     openCreateDialog,
     onOpenDetail
   } = props
@@ -170,6 +161,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
   // Use the Filters toolbar as focus fallback now that it owns host controls.
   const toolbarRef = useRef<HTMLDivElement>(null)
   const pendingKeyboardScrollRef = useRef(false)
+  const [sentinel, scrolledUnder] = useScrolledUnder()
   const { groups, showHost, orderedItems } = useAutomationListGroups({
     sortedListItems,
     needsMigration,
@@ -268,41 +260,53 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     filterActive: listFilterActive
   }
   const emptyState = resolveAutomationListEmptyState(emptyStateInput, t)
-  const rowProps = {
-    capturedOwners: hostCatalog.rows.capturedOwners,
-    selectedRowKey,
-    isSelectedLocal: selectedExternalKey === null,
-    lastRunByAutomationId: EMPTY_AUTOMATION_RUNS,
-    relativeNow,
-    repoMap,
-    worktreeMap,
-    repoForRow,
-    worktreeForRow,
-    projectHostSetups,
-    sshConnectionStates,
-    sshStateByEnvironment,
-    runtimeStatusByEnvironmentId,
-    hostTargetFor,
-    hostLabelById,
-    isActionEnabled,
-    needsMigration,
-    showHost,
-    onSelect: (rowKey: string) => {
+  const selectLocalRow = React.useCallback(
+    (rowKey: string) => {
       selectExternalKey(null)
       selectAutomationRow(rowKey)
       onOpenDetail()
     },
-    onRunNow: runNow,
-    onEdit: openEditDialog,
-    onToggle: toggleAutomation,
-    onDelete: requestDeleteAutomation,
-    onReviewSetup: reviewSkippedSetup
+    [onOpenDetail, selectAutomationRow, selectExternalKey]
+  )
+  const selectExternalRow = React.useCallback(
+    (entryKey: string) => {
+      selectAutomationRow(null)
+      selectExternalKey(entryKey)
+      setActivePaneTab('overview')
+      onOpenDetail()
+    },
+    [onOpenDetail, selectAutomationRow, selectExternalKey, setActivePaneTab]
+  )
+  const rowProps = {
+    capturedOwners: hostCatalog.rows.capturedOwners,
+    lastRunByAutomationId: EMPTY_AUTOMATION_RUNS,
+    relativeNow,
+    repoMap,
+    worktreeMap: props.worktreeMap,
+    repoForRow,
+    worktreeForRow: props.worktreeForRow,
+    projectHostSetups: props.projectHostSetups,
+    sshConnectionStates,
+    sshStateByEnvironment: props.sshStateByEnvironment,
+    runtimeStatusByEnvironmentId: props.runtimeStatusByEnvironmentId,
+    hostTargetFor: props.hostTargetFor,
+    hostLabelById,
+    isActionEnabled: props.isActionEnabled,
+    needsMigration,
+    showHost,
+    onSelect: selectLocalRow,
+    onRunNow: props.runNow,
+    onEdit: props.openEditDialog,
+    onToggle: props.toggleAutomation,
+    onDelete: props.requestDeleteAutomation,
+    onReviewSetup: props.reviewSkippedSetup
   }
 
   return (
     <>
       <RailPageToolbar
         start={tabs}
+        className={AUTOMATIONS_FLUSH_TABS_CLASS}
         endRef={toolbarRef}
         end={
           <AutomationListToolbar
@@ -338,11 +342,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
           className="mb-2"
         />
         <AutomationHostLoadSummary {...hostCatalog.loadCounts} />
-        {externalManagersUncheckedNotice ? (
-          <p className="pb-2 text-[11px] text-muted-foreground" data-external-managers="unchecked">
-            {externalManagersUncheckedNotice}
-          </p>
-        ) : null}
+        {uncheckedHostsLine(toolbarRef)}
       </div>
       <RailPageBody>
         <RailPageScroll
@@ -350,12 +350,14 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
           data-contextual-tour-target="automations-list"
           className="scrollbar-sleek min-h-0 flex-1 overflow-auto"
         >
+          <div ref={sentinel} aria-hidden className={LIST_TABLE_SCROLL_EDGE_SENTINEL_CLASS} />
           {hasFilteredListItems ? (
             <div className="min-w-full w-fit">
               <AutomationListTableHeader
                 sort={listSort}
                 onSort={onListSortChange}
                 showHost={showHost}
+                scrolledUnder={scrolledUnder}
               />
               {groups.map((group, groupIndex) => (
                 <AutomationListGroupSection
@@ -364,23 +366,23 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
                   isFirst={groupIndex === 0}
                   renderItem={(item) =>
                     item.kind === 'local' ? (
-                      <AutomationListLocalRow key={item.id} {...rowProps} row={item.row} />
+                      <AutomationListLocalRow
+                        key={item.id}
+                        {...rowProps}
+                        row={item.row}
+                        isSelected={selectedExternalKey === null && selectedRowKey === item.row.key}
+                      />
                     ) : (
                       <AutomationListExternalRow
                         key={item.id}
                         entry={item.entry}
                         showHost={showHost}
-                        selectedExternalKey={selectedExternalKey}
+                        isSelected={selectedExternalKey === item.entry.key}
                         relativeNow={relativeNow}
                         sshConnectionStates={sshConnectionStates}
                         externalActionKey={externalActionKey}
-                        onSelect={(entryKey) => {
-                          selectAutomationRow(null)
-                          selectExternalKey(entryKey)
-                          setActivePaneTab('overview')
-                          onOpenDetail()
-                        }}
-                        onRequestAction={requestExternalAction}
+                        onSelect={selectExternalRow}
+                        onRequestAction={props.requestExternalAction}
                       />
                     )
                   }
