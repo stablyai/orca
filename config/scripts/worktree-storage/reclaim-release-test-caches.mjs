@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { lstat, readFile, readdir, rm } from 'node:fs/promises'
+import { lstat, readFile, readdir, rm, rmdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { lock } from '../../../src/shared/filesystem/file-lock.ts'
 import { localRepositoryWorktrees } from './local-repository-worktrees.mjs'
@@ -22,6 +22,22 @@ async function directory(path) {
       return null
     }
     throw error
+  }
+}
+
+async function removeEmptyDirectory(targetPath) {
+  try {
+    await rmdir(targetPath)
+  } catch (error) {
+    if (
+      error.code !== 'ENOENT' &&
+      error.code !== 'ENOTEMPTY' &&
+      error.code !== 'EEXIST' &&
+      error.code !== 'EBUSY' &&
+      error.code !== 'EPERM'
+    ) {
+      throw error
+    }
   }
 }
 
@@ -179,53 +195,93 @@ export async function reclaimReleaseTestCaches({
   const shared = await descend(commonDirectory, ['orca-cache', 'release-source'])
   if (shared) {
     for (const entry of await readdir(shared, { withFileTypes: true })) {
+      if (!entry.isDirectory()) {
+        continue
+      }
       const match = /^format-([1-9]\d*)$/.exec(entry.name)
-      if (!entry.isDirectory() || !match || Number(match[1]) > CHECKOUT_FORMAT) {
-        continue
-      }
-      if (!(await directory(join(shared, entry.name)))) {
-        continue
-      }
-      const format = Number(match[1])
-      const visit = async (formatRoot, verifyLease) => {
-        for (const seed of await readdir(formatRoot, { withFileTypes: true })) {
-          const key = SHARED_ENTRY.exec(seed.name)
-          if (!seed.isDirectory() || !key) {
-            continue
-          }
-          await processEntry(
-            join(formatRoot, seed.name),
-            key[1],
-            format,
-            async () =>
-              Boolean(await descend(commonDirectory, ['orca-cache', 'release-source', entry.name])),
-            verifyLease
-          )
+      if (match) {
+        const format = Number(match[1])
+        if (format > CHECKOUT_FORMAT || !(await directory(join(shared, entry.name)))) {
+          continue
         }
-      }
-      if (!apply) {
-        await visit(join(shared, entry.name), () => {})
-      } else {
-        try {
-          await withReleaseSourceFormatLease(shared, format, visit, {
-            realpath: false,
-            stale: 60_000,
-            update: 10_000,
-            retries: {
-              retries: 0,
-              factor: 1,
-              minTimeout: 250,
-              maxTimeout: 250,
-              randomize: false
+        const visit = async (formatRoot, verifyLease) => {
+          for (const seed of await readdir(formatRoot, { withFileTypes: true })) {
+            const key = SHARED_ENTRY.exec(seed.name)
+            if (!seed.isDirectory() || !key) {
+              continue
             }
-          })
-        } catch (error) {
-          if (error.code !== 'ELOCKED') {
-            throw error
+            await processEntry(
+              join(formatRoot, seed.name),
+              key[1],
+              format,
+              async () =>
+                Boolean(
+                  await descend(commonDirectory, ['orca-cache', 'release-source', entry.name])
+                ),
+              verifyLease
+            )
           }
-          result.protected += 1
-          report(`skip locked shared format ${entry.name}`)
         }
+        if (!apply) {
+          await visit(join(shared, entry.name), () => {})
+        } else {
+          let locked = false
+          try {
+            await withReleaseSourceFormatLease(shared, format, visit, {
+              realpath: false,
+              stale: 60_000,
+              update: 10_000,
+              retries: {
+                retries: 0,
+                factor: 1,
+                minTimeout: 250,
+                maxTimeout: 250,
+                randomize: false
+              }
+            })
+          } catch (error) {
+            if (error.code !== 'ELOCKED') {
+              throw error
+            }
+            locked = true
+            result.protected += 1
+            report(`skip locked shared format ${entry.name}`)
+          }
+          if (!locked && format < CHECKOUT_FORMAT) {
+            await removeEmptyDirectory(join(shared, entry.name))
+          }
+        }
+        continue
+      }
+
+      const legacyCommit = SHARED_ENTRY.exec(entry.name)
+      if (!legacyCommit) {
+        continue
+      }
+      const legacyRoot = join(shared, entry.name)
+      if (!(await directory(legacyRoot))) {
+        continue
+      }
+      for (const child of await readdir(legacyRoot, { withFileTypes: true })) {
+        const childMatch = LOCAL_ENTRY.exec(child.name)
+        if (
+          !child.isDirectory() ||
+          !childMatch ||
+          childMatch[1] !== legacyCommit[1] ||
+          Number(childMatch[2]) >= CHECKOUT_FORMAT
+        ) {
+          continue
+        }
+        await processEntry(
+          join(legacyRoot, child.name),
+          childMatch[1],
+          Number(childMatch[2]),
+          async () =>
+            Boolean(await descend(commonDirectory, ['orca-cache', 'release-source', entry.name]))
+        )
+      }
+      if (apply) {
+        await removeEmptyDirectory(legacyRoot)
       }
     }
   }
