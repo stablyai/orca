@@ -29,14 +29,9 @@ import { useAppStore } from '../store/index'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
-import {
-  usePreloadWorktreeJumpPalette,
-  WorktreeJumpPalette
-} from '../components/worktree-jump/worktree-jump-palette-preload'
-import {
-  NewWorkspaceComposerModal,
-  usePreloadNewWorkspaceComposerModal
-} from '../components/new-workspace/composer/new-workspace-composer-modal-preload'
+import { usePreloadAfterInputQuiet } from './startup/use-preload-after-input-quiet'
+import { WorktreeJumpPalette } from '../components/worktree-jump/worktree-jump-palette-preload'
+import { NewWorkspaceComposerModal } from '../components/new-workspace/composer/new-workspace-composer-modal-preload'
 import { NewWorkspaceComposerLoadingFallback } from '../components/new-workspace/composer/NewWorkspaceComposerLoadingFallback'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
 import { usePrefetchAvatarCapability } from '../components/bots/avatar-generation-capability-store'
@@ -81,6 +76,11 @@ const WorkspaceCleanupSetupDialog = lazyWithRetry(
   { reloadKey: 'workspace-cleanup-setup-dialog' }
 )
 
+function preloadWorkspaceShortcuts(): void {
+  WorktreeJumpPalette.preload()
+  NewWorkspaceComposerModal.preload()
+}
+
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   floatingWorkspace: FloatingWorkspacePanelState
@@ -92,8 +92,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   useTranslation()
   const languageReady = useLanguageReadiness((state) => state.ready)
   const { mountedLazyModalIds, shouldMountAddRepoDialog } = useLazyModalMounts()
-  usePreloadWorktreeJumpPalette()
-  usePreloadNewWorkspaceComposerModal()
+  usePreloadAfterInputQuiet(preloadWorkspaceShortcuts)
   usePrefetchAvatarCapability()
   useLocalAgentCliUpdateCheck()
   const activeView = useAppStore((s) => s.activeView)
