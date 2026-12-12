@@ -28,6 +28,7 @@ import type {
 
 export type StructuredAgentSessionMutationContext = {
   deps: StructuredAgentSessionHostDeps
+  assertAgentAccess?: StructuredAgentSessionHostDeps['assertAgentAccess']
   sessions: Map<string, StructuredAgentSessionHostSession>
   publish: (sessionId: string, journal: StructuredAgentSessionHostSession['journal']) => void
   publishConversationName?: (sessionId: string) => void

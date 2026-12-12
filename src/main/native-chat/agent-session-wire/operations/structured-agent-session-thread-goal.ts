@@ -37,6 +37,10 @@ function refused(
 const goalsUnsupported = () =>
   refused('goalsUnsupported', 'Goals are unavailable for this chat session.')
 
+export function threadGoalStartsWork(change: AgentSessionThreadGoalChange): boolean {
+  return change.kind === 'set' || (change.kind === 'status' && change.status === 'active')
+}
+
 export function refuseThreadGoalUnsupported(
   adapter: Pick<StructuredAgentSessionAdapter, 'changeThreadGoal'>,
   agents: Pick<StructuredAgentRegistry, 'capabilities'>,
@@ -54,7 +58,12 @@ function objectiveIdentity(clientOperationId: string): AgentJournalItemIdentity 
 
 export async function performThreadGoalChange(
   ctx: AgentSessionTurnContext,
-  input: { clientOperationId: string; change: AgentSessionThreadGoalChange; signal?: AbortSignal }
+  input: {
+    clientOperationId: string
+    change: AgentSessionThreadGoalChange
+    signal?: AbortSignal
+    beforeActivate?: () => Promise<ReturnType<typeof refused> | null>
+  }
 ): Promise<TurnOutcome<AgentSessionThreadGoalResult>> {
   if (
     !ctx.adapter.changeThreadGoal ||
@@ -63,20 +72,20 @@ export async function performThreadGoalChange(
     return goalsUnsupported()
   }
   const { change } = input
-  const captured =
-    change.kind === 'set' || (change.kind === 'status' && change.status === 'active')
-      ? captureStructuredExecutionOptions({
-          ...ctx,
-          persistedOptions: Object.fromEntries(
-            Object.entries(ctx.persistedOptions ?? {}).filter(
-              ([key]) => key === 'model' || key === 'effort'
-            )
+  const captured = threadGoalStartsWork(change)
+    ? captureStructuredExecutionOptions({
+        ...ctx,
+        persistedOptions: Object.fromEntries(
+          Object.entries(ctx.persistedOptions ?? {}).filter(
+            ([key]) => key === 'model' || key === 'effort'
           )
-        })
-      : { options: undefined }
+        )
+      })
+    : { options: undefined }
   if ('refusal' in captured) {
     return { ok: false, refusal: captured.refusal }
   }
+  const beforeActivate = threadGoalStartsWork(change) ? input.beforeActivate : undefined
   const identity = objectiveIdentity(input.clientOperationId)
   let replacesGoal = false
   if (change.kind === 'set') {
@@ -84,6 +93,10 @@ export async function performThreadGoalChange(
     replacesGoal = (await ctx.journal.reads.threadGoalSource()).goal !== null
   }
   try {
+    const accessRefusal = await beforeActivate?.()
+    if (accessRefusal) {
+      return accessRefusal
+    }
     // Journal first: active goals start work immediately, which must follow the objective in the transcript.
     throwIfSignalAborted(input.signal)
     if (change.kind === 'set') {
@@ -119,11 +132,20 @@ export async function performThreadGoalChange(
         await ctx.journal.withdrawGoalObjective(identity, { fence: ctx.fence })
       }
     }
+    let handoffRefusal: ReturnType<typeof refused> | null | undefined
     try {
       throwIfSignalAborted(input.signal)
+      handoffRefusal = await beforeActivate?.()
+      if (!handoffRefusal) {
+        throwIfSignalAborted(input.signal)
+      }
     } catch (error) {
       await withdrawObjective()
       throw error
+    }
+    if (handoffRefusal) {
+      await withdrawObjective()
+      return handoffRefusal
     }
     // A lost response cannot prove non-application; retain the objective for provider reconciliation.
     const result = await ctx.adapter.changeThreadGoal({
@@ -151,6 +173,7 @@ export function threadGoalPlan(params: {
   envelope: AgentSessionMutationEnvelope
   change: AgentSessionThreadGoalChange
   signal?: AbortSignal
+  beforeActivate?: () => Promise<ReturnType<typeof refused> | null>
 }): MutationPlan<AgentSessionThreadGoalResult> {
   const value: AgentSessionThreadGoalResult = { change: params.change.kind }
   return {
@@ -160,7 +183,8 @@ export function threadGoalPlan(params: {
       performThreadGoalChange(ctx, {
         clientOperationId: params.envelope.clientOperationId,
         change: params.change,
-        signal: params.signal
+        signal: params.signal,
+        beforeActivate: params.beforeActivate
       }),
     // Current state cannot identify an old operation after a later user action changed the goal.
     replay: (_ctx, outcome) => (outcome.status === 'succeeded' ? value : null)

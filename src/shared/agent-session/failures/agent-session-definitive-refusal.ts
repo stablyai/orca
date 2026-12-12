@@ -10,6 +10,8 @@ export function isAgentSessionCreateAdmissionRefusal(
   refusal: Pick<AgentSessionWireRefusal, 'code' | 'details'>
 ): boolean {
   return (
+    (refusal.code === 'agent_session_operation_invalid' &&
+      refusal.details?.reason === 'projectAgentAccessDenied') ||
     ((refusal.code === 'agent_session_conflict' ||
       refusal.code === 'agent_session_ownership_unknown') &&
       refusal.details?.reason === 'conversationHeldElsewhere') ||

@@ -58,6 +58,7 @@ import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-window
 
 type TabGroupLayout = OrcaRuntimeWithPruneMobileSessionTabGroupLayout
 type CreateSupport = OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
+type PtyRefresh = OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe' | 'phaseOf'>
@@ -280,12 +281,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   ): ReturnType<RuntimeWorkspaceCatalog['listResolvedWorktreeSnapshot']>
 
   protected abstract refreshPtyWorktreeRecordsFromController(
-    ...args: Parameters<
-      OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController['refreshPtyWorktreeRecordsFromController']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController['refreshPtyWorktreeRecordsFromController']
-  >
+    ...args: Parameters<PtyRefresh['refreshPtyWorktreeRecordsFromController']>
+  ): ReturnType<PtyRefresh['refreshPtyWorktreeRecordsFromController']>
 
   protected abstract isWorktreeTerminalSleepHeld(workspaceId: string): boolean
 
@@ -309,6 +306,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   abstract resolveStructuredAgentLaunchAccountHome(
     ...args: Parameters<CreateSupport['resolveStructuredAgentLaunchAccountHome']>
   ): ReturnType<CreateSupport['resolveStructuredAgentLaunchAccountHome']>
+  abstract verifyStructuredAgentLaunchAccess(
+    ...args: Parameters<CreateSupport['verifyStructuredAgentLaunchAccess']>
+  ): ReturnType<CreateSupport['verifyStructuredAgentLaunchAccess']>
+  abstract assertStructuredAgentAccess(record: AgentSessionRecord): Promise<void> | undefined
   abstract prepareStructuredAgentLaunchAccountHome(
     ...args: Parameters<CreateSupport['prepareStructuredAgentLaunchAccountHome']>
   ): ReturnType<CreateSupport['prepareStructuredAgentLaunchAccountHome']>

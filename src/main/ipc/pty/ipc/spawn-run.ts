@@ -26,15 +26,23 @@ import {
 } from '../host-env/codex-restart-runtime'
 import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { PreparedCodexResumeHome } from '../host-env/codex-resume'
+import { assemblePtyIpcSpawnCodexEnv } from './spawn-env-codex'
+import { replacementAgentAccessRequired } from '../spawn/replacement-agent-access'
 
 async function replacePty(
   ctx: ReturnType<typeof createPtyIpcSpawnState>,
-  replacesPtyId: string
+  replacesPtyId: string,
+  beforeStop?: (candidateHomes?: readonly string[]) => Promise<void>
 ): Promise<{ prepared: PreparedCodexResumeHome | null } | null> {
   const { deps, args } = ctx
   const resumesAgent =
     !args.connectionId && normalizeAgentProviderSession(args.resumeProviderSession) !== null
-  const stop = async () => {
+  let accessChecked = false
+  const stop = async (candidateHomes?: readonly string[]) => {
+    if (beforeStop && !accessChecked) {
+      await beforeStop(candidateHomes)
+    }
+    ctx.paneAgentLaunch?.refuseIfClosed()
     ctx.replacedPaneOwner = await stopReplacedPaneOwner(deps, {
       replacesPtyId,
       paneKey: resolveEarlyPaneKey(args),
@@ -54,6 +62,12 @@ async function replacePty(
     launchEnv: args.env,
     shareHistoryAcrossAccounts: deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false,
     prepareCodexResumeHome: deps.prepareCodexResumeHome,
+    ...(beforeStop && {
+      assertAgentAccess: async (homes?: readonly string[]) => {
+        await beforeStop(homes)
+        accessChecked = true
+      }
+    }),
     stop,
     hasStopResult: () => Boolean(ctx.replacedPaneOwner)
   })
@@ -62,6 +76,38 @@ async function replacePty(
 export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpcArgs) {
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
   const ctx = createPtyIpcSpawnState(deps, args)
+  let launchPlanned = false
+  let preparedReplacement = false
+  let preparedReplacementCwd: string | undefined
+  const plan = async () => {
+    ctx.earlyStablePaneOwner = excludeReplacedPaneOwner(
+      resolveStablePaneOwner(
+        deps.runtime,
+        deps.store,
+        resolveEarlyPaneKey(ctx.args),
+        ctx.args.worktreeId,
+        ctx.args.connectionId
+      ),
+      ctx.replacedPaneOwner ??
+        (ctx.args.replacesPtyId ? { ptyId: ctx.args.replacesPtyId, pane: null } : null)
+    )
+    ctx.earlyWorktreeId = ctx.args.worktreeId
+    if (ctx.args.agentLaunch !== undefined) {
+      await planPaneAgentLaunch(ctx)
+    }
+    if (!ctx.earlyStablePaneOwner) {
+      ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
+    }
+  }
+  const prepare = async (accessOnly = false) => {
+    if (!launchPlanned) {
+      await plan()
+    }
+    await preparePtyIpcSpawnPreflight(ctx, accessOnly)
+    await assemblePtyIpcSpawnEnv(ctx)
+    await preparePtyIpcQoderCommand(ctx)
+    await buildPtyIpcSpawnOptions(ctx, accessOnly)
+  }
   const admit = () => {
     triggerPtySpawnPushTargetMaterialization(deps, args)
     return checkPtyIpcLaunchPane(ctx)
@@ -71,29 +117,18 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
     state: ctx,
     admission,
     prepare: async () => {
-      ctx.earlyStablePaneOwner = excludeReplacedPaneOwner(
-        resolveStablePaneOwner(
-          deps.runtime,
-          deps.store,
-          resolveEarlyPaneKey(ctx.args),
-          ctx.args.worktreeId,
-          ctx.args.connectionId
-        ),
-        ctx.replacedPaneOwner
-      )
-      ctx.earlyWorktreeId = ctx.args.worktreeId
-      if (ctx.args.agentLaunch !== undefined) {
-        await planPaneAgentLaunch(ctx)
+      if (preparedReplacement) {
+        preparedReplacement = false
+        ctx.cwd = preparedReplacementCwd
+        return
       }
-      if (!ctx.earlyStablePaneOwner) {
-        ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
-      }
-      await preparePtyIpcSpawnPreflight(ctx)
-      await assemblePtyIpcSpawnEnv(ctx)
-      await preparePtyIpcQoderCommand(ctx)
-      await buildPtyIpcSpawnOptions(ctx)
+      await prepare()
     },
     facts: () => ({
+      assertAgentAccess: () =>
+        ctx.deps.store?.getSettings().agentAccessPolicy === undefined
+          ? undefined
+          : ctx.recheckAgentAccess?.(),
       validateDispatch: () => {
         ctx.paneAgentLaunch?.refuseIfClosed()
         if (ORCA_LAYOUT_OWNER_IS_MAIN) {
@@ -145,11 +180,50 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
     ...(args.replacesPtyId !== undefined
       ? {
           replace: async () => {
-            const preparedCodexRestart = await replacePty(ctx, args.replacesPtyId!)
+            const protectedReplacement = replacementAgentAccessRequired(deps.store, ctx.args)
+            if (protectedReplacement) {
+              await plan()
+              launchPlanned = true
+            }
+            const codexResume =
+              protectedReplacement &&
+              ctx.args.launchAgent === 'codex' &&
+              !ctx.args.connectionId &&
+              normalizeAgentProviderSession(ctx.args.resumeProviderSession) !== null
+            if (protectedReplacement) {
+              const originalDeps = ctx.deps
+              if (codexResume) {
+                ctx.deps = {
+                  ...originalDeps,
+                  prepareCodexResumeHome: (args) =>
+                    originalDeps.prepareCodexResumeHome({ ...args, accessCheckOnly: true })
+                }
+              }
+              try {
+                await prepare(true)
+              } finally {
+                ctx.deps = originalDeps
+              }
+              preparedReplacement = true
+            }
+            const preparedCodexRestart = await replacePty(
+              ctx,
+              args.replacesPtyId!,
+              protectedReplacement
+                ? (homes) => ctx.recheckAgentAccess?.(homes) ?? Promise.resolve()
+                : undefined
+            )
             if (preparedCodexRestart) {
               // This spawn already prepared the home under the replacement reservation.
               ctx.deps = { ...deps, prepareCodexResumeHome: () => preparedCodexRestart.prepared }
             }
+            if (codexResume) {
+              await assemblePtyIpcSpawnCodexEnv(ctx)
+            }
+            if (protectedReplacement) {
+              await buildPtyIpcSpawnOptions(ctx)
+            }
+            preparedReplacementCwd = ctx.cwd
             await admit()
           }
         }

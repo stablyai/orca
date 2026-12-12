@@ -10,8 +10,35 @@ import { reportProviderLaunchFailure } from '../../../provider-process/provider-
 import { claudeStreamJsonExitError } from '../../../claude/sdk-transport/claude-stream-json-exit-error'
 import { claudeAcquisitionCleanupError } from '../../../claude/structured/lifecycle/claude-structured-session-close'
 import type { ClaudeStreamJsonConnection } from '../../../claude/claude-stream-json-connection'
+import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { launchPreparationFailure } from '../providers/structured-agent-session-adapter-errors'
+import { structuredAgentSessionStartFailure } from '../startup/structured-agent-session-failure-text'
+import { dispatchRejectedByTransientStartFailure } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 
 const wording = { record: null, newSession: false }
+
+it('keeps a cold project access refusal processless and final for queued input', () => {
+  const error = launchPreparationFailure(
+    agentSessionRefusalError(
+      'agent_session_operation_invalid',
+      { reason: 'projectAgentAccessDenied' },
+      'Synthetic project access denial'
+    )
+  )
+  const settled = failedAcquisitionSettlement(error, wording)
+  expect(settled.exitProof).toBe('processless')
+  expect(settled.outcome.details).toEqual({ reason: 'projectAgentAccessDenied' })
+  const refused = failedAcquisitionRefusal(error, wording)
+  if (!refused) {
+    throw new Error('The cold acquisition must retain its named refusal')
+  }
+  const dispatch = {
+    dispatchState: 'rejected' as const,
+    ...structuredAgentSessionStartFailure({ refusal: refused.refusal })
+  }
+  expect(dispatch.rejection).toMatchObject({ kind: 'projectAgentAccessDenied' })
+  expect(dispatchRejectedByTransientStartFailure(dispatch)).toBe(false)
+})
 
 /** A Claude connection whose spawn failed before any process existed. */
 const processlessConnection: ClaudeStreamJsonConnection = {

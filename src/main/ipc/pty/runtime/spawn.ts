@@ -11,11 +11,48 @@ import {
   takeRuntimeWindowsFallbackSpawn
 } from '../host-env/codex-restart-runtime'
 import { keepsAbsentBindingForSwap } from '../ipc/spawn-absent-binding-swap'
+import { replacementAgentAccessRequired } from '../spawn/replacement-agent-access'
+import { clearProviderPtyState } from '../provider/state-cleanup'
 import {
   commitRuntimeSpawnHiddenDelivery,
   markRuntimeSpawnHiddenBeforeSpawn,
   releaseRuntimeSpawnPreSpawnHiddenMark
 } from './spawn-hidden-delivery'
+
+export function assertRuntimeReplacementAgentAccess(
+  deps: PtyRuntimeControllerDeps,
+  request: RuntimePtySpawnArgs,
+  useSelectedAccount = false,
+  codexHomes?: readonly string[]
+): Promise<void> | undefined {
+  if (!replacementAgentAccessRequired(deps.store, request)) {
+    return undefined
+  }
+  return (async () => {
+    const ctx = createRuntimePtySpawnState(
+      {
+        ...deps,
+        prepareCodexResumeHome: (args) =>
+          deps.prepareCodexResumeHome({
+            ...args,
+            accessCheckOnly: true,
+            ...(useSelectedAccount && { useSelectedAccount: true })
+          })
+      },
+      { ...request, env: request.env && { ...request.env } }
+    )
+    try {
+      ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
+      await prepareRuntimePtySpawn(ctx)
+      await buildRuntimePtySpawnOptions(ctx, true)
+      await ctx.recheckAgentAccess?.(codexHomes)
+    } finally {
+      if (ctx.callerRequestedSessionId === undefined && ctx.sessionId) {
+        clearProviderPtyState(ctx.sessionId)
+      }
+    }
+  })()
+}
 
 /** Runtime projection stays inside the admitted start, so a rejected start withdraws its new pane. */
 export async function spawnPtyFromRuntimeController(
@@ -32,6 +69,10 @@ export async function spawnPtyFromRuntimeController(
       await buildRuntimePtySpawnOptions(ctx)
     },
     facts: () => ({
+      assertAgentAccess: () =>
+        ctx.deps.store?.getSettings().agentAccessPolicy === undefined
+          ? undefined
+          : ctx.recheckAgentAccess?.(),
       sessionId: ctx.sessionId,
       savedResumePaneKey: ctx.spawnIdentityPaneKey,
       launchConfig: ctx.args.launchConfig,

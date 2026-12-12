@@ -89,6 +89,11 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
       translate('components.native-chat.failureWords.signInThenSend', COPY.signInThenSend),
     historyTooLarge: () =>
       translate('components.native-chat.failureWords.historyTooLarge', COPY.historyTooLarge),
+    projectAgentAccessDenied: () =>
+      translate(
+        'components.native-chat.failureWords.projectAgentAccessDenied',
+        COPY.projectAgentAccessDenied
+      ),
     managedAccountEnvOverride: () =>
       translate(
         'components.native-chat.failureWords.managedAccountEnvOverride',

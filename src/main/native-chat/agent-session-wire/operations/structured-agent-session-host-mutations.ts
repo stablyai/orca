@@ -15,12 +15,7 @@ import type {
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { sendTellingAdmitted } from './structured-agent-session-message-admitted'
-import type {
-  AgentSessionThreadGoalChange,
-  AgentSessionThreadGoalResult
-} from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { AgentSessionPromptRequest } from './structured-agent-session-turns-prompt'
-import { refuseThreadGoalUnsupported, threadGoalPlan } from './structured-agent-session-thread-goal'
 import {
   mutateStructuredAgentSession,
   runStructuredAgentSessionMutation,
@@ -48,12 +43,7 @@ import {
 } from '../delivery/structured-agent-session-send-admission'
 import { cancelStructuredAgentSessionPrompt } from './structured-agent-session-prompt-cancel'
 import { mutateWithChatStop } from './structured-agent-session-chat-stop'
-import {
-  runWithReadyStructuredAgentSessionOperation,
-  runAfterRewindStart
-} from './structured-agent-session-ready-operation'
-
-import { openWithReadyStructuredAgentSessionChild } from './structured-agent-session-operation-child'
+import { runAfterRewindStart } from './structured-agent-session-ready-operation'
 
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import '../options/structured-agent-session-options-read'
@@ -286,32 +276,5 @@ export async function setStructuredAgentSessionOption(
         : {})
     },
     openForWrite(context, params.envelope)
-  )
-}
-
-export async function changeStructuredAgentSessionThreadGoal(
-  context: StructuredAgentSessionMutationContext,
-  caller: StructuredAgentSessionCaller,
-  params: { envelope: AgentSessionMutationEnvelope; change: AgentSessionThreadGoalChange }
-): Promise<AgentSessionMutationResult<AgentSessionThreadGoalResult>> {
-  const plan = threadGoalPlan(params)
-  return runWithReadyStructuredAgentSessionOperation(
-    context,
-    caller.callerKey,
-    params.envelope,
-    plan,
-    (selection) =>
-      runStructuredAgentSessionMutation(
-        context,
-        caller,
-        params.envelope,
-        threadGoalPlan({ ...params, signal: selection.signal }),
-        openWithReadyStructuredAgentSessionChild(context, params.envelope, selection)
-      ),
-    {
-      goal: true,
-      beforeAgent: (record) =>
-        refuseThreadGoalUnsupported(context.deps.adapter, context.deps.agents, record?.provider)
-    }
   )
 }

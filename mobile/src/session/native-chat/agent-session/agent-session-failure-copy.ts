@@ -12,6 +12,12 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
   const copy: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string> =
     {
       ...startFailureCopy(t),
+      projectAgentAccessDenied: (values) =>
+        t(
+          'session.failure.projectAgentAccessDenied',
+          'The project agent access policy does not permit this agent or account, or its identity could not be verified. Review Agent access in project settings on the computer running this agent. For SSH, use its paired Orca runtime. If an earlier Codex run is still active, restore its original account and launch settings if allowed, then reopen the chat and stop the run.',
+          values
+        ),
       mcpServerFailed: (values) =>
         t('session.failure.mcpServerFailed', AGENT_SESSION_FAILURE_COPY.mcpServerFailed, values),
       forkOriginalMissing: (values) =>

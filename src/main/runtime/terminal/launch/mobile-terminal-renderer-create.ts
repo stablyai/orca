@@ -1,4 +1,5 @@
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
+import { assertProjectAgentAllowed } from '../../../agent-launch/access/project-agent-access'
 import type { MobileTerminalCommandOptions, MobileTerminalCommand } from './mobile-terminal-startup'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
@@ -108,6 +109,14 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
       await this.resolveMobileSessionTerminalCommand(workspace, opts),
       opts.terminalImageViewerSupported
     )
+    await assertProjectAgentAllowed({
+      store: this.store,
+      workspaceId: worktreeId,
+      cwd: cwd ?? workspace.path,
+      agent: startupCommand.launchAgent,
+      command: startupCommand.command,
+      connectionId: workspace.connectionId
+    })
     this.assertStableReadyGraph(graphEpoch)
     if (opts.signal?.aborted) {
       throw new Error('client_disconnected')

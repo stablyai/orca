@@ -1,4 +1,7 @@
-import { getLegacyOpenCodeEnvKeysToDelete } from '../../opencode/status-hooks/legacy-shared-config-dir'
+import {
+  getLegacyOpenCodeEnvKeysToDelete,
+  OPENCODE_CONFIG_DIR_ENV_KEYS
+} from '../../opencode/status-hooks/legacy-shared-config-dir'
 import { restoreManagedDataAccountEnvironment } from '../../../shared/agent-launch/environment/managed-data-account-environment'
 import { restoreOrStripOverlayEnv } from '../../../shared/agent-launch/startup/agent-overlay-env'
 import { delimiter } from 'node:path'
@@ -30,6 +33,11 @@ import type { PtySubprocessOptions } from './pty-subprocess'
 import { REMOTE_VIEWER_CLIPBOARD_ENV } from '../../../shared/clipboard/remote-viewer-clipboard-env'
 import { ORCAD_SERVER_LAUNCH_ENV_KEYS } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
+import {
+  readEnvironmentVariable,
+  removeInheritedHomeEnvironmentAliases
+} from '../../../shared/shell/launch/environment-overlay'
 
 const PANE_IDENTITY_ENV_KEYS = [
   'ORCA_PANE_KEY',
@@ -46,6 +54,14 @@ const PANE_IDENTITY_ENV_KEYS = [
 ] as const
 const WINDOWS_PATH_ENV_KEY_RE = /^path$/i
 
+function canonicalEnvKey(key: string): string {
+  return process.platform === 'win32' ? key.toUpperCase() : key
+}
+
+function isOpenCodeConfigKey(key: string): boolean {
+  return OPENCODE_CONFIG_DIR_ENV_KEYS.some((name) => name === canonicalEnvKey(key))
+}
+
 function composeGuardedDaemonGitConfigEnv(
   env: Record<string, string>,
   explicitEnv: Record<string, string> | undefined,
@@ -60,24 +76,59 @@ function composeGuardedDaemonGitConfigEnv(
   Object.assign(env, gitCredentialPromptGuardEnv(env, process.platform))
 }
 
-function deleteRequestedDaemonEnvKeys(
+function deleteInheritedDaemonEnvKeys(
   env: Record<string, string>,
   keys: readonly string[] | undefined
 ): void {
+  const requested = keys ?? []
+  const marker = readEnvironmentVariable(env, 'ORCA_CODEX_HOME')
+  if (
+    requested.some((key) => canonicalEnvKey(key) === 'ORCA_CODEX_HOME') &&
+    marker !== undefined &&
+    readEnvironmentVariable(env, 'CODEX_HOME') === marker
+  ) {
+    deleteEnvKeys(env, ['CODEX_HOME'])
+  }
+  // OpenCode's original marker and source must survive until its merged primary is known.
+  deleteEnvKeys(
+    env,
+    requested.filter((key) => !isOpenCodeConfigKey(key))
+  )
+}
+
+function deleteRequestedDaemonEnvKeys(
+  env: Record<string, string>,
+  keys: readonly string[] | undefined,
+  explicitEnv?: Record<string, string>
+): void {
+  const requested = keys ?? []
+  const deleteOrcaOwnedCodexHome =
+    requested.includes('ORCA_CODEX_HOME') &&
+    env.ORCA_CODEX_HOME !== undefined &&
+    env.CODEX_HOME === env.ORCA_CODEX_HOME
+  const retireOpenCode = requested.some(
+    (key) => canonicalEnvKey(key) === 'ORCA_OPENCODE_CONFIG_DIR'
+  )
+  if (retireOpenCode) {
+    const openCode: Record<string, string> = {}
+    for (const key of OPENCODE_CONFIG_DIR_ENV_KEYS) {
+      const value =
+        readEnvironmentVariable(explicitEnv ?? {}, key) ?? readEnvironmentVariable(env, key)
+      if (value !== undefined) {
+        openCode[key] = value
+      }
+    }
+    deleteEnvKeys(env, OPENCODE_CONFIG_DIR_ENV_KEYS)
+    Object.assign(env, openCode)
+  }
   const userDataPath = process.env.ORCA_USER_DATA_PATH
   if (userDataPath) {
     for (const key of getLegacyOpenCodeEnvKeysToDelete(env, userDataPath, {})) {
       delete env[key]
     }
   }
-  // Persistent daemon state may differ from Electron; remove CODEX_HOME only if its Orca overlay owns it.
-  const deleteOrcaOwnedCodexHome =
-    keys?.includes('ORCA_CODEX_HOME') === true &&
-    env.ORCA_CODEX_HOME !== undefined &&
-    env.CODEX_HOME === env.ORCA_CODEX_HOME
-  // A merged caller config can supersede the daemon's recorded overlay source.
   if (
-    keys?.includes('ORCA_OPENCODE_CONFIG_DIR') &&
+    retireOpenCode &&
     (env.OPENCODE_CONFIG_DIR === undefined ||
       env.OPENCODE_CONFIG_DIR === env.ORCA_OPENCODE_CONFIG_DIR)
   ) {
@@ -91,9 +142,10 @@ function deleteRequestedDaemonEnvKeys(
       {}
     )
   }
-  for (const key of keys ?? []) {
+  for (const key of requested) {
     delete env[key]
   }
+  deleteEnvKeys(env, requested.filter(isOpenCodeConfigKey))
   if (deleteOrcaOwnedCodexHome) {
     delete env.CODEX_HOME
   }
@@ -174,9 +226,15 @@ function removeInheritedDevAgentHookEndpoint(
 
 /** A persistent daemon's inherited environment cannot supply ownership for a new pane. */
 export function createDaemonPtyEnvironment(opts: PtySubprocessOptions): Record<string, string> {
-  const inheritedEnv = stripInheritedBuildModeEnv(process.env)
+  const inheritedEnv = Object.fromEntries(
+    Object.entries(stripInheritedBuildModeEnv(process.env)).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined
+    )
+  )
   restoreManagedDataAccountEnvironment(inheritedEnv)
   removeChromiumCrashpadPipeName(inheritedEnv)
+  deleteInheritedDaemonEnvKeys(inheritedEnv, opts.envToDelete)
+  removeInheritedHomeEnvironmentAliases(inheritedEnv, opts.env)
   const env: Record<string, string> = {
     ...mergeGitConfigEnvProtocol(inheritedEnv, opts.env),
     TERM: 'xterm-256color',
@@ -191,7 +249,7 @@ export function createDaemonPtyEnvironment(opts: PtySubprocessOptions): Record<s
   stripLegacyTerminalShimEnv(env, process.platform)
   stripInheritedAgentSessionEnv(env, { launchEnv: opts.env, envToDelete: opts.envToDelete })
   composeGuardedDaemonGitConfigEnv(env, opts.env, opts.launchAgent)
-  deleteRequestedDaemonEnvKeys(env, opts.envToDelete)
+  deleteRequestedDaemonEnvKeys(env, opts.envToDelete, opts.env)
   if (opts.env?.TERM) {
     env.TERM = opts.env.TERM
   }

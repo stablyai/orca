@@ -33,6 +33,7 @@ import { resolveCodexCommandAsync } from '../../../codex-cli/command'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
+import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-structured-launch-args'
 import { codexReadOnlyThreadConfig } from '../prompts/codex-structured-read-only'
@@ -130,13 +131,22 @@ async function readCodexStructuredInvocation(
   return { ...invocation, environment }
 }
 
-/** The host compares this with the selection to move an idle chat to a newly picked account. */
-export function codexLaunchedAccountHome(launch: Pick<CodexStructuredLaunch, 'codexHome'>): {
+/** A kept run still uses its original account; only a fresh run follows the current selection. */
+export function codexAcquiredAccount(
+  launch: Pick<CodexStructuredLaunch, 'codexHome' | 'accessAccountId'>,
+  relay?: Pick<NonNullable<CodexAppServerConnection['relay']>, 'reattached' | 'rebuilt'>
+): {
   accountHome?: AgentSessionAccountHome
+  accessAccountId?: string | null
+  reattached?: true
 } {
-  return launch.codexHome
-    ? { accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, launch.codexHome) }
-    : {}
+  return {
+    ...(launch.codexHome
+      ? { accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, launch.codexHome) }
+      : {}),
+    ...(launch.accessAccountId !== undefined ? { accessAccountId: launch.accessAccountId } : {}),
+    ...(relay?.reattached === true || relay?.rebuilt === true ? { reattached: true as const } : {})
+  }
 }
 
 /** Derive resume identity from the durable record and the account from the selection. */

@@ -15,6 +15,7 @@ import {
 } from './worktrees/repository-git-worktree-search-entries'
 import { getRepositoryFormatterSearchEntry } from './RepositoryFormatterSection'
 import { getRepositoryAgentTrustSearchEntry } from './RepositoryAgentTrustSection'
+import { projectAgentAccessSearch } from './access/project-agent-access-search'
 import { getRepositoryBrowserProfileSearchEntry } from './RepositoryBrowserProfileSection'
 import { getRepositoryWorkspaceCleanupSearchEntries } from './workspace-cleanup/repository-workspace-cleanup-search'
 
@@ -233,7 +234,7 @@ export function getRepositoryPaneSearchEntries(
     }
   }
   add('worktrees', getRepositoryFormatterSearchEntry(t))
-  add('agents', parts.agentTrust, parts.browserProfile)
+  add('agents', projectAgentAccessSearch(t), parts.agentTrust, parts.browserProfile)
   add('general', parts.jira, parts.displayName, parts.icon)
   add('source-control', parts.github, parts.fork)
   add('hosts', parts.projectRuntime)
@@ -257,6 +258,7 @@ export function getRepositoryPaneSearchMetadata(
   const parts = getRepositorySearchParts(repo, options, t)
   const worktrees = isFolderRepo(repo) ? undefined : getRepositoryGitWorktreeSearchMetadata(repo, t)
   const identity = [
+    projectAgentAccessSearch(t),
     parts.agentTrust,
     parts.browserProfile,
     parts.jira,

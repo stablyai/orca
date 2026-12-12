@@ -37,6 +37,7 @@ import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { RuntimePtySpawnArgs } from '../../../ipc/pty/runtime/spawn-state'
 
 export type PtyInventoryRefreshOptions = {
   includeForegroundProcessEvidence?: boolean
@@ -46,6 +47,11 @@ export type PtyInventoryRefreshOptions = {
 }
 
 export type RuntimePtyController = {
+  assertReplacementAgentAccess?(
+    args: RuntimePtySpawnArgs,
+    useSelectedAccount?: boolean,
+    codexHomes?: readonly string[]
+  ): Promise<void> | undefined
   claimStablePaneCreate?(args: {
     worktreeId: string
     connectionId: string | null
@@ -59,7 +65,8 @@ export type RuntimePtyController = {
     command: string | undefined
     launchEnv?: NodeJS.ProcessEnv
     beforeStop?: () => void
-    stop: () => Promise<void>
+    assertAgentAccess?: (candidateHomes?: readonly string[]) => Promise<void>
+    stop: (candidateHomes?: readonly string[]) => Promise<void>
     hasStopResult: () => boolean
   }): Promise<{ release: () => void; keptOldAccount?: boolean }>
   adoptStablePane?(opts: {

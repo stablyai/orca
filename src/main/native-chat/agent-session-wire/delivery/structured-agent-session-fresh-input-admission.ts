@@ -1,13 +1,17 @@
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import {
+  isAbortSignalReason,
+  waitForPromiseWithSignal
+} from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   LaunchToolsRefresh,
   StructuredAgentSessionDeliveryLoopDeps
 } from './structured-agent-session-delivery-loop-deps'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
-import type {
-  StructuredAgentSessionAdmitHostInput,
-  StructuredAgentSessionInputAdmission
+import {
+  StructuredAgentSessionInputNotAdmitted,
+  type StructuredAgentSessionAdmitHostInput,
+  type StructuredAgentSessionInputAdmission
 } from './structured-agent-session-input-admission'
 
 export async function accountSwitchRefreshDue(
@@ -79,7 +83,25 @@ export function createFreshInputAdmission(
       if (admission?.kind === 'sent') {
         return admission
       }
-      await validate(signal)
+      if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {
+        throw error
+      }
+      if (!signal?.aborted) {
+        try {
+          await waitForPromiseWithSignal(
+            deps.serialize(sessionId, async () => {
+              if (!signal?.aborted) {
+                await validate(signal)
+              }
+            }),
+            signal
+          )
+        } catch (validationError) {
+          if (!isAbortSignalReason(signal, validationError)) {
+            throw validationError
+          }
+        }
+      }
       throw error
     }
   }

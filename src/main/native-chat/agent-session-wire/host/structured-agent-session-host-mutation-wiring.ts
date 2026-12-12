@@ -2,9 +2,9 @@ import { rebindKeptStructuredAgentSessionAgent } from '../startup/structured-age
 import {
   cancelStructuredAgentSessionTurn,
   respondToStructuredAgentSessionPrompt,
-  setStructuredAgentSessionOption,
-  changeStructuredAgentSessionThreadGoal
+  setStructuredAgentSessionOption
 } from '../operations/structured-agent-session-host-mutations'
+import { changeStructuredAgentSessionThreadGoal } from '../operations/structured-agent-session-goal-mutation'
 
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { RemovedStatusSession } from '../observations/structured-agent-session-status-feed-deps'
@@ -63,6 +63,7 @@ export function createStructuredAgentSessionHostMutationContext(
 ): HostMutationContext {
   return {
     deps: input.deps,
+    assertAgentAccess: input.conversationDelivery.accessCheck.assertAgentAccess,
     sessions: input.sessions,
     publish: (sessionId, journal) => input.clientDelivery.subscribers.publish(sessionId, journal),
     publishConversationName: (sessionId) => {

@@ -153,6 +153,7 @@ export function registerPtyHandlers(
   wirePtyIpcSession(session)
   bindTerminalPaneStatusLifecycle(runtime, store)
   configureLocalPtyProvider({
+    store,
     runtime,
     getSettings,
     getSelectedCodexHomePath,

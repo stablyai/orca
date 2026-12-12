@@ -146,9 +146,11 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     ? getCompatibleSelectedCodexHomePath(
         target,
         codexResumeHome
-          ? await deps.reconcileSharedRuntimeResumeHome(codexResumeHome, async () =>
-              getCompatibleSelectedCodexHomePath(target, await selectLaunchCodexHome())
-            )
+          ? codexResumeHome.accessCheckHomes
+            ? codexResumeHome.codexHomePath
+            : await deps.reconcileSharedRuntimeResumeHome(codexResumeHome, async () =>
+                getCompatibleSelectedCodexHomePath(target, await selectLaunchCodexHome())
+              )
           : await selectLaunchCodexHome()
       )
     : null

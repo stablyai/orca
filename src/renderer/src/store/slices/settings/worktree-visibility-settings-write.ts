@@ -10,7 +10,10 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { AppState } from '../../types'
-import type { SettingsStateSetter } from './settings-owner-hydration-publication'
+import {
+  preserveLocalAgentAccessPolicy,
+  type SettingsStateSetter
+} from './settings-owner-hydration-publication'
 
 function writeRuntimeWorktreeVisibilityDefaults(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
@@ -110,10 +113,12 @@ export async function persistVisibilityAwareSettings(args: {
                 toRuntimeExecutionHostId(target.environmentId)
               ] ?? currentSettings?.worktreeVisibilityDefaults
             return {
-              settings:
+              settings: preserveLocalAgentAccessPolicy(
+                state.settings,
                 stillFocused && defaults
                   ? { ...localSettings, worktreeVisibilityDefaults: defaults }
                   : state.settings
+              )
             }
           })
         }
@@ -135,7 +140,10 @@ export async function persistVisibilityAwareSettings(args: {
       const stillFocused =
         currentTarget.kind === 'environment' && currentTarget.environmentId === target.environmentId
       return {
-        settings: stillFocused ? nextSettings : state.settings,
+        settings: preserveLocalAgentAccessPolicy(
+          state.settings,
+          stillFocused ? nextSettings : state.settings
+        ),
         worktreeVisibilityDefaultsByHost:
           target.environmentId === supportedRuntimeEnvironmentId &&
           nextSettings?.worktreeVisibilityDefaults
@@ -155,25 +163,28 @@ export async function persistVisibilityAwareSettings(args: {
     return
   }
   set((state) => ({
-    settings: (() => {
-      const persisted = (nextSettings as GlobalSettings | undefined) ?? state.settings
-      if (!persisted || target.kind !== 'environment') {
-        return persisted
-      }
-      const defaults =
-        state.worktreeVisibilityDefaultsByHost[toRuntimeExecutionHostId(target.environmentId)] ??
-        currentSettings?.worktreeVisibilityDefaults
-      if (
-        target.environmentId ===
-          (state.worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId ??
-            supportedRuntimeEnvironmentId) &&
-        defaults
-      ) {
-        return { ...persisted, worktreeVisibilityDefaults: defaults }
-      }
-      const { worktreeVisibilityDefaults: _unsupported, ...settingsWithoutDefaults } = persisted
-      return settingsWithoutDefaults as GlobalSettings
-    })(),
+    settings: preserveLocalAgentAccessPolicy(
+      state.settings,
+      (() => {
+        const persisted = (nextSettings as GlobalSettings | undefined) ?? state.settings
+        if (!persisted || target.kind !== 'environment') {
+          return persisted
+        }
+        const defaults =
+          state.worktreeVisibilityDefaultsByHost[toRuntimeExecutionHostId(target.environmentId)] ??
+          currentSettings?.worktreeVisibilityDefaults
+        if (
+          target.environmentId ===
+            (state.worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId ??
+              supportedRuntimeEnvironmentId) &&
+          defaults
+        ) {
+          return { ...persisted, worktreeVisibilityDefaults: defaults }
+        }
+        const { worktreeVisibilityDefaults: _unsupported, ...settingsWithoutDefaults } = persisted
+        return settingsWithoutDefaults as GlobalSettings
+      })()
+    ),
     ...('worktreeVisibilityDefaults' in normalizedUpdates
       ? {
           worktreeVisibilityDefaultsByHost: {

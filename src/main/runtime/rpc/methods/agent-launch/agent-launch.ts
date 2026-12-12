@@ -1,3 +1,4 @@
+import { ProjectAgentAccessError } from '../../../../agent-launch/access/project-agent-access-error'
 /** Capability-gated surface routing; callers must inspect outcome.kind and receipt for fallback reasons.
  * Keep worktree.create's PTY/handle contract for older clients.
  * operationId adds durable at-most-once execution and recorded replay; unknown outcomes refuse, while stranded-surface recovery remains separate. */
@@ -195,10 +196,11 @@ async function executeAdmittedAgentLaunch(
       resolved.intent.target.kind,
       terminalSpawn
     )
-    if (failedWithoutEffects) {
-      await settleQuietly(admission.fail(failedWithoutEffects, error))
+    const definitiveRefusal = error instanceof ProjectAgentAccessError ? error.code : null
+    if (failedWithoutEffects || definitiveRefusal) {
+      await settleQuietly(admission.fail((failedWithoutEffects ?? definitiveRefusal)!, error))
     }
-    throw new AgentLaunchExecutionError(error, failedWithoutEffects)
+    throw new AgentLaunchExecutionError(error, failedWithoutEffects, definitiveRefusal)
   }
   if (view.early?.closedByUser()) {
     // The user closed its tab after the spawn left: the agent stops, as any closed tab's does.

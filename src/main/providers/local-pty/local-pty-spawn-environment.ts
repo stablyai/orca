@@ -15,6 +15,8 @@ import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import type { PtySpawnOptions } from '../pty/provider-contract'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
+import { removeInheritedHomeEnvironmentAliases } from '../../../shared/shell/launch/environment-overlay'
 
 /** Pane ownership must be fresh even when Orca itself was launched inside an agent. */
 export function buildLocalPtySpawnEnvironment(args: {
@@ -60,6 +62,8 @@ export function buildInheritedLocalPtyEnvironment(
   const inheritedEnv = stripInheritedBuildModeEnv(process.env)
   restoreManagedDataAccountEnvironment(inheritedEnv)
   removeChromiumCrashpadPipeName(inheritedEnv)
+  deleteEnvKeys(inheritedEnv, envToDelete)
+  removeInheritedHomeEnvironmentAliases(inheritedEnv, explicitEnv)
   const spawnEnv: Record<string, string> = {
     ...mergeGitConfigEnvProtocol(inheritedEnv, explicitEnv),
     TERM: 'xterm-256color',

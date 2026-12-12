@@ -6,11 +6,14 @@ import {
 } from '../../../provider-relay/app-provider-relays'
 import { PooledRelayServers } from '../../../provider-relay/provider-relay-pooled-servers'
 import { CodexSharedServer } from './codex-shared-server'
+import { ProjectAgentAccessError } from '../../../agent-launch/access/project-agent-access-error'
+import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
 import type { CodexSharedServerProcessSweep } from './codex-shared-server-chat-workload'
 import {
   codexPooledRunGate,
   codexSharedRelayServerKey,
+  codexSharedRelayRetainedLaunchKey,
   type CodexPooledRun,
   type CodexPooledServerPlacement
 } from './codex-shared-server-kept-runs'
@@ -29,7 +32,15 @@ export class CodexKeptServers {
 
   constructor(private readonly host: PoolHost) {
     this.servers = new PooledRelayServers({
-      reattach: (spec, relay, run) => this.reattachServer(spec, relay, run)
+      reattach: (spec, relay, run) => this.reattachServer(spec, relay, run),
+      validate: (spec, server) =>
+        this.assertLaunchMatches(spec, server.spec.key, server.spec.retainedLaunchKey),
+      validateRelay: (spec, relay) =>
+        this.assertLaunchMatches(
+          spec,
+          codexSharedRelayServerKey(relay.info.chatKey),
+          codexSharedRelayRetainedLaunchKey(relay.info.chatKey)
+        )
     })
   }
 
@@ -111,10 +122,13 @@ export class CodexKeptServers {
     relay: KeptProviderRelay,
     run: CodexPooledRun
   ): CodexSharedServer {
-    const key = codexSharedRelayServerKey(relay.info.chatKey) ?? spec.key
+    const originalKey = codexSharedRelayServerKey(relay.info.chatKey)
+    const retainedLaunchKey = codexSharedRelayRetainedLaunchKey(relay.info.chatKey)
+    this.assertLaunchMatches(spec, originalKey, retainedLaunchKey)
+    const key = originalKey ?? spec.key
     const server = this.host.track(
       new CodexSharedServer(
-        { ...spec, key },
+        { ...spec, key, retainedLaunchKey },
         (freed) => this.host.freed(freed),
         undefined,
         this.host.sweep(),
@@ -123,6 +137,25 @@ export class CodexKeptServers {
     )
     this.placements.set(server, { relayId: run.relayId, daemon: run.daemon })
     return server
+  }
+
+  private assertLaunchMatches(
+    spec: CodexSharedServer['spec'],
+    originalKey: string | null,
+    retainedLaunchKey?: string
+  ): void {
+    if (
+      spec.enforceAccountAccess &&
+      originalKey !== spec.key &&
+      (!retainedLaunchKey || retainedLaunchKey !== spec.retainedLaunchKey)
+    ) {
+      throw new AgentSessionPreSpawnError(
+        new ProjectAgentAccessError(
+          'Agent access: the kept Codex process has a different launch identity. If its original account is allowed, restore that account and its launch settings, reopen this chat, then stop the earlier run.'
+        ),
+        { reason: 'projectAgentAccessDenied' }
+      )
+    }
   }
 
   handBack(server: CodexSharedServer, open: Record<string, string[][]> | null): Promise<boolean> {

@@ -125,6 +125,10 @@ export async function executePtySpawn(
             if (refusal) {
               throw new SavedResumeFreshRefusal(refusal)
             }
+            const access = facts.assertAgentAccess?.()
+            if (access) {
+              await access
+            }
             validateDispatch()
             providerResult = await ctx.provider.spawn(ctx.spawnOptions)
             ctx.rejectedRegistrationCandidate = providerResult
@@ -162,6 +166,10 @@ export async function executePtySpawn(
         facts.suppressRefusedLaunch?.()
         delete args.agentSessionEnsure
         delete ctx.spawnOptions.agentSessionEnsure
+        const access = facts.assertAgentAccess?.()
+        if (access) {
+          await access
+        }
         validateDispatch()
         providerResult = await ctx.provider.spawn(ctx.spawnOptions)
         facts.reportPtySpawnCommitted?.()
@@ -185,6 +193,10 @@ export async function executePtySpawn(
     } else {
       if (!facts.attachOnlyView) {
         await chooseFresh()
+      }
+      const access = facts.assertAgentAccess?.()
+      if (access) {
+        await access
       }
       validateDispatch()
       ctx.result = facts.attachOnlyView

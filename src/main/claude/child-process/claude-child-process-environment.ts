@@ -3,6 +3,7 @@ import {
   applyClaudeEnvPatch
 } from '../../claude-accounts/runtime-auth/environment'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV
@@ -13,21 +14,6 @@ function cloneProcessEnv(source: NodeJS.ProcessEnv): Record<string, string> {
   for (const [key, value] of Object.entries(source)) {
     if (value !== undefined) {
       env[key] = value
-    }
-  }
-  return env
-}
-
-function stripEnvKeys(
-  env: Record<string, string>,
-  keys: readonly string[],
-  platform: NodeJS.Platform
-): Record<string, string> {
-  for (const key of keys) {
-    for (const envKey of Object.keys(env)) {
-      if (envKey === key || (platform === 'win32' && envKey.toUpperCase() === key)) {
-        delete env[envKey]
-      }
     }
   }
   return env
@@ -65,15 +51,17 @@ export function buildClaudeChildProcessEnv(
     }
   }
   // Only the launch names a chat's scratch folder: an inherited one belongs to another chat.
-  stripEnvKeys(env, [NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV], platform)
-  // Windows env names are case-insensitive, so a launch key replaces a differently cased inherited twin.
-  if (platform === 'win32') {
-    stripEnvKeys(
-      env,
-      Object.keys(configuredEnv).map((key) => key.toUpperCase()),
-      platform
-    )
-  }
+  // Remove inherited aliases first. A differently cased explicit replacement must survive.
+  deleteEnvKeys(
+    env,
+    [
+      NATIVE_CHAT_SCRATCH_DIR_ENV,
+      LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
+      ...(options.envToDelete ?? []),
+      ...Object.keys(configuredEnv)
+    ],
+    platform
+  )
   stripInheritedAgentSessionEnv(env, { platform })
   const configured = { ...env, ...configuredEnv }
   for (const key of options.envToDelete ?? []) {

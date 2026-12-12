@@ -4,7 +4,10 @@ import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-p
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
 import { structuredAgentConfiguredArgs } from '../../../native-chat/agent-launch/structured-agent-configured-args'
 import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
-import { OrcaRuntimeWithStructuredSessionCliWriterHost } from './structured-session-cli-writer-host'
+import {
+  OrcaRuntimeWithStructuredSessionProjectAccess,
+  assertChatAgentAccess
+} from './structured-session-project-access'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
@@ -12,7 +15,7 @@ import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-
 import { getCompatibleSelectedCodexHomePath } from '../../../ipc/pty/host-env/codex-home'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
-export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionCliWriterHost {
+export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionProjectAccess {
   // Single-flight and memoized per host Codex selection so concurrent/repeated non-Codex spawns prepare once.
   private preparedNonCodexChatCodexHome: {
     key: string
@@ -39,8 +42,8 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     if (!registration) {
       return null
     }
-    return async ({ launchEnv, location }, permissionMode?: string) =>
-      registration.resolveAccountHome(
+    return async ({ launchEnv, location }, permissionMode?: string) => {
+      const home = await registration.resolveAccountHome(
         {
           launchEnv,
           location: location ?? null,
@@ -69,6 +72,24 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
           hostSettings: () => this.requireStore().getSettings()
         }
       )
+      if (purpose === 'launch') {
+        const target = worktree || location?.workspaceId || ''
+        const workspaceId = location?.workspaceId || target
+        const cwd =
+          hostLaunchDirectory ??
+          (target ? (await this.resolveRuntimeFileTarget(target)).worktree.path : undefined)
+        await assertChatAgentAccess(
+          {
+            store: this.requireStore(),
+            workspaceId,
+            cwd,
+            agent
+          },
+          true
+        )
+      }
+      return home
+    }
   }
 
   /** The account home a start of this chat would launch under now, read without side effects; null

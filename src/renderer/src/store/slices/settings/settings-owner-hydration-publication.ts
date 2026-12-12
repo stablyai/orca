@@ -16,6 +16,17 @@ const ownerVisibilityDefaultsHydrationByStore = new WeakMap<SettingsStateGetter,
 let settingsPublicationGeneration = 0
 let ownerSettingsHydrationGeneration = 0
 
+/** A delayed local reply must not replace a newer host-owned policy. */
+export function preserveLocalAgentAccessPolicy(
+  current: GlobalSettings | null,
+  incoming: GlobalSettings | null
+): GlobalSettings | null {
+  return incoming &&
+    (current?.agentAccessPolicy?.revision ?? 0) > (incoming.agentAccessPolicy?.revision ?? 0)
+    ? { ...incoming, agentAccessPolicy: current?.agentAccessPolicy }
+    : incoming
+}
+
 function mergeOwnerDefaultsIntoCurrentSettings(
   current: GlobalSettings | null,
   hydrated: GlobalSettings
@@ -23,10 +34,15 @@ function mergeOwnerDefaultsIntoCurrentSettings(
   if (!current) {
     return hydrated
   }
+  const currentWithPolicy = {
+    ...current,
+    agentAccessPolicy: preserveLocalAgentAccessPolicy(current, hydrated)?.agentAccessPolicy
+  }
   const { worktreeVisibilityDefaults } = hydrated
-  const { worktreeVisibilityDefaults: _currentDefaults, ...currentWithoutDefaults } = current
+  const { worktreeVisibilityDefaults: _currentDefaults, ...currentWithoutDefaults } =
+    currentWithPolicy
   return worktreeVisibilityDefaults
-    ? { ...current, worktreeVisibilityDefaults }
+    ? { ...currentWithPolicy, worktreeVisibilityDefaults }
     : (currentWithoutDefaults as GlobalSettings)
 }
 
@@ -132,7 +148,7 @@ export function startOwnerWorktreeVisibilityDefaultsHydration(args: {
 }): Promise<void> {
   if (args.deferPublication) {
     args.set((state) => ({
-      settings: args.settings,
+      settings: preserveLocalAgentAccessPolicy(state.settings, args.settings),
       worktreeVisibilityDefaultsByHost: args.settings.worktreeVisibilityDefaults
         ? {
             ...state.worktreeVisibilityDefaultsByHost,
@@ -149,10 +165,12 @@ export function startOwnerWorktreeVisibilityDefaultsHydration(args: {
         return
       }
       args.set((state) => ({
-        settings:
+        settings: preserveLocalAgentAccessPolicy(
+          state.settings,
           state.settings === settingsAtHydrationStart
             ? hydrated.settings
-            : mergeOwnerDefaultsIntoCurrentSettings(state.settings, hydrated.settings),
+            : mergeOwnerDefaultsIntoCurrentSettings(state.settings, hydrated.settings)
+        ),
         worktreeVisibilityDefaultsByHost: mergeHydratedOwnerDefaults(
           state.worktreeVisibilityDefaultsByHost,
           defaultsByHostAtStart,

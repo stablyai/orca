@@ -12,9 +12,11 @@ import { assemblePtySpawnLaunchOptions, seedPtySpawnSize } from '../spawn/spawn-
 import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
 import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-state'
 import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/native-account-launch'
+import { ptyAgentAccessCheck } from '../spawn/agent-access-check'
 
 export async function buildRuntimePtySpawnOptions(
-  ctx: RuntimePtySpawnState
+  ctx: RuntimePtySpawnState,
+  accessOnly = false
 ): Promise<
   (PtySpawnResult & { stablePaneOwner?: { handle: string; tabId: string; leafId: string } }) | null
 > {
@@ -55,6 +57,19 @@ export async function buildRuntimePtySpawnOptions(
       ? makePaneKey(args.tabId, ctx.metadataLeafId)
       : null
   ctx.spawnIdentityPaneKey = ctx.materializedPaneKey ?? ctx.metadataPaneKey
+  const checkAccess = ptyAgentAccessCheck({
+    store: ctx.deps.store,
+    workspaceId: args.worktreeId,
+    cwd: ctx.cwd,
+    agent: args.launchAgent ?? (ctx.isClaudeLaunch ? 'claude' : undefined),
+    command: args.command,
+    connectionId: args.connectionId,
+    wsl: ctx.codexSelectionTarget.runtime === 'wsl',
+    selectedCodexHomePath: ctx.selectedCodexHomePath,
+    skipCodexHomeEnv: ctx.skipCodexHomeEnv,
+    stripInheritedOrcaCodexHome: ctx.stripInheritedOrcaCodexHome,
+    cleanupSessionId: ctx.callerRequestedSessionId === undefined ? ctx.sessionId : undefined
+  })
   const launch = await assemblePtySpawnLaunchOptions({
     args,
     env: ctx.env,
@@ -78,9 +93,22 @@ export async function buildRuntimePtySpawnOptions(
     headlessHost: ctx.deps.runtime?.servesWithoutWindow?.() === true,
     getSettings: ctx.deps.getSettings,
     store: ctx.deps.store,
+    assertAgentAccess: ctx.preAdoptedStablePane
+      ? undefined
+      : async (spawn, shell) => {
+          await checkAccess(spawn, shell)
+          ctx.recheckAgentAccess = (codexHomes) =>
+            !ctx.spawnOptions.command && !ctx.spawnOptions.launchAgent
+              ? Promise.resolve()
+              : checkAccess(ctx.spawnOptions, shell, codexHomes)
+        },
     claudeAuth: ctx.claudeAuth
   })
   ctx.spawnOptions = launch.spawnOptions
+  if (accessOnly) {
+    await ctx.recheckAgentAccess?.(ctx.accessCheckCodexHomes)
+    return null
+  }
   ctx.env = launch.env
   if (launch.env) {
     ctx.deps.runtime?.shareClaudeAgentTeamsLeadMcpEnv(launch.env)

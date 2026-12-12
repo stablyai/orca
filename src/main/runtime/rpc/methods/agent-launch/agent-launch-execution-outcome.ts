@@ -1,3 +1,4 @@
+import { ProjectAgentAccessError } from '../../../../agent-launch/access/project-agent-access-error'
 import {
   AGENT_LAUNCH_TAB_CLOSED_CODE,
   AgentLaunchTabClosedError
@@ -15,7 +16,8 @@ export class AgentLaunchExecutionError extends Error {
   constructor(
     cause: unknown,
     /** Decided by the executing launch: a recorded code proves no effects; later readers cannot re-derive that proof. */
-    readonly failureCode: string | null
+    readonly failureCode: string | null,
+    readonly definitiveRefusalCode: string | null = null
   ) {
     super('agent_session_operation_unknown', { cause })
   }
@@ -47,7 +49,9 @@ export async function withEarlyTab<T>(
     return result
   } catch (error) {
     early?.finish(
-      error instanceof AgentLaunchExecutionError ? error.failureCode : agentLaunchFailureCode(error)
+      error instanceof AgentLaunchExecutionError
+        ? (error.failureCode ?? error.definitiveRefusalCode)
+        : agentLaunchFailureCode(error)
     )
     throw error
   }
@@ -72,6 +76,9 @@ export function agentLaunchReplayAnswer(error: unknown, context: RpcContext): un
   }
   if (error.cause instanceof AgentLaunchTabClosedError) {
     return agentLaunchTabClosedAnswer(context)
+  }
+  if (error.definitiveRefusalCode && error.cause instanceof ProjectAgentAccessError) {
+    return error.cause
   }
   return error.failedWithoutEffects
     ? error.cause

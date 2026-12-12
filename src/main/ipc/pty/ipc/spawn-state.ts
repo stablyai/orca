@@ -24,6 +24,7 @@ import type { PaneAgentLaunch } from '../../../agent-launch/pane-agent-launch-li
 import type { TerminalCreateOptions } from '../../../runtime/terminal/launch/terminal-create-options'
 
 export type PtyIpcSpawnState = {
+  recheckAgentAccess?: (codexHomes?: readonly string[]) => Promise<void>
   deps: PtySpawnIpcDeps
   args: PtySpawnIpcArgs
   spawnTiming: PtySpawnTiming

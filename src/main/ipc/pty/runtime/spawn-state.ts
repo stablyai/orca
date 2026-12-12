@@ -40,6 +40,8 @@ import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup
 import type { TerminalWorkspaceLaunchScope } from '../../../runtime/orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
 export type RuntimePtySpawnState = {
+  recheckAgentAccess?: (codexHomes?: readonly string[]) => Promise<void>
+  accessCheckCodexHomes?: readonly string[]
   deps: PtyRuntimeControllerDeps
   args: RuntimePtySpawnArgs
   codexHomeLaunchStartedAt: Date | undefined

@@ -1,5 +1,8 @@
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
-import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  resolveStartupShell,
+  type AgentStartupShell
+} from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   resolveAvailableWindowsTerminalShell,
   resolveLocalWindowsAgentStartupShell
@@ -67,6 +70,7 @@ export type PtySpawnLaunchOptionsInput = {
   getSettings?: () => GlobalSettings | undefined
   store: TrustInput['store']
   claudeAuth: TrustInput['claudeAuth']
+  assertAgentAccess?: (spawn: PtySpawnOptions, shell: AgentStartupShell) => Promise<void>
 }
 
 export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptionsInput): Promise<{
@@ -250,7 +254,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
         : undefined
     }
   }
-  return { spawnOptions, env, launchCommand, terminalMcp: mcp.pane }
+  await input.assertAgentAccess?.(spawnOptions, shell)
+  return { spawnOptions, env: spawnOptions.env, launchCommand, terminalMcp: mcp.pane }
 }
 
 export type PtySpawnSizeSeed = {

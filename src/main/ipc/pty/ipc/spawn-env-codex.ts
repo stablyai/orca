@@ -33,13 +33,17 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     deps: ctx.deps,
     mark: (phase) => ctx.spawnTiming.mark(phase)
   })
+  const restoreCommand = ctx.codexResumeLaunch.droppedResumeArgv
   ctx.codexResumeLaunch = hostEnv.codexResumeLaunch
-  if (hostEnv.codexResumeLaunch.droppedResumeArgv && ctx.effectiveLaunchConfig) {
+  if ((restoreCommand || ctx.codexResumeLaunch.droppedResumeArgv) && ctx.effectiveLaunchConfig) {
+    // A provisional check can drop the resume command. Restore only that field so the
+    // environment prepared for this pane (including a refreshed Teams leader) survives.
+    const freshCommand = ctx.codexResumeLaunch.droppedResumeArgv
+      ? droppedCodexResumeAgentCommand(ctx.codexResumeLaunch)
+      : undefined
     ctx.effectiveLaunchConfig = {
       ...ctx.effectiveLaunchConfig,
-      agentCommand:
-        droppedCodexResumeAgentCommand(hostEnv.codexResumeLaunch) ??
-        ctx.effectiveLaunchConfig.agentCommand
+      agentCommand: freshCommand ?? args.launchConfig?.agentCommand
     }
   }
   ctx.launchCommand = hostEnv.launchCommand

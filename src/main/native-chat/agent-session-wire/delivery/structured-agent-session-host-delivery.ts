@@ -21,12 +21,9 @@ import {
   launchToolsRefreshDue,
   type StructuredAgentSessionDeliveryLoopDeps
 } from './structured-agent-session-delivery-loop-deps'
-import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
-import type { StructuredAgentSessionStartReadiness } from '../startup/structured-agent-session-start-readiness'
 import type {
   StructuredAgentSessionHostDeps,
-  StructuredAgentSessionHostSession,
-  StructuredAgentSessionProviderChildIdentity
+  StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { readStructuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
@@ -49,9 +46,13 @@ import { createStructuredAgentSessionRanRecorder } from '../options/structured-a
 import { createHostProviderSwitchHooks } from '../operations/structured-agent-session-provider-switch-commit'
 import { createHostSwitchHandoverHooks } from '../operations/structured-agent-session-queued-target-commit'
 import { createHostDeliveryAfterCommit } from './structured-agent-session-delivery-after-commit'
+import { createAgentAccessRetirement } from './structured-agent-session-access-retirement'
 
 export type StructuredAgentSessionConversationDelivery = {
   loop: StructuredAgentSessionDeliveryLoop
+  accessCheck: Pick<StructuredAgentSessionHostDeps, 'assertAgentAccess'>
+  ingressChanged: (sessionId: string) => void
+  providerWorkChanged: (sessionId: string) => void
   /** The chat closed: a run it waited on stops being asked about for it. */
   closed: (sessionId: string) => void
   open: (
@@ -82,14 +83,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   sessions: Map<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   trackStart: <T>(start: Promise<T>) => Promise<T>
-  startProviderChild: (
-    sessionId: string,
-    startedFor: string
-  ) => Promise<StructuredAgentSessionStartClaim>
-  readiness: (
-    sessionId: string,
-    child: StructuredAgentSessionProviderChildIdentity
-  ) => StructuredAgentSessionStartReadiness | null
+  startProviderChild: StructuredAgentSessionDeliveryLoopDeps['startProviderChild']
+  readiness: StructuredAgentSessionDeliveryLoopDeps['readiness']
   /** Stops a chat's child as its lifetime does, for one the chat outgrew (a new login, account or
    *  permission mode) or one a permission change replaces. */
   stopAgent: (sessionId: string, ending: StructuredAgentSessionStopEnding) => Promise<void>
@@ -108,7 +103,6 @@ export function createStructuredAgentSessionConversationDelivery(input: {
 }): StructuredAgentSessionConversationDelivery {
   const { deps, sessions, runtimeState } = input
   const { acquireAborts, deliveryOrder, startFlights, reconcileLeases } = runtimeState
-  const { launchTools } = deps
   const workHost = { store: deps.store, sessions }
   const workSources = {
     deps,
@@ -116,12 +110,13 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     readChildWork: input.clientDelivery.readChildWork,
     childWorkOpen: input.clientDelivery.childWorkOpen
   }
-  const retainedWork = (sessionId: string, continuingId?: string) =>
-    retainedStructuredAgentSessionWork(workSources, sessionId, continuingId)
+  const retainedWork = (sessionId: string, continuingId?: string, once?: true) =>
+    retainedStructuredAgentSessionWork(workSources, sessionId, continuingId, once)
+  const deniedAccess = createAgentAccessRetirement(input, (id) => retainedWork(id, undefined, true))
   const owesWork = async (sessionId: string, id: string): Promise<boolean> =>
     sessions.has(sessionId) &&
     (await structuredAgentSessionChildOwesWork(retainedWork(sessionId, id)))
-  const toolsRefreshDue = launchToolsRefreshDue(launchTools, owesWork, (id, outdated, owes) =>
+  const toolsRefreshDue = launchToolsRefreshDue(deps.launchTools, owesWork, (id, outdated, owes) =>
     deps.adapter.keptLaunchOutgrown?.(id, outdated, owes)
   )
   const stopAgent = (sessionId: string, ending: Parameters<typeof input.stopAgent>[1]) =>
@@ -154,6 +149,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     retireOutgrownChild,
     childOnOtherAccount: (sessionId) =>
       structuredAgentSessionChildOnOtherAccount(deps, sessions, sessionId),
+    ...deniedAccess.accessCheck,
     switchForSubmission: switchHooks.switchForSubmission,
     clearProviderHandoff,
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
@@ -253,10 +249,9 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     }
   }
   const afterCommit = createHostDeliveryAfterCommit({
-    deps,
-    sessions,
-    serialize: input.serialize,
+    ...input,
     deliveryOrder,
+    retireDeniedAccess: deniedAccess.settle,
     wakeLoop: (sessionId) => void loop.wake(sessionId)
   })
   // Queue death-proof revisions without awaiting: the writer may already hold session serialization.
@@ -281,6 +276,13 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   })
   return {
     loop,
+    accessCheck: deniedAccess.accessCheck,
+    ingressChanged: (sessionId) => deniedAccess.ingressChanged(sessionId, afterCommit),
+    providerWorkChanged: (sessionId) => {
+      // A provider can release the last held send without committing a journal row.
+      input.clientDelivery.publishGenerationEnded(sessionId)
+      deniedAccess.ingressChanged(sessionId, afterCommit)
+    },
     closed: (sessionId) => {
       switchHooks.clearSession(sessionId)
       keptOpens.closed(sessionId)
