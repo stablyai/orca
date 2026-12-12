@@ -1,7 +1,7 @@
 import { parseGitHubIssueOrPRLink, type RepoSlug } from '../../github/repositories/links'
 import { parseGitLabIssueOrMRLink, type ProjectSlug } from '../../new-workspace/gitlab-links'
 import type { NativeChatMessage } from '../native-chat-types'
-import { withoutHeredocBodyLines } from './native-chat-shell-heredocs'
+import { shellHeredocs, withoutHeredocBodyLines } from './native-chat-shell-heredocs'
 import { nativeChatToolCallScript } from './native-chat-tool-call-script'
 import { pairToolBlocks } from './native-chat-tool-pairs'
 
@@ -63,17 +63,16 @@ export function withoutShellRedirections(command: string): string {
   )
 }
 
-/** A script split at command separators that sit outside quotes. */
-export function shellSegments(script: string): string[] {
-  const segments: string[] = []
-  let current = ''
+/** Where a script's commands sit between the separators outside quotes. */
+function shellSegmentRanges(script: string): { start: number; end: number }[] {
+  const segments: { start: number; end: number }[] = []
+  let start = 0
   let quote: string | null = null
   for (let index = 0; index < script.length; index++) {
     const char = script[index]
     if (quote !== null) {
-      current += char
       if (char === '\\' && quote === '"') {
-        current += script[++index] ?? ''
+        index++
       } else if (char === quote) {
         quote = null
       }
@@ -83,28 +82,30 @@ export function shellSegments(script: string): string[] {
       quote = char
     }
     if (char === '\\') {
-      current += char + (script[++index] ?? '')
+      index++
       continue
     }
     const pair = script.slice(index, index + 2)
     // `>|` is one redirection token, a clobbering write, not `>` before a pipe.
     if (pair === '>|') {
-      current += pair
       index++
       continue
     }
     if (pair === '&&' || pair === '||' || char === ';' || char === '|' || char === '\n') {
-      segments.push(current)
-      current = ''
+      segments.push({ start, end: index })
       if (pair === '&&' || pair === '||') {
         index++
       }
-      continue
+      start = index + 1
     }
-    current += char
   }
-  segments.push(current)
+  segments.push({ start, end: script.length })
   return segments
+}
+
+/** A script split at command separators that sit outside quotes. */
+export function shellSegments(script: string): string[] {
+  return shellSegmentRanges(script).map(({ start, end }) => script.slice(start, end))
 }
 
 /** One pull request however its URL was printed (`/pull/12` and `/pull/12/files`). */
@@ -152,8 +153,17 @@ export function pullRequestsOpenedBy(
   if (LISTS_CHANGE_REQUESTS.test(otherCommands)) {
     return []
   }
-  const otherScript = shellSegments(script)
-    .filter((segment) => createCount(shellCode(segment)) === 0)
+  const { code: bodyless, bodies } = shellHeredocs(script)
+  const otherScript = shellSegmentRanges(bodyless)
+    .flatMap(({ start, end }) => {
+      const segment = bodyless.slice(start, end)
+      if (createCount(shellCode(segment)) > 0) {
+        return []
+      }
+      // A body goes with the command that declared it: what `cat <<EOF` prints, unlike a create's.
+      const ownBodies = bodies.filter(({ operatorAt }) => operatorAt >= start && operatorAt < end)
+      return [segment, ...ownBodies.map(({ text }) => text)]
+    })
     .join('\n')
   const creators = new Set(
     CREATE_RUNS.filter(({ run }) => code.match(run) !== null).map(({ provider }) => provider)

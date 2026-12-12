@@ -17,13 +17,14 @@ import {
 import type { AiVaultSession } from '../contracts/ai-vault-types'
 import type { Worktree } from '../../worktree/types'
 import { matchAiVaultSessionCwdCandidates } from '../scanning/ai-vault-session-cwd-candidates'
+import { aiVaultWorkspaceScopeRoot } from '../scanning/ai-vault-workspace-scope-root'
 
 /** The workspace fields that decide ownership; folder workspaces pass their folder row. */
 export type AiVaultSessionOwnerWorkspace = Pick<
   Worktree,
   'id' | 'path' | 'repoId' | 'displayName'
 > &
-  Partial<Pick<Worktree, 'hostId' | 'isArchived' | 'priorWorktreeIds'>>
+  Partial<Pick<Worktree, 'hostId' | 'isArchived' | 'priorWorktreeIds' | 'taskFolderRoot'>>
 
 export type AiVaultSessionOwnerRepo = {
   id: string
@@ -256,8 +257,9 @@ function buildWorktreeCandidates(
     const hostId =
       normalizeExecutionHostId(worktree.hostId) ??
       (repo ? getRepoExecutionHostId(repo) : LOCAL_EXECUTION_HOST_ID)
-    if (hasUsablePath(worktree.path)) {
-      candidates.push(...makeWorktreeCandidates(worktree, worktree.path, hostId, 'current-path'))
+    const root = aiVaultWorkspaceScopeRoot(worktree)
+    if (hasUsablePath(root)) {
+      candidates.push(...makeWorktreeCandidates(worktree, root, hostId, 'current-path'))
     }
     for (const priorWorktreeId of worktree.priorWorktreeIds ?? []) {
       const parsed = splitWorktreeIdForFilesystem(priorWorktreeId)

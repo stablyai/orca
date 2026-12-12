@@ -77,7 +77,11 @@ export function assertBuildStepsAllowed(manifest) {
 }
 
 // Reject retired delete policy: its implementation is gone, and accepting it ships maps mismatched to bundle.
-export const SOURCEMAP_POLICIES = new Set(['include'])
+export const SOURCEMAP_POLICIES = new Set(['include', 'strip-url'])
+
+export function stripSourceMappingUrlComment(source) {
+  return source.replace(/\r?\n\/\/# sourceMappingURL=[^\r\n]+(\r?\n)?$/, (_, eol = '') => eol)
+}
 
 /** An unrecognised policy is a manifest bug, not a default to fall through to. */
 export function assertSourcemapPolicy(manifest) {
@@ -322,7 +326,7 @@ function toPosix(value) {
   return value.split(path.sep).join('/')
 }
 
-function overlayBuildOutput(pristineDir, upstreamRoot, packageEntry, destination) {
+function overlayBuildOutput(pristineDir, upstreamRoot, packageEntry, destination, sourcemapPolicy) {
   rmSync(destination, { recursive: true, force: true })
   cpSync(pristineDir, destination, { recursive: true })
   const packageRoot = path.join(upstreamRoot, packageEntry.packageDir)
@@ -335,7 +339,19 @@ function overlayBuildOutput(pristineDir, upstreamRoot, packageEntry, destination
     if (!existsSync(built)) {
       throw new Error(`Published file has no build-tree counterpart: ${relative}`)
     }
-    copyFileSync(built, path.join(destination, relative))
+    const posixRelative = toPosix(relative)
+    const isGenerated = packageEntry.generatedPaths.some((prefix) =>
+      posixRelative.startsWith(prefix)
+    )
+    if (sourcemapPolicy === 'strip-url' && isGenerated && posixRelative.endsWith('.map')) {
+      continue
+    }
+    const destPath = path.join(destination, relative)
+    if (sourcemapPolicy === 'strip-url' && isGenerated && /\.m?js$/.test(posixRelative)) {
+      writeFileSync(destPath, stripSourceMappingUrlComment(readFileSync(built, 'utf8')))
+      continue
+    }
+    copyFileSync(built, destPath)
   }
 }
 
@@ -395,7 +411,13 @@ function regeneratePackage(packageEntry, manifest, context) {
   buildPackage(upstreamRoot, packageEntry, manifest)
 
   const patchedDir = path.join(workDir, 'patched', packageEntry.name.replace(/[@/]/g, '_'))
-  overlayBuildOutput(pristineDir, upstreamRoot, packageEntry, patchedDir)
+  overlayBuildOutput(
+    pristineDir,
+    upstreamRoot,
+    packageEntry,
+    patchedDir,
+    assertSourcemapPolicy(manifest)
+  )
 
   // Leave checkout at pinned commit plus source patch, without publish-time stamp, so git diff remains the source patch alone.
   if (packageEntry.versionStampFile) {
