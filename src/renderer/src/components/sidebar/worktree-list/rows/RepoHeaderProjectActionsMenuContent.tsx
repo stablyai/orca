@@ -22,7 +22,6 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getRepositoryIconSectionId } from '@/components/settings/repository/repository-settings-targets'
 import { WslMoveProjectMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
-import { WslMovedRepoUseHereMenuItem } from '@/components/wsl-move/WslMovedUseHereMenuItem'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type {
   Repo,
@@ -133,7 +132,6 @@ export function RepoHeaderProjectActionsMenuContent({
         </DropdownMenuItem>
       ) : null}
       <WslMoveProjectMenuItem repo={repo} />
-      <WslMovedRepoUseHereMenuItem repo={repo} />
       <DropdownMenuSeparator />
       <DropdownMenuItem
         onSelect={() =>

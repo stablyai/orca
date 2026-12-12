@@ -103,10 +103,11 @@ function SortableAccountRow({
       {render(
         <span
           className={cn(
-            'absolute left-0 top-1/2 z-10 flex -translate-y-1/2 text-muted-foreground',
+            'absolute left-0 top-1/2 z-10 flex -translate-y-1/2 text-muted-foreground transition-opacity duration-150 motion-reduce:transition-none',
+            // Hidden until its row is hovered or keyboard-focused; touch-only screens keep it visible.
             !isDragging &&
               !menuOpen &&
-              'opacity-60 group-hover/account-row:opacity-100 group-has-[:focus-visible]/account-row:opacity-100'
+              'can-hover:pointer-events-none can-hover:opacity-0 can-hover:group-hover/account-row:pointer-events-auto can-hover:group-hover/account-row:opacity-100 can-hover:group-has-[:focus-visible]/account-row:pointer-events-auto can-hover:group-has-[:focus-visible]/account-row:opacity-100'
           )}
         >
           <DropdownMenu open={menuOpen} onOpenChange={(open) => setMenuOpen(open && !saving)}>

@@ -223,13 +223,13 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
         ) {
           // A stale exit may still be a reboot's; the respawn that beat it re-reads its boot id.
           if (wslDistro) {
-            this.wslBridgeBootIdentity.noteStaleExit(event.sessionId, wslDistro)
+            this.wslBridgeBootIdentity.noteStaleExit(event.sessionId, wslDistro, event.payload)
           }
           return
         }
-        // Every bridge exit marks a possible stop (unseen to the user; covers poweroff or --shutdown).
+        // Every bridge exit marks a possible stop; one its guest shell reported needs only the settle.
         if (wslDistro) {
-          this.wslBridgeBootIdentity.noteExit(wslDistro)
+          this.wslBridgeBootIdentity.noteExit(wslDistro, event.payload)
         }
         // A terminate never exits 0 (awin: -1 per bridge pane; `exit`/`exit 0` gave 0): a clean exit is
         // the user's own, so it closes at once, without the settle wait or classification.

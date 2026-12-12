@@ -63,12 +63,37 @@ export function emptyBotHostEntry(state: BotHostState): BotHostEntry {
   }
 }
 
+function normalizeShareViewer(viewer: Bot['shareViewer']): Bot['shareViewer'] {
+  if (!viewer) {
+    return viewer
+  }
+  const ownerName = viewer.ownerName?.trim() || null
+  const teammatesChanged = viewer.teammates.some((person) => person.name !== person.name.trim())
+  if (ownerName === viewer.ownerName && !teammatesChanged) {
+    return viewer
+  }
+  return {
+    ...viewer,
+    ownerName,
+    teammates: teammatesChanged
+      ? viewer.teammates.map((person) => ({ ...person, name: person.name.trim() }))
+      : viewer.teammates
+  }
+}
+
 /** Every bot names the host that listed it; a host stores `local` for its own bots. */
 export function stampBotHostEntries(hostId: ExecutionHostId, bots: readonly Bot[]): readonly Bot[] {
-  return bots.every((bot) => bot.hostId === hostId)
-    ? bots
-    : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stored type names only the host's own `local`; the listing host is the truth here.
-      bots.map((bot) => ({ ...bot, hostId }) as Bot)
+  let changed = false
+  const next = bots.map((bot) => {
+    const shareViewer = normalizeShareViewer(bot.shareViewer)
+    if (bot.hostId === hostId && shareViewer === bot.shareViewer) {
+      return bot
+    }
+    changed = true
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stored type names only the host's own `local`; the listing host is the truth here.
+    return { ...bot, hostId, ...(shareViewer !== undefined ? { shareViewer } : {}) } as Bot
+  })
+  return changed ? next : bots
 }
 
 /** A paired server first listed this session starts from its kept last read, if any. */

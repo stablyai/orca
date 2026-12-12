@@ -1,4 +1,5 @@
 import { toAiVaultProjectKey } from '../../../shared/ai-vault/scanning/ai-vault-project-key'
+import { aiVaultWorkspaceScopeRoot } from '../../../shared/ai-vault/scanning/ai-vault-workspace-scope-root'
 import type { AiVaultSearchScopeIdentity } from '../../../shared/ai-vault/search/ai-vault-search-scope'
 import {
   getRepoIdFromWorktreeId,
@@ -39,8 +40,7 @@ function resolveWorkspaceScope(worktreeId: string, catalog: SessionSearchScopeCa
     return []
   }
   const paths = new ScopePathSet()
-  paths.add(splitWorktreeIdForFilesystem(registeredId)?.worktreePath)
-  addPriorWorktreePaths(paths, registeredId, catalog)
+  addWorkspacePaths(paths, registeredId, catalog)
   return paths.folded()
 }
 
@@ -119,9 +119,21 @@ function addRepoScopePaths(
     ) {
       continue
     }
-    paths.add(splitWorktreeIdForFilesystem(worktreeId)?.worktreePath)
-    addPriorWorktreePaths(paths, worktreeId, catalog)
+    addWorkspacePaths(paths, worktreeId, catalog)
   }
+}
+
+function addWorkspacePaths(
+  paths: ScopePathSet,
+  worktreeId: string,
+  catalog: SessionSearchScopeCatalog
+): void {
+  const worktreePath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
+  if (worktreePath) {
+    const taskFolderRoot = catalog.worktreeMeta[worktreeId]?.taskFolderRoot
+    paths.add(aiVaultWorkspaceScopeRoot({ path: worktreePath, taskFolderRoot }))
+  }
+  addPriorWorktreePaths(paths, worktreeId, catalog)
 }
 
 // A prior ID registered again belongs to its current workspace, not its former owner.

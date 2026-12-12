@@ -64,7 +64,6 @@ function hasMarkersOnScreen(s: AppState, targets: readonly AutoAckTabTarget[]): 
   const onScreen = (paneKey: string): boolean => paneTabIds.has(paneKeyTabId(paneKey) ?? '')
   return (
     targets.some(({ tabId }) => Boolean(s.unreadTerminalTabs[tabId])) ||
-    Object.keys(s.unreadTerminalPanes).some(onScreen) ||
     Object.keys(s.unreadAgentCompletionPanes).some(onScreen)
   )
 }
@@ -87,7 +86,6 @@ export function startOnScreenAttentionScan(
   let lastAcknowledged: unknown = undefined
   let lastLayouts: unknown = undefined
   let lastUnreadTerminalTabs: unknown = undefined
-  let lastUnreadTerminalPanes: unknown = undefined
   let lastUnreadAgentCompletionPanes: unknown = undefined
   let lastFloatingPanelVisible = false
   // The screen last read, or null when none has been read since the window or workspace left.
@@ -129,7 +127,6 @@ export function startOnScreenAttentionScan(
       s.acknowledgedAgentsByPaneKey === lastAcknowledged &&
       s.terminalLayoutsByTabId === lastLayouts &&
       s.unreadTerminalTabs === lastUnreadTerminalTabs &&
-      s.unreadTerminalPanes === lastUnreadTerminalPanes &&
       s.unreadAgentCompletionPanes === lastUnreadAgentCompletionPanes
     ) {
       return
@@ -147,7 +144,6 @@ export function startOnScreenAttentionScan(
     lastAcknowledged = s.acknowledgedAgentsByPaneKey
     lastLayouts = s.terminalLayoutsByTabId
     lastUnreadTerminalTabs = s.unreadTerminalTabs
-    lastUnreadTerminalPanes = s.unreadTerminalPanes
     lastUnreadAgentCompletionPanes = s.unreadAgentCompletionPanes
 
     // Why: tab-active only proxies "seen"; gate on window visible+focused so away-time transitions don't silently clear the bold signal.

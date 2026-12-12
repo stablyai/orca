@@ -2,7 +2,10 @@ import type { Translate } from '@/i18n/use-translate'
 import type { UsageSection } from './usage-headline-sections'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
-import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import {
+  formatResetDuration,
+  validResetAt
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 
 const RESET_UNIT_FORMATS: Record<'minute' | 'hour' | 'day', Intl.NumberFormatOptions> = {
   minute: { style: 'unit', unit: 'minute', unitDisplay: 'short' },
@@ -10,9 +13,7 @@ const RESET_UNIT_FORMATS: Record<'minute' | 'hour' | 'day', Intl.NumberFormatOpt
   day: { style: 'unit', unit: 'day', unitDisplay: 'short' }
 }
 
-export function validResetAt(resetsAt: number | null | undefined): number | null {
-  return resetsAt != null && Number.isFinite(new Date(resetsAt).getTime()) ? resetsAt : null
-}
+export { validResetAt }
 
 /** Locale-aware "3h 35m"; null when the reset is unknown or already passed. */
 export function formatLocalizedResetDuration(

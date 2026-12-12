@@ -5,5 +5,8 @@ import { createMermaidRendererStore } from '../../../../../shared/document-previ
 // pending for as long as any face in the window is loading).
 export const mermaidRenderer = createMermaidRendererStore(
   async () => ({ pele: await import('pele/lazy'), purify: DOMPurify }),
-  async () => (await import('katex')).default
+  async () => {
+    const [katexModule] = await Promise.all([import('katex'), import('katex/dist/katex.min.css')])
+    return katexModule.default
+  }
 )

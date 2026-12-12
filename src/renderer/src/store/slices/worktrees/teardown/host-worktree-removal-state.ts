@@ -14,8 +14,14 @@ import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
+import { translate } from '@/i18n/i18n'
 
-export const UNFINISHED_WORKTREE_REMOVAL_ERROR = 'The delete did not finish. Try again.'
+export function getUnfinishedWorktreeRemovalError(): string {
+  return translate(
+    'auto.store.worktrees.removalErrors.unfinished',
+    'The delete did not finish. Try again.'
+  )
+}
 
 type RemovalRow = Pick<Worktree, 'id' | 'hostId' | 'removing' | 'removalError'>
 
@@ -59,7 +65,7 @@ function waitForHostWorktreeRemoval(args: {
       }
       pendingJudgements.delete(judge)
       if (row) {
-        reject(new Error(row.removalError ?? UNFINISHED_WORKTREE_REMOVAL_ERROR))
+        reject(new Error(row.removalError ?? getUnfinishedWorktreeRemovalError()))
       } else {
         resolve()
       }
