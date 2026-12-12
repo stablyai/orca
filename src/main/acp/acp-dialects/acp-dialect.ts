@@ -263,6 +263,9 @@ export type AcpDialect = AcpHiddenCommands & {
   /** A second `session/prompt` sent while one runs steers it in place without `session/cancel`;
    *  requires the agent to reply to the active prompt before emitting the steered prompt's updates. */
   promptSteers?: true
+  /** The agent answers every overlapping prompt only once the last is done, so the steers' read
+   *  point, not the active prompt's answer, ends the active turn. */
+  steerReadEndsPrompt?: true
   /** An advertised /steer command answers independently of the running prompt. */
   steerCommand?: { receipt: (text: string) => string }
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
