@@ -39,14 +39,14 @@ export function mobileBotUpdateGroups(
       workerDockNeedsAttention(worker.state) ||
       worker.state === 'unavailable' ||
       workerDockActivityBadge(worker) === 'coordinator'
-        ? ['dispatch:' + worker.dispatchId]
+        ? [`dispatch:${worker.dispatchId}`]
         : []
     )
   )
   const localDispatch = new Map<string, string>()
   const groups = new Map<string, MobileBotUpdateGroup>()
   let updates: NativeChatMessage[] = []
-  const keyOf = (row: NativeChatMessage) => 'bot-fold:' + (row.mergedEvents?.at(-1)?.id ?? row.id)
+  const keyOf = (row: NativeChatMessage) => `bot-fold:${row.mergedEvents?.at(-1)?.id ?? row.id}`
   function flush() {
     if (updates.length >= 2) {
       // A page prepended to an open group may change its first member.
@@ -68,7 +68,7 @@ export function mobileBotUpdateGroups(
     updates = []
   }
   rows.forEach((row, index) => {
-    const dispatch = row.agentStartDispatchId ? 'dispatch:' + row.agentStartDispatchId : undefined
+    const dispatch = row.agentStartDispatchId ? `dispatch:${row.agentStartDispatchId}` : undefined
     const identities = attention.size
       ? row.from?.senders.flatMap((sender) => [
           sender.party.address,
