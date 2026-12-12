@@ -9,11 +9,10 @@ import {
   closeWslTranscriptFsProcess,
   isWslTranscriptFsProcessHandle,
   openWslTranscriptFsProcess,
-  readWslTranscriptFsProcess,
-  runWslTranscriptFsProcess
+  readWslTranscriptFsProcess
 } from './process/wsl-transcript-fs-process-dispatch'
 import type { WslTranscriptFsProcessHandle } from './process/wsl-transcript-fs-process-slot'
-import type { WslTranscriptFsReusableProcessCall } from './process/wsl-transcript-fs-process-protocol'
+import { runReusableFsOperation } from './wsl-transcript-reusable-operation'
 import { wslTranscriptFsLaneKey } from './wsl-transcript-fs-route'
 import { admitWslTranscriptPath } from './wsl-transcript-running-admission'
 import {
@@ -22,6 +21,7 @@ import {
   type SshTranscriptHandle
 } from './ssh-transcript-fs-access'
 import { parseSshTranscriptPath } from './ssh-transcript-path'
+import { boundedDirectoryNames } from './bounded-directory-names'
 
 /** Never nest a gated call inside another — that deadlocks the scan slot. */
 
@@ -33,33 +33,6 @@ export type TranscriptFileStats = Pick<Stats, 'size' | 'mtimeMs' | 'ctimeMs' | '
 
 function isSshTranscriptHandle(handle: TranscriptFileHandle): handle is SshTranscriptHandle {
   return 'sshTranscript' in handle
-}
-
-// One request defines both route/dedup identity and child operation, preventing mismatches.
-function runReusableFsOperation<T>(
-  request: WslTranscriptFsReusableProcessCall,
-  priority: WslTranscriptFsTaskPriority,
-  signal: AbortSignal | undefined,
-  localTask: () => Promise<T>
-): Promise<T> {
-  abort.throwIfSignalAborted(signal)
-  const pending = isWslUncPath(request.path)
-    ? admitWslTranscriptPath(request.path).then(() =>
-        runWslTranscriptFsTask(
-          { operation: request.operation, path: request.path, priority, signal },
-          async (taskSignal) => {
-            // Queued work runs later: ask again right before the touch.
-            await abort.waitForPromiseWithSignal(admitWslTranscriptPath(request.path), taskSignal)
-            return runWslTranscriptFsProcess<T>(
-              request,
-              taskSignal,
-              wslTranscriptFsLaneKey(request.path, priority)
-            )
-          }
-        )
-      )
-    : localTask()
-  return abort.waitForPromiseWithSignal(pending, signal)
 }
 
 export function wslGatedAccess(
@@ -107,6 +80,20 @@ export function wslGatedReaddir(
 ): Promise<Dirent[]> {
   return runReusableFsOperation({ operation: 'readdir', path }, priority, signal, () =>
     readdir(path, { withFileTypes: true })
+  )
+}
+
+export function wslGatedDirectoryNames(
+  path: string,
+  limit: number,
+  priority: WslTranscriptFsTaskPriority,
+  signal?: AbortSignal
+): Promise<string[] | null> {
+  return runReusableFsOperation(
+    { operation: 'bounded-directory-names', path, limit },
+    priority,
+    signal,
+    () => boundedDirectoryNames(path, limit, signal)
   )
 }
 

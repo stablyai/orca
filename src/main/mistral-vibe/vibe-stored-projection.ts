@@ -8,7 +8,8 @@ import { isVibeLegacyMetaPath, VIBE_LEGACY_CHAT_REFUSAL } from './vibe-legacy-se
 export async function readVibeProjection(
   directory: string,
   signal?: AbortSignal,
-  read: 'metadata' | 'projection' | 'projection-with-entries' = 'projection'
+  read: 'metadata' | 'projection' | 'projection-with-entries' = 'projection',
+  beforeHistoryRead?: () => Promise<void>
 ): Promise<{ projection: VibeObject; sessionId: string; entries?: VibeObject[] }> {
   const pointer = await readVibePointer(directory, signal)
   const sessionId = vibeString(pointer.session_id)
@@ -44,6 +45,7 @@ export async function readVibeProjection(
     }
   }
   const { readVibeStoredHistory } = await import('./vibe-stored-history')
+  await beforeHistoryRead?.()
   const info = await readVibeStoredHistory(directory, sessionId, signal, read)
   const session = vibeObject(info.session)
   return {

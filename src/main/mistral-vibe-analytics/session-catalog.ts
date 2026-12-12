@@ -26,6 +26,13 @@ const entrySchema = lazyZodSchema(() =>
 )
 type Entry = z.infer<typeof entrySchema>
 
+export function vibeRecoveryJournalName(sequence: unknown): string | undefined {
+  if (typeof sequence === 'number' && Number.isSafeInteger(sequence) && sequence >= 0) {
+    return `${String(sequence + 1).padStart(16, '0')}.jsonl`
+  }
+  return undefined
+}
+
 function parseCatalog(bytes: Buffer | null) {
   const entries = new Map<string, Entry | null>()
   if (!bytes) {
@@ -81,15 +88,12 @@ export async function vibeSessionCatalog(root: string) {
     if (
       !isVibeObject(current) ||
       current.store_format !== 'mistral.vibe.unified-session-store/v1' ||
-      current.session_id !== id ||
-      typeof current.snapshot_sequence !== 'number' ||
-      !Number.isSafeInteger(current.snapshot_sequence) ||
-      current.snapshot_sequence < 0
+      current.session_id !== id
     ) {
       return null
     }
-    const journal = `${String(current.snapshot_sequence + 1).padStart(16, '0')}.jsonl`
-    if (row.key.journal_path !== `journal/${journal}`) {
+    const journal = vibeRecoveryJournalName(current.snapshot_sequence)
+    if (!journal || row.key.journal_path !== `journal/${journal}`) {
       return null
     }
     const source = await vibeMetadataFile(

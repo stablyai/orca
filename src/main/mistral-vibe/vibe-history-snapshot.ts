@@ -5,7 +5,7 @@ import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import {
   openTranscriptReadStream,
   wslGatedLstat,
-  wslGatedReaddir
+  wslGatedDirectoryNames
 } from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { LOCAL_READ_OPEN_FLAGS } from '../filesystem/local-file-io/local-regular-file-read'
 import { isVibeSourceFileError, VibeStoredSessionError } from './vibe-stored-session-error'
@@ -59,21 +59,31 @@ export async function copyVibeHistoryStore(
       throw new VibeStoredSessionError('Vibe conversation exceeds the passive snapshot limit')
     }
   }
-  if (isWslUncPath(directory)) {
+  const wsl = isWslUncPath(directory)
+  if (wsl || process.versions.bun) {
+    let remaining = 100_000 - 1
     const copyEntry = async (source: string, dest: string): Promise<void> => {
       const stat = await wslGatedLstat(source, 'scan', signal)
       checkEntry(stat)
       if (stat.isDirectory()) {
-        await mkdir(dest)
-        const children = await wslGatedReaddir(source, 'scan', signal)
-        for (const child of children) {
-          await copyEntry(win32.join(source, child.name), join(dest, child.name))
+        await mkdir(dest, { recursive: !wsl })
+        const names = await wslGatedDirectoryNames(source, remaining, 'scan', signal)
+        if (!names) {
+          throw new VibeStoredSessionError('Vibe conversation exceeds the passive snapshot limit')
         }
-      } else {
+        remaining -= names.length
+        for (const name of names) {
+          await copyEntry(wsl ? win32.join(source, name) : join(source, name), join(dest, name))
+        }
+      } else if (wsl) {
         const data = stat.size
           ? openTranscriptReadStream(source, { end: stat.size - 1 }, 'scan', signal)
           : Buffer.alloc(0)
         await writeFile(dest, data, { mode: 0o600, flag: 'wx', signal })
+      } else {
+        await cp(source, dest, { verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE }).catch(
+          (error: unknown) => rethrowSnapshotCopyError(error, signal)
+        )
       }
       const after = await wslGatedLstat(source, 'scan', signal)
       if (

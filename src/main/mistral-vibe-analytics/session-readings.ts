@@ -9,9 +9,9 @@ import {
 } from '../mistral-vibe/vibe-session-paths'
 import { isVibeSourceFileError } from '../mistral-vibe/vibe-stored-session-error'
 import { isUnreadableVibeStore } from '../mistral-vibe/vibe-stored-projection'
-import { vibeStoreRevision } from '../mistral-vibe/vibe-store-revision'
 import { readUsageSourceCache, writeUsageSourceCache } from '../usage/cache/usage-source-cache-file'
-import { readVibeSession, type VibeSessionReading } from './session-reader'
+import type { VibeSessionReading } from './session-reader'
+import { observeVibeUsageSource } from './session-usage-source'
 
 import {
   readSessionLoggerUsage,
@@ -192,9 +192,9 @@ export async function readVibeSessionReadings(
     const index = directories.length ? await vibeSessionCatalog(root) : null
     for (const path of directories) {
       try {
-        const revision = (await vibeStoreRevision(path))?.revision
         const old = previous.get(path)
-        const hit = old && old.revision === revision ? old : undefined
+        const sourceFile = await observeVibeUsageSource(path, old?.revision)
+        const hit = old && old.revision === sourceFile.revision ? old : undefined
         const cachedIndex =
           index && hit?.catalog?.revision === index.revision ? hit.catalog : undefined
         const catalog = cachedIndex ?? (await index?.entry(path))
@@ -202,7 +202,7 @@ export async function readVibeSessionReadings(
         let missingReader = false
         const native = hit
           ? hit.reading
-          : await readVibeSession(path).catch((error: unknown) => {
+          : await sourceFile.read().catch((error: unknown) => {
               missingReader = Boolean(catalog?.reading && error instanceof AiVaultScanIssueError)
               if (missingReader || isUnreadableVibeStore(error, path)) {
                 missedNativeRead = true
@@ -213,12 +213,12 @@ export async function readVibeSessionReadings(
         if (hit && hit.catalog === catalog) {
           next.set(path, hit)
         } else if (
-          revision &&
+          sourceFile.revision &&
           !missingReader &&
           (!missedNativeRead || catalog?.reading) &&
-          (await vibeStoreRevision(path))?.revision === revision
+          (await sourceFile.unchanged())
         ) {
-          next.set(path, { path, revision, reading: native, catalog })
+          next.set(path, { path, revision: sourceFile.revision, reading: native, catalog })
         }
         const source = catalog?.reading ?? native
         if (

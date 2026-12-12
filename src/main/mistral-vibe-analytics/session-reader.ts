@@ -102,8 +102,16 @@ export function parseVibeSessionTotals(
   }
 }
 
-export async function readVibeSession(directory: string): Promise<VibeSessionReading | null> {
-  const { projection, sessionId } = await readVibeProjection(directory)
+export async function readVibeSession(
+  directory: string,
+  beforeHistoryRead?: () => Promise<void>
+): Promise<VibeSessionReading | null> {
+  const { projection, sessionId } = await readVibeProjection(
+    directory,
+    undefined,
+    'projection',
+    beforeHistoryRead
+  )
   return parseVibeSessionProjection(projection, sessionId)
 }
 

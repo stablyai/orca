@@ -1,5 +1,6 @@
 import { access, lstat, open, readdir, readFile, stat, type FileHandle } from 'node:fs/promises'
 import type { Dirent } from 'node:fs'
+import { boundedDirectoryNames } from '../bounded-directory-names'
 import {
   invalidTranscriptHandleError,
   type WslTranscriptFsDirent,
@@ -35,6 +36,8 @@ export class WslTranscriptFsProcessOperations {
         return lstat(request.path)
       case 'readdir':
         return (await readdir(request.path, { withFileTypes: true })).map(serializeDirent)
+      case 'bounded-directory-names':
+        return boundedDirectoryNames(request.path, request.limit)
       case 'readfile':
         return readFile(request.path, request.encoding)
       case 'open': {

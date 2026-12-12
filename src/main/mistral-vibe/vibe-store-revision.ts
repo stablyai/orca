@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import {
   wslGatedLstat,
-  wslGatedReaddir
+  wslGatedDirectoryNames
 } from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { isVibeSourceFileError, VibeStoredSessionError } from './vibe-stored-session-error'
 
@@ -12,14 +12,12 @@ import { isVibeSourceFileError, VibeStoredSessionError } from './vibe-stored-ses
 export async function vibeStoreRevision(directory: string, signal?: AbortSignal) {
   const hash = createHash('sha256')
   const wsl = isWslUncPath(directory)
-  let count = 0
+  let tree: Map<number, Map<string, number>> | undefined
+  let remaining = 100_000 - 1
   let mtimeMs = 0
   let sizeBytes = 0
-  const visit = async (relative: string): Promise<void> => {
+  const visit = async (relative: string, index = 0): Promise<void> => {
     signal?.throwIfAborted()
-    if (++count > 100_000) {
-      throw new VibeStoredSessionError('Vibe conversation exceeds the passive snapshot limit')
-    }
     const path = join(directory, relative)
     const stat = wsl
       ? await wslGatedLstat(path, 'scan', signal)
@@ -39,12 +37,28 @@ export async function vibeStoreRevision(directory: string, signal?: AbortSignal)
       sizeBytes += Number(stat.size)
       return
     }
-    const names = (await wslGatedReaddir(path, 'scan', signal)).map((entry) => entry.name).sort()
-    for (const name of names) {
-      await visit(join(relative, name))
+    const children = tree?.get(index)
+    const names = tree
+      ? [...(children?.keys() ?? [])]
+      : await wslGatedDirectoryNames(path, remaining, 'scan', signal)
+    if (!names) {
+      throw new VibeStoredSessionError('Vibe conversation exceeds the passive snapshot limit')
+    }
+    remaining -= names.length
+    for (const name of names.sort()) {
+      await visit(join(relative, name), children?.get(name))
     }
   }
   try {
+    if (process.versions.bun && !wsl) {
+      const { boundedBunDirectoryTree } =
+        await import('../native-chat/transcript-filesystem/bun-directory-names')
+      const observed = await boundedBunDirectoryTree(directory, remaining, 'tree', signal)
+      if (!observed) {
+        return undefined
+      }
+      tree = observed
+    }
     await visit('')
   } catch (error) {
     signal?.throwIfAborted()
