@@ -5,8 +5,8 @@ import {
   VIBE_RESUME_FILE_ENV
 } from '../../shared/agent-launch/environment/managed-data-account-resume'
 import { vibeHistoryHomes } from './vibe-transcript'
-import { vibeSessionSaveDir } from './vibe-session-paths'
-import { isVibeLegacyMetaPath } from './vibe-legacy-session'
+import { vibeSessionLogging } from './vibe-session-paths'
+import { isVibeLegacyMetaPath, setVibeLegacyPrefix } from './vibe-legacy-session'
 import { VibeTerminalStartupRefusal } from './vibe-worktree-startup'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 
@@ -16,8 +16,9 @@ export async function resolveVibeHistoryStores(): Promise<
 > {
   const stores = await Promise.allSettled(
     vibeHistoryHomes().map(async (home) => {
-      const legacyRootDir = await vibeSessionSaveDir(home)
-      return { home, rootDir: join(legacyRootDir, 'unified'), legacyRootDir }
+      const { saveDir, prefix } = await vibeSessionLogging(home)
+      setVibeLegacyPrefix(saveDir, prefix)
+      return { home, rootDir: join(saveDir, 'unified'), legacyRootDir: saveDir }
     })
   )
   return stores.flatMap((store) => (store.status === 'fulfilled' ? [store.value] : []))

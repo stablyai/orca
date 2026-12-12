@@ -7,6 +7,7 @@ import {
 import {
   VIBE_LEGACY_MESSAGES,
   VIBE_LEGACY_META,
+  isVibeLegacyFolderResumable,
   readVibeLegacyMeta,
   vibeLegacyFolderShortId
 } from './vibe-legacy-session'
@@ -18,7 +19,12 @@ async function sameShortIdFolders(directory: string, signal?: AbortSignal): Prom
   const shortId = vibeLegacyFolderShortId(directory)
   const entries = await wslGatedReaddir(dirname(directory), 'scan', signal)
   return entries
-    .filter((entry) => entry.isDirectory() && vibeLegacyFolderShortId(entry.name) === shortId)
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        vibeLegacyFolderShortId(entry.name) === shortId &&
+        isVibeLegacyFolderResumable(join(dirname(directory), entry.name))
+    )
     .map((entry) => entry.name)
     .sort()
 }
@@ -73,7 +79,9 @@ export async function findVibeLegacyTranscript(
     names = (await wslGatedReaddir(saveDir, 'scan', signal))
       .filter(
         (entry) =>
-          entry.isDirectory() && vibeLegacyFolderShortId(entry.name) === sessionId.slice(0, 8)
+          entry.isDirectory() &&
+          vibeLegacyFolderShortId(entry.name) === sessionId.slice(0, 8) &&
+          isVibeLegacyFolderResumable(join(saveDir, entry.name))
       )
       .map((entry) => entry.name)
   } catch {
@@ -170,7 +178,9 @@ export async function vibeLegacyStoreRevision(metaPath: string, signal?: AbortSi
   if (!own) {
     return undefined
   }
-  const hash = createHash('sha256').update(own.revision)
+  const hash = createHash('sha256')
+    .update(own.revision)
+    .update(String(isVibeLegacyFolderResumable(directory)))
   try {
     for (const name of await sameShortIdFolders(directory, signal)) {
       if (name === basename(directory)) {

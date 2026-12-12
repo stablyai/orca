@@ -41,13 +41,14 @@ export function configuredVibeSessionSaveDir(
   return join(home, 'logs', 'session')
 }
 
-export async function vibeSessionSaveDir(home: string, cwd = home): Promise<string> {
+/** Vibe's `session_logging`: earlier folders are `<save_dir>/<prefix>_*`, beside `unified`. */
+export async function vibeSessionLogging(
+  home: string,
+  cwd = home
+): Promise<{ saveDir: string; prefix: string }> {
+  let config: Awaited<ReturnType<typeof readVibeHomeConfig>> = {}
   try {
-    return configuredVibeSessionSaveDir(
-      home,
-      cwd,
-      parse(await readFile(join(home, 'config.toml'), 'utf8'))
-    )
+    config = parse(await readFile(join(home, 'config.toml'), 'utf8'))
   } catch (error) {
     if (
       !(error instanceof TomlError) &&
@@ -55,8 +56,21 @@ export async function vibeSessionSaveDir(home: string, cwd = home): Promise<stri
     ) {
       throw error
     }
-    return configuredVibeSessionSaveDir(home, cwd, {})
   }
+  const logging = config.session_logging
+  const prefix =
+    logging &&
+    typeof logging === 'object' &&
+    !Array.isArray(logging) &&
+    'session_prefix' in logging &&
+    typeof logging.session_prefix === 'string'
+      ? logging.session_prefix
+      : 'session'
+  return { saveDir: configuredVibeSessionSaveDir(home, cwd, config), prefix }
+}
+
+export async function vibeSessionSaveDir(home: string, cwd = home): Promise<string> {
+  return (await vibeSessionLogging(home, cwd)).saveDir
 }
 
 export async function vibeSessionRoot(home: string, cwd = home): Promise<string> {

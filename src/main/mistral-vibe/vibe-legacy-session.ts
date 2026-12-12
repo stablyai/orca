@@ -1,4 +1,4 @@
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import {
   openTranscriptReadStream,
   wslGatedLstat
@@ -16,12 +16,24 @@ export const VIBE_LEGACY_META = 'meta.json'
 export const VIBE_LEGACY_MESSAGES = 'messages.jsonl'
 
 // Vibe names the folder `<session_prefix>_<YYYYMMDD>_<HHMMSS>_<first 8 of the id>`.
-const LEGACY_FOLDER = /^.+_\d{8}_\d{6}_([A-Za-z0-9-]{1,8})$/
+const LEGACY_FOLDER = /^(.+)_\d{8}_\d{6}_([A-Za-z0-9-]{1,8})$/
 // meta.json also holds the system prompt and every tool schema.
 const META_LIMIT = 32 * 1024 * 1024
 
 export function vibeLegacyFolderShortId(directory: string): string | null {
-  return LEGACY_FOLDER.exec(basename(directory))?.[1] ?? null
+  return LEGACY_FOLDER.exec(basename(directory))?.[2] ?? null
+}
+
+const prefixes = new Map<string, string>()
+
+export function setVibeLegacyPrefix(saveDir: string, prefix: string): void {
+  prefixes.set(resolve(saveDir), prefix)
+}
+
+/** Vibe resumes only folders named with the store's current `session_prefix`. */
+export function isVibeLegacyFolderResumable(directory: string): boolean {
+  const prefix = prefixes.get(resolve(dirname(directory))) ?? 'session'
+  return LEGACY_FOLDER.exec(basename(directory))?.[1] === prefix
 }
 
 export function isVibeLegacyMetaPath(path: string): boolean {

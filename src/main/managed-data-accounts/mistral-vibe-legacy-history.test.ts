@@ -26,6 +26,7 @@ const IMPORTED_ID = '44444444-dddd-4ddd-8ddd-000000000004'
 const DAMAGED_ID = '55555555-eeee-4eee-8eee-000000000005'
 const LOST_ID = '66666666-ffff-4fff-8fff-000000000006'
 const LINKED_ID = '77777777-aaaa-4aaa-8aaa-000000000007'
+const OTHER_PREFIX_ID = 'aaaaaaaa-bbbb-4bbb-8bbb-00000000000a'
 
 // Records as Vibe's own session logger writes them: no timestamps, tool arguments as a JSON string.
 const LOG = [
@@ -162,6 +163,8 @@ it('lists, reads and resumes earlier-format Vibe sessions per account without to
   const newer = await writeSession(systemSave, 'session_20250305_100000_22222222', COPIED_ID)
   await utimes(join(older, '..', 'messages.jsonl'), new Date(1_000_000), new Date(1_000_000))
   await utimes(join(newer, '..', 'messages.jsonl'), new Date(2_000_000), new Date(2_000_000))
+  // Vibe finds only folders named with the store's current prefix, so another prefix cannot resume.
+  await writeSession(systemSave, 'vibe_20250304_100000_aaaaaaaa', OTHER_PREFIX_ID)
   await writeSession(systemSave, 'session_20250304_100000_33333333', CHILD_ID, {
     parent_session_id: SHARED_ID
   })
