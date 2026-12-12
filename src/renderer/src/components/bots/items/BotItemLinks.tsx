@@ -144,7 +144,7 @@ export function useLinearTitle(identifier: string | null): string | null {
   )
 }
 
-/** The item view's link handler: the workspace card's popover and destinations, from the bot's folder. A
+/** The item view's link handler: the workspace card's popover and destinations. A
  *  click it leaves alone (a plain click when the setting opens nothing) goes to the system browser, as the
  *  workspace card's link falls through to its anchor. */
 export function useOpenWeb(): (url: string, event: MouseEvent<HTMLElement>) => void {
@@ -429,7 +429,7 @@ export function BotItemLinkRowList({
   )
 }
 
-/** Files open only inside the bot's own folder. */
-export function useBotItemFileContext(bot: Bot): BotItemFileContext | undefined {
-  return useBotGroupFileContexts(noFolders, bot, '').get(bot.id)
+/** Files open only inside the bot's own folder; editor opens place beside sourceTabId when given. */
+export function useBotItemFileContext(bot: Bot, sourceTabId = '') {
+  return useBotGroupFileContexts(noFolders, bot, sourceTabId).get(bot.id)
 }
