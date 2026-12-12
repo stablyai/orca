@@ -13,6 +13,7 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import type { UsageLimitAccountScope } from './structured-agent-session-usage-limit-account-types'
 import { switchFreeIdentity, type SwitchReset } from './structured-agent-session-usage-limit-chain'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { claudeChatPin } from '../../../claude-accounts/profiles/routing/claude-account-pins'
 
 export function sameAccountHome(
   left: AgentSessionAccountHome,
@@ -23,6 +24,16 @@ export function sameAccountHome(
         normalizeRuntimePathForComparison(left.path) ===
           normalizeRuntimePathForComparison(right.path)
     : agentSessionAccountHomesEqual(left, right)
+}
+
+/** Two launch homes match when both are unset, or both are set to the same home. */
+export function sameLaunchHome(
+  left: AgentSessionAccountHome | undefined,
+  right: AgentSessionAccountHome | undefined
+): boolean {
+  return (
+    left === right || (left !== undefined && right !== undefined && sameAccountHome(left, right))
+  )
 }
 
 /** The account a cut hit, as the record names it: the record keeps only the latest launch, so a
@@ -54,6 +65,8 @@ export type UsageLimitAttributionBinding = {
   witness: string | undefined
   launchFence: number | undefined
   runtimeFence: number | undefined
+  /** The bot account the chat was pinned to; a different pin reads a different account. */
+  pin: string | null
 }
 
 type AttributionHost = Pick<StructuredAgentSessionHostDeps, 'usageLimitAutoContinue'> & {
@@ -71,7 +84,8 @@ export function usageLimitAttributionBindingHolds(
     record !== null &&
     host.usageLimitAutoContinue?.accountWitness?.(record.provider) === binding.witness &&
     record.lease?.runtimeFence === binding.runtimeFence &&
-    record.launchedAccount?.fence === binding.launchFence
+    record.launchedAccount?.fence === binding.launchFence &&
+    claudeChatPin(record) === binding.pin
   )
 }
 

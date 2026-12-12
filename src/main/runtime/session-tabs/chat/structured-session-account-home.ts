@@ -12,6 +12,9 @@ import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-
 import { getCompatibleSelectedCodexHomePath } from '../../../ipc/pty/host-env/codex-home'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
+// Widens the resolver's optional sessionId (a catalog read has none) without a type assertion.
+const NO_SESSION: string | null = null
+
 export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionCliWriterHost {
   // Single-flight and memoized per host Codex selection so concurrent/repeated non-Codex spawns prepare once.
   private preparedNonCodexChatCodexHome: {
@@ -39,12 +42,13 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     if (!registration) {
       return null
     }
-    return async ({ launchEnv, location }, permissionMode?: string) =>
+    return async ({ launchEnv, location, sessionId = NO_SESSION }, permissionMode?: string) =>
       registration.resolveAccountHome(
         {
           launchEnv,
           location: location ?? null,
           purpose,
+          ...(sessionId ? { sessionId } : {}),
           ...(permissionMode ? { permissionMode } : {}),
           workspacePath:
             purpose === 'launch'
@@ -92,7 +96,7 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
       beforeFirstTurn ? 'catalog' : purpose
     )
     const launchEnv = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
-    return (await read?.({ launchEnv, location })) ?? null
+    return (await read?.({ launchEnv, location, sessionId: record.sessionId })) ?? null
   }
 
   /** This desktop selects the real System Default for Codex now: no managed account, and the
@@ -131,7 +135,7 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     const prepare = this.structuredAgentAccountHomeResolver(provider, '', 'launch', launchDirectory)
     await this.accounts.prepareHostAgentLaunch(provider)
     const launchEnv = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
-    return (await prepare?.({ launchEnv, location })) ?? null
+    return (await prepare?.({ launchEnv, location, sessionId: record.sessionId })) ?? null
   }
 
   /** Prepare the host's selected managed Codex account home for a non-Codex chat; null leaves CODEX_HOME untouched. */

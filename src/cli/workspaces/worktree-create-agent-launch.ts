@@ -1,4 +1,9 @@
 // Use agent.launch for surface/model/effort; older hosts fall back to the create startup terminal.
+import {
+  assertClaudeLaunchAccountCapability,
+  readClaudeLaunchAccountFlag
+} from '../accounts/claude-launch-account-flag'
+import { withClaudeAccountIdArgs } from '../accounts/claude-account-id-args'
 
 import {
   folderSetupUnsupportedWarning,
@@ -68,6 +73,9 @@ export async function createWorktreeWithAgent(args: {
     if (launch.surface) {
       throw new RuntimeClientError('incompatible_runtime', SURFACE_UNSUPPORTED_MESSAGE)
     }
+    if (flags.has('account')) {
+      assertClaudeLaunchAccountCapability([])
+    }
     const params = {
       ...create,
       startupAgent: launch.agent,
@@ -92,16 +100,21 @@ export async function createWorktreeWithAgent(args: {
     printResult(created, json, formatWorktreeShow)
     return
   }
+  if (flags.has('account')) {
+    assertClaudeLaunchAccountCapability(capabilities)
+  }
+  // Resolved before the create, so an unknown account creates nothing.
+  const claudeAccountId = await readClaudeLaunchAccountFlag(flags, client)
   const launched = await withSetupDecisionRecovery(
     callAgentLaunch(
       client,
-      launch,
+      claudeAccountId ? { ...launch, claudeAccountId } : launch,
       {
         target: { kind: 'create-worktree', create },
         presentation: create.activate === true ? 'focused' : 'background'
       },
       capabilities,
-      rawArgs
+      rawArgs && claudeAccountId ? withClaudeAccountIdArgs(rawArgs, claudeAccountId) : rawArgs
     ),
     launch.operationId !== undefined
   )

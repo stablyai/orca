@@ -5,6 +5,7 @@ import {
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import { isPinnedClaudeChat } from '../../claude-accounts/profiles/routing/claude-account-pins'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
   markAntigravityVaultAccountSignedOut,
@@ -140,7 +141,11 @@ export async function markManagedOnwardSignedOut(
   }
 ): Promise<AccountSwitchSettings | null> {
   const signedOutAt = Math.max(...affected.map((e) => e.onward!.signedOutAt))
-  if (active.lastAuthenticatedAt > signedOutAt) {
+  // A batched chat pinned to a bot's account since collection says nothing about the host account.
+  if (
+    active.lastAuthenticatedAt > signedOutAt ||
+    affected.some((e) => isPinnedClaudeChat(e.record))
+  ) {
     return null
   }
   await deps.markSignedOut?.(id, signedOutAt)

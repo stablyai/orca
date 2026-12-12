@@ -21,6 +21,10 @@ import { NativeChatSessionOptionPickers } from '../../session/options/controls/N
 import type { NativeChatHarnessSwitchControl } from '../../session/options/structured/use-native-chat-harness-switch'
 import { NativeChatComposerPermissionPicker } from '../../session/options/controls/NativeChatPermissionModePicker'
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
+import {
+  NativeChatClaudeAccountChip,
+  type NativeChatClaudeAccountChipProps
+} from '../../claude-account/NativeChatClaudeAccountChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
@@ -66,6 +70,8 @@ export type NativeChatComposerActionsProps = {
   sessionOptionsSnapshot: SessionOptionDescriptor[]
   sessionOptionsPickerRequest?: NativeChatOptionPickerRequest | null
   harnessSwitch?: NativeChatHarnessSwitchControl | null
+  /** A Claude chat's account, shown beside the model before the first message. */
+  claudeAccount?: NativeChatClaudeAccountChipProps
   focusComposer?: () => void
   /** Present while the composer is in goal mode; the chip calls it to leave. */
   onExitGoalMode?: () => void
@@ -106,6 +112,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   sessionOptionsSnapshot,
   sessionOptionsPickerRequest,
   harnessSwitch,
+  claudeAccount,
   onExitGoalMode,
   contextUsage,
   focusComposer,
@@ -275,6 +282,16 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       : [])
   ]
   const right: NativeChatComposerControl[] = [
+    ...(claudeAccount
+      ? [
+          {
+            id: 'claude-account',
+            // A chat that would be refused keeps its warning in view; otherwise it gives way early.
+            ...(claudeAccount.account.mismatch ? {} : { priority: 1 }),
+            content: <NativeChatClaudeAccountChip {...claudeAccount} />
+          }
+        ]
+      : []),
     {
       id: 'model',
       content: (

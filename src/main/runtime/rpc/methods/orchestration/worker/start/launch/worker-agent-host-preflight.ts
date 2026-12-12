@@ -1,3 +1,4 @@
+import { assertClaudeLaunchAccountAdmissible } from '../../../../../../../agent-launch/agent-launch-claude-account'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
@@ -37,6 +38,7 @@ export async function preflightWorkerLaunchMode(
       launch: {
         preferences: AgentLaunchPreferences | undefined
         receipt: OrchestrationWorkerLaunchReceipt
+        claudeAccountId?: string
       }
       warning?: string
     }
@@ -61,7 +63,15 @@ export async function preflightWorkerLaunchMode(
     args.resolvedLaunch.launch,
     args.resolvedLaunch.warning
   )
-  return { mode, launch: settled.launch, warning: joinWorkerStartWarnings(settled.warning) }
+  // `--account` starts a chat; a worker this host would start as a terminal is refused here,
+  // before its Dispatch exists.
+  const claudeAccountId = args.resolvedLaunch.launch.claudeAccountId
+  assertClaudeLaunchAccountAdmissible({ agent: args.agent ?? '', claudeAccountId }, mode.mode)
+  return {
+    mode,
+    launch: claudeAccountId ? { ...settled.launch, claudeAccountId } : settled.launch,
+    warning: joinWorkerStartWarnings(settled.warning)
+  }
 }
 
 /** A paired server's not-installed refusal, naming the server as this Orca calls it. */

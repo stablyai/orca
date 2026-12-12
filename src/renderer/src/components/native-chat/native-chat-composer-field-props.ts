@@ -1,3 +1,4 @@
+import type { NativeChatClaudeAccountChipProps } from './claude-account/NativeChatClaudeAccountChip'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
 import type { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { ComposerAutocomplete } from '../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
@@ -16,6 +17,7 @@ import type { NativeChatSteerChordPreview } from '../../../../shared/native-chat
 import type { NativeChatComposerImageAttachment } from './attachments/chips/native-chat-image-attachment'
 import type { NativeChatOptionPickerRequest } from './session/options/controls/native-chat-option-picker-request'
 import type { NativeChatHarnessSwitchControl } from './session/options/structured/use-native-chat-harness-switch'
+import type { NativeChatStructuredComposerTransport } from './composer/submit/native-chat-structured-composer-transport'
 
 export type NativeChatComposerFieldProps = {
   dock?: React.ReactNode
@@ -89,10 +91,27 @@ export type NativeChatComposerFieldProps = {
   contextUsage?: NativeChatContextUsageSummary | null
   sessionOptionsPickerRequest?: NativeChatOptionPickerRequest | null
   harnessSwitch?: NativeChatHarnessSwitchControl | null
+  /** A Claude chat's account chip, beside the model. */
+  claudeAccount?: NativeChatClaudeAccountChipProps
   goalMode?: NativeChatComposerGoalMode
   agent?: string
   launchPrompt?: { placeholder: string }
   workspaceFooter?: React.ReactNode
   /** Send opens `/btw` and `/side` drafts as side chats here. */
   sideChat?: boolean
+}
+
+/** The composer controls a structured chat's transport supplies: option pickers, harness switch,
+ *  Claude account chip. */
+export function nativeChatStructuredFieldControls(
+  transport: NativeChatStructuredComposerTransport | null | undefined
+): Pick<
+  NativeChatComposerFieldProps,
+  'sessionOptionsPickerRequest' | 'harnessSwitch' | 'claudeAccount'
+> {
+  return {
+    sessionOptionsPickerRequest: transport?.optionPickerRequest ?? null,
+    harnessSwitch: transport?.harnessSwitch ?? null,
+    claudeAccount: transport?.claudeAccount
+  }
 }
