@@ -24,9 +24,15 @@ const present = (path: string) =>
     () => false
   )
 
-/** agy's keyring fallback: the login written into the chat's own slot. */
-async function agyStrandsLoginIn(chat: string): Promise<void> {
+/** A chat Orca starts with agy's login in the keychain, so with no login file in its slot. */
+async function startChat(chat: string): Promise<void> {
   await mkdir(slotDir(chat), { recursive: true })
+  expect(await copyAgyLoginIntoAppDataDir(slotDir(chat), home, true)).toBe(true)
+}
+
+/** agy's keyring fallback in that chat: the login written into the chat's own slot. */
+async function agyStrandsLoginIn(chat: string): Promise<void> {
+  await startChat(chat)
   await writeFile(slotLogin(chat), LOGIN, { mode: 0o600 })
 }
 
@@ -36,6 +42,16 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     slots = join(home, 'agy-sessions')
     await mkdir(join(home, '.gemini', 'antigravity-cli'), { recursive: true })
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    // agy keeps its login in a file, not the keychain, in a remote session.
+    for (const name of [
+      'SSH_TTY',
+      'SSH_CLIENT',
+      'SSH_CONNECTION',
+      'WSL_DISTRO_NAME',
+      'WSL_INTEROP'
+    ]) {
+      vi.stubEnv(name, '')
+    }
     // `security find-generic-password`: errSecItemNotFound, as after agy deleted the item.
     vi.mocked(runProcess).mockResolvedValue({
       code: 44,
@@ -46,26 +62,28 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     })
   })
   afterEach(async () => {
+    vi.unstubAllEnvs()
     vi.restoreAllMocks()
     await rm(home, { recursive: true, force: true })
   })
 
   it('is published for every agy while its chat runs, and not again after a sign-out', async () => {
+    await startChat('chat-d')
     await agyStrandsLoginIn('chat-c')
 
     expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(true)
     expect(await readFile(agyLogin(), 'utf8')).toBe(LOGIN)
     expect(await readFile(slotLogin('chat-c'), 'utf8')).toBe(LOGIN)
 
-    // A new chat's slot gets Orca's copy of it.
-    await mkdir(slotDir('chat-d'))
-    expect(await copyAgyLoginIntoAppDataDir(slotDir('chat-d'), home, true)).toBe(true)
+    // The other chat's slot gets Orca's copy of it on its next start.
+    await startChat('chat-d')
     expect(await readFile(slotLogin('chat-d'), 'utf8')).toBe(LOGIN)
 
     // `agy logout` in a terminal, with both chats still holding the login in their slots.
     await rm(agyLogin())
     expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
     expect(await stripAntigravitySessionSlotDir(slotDir('chat-d'), home)).toBe(true)
+    expect(await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)).toBe(true)
     expect(await present(agyLogin())).toBe(false)
   })
 
@@ -78,6 +96,15 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     expect(await present(agyLogin())).toBe(false)
   })
 
+  it('is told apart from a copy an earlier Orca left in a slot', async () => {
+    await mkdir(slotDir('chat-b'), { recursive: true })
+    await writeFile(slotLogin('chat-b'), LOGIN, { mode: 0o600 })
+
+    expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
+    expect(await stripAntigravitySessionSlotDir(slotDir('chat-b'), home)).toBe(true)
+    expect(await present(agyLogin())).toBe(false)
+  })
+
   it('is published by a later check when the first could not write it', async () => {
     await agyStrandsLoginIn('chat-c')
     // Nothing can be written under a file.
@@ -87,7 +114,7 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
 
     await rm(join(home, '.gemini'))
     await mkdir(join(home, '.gemini', 'antigravity-cli'), { recursive: true })
-    expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(true)
+    expect(await copyAgyLoginIntoAppDataDir(slotDir('chat-c'), home, true)).toBe(true)
     expect(await readFile(agyLogin(), 'utf8')).toBe(LOGIN)
   })
 

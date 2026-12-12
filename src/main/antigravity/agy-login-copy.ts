@@ -15,17 +15,13 @@ import {
 } from './native-file-credential-switch-wait'
 import { reconcileAbandonedAntigravityCredentialSwitch } from './native-file-credentials'
 import {
-  markAgyLoginShared,
+  markAgyLoginAbsent,
   publishStrandedAgyLogin,
-  unmarkAgyLoginShared
+  unmarkAgyLoginAbsent
 } from './agy-stranded-login'
 
 const TOKEN_FILE = 'antigravity-oauth-token'
 const TEMP = new RegExp(`^${TOKEN_FILE}\\..+\\.tmp$`)
-
-// The marker never fails a copy or a removal.
-const markerFailed = (error: unknown): void =>
-  console.warn("[antigravity] agy's login marker not updated:", error)
 
 /** agy's login when it is whole: a file mid-rewrite (agy truncates, then writes) reads as empty or
  *  cut short, and must not replace a good copy. */
@@ -60,7 +56,6 @@ export async function removeAgyLoginFromAppDataDir(
   await publishStrandedAgyLogin([folder], userHome)
   await Promise.all([
     rm(join(folder, TOKEN_FILE), { force: true, maxRetries: 3 }),
-    unmarkAgyLoginShared(folder).catch(markerFailed),
     sweepTemps(folder)
   ])
 }
@@ -132,10 +127,14 @@ export async function copyAgyLoginIntoAppDataDir(
         staleCopyNeedsReplacement = true
         await rm(file, { force: true })
       }
-      await unmarkAgyLoginShared(folder).catch(markerFailed)
+      // Unmarked, a login agy strands here later is left as it was before Orca recovered any.
+      await markAgyLoginAbsent(folder).catch((error: unknown) => {
+        console.warn('[antigravity] chat home not marked as holding no login:', error)
+      })
       return true
     }
-    await markAgyLoginShared(folder).catch(markerFailed)
+    // First, so the copy is never taken for a login agy stranded here.
+    await unmarkAgyLoginAbsent(folder)
     if (entry?.isFile() && (await readFile(file)).equals(login)) {
       await chmod(file, 0o600)
       return true
