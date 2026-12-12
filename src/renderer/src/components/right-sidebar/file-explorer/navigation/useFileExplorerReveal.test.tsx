@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { StrictMode } from 'react'
+import { StrictMode, useState } from 'react'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -162,4 +162,92 @@ describe('inline actions owned by an explorer reveal', () => {
       expect(startRename).toHaveBeenCalledExactlyOnceWith(file)
     }
   )
+})
+
+describe('automatic reveal of a renamed file', () => {
+  const folder = ROOT.children[0]
+  const fileNode = (name: string): TreeNode => ({
+    name,
+    path: `/r/a/${name}`,
+    relativePath: `a/${name}`,
+    isDirectory: false,
+    depth: 1
+  })
+  const expanded = new Set([folder.path])
+
+  function renderRenamedFileReveal(refreshFolder: Promise<DirCache>) {
+    const selected = vi.fn()
+    const forcedLoads: string[] = []
+    useAppStore.setState({
+      pendingExplorerReveal: {
+        worktreeId: 'W',
+        filePath: '/r/a/after.txt',
+        requestId: 1,
+        flash: false
+      }
+    })
+    renderHook(() => {
+      const [folderEntry, setFolderEntry] = useState<DirCache>({
+        children: [fileNode('before.txt')]
+      })
+      const pendingExplorerReveal = useAppStore((state) => state.pendingExplorerReveal)
+      const clearPendingExplorerReveal = useAppStore((state) => state.clearPendingExplorerReveal)
+      const virtualizer = useVirtualizer<HTMLDivElement, Element>({
+        count: 0,
+        getScrollElement: () => null,
+        estimateSize: () => 22
+      })
+      useFileExplorerReveal({
+        activeWorktreeId: 'W',
+        worktreePath: '/r',
+        pendingExplorerReveal,
+        clearPendingExplorerReveal,
+        expanded,
+        dirCache: { ...DIR_CACHE, [folder.path]: folderEntry },
+        loadingDirPaths: EMPTY_FILE_EXPLORER_LOADING_DIRS,
+        rootCache: ROOT,
+        rowProjection: createFileExplorerRowProjection([folder, ...folderEntry.children]),
+        loadDir: async (dirPath, _depth, options) => {
+          if (!options?.force) {
+            return true
+          }
+          forcedLoads.push(dirPath)
+          setFolderEntry(await refreshFolder)
+          return true
+        },
+        setSelectedPath: selected,
+        setFlashingPath: ignore,
+        flashTimeoutRef: FLASH_TIMEOUT,
+        virtualizer
+      })
+    })
+    return { selected, forcedLoads }
+  }
+
+  it('selects the renamed file once the folder refresh resolves, not its folder', async () => {
+    let finishRefresh: (value: DirCache) => void = ignore
+    const { selected, forcedLoads } = renderRenamedFileReveal(
+      new Promise((resolve) => {
+        finishRefresh = resolve
+      })
+    )
+    await flushContinuations()
+    expect(forcedLoads).toEqual([folder.path])
+    expect(selected).not.toHaveBeenCalled()
+
+    finishRefresh({ children: [fileNode('after.txt')] })
+    await flushContinuations()
+    expect(selected).toHaveBeenCalledExactlyOnceWith('/r/a/after.txt')
+    expect(useAppStore.getState().pendingExplorerReveal).toBeNull()
+  })
+
+  it('drops the reveal when the folder refresh records a read error', async () => {
+    const { selected, forcedLoads } = renderRenamedFileReveal(
+      Promise.resolve({ children: [fileNode('before.txt')], error: 'listing failed' })
+    )
+    await flushContinuations()
+    expect(forcedLoads).toEqual([folder.path])
+    expect(selected).not.toHaveBeenCalled()
+    expect(useAppStore.getState().pendingExplorerReveal).toBeNull()
+  })
 })

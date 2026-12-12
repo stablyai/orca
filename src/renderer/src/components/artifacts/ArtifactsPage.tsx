@@ -42,12 +42,13 @@ export default function ArtifactsPage(): React.JSX.Element {
   const refreshAuth = useAppStore((state) => state.refreshCurrentOrcaProfileAuth)
   const openSettingsPage = useAppStore((state) => state.openSettingsPage)
   const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const settings = useAppStore((state) => state.settings)
   // Claim publishing is blocked only after settings load; sharing requires explicit capability opt-in.
   const publishingBlockedByTeam = useOrcaTeamFeatureBlocked(
     ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing
   )
-  const publishingBlocked = settings ? settings.artifactSharingEnabled !== true : false
+  const publishingBlocked = useAppStore((state) =>
+    state.settings ? state.settings.artifactSharingEnabled !== true : false
+  )
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null)
   const signedIn = authStatus?.state === 'connected'
   const needsReconnect = authStatus?.state === 'reconnect-required'

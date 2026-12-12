@@ -6,7 +6,7 @@ import {
   isWindowlessLaunch,
   showWindowWithoutStealingFocus
 } from '../activation/foreground-activation-policy'
-import { MIN_HEIGHT, MIN_WIDTH, syncTrafficLightPosition } from './main-window-visual-lifecycle'
+import { MIN_HEIGHT, MIN_WIDTH, syncWindowChrome } from './main-window-visual-lifecycle'
 
 export type MainWindowStateLifecycle = {
   clearInitialRevealFallbackTimer: () => void
@@ -35,10 +35,8 @@ export function installMainWindowStateLifecycle(args: {
   mainWindow.webContents.on('dom-ready', () => {
     const level = nativeSettings?.getUI().uiZoomLevel ?? 0
     mainWindow.webContents.setZoomLevel(level)
-    // Native traffic lights do not scale with CSS zoom; align them with the titlebar on startup.
-    if (process.platform === 'darwin') {
-      syncTrafficLightPosition(mainWindow, uiZoomFactorFromLevel(level))
-    }
+    // Native window controls do not scale with CSS zoom; align them with the titlebar on startup.
+    syncWindowChrome(mainWindow, uiZoomFactorFromLevel(level))
   })
 
   // Electron 41/macOS reemits ready-to-show for webview creation; run initial maximize only once (#591).

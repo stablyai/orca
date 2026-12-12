@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import type {
   DocPreviewFileFailure,
   DocPreviewFileFailureReason
@@ -53,6 +54,7 @@ export function HtmlDocPreview({
   worktreeId,
   holdsGuestFocus = false,
   isActive = true,
+  chromeShortcutScope,
   runtimeEnvironmentId = null,
   externalSshTargetId = null,
   convertedFrom = null,
@@ -124,26 +126,19 @@ export function HtmlDocPreview({
     [filePath, hostLabel, worktreeRoot]
   )
   const isUnavailable = state === 'unavailable' || failureReason !== null
-  const {
-    grab,
-    markup,
-    annotationSend,
-    grabAnnotations,
-    browserOverlayViewport,
-    handleAnnotationViewportMessage,
-    resetBrowserOverlayViewport,
-    elementTools,
-    toolSwitch
-  } = useDocPreviewGuestTools({
+  const guestTools = useDocPreviewGuestTools({
     documentGeneration,
     previewId,
+    browserWorkspaceId,
     worktreeId,
     grantId,
     webviewRef,
     containerRef,
     isActive,
+    chromeShortcutScope,
     toolsReady: state === 'ready' && !isUnavailable
   })
+  const { handleAnnotationViewportMessage, resetBrowserOverlayViewport } = guestTools
   const previewDocument = useMemo(
     () => ({ filePath, relativePath, worktreeId, runtimeEnvironmentId, externalSshTargetId }),
     [externalSshTargetId, filePath, relativePath, runtimeEnvironmentId, worktreeId]
@@ -330,6 +325,7 @@ export function HtmlDocPreview({
   }, [failureReason, handleHardReload, state])
 
   const notices = docPreviewNotices(isUnavailable, downloadBlocked, assetFailures, t)
+  const handleOpenSource = (): void => openDocPreviewSource(previewDocument)
 
   return (
     <div
@@ -353,13 +349,13 @@ export function HtmlDocPreview({
           )
         }
         onCopyRelativePath={() => void window.api.ui.writeClipboardText(relativePath)}
-        onOpenSource={() => openDocPreviewSource(previewDocument)}
+        onOpenSource={handleOpenSource}
         onOpenExternally={() => openDocPreviewExternally(previewDocument)}
-        elementTools={elementTools}
-        markupActive={markup.isActive}
-        onToggleMarkup={() => toolSwitch.toggleTool('draw')}
+        elementTools={guestTools.elementTools}
+        markupActive={guestTools.markup.isActive}
+        onToggleMarkup={() => guestTools.toolSwitch.toggleTool('draw')}
         // Nothing has painted yet on a loading or failed preview, so there is nothing to draw on.
-        markupDisabled={isUnavailable || state !== 'ready' || grab.state !== 'idle'}
+        markupDisabled={isUnavailable || state !== 'ready' || guestTools.grab.state !== 'idle'}
         shareControl={buildDocPreviewShareControl(filePath, grant?.location ?? null)}
       />
       {notices.map((notice) => (
@@ -385,16 +381,16 @@ export function HtmlDocPreview({
       <div className="relative flex min-h-0 flex-1 overflow-hidden" ref={containerRef}>
         <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
         <BrowserGuestAnnotateOverlays
-          markup={markup}
-          grab={grab}
-          annotationSend={annotationSend}
-          grabAnnotations={grabAnnotations}
+          markup={guestTools.markup}
+          grab={guestTools.grab}
+          annotationSend={guestTools.annotationSend}
+          grabAnnotations={guestTools.grabAnnotations}
           containerRef={containerRef}
           guestSurfaceRef={webviewRef}
-          browserOverlayViewport={browserOverlayViewport}
+          browserOverlayViewport={guestTools.browserOverlayViewport}
           worktreeId={worktreeId}
           currentUrl={history.currentUrl}
-          toolSwitch={toolSwitch}
+          toolSwitch={guestTools.toolSwitch}
           canPickElements={state === 'ready' && !isUnavailable}
           showPaletteKeyHints={true}
           isActive={isActive}
@@ -416,6 +412,11 @@ export function HtmlDocPreview({
             <p className="max-w-sm text-xs text-muted-foreground">
               {docPreviewFailureDetail(failureReason, t)}
             </p>
+            {failureReason === 'too-large' ? (
+              <Button className="mt-1" variant="outline" size="sm" onClick={handleOpenSource}>
+                {t('auto.components.editor.HtmlDocPreview.openSourceControl', 'Open source file')}
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>

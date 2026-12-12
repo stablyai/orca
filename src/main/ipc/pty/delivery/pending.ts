@@ -15,6 +15,11 @@ import { isHiddenPtyDeliveryGateEnabled } from './pty-hidden-delivery-gate'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
 import type { PtyEscapeBoundary } from './pty-escape-boundary'
 import { DROPPED_QUERY_SALVAGE_MAX_CHARS } from './constants'
+import {
+  appendPendingPtyChunkFields,
+  pendingPtyDataLength,
+  pendingPtyDataText
+} from './pending-pty-chunks'
 import type { PtyIpcSession } from '../session'
 
 export function pendingDataCapChars(session: PtyIpcSession): number {
@@ -78,17 +83,18 @@ export function dropOversizedPendingPtyData(
   pending: PendingPtyData
 ): PendingPtyData {
   const capChars = pendingDataCapChars(session)
-  if (pending.droppedOutput === true || pending.data.length <= capChars) {
+  const pendingChars = pendingPtyDataLength(pending)
+  if (pending.droppedOutput === true || pendingChars <= capChars) {
     return pending
   }
   if (!session.pendingDataDropWarnedPtys.has(id)) {
     session.pendingDataDropWarnedPtys.add(id)
     console.error(
-      `[pty] dropped ${pending.data.length} buffered chars for ${redactPtyIdForDiagnostics(id)}: renderer not receiving and per-PTY pending cap exceeded; pane will restore from the main-owned snapshot`
+      `[pty] dropped ${pendingChars} buffered chars for ${redactPtyIdForDiagnostics(id)}: renderer not receiving and per-PTY pending cap exceeded; pane will restore from the main-owned snapshot`
     )
     // Report cap pressure without session IDs, which can contain workspace paths (#2836, #7017).
     recordCrashBreadcrumb('terminal_pending_output_dropped', {
-      droppedChars: pending.data.length,
+      droppedChars: pendingChars,
       capChars
     })
   }
@@ -98,20 +104,21 @@ export function dropOversizedPendingPtyData(
   ) {
     session.pendingOverflowMarkedPtys.add(id)
   }
-  session.pendingDroppedChars += pending.data.length
+  session.pendingDroppedChars += pendingChars
   // A trimmed tail would retain a corrupting gap; restore from snapshot and salvage only bounded query bytes.
   return toDroppedOutputSentinel(pending)
 }
 
 /** Replace queued output with the drop sentinel: bounded query bytes plus the mode state they leave. */
 export function toDroppedOutputSentinel(pending: PendingPtyData): PendingPtyData {
-  const mode2031 = scanDroppedMode2031Data(pending.data, INITIAL_MODE_2031_REPLY_SCAN_STATE)
+  const text = pendingPtyDataText(pending)
+  const mode2031 = scanDroppedMode2031Data(text, INITIAL_MODE_2031_REPLY_SCAN_STATE)
   const synchronizedOutput = advanceDroppedSynchronizedOutputLatch(
-    pending.data,
+    text,
     INITIAL_SYNCHRONIZED_OUTPUT_LATCH_STATE
   )
   return {
-    data: extractDroppedPtyQueryBytes(pending.data).slice(0, DROPPED_QUERY_SALVAGE_MAX_CHARS),
+    data: extractDroppedPtyQueryBytes(text).slice(0, DROPPED_QUERY_SALVAGE_MAX_CHARS),
     droppedOutput: true,
     droppedMode2031Data: mode2031.data,
     droppedMode2031ScanState: mode2031.state,
@@ -167,17 +174,18 @@ export function appendPendingPtyData(
     }
     return dropOversizedPendingPtyData(session, id, pending)
   }
-  const existingRawLength = existing.rawLength ?? existing.data.length
-  const next: PendingPtyData = {
-    data: existing.data + data,
-    ...(!preservesSeq || existing.transformed || transformed
-      ? { rawLength: existingRawLength + rawLength, transformed: true as const }
-      : {}),
-    ...(nextContainsBackgroundOutput ? { containsBackgroundOutput: true } : {}),
-    // Describes the batch start; gaps discard the batch, so appended bytes continue it.
-    ...(existing.startEscapeBoundary !== undefined
-      ? { startEscapeBoundary: existing.startEscapeBoundary }
-      : {})
+  const existingRawLength = existing.rawLength ?? pendingPtyDataLength(existing)
+  const next: PendingPtyData = appendPendingPtyChunkFields(existing, data)
+  if (!preservesSeq || existing.transformed || transformed) {
+    next.rawLength = existingRawLength + rawLength
+    next.transformed = true
+  }
+  if (nextContainsBackgroundOutput) {
+    next.containsBackgroundOutput = true
+  }
+  // Describes the batch start; gaps discard the batch, so appended bytes continue it.
+  if (existing.startEscapeBoundary !== undefined) {
+    next.startEscapeBoundary = existing.startEscapeBoundary
   }
   if (typeof existing.startSeq === 'number') {
     next.startSeq = existing.startSeq
