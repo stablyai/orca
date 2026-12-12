@@ -368,12 +368,14 @@ export function BotGroupChat({
                       structuredAttachments
                       runtimeContext={roomContext?.runtimeContext ?? null}
                       onScrollMessageToTop={scrollMessageToTop}
-                      deliveryNotice={nativeChatUploadDeliveryNotice({
-                        uploadState: pendingRow.upload,
-                        stalled: pendingRow.stalled,
-                        onRetry: retryPendingPost,
-                        onDismiss: discardPendingPost
-                      })}
+                      deliveryNotice={
+                        nativeChatUploadDeliveryNotice({
+                          uploadState: pendingRow.upload,
+                          stalled: pendingRow.stalled,
+                          onRetry: retryPendingPost,
+                          onDismiss: discardPendingPost
+                        }) ?? { sending: true }
+                      }
                     />
                   ) : null}
                 </NativeChatTranscriptColumn>
