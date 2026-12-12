@@ -33,6 +33,25 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca host list', 'orca host list --json']
   },
   {
+    path: ['host', 'load'],
+    summary:
+      'Show how busy this machine and its paired Orca servers are: memory, CPU and live agents',
+    usage: 'orca host load [--environment <name> | --all] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'environment', 'all'],
+    notes: [
+      'Without a flag, answers for this machine. With --environment <name>, for that paired server. With --all, for this machine and every saved paired server, asked in parallel with a short timeout each.',
+      'Each row is either the machine\u2019s load or why it did not answer: unreachable, timeout, or unsupported (an older Orca without host.load.v1; update Orca on that host).',
+      'cpu.busyRatio is the share of all cores busy over a sample of about 200 ms, works on Windows, and is null when the OS gave no usable CPU times. cpu.loadAverage1m is null on Windows, which has no load average.',
+      'memory.availableBytes is what the OS reports as available, as `orca diagnostics memory` does. agents counts the agents `orca agent list` lists on that machine; working is those in the working state.',
+      'Cheap and read-only: unlike `orca diagnostics memory` it runs no process sweep, and it never starts or moves work. Orca does not use it to place workers; a project or user rule may.'
+    ],
+    examples: [
+      'orca host load',
+      'orca host load --environment build-server',
+      'orca host load --all --json'
+    ]
+  },
+  {
     path: ['host', 'rm'],
     destructive: true,
     summary: 'Remove one saved SSH target from this Orca host',

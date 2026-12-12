@@ -79,8 +79,9 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   `ORCA worktree create --name <name> --no-parent --agent <agent> --prompt "<brief>" --json`
   and end your turn.
 - Pick the machine before you start when the user named another machine for
-  this project, now or earlier in this Run, when the work is for another
-  project, or when your workspace has no project: load
+  this project, now or earlier in this Run, when the user's or the project's
+  instructions place work by how busy each machine is, when the work is for
+  another project, or when your workspace has no project: load
   `references/placement-and-remote.md` ("Which machine"). Otherwise your
   current workspace's project runs where you are, with no host check.
 - Add `--model` only if the user named one.

@@ -21,11 +21,31 @@ import type { RuntimeOrchestrationSenderNames } from '../orchestration/mailbox/s
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 
+// Listing reads every workspace's open agents, so no workspace page may hide one.
+const AGENT_LIST_WORKTREE_LIMIT = 10_000
+
 /** `worktree.ps` agent rows as one flat list of chats and terminal agents, oldest state first. */
-export function projectAgentConversationList(
-  ps: RuntimeWorktreePsResult,
+export async function listAgentConversations(
+  runtime: {
+    getWorktreePs(
+      limit: number,
+      sourceDefaultsSupported: boolean,
+      includeAgentWait: boolean,
+      worktreeId?: string,
+      options?: { includeSidebarHidden?: boolean }
+    ): Promise<RuntimeWorktreePsResult>
+  },
   filter: { worktreeId?: string; state?: AgentStatusState } = {}
-): AgentListResult {
+): Promise<AgentListResult> {
+  const ps = await runtime.getWorktreePs(
+    AGENT_LIST_WORKTREE_LIMIT,
+    true,
+    false,
+    filter.worktreeId,
+    {
+      includeSidebarHidden: true
+    }
+  )
   const agents: AgentConversationRow[] = []
   for (const worktree of ps.worktrees) {
     if (filter.worktreeId && worktree.worktreeId !== filter.worktreeId) {

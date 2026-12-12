@@ -1,6 +1,12 @@
 import type { CommandHandler } from '../dispatch/dispatch'
 import { formatEnvironment, formatEnvironmentList } from './environment-format'
-import { formatHostList, formatHostName, type HostNameResult } from './host-format'
+import {
+  formatHostList,
+  formatHostLoadRows,
+  formatHostName,
+  type HostNameResult
+} from './host-format'
+import { readHostLoads } from './host-load'
 import { printResult } from '../output/command-result-output'
 import { parseHostFlag } from './execution-host-flag'
 import {
@@ -104,6 +110,13 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       ...environments
     ]
     printResult(localSuccess({ hosts }), json, formatHostList)
+  },
+  'host load': async ({ client, flags, json }) => {
+    printResult(
+      localSuccess({ hosts: await readHostLoads(client, flags) }),
+      json,
+      formatHostLoadRows
+    )
   },
   'host rm': async ({ client, flags, json }) => {
     rejectLocalPairingStoreRetargeting(

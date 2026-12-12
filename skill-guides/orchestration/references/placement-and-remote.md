@@ -42,9 +42,15 @@ refused with nothing sent; message that Task's coordinator instead.
 ## Which machine
 
 Use this when the user named a machine for this project, now or earlier in
-this Run, when the work is for another project, or from a workspace with no
-project. Otherwise skip it: `current` and `new-child` already run where you
-are.
+this Run, when the user's or the project's instructions place work by how busy
+each machine is, when the work is for another project, or from a workspace
+with no project. Otherwise skip it: `current` and `new-child` already run
+where you are.
+
+For such a load instruction, read `ORCA host load --all --json`: one row per
+machine with free memory, CPU busy share and live agents, or `unavailable`
+when it did not answer. Step 3 says where that instruction applies. Without
+one, load changes nothing here.
 
 Steps 1 to 4 choose where a new worktree goes. Work in an existing workspace
 skips them, whatever its project's kind, a folder project included. Use your
@@ -100,6 +106,14 @@ worker, do not pass `--on`: ask your coordinator to place it.
      use it, and the repo chosen with it. If that is no longer usable there,
      or the machine cannot be checked, stop and tell the user. Never
      substitute another machine or repo.
+   - The user's or the project's instructions place this work by load: use
+     the machine that instruction picks among those where the project is
+     usable and whose `host load` row is not `unavailable`. The load of a
+     usable machine whose row is `unavailable` is unknown, so name it in your
+     report as left out of the comparison. If the instruction picks none, do
+     what it says for that case. If it says nothing, a preference goes on to
+     the next line, and a requirement such as "only where 16 GiB is free"
+     means stop and ask the user, giving each machine's load.
    - Your Run already placed this project, that machine and repo are still
      usable, and this machine has not become usable since: use the same
      machine and repo.
@@ -142,7 +156,8 @@ worker, do not pass `--on`: ask your coordinator to place it.
 
    This machine is `this machine (local)`.
 
-   `<reason>` is one of: the user named it; set up on this machine; the only
+   `<reason>` is one of: the user named it; the user's or the project's load
+   instruction picked it; set up on this machine; the only
    ready candidate; the only known ready candidate (a server was unchecked);
    this Run already works there; no machine has it set up; the user chose to
    go ahead here with a server unchecked. Put what you checked on the other
