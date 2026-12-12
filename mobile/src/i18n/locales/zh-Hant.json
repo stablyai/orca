@@ -2088,6 +2088,23 @@
       "viewedFile": "{{path}} 已檢視"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} 則更新",
+        "memoryUpdated": "記憶已更新",
+        "toolAdded": "已新增工具",
+        "importDone": "匯入完成",
+        "ran": "已執行",
+        "automationCreated": "已建立自動化",
+        "automationUpdated": "已更新自動化",
+        "waitOver": "等待結束"
+      },
+      "botRequest": {
+        "asked": "已詢問",
+        "handedTo": "已交給"
+      },
+      "clientAsk": {
+        "pairedComputer": "已配對的電腦"
+      },
       "turnDiff": {
         "changed_one": "{{count}} 個已變更的檔案",
         "changed_other": "{{count}} 個已變更的檔案",

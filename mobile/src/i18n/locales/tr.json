@@ -2027,6 +2027,23 @@
       "label": "Mermaid diyagramı"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} güncelleme",
+        "memoryUpdated": "Bellek güncellendi",
+        "toolAdded": "Araç eklendi",
+        "importDone": "İçe aktarma tamamlandı",
+        "ran": "Çalıştırıldı",
+        "automationCreated": "Otomasyon oluşturuldu",
+        "automationUpdated": "Otomasyon güncellendi",
+        "waitOver": "Bekleme sona erdi"
+      },
+      "botRequest": {
+        "asked": "Soru yöneltilen:",
+        "handedTo": "Devredilen:"
+      },
+      "clientAsk": {
+        "pairedComputer": "Eşleştirilmiş bilgisayar"
+      },
       "slashCommandDescriptions": {
         "newChat": "Yeni bir sohbet başlat",
         "compactContext": "Sohbet bağlamını sıkıştır",
