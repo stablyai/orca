@@ -7,6 +7,7 @@ import { stripSentImagePromptMarkers } from '../native-chat/transcript/images/na
 
 /** The question and images of a single-item bot ask note, for cards that preview it in chat. */
 export type BotItemNoteAskPreview = {
+  questionId?: string
   question: string
   images?: BotItemCommentImage[]
 }
@@ -160,4 +161,30 @@ function linkedWords(entries: readonly BotItemNoteEntry[]): LinkedWords | null {
   return names.size === 1 && ref.startsWith('dispatch:')
     ? { count: 1, name: only, dispatchId: ref.slice('dispatch:'.length) }
     : { count: names.size, name: names.size === 1 ? only : null }
+}
+
+/** On the phone every question has its own tappable preview, even a repeat without a status move. */
+export function separateBotQuestions(
+  entries: readonly BotItemNoteEntry[],
+  act: ReturnType<typeof botAct>,
+  sentence: (act: ReturnType<typeof botAct>) => NoteLineAround
+) {
+  const questions = entries.filter((entry) => entry.event === 'commented' && entry.question)
+  const previews = questions.length
+    ? questions.map((entry) => {
+        const preview = botItemNoteAskPreview([entry])
+        return preview && entry.event === 'commented'
+          ? { ...preview, questionId: entry.question?.id }
+          : preview
+      })
+    : act.act === 'ask'
+      ? [botItemNoteAskPreview(entries)]
+      : []
+  const { uid, number, title, status } = entries.at(-1)!
+  return previews.map((askPreview, index) => ({
+    kind: 'line' as const,
+    ...sentence({ act: 'ask', added: act.added && index === 0 }),
+    items: [{ uid, number, title, status }],
+    askPreview
+  }))
 }

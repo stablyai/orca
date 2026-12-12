@@ -23,13 +23,17 @@ export function detectCsvDelimiter(
   const tabs = countDelimiterOutsideQuotes(firstRecord, '\t')
   const semicolons = countDelimiterOutsideQuotes(firstRecord, ';')
   const commas = countDelimiterOutsideQuotes(firstRecord, ',')
-  const existingDelimiter = tabs > commas ? '\t' : ','
+  const truncated = options.truncated ?? false
+  const existingDelimiter =
+    tabs > commas ||
+    (tabs === commas && tabs > 0 && tabBreaksCommaTie(text, firstRecord, truncated))
+      ? '\t'
+      : ','
   const existingCount = Math.max(tabs, commas)
   if (semicolons === 0 || semicolons < existingCount) {
     return existingDelimiter
   }
 
-  const truncated = options.truncated ?? false
   const existingRecords = sampleCsvDelimiterCounts(text, existingDelimiter, truncated)
   const existingConsistent = hasConsistentCsvColumns(existingRecords)
   if (semicolons > existingCount) {
@@ -49,6 +53,15 @@ export function detectCsvDelimiter(
     return existingDelimiter
   }
   return ';'
+}
+
+// Tab wins a comma/tab header tie only with a header tab between fields and only tab rows consistent.
+function tabBreaksCommaTie(text: string, firstRecord: string, truncated: boolean): boolean {
+  return (
+    firstRecord.trim().includes('\t') &&
+    !hasConsistentCsvColumns(sampleCsvDelimiterCounts(text, ',', truncated)) &&
+    hasConsistentCsvColumns(sampleCsvDelimiterCounts(text, '\t', truncated))
+  )
 }
 
 function sampleCsvDelimiterCounts(
