@@ -4,6 +4,10 @@ import {
   resolveEnvironment,
   updateEnvironmentFromPairingCode
 } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import {
+  assertCanAddEnvironmentFromPairingCode,
+  assertCanUpdateEnvironmentFromPairingCode
+} from '../../../../shared/remote-runtime/host-store/runtime-environment-pairing-precheck'
 import { RuntimeEnvironmentStoreError } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import {
   parseHostAccessLink,
@@ -16,6 +20,7 @@ import {
 } from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { exchangeRemotePairingTicket } from '../../../../shared/remote-runtime/pairing/remote-pairing-ticket-exchange'
+import { PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/pairing/ticket-exchange-capability'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import {
@@ -101,8 +106,23 @@ export async function verifyAndAddRuntimeEnvironmentFromPairingCode(
   }
   const { link, runtimeStatus } = verified
   const usesSshTunnel = link.endpointKind === 'loopback' && args.allowLoopback === true
+  const saveArgs = {
+    ...args,
+    // Only a verified key match permits updating an existing server identity.
+    runtimeId: runtimeStatus.runtimeId,
+    ...(usesSshTunnel ? { connectionDependency: 'ssh-tunnel' as const } : {})
+  }
+  if (runtimeStatus.capabilities?.includes(PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY)) {
+    try {
+      await assertCanAddEnvironmentFromPairingCode(userDataPath, saveArgs, {
+        refreshSameServer: true
+      })
+    } catch (error) {
+      return pairingSaveFailure(error, 'hostSaveFailed')
+    }
+  }
   // Save a token only this computer holds; the link stops working once it is used.
-  const pairingCode = await exchangeRemotePairingTicket({
+  const exchange = await exchangeRemotePairingTicket({
     pairingCode: args.pairingCode,
     offer: link.pairing,
     hostCapabilities: runtimeStatus.capabilities
@@ -110,15 +130,13 @@ export async function verifyAndAddRuntimeEnvironmentFromPairingCode(
   let outcome: Awaited<ReturnType<typeof addOrUpdateEnvironmentFromPairingCode>>
   try {
     outcome = await addOrUpdateEnvironmentFromPairingCode(userDataPath, {
-      ...args,
-      pairingCode,
-      // Only a verified key match permits updating an existing server identity.
-      runtimeId: runtimeStatus.runtimeId,
-      ...(usesSshTunnel ? { connectionDependency: 'ssh-tunnel' as const } : {})
+      ...saveArgs,
+      pairingCode: exchange.pairingCode
     })
   } catch (error) {
     return pairingSaveFailure(error, 'hostSaveFailed')
   }
+  await exchange.confirm()
   return {
     ok: true,
     environment: redactRuntimeEnvironment(outcome.environment),
@@ -152,7 +170,19 @@ export async function verifyAndRepairRuntimeEnvironmentFromPairingCode(
       message: 'This pairing link is for a different server.'
     }
   }
-  const pairingCode = await exchangeRemotePairingTicket({
+  const updateArgs = {
+    pairingCode: args.pairingCode,
+    // The verified same host may have restarted with a new runtimeId.
+    runtimeId: verified.runtimeStatus.runtimeId
+  }
+  if (verified.runtimeStatus.capabilities?.includes(PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY)) {
+    try {
+      await assertCanUpdateEnvironmentFromPairingCode(userDataPath, existing.id, updateArgs)
+    } catch (error) {
+      return pairingSaveFailure(error, 'repairSaveFailed')
+    }
+  }
+  const exchange = await exchangeRemotePairingTicket({
     pairingCode: args.pairingCode,
     offer: verified.link.pairing,
     hostCapabilities: verified.runtimeStatus.capabilities
@@ -160,13 +190,13 @@ export async function verifyAndRepairRuntimeEnvironmentFromPairingCode(
   let environment: Awaited<ReturnType<typeof updateEnvironmentFromPairingCode>>
   try {
     environment = await updateEnvironmentFromPairingCode(userDataPath, existing.id, {
-      pairingCode,
-      // The verified same host may have restarted with a new runtimeId.
-      runtimeId: verified.runtimeStatus.runtimeId
+      ...updateArgs,
+      pairingCode: exchange.pairingCode
     })
   } catch (error) {
     return pairingSaveFailure(error, 'repairSaveFailed')
   }
+  await exchange.confirm()
   return {
     ok: true,
     environment: redactRuntimeEnvironment(environment),
