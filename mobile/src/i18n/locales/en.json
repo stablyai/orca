@@ -9173,6 +9173,10 @@
               "waiting": {
                 "label": "Updates when Claude runs",
                 "message": "Claude usage updates the next time Claude runs."
+              },
+              "apiKeyBilling": {
+                "label": "API key / custom endpoint",
+                "message": "Using an API key or custom endpoint. Subscription usage limits do not apply."
               }
             },
             "codex": {
