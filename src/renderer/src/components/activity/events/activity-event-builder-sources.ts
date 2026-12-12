@@ -1,3 +1,4 @@
+import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import { migrationUnsupportedToAgentStatusEntry } from '../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -8,6 +9,7 @@ import type { ActivityLiveAgentSnapshot, ActivityEvent } from '../threads/activi
 
 import { type ActivityEventBuildCache, resolvePaneBuild } from './activity-event-build-cache'
 import type { BuildActivityEventsArgs } from './activity-event-builder'
+import { isOrphanedActivityWorktree } from './activity-standalone-worktree'
 
 export function appendUnsupportedEvents(context: {
   args: BuildActivityEventsArgs
@@ -45,6 +47,11 @@ export function appendUnsupportedEvents(context: {
       continue
     }
     const owner = resolveOwner(tabEntry, entry, unsupported.ptyId)
+    const clearedAt = readWebChatMark(args, 'activityClearedAtByPaneKey', entry.paneKey) ?? 0
+    const liveState =
+      isOrphanedActivityWorktree(owner.worktree) && entry.stateStartedAt <= clearedAt
+        ? null
+        : 'blocked'
     const {
       events: paneEvents,
       live,
@@ -61,9 +68,9 @@ export function appendUnsupportedEvents(context: {
         agentType: entry.agentType ?? 'unknown',
         agentAlive: false,
         acknowledgedAt: args.acknowledgedAgentsByPaneKey[entry.paneKey] ?? 0,
-        clearedAt: args.activityClearedAtByPaneKey?.[entry.paneKey] ?? 0,
+        clearedAt,
         migrationUnsupportedPtyId: unsupported.ptyId,
-        liveState: 'blocked'
+        liveState
       },
       cache,
       seenCacheKeys

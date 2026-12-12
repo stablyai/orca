@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
+import { isOrphanedActivityWorktree } from '../events/activity-standalone-worktree'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
@@ -15,6 +16,10 @@ export type ClearCompletedActivityPlan = {
 
 /** Finished outcomes are clearable only without fresh live work/monitoring/attention. */
 export function isClearableActivityThread(thread: AgentPaneThread): boolean {
+  // A chat whose workspace was deleted has nowhere to resume, so it must always be dismissible.
+  if (isOrphanedActivityWorktree(thread.worktree)) {
+    return true
+  }
   const id = activityThreadStatusId(thread)
   // A failed main agent can still own running subagents; retain that live thread.
   if (thread.currentAgentState) {
@@ -41,8 +46,18 @@ export function planClearCompletedActivity(
     clearedThreadCount += 1
     const previousCutoff =
       readWebChatMark(state, 'activityClearedAtByPaneKey', thread.paneKey) ?? null
-    // Stamp at least `now` so clearing an old row ranks as recent under the 500-entry hydration cap.
-    cutoffPatch[thread.paneKey] = Math.max(previousCutoff ?? 0, thread.latestTimestamp, now)
+    // Stamp at least `now` so clearing an old row ranks as recent under the 500-entry hydration cap;
+    // a host clock ahead of ours can date history past `now`, so the cutoff covers the newest entry too.
+    const newestEvent = thread.events.reduce(
+      (newest, event) => Math.max(newest, event.timestamp),
+      0
+    )
+    cutoffPatch[thread.paneKey] = Math.max(
+      previousCutoff ?? 0,
+      thread.latestTimestamp,
+      newestEvent,
+      now
+    )
     restorePatch[thread.paneKey] = previousCutoff
   }
   return { cutoffPatch, restorePatch, clearedThreadCount }

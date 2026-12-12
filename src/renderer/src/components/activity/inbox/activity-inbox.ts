@@ -87,6 +87,7 @@ function isChildWorkerThread(thread: AgentPaneThread): boolean {
 function paneAttention(
   entry: AgentStatusEntry,
   mutedAt: number,
+  clearedAt: number,
   now: number
 ): ActivityInboxKind | 'failed' | null {
   const unread = entry.sessionBoundary !== true && mutedAt < entry.stateStartedAt
@@ -98,7 +99,8 @@ function paneAttention(
   }
   if (live === 'waiting' || live === 'blocked') {
     // An agent blocked on you is a to-do: it lights the dot until it is answered, read or not.
-    return 'ask'
+    // Only a clear hides it (a chat of a deleted workspace); reading does not.
+    return entry.stateStartedAt <= clearedAt ? null : 'ask'
   }
   // A cancelled or replaced turn shows as Interrupted, which the list never lists.
   if (entry.state === 'done' && mark === 'interrupted') {
@@ -148,11 +150,9 @@ export function hasActivityInboxAgentAttention(
     if (!worktreeId || isChildWorkerEntry(entry) || runtimeOrchestration?.[paneKey] !== undefined) {
       continue
     }
-    const mutedAt = Math.max(
-      source.acknowledgedAgentsByPaneKey[paneKey] ?? 0,
-      source.activityClearedAtByPaneKey?.[paneKey] ?? 0
-    )
-    const kind = paneAttention(entry, mutedAt, now)
+    const clearedAt = source.activityClearedAtByPaneKey?.[paneKey] ?? 0
+    const mutedAt = Math.max(source.acknowledgedAgentsByPaneKey[paneKey] ?? 0, clearedAt)
+    const kind = paneAttention(entry, mutedAt, clearedAt, now)
     // The bot check runs only for a pane that would otherwise light the dot, so it costs nothing per heartbeat.
     if (
       kind === 'ask' ||
