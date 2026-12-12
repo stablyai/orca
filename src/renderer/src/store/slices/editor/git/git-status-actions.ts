@@ -1,6 +1,5 @@
 import {
   omitWorktreeRecordKey as omitKey,
-  setBoundedGitStatusRecord,
   setBoundedWorktreeRecordEntry
 } from '../bounded-worktree-record'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
@@ -230,7 +229,11 @@ export function createGitStatusActions(
           ? s.gitBranchLineTotalByWorktree
           : nextBranchLineTotal
             ? { ...s.gitBranchLineTotalByWorktree, [worktreeId]: nextBranchLineTotal }
-            : omitKey(s.gitBranchLineTotalByWorktree, worktreeId)
+            : (() => {
+                const copy = { ...s.gitBranchLineTotalByWorktree }
+                delete copy[worktreeId]
+                return copy
+              })()
 
         const nextHugeMap = hugeUnchanged
           ? s.gitStatusHugeByWorktree
@@ -249,28 +252,24 @@ export function createGitStatusActions(
               [worktreeId]: createLoadingBranchCompareSummary(prevBranchSummary.baseRef)
             }
           : s.gitBranchCompareSummaryByWorktree
-        const nextConflictOperationMap = operationUnchanged
-          ? s.gitConflictOperationByWorktree
-          : { ...s.gitConflictOperationByWorktree, [worktreeId]: nextOperation }
+        const nextBranchChanges = shouldInvalidateBranchCompare
+          ? { ...s.gitBranchChangesByWorktree, [worktreeId]: [] }
+          : s.gitBranchChangesByWorktree
+
+        const nextReadErrorMap = readErrorUnchanged
+          ? s.gitStatusReadErrorByWorktree
+          : omitKey(s.gitStatusReadErrorByWorktree, worktreeId)
+
         return {
           openFiles: nextOpenFiles,
           gitStatusHugeByWorktree: nextHugeMap,
-          gitStatusReadErrorByWorktree: readErrorUnchanged
-            ? s.gitStatusReadErrorByWorktree
-            : omitKey(s.gitStatusReadErrorByWorktree, worktreeId),
+          gitStatusReadErrorByWorktree: nextReadErrorMap,
           gitBranchLineTotalByWorktree: nextBranchLineTotalMap,
           gitStatusHeadByWorktree: nextStatusHeadMap,
           ...nextMarkerMaps,
           gitStatusByWorktree: statusUnchanged
             ? s.gitStatusByWorktree
-            : setBoundedGitStatusRecord(
-                s.gitStatusByWorktree,
-                worktreeId,
-                nextEntries,
-                48,
-                s.activeWorktreeId,
-                nextConflictOperationMap
-              ),
+            : { ...s.gitStatusByWorktree, [worktreeId]: nextEntries },
           gitIgnoredPathsByWorktree: ignoredUnchanged
             ? s.gitIgnoredPathsByWorktree
             : setBoundedWorktreeRecordEntry(
@@ -280,14 +279,14 @@ export function createGitStatusActions(
                 32,
                 s.activeWorktreeId
               ),
-          gitConflictOperationByWorktree: nextConflictOperationMap,
+          gitConflictOperationByWorktree: operationUnchanged
+            ? s.gitConflictOperationByWorktree
+            : { ...s.gitConflictOperationByWorktree, [worktreeId]: nextOperation },
           trackedConflictPathsByWorktree: trackedUnchanged
             ? s.trackedConflictPathsByWorktree
             : { ...s.trackedConflictPathsByWorktree, [worktreeId]: currentTracked },
           gitBranchCompareSummaryByWorktree: nextBranchCompareSummaries,
-          gitBranchChangesByWorktree: shouldInvalidateBranchCompare
-            ? { ...s.gitBranchChangesByWorktree, [worktreeId]: [] }
-            : s.gitBranchChangesByWorktree
+          gitBranchChangesByWorktree: nextBranchChanges
         }
       })
       // A resolved deleted-side conflict drops its placeholder record; main closes its tab, and its frame drops it.

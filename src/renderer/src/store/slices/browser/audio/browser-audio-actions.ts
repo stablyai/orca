@@ -3,8 +3,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-la
 import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import { setRemoteBrowserPageAudioMuted } from '../hosts/browser-remote-audio-mute'
 
-const MAX_REMOTE_MUTE_GENERATIONS = 256
-const remoteMuteGenerationByTabId = new Map<string, number>()
+const remoteMuteGenerationByTabId = new Map<string, symbol>()
 
 export function createBrowserAudioActions(
   set: BrowserSliceSet,
@@ -38,15 +37,9 @@ export function createBrowserAudioActions(
         })
       setMuted(muted)
       const state = get()
-      const generation = (remoteMuteGenerationByTabId.get(tabId) ?? 0) + 1
-      remoteMuteGenerationByTabId.delete(tabId)
+      const generation = Symbol()
       remoteMuteGenerationByTabId.set(tabId, generation)
-      if (remoteMuteGenerationByTabId.size > MAX_REMOTE_MUTE_GENERATIONS) {
-        const oldest = remoteMuteGenerationByTabId.keys().next().value
-        if (oldest !== undefined) {
-          remoteMuteGenerationByTabId.delete(oldest)
-        }
-      }
+      let pending = 0
       // A refusal puts the icon back, unless a newer toggle already superseded this one.
       const isCurrent = (): boolean => remoteMuteGenerationByTabId.get(tabId) === generation
       const rollBack = (): void => {
@@ -54,10 +47,16 @@ export function createBrowserAudioActions(
           setMuted(!muted)
         }
       }
+      const releaseIfSettled = (): void => {
+        if (pending === 0 && isCurrent()) {
+          remoteMuteGenerationByTabId.delete(tabId)
+        }
+      }
       for (const page of state.browserPagesByWorkspace[tabId] ?? []) {
         const handle = state.remoteBrowserPageHandlesByPageId[page.id]
         if (handle && handle.placement?.kind !== 'client') {
           // The host's next row confirms the change.
+          pending += 1
           void setRemoteBrowserPageAudioMuted(page.worktreeId, handle, muted, isCurrent)
             .then((applied) => {
               if (!applied) {
@@ -65,6 +64,10 @@ export function createBrowserAudioActions(
               }
             })
             .catch(rollBack)
+            .finally(() => {
+              pending -= 1
+              releaseIfSettled()
+            })
           continue
         }
         void window.api.browser.setPageAudioMuted(
@@ -78,6 +81,7 @@ export function createBrowserAudioActions(
             : { browserPageId: page.id, muted }
         )
       }
+      releaseIfSettled()
     }
   }
 }

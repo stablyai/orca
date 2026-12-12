@@ -16,21 +16,9 @@ import {
 } from '../../../../shared/workspace/identity/person-workspace-key'
 import { toRuntimeWorktreeSelector } from '../rpc/targets/runtime-worktree-selector'
 
-const MAX_TEAMMATE_TAB_CHANGE_KEYS = 256
 const seenByKey = new Map<PersonWorkspaceKey, ReadonlySet<string>>()
 const freshKeys = new Set<PersonWorkspaceKey>()
 const changedAtByKey = new Map<PersonWorkspaceKey, number>()
-
-function setBoundedMapEntry<K, V>(map: Map<K, V>, key: K, value: V): void {
-  map.delete(key)
-  map.set(key, value)
-  if (map.size > MAX_TEAMMATE_TAB_CHANGE_KEYS) {
-    const oldest = map.keys().next().value
-    if (oldest !== undefined) {
-      map.delete(oldest)
-    }
-  }
-}
 const listeners = new Set<() => void>()
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
 
@@ -63,14 +51,14 @@ function observe(
   const seen = seenByKey.get(key)
   const looking = isViewed(key)
   if (!seen || looking) {
-    setBoundedMapEntry(seenByKey, key, tabIds)
+    seenByKey.set(key, tabIds)
   }
   const fresh = !looking && seen !== undefined && [...tabIds].some((id) => !seen.has(id))
   let changed = changedAt !== changedAtByKey.get(key)
   if (changedAt === undefined) {
     changedAtByKey.delete(key)
   } else {
-    setBoundedMapEntry(changedAtByKey, key, changedAt)
+    changedAtByKey.set(key, changedAt)
   }
   if (fresh !== freshKeys.has(key)) {
     changed = true
@@ -92,7 +80,7 @@ export function noteTeammateWorkspaceShown(
   tabIds?: readonly string[]
 ): void {
   if (tabIds) {
-    setBoundedMapEntry(seenByKey, key, new Set(tabIds))
+    seenByKey.set(key, new Set(tabIds))
   }
   if (freshKeys.delete(key)) {
     publish()
