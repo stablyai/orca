@@ -148,6 +148,21 @@ export function botAutomationAgent(
   target: AutomationBotTarget | undefined,
   bot: Pick<Bot, 'agent' | 'launch'>
 ): Bot['agent'] {
+  if (target?.fallbackSetup) {
+    const primary = botAutomationSetup(target, bot).agent
+    const backup = target.fallbackSetup.agent
+    if (
+      target.runsIn !== 'new' ||
+      !(
+        (primary === 'claude' && backup === 'codex') ||
+        (primary === 'codex' && backup === 'claude')
+      )
+    ) {
+      throw new Error(
+        'A fallback needs a new conversation with Claude and Codex as the two agents.'
+      )
+    }
+  }
   if (target?.agentSetup && target.runsIn !== 'new') {
     throw new Error(chatRunAgentSetupRefusal())
   }

@@ -22,6 +22,7 @@ export const AutomationBotTarget = lazyZodSchema(() => {
       .optional(),
     letBotReact: z.boolean().optional(),
     agentSetup: BotAgentSetupSchema.optional(),
+    fallbackSetup: BotAgentSetupSchema.optional(),
     resultsTo: z.union([
       z.literal('chat'),
       z.literal('none'),
