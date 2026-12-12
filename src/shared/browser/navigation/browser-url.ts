@@ -1,7 +1,7 @@
 import { ORCA_BROWSER_BLANK_URL } from '../browser-blank-page'
 import { kagiQueryWithoutToken } from './kagi-token-query'
 import { browserFilePathToUrl, isAbsoluteFilesystemPathInput } from './browser-file-path-url'
-import { isHttpDefaultLocalHostname } from './http-default-local-host'
+import { isHttpDefaultLocalHostname, isHttpDefaultLocalIpv6 } from './http-default-local-host'
 import { isSearchableUnknownSchemeInput } from './unknown-scheme-search'
 import { isCanonicalIpv4Loopback } from '../../network/loopback-address'
 import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-component'
@@ -48,7 +48,11 @@ export function classifySchemeLessLocalDevAddress(rawInput: string): URL | null 
     return null
   }
   try {
-    return new URL(`http://${trimmed}`)
+    const url = new URL(`http://${trimmed}`)
+    // Public IPv6 literals need https like public IPv4; only loopback and private ranges default to http.
+    return url.hostname.startsWith('[') && !isHttpDefaultLocalIpv6(url.hostname)
+      ? new URL(`https://${trimmed}`)
+      : url
   } catch {
     return null
   }
