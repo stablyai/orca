@@ -62,8 +62,16 @@ export function syncClaudeProfileSettings(
   if (input.kind === 'unavailable') {
     throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
   }
-  const defaults = input.kind === 'present' ? input.value : {}
   const lastSync = readClaudeProfileObject(record)
+  // Atomic save editors briefly remove the source. Treat that as a pause, not
+  // as an empty settings file that should erase the profile's synced keys.
+  if (input.kind === 'absent') {
+    if (lastSync.kind === 'absent') {
+      writeFileAtomically(record, '{}\n', { mode: 0o600 })
+    }
+    return 'unchanged'
+  }
+  const defaults = input.kind === 'present' ? input.value : {}
   const digests = digestSettings(defaults)
   let outcome: ClaudeProfileSurfaceOutcome | undefined
   let planned: { read: string; settings: Record<string, unknown> } | undefined
@@ -88,10 +96,7 @@ export function syncClaudeProfileSettings(
       continue
     }
     const settings = mergeSettings(defaults, digests, current, lastSync)
-    const unchanged =
-      current.kind === 'present'
-        ? JSON.stringify(settings) === read
-        : current.kind === 'absent' && input.kind === 'absent'
+    const unchanged = current.kind === 'present' ? JSON.stringify(settings) === read : false
     if (unchanged) {
       outcome = 'unchanged'
     }

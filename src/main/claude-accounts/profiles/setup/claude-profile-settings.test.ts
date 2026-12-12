@@ -47,3 +47,46 @@ it('keeps an account edit saved between the sync’s read and its write', () => 
     theme: 'dark'
   })
 })
+
+it('keeps the profile settings while the default file is temporarily absent', () => {
+  const caseDir = mkdtempSync(join(tmpdir(), 'claude-profile-settings-absent-'))
+  const source = join(caseDir, 'default-settings.json')
+  const target = join(caseDir, 'account-settings.json')
+  const record = join(caseDir, 'settings-sync.json')
+  const write = (file: string, value: unknown): void => writeFileSync(file, JSON.stringify(value))
+  try {
+    write(source, { permissions: { deny: ['Read(.env)'] }, theme: 'dark' })
+    expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+    const synced = readFileSync(target, 'utf8')
+
+    rmSync(source)
+
+    expect(syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
+    expect(readFileSync(target, 'utf8')).toBe(synced)
+  } finally {
+    rmSync(caseDir, { recursive: true, force: true })
+  }
+})
+
+it('keeps account-local settings when the default file first appears', () => {
+  const caseDir = mkdtempSync(join(tmpdir(), 'claude-profile-settings-initial-absence-'))
+  const source = join(caseDir, 'default-settings.json')
+  const target = join(caseDir, 'account-settings.json')
+  const record = join(caseDir, 'settings-sync.json')
+  try {
+    expect(syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
+    expect(readFileSync(record, 'utf8')).toBe('{}\n')
+
+    writeFileSync(target, JSON.stringify({ model: 'sonnet' }))
+    writeFileSync(source, JSON.stringify({ permissions: { deny: ['Read(.env)'] }, theme: 'dark' }))
+
+    expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+      model: 'sonnet',
+      permissions: { deny: ['Read(.env)'] },
+      theme: 'dark'
+    })
+  } finally {
+    rmSync(caseDir, { recursive: true, force: true })
+  }
+})
