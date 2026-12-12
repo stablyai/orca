@@ -498,7 +498,10 @@ describe('worker-start --retry-of workspace inheritance', () => {
           { runtime: home.runtime },
           'req_remote_wrong_server'
         )
-      ).rejects.toThrow(/cannot retry/)
+      ).rejects.toMatchObject({
+        code: 'task_not_startable',
+        data: { failedCondition: 'prior_on_other_server' }
+      })
 
       // Same server without --worktree reuses the remote workspace.
       const retried = requireStartReceipt(

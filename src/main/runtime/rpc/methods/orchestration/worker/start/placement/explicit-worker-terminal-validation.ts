@@ -10,6 +10,7 @@ import type {
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { OrcaSessionId } from '../../../../../../../../shared/agent-session/identity/orca-session-address'
 import { formatOrcaSessionAddress } from '../../../../../../../../shared/agent-session/identity/orca-session-address'
+import { isShellProcess } from '../../../../../../../../shared/agent-status/process/shell-process-detection'
 import {
   admitChatAssignee,
   chatAssigneeOf,
@@ -53,9 +54,11 @@ export async function assertExplicitWorkerTerminalUsable(args: {
     )
   }
   if (explicitTerminal.worktreeId !== resolvedWorktreeId) {
-    throw new OrchestrationError(
-      'terminal_worktree_mismatch',
-      `Terminal ${terminal} does not belong to worktree ${resolvedWorktreeId}.`
+    throw worktreeMismatchError(
+      `Terminal ${terminal}`,
+      terminal,
+      explicitTerminal.worktreeId,
+      resolvedWorktreeId
     )
   }
   if (!(await runtime.isTerminalRunningAgent(terminal))) {
@@ -78,12 +81,66 @@ export async function assertExplicitWorkerTerminalUsable(args: {
         retryForegroundWrappers: false
       }))
     ) {
-      throw new OrchestrationError(
-        'agent_unconfigured',
-        `Terminal ${terminal} is not running a recognized agent.`
+      throw agentNotRecognizedError(
+        terminal,
+        explicitTerminal.worktreeId,
+        inspected?.foregroundProcess ?? null
       )
     }
   }
+}
+
+function worktreeMismatchError(
+  subject: string,
+  terminal: string,
+  terminalWorktreeId: string,
+  requestedWorktreeId: string | undefined
+): OrchestrationError {
+  return new OrchestrationError(
+    'terminal_worktree_mismatch',
+    `${subject} does not belong to worktree ${requestedWorktreeId}; it is in worktree ${terminalWorktreeId}.`,
+    {
+      terminal,
+      terminalWorktreeId,
+      requestedWorktreeId,
+      nextSteps: [
+        `To use --terminal ${terminal}, start in its workspace: pass --worktree id:${terminalWorktreeId} instead.`,
+        `To start in worktree ${requestedWorktreeId}, omit --terminal and pass --agent <agent>; worker-start launches a new worker there.`
+      ]
+    }
+  )
+}
+
+function agentNotRecognizedError(
+  terminal: string,
+  worktreeId: string,
+  foregroundProcess: string | null
+): OrchestrationError {
+  const idleShell = foregroundProcess !== null && isShellProcess(foregroundProcess)
+  const evidence =
+    foregroundProcess === null
+      ? 'Orca could not read its foreground process'
+      : idleShell
+        ? `its foreground process is the shell ${foregroundProcess}, so the agent there exited or never started`
+        : `its foreground process, ${foregroundProcess}, is not an agent CLI Orca recognizes`
+  const newWorker = `omit --terminal and pass --worktree id:${worktreeId} --agent <agent> to start the worker in a new terminal in the same workspace`
+  return new OrchestrationError(
+    'agent_unconfigured',
+    `Terminal ${terminal} is not running a recognized agent; ${evidence}.`,
+    {
+      terminal,
+      foregroundProcess,
+      nextSteps: idleShell
+        ? [
+            `To start fresh, ${newWorker}.`,
+            `To keep that terminal, start an agent CLI in it, let it finish launching, then retry with --terminal ${terminal}.`
+          ]
+        : [
+            `Check what is running there with orca terminal read --terminal ${terminal} --json.`,
+            `If no agent is running, ${newWorker}.`
+          ]
+    }
+  )
 }
 
 /** `--terminal` without `--worktree` starts where that terminal or chat already is, not in the caller's workspace. */
@@ -136,9 +193,12 @@ async function assertExplicitWorkerChatUsable(args: {
   })
   const session = await admitChatAssignee(args.runtime, args.chat, args.db)
   if (session.location.workspaceId !== args.resolvedWorktreeId) {
-    throw new OrchestrationError(
-      'terminal_worktree_mismatch',
-      `${formatOrcaSessionAddress(args.chat)} does not belong to worktree ${args.resolvedWorktreeId}.`
+    const address = formatOrcaSessionAddress(args.chat)
+    throw worktreeMismatchError(
+      address,
+      address,
+      session.location.workspaceId,
+      args.resolvedWorktreeId
     )
   }
 }
