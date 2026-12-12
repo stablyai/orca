@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Terminal } from '@xterm/xterm'
+import { installTerminalInputActivity } from './input/terminal-input-activity'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { bindDeferredColdRestoreAndSnapshot } from './deferred-cold-restore-and-snapshot'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 import { bindLiveDataCallback } from './output/live-data-callback'
@@ -9,24 +11,12 @@ import { bindStartupDraftPaste } from './startup/startup-draft-paste'
 function createStartupPasteSession(appendEnter?: boolean) {
   const pastedTexts: string[] = []
   const sentInputs: { data: string; kind: string | undefined }[] = []
-  const terminalOptions: { ignoreBracketedPasteMode: boolean | undefined } = {
-    ignoreBracketedPasteMode: false
-  }
-  const terminal = {
-    modes: {
-      bracketedPasteMode: false
-    },
-    options: terminalOptions,
-    write: (_data: string, callback?: () => void) => {
-      callback?.()
-    },
-    input: vi.fn((text: string) => {
-      pastedTexts.push(text)
-    }),
-    paste: vi.fn((text: string) => {
-      pastedTexts.push(text)
-    })
-  }
+  const terminal = new Terminal({ allowProposedApi: true })
+  onTestFinished(() => terminal.dispose())
+  // Without a DOM, supply only the textarea xterm clears after firing onUserInput and onData.
+  Object.defineProperty(Reflect.get(terminal, '_core'), 'textarea', { value: { value: '' } })
+  terminal.onData((text) => pastedTexts.push(text))
+  terminal.write = (_data, callback) => callback?.()
   const transport = {
     getPtyId: () => 'pty-1',
     isHoldingInput: () => false,
@@ -78,6 +68,8 @@ function createStartupPasteSession(appendEnter?: boolean) {
     releaseUnattemptedStartupDraftPasteDelivery
   } as unknown as ConnectPanePtySession
 
+  installTerminalInputActivity(session)
+  session.recordTerminalInputForHibernation = vi.fn()
   bindStartupDraftPaste(session)
   bindDeferredColdRestoreAndSnapshot(session)
   bindHiddenOutputRestoreChunk(session)
@@ -103,6 +95,7 @@ describe('startup terminal-paste Append Enter behavior', () => {
   it('inserts exactly once after the line editor is ready, not during a pause in startup output', async () => {
     const { session, pastedTexts, sentInputs } = createStartupPasteSession(false)
 
+    const completed = vi.spyOn(session, 'armStartupDraftReadinessObservation')
     session.dataCallback('Loading profile...\r\n')
     await vi.advanceTimersByTimeAsync(500)
     expect(pastedTexts).toEqual([])
@@ -122,11 +115,40 @@ describe('startup terminal-paste Append Enter behavior', () => {
     session.dataCallback('B\x07')
     await vi.advanceTimersByTimeAsync(100)
     expect(pastedTexts).toEqual(['echo hello'])
+    expect(completed).toHaveBeenCalledTimes(1)
+    expect(session.releaseUnattemptedStartupDraftPasteDelivery).not.toHaveBeenCalled()
 
     session.dataCallback('\x1b[?2004h')
     await vi.advanceTimersByTimeAsync(100)
 
     expect(pastedTexts).toEqual(['echo hello'])
+    expect(sentInputs).toEqual([])
+    expect(session.pendingStartupCommand).toBeNull()
+  })
+
+  it('cancels insertion when the user types while prompt parsing is pending', async () => {
+    const { session, pastedTexts, sentInputs } = createStartupPasteSession(false)
+    const terminal = session.pane.terminal
+    terminal.write = (_data, callback) => {
+      terminal.input('x', true)
+      callback?.()
+    }
+    session.dataCallback('PS C:\\> ')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(pastedTexts).toEqual(['x'])
+    expect(sentInputs).toEqual([])
+    expect(session.pendingStartupCommand).toBeNull()
+  })
+
+  it('keeps genuine input when paste planning has started but xterm has not received the command', async () => {
+    const { session, pastedTexts, sentInputs } = createStartupPasteSession(false)
+    session.dataCallback('PS C:\\> ')
+    vi.advanceTimersByTime(100)
+    await Promise.resolve()
+    expect(session.pendingStartupCommand?.insertReadiness?.attempted).toBe(true)
+    session.pane.terminal.input('x', true)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(pastedTexts).toEqual(['x'])
     expect(sentInputs).toEqual([])
     expect(session.pendingStartupCommand).toBeNull()
   })
