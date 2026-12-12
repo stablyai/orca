@@ -123,6 +123,7 @@ jobs:
           filter: blob:none
           sparse-checkout: |
             /package.json
+            /.github/actions/
             /config/scripts/release/versioning/
             /config/scripts/hourly-build-version.mjs
           sparse-checkout-cone-mode: false
@@ -240,6 +241,7 @@ jobs:
           filter: blob:none
           sparse-checkout: |
             /package.json
+            /.github/actions/
             /config/scripts/release/versioning/
             /config/scripts/hourly-build-version.mjs
           sparse-checkout-cone-mode: false
