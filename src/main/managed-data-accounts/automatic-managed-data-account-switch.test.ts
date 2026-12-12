@@ -92,62 +92,66 @@ const onProfile = (id: string): AgentSessionAccountHome => ({
   locator: { kind: 'managed', managedProfileId: id }
 })
 
-describe('automatic profile switch for profile-store agents', () => {
-  it('moves new OpenCode chats to the next usable profile once, and the limited chat stays', async () => {
-    const { service, state, run } = harness('opencode', openCodeProfiles)
+// Selecting a profile writes owner-only metadata, which needs the Windows ACL addon CI lacks.
+describe.skipIf(process.platform === 'win32')(
+  'automatic profile switch for profile-store agents',
+  () => {
+    it('moves new OpenCode chats to the next usable profile once, and the limited chat stays', async () => {
+      const { service, state, run } = harness('opencode', openCodeProfiles)
 
-    const first = await run(onProfile(A))
+      const first = await run(onProfile(A))
 
-    expect(service.list('opencode').activeAccountId).toBe(C)
-    expect(state.settings.accountCooldowns?.opencode).toEqual({ [A]: RESET })
-    expect(state.settings.automaticAccountSwitchHandledCuts?.opencode).toHaveLength(1)
-    expect(first && 'reasons' in first ? first.reasons.map((r) => r.profiles) : null).toEqual([
-      { from: 'Work', to: 'Personal' }
-    ])
+      expect(service.list('opencode').activeAccountId).toBe(C)
+      expect(state.settings.accountCooldowns?.opencode).toEqual({ [A]: RESET })
+      expect(state.settings.automaticAccountSwitchHandledCuts?.opencode).toHaveLength(1)
+      expect(first && 'reasons' in first ? first.reasons.map((r) => r.profiles) : null).toEqual([
+        { from: 'Work', to: 'Personal' }
+      ])
 
-    expect(await run(onProfile(A))).toBeUndefined()
-    expect(service.list('opencode').activeAccountId).toBe(C)
-    expect(state.settings.accountCooldowns?.opencode).toEqual({ [A]: RESET })
-  })
-
-  it('leaves the selection alone when a person picked another profile first', async () => {
-    const { service, state, run } = harness('opencode', openCodeProfiles)
-
-    const result = await run(onProfile(A), async (_cut, go) => {
-      await service.select('opencode', B)
-      return go()
+      expect(await run(onProfile(A))).toBeUndefined()
+      expect(service.list('opencode').activeAccountId).toBe(C)
+      expect(state.settings.accountCooldowns?.opencode).toEqual({ [A]: RESET })
     })
 
-    expect(result).toBeUndefined()
-    expect(service.list('opencode').activeAccountId).toBe(B)
-    expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({})
-  })
+    it('leaves the selection alone when a person picked another profile first', async () => {
+      const { service, state, run } = harness('opencode', openCodeProfiles)
 
-  it('skips paused profiles and is not blocked by a limited chat no other profile can run', async () => {
-    const { service, state, run, limited } = harness('opencode', [
-      { id: A, label: 'Work', integrations: ['anthropic', 'openai'] },
-      { id: B, label: 'Paused', integrations: ['anthropic'] },
-      { id: C, label: 'Personal', integrations: ['anthropic'] }
-    ])
-    state.settings = {
-      ...state.settings,
-      pausedAccounts: normalizePausedAccounts({ opencode: [B] })
-    }
+      const result = await run(onProfile(A), async (_cut, go) => {
+        await service.select('opencode', B)
+        return go()
+      })
 
-    await run([limited(onProfile(A), 'openai/model', 'chat-1'), limited(onProfile(A))])
+      expect(result).toBeUndefined()
+      expect(service.list('opencode').activeAccountId).toBe(B)
+      expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({})
+    })
 
-    expect(service.list('opencode').activeAccountId).toBe(C)
-  })
+    it('skips paused profiles and is not blocked by a limited chat no other profile can run', async () => {
+      const { service, state, run, limited } = harness('opencode', [
+        { id: A, label: 'Work', integrations: ['anthropic', 'openai'] },
+        { id: B, label: 'Paused', integrations: ['anthropic'] },
+        { id: C, label: 'Personal', integrations: ['anthropic'] }
+      ])
+      state.settings = {
+        ...state.settings,
+        pausedAccounts: normalizePausedAccounts({ opencode: [B] })
+      }
 
-  it('charges a Devin limit to the profile whose data folder the chat launched in', async () => {
-    const { service, state, run } = harness('devin', [
-      { id: A, label: 'Devin work', integrations: ['devin'] },
-      { id: B, label: 'Devin personal', integrations: ['devin'] }
-    ])
+      await run([limited(onProfile(A), 'openai/model', 'chat-1'), limited(onProfile(A))])
 
-    await run({ variable: 'APPDATA', path: join(root, 'devin', A, 'data') })
+      expect(service.list('opencode').activeAccountId).toBe(C)
+    })
 
-    expect(service.list('devin').activeAccountId).toBe(B)
-    expect(state.settings.accountCooldowns?.devin).toEqual({ [A]: RESET })
-  })
-})
+    it('charges a Devin limit to the profile whose data folder the chat launched in', async () => {
+      const { service, state, run } = harness('devin', [
+        { id: A, label: 'Devin work', integrations: ['devin'] },
+        { id: B, label: 'Devin personal', integrations: ['devin'] }
+      ])
+
+      await run({ variable: 'APPDATA', path: join(root, 'devin', A, 'data') })
+
+      expect(service.list('devin').activeAccountId).toBe(B)
+      expect(state.settings.accountCooldowns?.devin).toEqual({ [A]: RESET })
+    })
+  }
+)
