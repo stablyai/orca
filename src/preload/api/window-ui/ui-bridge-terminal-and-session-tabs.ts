@@ -19,6 +19,12 @@ import type {
   TerminalPaneRevealRequest
 } from '../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import type {
+  TerminalPaneTitleReply,
+  TerminalPaneTitleRequest,
+  TerminalRenameReply,
+  TerminalRenameRequest
+} from '../../../shared/workspace-layout/terminal-surfaces/terminal-window-rename'
+import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
 } from '../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -162,25 +168,23 @@ export const uiTerminalAndSessionTabsApi = {
     ipcRenderer.on('ui:splitTerminal', listener)
     return () => ipcRenderer.removeListener('ui:splitTerminal', listener)
   },
-  onRenameTerminal: (
-    callback: (data: { tabId: string; title: string | null; recordInteraction?: false }) => void
-  ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: { tabId: string; title: string | null; recordInteraction?: false }
-    ) => callback(data)
+  onRenameTerminal: (callback: (data: TerminalRenameRequest) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: TerminalRenameRequest) =>
+      callback(data)
     ipcRenderer.on('ui:renameTerminal', listener)
     return () => ipcRenderer.removeListener('ui:renameTerminal', listener)
   },
-  onSetPaneTitle: (
-    callback: (data: { tabId: string; leafId: string; title: string | null }) => void
-  ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: { tabId: string; leafId: string; title: string | null }
-    ) => callback(data)
+  replyRenameTerminal: (reply: TerminalRenameReply): void => {
+    ipcRenderer.send('ui:renameTerminalReply', reply)
+  },
+  onSetPaneTitle: (callback: (data: TerminalPaneTitleRequest) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: TerminalPaneTitleRequest) =>
+      callback(data)
     ipcRenderer.on('ui:setPaneTitle', listener)
     return () => ipcRenderer.removeListener('ui:setPaneTitle', listener)
+  },
+  replySetPaneTitle: (reply: TerminalPaneTitleReply): void => {
+    ipcRenderer.send('ui:setPaneTitleReply', reply)
   },
   onFocusTerminal: (
     callback: (data: {

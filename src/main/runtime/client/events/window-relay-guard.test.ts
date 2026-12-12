@@ -122,6 +122,8 @@ const ACTS: Record<string, Census> = {
 const ASYNC = [
   'revealTerminalSession',
   'publishAgentLaunchTab',
+  'renameTerminal',
+  'setPaneTitle',
   'revealTerminalPane',
   'closeSessionTab',
   'movePaneToNewTab',

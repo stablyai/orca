@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { setRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import {
   setupLayoutOwnerRuntime,
@@ -155,3 +155,132 @@ it.each([
     }
   }
 )
+
+it('waits for window confirmation on setPaneTitle and renameTerminal and fails without mutating manualTitle on renderer_unavailable', async () => {
+  const { runtime, store } = setupLayoutOwnerRuntime()
+  Object.assign(store, {
+    getWorkspaceSessionHostIds: () => ['local'],
+    getWorktreeMeta: () => undefined,
+    getAllWorktreeMeta: () => ({})
+  })
+  const tabId = '44444444-4444-4444-8444-444444444444'
+  const leafId = '55555555-5555-4555-8555-555555555555'
+  const ptyId = `${WORKTREE_ID}@@window-ack`
+
+  let resolvePaneTitle!: (result: { applied: boolean; title: string | null }) => void
+  let resolveTabRename!: (result: { applied: boolean; title: string | null }) => void
+  const setPaneTitle = vi.fn(
+    () =>
+      new Promise<{ applied: boolean; title: string | null }>((resolve) => {
+        resolvePaneTitle = resolve
+      })
+  )
+  const renameTerminal = vi.fn(
+    () =>
+      new Promise<{ applied: boolean; title: string | null }>((resolve) => {
+        resolveTabRename = resolve
+      })
+  )
+  runtime.setNotifier({
+    worktreesChanged: vi.fn(),
+    reposChanged: vi.fn(),
+    activateWorktree: vi.fn(),
+    createTerminal: vi.fn(),
+    splitTerminal: vi.fn(),
+    renameTerminal,
+    setPaneTitle,
+    focusTerminal: vi.fn(),
+    closeTerminal: vi.fn(),
+    terminalFitOverrideChanged: vi.fn(),
+    terminalDriverChanged: vi.fn()
+  })
+
+  setRuntimeDesktopSurface({
+    showNotification: () => false,
+    hasWindow: () => true,
+    hasLiveRenderer: () => true,
+    sendToWindow: () => true,
+    requestRenderer: () => Promise.reject(new Error('unexpected renderer request'))
+  })
+  runtime.attachWindow(1)
+  runtime.registerPty(ptyId, WORKTREE_ID, null)
+  await runtime.syncWindowGraph(1, {
+    tabs: [
+      {
+        tabId,
+        worktreeId: WORKTREE_ID,
+        title: 'Terminal 1',
+        activeLeafId: leafId,
+        layout: { type: 'leaf', leafId }
+      }
+    ],
+    leaves: [{ tabId, leafId, ptyId, worktreeId: WORKTREE_ID, paneRuntimeId: 1 }]
+  })
+  const leafHandle = (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals.find(
+    (terminal) => terminal.ptyId === ptyId
+  )!.handle
+
+  try {
+    let paneSettled = false
+    const pendingPane = runtime.setPaneTitle(leafHandle, ' Build ').then((result) => {
+      paneSettled = true
+      return result
+    })
+    await Promise.resolve()
+    expect(paneSettled).toBe(false)
+    resolvePaneTitle({ applied: true, title: 'Build' })
+    await expect(pendingPane).resolves.toEqual({
+      handle: leafHandle,
+      tabId,
+      leafId,
+      title: 'Build'
+    })
+
+    setPaneTitle.mockResolvedValueOnce({ applied: false, title: null })
+    await expect(runtime.setPaneTitle(leafHandle, 'Dropped')).rejects.toThrow(
+      'renderer_unavailable'
+    )
+
+    let tabSettled = false
+    const pendingRename = runtime.renameTerminal(leafHandle, ' Server ').then((result) => {
+      tabSettled = true
+      return result
+    })
+    await Promise.resolve()
+    expect(tabSettled).toBe(false)
+    resolveTabRename({ applied: true, title: 'Server' })
+    await expect(pendingRename).resolves.toEqual({
+      handle: leafHandle,
+      tabId,
+      title: 'Server'
+    })
+
+    renameTerminal.mockResolvedValueOnce({ applied: false, title: null })
+    await expect(runtime.renameTerminal(leafHandle, 'Dropped')).rejects.toThrow(
+      'renderer_unavailable'
+    )
+
+    // Unshown PTY with a saved tab: falls back to headless publish when the window does not hold
+    // the tab, and rejects without mutating manualTitle when the renderer is unavailable.
+    await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+    await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+    const ptyHandle = (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals.find(
+      (terminal) => terminal.ptyId === ptyId
+    )!.handle
+    renameTerminal.mockResolvedValueOnce({ applied: false, title: null })
+    await expect(runtime.renameTerminal(ptyHandle, ' Headless ')).resolves.toEqual({
+      handle: ptyHandle,
+      tabId,
+      title: 'Headless'
+    })
+    renameTerminal.mockRejectedValueOnce(new Error('renderer_unavailable'))
+    await expect(runtime.renameTerminal(ptyHandle, 'Lost')).rejects.toThrow('renderer_unavailable')
+    const listed = (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals.find(
+      (terminal) => terminal.ptyId === ptyId
+    )
+    expect(listed?.title).toBe('Headless')
+  } finally {
+    await runtime.onPtyExit(ptyId, 0)
+    setRuntimeDesktopSurface(null)
+  }
+})

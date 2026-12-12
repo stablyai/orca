@@ -28,6 +28,7 @@ import type {
   TerminalPaneRevealReply,
   TerminalPaneRevealRequest
 } from '../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
+import type { TerminalWindowRenameUiApi } from '../../../shared/workspace-layout/terminal-surfaces/terminal-window-rename'
 import type {
   AgentPaneActivityReply,
   AgentPaneActivityRequest
@@ -245,12 +246,6 @@ export type UiCommandEventApi = {
   onApplyAgentPaneActivity: (callback: (data: AgentPaneActivityRequest) => void) => () => void
   replyAgentPaneActivity: (reply: AgentPaneActivityReply) => void
   onSplitTerminal: (callback: (data: RendererTerminalSplitRequest) => void) => () => void
-  onRenameTerminal: (
-    callback: (data: { tabId: string; title: string | null; recordInteraction?: false }) => void
-  ) => () => void
-  onSetPaneTitle?: (
-    callback: (data: { tabId: string; leafId: string; title: string | null }) => void
-  ) => () => void
   onFocusTerminal: (
     callback: (data: {
       tabId: string
@@ -313,4 +308,5 @@ export type UiCommandEventApi = {
   respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
   onSystemResumed: (callback: () => void) => () => void
-} & SleepingMailUiApi
+} & SleepingMailUiApi &
+  TerminalWindowRenameUiApi

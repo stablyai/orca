@@ -40,6 +40,19 @@ function paneLayoutEditIsNoOp(
   )
 }
 
+function mergeHeadlessPaneLayoutEdit(
+  base: TerminalLayoutSnapshot,
+  edit: HeadlessPaneLayoutEdit
+): TerminalLayoutSnapshot {
+  return {
+    ...base,
+    root: edit.root ?? base.root,
+    expandedLeafId: edit.expandedLeafId,
+    ...(edit.chatLeafId !== undefined ? { chatLeafId: edit.chatLeafId ?? undefined } : {}),
+    ...(edit.titlesByLeafId ? { titlesByLeafId: edit.titlesByLeafId } : {})
+  }
+}
+
 export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadlessPaneMoveToNewTab {
   // Remote tab color/pin need persistence and live publication or the next snapshot reverts them.
   async setMobileSessionTabProps(
@@ -96,7 +109,13 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
       args.customTitle === undefined ? undefined : args.customTitle?.trim() || null
     if (authoritativeWindow) {
       if (customTitle !== undefined) {
-        this.notifier?.renameTerminal(hostTabId, customTitle, worktreeId)
+        if (!this.notifier?.renameTerminal) {
+          throw new Error('renderer_unavailable')
+        }
+        const result = await this.notifier.renameTerminal(hostTabId, customTitle, worktreeId)
+        if (result && !result.applied) {
+          throw new Error('renderer_unavailable')
+        }
       }
       return { updated: true }
     }
@@ -150,20 +169,19 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     const tabs = session.tabsByWorktree[worktreeId]
     const nextSession: WorkspaceSessionState = { ...session }
     let changed = false
+    const appearancePatch = {
+      ...(props.color !== undefined ? { color: props.color } : {}),
+      ...(props.isPinned !== undefined ? { isPinned: props.isPinned } : {})
+    }
     if (tabs?.some((tab) => tab.id === tabId)) {
       changed = true
+      const terminalPatch = {
+        ...appearancePatch,
+        ...(props.viewMode !== undefined ? { viewMode: props.viewMode } : {})
+      }
       nextSession.tabsByWorktree = {
         ...session.tabsByWorktree,
-        [worktreeId]: tabs.map((tab) =>
-          tab.id === tabId
-            ? {
-                ...tab,
-                ...(props.color !== undefined ? { color: props.color } : {}),
-                ...(props.isPinned !== undefined ? { isPinned: props.isPinned } : {}),
-                ...(props.viewMode !== undefined ? { viewMode: props.viewMode } : {})
-              }
-            : tab
-        )
+        [worktreeId]: tabs.map((tab) => (tab.id === tabId ? { ...tab, ...terminalPatch } : tab))
       }
     }
 
@@ -175,13 +193,7 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
       nextSession.unifiedTabs = {
         ...session.unifiedTabs,
         [worktreeId]: unifiedTabs.map((tab) =>
-          tab.id === unifiedId || tab.entityId === unifiedId
-            ? {
-                ...tab,
-                ...(props.color !== undefined ? { color: props.color } : {}),
-                ...(props.isPinned !== undefined ? { isPinned: props.isPinned } : {})
-              }
-            : tab
+          tab.id === unifiedId || tab.entityId === unifiedId ? { ...tab, ...appearancePatch } : tab
         )
       }
     }
@@ -262,13 +274,7 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
       ...session,
       terminalLayoutsByTabId: {
         ...session.terminalLayoutsByTabId,
-        [args.tabId]: {
-          ...cloneTerminalLayoutSnapshot(existing),
-          root: args.root ?? existing.root,
-          expandedLeafId: args.expandedLeafId,
-          ...(args.chatLeafId !== undefined ? { chatLeafId: args.chatLeafId ?? undefined } : {}),
-          ...(args.titlesByLeafId ? { titlesByLeafId: args.titlesByLeafId } : {})
-        }
+        [args.tabId]: mergeHeadlessPaneLayoutEdit(cloneTerminalLayoutSnapshot(existing), args)
       }
     }
     this.setWorkspaceSessionForWorktree(worktreeId, candidate)
@@ -298,16 +304,7 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
         return tab
       }
       changed = true
-      return {
-        ...tab,
-        parentLayout: {
-          ...tab.parentLayout,
-          root: args.root ?? tab.parentLayout.root,
-          expandedLeafId: args.expandedLeafId,
-          ...(args.chatLeafId !== undefined ? { chatLeafId: args.chatLeafId ?? undefined } : {}),
-          ...(args.titlesByLeafId ? { titlesByLeafId: args.titlesByLeafId } : {})
-        }
-      }
+      return { ...tab, parentLayout: mergeHeadlessPaneLayoutEdit(tab.parentLayout, args) }
     })
     if (!changed) {
       return
