@@ -91,7 +91,12 @@ export function MobileNativeChatTurnStatus({
   if (settled && onToggleExpanded) {
     return (
       <Pressable
-        style={({ pressed }) => [styles.row, styles.hit, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.row,
+          styles.hit,
+          workedSeconds != null && styles.worked,
+          pressed && styles.pressed
+        ]}
         onPress={onToggleExpanded}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
@@ -121,9 +126,11 @@ export function MobileNativeChatTurnStatus({
   }
 
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, workedSeconds != null && styles.worked]}>
       {identity}
-      {live ? <LoadingSpinner size={12 * fontScale} color={colors.textMuted} /> : null}
+      {live ? (
+        <LoadingSpinner size={(bot?.showName ? 13 : 16) * fontScale} color={colors.textSecondary} />
+      ) : null}
       {bot?.showName ? (
         <Text style={[styles.name, nameScale]} numberOfLines={1}>
           {bot.name}
@@ -152,6 +159,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // The 32 pt line inside a 44 pt target; the rows around it pad their own 8 pt part gap.
   hit: turnLineHit,
+  worked: { paddingVertical: spacing.lg, marginVertical: 0 },
   // With the row's 6 pt gap, words start on the transcript's text column.
   identity: {
     marginRight: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT - spacing.xsm

@@ -27,6 +27,7 @@ import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requ
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import { DISPATCH_DOUBT_PROVIDER_EXITED } from '../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import { rejectedSendVerdict } from './external-conversation-failure'
+import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/journal-turn-opener-rows'
 import { claimReportCut } from './external-conversation-report-claim'
 
 // What the journal proves about reply outbox rows (Phase 1): which cut a row is in, what its claim's
@@ -71,14 +72,13 @@ export async function readReplyEvidence(
 ) {
   // From the rows' own sends (or the queued cards they carried, or the continuations that claimed
   // them) to the head, without tool output: the whole journal can be hundreds of MB.
-  const { snapshot } = await (
-    await chat.journalReads(sessionId)
-  ).operationWindow({
-    operationIds: [
-      ...new Set(rows.flatMap((row) => [row.messageId, ...(row.claimMessageId ?? [])]))
-    ],
+  const reads = await chat.journalReads(sessionId)
+  const { snapshot } = await reads.operationWindow({
+    operationIds: [...new Set(rows.flatMap((r) => [r.messageId, ...(r.claimMessageId ?? [])]))],
     withoutToolOutput: true
   })
+  const { openerIds } = await readJournalTurnOpenerRows(reads, snapshot.items)
+  const openerIdOf = (id: string | undefined) => (id ? (openerIds.get(id) ?? id) : undefined)
   // A row's message by the stamp it carries: a queued card's handed-off message carries it too.
   // The newest: a send its card took back and a later run of that card both carry it.
   const messageOf = (row: Unfilled) =>
@@ -103,7 +103,7 @@ export async function readReplyEvidence(
   const turnOpenedBy = (messageId: string) => {
     const key = agentJournalSubmissionKey(messageId)
     const row = snapshot.items.findLast(
-      (item) => readAgentJournalTurn(item.body)?.userItemId === key
+      (item) => openerIdOf(readAgentJournalTurn(item.body)?.userItemId) === key
     )
     const turn = row && readAgentJournalTurn(row.body)
     return row && turn ? { row, turnId: turn.turnId, verdict: turnVerdictOf(row) } : undefined
@@ -117,7 +117,7 @@ export async function readReplyEvidence(
     const turn = turnRow && readAgentJournalTurn(turnRow.body)
     if (turnRow && turn) {
       return (
-        (message !== undefined && turn.userItemId === message.itemId) ||
+        (message !== undefined && openerIdOf(turn.userItemId) === message.itemId) ||
         submission?.answeredInTurn?.turnItemId === turnRow.itemId
       )
     }
@@ -132,7 +132,7 @@ export async function readReplyEvidence(
   // A turn cut's opener, or for a submission cut (a send no turn took yet) that send's own message.
   const cutOpener = (cutTurnId: string) => {
     const turn = readAgentJournalTurn(turnRowOf(cutTurnId)?.body)
-    const opener = turn?.userItemId ?? agentJournalSubmissionKey(cutTurnId)
+    const opener = openerIdOf(turn?.userItemId) ?? agentJournalSubmissionKey(cutTurnId)
     return snapshot.items.find((item) => item.itemId === opener)
   }
   const cutVerdicts = new Map<string, ReturnType<typeof turnVerdictOf>>()

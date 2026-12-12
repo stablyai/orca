@@ -7,6 +7,7 @@ import {
   splitAiVaultSearchQuery,
   type AiVaultSearchQuerySplit
 } from '../../../shared/ai-vault/search/ai-vault-search-query-operators'
+import { sessionsMatchedByTitle } from './session-search-title-retrieval'
 import { matchesAiVaultQueryOperators } from '../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import {
   SESSION_SEARCH_QUERY_MAX_LENGTH,
@@ -145,7 +146,7 @@ export class SessionSearchEngine {
     const { ranked, retrieved, incomplete } =
       plan.terms.length === 0
         ? this.operatorOnly(split, retrievalScope)
-        : this.text(plan, retrievalScope, sort)
+        : this.text(plan, retrievalScope, sort, request)
 
     const limit = resolveSessionSearchLimit(request.limit)
     const snapshot: SessionSearchRankedCursor = {
@@ -231,9 +232,11 @@ export class SessionSearchEngine {
   private text(
     plan: ReturnType<typeof planSessionSearchQuery>,
     scope: RetrievalScope,
-    sort: 'relevance' | 'newest'
+    sort: 'relevance' | 'newest',
+    request: SessionSearchRequest
   ): RankedPage {
     const retrieved = this.retrieval.run(plan, scope)
+    const titled = sessionsMatchedByTitle(this.db, request, scope, retrieved.sessions)
     const best = new Map<number, MessageRow>()
     for (const row of retrieved.rows) {
       const previous = best.get(row.session_row_id)
@@ -245,11 +248,11 @@ export class SessionSearchEngine {
         best.set(row.session_row_id, row)
       }
     }
-    const ranked = rankSessionHits(retrieved.sessions, best, sort)
+    const ranked = rankSessionHits(retrieved.sessions, best, sort, titled)
     return {
       ranked: ranked.slice(0, this.candidateLimit),
       retrieved,
-      incomplete: retrieved.incomplete || ranked.length >= this.candidateLimit
+      incomplete: retrieved.incomplete || titled.incomplete || ranked.length >= this.candidateLimit
     }
   }
 
@@ -295,7 +298,7 @@ export class SessionSearchEngine {
 }
 
 /** Reuse panel operator matching; repo labels fall back to folder labels without a project map. */
-function operatorPredicate(split: AiVaultSearchQuerySplit): (session: SessionRow) => boolean {
+function operatorPredicate(split: AiVaultSearchQuerySplit): RetrievalScope['matchesOperators'] {
   if (!hasAiVaultSearchQueryOperators(split)) {
     return () => true
   }

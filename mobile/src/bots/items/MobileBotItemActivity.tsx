@@ -82,7 +82,7 @@ export function MobileBotItemActivity({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const time = useMobileMessageTime()
-  const still = useReduceMotion() === true
+  const still = useReduceMotion()
   const cards = useRef(new Map<string, HostInstance>())
   const [flash, setFlash] = useState<{ id: string; at: number } | null>(null)
   // Latch fold once initial activity (and any paged-back waiting ask) loads; open once that ask stops waiting.
