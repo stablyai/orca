@@ -7,6 +7,7 @@ import type {
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   formatPoolGroupLabel,
+  formatPoolWindowName,
   isGroupedUsagePool
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { WEEKLY_WINDOW_MINUTES } from '../../../../../shared/agent-usage/display/usage-provider-windows'
@@ -14,15 +15,22 @@ import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-wind
 
 // Mid-sentence name: the window word is lowercased, a pool's group name keeps its case.
 function formatBlockerName(p: ProviderRateLimits, blocker: RateLimitWindow, t: Translate): string {
+  const weekly = (): string => t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
   const word =
     blocker === p.monthly
       ? t('auto.components.status.bar.tooltip.7f7f208060', 'Monthly')
-      : blocker.windowMinutes === WEEKLY_WINDOW_MINUTES
-        ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
-        : formatWindowLabel(blocker.windowMinutes)
+      : blocker === p.weekly
+        ? weekly()
+        : isGroupedUsagePool(blocker)
+          ? formatPoolWindowName(blocker, (minutes) =>
+              minutes === WEEKLY_WINDOW_MINUTES ? weekly() : formatWindowLabel(minutes)
+            )
+          : blocker.windowMinutes > 0
+            ? formatWindowLabel(blocker.windowMinutes)
+            : t('auto.components.status.bar.tooltip.94038ad2fa', 'Session')
   const lower = word.toLocaleLowerCase(getIntlLocale())
   return isGroupedUsagePool(blocker)
-    ? `${formatPoolGroupLabel(blocker.group, p.buckets ?? [])} ${lower}`
+    ? `${formatPoolGroupLabel(blocker.group, p.buckets ?? [])} ${lower}`.trim()
     : lower
 }
 

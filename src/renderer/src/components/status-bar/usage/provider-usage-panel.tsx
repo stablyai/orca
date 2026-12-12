@@ -185,7 +185,7 @@ function ProviderRateLimitWindowSection({
   emptyBarClass: string
   usagePercentageDisplay: UsagePercentageDisplay
   now: number
-  /** Set while a spent window blocks this one; null when blocked but its reset is unknown. */
+  /** Set while a spent window blocks this one; null once that window's known reset has passed. */
   blockedReason?: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()

@@ -34602,8 +34602,8 @@
       "unavailableOnPage": "Bu sayfada kullanılamaz"
     },
     "usage": {
-      "blockedUntilReset": "Engellendi: {{window}} sınırı {{duration}} içinde sıfırlanacak",
-      "blockedUntilResetUnknown": "Engellendi: {{window}} sınırı sıfırlanana kadar",
+      "blockedUntilReset": "Sınır ({{window}}) {{duration}} içinde sıfırlanana kadar engellendi",
+      "blockedUntilResetUnknown": "Sınır ({{window}}) sıfırlanana kadar engellendi",
       "cursorModelsPool": "Cursor Modelleri"
     }
   },
