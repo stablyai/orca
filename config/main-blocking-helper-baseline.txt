@@ -225,7 +225,7 @@
 1 src/main/codex-accounts/credentials/codex-credential-absence-grace.ts
 5 src/main/codex-accounts/credentials/managed-codex-auth-readiness.ts
 4 src/main/codex-accounts/legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain.ts
-10 src/main/codex-accounts/login/codex-login-session.ts
+9 src/main/codex-accounts/login/codex-login-session.ts
 2 src/main/codex-accounts/managed-homes/codex-config-mirror.ts
 7 src/main/codex-accounts/managed-homes/codex-managed-home-lifecycle.ts
 4 src/main/codex-accounts/managed-homes/codex-managed-home-path.ts

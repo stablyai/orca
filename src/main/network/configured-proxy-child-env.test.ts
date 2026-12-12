@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
-import { withConfiguredProxyEnv } from './configured-proxy-child-env'
+import { withConfiguredProxyEnv, withSettingsProxyEnv } from './configured-proxy-child-env'
 
 const SETTINGS_PROXY = 'http://proxy.example:3128'
 
@@ -101,5 +101,135 @@ describe('withConfiguredProxyEnv', () => {
     setNetworkProxySettingsSource(() => ({ httpProxyUrl: '', httpProxyBypassRules: '' }))
     expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
     expect(withConfiguredProxyEnv(undefined)).toBeUndefined()
+  })
+})
+
+describe('withSettingsProxyEnv', () => {
+  afterEach(() => {
+    setNetworkProxySettingsSource(null)
+  })
+
+  it('lets the Settings proxy override an inherited one and keeps both bypass lists', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: 'localhost;10.0.0.0/8'
+    }))
+
+    const env = withSettingsProxyEnv({
+      PATH: '/usr/bin',
+      HTTPS_PROXY: 'http://inherited:1234',
+      NO_PROXY: 'corp.internal'
+    })
+
+    expect(env).toMatchObject({
+      PATH: '/usr/bin',
+      HTTPS_PROXY: SETTINGS_PROXY,
+      https_proxy: SETTINGS_PROXY,
+      NO_PROXY: 'corp.internal,localhost,10.0.0.0/8,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104',
+      no_proxy: 'corp.internal,localhost,10.0.0.0/8,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104'
+    })
+  })
+
+  it('returns the caller env unchanged when no Settings proxy is configured', () => {
+    const callerEnv = { PATH: '/usr/bin', HTTPS_PROXY: 'http://inherited:1234' }
+
+    expect(withSettingsProxyEnv(callerEnv)).toBe(callerEnv)
+    expect(withSettingsProxyEnv(undefined)).toBeUndefined()
+  })
+
+  it('keeps an inherited NO_PROXY when the Settings bypass list is empty', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: ''
+    }))
+
+    const env = withSettingsProxyEnv({ NO_PROXY: 'corp.internal' })
+
+    expect(env).toMatchObject({
+      HTTPS_PROXY: SETTINGS_PROXY,
+      NO_PROXY: 'corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104',
+      no_proxy: 'corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104'
+    })
+  })
+
+  it('keeps the caller env when only bypass rules are set', () => {
+    const callerEnv = { PATH: '/usr/bin' }
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: '',
+      httpProxyBypassRules: 'corp.internal'
+    }))
+
+    expect(withSettingsProxyEnv(callerEnv)).toBe(callerEnv)
+  })
+
+  it('drops case-variant aliases on Windows so the Settings proxy wins', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: 'localhost'
+    }))
+
+    const env = withSettingsProxyEnv(
+      { PATH: 'C:\\Windows', Https_Proxy: 'http://inherited:1234', No_Proxy: 'corp.internal' },
+      undefined,
+      'win32'
+    )
+
+    expect(env).toMatchObject({
+      HTTPS_PROXY: SETTINGS_PROXY,
+      NO_PROXY: 'corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104'
+    })
+    expect(env && 'Https_Proxy' in env).toBe(false)
+    expect(env && 'No_Proxy' in env).toBe(false)
+  })
+
+  it('converts Settings wildcard bypass rules and keeps a lone inherited *', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: '*.internal'
+    }))
+    expect(withSettingsProxyEnv({ PATH: '/usr/bin' })).toMatchObject({
+      NO_PROXY: '.internal,localhost,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104'
+    })
+
+    expect(withSettingsProxyEnv({ PATH: '/usr/bin', NO_PROXY: '*' })).toMatchObject({
+      NO_PROXY: '*'
+    })
+  })
+
+  it('keeps a bare host in NO_PROXY for child processes', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: 'corp.example'
+    }))
+
+    expect(withSettingsProxyEnv({ PATH: '/usr/bin' })).toMatchObject({
+      NO_PROXY: 'corp.example,localhost,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104'
+    })
+  })
+
+  it('merges both NO_PROXY spellings on POSIX', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: ''
+    }))
+
+    const env = withSettingsProxyEnv({ NO_PROXY: 'public.example', no_proxy: 'corp.internal' })
+
+    expect(env).toMatchObject({
+      NO_PROXY:
+        'public.example,corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104'
+    })
+  })
+
+  it('keeps inherited bypass entries beyond the Settings field limit', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: ''
+    }))
+    const inherited = `${'a.example,'.repeat(410)}corp.internal`
+
+    const env = withSettingsProxyEnv({ NO_PROXY: inherited })
+
+    expect(env?.NO_PROXY).toContain('corp.internal')
   })
 })

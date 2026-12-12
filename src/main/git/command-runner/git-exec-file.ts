@@ -45,6 +45,7 @@ import { trackGitRefMutation } from './git-ref-mutation-state'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
+import { gitProxyEnvironment } from './git-environment/git-proxy-bypass-args'
 
 async function gitExecFileAsyncUnlocked(
   args: string[],
@@ -55,6 +56,7 @@ async function gitExecFileAsyncUnlocked(
   return withGitSpan(
     { args, cwd: options.cwd, admissionTier: options.admissionTier },
     async (span) => {
+      const network = classifyGitCommand(args) === 'network'
       if (options.onStderr && options.terminationBarrier) {
         throw new Error('onStderr is not supported with terminationBarrier.')
       }
@@ -96,6 +98,15 @@ async function gitExecFileAsyncUnlocked(
           resolved = resolveGitCommand(args, effectiveOptions, false, true)
         }
       }
+      // A WSL guest cannot reach this computer's proxy; it uses the distro's own settings.
+      const gitProxy = network && !resolved.wsl ? gitProxyEnvironment(effectiveOptions.env) : null
+      if (gitProxy && gitProxy.env !== effectiveOptions.env) {
+        effectiveOptions = { ...effectiveOptions, env: gitProxy.env }
+      }
+      const proxyBypassArgs = gitProxy?.bypassArgs ?? []
+      const spawnCommand = proxyBypassArgs.length
+        ? { ...resolved, args: [...proxyBypassArgs, ...resolved.args] }
+        : resolved
       const isNetworkCommand =
         effectiveOptions.useConfiguredSshCommandForNetwork || classifyGitCommand(args) === 'network'
       const policy: {
@@ -204,7 +215,7 @@ async function gitExecFileAsyncUnlocked(
       const runCapturedCommand = async (): Promise<{ stdout: string; stderr: string }> => {
         let result: { stdout: string | Buffer; stderr: string | Buffer }
         try {
-          result = await capture(resolved)
+          result = await capture(spawnCommand)
         } catch (error) {
           if (
             directWslGitExitCode(error, resolved) !== null &&
@@ -219,7 +230,11 @@ async function gitExecFileAsyncUnlocked(
               throw createAbortError()
             }
             const fallback = resolveGitCommand(args, effectiveOptions, true, true)
-            result = await capture(fallback)
+            result = await capture(
+              proxyBypassArgs.length
+                ? { ...fallback, args: [...proxyBypassArgs, ...fallback.args] }
+                : fallback
+            )
             // Why: matching failures can be normal Git control flow; only a successful login retry proves the direct environment was insufficient.
             disableDirectWslGitAfterSuccessfulFallback(wasMissing, resolved)
             const { stdout, stderr } = result

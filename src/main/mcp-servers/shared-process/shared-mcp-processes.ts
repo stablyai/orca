@@ -13,6 +13,10 @@ import {
   structuredAgentBaseEnvironment
 } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
+import {
+  dropProxyEnvOverriddenBy,
+  withSettingsProxyEnv
+} from '../../network/configured-proxy-child-env'
 import { RelayRefusal } from '../../bots/tool-relay/bot-tool-relay-requests'
 import { answerUnavailable } from '../../bots/tool-relay/bot-tool-relay-sign-in-answer'
 import { sharedMcpProcessServers, type McpCommandServer } from '../mcp-shared-process-servers'
@@ -91,10 +95,17 @@ export async function prepareMcpCommandLaunch(
     shellEnv: await hostShellEnvironment(),
     policy: { inheritAll: true, names: [] }
   })
+  // Settings proxy sits under the server's own env, as terminals get it.
+  const proxyEnv = withSettingsProxyEnv(env)
+  if (proxyEnv) {
+    Object.assign(env, proxyEnv)
+  }
   // It serves every session, so it carries none's identity.
   dropInheritedOrcaIdentityEnv(env)
   // Case-insensitive on Windows, so the server's `Path` replaces the shell's `PATH`.
-  const withServer = overlayEnvironmentVariables(env, server.env ?? {}, process.platform)
+  const serverEnv = server.env ?? {}
+  dropProxyEnvOverriddenBy(env, serverEnv, process.platform)
+  const withServer = overlayEnvironmentVariables(env, serverEnv, process.platform)
   const expanded =
     server.command.startsWith('~/') ||
     (process.platform === 'win32' && server.command.startsWith('~\\'))

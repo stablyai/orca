@@ -1,7 +1,8 @@
 import {
   buildConfiguredProxyEnv,
-  getProxyBypassRulesFromEnvironment,
-  normalizeProxyBypassRules,
+  chromiumBypassRulesToNoProxyEntries,
+  LOOPBACK_NO_PROXY_ENTRIES,
+  proxyBypassRuleEntries,
   PROXY_ENV_KEYS
 } from '../../shared/network/network-proxy'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
@@ -35,22 +36,48 @@ export function hasEnvKeyValue(
   return names.some((name) => Boolean(env[name]?.trim()))
 }
 
+/** An override for one spelling of a proxy variable must replace its pair, or tools preferring the
+ *  other spelling keep the inherited value. */
+export function dropProxyEnvOverriddenBy(
+  env: NodeJS.ProcessEnv,
+  overrides: Readonly<Record<string, string>>,
+  platform: NodeJS.Platform = process.platform
+): void {
+  const normalize = (key: string): string =>
+    platform === 'win32' ? key.toUpperCase() : key.toLowerCase()
+  const overridden = new Set(Object.keys(overrides).map(normalize))
+  for (const key of Object.keys(env)) {
+    if (schemeEnvName(key) && overridden.has(normalize(key))) {
+      delete env[key]
+    }
+  }
+}
+
+function schemeEnvName(key: string): string | null {
+  const name = key.toLowerCase()
+  return name === NO_PROXY_KEY_LOWER ||
+    name === 'http_proxy' ||
+    name === 'https_proxy' ||
+    name === 'all_proxy'
+    ? name
+    : null
+}
+
 export function readInheritedBypassRules(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform
 ): string[] {
-  const direct = getProxyBypassRulesFromEnvironment(env)
-  if (direct) {
-    return direct.split(';').filter(Boolean)
-  }
-  if (platform === 'win32') {
-    for (const [key, value] of Object.entries(env)) {
-      if (key.toLowerCase() === NO_PROXY_KEY_LOWER && value?.trim()) {
-        return normalizeProxyBypassRules(value).split(';').filter(Boolean)
-      }
+  const entries: string[] = []
+  for (const [key, value] of Object.entries(env)) {
+    const matches =
+      platform === 'win32'
+        ? key.toLowerCase() === NO_PROXY_KEY_LOWER
+        : key === 'NO_PROXY' || key === NO_PROXY_KEY_LOWER
+    if (matches && value?.trim()) {
+      entries.push(...proxyBypassRuleEntries(value))
     }
   }
-  return []
+  return [...new Set(entries)]
 }
 
 export function applyProxyEnvToChild(
@@ -111,4 +138,35 @@ export function withConfiguredProxyEnv(
   return applyProxyEnvToChild(baseEnv, proxyUrl, proxyEnv.NO_PROXY.split(',').filter(Boolean), {
     platform
   })
+}
+
+/** The Settings proxy wins over an inherited one; no Settings proxy keeps `env`.
+ *  Bypass is the inherited NO_PROXY, the Settings bypass converted for NO_PROXY, and loopback. */
+export function withSettingsProxyEnv(
+  env: NodeJS.ProcessEnv | undefined,
+  settings = readNetworkProxySettings(),
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv | undefined {
+  const proxyEnv = buildConfiguredProxyEnv(settings)
+  if (!proxyEnv.HTTPS_PROXY) {
+    return env
+  }
+  const baseEnv = { ...(env ?? process.env) }
+  const bypassEntries = [
+    ...readInheritedBypassRules(baseEnv, platform),
+    ...chromiumBypassRulesToNoProxyEntries(settings?.httpProxyBypassRules),
+    ...LOOPBACK_NO_PROXY_ENTRIES
+  ]
+  if (platform === 'win32') {
+    // Windows env names ignore case, so a mixed-case alias would fight the value written here.
+    const replaced = new Set(Object.keys(proxyEnv).map((key) => key.toLowerCase()))
+    for (const key of Object.keys(baseEnv)) {
+      if (replaced.has(key.toLowerCase())) {
+        delete baseEnv[key]
+      }
+    }
+  }
+  // curl reads a lone `*` as "never proxy"; combining it with names would lose that meaning.
+  const noProxy = bypassEntries.includes('*') ? '*' : [...new Set(bypassEntries)].join(',')
+  return { ...baseEnv, ...proxyEnv, NO_PROXY: noProxy, no_proxy: noProxy }
 }
