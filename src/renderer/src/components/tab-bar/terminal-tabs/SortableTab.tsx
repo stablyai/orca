@@ -21,7 +21,7 @@ import { useSortableTabDrag } from './use-sortable-tab-drag'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
-import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activation'
+import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import {
@@ -160,20 +160,18 @@ export default function SortableTab({
     leadingIcon
   })
 
-  useEffect(() => {
-    const closeMenu = (): void => setMenuOpen(false)
-    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-    return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [setMenuOpen])
-
-  // Why: webview clicks miss the renderer pointerdown Radix uses for outside-click, so dismiss on window blur instead.
+  // Why: webview clicks miss the renderer pointerdown Radix uses for outside-click, so dismiss on blur too.
   useEffect(() => {
     if (!menuOpen) {
       return
     }
     const dismiss = (): void => setMenuOpen(false)
+    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, dismiss)
     window.addEventListener('blur', dismiss)
-    return () => window.removeEventListener('blur', dismiss)
+    return () => {
+      window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, dismiss)
+      window.removeEventListener('blur', dismiss)
+    }
   }, [menuOpen, setMenuOpen])
 
   // Why: while editing, drop drag listeners so typing can't start a drag; attributes stay spread to keep dnd-kit a11y.
@@ -181,8 +179,8 @@ export default function SortableTab({
   const handleActivate = useCallback(() => {
     onActivate(tab.id)
   }, [onActivate, tab.id])
-  // Why: defer activation to pointer-up so a drag doesn't switch tabs or steal focus mid-gesture (tab-strip-pointer-activation).
-  const { onPointerDown, retirePendingActivation } = useTabStripPointerActivation({
+  // Why: defer activation to pointer-up so a drag doesn't switch tabs or steal focus mid-gesture (tab-strip-activation).
+  const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
     onActivate: handleActivate,
     disabled: isEditing
   })
@@ -213,6 +211,7 @@ export default function SortableTab({
         e.stopPropagation()
         handleRenameOpen()
       }}
+      onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         onPointerDown(
           e,

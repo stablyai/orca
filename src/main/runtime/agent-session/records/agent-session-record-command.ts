@@ -10,7 +10,10 @@ import {
   type UsageLimitContinueIdentity
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import { withEndedPooledRunPart } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import {
+  withEndedPooledRunPart,
+  withRelayedRunRootExited
+} from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionLastTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
 import {
   launchedAgentSessionAccount,
@@ -158,16 +161,9 @@ export function applyAgentSessionRecordCommand(
       )
       break
     case 'user-name': {
-      const result = setAgentSessionRecordUserName(
-        record,
-        command.name,
-        command.write,
-        command.now,
-        command.expectation
-      )
-      if (record.provider === 'codex' && result.record !== record) {
-        result.record = codexTitles.recordCodexTitleRename(record, result.record, command.write)
-      }
+      const { name, write, now, expectation } = command
+      const result = setAgentSessionRecordUserName(record, name, write, now, expectation)
+      result.record = codexTitles.recordCodexTitleRename(record, result.record, write)
       return { record: result.record, result }
     }
     case 'name-if-current':
@@ -288,17 +284,20 @@ export function applyAgentSessionRecordCommand(
         record.lease.claimStatus === 'released' &&
         record.lease.deathEvidence?.kind === 'kill-delivered' &&
         record.lease.deathEvidence.ownerFence === command.fence
-          ? {
-              ...record,
-              lease: {
-                ...record.lease,
-                deathEvidence: {
-                  ...record.lease.deathEvidence,
-                  kind: 'exit-observed',
-                  observedAt: command.observedAt
+          ? withRelayedRunRootExited(
+              {
+                ...record,
+                lease: {
+                  ...record.lease,
+                  deathEvidence: {
+                    ...record.lease.deathEvidence,
+                    kind: 'exit-observed',
+                    observedAt: command.observedAt
+                  }
                 }
-              }
-            }
+              },
+              command.fence
+            )
           : record
   }
   return { record: next, result: next }

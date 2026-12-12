@@ -3,6 +3,7 @@ import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
 import { useLanguageReadiness } from '../i18n/language-readiness'
 import { memo, Suspense } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -36,6 +37,7 @@ import {
   NewWorkspaceComposerModal,
   usePreloadNewWorkspaceComposerModal
 } from '../components/new-workspace/composer/new-workspace-composer-modal-preload'
+import { NewWorkspaceComposerLoadingFallback } from '../components/new-workspace/composer/NewWorkspaceComposerLoadingFallback'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
 import { usePrefetchAvatarCapability } from '../components/bots/avatar-generation-capability-store'
 import { useLocalAgentCliUpdateCheck } from '../components/agent-cli-update/use-local-agent-cli-update-check'
@@ -51,6 +53,7 @@ import {
   AddProjectFromFolderDialog,
   AddRepoDialog,
   ContextualTourOverlay,
+  DeleteOldOrcaChatsDialog,
   DeleteWorktreeDialog,
   DiagramViewerModal,
   DictationController,
@@ -72,6 +75,11 @@ import {
   StatusBar,
   WorkspaceCleanupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
+
+const WorkspaceCleanupSetupDialog = lazyWithRetry(
+  () => import('../components/settings/workspace-cleanup/WorkspaceCleanupSetupDialog'),
+  { reloadKey: 'workspace-cleanup-setup-dialog' }
+)
 
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
@@ -137,7 +145,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         </Suspense>
       ) : null}
       {activeModal === 'new-workspace-composer' ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<NewWorkspaceComposerLoadingFallback />}>
           <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
             <NewWorkspaceComposerModal />
           </ModalBoundary>
@@ -200,6 +208,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             resetKey={activeModal === 'workspace-cleanup'}
           >
             <WorkspaceCleanupDialog />
+          </ModalBoundary>
+        ) : null}
+        {activeModal === 'workspace-cleanup-setup' ? (
+          <ModalBoundary boundaryId="modal.workspace-cleanup-setup" resetKey>
+            <WorkspaceCleanupSetupDialog />
           </ModalBoundary>
         ) : null}
       </Suspense>
@@ -282,6 +295,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         <HistorySwipeIndicator />
       </OverlayBoundary>
       <Suspense fallback={null}>
+        {activeModal === 'delete-old-orca-chats' ? (
+          <ModalBoundary boundaryId="modal.delete-old-orca-chats" resetKey>
+            <DeleteOldOrcaChatsDialog />
+          </ModalBoundary>
+        ) : null}
         {activeModal === 'delete-worktree' ? (
           <ModalBoundary boundaryId="modal.delete-worktree" resetKey>
             <DeleteWorktreeDialog />

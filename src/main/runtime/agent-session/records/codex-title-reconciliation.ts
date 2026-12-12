@@ -68,6 +68,9 @@ export function recordCodexTitleRename(
   next: AgentSessionRecord,
   write: AgentSessionUserNameWrite
 ): AgentSessionRecord {
+  if (previous.provider !== 'codex' || next === previous) {
+    return next
+  }
   const updated = advanceCodexTitleRevision(next)
   if (updated.conversationNameSource !== 'user') {
     delete updated.codexTitleRenameOrigin

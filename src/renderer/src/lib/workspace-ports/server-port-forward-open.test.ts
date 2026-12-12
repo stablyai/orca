@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 
 const opened = vi.hoisted(() => ({ urls: new Array<string>() }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
@@ -98,5 +99,16 @@ describe('openServerLoopbackInSystemBrowser', () => {
     expect(wslHostSharesLoopback).not.toHaveBeenCalled()
     expect(opened.urls).toEqual(['http://localhost:3001/'])
     expect(ensure).toHaveBeenCalledOnce()
+  })
+
+  it('says plainly that a web client cannot forward, instead of advising an update', async () => {
+    vi.stubGlobal('window', { api: { runtimeEnvironments: {} } })
+
+    await openServerLoopbackInSystemBrowser('http://localhost:8000/', 'paired', null)
+
+    expect(opened.urls).toEqual([])
+    expect(toast.error).toHaveBeenCalledWith(
+      "Couldn't forward port 8000 from Host. Port forwarding is unavailable in the web client."
+    )
   })
 })

@@ -46,6 +46,7 @@ import {
 import type { ManualScanBotHoldsSnapshot } from './workspace-cleanup-scan-bot-holds'
 import {
   createManualScanBotHoldsPass,
+  memoizeOrchestrationDbGetter,
   type ManualScanBotHoldsPass
 } from './workspace-cleanup-scan-bot-holds-pass'
 
@@ -81,10 +82,11 @@ export async function scanWorkspaceCleanup(
     targetWorktreeIdsByRepo.size > 0
       ? [...targetWorktreeIdsByRepo.values()].flatMap((ids) => [...ids])
       : undefined
+  const getOrchestrationDb = memoizeOrchestrationDbGetter(options.getOrchestrationDb)
   const findReleasedWorker = scopedTargetWorktreeIds
     ? createWorkspaceCleanupReleasedWorkerLookup(
         store,
-        options.getOrchestrationDb,
+        getOrchestrationDb,
         scopedTargetWorktreeIds,
         options.signal
       )
@@ -100,7 +102,7 @@ export async function scanWorkspaceCleanup(
     ? createManualScanBotHoldsPass({
         store,
         runtime: options.botHoldsRuntime,
-        getOrchestrationDb: options.getOrchestrationDb,
+        getOrchestrationDb,
         prCache,
         scannedAt,
         signal: options.signal
@@ -140,7 +142,7 @@ export async function scanWorkspaceCleanup(
           prCache,
           findAutomationRun,
           findReleasedWorker,
-          getOrchestrationDb: options.getOrchestrationDb,
+          getOrchestrationDb,
           gitEvidenceReuse: options.gitEvidenceReuse,
           botHoldsPass,
           refreshTargetActivity,
