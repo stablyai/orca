@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -165,9 +165,9 @@ it.each([false, true])(
   }
 )
 
-// Data loss: a `/login` inside a terminal rewrote the account's folder, and adopting it renamed the
-// saved account, so the old login vanished from the list or the new one showed twice.
-it('keeps a saved identity when its folder is signed in as someone else', async () => {
+// A `/login` inside a terminal rewrote the account's folder: the label must show the login the
+// folder really holds, say what it changed from, and never hide or delete the other saved account.
+it('shows the real login when its folder is signed in as someone else', async () => {
   const root = mkdtempSync(join(tmpdir(), 'claude-changed-login-'))
   roots.push(root)
   writeFileSync(
@@ -175,6 +175,11 @@ it('keeps a saved identity when its folder is signed in as someone else', async 
     JSON.stringify({ oauthAccount: { emailAddress: 'b@example.test' } })
   )
   const saved = [account, { ...account, id: 'b', email: 'b@example.test' }]
+  mkdirSync(join(root, 'b'))
+  writeFileSync(
+    claudeStateFile(join(root, 'b')),
+    JSON.stringify({ oauthAccount: { emailAddress: 'b@example.test' } })
+  )
   let settings: GlobalSettings = { ...getDefaultSettings('/tmp'), claudeManagedAccounts: saved }
   const selection = new ClaudeAccountSelection(
     {
@@ -201,8 +206,14 @@ it('keeps a saved identity when its folder is signed in as someone else', async 
       removeAccountFolder: vi.fn()
     }
   )
-  const listed = selection.list().accounts.find(({ id }) => id === 'a')
-  expect(listed).toMatchObject({ email: 'a@example.test', needsSignIn: true })
-  expect(settings.claudeManagedAccounts).toEqual(saved)
-  await expect(selection.select('a')).rejects.toThrow()
+  const listed = selection.list().accounts
+  const relabelled = listed.find(({ id }) => id === 'a')
+  expect(relabelled).toMatchObject({
+    email: 'b@example.test',
+    loginChangedFromEmail: 'a@example.test',
+    duplicateOfAccountId: 'b'
+  })
+  expect(relabelled).not.toHaveProperty('needsSignIn')
+  expect(listed.map(({ id }) => id).sort()).toEqual(['a', 'b'])
+  expect(settings.claudeManagedAccounts).toHaveLength(2)
 })

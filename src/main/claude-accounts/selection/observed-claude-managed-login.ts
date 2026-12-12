@@ -9,8 +9,9 @@ import {
 import { isSameClaudeLogin, type ClaudeFolderLogin } from '../sign-in/claude-account-folder'
 
 /** An account folder's login, recording what Claude changed about it (an organization's name, say).
- *  A terminal's `/login` as someone else never renames the account: that would lose one login from
- *  the list or show another twice, so the folder reads as signed out until it signs in as itself. */
+ *  A folder signed in as someone else shows its real login, with the old email noted on the account,
+ *  so a label never claims a login the folder does not hold. Two accounts on one login are flagged by
+ *  the list, never removed here. */
 export function observedClaudeFolderLogin(
   account: ClaudeManagedAccount,
   login: ClaudeFolderLogin | null,
@@ -21,7 +22,7 @@ export function observedClaudeFolderLogin(
     evict: () => void
   }
 ): { login: ClaudeFolderLogin; saved: ClaudeManagedAccount } | null {
-  if (!login || !isSameClaudeLogin(account, login)) {
+  if (!login) {
     return null
   }
   const observed = observedClaudeManagedLogin(store.accounts(), account, login)
@@ -53,8 +54,16 @@ function observedClaudeManagedLogin(
   ) {
     return null
   }
+  const differentLogin = !isSameClaudeLogin(account, login)
   return accounts.map((entry) =>
-    entry.id === account.id ? { ...entry, ...login, updatedAt: Date.now() } : entry
+    entry.id === account.id
+      ? {
+          ...entry,
+          ...login,
+          ...(differentLogin ? { loginChangedFromEmail: account.email } : {}),
+          updatedAt: Date.now()
+        }
+      : entry
   )
 }
 
@@ -74,6 +83,26 @@ export function savedClaudeManagedAccountSummary(
     organizationName: account.organizationName ?? null,
     createdAt: account.createdAt,
     updatedAt: account.updatedAt,
-    lastAuthenticatedAt: account.lastAuthenticatedAt
+    lastAuthenticatedAt: account.lastAuthenticatedAt,
+    ...(account.loginChangedFromEmail
+      ? { loginChangedFromEmail: account.loginChangedFromEmail }
+      : {})
   }
+}
+
+/** Flags a signed-in account whose login another signed-in account on the same runtime also holds. */
+export function markDuplicateClaudeLogin(
+  account: ClaudeManagedAccountSummary,
+  index: number,
+  all: readonly ClaudeManagedAccountSummary[]
+): ClaudeManagedAccountSummary {
+  const twin = all.find(
+    (other, otherIndex) =>
+      otherIndex !== index &&
+      !account.needsSignIn &&
+      !other.needsSignIn &&
+      (other.managedAuthRuntime ?? 'host') === (account.managedAuthRuntime ?? 'host') &&
+      isSameClaudeLogin(other, account)
+  )
+  return twin ? { ...account, duplicateOfAccountId: twin.id } : account
 }
