@@ -48,7 +48,7 @@ export function tabActivationPatch(
 ): ActivationState {
   const tabId = tab.id
   const existingGroups = state.groupsByWorktree[worktreeId] ?? []
-  let groupsChanged = false
+  let groupsChanged = !Object.hasOwn(state.groupsByWorktree, worktreeId)
   const nextGroups = existingGroups.map((group) => {
     if (group.id !== tab.groupId) {
       return group

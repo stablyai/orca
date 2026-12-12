@@ -1,30 +1,14 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 let deleteModifierPressed = false
 let listenersInstalled = false
 const listeners = new Set<() => void>()
-const cardListeners = new Map<string, Set<() => void>>()
-let hoveredCardKey: string | null = null
-
-function notifyCardListeners(cardKey: string | null): void {
-  if (!cardKey) {
-    return
-  }
-  const set = cardListeners.get(cardKey)
-  if (!set) {
-    return
-  }
-  for (const listener of set) {
-    listener()
-  }
-}
 
 function notifyListeners(): void {
   for (const listener of listeners) {
     listener()
   }
-  notifyCardListeners(hoveredCardKey)
 }
 
 function setDeleteModifierPressed(next: boolean): void {
@@ -33,28 +17,6 @@ function setDeleteModifierPressed(next: boolean): void {
   }
   deleteModifierPressed = next
   notifyListeners()
-}
-
-export function setHoveredWorktreeCardForDeleteModifier(cardKey: string): void {
-  if (hoveredCardKey === cardKey) {
-    return
-  }
-  const previous = hoveredCardKey
-  hoveredCardKey = cardKey
-  if (deleteModifierPressed) {
-    notifyCardListeners(previous)
-    notifyCardListeners(cardKey)
-  }
-}
-
-export function clearHoveredWorktreeCardForDeleteModifier(cardKey: string): void {
-  if (hoveredCardKey !== cardKey) {
-    return
-  }
-  hoveredCardKey = null
-  if (deleteModifierPressed) {
-    notifyCardListeners(cardKey)
-  }
 }
 
 function onKeyDown(event: KeyboardEvent): void {
@@ -71,10 +33,6 @@ function onKeyUp(event: KeyboardEvent): void {
 
 function clearDeleteModifierPressed(): void {
   setDeleteModifierPressed(false)
-}
-
-function hasAnySubscribers(): boolean {
-  return listeners.size > 0 || cardListeners.size > 0
 }
 
 function installListeners(): void {
@@ -110,35 +68,11 @@ function subscribeDeleteModifier(listener: () => void): () => void {
   installListeners()
   return () => {
     listeners.delete(listener)
-    if (!hasAnySubscribers()) {
+    if (listeners.size === 0) {
       uninstallListeners()
     }
   }
 }
-
-function subscribeCardDeleteModifier(cardKey: string, listener: () => void): () => void {
-  let set = cardListeners.get(cardKey)
-  if (!set) {
-    set = new Set()
-    cardListeners.set(cardKey, set)
-  }
-  set.add(listener)
-  installListeners()
-  return () => {
-    const current = cardListeners.get(cardKey)
-    if (current) {
-      current.delete(listener)
-      if (current.size === 0) {
-        cardListeners.delete(cardKey)
-      }
-    }
-    if (!hasAnySubscribers()) {
-      uninstallListeners()
-    }
-  }
-}
-
-const subscribeToNothing = (): (() => void) => () => {}
 
 function getDeleteModifierSnapshot(): boolean {
   return deleteModifierPressed
@@ -154,23 +88,6 @@ export function useWorkspaceDeleteModifierPressed(): boolean {
     getDeleteModifierSnapshot,
     getServerDeleteModifierSnapshot
   )
-}
-
-/** Notify only the hovered card on Option/Alt presses so terminal/editor Option+Arrow never re-renders the whole sidebar. */
-export function useWorkspaceDeleteModifierPressedForCard(
-  cardKey: string,
-  enabled: boolean
-): boolean {
-  const subscribe = useCallback(
-    (listener: () => void) =>
-      enabled ? subscribeCardDeleteModifier(cardKey, listener) : subscribeToNothing(),
-    [cardKey, enabled]
-  )
-  const getSnapshot = useCallback(
-    () => enabled && deleteModifierPressed && hoveredCardKey === cardKey,
-    [cardKey, enabled]
-  )
-  return useSyncExternalStore(subscribe, getSnapshot, getServerDeleteModifierSnapshot)
 }
 
 export function canShowWorkspaceDeleteQuickAction(args: {

@@ -57,9 +57,10 @@ export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceF
   const activeGroupIdByWorktree = useAppStore((state) => state.activeGroupIdByWorktree)
   const ensureWorktreeRootGroup = useAppStore((state) => state.ensureWorktreeRootGroup)
   const reconcileWorktreeTabModel = useAppStore((state) => state.reconcileWorktreeTabModel)
-  const tabBarOrder = useAppStore((state) =>
-    renderedActiveWorktreeId ? state.tabBarOrderByWorktree[renderedActiveWorktreeId] : undefined
-  )
+  const tabBarOrderByWorktree = useAppStore((state) => state.tabBarOrderByWorktree)
+  const tabBarOrder = renderedActiveWorktreeId
+    ? tabBarOrderByWorktree[renderedActiveWorktreeId]
+    : undefined
   const activityTerminalPortals: ActivityTerminalPortalTarget[] = useActivityTerminalPortals(
     activeView === 'activity'
   )
@@ -103,6 +104,7 @@ export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceF
     activeGroupIdByWorktree,
     ensureWorktreeRootGroup,
     reconcileWorktreeTabModel,
+    tabBarOrderByWorktree,
     tabBarOrder,
     activityTerminalPortals
   }
