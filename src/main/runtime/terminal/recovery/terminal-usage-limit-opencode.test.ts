@@ -78,7 +78,10 @@ function rowFromPlugin(fields: Record<string, unknown>, paneKey = PANE_KEY): Age
 
 type LimitedPane = { paneKey: string; ptyId: string; row: AgentStatusIpcPayload }
 
-async function runTurnEnds(panes: { pane: LimitedPane; launchedOn: string | null | undefined }[]) {
+async function runTurnEnds(
+  panes: { pane: LimitedPane; launchedOn: string | null | undefined }[],
+  failFirstLaunchHome = false
+) {
   for (const { pane, launchedOn } of panes) {
     // undefined: no launch was recorded, as after a relaunch.
     if (launchedOn !== undefined) {
@@ -132,10 +135,13 @@ async function runTurnEnds(panes: { pane: LimitedPane; launchedOn: string | null
         restartRefusalBeforeStop: () => null,
         restartAgentPaneInPlace: restart
       }),
-    hostLaunchHome: async () => ({
-      kind: 'opencode',
-      locator: { kind: 'managed', managedProfileId: A }
-    }),
+    hostLaunchHome: async () => {
+      if (failFirstLaunchHome) {
+        failFirstLaunchHome = false
+        throw new Error('launch home unreadable')
+      }
+      return { kind: 'opencode', locator: { kind: 'managed', managedProfileId: A } }
+    },
     readHookRow: (paneKey) => byKey.get(paneKey)?.row ?? null,
     phaseOf: () => 'done',
     readCooldowns: () => settings.accountCooldowns?.opencode,
@@ -251,5 +257,30 @@ it('limits on two left profiles never use up the active profile pane switch', as
   expect(result.outcomes[2]).toEqual({
     outcome: 'unmoved',
     reasonText: 'This worker stays on Work. New workers use Spare.'
+  })
+})
+
+it('a failed switch for a left profile pane does not abandon the active profile switch', async () => {
+  const limit = {
+    root_turn_error_name: 'provider.rate-limit',
+    root_turn_error_resets_at: NOW + 3_600_000
+  }
+  const left = {
+    paneKey: 'tab-2:leaf-1',
+    ptyId: `${PTY_ID}-2`,
+    row: rowFromPlugin(limit, 'tab-2:leaf-1')
+  }
+  const active = { paneKey: PANE_KEY, ptyId: PTY_ID, row: rowFromPlugin(limit) }
+  const result = await runTurnEnds(
+    [
+      { pane: left, launchedOn: B },
+      { pane: active, launchedOn: A }
+    ],
+    true
+  )
+  expect(result).toMatchObject({ selects: 1, active: B, restarts: 0 })
+  expect(result.outcomes[1]).toEqual({
+    outcome: 'unmoved',
+    reasonText: 'This worker stays on Work. New workers use Personal.'
   })
 })

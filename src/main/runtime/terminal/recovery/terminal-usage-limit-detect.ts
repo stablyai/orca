@@ -48,7 +48,7 @@ export class TerminalSwitchFlights {
   /** The switch another account's pane runs; it only orders this one, its result answers that pane. */
   other(provider: AutomaticSwitchProvider, account: string | null): Promise<unknown> | undefined {
     const flight = this.byProvider.get(provider)
-    return flight && flight.account !== account ? flight.promise : undefined
+    return flight && flight.account !== account ? flight.promise.catch(() => undefined) : undefined
   }
 
   get(provider: AutomaticSwitchProvider): Promise<SwitchResult> | undefined {
