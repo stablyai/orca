@@ -64,8 +64,10 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   telegramHost: TelegramHostService | null = null
   /** Lazily boots telegramHost on demand when setup or a bot action runs. */
   ensureTelegramHost: (() => Promise<TelegramHostService | null>) | null = null
-  /** Local Feishu/Lark host lifecycle manager; dark until the cloud allowlist flag is on. */
+  /** Local Feishu/Lark host lifecycle manager; lazily initialized once a bot has a Lark app or setup starts. */
   larkHost: LarkHostService | null = null
+  /** Lazily boots larkHost on demand when setup or an app action runs without any previously configured app. */
+  ensureLarkHost: (() => Promise<LarkHostService | null>) | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
   private lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
