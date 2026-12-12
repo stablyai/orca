@@ -180,8 +180,7 @@ function QuickTabBody({
   const observation = useAgentMenuObservation(
     cardProps.agentRows?.target ?? null,
     active && Boolean(cardProps.agentRows),
-    cardProps.agentRows?.detectionTarget,
-    { wakeOnOpen: true }
+    cardProps.agentRows?.detectionTarget
   )
   // The rows' host list governs picks; until a paired server states it, preselect by this client's list.
   const disabledTuiAgents = observation.preferences.disabledTuiAgents

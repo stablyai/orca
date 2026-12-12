@@ -8,6 +8,7 @@ import type {
 } from '../../../../../../shared/terminal/appearance/terminal-config-import-preview'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { useTranslate } from '@/i18n/use-translate'
 
 export type UseTerminalConfigImportReturn = {
   format: TerminalConfigImportFormat
@@ -28,6 +29,7 @@ export function useTerminalConfigImport(
   // Accept unloaded settings so the parent retains stable hook order; defer applying until settings exist.
   settings: GlobalSettings | null
 ): UseTerminalConfigImportReturn {
+  const t = useTranslate()
   const [format, setFormat] = useState<TerminalConfigImportFormat>('ghostty')
   const [open, setOpen] = useState(false)
   const [preview, setPreview] = useState<TerminalConfigImportPreview | null>(null)
@@ -61,7 +63,10 @@ export function useTerminalConfigImport(
         setApplyError(null)
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error'
+      const message =
+        err instanceof Error
+          ? err.message
+          : t('auto.lib.rateLimits.errors.unknown', 'Unknown error')
       if (isCurrent()) {
         setPreview({ found: false, diff: {}, unsupportedKeys: [], error: message })
       }
@@ -110,7 +115,13 @@ export function useTerminalConfigImport(
         setApplied(true)
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to apply settings'
+      const message =
+        err instanceof Error
+          ? err.message
+          : t(
+              'auto.components.settings.TerminalConfigImport.applyFailed',
+              'Failed to apply settings'
+            )
       if (mountedRef.current) {
         setApplyError(message)
       }

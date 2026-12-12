@@ -4,12 +4,10 @@ import { isWorkspaceOwnedBySomeoneElse } from '../../../shared/workspace-view/wo
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
 
 /** Only this desktop knows which workspaces live on VMs it created; the server's rows can't say. */
-export function stampRecipeEnvironment(
+function stampRecipeEnvironment(
   row: MobileRelayServerWorktreeRow,
-  recipeEnvironments: ReadonlyMap<string, RecipeEnvironmentDescription> | undefined
+  environment: RecipeEnvironmentDescription | undefined
 ): MobileRelayServerWorktreeRow {
-  const environment =
-    typeof row.worktreeId === 'string' ? recipeEnvironments?.get(row.worktreeId) : undefined
   if (environment) {
     return { ...row, recipeEnvironment: environment }
   }
@@ -22,18 +20,11 @@ export function stampRecipeEnvironment(
 }
 
 /** Stamp desktop-only knowledge: mark other-client rows without dropping them, and include browser/chat activity. */
-export function stampDesktopSidebarView(
+function stampDesktopSidebarView(
   row: MobileRelayServerWorktreeRow,
-  environmentId: string,
-  desktopDeviceIds: ReadonlyMap<string, string>,
-  sessionActivity: ReadonlySet<string>
+  otherClient: boolean,
+  active: boolean
 ): MobileRelayServerWorktreeRow {
-  const otherClient = isWorkspaceOwnedBySomeoneElse(
-    { creatorProvenance: row.creatorProvenance, runtimeOwnerEnvironmentId: environmentId },
-    desktopDeviceIds
-  )
-  const active =
-    typeof row.worktreeId === 'string' && sessionActivity.has(worktreeIdentityKey(row.worktreeId))
   if (!otherClient && !active) {
     return row
   }
@@ -41,5 +32,52 @@ export function stampDesktopSidebarView(
     ...row,
     ...(otherClient ? { desktopOtherClient: true } : {}),
     ...(active ? { hasHostSidebarActivity: true } : {})
+  }
+}
+
+type Stamped = {
+  otherClient: boolean
+  active: boolean
+  environment: RecipeEnvironmentDescription | undefined
+  row: MobileRelayServerWorktreeRow
+}
+
+// Keyed by the cached source row, so it lives only as long as the desktop holds that row.
+const lastStamped = new WeakMap<MobileRelayServerWorktreeRow, Stamped>()
+
+/**
+ * Stamps one read's rows with the desktop's own knowledge. An unchanged row whose desktop inputs are
+ * unchanged gets its last stamped object back, so identity-keyed hashing downstream skips it.
+ */
+export function relayRowStamper(
+  environmentId: string,
+  desktopDeviceIds: ReadonlyMap<string, string>,
+  sessionActivity: ReadonlySet<string>,
+  recipeEnvironments: ReadonlyMap<string, RecipeEnvironmentDescription> | undefined
+): (row: MobileRelayServerWorktreeRow) => MobileRelayServerWorktreeRow {
+  return (row) => {
+    const id = typeof row.worktreeId === 'string' ? row.worktreeId : undefined
+    const otherClient = isWorkspaceOwnedBySomeoneElse(
+      { creatorProvenance: row.creatorProvenance, runtimeOwnerEnvironmentId: environmentId },
+      desktopDeviceIds
+    )
+    const active = id !== undefined && sessionActivity.has(worktreeIdentityKey(id))
+    const environment = id !== undefined ? recipeEnvironments?.get(id) : undefined
+    const last = lastStamped.get(row)
+    // Recipe lookups may build new descriptions per read, so they compare by value.
+    if (
+      last?.otherClient === otherClient &&
+      last.active === active &&
+      last.environment?.name === environment?.name &&
+      last.environment?.destroys === environment?.destroys
+    ) {
+      return last.row
+    }
+    const stamped = stampRecipeEnvironment(
+      stampDesktopSidebarView(row, otherClient, active),
+      environment
+    )
+    lastStamped.set(row, { otherClient, active, environment, row: stamped })
+    return stamped
   }
 }
