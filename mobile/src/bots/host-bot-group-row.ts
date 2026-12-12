@@ -2,7 +2,7 @@ import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import { botPreviewFacts, botPreviewSignal } from '../../../src/shared/bots/bot-collapsed-preview'
 import { botGroupStatusOf } from '../../../src/shared/bots/bot-group-status'
 import { botGroupMemberBots } from '../../../src/shared/bots/bot-sidebar-entries'
-import type { BotSidebarEntryActivity } from '../../../src/shared/bots/bot-sidebar-view'
+import type { HostBotListingEntryActivity } from './host-bot-listing-activity'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -51,7 +51,7 @@ export function drawHostBotGroupEntry(
   entry: { kind: 'group'; group: BotGroup }
   items: WorkspaceListItem[]
   live: boolean
-  activity: BotSidebarEntryActivity
+  activity: HostBotListingEntryActivity
 } {
   const groupRow = hostBotGroupRow(input)
   const dot = groupRow.view.botGroupFacts?.dot
@@ -73,7 +73,8 @@ export function drawHostBotGroupEntry(
               paused: false
             })
           ),
-      activityAt: Math.max(input.homeActivityAt, input.group.latest?.at ?? 0)
+      activityAt: Math.max(input.homeActivityAt, input.group.latest?.at ?? 0),
+      working: dot === 'working'
     }
   }
 }

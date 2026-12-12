@@ -1,10 +1,11 @@
+import type { WorkspaceSortBy } from '../../../src/shared/workspace-view/workspace-view-options'
 import type {
   Section,
   WorkspaceListItem,
   Worktree
 } from '../worktree/workspace-list/workspace-list-types'
 import type { Translate } from '../i18n/mobile-i18n'
-import type { BotSidebarEntryActivity } from '../../../src/shared/bots/bot-sidebar-view'
+import type { HostBotListingEntryActivity } from './host-bot-listing-activity'
 import type { WorktreeStatus } from '../../../src/shared/worktree/row-display/worktree-status-rollup'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -22,6 +23,7 @@ import {
 } from '../../../src/shared/quick-open/quick-open-path-search'
 
 export type HostBotSectionInputs = {
+  sortBy?: WorkspaceSortBy
   /** Every live row on the host page, unfiltered, so a bot's lines show whatever the filters hide. */
   rows: readonly Worktree[]
   listings: readonly HostBotListing[]
@@ -54,7 +56,7 @@ export type DrawnBotEntry = {
     | { kind: 'group'; group: { name: string } }
   items: WorkspaceListItem[]
   preview?: NonNullable<Section['botPreview']>[number]
-  activity: BotSidebarEntryActivity
+  activity: HostBotListingEntryActivity
   /** Its agents or any workspace it lists are working or asking now, so a capped list keeps it. */
   live: boolean
 }
