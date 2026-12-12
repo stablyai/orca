@@ -1,8 +1,11 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
+/** An extra emulator pane's binding: its tab id, bounded so callers cannot grow registry keys. */
+const emulatorPaneParam = () => z.string().min(1).max(128).optional()
+
 export const WorktreeParam = lazyZodSchema(() =>
-  z.object({ worktree: z.string().optional() }).partial()
+  z.object({ worktree: z.string().optional(), pane: emulatorPaneParam() }).partial()
 )
 
 export const TapParams = lazyZodSchema(() =>
@@ -11,7 +14,8 @@ export const TapParams = lazyZodSchema(() =>
     y: z.number().min(0).max(1),
     device: z.string().optional(),
     emulator: z.string().optional(),
-    worktree: z.string().optional()
+    worktree: z.string().optional(),
+    pane: emulatorPaneParam()
   })
 )
 
@@ -29,7 +33,8 @@ export const GestureParams = lazyZodSchema(() =>
     points: z.array(GesturePoint).min(2).max(64),
     device: z.string().optional(),
     emulator: z.string().optional(),
-    worktree: z.string().optional()
+    worktree: z.string().optional(),
+    pane: emulatorPaneParam()
   })
 )
 
@@ -40,7 +45,8 @@ export const TypeParams = lazyZodSchema(() =>
     paste: z.boolean().optional(),
     device: z.string().optional(),
     emulator: z.string().optional(),
-    worktree: z.string().optional()
+    worktree: z.string().optional(),
+    pane: emulatorPaneParam()
   })
 )
 
@@ -49,7 +55,8 @@ export const ButtonParams = lazyZodSchema(() =>
     name: z.string(),
     device: z.string().optional(),
     emulator: z.string().optional(),
-    worktree: z.string().optional()
+    worktree: z.string().optional(),
+    pane: emulatorPaneParam()
   })
 )
 
@@ -62,7 +69,8 @@ export const RotateParams = lazyZodSchema(() =>
     orientation: RotateOrientation,
     device: z.string().optional(),
     emulator: z.string().optional(),
-    worktree: z.string().optional()
+    worktree: z.string().optional(),
+    pane: emulatorPaneParam()
   })
 )
 
@@ -156,6 +164,10 @@ export const AttachParams = lazyZodSchema(() =>
      *  Android emulators. Older servers drop it, so their callers still check what attached. */
     backend: z.enum(['ios', 'android']).optional(),
     worktree: z.string().optional(),
+    /** An extra emulator pane's own binding (its tab id); omitted for the workspace's primary one. */
+    pane: emulatorPaneParam(),
+    /** With pane: only take back the session this binding already streams; never start or switch one. */
+    reuseOnly: z.boolean().optional(),
     focus: z.boolean().optional()
   })
 )
@@ -164,7 +176,8 @@ export const KillParams = lazyZodSchema(() =>
   z.object({
     device: z.string().optional(),
     emulator: z.string().optional(),
-    worktree: z.string().optional()
+    worktree: z.string().optional(),
+    pane: emulatorPaneParam()
   })
 )
 

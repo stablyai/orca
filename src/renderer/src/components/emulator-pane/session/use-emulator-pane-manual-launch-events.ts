@@ -10,6 +10,8 @@ import { translate } from '@/i18n/i18n'
 
 type UseEmulatorPaneManualLaunchEventsArgs = {
   worktreeId: string
+  /** The workspace launcher starts the primary pane's device; extra panes ignore its events. */
+  pane?: string
   tabId?: string
   session: EmulatorPaneSession | null
   mountedRef: { current: boolean }
@@ -19,6 +21,7 @@ type UseEmulatorPaneManualLaunchEventsArgs = {
 
 export function useEmulatorPaneManualLaunchEvents({
   worktreeId,
+  pane,
   tabId,
   session,
   mountedRef,
@@ -28,7 +31,7 @@ export function useEmulatorPaneManualLaunchEvents({
   useEffect(() => {
     const onStarted = (ev: Event): void => {
       const detail = (ev as CustomEvent).detail as { worktreeId?: string }
-      if ((detail?.worktreeId && detail.worktreeId !== worktreeId) || !mountedRef.current) {
+      if ((detail?.worktreeId && detail.worktreeId !== worktreeId) || !mountedRef.current || pane) {
         return
       }
       if (session) {
@@ -42,12 +45,12 @@ export function useEmulatorPaneManualLaunchEvents({
     }
     window.addEventListener(EMULATOR_MANUAL_LAUNCH_STARTED_EVENT, onStarted)
     return () => window.removeEventListener(EMULATOR_MANUAL_LAUNCH_STARTED_EVENT, onStarted)
-  }, [mountedRef, session, setError, setLoading, tabId, worktreeId])
+  }, [mountedRef, pane, session, setError, setLoading, tabId, worktreeId])
 
   useEffect(() => {
     const onFailed = (ev: Event): void => {
       const detail = (ev as CustomEvent).detail as { message?: string; worktreeId?: string }
-      if ((detail?.worktreeId && detail.worktreeId !== worktreeId) || !mountedRef.current) {
+      if ((detail?.worktreeId && detail.worktreeId !== worktreeId) || !mountedRef.current || pane) {
         return
       }
       if (session) {
@@ -69,5 +72,5 @@ export function useEmulatorPaneManualLaunchEvents({
     }
     window.addEventListener(EMULATOR_MANUAL_LAUNCH_FAILED_EVENT, onFailed)
     return () => window.removeEventListener(EMULATOR_MANUAL_LAUNCH_FAILED_EVENT, onFailed)
-  }, [mountedRef, session, setError, setLoading, tabId, worktreeId])
+  }, [mountedRef, pane, session, setError, setLoading, tabId, worktreeId])
 }

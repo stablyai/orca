@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, ChevronDown, ChevronRight } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
@@ -21,6 +21,8 @@ type Props = {
   /** The paired server that runs these devices; null for this computer. */
   serverLabel?: string | null
   onSelectDevice: (id: string) => void
+  /** Lists devices again, so one created or booted since the pane opened can be picked. */
+  onOpen?: () => void
 }
 
 export function EmulatorDevicePicker({
@@ -28,7 +30,8 @@ export function EmulatorDevicePicker({
   selectedUdid,
   disabled,
   serverLabel,
-  onSelectDevice
+  onSelectDevice,
+  onOpen
 }: Props) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -89,6 +92,9 @@ export function EmulatorDevicePicker({
       open={open}
       onOpenChange={(value) => {
         setOpen(value)
+        if (value) {
+          onOpen?.()
+        }
         if (!value) {
           setSearch('')
         }
@@ -101,7 +107,7 @@ export function EmulatorDevicePicker({
           role="combobox"
           aria-expanded={open}
           aria-label={chooseLabel}
-          disabled={disabled || devices.length === 0}
+          disabled={disabled || (devices.length === 0 && !onOpen)}
           className="h-7 w-56 min-w-7 shrink justify-between"
         >
           <span className="truncate">
@@ -119,6 +125,15 @@ export function EmulatorDevicePicker({
           />
           <CommandList className="max-h-80">
             <CommandEmpty>{t('emulator.picker.empty', 'No matching devices')}</CommandEmpty>
+            {devices.length === 0 && onOpen && (
+              // An empty or failed listing stays retryable without reopening the tab.
+              <CommandGroup heading={t('emulator.picker.noDevices', 'No devices found')}>
+                <CommandItem value="refresh-devices" onSelect={onOpen} selection="palette">
+                  <RotateCw className="size-3.5" />
+                  {t('emulator.picker.refresh', 'Look for devices again')}
+                </CommandItem>
+              </CommandGroup>
+            )}
             {groups.used.length > 0 && (
               <CommandGroup heading={t('emulator.picker.used', 'Used devices')}>
                 {groups.used.map(renderDevice)}

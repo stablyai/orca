@@ -34,6 +34,7 @@ type UseEmulatorScreenKeyboardArgs = {
   scrcpyKeyboard: ScrcpyKeyboard | null
   sendKeyboardFrames: (frames: ServeSimKeyboardFrame[]) => boolean
   worktreeId: string
+  pane?: string
 }
 
 export function useEmulatorScreenKeyboard({
@@ -41,7 +42,8 @@ export function useEmulatorScreenKeyboard({
   canInteract,
   scrcpyKeyboard,
   sendKeyboardFrames,
-  worktreeId
+  worktreeId,
+  pane
 }: UseEmulatorScreenKeyboardArgs) {
   const captureActiveRef = useRef(false)
   const pasteRequestIdRef = useRef(0)
@@ -61,9 +63,9 @@ export function useEmulatorScreenKeyboard({
         captureActiveRef.current && sendKeyboardFrames(frames)
           ? (frames.length - 1) * KEYBOARD_FRAME_DELAY_MS
           : null,
-      typeText: (text) => typeEmulatorText(worktreeId, text)
+      typeText: (text) => typeEmulatorText(worktreeId, text, false, pane)
     }),
-    [sendKeyboardFrames, worktreeId]
+    [pane, sendKeyboardFrames, worktreeId]
   )
   const { physicalDeadKeyRef, keyboardProxyRef, ...keyboardProxyHandlers } =
     useEmulatorKeyboardProxy({
@@ -82,7 +84,7 @@ export function useEmulatorScreenKeyboard({
     heldInput.startSync()
     // A dead key the simulator took under the old layout no longer owns the Mac's next composition.
     physicalDeadKeyRef.current = false
-    void syncSimulatorKeyboardLayout(worktreeId)
+    void syncSimulatorKeyboardLayout(worktreeId, pane)
       .catch(() => ({ physicalKeys: false, printableAsText: false }))
       .then((layout) => {
         if (syncId !== layoutSyncIdRef.current) {
@@ -92,7 +94,7 @@ export function useEmulatorScreenKeyboard({
         printableAsTextRef.current = layout.printableAsText
         heldInput.finishSync(simulatorSinks)
       })
-  }, [heldInput, physicalDeadKeyRef, scrcpyKeyboard, simulatorSinks, worktreeId])
+  }, [heldInput, pane, physicalDeadKeyRef, scrcpyKeyboard, simulatorSinks, worktreeId])
 
   const cancelActivePaste = useCallback((): void => {
     pasteRequestIdRef.current += 1
@@ -274,7 +276,7 @@ export function useEmulatorScreenKeyboard({
         send: scrcpyKeyboard
           ? scrcpyKeyboard.pasteText
           : (value) =>
-              typeEmulatorText(worktreeId, value, true)
+              typeEmulatorText(worktreeId, value, true, pane)
                 .then(() => true)
                 .catch(() => false),
         text
@@ -285,7 +287,7 @@ export function useEmulatorScreenKeyboard({
         }
       })
     },
-    [canInteract, cancelActivePaste, scrcpyKeyboard, worktreeId]
+    [canInteract, cancelActivePaste, pane, scrcpyKeyboard, worktreeId]
   )
 
   return {

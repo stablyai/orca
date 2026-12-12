@@ -10,10 +10,12 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { useAppStore } from '@/store/index'
 import { shouldShutdownSimulatorForPaneUnmountFromTabs } from './simulator-tab-shutdown'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 type SimulatorTabReference = {
   id: string
   contentType: string
+  entityId?: string
 }
 
 type SimulatorPaneShutdownOptions = {
@@ -33,8 +35,20 @@ function getUnifiedTabsForWorktree(worktreeId: string): SimulatorTabReference[] 
   return useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []
 }
 
+/** A removed workspace no longer resolves its owner; a local session it left still stops here,
+ *  and this computer's host has nothing under a remote workspace's id to stop. */
+function cleanupRuntimeTarget(worktreeId: string): RuntimeClientTarget {
+  try {
+    return emulatorRuntimeTarget(worktreeId)
+  } catch {
+    return LOCAL_TARGET
+  }
+}
+
+const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
+
 async function shutdownManagedSimulator(worktreeId: string): Promise<void> {
-  const target = emulatorRuntimeTarget(worktreeId)
+  const target = cleanupRuntimeTarget(worktreeId)
   const session = acceptedEmulatorStreamSession(worktreeId)
   const started = emulatorSessionStartedHere(worktreeId)
   try {
@@ -116,4 +130,45 @@ export function scheduleSimulatorPaneManagedShutdown(
   }, delayMs)
   pendingShutdownTimersByWorktree.set(worktreeId, timer)
   return true
+}
+
+const pendingPaneShutdownTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+function paneTabExists(worktreeId: string, tabId: string): boolean {
+  return getUnifiedTabsForWorktree(worktreeId).some((tab) => tab.id === tabId)
+}
+
+/** Stops an extra pane's own device once its tab is gone; the workspace's other panes keep theirs. */
+export async function shutdownEmulatorPaneBindingIfClosed(
+  worktreeId: string,
+  pane: string
+): Promise<boolean> {
+  if (paneTabExists(worktreeId, pane)) {
+    return false
+  }
+  // Extra panes bind only on this computer, even once their workspace is gone.
+  await callRuntimeRpc(LOCAL_TARGET, 'emulator.shutdown', {
+    worktree: worktreeId,
+    pane,
+    managedOnly: true
+  }).catch(() => {})
+  return true
+}
+
+export function cancelPendingEmulatorPaneBindingShutdown(pane: string): void {
+  const timer = pendingPaneShutdownTimers.get(pane)
+  if (timer) {
+    clearTimeout(timer)
+    pendingPaneShutdownTimers.delete(pane)
+  }
+}
+
+export function scheduleEmulatorPaneBindingShutdown(worktreeId: string, pane: string): void {
+  cancelPendingEmulatorPaneBindingShutdown(pane)
+  // A move between groups remounts the pane; only a closed tab gives up its device.
+  const timer = setTimeout(() => {
+    pendingPaneShutdownTimers.delete(pane)
+    void shutdownEmulatorPaneBindingIfClosed(worktreeId, pane)
+  }, DEFAULT_SHUTDOWN_GRACE_MS)
+  pendingPaneShutdownTimers.set(pane, timer)
 }

@@ -6,6 +6,8 @@
 import type { RpcContext } from '../rpc/core'
 import { holdsForwardConnection } from '../rpc/methods/workspace-ports/paired-forward-connections'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
+import { emulatorBindingKey } from '../../../shared/emulator/emulator-pane-binding'
+import { resolveEmulatorCleanupBindingId } from './emulator-cleanup-binding'
 import type { RuntimeEmulatorAttachParams } from './runtime-emulator-attach'
 import type {
   RuntimeEmulatorCommandHost,
@@ -60,7 +62,7 @@ type ViewersHost = Pick<
 >
 
 export class EmulatorViewers {
-  /** worktree → watching socket (or `host`) → its device. */
+  /** binding (worktree, or an extra pane's key) → watching socket (or `host`) → its device. */
   private readonly byWorktree = new Map<string, Map<string, string>>()
 
   constructor(
@@ -74,7 +76,10 @@ export class EmulatorViewers {
   ): ReturnType<Commands['emulatorAttach']> {
     const result = await (await this.commands()).emulatorAttach(params, viewer)
     if (result.info && params.worktree) {
-      const worktreeId = await this.host.resolveEmulatorWorkspaceId(params.worktree)
+      const worktreeId = emulatorBindingKey(
+        await this.host.resolveEmulatorWorkspaceId(params.worktree),
+        params.pane
+      )
       const { connectionId } = viewer
       if (connectionId) {
         // Registered first: re-registering a key runs its old cleanup, which would drop this watch.
@@ -93,9 +98,11 @@ export class EmulatorViewers {
     params: ShutdownParams,
     viewer: EmulatorViewer = HOST_EMULATOR_VIEWER
   ): ReturnType<Commands['emulatorShutdown']> {
-    const worktreeId = params.worktree
-      ? await this.host.resolveEmulatorCleanupWorkspaceId(params.worktree)
-      : undefined
+    const worktreeId = await resolveEmulatorCleanupBindingId(
+      (selector) => this.host.resolveEmulatorCleanupWorkspaceId(selector),
+      this.host.getEmulatorBridge(),
+      params
+    )
     if (worktreeId && params.managedOnly && !params.device && !params.emulator) {
       // A closed pane: the simulator keeps streaming to whoever else still watches it.
       this.drop(worktreeId, (_socket, device) => device === viewer.device)
@@ -111,9 +118,14 @@ export class EmulatorViewers {
   }
 
   async emulatorKill(params: KillParams): ReturnType<Commands['emulatorKill']> {
+    const worktreeId = await resolveEmulatorCleanupBindingId(
+      (selector) => this.host.resolveEmulatorCleanupWorkspaceId(selector),
+      this.host.getEmulatorBridge(),
+      params
+    )
     const result = await (await this.commands()).emulatorKill(params)
-    if (params.worktree) {
-      this.byWorktree.delete(await this.host.resolveEmulatorCleanupWorkspaceId(params.worktree))
+    if (worktreeId) {
+      this.byWorktree.delete(worktreeId)
     }
     return result
   }

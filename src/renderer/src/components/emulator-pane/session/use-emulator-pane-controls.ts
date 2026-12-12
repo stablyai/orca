@@ -4,7 +4,15 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { EmulatorDeviceVisualOrientation } from '../frame/emulator-device-frame-layout'
 import type { EmulatorGesturePoint } from '../input/emulator-screen-gesture'
 
-export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: () => void) {
+function emulatorRpcScope(worktreeId: string, pane: string | undefined) {
+  return pane ? { worktree: worktreeId, pane } : { worktree: worktreeId }
+}
+
+export function useEmulatorPaneControls(
+  worktreeId: string,
+  pane: string | undefined,
+  onRotateSettled?: () => void
+) {
   const nextRotateOrientationRef = useRef<'landscape_left' | 'portrait'>('landscape_left')
   const visualOrientationEpochRef = useRef(0)
   const [visualOrientation, setVisualOrientation] =
@@ -15,30 +23,30 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
       await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.tap', {
         x,
         y,
-        worktree: worktreeId
+        ...emulatorRpcScope(worktreeId, pane)
       })
     },
-    [worktreeId]
+    [pane, worktreeId]
   )
 
   const sendButton = useCallback(
     async (name: string) => {
       await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.button', {
         name,
-        worktree: worktreeId
+        ...emulatorRpcScope(worktreeId, pane)
       })
     },
-    [worktreeId]
+    [pane, worktreeId]
   )
 
   const sendGesture = useCallback(
     async (points: EmulatorGesturePoint[]) => {
       await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.gesture', {
         points,
-        worktree: worktreeId
+        ...emulatorRpcScope(worktreeId, pane)
       })
     },
-    [worktreeId]
+    [pane, worktreeId]
   )
 
   const sendRotate = useCallback(async () => {
@@ -46,7 +54,7 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
     const epoch = visualOrientationEpochRef.current
     await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.rotate', {
       orientation,
-      worktree: worktreeId
+      ...emulatorRpcScope(worktreeId, pane)
     })
     if (visualOrientationEpochRef.current !== epoch) {
       return null
@@ -57,7 +65,7 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
       orientation === 'landscape_left' ? 'portrait' : 'landscape_left'
     onRotateSettled?.()
     return nextVisualOrientation
-  }, [onRotateSettled, worktreeId])
+  }, [onRotateSettled, pane, worktreeId])
 
   const resetVisualOrientation = useCallback(() => {
     visualOrientationEpochRef.current += 1

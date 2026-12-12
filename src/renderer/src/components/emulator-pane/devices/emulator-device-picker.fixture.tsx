@@ -68,3 +68,20 @@ export const allDevices = defineFixture({
     document.querySelector<HTMLElement>('[cmdk-item][data-value=unavailable-devices]')?.click()
   }
 })
+export const emptyInventoryRetry = defineFixture({
+  store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' } },
+  width: 400,
+  render: () => (
+    <div className="p-4">
+      <EmulatorDevicePicker
+        devices={[]}
+        selectedUdid={null}
+        onSelectDevice={() => {}}
+        onOpen={() => {}}
+      />
+    </div>
+  ),
+  interact: async (frame) => {
+    frame.querySelector<HTMLButtonElement>('[role=combobox]')?.click()
+  }
+})

@@ -35,6 +35,8 @@ import { useEmulatorWheelGesture } from '../input/use-emulator-wheel-gesture'
 
 type EmulatorDeviceFrameProps = {
   worktreeId: string
+  /** An extra pane's own binding; text and layout sync go to its device, not the workspace's. */
+  pane?: string
   deviceId?: string
   previewUrl?: string
   wsUrl?: string
@@ -59,6 +61,7 @@ type ScreenCoordinateEvent = Pick<
 
 export function EmulatorDeviceFrame({
   worktreeId,
+  pane,
   deviceId,
   previewUrl,
   wsUrl,
@@ -105,7 +108,12 @@ export function EmulatorDeviceFrame({
     keyboardProxyRef,
     onKeyboardProxyCompositionEnd,
     onKeyboardProxyInput
-  } = useEmulatorScreenKeyboard({ ...controlStream, canInteract, worktreeId })
+  } = useEmulatorScreenKeyboard({
+    ...controlStream,
+    canInteract,
+    worktreeId,
+    pane
+  })
 
   const mapEventToScreenPoint = useCallback(
     (event: ScreenCoordinateEvent): EmulatorScreenPoint | null =>

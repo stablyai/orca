@@ -7,6 +7,7 @@ import type { EmulatorSessionState } from './emulator-bridge-types'
 import type { EmulatorBackend } from './backends/emulator-backend'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { deriveAvccUrlFromStreamUrl } from './serve-sim-detached-session'
+import { isEmulatorPaneBindingKey } from '../../shared/emulator/emulator-pane-binding'
 
 const DEVICE_LISTING_BUDGET_MS = 5_000
 
@@ -15,6 +16,7 @@ type CensusBackendForKind = (
 ) => Pick<EmulatorBackend, 'listRunningDeviceIds' | 'stopHelperForDevice'> | null
 
 export class EmulatorSessionRegistry {
+  /** Binding (a worktree id, or an extra pane's emulatorBindingKey) → its device's session key. */
   private readonly activeByWorktree = new Map<string, string>()
   private readonly sessions = new Map<string, EmulatorSessionState>()
 
@@ -78,7 +80,8 @@ export class EmulatorSessionRegistry {
     return [...this.activeByWorktree.values()].some((activeKey) => activeKey === key)
   }
 
-  /** One row per worktree's live session; a shared device appears once per worktree. */
+  /** One row per worktree's live session; a shared device appears once per worktree. Extra panes'
+   *  bindings are the desktop's own, so the CLI keeps seeing only each worktree's primary one. */
   async listLiveActive(
     worktreeId: string | undefined,
     backendForKind: CensusBackendForKind
@@ -87,7 +90,11 @@ export class EmulatorSessionRegistry {
     const rows: EmulatorActiveSession[] = []
     for (const [activeWorktreeId, key] of this.activeByWorktree) {
       const session = this.sessions.get(key)
-      if (session && (!worktreeId || activeWorktreeId === worktreeId)) {
+      if (
+        session &&
+        !isEmulatorPaneBindingKey(activeWorktreeId) &&
+        (!worktreeId || activeWorktreeId === worktreeId)
+      ) {
         rows.push({
           worktreeId: activeWorktreeId,
           backend: session.backend,

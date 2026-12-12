@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import {
+  cancelPendingEmulatorPaneBindingShutdown,
   cancelPendingSimulatorPaneShutdown,
+  scheduleEmulatorPaneBindingShutdown,
   scheduleSimulatorPaneManagedShutdown
 } from '@/lib/simulator/tabs/simulator-pane-shutdown-scheduler'
 import type { SimulatorDeviceRow } from './emulator-pane-types'
@@ -10,21 +12,31 @@ type UseEmulatorPaneLifecycleArgs = {
   refreshDevices: () => Promise<SimulatorDeviceRow[]>
   tabId?: string
   worktreeId: string
+  pane?: string
 }
 
 export function useEmulatorPaneLifecycle({
   mountedRef,
   refreshDevices,
   tabId,
-  worktreeId
+  worktreeId,
+  pane
 }: UseEmulatorPaneLifecycleArgs): void {
   useEffect(() => {
     mountedRef.current = true
-    cancelPendingSimulatorPaneShutdown(worktreeId)
+    if (pane) {
+      cancelPendingEmulatorPaneBindingShutdown(pane)
+    } else {
+      cancelPendingSimulatorPaneShutdown(worktreeId)
+    }
     void refreshDevices()
     return () => {
       mountedRef.current = false
-      scheduleSimulatorPaneManagedShutdown(worktreeId, tabId)
+      if (pane) {
+        scheduleEmulatorPaneBindingShutdown(worktreeId, pane)
+      } else {
+        scheduleSimulatorPaneManagedShutdown(worktreeId, tabId)
+      }
     }
-  }, [mountedRef, refreshDevices, tabId, worktreeId])
+  }, [mountedRef, pane, refreshDevices, tabId, worktreeId])
 }
