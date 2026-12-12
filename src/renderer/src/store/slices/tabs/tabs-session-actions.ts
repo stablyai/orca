@@ -6,7 +6,10 @@ import {
   buildValidWorktreeIdsForSessionHydration,
   collectPersistedWorktreeIdsForSessionHydration
 } from '../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
-import { buildHydratedTabState } from './tabs-hydration'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { buildHydratedTabState, type RestoredTerminalTitleChange } from './tabs-hydration'
 import { projectWorktreeTabModelReconciliation } from './tabs-reconciliation'
 import {
   createWorktreeTabModelReconciliationBatch,
@@ -52,6 +55,34 @@ function projectWorktreeTabModelReconciliations(
   }
   // The fold's drafts finish once, after every workspace has written its entries.
   return Object.assign(merged, finishReconciliationDrafts(batch.drafts, batch.writtenDraftFields))
+}
+
+function getRestoredLocalTerminalTitleChanges(
+  state: AppState,
+  session: WorkspaceSessionState,
+  worktreeId: string
+): ReadonlyMap<string, RestoredTerminalTitleChange> | undefined {
+  const savedRows = session.tabsByWorktree[worktreeId]
+  const restoredRows = state.tabsByWorktree[worktreeId]
+  if (!savedRows?.length || !restoredRows?.length) {
+    return undefined
+  }
+  const savedTitles = new Map(savedRows.map((row) => [row.id, row.title]))
+  const changes = new Map<string, RestoredTerminalTitleChange>()
+  for (const row of restoredRows) {
+    const before = savedTitles.get(row.id)
+    if (row.restoredFromSession && before !== undefined && before !== row.title) {
+      changes.set(row.id, { before, after: row.title })
+    }
+  }
+  if (
+    changes.size === 0 ||
+    state.restoredRuntimeHostIdByWorkspaceSessionKey[worktreeId] ||
+    getResolvedExecutionHostIdForWorktree(state, worktreeId) !== LOCAL_EXECUTION_HOST_ID
+  ) {
+    return undefined
+  }
+  return changes
 }
 
 export function createTabsSessionActions(
@@ -101,7 +132,11 @@ export function createTabsSessionActions(
         session,
         validWorktreeIds,
         undefined,
-        new Set(options?.wslMovedChatWorkspaceKeys)
+        new Set(options?.wslMovedChatWorkspaceKeys),
+        false,
+        options?.replaceWorkspaceKeys
+          ? undefined
+          : (worktreeId) => getRestoredLocalTerminalTitleChanges(state, session, worktreeId)
       )
       if (!options?.replaceWorkspaceKeys) {
         // Cold path: a full session hydration rebuilds every workspace's tab state.

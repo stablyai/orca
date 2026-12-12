@@ -135,7 +135,8 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
       await vi.advanceTimersByTimeAsync(2_100)
     })
     await waitFor(() => expect(screen.getByText('Try it in Lark')).toBeTruthy())
-    expect(screen.getByText('Scout is in Lark')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Scout is in Lark' })).toBeTruthy()
+    expect(screen.queryByText('for Scout')).toBeNull()
     const callsAfterFirstMessage = stateMock.mock.calls.length
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6_000)
@@ -181,6 +182,7 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
       await vi.advanceTimersByTimeAsync(2_100)
     })
     await waitFor(() => expect(screen.getByText('Try it in Lark')).toBeTruthy())
-    expect(screen.getByText('Scout is in Lark')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Scout is in Lark' })).toBeTruthy()
+    expect(screen.queryByText('for Scout')).toBeNull()
   })
 })
