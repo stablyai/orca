@@ -3,6 +3,7 @@ import { basename } from 'node:path'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { readCrashNulFilledHookConfigBackup } from '../agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup'
 import { isZCodeHooksEnabled, readZCodeEventMap, type ZCodeConfig } from './hook-settings'
 
 export type ZCodeConfigSource = {
@@ -46,7 +47,12 @@ export function readZCodeConfigSource(configPath: string): ZCodeConfigSource | n
     // Only definitive absence is a fresh install; unreadable files must never be replaced by stub configs.
     return isDefinitiveAbsence(error) ? { text: null, config: {} } : null
   }
-  return toZCodeConfigSource(text, `ZCode ${basename(configPath)}`)
+  const diagnosticName = `ZCode ${basename(configPath)}`
+  return (
+    readCrashNulFilledHookConfigBackup(configPath, text, (backupText) =>
+      parseZCodeConfigText(backupText, `${diagnosticName}.bak`)
+    ) ?? toZCodeConfigSource(text, diagnosticName)
+  )
 }
 
 const JSON_EDIT_FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2 } } as const
