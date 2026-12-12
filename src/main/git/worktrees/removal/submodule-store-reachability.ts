@@ -4,9 +4,10 @@ import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-remo
 import { isSubmoduleWorktreeRemovalRefusal } from '../../../../shared/worktree/removal/removal'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
-import { WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS } from '../worktree-operation-options'
+import { WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS, getErrorCode } from '../worktree-operation-options'
 import type { RemoveWorktreeOptions } from '../worktree-operation-options'
 
 /** Force-remove deletes a linked worktree's private submodule stores; every ref tip must be on a remote first. */
@@ -44,6 +45,27 @@ export async function retryCleanSubmoduleWorktreeRemove(
     return false
   }
   // Gate probes fail closed; deinit/force errors propagate so a partial retry never reads as the original refusal.
+  if (!(await isCheckoutCleanForRemoval(targetPath, execOptions))) {
+    return false
+  }
+  if (
+    !(await submoduleTipsReachableElsewhere(targetPath, execOptions, options).catch(() => false))
+  ) {
+    return false
+  }
+  await gitExecFileAsync(['submodule', 'deinit', '--all'], { ...execOptions, cwd: targetPath })
+  // An editor may have saved a parent file during the scan/deinit; never force-delete over it.
+  if (!(await isCheckoutCleanForRemoval(targetPath, execOptions))) {
+    return false
+  }
+  await gitExecFileAsync(['worktree', 'remove', '--force', worktreePath], execOptions)
+  return true
+}
+
+async function isCheckoutCleanForRemoval(
+  targetPath: string,
+  execOptions: Parameters<typeof gitExecFileAsync>[1]
+): Promise<boolean> {
   const status = await gitExecFileAsync(
     [
       '-c',
@@ -55,17 +77,7 @@ export async function retryCleanSubmoduleWorktreeRemove(
     ],
     { ...execOptions, cwd: targetPath }
   ).catch(() => null)
-  if (!status || status.stdout.trim()) {
-    return false
-  }
-  if (
-    !(await submoduleTipsReachableElsewhere(targetPath, execOptions, options).catch(() => false))
-  ) {
-    return false
-  }
-  await gitExecFileAsync(['submodule', 'deinit', '--all'], { ...execOptions, cwd: targetPath })
-  await gitExecFileAsync(['worktree', 'remove', '--force', worktreePath], execOptions)
-  return true
+  return Boolean(status && !status.stdout.trim())
 }
 
 /** Initialized submodule stores (recursing nested gitlinks) plus retained stores whose checkout was deinitialized. */
@@ -75,8 +87,11 @@ async function collectSubmoduleStores(
   runtimeOptions: Pick<GitRuntimeOptions, 'wslDistro'>
 ): Promise<string[]> {
   const stores = new Map<string, string>()
+  // POSIX allows literal backslashes in names; only Windows paths need separator folding.
+  const pathKey = (path: string): string =>
+    (process.platform === 'win32' ? path.replaceAll('\\', '/') : path).replace(/\/+$/, '')
   const add = (store: string): void => {
-    const key = store.replaceAll('\\', '/').replace(/\/+$/, '')
+    const key = pathKey(store)
     if (!stores.has(key)) {
       stores.set(key, store)
     }
@@ -84,8 +99,11 @@ async function collectSubmoduleStores(
   const visited = new Set<string>()
   const queue = [targetPath]
   while (queue.length > 0) {
-    const dir = queue.shift() as string
-    const visitKey = dir.replaceAll('\\', '/').replace(/\/+$/, '')
+    const dir = queue.shift()
+    if (!dir) {
+      break
+    }
+    const visitKey = pathKey(dir)
     if (visited.has(visitKey)) {
       continue
     }
@@ -94,7 +112,7 @@ async function collectSubmoduleStores(
       ...execution,
       cwd: dir,
       timeout: execution.timeout ?? WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS
-    }).catch(() => [] as string[])
+    }).catch((): string[] => [])
     for (const gitlink of gitlinks) {
       const subPath = join(dir, gitlink)
       if (await isWorktreePathMissing(join(subPath, '.git'))) {
@@ -104,15 +122,18 @@ async function collectSubmoduleStores(
       queue.push(subPath)
     }
   }
-  const adminDir = (
+  const rawAdminDir = (
     await gitExecFileAsync(['rev-parse', '--absolute-git-dir'], {
       ...execution,
       cwd: targetPath
     }).catch(() => null)
   )?.stdout.trim()
-  if (adminDir) {
-    await collectRetainedSubmoduleStores(join(adminDir, 'modules'), add, 0)
+  // Retained stores are only discoverable here; an unknown admin dir must fail closed, not scan nothing.
+  if (!rawAdminDir) {
+    throw new Error('Could not resolve the worktree admin directory')
   }
+  const adminDir = translateWslOutputPath(rawAdminDir, targetPath, runtimeOptions)
+  await collectRetainedSubmoduleStores(join(adminDir, 'modules'), add, 0)
   return [...stores.values()]
 }
 
@@ -122,9 +143,16 @@ async function collectRetainedSubmoduleStores(
   depth: number
 ): Promise<void> {
   if (depth > 32) {
-    return
+    // An unscanned store could hide a private tip; refuse rather than report the partial scan as safe.
+    throw new Error('Submodule store scan exceeded its depth limit')
   }
-  const entries = await readdir(modulesDir, { withFileTypes: true }).catch(() => [])
+  // Only a missing modules dir means no retained stores; other failures must fail closed.
+  const entries = await readdir(modulesDir, { withFileTypes: true }).catch((error: unknown) => {
+    if (getErrorCode(error) === 'ENOENT') {
+      return []
+    }
+    throw error
+  })
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.isSymbolicLink()) {
       continue

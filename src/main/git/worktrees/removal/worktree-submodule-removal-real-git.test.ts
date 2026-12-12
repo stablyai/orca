@@ -150,6 +150,9 @@ describe('submodule worktree removal against the real Git binary', () => {
 
   it('still refuses when the private-only submodule history is a stash', async () => {
     const { subWorktreePath, vendorPath } = await addSubmoduleCheckoutWithLocalCommit()
+    // Reachable HEAD + recorded gitlink first, so the stash is the only private tip.
+    await git(['push', '-q', 'origin', 'HEAD:refs/heads/pushed-work'], vendorPath)
+    await git(['fetch', '-q', 'origin'], vendorPath)
     await git(['commit', '-qam', 'bump vendor'], subWorktreePath)
     await writeFile(join(vendorPath, 'stashme.txt'), 'wip\n')
     await git(['stash', 'push', '-q', '-u', '-m', 'wip'], vendorPath)
@@ -262,6 +265,9 @@ describe('submodule worktree removal against the real Git binary', () => {
     const innerLocal = (await git(['rev-parse', 'HEAD'], innerWt)).trim()
     await git([...identity, 'commit', '-qam', 'bump inner'], join(nestedWt, 'outer'))
     await git([...identity, 'commit', '-qam', 'bump outer'], nestedWt)
+    // Reachable outer HEAD first, so the inner commit is the only private tip.
+    await git(['push', '-q', 'origin', 'HEAD:refs/heads/pushed-outer'], join(nestedWt, 'outer'))
+    await git(['fetch', '-q', 'origin'], join(nestedWt, 'outer'))
     expect(
       await git(
         ['status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none'],
