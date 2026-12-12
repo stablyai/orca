@@ -47,7 +47,16 @@ function resolveHostExistencePath(
   const isTilde = pathText.startsWith('~/') || pathText.startsWith('~\\')
   if (isTilde) {
     // Never expand WSL home-relative paths using the Windows host's home.
-    return wslDistro ? null : resolveRuntimePath(homedir(), pathText.slice(2))
+    if (wslDistro) {
+      return null
+    }
+    const suffix = pathText.slice(2)
+    // Reject rooted, drive-qualified, or UNC suffixes so `~/` cannot bypass the SMB/UNC guard.
+    if (/^[\\/]/.test(suffix) || isRuntimePathAbsolute(suffix)) {
+      return null
+    }
+    const resolved = resolveRuntimePath(homedir(), suffix)
+    return /^[\\/]{2}/.test(resolved) ? null : resolved
   }
   // Never stat network shares unprompted; doing so can send credentials over SMB.
   if (/^[\\/]{2}/.test(pathText)) {

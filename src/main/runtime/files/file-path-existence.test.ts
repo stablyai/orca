@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as fsPromises from 'node:fs/promises'
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -102,6 +103,37 @@ describe('RuntimeFileAccess.hostPathsExistRuntimeFiles', () => {
       { exists: false },
       { exists: true }
     ])
+  })
+
+  it('refuses tilde-prefixed rooted, drive, and UNC paths with 0 stat calls', async () => {
+    const { access } = createAccess()
+    const statSpy = vi.spyOn(fsPromises, 'stat')
+    try {
+      const results = await access.hostPathsExistRuntimeFiles(
+        'wt-1',
+        [
+          '~///server/share/file.txt',
+          '~/\\\\server\\share\\file.txt',
+          '~\\\\server\\share\\file.txt',
+          '~/C:/Windows/win.ini',
+          '~\\/C:/Windows/win.ini',
+          `~/${outsideFile}`
+        ],
+        { filesOnly: true }
+      )
+
+      expect(results).toEqual([
+        { exists: false },
+        { exists: false },
+        { exists: false },
+        { exists: false },
+        { exists: false },
+        { exists: false }
+      ])
+      expect(statSpy).not.toHaveBeenCalled()
+    } finally {
+      statSpy.mockRestore()
+    }
   })
 
   it('refuses SSH workspaces', async () => {
