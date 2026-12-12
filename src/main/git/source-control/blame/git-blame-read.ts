@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
 import { parseGitBlameIncremental } from '../../../../shared/git/blame/git-blame-incremental-parser'
@@ -11,11 +12,14 @@ import { isMaxBufferOverflowError } from '../../command-runner/process-capture/m
 import { readGitBlobAtOidPath } from '../diffs/git-blob-read'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { GitBlameResultCache } from './git-blame-result-cache'
+import { readBlameIgnoreRevisionsIdentity } from './git-blame-ignore-revisions'
+import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 
 const UNAVAILABLE: GitBlameResult = { kind: 'unavailable' }
 
-// Keyed by commit, so entries never go stale; HEAD moving produces a new key.
+// Reuse requires both the committed baseline and the current ignored-revision inputs.
 const blameCache = new GitBlameResultCache()
 const blameReadDedupe = new InFlightPromiseDedupe<GitBlameResult>(180_000)
 
@@ -35,33 +39,68 @@ export async function getBlame(
     return UNAVAILABLE
   }
   // Unshallowing keeps HEAD but changes blame, so shallowness is part of the baseline identity.
-  const baseline = head.shallow ? `${head.oid}+shallow` : head.oid
-  if (baseline === knownHeadOid) {
+  const committedBaseline = head.shallow ? `${head.oid}+shallow` : head.oid
+  const ignoreOptions = {
+    ...options,
+    wslDistro: wslDistroForCommand(fileDir, options.wslDistro) ?? undefined
+  }
+  const repoRoot = resolveWorktreeHostPath(head.root, ignoreOptions)
+  if (!repoRoot) {
+    return UNAVAILABLE
+  }
+  const ignoreIdentity = await readBlameIgnoreRevisionsIdentity(repoRoot, ignoreOptions)
+  const baseline =
+    ignoreIdentity === null
+      ? null
+      : `${committedBaseline}${ignoreIdentity ? `+ignore:${ignoreIdentity}` : ''}`
+  if (baseline !== null && baseline === knownHeadOid) {
     return { kind: 'unchanged' }
   }
   const fileName = basename(filePath)
   const repoPath = `${head.prefix}${fileName}`
-  const key = `${head.commonDir}\0${baseline}\0${repoPath}`
-  const cached = blameCache.get(key)
+  const key = `${head.commonDir}\0${baseline ?? committedBaseline}\0${repoPath}`
+  const cached = baseline === null ? undefined : blameCache.get(key)
   if (cached) {
     return cached
   }
-  return blameReadDedupe.run(key, async () => {
-    const result = await readBlame(fileDir, fileName, repoPath, head.oid, options)
+  const load = async (): Promise<GitBlameResult> => {
+    const result = await readBlame(
+      fileDir,
+      fileName,
+      repoPath,
+      head.oid,
+      options,
+      ignoreIdentity === ''
+    )
+    const reusable =
+      baseline !== null &&
+      (await readBlameIgnoreRevisionsIdentity(repoRoot, ignoreOptions)) === ignoreIdentity
     if (result.kind === 'ready') {
-      result.headOid = baseline
+      // The renderer also compares ready tokens. Changed or unstampable inputs need the actual result.
+      result.headOid = reusable
+        ? baseline
+        : `${committedBaseline}+blame:${createHash('sha256')
+            .update(JSON.stringify([result.commits, result.ranges]))
+            .digest('hex')}`
     }
-    if (result.kind !== 'unavailable') {
+    if (reusable && result.kind !== 'unavailable') {
       blameCache.set(key, result)
     }
     return result
-  })
+  }
+  return baseline === null ? load() : blameReadDedupe.run(key, load)
 }
 
 async function resolveHead(
   fileDir: string,
   options: GitRuntimeOptions
-): Promise<{ oid: string; commonDir: string; prefix: string; shallow: boolean } | null> {
+): Promise<{
+  oid: string
+  commonDir: string
+  prefix: string
+  shallow: boolean
+  root: string
+} | null> {
   try {
     const { stdout } = await gitExecFileAsync(
       [
@@ -69,6 +108,7 @@ async function resolveHead(
         '--git-common-dir',
         '--show-prefix',
         '--is-shallow-repository',
+        '--show-toplevel',
         '--verify',
         '--quiet',
         'HEAD^{commit}'
@@ -76,17 +116,18 @@ async function resolveHead(
       gitReadOptionsForWorktree(fileDir, options)
     )
     // The prefix line is empty at the repo root, so split without trimming inner lines.
-    const [commonDir, prefix, shallow, oid] = stdout
+    const [commonDir, prefix, shallow, root, oid] = stdout
       .replace(/\r/g, '')
       .replace(/\n$/, '')
       .split('\n')
-    if (!commonDir || prefix === undefined || !oid) {
+    if (!commonDir || prefix === undefined || !root || !oid) {
       return null
     }
     const isAbsolute = /^([a-zA-Z]:)?[\\/]/.test(commonDir)
     return {
       oid,
       prefix,
+      root,
       commonDir: isAbsolute ? commonDir : `${fileDir}/${commonDir}`,
       shallow: shallow === 'true'
     }
@@ -108,6 +149,7 @@ async function runBlame(
   fileName: string,
   oid: string,
   options: GitRuntimeOptions,
+  ignoreRevisionsDisabled: boolean,
   withoutGlobalConfig = false
 ): Promise<{ stdout: string } | 'too-large' | null> {
   try {
@@ -119,6 +161,8 @@ async function runBlame(
         '--incremental',
         // Source-line coordinates: a textconv driver would renumber lines away from headText.
         '--no-textconv',
+        // Pin the empty identity even if config starts ignoring revisions before Git runs.
+        ...(ignoreRevisionsDisabled ? ['--ignore-revs-file', ''] : []),
         oid,
         '--',
         fileName
@@ -133,11 +177,11 @@ async function runBlame(
     if (isMaxBufferOverflowError(error)) {
       return 'too-large'
     }
-    // A global blame.ignoreRevsFile naming a file this repo lacks fails every blame, and git can't
-    // clear that multi-valued key from the command line, so retry once without global config.
+    // Git opens configured ignore files before applying command-line resets. A missing global
+    // ignore file therefore still needs the existing retry without global config.
     const stderr = readGitCommandFailureStderr(error) ?? ''
     if (!withoutGlobalConfig && stderr.includes('could not open object name list')) {
-      return runBlame(fileDir, fileName, oid, options, true)
+      return runBlame(fileDir, fileName, oid, options, ignoreRevisionsDisabled, true)
     }
     return null
   }
@@ -148,7 +192,8 @@ async function readBlame(
   fileName: string,
   repoPath: string,
   oid: string,
-  options: GitRuntimeOptions
+  options: GitRuntimeOptions,
+  ignoreRevisionsDisabled: boolean
 ): Promise<GitBlameResult> {
   const readOptions = { ...options, admissionTier: options.admissionTier ?? 'background' }
   // The raw blob, in the same line coordinates as `blame --no-textconv`; filtered lines read as
@@ -156,7 +201,7 @@ async function readBlame(
   const blobRead = readGitBlobAtOidPath(fileDir, oid, repoPath, readOptions, { mode: 'raw' })
   const [blob, blameOutput] = await Promise.all([
     blobRead,
-    runBlame(fileDir, fileName, oid, readOptions)
+    runBlame(fileDir, fileName, oid, readOptions, ignoreRevisionsDisabled)
   ])
 
   if (blob.tooLarge || blameOutput === 'too-large') {
