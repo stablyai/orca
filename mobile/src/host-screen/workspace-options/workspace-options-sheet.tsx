@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import {
@@ -190,6 +190,7 @@ function WorkspaceOptionsContent({
         newCardStyle: state.view.newCardStyle,
         hasRemoteHosts: hosts.some((host) => parseExecutionHostId(host.id)?.kind !== 'local'),
         projectCount: controller.sectionsResult.uniqueRepos.length,
+        hasProjectFilter: state.view.filters.filterRepoIds.length > 0,
         // Why the host's say-so: a host that keeps the filter to itself cannot apply the phone's value.
         mayHaveServerHosts:
           state.view.sharesOtherClientFilter === true && state.serverWorkspaces.hosts.length > 0
@@ -204,6 +205,13 @@ function WorkspaceOptionsContent({
     .flatMap(({ options }) => options)
     .find((option) => option.key === pager.page)
   const pageControl = pageOption ? WORKSPACE_OPTION_CONTROLS[pageOption.key] : null
+  // A page whose option just disappeared (e.g. Projects after clearing its last filter) must still slide out.
+  const { page: pagedKey, close: closePage } = pager
+  useEffect(() => {
+    if (pagedKey !== null && !pageOption) {
+      closePage()
+    }
+  }, [closePage, pageOption, pagedKey])
   // Back from a page returns to the main sheet; the drawer's own claim closes it from there.
   useBackClaim(
     pageOption

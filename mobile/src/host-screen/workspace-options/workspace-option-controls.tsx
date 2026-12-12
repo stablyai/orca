@@ -119,7 +119,26 @@ function HostsPage({ controller, hosts }: WorkspaceOptionProps) {
 function projectsValue({ controller }: WorkspaceOptionProps, t: Translate): string {
   const repos = controller.sectionsResult.uniqueRepos
   const selected = controller.state.view.filters.filterRepoIds
-  const checked = selected.length === 0 ? repos : repos.filter((repo) => selected.includes(repo.id))
+  // A filter saved per host holds only some copies, so hosts, not projects, are what it narrows.
+  const selectedHosts = repos.reduce(
+    (count, repo) => count + repo.repoIds.filter((id) => selected.includes(id)).length,
+    0
+  )
+  const totalHosts = repos.reduce((count, repo) => count + repo.repoIds.length, 0)
+  const anyPartial = repos.some((repo) => {
+    const here = repo.repoIds.filter((id) => selected.includes(id)).length
+    return here > 0 && here < repo.repoIds.length
+  })
+  if (anyPartial) {
+    return t('hostScreen.workspaceOptionControls.selectedCount', '{{count}} of {{total}}', {
+      count: selectedHosts,
+      total: totalHosts
+    })
+  }
+  const checked =
+    selected.length === 0
+      ? repos
+      : repos.filter((repo) => repo.repoIds.some((id) => selected.includes(id)))
   return checklistValue(
     checked.map((repo) => repo.name),
     repos.length,
@@ -161,15 +180,37 @@ function ProjectsPage({ controller }: WorkspaceOptionProps) {
           checked={selected.length === 0}
           onPress={() => settings.setFilter('filterRepoIds', [])}
         />
-        {repos.map((repo) => (
-          <CheckRow
-            key={repo.key}
-            label={repo.name}
-            checked={selected.includes(repo.id)}
-            onPress={() => settings.toggleRepoFilter(repo.id)}
-            leading={<View style={[styles.filterRepoDot, { backgroundColor: repo.color }]} />}
-          />
-        ))}
+        {repos.map((repo) => {
+          const selectedHere = repo.repoIds.filter((id) => selected.includes(id))
+          const checked = selectedHere.length === repo.repoIds.length
+          // A filter saved per host selects only part of the project's copies.
+          const partial = selectedHere.length > 0 && !checked
+          return (
+            <CheckRow
+              key={repo.key}
+              label={repo.name}
+              detail={
+                partial
+                  ? t(
+                      'hostScreen.workspaceOptionControls.selectedCount',
+                      '{{count}} of {{total}}',
+                      { count: selectedHere.length, total: repo.repoIds.length }
+                    )
+                  : undefined
+              }
+              checked={checked}
+              onPress={() =>
+                settings.setFilter(
+                  'filterRepoIds',
+                  checked
+                    ? selected.filter((id) => !repo.repoIds.includes(id))
+                    : [...selected, ...repo.repoIds.filter((id) => !selected.includes(id))]
+                )
+              }
+              leading={<View style={[styles.filterRepoDot, { backgroundColor: repo.color }]} />}
+            />
+          )
+        })}
       </ListGroup>
     </>
   )

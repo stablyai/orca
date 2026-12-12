@@ -227,7 +227,8 @@ export function useHostScreenController({
     () =>
       summarizeActiveWorkspaceFilters(
         state.view.filters,
-        uniqueRepos.map((repo) => repo.id),
+        // Every host copy, so a filter saved on a non-first copy still counts its project.
+        uniqueRepos.flatMap((repo) => repo.repoIds),
         hiddenProjects.isProjectHidden
       ),
     [state.view.filters, uniqueRepos, hiddenProjects]
