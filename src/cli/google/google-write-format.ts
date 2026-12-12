@@ -9,7 +9,7 @@ import type {
   GmailSendView
 } from '../../shared/google/google-write-types'
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
-import { eventLine, formatNow, formatWhen } from './google-read-format'
+import { accountFlag, eventLine, formatNow, formatWhen } from './google-read-format'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 /** The mail's subject and people, as Google holds them, fenced. */
@@ -38,11 +38,12 @@ export function formatGmailDraft(view: GmailDraftView): string {
   const what =
     view.kind === 'reply' ? 'Reply draft' : view.kind === 'forward' ? 'Forward draft' : 'Draft'
   const cli = resolveInvokedCliCommand()
+  const account = accountFlag(view.account)
   return [
     `${what} ${view.ref} ${view.updated ? 'updated' : 'saved'} for ${view.account} in ${view.threadRef}, not sent.`,
     mailContent(view),
     `Open: ${view.link}`,
-    `Send: ${cli} gmail send ${view.ref}   Revise: ${cli} gmail draft --draft ${view.ref} …`
+    `Send: ${cli} gmail send ${view.ref}${account}   Revise: ${cli} gmail draft --draft ${view.ref}${account} …`
   ].join('\n')
 }
 
