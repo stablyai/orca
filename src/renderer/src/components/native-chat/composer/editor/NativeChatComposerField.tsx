@@ -336,13 +336,18 @@ export function NativeChatComposerField({
                           idleHint ??
                           nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
                 }
-                // Let layout handle wrapping and touch targets; scroll after eight lines (a launch prompt: one line growing to six; a queued edit: one line growing to eight) without JavaScript measurement.
+                // Let layout handle wrapping and touch targets without JS measurement: docked chat caps at 50% of the pane (8–20 lines, yielding on short panes so the transcript keeps ~96px); launch prompt caps at 6 lines; queued edit at 8 lines.
                 // An empty launch prompt also grows to fit a wrapping placeholder: a paragraph-wide float that keeps its height, with a zero-width margin box so the caret line stays put.
                 className={cn(
                   'w-full bg-transparent px-2 py-1 text-sm outline-none',
                   launch
                     ? 'min-h-7 max-h-[calc(6lh+0.5rem)] text-foreground placeholder:text-muted-foreground [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:mr-[-100%]'
-                    : 'max-h-[calc(8lh+0.5rem)] text-chat-foreground-strong placeholder:text-chat-foreground-faint [[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:has([data-native-chat-question-card])_&]:max-h-[calc(3lh+0.5rem)]',
+                    : [
+                        editSession
+                          ? 'max-h-[calc(8lh+0.5rem)]'
+                          : 'max-h-[min(clamp(calc(8lh+0.5rem),50cqh,calc(20lh+0.5rem)),max(3rem,calc(100cqh-12rem)))]',
+                        'text-chat-foreground-strong placeholder:text-chat-foreground-faint [[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:has([data-native-chat-question-card])_&]:max-h-[calc(3lh+0.5rem)]'
+                      ],
                   // Under its own row of images, the message box gives up lines before the
                   // transcript does, keeping 72 px: its height is its text up to that cap, so a
                   // short message stays short. A queued edit keeps its own height.
