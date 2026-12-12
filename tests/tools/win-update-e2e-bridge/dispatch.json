@@ -1,5 +1,5 @@
 {
-  "action": "run-part-a",
+  "action": "idle",
   "bridge_ref": "6d43bb093646ea800145c2c01eb616426fc32e13",
   "azure_signing_run_id": "48944919238",
   "azure_signing_artifact_name": "azure-signed-e2etest-48944919238",
@@ -8,5 +8,5 @@
   "real_stable_tag": "v1.4.306",
   "skipper_stable_tag": "v1.4.305",
   "arches": "both",
-  "dry_run_nonce": 12
+  "dry_run_nonce": 14
 }
