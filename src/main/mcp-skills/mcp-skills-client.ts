@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { spawnProcess } from '@orca/process-host'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { forceTerminateProcessTree } from '@orca/process-host/process-tree-termination'
@@ -69,7 +70,9 @@ function settle(message: Record<string, unknown>, httpStatus: number | null = nu
   if (error) {
     throw new McpSkillsRequestError(
       typeof error.code === 'number' ? error.code : null,
-      typeof error.message === 'string' ? error.message.slice(0, 300) : 'request failed',
+      typeof error.message === 'string'
+        ? sliceAtCodeUnitLimit(error.message, 300)
+        : 'request failed',
       httpStatus
     )
   }
