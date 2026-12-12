@@ -8,7 +8,7 @@ type Node = { type: string; value?: string; children?: Node[] }
 
 function parseMarked(markdown: string) {
   const processor = unified().use(remarkParse).use(remarkMarkEscapedGitHubReferences)
-  return processor.runSync(processor.parse(markdown))
+  return processor.parse(markdown)
 }
 
 function linkedParagraph(markdown: string): RootContent | undefined {
