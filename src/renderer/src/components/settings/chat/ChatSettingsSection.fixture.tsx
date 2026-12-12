@@ -16,6 +16,7 @@ import { AGENT_SESSION_AGENTS_METHOD } from '../../../../../shared/agent-session
 import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { MANAGED_RUNTIME_INSTALL_RUNTIME_CAPABILITY } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
 import { AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/options/permissions/agent-session-permission-modes-capability'
+import { appStoreActions } from '@/store/actions'
 
 const FIXTURE_CAPABILITIES = [
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
@@ -33,7 +34,7 @@ function ChatSettingsPreview({
   searchEntries?: SettingsSearchEntry[]
 }): React.JSX.Element | null {
   const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   return settings ? (
     <ActiveSettingsSectionProvider value="chat">
       <ChatSettingsSection

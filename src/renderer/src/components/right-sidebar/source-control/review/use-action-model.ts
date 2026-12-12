@@ -16,7 +16,7 @@ type DropdownInput = Parameters<typeof resolveDropdownItems>[0]
 
 export function useSourceControlActionModel({
   grouped,
-  commitMessage,
+  hasCommitMessage,
   unresolvedConflictCount,
   isCommitting,
   isRemoteOperationActive,
@@ -45,7 +45,7 @@ export function useSourceControlActionModel({
   suppressPullAfterRebase
 }: {
   grouped: SourceControlEntryGroups
-  commitMessage: string
+  hasCommitMessage: boolean
   unresolvedConflictCount: number
   isCommitting: boolean
   isRemoteOperationActive: boolean
@@ -104,7 +104,7 @@ export function useSourceControlActionModel({
         hasUnstagedChanges,
         hasStageableChanges,
         hasPartiallyStagedChanges,
-        hasMessage: commitMessage.trim().length > 0,
+        hasMessage: hasCommitMessage,
         hasUnresolvedConflicts: unresolvedConflictCount > 0,
         isCommitting,
         isRemoteOperationActive: isRemoteOperationActive || isAbortingOperation,
@@ -123,7 +123,7 @@ export function useSourceControlActionModel({
       }),
     [
       suppressPullAfterRebase,
-      commitMessage,
+      hasCommitMessage,
       grouped.staged.length,
       hasStageableChanges,
       hasUnstagedChanges,
@@ -156,7 +156,7 @@ export function useSourceControlActionModel({
         hasUnstagedChanges,
         hasStageableChanges,
         hasPartiallyStagedChanges,
-        hasMessage: commitMessage.trim().length > 0,
+        hasMessage: hasCommitMessage,
         hasUnresolvedConflicts: unresolvedConflictCount > 0,
         isCommitting,
         isRemoteOperationActive: isRemoteOperationActive || isAbortingOperation,
@@ -194,7 +194,7 @@ export function useSourceControlActionModel({
     branchName,
     branchSummary?.commitsAhead,
     branchSummary?.status,
-    commitMessage,
+    hasCommitMessage,
     grouped.staged.length,
     hasPartiallyStagedChanges,
     hasStageableChanges,
@@ -232,7 +232,7 @@ export function useSourceControlActionModel({
         hasUnstagedChanges,
         hasStageableChanges,
         hasPartiallyStagedChanges,
-        hasMessage: commitMessage.trim().length > 0,
+        hasMessage: hasCommitMessage,
         hasUnresolvedConflicts: unresolvedConflictCount > 0,
         isCommitting,
         isRemoteOperationActive: isRemoteOperationActive || isAbortingOperation,
@@ -261,7 +261,7 @@ export function useSourceControlActionModel({
       suppressPullAfterRebase,
       primaryAction.disabled,
       primaryAction.kind,
-      commitMessage,
+      hasCommitMessage,
       grouped.staged.length,
       hasStageableChanges,
       hasUnstagedChanges,

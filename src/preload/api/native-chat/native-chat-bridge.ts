@@ -13,6 +13,15 @@ import {
   type NativeChatVisualTheme
 } from '../../../shared/native-chat/visuals/native-chat-visual-shell'
 
+const nativeChatAppendedListeners = new Map<string, (frame: NativeChatSubscriptionFrame) => void>()
+
+function dispatchNativeChatAppended(
+  _event: Electron.IpcRendererEvent,
+  payload: NativeChatAppendedPayload
+): void {
+  nativeChatAppendedListeners.get(payload.subscriptionId)?.(payload.frame)
+}
+
 export const nativeChatApi = {
   // Acknowledge the in-memory snapshot before guest creation can start its preload.
   publishVisualGuestTheme: (theme: NativeChatVisualTheme): void => {
@@ -46,15 +55,23 @@ export const nativeChatApi = {
     },
     onFrame: (frame: NativeChatSubscriptionFrame) => void
   ): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, payload: NativeChatAppendedPayload) => {
-      if (payload.subscriptionId === args.subscriptionId) {
-        onFrame(payload.frame)
-      }
+    if (nativeChatAppendedListeners.size === 0) {
+      ipcRenderer.on('nativeChat:appended', dispatchNativeChatAppended)
     }
-    ipcRenderer.on('nativeChat:appended', listener)
+    nativeChatAppendedListeners.set(args.subscriptionId, onFrame)
     ipcRenderer.send('nativeChat:subscribe', args)
+    let unsubscribed = false
     return () => {
-      ipcRenderer.removeListener('nativeChat:appended', listener)
+      if (unsubscribed) {
+        return
+      }
+      unsubscribed = true
+      if (nativeChatAppendedListeners.get(args.subscriptionId) === onFrame) {
+        nativeChatAppendedListeners.delete(args.subscriptionId)
+      }
+      if (nativeChatAppendedListeners.size === 0) {
+        ipcRenderer.removeListener('nativeChat:appended', dispatchNativeChatAppended)
+      }
       ipcRenderer.send('nativeChat:unsubscribe', { subscriptionId: args.subscriptionId })
     }
   },

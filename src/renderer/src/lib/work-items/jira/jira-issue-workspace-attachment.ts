@@ -1,7 +1,3 @@
-import {
-  withWorkspaceActivityStamps,
-  type WorkspaceActivityStampSlots
-} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import type { JiraIssue, JiraSite } from '../../../../../shared/jira/jira-types'
 import {
   getMatchingJiraSites,
@@ -93,17 +89,12 @@ export function buildJiraIssueWorkspaceAttachmentIndex(
 export function findJiraIssueWorkspaceAttachmentsInIndex(
   index: JiraIssueWorkspaceAttachmentIndex,
   issue: JiraIssue,
-  activityStamps: WorkspaceActivityStampSlots,
   source?: TaskSourceContext | null
 ): readonly Worktree[] {
-  const matches = (index.get(issue.key.toUpperCase()) ?? []).filter((workspace) =>
+  return (index.get(issue.key.toUpperCase()) ?? []).filter((workspace) =>
     getWorkspaceAttachments(workspace).some((item) =>
       jiraAttachmentMatchesIssue(item, issue, source)
     )
-  )
-  // Why stamps on the matches only: the index stays keyed on records, and live activity orders them.
-  return withWorkspaceActivityStamps(matches, activityStamps).toSorted(
-    (a, b) => b.lastActivityAt - a.lastActivityAt
   )
 }
 
