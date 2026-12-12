@@ -6549,7 +6549,7 @@
                 "message": "El uso de Codex se actualizará la próxima vez que ejecutes Codex."
               }
             },
-            "remoteOwnerNotConfigured": "No configurado en {{server}}",
+            "remoteOwnerNotConfigured": "No configurado",
             "remoteOwnerSignInSavedHere": "Su inicio de sesión solo está guardado en este equipo.",
             "claudeNoUsageFromHost": "Sin uso desde {{server}}",
             "claudeUnknownOnHost": "El uso de Claude no está disponible desde {{server}}. Puede que no haya una sesión iniciada allí o que use facturación por clave de API.",

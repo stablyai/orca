@@ -7684,7 +7684,7 @@
             "f8b8dbed85": "Данные об использовании недоступны",
             "remoteOwnerUnreachable": "Данные об использовании недоступны — нет связи с {{server}}",
             "remoteOwnerNoUsage": "Данные об использовании недоступны — {{server}} не передаёт их. Обновите Orca на этом сервере.",
-            "remoteOwnerNotConfigured": "Не настроено на {{server}}",
+            "remoteOwnerNotConfigured": "Не настроено",
             "claudeNoUsageFromHost": "Нет данных об использовании с {{server}}",
             "claudeUnknownOnHost": "Данные об использовании Claude недоступны с {{server}}. Возможно, там не выполнен вход или используется оплата по API-ключу.",
             "remoteOwnerSignInSavedHere": "Данные входа сохранены только на этом компьютере.",
