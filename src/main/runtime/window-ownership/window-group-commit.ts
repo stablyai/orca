@@ -46,6 +46,8 @@ export type CommitExtra = {
     | undefined
   /** A window the commit gives tabs to: dead before or inside the write, nothing is written. */
   readonly liveTarget?: string
+  /** Optional revalidation run right before committing (e.g. crash recovery aborts if renderer recovered). */
+  readonly beforeCommit?: () => boolean
 }
 
 export function noClaimChange(windows: readonly WindowClaims[]): WindowClaimMutationResult {
@@ -102,6 +104,9 @@ function commitGroups(
     state.readWorkspace = (key) => (key === ws ? written : previousRead(key))
   }
   try {
+    if (extra.beforeCommit && !extra.beforeCommit()) {
+      return { ok: false, code: 'commit_failed' }
+    }
     const result = commitOwnershipTransferSync({
       state,
       ports,

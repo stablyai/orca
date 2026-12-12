@@ -60,11 +60,9 @@ export async function runReleaseDeadSecondaryWindow(params: {
 }): Promise<void> {
   const { state, ports, windowKey, quiesceTimeoutMs, targetReadyTimeoutMs, groups } = params
   const expectedRendererId = params.expectedRendererId ?? null
-  if (
-    windowKey === MAIN_WINDOW_KEY ||
-    state.frozenForQuit ||
-    !isTargetRendererStillDead(ports, windowKey, expectedRendererId)
-  ) {
+  const stillDead = (): boolean =>
+    !state.frozenForQuit && isTargetRendererStillDead(ports, windowKey, expectedRendererId)
+  if (windowKey === MAIN_WINDOW_KEY || !stillDead()) {
     return
   }
   const claims = state.claimsByWindow.get(windowKey)
@@ -77,7 +75,7 @@ export async function runReleaseDeadSecondaryWindow(params: {
       logLabel: 'renderer crash recovery'
     })
     // Abort without releasing or destroying if the secondary recovered or was replaced while awaiting main.
-    if (state.frozenForQuit || !isTargetRendererStillDead(ports, windowKey, expectedRendererId)) {
+    if (!stillDead()) {
       return
     }
     await runWindowClosedTransfer({
@@ -87,10 +85,11 @@ export async function runReleaseDeadSecondaryWindow(params: {
       bounds: null,
       quiesceTimeoutMs,
       skipQuiesce: true,
+      beforeCommit: stillDead,
       groups
     })
   }
-  if (!state.frozenForQuit && isTargetRendererStillDead(ports, windowKey, expectedRendererId)) {
+  if (stillDead()) {
     ports.windows.destroyWindow(windowKey)
   }
 }

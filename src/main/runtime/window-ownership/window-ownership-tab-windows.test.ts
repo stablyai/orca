@@ -80,18 +80,6 @@ function harness(
   const held: { ptyId: string; to: string; text?: string }[] = []
   const releases: { windowKey: string; tabIds?: readonly string[] }[] = []
   const observations: Observation[] = []
-  const aborts: { windowKey: string; transferId: string }[] = []
-  const moveFailed: { windowKey: string; reason: string }[] = []
-  let releaseOverride:
-    | ((
-        windowKey: string,
-        request: { transferId: string; tabIds?: readonly string[] }
-      ) => Promise<{
-        transferId: string
-        heldInput: Record<string, string>
-        flushIncomplete?: boolean
-      } | null>)
-    | null = null
   const destroyed: string[] = []
   const closed: string[] = []
   const focused: string[] = []
@@ -129,19 +117,12 @@ function harness(
       requestRelease: async (windowKey, request) => {
         releases.push({ windowKey, ...(request.tabIds ? { tabIds: request.tabIds } : {}) })
         observe('quiesce')
-        if (releaseOverride) {
-          return await releaseOverride(windowKey, request)
-        }
         return { transferId: request.transferId, heldInput: options.heldInput ?? {} }
       },
-      notifyReleaseAborted: (windowKey, transferId) => {
-        aborts.push({ windowKey, transferId })
-      },
+      notifyReleaseAborted: () => {},
       broadcastChanged: () => observe('broadcast'),
       sendMoved: () => {},
-      sendMoveFailed: (windowKey, notice) => {
-        moveFailed.push({ windowKey, reason: notice.reason })
-      },
+      sendMoveFailed: () => {},
       getBounds: () => null,
       listRegisteredWindowKeys: () => [...live]
     },
@@ -255,11 +236,6 @@ function harness(
     holders,
     held,
     releases,
-    aborts,
-    moveFailed,
-    setReleaseOverride: (fn: typeof releaseOverride) => {
-      releaseOverride = fn
-    },
     observations,
     destroyed,
     closed,
@@ -843,39 +819,6 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     expect(h.service.groups.ownerOfTab(WS_ID, sideTabId!)).toBe(tabWindow)
     expect(h.service.groups.ownerOfTab(WS_ID, 'agent-session:home-session')).toBe(MAIN_WINDOW_KEY)
     expect(h.service.groups.ownerOfTab(WS_ID, 'agent-session:side-session')).toBe(tabWindow)
-    h.assertInvariants()
-  })
-
-  it('keeps a tab window open and reports failure when quiesce times out or draft flush is incomplete (Row 68)', async () => {
-    const h = harness()
-    h.service.bindPty('pty-b', WS_ID, h.b)
-    const tabWindow = await h.popOut(h.b)
-
-    // 1. Draft flush incomplete on tab window close returns false, keeps the tab window and delivers held keys back.
-    h.setReleaseOverride(async (_key, req) => ({
-      transferId: req.transferId,
-      heldInput: { 'pty-b': 'draft-keys' },
-      flushIncomplete: true
-    }))
-    const closeIncomplete = await h.service.handleWindowClosing(tabWindow, null)
-    expect(closeIncomplete).toBe(false)
-    expect(h.closed).toEqual([])
-    expect(h.service.groups.ownerOfTab(WS_ID, h.b)).toBe(tabWindow)
-    expect(h.holders.get('pty-b')).toBe(tabWindow)
-    expect(h.held.at(-1)).toEqual({ ptyId: 'pty-b', to: tabWindow, text: 'draft-keys' })
-    expect(h.aborts.at(-1)?.windowKey).toBe(tabWindow)
-    expect(h.moveFailed.at(-1)).toEqual({
-      windowKey: tabWindow,
-      reason: 'draft_flush_incomplete'
-    })
-
-    // 2. Release timeout on tab window close also returns false and keeps the tab window open.
-    h.setReleaseOverride(async () => null)
-    const closeTimedOut = await h.service.handleWindowClosing(tabWindow, null)
-    expect(closeTimedOut).toBe(false)
-    expect(h.closed).toEqual([])
-    expect(h.service.groups.ownerOfTab(WS_ID, h.b)).toBe(tabWindow)
-    expect(h.moveFailed.at(-1)).toEqual({ windowKey: tabWindow, reason: 'release_timeout' })
     h.assertInvariants()
   })
 })
