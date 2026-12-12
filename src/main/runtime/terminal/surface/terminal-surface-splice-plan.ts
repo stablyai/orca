@@ -12,6 +12,7 @@ import {
   replaceWorkspaceSurfaces,
   type AssembledSurfaces
 } from './terminal-surface-splice'
+import { replaceWorkspaceSurfacesBatchStructural } from './terminal-surface-assembled'
 
 export function shareMatchesHeldTabOrPty(
   share: WorkspaceSurfaces,
@@ -94,21 +95,50 @@ export function buildNextAssembledShares(args: {
     ownedAdditions = []
   } = args
   if (ownedDeletions.length === 0 && ownedAdditions.length === 0) {
+    if (replaced.length === 0) {
+      return { current, assembledFrom, shareIndexByKey, spillIndexByKey }
+    }
     const nextShares = [...assembledFrom]
     for (const { slot, newShare } of replaced) {
       nextShares[slot] = newShare
     }
+    if (replaced.length === 1) {
+      const nextCurrent = replaceWorkspaceSurfaces(
+        current,
+        assembledFrom,
+        nextShares,
+        replaced[0]!.slot,
+        replaced[0]!.oldShare,
+        replaced[0]!.newShare
+      )
+      return { current: nextCurrent, assembledFrom: nextShares, shareIndexByKey, spillIndexByKey }
+    }
+    const sameWorktrees = replaced.every(
+      ({ oldShare, newShare }) => oldShare.worktreeId === newShare.worktreeId
+    )
+    const worktreeIds = sameWorktrees
+      ? current.worktreeIds
+      : new Set(nextShares.map((share) => share.worktreeId))
     const nextCurrent =
-      replaced.length === 1
-        ? replaceWorkspaceSurfaces(
-            current,
-            assembledFrom,
-            nextShares,
-            replaced[0]!.slot,
-            replaced[0]!.oldShare,
-            replaced[0]!.newShare
-          )
-        : assembleWorkspaceSurfaces(nextShares)
+      replaceWorkspaceSurfacesBatchStructural(current, nextShares, replaced, worktreeIds) ??
+      assembleWorkspaceSurfaces(nextShares)
+    const removedTabs: RuntimeSyncedTab[] = []
+    const addedTabs: RuntimeSyncedTab[] = []
+    const removedLeaves: RuntimeSyncedLeaf[] = []
+    const addedLeaves: RuntimeSyncedLeaf[] = []
+    for (const { oldShare, newShare } of replaced) {
+      removedTabs.push(...oldShare.tabs)
+      addedTabs.push(...newShare.tabs)
+      removedLeaves.push(...oldShare.leaves)
+      addedLeaves.push(...newShare.leaves)
+    }
+    recordSurfaceDelta(current, nextCurrent, {
+      removedTabs,
+      addedTabs,
+      removedLeaves,
+      addedLeaves,
+      changedWorktreeId: null
+    })
     return { current: nextCurrent, assembledFrom: nextShares, shareIndexByKey, spillIndexByKey }
   }
   const deletedSlots = new Set(ownedDeletions.map((deletion) => deletion.slot))

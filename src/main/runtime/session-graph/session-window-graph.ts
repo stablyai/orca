@@ -87,6 +87,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
       if (incrementalResult !== null) {
         mobileSessionResyncWorktrees = incrementalResult
       } else {
+        this.beginFullWindowGraphInstall()
         const { tabs: previousTabs, leaves: previousLeaves } = this
         const graphWasReady = this.graphStatus === 'ready'
         this.terminalIdentity.replaceTabs(graph.tabs)
@@ -183,6 +184,9 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
           nextLeaves.set(leafKey, nextLeaf)
           if (nextLeaf.ptyId) {
             nextPtyIds.add(nextLeaf.ptyId)
+            if (leaf.ptyId === null) {
+              this.provisionalRetainedLeafKeys.add(leafKey)
+            }
           }
 
           // Main-owned pane presence does not prove its terminal is connected.
@@ -228,6 +232,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
             onProcesslessLeafDropped: this.leafRecordReuse.noteProcesslessChange,
             unbindLeaf: (leafKey) => this.terminalIdentity.unbindLeaf(leafKey),
             carrySleptLeafHandle: (leafKey, leaves) => this.carrySleptLeafHandle(leafKey, leaves),
+            onReloadPreservedLeaf: (leafKey) => this.provisionalRetainedLeafKeys.add(leafKey),
             invalidateLeafHandle: (leafKey) => this.invalidateLeafHandle(leafKey)
           })
         }

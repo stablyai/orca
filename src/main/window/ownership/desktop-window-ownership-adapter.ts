@@ -128,6 +128,7 @@ export function installDesktopWindowOwnershipAdapter(
         const entry = appWindowByKey(windowKey)
         return entry ? entry.window.isFocused() : false
       },
+      getWindowId: (windowKey) => appWindowByKey(windowKey)?.window.id ?? null,
       openMainWindow: async () => {
         try {
           return await openMainWindowIfAvailable()

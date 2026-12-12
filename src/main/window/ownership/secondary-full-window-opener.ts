@@ -82,7 +82,8 @@ export function seedAndResolveNewSecondaryWindowBounds(params: {
         editorFontZoomLevel: mainEditorZoom,
         nativeChatFontSize: mainChatFontSize
       },
-      initialWidth
+      initialWidth,
+      kind
     )
   )
   return resolvedBounds

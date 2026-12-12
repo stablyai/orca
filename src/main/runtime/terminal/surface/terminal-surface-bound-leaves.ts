@@ -34,6 +34,50 @@ export function spliceBoundLeavesForSlot(
   return { boundLeaves, boundCountBySlot }
 }
 
+export function spliceBoundLeavesForSlots(
+  prevBoundLeaves: readonly RuntimeSyncedLeaf[],
+  prevBoundCountBySlot: readonly number[],
+  replacements: readonly { slot: number; newShare: WorkspaceSurfaces }[]
+): { boundLeaves: readonly RuntimeSyncedLeaf[]; boundCountBySlot: readonly number[] } {
+  let anyBoundChanged = false
+  const bySlot = new Map<number, RuntimeSyncedLeaf[]>()
+  for (const { slot, newShare } of replacements) {
+    const bound: RuntimeSyncedLeaf[] = []
+    for (let i = 0; i < newShare.leaves.length; i++) {
+      const leaf = newShare.leaves[i]!
+      if (leaf.ptyId !== null) {
+        bound.push(leaf)
+      }
+    }
+    if ((prevBoundCountBySlot[slot] ?? 0) > 0 || bound.length > 0) {
+      anyBoundChanged = true
+    }
+    bySlot.set(slot, bound)
+  }
+  if (!anyBoundChanged) {
+    return { boundLeaves: prevBoundLeaves, boundCountBySlot: prevBoundCountBySlot }
+  }
+  const boundCountBySlot = [...prevBoundCountBySlot]
+  const boundLeaves: RuntimeSyncedLeaf[] = []
+  let offset = 0
+  for (let slot = 0; slot < prevBoundCountBySlot.length; slot++) {
+    const prevCount = prevBoundCountBySlot[slot]!
+    const replacedBound = bySlot.get(slot)
+    if (replacedBound !== undefined) {
+      boundCountBySlot[slot] = replacedBound.length
+      for (let i = 0; i < replacedBound.length; i++) {
+        boundLeaves.push(replacedBound[i]!)
+      }
+    } else {
+      for (let i = 0; i < prevCount; i++) {
+        boundLeaves.push(prevBoundLeaves[offset + i]!)
+      }
+    }
+    offset += prevCount
+  }
+  return { boundLeaves, boundCountBySlot }
+}
+
 export function removeBoundLeavesForSlots(
   prevBoundLeaves: readonly RuntimeSyncedLeaf[],
   prevBoundCountBySlot: readonly number[],

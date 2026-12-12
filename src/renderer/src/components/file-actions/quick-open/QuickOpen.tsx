@@ -119,11 +119,13 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     }
   }
 
-  const effectiveTarget = useMemo(
-    () =>
-      files.includes(deferredQuery.trim()) ? { pathQuery: deferredQuery.trim() } : parsedTarget,
-    [files, deferredQuery, parsedTarget]
-  )
+  const effectiveTarget = useMemo(() => {
+    const trimmed = deferredQuery.trim()
+    if (parsedTarget.pathQuery === trimmed) {
+      return parsedTarget
+    }
+    return files.includes(trimmed) ? { pathQuery: trimmed } : parsedTarget
+  }, [files, deferredQuery, parsedTarget])
   const filtered = useMemo(() => {
     if (isSymbolMode) {
       return []

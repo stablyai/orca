@@ -22,6 +22,7 @@ import type {
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+import type { ReportedEditorFile } from '../../../shared/workspace-layout/workspace-layout-reported-view'
 import type {
   OtherWindowTabOverview,
   OwnershipMoveFailedNotice,
@@ -66,6 +67,7 @@ export type WindowOwnershipWindowPort = {
   /** Carry per-bot sidebar fold state across windows before closing sources or broadcasting claims. */
   onBotMovesCommitted?(moves: readonly BotFoldMove[]): void
   getBounds(windowKey: string): WindowBoundsRect | null
+  getWindowId?(windowKey: string): number | null
   listRegisteredWindowKeys(): readonly string[]
 }
 
@@ -90,8 +92,17 @@ export type WindowOwnershipLayoutPort = {
   tabLabel?(ws: WorkspaceIdentity, tabId: string): string | null
   /** Every tab of one split workspace for Cmd+J's cross-window overview. */
   readWorkspaceTabOverview?(
-    ws: WorkspaceIdentity
+    ws: WorkspaceIdentity,
+    options?: {
+      readonly reportedEditorFilesForGroup?: (
+        groupId: string
+      ) => Readonly<Record<string, ReportedEditorFile>> | undefined
+    }
   ): readonly Omit<OtherWindowTabOverview, 'windowKey'>[]
+  reportedEditorFiles?(
+    workspaceKey: string,
+    windowId: number
+  ): Readonly<Record<string, ReportedEditorFile>> | undefined
   /** True when the workspace's host layout is loaded, so a missing workspace is gone, not unloaded. */
   hasLayoutPartition?(ws: WorkspaceIdentity): boolean
   /**

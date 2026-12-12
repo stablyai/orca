@@ -86,11 +86,19 @@ export function resolveInitialSecondaryWindowBounds(params: {
   }
 }
 
-/** Newly opened secondary windows start with the right sidebar closed unless the window opens wide. */
+/** Newly opened tab pop-outs hide both sidebars; other secondary windows keep the left sidebar and open the right only when wide. */
 export function resolveInitialSecondaryWindowChromeUI(
   inheritedUI: WindowChromeUIState,
-  initialWidth: number
+  initialWidth: number,
+  kind: SecondaryAppWindowKind
 ): WindowChromeUIState {
+  if (kind === 'tab') {
+    return {
+      ...inheritedUI,
+      sidebarOpen: false,
+      rightSidebarOpen: false
+    }
+  }
   return {
     ...inheritedUI,
     rightSidebarOpen:
