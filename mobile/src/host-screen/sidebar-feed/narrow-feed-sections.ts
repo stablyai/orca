@@ -1,25 +1,58 @@
 import {
-  type ComposedSearchQuery,
-  includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../../src/shared/quick-open/quick-open-path-search'
-import type { Section, Worktree } from '../../worktree/workspace-list/workspace-list-types'
+  nameSearchMatches,
+  withNameSearchTypos,
+  type NameSearchQuery
+} from '../../../../src/shared/palette-match/name-search-match'
+import type {
+  Section,
+  Worktree,
+  WorkspaceListItem
+} from '../../worktree/workspace-list/workspace-list-types'
 
-const matchesRow = (row: Worktree, query: ComposedSearchQuery): boolean =>
-  includesComposedSearchText(row.displayName.toLowerCase(), query) ||
-  includesComposedSearchText(row.branch.toLowerCase(), query) ||
-  includesComposedSearchText(row.repo.toLowerCase(), query)
+/** The headers above a row and the host it shows join its fields, so `buildserver invoicing` finds both. */
+const matchesRow = (
+  { row, view }: WorkspaceListItem,
+  query: NameSearchQuery,
+  headerTitles: readonly string[]
+): boolean =>
+  nameSearchMatches(query, [
+    row.displayName,
+    row.branch,
+    row.repo,
+    view.hostContextLabel,
+    ...headerTitles
+  ])
 
 const rowIdentity = (row: Worktree): string => `${row.hostId ?? ''}\0${row.worktreeId}`
 
-/** Narrow feed sections to `query` while preserving enclosing host and project-group headers. */
+/**
+ * Narrow feed sections to `query` while preserving enclosing host and project-group headers;
+ * typos get their turn only when no row matched exactly.
+ */
 export function narrowFeedSections(
   sections: readonly Section[],
-  query: string,
+  query: NameSearchQuery,
   hostHeaderKeys: ReadonlySet<string>,
+  headerTitlesOf: (section: Section) => readonly string[],
   extraRowMatch?: (worktree: Worktree) => boolean
 ): Section[] {
-  const searchQuery = toComposedSearchQuery(query)
+  const exact = narrowSections(sections, query, hostHeaderKeys, headerTitlesOf, extraRowMatch)
+  // An empty heading that matches is no hit, so it never blocks typo recovery for the rows.
+  const typoQuery = exact.some((section) => section.data.length > 0)
+    ? null
+    : withNameSearchTypos(query)
+  return typoQuery
+    ? narrowSections(sections, typoQuery, hostHeaderKeys, headerTitlesOf, extraRowMatch)
+    : exact
+}
+
+function narrowSections(
+  sections: readonly Section[],
+  query: NameSearchQuery,
+  hostHeaderKeys: ReadonlySet<string>,
+  headerTitlesOf: (section: Section) => readonly string[],
+  extraRowMatch: ((worktree: Worktree) => boolean) | undefined
+): Section[] {
   const result: Section[] = []
   let host: {
     section: Section
@@ -55,6 +88,7 @@ export function narrowFeedSections(
     if (keepAll) {
       return section.data
     }
+    const headerTitles = headerTitlesOf(section)
     let matchedGroupDepth = Number.POSITIVE_INFINITY
     return section.data.filter((item) => {
       const depth = item.view.lineageDepth ?? 0
@@ -68,7 +102,7 @@ export function narrowFeedSections(
         matchedGroupDepth = depth
         return true
       }
-      return matchesRow(item.row, searchQuery)
+      return matchesRow(item, query, headerTitles)
     })
   }
   const narrowed = (
@@ -82,7 +116,7 @@ export function narrowFeedSections(
   for (const section of sections) {
     if (hostHeaderKeys.has(section.key)) {
       groups.length = 0
-      const matchedByTitle = includesComposedSearchText(section.title.toLowerCase(), searchQuery)
+      const matchedByTitle = nameSearchMatches(query, [section.title])
       const data = filterData(section, matchedByTitle)
       const matchedIds = new Set(data.map((item) => rowIdentity(item.row)))
       host = {
@@ -101,8 +135,7 @@ export function narrowFeedSections(
     while (groups.length > 0 && (groups.at(-1)?.depth ?? -1) >= depth) {
       groups.pop()
     }
-    const matchedByTitle =
-      inMatchedAncestor() || includesComposedSearchText(section.title.toLowerCase(), searchQuery)
+    const matchedByTitle = inMatchedAncestor() || nameSearchMatches(query, [section.title])
     if (section.isProjectGroup) {
       const data = filterData(section, matchedByTitle)
       const folderCount = data.filter(

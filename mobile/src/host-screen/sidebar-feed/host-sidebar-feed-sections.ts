@@ -10,6 +10,7 @@ import type { GroupHeaderRow } from '../../../../src/shared/sidebar-list/row-typ
 import { PR_GROUP_LABELS } from '../../../../src/shared/workspace-view/workspace-pr-groups'
 import type { Worktree as HostWorktree } from '../../../../src/shared/worktree/types'
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
+import { prepareNameSearchQuery } from '../../../../src/shared/palette-match/name-search-match'
 import type {
   Section,
   SectionRepo,
@@ -120,9 +121,12 @@ function hostSectionKeys(
 
 export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
   const liveRowOf = indexLiveRows(sources.liveRows, sources.repoHostIdByRepoId)
-  const query = sources.search.trim().toLowerCase()
+  const query = prepareNameSearchQuery(sources.search)
   const sections: Section[] = []
+  // Each section's headers for search: its own title, and the host header above it.
+  const headerTitlesOf = new Map<Section, readonly string[]>()
   let sectionHostId: ExecutionHostId | null = null
+  let hostTitle: string | null = null
   const itemOf = (
     worktree: HostWorktree,
     hostId: ExecutionHostId,
@@ -137,7 +141,13 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
         hostId === sectionHostId ? { ...hostContext, hostContextLabel: undefined } : hostContext
     }
   }
-  const push = (section: Section) => sections.push(section)
+  const push = (section: Section) => {
+    sections.push(section)
+    headerTitlesOf.set(
+      section,
+      hostTitle && hostTitle !== section.title ? [hostTitle, section.title] : [section.title]
+    )
+  }
   const current = (): Section => {
     const last = sections.at(-1)
     if (last) {
@@ -155,6 +165,7 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
     switch (row.type) {
       case 'host-header':
         sectionHostId = row.hostId
+        hostTitle = row.label
         hostHeaderKeys.add(row.key)
         push({ key: row.key, title: row.label, count: row.count, data: [] })
         break
@@ -276,7 +287,13 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
     sources.repos ?? [],
     query
   )
-  return narrowFeedSections(sections, query, hostHeaderKeys, groupSearch.matchesRow)
+  return narrowFeedSections(
+    sections,
+    query,
+    hostHeaderKeys,
+    (section) => headerTitlesOf.get(section) ?? [section.title],
+    groupSearch.matchesRow
+  )
 }
 
 // Older hosts with unreadable feeds still list filtered worktree.ps rows in served order without headers.
