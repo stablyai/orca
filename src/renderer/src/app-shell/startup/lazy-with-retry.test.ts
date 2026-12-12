@@ -199,6 +199,147 @@ it('does not fall back to a reload when the restart backup or checkpoint refused
   expect(recoveryWindow.reload).not.toHaveBeenCalled()
 })
 
+it('restarts instead of reloading when the bundle is replaced while the checkpoint is pending', async () => {
+  const { load, ChunkError } = await freshLoader()
+  let replaced = false
+  const isInstalledBundleReplaced = vi.fn(async () => replaced)
+  const restart = vi.fn(async () => {
+    setTimeout(() => window.dispatchEvent(new Event(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT)))
+  })
+  const recoveryWindow = createRecoveryWindow({
+    isInstalledBundleReplaced,
+    restart
+  })
+
+  const pending = load(chunkFailure, { retries: 0 })
+  await vi.waitFor(() => expect(recoveryWindow.checkpointStarted).toHaveBeenCalledTimes(1))
+  replaced = true
+  recoveryWindow.finishCheckpoint()
+
+  await expect(pending).rejects.toBeInstanceOf(ChunkError)
+  expect(isInstalledBundleReplaced).toHaveBeenCalledTimes(2)
+  expect(restart).toHaveBeenCalledTimes(1)
+  expect(recoveryWindow.reload).not.toHaveBeenCalled()
+})
+
+it('restarts when the bundle is replaced after an earlier reload already landed in this session', async () => {
+  const { load, ChunkError } = await freshLoader()
+  const isInstalledBundleReplaced = vi.fn(async () => true)
+  const restart = vi.fn(async () => {
+    setTimeout(() => window.dispatchEvent(new Event(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT)))
+  })
+  const recoveryWindow = createRecoveryWindow({
+    isInstalledBundleReplaced,
+    restart
+  })
+  recoveryWindow.storage.set('orca:lazy-chunk-reload-attempted', 'prior-document')
+
+  await expect(load(chunkFailure, { retries: 0 })).rejects.toBeInstanceOf(ChunkError)
+
+  expect(isInstalledBundleReplaced).toHaveBeenCalledTimes(1)
+  expect(restart).toHaveBeenCalledTimes(1)
+  expect(recoveryWindow.reload).not.toHaveBeenCalled()
+})
+
+it('contains chunk evaluation ReferenceErrors once bundle replacement is confirmed without masking genuine ones', async () => {
+  const referenceFailure = (): Promise<never> =>
+    Promise.reject(new ReferenceError('staleExport is not defined'))
+
+  // Bundle replaced + restart vetoed: chunk ReferenceError must be contained as LazyChunkLoadError.
+  {
+    const { load, ChunkError } = await freshLoader()
+    const recoveryWindow = createRecoveryWindow({
+      isInstalledBundleReplaced: async () => true,
+      restart: async () => {
+        throw new Error('checkpoint failed')
+      }
+    })
+    recoveryWindow.storage.set('orca:lazy-chunk-reload-attempted', 'prior-document')
+
+    await expect(load(referenceFailure, { retries: 0 })).rejects.toBeInstanceOf(ChunkError)
+  }
+
+  // Bundle NOT replaced: genuine application ReferenceError must still escape uncontained.
+  {
+    const { load } = await freshLoader()
+    const recoveryWindow = createRecoveryWindow({
+      isInstalledBundleReplaced: async () => false
+    })
+    recoveryWindow.storage.set('orca:lazy-chunk-reload-attempted', 'prior-document')
+
+    await expect(load(referenceFailure, { retries: 0 })).rejects.toBeInstanceOf(ReferenceError)
+  }
+})
+
+it('does not loop restarts after a refused restart in a reload-landed session', async () => {
+  const { load, ChunkError } = await freshLoader()
+  const restart = vi.fn(async () => {
+    throw new Error('checkpoint failed')
+  })
+  const recoveryWindow = createRecoveryWindow({
+    isInstalledBundleReplaced: async () => true,
+    restart
+  })
+  recoveryWindow.storage.set('orca:lazy-chunk-reload-attempted', 'prior-document')
+
+  await expect(load(chunkFailure, { retries: 0 })).rejects.toBeInstanceOf(ChunkError)
+  await expect(load(chunkFailure, { retries: 0 })).rejects.toBeInstanceOf(ChunkError)
+
+  expect(restart).toHaveBeenCalledTimes(1)
+  expect(recoveryWindow.reload).not.toHaveBeenCalled()
+})
+
+it('does not mask a pre-replacement ReferenceError if the bundle is replaced mid-checkpoint', async () => {
+  const { load } = await freshLoader()
+  let replaced = false
+  const restart = vi.fn(async () => {
+    throw new Error('checkpoint failed')
+  })
+  const recoveryWindow = createRecoveryWindow({
+    isInstalledBundleReplaced: async () => replaced,
+    restart
+  })
+
+  const pending = load(() => Promise.reject(new ReferenceError('genuine bug')), { retries: 0 })
+  await vi.waitFor(() => expect(recoveryWindow.checkpointStarted).toHaveBeenCalledTimes(1))
+  replaced = true
+  recoveryWindow.finishCheckpoint()
+
+  await expect(pending).rejects.toBeInstanceOf(ReferenceError)
+  expect(restart).toHaveBeenCalledTimes(1)
+  expect(recoveryWindow.reload).not.toHaveBeenCalled()
+})
+
+it('coalesces concurrent reload-landed failures into a single restart attempt', async () => {
+  const { load, ChunkError } = await freshLoader()
+  let resolveReplaced: (replaced: boolean) => void = () => undefined
+  const isInstalledBundleReplaced = vi.fn(
+    () =>
+      new Promise<boolean>((resolve) => {
+        resolveReplaced = resolve
+      })
+  )
+  const restart = vi.fn(async () => {
+    throw new Error('checkpoint failed')
+  })
+  const recoveryWindow = createRecoveryWindow({
+    isInstalledBundleReplaced,
+    restart
+  })
+  recoveryWindow.storage.set('orca:lazy-chunk-reload-attempted', 'prior-document')
+
+  const first = load(chunkFailure, { retries: 0 })
+  const second = load(() => Promise.reject(new ReferenceError('staleExport is not defined')), {
+    retries: 0
+  })
+  await vi.waitFor(() => expect(isInstalledBundleReplaced).toHaveBeenCalledTimes(1))
+  resolveReplaced(true)
+
+  await expect(first).rejects.toBeInstanceOf(ChunkError)
+  await expect(second).rejects.toBeInstanceOf(ChunkError)
+  expect(restart).toHaveBeenCalledTimes(1)
+})
+
 const LoadedChunk = (): null => null
 
 async function freshSharedChunkLoad(): Promise<
