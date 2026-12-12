@@ -2,8 +2,9 @@
 // faces) opening its member list, its name, a counts-only line, then the filter, gear and more.
 import { Suspense, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { MoreHorizontal, Settings, Trash2, Users } from 'lucide-react'
+import { MoreHorizontal, Settings, Trash2, Users, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -74,6 +75,7 @@ export function BotGroupPanelHeader({
   working,
   next,
   now,
+  onReturnToGroup,
   filter
 }: {
   group: BotGroup
@@ -84,6 +86,7 @@ export function BotGroupPanelHeader({
   /** The members' soonest run, said while nothing waits or works. */
   next: { bot: Bot; at: number } | null
   now: number
+  onReturnToGroup?: () => void
   filter: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -139,6 +142,15 @@ export function BotGroupPanelHeader({
         : working > 0
           ? workingText
           : idle.text
+  const statusLine = (
+    <BotPanelHostLine hostId={group.hostId} offline={offline} title={fullLine}>
+      {(compact) =>
+        members.length > 0
+          ? line(compact)
+          : t('bots.groups.panel.noMembers', 'No bots in this group')
+      }
+    </BotPanelHostLine>
+  )
   return (
     <div className="flex items-center gap-2.5 px-2 pb-1 pt-1 @max-[284px]:gap-1.5">
       <DropdownMenu>
@@ -181,56 +193,83 @@ export function BotGroupPanelHeader({
           </div>
         </DropdownMenuContent>
       </DropdownMenu>
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold leading-5">{group.name}</div>
-        <BotPanelHostLine hostId={group.hostId} offline={offline} title={fullLine}>
-          {(compact) =>
-            members.length > 0
-              ? line(compact)
-              : t('bots.groups.panel.noMembers', 'No bots in this group')
-          }
-        </BotPanelHostLine>
-      </div>
-      {filter}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={settingsLabel}
-            onClick={() => setManaging(true)}
-          >
-            <Settings />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={4}>
-          {settingsLabel}
-        </TooltipContent>
-      </Tooltip>
-      <DropdownMenu>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label={moreLabel}>
-                <MoreHorizontal />
+      <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-x-2.5 @max-[284px]:gap-x-1.5">
+        <div className="col-start-1 row-start-1 self-end truncate text-sm font-semibold leading-5">
+          {group.name}
+        </div>
+        <div className={cn('col-start-1 row-start-2 min-w-0', onReturnToGroup && 'col-span-2')}>
+          {onReturnToGroup ? (
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <div className="min-w-0 max-w-full">{statusLine}</div>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="max-w-full shrink-0"
+                aria-label={t(
+                  'bots.groups.items.returnToGroup',
+                  'Everywhere. Show items from this group'
+                )}
+                onClick={onReturnToGroup}
+              >
+                <span className="truncate">
+                  {t('bots.groups.items.filterEverywhere', 'Everywhere')}
+                </span>
+                <X aria-hidden="true" />
               </Button>
-            </DropdownMenuTrigger>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={4}>
-            {moreLabel}
-          </TooltipContent>
-        </Tooltip>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setManaging(true)}>
-            <Users />
-            {t('bots.groups.manageMembersMenu', 'Manage members…')}
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onSelect={() => void deleteGroup(group)}>
-            <Trash2 />
-            {t('bots.groups.deleteGroupMenu', 'Delete group…')}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+            </div>
+          ) : (
+            statusLine
+          )}
+        </div>
+        <div
+          className={cn(
+            'col-start-2 row-start-1 flex items-center gap-2.5 @max-[284px]:gap-1.5',
+            !onReturnToGroup && 'row-span-2'
+          )}
+        >
+          {filter}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={settingsLabel}
+                onClick={() => setManaging(true)}
+              >
+                <Settings />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {settingsLabel}
+            </TooltipContent>
+          </Tooltip>
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label={moreLabel}>
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={4}>
+                {moreLabel}
+              </TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => setManaging(true)}>
+                <Users />
+                {t('bots.groups.manageMembersMenu', 'Manage members…')}
+              </DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={() => void deleteGroup(group)}>
+                <Trash2 />
+                {t('bots.groups.deleteGroupMenu', 'Delete group…')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
       {managing ? (
         <Suspense fallback={null}>
           <LazyBotGroupMembersDialog group={group} onClose={() => setManaging(false)} />
