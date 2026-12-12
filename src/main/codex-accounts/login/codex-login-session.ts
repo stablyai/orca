@@ -138,7 +138,8 @@ async function runCodexLoginProcess(
     let timeout: ReturnType<typeof setTimeout> | null = null
     let authWatchInterval: ReturnType<typeof setInterval> | null = null
     let postAuthExitTimeout: ReturnType<typeof setTimeout> | null = null
-    let postAuthKill: Promise<void> | null = null
+    let postAuthKillStarted = false
+    let pendingPostAuthKill: Promise<void> | null = null
     const authJsonPath = join(managedHomePath, 'auth.json')
     const detachTimersAndListeners = (): void => {
       if (timeout) {
@@ -174,7 +175,7 @@ async function runCodexLoginProcess(
       }
       settled = true
       detachTimersAndListeners()
-      const pendingKill = postAuthKill ?? (kill ? invokeKillProcessTree() : null)
+      const pendingKill = pendingPostAuthKill ?? (kill ? invokeKillProcessTree() : null)
       const finish = (): void => {
         child.off('error', onError)
         void spawnConfig.interactiveLogin?.cleanup()
@@ -216,7 +217,10 @@ async function runCodexLoginProcess(
           authWatchInterval = null
         }
         postAuthExitTimeout = setTimeout(() => {
-          postAuthKill = invokeKillProcessTree()
+          postAuthKillStarted = true
+          pendingPostAuthKill = invokeKillProcessTree().finally(() => {
+            pendingPostAuthKill = null
+          })
         }, WINDOWS_LOGIN_POST_AUTH_EXIT_GRACE_MS)
       }, WINDOWS_LOGIN_AUTH_POLL_INTERVAL_MS)
     }
@@ -237,7 +241,7 @@ async function runCodexLoginProcess(
       settle(() => {
         // A forced post-auth exit remains successful unless credentials are definitively absent.
         // An unreadable snapshot cannot revoke success and trigger destructive rollback.
-        if (code === 0 || (postAuthKill !== null && readLoginAuthSnapshot(authJsonPath) !== null)) {
+        if (code === 0 || (postAuthKillStarted && readLoginAuthSnapshot(authJsonPath) !== null)) {
           resolvePromise()
           return
         }
