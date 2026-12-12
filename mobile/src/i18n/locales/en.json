@@ -8975,6 +8975,7 @@
       "copyRunId": "Copy run ID",
       "copyFailed": "Couldn’t copy",
       "searchRuns": "Search runs",
+      "searchAutomations": "Search automations",
       "filter": "Filter",
       "filterActive": "Filter, {{count}} active",
       "reset": "Reset",

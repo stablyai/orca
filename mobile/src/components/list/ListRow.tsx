@@ -25,6 +25,8 @@ export const LIST_FACE_INSET = LIST_ROW_PADDING + LIST_FACE_SLOT + spacing.md
 
 type ListRowProps = {
   title: string
+  /** Drawn in place of the title's text, e.g. with a search's matches in bold; `title` stays its label. */
+  titleContent?: ReactNode
   /** The title is a sentence (a fact, a message) and wraps rather than cutting off. */
   wrapTitle?: boolean
   /** With wrapTitle, the most lines it wraps to before it cuts off. */
@@ -32,6 +34,8 @@ type ListRowProps = {
   /** A long title loses its middle; 'email' keeps the name before "@", which tells same-domain accounts apart. */
   titleEllipsis?: 'middle' | 'email'
   subtitle?: string
+  /** Drawn in place of the subtitle's text, as `titleContent`. */
+  subtitleContent?: ReactNode
   /** The subtitle is code, e.g. a command, and is set in the monospace face. */
   subtitleMono?: boolean
   /** A subtitle that is a status to act on, e.g. "Needs sign-in", in its tone's colour. */
@@ -97,10 +101,12 @@ type ListRowProps = {
 /** One row of a grouped list: 48 pt, or 60 with a subtitle, with a trailing value, chevron, ⇕ or check. */
 export function ListRow({
   title,
+  titleContent,
   wrapTitle = false,
   titleLines,
   titleEllipsis,
   subtitle,
+  subtitleContent,
   subtitleMono = false,
   subtitleColor,
   subtitleNote,
@@ -160,7 +166,7 @@ export function ListRow({
           {titlePrefix !== undefined ? (
             <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
           ) : null}
-          {title}
+          {titleContent ?? title}
         </Text>
       )}
       {subtitle !== undefined ? (
@@ -179,7 +185,7 @@ export function ListRow({
                 {' · '}
               </>
             ) : null}
-            {subtitle}
+            {subtitleContent ?? subtitle}
             {subtitleNote ? (
               <Text style={{ color: subtitleNote.color }}>{` · ${subtitleNote.text}`}</Text>
             ) : null}

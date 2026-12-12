@@ -6730,6 +6730,7 @@
       "copyRunId": "Скопировать ID запуска",
       "copyFailed": "Не удалось скопировать",
       "searchRuns": "Поиск запусков",
+      "searchAutomations": "Поиск автоматизаций",
       "filter": "Фильтр",
       "filterActive": "Фильтр, активно: {{count}}",
       "reset": "Сбросить",
