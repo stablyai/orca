@@ -35,9 +35,11 @@ type RunSession = { targets: readonly RunTarget[]; shownKeys: readonly string[] 
 
 /** Bottom-right toast offering the user's own agent CLI updates, then following the run it starts. */
 export function AgentCliUpdateCard({
-  gate
+  gate,
+  inviteOnly = false
 }: {
   gate?: 'standard' | 'invite' | 'seen'
+  inviteOnly?: boolean
 }): React.JSX.Element | null {
   const groups = useAgentCliUpdateGroups()
   const prefersReducedMotion = usePrefersReducedMotion()
@@ -152,6 +154,9 @@ export function AgentCliUpdateCard({
         onFinish={finishInvite}
       />
     )
+  }
+  if (inviteOnly) {
+    return null
   }
   const startable = offerRows.filter(agentCliUpdateStartable)
   const hostLabels = new Map(groups.map((group) => [group.hostKey, group.label]))
