@@ -132,7 +132,8 @@ describe('Claude question box mail hold', () => {
     const stagedFrame = () => ({ lines: [RULE, `❯ ${pane.staged()}`, RULE], draft: pane.staged() })
     let frame: RuntimeTerminalProjection = { lines: COMPOSER }
     const write = (ptyId: string, data: string): boolean => {
-      pane.write(ptyId, data)
+      // The harness types its write spy as a bare vi.fn(), so call it through Reflect to stay typed.
+      Reflect.apply(pane.write, undefined, [ptyId, data])
       frame = data === '\r' ? { lines: COMPOSER } : stagedFrame()
       return true
     }
