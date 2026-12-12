@@ -7,6 +7,7 @@ import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
 import type { DeviceEntry } from './pairing/device-entry'
 import type { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
+import { isRenderedBrowserPageMethod } from '../../mobile-desktop-relay/hosted-browser-page-route'
 import {
   admitRuntimeClientRelay,
   type RuntimeClientRelayAdmissionInput
@@ -68,11 +69,10 @@ export async function relayRuntimeClientCall(
       return null
     }
     // This computer renders the host's client-placed pages; the host itself can't screencast them.
-    // A close still goes to the host: it owns the page's record and retires this render with it.
-    const hostedHere =
-      request.method === 'browser.tabClose'
-        ? null
-        : relay.localRequestFor(request, admission.environmentId)
+    // Only calls on the render are served here; the host owns the page's record.
+    const hostedHere = isRenderedBrowserPageMethod(request.method)
+      ? relay.localRequestFor(request, admission.environmentId)
+      : null
     if (hostedHere) {
       return hostedHere
     }

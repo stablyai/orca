@@ -36,3 +36,39 @@ export function localHostedBrowserPageRequest(
   }
   return { ...request, params }
 }
+
+// Calls that act only on the rendered page, which the machine rendering it serves best: the
+// streamed view, input, navigation, find, zoom, dialogs and in-page picking. Anything else touches
+// the WSL host's record of the page (close, show, profile, sound, site settings, ...) and goes to
+// that host, which relays to this machine's render itself.
+const RENDERED_PAGE_METHODS: ReadonlySet<string> = new Set([
+  'browser.screencast',
+  'browser.screencast.ack',
+  'browser.screencast.unsubscribe',
+  'browser.mouseClick',
+  'browser.mouseDown',
+  'browser.mouseMove',
+  'browser.mouseUp',
+  'browser.mouseWheel',
+  'browser.keypress',
+  'browser.keyboardInsertText',
+  'browser.type',
+  'browser.scroll',
+  'browser.goto',
+  'browser.back',
+  'browser.forward',
+  'browser.reload',
+  'browser.stop',
+  'browser.find',
+  'browser.findInPage',
+  'browser.stopFindInPage',
+  'browser.zoom',
+  'browser.dialogAccept',
+  'browser.dialogDismiss',
+  'browser.eval'
+])
+
+/** Whether a paired desktop's call to a page this machine renders for its WSL host is served here. */
+export function isRenderedBrowserPageMethod(method: string): boolean {
+  return RENDERED_PAGE_METHODS.has(method) || method.startsWith('browser.grab.')
+}
