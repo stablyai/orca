@@ -17,6 +17,13 @@ const TEST_FILE_NAME = /\.(?:test|spec|e2e|bench)\.[cm]?[jt]sx?$/
 // Mirror literals must appear in runner sources; list manual rows each run so their lack of CI remains visible.
 const NON_UNIT_TEST_RUNNERS = [
   {
+    name: 'Orca example plugin tests (orca plugin test <dir>)',
+    manual: true,
+    include: ['examples/plugins/*/**/*.test.{ts,tsx,mts,js,jsx,mjs}'],
+    sources: ['src/cli/plugins/authoring/plugin-test-runner.ts'],
+    mirrors: ['PLUGIN_TEST_FILE.test(entry.name)']
+  },
+  {
     name: 'Playwright e2e',
     include: ['tests/e2e/**/*.spec.ts'],
     sources: ['tests/playwright.config.ts'],
