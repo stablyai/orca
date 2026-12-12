@@ -27,6 +27,7 @@ export type RuntimeClientSettings = Pick<
   | 'defaultWorktreeHostId'
   | 'newWorkspaceSetupOnly'
   | 'disabledTuiAgents'
+  | 'disabledTuiAgentsCustomized'
   | 'agentCmdOverrides'
   | 'agentDefaultArgs'
   | 'agentDefaultEnv'

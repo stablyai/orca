@@ -126,6 +126,14 @@ export function updateSettings(
   }
   if ('disabledTuiAgents' in updates) {
     sanitizedUpdates.disabledTuiAgents = normalizeDisabledTuiAgents(updates.disabledTuiAgents)
+    // Rollback sends the previous marker; every other write of the list is a user choice.
+    if ('disabledTuiAgentsCustomized' in updates) {
+      const marker = updates.disabledTuiAgentsCustomized
+      sanitizedUpdates.disabledTuiAgentsCustomized =
+        marker === true || marker === false ? marker : undefined
+    } else {
+      sanitizedUpdates.disabledTuiAgentsCustomized = true
+    }
   }
   if ('agentDefaultSurface' in updates) {
     sanitizedUpdates.agentDefaultSurface = normalizeAgentDefaultSurface(updates.agentDefaultSurface)
