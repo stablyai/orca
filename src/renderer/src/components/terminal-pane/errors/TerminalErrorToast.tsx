@@ -22,6 +22,10 @@ import { isWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
 import { isWslDistroMissingOnlyText } from '@/runtime/hosts/wsl/wsl-distro-missing-copy'
 import { isSshSignInRequiredTerminalError } from './terminal-ssh-sign-in-error'
 import { runWithFinally } from '@/lib/run-with-finally'
+import {
+  useLocateMovedFolder,
+  type MovedFolderTarget
+} from '@/lib/workspace/paths/use-locate-moved-folder'
 
 export function TerminalErrorToast({
   error,
@@ -34,7 +38,9 @@ export function TerminalErrorToast({
   onOpenNewTerminal,
   onClosePane,
   onConnectHost,
-  wslBridgeDistro = null
+  wslBridgeDistro = null,
+  movedFolder = null,
+  onFolderLocated
 }: {
   error: string
   agentId?: string | null
@@ -52,6 +58,8 @@ export function TerminalErrorToast({
   onConnectHost?: () => Promise<boolean>
   /** The distro whose `\\wsl.localhost` share holds this pane's workspace, if any. */
   wslBridgeDistro?: string | null
+  movedFolder?: MovedFolderTarget | null
+  onFolderLocated?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   // An SSH host state (reconnecting, or waiting for the user to sign in), not a bug to report.
@@ -76,6 +84,8 @@ export function TerminalErrorToast({
   const humanizedError = humanizeTerminalError(error, agentId, t, {
     bridgeDistro: wslBridgeDistro
   })
+  const locateFolder = useLocateMovedFolder(movedFolder, onFolderLocated)
+  const showLocateFolder = locateFolder.staleStatus !== null
   // Why: the toast appends its own linked request, so the host's plain-text one would repeat it.
   const displayError = showIssueLink
     ? withoutTerminalSpawnIssueRequest(humanizedError)
@@ -216,11 +226,17 @@ export function TerminalErrorToast({
             )}
           </p>
         ) : null}
-        {showDaemonRestart ||
+        {showLocateFolder ||
+        showDaemonRestart ||
         onConnectHost ||
         (paneOwnerUnverified && (onRetry || onOpenNewTerminal)) ||
         (onClosePane && isRemoteTerminalClosedError(error)) ? (
           <div className="mt-4 flex flex-wrap gap-2">
+            {showLocateFolder ? (
+              <Button size="sm" disabled={locateFolder.locating} onClick={locateFolder.locate}>
+                {t('settings.repository.locateFolder', 'Locate folder…')}
+              </Button>
+            ) : null}
             {onConnectHost ? (
               <Button
                 size="sm"

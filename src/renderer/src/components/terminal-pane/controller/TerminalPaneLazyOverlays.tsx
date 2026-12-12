@@ -1,8 +1,10 @@
 import { Suspense, useEffect, useState } from 'react'
+import { useShallow } from '@/store/shallow'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { isPaneOwnerRecoveryError } from '../errors/terminal-error-display'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
+import { getMovedFolderTargetForTerminal } from '../errors/terminal-error-moved-folder'
 import type { TerminalPaneController } from './use-terminal-pane-controller'
 import { useAppStore } from '@/store/index'
 import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
@@ -66,6 +68,7 @@ export function TerminalPaneLazyOverlays({
     handleRequestClosePane,
     isActive,
     openDiskSpaceAnalyzer,
+    panePtyBindingsRef,
     paneTransportsRef,
     quickCommandDraft,
     quickCommandEditorHostId,
@@ -123,6 +126,16 @@ export function TerminalPaneLazyOverlays({
           return connected
         }
       : undefined
+  const movedFolder = useAppStore(
+    useShallow((state) =>
+      visibleTerminalError && activePane
+        ? getMovedFolderTargetForTerminal(
+            state,
+            panePtyBindingsRef.current.get(activePane.id)?.getOwnerContext()
+          )
+        : null
+    )
+  )
 
   return (
     <>
@@ -153,6 +166,8 @@ export function TerminalPaneLazyOverlays({
                 onClosePane={() => handleRequestClosePane(activePane.id)}
                 onConnectHost={connectHost}
                 wslBridgeDistro={wslBridgeDistro}
+                movedFolder={movedFolder}
+                onFolderLocated={dismissTerminalError}
               />
             </Suspense>,
             activePane.container,

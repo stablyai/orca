@@ -231,6 +231,9 @@ export async function getFolderWorkspacePathStatus(
     }
     return getResolvedFolderWorkspacePathStatus(result.value.workspace, result.value.hostId)
   }
+  if (request.scope === 'path' && request.hostId) {
+    return getResolvedFolderWorkspacePathStatus({ folderPath: request.path }, request.hostId)
+  }
   const scope = resolveFolderWorkspaceStatusPath({ store, request })
   return getFolderWorkspacePathStatusForPath({
     folderPath: scope.folderPath,

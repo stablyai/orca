@@ -1,4 +1,5 @@
 import { OrcaRuntimeWithRunCreateMobileSessionTerminal } from './mobile-terminal-renderer-create'
+import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -113,6 +114,9 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
       shell: agentLaunchQuotingShell(launchRuntime),
       isRemote: Boolean(workspace.connectionId),
       launchCwd: workspace.path,
+      priorWorktreeIds: workspace.repo
+        ? readWorktreeMetaForRepo(this.store, workspace.id, workspace.repo)?.priorWorktreeIds
+        : undefined,
       ...(record.claudeResumeFolder && {
         claudeResumeFolder: record.claudeResumeFolder,
         typedLineShell: nameLocalTypedLineShell({

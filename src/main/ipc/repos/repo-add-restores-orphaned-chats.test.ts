@@ -77,10 +77,15 @@ function savedChatStore(workspaceId: string) {
 function registerHandlers(store: Store): void {
   const window = new BrowserWindow()
   registerRepoCreationHandlers(window, store, () => undefined)
-  registerProjectHostSetupHandlers(window, store, {
-    enqueueRepositoryMetadata: () => undefined,
-    resolveRepositoryMetadata: async () => false
-  })
+  registerProjectHostSetupHandlers(
+    window,
+    store,
+    {
+      enqueueRepositoryMetadata: () => undefined,
+      resolveRepositoryMetadata: async () => false
+    },
+    () => undefined
+  )
 }
 
 describe('desktop re-add of a removed project (#40409)', () => {
