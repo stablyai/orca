@@ -371,7 +371,7 @@ test.describe('paired current desktop on released server: end-to-end journey', (
       const expectedLeafOrderAfterDrag = [leafC, leafA, leafB]
       await dragTabBefore(desktop.page, tabC, tabA)
       await expect
-        .poll(() => readDomTabIds(desktop.page), {
+        .poll(() => readDomTabIds(desktop!.page), {
           timeout: 30_000,
           message: 'Desktop tab bar did not apply tab reorder'
         })
@@ -382,12 +382,12 @@ test.describe('paired current desktop on released server: end-to-end journey', (
           async () => {
             const listed = await readSessionTabs(host.client, worktree1)
             const order = listed.tabGroups?.[0]?.tabOrder ?? []
-            return order.map(
-              (parentTabId) =>
-                listed.tabs.find(
-                  (tab) => tab.type === 'terminal' && tab.parentTabId === parentTabId
-                )?.leafId ?? null
-            )
+            return order.map((parentTabId) => {
+              const found = listed.tabs.find(
+                (tab) => tab.type === 'terminal' && tab.parentTabId === parentTabId
+              )
+              return found?.type === 'terminal' ? found.leafId : null
+            })
           },
           { timeout: 30_000, message: 'Released server never persisted the reordered tab order' }
         )
@@ -436,7 +436,7 @@ test.describe('paired current desktop on released server: end-to-end journey', (
         })
         .toBe(2)
       await expect
-        .poll(() => readDomTabIds(desktop.page), {
+        .poll(() => readDomTabIds(desktop!.page), {
           timeout: 30_000,
           message: 'Remaining terminal tabs did not keep their reordered positions after tab close'
         })
@@ -475,7 +475,7 @@ test.describe('paired current desktop on released server: end-to-end journey', (
         }
       )
       expect(openedExtraTabs.editorTabId).not.toBeNull()
-      await expect(desktop.page.locator('.view-lines').first()).toContainText(editorBody, {
+      await expect(desktop.page.getByText(editorBody)).toBeVisible({
         timeout: 30_000
       })
 
