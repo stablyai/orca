@@ -126,6 +126,7 @@ export async function subscribeRuntimeEnvironment(
     timeoutMs
   )
   openRelayHostLink(environment.id, pairedConnection)
+  const endpoint = pairedConnection.directRoute?.endpoint() ?? pairedConnection.endpoint
   const effectiveTimeoutMs = timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS
   let markedUsed = false
   const markUsedOnce = (runtimeId: string): void => {
@@ -149,7 +150,7 @@ export async function subscribeRuntimeEnvironment(
       callbacks.onEvent({
         type: 'error' as const,
         code: error.code,
-        message: withRuntimeUnreachableHint(environment, error.message, pairedConnection.endpoint)
+        message: withRuntimeUnreachableHint(environment, error.message, endpoint)
       }),
     onClose: () => {
       callbacks.onEvent({ type: 'close' as const })
@@ -204,11 +205,7 @@ export async function subscribeRuntimeEnvironment(
       )
     } catch (error) {
       if (error instanceof Error && error.name !== 'AbortError') {
-        error.message = withRuntimeUnreachableHint(
-          environment,
-          error.message,
-          pairedConnection.endpoint
-        )
+        error.message = withRuntimeUnreachableHint(environment, error.message, endpoint)
       }
       throw error
     }

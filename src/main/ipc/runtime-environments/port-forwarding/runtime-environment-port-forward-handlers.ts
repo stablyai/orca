@@ -1,4 +1,4 @@
-import { prepareRoutedConnection } from '../connections/runtime-environment-direct-routes'
+import { routedConnection } from '../connections/runtime-environment-direct-routes'
 import { BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
@@ -110,7 +110,7 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
           )
         : await resolveEnvironment(options.getUserDataPath(), environmentId)
       return resolveOptions?.prepare
-        ? prepareRoutedConnection(options.getUserDataPath(), environment)
+        ? routedConnection(options.getUserDataPath(), environment)
         : getPreferredPairedRuntimeConnection(environment)
     },
     onChanged: publishPortForwardsChanged,

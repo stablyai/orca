@@ -36,7 +36,8 @@ export function openRemoteRuntimeWebSocket(
   // Override for connect-bound tests without waiting the production timeout.
   connectTimeoutMs?: number
 ): { ok: true; socket: RemoteRuntimeWebSocket } | { ok: false; error: RemoteRuntimeClientError } {
-  const opened = createSocket(connection, connectTimeoutMs)
+  const endpoint = connection.directRoute?.endpoint() ?? connection.endpoint
+  const opened = createSocket(connection, endpoint, connectTimeoutMs)
   if (!opened.ok) {
     return opened
   }
@@ -50,7 +51,7 @@ export function openRemoteRuntimeWebSocket(
   const onError = (error: Error): void => {
     callbacks.onError(
       ws,
-      remoteRuntimeUnavailableError(remoteRuntimeConnectFailureMessage(error, connection.endpoint))
+      remoteRuntimeUnavailableError(remoteRuntimeConnectFailureMessage(error, endpoint))
     )
   }
   const onClose = (code: number, reason: Buffer): void => callbacks.onClose(ws, code, reason)
@@ -89,11 +90,12 @@ function ignoreLateSocketError(): void {}
 
 function createSocket(
   connection: PairedRuntimeConnection,
+  endpoint: string,
   connectTimeoutMs?: number
 ):
   | { ok: true; ws: WebSocket; handshake: PairedE2EEClientHandshake }
   | { ok: false; error: RemoteRuntimeClientError } {
-  const relayOnly = relayOnlyEndpointRefusal(connection.endpoint)
+  const relayOnly = relayOnlyEndpointRefusal(endpoint)
   if (relayOnly) {
     return { ok: false, error: relayOnly }
   }
@@ -115,7 +117,7 @@ function createSocket(
       ok: true,
       // Why: no runtime frame exceeds this, so a larger one is a broken peer, not a payload to buffer.
       ws: new WebSocket(
-        connection.directRoute?.endpoint() ?? connection.endpoint,
+        endpoint,
         remoteRuntimeConnectOptions(
           { maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES },
           connectTimeoutMs

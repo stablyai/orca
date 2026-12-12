@@ -12,7 +12,11 @@ import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../../../runtime/rpc/server/runtime-rpc'
 import { STATUS_METHODS } from '../../../runtime/rpc/methods/host-management/status'
 import { PAIRING_METHODS } from '../../../runtime/rpc/methods/pairing/pairing'
-import { discoverDesktopRoutes, probeDesktopRoute } from './runtime-environment-direct-probe'
+import {
+  discoverDesktopRoutes,
+  independentDesktopEndpoint,
+  probeDesktopRoute
+} from './runtime-environment-direct-probe'
 
 it('skips an address taken by a different Orca, then opens the control channel with the original identity', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-route-trust-'))
@@ -58,6 +62,9 @@ it('skips an address taken by a different Orca, then opens the control channel w
         changed: () => {}
       }
     )
+    const observed = await independentDesktopEndpoint(paired, routes, new AbortController().signal)
+    expect(observed).toBe(paired.endpoint)
+    expect(routes.activeId).toBeNull()
     const status = await routes.select(true)
     expect(status.ok).toBe(true)
     expect(routes.activeId).toBe('r1-0')

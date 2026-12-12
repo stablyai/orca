@@ -77,6 +77,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
     new Promise<RuntimeRpcResponse<TResult>>((resolve, reject) => {
       let settled = false
       let ws: WebSocket | null = null
+      let dialedEndpoint = connection.endpoint
       let router: RemoteRuntimeRequestResponseRouter<TResult>
       // Only the requested frame can put its keyed mutation in flight, not the status preflight.
       let keyedRequestUnsent = Boolean(envelope?.orchestrationRequestId)
@@ -234,8 +235,9 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
           return
         }
         try {
+          dialedEndpoint = connection.directRoute?.endpoint() ?? connection.endpoint
           ws = new WebSocket(
-            connection.directRoute?.endpoint() ?? connection.endpoint,
+            dialedEndpoint,
             remoteRuntimeConnectOptions({ maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES })
           )
         } catch (error) {
@@ -274,7 +276,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         finishError(
           new RemoteRuntimeClientError(
             'remote_runtime_unavailable',
-            remoteRuntimeConnectFailureMessage(error, connection.endpoint),
+            remoteRuntimeConnectFailureMessage(error, dialedEndpoint),
             { pairingStage: router.pairingStage }
           )
         )

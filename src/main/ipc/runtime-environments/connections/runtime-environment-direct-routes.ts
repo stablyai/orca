@@ -27,6 +27,7 @@ import {
 import {
   DirectProbeFailure,
   discoverDesktopRoutes,
+  independentDesktopEndpoint,
   probeDesktopRoute
 } from './runtime-environment-direct-probe'
 
@@ -86,7 +87,8 @@ export async function prepareRoutedConnection(
   root: string,
   env: KnownRuntimeEnvironment,
   signal?: AbortSignal,
-  timeoutMs = 15_000
+  timeoutMs = 15_000,
+  mode: 'shared' | 'observe' = 'shared'
 ): Promise<PairedRuntimeConnection> {
   const connection = routedConnection(root, env)
   if (!connection.directRoute) {
@@ -98,6 +100,13 @@ export async function prepareRoutedConnection(
   const deadline = AbortSignal.timeout(timeoutMs)
   const waiter = signal ? AbortSignal.any([signal, deadline]) : deadline
   try {
+    if (mode === 'observe' && connection.directRoute.independentEndpoint) {
+      const endpoint = await waitForPromiseWithSignal(
+        connection.directRoute.independentEndpoint(waiter),
+        waiter
+      )
+      return { ...connection, endpoint, directRoute: undefined }
+    }
     await waitForPromiseWithSignal(connection.directRoute.prepare(waiter), waiter)
   } catch (error) {
     if (deadline.aborted && !signal?.aborted) {
@@ -130,6 +139,13 @@ export class DesktopDirectRoutes {
       ...raw,
       directRoute: {
         endpoint: () => this.current?.endpoint() ?? raw.endpoint,
+        independentEndpoint: async (signal, failed) => {
+          const routes = await waitForPromiseWithSignal(this.controller(), signal)
+          this.assertLive()
+          const selected = await independentDesktopEndpoint(raw, routes, signal, failed)
+          this.assertLive()
+          return selected
+        },
         prepare: async (signal) => {
           const routes = await this.controller()
           this.assertLive()

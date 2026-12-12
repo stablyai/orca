@@ -1,6 +1,7 @@
 import type { BrowserNetworkTunnelOpen } from '../../../shared/browser/network/tunnels/browser-network-tunnel-protocol'
 import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
+import { MAX_ROUTES } from '../../../shared/remote-runtime/routes/route-preferences'
 import { PairedRuntimeBrowserNetworkTransport } from '../../browser/network/execution-routes/paired-runtime-browser-network-transport'
 import type { BrowserNetworkTunnelClient } from '../../browser/network/tunnels/browser-network-tunnel-client'
 import type { BrowserNetworkTunnelDuplex } from '../../browser/network/tunnels/browser-network-tunnel-duplex'
@@ -21,6 +22,8 @@ export class PairedPortForwardTunnel {
   // Advanced by every reset, so a startup that began before one never claims the tunnel.
   private generation = 0
   private disposed = false
+  private readonly failedEndpoints = new Set<string>()
+  private selecting?: AbortController
 
   constructor(
     readonly environmentId: string,
@@ -49,6 +52,9 @@ export class PairedPortForwardTunnel {
 
   /** Drops the live tunnel; forwards keep listening and redial on their next connection. */
   reset(error = new Error('Port forward tunnel reset')): void {
+    this.failedEndpoints.clear()
+    this.selecting?.abort()
+    this.selecting = undefined
     const transport = this.transport
     this.generation += 1
     this.transport = null
@@ -100,12 +106,29 @@ export class PairedPortForwardTunnel {
     if (runtimeHostKeyFingerprint(connection.hostPublicKeyB64) !== this.hostKeyFingerprint) {
       throw new Error('This server was paired with another machine since its ports were forwarded.')
     }
+    const select = connection.directRoute?.independentEndpoint
+    let endpoint = connection.endpoint
+    if (select) {
+      const controller = new AbortController()
+      this.selecting = controller
+      try {
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(ATTACH_TIMEOUT_MS)])
+        endpoint = await select(signal, this.failedEndpoints)
+      } finally {
+        if (this.selecting === controller) {
+          this.selecting = undefined
+        }
+      }
+    }
+    if (this.disposed || this.generation !== generation) {
+      throw new Error('Port forward tunnel was reset during startup')
+    }
     this.outboundMemory ??= outboundMemoryBudgets.acquire(this.environmentId)
     if (!this.outboundMemory) {
       throw new Error('Port forward outbound memory admission failed')
     }
     const transport = new PairedRuntimeBrowserNetworkTransport({
-      connection,
+      connection: select ? { ...connection, endpoint, directRoute: undefined } : connection,
       attach: {
         method: 'network.portForward',
         params: {},
@@ -115,10 +138,21 @@ export class PairedPortForwardTunnel {
       outboundMemory: this.outboundMemory,
       // Each attach is its own socket, so frames from an earlier tunnel never reach this one.
       minimumTunnelGeneration: 0,
-      onReady: () => {},
+      onReady: (ready) => {
+        if (this.transport === ready) {
+          this.failedEndpoints.clear()
+        }
+      },
       onFailure: (failed) => {
         if (this.transport === failed) {
           this.transport = null
+          if (select) {
+            this.failedEndpoints.delete(endpoint)
+            if (this.failedEndpoints.size >= MAX_ROUTES) {
+              this.failedEndpoints.clear()
+            }
+            this.failedEndpoints.add(endpoint)
+          }
         }
       }
     })

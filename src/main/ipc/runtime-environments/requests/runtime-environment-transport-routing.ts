@@ -4,10 +4,7 @@ import {
 } from './runtime-environment-usage-response'
 import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import {
-  prepareRoutedConnection,
-  desktopRoutes
-} from '../connections/runtime-environment-direct-routes'
+import { prepareRoutedConnection } from '../connections/runtime-environment-direct-routes'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { prepareFencedRuntimeRequest } from './runtime-environment-request-preparation'
@@ -139,11 +136,16 @@ export async function callPairedRuntimeEnvironment(
                 }
               }
             }
-            const connection = getPreferredPairedRuntimeConnection(current)
-            const owner = desktopRoutes(userDataPath, current)
-            endpoint = owner ? (await owner.controller()).endpoint() : connection.endpoint
+            const connection = await prepareRoutedConnection(
+              userDataPath,
+              current,
+              options.signal,
+              timeoutMs,
+              'observe'
+            )
+            endpoint = connection.endpoint
             return sendRemoteRuntimeRequestAbortable(
-              owner ? { ...connection, directRoute: owner.connection.directRoute } : connection,
+              connection,
               method,
               rawParams,
               timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,

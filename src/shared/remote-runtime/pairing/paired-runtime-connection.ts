@@ -11,6 +11,7 @@ export type PairedRuntimeConnection = {
   /** Desktop-only dial policy. The saved endpoint still identifies the pairing in connection caches. */
   directRoute?: {
     endpoint(): string
+    independentEndpoint?(signal: AbortSignal, failed?: ReadonlySet<string>): Promise<string>
     prepare(signal?: AbortSignal): Promise<void>
     disconnected(): void
     connected(): void
