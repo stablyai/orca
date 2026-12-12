@@ -1,7 +1,6 @@
 import type { PluginEventName } from '../../../shared/plugins/contributions/plugin-event-contribution'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import type { AgentStatusOrchestrationContext } from '../../../shared/agent-status/contracts/agent-status-types'
-import { savedWorkspaceCatalog } from '../../persistence/profile-save-domains'
 import type { PluginAgentStatusChangedPayload } from '../../../shared/plugins/events/plugin-events'
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../shared/plugins/workers/plugin-host-api-workspace-context'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
@@ -18,16 +17,17 @@ import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
+import { resolvePluginActiveAgent, type PluginActiveAgentSources } from './plugin-active-agent'
+import { focusedTabOfLiveRow } from './plugin-focused-tab'
+import { localPluginChatSources } from './plugin-active-agent-chat'
 import {
   pluginWorkspaceTerminal,
-  projectPluginWorkspaceContext,
   terminalForPane,
   type PluginAgentStatusRow,
-  type PluginWorkspaceContext,
   type PluginWorkspaceTerminal
 } from '../workers/host-api/plugin-workspace-projection'
 
-type PluginEvents = {
+export type PluginEvents = {
   emitEvent(event: PluginEventName, payload: unknown): void
   /** Whether any approved worker or open panel listens, so unheard events cost nothing. */
   wantsEvent(event: PluginEventName): boolean
@@ -74,16 +74,16 @@ function pluginAgentTaskTitles(
   }
 }
 
-const WORKSPACE_CHANGE_DEBOUNCE_MS = 150
-
 /** Main's runtime, plus the hook server's agent rows, as the plugin host's delegate. */
 export function pluginRuntimeDelegate(
   runtime: RuntimeDelegateSource,
   agentStatuses: () => readonly PluginAgentStatusRow[],
-  callRuntime?: PluginRuntimeRpc
+  callRuntime?: PluginRuntimeRpc,
+  resolveActiveAgent?: PluginRuntimeDelegate['resolveActiveAgent']
 ): PluginRuntimeDelegate {
   return {
     ...(callRuntime ? { callRuntime } : {}),
+    ...(resolveActiveAgent ? { resolveActiveAgent } : {}),
     resolveActiveWorktreeContext: () => runtime.resolveActiveWorktreeContext(),
     listTerminals: (...args) => runtime.listTerminals(...args),
     sendTerminal: (...args) => runtime.sendTerminal(...args),
@@ -114,7 +114,11 @@ export function bindPluginRuntime(
   methodsOrConfig:
     | DispatcherOptions['methods']
     | Pick<DispatcherOptions, 'methods' | 'lazyGroups'> = DEFAULT_RPC_DISPATCH_CONFIG,
-  lazyGroups?: DispatcherOptions['lazyGroups']
+  lazyGroups?: DispatcherOptions['lazyGroups'],
+  sessions?: Pick<
+    PluginActiveAgentSources,
+    'getWorkspaceSession' | 'getRemoteLayoutSnapshotWorkspace'
+  >
 ): PluginRuntimeDelegate {
   const statuses = pluginAgentStatuses(hookServer)
   const resolved =
@@ -122,7 +126,19 @@ export function bindPluginRuntime(
   const delegate = pluginRuntimeDelegate(
     runtime,
     statuses,
-    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
+    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups),
+    sessions
+      ? ({ worktreeId, executionHostId }, terminals) =>
+          resolvePluginActiveAgent(
+            {
+              ...sessions,
+              ...localPluginChatSources,
+              readLiveFocusedTab: (id) => focusedTabOfLiveRow(runtime.readActiveSessionTab(id)),
+              agentStatuses: statuses
+            },
+            { worktreeId, hostId: executionHostId, terminals }
+          )
+      : undefined
   )
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
@@ -136,7 +152,7 @@ export function bindPluginRuntime(
   return delegate
 }
 
-async function listWorkspaceTerminals(
+export async function listWorkspaceTerminals(
   delegate: PluginRuntimeDelegate,
   worktreeId: string
 ): Promise<PluginWorkspaceTerminal[]> {
@@ -210,70 +226,6 @@ export function createPluginAgentStatusForwarder(
     if (!draining) {
       draining = true
       void drain()
-    }
-  }
-}
-
-/**
- * The `workspace.changed` payload for the context as it is now, plus the focused worktree id the
- * watcher dedupes on (kept out of the payload because it can embed a provider path).
- */
-export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate): Promise<{
-  change: { context: PluginWorkspaceContext }
-  worktreeId: string | null
-}> {
-  const context = await delegate.resolveActiveWorktreeContext().catch(() => null)
-  const terminals = context
-    ? await listWorkspaceTerminals(delegate, context.worktreeId).catch(() => [])
-    : []
-  return {
-    change: { context: projectPluginWorkspaceContext(context, terminals) },
-    worktreeId: context?.worktreeId ?? null
-  }
-}
-
-/**
- * `workspace.changed`: after workspace session writes settle (focus moves, terminals open, close
- * or are renamed), re-read the context and emit when it differs from the last one sent.
- * Why: compare by worktree id too, so focus moving between identical-looking workspaces still emits.
- */
-export function watchPluginWorkspaceContext(input: {
-  delegate: PluginRuntimeDelegate
-  events: PluginEvents
-  onSessionWritten: (listener: () => void) => () => void
-  onStateWritten: (listener: (domains: readonly string[] | undefined) => void) => () => void
-  delayMs?: number
-}): () => void {
-  let timer: ReturnType<typeof setTimeout> | null = null
-  let last: string | null = null
-  const check = async (): Promise<void> => {
-    timer = null
-    if (!input.events.wantsEvent('workspace.changed')) {
-      last = null
-      return
-    }
-    const { change, worktreeId } = await readPluginWorkspaceChange(input.delegate)
-    const signature = JSON.stringify({ worktreeId, change })
-    if (signature !== last) {
-      last = signature
-      input.events.emitEvent('workspace.changed', change)
-    }
-  }
-  const schedule = (): void => {
-    timer ??= setTimeout(() => void check(), input.delayMs ?? WORKSPACE_CHANGE_DEBOUNCE_MS)
-  }
-  const stopSession = input.onSessionWritten(schedule)
-  // A folder workspace rename reaches the context through the catalog, not the session.
-  const stopCatalog = input.onStateWritten((domains) => {
-    if (savedWorkspaceCatalog(domains)) {
-      schedule()
-    }
-  })
-  return () => {
-    stopSession()
-    stopCatalog()
-    if (timer) {
-      clearTimeout(timer)
     }
   }
 }
