@@ -12,6 +12,8 @@ type PostingWindow = {
   complete: boolean
 }
 
+export type SessionSearchFtsTable = 'messages_fts' | 'messages_cjk_fts'
+
 /** One request shares its index work across retrieval routes and spelling probes. */
 export class SessionSearchPostings {
   private remaining = EXAMINED_POSTINGS_LIMIT
@@ -34,11 +36,15 @@ export class SessionSearchPostings {
     return true
   }
 
-  *matching(expression: string): Generator<MessageRow> {
-    let window = this.windows.get(expression)
+  *matching(
+    expression: string,
+    table: SessionSearchFtsTable = 'messages_fts'
+  ): Generator<MessageRow> {
+    const cacheKey = `${table}\0${expression}`
+    let window = this.windows.get(cacheKey)
     if (!window) {
       window = { rows: [], after: null, complete: false }
-      this.windows.set(expression, window)
+      this.windows.set(cacheKey, window)
     }
     // Why: an own-term probe and its later retrieval must share the already-examined window.
     yield* window.rows
@@ -47,17 +53,20 @@ export class SessionSearchPostings {
     }
     // Why: LEFT JOINs keep tool and orphaned postings, so every posting spends the budget.
     const statement = this.db.prepare(
-      `SELECT messages_fts.rowid, s.id AS session_row_id, m.role, m.ts FROM messages_fts
-       LEFT JOIN messages m ON m.id = messages_fts.rowid AND m.role != 'tool'
+      `SELECT ${table}.rowid, s.id AS session_row_id, m.role, m.ts FROM ${table}
+       LEFT JOIN messages m ON m.id = ${table}.rowid AND m.role != 'tool'
        LEFT JOIN sessions s ON s.id = m.session_row_id
-       WHERE messages_fts MATCH ?
-       ${window.after === null ? '' : 'AND messages_fts.rowid < CAST(? AS INTEGER)'}
-       ORDER BY messages_fts.rowid DESC`
+       WHERE ${table} MATCH ?
+       ${window.after === null ? '' : `AND ${table}.rowid < CAST(? AS INTEGER)`}
+       ORDER BY ${table}.rowid DESC`
     )
     const values = window.after === null ? [expression] : [expression, window.after]
-    const scoped = this.db.prepare(
-      'SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? AND rowid IN (SELECT ?)'
-    )
+    const scoped =
+      table === 'messages_fts'
+        ? this.db.prepare(
+            'SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? AND rowid IN (SELECT ?)'
+          )
+        : null
     for (const posting of statement.iterate(...values)) {
       if (!this.examinePosting()) {
         return
@@ -67,6 +76,7 @@ export class SessionSearchPostings {
         continue
       }
       if (
+        scoped !== null &&
         this.scope === 'conversation' &&
         !scoped.get(scopedExpression(this.scope, expression), window.after)
       ) {
