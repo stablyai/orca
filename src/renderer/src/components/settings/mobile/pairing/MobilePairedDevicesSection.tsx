@@ -44,6 +44,17 @@ export function MobilePairedDevicesSection({
                   {t('auto.components.settings.MobilePane.254a6d09e4', 'Paired')}
                   {new Date(device.pairedAt).toLocaleDateString(intlLocale)}
                 </div>
+                {device.identity ? (
+                  <div className="text-muted-foreground text-xs">
+                    {[
+                      device.identity.modelName,
+                      device.identity.appName ?? device.identity.appId,
+                      device.identity.buildNumber
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </div>
+                ) : null}
                 {device.usesLegacyEncryption ? (
                   <LegacyEncryptionNotice
                     message={t(
