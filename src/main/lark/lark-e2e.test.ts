@@ -6,7 +6,10 @@ import type { JournalConnectorReplyRow } from '../../shared/agent-session/journa
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import type { Bot } from '../../shared/bot-types'
 import { makeTestBot } from '../bots/bot.test-fixture'
+import { claudeApprovalItem } from '../claude/structured/journal/claude-structured-prompt-items'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import { pendingChatPrompt } from '../external-conversations/external-conversation-chat-prompts'
+import type { ConversationChat } from '../external-conversations/external-conversation-chat'
 import type {
   ConversationEvent,
   ConversationWatchListener
@@ -516,5 +519,282 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     expect(await credStore.getApp(APP_SCOUT)).toBeNull()
     expect(stateStore.listThreadsForApp(APP_SCOUT)).toEqual([])
     await vi.waitFor(() => expect(service.wsManager.getConnectionState(APP_PIP)).toBe('connected'))
+  })
+
+  it('clears pending_admin and notifies state listeners on manual pairing, renders Bash commands on approvals, and never shows raw open_id on resolved cards', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lark-e2e-bugs-'))
+    dirs.push(dir)
+
+    const server = new FakeLarkServer()
+    server.registerApp({
+      appId: APP_SCOUT,
+      appSecret: 'sec_scout_pair',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout',
+      activateStatus: 1,
+      groupMsgMissing: true
+    })
+    await server.start()
+    servers.push(server)
+
+    const bots: Bot[] = [makeTestBot({ id: 'bot-scout', name: 'Scout' })]
+    const credStore = new LarkCredentialStore(join(dir, 'apps.enc'))
+    const stateStore = new LarkStateStore(join(dir, 'lark-state.json'))
+    const { seam, journal, starts, answers, emit } = makeSeamAndOutbox()
+
+    // Connect before version release: unpaired, pending_admin, no tenant/owner names yet.
+    await credStore.saveApp({
+      appId: APP_SCOUT,
+      appSecret: 'sec_scout_pair',
+      region: 'lark',
+      botId: 'bot-scout',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout',
+      groupMsgStatus: 'pending_admin'
+    })
+
+    let stateChangeCount = 0
+    const pairedRecords: {
+      botId: string
+      appId: string
+      ownerOpenId: string
+      metadata?: { ownerName?: string; tenantName?: string; botName?: string }
+    }[] = []
+    const service = new LarkHostService({
+      userDataPath: dir,
+      getBots: () => bots,
+      seam: () => seam,
+      host: () => ({}),
+      replyJournal: () => journal,
+      credentialStore: credStore,
+      stateStore,
+      isEnabled: () => true,
+      domainOverride: server.baseUrl,
+      now: () => 1_700_000_050_000,
+      onOwnerPaired: async (botId, appId, ownerOpenId, metadata) => {
+        pairedRecords.push({ botId, appId, ownerOpenId, metadata })
+      },
+      onStateChanged: () => {
+        stateChangeCount += 1
+      }
+    })
+    services.push(service)
+    await service.start()
+    await server.waitForClient(APP_SCOUT)
+
+    const beforePair = (await service.listAppStates('bot-scout'))[0]!
+    expect(beforePair.ownerOpenId).toBeUndefined()
+    expect(beforePair.groupMsgStatus).toBe('pending_admin')
+    expect(beforePair.pairingCode).toMatch(/^\d{6}$/)
+
+    // App version is published in Lark Console before user sends `pair <code>`.
+    server.registerApp({
+      appId: APP_SCOUT,
+      appSecret: 'sec_scout_pair',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout',
+      tenantName: 'Northstar Labs',
+      users: { ou_owner_maya: 'Maya Lin' },
+      activateStatus: 2,
+      groupMsgMissing: false,
+      chats: [{ chatId: 'oc_group_1', name: 'Ops', members: [] }]
+    })
+    const changesBeforePair = stateChangeCount
+
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_maya' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_pair_dm',
+        chat_id: 'oc_dm_maya',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: `pair ${beforePair.pairingCode}` })
+      }
+    })
+
+    await vi.waitFor(() =>
+      expect(server.ops.some((op) => op.content?.includes('Owner linked.'))).toBe(true)
+    )
+    const afterPair = (await service.listAppStates('bot-scout'))[0]!
+    expect(afterPair.ownerOpenId).toBe('ou_owner_maya')
+    expect(afterPair.pairingCode).toBeUndefined()
+    expect(afterPair.groupMsgStatus).toBe('active')
+    expect(afterPair.tenantName).toBe('Northstar Labs')
+    expect(afterPair.ownerName).toBe('Maya Lin')
+    expect(stateChangeCount).toBeGreaterThan(changesBeforePair)
+    expect(pairedRecords).toEqual([
+      expect.objectContaining({
+        botId: 'bot-scout',
+        appId: APP_SCOUT,
+        ownerOpenId: 'ou_owner_maya',
+        metadata: expect.objectContaining({
+          ownerName: 'Maya Lin',
+          tenantName: 'Northstar Labs'
+        })
+      })
+    ])
+
+    // Send a DM so a turn is active, then emit a real Claude Bash approval projected via pendingChatPrompt.
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_maya' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_bash_dm',
+        chat_id: 'oc_dm_maya',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'run temp script' })
+      }
+    })
+    await vi.waitFor(() => expect(starts.some((s) => s.prompt === 'run temp script')).toBe(true))
+    const externalId = starts.find((s) => s.prompt === 'run temp script')!.externalId
+
+    const approvalBody = claudeApprovalItem({
+      requestId: 'req-bash-1',
+      promptKey: 'bash-1',
+      toolUseId: 'tu-bash-1',
+      toolName: 'Bash',
+      kind: 'approval',
+      displayName: 'Bash',
+      description: 'Write test string to a temp file and print it',
+      input: {
+        command: 'python3 -c "print(\'hello_world\')"',
+        description: 'Write test string to a temp file and print it'
+      },
+      suggestions: [],
+      questionIds: [],
+      settle: () => undefined
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal ConversationChat stub supplying publishedWork for pendingChatPrompt.
+    const fakeChat = {
+      publishedWork: () => ({
+        actionablePrompts: [
+          { itemId: 'item_bash_1', revision: 1, observedAt: 1, body: approvalBody }
+        ]
+      })
+    } as unknown as ConversationChat
+    const projectedPrompt = pendingChatPrompt(fakeChat, {
+      source: 'lark',
+      externalId,
+      sessionId: 'sess_bash',
+      agent: 'claude',
+      paneKey: 'pane:1',
+      bot: { kind: 'bot-chat', botId: 'bot-scout' },
+      createdAt: 1_700_000_050_000
+    })
+    expect(projectedPrompt).not.toBeNull()
+
+    emit({
+      kind: 'prompt',
+      conversation: { source: 'lark', externalId },
+      worktreeId: 'ws-scout',
+      paneKey: 'pane:1',
+      prompt: { ...projectedPrompt!, raisedBy: 'conversation' }
+    })
+    await vi.waitFor(() =>
+      expect(server.ops.some((op) => op.content?.includes('Approve Bash'))).toBe(true)
+    )
+    const approvalCard = server.ops.find((op) => op.content?.includes('Approve Bash'))!
+    expect(approvalCard.content).toContain('Write test string to a temp file and print it')
+    expect(approvalCard.content).toContain('python3 -c \\"print(\'hello_world\')\\"')
+
+    // Clicking Allow patches the card with display name + option label (never raw open_id).
+    await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
+      operator: { open_id: 'ou_owner_maya' },
+      action: {
+        tag: 'button',
+        value: { action: 'answer', promptId: 'item_bash_1', optionId: 'allow' }
+      },
+      context: { open_message_id: approvalCard.messageId, open_chat_id: 'oc_dm_maya' }
+    })
+    expect(answers).toHaveLength(1)
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some((op) => op.kind === 'patch' && op.messageId === approvalCard.messageId)
+      ).toBe(true)
+    )
+    const patched = server.ops.find(
+      (op) => op.kind === 'patch' && op.messageId === approvalCard.messageId
+    )!
+    expect(patched.content).not.toContain('ou_owner_maya')
+    expect(patched.content).toContain('Maya Lin')
+    expect(patched.content).toContain('**Allow**')
+
+    // Fallback when ownerName is missing and contact scope is unavailable: still never leaks raw open_id.
+    server.registerApp({
+      appId: APP_PIP,
+      appSecret: 'sec_pip_nameless',
+      botOpenId: 'ou_bot_pip',
+      botName: 'Pip',
+      activateStatus: 2
+    })
+    const pipBot = makeTestBot({ id: 'bot-pip', name: 'Pip' })
+    bots.push(pipBot)
+    const pipCred = await credStore.saveApp({
+      appId: APP_PIP,
+      appSecret: 'sec_pip_nameless',
+      region: 'lark',
+      botId: 'bot-pip',
+      ownerOpenId: 'ou_owner_nameless',
+      botOpenId: 'ou_bot_pip',
+      botName: 'Pip'
+    })
+    await service.connectApp(pipCred)
+    await server.waitForClient(APP_PIP)
+    await server.pushEvent(APP_PIP, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_nameless' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_pip_dm',
+        chat_id: 'oc_dm_nameless',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'check fallback' })
+      }
+    })
+    await vi.waitFor(() => expect(starts.some((s) => s.prompt === 'check fallback')).toBe(true))
+    const pipExternalId = starts.find((s) => s.prompt === 'check fallback')!.externalId
+    emit({
+      kind: 'prompt',
+      conversation: { source: 'lark', externalId: pipExternalId },
+      worktreeId: 'ws-pip',
+      paneKey: 'pane:2',
+      prompt: {
+        promptId: 'item_bash_2',
+        kind: 'approval',
+        tool: 'Bash',
+        summary: 'echo hi',
+        options: [
+          { id: 'allow', label: 'Allow' },
+          { id: 'deny', label: 'Deny' }
+        ],
+        raisedBy: 'conversation'
+      }
+    })
+    await vi.waitFor(() =>
+      expect(
+        server.ops.filter((op) => op.kind === 'send' && op.content?.includes('Approve Bash'))
+      ).toHaveLength(2)
+    )
+    const secondCard = server.ops.filter(
+      (op) => op.kind === 'send' && op.content?.includes('Approve Bash')
+    )[1]!
+    await server.pushEvent(APP_PIP, 'card.action.trigger', {
+      operator: { open_id: 'ou_owner_nameless' },
+      action: {
+        tag: 'button',
+        value: { action: 'answer', promptId: 'item_bash_2', optionId: 'deny' }
+      },
+      context: { open_message_id: secondCard.messageId, open_chat_id: 'oc_dm_nameless' }
+    })
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some((op) => op.kind === 'patch' && op.messageId === secondCard.messageId)
+      ).toBe(true)
+    )
+    const secondPatched = server.ops.find(
+      (op) => op.kind === 'patch' && op.messageId === secondCard.messageId
+    )!
+    expect(secondPatched.content).not.toContain('ou_owner_nameless')
+    expect(secondPatched.content).toContain('the owner')
+    expect(secondPatched.content).toContain('**Deny**')
   })
 })

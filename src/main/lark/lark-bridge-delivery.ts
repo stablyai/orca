@@ -3,7 +3,12 @@ import type {
   ConnectorAsker,
   ConnectorPrompt
 } from '../../shared/connectors/connector-cloud-contract'
-import { buildPromptCard, buildStatusCard, prepareAnswerDelivery } from './lark-cards'
+import {
+  buildPromptCard,
+  buildResolvedPromptCard,
+  buildStatusCard,
+  prepareAnswerDelivery
+} from './lark-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
@@ -186,9 +191,28 @@ export async function postLarkPromptCard(
         kind: prompt.kind,
         title,
         openMessageId: sent.messageId,
-        ownerOnly: prompt.kind === 'approval' || prompt.raisedBy === 'orca'
+        ownerOnly: prompt.kind === 'approval' || prompt.raisedBy === 'orca',
+        options: prompt.options.map((opt) => ({ id: opt.id, label: opt.label }))
       }
     : null
+}
+
+export async function patchResolvedLarkPromptCard(
+  client: LarkRestClient | null | undefined,
+  prompt: LarkPendingPrompt,
+  optionId: string,
+  actorOpenId: string,
+  resolveActorName?: (appId: string, openId: string) => Promise<string>
+): Promise<void> {
+  const optionLabel = prompt.options?.find((opt) => opt.id === optionId)?.label ?? optionId
+  const fallbackActor = prompt.ownerOnly ? 'the owner' : 'a member'
+  const actorName =
+    (await resolveActorName?.(prompt.appId, actorOpenId).catch(() => undefined)) || fallbackActor
+  const resolved = buildResolvedPromptCard({
+    title: prompt.title,
+    resolutionText: `Answered by ${actorName}: **${optionLabel}**`
+  })
+  await client?.patchCardMessage(prompt.openMessageId, resolved).catch(() => undefined)
 }
 
 /** Delivers a final answer card (or >24KB summary + reply.md); throws on failure so the outbox retries. */

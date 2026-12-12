@@ -23,6 +23,7 @@ import { larkConnectorOn } from '../../../lark/lark-switch'
 import { buildLarkDiagnosticsBundle } from '../../../lark/lark-diagnostics'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
 import type { LarkHostService } from '../../../lark/lark-host-service'
+import { fetchLarkTenantName, fetchLarkUserName } from '../../../lark/lark-identity-lookup'
 import { listLarkCandidatePeople } from '../../../lark/lark-people-directory'
 import { botLarkApps } from '../../../../shared/bot-types'
 import {
@@ -165,10 +166,47 @@ export const BOT_LARK_METHODS = [
         }
         const client =
           host.getRestClient(appId) ??
-          new LarkRestClient({ appId: cred.appId, appSecret: cred.appSecret, region: cred.region })
+          new LarkRestClient({
+            appId: cred.appId,
+            appSecret: cred.appSecret,
+            region: cred.region,
+            ...(host.domainOverride ? { baseUrl: host.domainOverride } : {})
+          })
         const probe = await client.probeAccess()
         if (probe.status !== 'auth_error') {
-          await host.credentialStore.updateApp(appId, { groupMsgStatus: probe.groupMsgStatus })
+          const [tenantName, ownerName] = await Promise.all([
+            cred.tenantName ? Promise.resolve(cred.tenantName) : fetchLarkTenantName(client),
+            cred.ownerName || !cred.ownerOpenId
+              ? Promise.resolve(cred.ownerName)
+              : fetchLarkUserName(client, cred.ownerOpenId)
+          ])
+          await host.updateAppMetadata(appId, {
+            groupMsgStatus: probe.groupMsgStatus,
+            ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
+            ...(probe.botName ? { botName: probe.botName } : {}),
+            ...(tenantName ? { tenantName } : {}),
+            ...(ownerName ? { ownerName } : {})
+          })
+          if (
+            (tenantName && tenantName !== cred.tenantName) ||
+            (ownerName && ownerName !== cred.ownerName) ||
+            (probe.botName && probe.botName !== cred.botName)
+          ) {
+            await ctx.runtime.bots
+              .update(cred.botId, (saved) => ({
+                larkApps: (saved.larkApps ?? []).map((entry) =>
+                  entry.appId === appId
+                    ? {
+                        ...entry,
+                        ...(probe.botName ? { botName: probe.botName } : {}),
+                        ...(tenantName ? { tenantName } : {}),
+                        ...(ownerName ? { ownerName } : {})
+                      }
+                    : entry
+                )
+              }))
+              .catch(() => undefined)
+          }
         }
         return ok({ status: probe.status, groupMsgStatus: probe.groupMsgStatus })
       })

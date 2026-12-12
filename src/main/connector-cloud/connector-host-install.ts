@@ -223,11 +223,20 @@ export function installConnectorHost({
       getBots: () => store.getBots(),
       seam: () => runtime.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
-      onOwnerPaired: async (botId, appId, ownerOpenId) => {
+      onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
+      onOwnerPaired: async (botId, appId, ownerOpenId, metadata) => {
         await runtime.bots
           .update(botId, (saved) => ({
             larkApps: (saved.larkApps ?? []).map((entry) =>
-              entry.appId === appId ? { ...entry, ownerOpenId } : entry
+              entry.appId === appId
+                ? {
+                    ...entry,
+                    ownerOpenId,
+                    ...(metadata?.ownerName ? { ownerName: metadata.ownerName } : {}),
+                    ...(metadata?.tenantName ? { tenantName: metadata.tenantName } : {}),
+                    ...(metadata?.botName ? { botName: metadata.botName } : {})
+                  }
+                : entry
             )
           }))
           .catch(() => undefined)

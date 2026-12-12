@@ -6,6 +6,8 @@ export type FakeLarkAppConfig = {
   appSecret: string
   botOpenId: string
   botName: string
+  tenantName?: string
+  users?: Record<string, string>
   activateStatus?: number
   groupMsgMissing?: boolean
   replyInThreadUnsupported?: boolean
@@ -257,6 +259,25 @@ export function handleFakeLarkHttp(
         has_more: false
       }
     })
+    return
+  }
+  if (path === '/open-apis/tenant/v2/tenant/query' && req.method === 'GET') {
+    if (!app.tenantName) {
+      sendJson(res, 403, { code: 99991672, msg: 'missing tenant:tenant:readonly' })
+      return
+    }
+    sendJson(res, 200, { code: 0, data: { tenant: { name: app.tenantName } } })
+    return
+  }
+  const userMatch = /^\/open-apis\/contact\/v3\/users\/([^/]+)$/.exec(path)
+  if (userMatch && req.method === 'GET') {
+    const openId = decodeURIComponent(userMatch[1] ?? '')
+    const name = app.users?.[openId]
+    if (!name) {
+      sendJson(res, 403, { code: 99991672, msg: 'missing contact:user.base:readonly' })
+      return
+    }
+    sendJson(res, 200, { code: 0, data: { user: { open_id: openId, name } } })
     return
   }
   if (path === '/open-apis/im/v1/messages' && req.method === 'GET') {

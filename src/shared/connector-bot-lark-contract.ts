@@ -57,7 +57,9 @@ export const LARK_BASE_TENANT_SCOPES = [
   'im:resource',
   'im:chat:read',
   'im:chat.members:read',
-  'im:chat.members:bot_access'
+  'im:chat.members:bot_access',
+  'tenant:tenant:readonly',
+  'contact:user.base:readonly'
 ] as const
 
 export const LARK_SETUP_TENANT_SCOPES = [...LARK_BASE_TENANT_SCOPES, LARK_GROUP_MSG_SCOPE] as const

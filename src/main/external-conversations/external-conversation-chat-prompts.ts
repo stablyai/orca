@@ -10,6 +10,7 @@ import {
   type ConnectorAnswer
 } from '../../shared/connectors/connector-cloud-contract'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { readShellApprovalDetail } from '../../shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { refusalOf } from './external-conversation-chain'
 import {
@@ -83,6 +84,33 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
 // Options travel by position: a journal option id can be longer than the wire's ids allow.
 const optionWireId = (index: number): string => String(index + 1)
 
+function fenceCodeBlock(text: string): string {
+  const ticks = text.match(/`+/g)
+  const fence = '`'.repeat(Math.max(3, ...(ticks?.map((run) => run.length + 1) ?? [])))
+  return `${fence}\n${text}\n${fence}`
+}
+
+function approvalSummary(
+  body: Extract<AgentJournalRenderItem['body'], { kind: 'approval' }>,
+  tool: string
+): string | undefined {
+  const description = body.description?.trim() || undefined
+  const rawDetail = body.detail?.trim() || undefined
+  const shell = rawDetail
+    ? readShellApprovalDetail(rawDetail, body.toolName ?? tool, description)
+    : null
+  const detail = shell
+    ? shell.otherArguments
+      ? `${fenceCodeBlock(shell.command)}\n${shell.otherArguments}`
+      : fenceCodeBlock(shell.command)
+    : rawDetail
+  if (description && detail) {
+    const rawIncluded = shell ? description.includes(shell.command) : description.includes(detail)
+    return rawIncluded ? description : `${description}\n\n${detail}`
+  }
+  return detail ?? description
+}
+
 /** Approvals and one-pick questions are answerable here; anything else only Orca's chat view can answer. */
 export function pendingChatPrompt(
   chat: ConversationChat | null,
@@ -118,7 +146,7 @@ export function pendingChatPrompt(
         : {})
     }
   }
-  const summary = body.description || body.detail
+  const summary = approvalSummary(body, tool)
   return {
     kind: 'approval',
     promptId,
