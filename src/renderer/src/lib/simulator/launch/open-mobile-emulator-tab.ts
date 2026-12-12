@@ -137,7 +137,12 @@ export async function openMobileEmulatorTab(
         target
       )
       if (!result.attached || !result.info) {
-        throw new Error('Could not start the emulator.')
+        throw new Error(
+          translate(
+            'auto.components.emulator.pane.manualLaunchFailed',
+            'Could not start the emulator.'
+          )
+        )
       }
       // If users close during startup, clean the managed session once attach registers it.
       if (await shutdownManagedSimulatorIfNoPane(worktreeId, tabId)) {
