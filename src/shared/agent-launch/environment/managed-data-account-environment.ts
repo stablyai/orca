@@ -6,7 +6,9 @@ type OriginalManagedDataAccountEnv = {
   inlineAuthReference?: string
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+// Preserve z.uuid() semantics for previously captured auth references.
+const UUID_RE =
+  /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/
 
 function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === 'string'
