@@ -169,6 +169,14 @@ describe('empty selector flags', () => {
     ['emulator kill', 'device', ['emulator', 'kill'], []],
     ['emulator list', 'worktree', ['emulator', 'list'], []],
     ['emulator attach', 'device', ['emulator', 'attach'], []],
+    ['emulator launch', 'activity', ['emulator', 'launch'], [['package', 'com.example.app']]],
+    [
+      'emulator launch',
+      'activity',
+      ['emulator', 'launch'],
+      [['package', 'com.example.app']],
+      '   '
+    ],
     ['jira issue', 'site', ['jira', 'issue'], [['key', 'PROJ-1']]],
     ['jira list', 'site', ['jira', 'list'], []],
     [
