@@ -16,6 +16,11 @@ import {
   resolveHostCodexManagedHomeVerdict,
   ManagedCodexHomeTemporarilyUnavailableError
 } from '../../managed-homes/host-codex-managed-home-ownership'
+import {
+  managedHomeOwnershipOptions,
+  resolveSelfContainedManagedHomeAsync,
+  toSelfContainedManagedHomeResolution
+} from './self-contained-managed-home-resolution'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
 import { resolveCodexSessionBackfillPaths } from '../../../codex/history/backfill/codex-session-backfill'
 import {
@@ -218,25 +223,20 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
   protected resolveSelfContainedManagedHome(
     account: CodexManagedAccount
   ): { kind: 'owned'; homePath: string } | { kind: 'untrusted' } | { kind: 'indeterminate' } {
-    const verdict = resolveHostCodexManagedHomeVerdict({
-      candidatePath: account.managedHomePath,
-      managedAccountsRoot: this.getManagedAccountsRoot(),
-      systemCodexHomePath: getSystemCodexHomePath(),
-      expectedAccountId: account.id
-    })
-    if (verdict.kind === 'owned') {
-      // Keep persisted spelling (such as /var on macOS) so injected CODEX_HOME remains stable.
-      return { kind: 'owned', homePath: account.managedHomePath }
-    }
-    if (verdict.kind === 'untrusted') {
-      console.warn('[codex-runtime-home] Refusing untrusted managed account home:', verdict.reason)
-      return { kind: 'untrusted' }
-    }
-    console.warn(
-      '[codex-runtime-home] Managed account home is temporarily unreadable; keeping selection:',
-      verdict.error
+    return toSelfContainedManagedHomeResolution(
+      account,
+      resolveHostCodexManagedHomeVerdict(
+        managedHomeOwnershipOptions(account, this.getManagedAccountsRoot())
+      )
     )
-    return { kind: 'indeterminate' }
+  }
+
+  protected resolveSelfContainedManagedHomeAsync(
+    account: CodexManagedAccount
+  ): Promise<
+    { kind: 'owned'; homePath: string } | { kind: 'untrusted' } | { kind: 'indeterminate' }
+  > {
+    return resolveSelfContainedManagedHomeAsync(account, this.getManagedAccountsRoot())
   }
 
   /** Read-only callers that mutate nothing and simply skip an unusable home. */

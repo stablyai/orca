@@ -1,3 +1,4 @@
+import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { setActiveSink } from '../../observability/tracer'
 import { stripInternalCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
 import { requestSessionSearchRoots } from './session-scanner-service-root-request'
@@ -56,6 +57,7 @@ const controllers = new Map<number, AbortController>()
 const cancelled = new Set<number>()
 const pending = new Set<number>()
 const titleIndex = new Map<string, CachedAiVaultSessionTitle>()
+let titleIndexGeneration = 0
 const invalidatedPaths = new Set<string>()
 const idleTrim = new SessionScannerIdleMemoryTrim()
 const canTrimIdleMemory = (): boolean =>
@@ -86,71 +88,21 @@ function titleKey(request: { agent: string; sessionId: string }): string {
   return `${request.agent}\0${request.sessionId}`
 }
 
-async function executeRequest(request: AiVaultServiceRequest): Promise<AiVaultServiceResultValue> {
+// Pages go out inside the request, so a cancel still aborts them and invalidations wait until they finish.
+async function executeRequest(request: AiVaultServiceRequest): Promise<void> {
   const controller = new AbortController()
   controllers.set(request.id, controller)
   try {
     if (cancelled.delete(request.id)) {
       controller.abort()
     }
-    if (sessionSearch.handles(request)) {
-      return await sessionSearch.execute(request, controller.signal)
-    }
-    if (request.operation === 'titles') {
-      if (request.wslOpenCodeReaders) {
-        mergeOpenCodeWslReaders(request.wslOpenCodeReaders)
-      }
-      const requests = await resolveHostReadableAiVaultTitleRequests(
-        request.requests,
-        controller.signal
-      )
-      return {
-        operation: 'titles',
-        value: await readAiVaultSessionTitlesFromFiles(requests, {
-          signal: controller.signal,
-          cache: {
-            get: (entry) => titleIndex.get(titleKey(entry)) ?? null,
-            set: (title) => cacheServiceTitle(titleIndex, title)
-          }
-        })
-      }
-    }
-    // These readers ignore the abort signal; OPERATIONS_IGNORING_CANCEL in the deadline module relies on it.
-    if (request.operation === 'subagents') {
-      return {
-        operation: 'subagents',
-        value: await listLocalAiVaultSubagentSessions(request.request)
-      }
-    }
-    if (request.operation === 'firstPrompt') {
-      return {
-        operation: 'firstPrompt',
-        value: await readAiVaultFirstUserPrompt(request.request)
-      }
-    }
-    const startedAt = performance.now()
-    const { result, work } = await runScanReportingProgress({
-      options: request.options,
-      signal: controller.signal,
-      onProgress: (nextWork) => send({ type: 'progress', id: request.id, work: nextWork }),
-      onPartialSessions: (sessions) => send({ type: 'partialSessions', id: request.id, sessions })
-    })
-    for (const session of result.sessions) {
-      if (isAiVaultTitleAgent(session.agent) && session.title.trim()) {
-        cacheServiceTitle(titleIndex, {
-          agent: session.agent,
-          sessionId: session.sessionId,
-          title: session.title.trim(),
-          ...(session.titleKind
-            ? { kind: session.titleKind }
-            : { transcriptPath: session.filePath })
-        })
-      }
-    }
-    return {
-      operation: 'scan',
-      value: { result, durationMs: performance.now() - startedAt, work }
-    }
+    const titleGeneration = titleIndexGeneration
+    await sendAiVaultServiceResult(
+      request.id,
+      await computeRequest(request, controller.signal),
+      () => controller.signal.aborted,
+      (sessions) => cacheSessionTitles(sessions, titleGeneration)
+    )
   } finally {
     controllers.delete(request.id)
     cancelled.delete(request.id)
@@ -167,11 +119,69 @@ async function executeRequest(request: AiVaultServiceRequest): Promise<AiVaultSe
   }
 }
 
+// An invalidation during paging cleared the title index; later pages must not refill it.
+function cacheSessionTitles(sessions: readonly AiVaultSession[], generation: number): void {
+  if (generation !== titleIndexGeneration) {
+    return
+  }
+  for (const session of sessions) {
+    if (isAiVaultTitleAgent(session.agent) && session.title.trim()) {
+      cacheServiceTitle(titleIndex, {
+        agent: session.agent,
+        sessionId: session.sessionId,
+        title: session.title.trim(),
+        ...(session.titleKind ? { kind: session.titleKind } : { transcriptPath: session.filePath })
+      })
+    }
+  }
+}
+
+async function computeRequest(
+  request: AiVaultServiceRequest,
+  signal: AbortSignal
+): Promise<AiVaultServiceResultValue> {
+  if (sessionSearch.handles(request)) {
+    return await sessionSearch.execute(request, signal)
+  }
+  if (request.operation === 'titles') {
+    if (request.wslOpenCodeReaders) {
+      mergeOpenCodeWslReaders(request.wslOpenCodeReaders)
+    }
+    const requests = await resolveHostReadableAiVaultTitleRequests(request.requests, signal)
+    return {
+      operation: 'titles',
+      value: await readAiVaultSessionTitlesFromFiles(requests, {
+        signal,
+        cache: {
+          get: (entry) => titleIndex.get(titleKey(entry)) ?? null,
+          set: (title) => cacheServiceTitle(titleIndex, title)
+        }
+      })
+    }
+  }
+  // These readers ignore the abort signal; OPERATIONS_IGNORING_CANCEL in the deadline module relies on it.
+  if (request.operation === 'subagents') {
+    return {
+      operation: 'subagents',
+      value: await listLocalAiVaultSubagentSessions(request.request)
+    }
+  }
+  if (request.operation === 'firstPrompt') {
+    return { operation: 'firstPrompt', value: await readAiVaultFirstUserPrompt(request.request) }
+  }
+  const startedAt = performance.now()
+  const { result, work } = await runScanReportingProgress({
+    options: request.options,
+    signal,
+    onProgress: (nextWork) => send({ type: 'progress', id: request.id, work: nextWork }),
+    onPartialSessions: (sessions) => send({ type: 'partialSessions', id: request.id, sessions })
+  })
+  return { operation: 'scan', value: { result, durationMs: performance.now() - startedAt, work } }
+}
+
 async function handleRequest(request: AiVaultServiceRequest): Promise<void> {
   try {
-    await sendAiVaultServiceResult(request.id, await executeRequest(request), () =>
-      cancelled.has(request.id)
-    )
+    await executeRequest(request)
   } catch (error) {
     send({
       type: 'error',
@@ -278,6 +288,7 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
       invalidatedPaths.delete(oldest)
     }
     titleIndex.clear()
+    titleIndexGeneration++
     send({ type: 'invalidated', generation: raw.generation })
     return
   }

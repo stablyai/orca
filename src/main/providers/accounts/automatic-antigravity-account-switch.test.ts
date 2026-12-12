@@ -24,6 +24,10 @@ import {
   parseAntigravityUsageEnvelope,
   projectAntigravityUsageLimits
 } from '../../rate-limits/providers/antigravity/antigravity-usage-response'
+import { createAntigravityAccountUsageRecorderForService } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
+import { fetchInactiveAntigravityAccountUsage } from '../../rate-limits/providers/antigravity/antigravity-inactive-account-usage'
+import { prepareHostAntigravityRunner } from '../../rate-limits/providers/antigravity/antigravity-usage-host-program'
+import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { HOST_TEST_NOW as NOW } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
@@ -36,7 +40,24 @@ const FENCE = 1
 const SOURCE = credential('a', 1)
 const DESTINATION = credential('b', 2)
 const THIRD = credential('c', 3)
+const FOURTH = credential('d', 4)
 const TARGET = { runtime: 'host', wslDistro: null } as const
+
+vi.mock('../../antigravity/agy-login-change-watch', async (orig) => ({
+  ...(await orig()),
+  followAgyLoginChanges: () => ({ ready: Promise.resolve(), release: () => {} })
+}))
+vi.mock('../../rate-limits/providers/antigravity/antigravity-usage-host-program', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  prepareHostAntigravityRunner: vi.fn()
+}))
+vi.mock(
+  '../../rate-limits/providers/antigravity/antigravity-inactive-account-usage',
+  async (orig) => ({
+    ...(await orig<Record<string, unknown>>()),
+    fetchInactiveAntigravityAccountUsage: vi.fn()
+  })
+)
 
 const exchangeSupported =
   process.platform === 'linux' &&
@@ -48,8 +69,10 @@ const exchangeSupported =
     .catch(() => false))
 
 let root: string
+let activeRateLimits: RateLimitService[] = []
 
 beforeEach(async () => {
+  activeRateLimits = []
   // Match the fixture's file-backed login on hosts with a keyring.
   vi.stubEnv('SSH_CONNECTION', '192.0.2.10 54000 192.0.2.20 22')
   root = await mkdtemp(join(tmpdir(), 'orca-agy-automatic-'))
@@ -65,6 +88,10 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  for (const rl of activeRateLimits) {
+    rl.stop()
+  }
+  activeRateLimits = []
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
@@ -118,6 +145,7 @@ async function createAgyHarness(
     onSwitched?: () => void
     onFlushState?: () => void
     now?: () => number
+    withRateLimits?: boolean
   } = {}
 ) {
   const home = antigravityHostAccountHome(root)
@@ -171,6 +199,14 @@ async function createAgyHarness(
     undefined,
     () => true
   )
+  const rateLimits = options.withRateLimits ? new RateLimitService() : null
+  if (rateLimits) {
+    activeRateLimits.push(rateLimits)
+    rateLimits.setAntigravityAccountUsageRecorder(
+      createAntigravityAccountUsageRecorderForService(service)
+    )
+    await rateLimits.syncAntigravityAccountsSnapshot()
+  }
   const makeCut = async (
     id: string,
     accountId: string,
@@ -230,7 +266,7 @@ async function createAgyHarness(
         runtime: {
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime only reads getSettings.
           requireStore: () => ({ getSettings: () => settings }) as never,
-          getUsageRateLimits: () => null,
+          getUsageRateLimits: () => rateLimits,
           onAntigravityAccountSwitched: async () => {
             options.onSwitched?.()
             return {}
@@ -250,6 +286,10 @@ async function createAgyHarness(
   return {
     makeCut,
     runSwitch,
+    settleRateLimits: async () => {
+      await rateLimits?.syncAntigravityAccountsSnapshot()
+      await vi.waitFor(() => expect(service.automaticSelectionIdle()).toBe(true))
+    },
     settings: () => settings,
     setPaused: (ids: string[]) => {
       settings = { ...settings, pausedAccounts: { antigravity: ids } }
@@ -604,3 +644,117 @@ it('rechecks a waiting terminal cut after an expired chat selection rolls back',
   expect(h.vault().selectedAccountId).toBe('b')
   expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:3p': RESET + 60_000 })
 })
+
+it.skipIf(process.platform === 'win32')(
+  'verifies unread backups before switching, skipping spent and unchecked candidates without re-probing',
+  async () => {
+    vi.mocked(prepareHostAntigravityRunner).mockResolvedValue({
+      homePath: root,
+      env: {},
+      platform: 'linux',
+      run: vi.fn(),
+      verifyVersion: vi.fn(async () => ({ supported: true as const, version: '1.5.26' }))
+    })
+    const geminiLimits = (remainingFraction: number) =>
+      projectAntigravityUsageLimits(
+        parseAntigravityUsageEnvelope({
+          status: 'SUCCESS',
+          command: {
+            name: 'usage',
+            data: {
+              groups: [
+                {
+                  name: 'Gemini Models',
+                  buckets: [
+                    {
+                      id: 'gemini-weekly',
+                      name: 'Weekly Limit Remaining',
+                      window: 'weekly',
+                      remaining_fraction: remainingFraction,
+                      reset_time: new Date(RESET).toISOString()
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        })!,
+        NOW
+      )
+    const spentGemini = geminiLimits(0)
+    const availableGemini = geminiLimits(0.8)
+    const probed: string[] = []
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async (account) => {
+      probed.push(account.id)
+      if (account.id === 'b') {
+        return { kind: 'ok', limits: spentGemini, refreshedCredentials: null }
+      }
+      if (account.id === 'c') {
+        return { kind: 'error', refreshedCredentials: null }
+      }
+      return { kind: 'ok', limits: availableGemini, refreshedCredentials: null }
+    })
+
+    const h = await createAgyHarness({
+      accounts: [
+        storedAccount('a', SOURCE),
+        storedAccount('b', DESTINATION),
+        storedAccount('c', THIRD),
+        storedAccount('d', FOURTH)
+      ],
+      withRateLimits: true
+    })
+    const cutOnA = await h.makeCut('chat-verify-a', 'a', 'gemini-4-neon-high')
+    const moved = await h.runSwitch([cutOnA])
+    expect(probed).toEqual(['b', 'c', 'd'])
+    expect(moved).toMatchObject({ movedTo: 'd@example.invalid' })
+    expect(h.vault().selectedAccountId).toBe('d')
+    expect(await h.tokenContents()).toBe(FOURTH)
+    expect(probed).toEqual(['b', 'c', 'd'])
+
+    // When the only remaining unread backup cannot be checked, stay put and do not re-probe c.
+    await h.settleRateLimits()
+    const cutOnD = await h.makeCut('chat-verify-d', 'd', 'gemini-4-neon-high')
+    expect(await h.runSwitch([cutOnD])).toEqual({
+      reasons: [{ cut: cutOnD, reason: 'all-cooling-down' }]
+    })
+    expect(h.vault().selectedAccountId).toBe('d')
+    expect(probed).toEqual(['b', 'c', 'd'])
+
+    // With only unchecked c as a backup, report could-not-check, record handled cut, and do not re-probe c.
+    const h2 = await createAgyHarness({
+      accounts: [storedAccount('a', SOURCE), storedAccount('c', THIRD)],
+      withRateLimits: true
+    })
+    const cutOnlyUnchecked = await h2.makeCut('chat-only-c', 'a', 'gemini-4-neon-high')
+    expect(await h2.runSwitch([cutOnlyUnchecked])).toEqual({
+      reasons: [{ cut: cutOnlyUnchecked, reason: 'could-not-check' }]
+    })
+    expect(h2.vault().selectedAccountId).toBe('a')
+    expect(h2.settings().automaticAccountSwitchHandledCuts?.antigravity).toEqual([
+      `chat-only-c:${JSON.stringify(['chat-only-c', RESET])}`
+    ])
+    expect(probed).toEqual(['b', 'c', 'd', 'c'])
+    const repeatCut = await h2.makeCut('chat-only-c-2', 'a', 'gemini-4-neon-high')
+    expect(await h2.runSwitch([repeatCut])).toEqual({
+      reasons: [{ cut: repeatCut, reason: 'could-not-check' }]
+    })
+    expect(probed).toEqual(['b', 'c', 'd', 'c'])
+
+    // A sign-in-hold backup is skipped as not-signed-in and persisted as signedOutAt in the vault.
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce({
+      kind: 'sign-in-hold',
+      refreshedCredentials: null
+    })
+    const h3 = await createAgyHarness({
+      accounts: [storedAccount('a', SOURCE), { ...storedAccount('c', THIRD), updatedAt: 0 }],
+      withRateLimits: true
+    })
+    const cutRejected = await h3.makeCut('chat-rejected-c', 'a', 'gemini-4-neon-high')
+    expect(await h3.runSwitch([cutRejected])).toEqual({
+      reasons: [{ cut: cutRejected, reason: 'not-signed-in' }]
+    })
+    expect(h3.vault().selectedAccountId).toBe('a')
+    expect(h3.vault().accounts.find((a) => a.id === 'c')?.signedOutAt).toBeTypeOf('number')
+  }
+)

@@ -9,11 +9,11 @@ import type {
   AgentCliUpdateAgent
 } from '../../shared/agent-launch/installation/agent-cli-update'
 import bundled from './agent-cli-model-requirements.json'
+import { createAgentCliCachedLookup } from './agent-cli-cached-lookup'
 
 // Every released app reads this path, so the file must stay where it is.
 const LIST_URL =
   'https://raw.githubusercontent.com/stablyai/orca/main/src/main/agent-cli-update/agent-cli-model-requirements.json'
-const REFRESH_MS = 60 * 60_000
 const LIST_TIMEOUT_MS = 10_000
 
 // Agents an older app doesn't know are kept here and skipped on lookup, so the file can grow.
@@ -33,9 +33,6 @@ export type AgentCliModelRequirementList = z.infer<typeof listSchema>
 
 const BUNDLED_LIST = listSchema.parse(bundled)
 
-let fetched: { list: AgentCliModelRequirementList | null; at: number } | null = null
-let lookup: Promise<void> | null = null
-
 async function fetchList(): Promise<AgentCliModelRequirementList> {
   const response = await getMainHttpClient().fetch(LIST_URL, {
     signal: AbortSignal.timeout(LIST_TIMEOUT_MS)
@@ -47,24 +44,11 @@ async function fetchList(): Promise<AgentCliModelRequirementList> {
   return listSchema.parse(await response.json())
 }
 
+const readPublishedList = createAgentCliCachedLookup('model list', fetchList)
+
 /** The published list, else the one this build shipped with. */
 async function currentList(): Promise<AgentCliModelRequirementList> {
-  if (!fetched || Date.now() - fetched.at >= REFRESH_MS) {
-    lookup ??= fetchList()
-      .then((list) => {
-        fetched = { list, at: Date.now() }
-      })
-      .catch((error: unknown) => {
-        // Waits out the hour on the last good list, so an offline host isn't asked on every check.
-        fetched = { list: fetched?.list ?? null, at: Date.now() }
-        console.warn('[agent-cli-update] model list lookup failed:', error)
-      })
-      .finally(() => {
-        lookup = null
-      })
-    await lookup
-  }
-  return fetched?.list ?? BUNDLED_LIST
+  return (await readPublishedList()) ?? BUNDLED_LIST
 }
 
 /** Models `installed` is too old for that `latest` brings, in list order (newest first). */
