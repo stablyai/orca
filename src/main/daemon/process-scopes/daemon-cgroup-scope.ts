@@ -55,14 +55,11 @@ export type SystemdScopeMigrationRunner = (
   timeoutMs: number
 ) => Pick<ProcessResult, 'code' | 'timedOut'>
 
-let cachedSystemdRunProbe: Pick<ProcessResult, 'code' | 'timedOut'> | null = null
-
-function runSystemdRunVersionProbe(binary: string, timeoutMs: number) {
-  if (binary === SYSTEMD_RUN_BINARY && cachedSystemdRunProbe) {
-    return cachedSystemdRunProbe
-  }
-  const res = runProcessSync({ program: binary, args: ['--version'], stdio: 'ignore', timeoutMs })
-  return binary === SYSTEMD_RUN_BINARY ? (cachedSystemdRunProbe = res) : res
+function runSystemdRunVersionProbe(
+  binary: string,
+  timeoutMs: number
+): Pick<ProcessResult, 'code' | 'timedOut'> {
+  return runProcessSync({ program: binary, args: ['--version'], stdio: 'ignore', timeoutMs })
 }
 
 export type ScopeProbeDeps = {
