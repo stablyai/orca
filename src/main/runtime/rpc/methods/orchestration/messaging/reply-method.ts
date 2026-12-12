@@ -8,7 +8,10 @@ import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { answerSenderRelayReport } from '../../../../orchestration/mailbox/senders/answer-sender-relay-report'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
-import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
+import {
+  deliverQuestionAnswer,
+  questionAnswerWaitHandle
+} from '../../../../orchestration/mailbox/questions/question-answer-delivery'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import {
@@ -72,6 +75,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       const { question, answerer } = access
       const answered = db.answerQuestion({
         messageId: question.message_id,
+        hasAnswerWaiter: runtime.hasMessageWaiterFor(questionAnswerWaitHandle(question), 'status'),
         runId: question.run_id,
         answeredBy: answerer,
         captureSender: acceptedAnswerSender(
@@ -88,13 +92,14 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       return recordReceiptBeforeNudge(
         recordMutationReceipt,
         { ...answered, message: exposeMessage(answered.message) },
-        () => deliverQuestionAnswer(runtime, question)
+        () => deliverQuestionAnswer(runtime, question, answered.message.to_handle)
       )
     }
     if (access.kind === 'run') {
       const { question, run } = access
       const answered = db.answerQuestion({
         messageId: question.message_id,
+        hasAnswerWaiter: runtime.hasMessageWaiterFor(questionAnswerWaitHandle(question), 'status'),
         runId: run.id,
         consumerGeneration: run.consumer_generation,
         captureSender: acceptedAnswerSender(
@@ -134,7 +139,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         )
       }
       return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
-        deliverQuestionAnswer(runtime, question)
+        deliverQuestionAnswer(runtime, question, answered.message.to_handle)
       )
     }
 
