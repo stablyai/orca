@@ -153,6 +153,19 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.fb84767421', 'switch')
     ]
   },
+  {
+    title: translate('settings.general.sortTabs.title', 'Sort tabs alphabetically'),
+    description: translate(
+      'settings.general.sortTabs.description',
+      'Keep tabs in each pane sorted A-Z by title. Dragging tabs within a pane snaps back.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.general.sortTabs.keywords.sort', 'sort'),
+      ...translateSearchKeyword('settings.general.sortTabs.keywords.alphabetical', 'alphabetical'),
+      ...translateSearchKeyword('settings.general.search.keywords.tabs', 'tabs'),
+      ...translateSearchKeyword('settings.general.sortTabs.keywords.order', 'order')
+    ]
+  },
   getGeneralPreviewTabsSearchEntry()
 ])
 
