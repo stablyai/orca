@@ -1,5 +1,6 @@
 import type { MessageRow, MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
+import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { exposeMessageListTimestamps } from '../utc-timestamp'
 import type { AudienceBucket, CachedAudienceEntry } from './run-mailbox-audience-cache'
 
@@ -33,10 +34,12 @@ export function loadMailboxMessagesByIds(
   if (ids.length === 0) {
     return []
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over messages returns the MessageRow schema shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST names every column of MessageRow.
   const rows = db.db
-    .prepare(`SELECT * FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`)
-    .all(...ids) as MessageRow[]
+    .prepare(
+      `SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id IN (SELECT value FROM json_each(?))`
+    )
+    .all(JSON.stringify(ids)) as MessageRow[]
   const byId = new Map(rows.map((row) => [row.id, row]))
   return exposeMessageListTimestamps(
     ids.map((id) => byId.get(id)).filter((row): row is MessageRow => row !== undefined)

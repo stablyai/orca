@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import { shouldShowUsagePercentageDisplayChangeNotice } from '../../../../../shared/status-bar/usage-percentage-display-change-notice'
 import { USAGE_PERCENTAGE_DISPLAY_SETTING_ID } from '../../settings/appearance/appearance-usage-percentage-search'
 import { StatusBarUsageChangeNoticeCard } from './StatusBarUsageChangeNoticeCard'
+import { appStoreActions } from '@/store/actions'
 
 function openUsagePercentageSettings(): void {
   const store = useAppStore.getState()
@@ -22,7 +23,7 @@ export function useUsagePercentageDisplayChangeNotice(
   const t = useTranslate()
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
   const dismissed = useAppStore((s) => s.usagePercentageDisplayChangeNoticeDismissed)
-  const dismiss = useAppStore((s) => s.dismissUsagePercentageDisplayChangeNotice)
+  const dismiss = appStoreActions.dismissUsagePercentageDisplayChangeNotice
   const statusBarVisible = useAppStore((s) => s.statusBarVisible)
   const activeModal = useAppStore((s) => s.activeModal)
   const eligible = shouldShowUsagePercentageDisplayChangeNotice({

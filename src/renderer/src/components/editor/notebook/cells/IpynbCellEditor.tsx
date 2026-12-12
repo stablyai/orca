@@ -11,6 +11,7 @@ import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typograp
 import { cn } from '@/lib/class-names'
 import { installMonacoEditorFindShortcut } from '../../commands/editor-shortcuts'
 import { syncContentUpdate } from '../../model-lifetime/buffer-text/monaco-content-sync'
+import { getModelText } from '../../model-lifetime/buffer-text/monaco-model-file-text'
 import {
   IPYNB_CODE_CELL_PREVIEW_MAX_LINES,
   getIpynbCodeCellPreviewLines
@@ -309,7 +310,7 @@ function IpynbSourceEditor({
     }
     model.onDidChangeContent(() => {
       if (!syncingSourceRef.current) {
-        callbacksRef.current.onChange(model.getValue())
+        callbacksRef.current.onChange(getModelText(model))
       }
     })
     const focusIsInEditor = (): boolean => container.contains(document.activeElement)

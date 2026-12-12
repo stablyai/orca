@@ -10,6 +10,7 @@ import { browserDevToolsDockFraction } from '../../../../../shared/browser/devto
 import { acquireWebviewsDragPassthrough } from '../host-guest/drag/webview-drag-passthrough'
 import { useBrowserDevToolsDockBounds } from './use-browser-devtools-dock-bounds'
 import { useBrowserDevToolsDockPageFlex } from './browser-devtools-docked-pages'
+import { appStoreActions } from '@/store/actions'
 
 function DockAction({
   label,
@@ -43,7 +44,7 @@ export function BrowserDevToolsDock({
 }): React.JSX.Element {
   const t = useTranslate()
   const layout = useAppStore((s) => s.browserDevToolsDock)
-  const setLayout = useAppStore((s) => s.setBrowserDevToolsDock)
+  const setLayout = appStoreActions.setBrowserDevToolsDock
   const [placeholder, setPlaceholder] = useState<HTMLDivElement | null>(null)
   const snapshot = useBrowserDevToolsDockBounds(browserPageId, placeholder)
   const onRatioChange = useCallback(

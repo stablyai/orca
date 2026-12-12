@@ -45,16 +45,22 @@ export function createRecentlyClosedEditorTabs(
         }
       }))
       const { position, reopenId, ...file } = next
+      const groups = get().groupsByWorktree[worktreeId] ?? []
+      // A collapsed split's indices describe a group that no longer exists; reopen where an untargeted open would.
+      const restoredPosition =
+        position?.groupId === undefined || groups.some((group) => group.id === position.groupId)
+          ? position
+          : undefined
       // Switch point: main opens a new tab at its old place in one command.
       const restoredFileId = get().openFile(file, {
-        targetGroupId: position?.groupId,
+        targetGroupId: restoredPosition?.groupId,
         placementWorkspaceId: worktreeId,
         reopenId,
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN && position?.groupIndex !== undefined
-          ? { groupIndex: position.groupIndex }
+        ...(ORCA_LAYOUT_OWNER_IS_MAIN && restoredPosition?.groupIndex !== undefined
+          ? { groupIndex: restoredPosition.groupIndex }
           : {})
       })
-      restoreRecentlyClosedTabPosition(get, worktreeId, restoredFileId, position)
+      restoreRecentlyClosedTabPosition(get, worktreeId, restoredFileId, restoredPosition)
       return true
     },
 

@@ -1,10 +1,10 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { appStoreActions } from '@/store/actions'
 
 function describeError(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
@@ -16,8 +16,8 @@ export function useWorkspaceCleanupIgnore(setSelectedIds: Dispatch<SetStateActio
   ignoreCandidate: (candidate: WorkspaceCleanupCandidate) => Promise<boolean>
   restoreCandidate: (candidate: WorkspaceCleanupCandidate) => Promise<boolean>
 } {
-  const dismissCandidates = useAppStore((s) => s.dismissWorkspaceCleanupCandidates)
-  const restoreCandidates = useAppStore((s) => s.restoreWorkspaceCleanupCandidates)
+  const dismissCandidates = appStoreActions.dismissWorkspaceCleanupCandidates
+  const restoreCandidates = appStoreActions.restoreWorkspaceCleanupCandidates
   const mountedRef = useMountedRef()
 
   const restoreCandidate = useCallback(
