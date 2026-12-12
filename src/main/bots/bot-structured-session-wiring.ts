@@ -99,6 +99,7 @@ export function botStructuredSessionWiring(deps: {
     | 'readOnlySession'
     | 'quietTurnEnd'
     | 'isBotHome'
+    | 'botByHome'
   >
 > {
   const lookup = createBotLookupIndex(() => deps.store().getBots?.() ?? [])
@@ -173,8 +174,7 @@ export function botStructuredSessionWiring(deps: {
       }
     })
   }
-  const botOfRecord = (record: AgentSessionRecord): Bot | null =>
-    lookup.byHome(record.location.workspaceId)
+  const botOfRecord = (r: AgentSessionRecord): Bot | null => lookup.byHome(r.location.workspaceId)
   /** The bot's linked-skills folder brought up to date; rejects when it can't be. */
   const syncLinkedSkills = async (bot: Bot) => {
     const store = deps.store()
@@ -317,8 +317,8 @@ export function botStructuredSessionWiring(deps: {
         : deps.lookAround.botOfTidyUp(sessionId) !== null
           ? 'reply-only'
           : null,
-    quietTurnEnd: (sessionId, outcome, usageLimited) =>
-      deps.lookAround.lookTurnIsQuiet(sessionId, outcome, usageLimited === true),
-    isBotHome: (workspaceId) => lookup.byHome(workspaceId) !== null
+    quietTurnEnd: (id, res, limited) => deps.lookAround.lookTurnIsQuiet(id, res, limited === true),
+    isBotHome: (workspaceId) => lookup.byHome(workspaceId) !== null,
+    botByHome: (workspaceId) => lookup.byHome(workspaceId)
   }
 }

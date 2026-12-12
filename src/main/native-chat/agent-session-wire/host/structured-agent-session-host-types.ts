@@ -7,7 +7,7 @@ import type {
   AgentModelCatalogService
 } from '../../agent-model-catalog/agent-model-catalog-service-contract'
 import type { StructuredAgentSessionDeliveryLoop } from '../delivery/structured-agent-session-delivery-loop'
-import type { StructuredAgentSessionIdleSweepDeps } from '../termination/structured-agent-session-idle-sweep'
+import type { StructuredAgentSessionHostIdleSweepDeps } from '../termination/structured-agent-session-idle-sweep'
 import type {
   OpenedStructuredAgentSessionConversation,
   StructuredAgentSessionConversationOpenOptions
@@ -64,6 +64,7 @@ import type {
 import type { AgentSessionAttachParams } from '../acquisition/structured-agent-session-attach'
 import type { StructuredAgentSessionStatusSink } from '../observations/structured-agent-session-status-ownership'
 
+import type { Bot } from '../../../../shared/bot-types'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
@@ -167,10 +168,7 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
 export type StructuredAgentSessionHostSession = {
   workChanged?: () => void
   activityRead?: Promise<void>
-  switchCommand?: {
-    invocationId: string
-    completion: Promise<AgentSessionSwitchResult>
-  }
+  switchCommand?: { invocationId: string; completion: Promise<AgentSessionSwitchResult> }
   /** Enter only through session-map set, which binds delivery. */
   readonly journal: AgentSessionJournal
   params: AgentSessionAttachParams
@@ -219,7 +217,7 @@ export type StructuredAgentSessionHostDeps = {
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
   canSwitchAntigravityAccount?: (record: AgentSessionRecord) => Promise<boolean>
   now?: () => number
-  idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs' | 'onTick'>
+  idleSweep?: StructuredAgentSessionHostIdleSweepDeps
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
   idleCompaction?: { enabled: () => boolean }
   usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {
@@ -331,6 +329,7 @@ export type StructuredAgentSessionHostDeps = {
   quietTurnEnd?: QuietTurnEnd
   /** Whether a workspace is a bot's home, whose quiet-marker answers previews skip; absent: none is. */
   isBotHome?: (workspaceId: string) => boolean
+  botByHome?: (workspaceId: string) => Bot | null
   /** Whether a teammate's own workspace in a shared agent's Home holds the chat's tab, which this
    *  host's tab table never records; absent: none does. */
   teammateListsChat?: (sessionId: string, workspaceId: string) => boolean

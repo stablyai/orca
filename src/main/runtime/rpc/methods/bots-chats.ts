@@ -2,6 +2,7 @@ import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // `bots.chats`: a bot's chats that mail can reach, newest first, so a bot can pick one by title and
 // last ask and send it `--chat <id>`.
 import type { Bot } from '../../../../shared/bot-types'
+import { idleBotChats } from '../../../../shared/bots/bot-chat-idle'
 import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
 import { botHomeRoots, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -46,6 +47,12 @@ export {
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import {
+  BOT_CHAT_AGENT_METHODS,
+  botNamed,
+  chatAccountResolver,
+  resolveChatRuntimeFields
+} from './bots-chat-agent'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
@@ -68,7 +75,13 @@ const BOT_CHATS_METHOD = defineMethod({
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
     return {
       bot: bot.name,
-      chats: await readBotChats(runtime, bot, asking ?? null, params.all ?? false)
+      chats: await readBotChats(
+        runtime,
+        bot,
+        asking ?? null,
+        params.all ?? false,
+        params.idleSinceMs
+      )
     }
   }
 })
@@ -91,20 +104,6 @@ const BOT_CHATS_SEEN_METHOD = defineMethod({
     return { ok: true as const }
   }
 })
-
-/** A bot by id or name (any case), read from the roster alone: no bot's waits or items are built. */
-function botNamed(runtime: OrcaRuntimeService, selector: string): Bot {
-  runtime.bots.assertEnabled()
-  const bots = runtime.bots.list()
-  const key = selector.toLowerCase()
-  const bot =
-    bots.find((entry) => entry.id === selector) ??
-    bots.find((entry) => entry.name.toLowerCase() === key)
-  if (!bot) {
-    throw new InvalidArgumentError(`No bot named ${selector}`)
-  }
-  return bot
-}
 
 /** Gives a chat its tab back, whether it lost the tab (a restart can drop one) or was closed. */
 const BOT_CHATS_OPEN_METHOD = defineMethod({
@@ -147,7 +146,8 @@ export const BOT_CHATS_METHODS = [
   BOT_CHATS_METHOD,
   BOT_CHATS_UNSEEN_METHOD,
   BOT_CHATS_SEEN_METHOD,
-  BOT_CHATS_OPEN_METHOD
+  BOT_CHATS_OPEN_METHOD,
+  ...BOT_CHAT_AGENT_METHODS
 ]
 
 /** A bot's chats on this host once the chat host is open; with `all`, its closed ones too. */
@@ -167,21 +167,35 @@ export function readBotChatsNow(
   return all ? rows : rows.filter((row) => !row.closed)
 }
 
-/** A bot's chats on this host; with `all`, its closed ones too. */
+/**
+ * A bot's chats on this host; with `all`, its closed ones (earlier Home Chats) too; with
+ * `idleSinceMs`, only those with no turn running and no activity for that long, longest idle first.
+ */
 export async function readBotChats(
   runtime: Pick<
     OrcaRuntimeService,
     'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
-  >,
+  > &
+    Partial<Pick<OrcaRuntimeService, 'requireStore'>>,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
-  all = false
+  all = false,
+  idleSinceMs?: number
 ): Promise<BotChatRow[]> {
   // The records live in the chat host, which opens lazily only when a persisted store exists.
   await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
     runtime.ensureStructuredAgentSessionHost()
   ).catch(() => undefined)
-  return readBotChatsNow(runtime, bot, callerSessionId, all)
+  const rows = listBotChats(
+    readAgentSessionRecordStore(),
+    runtime.getOrchestrationDb(),
+    bot,
+    callerSessionId,
+    runtime.lookAround,
+    chatAccountResolver(runtime)
+  )
+  const shown = all ? rows : rows.filter((row) => !row.closed)
+  return idleSinceMs === undefined ? shown : idleBotChats(shown, idleSinceMs, Date.now())
 }
 
 /** Bind a wait to the stable chat address even when its caller is a /clear successor. */
@@ -241,7 +255,8 @@ export function botChatRecordRow(
   record: AgentSessionConversationView,
   rootOf: (id: string) => string,
   /** Each Home's /clear root, by whose Home it is. */
-  homeRoots: ReadonlyMap<string, BotHomeOf>
+  homeRoots: ReadonlyMap<string, BotHomeOf>,
+  resolveAccount?: (record: AgentSessionConversationView) => string | undefined
 ): Omit<BotChatRow, 'self' | 'closed'> | null {
   if (!isOrcaSessionId(record.sessionId) || clearedInto(record) !== null) {
     return null
@@ -255,6 +270,8 @@ export function botChatRecordRow(
     lastActivityAt: turn?.at ?? record.updatedAt,
     lastAsked: turn?.prompt ?? null,
     lastSaid: turn?.reply ?? null,
+    ...resolveChatRuntimeFields(record, resolveAccount),
+    ...(turn?.state === 'open' ? { turnOpen: true } : {}),
     home: homeOf !== undefined,
     ...(homeOf ? { homeOf } : {})
   }
@@ -268,7 +285,8 @@ export function listBotChats(
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   /** Look around and Tidy-up run as conversations in the bot's home, but are never chats. */
-  backgroundRuns: BotBackgroundRuns
+  backgroundRuns: BotBackgroundRuns,
+  resolveAccount?: (record: AgentSessionConversationView) => string | undefined
 ): BotChatRow[] {
   if (!store) {
     return []
@@ -285,7 +303,7 @@ export function listBotChats(
     const row =
       botOfHomeWorkspace([bot], record.location.workspaceId) &&
       !isBotBackgroundRun(backgroundRuns, record)
-        ? botChatRecordRow(record, rootOfChat, homes)
+        ? botChatRecordRow(record, rootOfChat, homes, resolveAccount)
         : null
     const sessionId = record.sessionId
     return row && isOrcaSessionId(sessionId) ? [{ record, row, sessionId }] : []

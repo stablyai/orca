@@ -11,8 +11,8 @@ import {
   resolveUsageLimitReadState,
   retainUsageLimitShown,
   runUsageLimitContinueSweep,
-  subscribeUsageLimitSettings,
-  updateUsageLimitCancel
+  sendSwitchedUsageLimitContinue,
+  subscribeUsageLimitSettings
 } from './structured-agent-session-usage-limit-sweep'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
@@ -22,23 +22,24 @@ import {
 import { UsageLimitProviderTracker } from './structured-agent-session-usage-limit-providers'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
+import { runUsageLimitBotFallbackPass } from './structured-agent-session-usage-limit-bot-pass'
+import { createUsageLimitCancel } from './structured-agent-session-usage-limit-cancel'
+import { createUsageLimitHoldWake } from './structured-agent-session-usage-limit-hold-wake'
 import { isSignedOutContinueAllowed } from '../../../providers/accounts/automatic-switch-onward'
-import type {
-  UsageLimitContinueSendCut as Cut,
-  UsageLimitTrackedAttempt as Attempt
+import {
+  USAGE_LIMIT_CONTINUE_SENDS_PER_PASS,
+  type UsageLimitContinueSendCut as Cut,
+  type UsageLimitTrackedAttempt as Attempt
 } from './structured-agent-session-usage-limit-send'
 import {
   activeUsageLimitCut,
-  isUsageLimitCutStillBlocked,
+  isUsageLimitCutBlocked,
   openUsageLimitChats,
   readCleanupUsageLimitWaitForController,
   readUsageLimitCutDispositionForController,
   usageLimitCutContinuable,
   type UsageLimitCutDisposition
 } from './structured-agent-session-usage-limit-disposition'
-
-/** Sends per 10 s pass; 64 limited chats freed by one reset start over about 5 minutes. */
-export const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
 
 export { readSavedUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 
@@ -50,14 +51,18 @@ export class StructuredAgentSessionUsageLimitContinue {
   private running = false
   private rerun = false
   private disposed = false
-  private readonly pendingHoldIds = new Set<string>()
-  private holdWakeScheduled = false
+  private readonly holdWake = createUsageLimitHoldWake({
+    isDisposed: () => this.disposed,
+    isRunning: () => this.running,
+    runPass: (scopedIds) => this.runPass(scopedIds)
+  })
   private readonly attempts = new Map<string, Attempt>()
   private readonly cancelling = new Set<string>()
   private readonly holds: UsageLimitAccountHolds
   private readonly cold: UsageLimitColdCuts
   private shown = new Set<string>()
   private readonly limitedProviders: UsageLimitProviderTracker
+  private readonly cancelWrites: ReturnType<typeof createUsageLimitCancel>
   private readonly limitReached = new AutomaticSwitchLimitReachedDeduper()
   private readonly startedAt: number
   private readonly told = new Set<(sessionId?: string) => void>()
@@ -77,12 +82,19 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.limitedProviders = new UsageLimitProviderTracker(
       deps.host.usageLimitAutoContinue?.setUsageLimitedProviders
     )
+    this.cancelWrites = createUsageLimitCancel({
+      deps: this.deps,
+      cold: this.cold,
+      holds: this.holds,
+      activeCut: this.activeCut,
+      cancelling: this.cancelling
+    })
     deps.accountSwitch?.bind({
       running: () => !this.disposed,
       cancelling: (id, cut) => this.cancelling.has(JSON.stringify([id, identity(cut)])),
       readCut: (id) =>
         this.cold.readForSweep(id).then((c) => (c === 'unreadable' ? null : this.activeCut(id, c))),
-      onHold: (sessionId) => this.wakeForHold(sessionId)
+      onHold: (sessionId) => this.holdWake.wake(sessionId)
     })
   }
 
@@ -123,7 +135,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     clearInterval(this.timer)
     this.stopSettings?.()
     this.stopAccounts?.()
-    this.pendingHoldIds.clear()
+    this.holdWake.clear()
     ;[
       this.limitedProviders,
       this.limitReached,
@@ -132,24 +144,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.holds,
       this.deps.accountSwitch
     ].forEach((c) => c?.clear())
-  }
-
-  private wakeForHold(sessionId: string): void {
-    if (this.disposed) {
-      return
-    }
-    this.pendingHoldIds.add(sessionId)
-    if (!this.holdWakeScheduled) {
-      this.holdWakeScheduled = true
-      queueMicrotask(() => {
-        this.holdWakeScheduled = false
-        if (!this.disposed && !this.running && this.pendingHoldIds.size > 0) {
-          const next = new Set(this.pendingHoldIds)
-          this.pendingHoldIds.clear()
-          void this.runPass(next)
-        }
-      })
-    }
+    this.deps.botFallback?.clear()
   }
 
   private noteLimitReached = (id: string, read: HostUsageLimitCut | null): void => {
@@ -172,11 +167,8 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   private noteLimitedCut = (id: string, read: HostUsageLimitCut | null): void => {
     if (!this.disposed) {
-      this.limitedProviders.noteCut(
-        id,
-        isUsageLimitCutStillBlocked(id, read, this.holds, this.deps.now()),
-        this.deps.host.store
-      )
+      const blocked = isUsageLimitCutBlocked(this.holds, id, read, this.deps.now())
+      this.limitedProviders.noteCut(id, blocked, this.deps.host.store, read?.resetsAt)
     }
   }
 
@@ -190,7 +182,13 @@ export class StructuredAgentSessionUsageLimitContinue {
       prevShown: this.shown,
       told: this.told,
       attempts: this.attempts,
-      retainables: [this.limitedProviders, this.cold, this.holds, this.deps.accountSwitch]
+      retainables: [
+        this.limitedProviders,
+        this.cold,
+        this.holds,
+        this.deps.accountSwitch,
+        this.deps.botFallback
+      ]
     })
   }
 
@@ -251,31 +249,11 @@ export class StructuredAgentSessionUsageLimitContinue {
     usageLimitCutContinuable(this.deps.host, id, cut) &&
     isSignedOutContinueAllowed(this.deps.host, id, cut)
 
-  private updateCancel = (
-    input: { sessionId: string; turnItemId: string; resetsAt: number },
-    write: (id: string, cut: { turnItemId: string; resetsAt: number }) => Promise<unknown>,
-    allowSwitch = false
-  ): Promise<void> =>
-    updateUsageLimitCancel({
-      deps: this.deps,
-      holds: this.holds,
-      cold: this.cold,
-      activeCut: this.activeCut,
-      input,
-      write,
-      allowSwitch
-    })
-
-  cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> => {
-    const key = JSON.stringify([input.sessionId, identity(input)])
-    this.cancelling.add(key)
-    return this.updateCancel(input, this.deps.host.store.cancelUsageLimitContinue).finally(() =>
-      this.cancelling.delete(key)
-    )
-  }
+  cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> =>
+    this.cancelWrites.cancel(input)
 
   resume = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> =>
-    this.updateCancel(input, this.deps.host.store.clearUsageLimitContinueCancel, true)
+    this.cancelWrites.resume(input)
 
   tick = (): Promise<void> => this.runPass()
 
@@ -304,10 +282,32 @@ export class StructuredAgentSessionUsageLimitContinue {
         noteLimitedCut: this.noteLimitedCut,
         continuable: this.continuable,
         eligible: this.eligible,
-        publishScheduled: this.publishScheduled
+        publishScheduled: () => this.publishScheduled(),
+        send: (id, cut) =>
+          sendSwitchedUsageLimitContinue({
+            deps: this.deps,
+            holds: this.holds,
+            cold: this.cold,
+            attempts: this.attempts,
+            eligible: this.eligible,
+            id,
+            cut
+          }),
+        // The bot fallback runs after the account moves and before the publish, so the publish
+        // carries the switched chats too; each switch spends one of the pass's sends.
+        botFallback: ({ deferred }) =>
+          runUsageLimitBotFallbackPass({
+            deps: this.deps,
+            providers: this.limitedProviders,
+            cold: this.cold,
+            holds: this.holds,
+            deferred,
+            isContinuable: (id, cut) =>
+              this.continuable(id, cut) && !this.cancelling.has(JSON.stringify([id, identity(cut)]))
+          })
       })
       if (movedAny && scopedIds) {
-        scopedIds.forEach((id) => this.pendingHoldIds.add(id))
+        scopedIds.forEach((id) => this.holdWake.wake(id))
       } else if (movedAny) {
         this.rerun = true
       }
@@ -321,10 +321,11 @@ export class StructuredAgentSessionUsageLimitContinue {
       if (!this.disposed && this.rerun) {
         this.rerun = false
         void this.tick()
-      } else if (!this.disposed && this.pendingHoldIds.size > 0) {
-        const next = new Set(this.pendingHoldIds)
-        this.pendingHoldIds.clear()
-        void this.runPass(next)
+      } else if (!this.disposed) {
+        const next = this.holdWake.drainPending()
+        if (next) {
+          void this.runPass(next)
+        }
       }
     }
   }

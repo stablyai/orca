@@ -10,6 +10,16 @@ export type BotChatRow = {
   lastActivityAt: number
   lastAsked: string | null
   lastSaid: string | null
+  /** Agent running this chat (e.g. `claude`, `codex`); absent on older hosts. */
+  agent?: string
+  /** Model override on this chat, when set. */
+  model?: string
+  /** Reasoning effort level on this chat, when set. */
+  effort?: string
+  /** Account label or identifier used by this chat, when known. */
+  account?: string
+  /** A turn is running: its last edge is its start, so the chat is not idle however old that is. */
+  turnOpen?: boolean
   /** A Home Chat: its owner's, which `--to bot:<name>` without --chat reaches, or a teammate's. */
   home: boolean
   /** Whose Home Chat it is; absent for any other chat, and from older hosts. */

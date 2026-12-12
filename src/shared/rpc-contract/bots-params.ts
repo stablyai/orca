@@ -14,12 +14,14 @@ import { botMembersFullError, planBotMemberAdds } from '../bots/bot-member-capac
 import { BotTakeOverSchema } from '../bots/bot-take-over'
 import { botLookAround, patchLookAround } from '../bots/bot-look-around'
 import { withBotOfferAnswer } from '../bots/bot-offer-answers'
+import { normalizeBotFallbackAgents } from '../bots/bot-fallback'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
 import { withUnrecordedBotHomeAgents } from '../bots/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
 export * from './bots-lifecycle-params'
+export * from './bots-chat-agent-params'
 
 /** The bot's Activity rows, as its host builds them. */
 export const BotActivityRead = lazyZodSchema(() =>
@@ -103,8 +105,10 @@ export const BotChats = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,
     callerSessionId: OptionalString,
-    /** Closed chats too. */
-    all: OptionalBoolean
+    /** Closed chats (earlier Home Chats) too. */
+    all: OptionalBoolean,
+    /** Only the chats idle at least this long (milliseconds), longest idle first. */
+    idleSinceMs: z.number().int().nonnegative().optional()
   })
 )
 
@@ -216,6 +220,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
     launch,
+    fallbackAgents,
     projectId,
     removeMember,
     removeMembers,
@@ -226,6 +231,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
+    chatIdleStopMinutes,
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
@@ -243,6 +249,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     (updates.avatarColor !== undefined || updates.avatarOutfit !== undefined)
   ) {
     next.avatar = bot.generatedOverMascot
+  }
+  if (chatIdleStopMinutes === null) {
+    delete next.chatIdleStopMinutes
+  } else if (chatIdleStopMinutes !== undefined) {
+    next.chatIdleStopMinutes = chatIdleStopMinutes
   }
   if (offerAnswer) {
     next.offerAnswers = withBotOfferAnswer(bot.offerAnswers, offerAnswer)
@@ -324,6 +335,20 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.launch = launch
   } else if (launch === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {
     delete next.launch
+  }
+  if (fallbackAgents === null) {
+    delete next.fallbackAgents
+  } else if (
+    fallbackAgents !== undefined ||
+    (rest.agent !== undefined && rest.agent !== bot.agent)
+  ) {
+    const rawFallbacks = fallbackAgents !== undefined ? fallbackAgents : next.fallbackAgents
+    const normalized = normalizeBotFallbackAgents(rawFallbacks, next.agent)
+    if (normalized.length === 0) {
+      delete next.fallbackAgents
+    } else {
+      next.fallbackAgents = normalized
+    }
   }
   return rest.agent !== undefined && rest.agent !== bot.agent
     ? withUnrecordedBotHomeAgents(next, bot.agent)

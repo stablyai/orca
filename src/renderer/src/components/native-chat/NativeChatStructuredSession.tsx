@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: the structured session wires its hooks together in one component so the bot-chat agent switcher, composer and queue read one controller. */
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
 import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
@@ -181,6 +182,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     sessionId: props.sessionId,
     target: props.target,
     activeAgent,
+    turnRunning: controller.turnId !== null,
+    bot: chatBot ? { id: chatBot.id, hostId: chatBot.hostId } : null,
+    allowProviderSwitch: Boolean(chatBot || pageBot),
     worktreeId: ownerWorktreeId ?? undefined,
     transportEnabled: provisionalLaunch.transportEnabled,
     queuedCards: submits.queuedMessages.cards

@@ -171,6 +171,9 @@ export async function runUsageLimitContinueSweep(args: {
   continuable: (id: string, cut: HostUsageLimitCut) => boolean
   eligible: (id: string, cut: HostUsageLimitCut) => cut is Cut
   publishScheduled: () => Promise<void>
+  send: (id: string, cut: Cut) => Promise<void>
+  /** The pass's bot fallback switches, run after the account moves and before the publish. */
+  botFallback?: (input: { deferred: boolean }) => Promise<ReadonlySet<string>>
 }): Promise<boolean> {
   const {
     deps,
@@ -185,7 +188,9 @@ export async function runUsageLimitContinueSweep(args: {
     noteLimitedCut,
     continuable,
     eligible,
-    publishScheduled
+    publishScheduled,
+    send,
+    botFallback
   } = args
   holds.beginPass(deps.now())
   const automatic = deps.accountSwitch?.begin(
@@ -247,6 +252,7 @@ export async function runUsageLimitContinueSweep(args: {
     }
   }
   const movedAny = (await automatic?.apply()) === true
+  const switched = (await botFallback?.({ deferred: movedAny })) ?? new Set<string>()
   if (scopedIds) {
     for (const id of scopedIds) {
       if (deps.sessions.has(id)) {
@@ -257,16 +263,10 @@ export async function runUsageLimitContinueSweep(args: {
     await publishScheduled()
   }
   due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
-  for (const next of due.slice(0, sendsPerPass)) {
-    await sendSwitchedUsageLimitContinue({
-      deps,
-      holds,
-      cold,
-      attempts,
-      eligible,
-      id: next.id,
-      cut: next.cut
-    })
+  for (const next of due
+    .filter((entry) => !switched.has(entry.id))
+    .slice(0, Math.max(0, sendsPerPass - switched.size))) {
+    await send(next.id, next.cut)
   }
   return movedAny
 }

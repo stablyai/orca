@@ -10,16 +10,11 @@ import {
   type HeldChat
 } from '../../../../../bots/bot-held-chat-request'
 import { admitInNewChat, sessionAddress } from './bot-request-conversation'
+import { createBotRequestChatCheck } from './bot-request-chat-check'
 import { ownerChatCard } from './bot-request-owner-card'
 import { botRequestPayload, type BotRequestRecord } from '../../../../../bots/bot-request-view'
 import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
 import type { BotRequestAdmission } from '../../../../orchestration/db/bot-requests/bot-request-store'
-import {
-  BOT_REQUEST_TYPE_REFUSAL,
-  botNotFound,
-  botRequestRefusal,
-  isBotRequestPurpose
-} from '../../../../../bots/bot-request-policy'
 import { generateId } from '../../../../orchestration/db/generated-id'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
@@ -28,7 +23,6 @@ import {
   botAddressReach,
   readActingSender,
   receivingBot,
-  refuse,
   toOtherChat,
   type ActingMail
 } from './bot-recipient'
@@ -121,25 +115,13 @@ async function admitBotRequestMail(
   const { runtime, db, params, receiving, acting, teammate } = args
   const chain = botRequestChain(db, acting.sessionId, acting.turn)
   const inGroup = isBotGroupMemberSession(acting.sessionId)
-  /** Checked now and again just before storing, after every wait, against the bot as it is then. */
-  const check = (landsInOtherChat: boolean) => {
-    const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
-    const refusal = bot
-      ? botRequestRefusal({
-          enabled: runtime.bots.enabled(),
-          target: bot,
-          senderBotId: acting.bot?.id ?? null,
-          toOtherChat: landsInOtherChat,
-          type: params.type,
-          fromWorker: acting.worker !== undefined,
-          inGroup
-        })
-      : botNotFound(receiving.bot.name, runtime.bots.list())
-    if (refusal || !bot || !isBotRequestPurpose(params.type)) {
-      return refuse(refusal ?? BOT_REQUEST_TYPE_REFUSAL)
-    }
-    return { bot, purpose: params.type }
-  }
+  const check = createBotRequestChatCheck({
+    runtime,
+    receiving,
+    acting,
+    type: params.type,
+    inGroup
+  })
   const namesOtherChat = toOtherChat(receiving, acting.sessionId)
   const { bot: target, purpose } = check(namesOtherChat)
   const groupScope = isBotGroupMemberSession(acting.sessionId)
@@ -288,10 +270,19 @@ async function admitBotRequestMail(
     if (reservation.kind !== 'reserved') {
       return Promise.resolve(blockedReceipt(reservation).receipt)
     }
-    return admitInNewChat(runtime, target, record, args.from, params.subject, teammate, {
-      admit: (address) => admit(address, true),
-      release: () => db.releaseBotRequest(messageId)
-    })
+    return admitInNewChat(
+      runtime,
+      target,
+      record,
+      args.from,
+      params.subject,
+      teammate,
+      {
+        admit: (address) => admit(address, true),
+        release: () => db.releaseBotRequest(messageId)
+      },
+      { agent: params.agent, model: params.model, effort: params.effort }
+    )
   }
   if (groupScope) {
     return admit(sessionAddress(groupScope.target.sessionId)).receipt

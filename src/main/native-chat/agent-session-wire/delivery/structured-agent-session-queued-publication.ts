@@ -1,7 +1,6 @@
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import {
   QUEUED_MESSAGE_PAUSED_SEND_FAILED,
-  type AgentSessionQueueBatchBlock,
   type AgentSessionQueuedMessage,
   type AgentSessionQueuedMessagePausedReason,
   type AgentSessionQueuePause
@@ -15,6 +14,10 @@ import {
   visibleResumableQueuePause,
   type DerivedQueuePause
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
+import {
+  publishBatchBlock,
+  queueBatchSourceList
+} from './structured-agent-session-queued-batch-publication'
 import { structuredQueuePauses } from './structured-agent-session-queued-pause'
 import type { StructuredQueueGateInput } from './structured-agent-session-queued-gate'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
@@ -22,11 +25,7 @@ import { captureHostStructuredAgentSessionWork } from '../observations/structure
 import { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { journalSubmissionIsPersonal } from '../../agent-session-journal/submissions/journal-submission-fold'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journal-sql-work-answer'
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import { queueBatchCompatibility } from '../../../../shared/agent-session/view/structured-agent-session-queue-batch'
-import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
-import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { isProviderSwitchAllowedForRecord } from '../operations/structured-agent-session-direct-switch'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 
 export type QueuePublication = {
@@ -42,16 +41,22 @@ type QueueSendGate = (
   cards: readonly QueuedMessageRow[]
 ) => Promise<
   | (StructuredQueueGateInput & {
+      work: StructuredAgentSessionObservedWork
       state: ReturnType<StructuredAgentSessionObservedWork['queueState']>
       selected: QueuedMessageRow | null
+      picksApply: boolean
     })
   | null
 >
 
+type GateHost = StructuredAgentSessionCurrentWorkHost & {
+  store: Pick<AgentSessionRecordStore, 'getRecord'>
+  isProviderSwitchReleased?: () => boolean
+  isBotHome?: (workspaceId: string) => boolean
+}
+
 export function structuredQueueSendGate(
-  host: StructuredAgentSessionCurrentWorkHost & {
-    store: Pick<AgentSessionRecordStore, 'getRecord'>
-  },
+  host: GateHost,
   sessionId: string,
   now: () => number,
   resolved?: StructuredAgentSessionObservedWork
@@ -77,12 +82,14 @@ export function structuredQueueSendGate(
     if ('failure' in answer.queue) {
       throw restoreJournalSqlFailure(answer.queue.failure)
     }
+    const record = host.store.getRecord(sessionId)
     return {
-      record: host.store.getRecord(sessionId),
+      record,
       authority: captureHostStructuredAgentSessionWork(host, sessionId, journal),
       work,
       state: work.queueState(),
-      selected: answer.queue.card
+      selected: answer.queue.card,
+      picksApply: isProviderSwitchAllowedForRecord(host, record)
     }
   }
 }
@@ -151,72 +158,15 @@ type ListMemo = {
 /** Stable identity avoids repeated serialization on token frames. */
 const listMemos = new WeakMap<AgentSessionJournal, ListMemo>()
 const publications = new WeakMap<AgentSessionJournal, QueuePublication>()
-const batchSourceLists = new WeakMap<AgentSessionQueuedMessage[], AgentSessionQueuedMessage[]>()
+export { queueBatchSourceList }
+/** The last pick-applies answer the gate gave per journal: bot chats switch before global release,
+ *  so the published list is first built the way this chat last read it. */
+const picksApplyByJournal = new WeakMap<AgentSessionJournal, boolean>()
 
-/** A batch-only metadata change keeps the same image source relationships. */
-export function queueBatchSourceList(cards: AgentSessionQueuedMessage[]) {
-  return batchSourceLists.get(cards) ?? cards
-}
-const batchMemos = new WeakMap<
-  AgentSessionQueuedMessage[],
-  {
-    key: string
-    compatibility: AgentSessionQueueBatchBlock | undefined
-    block: AgentSessionQueueBatchBlock | undefined
-    list: AgentSessionQueuedMessage[]
-  }
->()
-
-function publishBatchBlock(
-  { list, rows }: ListMemo,
-  paused: boolean,
-  record: Pick<AgentSessionRecord, 'provider' | 'providerSwitchedAtFence'> | null,
-  currentBlock: AgentSessionQueueBatchBlock | undefined
-): AgentSessionQueuedMessage[] {
-  const first = list[0]
-  if (!first?.batchRevision) {
-    return list
-  }
-  const currentAgent = record?.provider
-  const picksApply = isAgentSessionProviderSwitchReleased()
-  const switchedAtFence = record?.providerSwitchedAtFence
-  const key = `${Number(paused)}:${currentAgent ?? ''}:${Number(picksApply)}:${switchedAtFence ?? ''}`
-  const prior = batchMemos.get(list)
-  const same = prior?.key === key
-  let compatibility = prior?.compatibility
-  if (!same) {
-    const shown = new Set(
-      list
-        .filter(
-          (card) => queuedMessageShowsAsCard(card, paused) && !queuedMessageIsWaitingAgentMail(card)
-        )
-        .map((card) => card.messageId)
-    )
-    compatibility = queueBatchCompatibility(
-      rows.filter((row) => shown.has(row.messageId)),
-      currentAgent,
-      picksApply,
-      switchedAtFence
-    ).block
-  }
-  const block = currentBlock ?? compatibility
-  if (same && prior.block === block) {
-    return prior.list
-  }
-  const next = !block
-    ? list
-    : prior?.block === block
-      ? prior.list
-      : [{ ...first, batchBlock: block }, ...list.slice(1)]
-  if (next !== list) {
-    batchSourceLists.set(next, list)
-  }
-  batchMemos.set(list, { key, compatibility, block, list: next })
-  return next
-}
-
-async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMemo> {
-  const picksApply = isAgentSessionProviderSwitchReleased()
+async function publishedQueueRows(
+  journal: AgentSessionJournal,
+  picksApply: boolean
+): Promise<ListMemo> {
   const key = `${journal.queuedMessages.revision()}:${Number(picksApply)}`
   const floor = JSON.stringify(journal.reopenFloor())
   const memo = listMemos.get(journal)
@@ -242,14 +192,6 @@ async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMem
   return next
 }
 
-/** Compare presence first, including unknown reasons. */
-function sameQueuePause(
-  previous: { reason?: string } | null,
-  next: { reason?: string } | null
-): boolean {
-  return (previous === null) === (next === null) && previous?.reason === next?.reason
-}
-
 /** `inLane`: the caller already holds the chat's command lane, which is not reentrant. Null when
  *  live authority moved during the read. */
 export async function readQueuePublication(
@@ -258,7 +200,7 @@ export async function readQueuePublication(
   inLane = false
 ): Promise<QueuePublication | null> {
   const read = async () => {
-    const memo = await publishedQueueRows(journal)
+    let memo = await publishedQueueRows(journal, picksApplyByJournal.get(journal) ?? false)
     const { rows: cardRows, pauses } = memo
     const personal = { queue: { cards: new Map(cardRows.map((row) => [row.messageId, row])) } }
     const resumable = visibleResumableQueuePause(pauses, cardRows)
@@ -266,6 +208,10 @@ export async function readQueuePublication(
     const input = await gate(journal, cardRows)
     if (!input) {
       return null
+    }
+    if (input.picksApply !== (picksApplyByJournal.get(journal) ?? false)) {
+      picksApplyByJournal.set(journal, input.picksApply)
+      memo = await publishedQueueRows(journal, input.picksApply)
     }
     const { state } = input
     const sending = state.owedSendingSubmissions
@@ -294,12 +240,19 @@ export async function readQueuePublication(
         : journal.queuedMessages.editLeases.hasActiveLease()
           ? 'editing'
           : undefined
-    const queuedMessages = publishBatchBlock(memo, resumable !== null, record, batchBlock)
+    const queuedMessages = publishBatchBlock(
+      memo,
+      resumable !== null,
+      record,
+      batchBlock,
+      input.picksApply
+    )
     const previous = publications.get(journal)
     if (
       previous &&
       previous.queuedMessages === queuedMessages &&
-      sameQueuePause(previous.queuePause, queuePause) &&
+      (previous.queuePause === null) === (queuePause === null) &&
+      previous.queuePause?.reason === queuePause?.reason &&
       previous.nextQueuedMessageId === nextQueuedMessageId
     ) {
       return previous

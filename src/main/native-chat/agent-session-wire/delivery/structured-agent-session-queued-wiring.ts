@@ -7,7 +7,7 @@ import { structuredAgentSessionConversationFence } from '../host/structured-agen
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
 import { sessionOwesWorkForProviderSwitch } from '../operations/structured-agent-session-provider-switch-commit'
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isProviderSwitchAllowedForRecord } from '../operations/structured-agent-session-direct-switch'
 import {
   deleteQueuedStructuredAgentMessage,
   resumeStructuredAgentQueue,
@@ -63,8 +63,7 @@ export function wireStructuredAgentSessionQueuedMessages(
       const stopping = await ctx.readStopping(sessionId)
       const child = sessions.get(sessionId)?.child
       const record = ctx.deps.store.getRecord(sessionId)
-      const released =
-        ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+      const released = isProviderSwitchAllowedForRecord(ctx.deps, record)
       return {
         authority: captureHostStructuredAgentSessionWork(
           { store: ctx.deps.store, sessions },
@@ -108,8 +107,11 @@ export function wireStructuredAgentSessionQueuedMessages(
     queuedAgentMessageOwed: (sessionId, from) =>
       context().deps.queuedAgentMessageOwed?.(sessionId, from) ?? 'owed',
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
-    isProviderSwitchReleased: () =>
-      context().deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased(),
+    isProviderSwitchReleased: (sessionId) =>
+      isProviderSwitchAllowedForRecord(
+        context().deps,
+        sessionId ? context().deps.store.getRecord(sessionId) : undefined
+      ),
     logger: deferredStructuredAgentSessionLogger(() => context().deps.logger)
   })
   /** Sessions with a republish waiting in their lane: more wakes before it runs add nothing. */

@@ -15,6 +15,7 @@ import {
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readNewChatSendOverrides } from '../../bots/bot-effort-validation'
 import {
   INTERRUPT_UNAVAILABLE,
   SEND_FOR_QUESTION_EMPTY_ERROR,
@@ -117,10 +118,14 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const from = isBackgroundWakeSender(declared)
       ? declared
       : await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+    const { agent, model, effort } = await readNewChatSendOverrides(client, flags, to)
     const sendParams = {
       from,
       to,
       chat,
+      ...(agent !== undefined ? { agent } : {}),
+      ...(model !== undefined ? { model } : {}),
+      ...(effort !== undefined ? { effort } : {}),
       item,
       ...(forQuestion !== undefined ? { forQuestion } : {}),
       ...files,

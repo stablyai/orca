@@ -98,8 +98,11 @@ function SessionOptionPopover(props: {
 }): React.JSX.Element {
   const t = useTranslate()
   const { model, options, pendingIds, demandModelCatalog } = props
-  // Until released, the pill and picker stay as they were before switching: no agent icon or tabs.
-  const harnessSwitch = isAgentSessionProviderSwitchReleased() ? props.harnessSwitch : null
+  // Until released (or enabled on a bot chat), the pill and picker stay as they were before switching.
+  const harnessSwitch =
+    isAgentSessionProviderSwitchReleased() || props.harnessSwitch?.allowProviderSwitch
+      ? props.harnessSwitch
+      : null
   const canOpen =
     Boolean(harnessSwitch) ||
     [model, ...options].some(

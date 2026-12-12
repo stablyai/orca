@@ -53,15 +53,18 @@ export function activeUsageLimitCut(
 }
 
 /** True when a cut still blocks the chat (no reset time yet, unknown reset, or reset in the future). */
-export function isUsageLimitCutStillBlocked(
+export function isUsageLimitCutBlocked(
+  holds: Pick<UsageLimitAccountHolds, 'withSwitchReset' | 'verdict'>,
   id: string,
   read: HostUsageLimitCut | null,
-  holds: UsageLimitAccountHolds,
   now: number
 ): boolean {
-  const cut = read && holds.withSwitchReset(id, read)
-  if (!cut || cut.resetsAt === undefined) {
-    return Boolean(cut)
+  if (!read) {
+    return false
+  }
+  const cut = holds.withSwitchReset(id, read)
+  if (cut.resetsAt === undefined) {
+    return true
   }
   const hold = holds.verdict(id, { ...cut, resetsAt: cut.resetsAt }, now)
   return hold.unknownReset || hold.resetsAt > now

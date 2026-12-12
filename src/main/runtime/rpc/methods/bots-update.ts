@@ -60,6 +60,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     }
   }
   if (
+    (u.agent !== undefined || u.launch !== undefined) &&
+    context.callerScope?.kind === 'bot-share'
+  ) {
+    // A teammate reaches a shared bot through its share; the default agent is the owner's to change.
+    throw new InvalidArgumentError('Only the owner can change the default agent or model.')
+  }
+  if (
     isTeammate &&
     (u.slack !== undefined ||
       u.slackApps !== undefined ||

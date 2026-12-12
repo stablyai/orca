@@ -266,17 +266,14 @@ export class StructuredAgentSessionHost {
 
   waitForSendSettlement = this.clientDelivery.waitForSendSettlement
 
-  readonly mutations = mutationWiring.structuredAgentSessionMutationDelegates(
-    this.mutationContext,
-    this.attachContext
-  )
+  readonly mutations = mutationWiring.delegates(this.mutationContext, this.attachContext)
   cancel = this.mutations.cancel
   respondToPrompt = this.mutations.respondToPrompt
   approveAutoReviewDenial = this.mutations.approveAutoReviewDenial
   setOption = this.mutations.setOption
   changeThreadGoal = this.mutations.changeThreadGoal
   readOptions = this.mutations.readOptions
-
+  switchChatProvider = this.mutations.switchChatProvider
   rewind = this.mutations.rewind
   checkRewindCheckpoint = this.rewindCheckpoints.checkRewindCheckpoint
   deleteSessionCheckpoints = this.rewindCheckpoints.deleteSessionCheckpoints
