@@ -5,7 +5,6 @@ import {
   stageBesideStreamedText
 } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
 import { findActiveNativeChatRailItem } from './native-chat-active-rail-item'
 import { ALIGN_ARRIVED_PX } from '../virtualization/use-native-chat-viewport-align'
 import {
@@ -173,7 +172,7 @@ export function useNativeChatMessageRail({
       setMaxTicks(nativeChatRailTickCapacity(element.clientHeight))
     }
     measure()
-    const observer = new ResizeObserver(() => flushSync(measure))
+    const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
   }, [scrollRef])

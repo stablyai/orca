@@ -131,7 +131,7 @@ export function FloatingTerminalToggleButton({
         committedPositionRef.current,
         positionSourceRef.current
       )
-      return next
+      return next.left === current.left && next.top === current.top ? current : next
     })
   }, [])
 
@@ -141,9 +141,23 @@ export function FloatingTerminalToggleButton({
   }, [reconcilePosition])
 
   useEffect(() => {
-    const handleResize = (): void => reconcilePosition()
+    let rafId: number | null = null
+    const handleResize = (): void => {
+      if (rafId !== null) {
+        return
+      }
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null
+        reconcilePosition()
+      })
+    }
     window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
+    return () => {
+      window.removeEventListener('resize', handleResize)
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId)
+      }
+    }
   }, [reconcilePosition])
 
   const handlePointerDown = (event: React.PointerEvent<HTMLButtonElement>): void => {

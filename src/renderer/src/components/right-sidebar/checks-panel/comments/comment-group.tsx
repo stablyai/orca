@@ -1,5 +1,5 @@
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
-import React from 'react'
+import React, { useCallback } from 'react'
 import { Sparkles } from 'lucide-react'
 import {
   Accordion,
@@ -34,7 +34,7 @@ import {
 import { CommentRow } from './comment-row'
 import { useTranslate } from '@/i18n/use-translate'
 
-export function PRCommentGroupView({
+export const PRCommentGroupView = React.memo(function PRCommentGroupView({
   imageUploadAddress,
   editImageUploadAddress,
   group,
@@ -110,7 +110,11 @@ export function PRCommentGroupView({
         />
       </div>
     ) : null
-  const startReply = onStartReply ? (comment: PRComment) => onStartReply(comment.id) : undefined
+  const handleStartReply = useCallback(
+    (comment: PRComment) => onStartReply?.(comment.id),
+    [onStartReply]
+  )
+  const startReply = onStartReply ? handleStartReply : undefined
   const surfaceClassName = cn(
     getPRCommentGroupSurfaceClasses(presentation, actionState, {
       queued: isQueued
@@ -197,7 +201,7 @@ export function PRCommentGroupView({
       </ContextMenuContent>
     </ContextMenu>
   )
-}
+})
 
 export function ResolvedCommentGroupsSection({
   imageUploadAddress,

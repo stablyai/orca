@@ -168,16 +168,36 @@ export function WorktreeParentPickerPopover({
     if (!open) {
       return
     }
+    let rafId: number | null = null
     const updateAnchorRect = (): void => {
-      setAnchorRect(getAnchorRect(anchorElement))
+      const next = getAnchorRect(anchorElement)
+      setAnchorRect((prev) =>
+        prev &&
+        next &&
+        prev.left === next.left &&
+        prev.top === next.top &&
+        prev.width === next.width &&
+        prev.height === next.height
+          ? prev
+          : next
+      )
       setViewportHeight(window.innerHeight)
     }
+    const scheduleUpdate = (): void => {
+      rafId ??= window.requestAnimationFrame(() => {
+        rafId = null
+        updateAnchorRect()
+      })
+    }
     updateAnchorRect()
-    window.addEventListener('resize', updateAnchorRect)
-    window.addEventListener('scroll', updateAnchorRect, true)
+    window.addEventListener('resize', scheduleUpdate)
+    window.addEventListener('scroll', scheduleUpdate, true)
     return () => {
-      window.removeEventListener('resize', updateAnchorRect)
-      window.removeEventListener('scroll', updateAnchorRect, true)
+      window.removeEventListener('resize', scheduleUpdate)
+      window.removeEventListener('scroll', scheduleUpdate, true)
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId)
+      }
     }
   }, [anchorElement, open])
 

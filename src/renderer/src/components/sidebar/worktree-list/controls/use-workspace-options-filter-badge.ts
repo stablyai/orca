@@ -4,13 +4,15 @@ import { summarizeActiveWorkspaceFilters } from '../../../../../../shared/worksp
 import { isRepoHidden } from '../../../../../../shared/project/catalog/hidden-projects'
 import { selectSidebarFilterState, sidebarWorkspaceRowFilters } from './sidebar-filter-actions'
 
+const EMPTY_REPOS: never[] = []
+
 export function useWorkspaceOptionsFilterBadge(): {
   hasAnyFilter: boolean
   activeFilterCount: number
   showClearProjectFilter: boolean
 } {
   const filterState = useAppStore(selectSidebarFilterState)
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStore((s) => (s.filterRepoIds.length > 0 ? s.repos : EMPTY_REPOS))
   const hasProjectSelection = filterState.filterRepoIds.length > 0
   const { listedRepoIds, hiddenRepoIds } = useMemo(() => {
     const listedRepoIds: string[] = []

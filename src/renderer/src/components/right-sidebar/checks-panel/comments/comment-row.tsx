@@ -29,7 +29,7 @@ import {
 } from './comment-controls'
 import { isMutablePRConversationComment } from '../../../../../../shared/github/comments/pr-comment-mutability'
 
-export function CommentRow({
+export const CommentRow = React.memo(function CommentRow({
   imageUploadAddress,
   comment,
   botAuthorOverrides,
@@ -353,4 +353,4 @@ export function CommentRow({
       </div>
     </div>
   )
-}
+})

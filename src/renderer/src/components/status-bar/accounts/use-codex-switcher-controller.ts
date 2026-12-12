@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type { CodexRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStore } from '../../../store/index'
@@ -58,20 +59,38 @@ export function useCodexSwitcherController(
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
   const refreshCodexRateLimitsForTarget = useAppStore((s) => s.refreshCodexRateLimitsForTarget)
   const fetchInactiveCodexAccountUsage = useAppStore((s) => s.fetchInactiveCodexAccountUsage)
-  const settings = useAppStore((s) => s.settings)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const { target: runtimeTarget, wslHostDistro } = owner
   const activeRuntimeEnvironmentId = runtimeTargetEnvironmentId(runtimeTarget)
   const hasActiveRuntimeEnvironment = activeRuntimeEnvironmentId !== null
+  const providerAccountHostName = useAppStore((s) =>
+    hasActiveRuntimeEnvironment
+      ? (s.runtimeEnvironments.find((environment) => environment.id === activeRuntimeEnvironmentId)
+          ?.name ?? null)
+      : null
+  )
   const providerAccountHostLabel = hasActiveRuntimeEnvironment
-    ? (runtimeEnvironments.find((environment) => environment.id === activeRuntimeEnvironmentId)
-        ?.name ?? t('auto.components.status.bar.StatusBar.remoteServerLabel', 'Remote server'))
+    ? (providerAccountHostName ??
+      t('auto.components.status.bar.StatusBar.remoteServerLabel', 'Remote server'))
     : undefined
   const windowsTerminalCapabilities = useWindowsTerminalCapabilities(
     navigator.userAgent.includes('Windows') || hasActiveRuntimeEnvironment,
     false,
     getWindowsTerminalCapabilityOwnerKey(activeRuntimeEnvironmentId),
     runtimeTarget
+  )
+  const codexSettings = useAppStore(
+    useShallow((s) => ({
+      hasSettings: s.settings !== null,
+      codexManagedAccounts: s.settings?.codexManagedAccounts,
+      activeCodexManagedAccountId: s.settings?.activeCodexManagedAccountId,
+      activeCodexManagedAccountIdsByRuntime: s.settings?.activeCodexManagedAccountIdsByRuntime,
+      managedAccountDisplayNames: s.settings?.managedAccountDisplayNames,
+      preferredWslDistro: getStatusBarPreferredWslDistro(
+        s.settings,
+        windowsTerminalCapabilities.wslDistros
+      ),
+      includeSettingsWslRuntime: shouldIncludeSettingsWslRuntime(s.settings)
+    }))
   )
   const codexAccountSyncKey = useAppStore((s) => getCodexAccountSyncKey(s.settings))
   const {
@@ -95,7 +114,19 @@ export function useCodexSwitcherController(
   const codexTarget = wslHostDistro
     ? { runtime: 'wsl' as const, wslDistro: wslHostDistro }
     : usageTarget
-  const accountState = resolveCodexStatusAccountState(settings, roster, activeRuntimeEnvironmentId)
+  const accountState = resolveCodexStatusAccountState(
+    codexSettings.hasSettings && codexSettings.codexManagedAccounts
+      ? {
+          codexManagedAccounts: codexSettings.codexManagedAccounts,
+          activeCodexManagedAccountId: codexSettings.activeCodexManagedAccountId ?? null,
+          activeCodexManagedAccountIdsByRuntime:
+            codexSettings.activeCodexManagedAccountIdsByRuntime,
+          managedAccountDisplayNames: codexSettings.managedAccountDisplayNames
+        }
+      : null,
+    roster,
+    activeRuntimeEnvironmentId
+  )
   const requestedTarget = toCodexStatusRuntimeTarget(codexTarget)
   const selectedRuntimeKey = getCodexStatusRuntimeKey(
     normalizeCodexStatusRuntimeTarget(accountState, requestedTarget)
@@ -208,14 +239,12 @@ export function useCodexSwitcherController(
   )
 
   // A focused WSL host's accounts are this desktop's for its distro, so that group always shows.
-  const fallbackWslDistro =
-    wslHostDistro ??
-    getStatusBarPreferredWslDistro(settings, windowsTerminalCapabilities.wslDistros)
+  const fallbackWslDistro = wslHostDistro ?? codexSettings.preferredWslDistro
   const switchGroups = buildCodexStatusSwitchGroups(accountState, requestedTarget, {
     fallbackWslDistro,
     includeFallbackWsl:
       wslHostDistro !== null ||
-      (!hasActiveRuntimeEnvironment && shouldIncludeSettingsWslRuntime(settings)),
+      (!hasActiveRuntimeEnvironment && codexSettings.includeSettingsWslRuntime),
     hostLabel: providerAccountHostLabel
   })
   const authFailureAccount = codex.usageMetadata?.authFailureAccount
