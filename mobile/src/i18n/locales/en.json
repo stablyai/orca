@@ -6559,7 +6559,13 @@
         "workingCount_other": "{{count}} working",
         "filterBot": "Bot",
         "needsYouCount": "{{count}} needs you",
-        "workingCount": "{{count}} working"
+        "workingCount": "{{count}} working",
+        "filterShow": "Show",
+        "filterFromGroup": "From {{group}}",
+        "filterEverything": "Everything",
+        "allClearInGroup": "Nothing needs you in {{group}}",
+        "showEverything": "Show everything",
+        "sourceBotSettings": "Bot settings"
       },
       "closeThread": "Close thread",
       "closedThreads": "Closed threads",

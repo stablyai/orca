@@ -7016,7 +7016,13 @@
         "workingCount_other": "実行中 {{count}} 件",
         "filterBot": "ボット",
         "needsYouCount": "{{count}} 件が対応待ち",
-        "workingCount": "実行中 {{count}} 件"
+        "workingCount": "実行中 {{count}} 件",
+        "filterShow": "表示",
+        "filterFromGroup": "{{group}} のみ",
+        "filterEverything": "すべて",
+        "allClearInGroup": "{{group}} に対応が必要な項目はありません",
+        "showEverything": "すべて表示",
+        "sourceBotSettings": "ボット設定"
       },
       "closeThread": "スレッドを閉じる",
       "closedThreads": "閉じたスレッド",

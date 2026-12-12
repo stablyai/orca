@@ -32963,7 +32963,13 @@
         "emptyBots": "Нет элементов от {{names}}",
         "emptyTitle": "Элементов от этой группы пока нет",
         "filterNamed": "Фильтр элементов, отфильтровано по: {{filter}}",
-        "filterBot": "Бот"
+        "filterBot": "Бот",
+        "filterShow": "Показать",
+        "filterFromGroup": "Из {{group}}",
+        "filterEverything": "Всё",
+        "allClearInGroup": "В {{group}} ничто не требует вашего внимания",
+        "showEverything": "Показать всё",
+        "sourceBotSettings": "Настройки бота"
       },
       "panel": {
         "membersMore": "Участники: {{names}} и ещё {{count}}",

@@ -33007,7 +33007,13 @@
         "emptyBots": "Aucun élément de {{names}}",
         "emptyTitle": "Aucun élément de ce groupe pour l’instant",
         "filterNamed": "Filtrer les éléments, filtre actif : {{filter}}",
-        "filterBot": "Bot"
+        "filterBot": "Bot",
+        "filterShow": "Afficher",
+        "filterFromGroup": "De {{group}}",
+        "filterEverything": "Tout",
+        "allClearInGroup": "Rien à traiter dans {{group}}",
+        "showEverything": "Tout afficher",
+        "sourceBotSettings": "Paramètres du bot"
       },
       "panel": {
         "membersMore": "Membres : {{names}} et {{count}} de plus",

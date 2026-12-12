@@ -117,6 +117,19 @@ export function botGroupSessionIds(
   ])
 }
 
+/** One member's group sessions; remote members share Home Chat so they return []. */
+export function botGroupMemberSessionIds(
+  group: Pick<BotGroup, 'hostId' | 'members' | 'formerSessionIds' | 'threads'>,
+  bot: { id: string; hostId?: string }
+): string[] {
+  return bot.hostId !== undefined && bot.hostId !== group.hostId
+    ? []
+    : [group, ...(group.threads ?? [])].flatMap((r) => [
+        ...r.members.filter((m) => m.botId === bot.id).map((m) => m.sessionId),
+        ...(r.formerSessionIds ?? [])
+      ])
+}
+
 /** Every room's members: the original room's, then each thread's. */
 export function botGroupRoomMembers(
   group: Pick<BotGroup, 'members' | 'threads'>

@@ -27,8 +27,8 @@ const store = vi.hoisted(() => {
   return { reads, bots }
 })
 
-const NOW = { needs: [], stoppedForSignIn: [], working: 0, needsYou: 0 }
-const ACTIVITY = { runs: [] }
+const NOW = { needs: [], ownNeeds: [], stoppedForSignIn: [], working: 0, needsYou: 0 }
+const ACTIVITY = { workers: [], inProgress: [], runs: [] }
 const FACES = { retain: () => () => {}, retryFailed: () => {} }
 const retry = (): void => {}
 
@@ -40,13 +40,33 @@ vi.mock('@/lib/bot-hosts', async (importOriginal) => ({
 }))
 vi.mock('./items/use-bot-items', async () => {
   const { botRefKey: keyOf } = await import('@/lib/bot-hosts')
-  const NO_CHAT = { read: null, failed: false, retry: () => {}, readMore: async () => null }
   return {
     KEPT_ITEM_LISTS: 20,
     readMoreBotItems: async () => null,
-    useBotChatItems: () => NO_CHAT,
-    useBotItems: (bot: Bot) => {
+    botItemsLastRead: (bot: BotRef) => store.reads.get(keyOf(bot))?.read?.items ?? null,
+    botItemLastRead: (bot: BotRef, uid: string) =>
+      store.reads.get(keyOf(bot))?.read?.items.find((item) => item.uid === uid) ?? null,
+    useBotChatItems: (bot: BotRef, chatIds: readonly string[] | null) => {
+      if (chatIds !== null && chatIds.length === 0) {
+        return {
+          read: { items: [], counts: {}, seenEventId: 'e0' },
+          failed: false,
+          landed: true,
+          retry,
+          readMore: async () => null
+        }
+      }
       const kept = store.reads.get(keyOf(bot))
+      return {
+        read: kept?.read ?? null,
+        failed: kept?.state === 'failed',
+        landed: kept?.landed ?? false,
+        retry,
+        readMore: async () => null
+      }
+    },
+    useBotItems: (bot: Bot | null) => {
+      const kept = bot ? store.reads.get(keyOf(bot)) : undefined
       return {
         read: kept?.read ?? null,
         state: kept?.state ?? 'loading',
@@ -57,6 +77,17 @@ vi.mock('./items/use-bot-items', async () => {
     }
   }
 })
+vi.mock('./use-bot-chat-tree', () => ({ useBotChatTree: () => ({ chats: [] }) }))
+vi.mock('@/lib/bot-own-work', () => ({
+  useBotOthersWorkScope: () => ({
+    hasChat: () => false,
+    hasPane: () => false,
+    hasDispatch: () => false,
+    hasAutomation: () => false,
+    hasWorkspace: () => false
+  })
+}))
+vi.mock('@/lib/bot-group-list', () => ({ useBotGroups: () => [] }))
 vi.mock('./items/use-bot-items-seen-mark', () => ({
   useBotItemsSeenMark: (_bot: Bot, read: BotItemsListRead | null) => read?.seenEventId ?? null
 }))
@@ -66,9 +97,20 @@ vi.mock('./bot-automation-card', () => ({
   botAutomationCardRows: () => [],
   botNextRun: () => null
 }))
-vi.mock('./BotGroupPanelHeader', () => ({ BotGroupPanelHeader: () => null }))
+vi.mock('./BotGroupPanelHeader', () => ({
+  BotGroupPanelHeader: ({ filter }: { filter: React.ReactNode }) => filter
+}))
 vi.mock('./items/BotItemsFilter', () => ({
-  BotItemsFilterButton: () => null,
+  BotItemsFilterButton: ({
+    group
+  }: {
+    group?: { scope?: { onChange: (scope: 'group' | 'all') => void } }
+  }) =>
+    group?.scope ? (
+      <button type="button" onClick={() => group.scope!.onChange('all')}>
+        Everything
+      </button>
+    ) : null,
   botItemChatName: () => 'chat'
 }))
 vi.mock('./items/BotItemsAllClear', () => ({ renderBotGroupItemsAllClear: () => null }))
@@ -174,9 +216,15 @@ function mount(group: BotGroup): void {
   render(<BotGroupItemsPanel group={group} />)
 }
 
-/** Opens a row, then unmounts as a workspace switch does; the walk keeps the item. */
+/** Opens a row (switching to Everything when needed), then unmounts as a workspace switch does. */
 async function openThenLeave(group: BotGroup, title: string): Promise<void> {
   mount(group)
+  if (!screen.queryByText(title)) {
+    const everything = screen.queryByRole('button', { name: 'Everything' })
+    if (everything) {
+      fireEvent.click(everything)
+    }
+  }
   fireEvent.click(await screen.findByText(title))
   expect(screen.getByTestId('pane')).toBeTruthy()
   cleanup()

@@ -33450,7 +33450,13 @@
         "emptyBots": "No hay elementos de {{names}}",
         "emptyTitle": "Aún no hay elementos de este grupo",
         "filterNamed": "Filtrar elementos, filtrados por {{filter}}",
-        "filterBot": "Bot"
+        "filterBot": "Bot",
+        "filterShow": "Mostrar",
+        "filterFromGroup": "De {{group}}",
+        "filterEverything": "Todo",
+        "allClearInGroup": "Nada requiere tu atención en {{group}}",
+        "showEverything": "Mostrar todo",
+        "sourceBotSettings": "Ajustes del bot"
       },
       "panel": {
         "membersMore": "Miembros: {{names}} y {{count}} más",

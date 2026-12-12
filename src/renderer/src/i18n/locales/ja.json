@@ -32928,7 +32928,13 @@
         "emptyBots": "{{names}} の項目はありません",
         "emptyTitle": "このグループの項目はまだありません",
         "filterNamed": "項目を絞り込み、{{filter}} で絞り込み済み",
-        "filterBot": "ボット"
+        "filterBot": "ボット",
+        "filterShow": "表示",
+        "filterFromGroup": "{{group}} のみ",
+        "filterEverything": "すべて",
+        "allClearInGroup": "{{group}} に対応が必要な項目はありません",
+        "showEverything": "すべて表示",
+        "sourceBotSettings": "ボット設定"
       },
       "panel": {
         "membersMore": "メンバー: {{names}} ほか {{count}} 件",

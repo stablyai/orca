@@ -31763,7 +31763,13 @@
         "emptyBots": "{{names}} tarafından oluşturulmuş öğe yok",
         "emptyTitle": "Bu gruptan henüz öğe yok",
         "filterNamed": "Öğeleri filtrele · Geçerli filtre: {{filter}}",
-        "filterBot": "Bot"
+        "filterBot": "Bot",
+        "filterShow": "Göster",
+        "filterFromGroup": "{{group}} grubundan",
+        "filterEverything": "Tümü",
+        "allClearInGroup": "{{group}} grubunda sizi bekleyen bir şey yok",
+        "showEverything": "Tümünü göster",
+        "sourceBotSettings": "Bot ayarları"
       },
       "panel": {
         "membersMore": "Üyeler: {{names}} ve {{count}} kişi daha",

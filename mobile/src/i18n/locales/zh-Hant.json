@@ -7028,7 +7028,13 @@
         "workingCount_other": "{{count}} 個執行中",
         "filterBot": "機器人",
         "needsYouCount": "{{count}} 個需要你",
-        "workingCount": "{{count}} 個執行中"
+        "workingCount": "{{count}} 個執行中",
+        "filterShow": "顯示",
+        "filterFromGroup": "來自 {{group}}",
+        "filterEverything": "全部",
+        "allClearInGroup": "{{group}} 中暫無需要你的項目",
+        "showEverything": "顯示全部",
+        "sourceBotSettings": "機器人設定"
       },
       "closeThread": "關閉討論串",
       "closedThreads": "已關閉的討論串",

@@ -32,7 +32,24 @@ export function MobileBotGroupItemsFilter({
         trailing={{ label: t('common.done', 'Done'), onPress: onDone }}
       />
       <ScrollView style={styles.root} contentContainerStyle={styles.scrollContent}>
-        <SectionHeader title={t('bots.groups.items.filterBot', 'Bot')} first />
+        <SectionHeader title={t('bots.groups.items.filterShow', 'Show')} first />
+        <ListGroup>
+          <ListRow
+            title={t('bots.groups.items.filterFromGroup', 'From {{group}}', {
+              group: read.group?.name ?? t('bots.groups.group', 'Group')
+            })}
+            selected={read.scope === 'group'}
+            accessibilityRole="radio"
+            onPress={() => read.setScope('group')}
+          />
+          <ListRow
+            title={t('bots.groups.items.filterEverything', 'Everything')}
+            selected={read.scope === 'all'}
+            accessibilityRole="radio"
+            onPress={() => read.setScope('all')}
+          />
+        </ListGroup>
+        <SectionHeader title={t('bots.groups.items.filterBot', 'Bot')} />
         <ListGroup>
           {members.map((bot) => {
             const on = botIds === null || botIds.includes(bot.id)

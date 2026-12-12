@@ -32632,7 +32632,13 @@
         "emptyBots": "Keine Elemente von {{names}}",
         "emptyTitle": "Noch keine Elemente aus dieser Gruppe",
         "filterNamed": "Elemente filtern, gefiltert nach {{filter}}",
-        "filterBot": "Bot"
+        "filterBot": "Bot",
+        "filterShow": "Anzeigen",
+        "filterFromGroup": "Aus {{group}}",
+        "filterEverything": "Alles",
+        "allClearInGroup": "In {{group}} musst du gerade nichts tun",
+        "showEverything": "Alles anzeigen",
+        "sourceBotSettings": "Bot-Einstellungen"
       },
       "panel": {
         "membersMore": "Mitglieder: {{names}} und {{count}} weitere",

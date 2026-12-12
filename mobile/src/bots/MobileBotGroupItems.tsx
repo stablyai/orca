@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { itemChatTarget } from './items/item-chat-target'
 import { ScrollView, View } from 'react-native'
-import { Inbox, ListFilter } from 'lucide-react-native'
+import { ListFilter } from 'lucide-react-native'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bots/bot-item-groups'
 import type { BotItem } from '../../../src/shared/bots/bot-items'
 import { botItemWalkOf } from '../../../src/shared/bots/bot-item-walk'
@@ -11,7 +11,6 @@ import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import {
   MobileLoadErrorState,
-  MobileNoMatchState,
   MobileOfflineState,
   MobileStateView
 } from '../components/feedback/MobileStateView'
@@ -30,7 +29,10 @@ import { mobileBotAvatarSource } from './host-bot-row-facts'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
 import { openBotItemFile } from './items/bot-item-file-open'
 import { MobileBotItemPage } from './items/MobileBotItemPage'
-import { MobileBotGroupItemsAllClear } from './items/MobileBotItemsAllClear'
+import {
+  MobileBotGroupItemsAllClear,
+  MobileBotGroupItemsEmpty
+} from './items/MobileBotItemsAllClear'
 import { MobileBotItemRow } from './items/MobileBotItemRow'
 import { MobileBotItemSheets, type BotItemSheet } from './items/MobileBotItemSheets'
 import { ItemGroup, ReadFailed } from './items/MobileBotItemsTab'
@@ -43,6 +45,7 @@ import { usePhoneBotItemWalk } from './items/use-phone-bot-item-walk'
 import { MobileBotGroupItemsFilter } from './MobileBotGroupItemsFilter'
 import { useMobileBotGroupItemOpeners } from './use-mobile-bot-group-item-openers'
 import { memberItemReads, useMobileBotGroupItems } from './use-mobile-bot-group-items'
+import { mobileGroupOwnerBadge, useMobileGroupSources } from './phone-group-item-source'
 import type { BotGroupItemReads } from './use-mobile-bot-group-transcript'
 
 type Page = 'filter' | `item:${string}`
@@ -116,23 +119,8 @@ export function MobileBotGroupItems({
     memberIds,
     now
   })
-  const {
-    group,
-    members,
-    needsYouOnly,
-    groups,
-    ownerOf,
-    asks,
-    isUnseen,
-    allRead,
-    failed,
-    fresh,
-    filterOn,
-    clearFilter,
-    closedTotal,
-    moreClosed,
-    retry
-  } = read
+  const { group, members, scope, botIds, needsYouOnly, groups, ownerOf, asks, isUnseen } = read
+  const { allRead, failed, fresh, filterOn, closedTotal, moreClosed, retry } = read
   const working = groups.working.length
   // Only while the drawer shows: a closed one stays mounted under the room.
   const faces = useMemo(
@@ -164,6 +152,7 @@ export function MobileBotGroupItems({
     open.chat(ownerOf.get(item.uid), target.chatId, target.home)
   }
   const askBots = new Map(asks.map(({ ask, bot }) => [ask.key, bot]))
+  const { itemSourceOf, askSourceOf } = useMobileGroupSources(read, t)
 
   let body: ReactNode
   if (!online) {
@@ -183,22 +172,7 @@ export function MobileBotGroupItems({
     BOT_ITEM_GROUP_IDS.every((id) => visibleGroups[id].length === 0) &&
     closedTotal === 0
   ) {
-    body = !fresh ? null : filterOn ? (
-      <MobileNoMatchState
-        message={
-          needsYouOnly
-            ? t('bots.items.empty.needsYou', 'Nothing needs you.')
-            : t('bots.items.empty.filtered', 'No items match.')
-        }
-        onClear={clearFilter}
-        clearLabel={t('bots.items.filter.clearAll', 'Clear filters')}
-      />
-    ) : (
-      <MobileStateView
-        icon={Inbox}
-        title={t('bots.groups.items.emptyTitle', 'No items from this group yet')}
-      />
-    )
+    body = !fresh ? null : <MobileBotGroupItemsEmpty read={read} />
   } else {
     const row = (item: BotItem, id: BotItemGroupId, answers?: (open: () => void) => ReactNode) => {
       const owner = ownerOf.get(item.uid)
@@ -212,7 +186,7 @@ export function MobileBotGroupItems({
           checked={null}
           now={now}
           disabled={failed}
-          owner={owner ? { name: owner.name, avatar: mobileBotAvatarSource(owner) } : undefined}
+          owner={mobileGroupOwnerBadge(owner, itemSourceOf(item))}
           onPress={() =>
             walk.open(item, botItemWalkOf(visibleGroups, visibleGroups.closed.length, item.uid))
           }
@@ -226,13 +200,19 @@ export function MobileBotGroupItems({
     // Offline is shown elsewhere.
     const allClear =
       fresh &&
-      !filterOn &&
+      botIds === null &&
+      !needsYouOnly &&
       asks.length === 0 &&
       BOT_ITEM_GROUP_IDS.some((id) => visibleGroups[id].length > 0) &&
       visibleGroups.needs_you.length + working === 0
     body = (
       <>
-        {allClear ? <MobileBotGroupItemsAllClear members={members} /> : null}
+        {allClear ? (
+          <MobileBotGroupItemsAllClear
+            members={members}
+            groupName={scope === 'group' ? group?.name : undefined}
+          />
+        ) : null}
         {BOT_ITEM_GROUP_IDS.map((id) =>
           id === 'needs_you' ? (
             <MobileBotNeedsYouGroup
@@ -241,7 +221,7 @@ export function MobileBotGroupItems({
               asks={asks.map(({ ask }) => ask)}
               ownerOf={(ask) => {
                 const bot = askBots.get(ask.key)
-                return bot ? { name: bot.name, avatar: mobileBotAvatarSource(bot) } : undefined
+                return mobileGroupOwnerBadge(bot, bot ? askSourceOf(ask, bot) : undefined)
               }}
               items={visibleGroups.needs_you}
               now={now}

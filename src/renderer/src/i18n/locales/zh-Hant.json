@@ -32648,7 +32648,13 @@
         "emptyBots": "沒有來自 {{names}} 的項目",
         "emptyTitle": "此群組還沒有項目",
         "filterNamed": "篩選項目，目前篩選條件：{{filter}}",
-        "filterBot": "機器人"
+        "filterBot": "機器人",
+        "filterShow": "顯示",
+        "filterFromGroup": "來自 {{group}}",
+        "filterEverything": "全部",
+        "allClearInGroup": "{{group}} 中暫無需要你的項目",
+        "showEverything": "顯示全部",
+        "sourceBotSettings": "機器人設定"
       },
       "panel": {
         "membersMore": "成員：{{names}}，另有 {{count}} 位",

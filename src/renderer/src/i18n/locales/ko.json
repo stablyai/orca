@@ -32878,7 +32878,13 @@
         "emptyBots": "{{names}}의 항목 없음",
         "emptyTitle": "이 그룹의 항목이 아직 없음",
         "filterNamed": "항목 필터, {{filter}}(으)로 필터링됨",
-        "filterBot": "봇"
+        "filterBot": "봇",
+        "filterShow": "표시",
+        "filterFromGroup": "{{group}}에서",
+        "filterEverything": "전체",
+        "allClearInGroup": "{{group}}에 확인할 항목이 없습니다",
+        "showEverything": "전체 보기",
+        "sourceBotSettings": "봇 설정"
       },
       "panel": {
         "membersMore": "멤버: {{names}} 외 {{count}}개",

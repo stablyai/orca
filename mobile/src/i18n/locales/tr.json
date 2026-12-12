@@ -7507,7 +7507,13 @@
         "workingCount_other": "{{count}} çalışıyor",
         "filterBot": "Bot",
         "needsYouCount": "{{count}} sizi bekliyor",
-        "workingCount": "{{count}} çalışıyor"
+        "workingCount": "{{count}} çalışıyor",
+        "filterShow": "Göster",
+        "filterFromGroup": "{{group}} grubundan",
+        "filterEverything": "Tümü",
+        "allClearInGroup": "{{group}} grubunda sizi bekleyen bir şey yok",
+        "showEverything": "Tümünü göster",
+        "sourceBotSettings": "Bot ayarları"
       },
       "closeThread": "İleti dizisini kapat",
       "closedThreads": "Kapatılan ileti dizileri",
