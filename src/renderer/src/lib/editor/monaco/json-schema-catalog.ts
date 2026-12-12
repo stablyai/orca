@@ -147,8 +147,11 @@ export function matchCatalogSchemaUrl(catalog: JsonSchemaCatalog, uriPath: strin
   return bestUrl
 }
 
-/** Formats a model URI for vscode-json-languageservice's unencoded glob matcher (fixing Windows `c%3A` and space `%20` mismatches). */
+/** Formats a model URI for vscode-json-languageservice's unencoded glob matcher using `\xNN` escapes that bypass `glob.js`'s special characters. */
 export function toJsonSchemaFileMatch(uri: Pick<Monaco.Uri, 'with'>): string {
   const unencoded = uri.with({ query: '', fragment: '' }).toString(true)
-  return unencoded.replace(/[[\]{}?*]/g, (ch) => (ch === ']' ? '[\\]]' : `[${ch}]`))
+  return unencoded.replace(
+    /[\\[\]{}?*]/g,
+    (ch) => `\\x${ch.charCodeAt(0).toString(16).padStart(2, '0')}`
+  )
 }

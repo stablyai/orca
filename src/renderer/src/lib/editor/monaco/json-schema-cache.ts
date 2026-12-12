@@ -199,6 +199,7 @@ export function createJsonSchemaCache(
 
 export async function fetchJsonSchema(uri: string, signal: AbortSignal): Promise<string> {
   const safeUrl = normalizeSafeRemoteSchemaUrl(uri)
+  // Follow redirects so registries like json.schemastore.org -> www.schemastore.org work; re-validate final response.url below.
   const response = await fetch(safeUrl, {
     signal,
     credentials: 'omit',

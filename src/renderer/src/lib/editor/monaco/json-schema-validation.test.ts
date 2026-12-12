@@ -50,6 +50,9 @@ const fixtureFiles: Record<string, string> = {
     '{\n  // JSONC comment stays allowed\n  "$schema": "./schema.json",\n  "name": 1\n}\n',
   'file:///c%3A/repo/package.json': '{"name":1}',
   'file:///Users/me/My%20Project/package.json': '{"name":1}',
+  'file:///repo/a*b/package.json': '{"name":1}',
+  'file:///repo/%7Bapp%7D/package.json': '{"name":1}',
+  'file:///repo/%5Bslug%5D/package.json': '{"name":1}',
   'diff:original:local:file~3A~2F~2F~2Frepo~2Ftsconfig.json:original:abc':
     '{\n  // diff JSONC comment\n  "$schema": "./missing.schema.json",\n  "a": 1,\n}\n',
   'diff-section:wt:src%2Ftsconfig.node.json:0:original':
@@ -156,38 +159,43 @@ describe('JSON schema host boundary, prototype safety & JSONC/diff validation', 
         uri: `${SHARED}/pkg.json`,
         fileMatch: [
           toJsonSchemaFileMatch(URI.parse('file:///c%3A/repo/package.json')),
-          toJsonSchemaFileMatch(URI.parse('file:///Users/me/My%20Project/package.json'))
+          toJsonSchemaFileMatch(URI.parse('file:///Users/me/My%20Project/package.json')),
+          toJsonSchemaFileMatch(URI.parse('file:///repo/a*b/package.json')),
+          toJsonSchemaFileMatch(URI.parse('file:///repo/%7Bapp%7D/package.json')),
+          toJsonSchemaFileMatch(URI.parse('file:///repo/%5Bslug%5D/package.json'))
         ]
       }
     ])
 
-    // Windows drive (`c%3A`) and spaces (`My%20Project`) match SchemaStore associations cleanly!
-    expect(
-      countTypeErrors(await diagnosticMessages(worker, 'file:///c%3A/repo/package.json'))
-    ).toBe(1)
-    expect(
-      countTypeErrors(
-        await diagnosticMessages(worker, 'file:///Users/me/My%20Project/package.json')
-      )
-    ).toBe(1)
+    // Windows drive (`c%3A`), spaces (`My%20Project`), and glob-metacharacter folders (`a*b`, `{app}`, `[slug]`) match cleanly!
+    for (const specialUri of [
+      'file:///c%3A/repo/package.json',
+      'file:///Users/me/My%20Project/package.json',
+      'file:///repo/a*b/package.json',
+      'file:///repo/%7Bapp%7D/package.json',
+      'file:///repo/%5Bslug%5D/package.json'
+    ]) {
+      expect(
+        countTypeErrors(await diagnosticMessages(worker, URI.parse(specialUri).toString()))
+      ).toBe(1)
+    }
 
-    // JSONC tsconfig.json allows comments while enforcing its relative $schema; diff views also recognize JSONC and ignore relative schemaRequest failures.
+    // JSONC tsconfig.json allows comments while enforcing its relative $schema; serialized diff URIs also recognize JSONC and warn (severity 2) on trailing commas.
     const tsconfigMsgs = await diagnosticMessages(worker, 'file:///local/tsconfig.json')
     expect(countTypeErrors(tsconfigMsgs)).toBe(1)
     expect(tsconfigMsgs.some((m) => m.includes('Comments are not permitted'))).toBe(false)
 
-    const diffMsgs = await diagnosticMessages(
-      worker,
+    const diffUri = URI.parse(
       'diff:original:local:file~3A~2F~2F~2Frepo~2Ftsconfig.json:original:abc'
-    )
-    expect(diffMsgs.some((m) => m.includes('Comments are not permitted'))).toBe(false)
-    expect(diffMsgs.some((m) => m.includes('Unable to load schema'))).toBe(false)
+    ).toString()
+    const diffDiags = await worker.doValidation(diffUri)
+    expect(diffDiags.map((d) => [d.code, d.severity])).toEqual([[519, 2]])
 
-    const combinedDiffMsgs = await diagnosticMessages(
-      worker,
+    const combinedDiffUri = URI.parse(
       'diff-section:wt:src%2Ftsconfig.node.json:0:original'
-    )
-    expect(combinedDiffMsgs.some((m) => m.includes('Comments are not permitted'))).toBe(false)
+    ).toString()
+    const combinedDiffDiags = await worker.doValidation(combinedDiffUri)
+    expect(combinedDiffDiags.map((d) => [d.code, d.severity])).toEqual([[519, 2]])
 
     // Cross-host file:// and uppercase FILE:// from remote host are blocked.
     for (const remoteUri of [`${REMOTE}/repo/config.json`, `${REMOTE}/repo/upper.json`]) {
@@ -360,6 +368,7 @@ describe('Workspace JSON schema file reader', () => {
   it.each([
     ['C:\\repo\\config.json', 'C:\\repo\\schema.json', 'c:/repo/schema.json'],
     ['C:\\config.json', 'C:\\schema.json', 'c:/schema.json'],
+    ['/config.json', '/schema.json', '/schema.json'],
     ['/repo/sub///config.json', '/repo/schema.json', '/repo/schema.json'],
     [
       '\\\\server\\share\\repo\\config.json',

@@ -27,7 +27,7 @@ function deriveWorkspaceRoot(filePath: string, relativePath: string): string | n
   }
   const sliced = normFile.slice(0, normFile.length - suffix.length)
   if (!sliced) {
-    return null
+    return '/'
   }
   // Preserve trailing slash on Windows drive-root workspaces (`C:` -> `C:/`) so path guards recognize Windows semantics.
   return /^[a-z]:$/i.test(sliced) ? `${sliced}/` : sliced

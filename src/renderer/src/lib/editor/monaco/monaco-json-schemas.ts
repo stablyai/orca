@@ -67,6 +67,7 @@ export function installMonacoJsonSchemas(monaco: typeof Monaco): () => void {
   let catalogRequest: Promise<void> | undefined
   let disposed = false
   let lastConfiguration = ''
+  let lastOptions: Monaco.json.DiagnosticsOptions | undefined
   // Accumulate matched `{ url -> Set<fileMatch> }` so closing a JSON tab never restarts the worker.
   const matchedByUrl = new Map<string, Set<string>>()
   const contentSubs = new Map<
@@ -116,6 +117,7 @@ export function installMonacoJsonSchemas(monaco: typeof Monaco): () => void {
     const configuration = JSON.stringify([remoteOn, options])
     if (configuration !== lastConfiguration) {
       lastConfiguration = configuration
+      lastOptions = options
       monaco.json.jsonDefaults.setDiagnosticsOptions(options)
     }
     if (jsonModels.length > 0 && remoteOn && !catalog && !catalogRequest) {
@@ -154,10 +156,18 @@ export function installMonacoJsonSchemas(monaco: typeof Monaco): () => void {
           .getWorker()
           .then((getWorker) => getWorker(model.uri))
           .then((worker) => {
-            if ('resetSchema' in worker && typeof worker.resetSchema === 'function') {
-              return worker.resetSchema(model.uri.toString())
+            // Monaco's worker proxy implements `get` without `has`, so avoid `in` checks.
+            const resetSchema: unknown = Reflect.get(worker, 'resetSchema')
+            if (typeof resetSchema !== 'function') {
+              return false
             }
-            return undefined
+            return resetSchema.call(worker, model.uri.toString())
+          })
+          .then((invalidated) => {
+            if (invalidated && !disposed && lastOptions) {
+              // Trigger DiagnosticsAdapter to revalidate dependent open JSON models against the updated schema.
+              monaco.json.jsonDefaults.setDiagnosticsOptions({ ...lastOptions })
+            }
           })
           .catch(() => {})
       }, LOCAL_SCHEMA_RESET_DEBOUNCE_MS)

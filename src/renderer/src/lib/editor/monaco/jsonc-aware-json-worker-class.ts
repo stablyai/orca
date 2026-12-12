@@ -4,32 +4,27 @@ import { JSONWorker } from 'monaco-editor/esm/vs/language/json/jsonWorker.js'
 const JSONC_MODEL_PATH = /(?:\.jsonc|(?:^|[/\\])[jt]sconfig(?:[.-][^/\\]*)?\.json)$/i
 const DIFF_MODEL_URI = /^(?:diff|diff-section):/i
 
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
 function extractLogicalPathFromUri(uri: string): string {
   if (uri.startsWith('diff:')) {
-    // diff:<side>:<encodedOwnerKey>:<encodedKey> where `/` is `~2F` and `:original:`/`:modified:` may follow.
-    const parts = uri.split(':')
-    const rawKey = parts[3] ?? ''
-    try {
-      const decoded = decodeURIComponent(rawKey.replace(/~([0-9a-fA-F]{2})/g, '%$1'))
-      return decoded.replace(/:(?:original|modified)(?::.*)?$/i, '')
-    } catch {
-      return rawKey
-    }
+    // Monaco serializes path colons as `%3A`; decode before splitting `diff:<side>:<owner>:<key>`.
+    const parts = safeDecode(uri.slice('diff:'.length)).split(':')
+    const rawKey = parts[2] ?? ''
+    const decoded = safeDecode(rawKey.replace(/~([0-9a-fA-F]{2})/g, '%$1'))
+    return decoded.replace(/:(?:original|modified)(?::.*)?$/i, '')
   }
   if (uri.startsWith('diff-section:')) {
-    const parts = uri.split(':')
-    const rawKey = parts[2] ?? ''
-    try {
-      return decodeURIComponent(rawKey)
-    } catch {
-      return rawKey
-    }
+    const parts = safeDecode(uri.slice('diff-section:'.length)).split(':')
+    return safeDecode(parts[1] ?? '')
   }
-  try {
-    return decodeURIComponent(uri)
-  } catch {
-    return uri
-  }
+  return safeDecode(uri)
 }
 
 /** Monaco applies one JSON diagnostics setting to every model; JSONC models get VS Code's JSONC severities. */
