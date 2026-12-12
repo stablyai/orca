@@ -976,6 +976,8 @@
           "sshImportSynced_other": "Added {{count}} hosts to Orca."
         },
         "AddRepoNestedImportStep": {
+          "foundNestedRepositories_one": "Found {{count}} nested repository in {{path}}.",
+          "foundNestedRepositories_other": "Found {{count}} nested repositories in {{path}}.",
           "foundRepositories_one": "Found {{count}} repository in {{path}}.",
           "foundRepositories_other": "Found {{count}} repositories in {{path}}."
         },

@@ -128,15 +128,17 @@ export function buildNestedRepoScanTelemetry(args: {
   surface: NestedRepoTelemetrySurface
   runtimeKind: NestedRepoTelemetryRuntimeKind
   scan: NestedRepoScanResult | null
+  reviewShown?: boolean
 }): NestedRepoScanTelemetry {
   const foundCount = capNestedRepoTelemetryCount(args.scan?.repos.length ?? 0)
+  const reviewShown = args.reviewShown ?? foundCount > 0
   const result: NestedRepoScanTelemetryResult =
     args.scan === null
       ? 'scan_failed'
-      : args.scan.selectedPathKind === 'git_repo'
-        ? 'git_repo'
-        : foundCount > 0
-          ? 'review_shown'
+      : reviewShown && foundCount > 0
+        ? 'review_shown'
+        : args.scan.selectedPathKind === 'git_repo'
+          ? 'git_repo'
           : 'no_nested_repos'
 
   return {

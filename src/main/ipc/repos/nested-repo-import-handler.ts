@@ -65,8 +65,14 @@ export function registerNestedRepoImportHandler(
           projectName: args.groupName ?? '',
           selectedPaths: selection.selectedPaths,
           rejectedPaths: selection.rejectedPaths,
-          connectionId: args.connectionId
+          connectionId: args.connectionId,
+          rootKind: scan.selectedPathKind === 'git_repo' ? 'git' : 'folder'
         })
+        for (const repo of addedRepos) {
+          if (repo.kind === 'git') {
+            await prepareLocalWorktreeRootForRepo(store, repo)
+          }
+        }
         if (addedRepos.length > 0) {
           enqueueMetadata(addedRepos)
           emitRepoAdded('folder_picker', false, true)
