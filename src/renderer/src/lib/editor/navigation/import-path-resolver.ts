@@ -36,6 +36,8 @@ export type LocalSymbolImport = {
 }
 
 const MAX_IMPORT_LINE_SCAN_CHARS = 4096
+// Plain hover existence batches stay within this many paths.
+export const MAX_PASSIVE_PROBES = 16
 const CPP_INCLUDE_LINE = /^\s*#\s*include\s*"([^"\n]+)"/
 const PYTHON_RELATIVE_FROM_LINE = /^\s*from\s+(\.+[\w.]*)\s+import\s+/
 const ES_NAMED_IMPORT_STATEMENT =
@@ -268,7 +270,7 @@ export async function resolveImportTargetPath(
   signal?: AbortSignal,
   cacheScopeKey = 'local',
   packageMode: PackageSubpathMode = 'import',
-  maxCandidates?: number
+  passive = false
 ): Promise<{ filePath: string; relativePath: string } | null> {
   let relCandidates: string[] = []
   if (family === 'python' ? specifier.startsWith('.') : isRelativeSpecifier(specifier)) {
@@ -304,10 +306,11 @@ export async function resolveImportTargetPath(
   if (signal?.aborted || relCandidates.length === 0) {
     return null
   }
-  return resolveFirstExistingCandidatePaths(
-    worktreePath,
-    relCandidates.slice(0, maxCandidates),
-    pathsExist,
-    readFile
-  )
+  // Plain hover skips extensionless candidates, whose directory check costs an extra read.
+  const candidates = passive
+    ? relCandidates
+        .filter((rel) => rel.slice(rel.lastIndexOf('/') + 1).includes('.'))
+        .slice(0, MAX_PASSIVE_PROBES)
+    : relCandidates
+  return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
 }

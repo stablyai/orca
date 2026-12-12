@@ -2,6 +2,7 @@ import { resolveThroughBarrelReexports } from './barrel-reexport-resolver'
 import { joinWorktreePath, resolveFirstExistingCandidatePaths } from './import-candidate-paths'
 import {
   findLocalSymbolImport,
+  MAX_PASSIVE_PROBES,
   resolveImportTargetPath,
   type LocalSymbolImport
 } from './import-path-resolver'
@@ -47,8 +48,6 @@ export type ResolveDirectImportParams = {
 }
 
 const MAX_MULTI_CANDIDATE_FILES = 8
-// Plain hover existence batches stay within this many paths.
-const MAX_PASSIVE_PROBES = 16
 
 /** Resolves a symbol directly via local imports, barrel re-exports, Rust/PHP modules, or Go package siblings (no workspace ripgrep). */
 export async function resolveDirectImportDefinitions(
@@ -82,7 +81,7 @@ export async function resolveDirectImportDefinitions(
       signal,
       cacheScopeKey,
       undefined,
-      params.passive ? MAX_PASSIVE_PROBES : undefined
+      params.passive
     )
 
   // 1. ECMAScript / Python / C++ explicit local import (+ multi-hop barrel re-exports for JS/TS).

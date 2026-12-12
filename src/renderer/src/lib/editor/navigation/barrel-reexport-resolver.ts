@@ -1,3 +1,4 @@
+import { isRelativeSpecifier } from './import-candidate-paths'
 import { resolveGrammarForFile, type TreeSitterGrammarId } from './language-grammar-registry'
 import { readModuleExports } from './navigation-worker-client'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
@@ -16,7 +17,7 @@ export type ResolveBarrelReexportParams = {
   resolveSpecifier: (fromRelativePath: string, specifier: string) => Promise<ModuleTarget | null>
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
   signal?: AbortSignal
-  /** Plain hover follows one explicit re-export: one specifier probe and one read, never `export *`. */
+  /** Plain hover follows one relative re-export: one specifier probe and one read, no package or tsconfig metadata. */
   passive?: boolean
 }
 
@@ -65,7 +66,8 @@ export async function resolveThroughBarrelReexports(
     }
 
     const followed = explicitLinks.length > 0 ? explicitLinks : links
-    for (const link of params.passive ? explicitLinks.slice(0, 1) : followed) {
+    const passiveLinks = followed.slice(0, 1).filter((link) => isRelativeSpecifier(link.specifier))
+    for (const link of params.passive ? passiveLinks : followed) {
       if (hopsLeft <= 0 || totalReads >= MAX_TOTAL_VISITED_FILES || params.signal?.aborted) {
         break
       }

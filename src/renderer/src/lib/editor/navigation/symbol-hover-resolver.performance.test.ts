@@ -1,4 +1,5 @@
-// Perf contract for #66037: a plain hover makes at most two existence batches of 16 paths and two reads.
+// Perf contract for #66037: a plain hover makes at most two existence batches of 16 paths and two
+// candidate reads, and its barrel hop never loads package or tsconfig metadata.
 import { beforeEach, expect, it } from 'vitest'
 import {
   clearDefinitionResolutionCache,
@@ -24,9 +25,7 @@ async function hover(
   const host: DefinitionSearchHost = {
     searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
     readFile: async (p) => {
-      if (!p.endsWith('config.json')) {
-        reads.push(p.slice('/repo/'.length))
-      }
+      reads.push(p.slice('/repo/'.length))
       if (!(p in files)) {
         return null
       }
@@ -80,9 +79,25 @@ it('bounds a two-target alias barrel to one explicit hop', async () => {
   )
   expect(result).toEqual({
     label: 'src/components/button.ts:1',
-    batches: [16, 15],
-    reads: ['src/components/index.ts', 'src/components/button.ts']
+    batches: [16, 14],
+    // The hovered file's own alias needs tsconfig once per worktree; the cache is shared with F12.
+    reads: ['tsconfig.json', 'src/components/index.ts', 'src/components/button.ts']
   })
+})
+
+it('skips a barrel hop that would need cold package metadata', async () => {
+  const result = await hover(
+    {
+      '/repo/package.json': JSON.stringify({ imports: { '#button': './src/button.ts' } }),
+      '/repo/src/barrel.ts': "export { Button } from '#button'\n",
+      '/repo/src/button.ts': 'export function Button() {}\n',
+      '/repo/src/app.ts': "import { Button } from './barrel'\nButton()\n"
+    },
+    'src/app.ts',
+    2,
+    'Button'
+  )
+  expect(result).toEqual({ label: undefined, batches: [14], reads: ['src/barrel.ts'] })
 })
 
 it('does not retry a missed Python relative import through the absolute fallback', async () => {
@@ -95,7 +110,7 @@ it('does not retry a missed Python relative import through the absolute fallback
     3,
     'bill'
   )
-  expect(result).toEqual({ label: undefined, batches: [4], reads: ['pkg/live.py'] })
+  expect(result).toEqual({ label: undefined, batches: [3], reads: ['pkg/live.py'] })
 })
 
 it('caps C/C++ include candidates to one batch of 16 paths', async () => {
