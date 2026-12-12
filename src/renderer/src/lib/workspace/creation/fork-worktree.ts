@@ -58,9 +58,13 @@ export function forkCreationHostId(
 /** 'Fork of <source>', the source cut so the title stays within 120 code units. */
 function forkDisplayName(sourceName: string): string {
   const template = (name: string): string =>
-    translate('auto.components.terminal.pane.terminal.agent.session.fork.displayName', 'Fork of {{name}}', {
-      name
-    })
+    translate(
+      'auto.components.terminal.pane.terminal.agent.session.fork.displayName',
+      'Fork of {{name}}',
+      {
+        name
+      }
+    )
   return template(sliceAtCodeUnitLimit(sourceName, Math.max(1, 120 - template('').length)))
 }
 
