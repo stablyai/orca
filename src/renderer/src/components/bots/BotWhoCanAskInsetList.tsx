@@ -32,8 +32,27 @@ export function BotWhoCanAskInsetList({
   service: BotWhoCanAskService
 }): React.JSX.Element {
   const t = useTranslate()
-  const list = useBotWhoCanAsk(bot, service)
-  const { listed, requests, saving, save, capped, cap } = list
+  const {
+    owner,
+    onOwnAccount,
+    listed,
+    requests,
+    requestsWaitOnSignIn,
+    pickerOpen,
+    setPickerOpen,
+    addButtonRef,
+    captionRef,
+    requestRowRef,
+    reviewButtonRef,
+    saving,
+    save,
+    capped,
+    cap,
+    addPicked,
+    review,
+    decline,
+    remove
+  } = useBotWhoCanAsk(bot, service)
   const addDisabled = service.outsiders === null || capped || saving
   const roleInfo = (member: BotMember) =>
     member.kind === 'role' ? service.roleMeta?.(member.id) : undefined
@@ -50,15 +69,19 @@ export function BotWhoCanAskInsetList({
             roles: liveRoleNames.join(', '),
             server: service.workspace || service.connector,
             name: bot.name,
-            owner: list.onOwnAccount ? t('bots.discord.whoCanAsk.you', 'you') : list.owner
+            owner: onOwnAccount ? t('bots.discord.whoCanAsk.you', 'you') : owner
           }
         )
   // On the connector's own page the list is one of its cards.
   const paged = useBotConnectorPaged()
   return (
     <div className={paged ? 'mt-3.5' : undefined}>
-      <BotConnectorCaption title={t('bots.whoCanAsk.caption', 'Who can ask')} />
-      {list.requestsWaitOnSignIn ? (
+      <BotConnectorCaption
+        title={t('bots.whoCanAsk.caption', 'Who can ask')}
+        ref={captionRef}
+        tabIndex={-1}
+      />
+      {requestsWaitOnSignIn ? (
         <OrcaCloudSignInLine
           className="mb-2"
           text={t('bots.cloudSignIn.accessRequests', 'Access requests need Orca sign-in.')}
@@ -70,7 +93,12 @@ export function BotWhoCanAskInsetList({
           const { id, avatarUrl } = request.requester
           const person = accessRequestPerson(request)
           return (
-            <div key={request.requestId} data-inset-row="" className={cn(ROW, 'items-start')}>
+            <div
+              key={request.requestId}
+              ref={requestRowRef}
+              data-inset-row=""
+              className={cn(ROW, 'items-start')}
+            >
               <AttentionDot />
               <span className="mt-px size-5.5 shrink-0">
                 <BotMemberAvatar
@@ -83,10 +111,15 @@ export function BotWhoCanAskInsetList({
                   {requestLine(request)}
                 </span>
                 <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  <Button size="xs" variant="outline" onClick={() => list.review(request)}>
+                  <Button
+                    ref={reviewButtonRef}
+                    size="xs"
+                    variant="outline"
+                    onClick={(event) => review(request, event.currentTarget)}
+                  >
                     {t('bots.accessRequest.reviewButton', BOT_ACCESS_COPY.review)}
                   </Button>
-                  <Button size="xs" variant="ghost" onClick={() => list.decline(request)}>
+                  <Button size="xs" variant="ghost" onClick={() => decline(request)}>
                     {t('bots.accessRequest.decline', BOT_ACCESS_COPY.decline)}
                   </Button>
                 </span>
@@ -98,7 +131,7 @@ export function BotWhoCanAskInsetList({
           <span className="size-5.5 shrink-0">
             <BotOwnerAvatar />
           </span>
-          <span className="min-w-0 flex-1 truncate font-medium">{list.owner}</span>
+          <span className="min-w-0 flex-1 truncate font-medium">{owner}</span>
           <span className="shrink-0 text-xs text-muted-foreground">
             {t('bots.whoCanAsk.owner', 'Owner')}
           </span>
@@ -144,16 +177,17 @@ export function BotWhoCanAskInsetList({
                 aria-label={t('bots.whoCanAsk.removePerson', 'Remove {{name}}', {
                   name: memberName(member)
                 })}
-                onClick={() => list.remove(member)}
+                onClick={() => remove(member)}
               >
                 <X />
               </Button>
             </span>
           </div>
         ))}
-        <Popover open={list.pickerOpen} onOpenChange={list.setPickerOpen}>
+        <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
           <PopoverTrigger asChild>
             <button
+              ref={addButtonRef}
               type="button"
               data-inset-row=""
               disabled={addDisabled}
@@ -176,13 +210,8 @@ export function BotWhoCanAskInsetList({
             </button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-80">
-            {list.pickerOpen ? (
-              <BotWhoCanAskPicker
-                bot={bot}
-                service={service}
-                owner={list.owner}
-                onPicked={(picked) => void list.add(picked)}
-              />
+            {pickerOpen ? (
+              <BotWhoCanAskPicker bot={bot} service={service} owner={owner} onPicked={addPicked} />
             ) : null}
           </PopoverContent>
         </Popover>

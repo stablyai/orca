@@ -4,10 +4,17 @@ import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation
 import { Button } from '../ui/button'
 import { useAppStore } from '@/store'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { refreshAccessRequests } from '@/lib/bot-access-requests'
+import { useHostBots } from '@/lib/bot-catalog'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { BotWhoCanAskInsetList } from './BotWhoCanAskInsetList'
-import type { BotWhoCanAskService } from './BotWhoCanAskList'
+import type { ConnectorAccessRequest } from '../../../../shared/connector-bot-access-contract'
+import { botMemberSource, type Bot } from '../../../../shared/bot-types'
+import { BotAccessDecide, BotUpdate } from '../../../../shared/rpc-contract/bots-lifecycle-params'
+import { grantAccessRequest } from '../../../../shared/bots/bot-access-request'
+import { applyBotUpdates } from '../../../../shared/rpc-contract/bots-params'
+import { BotWhoCanAskList, type BotWhoCanAskService } from './BotWhoCanAskList'
 import { useConfirmBotAccess } from './bot-access-confirm'
 
 const HOST = 'runtime:access-example'
@@ -48,7 +55,7 @@ const service: BotWhoCanAskService = {
   notYet: 'Connect Slack',
   accessRequests: null
 }
-function setup(): void {
+function setup(requests: ConnectorAccessRequest[] = []): void {
   setBotHostListing({ hosts: [{ hostId: HOST, state: 'live' }], updateNeeded: [] })
   publishBots([remote], undefined, HOST)
   const status = {
@@ -69,25 +76,49 @@ function setup(): void {
     transport: 'ready',
     status
   })
-  window.api.runtimeEnvironments.call = async ({ method }) => ({
+  const results: Record<string, unknown> = {
+    'status.get': status,
+    'orcaAccount.status': {
+      state: 'signed-in',
+      displayName: 'Alex Morgan',
+      email: 'alex@example.test',
+      storage: { kind: 'os-keychain' }
+    },
+    'google.status': { client: null, accounts: [], bots: [] },
+    'bots.access.list': { ok: true, value: requests }
+  }
+  // The host's copy of the bot: a confirmed Add people saves to it, and later reads see it.
+  let hosted: Bot = { ...remote, hostId: 'local' }
+  const answer = (method: string, params: unknown): unknown => {
+    if (method === 'bots.update') {
+      const update = BotUpdate.safeParse(params)
+      if (update.success) {
+        hosted = applyBotUpdates(hosted, update.data.updates)
+      }
+      return { bot: hosted }
+    }
+    if (method === 'bots.access.decide') {
+      // As the host does: a grant saves the requester as a member; a decline adds nobody.
+      const decide = BotAccessDecide.safeParse(params)
+      const request = decide.success
+        ? requests.find((entry) => entry.requestId === decide.data.requestId)
+        : undefined
+      const grant =
+        request && decide.success && decide.data.decision === 'granted'
+          ? grantAccessRequest(hosted, request)
+          : null
+      if (grant?.kind === 'add') {
+        hosted = { ...hosted, members: grant.members }
+      }
+      return { ok: true }
+    }
+    return method === 'bots.list' ? { bots: [hosted] } : (results[method] ?? {})
+  }
+  window.api.runtimeEnvironments.call = async ({ method, params }) => ({
     id: 'access-example',
     ok: true,
     _meta: { runtimeId: 'access-example' },
-    result:
-      method === 'status.get'
-        ? status
-        : method === 'orcaAccount.status'
-          ? {
-              state: 'signed-in',
-              displayName: 'Alex Morgan',
-              email: 'alex@example.test',
-              storage: { kind: 'os-keychain' }
-            }
-          : method === 'google.status'
-            ? { client: null, accounts: [], bots: [] }
-            : method === 'bots.list'
-              ? { bots: [{ ...remote, hostId: 'local' }] }
-              : {}
+    result: answer(method, params)
   })
 }
 function OpenConfirm(): React.JSX.Element {
@@ -137,3 +168,60 @@ export const remoteConfirm = defineFixture({
     trigger.click()
   }
 })
+
+const walkthroughService: BotWhoCanAskService = {
+  ...service,
+  listed: (members) => members.filter((member) => botMemberSource(member) === 'slack'),
+  stamp: { source: 'slack', workspaceId: 'T1' },
+  search: async () => ({
+    ok: true,
+    value: { members: [{ id: 'U-riley', name: 'Riley Chen' }], complete: true }
+  }),
+  accessRequests: { source: 'slack', workspaceId: 'T1' }
+}
+
+// Read from the host's listing, as the app does, so a saved Add people shows up.
+function HostedList({ List }: { List: typeof BotWhoCanAskInsetList }): React.JSX.Element {
+  const bot = useHostBots(HOST).find((entry) => entry.id === remote.id) ?? remote
+  return <List bot={bot} service={walkthroughService} />
+}
+
+// A reused page keeps answered request IDs, so each setup seeds new ones.
+let focusSeed = 0
+
+function accessFocusFixture(List: typeof BotWhoCanAskInsetList): ReturnType<typeof defineFixture> {
+  return defineFixture({
+    width: 390,
+    setup: () => {
+      const now = Date.now()
+      const seed = ++focusSeed
+      const people = [
+        { id: 'U-dana', name: 'Dana Kim', handle: 'dana', detail: '' },
+        { id: 'U-morgan', name: 'Morgan Park', handle: 'morgan', detail: '' }
+      ]
+      setup(
+        people.map((requester) => ({
+          requestId: `focus-walkthrough-${seed}-${requester.id}`,
+          botId: remote.id,
+          source: 'slack',
+          workspaceId: 'T1',
+          workspaceName: 'Acme',
+          requester,
+          createdAt: now - 60_000,
+          expiresAt: now + 60_000
+        }))
+      )
+    },
+    render: () => (
+      <ConfirmationDialogProvider>
+        <div className="bg-sidebar p-3 text-sidebar-foreground">
+          <HostedList List={List} />
+        </div>
+      </ConfirmationDialogProvider>
+    ),
+    interact: refreshAccessRequests
+  })
+}
+
+export const insetAccessFocus = accessFocusFixture(BotWhoCanAskInsetList)
+export const accessFocus = accessFocusFixture(BotWhoCanAskList)

@@ -1,6 +1,6 @@
 // One connector's Who can ask, shared by its views: its people, the requests waiting on it, and
 // adding (always confirmed first), removing and reviewing them.
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
@@ -13,6 +13,7 @@ import {
 } from '@/lib/bot-access-requests'
 import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOnOwnAccount } from '@/lib/bot-host-orca-account'
+import { inDocumentOrder, recoverFocusOnRemoval } from '@/lib/overlay-interaction/focus-return'
 import {
   BOT_MAX_MEMBERS,
   botMemberSource,
@@ -82,6 +83,31 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   const t = useTranslate()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [save, setSave] = useState<SaveState>({ kind: 'idle' })
+  const addButtonRef = useRef<HTMLButtonElement>(null)
+  const caption = useRef<HTMLElement>(null)
+  const captionRef = useCallback((node: HTMLElement | null) => {
+    caption.current = node
+  }, [])
+  // Each waiting request's Review button, so answering one moves on to the next.
+  const reviewButtons = useRef(new Set<HTMLElement>())
+  const reviewButtonRef = useCallback((button: HTMLElement | null) => {
+    if (!button) {
+      return undefined
+    }
+    reviewButtons.current.add(button)
+    return () => {
+      reviewButtons.current.delete(button)
+    }
+  }, [])
+  // Never a Decline or Remove: the next request's Review, then Add people, then the caption.
+  const focusFallbacks = useCallback(
+    () => [...inDocumentOrder(reviewButtons.current), addButtonRef.current, caption.current],
+    []
+  )
+  const requestRowRef = useCallback(
+    (row: HTMLElement | null) => (row ? recoverFocusOnRemoval(row, focusFallbacks) : undefined),
+    [focusFallbacks]
+  )
   const listed = service.listed(bot.members)
   // The owner is You only when this device runs as the bot's own account; else it is named.
   const onOwnAccount = useBotHostOnOwnAccount(bot.hostId)
@@ -151,7 +177,11 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
 
   // The picker closes first, so the confirmation is the only thing on screen.
   /** Whether they were added: false when the confirmation is declined or the save fails. */
-  const add = async (picked: BotMember[], request?: HostAccessRequest): Promise<boolean> => {
+  const add = async (
+    picked: BotMember[],
+    launcher: HTMLElement | null,
+    request?: HostAccessRequest
+  ): Promise<boolean> => {
     setPickerOpen(false)
     const confirmed = await confirmAccess(
       {
@@ -167,7 +197,8 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
         workspace: service.workspace
       },
       // A request's Reject declines it; Escape or a press outside leaves it waiting.
-      request ? () => void decideAccessRequest(request, 'declined') : undefined
+      request ? () => void decideAccessRequest(request, 'declined') : undefined,
+      { launcher, fallbacks: focusFallbacks }
     )
     if (!confirmed) {
       return false
@@ -186,7 +217,11 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     )
   }
 
-  const review = (request: HostAccessRequest): void => {
+  const addPicked = (picked: BotMember[]): void => {
+    void add(picked, addButtonRef.current)
+  }
+
+  const review = (request: HostAccessRequest, launcher: HTMLElement | null = null): void => {
     const grant = grantAccessRequest(bot, request)
     if (grant.kind === 'listed') {
       void decideAccessRequest(request, 'granted')
@@ -209,6 +244,7 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
           ...(avatarUrl ? { avatarUrl } : {})
         }
       ],
+      launcher,
       request
     )
   }
@@ -263,12 +299,17 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     requestsWaitOnSignIn,
     pickerOpen,
     setPickerOpen,
+    addButtonRef,
+    captionRef,
+    requestRowRef,
+    reviewButtonRef,
     save,
     saving: save.kind === 'saving',
     cap,
     capped: listed.length >= cap,
     keptOnlyMe,
     add,
+    addPicked,
     review,
     remove,
     keepOnlyMe,

@@ -8,7 +8,10 @@ import {
   ShieldOff,
   SquarePen
 } from 'lucide-react'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import {
+  useConfirmationDialog,
+  type ConfirmationDialogOptions
+} from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { DialogDescription } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -178,7 +181,7 @@ function rowWords(
   }
 }
 
-/** One warning line, which describes the dialog, then what they reach, one line each. */
+/** The dialog warning, followed by what they can reach. */
 function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element {
   const t = useTranslate()
   const place = useBotAccessPlace(grant.details.bot.hostId)
@@ -196,9 +199,15 @@ function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element 
     <div className="mt-0.5 min-w-0">
       {/* The description keeps its own type; the tone and weight sit on the line inside it. */}
       <DialogDescription asChild>
-        <p className="flex items-center gap-2">
-          <ShieldAlert className={cn('size-4 shrink-0', TONE[tone].icon)} aria-hidden />
-          <span className={cn('min-w-0 text-sm leading-5 font-medium', TONE[tone].ink)}>
+        <p className="flex items-start gap-2">
+          <ShieldAlert className={cn('mt-0.5 size-4 shrink-0', TONE[tone].icon)} aria-hidden />
+          {/* A paired server's machine name can be one long unbroken word. */}
+          <span
+            className={cn(
+              'min-w-0 text-sm leading-5 font-medium [overflow-wrap:anywhere]',
+              TONE[tone].ink
+            )}
+          >
             {t('bots.access.confirmWarning', BOT_ACCESS_COPY.confirmWarning, place)}
           </span>
         </p>
@@ -210,14 +219,15 @@ function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element 
         {rows.map((row) => {
           const { text, Icon, warn } = rowWords(t, grant, row)
           return (
-            <li key={row.kind} className="flex min-w-0 items-center gap-2.5">
+            <li key={row.kind} className="flex min-w-0 items-start gap-2.5">
               <Icon
-                className={cn('size-4 shrink-0', warn ? TONE.high.icon : 'text-muted-foreground')}
+                className={cn(
+                  'mt-0.5 size-4 shrink-0',
+                  warn ? TONE.high.icon : 'text-muted-foreground'
+                )}
                 aria-hidden
               />
-              <span className="min-w-0 truncate" title={text}>
-                {text}
-              </span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
             </li>
           )
         })}
@@ -239,11 +249,12 @@ function nextConfirmKey(): number {
  *  while Escape or a press outside still leaves the request waiting. */
 export function useConfirmBotAccess(): (
   grant: BotAccessConfirm,
-  onReject?: () => void
+  onReject?: () => void,
+  returnFocus?: ConfirmationDialogOptions['returnFocus']
 ) => Promise<boolean> {
   const confirm = useConfirmationDialog()
   return useCallback(
-    (grant, onReject) => {
+    (grant, onReject, returnFocus = true) => {
       const { firstName, count } = botAccessGrantFacts(grant)
       const opened = nextConfirmKey()
       const place = grant.workspace
@@ -254,6 +265,9 @@ export function useConfirmBotAccess(): (
         : grant.connector
       return confirm({
         surface: 'security',
+        // Wrapped names and up to four fact rows can outgrow a 600x400 window at full UI zoom.
+        scrollable: true,
+        returnFocus,
         // The first name, so a long name can't wrap the title; the full one is in the line under it.
         title: firstName
           ? translate('bots.access.titleOne', BOT_ACCESS_COPY.titleOne, {
