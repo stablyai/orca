@@ -7,11 +7,7 @@ import type {
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { CommandHandler } from '../dispatch/dispatch'
-import {
-  getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
-  getPresentStringFlag
-} from '../arguments/flags'
+import { getOptionalPositiveIntegerFlag, getPresentStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { printResult } from '../output/command-result-output'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -39,17 +35,43 @@ import {
 } from './bot-context-format'
 
 const BOT_CONTEXT_MAX_LIMIT = 100
+const WORKER_LIST_CURSOR_HINT = 'Follow page.nextCursor with --cursor.'
+const PAIRED_SERVER_WORKERS_WARNING = /^Showing the newest \d+ of \d+ workers on paired servers\.$/
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function recomputeCappedHostScope(
+function rewriteWorkerListWarnings(
+  rpcWarnings: readonly string[],
+  nextCursor: string | undefined
+): string[] {
+  const cursorHint = nextCursor
+    ? `Follow workers.nextCursor with --workers-cursor ${nextCursor}.`
+    : 'Follow workers.nextCursor with --workers-cursor.'
+  return rpcWarnings.map((warning) => {
+    if (warning.includes(WORKER_LIST_CURSOR_HINT)) {
+      return warning.replace(WORKER_LIST_CURSOR_HINT, cursorHint)
+    }
+    if (PAIRED_SERVER_WORKERS_WARNING.test(warning)) {
+      return `${warning} Pass --environment <server> (or \`orca orchestration worker-list --on <server>\`) to inspect more rows on a paired server.`
+    }
+    return warning
+  })
+}
+
+function recomputeWorktreeHostScope(
   original: WithAnnotatedHostScope<RuntimeWorktreePsResult>['hostScope'],
   visible: readonly RuntimeWorktreePsSummary[],
-  eligible: readonly RuntimeWorktreePsSummary[]
+  eligible: readonly RuntimeWorktreePsSummary[],
+  rawCount: number
 ): WithAnnotatedHostScope<RuntimeWorktreePsResult>['hostScope'] {
-  if (!original || visible.length >= eligible.length) {
+  if (!original) {
+    return undefined
+  }
+  const capped = visible.length < eligible.length
+  const filtered = eligible.length < rawCount
+  if (!capped && !filtered) {
     return original
   }
   const covered = new Set<ExecutionHostId>()
@@ -59,27 +81,31 @@ function recomputeCappedHostScope(
     }
   }
   const omitted = new Set<ExecutionHostId>(original.omittedHostIds)
-  for (const row of eligible) {
-    if (row.hostId && !covered.has(row.hostId)) {
-      omitted.add(row.hostId)
+  if (capped) {
+    for (const row of eligible) {
+      if (row.hostId && !covered.has(row.hostId)) {
+        omitted.add(row.hostId)
+      }
     }
-  }
-  if (covered.size > 0) {
-    for (const hostId of original.hostIds) {
-      if (!covered.has(hostId)) {
-        omitted.add(hostId)
+    if (covered.size > 0) {
+      for (const hostId of original.hostIds) {
+        if (!covered.has(hostId)) {
+          omitted.add(hostId)
+        }
       }
     }
   }
+  const hostIds =
+    visible.length === 0 ? [] : covered.size > 0 ? [...covered].sort() : [...original.hostIds]
   return {
-    hostIds: covered.size > 0 ? [...covered].sort() : [...original.hostIds],
+    hostIds,
     omittedHostIds: [...omitted].sort()
   }
 }
 
 export const BOT_CONTEXT_HANDLERS: Record<string, CommandHandler> = {
   'bot context': async ({ flags, client, cwd, json }) => {
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
     if (limit !== undefined && limit > BOT_CONTEXT_MAX_LIMIT) {
       throw new RuntimeClientError(
@@ -113,6 +139,7 @@ export const BOT_CONTEXT_HANDLERS: Record<string, CommandHandler> = {
       }),
       (async () => {
         const scope = await resolveWorkerListRunScope(flags, cwd, client)
+        const requiresWorkerPage = includeRemote || Boolean(workersCursor) || limit !== undefined
         try {
           const response = await client.call<WorkerListResult>('orchestration.workerList', {
             paginate: true,
@@ -121,8 +148,27 @@ export const BOT_CONTEXT_HANDLERS: Record<string, CommandHandler> = {
             ...(workersCursor ? { cursor: workersCursor } : {}),
             ...(limit !== undefined ? { limit } : {})
           })
+          if (requiresWorkerPage && !response.result.page) {
+            const message =
+              'The connected Orca runtime did not return paged worker results for the requested flags.'
+            if (workersCursor) {
+              throw new RuntimeClientError('incompatible_runtime', message)
+            }
+            return {
+              ok: false as const,
+              scope,
+              warning: `Could not read workers: ${message}`
+            }
+          }
           return { ok: true as const, scope, result: response.result }
         } catch (error) {
+          if (
+            error instanceof RuntimeClientError &&
+            (error.code === 'invalid_argument' ||
+              (workersCursor && error.code === 'incompatible_runtime'))
+          ) {
+            throw error
+          }
           const message = error instanceof Error ? error.message : String(error)
           return {
             ok: false as const,
@@ -140,18 +186,20 @@ export const BOT_CONTEXT_HANDLERS: Record<string, CommandHandler> = {
     const visibleWorktrees =
       limit !== undefined ? eligibleWorktrees.slice(0, limit) : eligibleWorktrees
     const worktrees = visibleWorktrees.map(projectWorktreePsTerminalVerdict)
-    const worktreeHostScope = recomputeCappedHostScope(
+    const worktreeHostScope = recomputeWorktreeHostScope(
       psResponse.result.hostScope,
       visibleWorktrees,
-      eligibleWorktrees
+      eligibleWorktrees,
+      psResponse.result.worktrees.length
     )
     const scopedHostHolder = { hostScope: worktreeHostScope }
     await annotateOmittedHostScope(scopedHostHolder)
-    const worktreeTotalCount = psResponse.result.truncated
+    const worktreeTotalIsUpperBound = Boolean(psResponse.result.truncated)
+    const worktreeTotalCount = worktreeTotalIsUpperBound
       ? Math.max(eligibleWorktrees.length, psResponse.result.totalCount - excludedWorktreeCount)
       : eligibleWorktrees.length
     const worktreeTruncated =
-      psResponse.result.truncated || visibleWorktrees.length < eligibleWorktrees.length
+      worktreeTotalIsUpperBound || visibleWorktrees.length < eligibleWorktrees.length
 
     const allRepos = reposResponse.result.repos
     const visibleRepos = limit !== undefined ? allRepos.slice(0, limit) : allRepos
@@ -174,7 +222,7 @@ export const BOT_CONTEXT_HANDLERS: Record<string, CommandHandler> = {
       workerScope = projected.scope
       workerNextCursor = projected.nextCursor
       if (projected.warnings?.length) {
-        warnings.push(...projected.warnings)
+        warnings.push(...rewriteWorkerListWarnings(projected.warnings, workerNextCursor))
       }
     } else {
       warnings.push(workersOutcome.warning)
@@ -196,6 +244,7 @@ export const BOT_CONTEXT_HANDLERS: Record<string, CommandHandler> = {
       worktrees: {
         items: worktrees.map(summarizeWorktreeRow),
         totalCount: worktreeTotalCount,
+        ...(worktreeTotalIsUpperBound ? { totalCountIsUpperBound: true as const } : {}),
         truncated: worktreeTruncated,
         ...(scopedHostHolder.hostScope ? { hostScope: scopedHostHolder.hostScope } : {})
       },
@@ -221,9 +270,12 @@ export const BOT_CONTEXT_HANDLERS: Record<string, CommandHandler> = {
           repoTotalCount: allRepos.length,
           worktrees,
           worktreeTotalCount,
+          worktreeTotalIsUpperBound,
           worktreeTruncated,
           worktreeHostScope: scopedHostHolder.hostScope,
           workers: workerRows,
+          workersAvailable: workersOutcome.ok,
+          workersHasCursor: Boolean(workersCursor),
           workerCounts,
           workerScope,
           workerNextCursor,
