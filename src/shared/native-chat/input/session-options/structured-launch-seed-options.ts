@@ -1,4 +1,4 @@
-import { isAgentChatPermissionChoice } from '../../../agent-launch/permissions/agent-chat-permission-mode'
+import { isAgentChatPermissionChoice } from '../../../agent-launch/permissions/agent-chat-permission-values'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
   decodeStructuredAgentSessionOptionValue,
