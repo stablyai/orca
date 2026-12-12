@@ -9,7 +9,6 @@ import type {
   AntigravityUsageSnapshot,
   AntigravityUsageSummary
 } from '../../shared/agent-usage/analytics/antigravity-usage-types'
-import { AI_VAULT_SCAN_ISSUE_COPY } from '../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
 import type { AntigravityWslSources, UsageStoreHost } from '../usage/usage-store-host'
 import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
@@ -63,19 +62,18 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
             wsl
           })
         const wsl = (await host.antigravityWslSources?.()) ?? { homes: [], readers: [] }
-        const pending = new Set(
-          wsl.readers
-            .filter(
-              (reader) => reader.error === AI_VAULT_SCAN_ISSUE_COPY.openCodeWslReaderPreparing
-            )
-            .map((reader) => reader.distro.toLowerCase())
-        )
-        if (!pending.size || !host.antigravityWslSources) {
+        const pending = wsl.readers.filter((reader) => reader.pending)
+        if (!pending.length || !host.antigravityWslSources) {
           return scan(wsl)
         }
+        const waiting = new Set(
+          pending
+            .filter((reader) => !reader.executable)
+            .map((reader) => reader.distro.toLowerCase())
+        )
         const available = await scan({
           homes: wsl.homes.filter(
-            (home) => !pending.has(parseWslUncPath(home)?.distro.toLowerCase() ?? '')
+            (home) => !waiting.has(parseWslUncPath(home)?.distro.toLowerCase() ?? '')
           ),
           readers: wsl.readers
         })
@@ -86,7 +84,20 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
         }
         const ready = await host.antigravityWslSources(true)
         host.signal.throwIfAborted()
-        return this.state.scanState.enabled ? scan(ready) : available
+        if (!this.state.scanState.enabled) {
+          return available
+        }
+        const fallback = new Map(
+          pending
+            .filter((reader) => reader.executable)
+            .map((reader) => [reader.distro.toLowerCase(), reader])
+        )
+        return scan({
+          homes: ready.homes,
+          readers: ready.readers.map((reader) =>
+            reader.executable ? reader : (fallback.get(reader.distro.toLowerCase()) ?? reader)
+          )
+        })
       },
       splitCacheFile: splitUsageCacheFileViaWorker
     })

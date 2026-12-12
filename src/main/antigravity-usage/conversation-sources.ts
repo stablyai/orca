@@ -19,7 +19,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
   ANTIGRAVITY_ACP_HOME,
-  ANTIGRAVITY_HISTORY_ROOTS
+  ANTIGRAVITY_HISTORY_ROOTS,
+  ANTIGRAVITY_USAGE_ROOTS
 } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { isSqliteAvailable } from '../sqlite/sync-database'
 import { readAntigravitySummaryWorkspacesByIds } from '../ai-vault/scanners/antigravity/session-scanner-antigravity-summaries-db-query'
@@ -37,7 +38,7 @@ async function entries(path: string, unavailable: Set<string>) {
           error instanceof WslTranscriptFsError ||
           (error instanceof Error &&
             'code' in error &&
-            (error.code === 'EACCES' || error.code === 'EPERM'))
+            (error.code === 'EACCES' || error.code === 'EPERM' || error.code === 'EIO'))
         )
       ) {
         throw error
@@ -84,12 +85,14 @@ export async function conversationRoots(
         .sort()
     )
   }
-  for (const home of [...homes, ...managed]) {
+  for (const home of homes) {
+    roots.push(...ANTIGRAVITY_USAGE_ROOTS.map((name) => join(home, name)))
+  }
+  for (const home of managed) {
     roots.push(
       ...[...ANTIGRAVITY_HISTORY_ROOTS, ANTIGRAVITY_ACP_HOME].map((name) => join(home, name))
     )
   }
-  roots.push(...homes.map((home) => join(home, 'antigravity-backup')))
   return { roots: [...new Set(roots)], listedSlotParents }
 }
 

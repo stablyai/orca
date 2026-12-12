@@ -1,33 +1,27 @@
-import { mergeMeasuredCalls, meterKey } from './merge-measured-calls'
+import { mergeMeasuredCalls } from './merge-measured-calls'
+import { fillReasoning, meterValues, sameMeter, type Meter } from './token-meter'
 import { child, fields, numberAt, textAt, type Fields } from './usage-protobuf'
 
-export type MeasuredCall = {
+export type MeasuredCall = Meter & {
   ids: string[]
   timestamp: string
   stepIndex?: number
   retryOfStep?: number
   generation?: true
   attempts?: MeasuredCall[]
-  aggregateMeter?: string
-  reasoningUnknown?: true
-  previousMeter?: string
+  aggregateMeter?: Meter
+  previousMeter?: Meter
   fileTimestamp?: true
   model: string | null
-  inputTokens: number
-  cachedInputTokens: number
-  outputTokens: number
-  reasoningOutputTokens: number
-  totalTokens: number
 }
 
 type StepEvidence = {
-  meters: Set<string>
+  responses: Map<string, MeasuredCall[]>
   primaryByRetry: Map<string, MeasuredCall | null>
 }
 
-function responseMeter(call: MeasuredCall): string | undefined {
-  const response = call.ids.find((id) => id.startsWith('11:'))
-  return response && `${meterKey(call)}:${response}`
+function responseId(call: MeasuredCall) {
+  return call.ids.find((id) => id.startsWith('11:'))
 }
 
 function usage(message: Fields, model: string | null, timestamp: string): MeasuredCall | null {
@@ -117,8 +111,8 @@ export function decodeCalls(
 }
 
 function sameId(left: MeasuredCall, right: MeasuredCall) {
-  const response = left.ids.find((id) => id.startsWith('11:'))
-  if (response && right.ids.some((id) => id.startsWith('11:'))) {
+  const response = responseId(left)
+  if (response && responseId(right)) {
     return right.ids.includes(response)
   }
   return left.ids.some((id) => right.ids.includes(id))
@@ -135,14 +129,14 @@ function resolveRow(row: MeasuredCall, evidence: StepEvidence): MeasuredCall[] {
     'outputTokens',
     'reasoningOutputTokens'
   ] as const
-  const sameReading = (call: MeasuredCall) => buckets.every((key) => call[key] === primary[key])
+  const sameReading = (call: MeasuredCall) => sameMeter(call, primary)
   const matches = (call: MeasuredCall) => sameId(call, primary)
   const repeated = attempts.find(matches)
   // A summary can reuse the successful response ID with the sum of several meters.
   if (generation && !repeated) {
     const measured = (call: MeasuredCall) => {
-      const key = responseMeter(call)
-      return key !== undefined && evidence.meters.has(key)
+      const id = responseId(call)
+      return id && evidence.responses.get(id)?.some((step) => sameMeter(step, call))
     }
     if (measured(primary) && attempts.some(measured)) {
       return [primary, ...attempts]
@@ -160,7 +154,7 @@ function resolveRow(row: MeasuredCall, evidence: StepEvidence): MeasuredCall[] {
         ? {
             ...owner,
             ids: [...new Set([...owner.ids, ...primary.ids])],
-            aggregateMeter: meterKey(primary)
+            aggregateMeter: primary
           }
         : attempt
     )
@@ -181,6 +175,7 @@ function resolveRow(row: MeasuredCall, evidence: StepEvidence): MeasuredCall[] {
     )
   if (duplicate) {
     primary.ids = [...new Set([...primary.ids, ...duplicate.ids])]
+    fillReasoning(primary, duplicate)
   }
   const separate = attempts.filter((call) => call !== duplicate)
   if (!generation) {
@@ -222,9 +217,9 @@ function resolveRow(row: MeasuredCall, evidence: StepEvidence): MeasuredCall[] {
 // Delay summary reconciliation until steps from every database and transcript are available.
 export function mergeConversationCalls(
   sources: MeasuredCall[][],
-  cachedDatabases?: Set<MeasuredCall[]>
+  revisions?: Map<MeasuredCall[], Map<number, MeasuredCall>>
 ) {
-  const evidence: StepEvidence = { meters: new Set(), primaryByRetry: new Map() }
+  const evidence: StepEvidence = { responses: new Map(), primaryByRetry: new Map() }
   const layers = sources.map((source) => {
     const steps: MeasuredCall[] = []
     const generations: MeasuredCall[] = []
@@ -234,24 +229,32 @@ export function mergeConversationCalls(
         continue
       }
       for (const call of resolveRow(row, evidence)) {
-        const key = responseMeter(call)
-        if (key) {
-          evidence.meters.add(key)
+        const id = responseId(call)
+        if (id) {
+          const readings = evidence.responses.get(id) ?? []
+          readings.push(call)
+          evidence.responses.set(id, readings)
         }
         steps.push(call)
       }
     }
     return { source, steps, generations }
   })
-  const retained = new Set<MeasuredCall[]>()
   const resolved = layers.map(({ source, steps, generations }) => {
     const calls = generations.length
       ? mergeMeasuredCalls([generations.flatMap((row) => resolveRow(row, evidence)), steps])
       : steps
-    if (cachedDatabases?.has(source)) {
-      retained.add(calls)
+    // Summaries need the original step meters to distinguish retries from aliases.
+    const changes = revisions?.get(source)
+    if (!changes) {
+      return calls
     }
-    return calls
+    return calls.map((call) => {
+      const revision = call.stepIndex === undefined ? undefined : changes.get(call.stepIndex)
+      return revision?.previousMeter && sameMeter(call, revision.previousMeter)
+        ? { ...call, ...meterValues(revision) }
+        : call
+    })
   })
-  return mergeMeasuredCalls(resolved, retained)
+  return mergeMeasuredCalls(resolved)
 }

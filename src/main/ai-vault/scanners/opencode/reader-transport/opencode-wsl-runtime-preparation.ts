@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { access } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { ANTIGRAVITY_USAGE_ROOTS } from '../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
 import type { ServerTarget } from '../../../../../shared/node-runtime/node-runtime-pin'
@@ -161,11 +162,9 @@ export async function prepareOpenCodeWslReaders(
       signal
     )
   }
-  // Analytics follows an in-flight repair even when Vault can still try the old executable.
+  // A refresh can be in flight while the previous executable is still usable.
   return entries.map((entry) =>
-    reportPending && entry.inFlight
-      ? { distro: entry.value.distro, error: AI_VAULT_SCAN_ISSUE_COPY.openCodeWslReaderPreparing }
-      : entry.value
+    reportPending && entry.inFlight ? { ...entry.value, pending: true } : entry.value
   )
 }
 
@@ -210,7 +209,15 @@ async function prepare(
   }
   const hasDatabase = await run({
     script: [
-      'for home in "$@"; do case "$home" in */.gemini) for db in "$home"/antigravity*/conversations/*.db "$home"/sessions/*/conversations/*.db "$home"/antigravity*/conversation_summaries.db "$home"/sessions/*/conversation_summaries.db; do if [ -f "$db" ]; then printf present; exit 0; fi; done ;; esac; done',
+      'for home in "$@"; do',
+      '  case "$home" in */.gemini) ;; *) continue ;; esac',
+      `  for root in ${ANTIGRAVITY_USAGE_ROOTS.map((name) => `"$home"/${name}`).join(' ')} "$home"/sessions/*; do`,
+      '    [ -d "$root" ] && [ ! -L "$root" ] || continue',
+      '    for db in "$root"/conversations/*.db "$root"/conversation_summaries.db; do',
+      '      if [ -f "$db" ] && [ ! -L "$db" ]; then printf present; exit 0; fi',
+      '    done',
+      '  done',
+      'done',
       'for db in "$@"; do if [ -f "$db" ]; then case "$db" in */conversation_summaries.db) brain="${db%/*}/brain"; if [ -d "$brain" ] && [ -n "$(cd "$brain" 2>/dev/null && find . -maxdepth 6 \\( -path "./*/*" ! -path "./*/.system_generated" ! -path "./*/.system_generated/*" -prune \\) -o \\( -path "./*/.system_generated/*" ! -path "./*/.system_generated/logs" ! -path "./*/.system_generated/logs/*" -prune \\) -o \\( -path "./*/.system_generated/logs/*" -type d ! -path "./*/.system_generated/logs/chunks" ! -path "./*/.system_generated/logs/chunks/*" -prune \\) -o \\( -path "./*/.system_generated/logs/chunks/*" -type d ! -path "./*/.system_generated/logs/chunks/transcript" ! -path "./*/.system_generated/logs/chunks/transcript/*" ! -path "./*/.system_generated/logs/chunks/transcript_full" ! -path "./*/.system_generated/logs/chunks/transcript_full/*" -prune \\) -o \\( -type f \\( -path "./*/.system_generated/logs/transcript.jsonl" -o -path "./*/.system_generated/logs/transcript_full.jsonl" -o \\( \\( -path "./*/.system_generated/logs/chunks/transcript/*" -o -path "./*/.system_generated/logs/chunks/transcript_full/*" \\) -iname "?*.jsonl" \\) \\) -print -quit \\) 2>/dev/null)" ]; then printf present; exit 0; fi ;; *) printf present; exit 0 ;; esac; fi; done',
       'data="${XDG_DATA_HOME:-$HOME/.local/share}/opencode"',
       'if [ -f "$HOME/.zcode/cli/db/db.sqlite" ] || [ -f "$HOME/.local/share/devin/cli/sessions.db" ]; then printf present; exit 0; fi',

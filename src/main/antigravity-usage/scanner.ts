@@ -28,7 +28,7 @@ import {
 } from './conversation-sources'
 import { readConversationDatabase } from './conversation-database'
 import { mergeConversationCalls, type MeasuredCall } from './measured-calls'
-import { meterKey } from './merge-measured-calls'
+import { meterValues, sameMeter } from './token-meter'
 import { readTranscript } from './transcript'
 
 export type CachedConversation = Awaited<ReturnType<typeof fingerprint>> &
@@ -105,11 +105,8 @@ async function conversationCwd(source: Source): Promise<string | null> {
   return realpath(cwd).catch(() => cwd)
 }
 
-// Only a unique anonymous revision of the same log step can supersede a cached database meter.
-function trackRevisions(record: CachedConversation, prior: CachedConversation | undefined) {
-  if (!prior || prior.calls === record.calls) {
-    return
-  }
+// Only a unique anonymous revision of the same log step can supersede a database meter.
+function trackRevisions(record: CachedConversation, prior: CachedConversation, offline: boolean) {
   const previous = Map.groupBy(prior.calls, (call) => call.stepIndex)
   const current = Map.groupBy(record.calls, (call) => call.stepIndex)
   for (const [index, rows] of current) {
@@ -120,9 +117,62 @@ function trackRevisions(record: CachedConversation, prior: CachedConversation | 
     const [old] = before
     const [call] = rows
     if (!old.ids.length && !call.ids.length && old.model === call.model) {
-      call.previousMeter = old.previousMeter ?? meterKey(old)
+      call.previousMeter = old.previousMeter ?? (offline ? meterValues(old) : undefined)
     }
   }
+}
+
+// Restrict a revision to the database and step that supplied the original reading.
+function collectRevisions(
+  records: CachedConversation[],
+  cached: Map<string, CachedConversation>,
+  retained: CachedConversation[]
+) {
+  const revisions = new Map<MeasuredCall[], Map<number, MeasuredCall>>()
+  for (const group of Map.groupBy(records, (record) => record.root).values()) {
+    const database = group.find((record) => record.database)
+    const offline = database !== undefined && retained.includes(database)
+    let byStep: Map<number | undefined, MeasuredCall[]> | undefined
+    for (const record of group) {
+      if (record.database) {
+        continue
+      }
+      const prior = cached.get(record.path)
+      if (
+        database &&
+        prior &&
+        record.calls !== prior.calls &&
+        (offline || prior.calls.some((call) => call.previousMeter))
+      ) {
+        trackRevisions(record, prior, offline)
+      }
+      if (!record.calls.some((call) => call.previousMeter)) {
+        continue
+      }
+      const steps = (byStep ??= Map.groupBy(database?.calls ?? [], (call) => call.stepIndex))
+      record.calls = record.calls.map((call) => {
+        if (!call.previousMeter || call.stepIndex === undefined) {
+          return call
+        }
+        const matches = steps.get(call.stepIndex)
+        const step = matches?.length === 1 ? matches[0] : undefined
+        if (
+          !database ||
+          !step ||
+          sameMeter(step, call) ||
+          !sameMeter(step, call.previousMeter) ||
+          (step.model && call.model && step.model !== call.model)
+        ) {
+          return { ...call, previousMeter: undefined }
+        }
+        const changes = revisions.get(database.calls) ?? new Map<number, MeasuredCall>()
+        changes.set(call.stepIndex, call)
+        revisions.set(database.calls, changes)
+        return call
+      })
+    }
+  }
+  return revisions
 }
 
 export async function scanAntigravityUsage(
@@ -189,30 +239,19 @@ export async function scanAntigravityUsage(
         }
       }
       if (record) {
-        current.set(source.path, record)
-        retained.push(record)
-      }
-    }
-    const staleRoots = new Set(
-      retained.filter((entry) => entry.database).map((entry) => entry.root)
-    )
-    for (const record of readable) {
-      if (!record.database && staleRoots.has(record.root)) {
-        trackRevisions(record, cached.get(record.path))
-      } else if (!record.database && record.calls.some((call) => call.previousMeter)) {
-        record.calls = record.calls.map((call) => ({ ...call, previousMeter: undefined }))
+        const snapshot = { ...record }
+        current.set(source.path, snapshot)
+        retained.push(snapshot)
       }
     }
     const records = [...readable, ...retained]
-    const bySeries = Map.groupBy(records, (record) => record.series ?? record.path)
-    const layers = Array.from(bySeries.values(), (series) =>
-      series.length === 1 ? series[0].calls : series.flatMap((part) => part.calls)
-    )
-    const cachedDatabases = new Set(
-      retained.filter((entry) => entry.database).map((entry) => entry.calls)
+    const revisions = collectRevisions(records, cached, retained)
+    const series = Map.groupBy(records, (record) => record.series ?? record.path)
+    const layers = Array.from(series.values(), (parts) =>
+      parts.length === 1 ? parts[0].calls : parts.flatMap((part) => part.calls)
     )
     const cwd = records.find((record) => record.cwd)?.cwd ?? null
-    for (const call of mergeConversationCalls(layers, cachedDatabases)) {
+    for (const call of mergeConversationCalls(layers, revisions)) {
       const responseIds = call.ids.filter((id) => id.startsWith('11:'))
       const counted = responseIds.some((id) => recorded.has(id))
       for (const id of responseIds) {

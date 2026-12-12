@@ -1,7 +1,7 @@
 import { parseJsonObject } from '../ai-vault/parsing/session-json-object'
 import { consumeCompleteJsonlLines } from '../ai-vault/parsing/session-scanner-jsonl-reader'
 import type { MeasuredCall } from './measured-calls'
-import { meterKey } from './merge-measured-calls'
+import { fillReasoning, meterKey } from './token-meter'
 
 function tokens(value: unknown): number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0
@@ -52,6 +52,10 @@ export async function readTranscript(path: string, fallback: string): Promise<Me
     if (typeof index === 'number' && Number.isSafeInteger(index) && index >= 0) {
       const step = indexed.get(index) ?? new Map<string, MeasuredCall>()
       const id = call.ids[0] ?? `anonymous:${meterKey(call)}:${call.model ?? ''}`
+      const prior = step.get(id)
+      if (prior) {
+        fillReasoning(call, prior)
+      }
       step.set(id, { ...call, stepIndex: index })
       indexed.set(index, step)
     } else {

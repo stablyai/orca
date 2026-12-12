@@ -25,7 +25,7 @@ export function readConversationDatabase(path: string, fallback: string): Measur
       )
       for (const row of rows.iterate()) {
         if (!(row.blob instanceof Uint8Array)) {
-          continue
+          throw new Error('Expected binary Antigravity metadata')
         }
         const stepIndex =
           typeof row.stepIndex === 'number' &&

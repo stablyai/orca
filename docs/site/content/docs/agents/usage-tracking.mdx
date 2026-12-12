@@ -67,6 +67,14 @@ Rows without live numbers show a short status instead: **Loading usage…**, **n
 
 On the companion app, open the host **Accounts** screen for the same switcher/usage readout. When Codex has earned **rate-limit reset** credits, spend one from that screen (see [Mobile companion](/docs/mobile)).
 
+## Antigravity token history
+
+In **Settings → Stats & Usage**, turn on **Antigravity** to see daily token counts and explore usage by model, project, or session. Tracking is off by default. This setting is independent of the subscription limits shown in the status bar.
+
+Orca reads token counts from Antigravity's conversation databases and transcript files on the selected host. A call can appear in both places. Orca counts matching copies once and includes separately recorded retries. Sessions without recorded token counts won't appear. Antigravity contributes tokens to the overview without a cost estimate.
+
+On Windows, local totals can appear while Orca prepares to read history from running WSL distributions. The view updates when the reader is ready. If a source is temporarily unavailable, its last readable counts can remain visible. Use **Refresh** after reconnecting.
+
 ## Estimated cost (Stats)
 
 The Stats breakdown may show **estimated cost** for known model families, including Claude Opus 5.5, Fable 5.1, and Codex GPT-5.6 and GPT-6 Astra, Sol, and Luna. Orca uses a local price table, not a live bill from the provider. **• inferred pricing** marks an estimate where Orca inferred the model. A Codex cost marked **• excludes unpriced models** leaves those models out of the estimate; the Overview also flags a partial total. Prefer the provider console for authoritative spend.

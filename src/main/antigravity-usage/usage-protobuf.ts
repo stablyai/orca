@@ -25,7 +25,7 @@ export function fields(bytes?: Uint8Array): Fields {
   while (offset < bytes.length) {
     const tag = varint(bytes)
     if (!Number.isSafeInteger(tag) || tag < 8 || tag > 0xffffffff) {
-      return new Map()
+      throw new Error('Invalid Antigravity metadata tag')
     }
     const field = Math.floor(tag / 8)
     const wire = tag % 8
@@ -33,12 +33,12 @@ export function fields(bytes?: Uint8Array): Fields {
     if (wire === 0) {
       value = varint(bytes)
       if (!Number.isFinite(value)) {
-        return new Map()
+        throw new Error('Invalid Antigravity metadata varint')
       }
     } else {
       const size = wire === 2 ? varint(bytes) : wire === 1 ? 8 : wire === 5 ? 4 : Number.NaN
       if (!Number.isSafeInteger(size) || size > bytes.length - offset) {
-        return new Map()
+        throw new Error('Invalid Antigravity metadata length or wire type')
       }
       const start = offset
       offset += size

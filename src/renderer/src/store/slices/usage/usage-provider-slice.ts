@@ -164,7 +164,8 @@ export function createUsageProviderSlice<
                     // Join the WSL scan without advancing the baseline past its completion.
                     while (
                       config.name === 'Antigravity' &&
-                      completed?.isScanning &&
+                      completed?.enabled &&
+                      completed.isScanning &&
                       pending !== 2 &&
                       !ended(current)
                     ) {

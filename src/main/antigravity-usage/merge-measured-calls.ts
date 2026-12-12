@@ -1,13 +1,5 @@
 import type { MeasuredCall } from './measured-calls'
-
-export function meterKey(call: MeasuredCall): string {
-  return [
-    call.inputTokens,
-    call.cachedInputTokens,
-    call.outputTokens,
-    call.reasoningOutputTokens
-  ].join('/')
-}
+import { fillReasoning, meterValues, sameMeter, sharedMeterKey } from './token-meter'
 
 // A request/trace alias shared by different responses cannot identify a billable call.
 function callIdentities(sources: MeasuredCall[][]): Map<string, Set<string>> {
@@ -96,15 +88,39 @@ function compatibleReading(left: MeasuredCall, right: MeasuredCall): boolean {
 
 function sameStepMeter(left: MeasuredCall, right: MeasuredCall): boolean {
   return (
-    (left.inputTokens === right.inputTokens &&
-      left.cachedInputTokens === right.cachedInputTokens &&
-      left.outputTokens === right.outputTokens &&
-      (left.reasoningUnknown ||
-        right.reasoningUnknown ||
-        left.reasoningOutputTokens === right.reasoningOutputTokens)) ||
-    left.aggregateMeter === meterKey(right) ||
-    right.aggregateMeter === meterKey(left)
+    sameMeter(left, right) ||
+    (left.aggregateMeter !== undefined && sameMeter(left.aggregateMeter, right)) ||
+    (right.aggregateMeter !== undefined && sameMeter(right.aggregateMeter, left))
   )
+}
+
+// Prefer the same model, then try records whose model was omitted.
+function indexAnonymous(calls: MeasuredCall[]) {
+  const byMeter = Map.groupBy(calls, sharedMeterKey)
+  const byModel = new Map<string, Map<string | null, MeasuredCall[]>>()
+  return (call: MeasuredCall, meter: string, used: Set<MeasuredCall>) => {
+    const rows = byMeter.get(meter)
+    if (!rows) {
+      return undefined
+    }
+    const take = (bucket?: MeasuredCall[]) => {
+      while (bucket?.length && used.has(bucket.at(-1)!)) {
+        bucket.pop()
+      }
+      return bucket?.findLast(
+        (other) => !used.has(other) && compatibleReading(other, call) && sameMeter(other, call)
+      )
+    }
+    if (!call.model) {
+      return take(rows)
+    }
+    let models = byModel.get(meter)
+    if (!models) {
+      models = Map.groupBy(rows, (other) => other.model)
+      byModel.set(meter, models)
+    }
+    return take(models.get(call.model)) ?? take(models.get(null))
+  }
 }
 
 const MATCH_WINDOW_MS = 5000
@@ -116,10 +132,10 @@ function indexOccurrences(calls: MeasuredCall[]) {
       .filter((call) => !call.fileTimestamp)
       .flatMap((call) => {
         const time = Date.parse(call.timestamp)
-        const meter = meterKey(call)
+        const meter = sharedMeterKey(call)
         const rows = [{ call, time, meter }]
-        if (call.aggregateMeter && call.aggregateMeter !== meter) {
-          rows.push({ call, time, meter: call.aggregateMeter })
+        if (call.aggregateMeter && sharedMeterKey(call.aggregateMeter) !== meter) {
+          rows.push({ call, time, meter: sharedMeterKey(call.aggregateMeter) })
         }
         return rows
       }),
@@ -130,14 +146,11 @@ function indexOccurrences(calls: MeasuredCall[]) {
     rows.sort((a, b) => b.time - a.time)
   }
   const anonymous = calls.filter((call) => !call.ids.length)
-  const allAnonymous = Map.groupBy(anonymous, meterKey)
-  const fileDated = Map.groupBy(
-    anonymous.filter((call) => call.fileTimestamp),
-    meterKey
-  )
+  const allAnonymous = indexAnonymous(anonymous)
+  const fileDated = indexAnonymous(anonymous.filter((call) => call.fileTimestamp))
 
   return (call: MeasuredCall, used: Set<MeasuredCall>) => {
-    const meter = meterKey(call)
+    const meter = sharedMeterKey(call)
     const rows = timed.get(meter)
     if (!call.fileTimestamp && rows) {
       while (rows.length && used.has(rows.at(-1)!.call)) {
@@ -156,7 +169,11 @@ function indexOccurrences(calls: MeasuredCall[]) {
       }
       for (let i = low - 1; i >= 0 && rows[i].time <= time + MATCH_WINDOW_MS; i--) {
         const candidate = rows[i].call
-        if (!used.has(candidate) && compatibleReading(candidate, call)) {
+        if (
+          !used.has(candidate) &&
+          compatibleReading(candidate, call) &&
+          sameStepMeter(candidate, call)
+        ) {
           return candidate
         }
       }
@@ -164,15 +181,11 @@ function indexOccurrences(calls: MeasuredCall[]) {
     if (call.ids.length) {
       return undefined
     }
-    const fallback = (call.fileTimestamp ? allAnonymous : fileDated).get(meter)
-    while (fallback?.length && used.has(fallback.at(-1)!)) {
-      fallback.pop()
-    }
-    return fallback?.findLast((other) => !used.has(other) && compatibleReading(other, call))
+    return (call.fileTimestamp ? allAnonymous : fileDated)(call, meter, used)
   }
 }
 
-export function mergeMeasuredCalls(sources: MeasuredCall[][], staleSteps?: Set<MeasuredCall[]>) {
+export function mergeMeasuredCalls(sources: MeasuredCall[][]) {
   const identities = callIdentities(sources)
   const calls: MeasuredCall[] = []
   const byStep = new Map<number, MeasuredCall[]>()
@@ -198,12 +211,7 @@ export function mergeMeasuredCalls(sources: MeasuredCall[][], staleSteps?: Set<M
       if (!existing && idx !== undefined) {
         const step = byStep.get(idx)
         existing = step?.find(
-          (other) =>
-            compatibleReading(other, call) &&
-            (sameStepMeter(other, call) ||
-              (staleSteps?.has(source) &&
-                !used.has(other) &&
-                other.previousMeter === meterKey(call)))
+          (other) => compatibleReading(other, call) && sameStepMeter(other, call)
         )
       }
       existing ??= matchOccurrence?.(call, used)
@@ -212,23 +220,11 @@ export function mergeMeasuredCalls(sources: MeasuredCall[][], staleSteps?: Set<M
         calls.push(existing)
       } else {
         // A transcript summary can precede its cached SQLite breakdown after a read failure.
-        if (call.aggregateMeter && call.aggregateMeter === meterKey(existing)) {
-          existing.inputTokens = call.inputTokens
-          existing.cachedInputTokens = call.cachedInputTokens
-          existing.outputTokens = call.outputTokens
-          existing.reasoningOutputTokens = call.reasoningOutputTokens
-          existing.totalTokens = call.totalTokens
-          existing.reasoningUnknown = call.reasoningUnknown
+        if (call.aggregateMeter && sameMeter(call.aggregateMeter, existing)) {
+          Object.assign(existing, meterValues(call))
           existing.aggregateMeter = call.aggregateMeter
         }
-        if (
-          existing.reasoningUnknown &&
-          !call.reasoningUnknown &&
-          existing.outputTokens === call.outputTokens
-        ) {
-          existing.reasoningOutputTokens = call.reasoningOutputTokens
-          delete existing.reasoningUnknown
-        }
+        fillReasoning(existing, call)
         existing.model ??= call.model
         existing.stepIndex ??= idx
         existing.retryOfStep ??= call.retryOfStep

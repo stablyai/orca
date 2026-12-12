@@ -100,6 +100,21 @@ it('keeps independently measured responses even when the retries add up to the p
   expect(total(generation, [])).toBe(7000)
 })
 
+it('recognizes distinct response meters when only the generation reports reasoning', () => {
+  const win = usage('win', 0, 70)
+  const a = usage('a', 0, 40)
+  const b = usage('b', 0, 30)
+  const generation = Buffer.concat([
+    field(4, Buffer.concat([win, field(9, 7)])),
+    retry(17, Buffer.concat([a, field(9, 4)])),
+    retry(17, Buffer.concat([b, field(9, 3)]))
+  ])
+  const calls = readCalls(generation, [field(9, win), field(9, a), field(9, b)])
+  expect(calls.reduce((sum, call) => sum + call.outputTokens, 0)).toBe(140)
+  expect(calls.reduce((sum, call) => sum + call.reasoningOutputTokens, 0)).toBe(14)
+  expect(total(generation, [])).toBe(70)
+})
+
 it('keeps an explicit timestamp that equals the file modification time', () => {
   const time = field(1, Date.parse('2026-11-22T12:00:00Z') / 1000)
   const generation = Buffer.concat([field(4, usage('named', 40)), field(9, field(4, time))])
