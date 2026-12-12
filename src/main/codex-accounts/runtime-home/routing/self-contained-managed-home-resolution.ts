@@ -2,12 +2,14 @@ import type { CodexManagedAccount } from '../../../../shared/agent-accounts/mana
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import {
   readHostCodexManagedHomeVerdict,
-  resolveHostCodexManagedHomeVerdict,
   type HostCodexManagedHomeVerdict
 } from '../../managed-homes/host-codex-managed-home-ownership'
 import type { CodexSelfContainedManagedHomeResolution } from '../runtime-home-service-types'
 
-function ownershipOptions(account: CodexManagedAccount, managedAccountsRoot: string) {
+export function managedHomeOwnershipOptions(
+  account: CodexManagedAccount,
+  managedAccountsRoot: string
+) {
   return {
     candidatePath: account.managedHomePath,
     managedAccountsRoot,
@@ -16,7 +18,8 @@ function ownershipOptions(account: CodexManagedAccount, managedAccountsRoot: str
   }
 }
 
-function toSelfContainedManagedHomeResolution(
+/** Only `untrusted` permits deselection; `indeterminate` must preserve durable state. */
+export function toSelfContainedManagedHomeResolution(
   account: CodexManagedAccount,
   verdict: HostCodexManagedHomeVerdict
 ): CodexSelfContainedManagedHomeResolution {
@@ -35,23 +38,12 @@ function toSelfContainedManagedHomeResolution(
   return { kind: 'indeterminate' }
 }
 
-/** Only `untrusted` permits deselection; `indeterminate` must preserve durable state. */
-export function resolveSelfContainedManagedHomeSync(
-  account: CodexManagedAccount,
-  managedAccountsRoot: string
-): CodexSelfContainedManagedHomeResolution {
-  return toSelfContainedManagedHomeResolution(
-    account,
-    resolveHostCodexManagedHomeVerdict(ownershipOptions(account, managedAccountsRoot))
-  )
-}
-
 export async function resolveSelfContainedManagedHomeAsync(
   account: CodexManagedAccount,
   managedAccountsRoot: string
 ): Promise<CodexSelfContainedManagedHomeResolution> {
   return toSelfContainedManagedHomeResolution(
     account,
-    await readHostCodexManagedHomeVerdict(ownershipOptions(account, managedAccountsRoot))
+    await readHostCodexManagedHomeVerdict(managedHomeOwnershipOptions(account, managedAccountsRoot))
   )
 }

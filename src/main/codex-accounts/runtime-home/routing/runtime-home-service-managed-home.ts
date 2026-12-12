@@ -12,10 +12,14 @@ import { resolveHostCodexSessionSourceHome } from '../../../codex/history/rollou
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
-import { ManagedCodexHomeTemporarilyUnavailableError } from '../../managed-homes/host-codex-managed-home-ownership'
 import {
+  resolveHostCodexManagedHomeVerdict,
+  ManagedCodexHomeTemporarilyUnavailableError
+} from '../../managed-homes/host-codex-managed-home-ownership'
+import {
+  managedHomeOwnershipOptions,
   resolveSelfContainedManagedHomeAsync,
-  resolveSelfContainedManagedHomeSync
+  toSelfContainedManagedHomeResolution
 } from './self-contained-managed-home-resolution'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
 import { resolveCodexSessionBackfillPaths } from '../../../codex/history/backfill/codex-session-backfill'
@@ -219,7 +223,12 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
   protected resolveSelfContainedManagedHome(
     account: CodexManagedAccount
   ): { kind: 'owned'; homePath: string } | { kind: 'untrusted' } | { kind: 'indeterminate' } {
-    return resolveSelfContainedManagedHomeSync(account, this.getManagedAccountsRoot())
+    return toSelfContainedManagedHomeResolution(
+      account,
+      resolveHostCodexManagedHomeVerdict(
+        managedHomeOwnershipOptions(account, this.getManagedAccountsRoot())
+      )
+    )
   }
 
   protected resolveSelfContainedManagedHomeAsync(
