@@ -135,6 +135,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   promptSuggestionInterestChanged = this.predictions.interestChanged
 
+  beforeIdleStop = this.predictions.beforeIdleStop
+
   /** Buffers pre-publication events and drops events from superseded children. */
   private deliver(
     acquisition: CodexAcquisitionAttempt['window'],

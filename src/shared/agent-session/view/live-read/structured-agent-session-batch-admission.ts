@@ -1,5 +1,9 @@
 import type { AgentJournalCursor } from '../../journal/agent-session-journal-identity'
-import type { AgentSessionSubscribeEvent, AgentSessionTurnActivity } from '../../agent-session-wire'
+import type {
+  AgentSessionPromptSuggestion,
+  AgentSessionSubscribeEvent,
+  AgentSessionTurnActivity
+} from '../../agent-session-wire'
 import type { AgentSessionBackgroundTaskState } from '../../background-tasks/agent-session-background-task-wire'
 import { backgroundTaskStatesEqual } from '../../background-tasks/agent-session-background-task-state-equality'
 import { isAgentSessionContextClear } from '../../conversation-context/agent-session-context-clear'
@@ -36,6 +40,19 @@ export function liveContextUsageAfterBatch(
     return null
   }
   return event.batch.items.some((item) => isAgentSessionContextClear(item.body)) ? null : current
+}
+
+/** An opening frame replaces what a detached reader kept, so a suggestion from an older turn
+ *  never shows; the host restates its current one right after the opening frames. */
+export function promptSuggestionAfterBatch(
+  event: Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
+  current: AgentSessionPromptSuggestion | null | undefined,
+  opensSubscription = false
+): AgentSessionPromptSuggestion | null | undefined {
+  if (event.promptSuggestion !== undefined) {
+    return event.promptSuggestion
+  }
+  return opensSubscription ? null : current
 }
 
 /** Preserve an active mid-turn overlay across same-epoch catch-up snapshots unless context cleared. */

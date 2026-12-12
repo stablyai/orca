@@ -13,6 +13,9 @@ import type {
 const NO_PREDICTION = 'NO_PREDICTION'
 // Codex bounds a sample at 30 s itself; this only covers a reply that never comes.
 const SAMPLE_TIMEOUT_MS = 45_000
+// A cold process can spend Codex's whole 30 s bound starting up; the next try runs warm. Capped per
+// turn so a failing Codex is never asked again and again for the same turn.
+const MAX_SAMPLES_PER_TURN = 2
 
 const PREDICTION_PROMPT = [
   'Do not call any tools and do not continue the task.',
@@ -26,6 +29,10 @@ type PredictionState = {
   sourceTurnId: string | null
   /** A finished turn nobody was reading, sampled once a reader returns. */
   unreadTurnId?: string
+  /** The sample in flight, so an idle stop can wait for it instead of discarding its reply. */
+  inFlight?: Promise<void>
+  /** The turn the last sample was for and how many tries it took, so a failed one can retry once. */
+  tries?: { turnId: string; count: number }
   unsupported?: true
 }
 
@@ -52,12 +59,18 @@ function isIdle(session: CodexSession): boolean {
 /** Asks Codex for its guess at the user's next prompt after each finished turn, once a reader shows it. */
 export class CodexComposerPredictions {
   private readonly readers = new Set<string>()
+  // Chats someone has opened in this app run: only their hidden turns are worth a sample before an
+  // idle stop, so chats nobody reads (workers, say) never pay for one.
+  private readonly everRead = new Set<string>()
   // Per process: a relaunch re-learns whether its Codex supports sampling.
   private readonly states = new WeakMap<CodexSession, PredictionState>()
 
   constructor(
     private readonly sessions: ReadonlyMap<string, CodexSession>,
-    private readonly deps: () => Pick<CodexStructuredSessionAdapterDeps, 'promptSuggestions'>
+    private readonly deps: () => Pick<
+      CodexStructuredSessionAdapterDeps,
+      'promptSuggestions' | 'logger'
+    >
   ) {}
 
   readonly interestChanged = (sessionId: string, wanted: boolean): void => {
@@ -66,11 +79,62 @@ export class CodexComposerPredictions {
       return
     }
     this.readers.add(sessionId)
+    this.everRead.add(sessionId)
     const session = this.sessions.get(sessionId)
     const state = session && this.states.get(session)
-    if (session && state?.unreadTurnId && isIdle(session)) {
+    if (session && state?.unreadTurnId && !state.inFlight && isIdle(session)) {
       this.sampleForReader(sessionId, session, state, state.unreadTurnId)
     }
+  }
+
+  /**
+   * Before an idle stop ends the process that holds a hidden turn, sample it once so the chat still
+   * shows that turn's suggestion when it is opened again; delivery keeps it past the process.
+   * Also waits for a sample already in flight, whose reply the stop would otherwise discard.
+   */
+  readonly beforeIdleStop = (sessionId: string): Promise<void> | undefined => {
+    const session = this.sessions.get(sessionId)
+    const state = session && this.states.get(session)
+    if (!session || !state) {
+      return undefined
+    }
+    if (!state.inFlight && !this.wantsSampleBeforeStop(sessionId, session, state)) {
+      return undefined
+    }
+    return this.settleBeforeStop(sessionId, session, state)
+  }
+
+  /** Waits for a sample in flight, then samples the hidden turn while a try is left. */
+  private async settleBeforeStop(
+    sessionId: string,
+    session: CodexSession,
+    state: PredictionState
+  ): Promise<void> {
+    for (;;) {
+      if (state.inFlight) {
+        await state.inFlight
+        continue
+      }
+      if (!this.wantsSampleBeforeStop(sessionId, session, state) || !state.unreadTurnId) {
+        return
+      }
+      this.startSample(sessionId, session, state, state.unreadTurnId)
+    }
+  }
+
+  private wantsSampleBeforeStop(
+    sessionId: string,
+    session: CodexSession,
+    state: PredictionState
+  ): boolean {
+    return (
+      state.unreadTurnId !== undefined &&
+      this.everRead.has(sessionId) &&
+      this.sessions.get(sessionId) === session &&
+      isIdle(session) &&
+      !state.unsupported &&
+      (this.deps().promptSuggestions?.() ?? false)
+    )
   }
 
   observe(session: CodexSession, event: NotificationEvent): void {
@@ -81,6 +145,7 @@ export class CodexComposerPredictions {
     if (event.method === 'turn/started') {
       state.sourceTurnId = null
       state.unreadTurnId = undefined
+      state.tries = undefined
       session.events?.setPromptSuggestion?.(null)
       return
     }
@@ -102,13 +167,38 @@ export class CodexComposerPredictions {
     if (state.unsupported || !(this.deps().promptSuggestions?.() ?? false)) {
       return
     }
-    if (!this.readers.has(sessionId)) {
+    if (!this.readers.has(sessionId) || state.inFlight) {
+      // A sample in flight settles first; a failed one leaves its turn here to retry.
       state.unreadTurnId = turnId
       return
     }
+    this.startSample(sessionId, session, state, turnId)
+  }
+
+  private startSample(
+    sessionId: string,
+    session: CodexSession,
+    state: PredictionState,
+    turnId: string
+  ): void {
     state.unreadTurnId = undefined
     state.sourceTurnId = turnId
-    void this.sample(sessionId, session, state, turnId)
+    const count = state.tries?.turnId === turnId ? state.tries.count + 1 : 1
+    state.tries = { turnId, count }
+    const tracked: Promise<void> = this.sample(sessionId, session, state, turnId).finally(() => {
+      if (state.inFlight !== tracked) {
+        return
+      }
+      state.inFlight = undefined
+      // A turn that finished meanwhile, or a failed one with a try left, goes next while read.
+      const pending = state.unreadTurnId
+      if (pending && this.readers.has(sessionId) && this.sessions.get(sessionId) === session) {
+        if (isIdle(session) && !state.unsupported && (this.deps().promptSuggestions?.() ?? false)) {
+          this.startSample(sessionId, session, state, pending)
+        }
+      }
+    })
+    state.inFlight = tracked
   }
 
   private async sample(
@@ -136,7 +226,22 @@ export class CodexComposerPredictions {
       // Codex before 0.164 has no `thread/sample`; stop asking that process.
       if (isCodexMethodRefusal(error)) {
         state.unsupported = true
+        return
       }
+      const tries = state.tries?.turnId === turnId ? state.tries.count : MAX_SAMPLES_PER_TURN
+      // Still the latest turn: keep it pending so the next reader or idle stop tries once more.
+      const retry = state.sourceTurnId === turnId && tries < MAX_SAMPLES_PER_TURN
+      if (retry && state.unreadTurnId === undefined) {
+        state.unreadTurnId = turnId
+      }
+      this.deps().logger?.warn('sampling a prompt suggestion failed', {
+        scope: 'codex-composer-predictions',
+        sessionId,
+        error,
+        turnId,
+        tries,
+        retry
+      })
       return
     }
     const suggestion = readSampleText(result)
