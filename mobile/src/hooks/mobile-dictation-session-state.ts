@@ -41,7 +41,7 @@ export type UseMobileDictationResult = {
   // client: the starting session's client, when one hook serves several sessions.
   start: (client?: RpcClient | null) => Promise<void>
   stop: () => Promise<void>
-  retry: () => Promise<void>
+  retry: (client?: RpcClient | null) => Promise<void>
   cancel: () => Promise<void>
   meter: MobileDictationMeter
 }
