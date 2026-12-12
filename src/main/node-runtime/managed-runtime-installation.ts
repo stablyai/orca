@@ -79,7 +79,7 @@ export class ManagedRuntimeInstallation {
     this.autoUpdater = new ManagedRuntimeAutoUpdater(runtime, this.root, {
       enabled: () => this.deps.updatesEnabled?.() !== false,
       busy: () => this.running !== null,
-      status: () => this.status(),
+      status: () => this.status(true, true),
       install: (options) => this.install(options),
       ...(deps.watchUpdatesEnabled && { watchEnabled: deps.watchUpdatesEnabled }),
       changed: () => {
@@ -91,21 +91,23 @@ export class ManagedRuntimeInstallation {
   }
 
   /** Reread disk/PATH on fresh reads or phase changes, never byte-progress updates. */
-  async status(fresh = true): Promise<ManagedRuntimeInstallState> {
+  async status(fresh = true, forAutomaticUpdate = false): Promise<ManagedRuntimeInstallState> {
     const { value: operation, revision } = this.state.get()
     const phase = `${operation?.id}:${operation?.phase}`
     let facts = this.facts
-    // Why: a status read must not contact the release server for an agent nobody installed;
-    // Install looks the release up itself.
-    if (fresh && this.runtime.refreshPin && (await runtimeReleaseMayBePublished(this.root))) {
-      await this.runtime.refreshPin().catch((error: unknown) => {
-        console.warn(`[managed-runtime] ${this.agent} latest release unknown:`, error)
-      })
+    // Why: a status read must not contact the release server if no copy is installed; Install does that.
+    const refreshPin = this.runtime.refreshPin
+    const updatesEnabled = () => this.deps.updatesEnabled?.() !== false
+    if (fresh && refreshPin && updatesEnabled()) {
+      if ((await runtimeReleaseMayBePublished(this.root)) && updatesEnabled()) {
+        await refreshPin().catch((error: unknown) =>
+          console.warn(`[managed-runtime] ${this.agent} latest release unknown:`, error)
+        )
+      }
     }
     if (fresh || facts?.phase !== phase) {
       const read = this.readInstalledFacts()
-      facts = { phase, read }
-      this.facts = facts
+      facts = this.facts = { phase, read }
       read.catch(() => (this.facts = this.facts?.read === read ? null : this.facts))
     }
     return {
@@ -113,6 +115,7 @@ export class ManagedRuntimeInstallation {
       program: this.deps.program,
       revision,
       ...(await facts.read),
+      ...(forAutomaticUpdate && this.deps.updatesEnabled?.() === false && { available: false }),
       operation
     }
   }
@@ -132,12 +135,12 @@ export class ManagedRuntimeInstallation {
       throw new Error(`Couldn't read the installed ${this.runtime.label} files on this host.`)
     }
     const source = (await this.deps.findExternal()) ? 'external' : release ? 'managed' : null
-    const installed = {
-      installedVersion: release?.version ?? null,
-      installedCurrent: release?.current ?? false
-    }
+    const installedVersion = release?.version ?? null
+    const installedCurrent = release?.current ?? false
+    const installed = { installedVersion, installedCurrent }
     // A pinned update this process will still run needs no Update; otherwise it does.
     const pinPending = await this.autoUpdater.pending({ source, ...installed })
+    const latestReleaseEnabled = this.runtime.refreshPin && this.deps.updatesEnabled?.() !== false
     return {
       // A runtime that follows its latest release has no pin until something installed asks.
       available:
@@ -150,9 +153,7 @@ export class ManagedRuntimeInstallation {
       canRemove: release !== null || broken.length > 0,
       source,
       // A copy Orca isn't keeping current offers its own Update.
-      ...(((this.runtime.refreshPin && this.deps.updatesEnabled?.() !== false) || pinPending) && {
-        updatesAutomatically: true as const
-      })
+      ...(latestReleaseEnabled || pinPending ? { updatesAutomatically: true as const } : {})
     }
   }
 
@@ -325,14 +326,12 @@ export class ManagedRuntimeInstallation {
 
   private async reclaim(): Promise<void> {
     const { release, unreadable } = resolveInstalledRuntimeRelease(this.root, this.runtime.pin())
-    if (!unreadable) {
-      this.deps.onRelease?.(release?.folder ?? null)
-    }
     if (unreadable) {
       // Unknown active release means no release is provably stale.
       console.warn(`[managed-runtime] ${this.agent} releases unreadable; not reclaiming this run`)
       return
     }
+    this.deps.onRelease?.(release?.folder ?? null)
     await this.reclaimOlderThan(release?.version ?? null, null)
   }
 
