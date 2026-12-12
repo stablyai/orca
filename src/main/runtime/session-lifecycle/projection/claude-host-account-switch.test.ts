@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   answeredClaudeMove,
+  claudeHostAccountSwitch,
   claudeOwningResumeFolder,
   type AskedClaudeMove
 } from './claude-host-account-switch'
@@ -171,4 +172,23 @@ describe('claudeOwningResumeFolder', () => {
       configDir: '/opt/Own-Claude'
     })
   })
+})
+
+// A pane moved across organizations stops at "This session belongs to another account" (#62271).
+it('never moves a pane to an account in another organization', () => {
+  const state: ClaudeHostFolders = {
+    ...hostState,
+    accounts: hostState.accounts.map((account, index) => ({
+      ...account,
+      organizationUuid: index === 2 ? 'org-other' : 'org-same'
+    }))
+  }
+  const toB = (to: string) =>
+    claudeHostAccountSwitch({
+      target: { runtime: 'host' },
+      before: { state, accountId: 'acct-a' },
+      after: { state, accountId: to }
+    }).crossesOrganization({ kind: 'account', accountId: 'acct-a' })
+  expect(toB('acct-b')).toBe(false)
+  expect(toB('acct-c')).toBe(true)
 })

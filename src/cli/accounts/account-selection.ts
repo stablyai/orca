@@ -2,6 +2,8 @@ import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type {
+  ClaudeAccountSelectResult,
+  ClaudeHostRunningSessionsMove,
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState,
   ManagedDataAccountProvider,
@@ -60,9 +62,31 @@ function claudeAccounts({ client, json }: HandlerContext): ProviderAccounts {
         formatAccountsBlock('Claude', state)
       )
     },
-    select: (accountId) => print('accounts.selectClaude', accountId),
+    select: async (accountId) =>
+      printResult(
+        await client.call<ClaudeAccountSelectResult>('accounts.selectClaude', { accountId }),
+        json,
+        (state) =>
+          [formatAccountsBlock('Claude', state), formatRunningSessionsMove(state.runningSessions)]
+            .filter(Boolean)
+            .join('\n\n')
+      ),
     remove: (accountId) => print('accounts.removeClaude', accountId)
   }
+}
+
+/** Running terminals a host moved or left; a desktop window reports its own in the app. */
+function formatRunningSessionsMove(move: ClaudeHostRunningSessionsMove | undefined): string {
+  const lines: string[] = []
+  if (move?.restarting) {
+    lines.push(`Restarting ${move.restarting} running Claude terminal(s) on the new account.`)
+  }
+  if (move?.notMoved) {
+    lines.push(
+      `${move.notMoved} running Claude terminal(s) stay on the previous account until they restart.`
+    )
+  }
+  return lines.join('\n')
 }
 
 function codexAccounts({ client, cwd, json }: HandlerContext): ProviderAccounts {

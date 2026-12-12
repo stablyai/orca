@@ -31,7 +31,7 @@ import {
   type ClaudeSelectionOutcome
 } from './claude-account-selection-sync'
 import {
-  observedClaudeManagedLogin,
+  observedClaudeFolderLogin,
   savedClaudeManagedAccountSummary
 } from './observed-claude-managed-login'
 
@@ -129,29 +129,19 @@ export class ClaudeAccountSelection {
   }
 
   private summarize(account: ClaudeManagedAccount): ClaudeManagedAccountSummary {
-    let summary = this.savedSummary(account)
+    const summary = this.savedSummary(account)
     if (account.managedAuthRuntime === 'wsl') {
       return savedWslClaudeAccountHome(account) ? summary : { ...summary, needsSignIn: true }
     }
     const home = this.runtimeAuth.router.accountHome(account.id)
-    const login = readClaudeFolderLogin(claudeStateFile(home))
-    if (login) {
-      const settings = this.store.getSettings()
-      const observed = observedClaudeManagedLogin(settings.claudeManagedAccounts, account, login)
-      if (observed) {
-        try {
-          this.saveSettings({ claudeManagedAccounts: observed })
-        } catch (error) {
-          console.warn('[claude-accounts] Could not save the observed login:', error)
-        }
-        // Settings can commit before a listener throws.
-        const saved = this.findAccount(account.id) ?? account
-        if (saved.email !== account.email || saved.organizationUuid !== account.organizationUuid) {
-          this.rateLimits.evictInactiveClaudeCache(account.id)
-        }
-        summary = this.savedSummary(saved)
-      }
-      return { ...summary, ...login, home }
+    const read = observedClaudeFolderLogin(account, readClaudeFolderLogin(claudeStateFile(home)), {
+      accounts: () => this.store.getSettings().claudeManagedAccounts,
+      save: (claudeManagedAccounts) => this.saveSettings({ claudeManagedAccounts }),
+      saved: () => this.findAccount(account.id),
+      evict: () => this.rateLimits.evictInactiveClaudeCache(account.id)
+    })
+    if (read) {
+      return { ...this.savedSummary(read.saved), ...read.login, home }
     }
     return this.runtimeAuth.router.coveredBySystemDefault(account.id)
       ? { ...summary, home, runsOnSystemDefault: true }
