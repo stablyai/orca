@@ -8,7 +8,7 @@ import {
   type CsvCellSelection
 } from '../grid/csv-cell-selection'
 import { useCsvClipboard } from './clipboard/useCsvClipboard'
-import { csvSourceRow } from './csv-inspection'
+import { csvSourceRow, remapCsvSelectionRows } from './csv-inspection'
 import {
   mutateCsvTextDocument,
   parseCsvTextDocument,
@@ -43,6 +43,12 @@ export function useCsvTableEditor({
   const t = useTranslate()
   const ownerId = useId()
   const [selected, setSelected] = useState<CsvCellSelection | null>(null)
+  // Selection rows are view rows; follow the same source rows when an edit or reload reorders the view.
+  const [selectionRows, setSelectionRows] = useState(inspectionRows)
+  if (selectionRows !== inspectionRows) {
+    setSelectionRows(inspectionRows)
+    setSelected((previous) => remapCsvSelectionRows(previous, selectionRows, inspectionRows))
+  }
   const [editing, setEditing] = useState<CsvCellEditSession | null>(null)
   const editingRef = useRef<CsvCellEditSession | null>(null)
   const setCellEditing = (next: CsvCellEditSession | null): void => {
@@ -261,6 +267,16 @@ export function useCsvTableEditor({
     paste,
     edit,
     selectedRows,
+    // Selection rows are view rows, so a reorder would retarget them; keep only the column targets.
+    collapseSelectionToHeader: () =>
+      setSelected((previous) =>
+        previous
+          ? {
+              anchor: { row: 0, column: previous.anchor.column },
+              focus: { row: 0, column: previous.focus.column }
+            }
+          : null
+      ),
     setRootRef
   }
 }
