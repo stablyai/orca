@@ -9,7 +9,12 @@ import {
 } from '../../filesystem/durable-file-write'
 import { encodeUsageCacheJson, parseUsageCacheJson, readUsageCacheJson } from './usage-cache-json'
 import { decodedUsageCacheText, publishGzipUsageCache } from './usage-cache-gzip'
-import { reattributeUsageSourcesForWorktrees } from '../worktree-attribution/usage-attribution-invalidation'
+import {
+  invalidateUsageSourceAttribution,
+  reattributeUsageSourcesForWorktrees
+} from '../worktree-attribution/usage-attribution-invalidation'
+
+const ATTRIBUTION_VERSION = 1
 
 // Only scans need bulky per-source records; worker-owned sidecars keep them off main.
 
@@ -37,6 +42,7 @@ export async function readUsageSourceCache<T>(ref: UsageSourceCacheRef): Promise
   try {
     const parsed = await parseUsageCacheJson<{
       schemaVersion: number
+      attributionVersion?: number
       worktreeFingerprint: string | null
       sources: T[]
     }>(decodedUsageCacheText(ref.path))
@@ -44,11 +50,14 @@ export async function readUsageSourceCache<T>(ref: UsageSourceCacheRef): Promise
       return []
     }
     // The sidecar can commit before its report, so validate attribution against its own fingerprint.
-    return await reattributeUsageSourcesForWorktrees(
+    const sources = await reattributeUsageSourcesForWorktrees(
       parsed.sources.filter(isSourceRecord),
       typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null,
       ref.worktreeFingerprint
     )
+    return ref.worktreeFingerprint !== null && parsed.attributionVersion !== ATTRIBUTION_VERSION
+      ? invalidateUsageSourceAttribution(sources)
+      : sources
   } catch {
     return []
   }
@@ -66,6 +75,7 @@ export async function writeUsageSourceCache(
   const encode = () =>
     encodeUsageCacheJson({
       schemaVersion: ref.schemaVersion,
+      attributionVersion: ATTRIBUTION_VERSION,
       worktreeFingerprint: ref.worktreeFingerprint,
       sources
     })
@@ -121,7 +131,7 @@ export async function splitUsageCacheFile(
       worktreeFingerprint:
         typeof report.worktreeFingerprint === 'string' ? report.worktreeFingerprint : null
     },
-    sources
+    invalidateUsageSourceAttribution(sources)
   )
   return { reportText: JSON.stringify(report), migrated: true }
 }

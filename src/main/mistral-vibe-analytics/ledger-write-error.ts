@@ -3,6 +3,8 @@ import { isTransientSqliteContention } from '../sqlite/sqlite-read-failure'
 /** The acknowledgement was lost, or the worker identified a temporary storage failure. */
 export class RetryableVibeLedgerError extends Error {}
 
+export class VibeLedgerAccessError extends RetryableVibeLedgerError {}
+
 export function isRetryableVibeLedgerError(error: unknown): boolean {
   if (error instanceof RetryableVibeLedgerError) {
     return true

@@ -7,6 +7,8 @@ import { installVibeHistoryFixture } from '../mistral-vibe/vibe-history-reader.t
 import { readVibeSessionReadings } from './session-readings'
 import { readUsageSourceCache, writeUsageSourceCache } from '../usage/cache/usage-source-cache-file'
 import type { VibeSessionReading } from './session-reader'
+import { scanMistralVibeUsage } from './scanner'
+import { appendVibeLedgerBatch } from './ledger-append'
 
 let root: string
 let directory: string
@@ -76,14 +78,42 @@ async function index(inputTokens: number) {
   )
 }
 
-it.skipIf(process.platform === 'win32')(
-  'prefers validated native counters over a stale metadata-matching catalog',
-  async () => {
-    await index(32)
+it.skipIf(process.platform === 'win32').each([32, 48])(
+  'preserves native counters and turns when a metadata-matching catalog reports %i tokens',
+  async (catalogTokens) => {
+    await index(catalogTokens)
     const cold = (await scan()).readings.get('s')!
     expect(cold.event.totalTokens).toBe(40)
     expect(cold.turns).toBe(2)
     expect((await scan()).readings.get('s')).toEqual(cold)
+    await appendVibeLedgerBatch({
+      home: root,
+      userData: root,
+      openedAt: 0,
+      heads: [],
+      events: [
+        {
+          sessionId: 's',
+          turnId: 'one',
+          eventKey: 's:one:5:0',
+          timestamp: '1970-01-01T00:00:02.000Z',
+          cwd: null,
+          model: null,
+          inputTokens: 5,
+          cachedInputTokens: 0,
+          outputTokens: 0,
+          totalTokens: 5,
+          reasoningOutputTokens: 0,
+          previousCounts: { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 },
+          token: 'one',
+          receivedAt: 1
+        }
+      ]
+    })
+    const report = await scanMistralVibeUsage([], [root], undefined, [], root)
+    expect(report.sessions[0]).toMatchObject({ totalTokens: 40, eventCount: 2 })
+    expect(report.sessions[0].modelBreakdown.reduce((sum, row) => sum + row.eventCount, 0)).toBe(2)
+    expect(report.dailyAggregates.reduce((sum, row) => sum + row.eventCount, 0)).toBe(2)
   }
 )
 

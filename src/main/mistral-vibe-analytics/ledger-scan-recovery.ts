@@ -4,6 +4,8 @@ import { isSqliteCorruption } from '../sqlite/sqlite-read-failure'
 import type SyncDatabase from '../sqlite/sync-database'
 import { vibeUsageHash } from './live-usage-index'
 import type { VibeSessionRollup } from './types'
+import { isVibeSourceAccessDenied } from '../mistral-vibe/vibe-stored-session-error'
+import { VibeLedgerAccessError } from './ledger-write-error'
 
 export class CorruptVibeLedger extends Error {
   constructor(
@@ -116,6 +118,12 @@ export async function openScanSources({
         continue
       }
     } catch (error) {
+      if (isVibeSourceAccessDenied(error) || error instanceof VibeLedgerAccessError) {
+        issues.set(home, 'usage database is temporarily inaccessible')
+        failedKeys.add(homeKey)
+        oldCursorSources.add(vibeUsageHash(JSON.stringify([attribution, [priceKey]])))
+        continue
+      }
       if (!isSqliteCorruption(error)) {
         throw error
       }

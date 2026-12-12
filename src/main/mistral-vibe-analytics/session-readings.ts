@@ -144,7 +144,8 @@ async function sessionDirectories(home: string, root: string): Promise<string[]>
 export async function readVibeSessionReadings(
   homes: string[],
   onFilesScanned: ((count: number) => void) | undefined,
-  userDataPath: string
+  userDataPath: string,
+  cwds: readonly string[] = []
 ) {
   const ref = {
     path: join(userDataPath, 'orca-mistral-vibe-native-sources.json'),
@@ -168,100 +169,104 @@ export async function readVibeSessionReadings(
     const config = await readVibeHomeConfig(home)
     const prices = vibeModelPricing(config.models)
     pricing.set(home, prices)
-    const saveDir = configuredVibeSessionSaveDir(home, home, config)
-    const root = join(saveDir, 'unified')
-    for (const path of await sessionDirectories(home, saveDir)) {
-      if (!sessionLoggerDirectory.test(basename(path))) {
-        continue
-      }
-      const file = await vibeMetadataFile(path, 'meta.json', 4 * 1024 * 1024)
-      if (!file) {
-        continue
-      }
-      const old = previous.get(path)
-      let row = old?.sessionLogger && old.revision === file.revision ? old : undefined
-      if (!row) {
-        const bytes = await file.read()
-        if (!bytes) {
+    const saveDirs = new Set(
+      [home, ...cwds].map((cwd) => configuredVibeSessionSaveDir(home, cwd, config))
+    )
+    for (const saveDir of saveDirs) {
+      const root = join(saveDir, 'unified')
+      for (const path of await sessionDirectories(home, saveDir)) {
+        if (!sessionLoggerDirectory.test(basename(path))) {
           continue
         }
-        row = {
-          sessionLogger: true,
-          path,
-          revision: file.revision,
-          reading: readSessionLoggerUsage(path, bytes)
+        const file = await vibeMetadataFile(path, 'meta.json', 4 * 1024 * 1024)
+        if (!file) {
+          continue
         }
-      }
-      next.set(path, row)
-      addReading(readings, row.reading, prices, readingHomes, home)
-      onFilesScanned?.(1)
-    }
-    const directories = await sessionDirectories(home, root)
-    const index = directories.length ? await vibeSessionCatalog(root) : null
-    for (const path of directories) {
-      try {
         const old = previous.get(path)
-        const sourceFile = await observeVibeUsageSource(path, old?.revision)
-        const hit = old && old.revision === sourceFile.revision ? old : undefined
-        const cachedIndex =
-          index && hit?.catalog?.revision === index.revision ? hit.catalog : undefined
-        const catalog = cachedIndex ?? (await index?.entry(path))
-        let missedNativeRead = false
-        let missingReader = false
-        const native = hit
-          ? hit.reading
-          : await sourceFile.read().catch((error: unknown) => {
-              missingReader = Boolean(catalog?.reading && error instanceof AiVaultScanIssueError)
-              if (missingReader || isUnreadableVibeStore(error, path)) {
-                missedNativeRead = true
-                return null
-              }
-              throw error
-            })
-        if (hit && hit.catalog === catalog) {
-          next.set(path, hit)
-        } else if (
-          sourceFile.revision &&
-          !missingReader &&
-          !missedNativeRead &&
-          (await sourceFile.unchanged())
-        ) {
-          next.set(path, { path, revision: sourceFile.revision, reading: native, catalog })
+        let row = old?.sessionLogger && old.revision === file.revision ? old : undefined
+        if (!row) {
+          const bytes = await file.read()
+          if (!bytes) {
+            continue
+          }
+          row = {
+            sessionLogger: true,
+            path,
+            revision: file.revision,
+            reading: readSessionLoggerUsage(path, bytes)
+          }
         }
-        const source = catalog?.reading ?? native
-        if (
-          source &&
-          native &&
-          catalog?.reading &&
-          source.event.timestamp === native.event.timestamp &&
-          source.event.inputTokens === native.event.inputTokens &&
-          source.event.outputTokens === native.event.outputTokens &&
-          source.event.cachedInputTokens === native.event.cachedInputTokens
-        ) {
-          addReading(
-            readings,
-            {
-              ...source,
-              turns: native.turns,
-              event: {
-                ...source.event,
-                model: source.event.model ?? native.event.model,
-                cwd: source.event.cwd ?? native.event.cwd
-              }
-            },
-            prices,
-            readingHomes,
-            home
-          )
-        } else {
-          addReading(readings, native ?? source, prices, readingHomes, home)
-        }
-      } catch (error) {
-        if (!isUnreadableVibeStore(error, path)) {
-          throw error
-        }
+        next.set(path, row)
+        addReading(readings, row.reading, prices, readingHomes, home)
+        onFilesScanned?.(1)
       }
-      onFilesScanned?.(1)
+      const directories = await sessionDirectories(home, root)
+      const index = directories.length ? await vibeSessionCatalog(root) : null
+      for (const path of directories) {
+        try {
+          const old = previous.get(path)
+          const sourceFile = await observeVibeUsageSource(path, old?.revision)
+          const hit = old && old.revision === sourceFile.revision ? old : undefined
+          const cachedIndex =
+            index && hit?.catalog?.revision === index.revision ? hit.catalog : undefined
+          const catalog = cachedIndex ?? (await index?.entry(path))
+          let missedNativeRead = false
+          let missingReader = false
+          const native = hit
+            ? hit.reading
+            : await sourceFile.read().catch((error: unknown) => {
+                missingReader = Boolean(catalog?.reading && error instanceof AiVaultScanIssueError)
+                if (missingReader || isUnreadableVibeStore(error, path)) {
+                  missedNativeRead = true
+                  return null
+                }
+                throw error
+              })
+          if (hit && hit.catalog === catalog) {
+            next.set(path, hit)
+          } else if (
+            sourceFile.revision &&
+            !missingReader &&
+            !missedNativeRead &&
+            (await sourceFile.unchanged())
+          ) {
+            next.set(path, { path, revision: sourceFile.revision, reading: native, catalog })
+          }
+          const source = catalog?.reading ?? native
+          if (
+            source &&
+            native &&
+            catalog?.reading &&
+            source.event.timestamp === native.event.timestamp &&
+            source.event.inputTokens === native.event.inputTokens &&
+            source.event.outputTokens === native.event.outputTokens &&
+            source.event.cachedInputTokens === native.event.cachedInputTokens
+          ) {
+            addReading(
+              readings,
+              {
+                ...source,
+                turns: native.turns,
+                event: {
+                  ...source.event,
+                  model: source.event.model ?? native.event.model,
+                  cwd: source.event.cwd ?? native.event.cwd
+                }
+              },
+              prices,
+              readingHomes,
+              home
+            )
+          } else {
+            addReading(readings, native ?? source, prices, readingHomes, home)
+          }
+        } catch (error) {
+          if (!isUnreadableVibeStore(error, path)) {
+            throw error
+          }
+        }
+        onFilesScanned?.(1)
+      }
     }
   }
   if (

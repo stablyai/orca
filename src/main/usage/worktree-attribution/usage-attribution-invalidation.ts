@@ -141,6 +141,14 @@ function markForReread<T>(source: T): T {
     : source
 }
 
+export function invalidateUsageSourceAttribution<T>(sources: readonly T[]): T[] {
+  return sources.map((source) =>
+    arrayField(source, 'sessions').length || arrayField(source, 'dailyAggregates').length
+      ? markForReread(source)
+      : source
+  )
+}
+
 /**
  * A worktree add/remove/rename only moves usage located inside a changed worktree, so re-read just
  * those cached sources instead of every transcript. An unreadable cached fingerprint drops everything.

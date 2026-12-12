@@ -1,8 +1,8 @@
 import type * as FsPromises from 'node:fs/promises'
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { mkdtempSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { scanMistralVibeUsage } from './scanner'
 import { openVibeLedger, vibeLedgerPath } from './ledger-database'
@@ -289,4 +289,62 @@ it('isolates SQLite corruption encountered after opening the database and enumer
   const afterScan = await readFile(path)
   expect(afterScan.length).toBe(damaged.length)
   expect(afterScan.equals(damaged)).toBe(true)
+})
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'isolates a real mirror access denial while healthy homes advance and retries after repair',
+  async () => {
+    a = join(
+      root,
+      'managed-data-accounts',
+      'mistral-vibe',
+      '11111111-1111-4111-8111-111111111111',
+      'data'
+    )
+    await mkdir(vibeLiveUsageRoot(a), { recursive: true })
+    await publish(a, 'old', 3)
+    await publish(b, 'healthy', 2)
+    const initial = await scan()
+    await publish(b, 'healthy', 5)
+    await chmod(dirname(a), 0o000)
+    try {
+      const partial = await scan(initial.processedFiles)
+      expect(totals(partial)).toEqual({ old: 3, healthy: 5 })
+      expect(partial.scanWarning).toContain('temporarily inaccessible')
+      expect(totals(await scan(partial.processedFiles, undefined, [b]))).toEqual({ healthy: 5 })
+    } finally {
+      await chmod(dirname(a), 0o700)
+    }
+    await publish(a, 'old', 7)
+    const recovered = await scan(initial.processedFiles)
+    expect(totals(recovered)).toEqual({ old: 7, healthy: 5 })
+    expect(recovered.scanWarning).toBeNull()
+  }
+)
+
+it('clears a temporary home warning when a late-corruption restart reads that home successfully', async () => {
+  await publish(a, 'old', 2)
+  await publish(b, 'broken', 3)
+  const initial = await scan()
+  const path = vibeLedgerPath(root, b)
+  const db = (await openVibeLedger(root, b, false))!
+  const page = Number(
+    db.prepare("SELECT rootpage FROM sqlite_master WHERE name='legacy'").get()?.rootpage
+  )
+  const size = Number(db.pragma('page_size', { simple: true }))
+  db.close()
+  const damaged = await readFile(path)
+  damaged[(page - 1) * size] = 0xff
+  await writeFile(path, damaged)
+  await publish(a, 'old', 5)
+  faults.stat = (path) => {
+    if (path === vibeLiveUsageRoot(a)) {
+      faults.stat = undefined
+      deny()
+    }
+  }
+  const result = await scan(initial.processedFiles.filter((row) => row.id === 'old'))
+  expect(totals(result)).toEqual({ old: 5 })
+  expect(result.scanWarning).toContain(b)
+  expect(result.scanWarning).not.toContain(a)
 })

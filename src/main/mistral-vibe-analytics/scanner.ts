@@ -27,8 +27,8 @@ export async function scanMistralVibeUsage(
   userData = getAppEnvironment().getPath('userData')
 ) {
   const corrupt = new Set<string>()
-  const issues = new Map<string, string>()
   for (;;) {
+    const issues = new Map<string, string>()
     try {
       return await scanReadableHomes(
         worktrees,
@@ -45,7 +45,6 @@ export async function scanMistralVibeUsage(
         throw error
       }
       corrupt.add(error.home)
-      issues.set(error.home, 'usage database is corrupt')
     }
   }
 }
@@ -62,7 +61,8 @@ async function scanReadableHomes(
   const { readings, pricing, readingHomes } = await readVibeSessionReadings(
     homes,
     onFilesScanned,
-    userData
+    userData,
+    worktrees.map((worktree) => worktree.path)
   )
   const resolver = await createUsageWorktreeResolver(worktrees)
   const previous = new Map(

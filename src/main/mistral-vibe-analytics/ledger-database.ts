@@ -15,7 +15,7 @@ import {
 } from '../../shared/secure-storage/secure-path-windows-acl'
 import SyncDatabase from '../sqlite/sync-database'
 import { vibeUsageHash } from './live-usage-index'
-import { RetryableVibeLedgerError } from './ledger-write-error'
+import { VibeLedgerAccessError } from './ledger-write-error'
 
 export function vibeLedgerPath(userData: string, home: string) {
   const managed = join(userData, 'managed-data-accounts', 'mistral-vibe')
@@ -90,7 +90,7 @@ export async function openVibeLedger(
     const info = ledgerDirectory(userData, directory)
     if (process.platform === 'win32') {
       if (!(await restrictWindowsDirectoryAsync(directory))) {
-        throw new RetryableVibeLedgerError('Could not restrict the Vibe ledger directory')
+        throw new VibeLedgerAccessError('Could not restrict the Vibe ledger directory')
       }
       requireSameEntry(info, ledgerDirectory(userData, directory))
     } else if ((info.mode & 0o777n) !== 0o700n) {
@@ -108,7 +108,7 @@ export async function openVibeLedger(
     const file = ledgerFile(path)
     if (process.platform === 'win32') {
       if (!(await restrictWindowsFile(path))) {
-        throw new RetryableVibeLedgerError('Could not restrict the Vibe ledger database')
+        throw new VibeLedgerAccessError('Could not restrict the Vibe ledger database')
       }
       requireSameEntry(info, ledgerDirectory(userData, directory))
       requireSameEntry(file, ledgerFile(path))
