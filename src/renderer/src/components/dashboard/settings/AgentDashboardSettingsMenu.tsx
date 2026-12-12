@@ -4,12 +4,13 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SettingsSegmentedControl } from '../../settings/form-controls/SettingsFormControls'
-import { Switch } from '@/components/ui/switch'
+import { SwitchIndicator } from '@/components/ui/switch'
 import type { AgentDashboardMode } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { canOpenAgentDashboardPopout } from './agent-dashboard-open-mode'
@@ -111,7 +112,15 @@ export function AgentDashboardSettingsMenu({
             <DropdownMenuSeparator />
           </>
         ) : null}
-        <div className="flex items-start justify-between gap-3 rounded-md px-1.5 py-1.5">
+        <DropdownMenuItem
+          role="menuitemcheckbox"
+          aria-checked={showIdle}
+          onSelect={(event) => {
+            event.preventDefault()
+            void updateSettings({ experimentalAgentDashboardShowIdle: !showIdle })
+          }}
+          className="-mx-1 items-start justify-between"
+        >
           <span className="min-w-0 space-y-0.5">
             <span className="block text-[12px] font-medium leading-4 text-foreground">
               {t('dashboardPopout.settings.showIdle', 'Show idle agents')}
@@ -123,16 +132,8 @@ export function AgentDashboardSettingsMenu({
               )}
             </span>
           </span>
-          <Switch
-            checked={showIdle}
-            onCheckedChange={() => {
-              void updateSettings({
-                experimentalAgentDashboardShowIdle: !showIdle
-              })
-            }}
-            aria-label={t('dashboardPopout.settings.showIdle', 'Show idle agents')}
-          />
-        </div>
+          <SwitchIndicator checked={showIdle} className="ml-1" />
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )
