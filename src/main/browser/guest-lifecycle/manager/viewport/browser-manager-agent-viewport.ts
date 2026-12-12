@@ -142,7 +142,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
         keepUserAgent
       })
     }
-    return applied && (userAgentCleared || source !== 'reset')
+    return applied && (userAgentCleared || source !== 'reset' || effective?.mobile === true)
   }
 
   /** An older caller's size (no `hold`): shown and pannable until the page's next load, as before. */
