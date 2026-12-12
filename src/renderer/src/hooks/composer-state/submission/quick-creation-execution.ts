@@ -1,6 +1,5 @@
 import type { QuickCreationExecutionInput } from '../composer-model'
 
-import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
 import { useCallback, useState } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -11,7 +10,7 @@ import { runBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktree
 import type { ComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
 import { createRepeatCreateTracker } from '@/lib/workspace/creation/create-more-telemetry'
 import { translate } from '@/i18n/i18n'
-import { prepareQuickComposerStartup } from './quick-startup-plan'
+import { prepareQuickComposerStartup, resolveQuickCreatePromptForAgent } from './quick-startup-plan'
 import {
   clearComposerMemberBaseBranches,
   getComposerMemberBaseBranches
@@ -108,7 +107,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       const promptLinkedWorkItem = agent === null ? null : submitLinkedWorkItem
 
       const { prompt: quickPrompt, draftPrompt: quickDraftPrompt } =
-        resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote)
+        resolveQuickCreatePromptForAgent(promptLinkedWorkItem, trimmedNote, agent, options)
 
       const startupPolicySettlement = await settleComposerSubmit(
         persistSetupAgentStartupPolicy(),
@@ -177,7 +176,8 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         route: agentLaunchRoute,
         launchInputs: options?.launchInputs,
         legacyLaunchInputs: options?.legacyLaunchInputs,
-        ephemeralVm: Boolean(ephemeralVmRecipe)
+        ephemeralVm: Boolean(ephemeralVmRecipe),
+        pluginTask: options
       })
 
       if (isSubmissionCancelled()) {
@@ -194,6 +194,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
           Boolean(activeEphemeralVmRecipeId) || selectedRepoTarget?.kind === 'environment',
         taskSourceContext,
         linkedWorkItem: submitLinkedWorkItem,
+        linkedPluginTask: options?.linkedPluginTask,
         workspaceRunContext,
         workspaceName,
         nameWasGenerated,

@@ -8,6 +8,7 @@ import type { EphemeralVmCheckoutMode } from '../workspace-setup/orca-yaml-hook-
 import type { BuiltInWorktreeVisibilitySourceId } from '../repository/repo-types'
 import type { WorktreeIdentity } from './identity'
 import type { WorktreeScanFailureKind } from './catalog/worktree-scan-failure'
+import type { LinkedPluginTask } from '../plugins/tasks/plugin-task-link'
 import type { SmartTier } from '../sidebar-list/sorting/sort-stamps'
 import type { TaskFolderMemberCheckout } from '../project/task-folder/task-folder-types'
 
@@ -130,6 +131,8 @@ export type Worktree = {
   linkedWorkItem?: WorkspaceLinkedItem | null
   /** All attachments; singular fields select the active review/task for older readers. */
   linkedItems?: WorkspaceAttachment[]
+  /** Plugin task this workspace was started from (Tasks page plugin sources). */
+  linkedPluginTask?: LinkedPluginTask | null
   linkedTaskSourceContext?: TaskSourceContext | null
   isArchived: boolean
   isUnread: boolean

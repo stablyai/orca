@@ -38,6 +38,7 @@ import { PLUGIN_METHODS } from './plugins/plugins'
 import { PLUGIN_VIEW_METHODS } from './plugins/plugin-view'
 import { PLUGIN_DEV_EMIT_METHODS } from './plugins/plugin-dev-emit'
 import { PLUGIN_DEV_REQUEST_METHODS } from './plugins/plugin-dev-request'
+import { PLUGIN_TASK_SOURCE_METHODS } from './plugins/plugin-task-sources'
 import { PLUGIN_INSTALL_METHODS } from './plugins/plugin-install-methods'
 import { UPDATER_METHODS } from './updater/updater'
 import { PREFLIGHT_METHODS } from './preflight/preflight'
@@ -155,6 +156,7 @@ const SERVICE_RPC_METHODS = [
   ...PLUGIN_VIEW_METHODS,
   ...PLUGIN_DEV_EMIT_METHODS,
   ...PLUGIN_DEV_REQUEST_METHODS,
+  ...PLUGIN_TASK_SOURCE_METHODS,
   ...PLUGIN_INSTALL_METHODS,
   ...UPDATER_METHODS,
   ...PREFLIGHT_METHODS,
