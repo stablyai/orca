@@ -31,6 +31,7 @@ import { useSettingsShellWidths } from './use-settings-shell-widths'
 import { useSettingsActionToken } from './use-settings-action-token'
 import { repairSettingsShellCrossing } from './settings-shell-crossing-repair'
 import { useSettingsSubPageEntry } from './use-settings-sub-page-entry'
+import { useSettingsCompactRootAttribute } from './use-settings-compact-root-attribute'
 import { buildPickChain, element, runInLayoutEffect } from './settings-shell-focus-chains'
 
 type SettingsShellLayoutProps = {
@@ -180,6 +181,7 @@ export function SettingsShellLayout({
               : 'other'
   })
   const { compact, parentNarrow } = widths.state
+  useSettingsCompactRootAttribute(compact)
   const open = compact && navOpen
 
   const openDrawer = useCallback(() => {

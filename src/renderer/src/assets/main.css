@@ -6191,8 +6191,7 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 }
 
 /* Compact Settings owns the narrow page: the parked floating-workspace launcher would cover its header and search. */
-[data-workspace-shell-content]:has(.settings-view-shell[data-compact])
-  [data-floating-terminal-toggle] {
+:root[data-settings-compact] [data-floating-terminal-location='floating-button'] {
   display: none;
 }
 

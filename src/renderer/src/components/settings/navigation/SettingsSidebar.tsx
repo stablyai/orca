@@ -19,7 +19,7 @@ import {
 } from './settings-search-results'
 import { SettingsSearchField, SettingsSearchResultsList } from './SettingsSidebarSearch'
 import { useSettingsNavDrawer } from '../page/settings-nav-drawer-context'
-import type { SettingsActionAuthority } from '../page/settings-view-model'
+import type { SettingsActionAuthority } from '../page/settings-action-authority'
 import { SettingsSidebarNavList, type NavGroup } from './SettingsSidebarNavList'
 import { SettingsSetupGuideNavRow } from './SettingsSetupGuideNavRow'
 import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
