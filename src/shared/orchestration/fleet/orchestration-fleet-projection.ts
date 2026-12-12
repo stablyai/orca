@@ -173,7 +173,7 @@ export function refreshOrchestrationFleetLivenessAttention(worker: Orchestration
   })
 }
 
-export function projectOrchestrationFleet(args: {
+type FleetProjectionArgs = {
   workers: readonly FleetDurableWorker[]
   statuses: readonly FleetAgentStatusEvidence[]
   /** Chat-mode workers' host verdicts; undefined selects the terminal path. */
@@ -181,9 +181,31 @@ export function projectOrchestrationFleet(args: {
   /** The worker's current model-wait stall, from the watch that measured it. */
   modelWaitFor?: (dispatchId: string) => FleetModelWait | undefined
   now?: number
-  cursor?: string
-  limit?: number
-}): OrchestrationFleetPage {
+}
+
+/** Project every worker in `workers` with a single fleet-wide status ownership index. */
+export function projectAllOrchestrationFleetWorkers(
+  args: FleetProjectionArgs
+): OrchestrationFleetWorker[] {
+  const statusIndex = createFleetStatusIndex(args.statuses, args.workers)
+  const now = args.now ?? Date.now()
+  return args.workers.map((worker) =>
+    projectOrchestrationFleetWorker(
+      worker,
+      statusForFleetWorker(worker, statusIndex),
+      now,
+      args.observeSession?.(worker),
+      args.modelWaitFor
+    )
+  )
+}
+
+export function projectOrchestrationFleet(
+  args: FleetProjectionArgs & {
+    cursor?: string
+    limit?: number
+  }
+): OrchestrationFleetPage {
   const limit = Math.min(
     ORCHESTRATION_FLEET_PAGE_MAX,
     Math.max(1, Math.floor(args.limit ?? ORCHESTRATION_FLEET_PAGE_MAX))
@@ -193,7 +215,8 @@ export function projectOrchestrationFleet(args: {
     : -1
   const start = cursorIndex >= 0 ? cursorIndex + 1 : 0
   const rows = args.workers.slice(start, start + limit)
-  const statusIndex = createFleetStatusIndex(args.statuses, rows)
+  // Index ownership across all fleet workers so pagination cannot split shared panes/handles into false unique owners.
+  const statusIndex = createFleetStatusIndex(args.statuses, args.workers)
   const now = args.now ?? Date.now()
   const workers = rows.map((worker) =>
     projectOrchestrationFleetWorker(

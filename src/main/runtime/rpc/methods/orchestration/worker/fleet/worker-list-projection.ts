@@ -1,5 +1,5 @@
 import {
-  ORCHESTRATION_FLEET_PAGE_MAX,
+  projectAllOrchestrationFleetWorkers,
   projectOrchestrationFleet,
   type FleetDurableWorker
 } from '../../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
@@ -94,19 +94,14 @@ export function projectWorkerFleet(args: {
     return fleet
   }
 
-  const projections: ReturnType<typeof projectOrchestrationFleet>['workers'] = []
-  for (let offset = 0; offset < workers.length; offset += ORCHESTRATION_FLEET_PAGE_MAX) {
-    projections.push(
-      ...projectOrchestrationFleet({
-        workers: workers.slice(offset, offset + ORCHESTRATION_FLEET_PAGE_MAX),
-        statuses: args.statuses,
-        observeSession: args.observeSession,
-        modelWaitFor,
-        limit: ORCHESTRATION_FLEET_PAGE_MAX,
-        now: args.now
-      }).workers
-    )
-  }
+  // Build one fleet-wide ownership index for all workers so full projections stay O(W + S).
+  const projections = projectAllOrchestrationFleetWorkers({
+    workers,
+    statuses: args.statuses,
+    observeSession: args.observeSession,
+    modelWaitFor,
+    now: args.now
+  })
   const fleet = {
     workers: projections,
     page: { limit: workers.length, total: workers.length, hasMore: false, nextCursor: null },
