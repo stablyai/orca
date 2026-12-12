@@ -137,6 +137,7 @@ orca worktree create --repo id:<repoId> --name fix-login --json
 orca worktree create --name child-task --agent codex --prompt "Investigate the flaky login test" --json
 orca worktree set --worktree active --comment "reproduced failure; testing token refresh fix" --json
 orca worktree set --worktree active --workspace-status in-review --unread --json
+orca worktree set --worktree active --color red --json
 orca worktree rm --worktree id:<worktreeId> --force --json
 ```
 

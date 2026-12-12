@@ -1,6 +1,7 @@
 import type { FolderWorkspace } from './folder-workspace-types'
 import type { Worktree } from '../worktree/types'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
+import { workspaceRowColorField } from '../workspace/appearance/workspace-row-color'
 import {
   getConnectionExecutionHostId,
   parseExecutionHostId,
@@ -140,6 +141,7 @@ export function folderWorkspaceToWorktree(folderWorkspace: FolderWorkspace): Wor
     pendingFirstAgentMessageRename: folderWorkspace.pendingFirstAgentMessageRename,
     firstAgentMessageRenameError: folderWorkspace.firstAgentMessageRenameError,
     workspaceStatus: folderWorkspace.workspaceStatus,
+    ...workspaceRowColorField(folderWorkspace.rowColor),
     diffComments: folderWorkspace.diffComments,
     path: folderWorkspace.folderPath,
     head: '',

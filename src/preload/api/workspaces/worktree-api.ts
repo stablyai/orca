@@ -230,6 +230,7 @@ export type FolderWorkspacesApi = {
         | 'sortOrder'
         | 'manualOrder'
         | 'workspaceStatus'
+        | 'rowColor'
         | 'createdWithAgent'
         | 'pendingFirstAgentMessageRename'
         | 'firstAgentMessageRenameError'

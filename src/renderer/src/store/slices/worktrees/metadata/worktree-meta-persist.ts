@@ -11,7 +11,8 @@ import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../../shared
 import {
   WORKTREE_RENAME_ERROR_DISMISS_RUNTIME_CAPABILITY,
   WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY,
-  WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY
+  WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY,
+  WORKSPACE_ROW_COLOR_RUNTIME_CAPABILITY
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
 import { translate } from '@/i18n/i18n'
@@ -166,6 +167,16 @@ async function persistWorktreeMetaUntracked(
       translate(
         'auto.store.slices.worktrees.metadata.worktree.meta.persist.4367540861',
         'Update the remote runtime to link Linear issues'
+      )
+    )
+  }
+  if (target.kind === 'environment' && 'rowColor' in updates) {
+    await assertRuntimeEnvironmentCapability(
+      target.environmentId,
+      WORKSPACE_ROW_COLOR_RUNTIME_CAPABILITY,
+      translate(
+        'store.slices.worktrees.metadata.worktree.meta.persist.rowColor',
+        'Update the remote runtime to set row colors'
       )
     )
   }

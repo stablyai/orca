@@ -23,6 +23,8 @@ type ColorPickerProps = {
   showHexInTrigger?: boolean
   /** Replaces the default trigger button, such as a swatch-sized '+' in a row of swatches. */
   trigger?: React.ReactElement
+  /** Opened from a menu item: open beside the menu, on the menu layer, instead of under it. */
+  insideMenu?: boolean
 }
 
 const FULL_HEX_COLOR_PATTERN = /^#?[0-9a-fA-F]{6}$/
@@ -36,7 +38,8 @@ export function ColorPicker({
   selected,
   triggerLabel,
   showHexInTrigger,
-  trigger
+  trigger,
+  insideMenu = false
 }: ColorPickerProps): React.JSX.Element {
   const t = useTranslate()
   const inputId = React.useId()
@@ -105,8 +108,13 @@ export function ColorPicker({
           </Button>
         )}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 p-3">
-        <div className="space-y-3">
+      <PopoverContent
+        align="start"
+        side={insideMenu ? 'right' : undefined}
+        // Opened from a dropdown menu (z-[70]): stack on the menu layer, not under it.
+        className={cn('w-64', insideMenu && 'z-[70]')}
+      >
+        <div className="space-y-3 p-3">
           <HexColorPicker
             color={swatchColor}
             onChange={updateColor}

@@ -6,6 +6,7 @@ import {
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import { projectGroupIdFromRepoId } from '../../folder-workspaces/folder-workspace-worktree'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
+import { workspaceRowColorField } from '../../workspace/appearance/workspace-row-color'
 import { getExecutionHostIdFromWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import type {
   CrossStoreWorkspaceLineage,
@@ -58,6 +59,7 @@ type FeedRowFields = Pick<
       | 'crossStoreParent'
       | 'workspaceLineage'
       | 'workspaceStatus'
+      | 'rowColor'
       | 'sortOrder'
       | 'manualOrder'
       | 'createdAt'
@@ -115,6 +117,7 @@ function readFeedRow(
     isPinned: row.isPinned,
     isUnread: row.isUnread ?? false,
     workspaceStatus: row.workspaceStatus,
+    ...workspaceRowColorField(row.rowColor),
     sortOrder: row.sortOrder ?? 0,
     ...(row.manualOrder !== undefined ? { manualOrder: row.manualOrder } : {}),
     ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
@@ -170,6 +173,7 @@ function folderWorkspaceOf(
     sortOrder: worktree.sortOrder,
     ...(worktree.manualOrder !== undefined ? { manualOrder: worktree.manualOrder } : {}),
     workspaceStatus: worktree.workspaceStatus,
+    ...workspaceRowColorField(worktree.rowColor),
     lastActivityAt: worktree.lastActivityAt,
     ...(worktree.smartTier !== undefined
       ? { smartTier: worktree.smartTier, smartAt: worktree.smartAt }

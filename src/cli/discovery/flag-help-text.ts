@@ -103,6 +103,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   workspace: '--workspace <selector> Existing worktree selector for automation runs',
   'workspace-status':
     '--workspace-status <id> Board status id (defaults: todo, in-progress, in-review, completed)',
+  color:
+    '--color <color>        Row color: a preset (red, orange, yellow, green, teal, purple, pink), #hex or none',
   staged: '--staged               Open staged source-control changes',
   provider: '--provider <agent>     Agent id such as codex, claude, or antigravity',
   'source-context':

@@ -6,6 +6,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { normalizeFolderWorkspaceName } from '../../../shared/folder-workspaces/folder-workspaces'
+import { normalizeWorkspaceRowColor } from '../../../shared/workspace/appearance/workspace-row-color'
 import { getNextProjectGroupOrder } from '../../../shared/project/groups/project-groups'
 import { normalizeStoredTaskSourceContext } from '../../../shared/work-items/task-source-context'
 import { normalizeWorkspaceLinkedItem } from '../../../shared/workspace-attachments/workspace-linked-item'
@@ -14,13 +15,12 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import { retireAtRestCommandContext } from '../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { removeWorkspaceSessionOwnerEverywhere } from './session-owner-removal'
 import { findRepoRowForHostScopedWrite } from '../tracking-repos/repo-update-operations'
-import type { WorkspaceAttachmentMutation } from '../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../shared/workspace-attachments/workspace-attachments'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { folderWorkspaceWriteOptions } from './folder-workspace-write-options'
 import type { StateWriteOptions } from '../loading-store/profile-writing/write-scheduling'
 import { findFolderWorkspace } from './folder-workspace-index'
-import type { DiffCommentBaseMutation } from '../../../shared/file-review/diff-comment-mutation'
+import type { FolderWorkspaceStoreUpdates } from './folder-workspace-store-updates'
 import { applyDiffCommentWrite } from '../../../shared/file-review/diff-comment-mutation'
 
 export type FolderWorkspaceMutationOperations = {
@@ -116,38 +116,7 @@ export class FolderWorkspacePersistenceOperations {
     return workspace
   }
 
-  updateFolderWorkspace(
-    id: string,
-    updates: Partial<
-      Pick<
-        FolderWorkspace,
-        | 'name'
-        | 'folderPath'
-        | 'linkedTask'
-        | 'linkedItems'
-        | 'linkedTaskSourceContext'
-        | 'comment'
-        | 'isArchived'
-        | 'isUnread'
-        | 'isPinned'
-        | 'sortOrder'
-        | 'manualOrder'
-        | 'workspaceStatus'
-        | 'createdWithAgent'
-        | 'pendingFirstAgentMessageRename'
-        | 'firstAgentMessageRenameError'
-        | 'lastActivityAt'
-        | 'smartTier'
-        | 'smartAt'
-        | 'lastTerminalUseAt'
-        | 'diffComments'
-        | 'externalConversations'
-        | 'botOwner'
-      >
-    > &
-      WorkspaceAttachmentMutation &
-      DiffCommentBaseMutation
-  ): FolderWorkspace | null {
+  updateFolderWorkspace(id: string, updates: FolderWorkspaceStoreUpdates): FolderWorkspace | null {
     const workspace = this.getFolderWorkspace(id)
     if (!workspace) {
       return null
@@ -210,6 +179,14 @@ export class FolderWorkspacePersistenceOperations {
     }
     if (updates.comment !== undefined) {
       workspace.comment = updates.comment
+    }
+    if (updates.rowColor !== undefined) {
+      const rowColor = normalizeWorkspaceRowColor(updates.rowColor)
+      if (rowColor) {
+        workspace.rowColor = rowColor
+      } else {
+        delete workspace.rowColor
+      }
     }
     if (updates.isArchived !== undefined) {
       workspace.isArchived = updates.isArchived
