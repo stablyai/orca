@@ -44,6 +44,8 @@ export type WorkspaceCleanupMergeEvidence = {
   aheadOfDefault: number
   /** Set only for a released orchestration worker's workspace: every change on HEAD is in its coordinator's branch. */
   headInCoordinatorBranch?: boolean
+  /** True when branch reflog shows committed work that landed via fast-forward or merge commit without a cached review. */
+  branchHadCommittedWork?: boolean
 }
 
 export type WorkspaceCleanupInactivityInput = {
@@ -294,7 +296,10 @@ export function getWorkspaceCleanupMergeReasons(
   // A Git-proved squash or rebase is a merge even when no review was cached for the branch.
   const merged =
     merge.mergedReview?.containsHead === true ||
-    (merge.headInDefaultBranch && (merge.aheadOfDefault > 0 || merge.mergedReview !== undefined))
+    (merge.headInDefaultBranch &&
+      (merge.aheadOfDefault > 0 ||
+        merge.mergedReview !== undefined ||
+        merge.branchHadCommittedWork === true))
   if (merged) {
     return ['merged']
   }

@@ -15,6 +15,7 @@ import {
 } from '../../../shared/worktree/base-refs/base-ref'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { WorkspaceCleanupMergeEvidence } from '../../../shared/workspace-cleanup/workspace-cleanup'
+import { readBranchReflogCommittedWork } from './workspace-cleanup-branch-reflog'
 import {
   WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
   WorkspaceCleanupScanCancelledError,
@@ -172,6 +173,14 @@ async function readMergeEvidence(
             : {})
         }
       : undefined
+  const branchHadCommittedWork =
+    aheadOfDefault === 0 &&
+    headInDefaultBranch &&
+    !review &&
+    branchName.length > 0 &&
+    (await isBranchAtHead())
+      ? await readBranchReflogCommittedWork(git, branchName, headOid)
+      : false
   const closedReview =
     review?.state === 'closed'
       ? {
@@ -192,6 +201,7 @@ async function readMergeEvidence(
   return {
     headInDefaultBranch,
     aheadOfDefault,
+    ...(branchHadCommittedWork ? { branchHadCommittedWork: true } : {}),
     ...(headInCoordinatorBranch !== undefined ? { headInCoordinatorBranch } : {}),
     ...(mergedReview ? { mergedReview } : {}),
     ...(closedReview ? { closedReview } : {})
