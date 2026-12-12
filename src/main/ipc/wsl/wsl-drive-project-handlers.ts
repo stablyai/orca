@@ -25,6 +25,7 @@ import {
 import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
 import { repairWslDriveProjectWorktrees } from '../../wsl/filesystem/wsl-drive-project-worktree-repair'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
+import { refreshProjectsWhenRetiredNoticeQueued } from './wsl-retired-notice-projects-refresh'
 
 export const WSL_DRIVE_PROJECT_HANDLER_CHANNELS = [
   'wslDriveProject:preview',
@@ -41,6 +42,7 @@ export function registerWslDriveProjectHandlers(store: Store, runtime: OrcaRunti
   }
   registerWslDriveUncConversionHandlers(store, runtime)
   registerWindowsTargetHandlers(store)
+  refreshProjectsWhenRetiredNoticeQueued(store)
   ipcMain.handle('wslDriveProject:preview', async (_event, projectId: unknown, target: unknown) => {
     const parsedTarget = readTarget(target)
     return previewWslDriveProjectWindowsGit(

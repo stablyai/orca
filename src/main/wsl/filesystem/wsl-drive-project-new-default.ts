@@ -22,7 +22,12 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { isForeignLink } from '../../git/worktrees/removal/worktree-prune-guard'
 import { wslHostsOptedIn } from '../host-lifecycle/wsl-host-gate'
 import { getWslHostService } from '../host-lifecycle/wsl-host-service-instance'
-import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known'
+import {
+  driveLetterToLookUp,
+  freshDriveLocality,
+  knownDriveLocality,
+  type DriveLocality
+} from './wsl-drive-project-drive-locality'
 
 export type NewWindowsDriveProjectDefaultArgs = {
   platform: string
@@ -30,8 +35,8 @@ export type NewWindowsDriveProjectDefaultArgs = {
   globalWindowsRuntimeDefault: unknown
   /** `gitdir` links of the repo's linked worktrees; null when they can't be read. */
   readWorktreeLinks: (repoPath: string) => string[] | null
-  /** The distro a drive letter was last known to map into (`net use W: \\wsl.localhost\…`); never reads it. */
-  mappedDriveDistro: (path: string) => string | null
+  /** Only a drive known to be this computer's is pinned; one mapped into a distro is that distro's files. */
+  driveLocality: (path: string) => DriveLocality
 }
 
 /** A local Git repo on a Windows drive (`C:\…`): the only kind the WSL Git router can move. */
@@ -53,8 +58,7 @@ export function newWindowsDriveProjectRuntimePreference(
     args.platform !== 'win32' ||
     getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
     !/^[A-Za-z]:[\\/]/.test(repo.path) ||
-    // A drive mapped into a distro is that distro's files, not a Windows drive.
-    args.mappedDriveDistro(repo.path) !== null
+    args.driveLocality(repo.path) !== 'windows'
   ) {
     return null
   }
@@ -74,29 +78,27 @@ export function newWindowsDriveProjectRuntimePreference(
   return { kind: 'windows-host' }
 }
 
-/**
- * Sets the default on the project `addRepo` just made for `repo` and queues its notice; returns the
- * settings change to save and broadcast, or null when nothing was written.
- */
-export function applyNewWindowsDriveProjectDefault(
-  state: {
-    projects: Pick<Project, 'sourceRepoIds' | 'localWindowsRuntimePreference'>[]
-    settings: Pick<
-      GlobalSettings,
-      'localWindowsRuntimeDefault' | 'experimentalWslHosts' | 'wslRuntimeRetiredNoticeRepoIds'
-    >
-  },
-  repo: NewWindowsDriveProjectDefaultArgs['repo'] & Pick<Repo, 'id'>,
-  env: Pick<
-    NewWindowsDriveProjectDefaultArgs,
-    'platform' | 'readWorktreeLinks' | 'mappedDriveDistro'
-  > & { wslHostsTakeNewWork: () => boolean } = {
-    platform: process.platform,
-    readWorktreeLinks: readMainCheckoutWorktreeLinks,
-    mappedDriveDistro: wslMappedDriveDistroForPath,
-    wslHostsTakeNewWork: () => wslHostsTakeNewWork(state.settings)
-  }
-): Pick<GlobalSettings, 'wslRuntimeRetiredNoticeRepoIds'> | null {
+type NewDriveState = {
+  projects: Pick<Project, 'sourceRepoIds' | 'localWindowsRuntimePreference'>[]
+  settings: Pick<
+    GlobalSettings,
+    'localWindowsRuntimeDefault' | 'experimentalWslHosts' | 'wslRuntimeRetiredNoticeRepoIds'
+  >
+}
+type NewDriveRepo = NewWindowsDriveProjectDefaultArgs['repo'] & Pick<Repo, 'id'>
+export type NewDriveEnv = Pick<
+  NewWindowsDriveProjectDefaultArgs,
+  'platform' | 'readWorktreeLinks' | 'driveLocality'
+> & { wslHostsTakeNewWork: () => boolean }
+
+function planNewWindowsDriveProjectDefault(
+  state: NewDriveState,
+  repo: NewDriveRepo,
+  env: NewDriveEnv
+): {
+  project: NewDriveState['projects'][number]
+  preference: LocalWindowsRuntimePreference
+} | null {
   const project = state.projects.find((entry) => entry.sourceRepoIds.includes(repo.id))
   if (!project || project.localWindowsRuntimePreference) {
     return null
@@ -107,16 +109,68 @@ export function applyNewWindowsDriveProjectDefault(
     globalWindowsRuntimeDefault: state.settings.localWindowsRuntimeDefault
   })
   // With no WSL host to offer (hosts off, blocked or unshipped), a new project keeps today's runtime.
-  if (!preference || !env.wslHostsTakeNewWork()) {
+  return preference && env.wslHostsTakeNewWork() ? { project, preference } : null
+}
+
+type NoticeUpdate = Pick<GlobalSettings, 'wslRuntimeRetiredNoticeRepoIds'>
+
+function pin(state: NewDriveState, repo: NewDriveRepo, env: NewDriveEnv): NoticeUpdate | null {
+  const plan = planNewWindowsDriveProjectDefault(state, repo, env)
+  if (!plan) {
     return null
   }
-  project.localWindowsRuntimePreference = preference
+  plan.project.localWindowsRuntimePreference = plan.preference
   const queued = state.settings.wslRuntimeRetiredNoticeRepoIds ?? []
   const update = {
     wslRuntimeRetiredNoticeRepoIds: queued.includes(repo.id) ? queued : [...queued, repo.id]
   }
   state.settings.wslRuntimeRetiredNoticeRepoIds = update.wslRuntimeRetiredNoticeRepoIds
   return update
+}
+
+/** A drive other than C: waits for a fresh lookup; an undecided one, or one mapped into WSL, is left alone. */
+async function pinAfterDriveLookup(
+  readState: () => NewDriveState,
+  repo: NewDriveRepo,
+  env: NewDriveEnv,
+  lookUp: (letter: string) => Promise<DriveLocality>
+): Promise<NoticeUpdate | null> {
+  const letter = driveLetterToLookUp(repo.path)
+  const asWindows: NewDriveEnv = { ...env, driveLocality: () => 'windows' }
+  // Asks Windows only when a Windows drive would be pinned at all.
+  if (
+    !letter ||
+    env.driveLocality(repo.path) !== 'unknown' ||
+    !planNewWindowsDriveProjectDefault(readState(), repo, asWindows)
+  ) {
+    return null
+  }
+  // Re-planned on the state after the lookup: a choice made meanwhile is never written over.
+  return (await lookUp(letter)) === 'windows' ? pin(readState(), repo, asWindows) : null
+}
+
+/**
+ * Sets the default on the project `addRepo` just made for `repo` and queues its notice. `now` is
+ * the settings change written at once (C:, known to be this computer's); `later` resolves with the
+ * one written after a fresh, non-opening lookup of any other letter says it is this computer's (an
+ * add is the user's act). Either is null when nothing was written.
+ */
+export function applyNewWindowsDriveProjectDefault(
+  readState: () => NewDriveState,
+  repo: NewDriveRepo,
+  env: NewDriveEnv = {
+    platform: process.platform,
+    readWorktreeLinks: readMainCheckoutWorktreeLinks,
+    driveLocality: knownDriveLocality,
+    wslHostsTakeNewWork: () => wslHostsTakeNewWork(readState().settings)
+  },
+  lookUp: (letter: string) => Promise<DriveLocality> = freshDriveLocality
+): { now: NoticeUpdate | null; later: Promise<NoticeUpdate | null> } {
+  const now = pin(readState(), repo, env)
+  return {
+    now,
+    later: now ? Promise.resolve(null) : pinAfterDriveLookup(readState, repo, env, lookUp)
+  }
 }
 
 /** The renderer's `selectWslHostsTakeNewWork`, as main reads it: on, not blocked, server files shipped. */

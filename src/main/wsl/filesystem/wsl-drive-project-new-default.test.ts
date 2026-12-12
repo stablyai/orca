@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { Project } from '../../../shared/project/project-types'
 import {
@@ -7,25 +7,26 @@ import {
   withoutWslRuntimeRetiredNotices,
   wslHostsTakeNewWork
 } from './wsl-drive-project-new-default'
+import { knownDriveLocality } from './wsl-drive-project-drive-locality'
 import { setWslHostService } from '../host-lifecycle/wsl-host-service-instance'
 
 const UBUNTU = { kind: 'wsl', distro: 'Ubuntu' } as const
 const GIT_REPO = { path: 'C:\\code\\app', kind: 'git' as const }
 const FOLDER = { path: 'D:\\notes', kind: 'folder' as const }
-const NOT_MAPPED = (): string | null => null
+const ON_WINDOWS = () => 'windows' as const
 
 function preferenceFor(
   repo: { path: string; kind: 'git' | 'folder'; connectionId?: string | null },
   globalWindowsRuntimeDefault: unknown,
   links: string[] | null = [],
-  mappedDriveDistro: (path: string) => string | null = NOT_MAPPED
+  driveLocality: (path: string) => 'windows' | 'wsl' | 'unknown' = ON_WINDOWS
 ) {
   return newWindowsDriveProjectRuntimePreference({
     platform: 'win32',
     repo,
     globalWindowsRuntimeDefault,
     readWorktreeLinks: () => links,
-    mappedDriveDistro
+    driveLocality
   })
 }
 
@@ -36,16 +37,17 @@ type NoticeSettings = Pick<
 >
 
 function apply(project: ProjectRow, settings: NoticeSettings, hostsTakeNewWork = true) {
+  const state = { projects: [project], settings }
   return applyNewWindowsDriveProjectDefault(
-    { projects: [project], settings },
+    () => state,
     { id: 'r1', ...GIT_REPO },
     {
       platform: 'win32',
       readWorktreeLinks: () => [],
-      mappedDriveDistro: NOT_MAPPED,
+      driveLocality: ON_WINDOWS,
       wslHostsTakeNewWork: () => hostsTakeNewWork
     }
-  )
+  ).now
 }
 
 describe('new Windows-drive projects under a WSL default', () => {
@@ -66,12 +68,10 @@ describe('new Windows-drive projects under a WSL default', () => {
     })
   })
 
-  it('leaves a drive mapped into a distro alone: its files are in WSL', () => {
-    expect(
-      preferenceFor({ path: 'W:\\app', kind: 'git' }, UBUNTU, [], (path) =>
-        path.startsWith('W:') ? 'Ubuntu' : null
-      )
-    ).toBeNull()
+  it('leaves a drive mapped into a distro, or not known to be Windows, alone', () => {
+    const W = { path: 'W:\\app', kind: 'git' as const }
+    expect(preferenceFor(W, UBUNTU, [], () => 'wsl')).toBeNull()
+    expect(preferenceFor(W, UBUNTU, [], () => 'unknown')).toBeNull()
   })
 
   it('leaves a repo whose worktrees WSL Git made (or that cannot be read) on the default', () => {
@@ -91,7 +91,7 @@ describe('new Windows-drive projects under a WSL default', () => {
         repo: GIT_REPO,
         globalWindowsRuntimeDefault: UBUNTU,
         readWorktreeLinks: () => [],
-        mappedDriveDistro: NOT_MAPPED
+        driveLocality: ON_WINDOWS
       })
     ).toBeNull()
   })
@@ -136,5 +136,67 @@ describe('new Windows-drive projects under a WSL default', () => {
       wslRuntimeRetiredNoticeRepoIds: ['queued-meanwhile']
     })
     expect(withoutWslRuntimeRetiredNotices(settings, ['gone'])).toBeNull()
+  })
+
+  describe('a drive other than C:, with no last-known answer for the letter', () => {
+    const W_REPO = { id: 'r1', path: 'W:\\home\\qa\\mapapp', kind: 'git' as const }
+    const COLD = {
+      platform: 'win32' as const,
+      readWorktreeLinks: () => [],
+      // As shipped: only C: is known without asking Windows.
+      driveLocality: knownDriveLocality,
+      wslHostsTakeNewWork: () => true
+    }
+    function state() {
+      const project: ProjectRow = { sourceRepoIds: ['r1'] }
+      const settings: NoticeSettings = { localWindowsRuntimeDefault: UBUNTU }
+      return { projects: [project], settings }
+    }
+    function addW(
+      s: ReturnType<typeof state>,
+      lookUp: (letter: string) => Promise<'windows' | 'wsl' | 'unknown'>,
+      env = COLD
+    ) {
+      return applyNewWindowsDriveProjectDefault(() => s, W_REPO, env, lookUp)
+    }
+
+    it('a drive freshly found mapped into WSL gets no pin and no notice', async () => {
+      const s = state()
+      const lookUp = vi.fn(async () => 'wsl' as const)
+      const notice = addW(s, lookUp)
+      expect(notice.now).toBeNull()
+      await expect(notice.later).resolves.toBeNull()
+      expect(lookUp).toHaveBeenCalledWith('W')
+      expect(s.projects[0].localWindowsRuntimePreference).toBeUndefined()
+      expect(s.settings.wslRuntimeRetiredNoticeRepoIds).toBeUndefined()
+    })
+
+    it('a lookup that cannot decide pins nothing', async () => {
+      const s = state()
+      await expect(addW(s, async () => 'unknown').later).resolves.toBeNull()
+      expect(s.projects[0].localWindowsRuntimePreference).toBeUndefined()
+    })
+
+    it("a drive found to be this computer's is pinned with its notice once the lookup answers", async () => {
+      const s = state()
+      const notice = addW(s, async () => 'windows')
+      expect(s.projects[0].localWindowsRuntimePreference).toBeUndefined()
+      await expect(notice.later).resolves.toEqual({ wslRuntimeRetiredNoticeRepoIds: ['r1'] })
+      expect(s.projects[0].localWindowsRuntimePreference).toEqual({ kind: 'windows-host' })
+    })
+
+    it('asks nothing when no pin could follow, and never writes over a choice made meanwhile', async () => {
+      const lookUp = vi.fn(async () => 'windows' as const)
+      await addW(state(), lookUp, { ...COLD, wslHostsTakeNewWork: () => false }).later
+      expect(lookUp).not.toHaveBeenCalled()
+
+      const s = state()
+      const chooseDuringLookup = vi.fn(async () => {
+        s.projects[0].localWindowsRuntimePreference = UBUNTU
+        return 'windows' as const
+      })
+      await expect(addW(s, chooseDuringLookup).later).resolves.toBeNull()
+      expect(s.projects[0].localWindowsRuntimePreference).toEqual(UBUNTU)
+    })
   })
 })

@@ -100,11 +100,15 @@ export class RepoLifecycleOperations {
     bumpLocalWorktreeScanGeneration(repo.id)
     getRepoOrderOperations(this).addRepo(repo)
     const context = this[repoLifecycleOperationsContext]
-    const notice = applyNewWindowsDriveProjectDefault(context.runtime.state, repo)
-    if (notice) {
-      // Every add path lands here (clone, create, CLI, mobile); the desktop shows the notice once.
-      saveSettingsChange(context, notice, ['projects', 'settings'])
+    // Every add path lands here (clone, create, CLI, mobile); the desktop shows the notice once.
+    const notice = applyNewWindowsDriveProjectDefault(() => context.runtime.state, repo)
+    if (notice.now) {
+      saveSettingsChange(context, notice.now, ['projects', 'settings'])
     }
+    void notice.later.then(
+      (later) => later && saveSettingsChange(context, later, ['projects', 'settings']),
+      (error: unknown) => console.warn('[wsl] Could not check a new project’s drive:', error)
+    )
   }
 
   reorderRepos(orderedIds: string[]): boolean {

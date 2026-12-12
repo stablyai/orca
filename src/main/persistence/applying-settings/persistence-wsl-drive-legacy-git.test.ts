@@ -45,14 +45,14 @@ vi.mock('../../wsl/filesystem/wsl-drive-project-new-default', async (importOrigi
   return {
     ...actual,
     applyNewWindowsDriveProjectDefault: (
-      ...[state, repo]: Parameters<typeof actual.applyNewWindowsDriveProjectDefault>
+      ...[readState, repo]: Parameters<typeof actual.applyNewWindowsDriveProjectDefault>
     ) =>
-      actual.applyNewWindowsDriveProjectDefault(state, repo, {
+      actual.applyNewWindowsDriveProjectDefault(readState, repo, {
         platform: process.platform,
         readWorktreeLinks: () => [],
-        mappedDriveDistro: () => null,
+        driveLocality: () => 'windows',
         // The test host ships no server files; this stands in for a build that does.
-        wslHostsTakeNewWork: () => wslHostsOptedIn(state.settings)
+        wslHostsTakeNewWork: () => wslHostsOptedIn(readState().settings)
       })
   }
 })

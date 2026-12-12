@@ -37,7 +37,12 @@ vi.mock('../../wsl/filesystem/wsl-mapped-drive-verification', () => ({
 import { registerWslDriveProjectHandlers } from './wsl-drive-project-handlers'
 import { seedWslMappedDriveAnswers } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 
-const store = { getSettings: () => ({}), getProjects: () => [], getRepos: () => [] }
+const store = {
+  getSettings: () => ({}),
+  onSettingsChanged: () => () => {},
+  getProjects: () => [],
+  getRepos: () => []
+}
 const repair = (target?: string) =>
   state.handlers.get('wslDriveProject:repairWorktrees')!(
     {},
@@ -105,6 +110,7 @@ describe('acknowledging "runs on Windows" notices', () => {
     let saved: readonly string[] = ['shown', 'queued-meanwhile']
     const noticeStore = {
       getSettings: () => ({ wslRuntimeRetiredNoticeRepoIds: saved }),
+      onSettingsChanged: () => () => {},
       updateSettings: vi.fn((updates: { wslRuntimeRetiredNoticeRepoIds: readonly string[] }) => {
         saved = updates.wslRuntimeRetiredNoticeRepoIds
       })
