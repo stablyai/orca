@@ -1946,6 +1946,8 @@
       "askedYou": "{{bot}} asked you",
       "couldNotFinish": "{{bot}} couldn't finish",
       "folderMissing": "\"{{automation}}\" couldn't start because the bot's folder is missing.",
+      "oldBotDelete": "It hasn't had a question in the last 7 days. Delete it if the new bot needs nothing more from it.",
+      "oldBotQuiet": "{{bot}} has been quiet for 7 days",
       "sessionRefused": "\"{{automation}}\" couldn't start.",
       "turnEnded": "\"{{automation}}\" ended before it finished.",
       "webhookHourlyCap": "\"{{automation}}\" reached its {{limit}} runs an hour; more calls wait. To stop them, pause it.",

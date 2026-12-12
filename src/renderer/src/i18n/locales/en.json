@@ -33726,7 +33726,9 @@
       "accessAsked": "{{person}} asked to use {{bot}}",
       "webhookNeedsLook": "{{bot}}'s webhook needs a look",
       "webhookRefusals": "\"{{automation}}\" refused {{refused}} calls in the last 10 minutes. If you don't expect them, pause it.",
-      "webhookHourlyCap": "\"{{automation}}\" reached its {{limit}} runs an hour; more calls wait. To stop them, pause it."
+      "webhookHourlyCap": "\"{{automation}}\" reached its {{limit}} runs an hour; more calls wait. To stop them, pause it.",
+      "oldBotQuiet": "{{bot}} has been quiet for 7 days",
+      "oldBotDelete": "It hasn't had a question in the last 7 days. Delete it if the new bot needs nothing more from it."
     },
     "tools": {
       "pasteInvalid": "The paste is invalid.",

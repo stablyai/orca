@@ -144,6 +144,11 @@ export function bindLookAroundToAutomations(
         })
         .catch((error: unknown) => console.warn('[bots] tidy-up tick failed', error))
     }
+    if (runtime.bots.list().some((bot) => bot.move?.role === 'old')) {
+      void import('./moving/bot-move-reminder')
+        .then(({ remindAboutOldBots }) => remindAboutOldBots(runtime))
+        .catch((error: unknown) => console.warn('[bots] old bot reminder failed', error))
+    }
     // A usage-limit wait whose reset passed with no continue scheduled ends on this minute.
     void Promise.resolve()
       .then(() => runtime.botItems.usageLimitTick(Date.now()))
