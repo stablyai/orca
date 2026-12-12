@@ -31,3 +31,19 @@ it('uses only the selected backup during a confirmed spent window and never casc
   expect(shouldUseAutomationFallback(codex, claude, read, now)).toBe(false)
   expect(shouldUseAutomationFallback(codex, claude, () => null, now)).toBe(false)
 })
+
+it('checks the model-specific window for inherited background models and respects overrides', () => {
+  const claude = { agent: 'claude' as const }
+  const codex = { agent: 'codex' as const }
+  const settings = { agentLaunchChoices: { claude: { model: 'claude-fable-5-2' } } }
+  const usage = {
+    claude: { ...reading('claude', 25), fableWeekly: reading('claude', 100).weekly },
+    codex: reading('codex', 100)
+  }
+  const read = (key: keyof typeof usage) => usage[key]
+  expect(shouldUseAutomationFallback(codex, claude, read, now, settings)).toBe(false)
+  const override = { ...claude, launch: { model: 'claude-sonnet-4-6' } }
+  expect(shouldUseAutomationFallback(codex, override, read, now, settings)).toBe(true)
+  usage.codex = reading('codex', 10)
+  expect(shouldUseAutomationFallback(claude, codex, read, now, settings)).toBe(true)
+})
