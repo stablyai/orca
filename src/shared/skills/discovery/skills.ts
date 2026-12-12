@@ -12,6 +12,8 @@ export type DiscoveredSkill = {
   name: string
   /** Hash-verified bundled identity for an installation under a former name. */
   bundledName?: string
+  /** Desktop discovery only. An unrecognized WSL copy has no verified version. */
+  wslBundledStatus?: 'up-to-date' | 'update-available'
   description: string | null
   providers: SkillProvider[]
   sourceKind: SkillSourceKind

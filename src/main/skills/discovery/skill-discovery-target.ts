@@ -167,6 +167,7 @@ export async function discoverSkillsOnTarget(
   repos: readonly Repo[],
   options: {
     refresh?: boolean
+    includeWslBundledStatus?: boolean
     providerRootOverrides?: SkillProviderRootOverrides
     /** A user act (Share) may read stopped distros' folders; see `StoppedWslRootsReadScope`. */
     readStoppedWslRootsFor?: StoppedWslRootsReadScope
@@ -220,7 +221,12 @@ export async function discoverSkillsOnTarget(
       }
     )
     return outcome.value.kind === 'wsl'
-      ? projectWslSkillDiscovery(outcome.value.observation, target.sourceKinds, target.names)
+      ? projectWslSkillDiscovery(
+          outcome.value.observation,
+          target.sourceKinds,
+          target.names,
+          options.includeWslBundledStatus
+        )
       : outcome.value.result
   } catch (error) {
     if (!isSkillRootUnavailableError(error)) {

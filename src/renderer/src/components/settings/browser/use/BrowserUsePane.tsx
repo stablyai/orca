@@ -6,6 +6,7 @@ import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   useInstalledAgentSkill
 } from '@/hooks/skills/discovery/useInstalledAgentSkills'
+import { getWslCliSkillStatus } from '@/hooks/skills/freshness/use-local-cli-skill-freshness-name'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../../store/index'
@@ -122,12 +123,7 @@ function BrowserUseSetupContent({
     [hostId]
   )
 
-  const {
-    installed: skillDetected,
-    loading: skillLoading,
-    error: skillError,
-    refresh: refreshSkill
-  } = useInstalledAgentSkill(ORCA_CLI_SKILL_NAME, {
+  const skill = useInstalledAgentSkill(ORCA_CLI_SKILL_NAME, {
     enabled: browserUseEnabled,
     runtimeTarget: skillRuntime.discoveryRuntimeTarget,
     discoveryTarget: skillRuntime.discoveryTarget,
@@ -143,7 +139,7 @@ function BrowserUseSetupContent({
   const showCookieImportStep = matchesSettingsSearch(searchQuery, [
     getBrowserUsePaneSearchEntries()[1]
   ])
-  const steps = [skillDetected, cookiesImported]
+  const steps = [skill.installed, cookiesImported]
   const completedCount = steps.filter(Boolean).length
   const skillDisabled = Boolean(skillRuntime.installDisabledReason)
 
@@ -228,16 +224,19 @@ function BrowserUseSetupContent({
           )}
         >
           <BrowserUseSkillStep
-            skillDetected={skillDetected}
-            skillLoading={skillLoading}
-            skillError={skillRuntime.installDisabledReason ?? skillError}
+            skillDetected={skill.installed}
+            skillLoading={skill.loading}
+            skillError={skillRuntime.installDisabledReason ?? skill.error}
+            wslCliStatus={
+              skillRuntime.agentRuntime?.runtime === 'wsl' ? getWslCliSkillStatus(skill) : undefined
+            }
             disabled={skillDisabled}
             target={skillRuntime.bundledSkillTarget}
             terminalRuntime={skillRuntime.agentRuntime}
             onBeforeInstall={() => {
               useAppStore.getState().recordFeatureInteraction('agent-browser-setup')
             }}
-            onRecheck={refreshSkill}
+            onRecheck={skill.refresh}
           />
         </SearchableSetting>
       ) : null}

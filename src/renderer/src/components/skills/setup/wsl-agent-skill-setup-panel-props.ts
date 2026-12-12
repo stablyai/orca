@@ -2,6 +2,7 @@
 import type { ComponentProps, ReactNode } from 'react'
 import type { Button } from '../../ui/button'
 import type { LocalAgentRuntime } from '../../../lib/skills/runtime/skill-runtime-command'
+import type { WslCliSkillStatus } from '@/hooks/skills/freshness/use-local-cli-skill-freshness-name'
 
 type AgentSkillSetupPanelVariant = 'card' | 'inline' | 'row'
 type SkillPrerequisiteStatus = Awaited<ReturnType<typeof window.api.cli.getInstallStatus>>
@@ -21,6 +22,7 @@ export type WslAgentSkillSetupPanelProps = {
   terminalHeightPx?: number
   terminalShellOverride?: string
   terminalRuntime?: LocalAgentRuntime
+  wslCliStatus?: WslCliSkillStatus
   leading?: ReactNode
   icon?: ReactNode
   variant?: AgentSkillSetupPanelVariant

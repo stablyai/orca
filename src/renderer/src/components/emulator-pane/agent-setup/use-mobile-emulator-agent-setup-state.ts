@@ -6,6 +6,10 @@ import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   useInstalledAgentSkill
 } from '@/hooks/skills/discovery/useInstalledAgentSkills'
+import {
+  getWslCliSkillStatus,
+  type WslCliSkillStatus
+} from '@/hooks/skills/freshness/use-local-cli-skill-freshness-name'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
@@ -16,6 +20,7 @@ export function useMobileEmulatorAgentSetupState(enabled = true): {
   cliSkillError: string | null
   cliSkillInstalled: boolean
   cliSkillLoading: boolean
+  wslCliStatus: WslCliSkillStatus | undefined
   recheckSetup: () => Promise<void>
   refreshCliSkill: () => Promise<boolean>
   setupComplete: boolean
@@ -25,17 +30,13 @@ export function useMobileEmulatorAgentSetupState(enabled = true): {
   const skillRuntime = useActiveProjectSkillRuntime()
   const [setupRechecking, setSetupRechecking] = useState(false)
   const mountedRef = useMountedRef()
-  const {
-    installed: cliSkillInstalled,
-    loading: cliSkillLoading,
-    error: cliSkillError,
-    refresh: refreshCliSkill
-  } = useInstalledAgentSkill(ORCA_CLI_SKILL_NAME, {
+  const cliSkill = useInstalledAgentSkill(ORCA_CLI_SKILL_NAME, {
     enabled,
     runtimeTarget: skillRuntime.discoveryRuntimeTarget,
     discoveryTarget: skillRuntime.discoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
+  const refreshCliSkill = cliSkill.refresh
 
   useEffect(() => {
     if (!enabled) {
@@ -94,13 +95,15 @@ export function useMobileEmulatorAgentSetupState(enabled = true): {
 
   return {
     skillRuntime,
-    cliSkillError,
-    cliSkillInstalled,
-    cliSkillLoading,
+    cliSkillError: cliSkill.error,
+    cliSkillInstalled: cliSkill.installed,
+    cliSkillLoading: cliSkill.loading,
+    wslCliStatus:
+      skillRuntime.agentRuntime?.runtime === 'wsl' ? getWslCliSkillStatus(cliSkill) : undefined,
     recheckSetup,
     refreshCliSkill,
-    setupComplete: cliSkillInstalled,
+    setupComplete: cliSkill.installed,
     setupRechecking,
-    statusReady: !cliSkillLoading
+    statusReady: !cliSkill.loading
   }
 }

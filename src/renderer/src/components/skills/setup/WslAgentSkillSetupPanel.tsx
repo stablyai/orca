@@ -5,13 +5,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2, RefreshCw, Terminal } from 'lucide-react'
 import { toast } from 'sonner'
 import { IntegrationStatusPill } from '../../integrations/presentation/integration-status-pill'
-import { SkillFreshnessStatusPill } from '../freshness/SkillFreshnessStatusPill'
+import { SkillFreshnessStatusPill, skillStatusPill } from '../freshness/SkillFreshnessStatusPill'
 import { OnboardingInlineCommandTerminal } from '../../onboarding/OnboardingInlineCommandTerminal'
 import { AgentSkillSetupFailureNotice } from './AgentSkillSetupFailureNotice'
-import {
-  createTerminalSnapshot,
-  type SkillTerminalSnapshot
-} from '@/components/skills/setup/skill-terminal-snapshot'
+import { createTerminalSnapshot, type SkillTerminalSnapshot } from './skill-terminal-snapshot'
 import type { WslAgentSkillSetupPanelProps } from './wsl-agent-skill-setup-panel-props'
 import { Button } from '../../ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -38,6 +35,7 @@ export function WslAgentSkillSetupPanel({
   terminalHeightPx,
   terminalShellOverride: shellOverride,
   terminalRuntime: runtime,
+  wslCliStatus,
   leading,
   icon,
   variant = 'card',
@@ -60,10 +58,14 @@ export function WslAgentSkillSetupPanel({
 }: WslAgentSkillSetupPanelProps): React.JSX.Element {
   const t = useTranslate()
   const resolvedInstallLabel =
-    installLabel ?? t('auto.components.settings.AgentSkillSetupPanel.installLabel', 'Install')
+    wslCliStatus === 'check-failed'
+      ? t('bots.lark.setup.manualShort', 'Set up manually')
+      : (installLabel ?? t('auto.components.settings.AgentSkillSetupPanel.installLabel', 'Install'))
   const resolvedInstalledInstallLabel =
     installedInstallLabel ??
-    t('auto.components.settings.AgentSkillSetupPanel.updateLabel', 'Update')
+    (wslCliStatus === 'unknown'
+      ? t('auto.components.skills.managedInstall.reinstall', 'Reinstall')
+      : t('auto.components.settings.AgentSkillSetupPanel.updateLabel', 'Update'))
   const [terminalOpen, setTerminalOpen] = useState(false)
   const [terminalSnapshot, setTerminalSnapshot] = useState<SkillTerminalSnapshot | null>(null)
   const [terminalAttempt, setTerminalAttempt] = useState(0)
@@ -209,29 +211,39 @@ export function WslAgentSkillSetupPanel({
       <IntegrationStatusPill tone="attention">
         {t('auto.components.settings.AgentSkillSetupPanel.setupFailed', 'Setup failed')}
       </IntegrationStatusPill>
-    ) : loading && !installed ? (
+    ) : wslCliStatus === 'checking' || (loading && !installed) ? (
       <IntegrationStatusPill tone="neutral">
         {t('auto.components.settings.AgentSkillSetupPanel.68a468752e', 'Checking...')}
       </IntegrationStatusPill>
+    ) : wslCliStatus && wslCliStatus !== 'unknown' ? (
+      skillStatusPill(wslCliStatus, t)
+    ) : installed && freshnessSkillName ? (
+      <SkillFreshnessStatusPill skillName={freshnessSkillName} hideCurrent={variant === 'row'} />
     ) : installed ? (
-      freshnessSkillName ? (
-        <SkillFreshnessStatusPill skillName={freshnessSkillName} hideCurrent={variant === 'row'} />
-      ) : (
-        <IntegrationStatusPill tone="connected">
-          {t('auto.components.settings.AgentSkillSetupPanel.9fcebceb2a', 'Installed')}
-        </IntegrationStatusPill>
-      )
+      <IntegrationStatusPill tone="connected">
+        {t('auto.components.settings.AgentSkillSetupPanel.9fcebceb2a', 'Installed')}
+      </IntegrationStatusPill>
     ) : (
       <IntegrationStatusPill tone="attention">
         {t('auto.components.settings.AgentSkillSetupPanel.5289300939', 'Not installed')}
       </IntegrationStatusPill>
     )
 
+  const liveStatus = (
+    <span className="inline-flex" role="status" aria-live="polite">
+      {statusPill}
+    </span>
+  )
+  const showInstall =
+    (!installed || showInstallWhenInstalled) &&
+    wslCliStatus !== 'up-to-date' &&
+    wslCliStatus !== 'checking'
+  const SetupIcon = terminalOpening ? Loader2 : Terminal
   const actionRow = (
     <div
       className={cn('flex flex-wrap items-center gap-2', variant === 'row' ? 'shrink-0' : 'mt-3')}
     >
-      {(!installed || showInstallWhenInstalled) && setupCommandFailedCode === null ? (
+      {showInstall && setupCommandFailedCode === null ? (
         <Button
           type="button"
           variant={installVariant}
@@ -239,11 +251,7 @@ export function WslAgentSkillSetupPanel({
           onClick={openSetupTerminal}
           disabled={terminalOpen || installDisabled || terminalOpening}
         >
-          {terminalOpening ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <Terminal className="size-3.5" />
-          )}
+          <SetupIcon className={cn('size-3.5', terminalOpening && 'animate-spin')} />
           {terminalOpening
             ? t('auto.components.settings.AgentSkillSetupPanel.5f818f12ab', 'Preparing...')
             : installed
@@ -306,7 +314,7 @@ export function WslAgentSkillSetupPanel({
             title={
               <span className="flex flex-wrap items-center gap-2">
                 <span>{title}</span>
-                {statusPill}
+                {liveStatus}
               </span>
             }
             description={description}
@@ -344,7 +352,7 @@ export function WslAgentSkillSetupPanel({
                     <h3 className="text-[15px] font-semibold leading-tight text-foreground">
                       {title}
                     </h3>
-                    {statusPill}
+                    {liveStatus}
                   </div>
                   {error ? <p className="mt-1 text-[12px] text-destructive">{error}</p> : null}
                 </div>

@@ -16,13 +16,33 @@ import {
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { rootMayContainSourceKind } from './skill-discovery-source-filter'
 import { bundledSkillDiscoveryName } from './bundled-skill-discovery-name'
+import { BUNDLED_SKILL_SOURCES } from '../bundled-skill-install/bundled-skill-sources'
+import { bundledSkillTextDigest } from '../bundled-skill-install/bundled-skill-classification'
 import {
   bundledSkillNames,
   requestedBundledSkillName
 } from '../../../shared/skills/bundled/bundled-skill-names'
 
+const cliSource = BUNDLED_SKILL_SOURCES.find((source) => source.name === 'orca-cli')
+const cliDigest = cliSource && bundledSkillTextDigest(Buffer.from(cliSource.text))
+
+function cliStatus(name: string | null, bytes: Buffer): DiscoveredSkill['wslBundledStatus'] {
+  if (!cliSource || name !== cliSource.name) {
+    return undefined
+  }
+  const digest = bundledSkillTextDigest(bytes)
+  if (digest === cliDigest) {
+    return 'up-to-date'
+  }
+  return cliSource.releasedDigests.includes(digest) ? 'update-available' : undefined
+}
+
 export type WslSkillDiscoveryObservation = {
-  rows: { canonicalSkillFilePath: string; skill: DiscoveredSkill }[]
+  rows: {
+    canonicalSkillFilePath: string
+    skill: DiscoveredSkill
+    status?: DiscoveredSkill['wslBundledStatus']
+  }[]
   sources: SkillDiscoverySource[]
   scannedAt: number
 }
@@ -46,7 +66,11 @@ export function readWslSkillDiscoveryObservation(
   // The script sends a linked file's text once; its other rows arrive empty and reuse it.
   const summaries = new Map<
     string,
-    { summary: ReturnType<typeof summarizeSkillMarkdown>; bundledName?: string }
+    {
+      summary: ReturnType<typeof summarizeSkillMarkdown>
+      bundledName?: string
+      status?: DiscoveredSkill['wslBundledStatus']
+    }
   >()
   let index = 0
   while (index < fields.length && fields[index]) {
@@ -70,9 +94,14 @@ export function readWslSkillDiscoveryObservation(
     const encodedMarkdown = readProtocolField(fields, index++)
     let read = encodedMarkdown ? undefined : summaries.get(canonicalSkillFilePath)
     if (!read) {
-      const markdown = Buffer.from(encodedMarkdown, 'base64').toString('utf8')
+      const bytes = Buffer.from(encodedMarkdown, 'base64')
+      const markdown = bytes.toString('utf8')
       const summary = summarizeSkillMarkdown(markdown)
-      read = { summary, bundledName: bundledSkillDiscoveryName(summary.name, markdown) }
+      read = {
+        summary,
+        bundledName: bundledSkillDiscoveryName(summary.name, markdown),
+        status: cliStatus(summary.name, bytes)
+      }
       summaries.set(canonicalSkillFilePath, read)
     }
     const { summary, bundledName } = read
@@ -81,6 +110,7 @@ export function readWslSkillDiscoveryObservation(
     const directoryName = pathPosix.basename(directoryPath)
     rows.push({
       canonicalSkillFilePath,
+      status: read.status,
       skill: {
         id: stablePathId(canonicalSkillFilePath),
         name: summary.name ?? directoryName,
@@ -120,14 +150,15 @@ export function readWslSkillDiscoveryObservation(
 export function projectWslSkillDiscovery(
   observation: WslSkillDiscoveryObservation,
   sourceKinds?: readonly SkillSourceKind[],
-  names?: readonly string[]
+  names?: readonly string[],
+  includeWslBundledStatus = false
 ): SkillDiscoveryResult {
   const normalizedNames = names
     ?.flatMap((name) => bundledSkillNames(name.trim().toLowerCase()))
     .filter(Boolean)
   const expectedNames = normalizedNames?.length ? new Set(normalizedNames) : undefined
   const skillsByCanonicalPath = new Map<string, DiscoveredSkill>()
-  for (const { canonicalSkillFilePath, skill } of observation.rows) {
+  for (const { canonicalSkillFilePath, skill, status } of observation.rows) {
     if (sourceKinds?.length && !sourceKinds.includes(skill.sourceKind)) {
       continue
     }
@@ -166,6 +197,7 @@ export function projectWslSkillDiscovery(
     }
     skillsByCanonicalPath.set(canonicalSkillFilePath, {
       ...skill,
+      ...(includeWslBundledStatus && status ? { wslBundledStatus: status } : {}),
       providers: [...skill.providers],
       rootPaths: [...(skill.rootPaths ?? [skill.rootPath])]
     })
