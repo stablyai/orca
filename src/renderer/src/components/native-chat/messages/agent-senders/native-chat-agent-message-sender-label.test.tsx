@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import * as botCatalogSnapshot from '@/lib/bot-catalog-snapshot'
+import * as crossHostResolver from './resolve-cross-host-sender-bot'
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import {
   clearBotHostListing,
@@ -130,6 +131,14 @@ it('resolves a cross-machine bot sender from the paired host catalog without sub
   )
   expect(nullWorktree.result.current).toBe(movedBot)
   nullWorktree.unmount()
+
+  // Unrelated useAppStore mutations must NOT wake useCrossHostSenderBot or trigger reads.
+  const resolveSpy = vi.spyOn(crossHostResolver, 'resolveCrossHostSenderBotWithIndex')
+  act(() => {
+    useAppStore.setState({ activeWorktreeId: 'unrelated-worktree' })
+  })
+  expect(resolveSpy).not.toHaveBeenCalled()
+  expect(renders).toBe(rendersAfterMount)
 
   // Unrelated host status probe update must NOT re-render the cross-host row.
   act(() => {

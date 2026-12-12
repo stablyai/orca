@@ -32,7 +32,7 @@ import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/t
 import { useBotForWorkspace } from '@/components/bots/bot-workspace'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { normalizeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { useCrossHostSenderBot } from './resolve-cross-host-sender-bot'
+import { useCrossHostSenderBot } from './use-cross-host-sender-bot'
 
 export function unnamedSenderLabel(t: Translate = translate): string {
   return t('components.native-chat.agentMessage.unnamedSender', 'an agent')
