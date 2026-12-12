@@ -233,7 +233,8 @@ export function useTaskPageGitHubViewerPullRequests(model: TaskPageGitHubQuietRe
           pages: placePage(base.pages, page, result.items),
           pageFailures: placePage(base.pageFailures, page, result.failures),
           currentPage,
-          hasMore: result.hasMore,
+          // Only the last loaded page knows whether more follow; a retried earlier page does not.
+          hasMore: page === 0 || page >= base.pages.length - 1 ? result.hasMore : base.hasMore,
           loading: false,
           loadingPage: null,
           failures: currentPage === page ? result.failures : base.failures,
