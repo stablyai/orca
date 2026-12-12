@@ -72,6 +72,7 @@ import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-
 import { installStdioWriteErrorSink } from './startup/process-failure/main-process-error-guards'
 import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-diagnostics'
 import { installNativeSha256Digest } from './startup/native-sha256'
+import { installAppImageMountExit } from './startup/quit/appimage-mount-exit'
 
 // Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
 dropE2eSpawnLogOutsideE2e()
@@ -81,6 +82,10 @@ installFatalSignalListenerGuard()
 installStdioWriteErrorSink()
 installWorkerThreadDiagnostics()
 installNativeSha256Digest()
+if (process.platform === 'linux') {
+  // Register the exit hook synchronously before preflight can call app.exit(1); /proc discovery runs async.
+  void installAppImageMountExit()
+}
 
 async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
   return await openMainWindowController(options)

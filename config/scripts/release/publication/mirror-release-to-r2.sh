@@ -199,22 +199,41 @@ verify_windows_arm64_triple() {
   ARM64_TRIPLE_VERIFIED=1
 }
 
-MIRRORED=()
-for name in "${REQUESTED_ASSETS[@]}"; do
+mirror_one_asset() {
+  local name="$1"
   ensure_downloaded_asset "$name"
-  out="$WORK_DIR/$name"
-
-  if [[ "$name" == "orca-windows-setup-arm64.exe" ]]; then
-    verify_windows_arm64_triple
-  fi
-
+  local out="$WORK_DIR/$name"
+  local type
   type="$(content_type_for "$name")"
   upload "$out" "releases/$TAG/$name" "public, max-age=31536000, immutable" "$type"
   if [[ -n "$ALIAS_PREFIX" ]]; then
     # Short TTL so the alias moves to the next release quickly.
     copy_alias "$out" "releases/$TAG/$name" "$ALIAS_PREFIX/$name" "public, max-age=300" "$type"
   fi
+}
+
+# Verify the carried-forward Windows ARM64 triple before mirroring any assets.
+for name in "${REQUESTED_ASSETS[@]}"; do
+  if [[ "$name" == "orca-windows-setup-arm64.exe" ]]; then
+    ensure_downloaded_asset "$name"
+    verify_windows_arm64_triple
+  fi
+done
+
+# Mirror assets concurrently (up to 4 at a time) to avoid serializing ~1.5 GB of downloads and uploads.
+MIRRORED=()
+pids=()
+for name in "${REQUESTED_ASSETS[@]}"; do
+  mirror_one_asset "$name" &
+  pids+=("$!")
   MIRRORED+=("$name")
+  if (( ${#pids[@]} >= 4 )); then
+    wait "${pids[0]}"
+    pids=("${pids[@]:1}")
+  fi
+done
+for pid in "${pids[@]}"; do
+  wait "$pid"
 done
 
 if [[ -n "$ALIAS_PREFIX" ]]; then

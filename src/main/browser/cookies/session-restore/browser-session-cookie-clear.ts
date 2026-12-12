@@ -31,10 +31,19 @@ export async function clearBrowserCookieJar(target: Session, filePath?: string):
   if (!persisted) {
     throw new Error('browser_cookie_clear_not_persisted')
   }
+  void import('../sign-in-import/browser-sign-in-import-memory')
+    .then(({ forgetSignInImportSession }) => forgetSignInImportSession(target))
+    .catch(() => {})
 }
 
-export function clearBrowserProfileCookieJar(target: Session, profileId: string): Promise<void> {
-  return clearBrowserCookieJar(target, snapshotPath(profileId))
+export async function clearBrowserProfileCookieJar(
+  target: Session,
+  profile: { id: string; partition: string }
+): Promise<void> {
+  await import('../refresh/browser-cookie-import-record')
+    .then(({ forgetCookieImportRecord }) => forgetCookieImportRecord(profile.partition))
+    .catch(() => {})
+  return clearBrowserCookieJar(target, snapshotPath(profile.id))
 }
 
 /** For a clear already made in the live jar: see `clearCookiesDurably`. */

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ORCA_AGENT_SESSION_ID_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { dispatch } from '../dispatch/dispatch'
 import { RuntimeClient } from '../runtime/client'
+import { REPEATED_FLAG_SEPARATOR } from './args'
 
 // An empty selector used to read as "flag omitted": --parent created a root item, linear --workspace
 // wrote in whichever workspace held the issue, --worktree started the worker in the caller's workspace,
@@ -10,7 +11,8 @@ import { RuntimeClient } from '../runtime/client'
 // orchestration task --deps dropped a dependency edge while --run/--status/--id widened the scope,
 // slack find --workspace / --search and slack read --before / --download / --out were dropped,
 // drive/docs/sheets --tab used the first tab and --folder put the file in My Drive's root, and
-// computer --window-id / --window-index acted on the app's last window.
+// computer --window-id / --window-index acted on the app's last window, bot tools add --name used the
+// derived name, and bot tools connect --finish started a new sign-in.
 function clientWithSpy() {
   const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
   const call = vi.spyOn(client, 'call').mockImplementation(async () => ({
@@ -22,6 +24,8 @@ function clientWithSpy() {
   vi.spyOn(console, 'log').mockImplementation(() => {})
   return { client, call }
 }
+
+const MIXED_FILES = `report.txt${REPEATED_FLAG_SEPARATOR}`
 
 describe('empty selector flags', () => {
   beforeEach(() => vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, undefined))
@@ -66,6 +70,7 @@ describe('empty selector flags', () => {
     ['orchestration worker-start', 'parent', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'worktree', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'on', ['orchestration', 'worker-start'], [['spec', 'x']]],
+    ['orchestration worker-start', 'repo', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['bot new-chat', 'bot', ['bot', 'new-chat'], []],
     ['bot memory forget', 'bot', ['bot', 'memory', 'forget'], [['fact', 'x']]],
     ['bot chats', 'bot', ['bot', 'chats'], []],
@@ -73,6 +78,8 @@ describe('empty selector flags', () => {
     ['bot look-around set', 'bot', ['bot', 'look-around', 'set'], [['off', true]]],
     ['bot tools', 'bot', ['bot', 'tools'], []],
     ['bot tools rm', 'bot', ['bot', 'tools', 'rm'], [['name', 'n']]],
+    ['bot tools add', 'name', ['bot', 'tools', 'add'], [['source', 'https://mcp.example.com']]],
+    ['bot tools connect', 'finish', ['bot', 'tools', 'connect'], [['name', 'linear']]],
     ['bot work list', 'bot', ['bot', 'work', 'list'], []],
     ['bot item list', 'bot', ['bot', 'item', 'list'], []],
     ['bot item add', 'for', ['bot', 'item', 'add'], [['title', 't']]],
@@ -89,6 +96,17 @@ describe('empty selector flags', () => {
     ['automations trigger-options', 'bot', ['automations', 'trigger-options'], []],
     ['automations create', 'bot', ['automations', 'create'], [['trigger', 'daily']]],
     [
+      'automations create',
+      'agent',
+      ['automations', 'create'],
+      [
+        ['bot', 'helper'],
+        ['trigger', 'daily'],
+        ['name', 'Nightly'],
+        ['prompt', 'x']
+      ]
+    ],
+    [
       'cookie set',
       'domain',
       ['cookie', 'set'],
@@ -99,6 +117,15 @@ describe('empty selector flags', () => {
     ],
     ['cookie delete', 'domain', ['cookie', 'delete'], [['name', 'n']]],
     ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]],
+    // A blank entry among --domain values used to import fewer sites than named.
+    ['cookie import', 'domain', ['cookie', 'import'], [['from', 'chrome']]],
+    [
+      'cookie import (blank among domains)',
+      'domain',
+      ['cookie', 'import'],
+      [['from', 'chrome']],
+      `github.com${REPEATED_FLAG_SEPARATOR}`
+    ],
     ['set offline', 'state', ['set', 'offline'], []],
     [
       'emulator tap',
@@ -196,6 +223,62 @@ describe('empty selector flags', () => {
     ['slack find', 'search', ['slack', 'find'], [], '   '],
     ['slack find', 'workspace', ['slack', 'find'], [['search', 'deploy']]],
     ['slack find <query>', 'workspace', ['slack', 'find'], [['query', '#general']]],
+    // A blank repeated file flag used to post the message without the file it named.
+    ['bot reply', 'file', ['bot', 'reply'], [['text', 'Report is ready']]],
+    [
+      'bot item comment',
+      'file',
+      ['bot', 'item', 'comment'],
+      [
+        ['id', '1'],
+        ['text', 'Report is attached']
+      ]
+    ],
+    ['gmail draft', 'attach', ['gmail', 'draft'], [['body', 'See the report']]],
+    // A blank entry among real ones (`--file a --file ""`) used to drop only that file.
+    [
+      'bot reply (blank among files)',
+      'file',
+      ['bot', 'reply'],
+      [['text', 'Report is ready']],
+      MIXED_FILES
+    ],
+    [
+      'bot item comment (blank among files)',
+      'file',
+      ['bot', 'item', 'comment'],
+      [
+        ['id', '1'],
+        ['text', 'Report is attached']
+      ],
+      MIXED_FILES
+    ],
+    [
+      'orchestration send (blank among files)',
+      'file',
+      ['orchestration', 'send'],
+      [
+        ['to', 'term_1'],
+        ['subject', 'Report']
+      ],
+      MIXED_FILES
+    ],
+    [
+      'gmail draft (blank among files)',
+      'attach',
+      ['gmail', 'draft'],
+      [['body', 'See the report']],
+      MIXED_FILES
+    ],
+    // A blank repeated --note used to post the reply without its line notes.
+    ['bot reply', 'note', ['bot', 'reply'], [['text', 'Notes attached']]],
+    [
+      'bot reply (blank among notes)',
+      'note',
+      ['bot', 'reply'],
+      [['text', 'Notes attached']],
+      `src/a.ts:1:looks good${REPEATED_FLAG_SEPARATOR}`
+    ],
     ['slack read', 'before', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     ['slack read', 'download', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     [
@@ -208,8 +291,8 @@ describe('empty selector flags', () => {
       ]
     ]
   ] as const)('%s rejects a blank --%s', async (_name, flag, path, base, value: string = '') => {
-    // Slack verbs refuse outside a bot session before they read any flag.
-    if (path[0] === 'slack') {
+    // Slack verbs and bot reply refuse outside a bot session before they read any flag.
+    if (path[0] === 'slack' || (path[0] === 'bot' && path[1] === 'reply')) {
       vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, 'session-1')
     }
     const { client, call } = clientWithSpy()
