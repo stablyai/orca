@@ -6,24 +6,89 @@ import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/wo
 import { isWorktreeHostDisconnected } from '@/lib/workspace/ownership/worktree-host-disconnected'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
-import { getFolderWorkspaceChildWorktrees } from '../../../../shared/folder-workspace-child-worktrees'
+import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import {
+  selectLineageStoreInstallationId,
+  selectSidebarChildrenByParentIdentity
+} from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
+import { getBotWorkerWorktrees } from '../../../../shared/bots/bot-homes'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getFolderWorkspaceWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { botWorkerWorkspaceStatus } from '../../../../shared/bots/bot-sidebar-workspaces'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
+import { lineageStoreKeyOfRow } from '../../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { useBotStatusWorkers } from '@/lib/bot-own-work'
 import type { BotRef } from '@/lib/bot-hosts'
 
-/** The bot home's worker workspaces, as its sidebar lists them. */
+const EMPTY_STAMPED_ROWS: readonly Worktree[] = []
+
+let cachedStamped: {
+  byRepo: Record<string, Worktree[]>
+  folders: readonly FolderWorkspace[]
+  rows: readonly Worktree[]
+} | null = null
+
+/** All worktree and folder rows carrying a durable `botOwner` stamp, cached per store snapshot. */
+export function selectStampedBotWorktrees(state: AppState): readonly Worktree[] {
+  const byRepo = selectWorktreesByRepo(state)
+  const folders = selectFolderWorkspaces(state)
+  if (cachedStamped?.byRepo === byRepo && cachedStamped.folders === folders) {
+    return cachedStamped.rows
+  }
+  const next = [
+    ...getIndexedAllWorktrees(byRepo).filter((worktree) =>
+      Boolean(worktree.botOwner && !worktree.botOwner.released)
+    ),
+    ...folders.flatMap((folder) =>
+      folder.botOwner && !folder.botOwner.released ? [getFolderWorkspaceWorktree(folder)] : []
+    )
+  ]
+  const prev = cachedStamped?.rows
+  const rows =
+    next.length === 0
+      ? EMPTY_STAMPED_ROWS
+      : prev?.length === next.length && next.every((row, i) => row === prev[i])
+        ? prev
+        : next
+  cachedStamped = { byRepo, folders, rows }
+  return rows
+}
+
+export function selectBotStoreInstallationId(
+  state: AppState,
+  statuses: RuntimeStatuses,
+  hostId: ExecutionHostId
+): string | undefined {
+  const storeKey = lineageStoreKeyOfRow({ id: '', hostId })
+  return storeKey !== undefined
+    ? selectLineageStoreInstallationId(state, statuses, storeKey)
+    : undefined
+}
+
+/** The bot's worker workspaces, as its sidebar lists them: home lineage plus stamped rows. */
 export function useBotWorkerWorkspaces(
+  bot: BotRef,
   home: FolderWorkspace
-): ReturnType<typeof getFolderWorkspaceChildWorktrees> {
+): ReturnType<typeof getBotWorkerWorktrees> {
   const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
+  const stampedRows = useAppStore(selectStampedBotWorktrees)
+  const installationId = useAppStoreWithHostStatuses((s, statuses) =>
+    selectBotStoreInstallationId(s, statuses, bot.hostId)
+  )
   return useMemo(
-    () => getFolderWorkspaceChildWorktrees(getFolderWorkspaceHostIdentity(home), childrenByParent),
-    [home, childrenByParent]
+    () =>
+      getBotWorkerWorktrees(home, childrenByParent, {
+        rows: stampedRows,
+        owner: { botId: bot.id, hostId: bot.hostId, installationId }
+      }),
+    [home, childrenByParent, stampedRows, bot.id, bot.hostId, installationId]
   )
 }
 
@@ -33,7 +98,7 @@ export function useBotStatusWorkerWorkspaces(
   bot: BotRef,
   home: FolderWorkspace
 ): readonly Worktree[] {
-  return useBotStatusWorkers(bot, useBotWorkerWorkspaces(home).childWorktrees)
+  return useBotStatusWorkers(bot, useBotWorkerWorkspaces(bot, home).childWorktrees)
 }
 
 /** Worker workspaces' statuses as bot surfaces count them (`botWorkerWorkspaceStatus`). */

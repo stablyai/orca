@@ -1,6 +1,7 @@
 // Commit action receipts with effects so lost replies replay without ledger admission.
 // Published cards own rendered text; mutation answers carry none.
 
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { isSystemMailWithdrawalCaller } from '../../agent-session-journal/writing/mail-withdrawal-receipts'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -92,13 +93,15 @@ export function mutateQueued<TValue>(
 }
 
 /** Override FIFO/hold/working policy only, never send/prompt safety gates; link via queuedMessageId. */
-export function sendQueuedStructuredAgentMessage(
+export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
   params: { envelope: AgentSessionMutationEnvelope; messageId: string }
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
-  const { messageId } = params
+  const { messageId, envelope } = params
   const operationId = params.envelope.clientOperationId
+  /** Sending a pick now while a turn runs ends that turn once the card is marked to go next. */
+  let interruptTurnId: string | null = null
   const plan: MutationPlan<AgentSessionSendResult> = {
     method: 'agentSession.queuedMessageSend',
     fields: { messageId },
@@ -152,15 +155,12 @@ export function sendQueuedStructuredAgentMessage(
       ) {
         const card =
           (await ctx.journal.queuedMessages.steerWhenReady(messageId, picksOtherAgent)) ?? row
+        interruptTurnId = await queuedPick.turnToInterrupt(ctx.journal, row, picksOtherAgent, work)
         return { ok: true, value: { clientMessageId: operationId, queued: queuedReceipt(card) } }
       }
       const submissionId = operationId
-      const unstaged = picksOtherAgent
-        ? await queuedPick.stageQueuedSendPick(context, ctx.sessionId, row, submissionId)
-        : null
-      if (unstaged) {
-        return invalid(unstaged)
-      }
+      const released =
+        context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
         const effectiveOptions = queuedPick.queuedSendOptions(context, record, row, picksOtherAgent)
@@ -171,6 +171,7 @@ export function sendQueuedStructuredAgentMessage(
             payloadFingerprint: row.fingerprint,
             body: row.body,
             ...(effectiveOptions ? { options: effectiveOptions } : {}),
+            ...(released && row.targetSelection ? { targetSelection: row.targetSelection } : {}),
             fence: ctx.fence,
             handoverRecorded: true
           },
@@ -178,9 +179,6 @@ export function sendQueuedStructuredAgentMessage(
           ctx.operationReceipt
         )
       } catch (error) {
-        if (picksOtherAgent) {
-          await queuedPick.unstageQueuedSendPick(context, ctx.sessionId, submissionId)
-        }
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')
         }
@@ -238,7 +236,10 @@ export function sendQueuedStructuredAgentMessage(
         : null
     }
   }
-  return mutateQueued(context, caller, params.envelope, plan)
+  const result = await mutateQueued(context, caller, params.envelope, plan)
+  // Outside the lane, once the card is marked: the turn's end is written on that lane.
+  queuedPick.interruptTurnForPick(context, envelope.sessionId, result.ok ? interruptTurnId : null)
+  return result
 }
 
 /** Discard with no text in the reply; published removal is the client’s outcome. */

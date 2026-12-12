@@ -66,17 +66,21 @@ const HEADING = (): string => translate('bots.googleSetup.heading', 'Connect Goo
 export function GoogleSetupPathCard({
   bot,
   botName,
-  run
+  run,
+  newest
 }: {
   bot: BotRef
   botName: string
   run: GoogleSetupRun
+  /** A refused bot change writes the path card again at the bottom; only the newest copy acts. */
+  newest: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { reopened, reopen, busy, answer } = useAnswer(bot, 'path', run.id)
   const answered = run.answers.path?.values[0]
   const chosen = GOOGLE_SETUP_MODES.find((mode) => mode === answered)
   const locked = googleSetupChoiceLocked(run, answered !== undefined, reopened)
+  const moved = !newest && !locked
   const file = useGoogleClientFile(
     async (text) => {
       await importGoogleApp(botTarget(bot), text)
@@ -100,7 +104,7 @@ export function GoogleSetupPathCard({
         trailing={googleSetupOwnerStep(1)}
         title={t('bots.googleSetup.path.title', 'How should we set it up?')}
         footer={
-          locked ? undefined : (
+          locked || moved ? undefined : (
             <NativeChatCardActions
               start={
                 <Button
@@ -131,6 +135,11 @@ export function GoogleSetupPathCard({
             'You create your own Google app, so your sign-in stays on your computer.'
           )}
         </p>
+        {moved ? (
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {t('bots.googleSetup.movedDown', 'Continued further down.')}
+          </p>
+        ) : null}
         <div className="mt-2 space-y-2">
           {GOOGLE_SETUP_MODES.map((mode) => (
             <GoogleSetupChoiceRow
@@ -138,7 +147,7 @@ export function GoogleSetupPathCard({
               title={googleSetupPathTitle(mode)}
               note={googleSetupPathNote(mode, botName)}
               chosen={locked && chosen === mode}
-              locked={locked || busy}
+              locked={locked || moved || busy}
               onChoose={() => void answer([mode])}
             />
           ))}
@@ -152,7 +161,7 @@ export function GoogleSetupPathCard({
       {locked && answered !== undefined ? (
         <GoogleSetupReceipt
           text={receipt()}
-          onChange={googleSetupChoiceChangeable(run) ? reopen : undefined}
+          onChange={newest && googleSetupChoiceChangeable(run) ? reopen : undefined}
         />
       ) : null}
     </div>

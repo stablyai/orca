@@ -1,7 +1,4 @@
-import {
-  physicalSessionCandidates,
-  type SessionFileChoice
-} from '../../ai-vault/session-scanner-types'
+import { physicalSessionCandidates } from '../../ai-vault/session-scanner-types'
 import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   cursorChatMetaRefusals,
@@ -109,25 +106,26 @@ export async function runSessionSearchPass(
     const rows = new Map(store.files().map((row) => [row.path, row]))
     const overdue = args.readDeadline?.()
     let activeCandidateIndex = 0
-    const prefetchState = createAdmittedAntigravityPrefetchState()
-    const nextAdmittedPrefetchWindow = (
-      targetHistoryPath?: string
-    ): ReadonlyMap<string, ReadonlySet<string>> =>
-      collectAdmittedAntigravityWindow(
-        candidates,
-        rows,
-        store,
-        prefetchState,
-        activeCandidateIndex,
-        overdue,
-        targetHistoryPath
-      )
+    const createAdmittedPrefetchWindow = () => {
+      const prefetchState = createAdmittedAntigravityPrefetchState()
+      return (targetHistoryPath?: string): ReadonlyMap<string, ReadonlySet<string>> =>
+        collectAdmittedAntigravityWindow(
+          candidates,
+          rows,
+          store,
+          prefetchState,
+          activeCandidateIndex,
+          overdue,
+          targetHistoryPath
+        )
+    }
     try {
       await withAntigravityWorkspaceScan(
         {
           discoveries: swept.discoveries,
-          // Bound summary prefetch to admitted transcripts ahead of the active read and honor overdue().
-          candidateIds: nextAdmittedPrefetchWindow,
+          // Give workspace and title prefetches independent cursors so neither steals the other's batch window.
+          candidateIds: createAdmittedPrefetchWindow(),
+          titleCandidateIds: createAdmittedPrefetchWindow(),
           signal,
           onIssue: (issue) => recordSessionScanIssue(issues, issue),
           fingerprintMetadata: args.antigravityWorkspaceCache
@@ -186,20 +184,18 @@ export async function runSessionSearchPass(
       listings.filter((listing) => listing.files > 0).map((listing) => listing.root)
     )
     const previousRootsWithFiles = args.previousRootsWithFiles
+    const physical = swept.candidates.flatMap(physicalSessionCandidates)
+    const discovered = new Set(physical.map((candidate) => candidate.file.path))
     // An incomplete read pass cannot prove deletions or clear degraded-root findings.
     const retirement = completed
       ? await retireDeletedSessionSearchSources({
           store,
-          paths: retirementCandidates(rows, swept, roots, args.full),
+          paths: retirementCandidates(rows, discovered, roots, args.full),
           roots,
+          discovered,
           // Only unlimited discovery can prove a synthetic session is absent from its container.
           enumeratedContainers: args.full
-            ? sessionSearchEnumeratedContainers(
-                swept.candidates.flatMap(physicalSessionCandidates),
-                issues,
-                args.roots.orcaJournalDbPath ? [args.roots.orcaJournalDbPath] : undefined,
-                swept.discoveries
-              )
+            ? sessionSearchEnumeratedContainers(physical, issues, swept.discoveries)
             : undefined,
           emptiedRoots: previousRootsWithFiles
             ? sessionSearchEmptiedRoots(previousRootsWithFiles, rootsWithFiles)
@@ -247,13 +243,10 @@ export async function runSessionSearchPass(
 /** Retire undiscovered rows; recent cycles check only the newest rows under discovered roots. */
 function retirementCandidates(
   rows: ReadonlyMap<string, SessionSearchFileRow>,
-  swept: { candidates: readonly SessionFileChoice[] },
+  discovered: ReadonlySet<string>,
   roots: readonly string[],
   full: boolean
 ): string[] {
-  const discovered = new Set(
-    swept.candidates.flatMap(physicalSessionCandidates).map((candidate) => candidate.file.path)
-  )
   const undiscovered = [...rows.values()].filter((row) => !discovered.has(row.path))
   if (full) {
     return undiscovered.map((row) => row.path)

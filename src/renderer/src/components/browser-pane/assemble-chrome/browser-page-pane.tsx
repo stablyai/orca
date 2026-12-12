@@ -18,8 +18,7 @@ import {
 import { isBrowserPagePanePaintable } from '../host-guest/retention/browser-page-paintability'
 import { getShareableBrowserArtifactFile } from '../describe-page/browser-artifact-upload'
 import {
-  getOpenableExternalUrl,
-  getSshRoutedOpenableExternalUrl,
+  createBrowserPageExternalOpeners,
   toDisplayUrl
 } from '../describe-page/browser-page-url-display'
 import { useSshRoutedPagePortForwards } from './profile-routing/use-ssh-workspace-browser-route'
@@ -46,6 +45,7 @@ import { BrowserPageDevToolsDock } from '../devtools-dock/BrowserDevToolsDock'
 import { openSshRoutedUrlInSystemBrowser } from '@/lib/workspace-ports/forwarded-url-system-browser-open'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useBrowserPageViewportSizeFeedback } from '../host-guest/viewport/use-browser-page-viewport-size-feedback'
+import { useHasFixedPageViewport } from '../host-guest/viewport/browser-page-agent-viewport'
 
 export function BrowserPagePane({
   browserTab,
@@ -134,10 +134,11 @@ export function BrowserPagePane({
   const slotViewport = useBrowserPageSlotViewport(workspaceId)
 
   const zoom = useBrowserPageZoomFeedback()
-  // Why: presets and remote viewers override the guest's metrics, so the box no longer is its viewport.
+  // Why: presets, agent viewports and remote viewers override the guest's metrics, so the box no longer is its viewport.
+  const hasFixedViewport = useHasFixedPageViewport(browserTab.id, browserTab.viewportPresetId)
   useBrowserPageViewportSizeFeedback(
     pageViewport?.content ?? null,
-    isActive && !browserTab.viewportPresetId && !isMobileDriven && !isRemotelyViewed,
+    isActive && !hasFixedViewport && !isMobileDriven && !isRemotelyViewed,
     webviewRef,
     zoom
   )
@@ -291,18 +292,18 @@ export function BrowserPagePane({
   // An SSH-routed page's localhost is the SSH host's; the system browser reaches it only through a forward.
   const sshRouted = Boolean(sessionPartition?.startsWith('persist:orca-browser-v1-'))
   const sshPortForwards = useSshRoutedPagePortForwards(worktreeId, sshRouted)
-  const sshRoutedExternalUrl = sshRouted
-    ? (url: string) => getSshRoutedOpenableExternalUrl(url, sshPortForwards)
-    : undefined
   const openExternalUrl = (url: string): void =>
     sshRouted ? openSshRoutedUrlInSystemBrowser(url, sshPortForwards) : void openSystemHttpLink(url)
-  const externalUrl = (sshRoutedExternalUrl ?? getOpenableExternalUrl)(liveBrowserUrl)
+  const { sshRoutedExternalUrl, resolveOpenExternal } = createBrowserPageExternalOpeners(
+    sshRouted,
+    sshPortForwards,
+    openExternalUrl
+  )
   const currentBrowserUrl = toDisplayUrl(liveBrowserUrl)
   // A file: page in this webview is always this machine's file, even in an SSH workspace.
   const shareableArtifactFile = getShareableBrowserArtifactFile(currentBrowserUrl)
-  const failedNavigationUrl = browserTab.loadError?.validatedUrl ?? currentBrowserUrl
   const failureExternalUrl = (sshRoutedExternalUrl ?? normalizeExternalBrowserUrl)(
-    failedNavigationUrl
+    browserTab.loadError?.validatedUrl ?? currentBrowserUrl
   )
   const showFailureOverlay = Boolean(browserTab.loadError) && !isBlankTab
 
@@ -366,7 +367,8 @@ export function BrowserPagePane({
         markupCancel={toolSwitch.exit}
         shareableArtifactFile={shareableArtifactFile}
         currentBrowserUrl={currentBrowserUrl}
-        onOpenExternal={externalUrl ? () => openExternalUrl(externalUrl) : null}
+        liveBrowserUrl={liveBrowserUrl}
+        resolveOpenExternal={resolveOpenExternal}
         isBlankTab={isBlankTab}
         resourceNotice={resourceNotice}
         setResourceNotice={setResourceNotice}
@@ -397,10 +399,8 @@ export function BrowserPagePane({
               isBlankTab={isBlankTab}
               containerRef={containerRef}
               markupPortalContainer={pageViewport?.content ?? null}
-              // Why: a preset page box keeps its size, so a footer below it can take pane height without relayout.
-              markupControlsContainer={
-                browserTab.viewportPresetId ? (pageViewport?.shell ?? null) : null
-              }
+              // Why: a fixed-size page box keeps its size, so a footer below it can take pane height without relayout.
+              markupControlsContainer={hasFixedViewport ? (pageViewport?.shell ?? null) : null}
               browserOverlayViewport={browserOverlayViewport}
               worktreeId={worktreeId}
               importProfileId={sessionProfileId}

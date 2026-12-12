@@ -140,6 +140,7 @@ export function BotAppBrowserWait({
   line,
   onClose,
   onOpenAgain,
+  openAgainAction,
   footer
 }: {
   logo: React.ReactNode
@@ -147,6 +148,7 @@ export function BotAppBrowserWait({
   onClose: () => void
   /** None until the sign-in page's address is known. */
   onOpenAgain?: () => void
+  openAgainAction?: React.ReactNode
   footer?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -170,10 +172,12 @@ export function BotAppBrowserWait({
           >
             {t('bots.apps.close', 'Close')}
           </Button>
-          <Button variant="outline" size="sm" disabled={!onOpenAgain} onClick={onOpenAgain}>
-            <ExternalLink />
-            {t('bots.apps.openPageAgain', 'Open page again')}
-          </Button>
+          {openAgainAction ?? (
+            <Button variant="outline" size="sm" disabled={!onOpenAgain} onClick={onOpenAgain}>
+              <ExternalLink />
+              {t('bots.apps.openPageAgain', 'Open page again')}
+            </Button>
+          )}
         </>
       }
       footer={footer}

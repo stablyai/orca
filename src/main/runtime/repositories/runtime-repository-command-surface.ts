@@ -6,6 +6,10 @@ import type {
   RuntimeRepositoryHooksSurface,
   RuntimeRepositoryIssueCommandSurface
 } from './lazy-runtime-repository-review-commands'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../shared/repository/repo-types'
+import { getProjectGroupSubtreeIds } from '../../../shared/project/groups/project-groups'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeNestedRepoImport } from './runtime-nested-repo-import'
 import type { RuntimeProjectGroupController } from './runtime-project-group-controller'
 import type { RuntimeProjectHostSetupController } from './runtime-project-host-setup-controller'
@@ -49,7 +53,7 @@ export type RuntimeRepositoryCommandSurface = {
   listSparsePresets: RuntimeRepositorySparsePresets['list']
   saveSparsePreset: RuntimeRepositorySparsePresets['save']
   removeSparsePreset: RuntimeRepositorySparsePresets['remove']
-  addRepo: RuntimeRepositoryRegistrationController['add']
+  addRepo: (...args: Parameters<RuntimeRepositoryRegistrationController['add']>) => Promise<Repo>
   createRepo: RuntimeRepositoryRegistrationController['create']
   getDefaultCreateProjectParent: RuntimeRepositoryRegistrationController['defaultCreateParent']
   cloneRepo: RuntimeRepositoryCloneController['clone']
@@ -99,6 +103,10 @@ type RuntimeRepositoryCommandOwners = {
 
 export function installRuntimeRepositoryCommandSurface(
   target: RuntimeRepositoryCommandSurface & {
+    assertNoLiveChildWorker: (
+      targetIds: string | readonly string[],
+      hostId?: ExecutionHostId
+    ) => void
     readonly repositoryForkBackfill: Pick<
       RuntimeRepositoryForkBackfill,
       keyof RuntimeRepositoryForkBackfill
@@ -138,12 +146,26 @@ export function installRuntimeRepositoryCommandSurface(
     createProjectGroup: groups.createGroup.bind(groups),
     updateProjectGroup: groups.updateGroup.bind(groups),
     updateProjectGroups: groups.updateGroups.bind(groups),
-    deleteProjectGroup: groups.deleteGroup.bind(groups),
+    deleteProjectGroup: async (groupId) => {
+      const deleted = getProjectGroupSubtreeIds(groups.listGroups(), groupId)
+      const ids = groups
+        .listFolderWorkspaces()
+        .filter((f) => deleted.has(f.projectGroupId))
+        .map((f) => folderWorkspaceKey(f.id))
+      if (ids.length > 0) {
+        target.assertNoLiveChildWorker(ids)
+      }
+      return groups.deleteGroup(groupId)
+    },
     moveProjectToGroup: groups.moveProject.bind(groups),
     createFolderWorkspace: groups.createFolderWorkspace.bind(groups),
     getFolderWorkspacePathStatus: groups.getFolderPathStatus.bind(groups),
     updateFolderWorkspace: groups.updateFolderWorkspace.bind(groups),
-    deleteFolderWorkspace: groups.deleteFolderWorkspace.bind(groups),
+    deleteFolderWorkspace: (id, opts) =>
+      groups.deleteFolderWorkspace(id, {
+        ...opts,
+        assertNoLiveChildWorker: target.assertNoLiveChildWorker.bind(target)
+      }),
     scanNestedRepos: nested.scan.bind(nested),
     importNestedRepos: nested.import.bind(nested),
     browseServerDir: server.browseDirectory.bind(server),
@@ -152,8 +174,12 @@ export function installRuntimeRepositoryCommandSurface(
     saveSparsePreset: sparse.save.bind(sparse),
     removeSparsePreset: sparse.remove.bind(sparse),
     addRepo: async (...args: Parameters<typeof registrations.add>) => {
-      const repo = await registrations.add(...args)
+      const { repo, created } = await registrations.add(...args)
       void target.repositoryForkBackfill.enqueue([repo])
+      // Plain Add project commits here; setup flows that can still roll back start this after linking.
+      if (created) {
+        void host.restoreOrphanedChats(repo)
+      }
       return repo
     },
     createRepo: async (...args: Parameters<typeof registrations.create>) => {
@@ -187,6 +213,7 @@ export function installRuntimeRepositoryCommandSurface(
     getRepoSlug: reviews.getRepoSlug.bind(reviews),
     getRepoUpstream: reviews.getRepoUpstream.bind(reviews),
     getRepoPRForBranch: reviews.getRepoPRForBranch.bind(reviews),
+    detectHostedReviewProvider: reviews.detectHostedReviewProvider.bind(reviews),
     getHostedReviewForBranch: reviews.getHostedReviewForBranch.bind(reviews),
     getHostedReviewCreationEligibility: reviews.getHostedReviewCreationEligibility.bind(reviews),
     createHostedReview: reviews.createHostedReview.bind(reviews),

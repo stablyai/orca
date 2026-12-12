@@ -495,6 +495,15 @@ describe('Orca journal session scanner & search indexing', () => {
         recentPerAgent: Number.POSITIVE_INFINITY,
         listings: new SessionSearchDirectoryListings()
       })
+      // A recent pass leaves the older chat undiscovered; that must not degrade the journal root.
+      const recentPass = await runSessionSearchPass({
+        store: searchStore,
+        roots,
+        full: false,
+        recentPerAgent: 1,
+        listings: new SessionSearchDirectoryListings()
+      })
+      expect(recentPass.degradedRoots).toEqual([])
 
       const toResponse = (
         raw: ReturnType<SessionSearchEngine['search']>
@@ -809,7 +818,8 @@ describe('Orca journal session scanner & search indexing', () => {
       const unredacted = searchSessionService({ query: 'snippet' }, 'relay', undefined, {
         redact: false
       })
-      const mobileProjected = await searchWithStructuredOwners(unredacted, {
+      const mobileProjected = await searchWithStructuredOwners(() => unredacted, {
+        query: 'snippet',
         transport: 'relay',
         opensChat: OPENS_EVERY_STRUCTURED_CHAT
       })
@@ -822,8 +832,9 @@ describe('Orca journal session scanner & search indexing', () => {
 
       // When ownership host installation fails or a client skips projection, journal hits stay hidden.
       const hostFailed = await searchWithStructuredOwners(
-        searchSessionService({ query: 'snippet' }, 'relay', undefined, { redact: false }),
+        () => searchSessionService({ query: 'snippet' }, 'relay', undefined, { redact: false }),
         {
+          query: 'snippet',
           ensureHost: async () => {
             throw new Error('host unavailable')
           },

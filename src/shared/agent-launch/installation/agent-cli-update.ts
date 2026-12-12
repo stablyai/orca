@@ -47,11 +47,23 @@ export type AgentCliUpdate = {
   agent: AgentCliUpdateAgent
   installedVersion: string
   latestVersion: string
-  /** What Update runs, or, when `runnable` is false, what the user runs themselves. */
+  /** What Update runs; when `runnable` is false, what the user runs themselves, or a bare http(s) URL naming the page they update from. */
   command: string
   runnable: boolean
   /** Newest first, each brought by the latest release; absent from hosts that predate it. */
   models?: AgentCliModelRequirement[]
+}
+
+/** What the user does for an update Orca can't run: run a command, or open a page. */
+export type AgentCliManualUpdate = { command: string } | { url: string }
+
+export function agentCliManualUpdate(update: AgentCliUpdate): AgentCliManualUpdate | null {
+  if (update.runnable) {
+    return null
+  }
+  return /^https?:\/\/\S+$/i.test(update.command)
+    ? { url: update.command }
+    : { command: update.command }
 }
 
 export type AgentCliUpdateRunResult =
@@ -59,8 +71,20 @@ export type AgentCliUpdateRunResult =
   /** `command` is set once Orca ran one; absent when nothing ran or the host predates it. */
   | { ok: false; output: string; command?: string }
 
-/** `agentCliUpdate.check`'s answer; `current` (absent from older hosts) names agents read at their latest release. */
+/** Models on Orca's list that even the newest release on this install channel does not yet bring. */
+export type AgentCliChannelLag = {
+  agent: AgentCliUpdateAgent
+  installedVersion: string
+  channelLatestVersion: string
+  /** Newest first. */
+  models: AgentCliModelRequirement[]
+  /** Command to switch to a faster channel that satisfies these models, when one exists. */
+  switchCommand?: string
+}
+
+/** `agentCliUpdate.check`'s answer; `current` and `channelLags` are absent from older hosts (or omitted when empty). */
 export type AgentCliUpdateCheckResult = {
   updates: AgentCliUpdate[]
   current?: AgentCliUpdateAgent[]
+  channelLags?: AgentCliChannelLag[]
 }

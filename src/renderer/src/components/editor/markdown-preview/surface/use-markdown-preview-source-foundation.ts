@@ -1,3 +1,5 @@
+import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { computeEditorFontSize } from '../../../../../../shared/editor/editor-font-zoom'
@@ -17,6 +19,14 @@ import {
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { usePreserveSectionDuringExternalEdit } from '../viewport/usePreserveSectionDuringExternalEdit'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 
 export function useMarkdownPreviewSourceFoundation({
   content,
@@ -54,15 +64,15 @@ export function useMarkdownPreviewSourceFoundation({
   const [searchRevision, setSearchRevision] = useState(0)
   const [activeMatchIndex, setActiveMatchIndex] = useState(-1)
   const isMac = navigator.userAgent.includes('Mac')
-  const openFile = useAppStore((s) => s.openFile)
-  const activateMarkdownLink = useAppStore((s) => s.activateMarkdownLink)
-  const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
-  const setMarkdownViewMode = useAppStore((s) => s.setMarkdownViewMode)
+  const openFile = appStoreActions.openFile
+  const activateMarkdownLink = appStoreActions.activateMarkdownLink
+  const openMarkdownPreview = appStoreActions.openMarkdownPreview
+  const setMarkdownViewMode = appStoreActions.setMarkdownViewMode
   const frontmatterVisibleByFile = useAppStore((s) => s.markdownFrontmatterVisible)
-  const addDiffComment = useAppStore((s) => s.addDiffComment)
-  const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
-  const updateDiffComment = useAppStore((s) => s.updateDiffComment)
-  const clearDeliveredDiffComments = useAppStore((s) => s.clearDeliveredDiffComments)
+  const addDiffComment = appStoreActions.addDiffComment
+  const deleteDiffComment = appStoreActions.deleteDiffComment
+  const updateDiffComment = appStoreActions.updateDiffComment
+  const clearDeliveredDiffComments = appStoreActions.clearDeliveredDiffComments
   const keybindings = useAppStore((s) => s.keybindings)
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const sourceOpenFile = useAppStore((s) =>
@@ -91,9 +101,34 @@ export function useMarkdownPreviewSourceFoundation({
   )
   const sourceRoutingWorktreeId = sourceWorktree?.id ?? resolvedSourceWorktreeId
   const runtimeOwnerId = resolvedSourceRuntimeEnvironmentId?.trim()
+  const folderWorkspaceRoot = useAppStore((s) => {
+    if (!sourceRoutingWorktreeId) {
+      return null
+    }
+    const scope = parseWorkspaceKey(sourceRoutingWorktreeId)
+    if (scope?.type !== 'folder') {
+      return null
+    }
+    const hostId = runtimeOwnerId
+      ? toRuntimeExecutionHostId(runtimeOwnerId)
+      : sourceOpenFile?.externalSshTargetId
+        ? toSshExecutionHostId(sourceOpenFile.externalSshTargetId)
+        : (sourceOpenFile?.operationProvenance?.generation.route.executionHostId ??
+          getResolvedExecutionHostIdForWorktree(s, sourceRoutingWorktreeId))
+    if (!hostId) {
+      return null
+    }
+    const resolved = resolveQualifiedIndexedFolderWorkspace(s, scope.folderWorkspaceId, hostId)
+    return resolved.kind === 'selected' ? resolved.value.workspace.folderPath : null
+  })
+  const hasOutsideWorkspaceAuthority = Boolean(
+    sourceOpenFile?.terminalArtifactGrantId ||
+    (sourceOpenFile?.externalSshTargetId && sourceOpenFile.relativePath === filePath)
+  )
   const worktreeRoot =
     sourceWorktree?.path ??
-    (sourceRoutingWorktreeId
+    folderWorkspaceRoot ??
+    (sourceRoutingWorktreeId && !hasOutsideWorkspaceAuthority
       ? deriveMarkdownPreviewSourceRoot(filePath, sourceOpenFile?.relativePath)
       : null)
   const { connectionId: sourceConnectionId, runtimeContext: imageRuntimeContext } =
@@ -121,13 +156,18 @@ export function useMarkdownPreviewSourceFoundation({
     }
     return getMarkdownPreviewSourceRelativePath(filePath, sourceWorktree.path)
   }, [filePath, sourceWorktree])
-  const markdownComments = useMemo(
-    () =>
-      (allDiffComments ?? []).filter(
-        (comment) => comment.filePath === sourceRelativePath && isMarkdownComment(comment)
-      ),
-    [allDiffComments, sourceRelativePath]
-  )
+  const markdownComments = useMemo(() => {
+    if (sourceRelativePath === null) {
+      return []
+    }
+    const matchesPath = pathSpellingMatcher(
+      sourceRelativePath,
+      lazyWorktreeHostFoldsUnicodeSpellings(sourceRoutingWorktreeId)
+    )
+    return (allDiffComments ?? []).filter(
+      (comment) => isMarkdownComment(comment) && matchesPath(comment.filePath)
+    )
+  }, [allDiffComments, sourceRelativePath, sourceRoutingWorktreeId])
   const editorFontZoomLevel = useAppStore((s) => s.editorFontZoomLevel)
   const editorFontSize = computeEditorFontSize(14, editorFontZoomLevel)
   const isDark = useDocumentDarkTheme()

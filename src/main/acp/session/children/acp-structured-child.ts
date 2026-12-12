@@ -1,6 +1,9 @@
+import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionProviderOpenResult } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import type { StructuredAgentSessionSetOptionInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { isAutoPermissionOmitted } from '../../launch/acp-launch-permission-modes'
+import { acpRunningPermission } from '../../options/acp-live-permission-mode'
 import { AcpAgentError } from '../../transport/acp-errors'
 import { acpAuthenticationRequired, acpSignInRequiredFailure } from '../../turns/acp-prompt-failure'
 import type { AcpStructuredSession } from '../acp-structured-session-contract'
@@ -36,8 +39,14 @@ export type AcpStructuredChild = Pick<
   prompts: AcpStructuredSession['prompts']
   childStops?: AcpStructuredSession['childStops']
   unbindReadingControl?: () => void
-  open: (signal: AbortSignal) => Promise<StructuredAgentSessionProviderOpenResult>
+  open: (
+    signal: AbortSignal,
+    options?: { allowAutoFallback?: boolean }
+  ) => Promise<StructuredAgentSessionProviderOpenResult>
+  autoUnavailableByPolicy?: boolean
   resumed?: boolean
+  /** True once an unpooled child's login was retired (e.g. account switch or direct-login change). */
+  loginInvalidated?: boolean
   closing?: Promise<boolean>
   releaseSpawnWindow?: () => void
   dispose: () => void
@@ -47,6 +56,45 @@ export function isAcpReadySession(
   session: AcpStructuredChild | null | undefined
 ): session is AcpStructuredSession & AcpStructuredChild {
   return session != null && session.lane !== null && session.turns !== null
+}
+
+/** A fresh child keeps a session loss its agent can only recover from by resuming the chat. */
+export function acpKeepsSessionAfterLoss(child: AcpStructuredChild, error: Error): boolean {
+  return !child.resumed && child.spec.dialect.sessionLossNeedsResume?.(error) === true
+}
+
+/** A ready child whose agent takes a send now, reading it with the messages already waiting. */
+export function takesSteer(session: AcpStructuredChild | undefined): boolean {
+  return isAcpReadySession(session) && session.turns.takesPromptSteer
+}
+
+export function acpRunningPermissionMode(
+  session: AcpStructuredChild | undefined
+): AgentChatPermissionChoice | undefined {
+  return isAcpReadySession(session) ? (acpRunningPermission(session) ?? undefined) : undefined
+}
+
+export function isAcpPermissionModeRefusedByPolicy(
+  session: AcpStructuredChild | undefined,
+  mode: AgentChatPermissionChoice
+): boolean {
+  if (!isAcpReadySession(session) || mode !== 'auto') {
+    return false
+  }
+  if (session.autoUnavailableByPolicy) {
+    return true
+  }
+  const config = session.spec.permissionModeConfig
+  const requested = session.permissionModes?.auto ?? config?.values.auto
+  return Boolean(
+    config?.checkAutoOffered &&
+    requested &&
+    isAutoPermissionOmitted(
+      session.options.configOptions,
+      session.options.permissionConfigId(),
+      requested
+    )
+  )
 }
 
 export function canSetAcpOptionWhileIdle(

@@ -9,9 +9,10 @@ import {
   type DeviceOrcaAccount,
   type PairedDeviceTypist
 } from './pairing/device-entry'
+import type { PairedDevicesChange } from './pairing/device-registry-store'
 import type { DeviceSelfRpcContext } from '../core'
 import { pairedDeviceTypistOf } from './pairing/paired-device-typist'
-import { botSharePersonName } from '../../../../shared/bots/bot-home-of'
+import { botShareGivenName } from '../../../../shared/bots/bot-home-of'
 import { viewerDeviceOfView } from '../../../bots/team-share/teammate-view-caller'
 import type {
   DelegatedPhone,
@@ -62,12 +63,16 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     return { status: this.revokeDevicesNow([device]) ? 'revoked' : 'cleanup_failed' }
   }
 
-  private readPairingDevices(): readonly DeviceEntry[] {
+  protected readPairingDevices(): readonly DeviceEntry[] {
     const registry = this.deviceRegistry
     if (!registry?.isReadable()) {
       throw new Error('The server could not read its saved pairings.')
     }
     return registry.listDevices({ fresh: true })
+  }
+
+  protected revokeDeviceEntry(device: DeviceEntry): boolean {
+    return this.revokeDevicesNow([device])
   }
 
   async revokeMobileDevice(deviceId: string): Promise<boolean> {
@@ -76,8 +81,10 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   }
 
   /** Every removal counts, a cascade or a disk edit too, so relayed servers drop that phone. */
-  protected override announcePairedDevicesChanged(): void {
-    this.queueRelayPhonesChanged()
+  protected override announcePairedDevicesChanged(change?: PairedDevicesChange): void {
+    if (!change?.labelOnly) {
+      this.queueRelayPhonesChanged()
+    }
     this.onPairedDevicesChanged?.()
   }
 
@@ -203,7 +210,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     const teammate = this.botShareDevices?.get(viewerDeviceOfView(deviceId) ?? deviceId)
     if (teammate) {
       const bot = this.runtime.bots.list().find((entry) => entry.id === teammate.botId)
-      return { id: teammate.accountId, name: botSharePersonName(bot ?? {}, teammate.accountId) }
+      return { id: teammate.accountId, name: botShareGivenName(bot ?? {}, teammate.accountId) }
     }
     const registry = this.deviceRegistry
     return registry

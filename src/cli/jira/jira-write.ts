@@ -11,6 +11,7 @@ import { readCommandBody } from '../arguments/command-body-input'
 import {
   getOptionalJsonFlag,
   getOptionalStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -74,9 +75,11 @@ async function applyUpdate(context: HandlerContext, updates: JiraIssueUpdate): P
 
 function requiredLabels(context: HandlerContext): string[] {
   const labels = [
-    ...new Set(getRepeatedStringFlag(context.flags, 'label').map((value) => value.trim()))
+    ...new Set(
+      getPresentNonBlankRepeatedStringFlag(context.flags, 'label').map((value) => value.trim())
+    )
   ]
-  if (!labels.length || labels.some((label) => !label || /\s/.test(label))) {
+  if (!labels.length || labels.some((label) => /\s/.test(label))) {
     throw new RuntimeClientError(
       'invalid_argument',
       '--label is required and each label must be nonempty without whitespace.'

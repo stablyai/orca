@@ -1,5 +1,5 @@
 import type { AppState } from '@/store/types'
-import { joinPath } from '@/lib/path'
+import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   conflictOverviewView,
@@ -25,7 +25,7 @@ export function createEditorPanelDraftSelector(
   const overviewPaths =
     activeFile?.mode === 'conflict-review' && !activeFile.conflictReview?.selectedFileId
       ? (activeFile.conflictReview?.entries ?? []).map((entry) =>
-          joinPath(activeFile.filePath, entry.path)
+          joinGitFilePath(activeFile.filePath, entry.path)
         )
       : []
   // Resolve overview drafts through record view IDs; server file IDs need not equal paths.

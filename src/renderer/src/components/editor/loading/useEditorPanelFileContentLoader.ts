@@ -39,6 +39,7 @@ import {
   acquireEditorFileOperation,
   isSameEditorFileOperationIdentity
 } from '@/lib/editor/file-operations/editor-file-operation-owner'
+import { whenFloatingWorkspacePathResolved } from './when-floating-workspace-path-resolved'
 
 export function useEditorPanelFileContentLoader({
   fileLoadRetryAttemptsRef,
@@ -80,6 +81,7 @@ export function useEditorPanelFileContentLoader({
         }
       }
       try {
+        await whenFloatingWorkspacePathResolved(worktreeId)
         const resolvedConnectionId = getConnectionIdForFile(worktreeId ?? null, filePath)
         const connectionId = resolvedConnectionId ?? undefined
         const liveAtStart = useAppStore.getState().openFiles.find((file) => file.id === id)
@@ -222,10 +224,12 @@ export function useEditorPanelFileContentLoader({
           terminalArtifactGrantId: readGrantId,
           expectedEnvironmentPairingRevision: readGrantPairing,
           pageOversizedBinary: true,
+          // Why: only an editable tab can show a notebook in the notebook view; raw views keep 50 MB.
+          notebookLimit: restoredOpenFile !== undefined && !restoredOpenFile.readOnly,
           ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
         }
         const readPathKey = `${readScope ?? ''}::${filePath}`
-        const key = `${readPathKey}::${JSON.stringify(acquisition?.provenance)}::${access?.kind ?? ''}${allowPagedPreview ? '' : '::editable'}${options?.wakeWslDistro ? '::wake' : ''}`
+        const key = `${readPathKey}::${JSON.stringify(acquisition?.provenance)}::${access?.kind ?? ''}${allowPagedPreview ? '' : '::editable'}${options?.wakeWslDistro ? '::wake' : ''}${readArgs.notebookLimit ? '::notebook' : ''}`
         const result = await readEditorPanelFileContent(key, options, () =>
           readEditorCsvFileContent(readArgs, allowPagedPreview)
         )

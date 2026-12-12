@@ -1,7 +1,8 @@
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path'
 import { firstWindowsPathEnvKey } from '../launch/cli-runtime-pairing-inputs'
-import { getFnmDefaultAliasDirectories } from './fnm-default-alias-dirs'
+import { fnmDefaultAliasDirectories, getFnmPathSeedDirectories } from './fnm-default-alias-dirs'
+import { getWindowsPackageManagerBinDirectories } from './windows-append-only-seed-dirs'
 import { getNvmVersionDirectories, nvmVersionDirectories } from './nvm-version-directories'
 import { runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
 import { getSystemCliInstallDirectories } from './system-cli-install-dirs'
@@ -126,11 +127,15 @@ function findFirstExecutable(
   return runCliFsReadsSync(firstRunnable(platform, directories, executableNames))
 }
 
-function getBaseVersionManagerDirectories(platform: NodeJS.Platform, homePath: string): string[] {
+function getBaseVersionManagerDirectories(
+  platform: NodeJS.Platform,
+  homePath: string,
+  fnmDirectories: string[]
+): string[] {
   const directories = [
     join(homePath, '.volta', 'bin'),
     join(homePath, '.asdf', 'shims'),
-    ...getFnmDefaultAliasDirectories(platform, homePath),
+    ...fnmDirectories,
     join(homePath, '.local', 'share', 'mise', 'shims')
   ]
 
@@ -143,9 +148,7 @@ function getBaseVersionManagerDirectories(platform: NodeJS.Platform, homePath: s
     directories.push(join(homePath, 'AppData', 'Local', 'agy', 'bin'))
     // Qwen Code's standalone Windows installer places its qwen.cmd shim here.
     directories.push(join(homePath, 'AppData', 'Local', 'qwen-code', 'bin'))
-    directories.push(join(homePath, 'AppData', 'Roaming', 'npm'))
-    directories.push(join(homePath, 'AppData', 'Local', 'pnpm'))
-    directories.push(join(homePath, 'AppData', 'Local', 'Yarn', 'bin'))
+    directories.push(...getWindowsPackageManagerBinDirectories(homePath))
   } else {
     directories.push(join(homePath, '.local', 'bin'))
     // pnpm global bins vary by platform, unlike npm’s ~/.local/bin.
@@ -166,7 +169,8 @@ function getVersionManagerDirectories(
   homePath: string,
   executableNames: string[]
 ): string[] {
-  const directories = getBaseVersionManagerDirectories(platform, homePath)
+  const fnmDirectories = getFnmPathSeedDirectories(platform, homePath)
+  const directories = getBaseVersionManagerDirectories(platform, homePath, fnmDirectories)
   const firstNvmMatch = findFirstExecutable(
     platform,
     getNvmVersionDirectories(homePath),
@@ -180,9 +184,10 @@ function getVersionManagerDirectories(
 
 // Share native/WSL ordering: version-manager bins must precede system Homebrew/npm/snap installs.
 function* cliInstallDirectories(platform: NodeJS.Platform, homePath: string): CliFsReads<string[]> {
+  const fnmDirectories = yield* fnmDefaultAliasDirectories(platform, homePath)
   return [
     ...(yield* nvmVersionDirectories(homePath)),
-    ...getBaseVersionManagerDirectories(platform, homePath),
+    ...getBaseVersionManagerDirectories(platform, homePath, fnmDirectories),
     ...getSystemCliInstallDirectories(platform, homePath)
   ]
 }

@@ -8,6 +8,8 @@ import { useAppStore } from '@/store/index'
 import type { OrcaManagedAuthGateState } from '../../../../shared/orca-profiles/orca-managed-policy'
 import { isManagedAuthBlocked } from '../../../../shared/orca-profiles/orca-managed-auth-gate'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from './OrcaSignInProgress'
+import { ManagedSignInGateStatusError } from './ManagedSignInGateStatusError'
+import { appStoreActions } from '@/store/actions'
 
 function gateHeading(
   gate: OrcaManagedAuthGateState,
@@ -80,10 +82,12 @@ export function ManagedSignInGate({
 } = {}): React.JSX.Element | null {
   const t = useTranslate()
   const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
-  const fetchAuthStatus = useAppStore((state) => state.fetchOrcaProfileAuthStatus)
-  const refreshAuth = useAppStore((state) => state.refreshCurrentOrcaProfileAuth)
-  const selectOrg = useAppStore((state) => state.selectOrcaProfileOrg)
-  const signOut = useAppStore((state) => state.signOutCurrentOrcaProfile)
+  const authStatusError = useAppStore((state) => state.orcaProfileAuthStatusError)
+  const fetchAuthStatus = appStoreActions.fetchOrcaProfileAuthStatus
+  const refreshAuth = appStoreActions.refreshCurrentOrcaProfileAuth
+  const selectOrg = appStoreActions.selectOrcaProfileOrg
+  const signOut = appStoreActions.signOutCurrentOrcaProfile
+  const [retryingStatus, setRetryingStatus] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [switchingOrg, setSwitchingOrg] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -95,6 +99,21 @@ export function ManagedSignInGate({
   }, [authStatus, fetchAuthStatus])
 
   if (authStatus === null && window.api.orcaProfiles?.initialManagedDevice === true) {
+    if (authStatusError) {
+      return (
+        <ManagedSignInGateStatusError
+          contained={contained}
+          error={authStatusError}
+          retrying={retryingStatus}
+          onRetry={() => {
+            setRetryingStatus(true)
+            void fetchAuthStatus().finally(() => {
+              setRetryingStatus(false)
+            })
+          }}
+        />
+      )
+    }
     return (
       <SecuritySurface>
         <div
