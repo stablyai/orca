@@ -263,6 +263,11 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     await refuseRealtimeSchedulingUnderZeroRtTime()
   }
   await codexRolloutReady
+  if (state.isServeMode) {
+    // Headless serve never registers core IPC handlers, so boot the opt-in Bun runtime here, before helpers spawn.
+    const { startBunAotRuntime } = await import('./bun-aot-runtime-boot')
+    await startBunAotRuntime(store).ready
+  }
   await composeDesktopCore(state.core, {
     store,
     paths: {
