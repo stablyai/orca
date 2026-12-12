@@ -10,10 +10,27 @@ import { writeRuntimeRestartMarker } from '../../runtime/rpc/server/runtime-rest
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import type { Store } from '../../persistence/loading-store/store'
 import { withinProfilePersistenceDeadline } from '../../orca-profiles/storage/profile-persistence-deadline'
+import { quitProcess } from './process-quit-request'
+
+let beforeRelaunchHook: (() => void | Promise<void>) | undefined
+
+export function setBeforeRelaunchHook(hook: (() => void | Promise<void>) | undefined): void {
+  beforeRelaunchHook = hook
+}
+
+/** Restart through normal quit so daemon terminals survive for reattachment; main-owned prompts share this with app:restart. */
+export async function restartApp(reason: AppRelaunchReason): Promise<void> {
+  relaunchApp(reason)
+  await runBeforeRelaunchCleanup(beforeRelaunchHook)
+  await announceRuntimeRelaunch()
+  // Normal quit flushes daemon checkpoints and telemetry.
+  setTimeout(quitProcess, 150)
+}
 
 export type AppRelaunchReason =
   | 'admin-restart'
   | 'gpu-fallback'
+  | 'installed-bundle-replaced'
   | 'profile-switch'
   | 'profile-transfer'
   | 'renderer-request'

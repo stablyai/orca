@@ -38,6 +38,7 @@ import {
   applyModelLanguage
 } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
+import { registerNavigationModelContext } from '@/lib/editor/navigation/monaco-code-navigation'
 import { useEditorModelRekeyCarry } from '../model-lifetime/identity/editor-model-rekey-carry'
 import { useUnownedEditorModelDisposal } from '../model-lifetime/retention/use-unowned-editor-model-disposal'
 import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-model-line-ending'
@@ -134,6 +135,30 @@ export default function MonacoEditor({
     () => toEditorModelUri(filePath, modelOwnerKey),
     [filePath, modelOwnerKey]
   )
+  useEffect(() => {
+    if (!mountedEditor || !worktreeId) {
+      return
+    }
+    const registerCurrent = (): (() => void) => {
+      const model = mountedEditor.getModel()
+      return model
+        ? registerNavigationModelContext(model.uri.toString(), {
+            worktreeId,
+            filePath,
+            relativePath
+          })
+        : () => {}
+    }
+    let unregister = registerCurrent()
+    const modelSub = mountedEditor.onDidChangeModel(() => {
+      unregister()
+      unregister = registerCurrent()
+    })
+    return () => {
+      modelSub.dispose()
+      unregister()
+    }
+  }, [mountedEditor, modelUri, worktreeId, filePath, relativePath])
   useEditorModelRekeyCarry(fileId, modelUri)
   useUnownedEditorModelDisposal(modelUri, modelOwnerKey === unownedModelOwnerKey)
   useNewModelLineEnding(mountedEditor, modelUri, fileId, language)

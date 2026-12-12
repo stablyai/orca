@@ -78,7 +78,11 @@ function BrowserUseSetupContent({
     parsedHostId?.kind === 'ssh'
       ? ({ kind: 'ssh', sshTargetId: parsedHostId.targetId, hostLabel } as const)
       : parsedHostId?.kind === 'runtime'
-        ? ({ kind: 'remote-runtime', hostLabel } as const)
+        ? ({
+            kind: 'remote-runtime',
+            hostLabel,
+            environmentId: parsedHostId.environmentId
+          } as const)
         : ({ kind: 'local' } as const)
 
   const skillRuntime = useActiveProjectSkillRuntime(hostId)

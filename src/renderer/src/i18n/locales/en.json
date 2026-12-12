@@ -603,7 +603,8 @@
         "sshHostDisconnected": "This page is no longer connected through its SSH host. Reconnect and try again.",
         "pageChanged": "This page closed or changed profile during the import. Try again.",
         "noCookiesForSites": "No cookies found for {{sites}}.",
-        "serverCantImportSites": "Update Orca on this server to import chosen sites."
+        "serverCantImportSites": "Update Orca on this server to import chosen sites.",
+        "noRefreshSource": "There is no browser import to refresh for this profile."
       },
       "notice": {
         "failed": "Cookie import failed: {{reason}}",
@@ -614,6 +615,15 @@
       "sshPage": {
         "stored": "Stored in the browser for {{host}}.",
         "googleCookiesSkipped": "Google cookies were not imported. Open a page that browses through {{host}}, then sign into Google."
+      },
+      "agentPrompt": {
+        "titleSingle": "An agent wants your {{site}} sign-in",
+        "titleMany": "An agent wants sign-ins for {{count}} sites",
+        "importSingle": "Import {{site}} cookies from {{source}} into this profile. Other sites aren't touched.",
+        "importMany": "Import cookies for {{sites}} from {{source}} into this profile. Other sites aren't touched.",
+        "refreshSingle": "Refresh {{site}} cookies from {{source}} into this profile. Other sites aren't touched.",
+        "refreshMany": "Refresh cookies for {{sites}} from {{source}} into this profile. Other sites aren't touched.",
+        "deny": "Don't allow"
       }
     },
     "passwords": {
@@ -876,13 +886,71 @@
       "passwordsFailed": "Passwords couldn't be imported.",
       "passwordsFailedShort": "Passwords couldn't be imported",
       "passwordsUndecryptableCsvHint": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
-      "passwordsUnsupportedBrowser": "Passwords can't be imported directly from {{browser}}."
+      "passwordsUnsupportedBrowser": "Passwords can't be imported directly from {{browser}}.",
+      "sites": {
+        "label": "Sites",
+        "all": "All sites",
+        "chosen": "Choose…",
+        "search": "Search sites in {{browser}}",
+        "searchLabel": "Search sites",
+        "loading": "Reading sites…",
+        "empty": "No sites with cookies in {{browser}}",
+        "noMatches": "No matching sites",
+        "ssoHint": "Sites that sign in through another site, like Google, need that site too.",
+        "count_one": "{{count}} site chosen.",
+        "count_other": "{{count}} sites chosen.",
+        "truncated": "Showing {{shown}} of {{total}} sites. Search to find more.",
+        "cap": "You can choose up to {{max}} sites.",
+        "cookieCount_one": "{{count}} cookie",
+        "cookieCount_other": "{{count}} cookies"
+      }
     },
     "docPreview": {
       "permissionRequired": "This file needs permission before the preview can read it."
     },
     "popup": {
       "unknownOrigin": "unknown"
+    },
+    "signInImport": {
+      "title": "Signed in to {{site}} in {{browser}}?",
+      "detail": "Import {{site}} cookies from {{browser}} ({{profile}}) to use that login here. Other sites stay as they are.",
+      "never": "Don’t ask for this site",
+      "importing": "Importing…",
+      "retry": "Try again",
+      "import": "Import from {{browser}}",
+      "notNow": "Not now",
+      "imported_one": "Imported {{count}} {{site}} cookie from {{browser}}",
+      "imported_other": "Imported {{count}} {{site}} cookies from {{browser}}",
+      "importedCount_one": "Imported {{countLabel}} {{site}} cookie from {{browser}}",
+      "importedCount_other": "Imported {{countLabel}} {{site}} cookies from {{browser}}",
+      "settingLabel": "Suggest importing logins on sign-in pages",
+      "settingDescription": "When a sign-in page opens and another browser on this computer has newer cookies for that site, offer to import just that site."
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "Update Orca on this server to refresh imported cookies."
+      },
+      "actionShort": "Refresh",
+      "menuItem": "Refresh from {{source}}",
+      "rowAllSites": "all sites",
+      "rowSiteCount_one": "{{count}} site",
+      "rowSiteCount_other": "{{count}} sites",
+      "justNow": "just now",
+      "rowRefreshed": "refreshed {{time}}",
+      "rowImported": "imported {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_one": "Refreshed {{count}} site from {{source}}",
+        "refreshed_other": "Refreshed {{count}} sites from {{source}}",
+        "keptChanged_one": "Kept {{count}} site that changed in Orca: {{sites}}",
+        "keptChanged_other": "Kept {{count}} sites that changed in Orca: {{sites}}",
+        "moreSites": "{{sites}} +{{count}} more",
+        "refreshTheseToo": "Refresh these too",
+        "upToDate": "Already up to date",
+        "sourceMissingTitle": "{{source}} wasn't found",
+        "sourceMissingDescription": "Choose where to refresh from.",
+        "chooseSource": "Choose source…"
+      }
     }
   },
   "editor": {
@@ -2703,8 +2771,8 @@
     "pairedServerAccess": {
       "thisServer": "this server",
       "sectionTitle": "Messages from other computers",
-      "tooltip": "Agents on allowed computers can send messages and requests to bots here.",
-      "switchLabel": "Let agents on {{server}} message bots here",
+      "tooltip": "Always allow agents on a computer to message bots here without asking. When off, Orca asks each time.",
+      "switchLabel": "Always allow agents on {{server}} to message bots here",
       "updateServer": "Update Orca on {{server}}",
       "sharedAgent": "{{agent}} (shared)"
     },
@@ -3016,7 +3084,8 @@
         "docsLink": "Docs",
         "targetHost": "Bindings on host",
         "checkShort": "Check",
-        "emptyState": "No secrets yet"
+        "emptyState": "No secrets yet",
+        "hostUnsupported": "Update Orca on {{host}} to manage secrets there."
       },
       "hub": {
         "general": "General",
@@ -5260,7 +5329,6 @@
         "250e5b2dfb": "Enter",
         "74e2e1b3e4": "No matching files.",
         "722a21e1a8": "Loading files...",
-        "1cb6ef47b7": "Go to file...",
         "9e97f08d0f": "Search for a file to open",
         "ec31e058f7": "Go to file",
         "73b44e7bde": "Copy install command",
@@ -10324,7 +10392,7 @@
           "5f5142a62a": "Previous icon"
         },
         "AppearancePane": {
-          "b707773a0d": "When enabled, closing the window keeps Orca running in the system tray instead of quitting.",
+          "b707773a0d": "When enabled, closing the window keeps Orca running in the system tray instead of quitting. On Linux, if a system tray host cannot be confirmed, the window is minimized instead.",
           "0cd9b8228f": "Choose the app icon shown in the Dock and window switcher.",
           "61d842eca0": "Show the Orca Mobile shortcut in the sidebar. It remains available from Toolbox.",
           "dc29f3cc0d": "Sidebar",
@@ -12411,7 +12479,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "When enabled, closing the window keeps Orca running in the system tray instead of quitting.",
+            "4d5b9427b5": "When enabled, closing the window keeps Orca running in the system tray instead of quitting. On Linux, if a system tray host cannot be confirmed, the window is minimized instead.",
             "468448bba4": "watercolor",
             "f586abfa35": "blue",
             "651f35b2c6": "switcher",
@@ -14706,17 +14774,17 @@
           "description": "Links from the terminal, chat, and markdown join the browser without taking focus from where you clicked."
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "Terminal URL clicks",
-          "descriptionV2": "Control clicks on detected URLs printed in terminal panes and chat transcripts.",
+          "titleV2": "File and URL link clicks",
+          "descriptionV3": "Control clicks on detected file paths and URLs printed in terminal panes and chat transcripts.",
           "plainClickLabel": "Plain click",
-          "plainClickDescription": "Choose whether a left-click shows actions, opens the URL, or leaves it to the terminal. Cmd/Ctrl-click always opens directly.",
-          "plainClickAriaLabel": "Plain click URL behavior",
+          "plainClickDescriptionV2": "Choose whether a left-click shows actions, opens the link, or uses default behavior. Cmd/Ctrl-click always opens directly.",
+          "plainClickAriaLabelV2": "Plain click link behavior",
           "middleClickLabel": "Middle click",
           "middleClickDescription": "Choose what a mouse-wheel click does on a detected terminal URL.",
           "middleClickAriaLabel": "Middle click",
-          "actionsLabel": "Actions",
-          "openUrlLabel": "Open URL",
-          "leaveToTerminalLabel": "Leave to terminal"
+          "actionsLabelV2": "Show actions",
+          "openLinkLabel": "Open link",
+          "defaultBehaviorLabel": "Use default behavior"
         },
         "PluginConsentDialog": {
           "reconsent": "Changed since you approved it",
@@ -24654,15 +24722,17 @@
         "always": "Always allow {{server}}",
         "deny": "Deny",
         "once": "Allow once",
+        "alwaysAllow": "Always allow",
         "thisServer": "this server",
         "title": "{{from}} wants to message {{to}} on this computer",
-        "allow": "Allow",
         "notNow": "Not now",
         "serverTitle": "Let agents on {{server}} message bots here?",
         "serverTitlePills": "Let agents on <server>{{server}}</server> message bots here?"
       },
       "clientAsk": {
         "declined": "Declined",
+        "delivered": "Delivered",
+        "notAnswered": "Not answered",
         "notConnected": "Wasn’t connected",
         "pairedComputer": "Paired computer",
         "waitingForYou": "Waiting for you",
@@ -26833,7 +26903,11 @@
     "moreMatchesAvailable": "More matches may be available. Refine your search to narrow the results.",
     "recentValidationFailed": "Recent files could not be checked: {{error}}",
     "installRipgrepOnRemote": "Install <code>ripgrep</code> on the remote to enable fast, gitignore-aware listing:",
-    "scanTooLarge": "Quick Open scan too large ({{reason}})."
+    "scanTooLarge": "Quick Open scan too large ({{reason}}).",
+    "goToFileOrSymbolPlaceholder": "Go to file (or #symbol)...",
+    "workspaceSymbolsPrompt": "Type at least 2 characters after # to search symbols across the workspace.",
+    "workspaceSymbolsLoading": "Searching symbols...",
+    "workspaceSymbolsEmpty": "No matching symbols."
   },
   "checksPanel": {
     "commentsUnavailable": "Could not load comments.",
@@ -27776,8 +27850,6 @@
       },
       "openSwitcherAria": "Open Antigravity details and account switcher",
       "lastReadAgo": "Last read {{time}}",
-      "notReadYet": "Not read yet",
-      "notReadYetHint": "Updates when this account is active",
       "gateway": "Configured gateway",
       "gatewayOption": "Your configured Antigravity gateway",
       "selectedAccount": "the selected account",
@@ -27953,6 +28025,14 @@
       "moreActions": "More actions",
       "moreActionsFor": "More actions for {{label}}",
       "remove": "Remove…"
+    },
+    "usageRead": {
+      "reading": "Reading usage…",
+      "failed": "Orca couldn't read this account's usage",
+      "signInHold": "Sign in to this account again to read its usage",
+      "unsupportedSignIn": "Usage shows only for Google sign-ins",
+      "oldAgy": "Update agy to read this account's usage",
+      "notReadInactive": "Updates when this account is active"
     }
   },
   "fileSearch": {
@@ -29179,7 +29259,10 @@
       "botItemBack": "Back to items",
       "botItemPrevious": "Previous item",
       "botItemNext": "Next item",
-      "pageSearch": "Search this page"
+      "pageSearch": "Search this page",
+      "editorNavigateBack": "Navigate back",
+      "editorNavigateForward": "Navigate forward",
+      "editorGoToSymbolInWorkspace": "Go to symbol in workspace"
     },
     "group": {
       "global": "Global",
@@ -34183,6 +34266,14 @@
       "read": "Usage could not be loaded. Try Refresh again.",
       "retry": "Refresh"
     }
+  },
+  "installedBundleReplaced": {
+    "detailWithVersions": "Version {{installedVersion}} is now installed, but this window is still running {{runningVersion}}. Until Orca restarts, some panels and files may fail to open.",
+    "detail": "The installed files no longer match the build this window is running. Until Orca restarts, some panels and files may fail to open.",
+    "restart": "Restart Orca",
+    "later": "Later",
+    "title": "Orca was updated on disk",
+    "message": "Orca was updated on this computer while it was running."
   },
   "crashReport": {
     "freeze": {

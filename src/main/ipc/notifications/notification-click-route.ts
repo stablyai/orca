@@ -49,10 +49,27 @@ export function openNotificationClickRoute(route: NotificationClickRoute): void 
   if (!win || win.isDestroyed()) {
     return
   }
-  if (process.platform === 'darwin' && !isBackgroundLaunch()) {
+  const background = isBackgroundLaunch()
+  if (process.platform === 'darwin' && !background) {
     app.focus({ steal: true })
   }
   safelyRevealWindow(win)
+  // On Linux (Wayland/X11) and Windows, request app activation after the window is visible, then refocus and raise it.
+  if (process.platform !== 'darwin' && !background) {
+    try {
+      app.focus()
+    } catch {
+      // Best-effort; BrowserWindow focus below may still work.
+    }
+    if (!win.isDestroyed()) {
+      win.focus()
+      try {
+        win.moveTop?.()
+      } catch {
+        // Best-effort z-order raise on X11/Windows.
+      }
+    }
+  }
   if (repoId !== null) {
     win.webContents.send('ui:activateWorktree', { repoId, worktreeId })
   }
