@@ -26572,7 +26572,9 @@
       "agentCount_one": "{{count}} 個の Agent"
     },
     "cardProperties": {
-      "agentModel": "Agent のモデル"
+      "agentModel": "Agent のモデル",
+      "projectBadge": "プロジェクトバッジ",
+      "projectName": "プロジェクト名"
     },
     "wslHostOffer": {
       "title": "{{distro}} をホストとして実行（推奨）",

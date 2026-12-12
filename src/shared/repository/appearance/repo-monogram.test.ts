@@ -24,13 +24,20 @@ describe('suggestRepoMonogram', () => {
     expect(suggestRepoMonogram('orca', ['or', 'OC'])).toBe('OA')
   })
 
-  it('keeps non-Latin names', () => {
-    expect(suggestRepoMonogram('東京')).toBe('東京')
+  it('always uses the first character for non-Latin scripts even when taken', () => {
+    expect(suggestRepoMonogram('東京')).toBe('東')
+    expect(suggestRepoMonogram('東京', ['東'])).toBe('東')
+    expect(suggestRepoMonogram('数据分析平台')).toBe('数')
+    expect(suggestRepoMonogram('数据中台', ['数'])).toBe('数')
+    expect(suggestRepoMonogram('数据看板', ['数'])).toBe('数')
+    expect(suggestRepoMonogram('проект', ['П'])).toBe('П')
+    expect(suggestRepoMonogram('orca-東京')).toBe('OR')
   })
 
   it('reads a name macOS stored decomposed (NFD) like its composed form', () => {
-    expect(suggestRepoMonogram('한글'.normalize('NFD'))).toBe('한글')
-    expect(suggestRepoMonogram('프로젝트 문서'.normalize('NFD'))).toBe('프문')
+    expect(suggestRepoMonogram('한글'.normalize('NFD'))).toBe('한')
+    expect(suggestRepoMonogram('프로젝트 문서'.normalize('NFD'))).toBe('프')
+    expect(suggestRepoMonogram('프로젝트 문서'.normalize('NFD'), ['프'])).toBe('프')
     expect(suggestRepoMonogram('résumé-builder'.normalize('NFD'))).toBe('RB')
   })
 })

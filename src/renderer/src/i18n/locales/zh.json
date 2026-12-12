@@ -26572,7 +26572,9 @@
       "agentCount_one": "{{count}} 个智能体"
     },
     "cardProperties": {
-      "agentModel": "智能体模型"
+      "agentModel": "智能体模型",
+      "projectBadge": "项目徽章",
+      "projectName": "项目名称"
     },
     "wslHostOffer": {
       "title": "将 {{distro}} 作为主机运行（推荐）",

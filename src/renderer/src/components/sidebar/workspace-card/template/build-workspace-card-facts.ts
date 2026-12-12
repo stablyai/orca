@@ -129,6 +129,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       inPinnedSection: card.inPinnedSection,
       hideRepoBadge: card.hideRepoBadge === true,
       showProjectName: card.showProjectName === true,
+      showProjectNameBadge: card.showProjectNameBadge === true,
       affiliateList: card.affiliateListMode,
       deleteQuickAction: card.showDeleteQuickAction,
       compactLine: card.compactLine,
@@ -151,6 +152,8 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
             : 'classic',
       show: showOptions(card.cardProps),
       detailsRow: card.newCardStyleV2 ? true : card.settings?.worktreeCardDetailsRow !== false,
+      projectBadge: card.settings?.worktreeCardProjectBadge !== false,
+      projectName: card.settings?.worktreeCardProjectName !== false,
       agentRows: card.agentActivityDisplayMode === 'compact' ? 'compact' : 'full'
     },
     env: { projectGroups: card.hasProjectGroups }

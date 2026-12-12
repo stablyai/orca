@@ -10,6 +10,7 @@ import { LineageGuides } from './lineage-guides'
 const noop = (): void => {}
 const rowContext: Omit<WorktreeItemRowContext, 'settings' | 'getLineageToggleHandler'> = {
   groupBy: 'repo',
+  multipleProjects: false,
   groupKeyByRowKey: new Map(),
   groupIndexByRowKey: new Map(),
   agentSendTargetWorktreeId: null,

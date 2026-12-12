@@ -1,8 +1,10 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import { useAppStore } from '@/store'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatus, Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { hasMultipleVisibleProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import WorkspaceKanbanCard from '../surface/WorkspaceKanbanCard'
 import { registerWorkspaceKanbanVirtualLaneLayout } from './workspace-kanban-virtual-lane-layout'
 
@@ -46,6 +48,7 @@ function WorkspaceKanbanLaneCardList({
   onAssignWorkspaceStatus
 }: WorkspaceKanbanLaneCardListProps): React.JSX.Element {
   const spacerRef = useRef<HTMLDivElement | null>(null)
+  const multipleProjects = useAppStore((s) => hasMultipleVisibleProjects(s.repos))
   const itemIds = useMemo(() => items.map(getWorktreeHostIdentity), [items])
   const virtualizer = useVirtualizer({
     count: items.length,
@@ -100,6 +103,7 @@ function WorkspaceKanbanLaneCardList({
               worktree={worktree}
               laneIndex={virtualItem.index}
               repo={repoMap.get(worktree.repoId)}
+              showProjectNameBadge={multipleProjects}
               isActive={activeWorktreeIdentity === worktreeIdentity}
               isSelected={isSelected}
               nativeDragEnabled={nativeDragEnabled}
