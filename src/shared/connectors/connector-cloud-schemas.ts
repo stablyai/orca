@@ -69,15 +69,15 @@ const OptionalTurnAutomations = lazyZodSchema(() =>
 const OptionalAskedAt = lazyZodSchema(() => z.number().int().positive().optional().catch(undefined))
 
 // A choice button pressed on a bot's reply: its postId and 0-based choice index; absent from an older cloud.
-const OptionalChoiceRef = lazyZodSchema(() =>
-  z
-    .object({
-      postId: z.string().min(1).max(128),
-      index: z.number().int().nonnegative()
-    })
-    .optional()
-    .catch(undefined)
+export const ConnectorChoiceRef = lazyZodSchema(() =>
+  z.object({
+    postId: z.string().min(1).max(128),
+    index: z.number().int().nonnegative()
+  })
 )
+export type ConnectorChoiceRef = z.infer<typeof ConnectorChoiceRef>
+
+const OptionalChoiceRef = lazyZodSchema(() => ConnectorChoiceRef.optional().catch(undefined))
 
 const createDeliveryBase = () => ({
   deliveryId: z.string().min(1),

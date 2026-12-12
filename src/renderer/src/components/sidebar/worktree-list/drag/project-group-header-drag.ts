@@ -21,7 +21,7 @@ import {
 import { createProjectGroupHeaderDragSession } from './project-group-header-drag-start'
 import { getWorktreeSidebarDragAutoscroll } from './worktree-sidebar-drag-autoscroll'
 import { hasPointerBeenReleased } from './header-drag-pointer-release'
-import { attachHeaderDragWindowListeners } from './header-drag-pointer-match'
+import { attachDragPointerWindowListeners } from './drag-pointer-match'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { shiftHeaderDrop } from './project-group-header-drag-preview'
 import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
@@ -211,7 +211,7 @@ export function useProjectGroupHeaderDrag({
     if (!sessionArmed) {
       return
     }
-    const detachListeners = attachHeaderDragWindowListeners({
+    const detachListeners = attachDragPointerWindowListeners({
       getSession: () => dragSessionRef.current,
       onMove: (session, event) => {
         if (hasPointerBeenReleased(event)) {

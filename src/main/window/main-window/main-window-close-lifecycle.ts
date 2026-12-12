@@ -9,6 +9,7 @@ import type { CreateMainWindowOptions } from './main-window-contracts'
 import type { MainWindowFocusLifecycle } from './main-window-focus-lifecycle'
 import type { MainWindowStateLifecycle } from './main-window-state-lifecycle'
 import { syncWindowChrome } from './main-window-visual-lifecycle'
+import type { TitleBarOverlayColors } from '../presentation/window-title-bar-overlay'
 import { consumeUserQuitWindowClose } from './user-quit-window-close'
 import {
   getWindowCloseInFlight,
@@ -248,8 +249,13 @@ export function installMainWindowCloseLifecycle(args: {
     }
   }
   const windowChromeChannel = 'ui:sync-window-chrome'
-  const onSyncWindowChrome = (_event: Electron.IpcMainEvent, zoomFactor: number): void => {
-    syncWindowChrome(mainWindow, zoomFactor)
+  const onSyncWindowChrome = (
+    _event: Electron.IpcMainEvent,
+    zoomFactor: number,
+    colors?: TitleBarOverlayColors
+  ): void => {
+    const validColors = colors && typeof colors === 'object' ? colors : undefined
+    syncWindowChrome(mainWindow, zoomFactor, validColors)
   }
   ipcMain.on(windowChromeChannel, onSyncWindowChrome)
 

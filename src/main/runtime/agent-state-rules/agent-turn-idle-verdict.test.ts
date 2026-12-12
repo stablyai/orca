@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_START_GRACE_MS, judgeIdleAgentTurn } from './agent-turn-idle-verdict'
+import {
+  AGENT_START_GRACE_MS,
+  isTurnDoneSince,
+  judgeIdleAgentTurn
+} from './agent-turn-idle-verdict'
 
 const SENT_AT = 1_000_000
 
@@ -149,11 +153,23 @@ describe('a turn whose agent left background shells running', () => {
     })
   })
 
-  it('waits while a wake-up is owed or the hold is an earlier turn', () => {
+  it('waits while a wake-up is owed, mainAgent is absent, or the hold is an earlier turn', () => {
     expect(judge({ ...held, claudeTaskWakeupPending: 'notification' })).toEqual({ kind: 'wait' })
+    expect(judge({ ...held, mainAgent: undefined })).toEqual({ kind: 'wait' })
     expect(judge({ ...held, mainAgent: { ...lead, stateStartedAt: SENT_AT - 1 } })).toEqual({
       kind: 'wait'
     })
     expect(judge({ ...held, workingMode: undefined })).toEqual({ kind: 'wait' })
+    // A prior turn's background shell exiting after sentAt advances row.stateStartedAt but not mainAgent.
+    expect(
+      isTurnDoneSince(
+        {
+          state: 'done',
+          stateStartedAt: SENT_AT + 5,
+          mainAgent: { state: 'done', stateStartedAt: SENT_AT - 1 }
+        },
+        SENT_AT
+      )
+    ).toBe(false)
   })
 })

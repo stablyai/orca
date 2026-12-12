@@ -293,6 +293,6 @@ export const Find = lazyZodSchema(() =>
     locator: requiredString('Missing required --locator, --value, and --action'),
     value: requiredString('Missing required --locator, --value, and --action'),
     action: requiredString('Missing required --locator, --value, and --action'),
-    text: OptionalString
+    text: OptionalPlainString
   })
 )

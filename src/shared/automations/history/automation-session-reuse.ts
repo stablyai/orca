@@ -22,6 +22,22 @@ export type ReusableAutomationRun = AutomationRun & {
   terminalPtyId: string
 }
 
+export type AutomationSessionReuseStatus = {
+  state: AgentStatusState
+  agentType?: AgentType
+  workingMode?: AgentWorkingMode
+  mainAgent?: Pick<AgentMainAgentStatus, 'state'>
+  claudeTaskWakeupPending?: string
+  /** False when a non-done row is stale or restoredUnconfirmed so callers probe liveness instead of deadlocking. */
+  freshNonDone?: boolean
+}
+
+export type AutomationSessionReuseCandidate<Session> =
+  | { kind: 'reuse'; session: Session }
+  | { kind: 'busy'; session: Session }
+  | { kind: 'unreported'; session: Session }
+  | { kind: 'none' }
+
 /** Dispatch order is the order runs took their pane; a run never dispatched falls back to its start. */
 export function automationRunRecency(run: AutomationRun): number {
   return run.dispatchedAt ?? run.startedAt ?? run.createdAt
@@ -34,10 +50,10 @@ export function findReusableAutomationRun<Session>(args: {
   target: AutomationSessionTarget
   currentRunId: string
   runs: readonly AutomationRun[]
-  agentStatusForPane: (paneKey: string) => ReusePaneStatus | undefined
+  agentStatusForPane: (paneKey: string) => AutomationSessionReuseStatus | undefined
   /** The run's session while its pane still holds the run's own PTY; null otherwise. */
   liveSession: (run: ReusableAutomationRun) => Session | null
-}): Session | null {
+}): AutomationSessionReuseCandidate<Session> {
   const ownRuns = args.runs
     .filter((run) => run.id !== args.currentRunId && run.automationId === args.automationId)
     .sort((left, right) => automationRunRecency(right) - automationRunRecency(left))
@@ -58,16 +74,39 @@ export function findReusableAutomationRun<Session>(args: {
     ) {
       continue
     }
-    const status = args.agentStatusForPane(run.terminalPaneKey)
-    if (!status || !isIdleAgentOf(status, args.agentId)) {
+    const session = args.liveSession(run)
+    if (!session) {
       continue
     }
-    const session = args.liveSession(run)
-    if (session) {
-      return session
+    const status = args.agentStatusForPane(run.terminalPaneKey)
+    if (
+      status &&
+      status.agentType &&
+      status.agentType !== 'unknown' &&
+      status.agentType !== args.agentId
+    ) {
+      continue
     }
+    // Short-circuit on the newest live pane: never skip past a busy pane to reuse an older idle one.
+    if (run.status === 'dispatched') {
+      return { kind: 'busy', session }
+    }
+    if (!status) {
+      return { kind: 'unreported', session }
+    }
+    if (status.state === 'done') {
+      return { kind: 'reuse', session }
+    }
+    if (status.freshNonDone === false) {
+      return { kind: 'unreported', session }
+    }
+    // A watch the last run left running holds no turn; its composer takes the next prompt.
+    if (isLeadDoneUnderMonitoring(status)) {
+      return { kind: 'reuse', session }
+    }
+    return { kind: 'busy', session }
   }
-  return null
+  return { kind: 'none' }
 }
 
 function isReusableRun(run: AutomationRun, worktreeId: string): run is ReusableAutomationRun {
@@ -75,24 +114,8 @@ function isReusableRun(run: AutomationRun, worktreeId: string): run is ReusableA
     // Why the key: a run saved under the other drive-separator spelling is still this workspace's.
     !!run.workspaceId &&
     windowsDriveSeparatorKey(run.workspaceId) === windowsDriveSeparatorKey(worktreeId) &&
-    run.status === 'completed' &&
+    (run.status === 'completed' || run.status === 'dispatched') &&
     Boolean(run.terminalPaneKey) &&
     Boolean(run.terminalPtyId)
   )
-}
-
-type ReusePaneStatus = {
-  state: AgentStatusState
-  agentType?: AgentType
-  workingMode?: AgentWorkingMode
-  mainAgent?: Pick<AgentMainAgentStatus, 'state'>
-  claudeTaskWakeupPending?: string
-}
-
-function isIdleAgentOf(status: ReusePaneStatus, agentId: TuiAgent): boolean {
-  // A watch the last run left running holds no turn; its composer takes the next prompt.
-  if (status.state !== 'done' && !isLeadDoneUnderMonitoring(status)) {
-    return false
-  }
-  return !status.agentType || status.agentType === 'unknown' || status.agentType === agentId
 }

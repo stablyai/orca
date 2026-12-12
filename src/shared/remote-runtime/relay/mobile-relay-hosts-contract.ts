@@ -38,17 +38,15 @@ export type MobileRelayHost = {
 
 export type MobileRelayHostsListResult = { hosts: MobileRelayHost[] }
 
-// Strict: phones send the snapshot fields only to desktops advertising MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY.
+// Strip unknown read hints. Phones still gate snapshot fields for older desktops.
 export const MobileRelayHostWorktreesParamsSchema = lazyZodSchema(() =>
-  z
-    .object({
-      hostId: z.string().min(1).max(1024),
-      afterSnapshotId: z.string().min(1).max(128).nullable().optional(),
-      acceptRowDelta: z.literal(true).optional(),
-      // Sent only to desktops advertising MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY.
-      retryTooLarge: z.literal(true).optional()
-    })
-    .strict()
+  z.object({
+    hostId: z.string().min(1).max(1024),
+    afterSnapshotId: z.string().min(1).max(128).nullable().optional(),
+    acceptRowDelta: z.literal(true).optional(),
+    // Sent only to desktops advertising MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY.
+    retryTooLarge: z.literal(true).optional()
+  })
 )
 
 /** One of a server's own `worktree.ps` rows (RuntimeWorktreePsSummary), carrying the server's host id. */

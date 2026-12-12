@@ -287,7 +287,8 @@
       },
       "tilingWindowMode": {
         "title": "タイル型ウィンドウマネージャーモード",
-        "description": "最小化ボタンと最大化ボタンを非表示にし、ワークスペースのタブを上端に移動します。ウィンドウの移動とサイズ変更はウィンドウマネージャーで行います。"
+        "description": "最小化ボタンと最大化ボタンを非表示にし、ワークスペースのタブを上端に移動します。ウィンドウの移動とサイズ変更はウィンドウマネージャーで行います。",
+        "restartDescription": "ウィンドウ枠の変更を適用するには、Orca を再起動してください。"
       },
       "uiZoom": {
         "zoomOut": "ズームアウト",
@@ -790,7 +791,13 @@
         "title": "コマンドライン",
         "otherTerminals": "他のターミナルでの {{command}}",
         "skillTitle": "Agent 用の Orca スキル",
-        "description": "Orca 自身のターミナルではすでに使用できます。"
+        "description": "Orca 自身のターミナルではすでに使用できます。",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "Windows ユーザー PATH レジストリは Windows でのみ利用できます。",
+          "readKeyFailed": "Orca は Windows ユーザー PATH レジストリキーを読み取れませんでした。",
+          "unsupportedFormat": "Windows ユーザー PATH レジストリの値はサポートされていない形式です。",
+          "readValueFailed": "Orca は Windows ユーザー PATH レジストリの値を読み取れませんでした。"
+        }
       },
       "previewTabs": {
         "title": "プレビュータブ",
@@ -952,6 +959,14 @@
         "tooLarge": "リポジトリアイコンの画像は 256 KB 以下にしてください。"
       }
     },
+    "editor": {
+      "remoteJsonSchemas": "JSON スキーマをダウンロード",
+      "remoteJsonSchemasDescription": "JSON の検証と補完のために、Web からスキーマと既知のファイル名マッピングを取得します。オフラインで使用する場合はオフにしてください。ワークスペースのスキーマは引き続き機能します。",
+      "remoteJsonSchemasKeywordSchema": "スキーマ",
+      "remoteJsonSchemasKeywordValidation": "検証",
+      "remoteJsonSchemasKeywordOffline": "オフライン",
+      "remoteJsonSchemasKeywordPrivacy": "プライバシー"
+    },
     "windowMaterial": {
       "description": "半透明のターミナルの背後に表示されるものです。再起動が必要です。",
       "off": "不透明",
@@ -988,6 +1003,13 @@
       "keywordNewline": "改行",
       "keywordEndOfFile": "ファイルの末尾",
       "62aa3336d9": "末尾に改行を挿入"
+    },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim モード",
+      "title": "エディターのキーバインド",
+      "description": "編集可能なファイルや差分で Vim の移動操作とコマンドを使います。",
+      "default": "デフォルト"
     },
     "editorEndOfLine": {
       "title": "改行コード",
@@ -2129,7 +2151,8 @@
       "upgradeUnavailable": "このグループにはアップグレード可能なローカルリポジトリがありません。",
       "upgradeBannerTitle": "マルチリポジトリプロジェクトにアップグレード",
       "upgradeBannerDescription": "このフォルダーグループを、連携したワークツリーと統合されたソース管理を備えた 1 つのマルチリポジトリプロジェクトに変換します。カスタムフックとワークスペースは保持されます。",
-      "upgradeButton": "マルチリポジトリプロジェクトにアップグレード"
+      "upgradeButton": "マルチリポジトリプロジェクトにアップグレード",
+      "upgradedToMultiRepoSessionRekeyWarning": "「{{name}}」をマルチリポジトリプロジェクトにアップグレードしましたが、既存のチャットはまだ再リンクできませんでした。Orca を再起動してリンクを完了してください。"
     },
     "experimental": {
       "bunAotRuntime": {
@@ -2575,6 +2598,9 @@
           "removeProjectFailed": "プロジェクトの削除に失敗しました",
           "wslFilesystemBoundaryTitle": "このプロジェクトは Windows ドライブに保存されています",
           "wslFilesystemBoundaryDescription": "このプロジェクトの Git は {{distro}} で実行され、WSL ファイルシステムブリッジを介して Windows ドライブに到達します。 git は、{{distro}} 内に保存されたコピーよりも約 20 倍遅くなることが予想されます。",
+          "wslMappedDriveBoundaryTitle": "{{name}} はドライブ文字経由で開かれた {{distro}} 自身のファイルです",
+          "wslMappedDriveBoundaryDescription": "{{drive}} はネットワーク共有経由で {{distro}} に割り当てられています。このプロジェクトの Git は {{gitDistro}} 内で /mnt/{{letter}} 経由で実行されるため動作が遅く、そのドライブがそこにマウントされていない場合は失敗します。",
+          "wslMappedDriveBoundaryNoHost": "Git を本来のパスで実行するには、代わりに \\\\wsl.localhost\\{{distro}} から追加してください。",
           "moveProjectFailed": "プロジェクトを移動できませんでした",
           "moveToGroupOtherHost": "プロジェクトをグループに移動できませんでした",
           "moveToGroupOtherHostDesc": "このプロジェクトを実行しているコンピューターにはこのグループがありません。プロジェクトは同じコンピューターに保存されたグループにのみ参加できます。",
@@ -3124,7 +3150,9 @@
         "chatOpenHideDetails": "詳細を非表示"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "プロビジョニングされたルートレシピはスパースチェックアウトをサポートしません。"
+        "sparseCheckoutUnsupported": "プロビジョニングされたルートレシピはスパースチェックアウトをサポートしません。",
+        "hostLocalProjectUnsupported": "一時的なVMには、GitHub のようなネットワーク Git リモートを持つプロジェクトが必要です。このリポジトリにリモートを追加し、Orca の再確認後にもう一度お試しください（数分かかる場合があります）。",
+        "remoteIdentityPending": "Orca はこのリポジトリの Git リモートをまだ確認しています。しばらくしてからもう一度お試しください。"
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "このワークツリーはサイドバーフィルターによって非表示になります。ワークスペースが開かれましたが、スペースに表示されません。"
@@ -4843,7 +4871,8 @@
               "def355ff38": "マージ可能",
               "e42c5bae67": "GitHub によると、この PR はマージ可能で、チェックも成功しています",
               "cbf0113af6": "GitHub によると、この PR はマージ可能です",
-              "autoMergeOn": "自動マージ有効"
+              "autoMergeOn": "自動マージ有効",
+              "viewerMergeDenied": "お使いの GitHub アカウントはこのリポジトリにマージできません"
             }
           }
         },
@@ -5268,24 +5297,14 @@
         },
         "cleanup": {
           "WorkspaceCleanupDialog": {
-            "3828408538": "{{value0}} を削除",
-            "e97e4580c7": "汚い",
-            "9623a5107d": "未プッシュのコミット",
-            "e8b3741ff7": "無視済み",
-            "a9957007eb": "{{value0}} を無視する",
-            "bef0adef9b": "ブランチ",
             "bbb1ab6a6f": "{{value0}} を選択",
             "7eee951968": "作業場の安全性の確認",
             "191f0bc98e": "閉じる",
-            "7f451a3e2c": "クリーンアップの提案を無視できませんでした",
             "662b8ec3f8": "ワークスペースのクリーンアップスキャンに失敗しました",
-            "9cc26c019d": "削除",
             "0e2d235c63": "非アクティブなワークスペースのスキャン準備完了",
             "4a35c08764": "レビュー",
             "47123d0108": "非アクティブなワークスペースをスキャンしています。これを閉じて戻ってきても構いません。",
-            "archivedStatus": "アーカイブ済み",
             "mergedStatus": "マージ済み",
-            "unchangedStatus": "新しいコミットなし",
             "74f6c16279": "戻る"
           },
           "backgroundRemoval": {
@@ -5296,24 +5315,9 @@
             "skippedPendingAncestor": "入れ子のワークスペースの削除が完了していないため、スキップしました。"
           },
           "candidateRow": {
-            "gitLabel": "Git",
-            "contextLabel": "コンテキスト",
-            "flagsLabel": "フラグ",
-            "collapseDetails": "詳細を折りたたむ",
-            "expandDetails": "詳細を展開",
-            "cleanGit": "Git はクリーン",
-            "dirtyGit": "Git に変更あり",
             "unpushedCommits": "未プッシュのコミット",
-            "gitUnknown": "Git 不明",
-            "gitStatusUnknown": "Git 状態不明",
-            "noUnpushedCommits": "未プッシュのコミットなし",
             "unpushedCommitsCount": "未プッシュのコミット: {{value0}}",
             "uncommittedChanges": "未コミットの変更",
-            "terminalTabsCount": "ターミナルタブ: {{value0}}",
-            "editorTabsCount": "エディタータブ: {{value0}}",
-            "browserTabsCount": "ブラウザタブ: {{value0}}",
-            "diffNotesCount": "差分メモ: {{value0}}",
-            "completedAgentsCount": "完了済み Agent: {{value0}}",
             "mainWorkspaceBlocker": "メインワークスペース",
             "folderProjectBlocker": "フォルダープロジェクト",
             "pinnedBlocker": "ピン留め済み",
@@ -6499,7 +6503,8 @@
             "refreshing": "更新中…",
             "apiSpendTokens": "{{tokens}} トークン",
             "apiKeyEstimate": "API キー · 推定",
-            "apiSpendToday": "本日 {{value}}"
+            "apiSpendToday": "本日 {{value}}",
+            "showingMachine": "{{machine}} の使用量を表示中"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "{{value0}}/{{value1}}を更新中",
@@ -6694,6 +6699,13 @@
             "logsHaveNoPrices": "コスト不明：{{provider}} のログに価格情報がありません",
             "partlyPriced": "API の定価に基づく推定値です。価格情報のないモデルが含まれるため、実際のコストはこれより高くなります。",
             "listPrices": "API の定価に基づく推定値"
+          },
+          "UsageOptionsMenu": {
+            "title": "使用量オプション",
+            "machine": "マシン",
+            "currentWorkspace": "現在のワークスペース",
+            "unreachable": "接続できません",
+            "show": "表示"
           }
         }
       },
@@ -12195,7 +12207,7 @@
             "defaultBranch": "デフォルトブランチ",
             "repositoryDefault": "リポジトリ既定",
             "branchUpstream": "ブランチ upstream",
-            "diffBase": "デフベース",
+            "diffBase": "差分ベース",
             "jiraIssueKeyCasingDescription": "Orca が新規の Jira 連携ワークスペースに提案するワークスペース名とブランチ名で、Jira Issue キーを大文字と小文字のどちらで表記するかを指定します。たとえば proj-123-fix-login ではなく PROJ-123-fix-login のようになります。既存のワークスペースと入力した名前は変更されません。",
             "jira": "Jira",
             "issueKey": "Issue キー",
@@ -15405,7 +15417,8 @@
         },
         "PluginSettingsSection": {
           "reset": "リセット",
-          "title": "設定"
+          "title": "設定",
+          "resetSetting": "{{title}} をデフォルトにリセット"
         },
         "FontAutocomplete": {
           "installedFontsUnavailable": "インストール済みのフォントを一覧表示できませんでした。使用するには、インストール済みのフォント名を入力してください。"
@@ -15882,7 +15895,7 @@
             "cc474e0b8c": "ノート",
             "e131cd7128": "ソース管理は Git リポジトリでのみ使用できます",
             "c07b236287": "変更を表示するワークスペースを選択",
-            "a5e5a11090": "失敗したすべての破棄 - 破棄する前にファイルをステージング解除できません",
+            "discardStagedFailed": "ステージ済みの変更を破棄できませんでした",
             "8a5ba6a988": "コミット差分をロードできませんでした",
             "fe5bd1a610": "{{value0}} を作成しています…",
             "812cb992ee": "{{value0}} で開く",
@@ -16007,6 +16020,8 @@
             "discardFailedSampleMore_other": "{{paths}}、ほか +{{count}} 件",
             "discardFailed_other": "{{count}} 個のファイルの変更を破棄できませんでした",
             "discardFailedWithSample": "{{error}} (例: {{paths}})",
+            "discardStagedKeptWorktree_one": "{{count}} 個のファイルの作業コピーを変更せずにアンステージしました",
+            "discardStagedKeptWorktree_other": "{{count}} 個のファイルの作業コピーを変更せずにアンステージしました",
             "compareBaseCommitsAhead_other": "{{ref}} より {{count}} コミット進んでいます",
             "compareBaseCommitsBehind_other": "{{ref}} より {{count}} コミット遅れています",
             "branchFilesChangedVsBase_other": "{{ref}} と比べて {{count}} ファイルが変更されています",
@@ -16495,7 +16510,6 @@
               "discard": {
                 "confirmation": {
                   "2ae5a785b3": "ステージングされていない変更をすべて破棄しますか?",
-                  "ddf36f291c": "これにより、ステージングが解除され、ステージングされたすべての変更が元に戻ります。ステージングされた新規ファイルは削除されます。これを元に戻すことはできません。",
                   "5ddd8cac7f": "ステージ済みの変更をすべて破棄しますか?",
                   "d4df3a61df": "「{{value0}}」への変更を破棄しますか?",
                   "5c0bdbc4cb": "「{{value0}}」を復元しますか?",
@@ -21512,6 +21526,7 @@
         "continueRebaseNeedsNewerHost": "リベースを続行するには、このホストの Orca を更新する必要があります。そのホストで Orca を更新してください。"
       },
       "runtimeGitWorkingTreeClient": {
+        "discardStagedNeedsNewerHost": "ステージ済みの変更を安全に破棄するには、このホストに最新バージョンの Orca が必要です。Orca を更新するか、「アンステージ」を使用して変更を確認してから破棄してください。",
         "resolveConflictNeedsNewerHost": "競合を解決するには、このホストに新しいバージョンの Orca が必要です。このホストの Orca を更新してください。"
       },
       "bitbucket": {
@@ -22161,7 +22176,7 @@
       },
       "tool": {
         "result": "結果",
-        "exitCode": "{{value0}} を出る",
+        "exitCode": "終了コード {{value0}}",
         "milliseconds": "{{value0}}ms",
         "failedCount": "{{value0}} 件失敗",
         "failedCallsLabel": "失敗したツール呼び出し: {{value0}}",
@@ -22632,10 +22647,11 @@
           "stoppedCount_one": "{{count}} 個停止",
           "unverifiableCount_one": "状態不明 {{count}} 個"
         },
+        "summaryWithAlert": "{{verdict}}・{{alert}}",
         "tokens": "{{value0}} トークン",
         "unnamed": "サブ Agent",
-        "started_other": "{{count}} 個のサブ Agent を起動しました",
-        "ran_other": "{{count}} 個のサブ Agent を実行しました",
+        "started_other": "サブ Agent {{count}} 個を起動",
+        "ran_other": "サブ Agent {{count}} 個を実行",
         "mainAgent": "メイン Agent",
         "path": "サブ Agent の階層",
         "backTo": "{{value0}} に戻る",
@@ -23355,9 +23371,9 @@
         "workflow": "ワークフロー",
         "monitor": "モニター",
         "task": "タスク",
-        "workerCount_other": "{{count}} 件のワーカー",
+        "workerCount_other": "ワーカー {{count}} 件",
         "failedCount": "失敗 {{count}} 件",
-        "needsYouCount": "対応待ち {{count}} 件",
+        "needsYouCount": "要対応 {{count}} 件",
         "newQuestions_other": "ワーカーからの新規質問 {{count}} 件が回答待ちです",
         "waitingOnYouName": "{{name}} · 対応待ち",
         "moreQuestions": "ほかに対応待ち {{count}} 件",
@@ -23367,14 +23383,14 @@
         "show": "表示",
         "runningCount": "実行中 {{count}} 件",
         "stopAll": "すべて停止",
-        "clearFailed": "失敗したものをクリア",
+        "clearFailed": "失敗分をクリア",
         "unlistedDetail": "一部のバックグラウンド処理はここに表示されません",
         "unlisted": "バックグラウンド処理を実行中",
         "unread": "ワーカーを読み込めませんでした",
-        "unreadDetail": "読み込みが終わると、ここにワーカーが表示されます",
+        "unreadDetail": "読み込み後にここに表示されます",
         "chipLabel": "{{label}}、最新: {{title}}",
-        "backgroundCommandCount_other": "{{count}} 件のバックグラウンドコマンド",
-        "commandCount_other": "{{count}} 件のコマンド",
+        "backgroundCommandCount_other": "バックグラウンドコマンド {{count}} 件",
+        "commandCount_other": "コマンド {{count}} 件",
         "mixedRegion": "ワーカーとバックグラウンドコマンド",
         "commandsRegion": "バックグラウンドコマンド",
         "stopSubagentsAndCommands": "サブ Agent とコマンドを停止",
@@ -23384,7 +23400,7 @@
         "mixedCountSpoken": "{{workers}}、{{commands}}",
         "elsewhereRow_other": "{{chat}}、ワーカー {{count}} 件が実行中、チャットを開く",
         "elsewhereRowStatic_other": "{{chat}}、ワーカー {{count}} 件が実行中",
-        "elsewhereSpoken_other": "他のチャットで {{count}} 件のワーカーが実行中",
+        "elsewhereSpoken_other": "他のチャットでワーカー {{count}} 件が実行中",
         "otherChats": "他のチャット",
         "untitledChat": "無題のチャット",
         "copyCommand": "コマンドをコピー",
@@ -23394,7 +23410,7 @@
         "workersAndSubagentsRegion": "ワーカーとサブ Agent",
         "workerCount_one": "{{count}} 個のワーカー",
         "subagentCount_one": "{{count}} 個のサブ Agent",
-        "subagentCount_other": "{{count}} 個のサブ Agent",
+        "subagentCount_other": "サブ Agent {{count}} 個",
         "newQuestions_one": "ワーカーからの新しい質問が {{count}} 件あります",
         "backgroundCommandCount_one": "{{count}} 件のバックグラウンドコマンド",
         "commandCount_one": "{{count}} 件のコマンド",
@@ -24023,198 +24039,20 @@
     },
     "workspace": {
       "cleanup": {
-        "presentation": {
-          "gitlabMergeRequestNumber": "MR #{{value0}}",
-          "githubPullRequestNumber": "PR #{{value0}}"
-        },
         "browse": {
-          "gitNotCheckedOffline": "未確認（ホストがオフライン）",
-          "sortedByOldestActivity": "アクティビティが古い順",
-          "sortedByRecentActivity": "アクティビティが新しい順",
-          "sortedBy": "並び順：{{field}}",
-          "noSizes": "ワークスペースのサイズはまだ測定されていません。",
-          "noSizesDescription": "サイズは、ディスク使用量が測定された後に表示されます。",
-          "measureSizesTitle": "スキャンワークスペースのサイズ",
-          "searchPlaceholder": "名前、リポジトリ、ブランチ、パス、ホストを検索します",
+          "presetAll": "すべて",
+          "presetIdle": "30日以上アイドル",
+          "presetChanged": "変更あり",
+          "sortOldest": "古い順",
+          "sortNewest": "新しい順",
+          "shown": "{{count}} 件表示",
+          "undeletable": "{{count}} 件は削除できません",
           "searchLabel": "ワークスペースの検索",
-          "filters": "フィルター",
-          "showingCount": "{{value0}}/{{value1}} を表示中",
-          "clearFilters": "フィルターをクリアする",
-          "checkingGit": "git のステータスを確認しています: {{value0}} が残っています",
-          "facet": {
-            "git": "Git",
-            "review": "レビュー",
-            "ticket": "チケット",
-            "location": "位置",
-            "safety": "安全性",
-            "activity": "活動",
-            "size": "ディスク上のサイズ",
-            "status": "ワークスペースのステータス",
-            "agent": "Agent",
-            "context": "ローカルコンテキスト"
-          },
-          "minAhead": "先にコミットします ≥",
-          "minBehind": "後ろにコミットします ≥",
-          "branchQuery": "ブランチには以下が含まれます",
-          "prunable": "剪定可能",
-          "locked": "ロックされています",
-          "reviewPresence": "PR ・ MR",
-          "reviewProvider": "プロバイダー",
-          "ticketPresence": "リンクされたチケット",
-          "host": "ホスト",
-          "repo": "リポジトリ",
-          "pathPrefix": "パスは次から始まります",
-          "blockerMode": "ブロッカーマッチ",
-          "blockerModeAny": "あります",
-          "blockerModeNone": "何もありません",
-          "blockers": "ブロッカー",
-          "dismissed": "無視済み",
-          "idleSignal": {
-            "lastVisited": "未開封",
-            "lastActivity": "活動なし",
-            "created": "以前に作成したもの"
-          },
-          "idleMinDays": "少なくとも一定時間アイドル状態",
-          "days": "日",
-          "neverVisited": "未開封",
-          "minSize": "少なくとも",
-          "maxSize": "せいぜい",
-          "includeUnsized": "未測定のワークスペースを含める",
-          "matchStatusless": "ステータスのないワークスペースを含める",
-          "archived": "アーカイブ済み",
-          "pinned": "ピン留め済み",
-          "unread": "未読",
-          "comment": "コメントあり",
-          "finishedAgents": "完成した Agent",
-          "contextPresence": "タブ、ターミナル、コメントを開く",
-          "completelyEmpty": "失うものは何も残っていない",
           "noWorkspaces": "ワークスペースが見つかりません。",
           "noMatches": "これらのフィルターに一致するワークスペースはありません。",
-          "noMatchesDescription": "すべてのワークスペースは 1 つのリスト内にあります。ファセットを広げるかフィルターをクリアします。",
           "sortBy": "並べ替え",
-          "sort": {
-            "lastActivity": "最後のアクティビティ",
-            "lastVisited": "最後に開いた",
-            "created": "作成日時",
-            "size": "サイズ",
-            "name": "ワークスペース",
-            "repo": "リポジトリ",
-            "path": "パス",
-            "host": "ホスト",
-            "workspaceStatus": "状態",
-            "agent": "Agent",
-            "git": "Git",
-            "ahead": "先に",
-            "behind": "遅れ",
-            "branch": "ブランチ",
-            "review": "レビュー",
-            "ticket": "チケット",
-            "localContext": "オープンコンテキスト",
-            "blockerCount": "ブロッカー"
-          },
-          "git": {
-            "clean": "クリーン",
-            "dirty": "未コミットの変更",
-            "unpushed": "未プッシュのコミット",
-            "unknown": "未チェック"
-          },
-          "agent": {
-            "working": "働く",
-            "permission": "待っています",
-            "idle": "アイドル状態"
-          },
-          "review": {
-            "open": "オープン",
-            "draft": "下書き",
-            "merged": "マージ済み",
-            "closed": "クローズ",
-            "unknown": "不明",
-            "otherProvider": "他の"
-          },
-          "ticket": {
-            "workItem": "作業項目",
-            "linear": "Linear",
-            "issue": "Issue"
-          },
-          "triState": {
-            "any": "どれでも",
-            "only": "のみ",
-            "exclude": "除外する"
-          },
-          "presence": {
-            "any": "どれでも",
-            "some": "1 つあります",
-            "none": "何もありません"
-          },
-          "idleSignalField": "アイドル信号",
-          "openWorkspaceNamed": "{{value0}} を開く",
-          "openWorkspace": "ワークスペースを開く",
-          "measuringSizesProgress": "{{value0}}/{{value1}} をスキャンしています",
-          "measuringSizes": "スキャンサイズ",
-          "measureSizesFailed": "ワークスペースのサイズをスキャンできませんでした",
-          "gitStatusCheckFailed": "Git ステータスチェックに失敗しました",
-          "gitStatusUnverified": "Git のステータスを確認できませんでした",
           "deleteAnyway": "とにかく削除する",
-          "appliedFilters": "適用されたフィルター",
-          "removeFilter": "フィルター {{value0}} を削除します",
-          "chip": {
-            "idleDays": "アイドル {{value0}}日以上",
-            "neverVisited": "訪れたことがない",
-            "minSize": "少なくとも {{value0}} MB",
-            "maxSize": "最大 {{value0}} MB",
-            "excludesUnsized": "測定のみ",
-            "excludesStatusless": "ステータスがある",
-            "list": "{{value0}}: {{value1}}",
-            "triState": "{{value0}}: {{value1}}",
-            "only": "のみ",
-            "exclude": "除外される",
-            "minAhead": "この先{{value0}}+",
-            "minBehind": "{{value0}}+ の後ろ",
-            "branchQuery": "ブランチ: {{value0}}",
-            "pathPrefix": "パス: {{value0}}",
-            "presence": "{{value0}}: {{value1}}",
-            "has": "もっている",
-            "none": "なし",
-            "completelyEmpty": "失うものは何もない",
-            "kind": {
-              "status": "状態",
-              "agent": "Agent",
-              "git": "Git",
-              "review": "レビュー",
-              "reviewState": "レビュー状態",
-              "reviewProvider": "プロバイダー",
-              "ticket": "チケット",
-              "ticketSource": "チケットソース",
-              "context": "コンテキスト",
-              "host": "ホスト",
-              "repo": "リポ",
-              "blocker": "ブロッカー",
-              "dismissed": "無視済み",
-              "archived": "アーカイブ済み",
-              "pinned": "ピン留め済み",
-              "unread": "未読",
-              "comment": "コメント",
-              "prunable": "剪定可能",
-              "locked": "ロックされています",
-              "finishedAgents": "完成した Agent"
-            }
-          },
-          "selectionVanishedCount_other": "選択した {{count}} 件のワークスペースはすでに存在しません。",
-          "selectionWithheldCount_other": "選択した {{count}} 件のワークスペースは現在のフィルターで非表示になっているため、選択を解除しました。",
-          "lastActive": "最終アクティブ：{{value0}}",
-          "projectNamed": "プロジェクト: {{value0}}",
-          "pathLabel": "パス",
-          "copyPath": "パスをコピー",
-          "gitNotChecked": "未確認",
           "workspaceCount_other": "{{count}} 件のワークスペース",
-          "restoreFailed": "{{value0}} の無視を解除できませんでした",
-          "ignoreTooltip": "無視: 一括削除でスキップ",
-          "stopIgnoring": "無視を解除",
-          "stopIgnoringNamed": "{{value0}} の無視を解除",
-          "sortAscending": "昇順",
-          "sortDescending": "降順",
-          "selectionVanishedCount_one": "選択した {{count}} 件のワークスペースは存在しません。",
-          "selectionWithheldCount_one": "選択した {{count}} 件のワークスペースは現在のフィルターで非表示になったため、選択を解除しました。",
           "workspaceCount_one": "{{count}} 件のワークスペース"
         },
         "scan": {
@@ -24249,12 +24087,6 @@
           "descriptionMany": "削除すると、これらの Agent の現在の作業が停止します。"
         },
         "candidateRow": {
-          "gitChip": {
-            "clean": "クリーン",
-            "dirty": "変更あり",
-            "unpushed": "未プッシュ",
-            "unknown": "不明"
-          },
           "ignoredFilesBlocker": "無視されたローカルファイル",
           "ignoredFilesNamed": "無視されたファイル: {{value0}}",
           "ignoredFilesUnchecked": "無視されたファイルを完全には確認できていません",
@@ -24280,17 +24112,14 @@
           "scannedWithSelections": "{{freshness}} · 選択を維持",
           "title": "ワークスペースを確認",
           "refresh": "更新",
-          "checking": "変更を確認中",
-          "updatesAvailable": "更新があります。更新する"
+          "checking": "変更を確認中"
         },
         "row": {
-          "lastActiveLabel": "最後のアクティビティ",
-          "activityUnknownShort": "不明",
-          "lastActiveUnknownUnreachable": "不明 · リモートホスト {{host}} に接続できません",
-          "lastActiveUnknownGitError": "不明 · Git の状態を取得できません",
-          "reviewLabel": "レビュー",
-          "statusLabel": "ステータス",
-          "signalsLabel": "シグナル",
+          "unsavedFiles_one": "未保存のファイル {{count}} 件",
+          "unsavedFiles_other": "未保存のファイル {{count}} 件",
+          "prMerged": "PR マージ済み",
+          "idle": "アイドル",
+          "noChanges": "変更なし",
           "projectOnHost": "{{project}} · {{host}}",
           "notGit": "Git ワークスペースではありません。代わりにプロジェクトを Orca から削除してください。",
           "unreachable": "{{host}} に接続できません。削除するには再接続するか、Orca から削除してください。",
@@ -24301,23 +24130,15 @@
           "uncommittedFiles_one": "未コミットのファイル {{count}} 個"
         },
         "group": {
-          "empty": "ここにワークスペースはありません。",
-          "nothingLocal": "ローカルの変更なし",
-          "localFiles": "ローカルファイルあり",
-          "cannotDelete": "削除不可",
-          "label": "ワークスペースのグループ",
-          "selected": "{{count}} 件選択中"
+          "nothingLocal": "ローカルの変更なし"
         },
         "footer": {
-          "clearSelection": "選択を解除",
-          "selectedWithSize": "{{count}} 件選択中 · {{size}}",
-          "delete_other": "{{count}} 件のワークスペースを削除",
+          "unsaved": "未保存ファイルあり {{count}} 件",
+          "deleteCount": "{{count}} 件を削除",
           "selected": "{{count}} 件選択中",
-          "waitForDelete": "現在の削除が終わるまでお待ちください。",
-          "delete_one": "{{count}} 件のワークスペースを削除"
+          "waitForDelete": "現在の削除が終わるまでお待ちください。"
         },
         "selectAll": {
-          "partial": "{{total}} 件中 {{selected}} 件を選択中",
           "all": "{{count}} 件をすべて選択"
         },
         "runCard": {
@@ -24659,6 +24480,7 @@
         "models": {
           "retired": "提供終了。削除すると空き容量が増えます。",
           "sendsToOpenAi": "音声を OpenAI に送信します。",
+          "openAiCompatibleLabel": "OpenAI 互換",
           "delete": "削除",
           "inUse": "使用中",
           "use": "使用",
@@ -25537,6 +25359,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "開く",
+        "copyId": "ID をコピー"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "{{name}} を Orca から削除しますか?",
         "ghostHostLine": "{{host}} は保存済みのホストではなくなりました。ファイルはそのホストに残ります。",
@@ -26631,6 +26457,8 @@
         "timedOut": "エクスポートがタイムアウトしました"
       }
     },
+    "jsonSchemaProblems": "JSON の問題",
+    "jsonSchemaProblemsTruncated": "全 {{total}} 件中最初の {{shown}} 件を表示",
     "gitBlame": {
       "uncommitted": "未コミットの変更",
       "openCommitFailed": "コミットの差分を読み込めませんでした",
@@ -26922,6 +26750,7 @@
     "discard": {
       "deleteUntrackedFileDescription": "この未追跡ファイルは完全に削除されます。この操作は元に戻せません。",
       "deleteUntrackedFilesDescription_other": "これらの {{count}} 個の未追跡ファイルは完全に削除されます。この操作は元に戻せません。",
+      "stagedDescription": "ステージ済みの変更を元に戻し、ステージ済みの新規ファイルを削除します。ステージングされていない変更もあるファイルはアンステージのみ行われ、それらの変更は保持されます。この操作は元に戻せません。",
       "restoreStagedVersionDescription": "これにより、最後にステージングされたバージョンが復元され、削除が破棄されます。これを元に戻すことはできません。",
       "unstagedChangesDescription": "これにより、このファイルに対するステージングされていない変更が元に戻ります。これを元に戻すことはできません。",
       "unstagedSelectionIncludingUntrackedDescription": "ステージングされていない変更を元に戻し、この選択内の未追跡ファイルを完全に削除します。この操作は元に戻せません。",
@@ -27744,6 +27573,7 @@
         "failed": "サインインに失敗しました。もう一度お試しください。"
       }
     },
+    "remoteCodexAddFailed": "{{value0}} に Codex アカウントを追加できませんでした。",
     "remoteScopeAccountsAddHere": "{{value0}} によって管理されているアカウントを表示しています。新規アカウントはそこにサインインします。このデバイスのブラウザで完了します。",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "このホストの WSL レーンをシステムデフォルトに戻す操作は、まだここからは行えません。",
@@ -29101,6 +28931,13 @@
     "updateHost": "Windows ドライブ上のフォルダーで Agent を実行するには、{{distro}} の Orca を更新してください。",
     "warning": "Agent とターミナル専用です。ソース管理、ワークツリー、ブランチは Windows 側の項目に残ります。Windows 側での編集は更新時に反映されます。大きなフォルダーでは検索とクイックオープンが遅くなったり、タイムアウトしたりすることがあります。 Agent がそこで自ら実行する Git は、誤った改行コードの変更を報告したり、遅くなったりすることがあります。"
   },
+  "wslRuntimeRetired": {
+    "hint": "WSL で Agent を実行するには、代わりにその WSL ホストにプロジェクトを追加してください。",
+    "addedTitle": "{{name}} は Windows で実行されます",
+    "pinnedBody": "Orca では Windows ドライブに保存されたプロジェクトを WSL で実行できなくなったため、このプロジェクトの Git、ターミナル、Agent は Windows で実行されます。{{distro}} でも Agent を実行するには、このフォルダーを {{distro}} にも追加してください。",
+    "leaveProject": "WSL は再選択できません。代わりにその WSL ホストにプロジェクトを追加できます。",
+    "leaveDefault": "WSL は再選択できません。代わりに各プロジェクトを WSL ホストに追加できます。デフォルトを使用しているプロジェクトも WSL から切り替わります。"
+  },
   "wslDriveUnc": {
     "label": "場所",
     "description": "Orca はこのプロジェクトを WSL 経由で開いています。代わりに {{drivePath}} で開いてください。Git が Windows 上で実行されるため、ここではずっと高速になります。ターミナルと Agent は {{distro}} のままです。",
@@ -29765,6 +29602,7 @@
         "prompt": "Agent は応答が必要なプロンプトで停止しました。"
       },
       "earlierRunQueued": "以前のスケジュール実行がまだ開始待ちだったため、Orca はこの実行をスキップしました。",
+      "sessionBusy": "セッションが使用中",
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
       "chatDidNotTakeRun": "Agent のチャットが {{seconds}} 秒以内にこの実行を受け取りませんでした。",
@@ -32928,7 +32766,12 @@
         "emptyBots": "{{names}} の項目はありません",
         "emptyTitle": "このグループの項目はまだありません",
         "filterNamed": "項目を絞り込み、{{filter}} で絞り込み済み",
-        "filterBot": "ボット"
+        "filterBot": "ボット",
+        "filterShow": "表示する項目の範囲",
+        "filterEverywhere": "すべての場所",
+        "allClearInGroup": "{{group}} に対応が必要な項目はありません",
+        "showEverywhere": "すべての場所を表示",
+        "sourceBotSettings": "ボット設定"
       },
       "panel": {
         "membersMore": "メンバー: {{names}} ほか {{count}} 件",
@@ -34050,7 +33893,8 @@
         "tokenRejected": "トークン拒否",
         "privacyOn": "グループプライバシーがオン",
         "finishSetup": "設定を完了",
-        "waitingForPairCode": "ペアリングコードを待機中"
+        "waitingForPairCode": "ペアリングコードを待機中",
+        "diagnosticsCopyFailed": "診断情報をクリップボードにコピーできませんでした"
       },
       "whoCanAsk": {
         "loadFailed": "Telegram からユーザーを読み込めませんでした。もう一度お試しください。",
@@ -34757,6 +34601,10 @@
     "runtime": {
       "pairServerFirst": "まずこの Web クライアントを Orca サーバーとペアリングしてください。"
     }
+  },
+  "pullRequestTab": {
+    "openAction": "PR を開く",
+    "title": "PR"
   },
   "relayedWsl": {
     "errors": {

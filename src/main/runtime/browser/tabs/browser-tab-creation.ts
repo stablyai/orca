@@ -23,6 +23,7 @@ import {
   createBrowserPageOnPairedHost
 } from '../client-pages/browser-client-page-opening'
 import {
+  hasSharedBrowserAudience,
   openBrowserUrlOnClient,
   opensOnPairedDesktop
 } from '../client-pages/server-agent-tab-placement'
@@ -65,6 +66,7 @@ export class RuntimeBrowserTabCreation {
       | 'resolveBrowserNetworkExecutionHost'
       | 'getBrowserHostLeaseRegistry'
       | 'getBrowserHostRequestRegistry'
+      | 'isSharedBrowserWorkspace'
       | 'getPairedDeviceName'
       | 'getRuntimeBrowserPageRegistry'
       | 'getAvailableAuthoritativeWindowId'
@@ -151,7 +153,11 @@ export class RuntimeBrowserTabCreation {
         return this.createOffscreenTab(offscreen, params, caller, url, worktreeId, focus)
       }
       // A desktop on "Server (streamed)" declines when asked, so agent tabs keep streaming from here.
-      if (opensOnPairedDesktop(this.host, params, caller, offscreen !== null)) {
+      // Shared workspaces and multi-desktop hosts stay on the server browser so every member sees them.
+      if (
+        opensOnPairedDesktop(this.host, params, caller, Boolean(offscreen)) &&
+        !(offscreen && (await hasSharedBrowserAudience(this.host, worktreeId, caller?.signal)))
+      ) {
         return createBrowserPageOnPairedHost(
           this.host,
           params,

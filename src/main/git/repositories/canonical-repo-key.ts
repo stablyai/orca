@@ -1,5 +1,6 @@
 import type { LocalGitExecOptions } from '../refs/resolution/repo-default-base-ref'
 import type { GitExecOptions } from '../command-runner/git-exec-options'
+import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
 import { parseWslUncPath, toWslExecutionSpace } from '../../../shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { resolveRevParsePath } from '../worktrees/catalog/worktree-path-comparison'
@@ -12,6 +13,7 @@ export type CanonicalRepoKeyOptions = LocalGitExecOptions &
 const CACHE_MAX = 512
 type CachedRepoKey = { key: string; commonDir?: string }
 const cache = new Map<string, CachedRepoKey>()
+const inFlight = new InFlightPromiseDedupe<string>(30_000)
 
 /** Git < 2.31 echoes unsupported --path-format=absolute; resolve its relative answer to prevent key collisions. */
 export function readGitCommonDir(stdout: string, repoPath: string): string | undefined {
@@ -55,25 +57,31 @@ export async function getCanonicalRepoKey(
   if (cached !== undefined) {
     return remember(cacheKey, cached)
   }
-  try {
-    const { stdout } = await gitExecFileAsync(
-      ['rev-parse', '--path-format=absolute', '--git-common-dir'],
-      { cwd: repoPath, ...options }
-    )
-    const commonDir = readGitCommonDir(stdout, repoPath)
-    if (commonDir) {
-      return remember(cacheKey, {
-        key: `${runtimeKey}::${commonDir}`,
-        // Drive-path routing may change Git hosts; only unambiguous namespaces prove provenance.
-        ...(process.platform !== 'win32' || parseWslUncPath(repoPath) ? { commonDir } : {})
-      })
+  const resolve = async (): Promise<string> => {
+    try {
+      const { stdout } = await gitExecFileAsync(
+        ['rev-parse', '--path-format=absolute', '--git-common-dir'],
+        { cwd: repoPath, ...options }
+      )
+      const commonDir = readGitCommonDir(stdout, repoPath)
+      if (commonDir) {
+        return remember(cacheKey, {
+          key: `${runtimeKey}::${commonDir}`,
+          // Drive-path routing may change Git hosts; only unambiguous namespaces prove provenance.
+          ...(process.platform !== 'win32' || parseWslUncPath(repoPath) ? { commonDir } : {})
+        })
+      }
+    } catch (error) {
+      // Cancellation is unavailable identity, not a caller-path identity to cache.
+      if (options.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        throw error
+      }
+      // The caller path remains a safe serialization key when canonicalization fails.
     }
-  } catch (error) {
-    // Cancellation is unavailable identity, not a caller-path identity to cache.
-    if (options.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
-      throw error
-    }
-    // The caller path remains a safe serialization key when canonicalization fails.
+    return remember(cacheKey, { key: cacheKey })
   }
-  return remember(cacheKey, { key: cacheKey })
+  if (options.signal || options.canStart) {
+    return resolve()
+  }
+  return inFlight.run(JSON.stringify([cacheKey, options.admissionTier]), resolve)
 }

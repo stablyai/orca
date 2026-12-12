@@ -274,6 +274,11 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
                   <Fragment key={shownSender.party.address}>
                     {index > 0 ? ', ' : null}
                     <SenderName
+                      muted={
+                        Boolean(message.agentStart) ||
+                        heading === 'task' ||
+                        shownSender.relation === 'worker'
+                      }
                       sender={shownSender}
                       unnamed={unnamed}
                       dispatchId={senderDispatchId}
@@ -284,9 +289,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
             {items.length > 0 ? (
               <>
                 {` ${t('chat.agentMessage.row.forItems', 'for')} `}
-                <MobileNativeChatEventName>
-                  {items.map((item) => item.title).join(', ')}
-                </MobileNativeChatEventName>
+                {items.map((item) => item.title).join(', ')}
               </>
             ) : null}
             {/* The open message shows its first line itself. */}
@@ -299,13 +302,13 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
   return waiting ? <View style={styles.waiting}>{row}</View> : row
 })
 
-type SenderNameProps = { sender: Sender; unnamed: string; dispatchId?: string }
-function SenderName({ sender, unnamed, dispatchId }: SenderNameProps) {
-  return (
-    <MobileNativeChatEventName>
-      {useMobileAgentMessageName(sender, dispatchId) ?? unnamed}
-    </MobileNativeChatEventName>
-  )
+type SenderNameProps = { muted: boolean; sender: Sender; unnamed: string; dispatchId?: string }
+function SenderName({ sender, unnamed, dispatchId, muted }: SenderNameProps) {
+  const name = useMobileAgentMessageName(sender, dispatchId) ?? unnamed
+  if (muted) {
+    return <>{name}</>
+  }
+  return <MobileNativeChatEventName>{name}</MobileNativeChatEventName>
 }
 
 /** Opens the sender's chat or terminal, where this phone can open one. */

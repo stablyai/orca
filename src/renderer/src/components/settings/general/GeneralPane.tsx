@@ -38,6 +38,7 @@ import { GeneralSearchResults } from './GeneralSearchResults'
 import { getGeneralSubPageTitle, type GeneralSubPage } from './general-sub-pages'
 import { useOpenInMenuDraft } from './OpenInMenuSetting'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { appStoreActions } from '@/store/actions'
 
 export function getDesktopPlatformFromUserAgent(userAgent: string): 'darwin' | 'win32' | 'other' {
   if (userAgent.includes('Mac')) {
@@ -83,7 +84,7 @@ type GeneralPaneProps = {
 
 export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
   const query = useAppStore((state) => state.settingsSearchQuery)
-  const refreshRemoteUpdates = useAppStore((state) => state.refreshRemoteServerUpdates)
+  const refreshRemoteUpdates = appStoreActions.refreshRemoteServerUpdates
   const remoteUpdatesRequested = useRef(false)
   const showAbout =
     !props.subPage && matchesSettingsSearch(query, getGeneralUpdatesCardSearchEntries())

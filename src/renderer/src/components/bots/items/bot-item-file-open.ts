@@ -7,6 +7,7 @@ import { selectFocusedTab } from '@/lib/focused-chat-workers'
 import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { useAppStore } from '@/store'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -52,7 +53,11 @@ function resolveBotItemFileTarget(path: string, context: BotItemFileContext) {
     return null
   }
   const abs = t.absolutePath
-  if (isPathInsideWorktree(abs, worktreePath)) {
+  if (
+    isPathInsideWorktree(abs, worktreePath, {
+      foldUnicode: worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath)
+    })
+  ) {
     return { filePath: abs, worktreeId, worktreePath }
   }
   if (!/^(?:[a-zA-Z]:[\\/]|[/\\])/.test(path)) {
@@ -65,7 +70,9 @@ function resolveBotItemFileTarget(path: string, context: BotItemFileContext) {
       !e.connectionId &&
       getRepoExecutionHostId(e) === hostId &&
       ids.has(e.id) &&
-      isPathInsideWorktree(abs, e.folderPath)
+      isPathInsideWorktree(abs, e.folderPath, {
+        foldUnicode: worktreeHostFoldsUnicodeSpellings(folderWorkspaceKey(e.id), e.folderPath)
+      })
   )
   return f
     ? { filePath: abs, worktreeId: folderWorkspaceKey(f.id), worktreePath: f.folderPath }

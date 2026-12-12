@@ -30,6 +30,7 @@ import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { mainProcessState as state } from './main-process-state'
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
+import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
 import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-process-runtime-launch'
 
 /**
@@ -153,7 +154,7 @@ export async function initializeBackendOwnedMainProcessReady(
     forwarder.dispose()
   })
   app.on('activate', options.handleMacAppActivation)
-  if (process.platform === 'linux') {
+  if (process.platform === 'linux' && (await shouldLoadRealtimeSchedulingGuard())) {
     const { refuseRealtimeSchedulingUnderZeroRtTime } =
       await import('./linux-runtime/linux-realtime-scheduling-guard')
     await refuseRealtimeSchedulingUnderZeroRtTime()

@@ -231,7 +231,7 @@
       "offline": "Offline",
       "fontAndSize": "Schriftart und Größe",
       "keyRow": "Tastenleiste",
-      "leaveAppFooter": "Bei Smartphone-Größe müssen CLI-Tools ihre Anzeige nicht neu aufbauen.",
+      "leaveAppFooter": "Timer stellen die Desktopgröße wieder her.",
       "noComputers": "Noch keine Computer gekoppelt.",
       "pinchFooter": "In einem Terminal mit zwei Fingern auf- oder zuziehen, um die Größe zu ändern.",
       "reorderKeys": "Tasten neu anordnen",
@@ -247,7 +247,7 @@
       "predictiveEchoStyleDim": "Abgedunkelt",
       "predictiveEchoStyleNone": "Keine",
       "typingHeading": "Eingabe",
-      "predictiveEchoFooter": "Vorausschauendes lokales Echo zeigt getippte Zeichen bei langsamen Verbindungen sofort an. Passwörter und Ansichten mit ausgeblendetem Cursor bleiben verborgen.",
+      "predictiveEchoFooter": "Zeigt Eingaben vor der Hostantwort.",
       "predictiveEcho": "Vorausschauendes lokales Echo",
       "predictiveEchoStyle": "Stil für vorausgesagten Text"
     },
@@ -2092,6 +2092,23 @@
       "viewedFile": "{{path}} angesehen"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} Updates",
+        "memoryUpdated": "Speicher aktualisiert",
+        "toolAdded": "Tool hinzugefügt",
+        "importDone": "Import abgeschlossen",
+        "ran": "Ausgeführt",
+        "automationCreated": "Automatisierung erstellt",
+        "automationUpdated": "Automatisierung aktualisiert",
+        "waitOver": "Wartezeit vorbei"
+      },
+      "botRequest": {
+        "asked": "Anfrage an",
+        "handedTo": "Übergeben an"
+      },
+      "clientAsk": {
+        "pairedComputer": "Gekoppelter Computer"
+      },
       "slashCommandDescriptions": {
         "newChat": "Neuen Chat starten",
         "compactContext": "Gesprächskontext komprimieren",
@@ -2433,6 +2450,7 @@
     "setup": {
       "alreadyActive": "Auf dem Computer oder einem anderen Smartphone wird bereits diktiert. Orca auf dem Computer aktualisieren, um auf mehreren Geräten gleichzeitig zu diktieren.",
       "cloudModelNeedsKey": "OpenAI-Schlüssel erforderlich",
+      "openAiCompatibleLabel": "OpenAI-kompatibel",
       "inUseNeedsUpdate": "Auf einem anderen Gerät wird bereits diktiert. Zum Diktieren auf beiden Geräten Orca aktualisieren ({{update}}).",
       "deleteFailed": "Modell konnte nicht gelöscht werden",
       "desktopUpdateRequired": "Die gekoppelte Orca-Desktop-App aktualisieren, um die Spracheingabeeinstellungen auf dem Smartphone zu nutzen.",
@@ -3995,6 +4013,7 @@
       "showMoreHint": "Zeigt die ganze Nachricht an"
     },
     "queuedMessageCardRow": {
+      "automation": "Automatisierung",
       "images_one": "{{count}} Bild",
       "images_other": "{{count}} Bilder",
       "moreActions": "Weitere Aktionen",
@@ -4679,7 +4698,6 @@
       "voice": "Spracheingabe"
     },
     "nativeChatSettingsScreen": {
-      "defaultViewFooter": "Einzelne Sitzungen lassen sich über ihr Menü umschalten (gedrückt halten).",
       "openInChat": "Agentensitzungen im Chat öffnen"
     },
     "menuScreen": {
@@ -4688,7 +4706,7 @@
     },
     "nativeChatText": {
       "heading": "TEXT",
-      "footer": "Im Chat mit zwei Fingern auf- oder zuziehen, um die Größe zu ändern; sie wird hier gespeichert.",
+      "footer": "Chattext mit zwei Fingern zoomen.",
       "size": "Textgröße",
       "sizeDefault": "Standard",
       "sizePoints": "{{size}} pt",
@@ -4703,10 +4721,7 @@
       "spacingCompact": "Kompakt",
       "spacingDefault": "Standard",
       "spacingRelaxed": "Weit",
-      "reset": "Texteinstellungen zurücksetzen",
-      "previewQuestion": "Warum schlägt der Resume-Test sporadisch fehl?",
-      "previewTools": "3 Dateien gelesen · pnpm test ausgeführt",
-      "previewAnswer": "Der Test wartet auf `setTimeout(0)`, während der Stream noch geleert wird, und besteht daher nur, wenn der Flush zuerst fertig ist."
+      "reset": "Texteinstellungen zurücksetzen"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Zustellungseinstellungen konnten nicht geladen werden. Für einen neuen Versuch diese Ansicht erneut öffnen.",
@@ -6445,6 +6460,7 @@
       "botFolderMissing": "Der Ordner des Bots ist nicht mehr verfügbar.",
       "botPaused": "{{bot}} ist pausiert, daher hat Orca diesen Lauf übersprungen.",
       "earlierRunQueued": "Ein früherer geplanter Lauf wartete noch auf seinen Start, daher hat Orca diesen übersprungen.",
+      "sessionBusy": "Sitzung beschäftigt",
       "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
       "chatDidNotTakeRun": "Der Chat des Agenten hat diesen Lauf nicht innerhalb von {{seconds}} s angenommen.",
@@ -7007,7 +7023,12 @@
         "workingCount_other": "{{count}} arbeiten",
         "filterBot": "Bot",
         "needsYouCount": "{{count}} braucht dich",
-        "workingCount": "{{count}} arbeitet"
+        "workingCount": "{{count}} arbeitet",
+        "filterShow": "Elemente anzeigen aus",
+        "filterEverywhere": "Überall",
+        "allClearInGroup": "In {{group}} musst du gerade nichts tun",
+        "showEverywhere": "Überall anzeigen",
+        "sourceBotSettings": "Bot-Einstellungen"
       },
       "closeThread": "Thread schließen",
       "closedThreads": "Geschlossene Threads",

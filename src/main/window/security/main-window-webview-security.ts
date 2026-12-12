@@ -8,7 +8,10 @@ import {
 import { app, session, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
-import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
+import {
+  DNS_PREFETCH_DISABLED_ARGUMENT,
+  ORCA_BROWSER_GUEST_WEB_PREFERENCES
+} from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '../../../shared/browser/guest-lifecycle/browser-guest-native-theme'
 import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
@@ -40,26 +43,25 @@ import { isDocPreviewSession } from '../../browser/document-preview/doc-preview-
 import { registerHostFrameNavigationGuard } from './host-frame-navigation-guard'
 import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
 import { parseChromeExtensionUrl } from '../../../shared/browser/extensions/browser-extension-url'
-import { getBrowserExtensionSessionForProfile } from '../../browser/extensions/profile-sessions/browser-extension-session-loader'
-import { isBrowserExtensionEnabledInProfile } from '../../browser/extensions/web-store/browser-extension-webstore-service'
 import { isBrowserExtensionSupportEnabled } from '../../browser/extensions/browser-extension-support'
-import { holdWebviewFirstLoadForExtensions } from '../../browser/extensions/profile-sessions/browser-extension-page-start'
-import { linkBrowserExtensionsToRouteSession } from '../../browser/extensions/profile-sessions/browser-extension-route-sessions'
+import {
+  admitBrowserExtensionSidePanelAttachIfLoaded,
+  associateBrowserExtensionSidePanelGuestIfLoaded,
+  getBrowserExtensionSessionForProfileIfLoaded,
+  holdWebviewFirstLoadForExtensionsIfLoaded,
+  isBrowserExtensionEnabledInProfileIfLoaded,
+  isBrowserExtensionSidePanelAttachMarkerIfLoaded,
+  linkBrowserExtensionsToRouteSessionIfLoaded,
+  startBrowserExtensionSidePanelGuestIfLoaded
+} from '../../browser/extensions/browser-extension-runtime-hooks'
 import { installBrowserJavaScriptDialogs } from '../../browser/guest-lifecycle/prompts/browser-javascript-dialogs'
 import { trackBrowserGuestNativeTheme } from '../../browser/guest-lifecycle/browser-guest-native-theme'
 import { installNativeChatVisualGuestTheme } from '../../host/native-chat-visual-guest-theme'
 import {
   admitPluginFrameAttach,
   attachPluginFrameGuest,
-  isPluginFramePartition,
-  PLUGIN_FRAME_GUEST_RENDERER_ARGUMENTS
+  isPluginFramePartition
 } from '../../plugins/panels/guest-isolation/plugin-frame-guest-registry'
-import {
-  admitBrowserExtensionSidePanelAttach,
-  isBrowserExtensionSidePanelAttachMarker,
-  startBrowserExtensionSidePanelGuest
-} from '../../browser/extensions/side-panel/browser-extension-side-panel-attach'
-import { associateBrowserExtensionSidePanelGuest } from '../../browser/extensions/side-panel/browser-extension-side-panel-guests'
 import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from '../web-contents-listener-budget'
 
 /** orca-preview is outside normal browser URL admission; require the doc partition and a main-minted user-preview grant. */
@@ -83,9 +85,9 @@ function isAdmissibleExtensionPageAttach(profileId: string | null, src: string):
   }
   // Loaded covers one Settings is still turning on; enabled covers one its profile has yet to load.
   return Boolean(
-    getBrowserExtensionSessionForProfile(profileId)?.extensions.getExtension(
+    getBrowserExtensionSessionForProfileIfLoaded(profileId)?.extensions.getExtension(
       extensionUrl.extensionId
-    ) || isBrowserExtensionEnabledInProfile(profileId, extensionUrl.extensionId)
+    ) || isBrowserExtensionEnabledInProfileIfLoaded(profileId, extensionUrl.extensionId)
   )
 }
 
@@ -112,7 +114,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
       guest.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
     }
     associateBrowserPageAttach(guest)
-    associateBrowserExtensionSidePanelGuest(guest)
+    associateBrowserExtensionSidePanelGuestIfLoaded(guest)
   }
   app.on('web-contents-created', associateCreatedGuest)
   mainWindow.webContents.on('destroyed', () => {
@@ -163,7 +165,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     const extensionProfileId =
       profileId ??
       (isRoutePartition || isLocalSshPartition
-        ? linkBrowserExtensionsToRouteSession(session.fromPartition(partition))
+        ? linkBrowserExtensionsToRouteSessionIfLoaded(session.fromPartition(partition))
         : null)
     const isExtensionPageAttach = isAdmissibleExtensionPageAttach(
       isRoutePartition ? null : extensionProfileId,
@@ -171,11 +173,11 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     )
     // Why a main-minted marker: main must know a panel guest before it loads, and picks its page.
     let isSidePanelAttach = false
-    if (isBrowserExtensionSidePanelAttachMarker(src)) {
+    if (isBrowserExtensionSidePanelAttachMarkerIfLoaded(src)) {
       if (
         !extensionProfileId ||
         !isBrowserExtensionSupportEnabled() ||
-        !admitBrowserExtensionSidePanelAttach(src, mainWindow.webContents.id, partition)
+        !admitBrowserExtensionSidePanelAttachIfLoaded(src, mainWindow.webContents.id, partition)
       ) {
         event.preventDefault()
         return
@@ -217,7 +219,9 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     webPreferences.sandbox = true
     // Force hardened guest preferences even if host markup omits/misspells them.
     Object.assign(webPreferences, ORCA_BROWSER_GUEST_WEB_PREFERENCES)
-    if (!isDocPreviewAttach && !isSidePanelAttach) {
+    if (isDocPreviewAttach) {
+      webPreferences.additionalArguments = [DNS_PREFETCH_DISABLED_ARGUMENT]
+    } else if (!isSidePanelAttach) {
       webPreferences.additionalArguments = [BROWSER_TAB_SCROLLBARS_ARGUMENT]
     }
     // Preserve only the registry-validated partition so isolated profiles keep their storage.
@@ -225,7 +229,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     // A profile starts its extensions with its first tab, not at launch.
     if (extensionProfileId) {
       browserSessionRegistry.attachExtensions(extensionProfileId)
-      holdWebviewFirstLoadForExtensions(mainWindow.webContents, extensionProfileId, params)
+      holdWebviewFirstLoadForExtensionsIfLoaded(mainWindow.webContents, extensionProfileId, params)
     }
   })
 
@@ -234,7 +238,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
       return
     }
     // Side panels keep the action popup's own link and navigation policy, not a tab's.
-    if (startBrowserExtensionSidePanelGuest(guest)) {
+    if (startBrowserExtensionSidePanelGuestIfLoaded(guest)) {
       return
     }
     if (isDocPreviewSession(guest.session)) {
@@ -310,7 +314,7 @@ function hardenPluginFrameGuestPreferences(
   Object.assign(webPreferences, ORCA_BROWSER_GUEST_WEB_PREFERENCES, {
     partition,
     preload,
-    additionalArguments: [...PLUGIN_FRAME_GUEST_RENDERER_ARGUMENTS],
+    additionalArguments: [DNS_PREFETCH_DISABLED_ARGUMENT],
     sandbox: true,
     contextIsolation: true,
     nodeIntegration: false,

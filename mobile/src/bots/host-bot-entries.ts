@@ -15,6 +15,7 @@ import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/wor
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
 import { botStatusLine, mobileBotAvatarSource } from './host-bot-row-facts'
 import { matchBotSearchText } from '../../../src/shared/bots/bot-sidebar-search'
+import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
 import { botTemplateText } from '../../../src/shared/bots/bot-template-text'
 import type { ListedHostBots } from './host-bot-listing'
 import {
@@ -69,6 +70,7 @@ export function drawHostBotEntries(
   const agentByPaneKey = hostAgentsByPaneKey(hostRows)
   const botsById = (listing.groups?.length ?? 0) > 0 ? hostBotsById(listing.bots) : listing.bots
   const query = inputs.search.trim().toLowerCase()
+  const lineQuery = toComposedSearchQuery(query)
   const purposes = query && hostId === LOCAL_EXECUTION_HOST_ID ? inputs.purposes : undefined
   const listed = new Set<string>()
   const drawn: DrawnBotEntry[] = []
@@ -218,7 +220,7 @@ export function drawHostBotEntries(
       }
     }
     const placed = chatItems ?? lines.map(place)
-    const shownLines = query ? placed.filter((line) => matches(line.row, query)) : placed
+    const shownLines = query ? placed.filter((line) => matches(line.row, lineQuery)) : placed
     if (!nameMatches && !purposeMatch && shownLines.length === 0) {
       continue
     }

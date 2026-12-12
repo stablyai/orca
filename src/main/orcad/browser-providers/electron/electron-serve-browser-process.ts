@@ -1,4 +1,3 @@
-import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { BrowserError } from '../../../browser/browser-error'
 import { prepareSidecarAgentCookieApproval } from './electron-sidecar-cookie-approval'
@@ -6,17 +5,14 @@ import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/command
 import type { RuntimeBrowserCommands } from '../../../runtime/browser/commands/browser-commands'
 import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { readRuntimeMetadata } from '../../../runtime/rpc/server/runtime-metadata'
-import { spawnProcess } from '@orca/process-host'
+import { BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
+import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { spawnProcess } from '@orca/process-host'
 import { isProcessAlive } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { BROWSER_SIDECAR_OWNER_ENV } from '../../../../shared/browser/runtime/browser-sidecar-lifetime'
-import { electronIsolatedProfileSwitches } from '../../../../shared/app-lifecycle/launch/electron-isolated-profile-switches'
-import { headlessServeOzonePlatformSwitches } from '../../../../shared/app-lifecycle/launch/headless-serve-ozone-platform'
 import { sendOrcadSidecarRequest } from '../orcad-sidecar-runtime-client'
 import { browserWaitRequestTimeoutMs } from '../../../../shared/browser/automation/browser-wait-timeout'
-import { electronServeEnvironment } from './electron-serve-browser-environment'
-import { reserveLoopbackPort } from './loopback-port-reservation'
+import { launchElectronSidecarRuntime } from './electron-sidecar-launch'
 import {
   launchOnElectronSidecarProfile,
   stopAnsweringElectronSidecar,
@@ -29,23 +25,31 @@ import {
   type ElectronSidecarPage
 } from './electron-sidecar-tab-registry'
 import {
+  invokeElectronSidecarScreencast,
+  projectSidecarSessionTabs,
+  publishSidecarCreatedTab,
+  publishSidecarSwitchedTab,
+  retireSidecarPages,
+  SIDECAR_CREATE_STRIPPED_KEYS,
+  syncSidecarTabMetadata
+} from './electron-sidecar-session-tabs'
+import {
   assertSidecarExpectUrlSupported,
   electronSidecarRuntimeMethodName,
   rewriteSidecarExpectUrlError,
   TARGETLESS_BROWSER_METHODS
 } from './electron-sidecar-method-routing'
 
-const START_TIMEOUT_MS = 120_000
 type SidecarRequest = (method: string, params: unknown) => Promise<unknown>
 const BrowserPageResult = z.object({ browserPageId: z.string() }).passthrough()
 const BrowserCloseResult = z.object({ closed: z.boolean() }).passthrough()
 const BrowserTabListResult = z.object({ tabs: z.array(ElectronSidecarTabSchema) }).passthrough()
-const RuntimeStatusResult = z.object({ capabilities: z.array(z.string()).optional() }).passthrough()
 
 export class ElectronServeBrowserProcess {
   private child: ReturnType<typeof spawnProcess> | null = null
   private metadata: RuntimeMetadata | null = null
   private readonly tabs = new ElectronSidecarTabRegistry()
+  private readonly hosts = new Set<RuntimeBrowserCommandHost>()
   private sidecarCapabilities: readonly string[] = []
   private sidecarProfile: ElectronSidecarProfile | null = null
   private readonly request = sendOrcadSidecarRequest
@@ -68,82 +72,28 @@ export class ElectronServeBrowserProcess {
 
   private async launch(profile: ElectronSidecarProfile, signal?: AbortSignal): Promise<void> {
     this.sidecarProfile = profile
-    const userDataPath = profile.path
-    const port = await reserveLoopbackPort()
-    signal?.throwIfAborted()
-    const child = spawnProcess({
-      program: this.executablePath,
-      args: [
-        '--serve',
-        '--serve-port',
-        String(port),
-        '--serve-json',
-        '--serve-no-pairing',
-        ...electronIsolatedProfileSwitches(process.env),
-        ...headlessServeOzonePlatformSwitches(process.platform),
-        `--user-data-dir=${userDataPath}`
-      ],
-      env: { ...electronServeEnvironment(userDataPath), [BROWSER_SIDECAR_OWNER_ENV]: '1' },
-      stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
-      serialization: 'json'
+    const launched = await launchElectronSidecarRuntime({
+      executablePath: this.executablePath,
+      profile,
+      request: this.request,
+      onSpawn: (child) => {
+        this.child = child
+      },
+      signal
     })
-    this.child = child
-    let spawnError: unknown = null
-    // Bundle swaps can race restart; report ENOENT as start failure without crashing orcad.
-    child.on('error', (error) => {
-      spawnError = error
-    })
-    for (const stream of [child.stdout, child.stderr]) {
-      stream?.on('error', () => undefined)
-      stream?.resume()
-    }
-    const deadline = Date.now() + START_TIMEOUT_MS
-    let lastError: unknown = null
-    while (Date.now() < deadline) {
-      signal?.throwIfAborted()
-      const metadata = readRuntimeMetadata(userDataPath)
-      if (metadata) {
-        try {
-          const status = RuntimeStatusResult.parse(
-            await this.request(metadata, 'status.get', undefined, 5_000)
-          )
-          signal?.throwIfAborted()
-          if (status.capabilities?.includes('browser.headless.v1')) {
-            this.sidecarCapabilities = status.capabilities
-            this.metadata = metadata
-            return
-          }
-          lastError = new Error('Installed Electron app omitted browser.headless.v1.')
-        } catch (error) {
-          lastError = error
-        }
-      }
-      if (spawnError) {
-        lastError = spawnError
-        break
-      }
-      if (child.exitCode !== null || child.signalCode !== null) {
-        break
-      }
-      await delay(100, undefined, { signal })
-    }
-    throw new Error(
-      `Installed Electron browser provider did not become ready: ${
-        lastError instanceof Error ? lastError.message : 'no runtime metadata'
-      }`
-    )
+    this.sidecarCapabilities = launched.capabilities
+    this.metadata = launched.metadata
   }
 
   createCommands(host: RuntimeBrowserCommandHost): RuntimeBrowserCommands {
+    this.hosts.add(host)
     return new Proxy({} as RuntimeBrowserCommands, {
       // Startup checks membership before resolving commands dynamically.
       has: (_target, property) => typeof property === 'string' && property !== 'then',
-      get: (_target, property) => {
-        if (property === 'then' || typeof property !== 'string') {
-          return undefined
-        }
-        return (...args: unknown[]) => this.invoke(host, property, args)
-      }
+      get: (_target, prop) =>
+        prop === 'then' || typeof prop !== 'string'
+          ? undefined
+          : (...args: unknown[]) => this.invoke(host, prop, args)
     })
   }
   /** Requests to the running sidecar, when it advertises `capability` (on a kept profile). */
@@ -159,6 +109,22 @@ export class ElectronServeBrowserProcess {
     return this.metadata !== null && isProcessAlive(this.metadata.pid)
   }
 
+  private canStream(): boolean {
+    return this.sidecarWith(BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY) !== null
+  }
+
+  private retirePage(host: RuntimeBrowserCommandHost, page: ElectronSidecarPage): void {
+    this.tabs.delete(page)
+    if (page.worktreeId) {
+      host.retireRuntimeOwnedBrowserSessionTab?.(page.worktreeId, page.publicPageId)
+    }
+  }
+
+  /** Projects live streamable sidecar pages as server-hosted workspace tabs. */
+  sessionTabsForWorktree(worktreeId: string): RuntimeMobileSessionBrowserTab[] {
+    return this.canStream() ? projectSidecarSessionTabs(this.tabs, worktreeId) : []
+  }
+
   /** Read child exit state so recycled PIDs cannot identify an unrelated process. */
   pid(): number | null {
     const child = this.child
@@ -168,11 +134,13 @@ export class ElectronServeBrowserProcess {
   async stop(): Promise<void> {
     const childPid = this.pid()
     const { metadata, sidecarProfile: profile } = this
+    const retiredPages = [...this.tabs.allPages()]
     this.child = null
     this.metadata = null
     this.sidecarCapabilities = []
     this.sidecarProfile = null
     this.tabs.clear()
+    retireSidecarPages(this.hosts, retiredPages)
     if (childPid !== null) {
       await stopElectronSidecar(metadata?.pid ?? childPid)
     } else if (metadata) {
@@ -192,12 +160,6 @@ export class ElectronServeBrowserProcess {
     method: string,
     args: unknown[]
   ): Promise<unknown> {
-    if (method === 'browserScreencast') {
-      throw new BrowserError(
-        'browser_screencast_unavailable',
-        'The orcad Electron provider does not proxy screencast.'
-      )
-    }
     const metadata = this.metadata
     if (!metadata) {
       throw new BrowserError(
@@ -206,6 +168,17 @@ export class ElectronServeBrowserProcess {
       )
     }
     const original = (args[0] ?? {}) as Record<string, unknown>
+    if (method === 'browserScreencast') {
+      return invokeElectronSidecarScreencast({
+        host,
+        metadata,
+        tabs: this.tabs,
+        canStream: this.canStream(),
+        original,
+        rawStream: args[1],
+        onMissingPage: (page) => this.retirePage(host, page)
+      })
+    }
     // The sidecar is the installed app, which can be older and would drop expectUrl or positioned mouse x/y.
     assertSidecarExpectUrlSupported(method, original, this.sidecarCapabilities)
     const worktreeId =
@@ -230,14 +203,19 @@ export class ElectronServeBrowserProcess {
       worktreeId
     })
     targetPage = cookieApproval.targetPage
-    if (method === 'browserTabCreate' && requestedPageId) {
-      const existing = this.tabs.find(requestedPageId)
-      if (existing) {
-        this.tabs.require(requestedPageId, worktreeId)
-        return { browserPageId: requestedPageId }
+    if (method === 'browserTabCreate') {
+      if (requestedPageId) {
+        const existing = this.tabs.find(requestedPageId)
+        if (existing) {
+          this.tabs.require(requestedPageId, worktreeId)
+          return { browserPageId: requestedPageId }
+        }
+        // Sidecars mint their own IDs; adopt the caller’s provisional ID after creation.
+        delete params.page
       }
-      // Sidecars mint their own IDs; adopt the caller’s provisional ID after creation.
-      delete params.page
+      // Sidecar has no layout or paired desktops; open directly as an offscreen server page.
+      params.placement = { kind: 'server' }
+      SIDECAR_CREATE_STRIPPED_KEYS.forEach((key) => delete params[key])
     }
 
     if (method === 'browserTabCurrent' && worktreeId) {
@@ -280,25 +258,40 @@ export class ElectronServeBrowserProcess {
         error instanceof BrowserError &&
         (error.code === 'browser_tab_not_found' || error.code === 'browser_tab_closed')
       ) {
-        this.tabs.delete(targetPage)
+        this.retirePage(host, targetPage)
       }
       // The sidecar named its own page id, which the caller's --page can't use.
       throw rewriteSidecarExpectUrlError(error, (v) => this.tabs.rewriteResult(v))
     }
     if (method === 'browserTabCreate') {
       const created = BrowserPageResult.parse(result)
-      const page = this.tabs.register(created.browserPageId, requestedPageId, worktreeId)
+      const page = this.tabs.register(created.browserPageId, requestedPageId, worktreeId, {
+        ...(typeof original.url === 'string' ? { url: original.url } : {}),
+        ...(typeof original.profileId === 'string' ? { profileId: original.profileId } : {})
+      })
+      if (worktreeId && this.canStream()) {
+        await publishSidecarCreatedTab(host, worktreeId, page.publicPageId, original, args[1])
+      }
       return { ...created, browserPageId: page.publicPageId }
     }
     if (method === 'browserTabList') {
       const listed = BrowserTabListResult.parse(result)
-      return { ...listed, tabs: this.tabs.reconcileTabs(listed.tabs, worktreeId) }
+      const tabs = this.tabs.reconcileTabs(listed.tabs, worktreeId, {
+        onRemoved: (removed) => this.retirePage(host, removed),
+        onChangedWorktree: (id) =>
+          this.canStream() && host.notifyHeadlessBrowserSessionTabsChanged?.(id)
+      })
+      return { ...listed, tabs }
     }
     if (method === 'browserTabSwitch') {
       const switched = BrowserPageResult.parse(result)
       const page = this.tabs.pageForSidecar(switched.browserPageId)
       if (page) {
         this.tabs.setActive(page)
+        if (page.worktreeId && this.canStream()) {
+          const focus = typeof original.focus === 'boolean' ? original.focus : undefined
+          await publishSidecarSwitchedTab(host, page.worktreeId, page.publicPageId, focus)
+        }
       }
       return {
         ...switched,
@@ -306,17 +299,30 @@ export class ElectronServeBrowserProcess {
         browserPageId: this.tabs.publicPageId(switched.browserPageId)
       }
     }
-    if (method === 'browserTabClose' && targetPage) {
+    if (method === 'browserTabClose') {
       const closed = BrowserCloseResult.parse(result)
-      if (closed.closed) {
-        this.tabs.delete(targetPage)
+      if (closed.closed && targetPage) {
+        this.retirePage(host, targetPage)
+      } else if (closed.closed) {
+        // Implicit global closes do not identify a registry entry; reconcile to retire whichever page closed.
+        await this.invoke(host, 'browserTabList', [{}]).catch(() => {})
       }
       return closed
     }
     if (method === 'browserTabProfileClone') {
       const cloned = BrowserPageResult.parse(result)
-      this.tabs.register(cloned.browserPageId, undefined, targetPage?.worktreeId)
+      const page = this.tabs.register(cloned.browserPageId, undefined, targetPage?.worktreeId, {
+        ...(targetPage ? { url: targetPage.url, title: targetPage.title } : {}),
+        profileId:
+          typeof original.profileId === 'string' ? original.profileId : targetPage?.profileId
+      })
+      if (page.worktreeId && this.canStream()) {
+        host.notifyHeadlessBrowserSessionTabsChanged?.(page.worktreeId)
+      }
+      return this.tabs.rewriteResult(result)
     }
-    return this.tabs.rewriteResult(result)
+    const rewritten = this.tabs.rewriteResult(result)
+    syncSidecarTabMetadata(host, this.tabs, targetPage, rewritten, this.canStream())
+    return rewritten
   }
 }

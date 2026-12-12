@@ -13,6 +13,7 @@ import {
   isAntigravityScreenInputVeto
 } from '../wait/antigravity-readiness-screen'
 import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
+import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
 import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { readPiComposerDraft } from '../../../../shared/terminal/input/pi-composer'
 import {
@@ -128,6 +129,17 @@ function isInsideOpenCodeComposerBox(context: TerminalCursorContext): boolean {
   return cursorLine > 0 && !rows[0] && spacer > cursorLine && spacer < rows.length - 1
 }
 
+function readPiOrOmpComposerDraft(
+  context: TerminalCursorContext | null,
+  agent: TerminalAgent | null
+): string | null {
+  if (agent === 'pi') {
+    return readPiComposerDraft(context)
+  }
+  // Why: OMP's other shapes fall back to the standard reader, which knows only the `❯` ones.
+  return agent === 'omp' ? readOmpComposerDraft(context) : null
+}
+
 /** Tri-state composer draft from a caught-up cursor context: non-empty text, '' when recognised
  *  empty/placeholder, or null when no known composer is recognised on screen. */
 export function readRecognizedAgentComposerDraftFromContext(
@@ -141,19 +153,16 @@ export function readRecognizedAgentComposerDraftFromContext(
   if (isAntigravity) {
     return readAntigravityComposerDraft(context)
   }
-  if (agent === 'pi') {
-    const piDraft = readPiComposerDraft(context)
-    if (piDraft !== null) {
-      return piDraft
-    }
-    return detectTerminalComposerDraft(context)?.text ?? readTerminalComposerTypedText(context)
-  }
   if (agent === 'opencode' || agent === 'opencode2') {
     const draft = readOpenCodeComposerDraft(context)
     if (draft !== null) {
       return draft
     }
     return isInsideOpenCodeComposerBox(context) ? '' : null
+  }
+  const agentDraft = readPiOrOmpComposerDraft(context, agent)
+  if (agentDraft !== null) {
+    return agentDraft
   }
   const standard =
     detectTerminalComposerDraft(context)?.text ?? readTerminalComposerTypedText(context)
@@ -177,12 +186,12 @@ export function readAgentComposerDraftFromScreen(
         : readAntigravityComposerDraftFromLines(screen.lines)) || undefined
     )
   }
-  if (agent === 'pi') {
-    const piDraft = readPiComposerDraft(context)
-    return piDraft === null ? screen.draft : piDraft || undefined
-  }
   if (agent === 'opencode' || agent === 'opencode2') {
     return (context && readOpenCodeComposerDraft(context)) ?? undefined
+  }
+  const agentDraft = readPiOrOmpComposerDraft(context, agent)
+  if (agentDraft !== null) {
+    return agentDraft || undefined
   }
   if (screen.draft !== undefined || agent !== 'copilot') {
     return screen.draft
@@ -207,7 +216,13 @@ export function verifyDeferredPointerOnProviderScreen(
     }
     return isHeldAgentPromptDraft(agyDraft || undefined, pointer, 0) ? 'matched' : 'missing'
   }
-  if (agent === 'opencode' || agent === 'opencode2' || agent === 'pi' || agent === 'copilot') {
+  if (
+    agent === 'opencode' ||
+    agent === 'opencode2' ||
+    agent === 'pi' ||
+    agent === 'omp' ||
+    agent === 'copilot'
+  ) {
     return screen.draft && isHeldAgentPromptDraft(screen.draft, pointer, 0)
       ? 'matched'
       : 'unreadable'

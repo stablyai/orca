@@ -73,7 +73,7 @@ export function MobileAutomationRowFrame({
           {leadIsVerb ? ' ' : ' · '}
         </>
       )}
-      <MobileNativeChatEventName>{name}</MobileNativeChatEventName>
+      {failed ? <MobileNativeChatEventName>{name}</MobileNativeChatEventName> : name}
       {status ? ` · ${status}` : null}
     </MobileNativeChatEventRow>
   )

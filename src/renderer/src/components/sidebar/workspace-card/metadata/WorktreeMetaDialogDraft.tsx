@@ -39,14 +39,15 @@ import {
   useImeEnterGestureOwnership
 } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
 
 const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const t = useTranslate()
   useUiLanguageRevision()
   const activeModal = useAppStore((s) => s.activeModal)
   const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
+  const closeModal = appStoreActions.closeModal
+  const updateWorktreeMeta = appStoreActions.updateWorktreeMeta
   const isOpen = activeModal === 'edit-meta'
   const dialogOwner = getWorktreeMetaDialogOwner({ activeModal, modalData })
   const worktreeId = typeof modalData.worktreeId === 'string' ? modalData.worktreeId : ''

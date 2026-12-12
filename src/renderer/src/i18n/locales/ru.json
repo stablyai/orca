@@ -1048,6 +1048,8 @@
         "timedOut": "Время ожидания экспорта истекло"
       }
     },
+    "jsonSchemaProblems": "Проблемы JSON",
+    "jsonSchemaProblemsTruncated": "Показаны первые {{shown}} из {{total}}",
     "gitBlame": {
       "uncommitted": "Незакоммиченные изменения",
       "openCommitFailed": "Не удалось загрузить различия коммита",
@@ -1316,7 +1318,8 @@
       },
       "tilingWindowMode": {
         "title": "Режим тайлингового оконного менеджера",
-        "description": "Скрывает кнопки сворачивания и разворачивания и переносит вкладки рабочих пространств к верхнему краю. Перемещайте окно и меняйте его размер через оконный менеджер."
+        "description": "Скрывает кнопки сворачивания и разворачивания и переносит вкладки рабочих пространств к верхнему краю. Перемещайте окно и меняйте его размер через оконный менеджер.",
+        "restartDescription": "Перезапустите Orca, чтобы применить изменение рамки окна."
       },
       "reduceVisualEffects": {
         "description": "Отключить размытие за диалогами и меню, а после перезапуска — прозрачность окна. Помогает на удалённых рабочих столах и компьютерах без GPU.",
@@ -1882,6 +1885,14 @@
         "tooLarge": "Размер изображения значка репозитория не должен превышать 256 КБ."
       }
     },
+    "editor": {
+      "remoteJsonSchemas": "Загружать JSON-схемы",
+      "remoteJsonSchemasDescription": "Загружает схемы и известные сопоставления имён файлов из сети для проверки и автодополнения JSON. Отключите для работы офлайн. Схемы рабочего пространства продолжат работать.",
+      "remoteJsonSchemasKeywordSchema": "схема",
+      "remoteJsonSchemasKeywordValidation": "проверка",
+      "remoteJsonSchemasKeywordOffline": "офлайн",
+      "remoteJsonSchemasKeywordPrivacy": "конфиденциальность"
+    },
     "editorFormatOnSave": {
       "description": "Форматировать текст перед ручным и автоматическим сохранением. Настройте команду форматирования в разделе «Настройки > Проекты». По умолчанию выключено.",
       "keywords": "форматирование форматировать при сохранении prettier biome gofmt",
@@ -2355,7 +2366,13 @@
         "title": "Командная строка",
         "otherTerminals": "{{command}} в других терминалах",
         "skillTitle": "Навык Orca для агентов",
-        "description": "В собственных терминалах Orca он уже есть."
+        "description": "В собственных терминалах Orca он уже есть.",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "Реестр пользовательской переменной PATH Windows доступен только в Windows.",
+          "readKeyFailed": "Orca не удалось прочитать раздел реестра пользовательской переменной PATH Windows.",
+          "unsupportedFormat": "Значение реестра пользовательской переменной PATH Windows имеет неподдерживаемый формат.",
+          "readValueFailed": "Orca не удалось прочитать значение реестра пользовательской переменной PATH Windows."
+        }
       },
       "previewTabs": {
         "title": "Вкладки предпросмотра",
@@ -2457,6 +2474,13 @@
       "keywordDelay": "задержка",
       "keywordCooldown": "ожидание",
       "keywordSecurity": "безопасность"
+    },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Режим Vim",
+      "title": "Сочетания клавиш редактора",
+      "description": "Использовать перемещения и команды Vim в доступных для редактирования файлах и сравнениях.",
+      "default": "По умолчанию"
     },
     "editorEndOfLine": {
       "title": "Конец строки",
@@ -3286,7 +3310,8 @@
       "upgradeUnavailable": "В этой группе нет локальных репозиториев для преобразования.",
       "upgradeBannerTitle": "Преобразовать в проект с несколькими репозиториями",
       "upgradeBannerDescription": "Объедините папки этой группы в один проект с несколькими репозиториями, согласованными рабочими деревьями и единым управлением версиями. Ваши пользовательские хуки и рабочие пространства сохранятся.",
-      "upgradeButton": "Преобразовать в проект с несколькими репозиториями"
+      "upgradeButton": "Преобразовать в проект с несколькими репозиториями",
+      "upgradedToMultiRepoSessionRekeyWarning": "«{{name}}» преобразовано в проект с несколькими репозиториями, но существующие чаты пока не удалось привязать заново. Перезапустите Orca, чтобы завершить привязку."
     },
     "experimental": {
       "bunAotRuntime": {
@@ -3740,6 +3765,9 @@
           "removeProjectFailed": "Не удалось удалить проект",
           "wslFilesystemBoundaryTitle": "Этот проект хранится на диске Windows",
           "wslFilesystemBoundaryDescription": "Git для этого проекта работает в {{distro}}, которая обращается к дискам Windows через мост файловых систем WSL. Git будет работать примерно в 20 раз медленнее, чем с копией проекта внутри {{distro}}.",
+          "wslMappedDriveBoundaryTitle": "{{name}} — это собственные файлы {{distro}}, открытые через букву диска",
+          "wslMappedDriveBoundaryDescription": "{{drive}} подключён к {{distro}} через сетевую папку. Git для этого проекта запускается в {{gitDistro}} через /mnt/{{letter}}, что работает медленно и завершается ошибкой, если этот диск там не смонтирован.",
+          "wslMappedDriveBoundaryNoHost": "Добавьте его через \\\\wsl.localhost\\{{distro}}, чтобы Git работал по собственному пути.",
           "moveToGroupOtherHost": "Не удалось переместить проект в группу",
           "moveToGroupOtherHostDesc": "На компьютере, где выполняется этот проект, нет такой группы. Проект можно добавить только в группы, сохранённые на его компьютере.",
           "pendingRemovalRefused": "Сервер сохранил проект, который вы удалили, пока сервер был недоступен",
@@ -4291,7 +4319,9 @@
         "chatOpenHideDetails": "Скрыть подробности"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "Рецепты с подготовкой корня проекта не поддерживают выборочную выгрузку."
+        "sparseCheckoutUnsupported": "Рецепты с подготовкой корня проекта не поддерживают выборочную выгрузку.",
+        "hostLocalProjectUnsupported": "Для временных ВМ нужен проект с сетевым удалённым Git-репозиторием, например на GitHub. Добавьте его в этот репозиторий и повторите попытку после повторной проверки Orca — это может занять несколько минут.",
+        "remoteIdentityPending": "Orca всё ещё проверяет удалённый Git-репозиторий. Повторите попытку чуть позже."
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "Это рабочее дерево скрыто фильтрами боковой панели. Рабочее пространство открыто, но не отображается в разделе «Пространства»."
@@ -6061,7 +6091,8 @@
               "def355ff38": "Можно слить",
               "e42c5bae67": "По данным GitHub, PR можно слить и проверки пройдены",
               "cbf0113af6": "По данным GitHub, PR можно слить",
-              "autoMergeOn": "Автослияние включено"
+              "autoMergeOn": "Автослияние включено",
+              "viewerMergeDenied": "Ваша учётная запись GitHub не может выполнять слияние в этот репозиторий"
             }
           }
         },
@@ -6494,24 +6525,14 @@
         },
         "cleanup": {
           "WorkspaceCleanupDialog": {
-            "3828408538": "Удалить {{value0}}",
-            "e97e4580c7": "Есть изменения",
-            "9623a5107d": "Неотправленные коммиты",
-            "e8b3741ff7": "Игнорируется",
-            "a9957007eb": "Игнорировать {{value0}}",
-            "bef0adef9b": "Ветка",
             "bbb1ab6a6f": "Выбрать {{value0}}",
             "7eee951968": "Сканирование рабочих пространств",
             "191f0bc98e": "Закрыть",
-            "7f451a3e2c": "Не удалось проигнорировать рекомендацию по очистке",
             "662b8ec3f8": "Не удалось проверить рабочие пространства для очистки",
-            "9cc26c019d": "Удалить",
             "0e2d235c63": "Проверка рабочих пространств завершена",
             "4a35c08764": "Проверка",
             "47123d0108": "Собираем сведения о рабочих пространствах. Можно закрыть окно и вернуться позже.",
-            "archivedStatus": "Архивные",
             "mergedStatus": "Слито",
-            "unchangedStatus": "Нет новых коммитов",
             "74f6c16279": "Назад"
           },
           "backgroundRemoval": {
@@ -6522,24 +6543,9 @@
             "skippedPendingAncestor": "Пропущено: удаление вложенного рабочего пространства ещё не завершено."
           },
           "candidateRow": {
-            "gitLabel": "Git",
-            "contextLabel": "Контекст",
-            "flagsLabel": "Признаки",
-            "collapseDetails": "Свернуть подробности",
-            "expandDetails": "Развернуть подробности",
-            "cleanGit": "Git без изменений",
-            "dirtyGit": "Есть изменения Git",
             "unpushedCommits": "Неотправленные коммиты",
-            "gitUnknown": "Состояние Git неизвестно",
-            "gitStatusUnknown": "Статус Git неизвестен",
-            "noUnpushedCommits": "Нет неотправленных коммитов",
             "unpushedCommitsCount": "Неотправленные коммиты: {{value0}}",
             "uncommittedChanges": "Незакоммиченные изменения",
-            "terminalTabsCount": "Вкладки терминала: {{value0}}",
-            "editorTabsCount": "Вкладки редактора: {{value0}}",
-            "browserTabsCount": "Вкладки браузера: {{value0}}",
-            "diffNotesCount": "Заметки к изменениям: {{value0}}",
-            "completedAgentsCount": "Завершённые агенты: {{value0}}",
             "mainWorkspaceBlocker": "Основное рабочее пространство",
             "folderProjectBlocker": "Проект-папка",
             "pinnedBlocker": "Закреплено",
@@ -7775,7 +7781,8 @@
             "refreshing": "Обновление…",
             "apiSpendTokens": "{{tokens}} ток.",
             "apiKeyEstimate": "API-ключ · прибл.",
-            "apiSpendToday": "сегодня {{value}}"
+            "apiSpendToday": "сегодня {{value}}",
+            "showingMachine": "Показано использование с {{machine}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Обновление {{value0}}/{{value1}}",
@@ -8002,6 +8009,13 @@
             "logsHaveNoPrices": "Стоимость неизвестна: в журналах {{provider}} нет цен",
             "partlyPriced": "Оценка по прайсу API. Для некоторых моделей цена неизвестна, поэтому реальная стоимость выше.",
             "listPrices": "Оценка по прайсу API"
+          },
+          "UsageOptionsMenu": {
+            "title": "Параметры использования",
+            "machine": "Компьютер",
+            "currentWorkspace": "Текущее рабочее пространство",
+            "unreachable": "Не удаётся связаться",
+            "show": "Показать"
           }
         }
       },
@@ -17002,7 +17016,8 @@
         },
         "PluginSettingsSection": {
           "reset": "Сбросить",
-          "title": "Настройки"
+          "title": "Настройки",
+          "resetSetting": "Сбросить «{{title}}» к значению по умолчанию"
         },
         "FontAutocomplete": {
           "installedFontsUnavailable": "Не удалось получить список установленных шрифтов. Введите имя любого установленного шрифта, чтобы использовать его."
@@ -17376,7 +17391,7 @@
             "cc474e0b8c": "Заметки",
             "e131cd7128": "Управление версиями доступно только для репозиториев Git",
             "c07b236287": "Выберите рабочее пространство для просмотра изменений",
-            "a5e5a11090": "Не удалось отменить все изменения — невозможно предварительно убрать файлы из индекса",
+            "discardStagedFailed": "Не удалось отменить изменения в индексе",
             "8a5ba6a988": "Не удалось загрузить различия коммита",
             "fe5bd1a610": "Создание {{value0}}…",
             "812cb992ee": "Открыть на {{value0}}",
@@ -17511,6 +17526,10 @@
             "discardFailed_few": "Не удалось отменить изменения в файлах: {{count}}",
             "discardFailed_many": "Не удалось отменить изменения в файлах: {{count}}",
             "discardFailedWithSample": "{{error}} (например, {{paths}})",
+            "discardStagedKeptWorktree_one": "Убран из индекса {{count}} файл без изменения его рабочей копии",
+            "discardStagedKeptWorktree_few": "Убрано из индекса {{count}} файла без изменения их рабочих копий",
+            "discardStagedKeptWorktree_many": "Убрано из индекса {{count}} файлов без изменения их рабочих копий",
+            "discardStagedKeptWorktree_other": "Убрано из индекса {{count}} файла без изменения их рабочих копий",
             "compareBaseCommitsAhead_one": "На {{count}} коммит впереди {{ref}}",
             "compareBaseCommitsAhead_other": "На {{count}} коммита впереди {{ref}}",
             "compareBaseCommitsAhead_few": "На {{count}} коммита впереди {{ref}}",
@@ -18031,7 +18050,6 @@
               "discard": {
                 "confirmation": {
                   "2ae5a785b3": "Отменить все изменения вне индекса?",
-                  "ddf36f291c": "Все изменения в индексе будут убраны из него и отменены. Новые файлы в индексе будут удалены. Это действие нельзя отменить.",
                   "5ddd8cac7f": "Отменить все изменения в индексе?",
                   "d4df3a61df": "Отменить изменения в «{{value0}}»?",
                   "5c0bdbc4cb": "Восстановить «{{value0}}»?",
@@ -23223,6 +23241,7 @@
         "continueRebaseNeedsNewerHost": "Чтобы продолжить rebase, на этом хосте нужна более новая версия Orca. Обновите Orca на этом хосте."
       },
       "runtimeGitWorkingTreeClient": {
+        "discardStagedNeedsNewerHost": "Для безопасной отмены изменений в индексе нужна более новая версия Orca на этом сервере. Обновите Orca или используйте «Убрать из индекса» и проверьте изменения перед отменой.",
         "resolveConflictNeedsNewerHost": "Для разрешения конфликтов нужна более новая версия Orca на этом сервере. Обновите Orca на этом сервере."
       },
       "bitbucket": {
@@ -24441,6 +24460,7 @@
           "unverifiableCount": "Статус недоступен: {{value0}}",
           "workingCount": "Работают: {{value0}}"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "Токенов: {{value0}}",
         "unnamed": "Дочерний агент",
         "started_one": "Запущен {{count}} дочерний агент",
@@ -25889,205 +25909,23 @@
     },
     "workspace": {
       "cleanup": {
-        "presentation": {
-          "gitlabMergeRequestNumber": "MR #{{value0}}",
-          "githubPullRequestNumber": "PR #{{value0}}"
-        },
         "browse": {
-          "noSizes": "Размеры рабочих пространств ещё не измерены.",
-          "noSizesDescription": "Размеры появятся после измерения использования диска.",
-          "measureSizesTitle": "Проверить размеры рабочих пространств",
-          "searchPlaceholder": "Поиск по имени, репозиторию, ветке, пути, компьютеру",
+          "presetAll": "Все",
+          "presetIdle": "Неактивно 30д+",
+          "presetChanged": "Есть изменения",
+          "sortOldest": "Сначала старые",
+          "sortNewest": "Сначала новые",
+          "shown": "Показано: {{count}}",
+          "undeletable": "Нельзя удалить: {{count}}",
           "searchLabel": "Поиск рабочих пространств",
-          "filters": "Фильтры",
-          "showingCount": "Показано: {{value0}} из {{value1}}",
-          "clearFilters": "Сбросить фильтры",
-          "checkingGit": "Проверка статуса Git: осталось {{value0}}",
-          "facet": {
-            "git": "Git",
-            "review": "Проверка",
-            "ticket": "Задачи",
-            "location": "Расположение",
-            "safety": "Безопасность удаления",
-            "activity": "Активность",
-            "size": "Размер на диске",
-            "status": "Статус рабочего пространства",
-            "agent": "Агент",
-            "context": "Локальный контекст"
-          },
-          "minAhead": "Коммитов впереди ≥",
-          "minBehind": "Коммитов позади ≥",
-          "branchQuery": "Ветка содержит",
-          "prunable": "Можно очистить",
-          "locked": "Заблокировано",
-          "reviewPresence": "PR / MR",
-          "reviewProvider": "Провайдер",
-          "ticketPresence": "Связанная задача",
-          "host": "Сервер",
-          "repo": "Репозиторий",
-          "pathPrefix": "Путь начинается с",
-          "blockerMode": "Совпадение препятствий",
-          "blockerModeAny": "Есть хотя бы одно",
-          "blockerModeNone": "Нет ни одного",
-          "blockers": "Препятствия",
-          "dismissed": "Игнорируется",
-          "idleSignal": {
-            "lastVisited": "Не открывалось",
-            "lastActivity": "Нет активности",
-            "created": "Создано до"
-          },
-          "idleMinDays": "Неактивно не менее",
-          "days": "дн.",
-          "neverVisited": "Никогда не открывалось",
-          "minSize": "Не менее",
-          "maxSize": "Не более",
-          "includeUnsized": "Включить рабочие пространства без измеренного размера",
-          "matchStatusless": "Включить рабочие пространства без статуса",
-          "archived": "Архивные",
-          "pinned": "Закреплено",
-          "unread": "Непрочитанные",
-          "comment": "Есть комментарий",
-          "finishedAgents": "Завершённые агенты",
-          "contextPresence": "Открытые вкладки, терминалы, комментарии",
-          "completelyEmpty": "Нечего терять",
           "noWorkspaces": "Рабочие пространства не найдены.",
           "noMatches": "Нет рабочих пространств, соответствующих этим фильтрам.",
-          "noMatchesDescription": "Все рабочие пространства собраны в одном списке — расширьте условия или сбросьте фильтры.",
           "sortBy": "Сортировать по",
-          "sort": {
-            "lastActivity": "Последняя активность",
-            "lastVisited": "Последнее открытие",
-            "created": "Создано",
-            "size": "Размер",
-            "name": "Рабочее пространство",
-            "repo": "Репозиторий",
-            "path": "Путь",
-            "host": "Сервер",
-            "workspaceStatus": "Статус",
-            "agent": "Агент",
-            "git": "Git",
-            "ahead": "Впереди",
-            "behind": "Позади",
-            "branch": "Ветка",
-            "review": "Проверка",
-            "ticket": "Задача",
-            "localContext": "Открытый контекст",
-            "blockerCount": "Препятствия"
-          },
-          "git": {
-            "clean": "Без изменений",
-            "dirty": "Незакоммиченные изменения",
-            "unpushed": "Неотправленные коммиты",
-            "unknown": "Не проверено"
-          },
-          "agent": {
-            "working": "В работе",
-            "permission": "Ожидает вас",
-            "idle": "В ожидании"
-          },
-          "review": {
-            "open": "Открыт",
-            "draft": "Черновик",
-            "merged": "Слит",
-            "closed": "Закрыто",
-            "unknown": "Неизвестно",
-            "otherProvider": "Другое"
-          },
-          "ticket": {
-            "workItem": "Задача",
-            "linear": "Linear",
-            "issue": "Задача"
-          },
-          "triState": {
-            "any": "Любое",
-            "only": "Только",
-            "exclude": "Исключить"
-          },
-          "presence": {
-            "any": "Любое",
-            "some": "Есть",
-            "none": "Нет"
-          },
-          "idleSignalField": "Признак неактивности",
-          "openWorkspaceNamed": "Открыть {{value0}}",
-          "openWorkspace": "Открыть рабочее пространство",
-          "measuringSizesProgress": "Сканирование {{value0}}/{{value1}}",
-          "measuringSizes": "Проверка размеров",
-          "measureSizesFailed": "Не удалось проверить размеры рабочих пространств",
-          "gitStatusCheckFailed": "Ошибка проверки статуса Git",
-          "gitStatusUnverified": "Не удалось проверить статус Git",
           "deleteAnyway": "Всё равно удалить",
-          "appliedFilters": "Применённые фильтры",
-          "removeFilter": "Убрать фильтр {{value0}}",
-          "chip": {
-            "idleDays": "Неактивно {{value0}} дн. и более",
-            "neverVisited": "Никогда не открывалось",
-            "minSize": "Не менее {{value0}} МБ",
-            "maxSize": "Не более {{value0}} МБ",
-            "excludesUnsized": "Только с измеренным размером",
-            "excludesStatusless": "Есть статус",
-            "list": "{{value0}}: {{value1}}",
-            "triState": "{{value0}}: {{value1}}",
-            "only": "Только",
-            "exclude": "Исключено",
-            "minAhead": "Впереди на {{value0}} и более",
-            "minBehind": "Позади на {{value0}} и более",
-            "branchQuery": "Ветка: {{value0}}",
-            "pathPrefix": "Путь: {{value0}}",
-            "presence": "{{value0}}: {{value1}}",
-            "has": "Есть",
-            "none": "Нет",
-            "completelyEmpty": "Нечего терять",
-            "kind": {
-              "status": "Статус",
-              "agent": "Агент",
-              "git": "Git",
-              "review": "Проверка",
-              "reviewState": "Статус ревью",
-              "reviewProvider": "Провайдер",
-              "ticket": "Задача",
-              "ticketSource": "Источник задач",
-              "context": "Контекст",
-              "host": "Сервер",
-              "repo": "Репозиторий",
-              "blocker": "Препятствие",
-              "dismissed": "Игнорируется",
-              "archived": "Архивное",
-              "pinned": "Закреплено",
-              "unread": "Непрочитанное",
-              "comment": "Комментарий",
-              "prunable": "Можно очистить",
-              "locked": "Заблокировано",
-              "finishedAgents": "Завершённые агенты"
-            }
-          },
-          "selectionVanishedCount_one": "{{count}} выбранное рабочее пространство больше не существует.",
-          "selectionVanishedCount_other": "{{count}} выбранного рабочего пространства больше не существует.",
-          "selectionVanishedCount_few": "{{count}} выбранного рабочего пространства больше не существует.",
-          "selectionVanishedCount_many": "{{count}} выбранного рабочего пространства больше не существует.",
-          "selectionWithheldCount_one": "{{count}} выбранное рабочее пространство скрыто текущими фильтрами, поэтому выбор снят.",
-          "selectionWithheldCount_other": "{{count}} выбранного рабочего пространства скрыто текущими фильтрами, поэтому выбор снят.",
-          "selectionWithheldCount_few": "{{count}} выбранного рабочего пространства скрыто текущими фильтрами, поэтому выбор снят.",
-          "selectionWithheldCount_many": "{{count}} выбранного рабочего пространства скрыто текущими фильтрами, поэтому выбор снят.",
-          "lastActive": "Последняя активность: {{value0}}",
-          "projectNamed": "Проект: {{value0}}",
-          "pathLabel": "Путь",
-          "copyPath": "Копировать путь",
-          "gitNotChecked": "Не проверено",
           "workspaceCount_one": "{{count}} рабочее пространство",
           "workspaceCount_other": "{{count}} рабочих пространства",
           "workspaceCount_few": "{{count}} рабочих пространства",
-          "workspaceCount_many": "{{count}} рабочих пространства",
-          "restoreFailed": "Не удалось перестать игнорировать {{value0}}",
-          "ignoreTooltip": "Игнорировать: пропускать при массовом удалении",
-          "stopIgnoring": "Перестать игнорировать",
-          "stopIgnoringNamed": "Перестать игнорировать {{value0}}",
-          "sortAscending": "по возрастанию",
-          "sortDescending": "по убыванию",
-          "gitNotCheckedOffline": "Без проверки: сервер не в сети",
-          "sortedByOldestActivity": "Давно неактивные идут первыми",
-          "sortedByRecentActivity": "Недавно активные идут первыми",
-          "sortedBy": "Сортировка: {{field}}"
+          "workspaceCount_many": "{{count}} рабочих пространства"
         },
         "scan": {
           "progress": "Сканирование рабочих пространств ({{value0}}/{{value1}})",
@@ -26127,12 +25965,6 @@
           "descriptionMany": "Удаление остановит текущую работу этих агентов."
         },
         "candidateRow": {
-          "gitChip": {
-            "clean": "Без изменений",
-            "dirty": "Есть изменения",
-            "unpushed": "Не отправлено",
-            "unknown": "Неизвестно"
-          },
           "ignoredFilesBlocker": "Игнорируемые локальные файлы",
           "ignoredFilesNamed": "Игнорируемые файлы: {{value0}}",
           "ignoredFilesUnchecked": "Игнорируемые файлы проверены не полностью",
@@ -26156,7 +25988,6 @@
           "title": "Просмотр рабочих пространств",
           "refresh": "Обновить",
           "checking": "Проверка изменений",
-          "updatesAvailable": "Есть обновления. Обновить",
           "scannedJustNow": "Проверка только что завершена",
           "scannedSecondsAgo": "Проверено {{count}} с назад",
           "scannedMinutesAgo": "Проверено {{count}} мин назад",
@@ -26164,9 +25995,13 @@
           "scannedWithSelections": "{{freshness}} · выбор сохранён"
         },
         "row": {
-          "reviewLabel": "Ревью",
-          "statusLabel": "Статус",
-          "signalsLabel": "Сигналы",
+          "unsavedFiles_one": "{{count}} несохранённый файл",
+          "unsavedFiles_other": "{{count}} несохранённых файлов",
+          "unsavedFiles_few": "{{count}} несохранённых файла",
+          "unsavedFiles_many": "{{count}} несохранённых файлов",
+          "prMerged": "PR слит",
+          "idle": "Неактивно",
+          "noChanges": "Нет изменений",
           "projectOnHost": "{{project}} · {{host}}",
           "notGit": "Это не рабочее пространство Git. Вместо этого удалите проект из Orca.",
           "unreachable": "Нет связи с {{host}}. Переподключитесь, чтобы удалить, или удалите из Orca.",
@@ -26176,32 +26011,18 @@
           "uncommittedFiles_few": "{{count}} незакоммиченных файла",
           "uncommittedFiles_many": "{{count}} незакоммиченных файла",
           "couldntCheck": "Не удалось проверить изменения",
-          "unreachableReconnectOnly": "Сервер {{host}} недоступен. Чтобы удалить, подключитесь снова.",
-          "lastActiveLabel": "Последняя активность",
-          "activityUnknownShort": "Неизвестно",
-          "lastActiveUnknownUnreachable": "Неизвестно · удалённый сервер {{host}} недоступен",
-          "lastActiveUnknownGitError": "Неизвестно · статус Git недоступен"
+          "unreachableReconnectOnly": "Сервер {{host}} недоступен. Чтобы удалить, подключитесь снова."
         },
         "group": {
-          "empty": "Здесь нет рабочих пространств.",
-          "nothingLocal": "Ничего локального",
-          "localFiles": "Есть локальные файлы",
-          "cannotDelete": "Нельзя удалить",
-          "label": "Группы рабочих пространств",
-          "selected": "Выбрано: {{count}}"
+          "nothingLocal": "Ничего локального"
         },
         "footer": {
-          "delete_one": "Удалить {{count}} рабочее пространство",
-          "delete_other": "Удалить {{count}} рабочих пространства",
-          "delete_few": "Удалить {{count}} рабочих пространства",
-          "delete_many": "Удалить {{count}} рабочих пространства",
+          "unsaved": "С несохранёнными файлами: {{count}}",
+          "deleteCount": "Удалить {{count}}",
           "selected": "Выбрано: {{count}}",
-          "waitForDelete": "Дождитесь окончания текущего удаления.",
-          "clearSelection": "Снять выделение",
-          "selectedWithSize": "Выбрано: {{count}} · {{size}}"
+          "waitForDelete": "Дождитесь окончания текущего удаления."
         },
         "selectAll": {
-          "partial": "Выбрано: {{selected}} из {{total}}",
           "all": "Выбрать все ({{count}})"
         },
         "runCard": {
@@ -26557,6 +26378,7 @@
         "models": {
           "retired": "Больше не предлагается. Удалите, чтобы освободить место.",
           "sendsToOpenAi": "Отправляет звук в OpenAI.",
+          "openAiCompatibleLabel": "Совместимо с OpenAI",
           "delete": "Удалить",
           "inUse": "Используется",
           "use": "Использовать",
@@ -27460,6 +27282,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "Открыть",
+        "copyId": "Копировать ID"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "Убрать {{name}} из Orca?",
         "ghostHostLine": "{{host}} больше не сохранённый хост. Файлы остаются на нём.",
@@ -27861,6 +27687,7 @@
       "deleteUntrackedFilesDescription_other": "Неотслеживаемые файлы ({{count}}) будут безвозвратно удалены. Это действие нельзя отменить.",
       "deleteUntrackedFilesDescription_few": "Неотслеживаемые файлы ({{count}}) будут безвозвратно удалены. Это действие нельзя отменить.",
       "deleteUntrackedFilesDescription_many": "Неотслеживаемые файлы ({{count}}) будут безвозвратно удалены. Это действие нельзя отменить.",
+      "stagedDescription": "Изменения в индексе будут отменены, а новые файлы в индексе удалены. Файлы, в которых также есть изменения вне индекса, будут только убраны из индекса с сохранением этих изменений. Это действие нельзя отменить.",
       "restoreStagedVersionDescription": "Будет восстановлена последняя версия из индекса, а удаление отменено. Это действие нельзя отменить.",
       "unstagedChangesDescription": "Изменения этого файла вне индекса будут отменены. Это действие нельзя отменить.",
       "unstagedSelectionIncludingUntrackedDescription": "Изменения вне индекса будут отменены, а неотслеживаемые файлы среди выбранных — безвозвратно удалены. Это действие нельзя отменить.",
@@ -28950,6 +28777,7 @@
         "failed": "Не удалось войти. Повторите попытку."
       }
     },
+    "remoteCodexAddFailed": "Не удалось добавить учётную запись Codex на {{value0}}.",
     "remoteScopeAccountsAddHere": "Показаны учётные записи под управлением {{value0}}. Новые учётные записи выполняют вход там; завершите вход в браузере этого устройства.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Вернуть WSL этого сервера к системной учётной записи по умолчанию отсюда пока нельзя.",
@@ -30236,6 +30064,13 @@
     "updateHost": "Обновите Orca в {{distro}}, чтобы запускать там агентов в папке на диске Windows.",
     "warning": "Только для агентов и терминалов. Управление версиями, рабочие деревья и ветки остаются в записи Windows. Изменения, сделанные в Windows, появляются при обновлении. Поиск и быстрое открытие в больших папках могут работать медленно или прерываться по тайм-ауту. Git, который агенты сами запускают там, может сообщать о ложных изменениях окончаний строк и работать медленно."
   },
+  "wslRuntimeRetired": {
+    "hint": "Чтобы запускать агентов в WSL, добавьте проект на его хосте WSL.",
+    "addedTitle": "{{name}} работает в Windows",
+    "pinnedBody": "Orca больше не запускает в WSL проекты, хранящиеся на дисках Windows, поэтому Git, терминалы и агенты этого проекта работают в Windows. Чтобы запускать агентов и в {{distro}}, добавьте эту папку также в {{distro}}.",
+    "leaveProject": "WSL нельзя выбрать снова; вместо этого вы можете добавить проект на его хосте WSL.",
+    "leaveDefault": "WSL нельзя выбрать снова; вместо этого вы можете добавлять проекты на их хосте WSL. Проекты, использующие значение по умолчанию, также перестанут использовать WSL."
+  },
   "wslDriveUnc": {
     "label": "Расположение",
     "description": "Orca открывает этот проект через WSL. Откройте его по пути {{drivePath}}: Git будет работать в Windows, что здесь намного быстрее, а терминалы и агенты останутся в {{distro}}.",
@@ -30784,6 +30619,7 @@
       "botFolderMissing": "Папка бота больше недоступна.",
       "botPaused": "{{bot}} приостановлен, поэтому Orca пропустил этот запуск.",
       "earlierRunQueued": "Предыдущий запланированный запуск ещё ждал старта, поэтому Orca пропустила этот.",
+      "sessionBusy": "Сеанс занят",
       "precheckDidNotExit": "Предварительная проверка не завершилась за {{seconds}} с.",
       "newWorkspaceDidNotStart": "Новое рабочее пространство и его агент не запустились за {{seconds}} с.",
       "chatDidNotTakeRun": "Чат агента не принял этот запуск за {{seconds}} с.",
@@ -32963,7 +32799,12 @@
         "emptyBots": "Нет элементов от {{names}}",
         "emptyTitle": "Элементов от этой группы пока нет",
         "filterNamed": "Фильтр элементов, отфильтровано по: {{filter}}",
-        "filterBot": "Бот"
+        "filterBot": "Бот",
+        "filterShow": "Показывать элементы из",
+        "filterEverywhere": "Везде",
+        "allClearInGroup": "В {{group}} ничто не требует вашего внимания",
+        "showEverywhere": "Показать везде",
+        "sourceBotSettings": "Настройки бота"
       },
       "panel": {
         "membersMore": "Участники: {{names}} и ещё {{count}}",
@@ -35012,7 +34853,8 @@
         "tokenRejected": "Токен отклонён",
         "privacyOn": "Приватность в группах включена",
         "finishSetup": "Завершить настройку",
-        "waitingForPairCode": "Ожидание кода сопряжения"
+        "waitingForPairCode": "Ожидание кода сопряжения",
+        "diagnosticsCopyFailed": "Не удалось скопировать диагностику в буфер обмена"
       },
       "whoCanAsk": {
         "loadFailed": "Не удалось загрузить список пользователей Telegram. Повторите попытку.",
@@ -35957,6 +35799,10 @@
     "runtime": {
       "pairServerFirst": "Сначала выполните сопряжение этого веб-клиента с сервером Orca."
     }
+  },
+  "pullRequestTab": {
+    "openAction": "Открыть пул-реквест",
+    "title": "Пул-реквест"
   },
   "relayedWsl": {
     "errors": {

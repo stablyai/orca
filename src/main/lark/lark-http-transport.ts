@@ -1,5 +1,6 @@
 // Authenticated fetch transport for Feishu/Lark Open APIs: token cache, 429 backoff, and error ring.
 import { larkEndpoints, type LarkRegion } from '../../shared/connector-bot-lark-contract'
+import { mainSessionFetch } from '../network/main-session-fetch'
 
 const DEFAULT_TIMEOUT_MS = 15_000
 const DEFAULT_MAX_RATE_LIMIT_RETRIES = 3
@@ -131,7 +132,7 @@ export class LarkHttpTransport {
       /\/+$/,
       ''
     )
-    this.fetchImpl = options.fetchImpl ?? fetch
+    this.fetchImpl = options.fetchImpl ?? mainSessionFetch
     this.now = options.now ?? Date.now
     this.sleep = options.sleep ?? defaultSleep
     this.maxRateLimitRetries = options.maxRateLimitRetries ?? DEFAULT_MAX_RATE_LIMIT_RETRIES

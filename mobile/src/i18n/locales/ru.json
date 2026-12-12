@@ -246,7 +246,7 @@
       "offline": "Не в сети",
       "fontAndSize": "Шрифт и размер",
       "keyRow": "Ряд клавиш",
-      "leaveAppFooter": "С вариантом «Размер телефона» инструменты CLI не перерисовываются.",
+      "leaveAppFooter": "Таймер вернёт размер окна на ПК.",
       "noComputers": "Сопряжённых компьютеров пока нет.",
       "pinchFooter": "Сведите пальцы в терминале, чтобы изменить размер.",
       "reorderKeys": "Изменить порядок клавиш",
@@ -261,7 +261,7 @@
       "predictiveEchoStyleDim": "Приглушённый",
       "predictiveEchoStyleNone": "Нет",
       "typingHeading": "Ввод",
-      "predictiveEchoFooter": "Предиктивное локальное эхо мгновенно отображает вводимые символы при медленном соединении. Пароли и экраны со скрытым курсором остаются скрытыми.",
+      "predictiveEchoFooter": "Показывает ввод до ответа хоста.",
       "predictiveEcho": "Предиктивное локальное эхо",
       "predictiveEchoStyle": "Стиль предсказанного текста"
     },
@@ -2176,6 +2176,23 @@
       "label": "Диаграмма Mermaid"
     },
     "native-chat": {
+      "botFold": {
+        "automationCreated": "Автоматизация создана",
+        "automationUpdated": "Автоматизация обновлена",
+        "count": "Обновлений: {{count}}",
+        "memoryUpdated": "Память обновлена",
+        "ran": "Выполнено",
+        "toolAdded": "Инструмент добавлен",
+        "waitOver": "Ожидание закончилось",
+        "importDone": "Импорт завершён"
+      },
+      "botRequest": {
+        "asked": "Вопрос боту",
+        "handedTo": "Передано боту"
+      },
+      "clientAsk": {
+        "pairedComputer": "Сопряжённый компьютер"
+      },
       "slashCommandDescriptions": {
         "newChat": "Начать новый чат",
         "compactContext": "Сжать контекст переписки",
@@ -2555,6 +2572,7 @@
     "setup": {
       "alreadyActive": "Диктовка уже используется на компьютере или другом телефоне. Обновите Orca на компьютере, чтобы диктовать с нескольких устройств одновременно.",
       "cloudModelNeedsKey": "Нужен ключ OpenAI",
+      "openAiCompatibleLabel": "Совместимо с OpenAI",
       "inUseNeedsUpdate": "Диктовка уже используется на другом устройстве. Чтобы диктовать с обоих, обновите Orca ({{update}}).",
       "deleteFailed": "Не удалось удалить модель",
       "desktopUpdateRequired": "Чтобы использовать настройки диктовки на телефоне, обновите Orca на сопряжённом компьютере.",
@@ -4235,6 +4253,7 @@
     "queuedMessageCardRow": {
       "images_few": "{{count}} изображения",
       "images_many": "{{count}} изображений",
+      "automation": "Автоматизация",
       "images_one": "{{count}} изображение",
       "images_other": "{{count}} изображения",
       "moreActions": "Другие действия",
@@ -4933,7 +4952,6 @@
       "voice": "Голос"
     },
     "nativeChatSettingsScreen": {
-      "defaultViewFooter": "Вид отдельной сессии можно изменить в её меню по долгому нажатию.",
       "openInChat": "Открывать сессии агентов в чате"
     },
     "menuScreen": {
@@ -5036,7 +5054,7 @@
     },
     "nativeChatText": {
       "heading": "Текст",
-      "footer": "Сведите пальцы в чате, чтобы изменить размер; настройка сохранится здесь.",
+      "footer": "Меняйте размер текста щипком в чате.",
       "size": "Размер текста",
       "sizeDefault": "По умолчанию",
       "sizePoints": "{{size}} пт",
@@ -5051,10 +5069,7 @@
       "spacingCompact": "Компактный",
       "spacingDefault": "По умолчанию",
       "spacingRelaxed": "Свободный",
-      "reset": "Сбросить настройки текста",
-      "previewQuestion": "Почему тест продолжения нестабилен?",
-      "previewTools": "Прочитано 3 файла · Выполнено pnpm test",
-      "previewAnswer": "Тест ждёт `setTimeout(0)`, пока поток ещё сбрасывается, поэтому проходит, только если сброс успевает раньше."
+      "reset": "Сбросить настройки текста"
     },
     "bots": {
       "slackStatus": {
@@ -6771,6 +6786,7 @@
       "botsOff": "Боты выключены в настройках, поэтому Orca пропустил этот запуск.",
       "botMissing": "Бот, от имени которого работает эта автоматизация, больше не существует.",
       "botFolderMissing": "Папка бота больше недоступна.",
+      "sessionBusy": "Сеанс занят",
       "runCancelled": "Отменено до того, как Orca увидела завершение.",
       "botPaused": "{{bot}} приостановлен, поэтому Orca пропустил этот запуск.",
       "earlierRunQueued": "Предыдущий запланированный запуск ещё ждал старта, поэтому Orca пропустила этот.",
@@ -7229,7 +7245,12 @@
         "needsYouCount_few": "{{count}} ждут вас",
         "needsYouCount_many": "{{count}} ждут вас",
         "workingCount_few": "{{count}} в работе",
-        "workingCount_many": "{{count}} в работе"
+        "workingCount_many": "{{count}} в работе",
+        "filterShow": "Показывать элементы из",
+        "filterEverywhere": "Везде",
+        "allClearInGroup": "В {{group}} ничто не требует вашего внимания",
+        "showEverywhere": "Показать везде",
+        "sourceBotSettings": "Настройки бота"
       },
       "closeThread": "Закрыть ветку",
       "closedThreads": "Закрытые ветки",

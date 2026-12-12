@@ -16,6 +16,7 @@ import {
   readHostOwnedSetting
 } from '../../../../../shared/settings/host-owned-settings'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { appStoreActions } from '@/store/actions'
 
 const GITEA_BASE_URL_ENV = { baseUrlEnv: 'ORCA_GITEA_API_BASE_URL' }
 const GITEA_BASE_URL_ENV_COMPONENTS = {
@@ -59,7 +60,7 @@ export function GiteaServerUrlForm({
   const localSavedUrl = useAppStore((s) =>
     typeof s.settings?.giteaApiBaseUrl === 'string' ? s.settings.giteaApiBaseUrl : ''
   )
-  const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const saveFailedMessage = t(
     'settings.integrations.gitea.saveFailed',
     'Failed to save Gitea server URL.'

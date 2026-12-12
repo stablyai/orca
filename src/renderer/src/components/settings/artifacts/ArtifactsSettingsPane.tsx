@@ -19,6 +19,7 @@ import {
   type HostSettingsReply
 } from '../host-scope/use-host-setting'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { appStoreActions } from '@/store/actions'
 
 type HowToStep = { key: string; title: string; description: string }
 
@@ -44,7 +45,7 @@ export function ArtifactsSettingsPane({
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
-  const openArtifactsPage = useAppStore((state) => state.openArtifactsPage)
+  const openArtifactsPage = appStoreActions.openArtifactsPage
   const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
   const signedIn = authStatus?.state === 'connected'
   const isWebClient = isWebClientLocation()

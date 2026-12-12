@@ -23,7 +23,9 @@ import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
 import { formatScopedUsageTitle } from './usage-percentage-label'
-import { UsageDisplayToggle } from './usage-meter'
+import { UsageOptionsMenu } from './UsageOptionsMenu'
+import type { UsageMachineView } from './use-usage-host-options'
+import { UsageMachineIcon } from './UsageMachineIcon'
 import { DetailMetric } from './usage-roster-metrics'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
@@ -201,10 +203,12 @@ export function UsageRosterPanel({
   onManageAccounts,
   onUsageDetails,
   actionsAvailable = true,
+  machine,
   renderRow
 }: {
   providers: ProviderRateLimits[]
   display: UsagePercentageDisplay
+  machine?: UsageMachineView
   statusBarUsageMode: StatusBarUsageMode
   onStatusBarUsageModeChange: (mode: StatusBarUsageMode) => void
   isRefreshing: boolean
@@ -259,6 +263,7 @@ export function UsageRosterPanel({
           <span className="text-[13px] font-semibold text-foreground">
             {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
           </span>
+          {machine ? <UsageMachineIcon machine={machine} /> : null}
           <span className="truncate text-[11px]">
             · {t('auto.components.status.bar.UsageRosterPanel.allAgents', 'all agents')}
           </span>
@@ -274,7 +279,7 @@ export function UsageRosterPanel({
             <RefreshCw size={12} className={isRefreshing ? 'animate-spin' : ''} />
           </DropdownMenuItem>
         </div>
-        <UsageDisplayToggle asMenuItem />
+        <UsageOptionsMenu machine={machine} />
       </div>
       {/* Keep the density picker in the popover so both usage modes are discoverable. */}
       <div className="px-3.5 pb-2.5">
