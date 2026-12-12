@@ -734,3 +734,34 @@ it('does not regain first-terminal proof after eviction, replay or a new task st
     5
   )
 })
+
+it('preserves the summary only for repeated identities, not another compaction or turn', async () => {
+  const { filePath, records } = await writeCodexHistoryFixture(root, CHILD, [])
+  const marker = (turn: string, id = `c-${turn}`) => ({
+    type: 'event_msg',
+    payload: {
+      type: 'item_completed',
+      thread_id: CHILD,
+      turn_id: turn,
+      item: { type: 'ContextCompaction', id }
+    }
+  })
+  const rows = [
+    records[0],
+    { type: 'compacted', payload: { message: 'Keep local dates.' } },
+    marker('t1', 'c1'),
+    marker('t1', 'c1'),
+    marker('t2', 'c2'),
+    { type: 'compacted', payload: { message: 'Only for c3a.' } },
+    marker('t3', 'c3a'),
+    marker('t3', 'c3b')
+  ]
+  await writeFile(
+    filePath,
+    `${rows.map((row, ordinal) => JSON.stringify({ ...row, ordinal })).join('\n')}\n`
+  )
+  const result = await prepareLegacyTranscriptImport(request(filePath))
+  expect(
+    result.ok && result.items.map(({ body }) => body.kind === 'status' && body.compaction?.summary)
+  ).toEqual(['Keep local dates.', undefined, undefined])
+})

@@ -85,8 +85,9 @@ export function createCodexHistoryCollector(
     completedSnapshot = false,
     kind: 'root' | 'opener' | 'item' = 'item'
   ) => {
-    placement.set(row, window.get(key), group, at, kind, completedSnapshot)
-    compactions.attach(row.body)
+    const previous = window.get(key)
+    placement.set(row, previous, group, at, kind, completedSnapshot)
+    compactions.attach(row, previous)
     const turnGroup = placement.get(row)?.turnGroup
     window.upsert(key, row, 128 + (turnGroup ? Buffer.byteLength(JSON.stringify(turnGroup)) : 0))
   }

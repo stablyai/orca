@@ -1,3 +1,4 @@
+import { preserveCompactionSummary } from '../../shared/agent-session/conversation-context/agent-session-compaction'
 import { isDeepStrictEqual } from 'node:util'
 import type {
   AgentJournalItemBody,
@@ -34,7 +35,10 @@ export function createClaudeTranscriptRowProjection(input: {
     if (projected.kind === 'turn' && (existing || (historicalScope && !mutations.has(key)))) {
       return { accepted: true } as const
     }
-    let body = projected
+    let body =
+      projected.kind === 'status'
+        ? preserveCompactionSummary(projected, mutations.get(key)?.body)
+        : projected
     // Idle housekeeping may use the host clock; an unknown historical endpoint cannot.
     if (body.kind === 'turn' && body.state === 'completed' && workAt === undefined) {
       const { completedAt: _completedAt, durationMs: _durationMs, ...untimed } = body
