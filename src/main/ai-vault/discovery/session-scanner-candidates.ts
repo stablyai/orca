@@ -1,6 +1,7 @@
 import { pairAntigravityTranscriptCandidates } from '../scanners/antigravity/antigravity-transcript-candidates'
 import { readCodexRolloutSessionMetaId } from '../../codex/history/rollouts/codex-rollout-session-meta'
 import {
+  codexRolloutArchiveRank,
   codexRolloutHardlinkIdentity,
   canonicalCodexRolloutKey,
   codexSessionRootRank,
@@ -117,7 +118,7 @@ export async function sessionCandidatesFromDiscoveries(
       (a, b) =>
         Number(a.file.sizeBytes === 0) - Number(b.file.sizeBytes === 0) ||
         codexSessionRootRank(a.codexHome) - codexSessionRootRank(b.codexHome) ||
-        Number(a.file.path.endsWith('.zst')) - Number(b.file.path.endsWith('.zst')) ||
+        codexRolloutArchiveRank(a.file.path) - codexRolloutArchiveRank(b.file.path) ||
         (a.file.path < b.file.path ? -1 : a.file.path > b.file.path ? 1 : 0)
     )
     if (outrankedCopies.length > 0) {
