@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { formatTerminalStartFailure } from '../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
   RuntimeLineageError,
@@ -46,7 +47,7 @@ export function agentLaunchFailureMessage(
     (error instanceof RuntimeLineageError &&
       error.code === LINEAGE_PARENT_AMBIGUOUS &&
       targetKind === 'create-worktree')
-      ? error.message.slice(0, REFUSAL_TEXT_MAX_LENGTH)
+      ? sliceAtCodeUnitLimit(error.message, REFUSAL_TEXT_MAX_LENGTH)
       : undefined)
   )
 }
