@@ -89,47 +89,53 @@ describe('watchGpuFallbackRecoveredLaunchPrompt', () => {
     expect(readyCount).toBe(1)
   })
 
-  it('requires a live, shown, unhidden window in either event ordering', () => {
-    const loadFirst = new FakeWindow()
-    let loadFirstCount = 0
-    trackMainWindowShown(loadFirst.window)
-    watchGpuFallbackRecoveredLaunchPrompt(loadFirst.window, () => {
-      loadFirstCount += 1
+  it('waits for show after did-finish-load and ignores never-shown Windows visibility', () => {
+    const fake = new FakeWindow()
+    let readyCount = 0
+    trackMainWindowShown(fake.window)
+    watchGpuFallbackRecoveredLaunchPrompt(fake.window, () => {
+      readyCount += 1
     })
+
     // Simulate Windows reporting isVisible() === true before show fires.
-    loadFirst.visible = true
-    loadFirst.webContents.emit('did-finish-load')
-    expect(loadFirstCount).toBe(0)
-    expect(isWindowReadyForRecoveredPrompt(loadFirst.window)).toBe(false)
+    fake.visible = true
+    fake.webContents.emit('did-finish-load')
+    expect(readyCount).toBe(0)
+    expect(isWindowReadyForRecoveredPrompt(fake.window)).toBe(false)
 
-    loadFirst.show()
-    expect(loadFirstCount).toBe(1)
+    fake.show()
+    expect(readyCount).toBe(1)
+  })
 
-    // Crash after load (before show) blocks the prompt.
-    const crashed = new FakeWindow()
-    let crashedCount = 0
-    trackMainWindowShown(crashed.window)
-    watchGpuFallbackRecoveredLaunchPrompt(crashed.window, () => {
-      crashedCount += 1
+  it('blocks the prompt if the renderer crashes after did-finish-load', () => {
+    const fake = new FakeWindow()
+    let readyCount = 0
+    trackMainWindowShown(fake.window)
+    watchGpuFallbackRecoveredLaunchPrompt(fake.window, () => {
+      readyCount += 1
     })
-    crashed.webContents.emit('did-finish-load')
-    crashed.webContents.crashed = true
-    crashed.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 5 })
-    crashed.show()
-    expect(crashedCount).toBe(0)
 
-    // Hiding before load settles defers until shown again.
-    const hidden = new FakeWindow()
-    let hiddenCount = 0
-    trackMainWindowShown(hidden.window)
-    watchGpuFallbackRecoveredLaunchPrompt(hidden.window, () => {
-      hiddenCount += 1
+    fake.webContents.emit('did-finish-load')
+    fake.webContents.crashed = true
+    fake.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 5 })
+    fake.show()
+    expect(readyCount).toBe(0)
+  })
+
+  it('defers when hidden before load settles until shown again', () => {
+    const fake = new FakeWindow()
+    let readyCount = 0
+    trackMainWindowShown(fake.window)
+    watchGpuFallbackRecoveredLaunchPrompt(fake.window, () => {
+      readyCount += 1
     })
-    hidden.show()
-    hidden.hide()
-    hidden.webContents.emit('did-finish-load')
-    expect(hiddenCount).toBe(0)
-    hidden.show()
-    expect(hiddenCount).toBe(1)
+
+    fake.show()
+    fake.hide()
+    fake.webContents.emit('did-finish-load')
+    expect(readyCount).toBe(0)
+
+    fake.show()
+    expect(readyCount).toBe(1)
   })
 })

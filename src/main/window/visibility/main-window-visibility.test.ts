@@ -71,6 +71,10 @@ it('treats a window as shown and visible only after real show while unhidden and
   win.emit('show')
   expect(visibility.isWindowShownAndVisible(asBrowserWindow)).toBe(true)
 
+  // Occluded macOS windows emit 'hide' while remaining visible (isVisible() === true).
+  win.emit('hide')
+  expect(visibility.isWindowShownAndVisible(asBrowserWindow)).toBe(true)
+
   win.minimized = true
   win.emit('minimize')
   expect(visibility.isWindowShownAndVisible(asBrowserWindow)).toBe(false)

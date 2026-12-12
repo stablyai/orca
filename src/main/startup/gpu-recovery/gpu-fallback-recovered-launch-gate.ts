@@ -38,6 +38,7 @@ export function watchGpuFallbackRecoveredLaunchPrompt(
     disposed = true
     window.removeListener('show', onShow)
     window.removeListener('restore', onShow)
+    window.removeListener('focus', onShow)
     window.removeListener('hide', onHide)
     window.removeListener('minimize', onHide)
     window.removeListener('unresponsive', onUnresponsive)
@@ -128,6 +129,7 @@ export function watchGpuFallbackRecoveredLaunchPrompt(
 
   window.on('show', onShow)
   window.on('restore', onShow)
+  window.on('focus', onShow)
   window.on('hide', onHide)
   window.on('minimize', onHide)
   window.on('unresponsive', onUnresponsive)

@@ -193,7 +193,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.once('show', () => {
     logStartupMilestone('window-shown')
   })
-  // Before any await: no show (or fallback reveal) can fire before these listeners attach.
+  // Must precede listeners that read isWindowShownAndVisible synchronously during 'show', before any await.
   trackMainWindowShown(window)
   watchGpuFallbackRecoveredLaunchPrompt(window, () => {
     void presentGpuFallbackRecoveredLaunchPrompt(window)

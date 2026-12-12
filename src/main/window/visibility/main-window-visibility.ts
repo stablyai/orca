@@ -51,20 +51,15 @@ export function trackMainWindowShown(window: Pick<BrowserWindow, 'on'>): void {
     mainWindowShown = true
     trackedWindowShownState.set(window, true)
   }
-  const markHidden = (): void => {
-    trackedWindowShownState.set(window, false)
-  }
   window.on('show', markShown)
   window.on('restore', markShown)
   window.on('focus', markShown)
-  window.on('hide', markHidden)
-  window.on('minimize', markHidden)
 }
 /** Whether a main window was ever actually shown (shown, restored or focused), not only created. */
 export function hasMainWindowBeenShown(): boolean {
   return mainWindowShown
 }
-/** True only when `window` is alive, not minimized, visible, and (if tracked) has been shown. */
+/** True only when `window` is alive, not minimized, visible, and (if tracked) has been shown at least once. */
 export function isWindowShownAndVisible(window: BrowserWindow | null): window is BrowserWindow {
   if (window === null || window.isDestroyed()) {
     return false
