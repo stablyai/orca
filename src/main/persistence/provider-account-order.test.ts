@@ -207,7 +207,7 @@ describe('provider account order', () => {
       AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.map((provider) =>
         automaticAccountSwitchAfter(store.getSettings(), provider)
       )
-    expect(floors()).toEqual([0, 0, 0])
+    expect(floors()).toEqual([0, 0, 0, 0, 0])
     const clock = vi.spyOn(Date, 'now').mockReturnValue(5_000)
     try {
       store.updateSettings({ automaticAccountSwitching: false })
@@ -217,7 +217,7 @@ describe('provider account order', () => {
     } finally {
       clock.mockRestore()
     }
-    expect(floors()).toEqual([5_000, 5_000, 5_000])
+    expect(floors()).toEqual([5_000, 5_000, 5_000, 5_000, 5_000])
   })
 
   it('returns exactly the current accounts and appends missing IDs in roster order', () => {

@@ -67,7 +67,8 @@ export type AgentSessionAcquisition = {
   link?: AgentSessionProviderHandleLink
   /** Exact host-local child identity, even when acquisitions reuse a durable fence. */
   acquisitionGeneration: string
-  /** The account home this child launched under, when its launch follows the selection. */
+  /** The account home this child launched under, when its launch follows the selection or its
+   *  agent pins a saved profile. */
   accountHome?: AgentSessionAccountHome
   /** A kept agent was reattached: it still runs under the account of its own launch. */
   reattached?: true
