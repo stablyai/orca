@@ -46,6 +46,7 @@ import {
 } from './comment-markdown-block-pipeline'
 import {
   linkGitHubReferences,
+  remarkMarkEscapedGitHubReferences,
   type GitHubRepoReference
 } from '../../../../shared/github/markdown/github-reference-links'
 
@@ -212,6 +213,7 @@ const CommentMarkdown = React.memo(
       [extension, trackCodeFences]
     )
     const activeRemarkPlugins = React.useMemo(() => {
+      const linking = githubRepo || linkQualifiedGitHubReferences
       const htmlPlugins = unknownHtmlAsText ? unknownHtmlAsTextRemarkPlugins : remarkPlugins
       const basePlugins = singleTildeStrikethrough
         ? htmlPlugins
@@ -222,8 +224,13 @@ const CommentMarkdown = React.memo(
       const withMath: RemarkPlugins = math ? [...plugins, remarkChatMath] : plugins
       const withFences = trackCodeFences ? [...withMath, remarkMarkdownClosingFence] : withMath
       const withExtension = extension ? [...withFences, ...extension.remarkPlugins] : withFences
-      return githubRepo || linkQualifiedGitHubReferences
-        ? [...withExtension, remarkGitHubReferences(githubRepo ?? null)]
+      // The escape has to be marked before any pass that rebuilds text without positions.
+      return linking
+        ? [
+            remarkMarkEscapedGitHubReferences,
+            ...withExtension,
+            remarkGitHubReferences(githubRepo ?? null)
+          ]
         : withExtension
     }, [
       extension,
