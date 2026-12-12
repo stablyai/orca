@@ -188,7 +188,7 @@ export class AgentStatusProjectionState {
           const [prefix, tab, pane] = counter.split('\0'),
             field = prefix === 'pane' ? 'agentStatusPaneIdsByTabId' : 'stalePaneIdsByTabId'
           const byTab = b.summary[field],
-            panes = Object.hasOwn(byTab, tab) ? byTab[tab] : undefined
+            panes = byTab[tab]
           if (after) {
             const set = new Set(panes)
             set.add(pane)

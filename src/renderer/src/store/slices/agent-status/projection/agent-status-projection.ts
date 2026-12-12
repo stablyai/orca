@@ -20,7 +20,6 @@ import {
   type DashboardCounts
 } from './agent-status-projection-types'
 import { AgentStatusProjectionState } from './agent-status-projection-state'
-import { captureAgentStatusProjectionInputs } from './agent-status-projection-inputs'
 import {
   readProjectionAttention,
   readProjectionMobileSnapshots
@@ -31,23 +30,18 @@ import { captureProjectionState } from './agent-status-projection-capture'
 import { stageProjectionTopology } from './agent-status-projection-topology'
 import { stageProjectionRows } from './agent-status-projection-rows'
 import { stageProjectionCounts } from './agent-status-projection-counts'
-import { stageProjectionRowsPublish } from './agent-status-projection-stage-rows'
 import {
   detectProjectionSenderChanges,
   isAgentStatusProjectionNoop
 } from './agent-status-projection-noop'
 import { publishProjectionTopology } from './agent-status-projection-publish-topology'
 import { publishProjectionRows } from './agent-status-projection-publish-rows'
-import {
-  publishProjectionArrangement,
-  stageProjectionArrangement
-} from './agent-status-projection-publish-arrangement'
+import { publishProjectionArrangement } from './agent-status-projection-publish-arrangement'
 import { notifyProjectionListeners } from './agent-status-projection-notify'
 
 import { KeyedChangeJournal } from '../../../../../../shared/collections/keyed-change-journal'
 
 const EMPTY_DASHBOARD_ROWS: DashboardAgentRow[] = []
-const EMPTY_CHANGES: readonly AgentStatusChange[] = []
 export const NOOP_AGENT_PROJECTION_COMMIT = (): void => {}
 
 /** Live keyed derivatives; historical views capture explicitly. */
@@ -218,68 +212,56 @@ export class AgentStatusProjection {
     fullResync = false
   ): () => void {
     const data = this.data
-    const ownedRefreshKeys = refreshKeys.length > 0 ? Array.from(refreshKeys) : EMPTY_KEYS
-    // Materialize caller-provided changes into plain records during staging so commit never invokes caller getters.
-    const ownedChanges: readonly AgentStatusChange[] =
-      changes.length > 0
-        ? Array.from(changes, ({ paneKey, previous, current }) => ({
-            paneKey,
-            previous,
-            current
-          }))
-        : EMPTY_CHANGES
-    if (isAgentStatusProjectionNoop(data, state, ownedChanges, ownedRefreshKeys, fullResync)) {
+    if (isAgentStatusProjectionNoop(data, state, changes, refreshKeys, fullResync)) {
       return NOOP_AGENT_PROJECTION_COMMIT
     }
-    const capturedInputs = captureAgentStatusProjectionInputs(state)
-    const topology = stageProjectionTopology(data, state, ownedChanges, ownedRefreshKeys)
+    const topology = stageProjectionTopology(data, state, changes, refreshKeys)
     const publishTerminalTypes = stageTerminalLeafAgentTypes(data, state, topology.changedKeys)
-    const publishTransitions = stageAcceptedAgentTransitions(data, state, ownedChanges)
+    const publishTransitions = stageAcceptedAgentTransitions(data, state, changes)
     const rows = stageProjectionRows(data, state, topology)
     const { senderLocationsChanged, movedSenders } = detectProjectionSenderChanges(
       data,
       topology.previous,
       state,
-      ownedChanges
+      changes
     )
     const publishCounts = stageProjectionCounts(data, state, rows.prepared)
-    const stagedRows = stageProjectionRowsPublish(data, state, topology, rows)
-    const stagedArrangement = stageProjectionArrangement(data, state, topology, rows, stagedRows)
-    const changedPaneKeys = ownedChanges.map((change) => change.paneKey)
-    const hasMembershipChange = ownedChanges.some(({ previous, current }) => !previous || !current)
     return () => {
       const changed = new Set(topology.changedKeys)
       for (const [key, next] of rows.prepared) {
         changed.add(key)
-        const oldRowKeys = data.rowsForSource.get(key)
-        if (oldRowKeys) {
-          for (let i = 0; i < oldRowKeys.length; i += 1) {
-            changed.add(oldRowKeys[i])
-          }
+        for (const rowKey of data.rowsForSource.get(key) ?? []) {
+          changed.add(rowKey)
         }
-        for (let i = 0; i < next.rows.length; i += 1) {
-          changed.add(next.rows[i].paneKey)
+        for (const row of next.rows) {
+          changed.add(row.paneKey)
         }
       }
       data.fullResync ||= fullResync
-      for (let i = 0; i < ownedRefreshKeys.length; i += 1) {
-        data.notices.add(`status\0${ownedRefreshKeys[i]}`)
+      for (const key of refreshKeys) {
+        data.notices.add(`status\0${key}`)
       }
       if (senderLocationsChanged) {
         data.notices.add('sender-locations')
       }
-      for (let i = 0; i < movedSenders.length; i += 1) {
-        data.notices.add(movedSenders[i])
+      for (const channel of movedSenders) {
+        data.notices.add(channel)
       }
       publishCounts()
       publishTerminalTypes()
       publishTransitions()
-      publishProjectionTopology(data, capturedInputs, changedPaneKeys, topology, rows)
-      publishProjectionRows(data, topology, stagedRows)
-      publishProjectionArrangement(data, stagedRows, stagedArrangement)
+      publishProjectionTopology(data, state, changes, topology, rows)
+      const rowUpdates = publishProjectionRows(data, state, topology, rows)
+      publishProjectionArrangement(data, state, topology, rows, rowUpdates)
+      // Membership changes can move a key across commits a reader skipped.
       this.changes.publish(
-        fullResync || topology.moved.size > 0 || hasMembershipChange ? null : changed
+        fullResync ||
+          topology.moved.size > 0 ||
+          changes.some(({ previous, current }) => !previous || !current)
+          ? null
+          : changed
       )
+      // Cleared only once published, so a commit that threw part-way hands its workspaces to the next.
       if (fullResync || data.touchedWorktrees.size) {
         this.worktreeJournal.publish(fullResync ? null : new Set(data.touchedWorktrees))
         data.touchedWorktrees.clear()

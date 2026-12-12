@@ -1,29 +1,30 @@
+import type { AppState } from '../../../types'
+import type { AgentStatusChange } from '../contracts/agent-status-contract'
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
-import type { AgentStatusProjectionInputs } from './agent-status-projection-inputs'
+import { captureAgentStatusProjectionInputs } from './agent-status-projection-inputs'
 import type { ProjectionTopology } from './agent-status-projection-topology'
 import type { ProjectionRows } from './agent-status-projection-rows'
 
 export function publishProjectionTopology(
   data: AgentStatusProjectionState,
-  capturedInputs: AgentStatusProjectionInputs,
-  changedPaneKeys: readonly string[],
+  state: AppState,
+  changes: readonly AgentStatusChange[],
   topology: ProjectionTopology,
   rows: ProjectionRows
 ): void {
   const { nextTabs, nextTabOwners, represented, nextUnsupported, nextFallback, nextFallbackTabs } =
     topology
   const { nextSuppressions, suppressionDeltas } = rows
-  for (let i = 0; i < changedPaneKeys.length; i += 1) {
-    const paneKey = changedPaneKeys[i]
-    data.changedKeys.add(paneKey)
-    data.notices.add(`status\0${paneKey}`)
+  for (const change of changes) {
+    data.changedKeys.add(change.paneKey)
+    data.notices.add(`status\0${change.paneKey}`)
   }
   for (const tabId of topology.bindingTabs) {
     for (const key of data.acceptedByTab.get(tabId) ?? []) {
       data.changedKeys.add(key)
     }
   }
-  data.inputs = capturedInputs
+  data.inputs = captureAgentStatusProjectionInputs(state)
   data.remoteRows = topology.remoteRows
   represented.commitInto(data.represented)
   for (const [id, tab] of nextTabs) {
