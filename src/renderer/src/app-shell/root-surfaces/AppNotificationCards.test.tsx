@@ -221,7 +221,7 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     expect(screen.getByRole('complementary', { name: 'Agent CLI updates' })).toBeTruthy()
 
     // Another window writing dismissal memory clears this card immediately on the storage event.
-    const dismissed = JSON.stringify({ closedAt: Date.now(), seen: ['\ncodex\n0.115.0'] })
+    const dismissed = JSON.stringify({ closedAt: 1_700_000_000_000, seen: ['\ncodex\n0.115.0'] })
     act(() => {
       window.localStorage.setItem('orca.agentCliUpdateCard.v1', dismissed)
       window.dispatchEvent(

@@ -9,9 +9,9 @@ import {
 import {
   agentCliUpdateCardWait,
   agentCliUpdateOfferKey,
+  dismissAgentCliUpdateCardOffer,
   readAgentCliUpdateCardMemory,
   subscribeAgentCliUpdateCardMemory,
-  writeAgentCliUpdateCardMemory,
   type AgentCliUpdateCardMemory
 } from './agent-cli-update-card-offer'
 import {
@@ -90,8 +90,7 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
     (shownKeys: readonly string[]): void => {
       const finish = (): void => {
         exitTimer.current = null
-        const next = { closedAt: Date.now(), seen: shownKeys }
-        writeAgentCliUpdateCardMemory(next)
+        const next = dismissAgentCliUpdateCardOffer(shownKeys)
         setMemory(next)
         setClock(next.closedAt)
         setSession(null)
@@ -134,8 +133,7 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
   const startable = offerRows.filter(agentCliUpdateStartable)
   const hostLabels = new Map(groups.map((group) => [group.hostKey, group.label]))
   const startAll = (): void => {
-    const next = { closedAt: Date.now(), seen: offerKeys }
-    writeAgentCliUpdateCardMemory(next)
+    const next = dismissAgentCliUpdateCardOffer(offerKeys)
     setMemory(next)
     setClock(next.closedAt)
     setSession({

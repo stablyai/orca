@@ -52,6 +52,12 @@ export function writeAgentCliUpdateCardMemory(memory: AgentCliUpdateCardMemory):
   }
 }
 
+export function dismissAgentCliUpdateCardOffer(seen: readonly string[]): AgentCliUpdateCardMemory {
+  const memory: AgentCliUpdateCardMemory = { closedAt: Date.now(), seen }
+  writeAgentCliUpdateCardMemory(memory)
+  return memory
+}
+
 /** Syncs dismissal memory across windows via the standard storage event and within this window. */
 export function subscribeAgentCliUpdateCardMemory(
   onChange: (memory: AgentCliUpdateCardMemory) => void
