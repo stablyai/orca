@@ -3,6 +3,7 @@ import type {
   AutomationBotResultsTo
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import * as facts from './bot-automation-launch-facts'
 import { onceDueAt } from '../../shared/automation-once'
 import { automationRunMemoryLabel } from '../bots/bot-turn-source'
 import { automationRunOperationId } from './launch/automation-run-operation'
@@ -25,11 +26,11 @@ import type { BotRunFields } from '../bots/bot-run-message-body'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
 import { BotSessionRefusedError } from '../bots/bot-session-refused-error'
 import { AutomationLaunchWithdrawnError } from './launch/automation-launch-gate'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import { errorMessage } from '../../shared/errors/error-message'
 
 /** Where a bot run's prompt goes; each resolves to the structured session and message that took it. */
 export type BotAutomationSessions = {
+  /** Confirm an already persisted chat without reopening it or reading its journal. */
+  readCreatedConversation?: facts.ReadCreatedConversation
   /** A new conversation in the bot's home, opened by the text; `sessionId` when the caller names it first. */
   startConversation(
     bot: Bot,
@@ -88,9 +89,6 @@ export type BotRunChat =
   | { kind: 'session'; sessionId: string }
   | { kind: 'bot-chat'; chatId: string }
   | { kind: 'chat' }
-
-// Shown word for word; bounded like the chat's other recorded errors.
-const MAX_NOT_STARTED_ERROR_LENGTH = 2000
 
 /** Links a run's chat to the cloud conversation its event came in; false when it couldn't. */
 export type BotRunThreads = {
@@ -177,6 +175,7 @@ export function createBotAutomationDispatcher(
     const automationRun = captureAutomationRunMessage(automation, run, text, asker)
     const { runsIn } = target
     const chosenChat = automation.bot?.chat?.sessionId
+    const prChat = facts.reservePullRequestChat(automation, run, target, { gate, sessions })
     // A teammate's automation acts for them in every mode; the event stays content.
     const actsFor = automationActsFor(target.bot, automation.bot)
     const home = sessions.homeOf(target.bot, automation.bot)
@@ -216,6 +215,7 @@ export function createBotAutomationDispatcher(
         workspaceDisplayName: target.bot.name,
         terminalSessionId: null,
         chatSessionId: send.sessionId,
+        ...(prChat?.sessionId === send.sessionId ? { pullRequestChat: prChat } : {}),
         // Started once the run takes it, so a send refused after admission ends the run one way.
         get completion() {
           handedOff = true
@@ -306,6 +306,7 @@ export function createBotAutomationDispatcher(
               : await sessions.startConversation(target.bot, {
                   text,
                   title: run.title,
+                  ...(prChat ? { sessionId: prChat.sessionId } : {}),
                   run: fields,
                   beforeDelivery: gate.open,
                   actsFor: {
@@ -332,14 +333,14 @@ export function createBotAutomationDispatcher(
             kind: 'automation-run-not-started',
             run: automationRun,
             actsFor,
-            error: sliceAtCodeUnitLimit(errorMessage(error), MAX_NOT_STARTED_ERROR_LENGTH),
+            error: facts.notStartedError(error),
             ...(error instanceof BotSessionRefusedError ? { refusal: error.data.refusal } : {}),
             text,
             at: Date.now()
           }
         }
       )
-      throw error
+      throw facts.failedPullRequestChat(error, prChat, target, sessions.readCreatedConversation)
     }
     // A new conversation whose opening message was withdrawn has no turn to watch.
     if (!gate.open()) {

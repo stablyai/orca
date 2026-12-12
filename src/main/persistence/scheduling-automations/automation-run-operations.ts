@@ -202,7 +202,8 @@ export function updateAutomationRun(
   if ('ignored' in guarded) {
     return guarded.ignored
   }
-  const { errorCode: _code, errorParams: _params, ...current } = guarded.previous
+  const { previous, launchFacts } = guarded
+  const { errorCode: _code, errorParams: _params, ...current } = previous
   const now = Date.now()
   const workspaceId = result.workspaceId ?? current.workspaceId
   const workspaceDisplayName = Object.hasOwn(result, 'workspaceDisplayName')
@@ -210,6 +211,7 @@ export function updateAutomationRun(
     : null
   const updated: AutomationRun = {
     ...current,
+    ...launchFacts,
     status: result.status,
     sessionKind: result.sessionKind ?? current.sessionKind,
     chatSessionId: Object.hasOwn(result, 'chatSessionId')
@@ -238,10 +240,8 @@ export function updateAutomationRun(
     usage: Object.hasOwn(result, 'usage') ? (result.usage ?? null) : (current.usage ?? null),
     // Its other fields (terminal references, usage) still update; its outcome is the cancel.
     error:
-      guarded.previous.error === AUTOMATION_RUN_CANCELLED_ERROR
-        ? guarded.previous.error
-        : (result.error ?? null),
-    ...resultErrorCodeFields(result, guarded.previous),
+      previous.error === AUTOMATION_RUN_CANCELLED_ERROR ? previous.error : (result.error ?? null),
+    ...resultErrorCodeFields(result, previous),
     startedAt: current.startedAt ?? now,
     dispatchedAt:
       result.status === 'dispatched' ? (result.dispatchedAt ?? now) : current.dispatchedAt,
@@ -261,11 +261,8 @@ export function updateAutomationRun(
   }
   // A late same-status result (e.g. dispatch_failed after cancel) that changes no effective field must
   // not replace history, touch the automation, flush, or re-announce.
-  if (
-    isFinalAutomationRunStatus(guarded.previous.status) &&
-    isDeepStrictEqual(guarded.previous, updated)
-  ) {
-    return markAutomationRunResultIgnored(guarded.previous)
+  if (isFinalAutomationRunStatus(previous.status) && isDeepStrictEqual(previous, updated)) {
+    return markAutomationRunResultIgnored(previous)
   }
   const prev = operations.state.automationRuns
   const { nextRuns, delta } = runTracker.replaceAutomationRunById(prev, result.runId, updated)

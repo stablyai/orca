@@ -22,15 +22,22 @@ export type AutomationLaunchGate = {
   /** The agent took the prompt: a step limit that runs out after this records this launch instead
    *  of failing the run, so optional lookups after acceptance never decide its outcome. */
   accept(launch: AutomationLaunch): void
+  /** Read already persisted launch metadata at the deadline, without admitting the prompt. */
+  recordPartialStart?(read: () => AutomationLaunch | undefined): void
 }
 
 /** `stillWaiting` is read synchronously; a throw counts as no longer waiting. */
-export function createAutomationLaunchGate(
-  stillWaiting: () => boolean
-): AutomationLaunchGate & { withdraw(): void; accepted(): AutomationLaunch | null } {
+export function createAutomationLaunchGate(stillWaiting: () => boolean): AutomationLaunchGate & {
+  withdraw(): void
+  accepted(): AutomationLaunch | null
+  takePartialStart(): AutomationLaunch | undefined
+  discardPartialStart(): void
+} {
   const controller = new AbortController()
   let accepted: AutomationLaunch | null = null
+  let readPartial: (() => AutomationLaunch | undefined) | undefined
   const withdraw = (): void => {
+    readPartial = undefined
     if (!controller.signal.aborted) {
       controller.abort(new AutomationLaunchWithdrawnError())
     }
@@ -62,6 +69,19 @@ export function createAutomationLaunchGate(
     accept: (launch) => {
       accepted ??= launch
     },
-    accepted: () => accepted
+    accepted: () => accepted,
+    recordPartialStart: (read) => {
+      if (open()) {
+        readPartial ??= read
+      }
+    },
+    takePartialStart: () => {
+      const read = readPartial
+      readPartial = undefined
+      return open() ? read?.() : undefined
+    },
+    discardPartialStart: () => {
+      readPartial = undefined
+    }
   }
 }
