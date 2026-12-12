@@ -86,6 +86,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   abstract retireStructuredAgentSessionTabFromSnapshot(sessionId: string): boolean
   abstract forgetStructuredSessionMail(sessionId: string): void
   abstract sleptAgentHandleForPane(paneKey: string | null | undefined): string | null
+  abstract paneHasSleepRecord(paneKey: string): boolean
   abstract getLocalProvider(): IPtyProvider | null
   abstract removeWorktreeMetadataAndHistory(
     ...args: Calls.RemoveWorktreeMetadataAndHistoryArgs

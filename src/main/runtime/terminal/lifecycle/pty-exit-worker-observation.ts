@@ -15,6 +15,10 @@ import type { WorkerGone } from '../../orchestration/workers/turn-stops/worker-p
 import { retireCoordinatorPaneRuns } from '../../orchestration/db/runs/retired-coordinator-runs'
 import type { TerminalSurfaceCloseTarget } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import {
+  noticeKeptOpenWorkerTerminalExits,
+  type LostTerminalEnd
+} from './kept-open-worker-terminal-exit'
 
 /** A worker's terminal ending or losing its agent, told to the Dispatch it runs. */
 export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurfaceReads {
@@ -80,6 +84,20 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
       return
     }
     fail()
+  }
+
+  /** A real end, not a sleep, restart in place or lost host: kept-open workers' coordinators hear
+   *  it, and coordinator Runs with nothing left in the pane retire. */
+  protected endLostTerminal(end: LostTerminalEnd): void {
+    const db = this._orchestrationDb
+    if (end.lostCause) {
+      noticeKeptOpenWorkerTerminalExits(db, this, end.exitedSurfaces, end.lostCause)
+    }
+    this.retireExitedCoordinatorRuns(
+      new Set([...end.exitPaneKeys, ...end.exitedSurfaces.map((s) => s.paneKey)]),
+      end.ptyId,
+      end.exitIncarnationId
+    )
   }
 
   /** A coordinator terminal that ended with nothing left in its pane: its Runs have no reader. */
@@ -206,6 +224,8 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
       gone: { reason: 'exited', cause: 'its agent exited; its terminal is still open' },
       startDecides: true
     })
+    const ended = handle ? [{ handle, paneKey }] : []
+    noticeKeptOpenWorkerTerminalExits(this._orchestrationDb, this, ended, 'agent_exited')
   }
 
   /** A foreground read taken while the agent was still quitting restored the status its cleared

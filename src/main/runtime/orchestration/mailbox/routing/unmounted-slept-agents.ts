@@ -5,6 +5,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layou
 import { mailWakeObligation } from './mail-wake-obligation'
 import { RuntimeSleptMailboxWakes } from './slept-mailbox-runtime'
 import { unmountedSleptLeaf } from './unmounted-slept-leaf'
+import { isPaneSleepRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
 /** A slept agent answers by its handle whether or not the window has mounted its tab: an unmounted
  *  pane is found through the handle its saved sleep record names. */
@@ -167,6 +168,15 @@ export abstract class RuntimeUnmountedSleptAgents extends RuntimeSleptMailboxWak
     }
     const handle = this.sleptLeafHandle(leaf)
     return handle && this.sleptAgentPaneForHandle(handle) ? handle : null
+  }
+
+  /** A pane Agent Sleep or workspace Sleep stopped, by its saved record; a running agent's resume record is no sleep. */
+  paneHasSleepRecord(paneKey: string): boolean {
+    return (this.store?.getWorkspaceSessionHostIds?.() ?? ['local']).some((host) => {
+      const records = this.store?.getWorkspaceSession?.(host)?.sleepingAgentSessionsByPaneKey
+      const record = records?.[paneKey]
+      return record !== undefined && isPaneSleepRecord(record)
+    })
   }
 
   /** The connected process a handle names; works for window panes, which own their handles, and for
