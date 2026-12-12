@@ -134,6 +134,9 @@ export type AcpLaunchSpec = {
     env: Readonly<Record<string, string>>,
     cwd?: string
   ): string[]
+  /** Adjusts the spec a launch runs under once its user args are known, for flags that change what
+   *  the ACP server offers (for example a cloud mode without the local session options). */
+  specForUserArgs?(spec: AcpLaunchSpec, userArgs: readonly string[]): AcpLaunchSpec
   /** Whether `permissionMode === 'own'` launches with full-access flags per the agent's own config. */
   ownPermissionGrantsFullAccess?(env: Readonly<Record<string, string>>): Promise<boolean>
   /** The model (name or id) the agent's own settings start it on, which its ACP server does not
