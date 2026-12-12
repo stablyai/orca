@@ -1,62 +1,62 @@
-import { useLayoutEffect, type RefObject } from 'react'
-import type { VirtualItem } from '@tanstack/react-virtual'
+import { useLayoutEffect } from 'react'
 import type { HostSectionRow } from '../../../../../shared/sidebar-list/hosts/host-section-rows'
 import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 
-type VisibleRepos = (hostId: ExecutionHostId) => readonly string[]
-const sidebars = new Set<VisibleRepos>()
-
-export function registerRuntimeProjectViewport(read: VisibleRepos): () => void {
-  sidebars.add(read)
-  return () => {
-    sidebars.delete(read)
-  }
+type Viewport = {
+  rows: readonly HostSectionRow[]
+  range: { startIndex: number; endIndex: number } | null
+  stickyIndex: number | null
 }
 
-export function visibleRuntimeProjectIds(hostId: ExecutionHostId): Set<string> | null {
-  if (sidebars.size === 0) {
-    return null
-  }
-  return new Set(Array.from(sidebars).flatMap((read) => read(hostId)))
-}
+const sidebars = new Set<Viewport>()
 
 export function useRuntimeProjectViewport(
-  rows: readonly HostSectionRow[],
-  items: readonly VirtualItem[],
-  scrollRef: RefObject<HTMLElement | null>
+  rows: Viewport['rows'],
+  range: Viewport['range'],
+  stickyIndex: number | null
 ): void {
-  useLayoutEffect(
-    () =>
-      registerRuntimeProjectViewport((hostId) => {
-        const scroll = scrollRef.current
-        const ids: string[] = []
-        if (!scroll) {
-          return ids
-        }
-        for (const item of items) {
-          if (
-            item.end <= scroll.scrollTop ||
-            item.start >= scroll.scrollTop + scroll.clientHeight
-          ) {
-            continue
-          }
-          const row = rows[item.index]
-          if (row?.type !== 'header' && row?.type !== 'item') {
-            continue
-          }
-          if (row.type === 'header' && row.hostId && row.hostId !== hostId) {
-            continue
-          }
-          const repo = row.type === 'header' ? (row.hostRepos?.get(hostId) ?? row.repo) : row.repo
-          if (repo && getRepoExecutionHostId(repo) === hostId) {
-            ids.push(repo.id)
-          }
-        }
-        return ids
-      }),
-    [items, rows, scrollRef]
-  )
+  useLayoutEffect(() => {
+    const viewport = { rows, range, stickyIndex }
+    sidebars.add(viewport)
+    return () => {
+      sidebars.delete(viewport)
+    }
+  }, [rows, range, stickyIndex])
+}
+
+export function nextVisibleRuntimeProject(
+  hostId: ExecutionHostId,
+  pending: ReadonlySet<string>
+): string | undefined {
+  function candidate(row: HostSectionRow | undefined): string | undefined {
+    if (row?.type !== 'item' && row?.type !== 'header') {
+      return undefined
+    }
+    if (row.type === 'header' && row.hostId && row.hostId !== hostId) {
+      return undefined
+    }
+    const repo = row.type === 'header' ? (row.hostRepos?.get(hostId) ?? row.repo) : row.repo
+    return repo && pending.has(repo.id) && getRepoExecutionHostId(repo) === hostId
+      ? repo.id
+      : undefined
+  }
+  for (const { rows, range, stickyIndex } of sidebars) {
+    if (!range) {
+      continue
+    }
+    const sticky = stickyIndex === null ? undefined : candidate(rows[stickyIndex])
+    if (sticky) {
+      return sticky
+    }
+    for (let index = range.startIndex; index <= range.endIndex; index++) {
+      const repoId = candidate(rows[index])
+      if (repoId) {
+        return repoId
+      }
+    }
+  }
+  return undefined
 }

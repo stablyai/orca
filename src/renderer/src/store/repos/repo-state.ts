@@ -204,7 +204,7 @@ export type RepoSlice = {
   awaitLocalRepoCatalogSettlement: () => Promise<void>
   fetchRuntimeEnvironmentRepos: (
     environmentId: string,
-    onDeferredIcons?: (restore: () => Promise<void>) => void
+    discoverWorkspaces?: (repos: readonly Repo[]) => Promise<void>
   ) => Promise<Repo[]>
   fetchProjectGroups: (options: RuntimeCatalogFetchOptions) => Promise<void>
   fetchProjectGroupsForAllHosts: (options?: AllHostCatalogFetchOptions) => Promise<void>

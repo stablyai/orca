@@ -883,12 +883,13 @@ import {
   PreflightProjectAgentDetection
 } from './preflight/preflight-params'
 import {
-  CatalogIconOptions,
   ProjectHostSetupClone,
   ProjectHostSetupCreate,
   ProjectHostSetupDelete,
   ProjectHostSetupExistingFolder,
   ProjectHostSetupUpdate,
+  ProjectList,
+  ProjectReadInlineIcons,
   ProjectSecretBindingDelete,
   ProjectSecretBindingSet,
   ProjectSecretBindingsList,
@@ -2336,8 +2337,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'preflight.refreshAgents': PreflightAgentRefresh,
   'project.checkSecretsReadiness': ProjectSecretsReadinessCheck,
   'project.deleteSecretBinding': ProjectSecretBindingDelete,
-  'project.list': CatalogIconOptions,
+  'project.list': ProjectList,
   'project.listSecretBindings': ProjectSecretBindingsList,
+  'project.readInlineIcons': ProjectReadInlineIcons,
   'project.setSecretBinding': ProjectSecretBindingSet,
   'project.update': ProjectUpdate,
   'projectGroup.checkHooks': ProjectGroupHooksCheck,

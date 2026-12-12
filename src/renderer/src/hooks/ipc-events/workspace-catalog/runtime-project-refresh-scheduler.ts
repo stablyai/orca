@@ -1,4 +1,4 @@
-import { visibleRuntimeProjectIds } from './runtime-project-viewport'
+import { nextVisibleRuntimeProject } from './runtime-project-viewport'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -30,22 +30,6 @@ const DEFAULT_REFRESH_CONCURRENCY = 5
 /** Connect is one-shot and the user is waiting, so it cannot storm the way the coalesced event lane can. */
 export const INTERACTIVE_CONNECT_REFRESH_CONCURRENCY = 15
 
-export async function withRuntimeSidebarRepos<T extends { id: string }>(
-  environmentId: string,
-  fetchRepos: (id: string, onDeferredIcons: (restore: () => Promise<void>) => void) => Promise<T[]>,
-  discover: (repos: T[]) => Promise<void>
-): Promise<void> {
-  let restoreIcons: (() => Promise<void>) | undefined
-  const repos = await fetchRepos(environmentId, (restore) => {
-    restoreIcons = restore
-  })
-  try {
-    await discover(repos)
-  } finally {
-    await restoreIcons?.()
-  }
-}
-
 export async function refreshRuntimeProjectWorktrees(
   environmentId: string,
   repos: readonly { id: string }[],
@@ -58,13 +42,21 @@ export async function refreshRuntimeProjectWorktrees(
   ) => Promise<unknown>,
   concurrency = DEFAULT_REFRESH_CONCURRENCY
 ): Promise<void> {
-  let nextIndex = 0
   const failures: { repoId: string; error: unknown }[] = []
-  const repoIds = [...new Set(repos.map((repo) => repo.id))]
-  const workerCount = Math.min(concurrency, repoIds.length)
+  const pending = new Set(repos.map((repo) => repo.id))
+  const workerCount = Math.min(Math.max(1, Math.floor(concurrency)), pending.size)
+  if (workerCount === 0) {
+    return
+  }
   const executionHostId = toRuntimeExecutionHostId(environmentId)
+  const catalogOrder = pending.values()
 
-  async function fetchRepo(repoId: string): Promise<void> {
+  async function fetchNext(): Promise<void> {
+    const repoId = nextVisibleRuntimeProject(executionHostId, pending) ?? catalogOrder.next().value
+    if (repoId === undefined) {
+      return
+    }
+    pending.delete(repoId)
     try {
       await fetchWorktrees(repoId, { executionHostId, suppressRemoteLineageRefresh: true })
     } catch (error) {
@@ -72,33 +64,15 @@ export async function refreshRuntimeProjectWorktrees(
     }
   }
 
-  // A large off-screen reply on the shared socket can hold up every visible row behind it.
-  // Re-read the viewport as each project's workspaces displace the headers below it.
-  const pending = new Set(repoIds)
-  const foregroundConcurrency = Math.min(5, workerCount)
-  while (pending.size > 0 && foregroundConcurrency > 0) {
-    const visible = visibleRuntimeProjectIds(executionHostId)
-    const next = Array.from(visible ?? [])
-      .filter((id) => pending.has(id))
-      .slice(0, foregroundConcurrency)
-    // Catalog publication can precede React's first layout. Start with the leading projects.
-    if (next.length === 0 && pending.size === repoIds.length) {
-      next.push(...repoIds.slice(0, foregroundConcurrency))
-    }
-    if (next.length === 0) {
-      break
-    }
-    for (const id of next) {
-      pending.delete(id)
-    }
-    await Promise.all(next.map(fetchRepo))
-  }
-  const remaining = Array.from(pending)
+  // Give the first rows a head start on the shared connection without waiting for the slowest repo.
+  const starters = Math.min(DEFAULT_REFRESH_CONCURRENCY, workerCount)
+  const first = Array.from({ length: starters }, fetchNext)
+  const firstReply = Promise.race(first)
   await Promise.all(
-    Array.from({ length: Math.min(workerCount, remaining.length) }, async () => {
-      while (nextIndex < remaining.length) {
-        const repoId = remaining[nextIndex++]
-        await fetchRepo(repoId)
+    Array.from({ length: workerCount }, async (_, index) => {
+      await (first[index] ?? firstReply)
+      while (pending.size) {
+        await fetchNext()
       }
     })
   )

@@ -235,7 +235,11 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     shouldSkipScrollAnchorRestore: scrollSuppression.shouldSkipScrollAnchorRestore
   })
 
-  useRuntimeProjectViewport(renderRows, virtualItems, scrollRef)
+  useRuntimeProjectViewport(
+    renderRows,
+    virtualization.virtualizer.range,
+    virtualization.activeStickyRef.current.groupIndex
+  )
 
   const { toggleGroupWithScrollAnchor, getLineageToggleHandler } = useGroupToggleWithScrollAnchor({
     scrollRef,

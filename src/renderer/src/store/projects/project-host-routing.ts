@@ -3,11 +3,8 @@ import type {
   ProjectHostSetup,
   ProjectHostSetupExistingFolderArgs
 } from '../../../../shared/project/project-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import {
-  projectHostSetupProjectionFromRepos,
-  type ProjectHostSetupProjection
-} from '../../../../shared/project/host-setup/project-host-setup-projection'
+import type { DeferredCatalogIcons } from '../../../../shared/repository/appearance/deferred-catalog-icons'
+import type { ProjectHostSetupProjection } from '../../../../shared/project/host-setup/project-host-setup-projection'
 import {
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY
@@ -107,9 +104,8 @@ async function assertProjectHostSetupRuntimeCapability(target: RuntimeClientTarg
 
 export async function fetchProjectHostSetupCompatibility(
   target: RuntimeClientTarget,
-  repos: readonly Repo[] | Promise<readonly Repo[]>,
-  deferInlineIcons = false
-): Promise<ProjectHostSetupProjection & { inlineIconsDeferred?: true }> {
+  params?: { deferInlineIcons: true }
+): Promise<(ProjectHostSetupProjection & DeferredCatalogIcons) | null> {
   try {
     if (target.kind === 'local') {
       const projectsApi = (
@@ -130,9 +126,8 @@ export async function fetchProjectHostSetupCompatibility(
       )
     }
     await assertProjectHostSetupRuntimeCapability(target)
-    const params = deferInlineIcons ? { deferInlineIcons: true as const } : undefined
     const [projectResponse, setupResponse] = await Promise.all([
-      callRuntimeRpc<{ projects: Project[]; inlineIconsDeferred?: true }>(
+      callRuntimeRpc<{ projects: Project[] } & DeferredCatalogIcons>(
         target,
         'project.list',
         params,
@@ -146,11 +141,11 @@ export async function fetchProjectHostSetupCompatibility(
     ])
     return {
       ...adoptEndpointProjectCatalog(target, projectResponse.projects, setupResponse.setups),
-      inlineIconsDeferred: projectResponse.inlineIconsDeferred
+      deferredIcons: projectResponse.deferredIcons
     }
   } catch {
-    // Why: newer clients must hydrate against older runtimes that only know repo.list; derive the transitional model locally.
-    return projectHostSetupProjectionFromRepos(await repos)
+    // Older runtimes only know repo.list.
+    return null
   }
 }
 

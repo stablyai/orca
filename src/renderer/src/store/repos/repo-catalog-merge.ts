@@ -5,7 +5,11 @@ import type { AppState } from '../types'
 import type { SshRepoReadoption } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { ProjectHostSetup } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ProjectHostSetupProjection } from '../../../../shared/project/host-setup/project-host-setup-projection'
+import type { DeferredCatalogIcons } from '../../../../shared/repository/appearance/deferred-catalog-icons'
+import {
+  projectHostSetupProjectionFromRepos,
+  type ProjectHostSetupProjection
+} from '../../../../shared/project/host-setup/project-host-setup-projection'
 import {
   reconcileReadoptedSshRepoRows,
   type SshRepoReconciliation
@@ -23,10 +27,9 @@ import { dropWorktreeRowsOfDroppedRepos } from './dropped-repo-worktree-rows'
 import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
 import { withoutPendingRuntimeRepoRemovals } from './pending-runtime-repo-removals'
 
-export type FetchedRepoCatalog = {
-  inlineIconsDeferred?: true
+export type FetchedRepoCatalog = DeferredCatalogIcons & {
   repos: readonly Repo[]
-  projectHostSetupCompatibility: ProjectHostSetupProjection
+  projectHostSetupCompatibility: ProjectHostSetupProjection & DeferredCatalogIcons
   hostId: ReturnType<typeof getRuntimeTargetHostId>
   /** This store's repo rows when the request went out; a registration added since is not its to drop. */
   reposAtRequest: readonly Repo[]
@@ -38,34 +41,25 @@ export async function fetchRepoCatalogForTarget(
   target: RuntimeClientTarget,
   reposAtRequest: readonly Repo[],
   sourceOwner?: AppState['githubSourceCollections'],
-  deferInlineIcons = false
+  params?: { deferInlineIcons: true }
 ): Promise<FetchedRepoCatalog> {
   const sourceWrites = sourceOwner?.catalogSnapshot()
-  const listing: Promise<{ repos: Repo[]; inlineIconsDeferred?: true }> =
+  const repoList =
     target.kind === 'local'
-      ? window.api.repos.list().then((repos) => ({ repos }))
-      : callRuntimeRpc(
-          target,
-          'repo.list',
-          deferInlineIcons ? { deferInlineIcons: true } : undefined,
-          {
-            timeoutMs: 15_000,
-            reuseRecentCompatibilityFailure: true
-          }
-        )
-  const adopted = listing.then(({ repos }) =>
-    repos.map((row) => adoptFromEndpoint(target, { kind: 'repo', row }))
-  )
-  const [repos, projectHostSetupCompatibility, reply] = await Promise.all([
-    adopted,
-    fetchProjectHostSetupCompatibility(target, adopted, deferInlineIcons),
-    listing
+      ? { repos: await window.api.repos.list(), deferredIcons: undefined }
+      : callRuntimeRpc<{ repos: Repo[] } & DeferredCatalogIcons>(target, 'repo.list', params, {
+          timeoutMs: 15_000,
+          reuseRecentCompatibilityFailure: true
+        })
+  const [listing, projects] = await Promise.all([
+    repoList,
+    fetchProjectHostSetupCompatibility(target, params)
   ])
+  const repos = listing.repos.map((row) => adoptFromEndpoint(target, { kind: 'repo', row }))
   return {
     repos,
-    projectHostSetupCompatibility,
-    inlineIconsDeferred:
-      reply.inlineIconsDeferred || projectHostSetupCompatibility.inlineIconsDeferred,
+    deferredIcons: listing.deferredIcons,
+    projectHostSetupCompatibility: projects ?? projectHostSetupProjectionFromRepos(repos),
     hostId: getRuntimeTargetHostId(target),
     reposAtRequest,
     sourceOwner,

@@ -4,7 +4,8 @@ import { refuseWindowsDriveGitMembers } from '../../../repositories/windows-driv
 import { projectRepoResultVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
 import { getHostProjectSecretBindingStore } from '../../../../credentials/project-secrets/host-project-secret-binding-store'
 import {
-  CatalogIconOptions,
+  ProjectList,
+  ProjectReadInlineIcons,
   ProjectHostSetupClone,
   ProjectHostSetupCreate,
   ProjectHostSetupDelete,
@@ -16,23 +17,33 @@ import {
   ProjectSecretsReadinessCheck,
   ProjectUpdate
 } from '../../../../../shared/rpc-contract/projects/project-runtime-params'
-
-import { deferInlineCatalogIcons } from '../../workspace-client-views/deferred-catalog-icons'
+import {
+  projectCatalogIcons,
+  readCatalogIcons
+} from '../../workspace-client-views/deferred-catalog-icons'
 
 export const PROJECT_RUNTIME_METHODS = [
   defineMethod({
     name: 'project.list',
     permission: 'workspace',
     share: 'not-shared',
-    params: CatalogIconOptions,
+    params: ProjectList,
     handler: (params, { runtime }) => {
       runtime.enrichMissingRepoGitRemoteIdentities?.()
-      const { rows, inlineIconsDeferred } = deferInlineCatalogIcons(
+      const { rows, ...icons } = projectCatalogIcons(
         runtime.listProjects(),
         params.deferInlineIcons
       )
-      return { projects: rows, ...(inlineIconsDeferred ? { inlineIconsDeferred } : {}) }
+      return { projects: rows, ...icons }
     }
+  }),
+  defineMethod({
+    name: 'project.readInlineIcons',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ProjectReadInlineIcons,
+    handler: ({ ids }, { runtime }) =>
+      readCatalogIcons([...runtime.listVisibleRepos(), ...runtime.listProjects()], ids)
   }),
   defineMethod({
     name: 'project.update',

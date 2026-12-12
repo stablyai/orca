@@ -2,7 +2,7 @@ import { REPO_CLONE_CANCEL_METHODS } from './repo-clone-cancel-methods'
 import { notShared, defineMethod } from '../../core'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
-import { deferInlineCatalogIcons } from '../../workspace-client-views/deferred-catalog-icons'
+import { projectCatalogIcons } from '../../workspace-client-views/deferred-catalog-icons'
 import { resolveReplySnapshot } from '../../workspace-client-views/content-snapshot-id'
 import { PROJECT_GROUP_METHODS } from './project-group-rpc-methods'
 import { PROJECT_RUNTIME_METHODS } from './project-runtime-rpc-methods'
@@ -50,11 +50,15 @@ export const REPO_METHODS = [
       context.runtime.enrichMissingRepoGitRemoteIdentities?.()
       // Kept before the snapshot id is taken, so a workspace teammate's id is of their own reply.
       const listed = (await teammateWorkspaceLists(context))?.set.repoIds
+      const repos = context.runtime
+        .listVisibleRepos()
+        .filter((repo) => !listed || listed.has(repo.id))
+        .map((repo) => projectRepoVisibilityForClient(repo, context))
+      // A workspace teammate can list scoped repos but cannot read the project catalog.
+      const { rows, ...icons } = projectCatalogIcons(repos, !listed && params.deferInlineIcons)
       const reply = {
-        repos: context.runtime
-          .listVisibleRepos()
-          .filter((repo) => !listed || listed.has(repo.id))
-          .map((repo) => projectRepoVisibilityForClient(repo, context)),
+        repos: rows,
+        ...icons,
         // Image icons' ids for sidebarInputs.repoIcons: a phone draws no https image itself.
         repoIconIds: listed
           ? Object.fromEntries(
@@ -63,10 +67,6 @@ export const REPO_METHODS = [
               )
             )
           : context.runtime.repoIconDataUrls.idsByRepo()
-      }
-      if (params.deferInlineIcons) {
-        const { rows, inlineIconsDeferred } = deferInlineCatalogIcons(reply.repos, true)
-        return resolveReplySnapshot({ repos: rows, inlineIconsDeferred }, params.afterSnapshotId)
       }
       return resolveReplySnapshot(reply, params.afterSnapshotId)
     }
