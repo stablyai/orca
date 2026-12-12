@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   formatGitHostWebSchemesText,
@@ -12,7 +13,6 @@ export function GitHostWebSchemesField(): React.JSX.Element {
   const t = useTranslate()
   const settingsLoaded = useAppStore((s) => s.settings !== null)
   const schemes = useAppStore((s) => s.settings?.gitHostWebSchemes)
-  const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
   const [draft, setDraft] = useState(() => formatGitHostWebSchemesText(schemes))
   const [saveFailed, setSaveFailed] = useState(false)
   const dirtyRef = useRef(false)
@@ -48,7 +48,8 @@ export function GitHostWebSchemesField(): React.JSX.Element {
     dirtyRef.current = true
     setSaveFailed(false)
     pendingSavesRef.current += 1
-    void updateSettingsOrThrow({ gitHostWebSchemes: next })
+    void appStoreActions
+      .updateSettingsOrThrow({ gitHostWebSchemes: next })
       .then(() => {
         pendingSavesRef.current -= 1
         // Only the newest save may reconcile; any edit since submit (even an unfinished line) stays dirty.

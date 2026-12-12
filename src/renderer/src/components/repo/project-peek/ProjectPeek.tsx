@@ -21,6 +21,7 @@ import { RepoMarkTile, useRepoAutoMarkColor, useRepoMarkAppearance } from '../Re
 import { ProjectAppearanceEditor } from './ProjectAppearanceEditor'
 import { getProjectRemoteDisplay, type ProjectRemoteDisplay } from './project-remote-display'
 import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store/index'
 
 const REMOTE_ICONS = { github: Github, gitlab: Gitlab, other: Globe } as const
 
