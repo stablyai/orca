@@ -4,11 +4,8 @@ import type { RuntimeSyncedTab } from '../../../shared/remote-runtime/session-gr
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { isMainLayoutCacheOracleEnabled } from '../terminal/surface/layout-cache-oracle-gate'
 import * as windowGraphLeaves from './window-graph-stale-leaves'
-import {
-  addSurvivingRemovedPtyIds,
-  patchLeafPtyIndex,
-  verifyIncrementalInstallAgainstFullWalk
-} from './incremental-leaf-pty-index'
+import { addSurvivingRemovedPtyIds, patchLeafPtyIndex } from './incremental-leaf-pty-index'
+import { verifyIncrementalInstallAgainstFullWalk } from './incremental-window-graph-oracle'
 import {
   buildLeafPtyIndexForKeys,
   collectIncrementalCandidateLeaves,

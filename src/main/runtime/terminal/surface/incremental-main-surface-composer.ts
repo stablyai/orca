@@ -269,7 +269,7 @@ export class IncrementalMainSurfaceComposer {
         upsertLeaves.push(next)
       }
     }
-    if (verifyOracle) {
+    if ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') && verifyOracle) {
       const fresh = composeMainTerminalSurfaces(graph, main, registered, exited, mounted)
       verifyIncrementalComposedGraph({
         canonicalLeaves: main.leaves,
