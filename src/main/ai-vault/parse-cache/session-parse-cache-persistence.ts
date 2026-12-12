@@ -3,7 +3,9 @@ import { stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import type SyncDatabase from '../../sqlite/sync-database'
 import { SessionParseCacheDatabase } from './session-parse-cache-database'
+import { deleteOrphanResumePoints, deleteResumePointRow } from './session-resume-points-table'
 import { importLegacySessionParseCacheJson } from './session-parse-cache-legacy-json'
 import { withSessionParseCacheTrace } from './session-parse-cache-trace'
 import {
@@ -11,9 +13,11 @@ import {
   sessionParseCacheDatabasePath
 } from './session-parse-cache-version-files'
 import {
+  invalidateSessionParseCacheEntry,
   scopeCwdStampOf,
   sessionParseCacheTranscriptPath,
   setSessionParseCacheColdTier,
+  trimSessionParseCacheForIdle,
   type PersistedSessionParseCacheEntry,
   type SessionScopeCwdRead,
   type SessionScopeCwdStamp
@@ -22,6 +26,8 @@ import {
 const WRITE_DEBOUNCE_MS = 1_500
 const WRITE_MAX_WAIT_MS = 15_000
 const WRITE_CHUNK_ROWS = 500
+// A long cold scan queues rows faster than the debounce fires; flush at this size so the queue stays bounded.
+const WRITE_FLUSH_ROWS = 2_000
 // Recheck inactive native rows for missing transcripts; inactivity alone does not evict them.
 const RECHECK_AFTER_MS = 30 * 24 * 60 * 60_000
 // Bound cleanup work per scanner start.
@@ -43,6 +49,7 @@ let database: SessionParseCacheDatabase | null | undefined
 const pendingWrites = new Map<string, PersistedSessionParseCacheEntry>()
 const pendingScopeCwds = new Map<string, SessionScopeCwdStamp>()
 let writeTimer: NodeJS.Timeout | null = null
+let lostWrites = 0
 let pendingSince: number | null = null
 
 /** Main passes cache options to the scanner child without opening the database. */
@@ -80,28 +87,49 @@ export function resetSessionParseCachePersistenceForTests(): void {
   setSessionParseCacheColdTier(null)
 }
 
-/** Flush queued chunks before exit instead of waiting for debounce. */
-export async function flushSessionParseCachePersist(): Promise<void> {
+/** Flush queued chunks before exit or idle trim instead of waiting for debounce. */
+export async function flushSessionParseCachePersist(options?: {
+  canTrim?: () => boolean
+}): Promise<void> {
   clearWriteTimer()
-  if (pendingWrites.size === 0 && pendingScopeCwds.size === 0) {
-    return
+  if (pendingWrites.size > 0 || pendingScopeCwds.size > 0) {
+    await withSessionParseCacheTrace('flush', async () => {
+      while (pendingWrites.size > 0) {
+        const chunk = takeWriteChunk(pendingWrites)
+        const db = openedDatabase()
+        if (db?.isOpen !== true || !db.write(chunk, Date.now())) {
+          lostWrites++
+          // A database that is gone (none, or closed after corruption) leaves memory the only copy, as before;
+          // one that rejected the write must not have its rows claimed by memory, unless a newer one is queued.
+          for (const [key] of db?.isOpen === true ? chunk : []) {
+            if (!pendingWrites.has(key)) {
+              invalidateSessionParseCacheEntry(sessionParseCacheTranscriptPath(key))
+            }
+          }
+        }
+        if (pendingWrites.size > 0) {
+          await yieldToEventLoop()
+        }
+      }
+      while (pendingScopeCwds.size > 0) {
+        const chunk = takeWriteChunk(pendingScopeCwds)
+        openedDatabase()?.writeScopeCwds(chunk, Date.now())
+        if (pendingScopeCwds.size > 0) {
+          await yieldToEventLoop()
+        }
+      }
+    })
   }
-  await withSessionParseCacheTrace('flush', async () => {
-    while (pendingWrites.size > 0) {
-      const chunk = takeWriteChunk(pendingWrites)
-      openedDatabase()?.write(chunk, Date.now())
-      if (pendingWrites.size > 0) {
-        await yieldToEventLoop()
-      }
-    }
-    while (pendingScopeCwds.size > 0) {
-      const chunk = takeWriteChunk(pendingScopeCwds)
-      openedDatabase()?.writeScopeCwds(chunk, Date.now())
-      if (pendingScopeCwds.size > 0) {
-        await yieldToEventLoop()
-      }
-    }
-  })
+  // Recheck idle and SQLite availability after yields so a new scan never loses scopeKnowledge or unbacked rows.
+  if (
+    options?.canTrim?.() &&
+    database?.isOpen === true &&
+    pendingWrites.size === 0 &&
+    pendingScopeCwds.size === 0
+  ) {
+    trimSessionParseCacheForIdle()
+    database.shrinkMemory()
+  }
 }
 
 function takeWriteChunk<T>(pending: Map<string, T>): [string, T][] {
@@ -114,6 +142,19 @@ function takeWriteChunk<T>(pending: Map<string, T>): [string, T][] {
     }
   }
   return chunk
+}
+
+/** Increases whenever queued rows failed to reach the database, so readers of evicted rows can tell. */
+export function sessionParseCacheLostWrites(): number {
+  return lostWrites
+}
+
+/** Side-table access for scanner-child callers; a missing or failed database is a miss. */
+export function withSessionParseCacheDatabase<T>(
+  operation: (db: SyncDatabase) => T,
+  fallback: T
+): T {
+  return openedDatabase()?.sql(operation, fallback) ?? fallback
 }
 
 function openedDatabase(): SessionParseCacheDatabase | null {
@@ -137,7 +178,8 @@ function openedDatabase(): SessionParseCacheDatabase | null {
 
 // Native expiry needs filesystem absence; WSL rows instead use age to avoid probing distros.
 async function dropRowsForMissingTranscripts(db: SessionParseCacheDatabase): Promise<void> {
-  let dropped = db.deleteSeenBefore(Date.now() - WSL_EXPIRE_AFTER_MS, WSL_PATH_GLOB)
+  let dropped = db.sql(deleteOrphanResumePoints, false)
+  dropped = db.deleteSeenBefore(Date.now() - WSL_EXPIRE_AFTER_MS, WSL_PATH_GLOB) || dropped
   const stale = db.pathsSeenBefore(Date.now() - RECHECK_AFTER_MS, RECHECK_BATCH_ROWS, WSL_PATH_GLOB)
   for (const path of stale) {
     if (await transcriptMissing(sessionParseCacheTranscriptPath(path))) {
@@ -212,9 +254,10 @@ function scheduleFlush(): void {
   if (writeTimer) {
     clearTimeout(writeTimer)
   }
+  const full = pendingWrites.size >= WRITE_FLUSH_ROWS || pendingScopeCwds.size >= WRITE_FLUSH_ROWS
   writeTimer = setTimeout(
     () => void flushSessionParseCachePersist(),
-    Math.max(0, Math.min(WRITE_DEBOUNCE_MS, pendingSince + WRITE_MAX_WAIT_MS - now))
+    full ? 0 : Math.max(0, Math.min(WRITE_DEBOUNCE_MS, pendingSince + WRITE_MAX_WAIT_MS - now))
   )
   writeTimer.unref?.()
 }
@@ -224,6 +267,8 @@ function deleteRow(path: string): void {
   pendingWrites.delete(path)
   pendingScopeCwds.delete(path)
   openedDatabase()?.delete(path)
+  // Invalidation and forced whole reads must not resume from the saved fold either.
+  withSessionParseCacheDatabase((db) => deleteResumePointRow(db, path), undefined)
 }
 
 function clearWriteTimer(): void {

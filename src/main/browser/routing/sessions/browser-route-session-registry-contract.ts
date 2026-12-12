@@ -1,4 +1,5 @@
 import type { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import type { BrowserRoutePartitionBinding } from '../partitions/browser-route-partition-binding-file'
 import type {
   BrowserRoutePartitionIdentity,
   DerivedBrowserRoutePartition
@@ -11,6 +12,7 @@ import type {
 
 export type BrowserRoutePartitionBindingStore = {
   get(partition: string): string | null
+  listBindings(): ReadonlyMap<string, BrowserRoutePartitionBinding>
   /** Returns evicted partitions whose storage the caller must destroy. */
   set(
     partition: string,

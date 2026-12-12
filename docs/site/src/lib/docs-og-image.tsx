@@ -8,15 +8,6 @@ export const ogImageSize = { width: 1200, height: 630 }
 export const ogImageContentType = 'image/png'
 
 const fontsDir = join(process.cwd(), 'src/assets/fonts')
-// Satori cannot read the site stylesheet, so mirror Orca's canonical dark tokens here.
-const ogColors = {
-  background: '#0a0a0a',
-  foreground: '#fafafa',
-  card: '#171717',
-  secondary: '#262626',
-  mutedForeground: '#a1a1a1',
-  border: 'rgb(255 255 255 / 0.07)'
-} as const
 
 function getSectionLabel(url: string): string {
   const parent = findParent(source.pageTree, url)
@@ -35,7 +26,7 @@ function getTitleFontSize(title: string): number {
     return 48
   }
   if (title.length > 28) {
-    return 60
+    return 56
   }
   return 72
 }
@@ -70,7 +61,7 @@ export async function createDocsOgImage({ title, url }: { title: string; url: st
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: ogColors.background
+        background: '#000000'
       }}
     >
       <div
@@ -80,9 +71,11 @@ export async function createDocsOgImage({ title, url }: { title: string; url: st
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          borderRadius: 14,
-          background: ogColors.card,
-          border: `1px solid ${ogColors.border}`,
+          borderRadius: 24,
+          background:
+            'linear-gradient(145deg, #343434 0%, #1f1f1f 14%, #0a0a0a 38%, #030303 52%, #0f0f0f 72%, #242424 88%, #2f2f2f 100%)',
+          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06), inset 0 -24px 48px rgba(0,0,0,0.45)',
+          border: '1px solid rgba(255,255,255,0.08)',
           padding: 56
         }}
       >
@@ -93,9 +86,9 @@ export async function createDocsOgImage({ title, url }: { title: string; url: st
             justifyContent: 'center',
             width: 48,
             height: 48,
-            borderRadius: 8,
-            border: `1px solid ${ogColors.border}`,
-            background: ogColors.secondary
+            borderRadius: 10,
+            border: '1px solid rgba(255,255,255,0.12)',
+            background: '#000000'
           }}
         >
           <img src={logoSrc} width={32} height={20} alt="" />
@@ -106,7 +99,7 @@ export async function createDocsOgImage({ title, url }: { title: string; url: st
             style={{
               fontSize: 20,
               fontWeight: 400,
-              color: ogColors.mutedForeground,
+              color: 'rgba(255,255,255,0.55)',
               fontFamily: 'Geist'
             }}
           >
@@ -116,7 +109,7 @@ export async function createDocsOgImage({ title, url }: { title: string; url: st
             style={{
               fontSize: titleFontSize,
               fontWeight: 700,
-              color: ogColors.foreground,
+              color: '#ffffff',
               fontFamily: 'Geist',
               lineHeight: 1.08,
               letterSpacing: '-0.02em',
@@ -131,8 +124,8 @@ export async function createDocsOgImage({ title, url }: { title: string; url: st
               alignItems: 'center',
               padding: '10px 16px',
               borderRadius: 8,
-              background: ogColors.secondary,
-              border: `1px solid ${ogColors.border}`,
+              background: '#000000',
+              border: '1px solid rgba(255,255,255,0.1)',
               alignSelf: 'flex-start'
             }}
           >
@@ -140,7 +133,7 @@ export async function createDocsOgImage({ title, url }: { title: string; url: st
               style={{
                 fontSize: 16,
                 fontWeight: 400,
-                color: ogColors.foreground,
+                color: '#ffffff',
                 fontFamily: 'Geist'
               }}
             >

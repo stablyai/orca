@@ -5,8 +5,12 @@ import { pathSegments } from './session-file-discovery'
 import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultFileDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import { resolveGrokSessionsDir } from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
-import { uniqueCodexSessionsDirs } from '../scanners/codex/session-scanner-codex-paths'
+import { GROK_AGENT_SOURCE } from '../scanners/grok/session-scanner-grok-sources'
+import {
+  codexHomeForSessionsDir,
+  uniqueCodexSessionsDirs
+} from '../scanners/codex/session-scanner-codex-paths'
+import { codexSessionRootRank } from '../scanners/codex/codex-session-root-dedup'
 import { clineMessagesPathForMetadata } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { isClineSessionMetadataPath } from '../scanners/cline/session-scanner-cline-parser'
 import { cursorChatMetaPath } from '../scanners/cursor/session-scanner-cursor-chat-meta'
@@ -119,17 +123,23 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     directoryPredicate: (name) => name !== SUBAGENT_DIR_NAME
   },
   codex: {
-    rootDirs: (options, wslHomeDirs) =>
-      uniqueCodexSessionsDirs([
+    rootDirs: (options, wslHomeDirs) => {
+      const defaultHome = options.defaultCodexHomeDir ?? defaultCodexHomeDir()
+      const rank = (dir: string) => codexSessionRootRank(codexHomeForSessionsDir(dir, defaultHome))
+      // Linked roots keep their first spelling, so it must be the home listing prefers.
+      return uniqueCodexSessionsDirs([
         options.codexSessionsDir ?? codexHomeSessionsDir(),
         ...wslHomeSessionDirs('codex', wslHomeDirs),
         ...(options.additionalCodexSessionsDirs ?? [])
-      ]),
+      ]).sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
+    },
     // Codex archives rollouts idle 7+ days as .jsonl.zst (#40312); only rollout-named archives.
     extensions: ['.jsonl', '.zst'],
     filePredicate: (filePath) =>
       !filePath.toLowerCase().endsWith('.zst') ||
-      /^rollout-.+\.jsonl\.zst$/.test(basename(filePath))
+      /^rollout-.+\.jsonl\.zst$/.test(basename(filePath)),
+    // Managed account homes link their sessions folder to the shared one.
+    dedupeRealRootDirs: true
   },
   gemini: {
     rootDirs: (options, wslHomeDirs) =>
@@ -160,14 +170,7 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     filePredicate: (filePath) => pathSegments(filePath).includes('agent-transcripts'),
     contentDependencyPath: cursorChatMetaPath
   },
-  grok: {
-    rootDirs: (options, wslHomeDirs) => [
-      options.grokSessionsDir ?? resolveGrokSessionsDir(),
-      ...wslHomeSessionDirs('grok', wslHomeDirs)
-    ],
-    extensions: ['.json'],
-    filePredicate: (filePath) => basename(filePath) === 'summary.json'
-  },
+  grok: GROK_AGENT_SOURCE,
   devin: {
     rootDirs: (options, wslHomeDirs) => [
       ...(options.devinTranscriptsDir

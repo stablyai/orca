@@ -1,17 +1,23 @@
-import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess, type SpawnOptions } from 'node:child_process'
+import { realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import type * as ChildProcessModule from 'node:child_process'
-import { once } from 'node:events'
+import { EventEmitter, once } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   childProcessHasExited,
   processGroupExists
 } from '@orca/process-host/process-tree-termination'
+import { wrapRemoteCommandForPosixShell } from '../../ssh/remote-exec/ssh-posix-command-wrapper'
+import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
 import { runAutomationPrecheck } from './precheck-runner'
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof ChildProcessModule>()
   return { ...actual, spawn: vi.fn(actual.spawn) }
 })
+
+vi.mock('../../ssh/targets/ssh-target-registry', () => ({ getSshConnectionManager: vi.fn() }))
 
 const { spawn: realSpawn } = await vi.importActual<typeof ChildProcessModule>('node:child_process')
 const originalPlatform = process.platform
@@ -170,3 +176,67 @@ it.skipIf(process.platform === 'win32')(
     })
   }
 )
+
+function mockSshConnection() {
+  const channel = Object.assign(new EventEmitter(), { stderr: new EventEmitter(), close: vi.fn() })
+  const execWithClosedStdin = vi.fn(async (_command: string) => channel)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the precheck only reads getConnection from the manager.
+  vi.mocked(getSshConnectionManager).mockReturnValue({
+    getConnection: () => ({ getState: () => ({ status: 'connected' }), execWithClosedStdin })
+  } as unknown as ReturnType<typeof getSshConnectionManager>)
+  return { channel, execWithClosedStdin }
+}
+
+async function sshPrecheckCommand(cwd: string, command: string): Promise<string> {
+  const { channel, execWithClosedStdin } = mockSshConnection()
+  const result = runAutomationPrecheck({
+    precheck: { command, timeoutSeconds: 5 },
+    target: { type: 'ssh', cwd, connectionId: 'host' }
+  })
+  await vi.waitFor(() => expect(execWithClosedStdin).toHaveBeenCalled())
+  channel.emit('close', 0)
+  await result
+  return execWithClosedStdin.mock.calls[0][0]
+}
+
+it.skipIf(process.platform === 'win32')(
+  'runs an SSH precheck in its cwd, and no part of it when the cwd is missing',
+  async () => {
+    const command = 'false || pwd; pwd\npwd'
+    const missing = await sshPrecheckCommand("/nonexistent/orca it's gone", command)
+    const cwd = realpathSync(tmpdir())
+    const present = await sshPrecheckCommand(cwd, command)
+
+    // Both SSH transports send the command through this wrapper to the remote login shell.
+    const outcome = (remoteCommand: string) => {
+      const run = spawnSync('/bin/sh', ['-c', wrapRemoteCommandForPosixShell(remoteCommand)], {
+        encoding: 'utf8'
+      })
+      return { stdout: run.stdout, succeeded: run.status === 0 }
+    }
+    expect(outcome(missing)).toEqual({ stdout: '', succeeded: false })
+    expect(outcome(present)).toEqual({ stdout: `${cwd}\n`.repeat(3), succeeded: true })
+  }
+)
+
+it('keeps UTF-8 characters that SSH packets split', async () => {
+  const { channel, execWithClosedStdin } = mockSshConnection()
+  const result = runAutomationPrecheck({
+    precheck: { command: 'check', timeoutSeconds: 5 },
+    target: { type: 'ssh', cwd: '/repo', connectionId: 'host' }
+  })
+  await vi.waitFor(() => expect(execWithClosedStdin).toHaveBeenCalled())
+  for (const byte of Buffer.from('校验成功 🌊\n')) {
+    channel.emit('data', Buffer.from([byte]))
+  }
+  for (const byte of Buffer.from('Résumé')) {
+    channel.stderr.emit('data', Buffer.from([byte]))
+  }
+  channel.emit('close', 0)
+
+  await expect(result).resolves.toMatchObject({
+    exitCode: 0,
+    stdout: '校验成功 🌊\n',
+    stderr: 'Résumé'
+  })
+})

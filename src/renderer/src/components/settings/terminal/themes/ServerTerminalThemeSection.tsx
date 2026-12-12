@@ -245,6 +245,7 @@ export function ServerTerminalThemeSection({
               'auto.components.settings.TerminalThemeSections.match_dark_mode',
               'Match dark mode'
             )}
+            // Theme-only copy: the host's setting does not reach desktop pane dividers.
             description={t(
               'auto.components.settings.TerminalThemeSections.match_dark_mode_theme_description',
               'Share the dark terminal theme in light mode.'

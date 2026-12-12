@@ -27,6 +27,7 @@ import {
   normalizeSshTarget
 } from '../../leasing-ssh-ptys/ssh-normalization'
 import { migrateExistingHostsRemoteCliControl } from '../../leasing-ssh-ptys/ssh-remote-cli-control-migration'
+import { migrateBitbucketSshProjectIds } from './bitbucket-ssh-project-id-migration'
 import { migrateExistingReposAgentWorkspaceTrust } from '../../tracking-repos/agent-workspace-trust-existing-repos-migration'
 import {
   normalizeLegacyPaneKeyAliasEntries,
@@ -37,6 +38,7 @@ import type { PreparedLoadedTerminalSettings } from './prepare-loaded-terminal-s
 import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-settings'
 import { normalizeLoadedGlobalSettings } from './normalize-loaded-global-settings'
 import { normalizeLoadedUiState } from './normalize-loaded-ui-state'
+import { recordWslDriveLegacyGitProjects } from '../../../wsl/filesystem/wsl-drive-legacy-git-projects'
 import {
   normalizeLoadedAutomationRuns,
   normalizeLoadedHostSessions,
@@ -136,7 +138,7 @@ export function normalizeLoadedProfileState(
     ...restParsed
   } = parsed
 
-  return {
+  const state: PersistedState = {
     ...defaults,
     ...restParsed,
     featureInteractionTelemetryBuckets: normalizeFeatureInteractionTelemetryBuckets(
@@ -234,4 +236,12 @@ export function normalizeLoadedProfileState(
     ),
     onboarding: normalizedOnboarding
   }
+  // Before the Git router installs, and from the saved profile: only it shows a pre-rollout opt-in.
+  if (recordWslDriveLegacyGitProjects(state, parsed.settings)) {
+    markNeedsSave()
+  }
+  if (migrateBitbucketSshProjectIds(state)) {
+    markNeedsSave()
+  }
+  return state
 }

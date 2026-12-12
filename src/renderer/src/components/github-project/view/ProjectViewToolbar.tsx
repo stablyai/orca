@@ -8,6 +8,10 @@ import ProjectPicker from '../picker/ProjectPicker'
 import type { ProjectViewTableState } from './useProjectViewTable'
 import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
+import { useAppStore } from '@/store'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTableState }) {
@@ -151,8 +155,15 @@ function ProjectSearchInput({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      const modifierPressed = navigator.userAgent.includes('Mac') ? event.metaKey : event.ctrlKey
-      if (!modifierPressed || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'f') {
+      if (
+        textInputOwnsComposition(event) ||
+        !keybindingMatchesAction(
+          'page.search',
+          event,
+          getShortcutPlatform(),
+          useAppStore.getState().keybindings
+        )
+      ) {
         return
       }
       if (document.querySelector('[role="dialog"]')) {
