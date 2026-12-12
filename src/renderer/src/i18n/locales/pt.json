@@ -3795,6 +3795,12 @@
         "on": "Ativados nesta pasta",
         "add": "Adicionar um servidor para esta pasta",
         "files": "Dos arquivos desta pasta"
+      },
+      "search": {
+        "mcp": "mcp",
+        "protocol": "model context protocol",
+        "tools": "ferramentas",
+        "servers": "servidores"
       }
     },
     "pairedServerAccess": {

@@ -1840,6 +1840,12 @@
         "on": "Activados en esta carpeta",
         "add": "Agregar un servidor para esta carpeta",
         "files": "De los archivos de esta carpeta"
+      },
+      "search": {
+        "mcp": "mcp",
+        "protocol": "protocolo de contexto de modelo",
+        "tools": "herramientas",
+        "servers": "servidores"
       }
     },
     "pairedServerAccess": {

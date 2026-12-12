@@ -1792,6 +1792,12 @@
         "on": "이 폴더에서 켜짐",
         "add": "이 폴더에 서버 추가",
         "files": "이 폴더의 파일에서"
+      },
+      "search": {
+        "mcp": "mcp",
+        "protocol": "모델 컨텍스트 프로토콜",
+        "tools": "도구",
+        "servers": "서버"
       }
     },
     "pairedServerAccess": {

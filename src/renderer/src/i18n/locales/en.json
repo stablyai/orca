@@ -2793,6 +2793,12 @@
         "on": "On in this folder",
         "add": "Add a server for this folder",
         "files": "From this folder’s files"
+      },
+      "search": {
+        "mcp": "mcp",
+        "protocol": "model context protocol",
+        "tools": "tools",
+        "servers": "servers"
       }
     },
     "pairedServerAccess": {

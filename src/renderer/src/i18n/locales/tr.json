@@ -2775,6 +2775,12 @@
         "on": "Bu klasörde açık",
         "add": "Bu klasör için sunucu ekle",
         "files": "Bu klasördeki dosyalardan"
+      },
+      "search": {
+        "mcp": "mcp",
+        "protocol": "model context protocol",
+        "tools": "araçlar",
+        "servers": "sunucular"
       }
     },
     "pairedServerAccess": {

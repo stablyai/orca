@@ -2605,6 +2605,12 @@
         "on": "已在此資料夾中開啟",
         "add": "為此資料夾新增伺服器",
         "files": "來自此資料夾的檔案"
+      },
+      "search": {
+        "mcp": "MCP",
+        "protocol": "模型上下文協定",
+        "tools": "工具",
+        "servers": "伺服器"
       }
     },
     "navigation": {
