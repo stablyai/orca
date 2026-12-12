@@ -20,6 +20,10 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { extendOrcaWorktreeSettle } from '../../../ipc/worktrees/listing/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
+import {
+  createWarningFields,
+  createWarningNotes
+} from '../../../../shared/worktree/creation/create-warning-details'
 
 export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWithGroupFolderSetup {
   abstract resolveLineageForWorktreeCreate(
@@ -206,6 +210,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       localCreate
     const { lineage, workspaceLineage } = metadataResult
 
+    const notes = [localCreate.staleBaseWarning, includeCopyWarning, addResult.upstreamWarning]
     const preparedSetup = await prepareRuntimeLocalWorktreeSetup({
       request: args,
       repo,
@@ -213,13 +218,9 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       settings: createSettings,
       runtimeTarget: this.getLocalGitExecutionOptionArgs(repo)[0],
       shouldUseSetupRunner: this.canUseSetupRunner(effectiveStartup),
-      warning:
-        [localCreate.staleBaseWarning, includeCopyWarning, addResult.upstreamWarning]
-          .filter(Boolean)
-          .join(' ') || undefined
+      createWarning: createWarningNotes(notes)
     })
     const { setup, defaultTabs, setupTrustMismatch } = preparedSetup
-    let { warning } = preparedSetup
 
     this.invalidateResolvedWorktreeCache()
     this.invalidateWorktreeScanCacheForRepo(repo.id)
@@ -229,7 +230,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     extendOrcaWorktreeSettle(repo.id)
     notifyLineageRepos(this.notifyWorktreesChanged.bind(this), repo.id, lineage?.parentWorktreeId)
     const {
-      warning: terminalWarning,
+      createWarning,
       returnedSetup,
       didSpawnSetup,
       didSpawnStartup,
@@ -250,10 +251,9 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       createdWithAgent: effectiveCreatedWithAgent,
       promisedAgentChat: args.promisedAgentChat,
       draftPaste: effectiveDraftPaste,
-      warning,
+      createWarning: preparedSetup.createWarning,
       ports: this.localWorktreeTerminalPorts(args, activationCallbacks.local, worktree)
     })
-    warning = terminalWarning
     this.emitWorktreeLifecycle({
       kind: 'created',
       worktreeId: worktree.id,
@@ -283,7 +283,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
         : {}),
       ...(defaultTabs ? { defaultTabs } : {}),
       ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
-      ...(warning ? { warning } : {}),
+      ...createWarningFields(createWarning),
       ...(localCreate.baseFallback ? { baseFallback: localCreate.baseFallback } : {}),
       ...(addResult.localBaseRefRefresh
         ? { localBaseRefRefresh: addResult.localBaseRefRefresh }

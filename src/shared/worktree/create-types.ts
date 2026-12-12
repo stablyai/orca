@@ -5,6 +5,7 @@ import type { WorkspaceSource } from '../workspace/creation/workspace-source'
 import type { TaskSourceContext } from '../work-items/task-source-context'
 import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
+import type { CreateWarningDetails } from './creation/create-warning-details'
 import type {
   GitPushTarget,
   GitWorktreeInfo,
@@ -203,6 +204,8 @@ export type CreateWorktreeResult = {
   /** Setup and default-tab commands were skipped because the created branch's differ from the approved ones. */
   setupTrustMismatch?: SetupTrustMismatch
   warning?: string
+  /** Typed parts of `warning`; older hosts omit it and readers check it is bound to `warning`. */
+  warningDetails?: CreateWarningDetails
   baseFallback?: WorktreeCreateBaseFallback
   initialBaseStatus?: WorktreeBaseStatusEvent
   localBaseRefRefresh?: LocalBaseRefRefreshResult

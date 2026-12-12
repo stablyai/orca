@@ -5,6 +5,10 @@ import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import { randomUUID } from 'node:crypto'
 import {
+  createWarningFields,
+  createWarningNotes
+} from '../../../../../shared/worktree/creation/create-warning-details'
+import {
   narrowStructuredLaunchSeedOptions,
   structuredLaunchModelSeedOptions
 } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
@@ -224,7 +228,7 @@ export function agentLaunchSurfaceFactory(
         // Keep the runtime-minted paneKey so the caller can identify the tab already created.
         ...(terminal.paneKey ? { paneKey: terminal.paneKey } : {}),
         // A caller that shows the tab itself reports a failed reveal; the fallback it can't know.
-        ...launchWarning(
+        ...surfaceWarningFields(
           terminal.startupCwdFallback ? STARTUP_CWD_FALLBACK_SENTENCE : undefined,
           callerPresentsSurface ? undefined : terminal.warning
         ),
@@ -269,9 +273,10 @@ export function agentLaunchSurfaceFactory(
   }
 }
 
-function launchWarning(...parts: (string | undefined)[]): { warning?: string } {
-  const warning = parts.filter(Boolean).join(' ')
-  return warning ? { warning } : {}
+function surfaceWarningFields(
+  ...parts: (string | undefined)[]
+): ReturnType<typeof createWarningFields> {
+  return createWarningFields(createWarningNotes(parts))
 }
 
 function requireInstalledHost(): StructuredAgentSessionHost {

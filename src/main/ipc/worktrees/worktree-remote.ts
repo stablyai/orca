@@ -1,4 +1,14 @@
-import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import {
+  appendWorktreeCreateWarning,
+  appendWorktreeTerminalFailure
+} from './worktree-create-terminal-warning'
+import {
+  NO_CREATE_WARNING,
+  combineCreateWarnings,
+  createWarningFields,
+  createWarningNotes,
+  type CreateWarning
+} from '../../../shared/worktree/creation/create-warning-details'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
 /* eslint-disable max-lines */
 
@@ -235,11 +245,7 @@ type StagedStartupResult = {
   startupTerminal?: CreateWorktreeResult['startupTerminal']
   activationSetup?: CreateWorktreeResult['setup']
   didSpawnSetup: boolean
-  warning?: string
-}
-
-function appendWorktreeCreateWarning(current: string | undefined, next: string): string {
-  return current ? `${current} Also ${next[0]?.toLowerCase() ?? ''}${next.slice(1)}` : next
+  createWarning?: CreateWarning
 }
 
 function getSetupRunnerCommandPlatformForLaunch(
@@ -440,7 +446,7 @@ async function spawnLocalStartupAndSetupTerminals(args: {
     return { didSpawnSetup: false }
   }
 
-  let warning: string | undefined
+  let createWarning = NO_CREATE_WARNING
   let startupTerminalHandle: string | null = null
   let startupTerminal: CreateWorktreeResult['startupTerminal']
 
@@ -491,12 +497,14 @@ async function spawnLocalStartupAndSetupTerminals(args: {
       surface: terminal.surface
     }
   } catch (error) {
-    const message = readableWslDistroHoldText(
-      error instanceof Error ? error.message : String(error)
+    createWarning = appendWorktreeTerminalFailure(
+      createWarning,
+      'startup',
+      worktree.path,
+      error,
+      isTuiAgent(createdWithAgent) ? createdWithAgent : undefined
     )
-    warning = `Failed to create the startup terminal for ${worktree.path}: ${message}`
-    console.warn(`[worktree-create] ${warning}`)
-    return { didSpawnSetup: false, warning }
+    return { didSpawnSetup: false, createWarning }
   }
 
   let didSpawnSetup = false
@@ -526,12 +534,7 @@ async function spawnLocalStartupAndSetupTerminals(args: {
       )
       didSpawnSetup = true
     } catch (error) {
-      const message = readableWslDistroHoldText(
-        error instanceof Error ? error.message : String(error)
-      )
-      const nextWarning = `failed to create the setup terminal for ${worktree.path}: ${message}`
-      warning = appendWorktreeCreateWarning(warning, nextWarning)
-      console.warn(`[worktree-create] ${warning}`)
+      createWarning = appendWorktreeTerminalFailure(createWarning, 'setup', worktree.path, error)
     }
   }
 
@@ -548,7 +551,7 @@ async function spawnLocalStartupAndSetupTerminals(args: {
       : {}),
     ...(startupTerminal ? { startupTerminal } : {}),
     didSpawnSetup,
-    ...(warning ? { warning } : {})
+    ...(createWarning.warning ? { createWarning } : {})
   }
 }
 
@@ -2064,14 +2067,14 @@ async function performLocalWorktreeCreate(
     repo.id,
     worktreeLineage?.parentWorktreeId
   )
-  const createWarning = [
-    staleBaseWarning,
-    includeCopyWarning,
-    addResult.upstreamWarning,
-    stagedStartup.warning
-  ]
-    .filter((warning): warning is string => Boolean(warning))
-    .reduce<string | undefined>(appendWorktreeCreateWarning, undefined)
+  const createWarning = combineCreateWarnings(
+    createWarningNotes(
+      [staleBaseWarning, includeCopyWarning, addResult.upstreamWarning],
+      appendWorktreeCreateWarning
+    ),
+    stagedStartup.createWarning ?? NO_CREATE_WARNING,
+    appendWorktreeCreateWarning
+  )
   return {
     worktree: {
       ...worktree,
@@ -2102,7 +2105,7 @@ async function performLocalWorktreeCreate(
     ...(stagedStartup.startupTerminal ? { startupTerminal: stagedStartup.startupTerminal } : {}),
     ...(baseFallback ? { baseFallback } : {}),
     ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
-    ...(createWarning ? { warning: createWarning } : {}),
+    ...createWarningFields(createWarning),
     timing: timing.finish()
   }
 }

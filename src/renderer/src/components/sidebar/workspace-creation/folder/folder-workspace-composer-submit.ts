@@ -1,9 +1,9 @@
-import { toast } from 'sonner'
 import {
   buildFolderWorkspaceStartupPayload,
   buildFolderWorkspaceHostStartupPayload
 } from './folder-workspace-startup-payload'
 import { reviewSetupTrustMismatch } from '@/store/slices/worktrees/create/created-worktree-setup-trust'
+import { showWorktreeCreateWarningToast } from '@/store/slices/worktrees/create/worktree-create-warning-toast'
 import { projectGroupHookTrustKey } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
@@ -236,9 +236,7 @@ export async function submitFolderWorkspaceCreate({
     note,
     launchSource
   })
-  if (result.warning) {
-    toast.warning(result.warning)
-  }
+  showWorktreeCreateWarningToast(result, folderWorkspaceKey(workspace.id))
   onOpenChange(false)
   try {
     const activationHolder: {

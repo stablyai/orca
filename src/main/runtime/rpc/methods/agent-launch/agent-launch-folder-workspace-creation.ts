@@ -6,6 +6,7 @@ import type { RpcContext } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
+import { launchWarningFields } from '../../../../agent-launch/agent-launch-warnings'
 
 type FolderWorkspaceCreateParams = Extract<
   AgentLaunchParams['target'],
@@ -57,6 +58,8 @@ export function agentLaunchFolderWorkspaceCreator(
         promptRodeLaunchCommand = carried
       }
     })
+    // Intentional (R1): a launch that promised an agent fails when its terminal never started.
+    // The folder workspace stays, and the host logged the create warning naming why.
     if (startupAgent && !result.startupTerminal?.spawned) {
       throw new Error(
         `Could not start ${agent}. Setup or agent startup did not complete. Open the workspace, check Setup and try again.`
@@ -74,7 +77,7 @@ export function agentLaunchFolderWorkspaceCreator(
       startupTerminalCreation,
       startupTerminalPaneKey: result.startupTerminal?.paneKey ?? undefined,
       promptRodeLaunchCommand,
-      warning: result.warning
+      ...launchWarningFields(result)
     }
   }
 }

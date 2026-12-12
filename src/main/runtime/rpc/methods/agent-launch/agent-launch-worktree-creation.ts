@@ -13,7 +13,7 @@ import {
   resolveClientAutomationWorkspaceProvenance
 } from '../../../../automations/ownership/workspace-provenance'
 import type { AgentLaunchWorkspaceFactory } from '../../../../agent-launch/agent-launch-surface-factories'
-import { combineLaunchWarnings } from '../../../../agent-launch/agent-launch-warnings'
+import { workspaceCreateLaunchWarningFields } from '../../../../agent-launch/agent-launch-warnings'
 import type { RpcContext } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import {
@@ -127,11 +127,6 @@ export function agentLaunchWorkspaceFactory(
           await waitForStructuredSetup(runtime, result.setupReceipt)
         }
         finishAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
-        const warning =
-          result.warnings?.reduce(
-            (combined, lineage) => combineLaunchWarnings(combined, lineage.message),
-            result.warning
-          ) ?? result.warning
         return {
           worktreeId: result.worktree.id,
           workspacePath: result.worktree.path,
@@ -142,7 +137,7 @@ export function agentLaunchWorkspaceFactory(
           ...(result.startupTerminal?.paneKey
             ? { startupTerminalPaneKey: result.startupTerminal.paneKey }
             : {}),
-          ...(warning ? { warning } : {}),
+          ...workspaceCreateLaunchWarningFields(result),
           ...(result.setupTrustMismatch ? { setupTrustMismatch: result.setupTrustMismatch } : {})
         }
       } catch (error) {
