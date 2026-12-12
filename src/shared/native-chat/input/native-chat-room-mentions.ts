@@ -206,6 +206,19 @@ function matchDetail(
   )
 }
 
+/** A finished pickable name plus a space is message text; an unfinished one (`@eng `) still needs
+ *  the list. */
+export function nativeChatRoomNameFinished(
+  members: readonly RankableMember[],
+  query: string
+): boolean {
+  const raw = fold(query.trim()).text
+  return (
+    /\s$/.test(query) &&
+    members.some((member) => !member.unavailable && fold(member.name).text === raw)
+  )
+}
+
 /** Whether a pickable member's name matches, the only thing that keeps a query with a space open. */
 export function nativeChatRoomNameMatches(
   members: readonly RankableMember[],
@@ -214,11 +227,7 @@ export function nativeChatRoomNameMatches(
   const words = wordsOf(query).map((word) => word.text)
   const compact = words.join('')
   const raw = fold(query.trim()).text
-  // A finished name plus a space is message text; an unfinished one (`@eng `) still needs the list.
-  if (
-    /\s$/.test(query) &&
-    members.some((member) => !member.unavailable && fold(member.name).text === raw)
-  ) {
+  if (nativeChatRoomNameFinished(members, query)) {
     return false
   }
   return (

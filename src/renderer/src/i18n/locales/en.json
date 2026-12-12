@@ -23293,7 +23293,10 @@
         "mentionChecking": "Checking the bot's chat…",
         "clearingHold": "Clearing this chat…",
         "sendingPreviousMessage": "Sending your previous message…",
-        "sendTemporarilyBlocked": "Can't send right now — wait for the current action to finish"
+        "sendTemporarilyBlocked": "Can't send right now — wait for the current action to finish",
+        "chatCount_one": "{{count}} chat",
+        "chatCount_other": "{{count}} chats",
+        "chats": "Chats"
       },
       "tool": {
         "exitCode": "exit {{value0}}",
