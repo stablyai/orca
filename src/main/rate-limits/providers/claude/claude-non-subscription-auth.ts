@@ -8,6 +8,7 @@ import { readUserClaudeConfigDir } from '../../../claude-accounts/profiles/claud
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { readClaudeSettingsFile } from './claude-settings-proxy'
+import { parseCustomEndpointBaseUrl } from './claude-custom-endpoint-quota-parser'
 
 // An OAuth token is a subscription login, which the fetch handles before this check.
 const BILLING_ENV = [
@@ -15,26 +16,39 @@ const BILLING_ENV = [
   'CLAUDE_CODE_USE_FOUNDRY'
 ]
 
-/** True when Claude is set up to bill an API key or other endpoint, which has no subscription windows. */
-export async function claudeUsesNonSubscriptionAuth(configDir?: string): Promise<boolean> {
+const CLOUD_BACKEND_ENV = [
+  'CLAUDE_CODE_USE_BEDROCK',
+  'CLAUDE_CODE_USE_VERTEX',
+  'CLAUDE_CODE_USE_FOUNDRY'
+] as const
+
+export type ClaudeCustomEndpointConfig = {
+  baseUrl: string
+  apiKey: string
+  configDir: string
+}
+
+export type ClaudeBillingAuthResolution = {
+  isNonSubscription: boolean
+  customEndpoint: ClaudeCustomEndpointConfig | null
+}
+
+/** Resolves whether Claude bills a non-subscription endpoint and extracts a custom Anthropic-compatible endpoint when configured. */
+export async function resolveClaudeBillingAuth(
+  configDir?: string
+): Promise<ClaudeBillingAuthResolution> {
   // The router resolves CLAUDE_CONFIG_DIR from the login shell, as the Keychain lookup does.
   const userDir = getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(process.env)
+  const resolvedConfigDir = configDir || userDir || join(homedir(), '.claude')
   const configEnv: Record<string, string> = userDir ? { CLAUDE_CONFIG_DIR: userDir } : {}
   const [shellEnv, user, managed, globalConfig] = await Promise.all([
     // Cached only: a usage poll never starts shell work.
     hostShellEnvironment(true).catch(() => ({})),
-    readClaudeSettingsFile(
-      join(configDir || userDir || join(homedir(), '.claude'), 'settings.json')
-    ),
+    readClaudeSettingsFile(join(resolvedConfigDir, 'settings.json')),
     readClaudeSettingsFile(claudeManagedSettingsFile()),
     readClaudeGlobalConfig(configEnv)
   ])
-  if (
-    [user, managed, globalConfig ?? {}].some((settings) => isSet(settings.apiKeyHelper)) ||
-    isSet(globalConfig?.primaryApiKey)
-  ) {
-    return true
-  }
+
   // Claude layers settings env over its launch env, managed settings last.
   const effective = new Map<string, unknown>()
   for (const env of [process.env, shellEnv, user.env, managed.env]) {
@@ -43,13 +57,29 @@ export async function claudeUsesNonSubscriptionAuth(configDir?: string): Promise
       effective.set(process.platform === 'win32' ? key.toUpperCase() : key, value)
     }
   }
-  for (const name of BILLING_ENV) {
-    const value = effective.get(name)
-    if (typeof value === 'string' && (await inUse(name, value))) {
-      return true
+
+  const hasApiKeyHelper = [user, managed, globalConfig ?? {}].some((settings) =>
+    isSet(settings.apiKeyHelper)
+  )
+  let isNonSubscription = hasApiKeyHelper || isSet(globalConfig?.primaryApiKey)
+
+  if (!isNonSubscription) {
+    for (const name of BILLING_ENV) {
+      const value = effective.get(name)
+      if (typeof value === 'string' && (await inUse(name, value))) {
+        isNonSubscription = true
+        break
+      }
     }
   }
-  return false
+
+  const customEndpoint = await resolveCustomEndpoint(
+    effective,
+    resolvedConfigDir,
+    hasApiKeyHelper,
+    inUse
+  )
+  return { isNonSubscription, customEndpoint }
 
   async function inUse(name: string, value: string): Promise<boolean> {
     if (name.startsWith('CLAUDE_CODE_USE_')) {
@@ -62,6 +92,53 @@ export async function claudeUsesNonSubscriptionAuth(configDir?: string): Promise
     const env = await withoutRejectedClaudeApiKey({ ...configEnv, ANTHROPIC_API_KEY: value })
     return isSet(env.ANTHROPIC_API_KEY)
   }
+}
+
+function customHeadersOverrideAuth(effective: Map<string, unknown>): boolean {
+  const raw = effective.get('ANTHROPIC_CUSTOM_HEADERS')
+  if (typeof raw !== 'string' || !isSet(raw)) {
+    return false
+  }
+  return raw.split(/\r?\n/u).some((line) => /^\s*(?:authorization|x-api-key)\s*:/iu.test(line))
+}
+
+async function resolveCustomEndpoint(
+  effective: Map<string, unknown>,
+  configDir: string,
+  hasApiKeyHelper: boolean,
+  inUse: (name: string, value: string) => Promise<boolean>
+): Promise<ClaudeCustomEndpointConfig | null> {
+  // Never probe Bedrock/Vertex/Foundry cloud backends as Anthropic-compatible quota relays.
+  for (const name of CLOUD_BACKEND_ENV) {
+    const value = effective.get(name)
+    if (typeof value === 'string' && isTruthy(value)) {
+      return null
+    }
+  }
+  // Skip probing when custom headers override auth so inherited tokens are never disclosed.
+  if (customHeadersOverrideAuth(effective)) {
+    return null
+  }
+  const rawBaseUrl = effective.get('ANTHROPIC_BASE_URL')
+  if (typeof rawBaseUrl !== 'string' || !isSet(rawBaseUrl)) {
+    return null
+  }
+  const baseUrl = rawBaseUrl.trim()
+  if (!parseCustomEndpointBaseUrl(baseUrl)) {
+    return null
+  }
+  const rawAuthToken = effective.get('ANTHROPIC_AUTH_TOKEN')
+  if (typeof rawAuthToken === 'string' && isSet(rawAuthToken)) {
+    return { baseUrl, apiKey: rawAuthToken.trim(), configDir }
+  }
+  if (hasApiKeyHelper) {
+    return null
+  }
+  const rawApiKey = effective.get('ANTHROPIC_API_KEY')
+  if (typeof rawApiKey === 'string' && (await inUse('ANTHROPIC_API_KEY', rawApiKey))) {
+    return { baseUrl, apiKey: rawApiKey.trim(), configDir }
+  }
+  return null
 }
 
 function isSet(value: unknown): boolean {

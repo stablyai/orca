@@ -80,9 +80,13 @@ export function resolveUsageWindowRows(
 ): UsageWindowRow[] {
   const showEmptyWindows = options.showEmptyWindows === true
   const poolLabels = createPoolGroupLabelIndex(limits?.buckets ?? [])
-  const sections = (limits ? getUsageWindowSections(limits) : EMPTY_SECTIONS).filter(
-    (section) => showEmptyWindows || section.window !== null
-  )
+  const allSections = limits ? getUsageWindowSections(limits) : EMPTY_SECTIONS
+  const populatedSections = allSections.filter((section) => section.window !== null)
+  // Prefer a reported prepaid balance over empty placeholder bars (e.g. balance-only Claude relays).
+  if (populatedSections.length === 0 && limits?.prepaidBalance) {
+    return []
+  }
+  const sections = showEmptyWindows ? allSections : populatedSections
   // Pool names can repeat when a provider leaves a window unnamed, so count each name's occurrences.
   const seen = new Map<string, number>()
   return sections.map((section) => {
