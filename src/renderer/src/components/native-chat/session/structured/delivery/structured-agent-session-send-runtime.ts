@@ -16,6 +16,7 @@ import {
   findStructuredAgentSessionPendingSend,
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
+  structuredAgentSessionsWithPendingSends,
   structuredAgentSessionSendsWatched,
   updateStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
@@ -84,6 +85,17 @@ export function stopStructuredAgentSessionPendingSend(
     return true
   }
   return false
+}
+
+/** Return composer-owned uploads that cannot have reached the agent. */
+export function returnUnissuedStructuredAgentSessionUploads(): void {
+  for (const sessionId of structuredAgentSessionsWithPendingSends()) {
+    for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
+      if (entry.uploadState) {
+        stopStructuredAgentSessionPendingSend(sessionId, entry.clientMessageId)
+      }
+    }
+  }
 }
 
 export function finish(

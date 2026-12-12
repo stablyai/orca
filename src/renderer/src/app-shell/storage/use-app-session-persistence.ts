@@ -1,4 +1,5 @@
 import { forgetWindowLayoutCopies } from '../../lib/workspace/persistence/main-owned-session-saves'
+import { returnUnissuedStructuredAgentSessionUploads } from '../../components/native-chat/session/structured/delivery/structured-agent-session-send-runtime'
 import { useEffect } from 'react'
 import { useAppStore } from '../../store/index'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
@@ -48,6 +49,12 @@ const SLEEPING_AGENT_RESUME_CAPTURE_INTERVAL_MS = 60_000
 /** Persist renderer sessions through per-host debounced writes and a synchronous shutdown checkpoint. */
 export function useAppSessionPersistence(): void {
   useEffect(() => registerUpdaterBeforeUnloadBypass(), [])
+
+  useEffect(() => {
+    // pagehide means navigation went ahead; a canceled beforeunload must not stop uploads.
+    window.addEventListener('pagehide', returnUnissuedStructuredAgentSessionUploads)
+    return () => window.removeEventListener('pagehide', returnUnissuedStructuredAgentSessionUploads)
+  }, [])
 
   // Subscribe outside React: disk persistence needs no renders on tab/file/browser changes.
   useEffect(() => {

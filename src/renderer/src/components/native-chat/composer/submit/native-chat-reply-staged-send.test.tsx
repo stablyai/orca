@@ -32,6 +32,7 @@ import {
   stopStructuredAgentSessionSends
 } from '../../session/structured/delivery/structured-agent-session-message-sender'
 import { getStructuredAgentSessionPendingSends } from '../../session/structured/delivery/structured-agent-session-pending-sends'
+import { returnUnissuedStructuredAgentSessionUploads } from '../../session/structured/delivery/structured-agent-session-send-runtime'
 import { noteStructuredAgentSessionFence } from '../../session/structured/delivery/structured-agent-session-send-attempt'
 
 type SentBody = { blocks: { type: string; text?: string }[] }
@@ -264,6 +265,53 @@ describe('a staged reply while its upload is pending', () => {
     expectReturned()
     expect(storedIdentity()).toEqual([])
   })
+
+  it.each(['uploading', 'failed'] as const)(
+    'recovers an unsent %s prompt after reload without dispatching it',
+    async (uploadState) => {
+      await fixture()()
+      if (uploadState === 'failed') {
+        mocks.uploads[0]!.fail()
+        await flush()
+      }
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toMatchObject([
+        { uploadState, issued: false }
+      ])
+      expect(readNativeChatComposerDraft(scope).text).toBe('')
+
+      returnUnissuedStructuredAgentSessionUploads()
+      // A second pagehide finds nothing left to hand back.
+      returnUnissuedStructuredAgentSessionUploads()
+      const journalKey = 'orca:nativeChatComposerDraftJournal:v1'
+      const journal = localStorage.getItem(journalKey)
+      expect(journal).not.toBeNull()
+      const entries: Record<string, unknown>[] = JSON.parse(journal!)
+      expect(entries).toEqual([
+        expect.objectContaining({
+          scopeKey: scope,
+          addition: expect.objectContaining({ text: words })
+        })
+      ])
+
+      mocks.uploads[0]!.finish()
+      await flush()
+      expect(dispatchedBodies()).toEqual([])
+      expectReturned()
+
+      cleanup()
+      resetStructuredAgentSessionSendsForTests()
+      clearNativeChatComposerDraftsForTests()
+      setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
+      // A new renderer replays this journal under a different run ID.
+      localStorage.setItem(
+        journalKey,
+        JSON.stringify(entries.map((entry) => ({ ...entry, run: 'previous-renderer' })))
+      )
+      await hydrateNativeChatComposerDrafts()
+      expect(readNativeChatComposerDraft(scope).text).toBe(words)
+      expect(dispatchedBodies()).toEqual([])
+    }
+  )
 
   it('a reservation dropped mid-upload neither sends nor records anything', async () => {
     const send = fixture()
