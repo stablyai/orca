@@ -68,6 +68,7 @@ import {
 import { publishExternalLinkOpener } from '../src/platform/external-links/external-link.web'
 import { publishHapticsNotifier } from '../src/platform/haptics/haptics.web'
 import { startBlurringOnKeyboardClose } from '../src/platform/keyboard/keyboard-close-blur.web'
+import { SessionListLongPressProvider } from '../src/navigation/session-list-long-press'
 import { publishShellKeyboardSource } from '../src/platform/keyboard/keyboard-occlusion.web'
 import { startKeepingArrowKeysInTextFields } from '../src/platform/keyboard/text-field-arrow-keys.web'
 // Select the page-client provider explicitly; the builder aliases extensionless screen imports to this same web module.
@@ -108,9 +109,11 @@ function createRootProviders(
     return (
       <RpcClientProvider client={client}>
         <OrcaQueryProvider client={queryClient}>
-          <RouteScreenPaintProvider report={reportRouteScreenPaint}>
-            {children}
-          </RouteScreenPaintProvider>
+          <SessionListLongPressProvider>
+            <RouteScreenPaintProvider report={reportRouteScreenPaint}>
+              {children}
+            </RouteScreenPaintProvider>
+          </SessionListLongPressProvider>
         </OrcaQueryProvider>
       </RpcClientProvider>
     )
