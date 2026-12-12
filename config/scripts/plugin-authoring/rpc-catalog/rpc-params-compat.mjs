@@ -3,8 +3,8 @@
 // WIRE_JSON, applied to the JSON Schema zod derives from each method's params. Every finding carries a recipe for
 // a concrete counterexample (rpc-params-witness.mjs), so the runtime parsers can confirm it.
 
-const NUMERIC_LOWER = ['minimum', 'exclusiveMinimum', 'minLength', 'minItems', 'minProperties']
-const NUMERIC_UPPER = ['maximum', 'exclusiveMaximum', 'maxLength', 'maxItems', 'maxProperties']
+const SIZE_LOWER = ['minLength', 'minItems', 'minProperties']
+const SIZE_UPPER = ['maxLength', 'maxItems', 'maxProperties']
 const EXACT = ['pattern', 'format', 'multipleOf']
 
 const isAnnotation = (key) =>
@@ -49,6 +49,39 @@ export function allowedValues(schema) {
 
 export const branchesOf = (schema) => schema.anyOf ?? schema.oneOf ?? null
 
+// A numeric endpoint with its inclusivity, so `exclusiveMinimum: 0` and `minimum: 0` compare as the same edge.
+function numericBound(schema, inclusiveKey, exclusiveKey, tighter) {
+  const candidates = []
+  if (typeof schema[inclusiveKey] === 'number') {
+    candidates.push({ value: schema[inclusiveKey], exclusive: false })
+  }
+  if (typeof schema[exclusiveKey] === 'number') {
+    candidates.push({ value: schema[exclusiveKey], exclusive: true })
+  }
+  return candidates.reduce(
+    (best, bound) =>
+      !best || tighter(bound.value, best.value) || (bound.value === best.value && bound.exclusive)
+        ? bound
+        : best,
+    null
+  )
+}
+export const lowerBound = (schema) =>
+  numericBound(schema, 'minimum', 'exclusiveMinimum', (a, b) => a > b)
+export const upperBound = (schema) =>
+  numericBound(schema, 'maximum', 'exclusiveMaximum', (a, b) => a < b)
+
+// Whether head's endpoint excludes some value base's endpoint admits.
+const boundTightened = (baseBound, headBound, tighter) =>
+  headBound !== null &&
+  (baseBound === null ||
+    tighter(headBound.value, baseBound.value) ||
+    (headBound.value === baseBound.value && headBound.exclusive && !baseBound.exclusive))
+const showBound = (bound, below) =>
+  bound
+    ? `${below ? (bound.exclusive ? '>' : '>=') : bound.exclusive ? '<' : '<='}${bound.value}`
+    : 'none'
+
 export function deref(schema, root) {
   let current = schema
   while (current && typeof current === 'object' && typeof current.$ref === 'string') {
@@ -70,28 +103,47 @@ class SchemaComparison {
   constructor(baseRoot, headRoot) {
     this.baseRoot = baseRoot
     this.headRoot = headRoot
-    this.visiting = new Set()
+    this.visiting = new Map()
   }
 
   // Returns the ways head rejects some value base accepted; empty means head widens base.
   compare(baseSchema, headSchema, site) {
-    // Coinductive: a ref pair already under comparison is assumed compatible, which terminates recursive schemas.
-    const cycleKey = `${baseSchema?.$ref}|${headSchema?.$ref}`
-    if (baseSchema?.$ref || headSchema?.$ref) {
-      if (this.visiting.has(cycleKey)) {
+    const base = deref(baseSchema, this.baseRoot)
+    const head = deref(headSchema, this.headRoot)
+    if (!base || typeof base !== 'object' || !head || typeof head !== 'object') {
+      return this.compareResolved(base, head, site)
+    }
+    // Coinductive: a (base node, head node) pair already under comparison is assumed compatible. Nodes are finite,
+    // so recursion terminates, and a different head node under the same base ref is still compared.
+    let heads = this.visiting.get(base)
+    if (heads?.has(head)) {
+      return []
+    }
+    if (!heads) {
+      heads = new Set()
+      this.visiting.set(base, heads)
+    }
+    heads.add(head)
+    try {
+      return this.compareResolved(base, head, site)
+    } finally {
+      heads.delete(head)
+    }
+  }
+
+  // The fewest findings among alternatives, or none as soon as one alternative is compatible.
+  closest(alternatives) {
+    let best = null
+    for (const compareOne of alternatives) {
+      const found = compareOne()
+      if (found.length === 0) {
         return []
       }
-      this.visiting.add(cycleKey)
+      if (!best || found.length < best.length) {
+        best = found
+      }
     }
-    try {
-      return this.compareResolved(
-        deref(baseSchema, this.baseRoot),
-        deref(headSchema, this.headRoot),
-        site
-      )
-    } finally {
-      this.visiting.delete(cycleKey)
-    }
+    return best ?? []
   }
 
   compareResolved(base, head, site) {
@@ -104,6 +156,13 @@ class SchemaComparison {
     // {} is an undeclared wire type (a transform or custom), not a promise to accept anything: nothing to hold head to.
     if (isAny(base)) {
       return []
+    }
+    // An intersection admits only what every member admits, so head accepting one member is enough.
+    if (base.allOf) {
+      return this.closest(base.allOf.map((member) => () => this.compare(member, head, site)))
+    }
+    if (head.allOf) {
+      return head.allOf.flatMap((member) => this.compare(base, member, site))
     }
     const baseBranches = branchesOf(base)
     if (baseBranches) {
@@ -122,17 +181,28 @@ class SchemaComparison {
     }
     const headBranches = branchesOf(head)
     if (headBranches) {
-      let closest = null
-      for (const branch of headBranches) {
-        const found = this.compare(base, branch, site)
-        if (found.length === 0) {
-          return []
-        }
-        if (!closest || found.length < closest.length) {
-          closest = found
-        }
+      // A finite base may be covered value by value across head's alternatives (an enum split into literals).
+      const baseValues = allowedValues(base)
+      if (baseValues && baseValues.length > 1) {
+        return baseValues.flatMap((value) => this.compare({ const: value }, head, site))
       }
-      return closest
+      if (!head.oneOf || headBranches.length < 2) {
+        return this.closest(headBranches.map((branch) => () => this.compare(base, branch, site)))
+      }
+      // oneOf rejects a value more than one variant matches; partial overlap is left to the runtime probes.
+      const covering = headBranches.filter(
+        (branch) => this.compare(base, branch, site).length === 0
+      )
+      if (covering.length > 1) {
+        return [
+          finding(site, 'now matches more than one exclusive variant, so it is rejected', {
+            kind: 'base'
+          })
+        ]
+      }
+      return covering.length === 1
+        ? []
+        : this.closest(headBranches.map((branch) => () => this.compare(base, branch, site)))
     }
     return this.compareSingle(base, head, site)
   }
@@ -162,7 +232,7 @@ class SchemaComparison {
           found.push(
             finding(site, `no longer accepts ${lost.map((v) => JSON.stringify(v)).join(', ')}`, {
               kind: 'value',
-              value: lost[0]
+              values: lost
             })
           )
         }
@@ -175,7 +245,27 @@ class SchemaComparison {
         )
       }
     }
-    for (const key of NUMERIC_LOWER) {
+    const [baseLower, headLower] = [lowerBound(base), lowerBound(head)]
+    if (boundTightened(baseLower, headLower, (a, b) => a > b)) {
+      found.push(
+        finding(
+          site,
+          `lower bound tightened from ${showBound(baseLower, true)} to ${showBound(headLower, true)}`,
+          { kind: 'below', head: headLower }
+        )
+      )
+    }
+    const [baseUpper, headUpper] = [upperBound(base), upperBound(head)]
+    if (boundTightened(baseUpper, headUpper, (a, b) => a < b)) {
+      found.push(
+        finding(
+          site,
+          `upper bound tightened from ${showBound(baseUpper, false)} to ${showBound(headUpper, false)}`,
+          { kind: 'above', head: headUpper }
+        )
+      )
+    }
+    for (const key of SIZE_LOWER) {
       if (head[key] !== undefined && !(base[key] !== undefined && base[key] >= head[key])) {
         found.push(
           finding(site, `${key} tightened from ${base[key] ?? 'none'} to ${head[key]}`, {
@@ -186,7 +276,7 @@ class SchemaComparison {
         )
       }
     }
-    for (const key of NUMERIC_UPPER) {
+    for (const key of SIZE_UPPER) {
       if (head[key] !== undefined && !(base[key] !== undefined && base[key] <= head[key])) {
         found.push(
           finding(site, `${key} tightened from ${base[key] ?? 'none'} to ${head[key]}`, {
@@ -249,6 +339,21 @@ class SchemaComparison {
         found.push(...this.compare(baseProperty, head.additionalProperties, propertySite(name)))
       }
     }
+    // A field head names but base did not: base held it to its catchall, if it declared one. Under strip (no
+    // catchall) base's contract never let a client send the field, so naming it now breaks no client built from base.
+    if (isPlainSchema(base.additionalProperties) && !isAny(base.additionalProperties)) {
+      for (const [name, headProperty] of Object.entries(headProperties)) {
+        if (!(name in baseProperties)) {
+          found.push(
+            ...this.compare(
+              base.additionalProperties,
+              headProperty,
+              child(site, `.${name}`, { prop: name, schema: base.additionalProperties })
+            )
+          )
+        }
+      }
+    }
     // Fields base never named were rejected (strict) or carried no contract (strip), so only strict->rest matters.
     const extraSite = child(site, '[*]', {
       extraKey: true,
@@ -276,23 +381,32 @@ class SchemaComparison {
     return found
   }
 
+  // `items` constrains only positions after `prefixItems`, so each fixed position meets its own head constraint.
   compareArray(base, head, site) {
     const found = []
     const headPrefix = head.prefixItems ?? []
     const basePrefix = base.prefixItems ?? []
-    headPrefix.forEach((item, index) => {
+    const positions = Math.max(headPrefix.length, basePrefix.length)
+    for (let index = 0; index < positions; index++) {
       const baseItem = basePrefix[index] ?? base.items ?? true
-      found.push(
-        ...this.compare(baseItem, item, child(site, `[${index}]`, { index, schema: baseItem }))
-      )
-    })
+      const headItem = headPrefix[index] ?? head.items
+      if (headItem !== undefined) {
+        found.push(
+          ...this.compare(
+            baseItem,
+            headItem,
+            child(site, `[${index}]`, { index, schema: baseItem })
+          )
+        )
+      }
+    }
     if (head.items !== undefined) {
       const baseItem = base.items ?? true
       found.push(
         ...this.compare(
           baseItem,
           head.items,
-          child(site, '[]', { index: basePrefix.length, schema: baseItem })
+          child(site, '[]', { index: positions, schema: baseItem })
         )
       )
     }
@@ -300,8 +414,10 @@ class SchemaComparison {
   }
 }
 
-// The dispatcher parses absent params as {}, which is all a no-params method's callers send.
-export const NO_PARAMS_SCHEMA = { type: 'object', properties: {}, additionalProperties: false }
+// The dispatcher skips validation for a params-free method, so any object its callers sent was accepted.
+export const PARAMS_FREE_SCHEMA = { type: 'object', properties: {} }
+
+const isPlainSchema = (value) => value !== null && typeof value === 'object'
 
 /**
  * @param {Record<string, object | null>} base method -> params JSON Schema (null: method takes no params)
@@ -319,8 +435,9 @@ export function findParamsBreakingChanges(base, head) {
     if (headSchema === null) {
       continue
     }
-    const comparison = new SchemaComparison(baseSchema ?? {}, headSchema)
-    for (const found of comparison.compare(baseSchema ?? NO_PARAMS_SCHEMA, headSchema, {
+    const baseRoot = baseSchema ?? PARAMS_FREE_SCHEMA
+    const comparison = new SchemaComparison(baseRoot, headSchema)
+    for (const found of comparison.compare(baseRoot, headSchema, {
       path: 'params',
       steps: []
     })) {

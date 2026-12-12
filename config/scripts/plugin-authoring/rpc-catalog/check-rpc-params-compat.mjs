@@ -32,9 +32,10 @@ function parseArgs(argv) {
 }
 
 // Desktop and each phone app ship on their own cadence; phones send params built from their own bundled contract.
+// Android tags follow mobile/scripts/prepare-android-release.mjs (`mobile-android-v` is the retired app).
 const CLIENT_FAMILIES = [
   { name: 'desktop', prefix: 'v' },
-  { name: 'android', prefix: 'mobile-android-v' },
+  { name: 'android', prefix: 'android-v' },
   { name: 'ios', prefix: 'mobile-ios-v' }
 ]
 
@@ -58,8 +59,10 @@ function resolveReleases(requested) {
   if (requested !== 'latest') {
     return newestPerFamily(git(['tag', '--list']).split('\n'))
   }
+  // A fork's origin carries stale tags; releases are cut on the canonical repository.
+  const remoteName = git(['remote']).split('\n').includes('upstream') ? 'upstream' : 'origin'
   const remote = newestPerFamily(
-    git(['ls-remote', '--tags', '--refs', 'origin'])
+    git(['ls-remote', '--tags', '--refs', remoteName])
       .split('\n')
       .map((line) => line.split('refs/tags/')[1])
       .filter(Boolean)
@@ -71,7 +74,7 @@ function resolveReleases(requested) {
         '--quiet',
         '--no-tags',
         '--depth=1',
-        'origin',
+        remoteName,
         `refs/tags/${tag}:refs/tags/${tag}`
       ])
     }
@@ -79,7 +82,8 @@ function resolveReleases(requested) {
   return remote
 }
 
-// A release whose tree cannot be read is named, never silently dropped: its clients are then unprotected.
+// A release that predates the registry is named and skipped. One that has a registry but fails to load fails the
+// check: dropping it would let another release's rejection pass a break this one's clients still send.
 async function loadReleaseContracts(refs) {
   const contracts = []
   for (const ref of refs) {
@@ -92,21 +96,31 @@ async function loadReleaseContracts(refs) {
     try {
       contracts.push({ ref, ...(await loadRpcParamsContract({ ref })) })
     } catch (error) {
-      console.log(
-        `rpc params compat: could not load ${ref} (${String(error.message).split('\n')[0]}); its clients are not covered.`
+      throw new Error(
+        `could not load the params contract of release ${ref}, so its clients cannot be checked: ${String(error.message).split('\n')[0]}`
       )
     }
   }
   return contracts
 }
 
+// `unfold` joins a trailer's continuation lines, so each line is one whole `<method> <reason>` value.
 function acknowledgedMethods(baseRef) {
-  return new Set(
-    git(['log', '--format=%(trailers:key=Rpc-Params-Break,valueonly)', `${baseRef}..HEAD`])
-      .split('\n')
-      .map((line) => line.trim().split(/\s+/)[0])
-      .filter(Boolean)
-  )
+  const acknowledged = new Set()
+  const values = git([
+    'log',
+    '--format=%(trailers:key=Rpc-Params-Break,valueonly,unfold)',
+    `${baseRef}..HEAD`
+  ])
+  for (const value of values.split('\n').map((line) => line.trim())) {
+    const match = /^(\S+)\s+\S/.exec(value)
+    if (match) {
+      acknowledged.add(match[1])
+    } else if (value) {
+      console.log(`rpc params compat: ignored "Rpc-Params-Break: ${value}" (it needs a reason).`)
+    }
+  }
+  return acknowledged
 }
 
 const show = (value) => {
@@ -176,4 +190,9 @@ async function main() {
   process.exitCode = 1
 }
 
-await main()
+try {
+  await main()
+} catch (error) {
+  console.error(`✗ rpc params compat: ${error.message}`)
+  process.exitCode = 1
+}

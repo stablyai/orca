@@ -80,3 +80,53 @@ describe('findParamsBreakingChanges', () => {
     expect(reasons(tree, narrowed)).toEqual(['params.children: maxItems tightened from none to 1'])
   })
 })
+
+describe('findParamsBreakingChanges across schema shapes', () => {
+  const at = (base, head) => reasons(object({ v: base }), object({ v: head }))
+
+  it('compares an endpoint with its inclusivity and an enum against a whole union', () => {
+    expect(at({ type: 'number', exclusiveMinimum: 0 }, { type: 'number', minimum: 0 })).toEqual([])
+    expect(at({ type: 'number', minimum: 0 }, { type: 'number', exclusiveMinimum: 0 })).toEqual([
+      'params.v: lower bound tightened from >=0 to >0'
+    ])
+    expect(
+      at({ type: 'string', enum: ['a', 'b'] }, { anyOf: [{ const: 'a' }, { const: 'b' }] })
+    ).toEqual([])
+  })
+
+  it('holds tuple positions, intersections and exclusive unions to what base accepted', () => {
+    expect(
+      at(
+        { type: 'array', prefixItems: [{ type: 'string' }], items: false },
+        { type: 'array', items: { type: 'number' } }
+      )
+    ).toEqual(['params.v[0]: no longer accepts type string'])
+    expect(
+      at({ type: 'string' }, { allOf: [{ type: 'string' }, { type: 'string', minLength: 2 }] })
+    ).toEqual(['params.v: minLength tightened from none to 2'])
+    expect(at({ type: 'number' }, { oneOf: [{ type: 'number' }, { type: 'number' }] })).toEqual([
+      'params.v: now matches more than one exclusive variant, so it is rejected'
+    ])
+  })
+
+  it('treats a params-free base as accepting any object and compares recursion pairwise', () => {
+    expect(reasons(null, object({}, { additionalProperties: false }))).toEqual([
+      'params: became strict, so fields it used to ignore are now rejected'
+    ])
+    const node = object(
+      { next: { anyOf: [{ $ref: '#' }, { type: 'null' }] } },
+      { required: ['next'] }
+    )
+    const finite = object(
+      {
+        next: {
+          anyOf: [object({ next: { type: 'null' } }, { required: ['next'] }), { type: 'null' }]
+        }
+      },
+      { required: ['next'] }
+    )
+    expect(reasons(node, finite)).toContain(
+      'params.next (variant 1).next (variant 1): no longer accepts type object'
+    )
+  })
+})

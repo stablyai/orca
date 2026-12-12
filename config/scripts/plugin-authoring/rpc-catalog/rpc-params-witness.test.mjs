@@ -89,3 +89,59 @@ describe('judgeParamsCompatibility', () => {
     ])
   })
 })
+
+describe('judgeParamsCompatibility counterexample search', () => {
+  const firstPayload = (base, head, releases) => {
+    const { confirmed, runtimeOnly } = judgeParamsCompatibility(
+      contract(base),
+      contract(head),
+      releases?.map(contract)
+    )
+    return [...confirmed, ...runtimeOnly].map(({ payload, shipped }) => ({ payload, shipped }))
+  }
+
+  it('picks numbers inside base interval and strings that match base pattern', () => {
+    expect(
+      firstPayload(
+        { m: z.object({ n: z.number().min(0.1).lt(0.2) }) },
+        { m: z.object({ n: z.number().min(0.1).max(0.15) }) }
+      )
+    ).toEqual([{ payload: { n: 0.175 }, shipped: true }])
+    const oid = (pattern) => ({ m: z.object({ oid: z.string().regex(pattern) }) })
+    expect(firstPayload(oid(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/), oid(/^[0-9a-f]{40}$/))).toEqual([
+      { payload: { oid: 'a'.repeat(64) }, shipped: true }
+    ])
+  })
+
+  it('probes inside object variants and with values of an undeclared type', () => {
+    const target = (name) =>
+      z.object({
+        target: z.union([
+          z.object({ kind: z.literal('named'), name }),
+          z.object({ kind: z.literal('default') })
+        ])
+      })
+    expect(
+      firstPayload({ m: target(z.string()) }, { m: target(z.string().refine((v) => v !== '')) })
+    ).toEqual([{ payload: { target: { kind: 'named', name: '' } }, shipped: true }])
+    const lenient = z.preprocess(
+      (v) => (typeof v === 'string' ? v : undefined),
+      z.string().optional()
+    )
+    expect(
+      firstPayload(
+        { m: z.object({ page: lenient.meta({ type: 'string' }) }) },
+        { m: z.object({ page: z.string().optional() }) }
+      )
+    ).toEqual([{ payload: { page: 1 }, shipped: true }])
+  })
+
+  it('keeps looking for a shipped counterexample past every unshipped one', () => {
+    const released = { m: z.object({ legacy: z.enum(['legacy', 'current']) }).strict() }
+    const base = { m: z.object({ legacy: z.enum(['obsolete', 'legacy', 'current']) }).strict() }
+    const head = { m: z.object({ legacy: z.enum(['current']) }).strict() }
+    expect(firstPayload(base, head, [released])).toEqual([
+      { payload: { legacy: 'legacy' }, shipped: true }
+    ])
+  })
+})

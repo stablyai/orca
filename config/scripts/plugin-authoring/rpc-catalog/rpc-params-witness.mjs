@@ -6,9 +6,12 @@ import {
   deref,
   findParamsBreakingChanges,
   isAny,
-  NO_PARAMS_SCHEMA,
-  typeSet
+  lowerBound,
+  PARAMS_FREE_SCHEMA,
+  typeSet,
+  upperBound
 } from './rpc-params-compat.mjs'
+import { sampleStringsForPattern } from './rpc-params-regex-samples.mjs'
 
 const FORMAT_SAMPLES = {
   uuid: '00000000-0000-4000-8000-000000000000',
@@ -48,6 +51,33 @@ function stringOfLength(length) {
   return 'a'.repeat(Math.max(0, length))
 }
 
+// Strings base admits at a string site: pattern samples (shortest, longest, each alternative) or a plain fill.
+function stringSamples(node) {
+  const fill = FORMAT_SAMPLES[node.format] ?? stringOfLength(Math.max(node.minLength ?? 1, 1))
+  if (typeof node.pattern !== 'string') {
+    return [fill]
+  }
+  const fits = (sample) =>
+    sample.length >= (node.minLength ?? 0) && sample.length <= (node.maxLength ?? Infinity)
+  const samples = sampleStringsForPattern(node.pattern).filter(fits)
+  return samples.length > 0 ? samples : [fill]
+}
+
+// Numbers inside base's interval that head's tighter endpoint excludes: the endpoint itself when head excludes
+// it, else a step past it, else the midpoint toward base's own endpoint.
+function numbersBeyond(headBound, baseBound, direction) {
+  const candidates = []
+  if (headBound.exclusive) {
+    candidates.push(headBound.value)
+  }
+  candidates.push(headBound.value - direction)
+  if (baseBound) {
+    candidates.push((headBound.value + baseBound.value) / 2)
+  }
+  candidates.push(headBound.value - direction / 2)
+  return candidates
+}
+
 /** The simplest value `schema` admits, built from the JSON Schema alone; the parser has the final word. */
 export function minimalInstance(schema, root, depth = 0) {
   const node = deref(schema, root)
@@ -83,7 +113,7 @@ function valueOfType(node, type, root, depth) {
       )
     }
     case 'string':
-      return FORMAT_SAMPLES[node.format] ?? stringOfLength(Math.max(node.minLength ?? 1, 1))
+      return stringSamples(node)[0]
     case 'integer':
       return numberIn(node, true)
     case 'number':
@@ -95,57 +125,71 @@ function valueOfType(node, type, root, depth) {
   }
 }
 
-// The value a finding claims base accepts and head rejects, at the finding's site.
-function offendingValue(witness, schema, root) {
+// Values a finding claims base accepts and head rejects at the finding's site; the parsers pick the real one.
+function offendingValues(witness, schema, root) {
   const node = deref(schema, root)
+  const items = () => minimalInstance(node.items ?? true, root)
   switch (witness.kind) {
     case 'type':
-      return witness.type === 'number'
-        ? numberIn(node, true) + 0.5
-        : valueOfType(node, witness.type, root, 0)
+      return [
+        witness.type === 'number'
+          ? numberIn(node, true) + 0.5
+          : valueOfType(node, witness.type, root, 0)
+      ]
     case 'value':
-      return witness.value
+      return witness.values ?? [witness.value]
     case 'outside': {
       const taken = new Set(witness.values.map((value) => JSON.stringify(value)))
-      return boundaryCandidates(node, root).find((value) => !taken.has(JSON.stringify(value)))
+      return boundaryCandidates(node, root).filter((value) => !taken.has(JSON.stringify(value)))
     }
     case 'below':
       if (witness.key === 'minLength') {
-        return stringOfLength(witness.bound - 1)
+        return [stringOfLength(witness.bound - 1)]
       }
       if (witness.key === 'minItems') {
-        return Array.from({ length: witness.bound - 1 }, () =>
-          minimalInstance(node.items ?? true, root)
-        )
+        return [Array.from({ length: witness.bound - 1 }, items)]
       }
-      return witness.key === 'exclusiveMinimum' ? witness.bound : witness.bound - 1
+      return witness.head ? numbersBeyond(witness.head, lowerBound(node), 1) : []
     case 'above':
       if (witness.key === 'maxLength') {
-        return stringOfLength(witness.bound + 1)
+        return [stringOfLength(witness.bound + 1)]
       }
       if (witness.key === 'maxItems') {
-        return Array.from({ length: witness.bound + 1 }, () =>
-          minimalInstance(node.items ?? true, root)
-        )
+        return [Array.from({ length: witness.bound + 1 }, items)]
       }
-      return witness.key === 'exclusiveMaximum' ? witness.bound : witness.bound + 1
+      return witness.head ? numbersBeyond(witness.head, upperBound(node), -1) : []
     default:
-      return minimalInstance(node, root)
+      return [minimalInstance(node, root), ...boundaryCandidates(node, root)]
   }
 }
 
-/** Build a whole params payload realizing `witness`; undefined when no payload can be constructed. */
-export function buildWitness(baseSchema, witness) {
-  const root = baseSchema ?? NO_PARAMS_SCHEMA
+/** Whole params payloads realizing `witness`, most specific first; empty when none can be constructed. */
+export function buildWitnesses(baseSchema, witness) {
+  const root = baseSchema ?? PARAMS_FREE_SCHEMA
   if (witness.steps.some((step) => step.opaque)) {
-    return undefined
+    return []
   }
+  const leafSchema = witness.steps.reduce(
+    (schema, step) => step.variant ?? step.schema ?? schema,
+    root
+  )
+  const leaves =
+    witness.kind === 'extraKey' || witness.kind === 'omit'
+      ? [undefined]
+      : offendingValues(witness, leafSchema, root)
+  return leaves.map((leaf) => placeWitness(root, witness, leaf))
+}
+
+/** The first payload realizing `witness`, or undefined. */
+export const buildWitness = (baseSchema, witness) => buildWitnesses(baseSchema, witness)[0]
+
+function placeWitness(root, witness, leaf) {
   const place = (node, schema, index) => {
     if (index === witness.steps.length) {
       if (witness.kind === 'extraKey') {
         return { ...(isPlainObject(node) ? node : {}), [PROBE_KEY]: 'x' }
       }
-      return witness.kind === 'omit' ? node : offendingValue(witness, schema, root)
+      return witness.kind === 'omit' ? node : leaf
     }
     const step = witness.steps[index]
     if (step.variant) {
@@ -189,13 +233,14 @@ export function boundaryCandidates(schema, root, depth = 0) {
     return branches.flatMap((branch) => boundaryCandidates(branch, root, depth + 1))
   }
   const out = []
-  for (const type of typeSet(node) ?? []) {
+  const types = typeSet(node) ?? new Set()
+  for (const type of types) {
     if (type === 'string') {
-      out.push(valueOfType(node, 'string', root, depth))
-      if (node.minLength === undefined) {
+      out.push(...stringSamples(node))
+      if (node.pattern === undefined && node.minLength === undefined) {
         out.push('')
       }
-      if (node.format === undefined) {
+      if (node.pattern === undefined && node.format === undefined) {
         out.push(stringOfLength(node.maxLength ?? LARGE_STRING))
       }
     } else if (type === 'integer' || type === 'number') {
@@ -217,6 +262,16 @@ export function boundaryCandidates(schema, root, depth = 0) {
       out.push(valueOfType(node, type, root, depth))
     }
   }
+  // One value of a type the schema does not declare: lenient parsers (preprocess, catch) accept and drop it, and
+  // a later strict parser rejecting it is a break the schemas cannot show.
+  const declared = (value) =>
+    [...typeSet({ const: value })].some(
+      (type) => types.has(type) || (type === 'integer' && types.has('number'))
+    )
+  const foreign = types.size > 0 ? [1, 'x', true].find((value) => !declared(value)) : undefined
+  if (foreign !== undefined) {
+    out.push(foreign)
+  }
   return out
 }
 
@@ -225,12 +280,20 @@ export function boundaryCandidates(schema, root, depth = 0) {
  * and optional fields. Differential runs of these expose narrowing JSON Schema cannot see (refine, transform).
  */
 export function boundaryPayloads(baseSchema, limit = 300) {
-  const root = baseSchema ?? NO_PARAMS_SCHEMA
+  const root = baseSchema ?? PARAMS_FREE_SCHEMA
   const minimal = minimalInstance(root, root)
   const payloads = [minimal]
   const visit = (schema, steps, depth) => {
     const node = deref(schema, root)
     if (payloads.length >= limit || depth > 3 || !node || node === true) {
+      return
+    }
+    // Object alternatives hide their fields from the walk unless each variant is entered on its own.
+    const branches = branchesOf(node)
+    if (branches && branches.length > 1) {
+      for (const branch of branches) {
+        visit(branch, [...steps, { variant: branch }], depth)
+      }
       return
     }
     for (const [name, property] of Object.entries(node.properties ?? {})) {
@@ -261,6 +324,30 @@ export function judgeParamsCompatibility(base, head, releases = []) {
       (release) =>
         method in release.schemas && (payload === undefined || release.accepts(method, payload).ok)
     )
+  // Among payloads base accepts and head rejects, the first a shipped release also accepts, else the first.
+  const strongest = (method, payloads) => {
+    let best = null
+    let refusal = null
+    for (const payload of payloads) {
+      const before = base.accepts(method, payload)
+      const after = before.ok ? head.accepts(method, payload) : null
+      if (before.ok && !after.ok) {
+        const candidate = { payload, issue: after.issue, shipped: shipped(method, payload) }
+        best ??= candidate
+        if (candidate.shipped) {
+          return candidate
+        }
+      } else {
+        refusal ??= {
+          payload,
+          why: before.ok
+            ? 'head still accepts the counterexample'
+            : `base rejects it too (${before.issue})`
+        }
+      }
+    }
+    return best ?? { refused: refusal }
+  }
   const confirmed = []
   const unverified = []
   for (const found of findParamsBreakingChanges(base.schemas, head.schemas)) {
@@ -268,43 +355,29 @@ export function judgeParamsCompatibility(base, head, releases = []) {
       confirmed.push({ ...found, shipped: shipped(found.method) })
       continue
     }
-    const payload = buildWitness(base.schemas[found.method], found.witness)
+    const payloads = buildWitnesses(base.schemas[found.method], found.witness)
     const { witness: _recipe, ...report } = found
-    if (payload === undefined) {
+    if (payloads.length === 0) {
       unverified.push({ ...report, why: 'no counterexample can be built for this site' })
       continue
     }
-    const before = base.accepts(found.method, payload)
-    const after = head.accepts(found.method, payload)
-    if (before.ok && !after.ok) {
-      confirmed.push({
-        ...report,
-        payload,
-        issue: after.issue,
-        shipped: shipped(found.method, payload)
-      })
+    const verdict = strongest(found.method, payloads)
+    if (verdict.refused) {
+      unverified.push({ ...report, ...verdict.refused })
     } else {
-      unverified.push({
-        ...report,
-        payload,
-        why: before.ok
-          ? 'head still accepts the counterexample'
-          : `base rejects it too (${before.issue})`
-      })
+      confirmed.push({ ...report, ...verdict })
     }
   }
-  const failing = new Set(confirmed.map(({ method }) => method))
+  // Methods already failing on a shipped break need no more probing; an unshipped one still might hide one.
+  const failing = new Set(confirmed.filter((found) => found.shipped).map(({ method }) => method))
   const runtimeOnly = []
   for (const [method, baseSchema] of Object.entries(base.schemas)) {
     if (!(method in head.schemas) || failing.has(method)) {
       continue
     }
-    for (const payload of boundaryPayloads(baseSchema)) {
-      const after = head.accepts(method, payload)
-      if (!after.ok && base.accepts(method, payload).ok) {
-        runtimeOnly.push({ method, payload, issue: after.issue, shipped: shipped(method, payload) })
-        break
-      }
+    const verdict = strongest(method, boundaryPayloads(baseSchema))
+    if (!verdict.refused) {
+      runtimeOnly.push({ method, ...verdict })
     }
   }
   return { confirmed, unverified, runtimeOnly }
