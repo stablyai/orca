@@ -26,6 +26,7 @@ import {
   useBotUsageLimitStops
 } from './use-bot-usage-limit-stops'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { chatTreeStopWorkspaces } from '../../../../shared/bots/bot-chat-tree'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { BotChatPaging } from './BotChatRowControls'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
@@ -98,22 +99,19 @@ export function BotChatsTab({
   const own = entries?.[0] !== undefined && sameBotPersonPick(pick, entries[0].pick)
   const pickName = entries && !own ? botPersonPickName(pick, entries) : null
   const chats = useMemo(() => orderChatsTab(tree.chats), [tree.chats])
-  // Its home's chats and runs, and each listed worker's own workspace.
+  // Its home's chats and runs, and every workspace under its chats, paged in or not.
   const stopWorkspaces = useMemo(
     () => [
       folderWorkspaceKey(bot.folderWorkspaceId),
-      ...new Set(
-        chats.flatMap((chat) =>
-          [...chat.running, ...chat.finished].flatMap((worker) =>
-            worker.worktreeId ? [worker.worktreeId] : []
-          )
-        )
-      )
+      ...chatTreeStopWorkspaces(chats, tree.workspaceChats)
     ],
-    [bot.folderWorkspaceId, chats]
+    [bot.folderWorkspaceId, chats, tree.workspaceChats]
   )
   const stops = useBotUsageLimitStops(bot, stopWorkspaces)
-  const stopIndex = useMemo(() => indexUsageLimitStops(stops), [stops])
+  const stopIndex = useMemo(
+    () => indexUsageLimitStops(stops, { chats, workspaceChats: tree.workspaceChats }),
+    [stops, chats, tree.workspaceChats]
+  )
   const [steps, setSteps] = useState(0)
   const [query, setQuery] = useState('')
   // The panel's own folds, apart from the sidebar's: every chat starts folded here.

@@ -8792,7 +8792,8 @@
     "usageLimit": {
       "continuesAt": "Continues at {{time}}",
       "continues": "Continues {{time}}",
-      "hitLimit": "Hit limit · resets {{time}}"
+      "hitLimit": "Hit limit · resets {{time}}",
+      "stoppedCount": "{{count}} stopped"
     },
     "shared": {
       "chatOf": "{{name}} · Shared by {{owner}}",

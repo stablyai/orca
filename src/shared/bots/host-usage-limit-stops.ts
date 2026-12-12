@@ -1,7 +1,11 @@
 // One host's usage-limit stops, derived once per feed and refreshed only when a session's stop facts change.
 import type { AgentSessionStatusSummary } from '../agent-session/agent-session-wire'
 import type { AgentSessionStatusSnapshot } from '../agent-session/view/agent-session-status-snapshot-fold'
-import { usageLimitStops, type NamedUsageLimitStop } from './bot-usage-limit-stop'
+import {
+  usageLimitStopSpan,
+  usageLimitStops,
+  type NamedUsageLimitStop
+} from './bot-usage-limit-stop'
 
 /** A host's status feed, the desktop's or the phone's. */
 export type UsageLimitStopFeed = {
@@ -16,6 +20,9 @@ type HostUsageLimitStops = {
   subscribe: (listener: () => void) => () => void
   /** Every stop the host lists at `now`, soonest first; the same array until a stop or `now` changes. */
   stopsAt: (now: number) => readonly HostUsageLimitStop[]
+  /** When the last stop in these workspaces ends, past or not; null with none. A reader's clock runs
+   *  only until then. */
+  lastStopEndIn: (workspaceIds: ReadonlySet<string>) => number | null
 }
 
 const indexes = new WeakMap<UsageLimitStopFeed, HostUsageLimitStops>()
@@ -96,6 +103,18 @@ function createHostUsageLimitStops(feed: UsageLimitStopFeed): HostUsageLimitStop
     }
   }
 
+  // Unwatched, nothing tells this index of changes, so it reads the feed afresh, once per task:
+  // readers mounting together share one read, and the feed changes only between tasks.
+  const freshen = (): void => {
+    if (!stopFeed && !readThisTask) {
+      readThisTask = true
+      queueMicrotask(() => {
+        readThisTask = false
+      })
+      rebuild()
+    }
+  }
+
   return {
     subscribe: (listener) => {
       listeners.add(listener)
@@ -116,19 +135,24 @@ function createHostUsageLimitStops(feed: UsageLimitStopFeed): HostUsageLimitStop
       }
     },
     stopsAt: (now) => {
-      // Unwatched, nothing tells this index of changes, so it reads the feed afresh, once per task:
-      // readers mounting together share one read, and the feed changes only between tasks.
-      if (!stopFeed && !readThisTask) {
-        readThisTask = true
-        queueMicrotask(() => {
-          readThisTask = false
-        })
-        rebuild()
-      }
+      freshen()
       if (derived?.revision !== revision || derived.now !== now) {
         derived = { revision, now, stops: usageLimitStops(cut, now) }
       }
       return derived.stops
+    },
+    lastStopEndIn: (workspaceIds) => {
+      freshen()
+      let last: number | null = null
+      for (const summary of cut.values()) {
+        const endsAt = workspaceIds.has(summary.workspaceId)
+          ? usageLimitStopSpan(summary)?.endsAt
+          : undefined
+        if (endsAt !== undefined && (last === null || endsAt > last)) {
+          last = endsAt
+        }
+      }
+      return last
     }
   }
 }
