@@ -106,6 +106,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'task_not_found',
   'task_not_startable',
   'inject_rejected',
+  // A strict Item send refused before saving mail; data says no message was sent.
+  'item_chat_unavailable',
   'dispatch_not_found',
   'dispatch_run_mismatch',
   'task_run_mismatch',

@@ -30,6 +30,7 @@ import {
 import { botChat, receiveBotHomeMail } from '../federation/sending-bot-turn.test-fixture'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { memoryBotItemsRemote } from './bot-recipient.test-fixture'
+import { mapRuntimeError } from '../../../responses/rpc-response'
 
 const HOME = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
 const OWNER = createOrcaSessionId(() => '33333333-3333-4333-8333-333333333333')
@@ -167,6 +168,12 @@ describe('orchestration.send with an Item chat requirement', () => {
     )
     expect(messages()).toEqual([{ to_handle: OWNER_ADDRESS, subject: 'Review sample' }])
     expect(await claims()).toEqual([{ session_id: OWNER }])
+  })
+
+  it('reaches the client as item_chat_unavailable when the Item chat is closed', async () => {
+    await close()
+    const refusal = await send({ requireItemChat: true }).catch((error: unknown) => error)
+    expect(mapRuntimeError('req', { runtimeId: 'rt' }, refusal).error).toMatchObject(UNSENT)
   })
 
   it('allows Home Chat and its attachment only on the default send when the Item chat is closed', async () => {
