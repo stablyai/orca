@@ -152,4 +152,92 @@ describe('workspace.changed tabs', () => {
 
     expect(change.context?.tabs?.map((tab) => tab.id)).toEqual(['local-tab'])
   })
+
+  it('keeps notifying the newest focus after a slower read of an earlier one finishes late', async () => {
+    vi.useFakeTimers()
+    const context = (id: string) => ({
+      worktreeId: id,
+      path: '/p',
+      branch: '',
+      displayName: id,
+      executionHostId: 'local'
+    })
+    let releaseA = (): void => {}
+    const slowA = new Promise<ReturnType<typeof context>>((resolve) => {
+      releaseA = () => resolve(context('A'))
+    })
+    const reads = [
+      () => slowA,
+      ...Array.from({ length: 3 }, () => () => Promise.resolve(context('B')))
+    ]
+    let bTitle = 'b1'
+    let notifyTabs: (change: {
+      executionHostId: string
+      worktreeId: string | null
+    }) => void = () => {}
+    const delegate = pluginRuntimeDelegate(
+      {
+        resolveActiveWorktreeContext: () => {
+          const read = reads.shift()
+          if (!read) {
+            throw new Error('unexpected read')
+          }
+          return read()
+        },
+        listTerminals: async () => ({ terminals: [] }),
+        sendTerminal: async () => ({ accepted: false }),
+        dispatchPluginNotification: async () => ({ delivered: false }),
+        listAgentTasksByPaneKey: () => ({}),
+        mobileSessionTabsByWorktree: {
+          get: () => ({
+            tabs: [
+              {
+                type: 'terminal',
+                id: 't',
+                title: bTitle,
+                parentTabId: 'p',
+                leafId: 'l',
+                isActive: false
+              }
+            ]
+          })
+        },
+        onWorkspaceTabsChanged: (listener) => {
+          notifyTabs = listener
+          return () => {}
+        }
+      },
+      () => []
+    )
+    const emitted: unknown[] = []
+    watchPluginWorkspaceContext({
+      delegate,
+      events: { emitEvent: (_event, payload) => emitted.push(payload), wantsEvent: () => true },
+      onSessionWritten: () => () => {},
+      onStateWritten: () => () => {},
+      delayMs: 10
+    })
+    const settle = async (): Promise<void> => {
+      await vi.advanceTimersByTimeAsync(20)
+    }
+
+    notifyTabs({ executionHostId: 'local', worktreeId: null })
+    await settle()
+    notifyTabs({ executionHostId: 'local', worktreeId: null })
+    await settle()
+    bTitle = 'b2'
+    notifyTabs({ executionHostId: 'local', worktreeId: 'B' })
+    await settle()
+    releaseA()
+    await settle()
+    bTitle = 'b3'
+    notifyTabs({ executionHostId: 'local', worktreeId: 'B' })
+    await settle()
+
+    const seen = emitted.map((payload) => {
+      const match = JSON.stringify(payload).match(/"displayName":"(\w+)".*"title":"(\w+)"/)
+      return `${match?.[1]}:${match?.[2]}`
+    })
+    expect(seen).toEqual(['B:b1', 'B:b2', 'B:b3'])
+  })
 })

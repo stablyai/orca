@@ -112,9 +112,10 @@ function terminalIdForRow(terminals: readonly TerminalMatch[], row: PluginTabRow
   return direct?.id ?? (claimants.length === 1 ? claimants[0].id : null)
 }
 
-// A browser tab with no page title is named by its URL, which frames must not learn.
+// A browser tab with no page title is named by its URL, and a page title can embed one, so a URL
+// anywhere in the title clears it: frames must not learn it.
 const URL_SHAPED_TITLE =
-  /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:about|data|blob|javascript|view-source|mailto):)/i
+  /(?:[a-z][a-z0-9+.-]*:\/\/|\b(?:about|data|blob|javascript|view-source|mailto|file):)/i
 // Editor tabs are keyed by their file path; a path, `file:` URL or drive letter names the file.
 const PATH_SHAPED_ID = /[\\/]|^[a-z]:|^file:/i
 

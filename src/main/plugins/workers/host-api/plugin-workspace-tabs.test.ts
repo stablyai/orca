@@ -117,7 +117,10 @@ describe('plugin workspace tabs', () => {
     const windowsFile = file('C:\\Users\\me\\secret.ts')
     const posixFile = file('/Users/me/secret.ts')
     const urlBrowser = browser('b1', 'https://internal.example/secret')
-    const rows = pluginTabRowsFromSnapshot({ tabs: [windowsFile, posixFile, urlBrowser] })
+    const embeddedBrowser = browser('b2', 'Report — https://example.test/report?key=synthetic')
+    const rows = pluginTabRowsFromSnapshot({
+      tabs: [windowsFile, posixFile, urlBrowser, embeddedBrowser]
+    })
     const context = projectPluginWorkspaceContext(
       { worktreeId: 'repo::/work/tree', branch: 'main', displayName: 'tree' },
       [],
@@ -127,12 +130,14 @@ describe('plugin workspace tabs', () => {
     const event = pluginFrameEventPayload('workspace.changed', { context })
 
     const ids = context?.tabs?.map((tab) => tab.id) ?? []
-    expect(ids).toHaveLength(3)
+    expect(ids).toHaveLength(4)
     expect(ids[0]).toMatch(/^editor:[0-9a-f]{16}$/)
     expect(ids[1]).toMatch(/^editor:[0-9a-f]{16}$/)
     expect(ids[0]).not.toBe(ids[1])
     expect(ids[2]).toBe('b1')
+    expect(ids[3]).toBe('b2')
     expect(context?.tabs?.[2].title).toBe('')
+    expect(context?.tabs?.[3].title).toBe('')
     const again = projectPluginWorkspaceContext(
       { worktreeId: 'repo::/work/tree', branch: 'main', displayName: 'tree' },
       [],
@@ -140,7 +145,9 @@ describe('plugin workspace tabs', () => {
     )
     expect(again?.tabs?.map((tab) => tab.id)).toEqual(ids)
     for (const exposed of [context, framed, event]) {
-      expect(JSON.stringify(exposed)).not.toMatch(/secret|internal\.example|Users|C:/)
+      expect(JSON.stringify(exposed)).not.toMatch(
+        /secret|internal\.example|example\.test|synthetic|Report|Users|C:/
+      )
     }
   })
 
