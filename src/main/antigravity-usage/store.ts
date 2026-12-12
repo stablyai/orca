@@ -66,16 +66,12 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
         if (!pending.length || !host.antigravityWslSources) {
           return scan(wsl)
         }
-        const waiting = new Set(
-          pending
-            .filter((reader) => !reader.executable)
-            .map((reader) => reader.distro.toLowerCase())
-        )
+        const waiting = new Set(pending.map((reader) => reader.distro.toLowerCase()))
         const available = await scan({
           homes: wsl.homes.filter(
             (home) => !waiting.has(parseWslUncPath(home)?.distro.toLowerCase() ?? '')
           ),
-          readers: wsl.readers
+          readers: wsl.readers.filter((reader) => !reader.pending)
         })
         this.state.sessions = available.sessions
         this.state.dailyAggregates = available.dailyAggregates

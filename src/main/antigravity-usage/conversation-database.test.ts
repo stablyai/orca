@@ -145,6 +145,87 @@ it('keeps the aggregate identity when its tokens are split between attempts', ()
   ).toBe(107)
 })
 
+it('revises the step total once while preserving the retry covered by its generation', () => {
+  const time = '2026-12-01T00:00:00Z'
+  const at = field(1, 1796083200)
+  const step = (tokens: number) =>
+    decodeCalls(Buffer.concat([field(8, at), field(9, field(2, tokens))]), false, time, 1)[0]!
+  const [generation] = decodeCalls(
+    field(
+      1,
+      Buffer.concat([
+        field(9, field(4, at)),
+        field(4, field(2, 100)),
+        retry(17, usage('a', 60)),
+        retry(17, usage('b', 40))
+      ])
+    ),
+    true,
+    time
+  )
+  const original = step(100)
+  const database = [original, generation!]
+  const revise = (tokens: number) => {
+    const update = { ...step(tokens), previousMeter: original }
+    const revisions = new Map([[database, new Map([[1, update]])]])
+    return [
+      [database, [update]],
+      [[update], database]
+    ].map((sources) =>
+      mergeConversationCalls(sources, revisions)
+        .map((call) => call.totalTokens)
+        .sort((a, b) => a - b)
+    )
+  }
+  expect(revise(120)).toEqual([
+    [40, 80],
+    [40, 80]
+  ])
+  expect(revise(30)).toEqual([[30], [30]])
+  expect(mergeConversationCalls([database]).map((call) => call.totalTokens)).toEqual([60, 40])
+})
+
+it.each([true, false])(
+  'reserves exact reasoning across anonymous rows (file time %s)',
+  (fileTime) => {
+    const row = (reasoning?: number) =>
+      decodeCalls(
+        Buffer.concat([
+          ...(fileTime ? [] : [field(8, field(1, 1796083200))]),
+          field(
+            9,
+            Buffer.concat([field(3, 20), ...(reasoning === undefined ? [] : [field(9, reasoning)])])
+          )
+        ]),
+        false,
+        '2026-12-01T00:00:00Z'
+      )[0]!
+    const reasoning = (sources: ReturnType<typeof row>[][]) =>
+      mergeConversationCalls(sources)
+        .map((call) => call.reasoningOutputTokens)
+        .sort((a, b) => a - b)
+    for (const full of [
+      [row(5), row()],
+      [row(), row(5)]
+    ]) {
+      for (const compact of [
+        [row(5), row(7)],
+        [row(7), row(5)]
+      ]) {
+        expect(reasoning([full, compact])).toEqual([5, 7])
+        expect(reasoning([compact, full])).toEqual([5, 7])
+      }
+    }
+    expect(reasoning([[row(5)], [row(7)]])).toEqual([5, 7])
+    expect(
+      reasoning([
+        [row(0), row()],
+        [row(), row(7)]
+      ])
+    ).toEqual([0, 7])
+  }
+)
+
 it('matches an anonymous generation only once across tables', () => {
   const call = field(2, 40)
   expect(total(field(4, call), [field(9, call)])).toBe(40)

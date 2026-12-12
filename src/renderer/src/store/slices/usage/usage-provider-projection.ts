@@ -1,0 +1,86 @@
+import type { UsageApi, UsageProviderConfig } from './usage-provider-slice-contract'
+import type { createUsageProviderHostWrites } from './usage-provider-host-writes'
+import type { UsageSnapshot, UsageProviderTypes } from './usage-provider-types'
+
+export type UsageProjection = {
+  view: number
+  intent: 0 | 1 | 2
+  projectSelection?: () => Promise<void>
+}
+
+export function createUsageProjection<T extends UsageProviderTypes<string, string, UsageSnapshot>>(
+  api: UsageApi<T>,
+  config: Pick<UsageProviderConfig<string, string, T>, 'name' | 'hasCachedData'>,
+  { read, update, updateFailure }: ReturnType<typeof createUsageProviderHostWrites<T>>,
+  current: UsageProjection,
+  {
+    ended,
+    forcePending,
+    clearUsage
+  }: {
+    ended: () => boolean
+    forcePending: () => boolean
+    clearUsage: (view: number, state: T['snapshot']['scanState']) => void
+  }
+) {
+  const project = async (
+    beforeRefresh: boolean,
+    active = () => true
+  ): Promise<T['snapshot']['scanState'] | undefined> => {
+    while (!ended()) {
+      const { scope, range } = read()
+      const snapshot = await api.getSnapshot(
+        { scope, range, limit: 10 },
+        current.intent === 0 ? 'recovery' : undefined
+      )
+      if (ended() || !active()) {
+        return
+      }
+      if (!snapshot.scanState.enabled) {
+        clearUsage(current.view, snapshot.scanState)
+        return snapshot.scanState
+      }
+      if (scope !== read().scope || range !== read().range) {
+        continue
+      }
+      const loading = forcePending() || (beforeRefresh && current.intent === 2)
+      if (
+        beforeRefresh &&
+        current.intent > 0 &&
+        snapshot.scanState.lastScanCompletedAt === null &&
+        !config.hasCachedData(snapshot.scanState)
+      ) {
+        update(current.view, {
+          scanState: { ...snapshot.scanState, isScanning: true, lastScanError: null }
+        })
+      } else {
+        update(current.view, {
+          ...snapshot,
+          scanState: loading ? { ...snapshot.scanState, isScanning: true } : snapshot.scanState
+        })
+      }
+      return snapshot.scanState
+    }
+    return undefined
+  }
+  const joinScan = async () => {
+    const active = () => current.projectSelection === preview && !ended()
+    const preview = async () => {
+      try {
+        await project(false, active)
+      } catch (error) {
+        if (active()) {
+          updateFailure(current.view, { read: true })
+          console.error(`Failed to read ${config.name} usage:`, error)
+        }
+      }
+    }
+    current.projectSelection = preview
+    try {
+      await api.refresh({ force: false })
+    } finally {
+      current.projectSelection = undefined
+    }
+  }
+  return { project, joinScan }
+}

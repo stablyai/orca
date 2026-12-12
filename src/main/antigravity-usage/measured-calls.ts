@@ -1,5 +1,12 @@
 import { mergeMeasuredCalls } from './merge-measured-calls'
-import { fillReasoning, meterValues, sameMeter, type Meter } from './token-meter'
+import {
+  fillReasoning,
+  meterValues,
+  remainingMeter,
+  sameMeter,
+  sumMeters,
+  type Meter
+} from './token-meter'
 import { child, fields, numberAt, textAt, type Fields } from './usage-protobuf'
 
 export type MeasuredCall = Meter & {
@@ -10,6 +17,7 @@ export type MeasuredCall = Meter & {
   generation?: true
   attempts?: MeasuredCall[]
   aggregateMeter?: Meter
+  coveredBy?: Meter
   previousMeter?: Meter
   fileTimestamp?: true
   model: string | null
@@ -123,12 +131,7 @@ function resolveRow(row: MeasuredCall, evidence: StepEvidence): MeasuredCall[] {
     return [row]
   }
   const { generation, attempts, ...primary } = row
-  const buckets = [
-    'inputTokens',
-    'cachedInputTokens',
-    'outputTokens',
-    'reasoningOutputTokens'
-  ] as const
+  const sum = sumMeters(attempts)
   const sameReading = (call: MeasuredCall) => sameMeter(call, primary)
   const matches = (call: MeasuredCall) => sameId(call, primary)
   const repeated = attempts.find(matches)
@@ -144,7 +147,8 @@ function resolveRow(row: MeasuredCall, evidence: StepEvidence): MeasuredCall[] {
   }
   if (
     generation &&
-    buckets.every((key) => attempts.reduce((sum, call) => sum + call[key], 0) === primary[key])
+    sameMeter(primary, sum) &&
+    (primary.reasoningUnknown || primary.reasoningOutputTokens === sum.reasoningOutputTokens)
   ) {
     // Repeated summaries may list the same attempts in a different order.
     const owner =
@@ -156,7 +160,7 @@ function resolveRow(row: MeasuredCall, evidence: StepEvidence): MeasuredCall[] {
             ids: [...new Set([...owner.ids, ...primary.ids])],
             aggregateMeter: primary
           }
-        : attempt
+        : { ...attempt, coveredBy: primary }
     )
   }
 
@@ -204,7 +208,10 @@ function resolveRow(row: MeasuredCall, evidence: StepEvidence): MeasuredCall[] {
     generation &&
     ((repeated && !sameReading(repeated)) ||
       (!duplicate &&
-        !buckets.some((key) => attempts.reduce((sum, call) => sum + call[key], 0) > primary[key])))
+        sum.inputTokens <= primary.inputTokens &&
+        sum.cachedInputTokens <= primary.cachedInputTokens &&
+        sum.outputTokens <= primary.outputTokens &&
+        (primary.reasoningUnknown || sum.reasoningOutputTokens <= primary.reasoningOutputTokens)))
   ) {
     // An incomplete breakdown cannot establish which part of the summary a retry represents.
     return [
@@ -212,6 +219,39 @@ function resolveRow(row: MeasuredCall, evidence: StepEvidence): MeasuredCall[] {
     ]
   }
   return [primary, ...separate]
+}
+
+function applyRevisions(calls: MeasuredCall[], changes: Map<number, MeasuredCall>) {
+  const covered = Map.groupBy(calls, (call) => call.coveredBy)
+  const replaced = new Map<Meter, Meter | null>()
+  const revised = calls.map((call) => {
+    const revision = call.stepIndex === undefined ? undefined : changes.get(call.stepIndex)
+    if (!revision?.previousMeter) {
+      return call
+    }
+    const aggregate = call.aggregateMeter
+    if (aggregate && sameMeter(aggregate, revision.previousMeter)) {
+      const retries = covered.get(aggregate) ?? []
+      const remainder = remainingMeter(revision, sumMeters(retries))
+      if (remainder) {
+        const total = meterValues(revision)
+        replaced.set(aggregate, total)
+        return { ...call, ...meterValues(remainder), aggregateMeter: total }
+      }
+      // A smaller correction can invalidate the split. Keep its identities on the verified total.
+      replaced.set(aggregate, null)
+      const ids = new Set([...call.ids, ...retries.flatMap((retry) => retry.ids)])
+      return { ...call, ...meterValues(revision), ids: [...ids], aggregateMeter: undefined }
+    }
+    return sameMeter(call, revision.previousMeter) ? { ...call, ...meterValues(revision) } : call
+  })
+  return revised.flatMap((call) => {
+    const total = call.coveredBy && replaced.get(call.coveredBy)
+    if (total === null) {
+      return []
+    }
+    return total ? [{ ...call, coveredBy: total }] : [call]
+  })
 }
 
 // Delay summary reconciliation until steps from every database and transcript are available.
@@ -246,15 +286,7 @@ export function mergeConversationCalls(
       : steps
     // Summaries need the original step meters to distinguish retries from aliases.
     const changes = revisions?.get(source)
-    if (!changes) {
-      return calls
-    }
-    return calls.map((call) => {
-      const revision = call.stepIndex === undefined ? undefined : changes.get(call.stepIndex)
-      return revision?.previousMeter && sameMeter(call, revision.previousMeter)
-        ? { ...call, ...meterValues(revision) }
-        : call
-    })
+    return changes ? applyRevisions(calls, changes) : calls
   })
   return mergeMeasuredCalls(resolved)
 }

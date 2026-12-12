@@ -7,6 +7,54 @@ export type Meter = {
   totalTokens: number
 }
 
+export function sumMeters(calls: Meter[]): Meter {
+  const sum: Meter = {
+    inputTokens: 0,
+    cachedInputTokens: 0,
+    outputTokens: 0,
+    reasoningOutputTokens: 0,
+    totalTokens: 0
+  }
+  for (const call of calls) {
+    sum.inputTokens += call.inputTokens
+    sum.cachedInputTokens += call.cachedInputTokens
+    sum.outputTokens += call.outputTokens
+    sum.reasoningOutputTokens += call.reasoningOutputTokens
+    sum.totalTokens += call.totalTokens
+    if (call.reasoningUnknown) {
+      sum.reasoningUnknown = true
+    }
+  }
+  return sum
+}
+
+export function remainingMeter(total: Meter, covered: Meter): Meter | null {
+  const inputTokens = total.inputTokens - covered.inputTokens
+  const cachedInputTokens = total.cachedInputTokens - covered.cachedInputTokens
+  const outputTokens = total.outputTokens - covered.outputTokens
+  const reasoningUnknown = total.reasoningUnknown || covered.reasoningUnknown
+  const reasoningOutputTokens = reasoningUnknown
+    ? 0
+    : total.reasoningOutputTokens - covered.reasoningOutputTokens
+  if (
+    cachedInputTokens < 0 ||
+    inputTokens < cachedInputTokens ||
+    reasoningOutputTokens < 0 ||
+    outputTokens < reasoningOutputTokens ||
+    inputTokens + outputTokens === 0
+  ) {
+    return null
+  }
+  return {
+    inputTokens,
+    cachedInputTokens,
+    outputTokens,
+    reasoningOutputTokens,
+    ...(reasoningUnknown && outputTokens ? { reasoningUnknown: true as const } : {}),
+    totalTokens: inputTokens + outputTokens
+  }
+}
+
 export function sharedMeterKey(call: Meter): string {
   return `${call.inputTokens}/${call.cachedInputTokens}/${call.outputTokens}`
 }
