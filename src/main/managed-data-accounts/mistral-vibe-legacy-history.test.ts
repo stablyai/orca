@@ -230,8 +230,8 @@ it('lists, reads and resumes earlier-format Vibe sessions per account without to
     }))
   )
   expect(issues.map((issue) => issue.path).sort()).toEqual(
-    // A linked record also leaves its store without a revision, which the scanner notes per root.
-    [damaged, lost, mismatched, corrupt, ...(linked ? [linked, systemSave] : [])].sort()
+    // A linked log is refused for its own session; its store still has an observable revision.
+    [damaged, lost, mismatched, corrupt, ...(linked ? [linked] : [])].sort()
   )
 
   const managedRow = sessions.find((row) => row.filePath === managedMeta)

@@ -22,9 +22,6 @@ export async function vibeStoreRevision(directory: string, signal?: AbortSignal)
     const stat = wsl
       ? await wslGatedLstat(path, 'scan', signal)
       : await lstat(path, { bigint: true })
-    if (!stat.isFile() && !stat.isDirectory()) {
-      throw new VibeStoredSessionError('Unsupported file in Vibe history store')
-    }
     const times = 'ctimeNs' in stat ? [stat.ctimeNs, stat.mtimeNs] : [stat.ctimeMs, stat.mtimeMs]
     hash.update(
       JSON.stringify([
@@ -33,8 +30,9 @@ export async function vibeStoreRevision(directory: string, signal?: AbortSignal)
       ])
     )
     mtimeMs = Math.max(mtimeMs, Number(stat.mtimeMs))
-    if (stat.isFile()) {
-      sizeBytes += Number(stat.size)
+    // A link or special file is never followed; its identity above is enough to notice a change.
+    if (!stat.isDirectory()) {
+      sizeBytes += stat.isFile() ? Number(stat.size) : 0
       return
     }
     const children = tree?.get(index)
