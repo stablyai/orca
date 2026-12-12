@@ -28,6 +28,8 @@ export type RuntimeTerminalCreate = TerminalLaunchResult & {
   warning?: string
   agentSessionDisposition?: 'created' | 'adopted'
   isReattach?: true
+  /** Host-internal: `reconcileExisting` adopted a retained PTY. Excluded from the RPC result. */
+  reconciledExisting?: true
   /** Spawn process identity for host-internal ownership proof. */
   processId?: number
   /** Host-internal: the requested folder was gone, so the process started at the workspace root. */
