@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useLayoutEffect, useMemo, useState } from 're
 import Editor from '@monaco-editor/react'
 import type { editor, IRange } from 'monaco-editor'
 import type { MarkdownDocument } from '../../../../../shared/file-listing/file-document'
+import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStore } from '@/store/index'
 import '@/lib/editor/monaco/monaco-setup'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
@@ -132,7 +133,7 @@ export default function MonacoEditor({
     [fileId]
   )
   const modelOwnerKey = useAppStore((state) => {
-    const file = state.openFiles?.find((entry) => entry.id === fileId)
+    const file = state.openFiles && firstOpenFileById(state.openFiles, fileId)
     return file ? getEditorModelOwnerKey(file, state) : unownedModelOwnerKey
   })
   const modelUri = useMemo(
