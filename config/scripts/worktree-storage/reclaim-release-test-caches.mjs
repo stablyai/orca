@@ -55,11 +55,45 @@ async function lockArtifactState(targetPath, nowMs, staleMs = 60_000) {
   if (!info.isDirectory() || info.isSymbolicLink()) {
     return 'unexpected'
   }
-  const children = await readdir(lockPath)
+  let children
+  try {
+    children = await readdir(lockPath)
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      return 'absent'
+    }
+    if (error.code === 'ENOTDIR') {
+      return 'unexpected'
+    }
+    throw error
+  }
   if (children.length > 0) {
     return 'unexpected'
   }
   return nowMs - info.mtimeMs <= staleMs ? 'active' : 'stale'
+}
+
+/** Remove a stale empty lock directory without risking recursive deletion of unexpected contents. */
+async function tryClearStaleEmptyLock(targetPath) {
+  const lockPath = `${targetPath}.lock`
+  try {
+    await rmdir(lockPath)
+    return true
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      return true
+    }
+    if (
+      error.code === 'ENOTEMPTY' ||
+      error.code === 'EEXIST' ||
+      error.code === 'ENOTDIR' ||
+      error.code === 'EBUSY' ||
+      error.code === 'EPERM'
+    ) {
+      return false
+    }
+    throw error
+  }
 }
 
 async function descend(root, parts) {
@@ -147,10 +181,16 @@ export async function reclaimReleaseTestCaches({
       report(`skip locked cache ${JSON.stringify(path)}`)
       return
     }
+    if (apply && lockState === 'stale' && !(await tryClearStaleEmptyLock(path))) {
+      result.protected += 1
+      report(`skip unexpected lock path ${JSON.stringify(`${path}.lock`)}`)
+      return
+    }
     let release
     try {
       if (apply) {
-        release = await lock(path, { realpath: false, stale: 60_000, retries: 0 })
+        // Avoid file-lock's recursive stale-rm; stale empty locks were already cleared with rmdir above.
+        release = await lock(path, { realpath: false, stale: Number.MAX_SAFE_INTEGER, retries: 0 })
       }
     } catch (error) {
       if (error.code !== 'ELOCKED') {
@@ -254,14 +294,35 @@ export async function reclaimReleaseTestCaches({
             )
           }
         }
+        const formatRootPath = join(shared, entry.name)
+        const maintenanceTarget = join(formatRootPath, 'maintenance')
+        const maintenanceLockState = await lockArtifactState(maintenanceTarget, nowMs)
+        if (maintenanceLockState === 'unexpected') {
+          result.protected += 1
+          report(`skip unexpected lock path ${JSON.stringify(`${maintenanceTarget}.lock`)}`)
+          continue
+        }
         if (!apply) {
-          await visit(join(shared, entry.name), () => {})
+          if (maintenanceLockState === 'active') {
+            result.protected += 1
+            report(`skip locked shared format ${entry.name}`)
+            continue
+          }
+          await visit(formatRootPath, () => {})
         } else {
+          if (
+            maintenanceLockState === 'stale' &&
+            !(await tryClearStaleEmptyLock(maintenanceTarget))
+          ) {
+            result.protected += 1
+            report(`skip unexpected lock path ${JSON.stringify(`${maintenanceTarget}.lock`)}`)
+            continue
+          }
           let locked = false
           try {
             await withReleaseSourceFormatLease(shared, format, visit, {
               realpath: false,
-              stale: 60_000,
+              stale: Number.MAX_SAFE_INTEGER,
               update: 10_000,
               retries: {
                 retries: 0,
@@ -280,7 +341,7 @@ export async function reclaimReleaseTestCaches({
             report(`skip locked shared format ${entry.name}`)
           }
           if (!locked && testsStopped && format < CHECKOUT_FORMAT) {
-            await removeEmptyDirectory(join(shared, entry.name))
+            await removeEmptyDirectory(formatRootPath)
           }
         }
         continue

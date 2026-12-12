@@ -122,6 +122,32 @@ it('preserves legacy entries with missing, wrong-commit, or wrong-format stamps 
   await writeFile(join(unexpectedLockDir, 'keep.txt'), 'unrelated lock dir content')
   await utimes(unexpectedLockDir, oldMtime, oldMtime)
 
+  // Live maintenance.lock skips format in both preview and apply; stale non-empty maintenance.lock preserves contents.
+  const activeFormatDir = join(shared, `format-${CHECKOUT_FORMAT - 1}`)
+  await seedStampedCheckout(join(activeFormatDir, OLD_COMMIT), OLD_COMMIT, CHECKOUT_FORMAT - 1, 60)
+  await mkdir(join(activeFormatDir, 'maintenance.lock'), { recursive: true })
+
+  const dirtyLockFormatDir = join(shared, `format-${Math.max(1, CHECKOUT_FORMAT - 3)}`)
+  await seedStampedCheckout(
+    join(dirtyLockFormatDir, OLD_COMMIT),
+    OLD_COMMIT,
+    Math.max(1, CHECKOUT_FORMAT - 3),
+    60
+  )
+  const dirtyMaintenanceLock = join(dirtyLockFormatDir, 'maintenance.lock')
+  await mkdir(dirtyMaintenanceLock, { recursive: true })
+  await writeFile(join(dirtyMaintenanceLock, 'preserve.txt'), 'do not erase')
+  await utimes(dirtyMaintenanceLock, oldMtime, oldMtime)
+
+  const preview = await reclaimReleaseTestCaches({
+    targets: { commonDirectory, worktrees: [] },
+    apply: false,
+    testsStopped: true,
+    report: () => {}
+  })
+  expect(preview.entries).toBe(0)
+  expect(preview.protected).toBe(3)
+
   const applied = await reclaimReleaseTestCaches({
     targets: { commonDirectory, worktrees: [] },
     apply: true,
@@ -129,11 +155,12 @@ it('preserves legacy entries with missing, wrong-commit, or wrong-format stamps 
     report: () => {}
   })
   expect(applied.entries).toBe(0)
-  expect(applied.protected).toBe(1)
+  expect(applied.protected).toBe(3)
   expect(await readFile(join(missingStampDir, 'user.txt'), 'utf8')).toBe('keep missing')
   expect(await readFile(join(wrongCommitDir, 'payload.txt'), 'utf8')).toBe('release-checkout-bytes')
   expect(await readFile(join(wrongFormatDir, 'payload.txt'), 'utf8')).toBe('release-checkout-bytes')
   expect(await readFile(join(unexpectedLockDir, 'keep.txt'), 'utf8')).toBe(
     'unrelated lock dir content'
   )
+  expect(await readFile(join(dirtyMaintenanceLock, 'preserve.txt'), 'utf8')).toBe('do not erase')
 })
