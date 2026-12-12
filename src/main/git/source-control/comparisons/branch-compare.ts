@@ -1,7 +1,3 @@
-import {
-  InFlightPromiseDedupe,
-  stableInFlightKey
-} from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import type {
   GitBranchCompareResult,
   GitBranchCompareSummary
@@ -9,7 +5,6 @@ import type {
 import { readBranchCompareHead } from '../../../../shared/git/branches/git-branch-compare-head'
 import { resolveWorktreeAddBaseRef } from '../../../../shared/worktree/base-refs/base-ref'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
 import { resolveWorktreeBaseCommitOid } from '../../worktrees/creation/worktree-base-ref-probe'
 import { loadBranchChangesThroughCache } from './branch-change-list-cache'
 import {
@@ -26,7 +21,6 @@ import {
 } from './compare-ref-oids'
 
 const BRANCH_COMPARE_FAILED_MESSAGE = 'Failed to load branch compare'
-const branchCompareDedupe = new InFlightPromiseDedupe<GitBranchCompareResult>()
 
 // `rev-parse --verify --quiet` exits 1 only for a missing ref; git's own failures exit 128.
 // Stderr is ignored because WSL login-shell wrappers can add noise to it.
@@ -38,23 +32,6 @@ export async function getBranchCompare(
   worktreePath: string,
   baseRef: string,
   options: GitRuntimeOptions = {}
-): Promise<GitBranchCompareResult> {
-  if (options.signal) {
-    return loadBranchCompare(worktreePath, baseRef, options)
-  }
-  const readKey = stableInFlightKey([
-    'branch-compare',
-    worktreePath,
-    baseRef,
-    ...gitRuntimeOptionsKey(options)
-  ])
-  return branchCompareDedupe.run(readKey, () => loadBranchCompare(worktreePath, baseRef, options))
-}
-
-async function loadBranchCompare(
-  worktreePath: string,
-  baseRef: string,
-  options: GitRuntimeOptions
 ): Promise<GitBranchCompareResult> {
   const summary: GitBranchCompareSummary = {
     baseRef,

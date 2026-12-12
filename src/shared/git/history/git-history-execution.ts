@@ -167,15 +167,13 @@ export async function loadGitHistoryFromExecutor(
   if (requestedToken !== undefined && !pinned) {
     return { ...empty, historyChanged: true }
   }
-  // Base ref resolution is independent of HEAD; overlap it with HEAD + current-ref probes.
-  const rawBaseRefPromise = resolveNamedRef(git, cwd, options.baseRef)
   const headOid = await resolveCommit(git, cwd, 'HEAD')
   const current = headOid ? await resolveCurrentRef(git, cwd, headOid) : undefined
   const currentRef = current?.currentRef
   const branchName = current?.branchName ?? null
   const [remoteRef, rawBaseRef] = await Promise.all([
     resolveUpstreamRef(git, cwd, branchName),
-    rawBaseRefPromise
+    resolveNamedRef(git, cwd, options.baseRef)
   ])
 
   const baseRef =
