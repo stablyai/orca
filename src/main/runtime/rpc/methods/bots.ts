@@ -75,6 +75,7 @@ export const BOT_METHODS = [
     share: SHARE_SCOPED,
     params: null,
     // webhooks: whether this host's Orca Cloud takes them, so a bot can be offered webhook.call;
+    // webhooksLocal: this host takes them itself (local webhooks), so they need no Orca Cloud sign-in;
     // threadReplies: whether it binds an event's run to its thread, for --results-to thread.
     // githubEvents2: whether it sends GitHub's newer events and label=, for trigger-options.
     // githubWorkflows: whether it sends github.workflow_finished, for trigger-options.
@@ -113,7 +114,7 @@ export const BOT_METHODS = [
         // The host's Bot options, so a phone lists its bots as this sidebar does.
         botSidebarView: normalizeBotSidebarView(runtime.getUIState().botSidebarView),
         ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
-        ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
+        ...(webhooks ? { webhooks: webhooks.advertised(), webhooksLocal: webhooks.local() } : {}),
         ...(runtime.getConnectorCloud()?.botListFacts() ?? {
           threadReplies: false,
           githubEvents2: false,

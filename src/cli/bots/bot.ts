@@ -36,6 +36,8 @@ export function callBots<TResult>(
 export type BotsListResult = {
   bots: Bot[]
   webhooks?: boolean
+  /** The host takes webhooks itself (local webhooks), so they need no Orca Cloud sign-in. */
+  webhooksLocal?: boolean
   threadReplies: boolean
   githubEvents2?: boolean
   githubWorkflows?: boolean
@@ -50,6 +52,7 @@ export type HostBot = Bot &
   Pick<
     BotConnectors,
     | 'webhooks'
+    | 'webhooksLocal'
     | 'cloudSignedOut'
     | 'signInServer'
     | 'githubEvents2'
@@ -75,6 +78,7 @@ export async function findBot(
   return {
     ...bot,
     webhooks: result.webhooks,
+    webhooksLocal: result.webhooksLocal === true,
     threadReplies: result.threadReplies,
     githubEvents2: result.githubEvents2 === true,
     githubWorkflows: result.githubWorkflows === true,
