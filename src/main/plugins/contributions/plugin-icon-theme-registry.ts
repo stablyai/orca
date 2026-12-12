@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
+import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import type { PluginThemeContribution } from '../../../shared/plugins/contributions/plugin-content-pack-contributions'
 import type {
   PluginIconThemeArtifact,
@@ -128,25 +129,25 @@ async function materialize(descriptor: IconThemeDescriptor): Promise<PluginIconT
     await import('../../../shared/plugins/artifacts/plugin-icon-theme-artifact')
   const { artifact } = descriptor
   const paths = [...new Set(pluginIconThemeIconRefs(artifact))]
-  const svgs: string[] = []
+  const svgs = await mapWithConcurrency(paths, 16, (path) =>
+    readContainedPluginArtifactText(descriptor.rootDir, path, PLUGIN_ICON_SVG_MAX_BYTES)
+  )
   let totalBytes = 0
-  for (const path of paths) {
-    const svg = await readContainedPluginArtifactText(
-      descriptor.rootDir,
-      path,
-      PLUGIN_ICON_SVG_MAX_BYTES
-    )
+  for (let i = 0; i < paths.length; i++) {
+    const svg = svgs[i]
     totalBytes += Buffer.byteLength(svg, 'utf8')
     if (totalBytes > ICON_THEME_TOTAL_SVG_MAX_BYTES) {
       throw new Error(`icon theme SVGs exceed ${ICON_THEME_TOTAL_SVG_MAX_BYTES} bytes in total`)
     }
     if (!isPlausiblePluginIconSvg(svg)) {
-      throw new Error(`${path}: not a single SVG document`)
+      throw new Error(`${paths[i]}: not a single SVG document`)
     }
-    svgs.push(svg)
   }
+  const indexByPath = new Map(paths.map((path, index) => [path, index]))
   const indexOf = (entries: Record<string, string>): Record<string, number> =>
-    Object.fromEntries(Object.entries(entries).map(([key, path]) => [key, paths.indexOf(path)]))
+    Object.fromEntries(
+      Object.entries(entries).map(([key, path]) => [key, indexByPath.get(path) ?? -1])
+    )
   return {
     id: descriptor.id,
     pluginKey: descriptor.pluginKey,

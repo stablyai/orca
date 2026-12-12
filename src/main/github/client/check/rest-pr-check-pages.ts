@@ -269,8 +269,10 @@ export async function readRestPRCheckRollup(
   options: GhExecOptions,
   pageLimit?: number
 ): Promise<unknown[]> {
-  const runs = await readRestPRCheckRuns(repository, headSha, options, true, pageLimit)
-  const statuses = await readRestPRCommitStatuses(repository, headSha, options, true, pageLimit)
-  const suites = await readRestPRCheckSuites(repository, headSha, options, true, pageLimit)
+  const [runs, statuses, suites] = await Promise.all([
+    readRestPRCheckRuns(repository, headSha, options, true, pageLimit),
+    readRestPRCommitStatuses(repository, headSha, options, true, pageLimit),
+    readRestPRCheckSuites(repository, headSha, options, true, pageLimit)
+  ])
   return restPRCheckRollupRows(runs, statuses, suites)
 }

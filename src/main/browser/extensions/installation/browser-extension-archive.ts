@@ -1,4 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises'
+import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { dirname, resolve } from 'node:path'
 import {
   isParentDirectorySegment,
@@ -61,7 +62,8 @@ export async function writeBrowserExtensionArchive(
   directory: string
 ): Promise<void> {
   const root = resolve(directory)
-  await mkdir(root, { recursive: true })
+  const validated: { target: string; data: Uint8Array }[] = []
+  const dirs = new Set<string>([root])
   for (const entry of entries) {
     const target = isSafeArchiveEntryName(entry.path)
       ? resolveInsideExtensionDirectory(root, entry.path)
@@ -69,8 +71,15 @@ export async function writeBrowserExtensionArchive(
     if (!target) {
       throw new Error(`Extension package has an unsafe file name: ${JSON.stringify(entry.path)}`)
     }
-    await mkdir(dirname(target), { recursive: true })
-    // Why 'wx': a duplicate name in the archive must fail rather than overwrite.
-    await writeFile(target, entry.data, { flag: 'wx' })
+    validated.push({ target, data: entry.data })
+    dirs.add(dirname(target))
   }
+  await mkdir(root, { recursive: true })
+  await forEachWithConcurrency([...dirs], 16, (dir) =>
+    mkdir(dir, { recursive: true }).then(() => {})
+  )
+  // Why 'wx': a duplicate name in the archive must fail rather than overwrite.
+  await forEachWithConcurrency(validated, 16, ({ target, data }) =>
+    writeFile(target, data, { flag: 'wx' })
+  )
 }

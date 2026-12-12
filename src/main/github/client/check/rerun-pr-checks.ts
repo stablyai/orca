@@ -3,6 +3,7 @@ import {
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
 import type { GitHubRerunPRChecksResult } from '../../../../shared/github/checks/check-types'
+import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
 
@@ -74,28 +75,25 @@ export async function rerunPRChecks(
     let count = 0
     await acquire()
     try {
-      for (const runId of workflowRunIds) {
-        const endpoint = options.failedOnly
-          ? `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/runs/${runId}/rerun-failed-jobs`
-          : `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/runs/${runId}/rerun`
-        await ghExecFileAsync(['api', '-X', 'POST', endpoint], {
-          ...ghOptions,
-          env: { ...process.env, GH_PROMPT_DISABLED: '1' }
-        })
-        count += 1
+      const execOptions = {
+        ...ghOptions,
+        env: { ...process.env, GH_PROMPT_DISABLED: '1' }
       }
-      for (const checkRunId of checkRunIds) {
-        await ghExecFileAsync(
-          [
-            'api',
-            '-X',
-            'POST',
+      const endpoints: string[] = [
+        ...[...workflowRunIds].map((runId) =>
+          options.failedOnly
+            ? `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/runs/${runId}/rerun-failed-jobs`
+            : `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/runs/${runId}/rerun`
+        ),
+        ...[...checkRunIds].map(
+          (checkRunId) =>
             `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${checkRunId}/rerequest`
-          ],
-          { ...ghOptions, env: { ...process.env, GH_PROMPT_DISABLED: '1' } }
         )
+      ]
+      await mapWithConcurrencyUntilFailure(endpoints, 4, async (endpoint) => {
+        await ghExecFileAsync(['api', '-X', 'POST', endpoint], execOptions)
         count += 1
-      }
+      })
       return { ok: true, count }
     } catch (err) {
       const { stderr } = extractExecError(err)
