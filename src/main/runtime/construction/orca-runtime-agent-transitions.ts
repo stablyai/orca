@@ -27,6 +27,7 @@ import {
 import { getRuntimeDesktopSurface } from './runtime-desktop-surface'
 import type { AgentStatusStoreView } from '../sidebar-inputs/workspace-facts/workspace-activity-facts-producer'
 import { subscribeHookStatusTitles } from '../terminal/layout/hook-status-title-subscription'
+import { isAuthoritativeHookTurnEndForAgent } from '../terminal/wait/tui-idle-hook-lane'
 import { TerminalWorkerTurnStops } from '../orchestration/workers/turn-stops/terminal-worker-turn-stops'
 import { createRuntimeTerminalWorkerApprovals } from '../orchestration/workers/approvals/terminal-worker-approvals'
 import type { WorkerTerminalResourceRow } from '../orchestration/terminal-authority/release/worker-terminal-ownership'
@@ -260,6 +261,20 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     )
     this.agentTransitions.subscribe((change) => this.terminalWorkerTurnStops.observe(change))
     this.agentTransitions.subscribe((change) => this.workerAutoReleaseActivity.observePane(change))
+    this.agentTransitions.subscribe((change) => {
+      if (change.kind !== 'observed' || (change.phase !== 'done' && change.phase !== 'rest')) {
+        return
+      }
+      const pty = this.getPtyRecordForPaneKey(change.paneKey)
+      const row = this.agentTransitions.latestRow(change.paneKey)
+      if (
+        pty?.connected &&
+        isAuthoritativeHookTurnEndForAgent(this.getPaneAgentForTuiIdle(pty.ptyId), row)
+      ) {
+        this.resolvePtyTuiIdleWaiters(pty, pty.ptyId)
+        this.wakePendingMailForPty(pty.ptyId)
+      }
+    })
     const saveMovedWorkerSessions = watchMovedWorkerResumeSessions(
       this,
       () => this._orchestrationDb
