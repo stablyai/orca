@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BotChatTreeChat } from './bot-chat-tree'
-import { botGroupMemberSessionIds, type BotGroup } from './bot-group'
+import { botGroupSessionIds, type BotGroup } from './bot-group'
 import {
   botActivityRowChat,
   botGroupItemInGroup,
@@ -53,19 +53,10 @@ const cinder: BotGroup = {
 }
 
 describe('group Items scope rules', () => {
-  it('resolves member sessions for local rooms, threads, former sessions, and remote members', () => {
-    expect(botGroupMemberSessionIds(harbor, { id: 'kestrel', hostId: 'local' })).toEqual([
-      'harbor-former',
-      'harbor-k',
-      'harbor-l',
-      'harbor-thread-k'
-    ])
-    // S2(a): remote paired-computer members stay unscoped until their group work can be told apart.
-    expect(botGroupMemberSessionIds(harbor, { id: 'paired', hostId: 'runtime:env-1' })).toBeNull()
-  })
+  const harborScope = [...new Set(botGroupSessionIds([harbor, ...(harbor.threads ?? [])]))].sort()
 
-  it('includes direct group, thread, former-session, and handoff items while excluding Home Chat and other groups', () => {
-    const scope = botGroupMemberSessionIds(harbor, { id: 'linden', hostId: 'local' })!
+  it('includes direct group, thread, former-session, and Home Chat handoff items while keeping cross-group handoffs in their target group', () => {
+    const scope = harborScope
     const groupItem = makeTestBotItem(1, {
       owner: { botId: 'linden', name: 'Linden' },
       chat: { kind: 'chat', id: 'harbor-l', title: 'Harbor' }
@@ -97,19 +88,38 @@ describe('group Items scope rules', () => {
       owner: { botId: 'kestrel', name: 'Kestrel' },
       chat: { kind: 'chat', id: 'cinder-k', title: 'Cinder' }
     })
+    // SF2: Asked from Harbor but addressed directly to Cinder — belongs to Cinder for items, workers, and asks alike.
+    const crossGroupItem = makeTestBotItem(8, {
+      owner: { botId: 'linden', name: 'Linden' },
+      chat: { kind: 'chat', id: 'cinder-k', title: 'Cinder' },
+      madeBy: { botId: 'kestrel', name: 'Kestrel', chatId: 'harbor-k' }
+    })
 
     const kept = filterBotItems(
-      [groupItem, threadItem, formerItem, handoffItem, cinderHandoff, homeItem, cinderItem],
+      [
+        groupItem,
+        threadItem,
+        formerItem,
+        handoffItem,
+        cinderHandoff,
+        homeItem,
+        cinderItem,
+        crossGroupItem
+      ],
       { chatIds: scope, botIds: null, needsYou: false }
     )
     expect(kept.map((i) => i.number)).toEqual([1, 2, 3, 4])
     expect(botItemInChats(handoffItem, scope)).toBe(true)
+    expect(botItemInChats(crossGroupItem, scope)).toBe(false)
+    expect(botItemInChats(crossGroupItem, ['cinder-k'])).toBe(true)
     expect(botItemInChats(homeItem, scope)).toBe(false)
 
     const harborIds = new Set(scope)
     expect(botGroupItemInGroup(handoffItem, harborIds)).toBe(true)
     expect(botGroupItemInGroup(cinderHandoff, harborIds)).toBe(false)
+    expect(botGroupItemInGroup(crossGroupItem, harborIds)).toBe(false)
     expect(botGroupItemSource(cinderHandoff, [harbor, cinder], LABELS)).toBe('Cinder')
+    expect(botGroupItemSource(crossGroupItem, [harbor, cinder], LABELS)).toBe('Cinder')
     expect(botGroupItemSource(homeItem, [harbor, cinder], LABELS)).toBe('Home Chat')
     expect(botGroupItemSource(cinderItem, [harbor, cinder], LABELS)).toBe('Cinder')
   })
@@ -141,6 +151,25 @@ describe('group Items scope rules', () => {
         {
           kind: 'dispatch',
           ref: 'disp-handoff',
+          latest: null,
+          title: null,
+          state: 'working',
+          host: null,
+          startedAt: null,
+          settledAt: null,
+          report: null,
+          pr: null
+        }
+      ]
+    })
+    const crossGroupItem = makeTestBotItem(12, {
+      owner: { botId: 'linden', name: 'Linden' },
+      chat: { kind: 'chat', id: 'cinder-k', title: 'Cinder' },
+      madeBy: { botId: 'kestrel', name: 'Kestrel', chatId: 'harbor-k' },
+      links: [
+        {
+          kind: 'dispatch',
+          ref: 'disp-cross',
           latest: null,
           title: null,
           state: 'working',
@@ -212,7 +241,7 @@ describe('group Items scope rules', () => {
         failedTotal: 0
       }
     ]
-    const byDispatch = botItemsByDispatch([linkedItem, handoffItem])
+    const byDispatch = botItemsByDispatch([linkedItem, handoffItem, crossGroupItem])
     const workerMap = botWorkerChatMap(chats)
     const lookup: BotChatLookup = {
       homeChatId: 'home-k',
@@ -234,6 +263,10 @@ describe('group Items scope rules', () => {
     )
     expect(botActivityRowChat(row({ key: 'w-handoff', dispatchId: 'disp-handoff' }), lookup)).toBe(
       'harbor-k'
+    )
+    // SF2: cross-group handoff worker agrees with item scoping (Cinder, not Harbor).
+    expect(botActivityRowChat(row({ key: 'w-cross', dispatchId: 'disp-cross' }), lookup)).toBe(
+      'cinder-k'
     )
     expect(
       botActivityRowChat(row({ key: 'w-itemless', dispatchId: 'disp-itemless' }), lookup)
@@ -257,7 +290,7 @@ describe('group Items scope rules', () => {
 
     const ctx = {
       groupHostId: 'local',
-      groupIds: new Set(botGroupMemberSessionIds(harbor, { id: 'kestrel', hostId: 'local' })!),
+      groupIds: new Set(harborScope),
       hostGroups: [harbor, cinder],
       labels: LABELS
     }
@@ -283,9 +316,26 @@ describe('group Items scope rules', () => {
         'cinder-k'
       )
     ).toBe('Cinder')
+    expect(
+      sourceOf(
+        { kind: 'session', row: row({ key: 'w-cross', dispatchId: 'disp-cross' }) },
+        'cinder-k'
+      )
+    ).toBe('Cinder')
     expect(sourceOf({ kind: 'chat' }, 'home-k')).toBe('Home Chat')
+    expect(sourceOf({ kind: 'side-chat', sessionId: 'unknown-side' }, 'unknown-side')).toBe('Chat')
     expect(sourceOf({ kind: 'connector' }, null)).toBe('Bot settings')
     expect(sourceOf({ kind: 'access' }, null)).toBe('Bot settings')
     expect(sourceOf({ kind: 'paired-ask' }, null)).toBe('Bot settings')
+    // Remote paired-computer member ask is not treated as local group even on matching session id.
+    expect(
+      botGroupNeedSource(
+        { kind: 'chat' },
+        { hostId: 'runtime:env-1', chatSessionId: 'harbor-k' },
+        ctx,
+        { chatId: 'harbor-k', chat: null },
+        lookup.itemOf
+      )
+    ).toBe('Home Chat')
   })
 })

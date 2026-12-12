@@ -9,7 +9,7 @@ describe('BotItemsStore.list chatIds handoff scoping', () => {
     store = null
   })
 
-  it('includes items handed off from a scoped group chat even when stored in Home Chat', () => {
+  it('includes Home Chat handoffs only when viaHandoff is enabled and keeps plain chatIds reads unchanged', () => {
     store = BotItemsStore.open(':memory:')
     const actor = { kind: 'bot' as const, botId: 'linden', chatId: 'home-linden' }
 
@@ -19,11 +19,23 @@ describe('BotItemsStore.list chatIds handoff scoping', () => {
         chatId: 'home-linden',
         source: { kind: 'home', title: null },
         madeBy: { botId: 'kestrel', chatId: 'harbor-kestrel' },
-        title: 'Handoff from Harbor',
+        title: 'Handoff from Harbor into Home Chat',
         status: 'planned',
         links: []
       },
       actor
+    )
+    const crossGroupHandoff = store.add(
+      {
+        ownerBotId: 'linden',
+        chatId: 'cinder-linden',
+        source: { kind: 'chat', title: 'Cinder' },
+        madeBy: { botId: 'kestrel', chatId: 'harbor-kestrel' },
+        title: 'Handoff from Harbor addressed to Cinder',
+        status: 'planned',
+        links: []
+      },
+      { kind: 'bot', botId: 'linden', chatId: 'cinder-linden' }
     )
     const direct = store.add(
       {
@@ -48,14 +60,38 @@ describe('BotItemsStore.list chatIds handoff scoping', () => {
       actor
     )
 
-    const scoped = store.list({
+    // Plain chatIds read (used by CLI --here/--chat and status-note pick) is unchanged: chat_id only.
+    const plain = store.list({
       botId: 'linden',
       chatIds: ['harbor-kestrel', 'harbor-linden'],
       statuses: ['planned', 'working', 'waiting', 'needs_you'],
       limit: 50
     })
+    expect(plain.items.map((item) => item.uid)).toEqual([direct.uid])
+    expect(plain.counts).toEqual({ working: 1 })
 
-    expect(scoped.items.map((item) => item.uid).sort()).toEqual([direct.uid, handoff.uid].sort())
-    expect(scoped.counts).toEqual({ planned: 1, working: 1 })
+    // Group Items read opts in via viaHandoff: includes Home Chat handoffs, not Cinder-addressed items.
+    const groupScoped = store.list({
+      botId: 'linden',
+      chatIds: ['harbor-kestrel', 'harbor-linden'],
+      viaHandoff: true,
+      statuses: ['planned', 'working', 'waiting', 'needs_you'],
+      limit: 50
+    })
+    expect(groupScoped.items.map((item) => item.uid).sort()).toEqual(
+      [direct.uid, handoff.uid].sort()
+    )
+    expect(groupScoped.counts).toEqual({ planned: 1, working: 1 })
+
+    // The Cinder-addressed handoff belongs to Cinder's scoped read instead.
+    const cinderScoped = store.list({
+      botId: 'linden',
+      chatIds: ['cinder-linden'],
+      viaHandoff: true,
+      statuses: ['planned', 'working', 'waiting', 'needs_you'],
+      limit: 50
+    })
+    expect(cinderScoped.items.map((item) => item.uid)).toEqual([crossGroupHandoff.uid])
+    expect(cinderScoped.counts).toEqual({ planned: 1 })
   })
 })

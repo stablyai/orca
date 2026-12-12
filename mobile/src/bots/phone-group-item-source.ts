@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
-import {
-  botGroupRoomsKey,
-  botGroupSessionIds,
-  type BotGroup
-} from '../../../src/shared/bots/bot-group'
+import { botGroupSessionIds, type BotGroup } from '../../../src/shared/bots/bot-group'
 import {
   botGroupItemInGroup,
   botGroupItemSource,
@@ -64,6 +60,9 @@ export const phoneAskChatId = (
     : null
 }
 
+const roomsKey = (g: Pick<BotGroup, 'name' | 'members' | 'formerSessionIds' | 'threads'>) =>
+  JSON.stringify([g.name, g.members, g.formerSessionIds, g.threads])
+
 export function useMobileGroupList(
   visible: boolean,
   client: RpcClient | null,
@@ -85,9 +84,7 @@ export function useMobileGroupList(
           return
         }
         const listed = groupList.interpret(reply).groups
-        setAllGroups((l) =>
-          l.map(botGroupRoomsKey).join() === listed.map(botGroupRoomsKey).join() ? l : listed
-        )
+        setAllGroups((l) => (l.map(roomsKey).join() === listed.map(roomsKey).join() ? l : listed))
         setGroupError(listed.some((e) => e.id === groupId) ? null : '')
       })
       .catch((e: unknown) => live && setGroupError(String(e)))

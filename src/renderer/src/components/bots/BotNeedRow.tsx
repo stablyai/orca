@@ -21,15 +21,6 @@ export const NeedRowBot = createContext<Bot | null>(null)
 /** The chat or place an outside ask is from in a group's Everything view. */
 export const NeedRowPlace = createContext<string | null>(null)
 
-export function NeedRowScope(p: {
-  bot?: Bot | null
-  place: string | null
-  children: React.ReactNode
-}): React.JSX.Element {
-  const placed = <NeedRowPlace.Provider value={p.place}>{p.children}</NeedRowPlace.Provider>
-  return p.bot ? <NeedRowBot.Provider value={p.bot}>{placed}</NeedRowBot.Provider> : placed
-}
-
 export type NeedKind = 'approval' | 'question' | 'sign-in' | 'access' | 'stopped'
 
 const GLYPH = 'size-3 stroke-[2.25]'

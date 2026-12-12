@@ -27,7 +27,8 @@ import type { BotNeedView } from './use-bot-now'
 import { NEEDS_YOU_CAP, needsYouFold } from '../../../../shared/bots/needs-you-fold'
 import { useApprovalReports } from './use-approval-reports'
 import { NeedsYouRowCommit, useNeedsYouFocus, useNeedsYouRefocus } from './use-needs-you-focus'
-import { NeedRow, NeedRowScope, StoppedForSignInRow, type StoppedForSignIn } from './BotNeedRow'
+import { NeedRow, NeedRowBot, NeedRowPlace, StoppedForSignInRow } from './BotNeedRow'
+import type { StoppedForSignIn } from './BotNeedRow'
 import { PairedAskNeedRow } from './BotPairedAskNeedRow'
 import { connectorNeed } from './bot-connector-need'
 import { BotGroupFacePicturesContext, BotItemFaceFolded } from './items/bot-group-face-pictures'
@@ -287,9 +288,11 @@ function MemberNeedItem(
   props: React.ComponentProps<typeof NeedItem> & { place: string | null }
 ): React.JSX.Element {
   return (
-    <NeedRowScope bot={props.bot} place={props.place}>
-      <NeedItem {...props} />
-    </NeedRowScope>
+    <NeedRowBot.Provider value={props.bot}>
+      <NeedRowPlace.Provider value={props.place}>
+        <NeedItem {...props} />
+      </NeedRowPlace.Provider>
+    </NeedRowBot.Provider>
   )
 }
 
@@ -396,9 +399,9 @@ export function BotNeedsYouSection({
                   <NeedItem bot={bot} need={row.need} itemOf={itemOf} onApproval={onApproval} />
                 )
               ) : 'stopped' in row ? (
-                <NeedRowScope place={stoppedPlace}>
+                <NeedRowPlace.Provider value={stoppedPlace}>
                   <StoppedForSignInRow row={row.stopped} />
-                </NeedRowScope>
+                </NeedRowPlace.Provider>
               ) : (
                 renderItem?.(row.item)
               )

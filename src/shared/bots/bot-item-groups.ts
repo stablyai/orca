@@ -100,13 +100,14 @@ export function botItemGroupOf(
   return isBotItemStale(item, staleDays, now) ? 'stale' : item.status
 }
 
-/** Whether an item belongs to any of `chatIds` directly or via a handoff (`madeBy.chatId`). */
+/** Whether an item belongs to any of `chatIds` directly or via a Home Chat handoff (`madeBy.chatId`). */
 export function botItemInChats(
   item: Pick<BotItem, 'chat' | 'madeBy'>,
   chatIds: readonly string[]
 ): boolean {
   return (
-    chatIds.includes(item.chat.id) || (item.madeBy != null && chatIds.includes(item.madeBy.chatId))
+    chatIds.includes(item.chat.id) ||
+    (item.chat.kind === 'home' && item.madeBy != null && chatIds.includes(item.madeBy.chatId))
   )
 }
 

@@ -27,6 +27,8 @@ export type BotItemListQuery = {
   statuses: readonly BotItemStatus[]
   /** Only these chats' items, counts included. */
   chatIds?: readonly string[]
+  /** Also include Home Chat handoffs originated from `chatIds` (`made_by.chatId`): group panel only. */
+  viaHandoff?: boolean
   /** Only these people's items (`botItemListScope`): those acting for any of these teammates'
    *  accounts, or null for the owner's; absent: everyone's. */
   actsForAccounts?: readonly string[] | null
@@ -157,9 +159,11 @@ export class BotItemsReads extends BotItemsTables {
     items: BotItemRecord[]
     counts: Partial<Record<BotItemStatus, number>>
   } {
-    const chat = query.chatIds
-      ? " AND (chat_id IN (SELECT value FROM json_each(?)) OR json_extract(made_by, '$.chatId') IN (SELECT value FROM json_each(?)))"
-      : ''
+    const chat = !query.chatIds
+      ? ''
+      : query.viaHandoff
+        ? " AND (chat_id IN (SELECT value FROM json_each(?)) OR (json_extract(source, '$.kind') = 'home' AND json_extract(made_by, '$.chatId') IN (SELECT value FROM json_each(?))))"
+        : ' AND chat_id IN (SELECT value FROM json_each(?))'
     const link = query.link
       ? ' AND uid IN (SELECT item_uid FROM item_links WHERE kind = ? AND ref = ?)'
       : ''
@@ -168,7 +172,7 @@ export class BotItemsReads extends BotItemsTables {
     const chatJson = query.chatIds ? JSON.stringify(query.chatIds) : null
     const scopeArgs = [
       query.botId,
-      ...(chatJson !== null ? [chatJson, chatJson] : []),
+      ...(chatJson !== null ? (query.viaHandoff ? [chatJson, chatJson] : [chatJson]) : []),
       ...person.args,
       ...(query.link ? [query.link.kind, query.link.ref] : [])
     ]

@@ -117,25 +117,6 @@ export function botGroupSessionIds(
   ])
 }
 
-/** Stable key for a group's name and room/member/thread session IDs (ignores chat preview churn). */
-export function botGroupRoomsKey(
-  group: Pick<BotGroup, 'name' | 'members' | 'formerSessionIds' | 'threads'>
-): string {
-  return JSON.stringify([group.name, group.members, group.formerSessionIds, group.threads])
-}
-
-/** Session IDs scoped to this group for a member: every room, thread, and former room session (so
- *  handoffs made from any room member match too); null for a remote member until its group work can
- *  be told apart. Sorted & deduplicated so moving a member to formerSessionIds keeps the query key. */
-export function botGroupMemberSessionIds(
-  group: Pick<BotGroup, 'hostId' | 'members' | 'formerSessionIds' | 'threads'>,
-  bot: { id: string; hostId?: string }
-): string[] | null {
-  return bot.hostId !== undefined && bot.hostId !== group.hostId
-    ? null
-    : [...new Set(botGroupSessionIds([group, ...(group.threads ?? [])]))].sort()
-}
-
 /** Every room's members: the original room's, then each thread's. */
 export function botGroupRoomMembers(
   group: Pick<BotGroup, 'members' | 'threads'>

@@ -47,7 +47,7 @@ const groupName = (gs: readonly BotGroup[], id: string) =>
   findBotGroupRoomOfSession(gs, id)?.group.name ?? null
 
 export const botGroupItemInGroup = (i: ScopedItem, ids: ReadonlySet<string>): boolean =>
-  ids.has(i.chat.id) || (i.madeBy != null && ids.has(i.madeBy.chatId))
+  ids.has(i.chat.id) || (i.chat.kind === 'home' && i.madeBy != null && ids.has(i.madeBy.chatId))
 
 export const botGroupItemSource = (
   i: ScopedItem,
