@@ -177,7 +177,9 @@ export async function registerCoreHandlers(
     registerUIHandlers(store, { isDashboardPopoutRenderer })
     registerLazyEmulatorHandlers((id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id))
     registerLazyWorkspacePortHandlers(store)
-    registerFilesystemHandlers(store, commitMessageAgentEnv)
+    registerFilesystemHandlers(store, commitMessageAgentEnv, (path) =>
+      runtime.beforeEditorSave(path)
+    )
     registerFilesystemWatcherHandlers()
     registerRuntimeHandlers(runtime)
     const hostsReady = registerRuntimeHostHandlers(

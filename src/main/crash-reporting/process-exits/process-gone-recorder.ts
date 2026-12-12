@@ -36,6 +36,7 @@ import {
 import { selfInitiatedTreeKillDetails } from './self-initiated-tree-kill-log'
 import { getMainProcessLifecycleIdentity } from './main-process-lifecycle-identity'
 import { captureMinidumpSignature, scheduleCrashpadDumpPrune } from '../capture/crashpad-capture'
+import { captureLinuxOomKillDetailsAtIncident } from '../memory/pre-gone-host-memory'
 import {
   capturePtyTreeMemoryAtIncident,
   renamePtyTreeMemoryDetails
@@ -236,6 +237,8 @@ export function recordProcessGoneCrash(
 
   const crashedAtMs = Date.now()
   const expectedProcessType = expectedCrashpadProcessType(event)
+  // Snapshot baseline synchronously at goneAt and read procfs/cgroupfs without blocking main.
+  const linuxOomKillDetails = captureLinuxOomKillDetailsAtIncident(goneAt)
   const recorded = store.record({
     source: event.source,
     processType: event.processType,
@@ -261,6 +264,11 @@ export function recordProcessGoneCrash(
   )
   void recorded
     .then((report) => {
+      void linuxOomKillDetails
+        .then((details) =>
+          Object.keys(details).length > 0 ? store.attachDetails(report.id, details) : undefined
+        )
+        .catch(() => {})
       void capturePtyTreeMemoryAtIncident({ allowCachedFallback: false })
         .then((details) =>
           details

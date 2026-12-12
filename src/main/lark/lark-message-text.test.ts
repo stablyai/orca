@@ -2,6 +2,24 @@ import { describe, expect, it } from 'vitest'
 import { extractLarkMessageText } from './lark-message-text'
 
 describe('extractLarkMessageText', () => {
+  it.each([
+    ['image', '{"image_key":"img_v2_fixture"}'],
+    ['file', '{"file_key":"file_v2_fixture","file_name":"example.txt"}'],
+    ['audio', '{"file_key":"file_v2_fixture","duration":2000}'],
+    ['media', '{"file_key":"file_v2_fixture","image_key":"img_v2_fixture","duration":2000}'],
+    ['sticker', '{"file_key":"file_v2_fixture"}']
+  ])('does not turn %s metadata into a prompt', (type, content) => {
+    expect(extractLarkMessageText(type, content, [])).toBeNull()
+  })
+
+  it.each([
+    ['interactive', '{"title":"Deploy","elements":[[{"tag":"text","text":"ship it"}]]}'],
+    ['share_chat', '{"chat_id":"oc_fixture"}'],
+    ['location', '{"name":"Office","longitude":"0","latitude":"0"}']
+  ])('keeps readable %s content for the agent', (type, content) => {
+    expect(extractLarkMessageText(type, content, [])).toBe(content)
+  })
+
   it('removes only the complete bot mention key and keeps line breaks', () => {
     const mentions = [
       { key: '@_user_1', openId: 'ou_bot', name: 'Scout' },

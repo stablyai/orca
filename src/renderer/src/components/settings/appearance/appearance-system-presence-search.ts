@@ -13,35 +13,27 @@ const getSystemTrayEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry
     ),
     description: translate(
       'auto.components.settings.appearance.search.4d5b9427b5',
-      'When enabled, closing the window keeps Orca running in the system tray instead of quitting.'
+      'When enabled, closing the window keeps Orca running in the system tray instead of quitting. On Linux, if a system tray host cannot be confirmed, the window is minimized instead.'
     ),
     keywords: [
-      ...translateSearchKeyword('auto.components.settings.appearance.search.tray.tray', 'tray', {
-        englishOnly: true
-      }),
+      ...translateSearchKeyword('auto.components.settings.appearance.search.tray.tray', 'tray'),
       ...translateSearchKeyword(
         'auto.components.settings.appearance.search.tray.system',
-        'system tray',
-        { englishOnly: true }
+        'system tray'
       ),
       ...translateSearchKeyword(
         'auto.components.settings.appearance.search.tray.minimize',
-        'minimize',
-        { englishOnly: true }
+        'minimize'
       ),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.tray.close', 'close', {
-        englishOnly: true
-      }),
+      ...translateSearchKeyword('auto.components.settings.appearance.search.tray.close', 'close'),
       ...translateSearchKeyword('auto.components.settings.appearance.search.e5bc35d59e', 'window'),
       ...translateSearchKeyword(
         'auto.components.settings.appearance.search.tray.notification',
-        'notification area',
-        { englishOnly: true }
+        'notification area'
       ),
       ...translateSearchKeyword(
         'auto.components.settings.appearance.search.tray.background',
-        'background',
-        { englishOnly: true }
+        'background'
       )
     ]
   }
@@ -58,9 +50,7 @@ const getMenuBarIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEntr
       ...translateSearchKeyword('settings.appearance.menuBarIcon.keyword.menuBar', 'menu bar', {
         englishOnly: true
       }),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.tray.tray', 'tray', {
-        englishOnly: true
-      }),
+      ...translateSearchKeyword('auto.components.settings.appearance.search.tray.tray', 'tray'),
       ...translateSearchKeyword('auto.components.settings.appearance.search.1f2880a9d5', 'orca'),
       ...translateSearchKeyword(
         'settings.appearance.menuBarIcon.keyword.statusItem',
@@ -72,8 +62,7 @@ const getMenuBarIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEntr
       }),
       ...translateSearchKeyword(
         'auto.components.settings.appearance.search.tray.background',
-        'background',
-        { englishOnly: true }
+        'background'
       )
     ]
   }
@@ -89,8 +78,8 @@ export function getSystemTrayEntries(
 ): SettingsSearchEntry[] {
   const show =
     options.showSystemTray ??
-    // Windows web clients report win32 but have no local tray.
-    (getRendererAppPlatform() === 'win32' && !isWebClientLocation())
+    // Web clients have no local tray.
+    (['win32', 'linux'].includes(getRendererAppPlatform()) && !isWebClientLocation())
   return show ? getSystemTrayEntryCatalog() : []
 }
 

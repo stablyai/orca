@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { useNativeChatFindQuery } from '../../viewport/find/native-chat-find-query'
 import { nativeChatUserMessageFolds } from '../../../../../../shared/native-chat/transcript/folding/native-chat-user-message-fold'
@@ -61,9 +62,7 @@ export function NativeChatUserMessageFold({
     const measure = (): void => setClampHides(clip.scrollHeight > clip.clientHeight)
     measure()
     // The pane narrowing or widening changes how many lines the text wraps to.
-    const observer = new ResizeObserver(measure)
-    observer.observe(clip)
-    return () => observer.disconnect()
+    return observeElementResize(clip, measure)
   }, [folded, lineFold, markdown])
   useLayoutEffect(() => {
     const clip = clipRef.current

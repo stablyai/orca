@@ -37,9 +37,9 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-export const MAX_UNPACKED_MAIN_CHUNKS = 24
-export const MAX_PRE_WHEN_READY_CHUNKS = 23
-export const MAX_TOTAL_MAIN_CHUNKS = 45
+export const MAX_UNPACKED_MAIN_CHUNKS = 27
+export const MAX_PRE_WHEN_READY_CHUNKS = 26
+export const MAX_TOTAL_MAIN_CHUNKS = 48
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -199,6 +199,10 @@ export function createMainChunkGrouping(): MainChunkGrouping {
             zodIsolatedWorkerIds.has(id))
         ) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-shared`)
+        } else if (sessionScannerIds.has(id) && daemonIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`)
+        } else if (sessionScannerIds.has(id) && zodFreeWorkerIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`)
         } else if (sessionScannerIds.has(id)) {
           chunkNameByModuleId.set(
             id,
@@ -206,10 +210,9 @@ export function createMainChunkGrouping(): MainChunkGrouping {
               ? `${UNPACKED_CHUNK_PREFIX}scanner-startup`
               : `${UNPACKED_CHUNK_PREFIX}session-scanner`
           )
-        } else if (
-          zodFreeWorkerIds.has(id) &&
-          (daemonIds.has(id) || cliIds.has(id) || unpackedWorkerIds.has(id))
-        ) {
+        } else if (zodFreeWorkerIds.has(id) && daemonIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`)
+        } else if (zodFreeWorkerIds.has(id) && (cliIds.has(id) || unpackedWorkerIds.has(id))) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-zodfree`)
         } else if (zodLightWorkerIds.has(id) && daemonIds.has(id)) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-zod-light`)

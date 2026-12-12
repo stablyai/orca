@@ -237,11 +237,9 @@ export function captureWebFileMutationSession(): {
     params?: unknown,
     timeoutMs?: number
   ): Promise<TResult> => {
-    const response = await callBoundRuntimeEnvelope<TResult>(method, params, timeoutMs)
-    if (!response.ok) {
-      throw new Error(response.error.message)
-    }
-    return response.result as TResult
+    return unwrapRuntimeRpcResult(
+      await callBoundRuntimeEnvelope<TResult>(method, params, timeoutMs)
+    )
   }
   return {
     resolveFilePath: (filePath) =>
