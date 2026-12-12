@@ -6,6 +6,9 @@ import {
   type UsageReadingsSnapshot
 } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import { CodexResetActionButton } from '../accounts/CodexResetCredits'
+import { useState, type ComponentProps } from 'react'
+import { Dialog } from '@/components/ui/dialog'
+import { UsageDetailsDialogFrame } from './UsageDetailsDialog'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
 import {
   buildAccountRowFromLimits,
@@ -210,61 +213,77 @@ function buildSeededSections(
   ])
 }
 
+function SeededUsageDetailsDialog({
+  lastUpdatedAt,
+  view: initialView = 'ring',
+  ...props
+}: Omit<
+  ComponentProps<typeof UsageDetailsSubContentView>,
+  'canSignIn' | 'onSignIn' | 'onManageAccounts'
+> & { lastUpdatedAt: number }) {
+  const [view, setView] = useState(initialView)
+  return (
+    <UsageDetailsDialogFrame
+      view={view}
+      onViewChange={setView}
+      hasCharts={props.sections.some((section) => !section.balanceLabel)}
+      lastUpdatedAt={lastUpdatedAt}
+    >
+      <UsageDetailsSubContentView
+        {...props}
+        view={view}
+        canSignIn={() => true}
+        onSignIn={noop}
+        onManageAccounts={noop}
+      />
+    </UsageDetailsDialogFrame>
+  )
+}
+
 export const usageDetailsNormal = defineFixture({
-  width: 560,
+  width: 1440,
   render: () => chartFixture('ring', null)
 })
 
+function resetAction(resetCreditCount: number) {
+  return (
+    <CodexResetActionButton
+      resetCreditCount={resetCreditCount}
+      isRedeemingReset={false}
+      onReset={noop}
+    />
+  )
+}
+
 export const usageDetailsAtLimitReset = defineFixture({
-  width: 680,
+  width: 1024,
   render: () => (
     <TooltipProvider>
-      <div className="flex max-h-[640px] w-[620px] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl">
-        <UsageDetailsSubContentView
+      <Dialog defaultOpen>
+        <SeededUsageDetailsDialog
           sections={buildSeededSections('remaining', 'atlimit')}
           display="remaining"
           now={NOW}
           lastUpdatedAt={NOW - 2 * MIN}
-          canSignIn={() => true}
-          onSignIn={noop}
-          onManageAccounts={noop}
-          resetActionByProvider={{
-            codex: (
-              <CodexResetActionButton
-                resetCreditCount={2}
-                isRedeemingReset={false}
-                onReset={noop}
-              />
-            ),
-            claude: (
-              <CodexResetActionButton
-                resetCreditCount={1}
-                isRedeemingReset={false}
-                onReset={noop}
-              />
-            )
-          }}
+          resetActionByProvider={{ codex: resetAction(2), claude: resetAction(1) }}
         />
-      </div>
+      </Dialog>
     </TooltipProvider>
   )
 })
 
 export const usageDetailsUsedMode = defineFixture({
-  width: 680,
+  width: 1024,
   render: () => (
     <TooltipProvider>
-      <div className="flex max-h-[640px] w-[620px] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl">
-        <UsageDetailsSubContentView
+      <Dialog defaultOpen>
+        <SeededUsageDetailsDialog
           sections={buildSeededSections('used', 'stale-missing')}
           display="used"
           now={NOW}
           lastUpdatedAt={NOW - 190 * MIN}
-          canSignIn={() => true}
-          onSignIn={noop}
-          onManageAccounts={noop}
         />
-      </div>
+      </Dialog>
     </TooltipProvider>
   )
 })
@@ -352,30 +371,19 @@ function buildSeededReadings(): UsageReadingsSnapshot {
   return { version: 1, series }
 }
 
-function chartFixture(
-  view: 'ring' | 'trend' | 'pace',
-  readings: UsageReadingsSnapshot | null,
-  width = 512
-) {
+function chartFixture(view: 'ring' | 'trend' | 'pace', readings: UsageReadingsSnapshot | null) {
   return (
     <TooltipProvider>
-      <div
-        className="flex max-h-[640px] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl"
-        style={{ width }}
-      >
-        <UsageDetailsSubContentView
+      <Dialog defaultOpen>
+        <SeededUsageDetailsDialog
           sections={buildSeededSections('remaining', 'normal')}
           display="remaining"
           view={view}
-          onAgentViewChange={noop}
           readings={readings}
           now={NOW}
           lastUpdatedAt={NOW - 2 * MIN}
-          canSignIn={() => true}
-          onSignIn={noop}
-          onManageAccounts={noop}
         />
-      </div>
+      </Dialog>
     </TooltipProvider>
   )
 }
@@ -397,14 +405,14 @@ export const usageDetailsDayOne = defineFixture({
 
 export const usageDetailsNarrow = defineFixture({
   width: 440,
-  render: () => chartFixture('trend', buildSeededReadings(), 400)
+  render: () => chartFixture('trend', buildSeededReadings())
 })
 
 export const usageDetailsRailJump = defineFixture({
   width: 560,
   render: () => chartFixture('ring', null),
-  interact: async (frame) => {
-    const button = frame.querySelector<HTMLButtonElement>('[data-usage-rail-item="opencode-go"]')
+  interact: async () => {
+    const button = document.querySelector<HTMLButtonElement>('[data-usage-rail-item="opencode-go"]')
     button?.click()
     await new Promise((resolve) => setTimeout(resolve, 450))
   }

@@ -10,10 +10,7 @@ import {
   clampWorkspaceBoardOpacity
 } from '../../../shared/workspace/status/workspace-statuses'
 import { normalizeUsagePercentageDisplay } from '../../../shared/agent-usage/display/usage-percentage-display'
-import {
-  normalizeUsageDetailsView,
-  normalizeUsageDetailsViewByAgent
-} from '../../../shared/agent-usage/display/usage-details-view'
+import { normalizeUsageDetailsView } from '../../../shared/agent-usage/display/usage-details-view'
 import { normalizeStatusBarUsageMode } from '../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
 import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
@@ -69,7 +66,6 @@ export function getPersistedUI(
     statusBarUsageMode: normalizeStatusBarUsageMode(state.ui?.statusBarUsageMode),
     statusBarUsageFormat: normalizeStatusBarUsageFormat(state.ui?.statusBarUsageFormat),
     usageDetailsView: normalizeUsageDetailsView(state.ui?.usageDetailsView),
-    usageDetailsViewByAgent: normalizeUsageDetailsViewByAgent(state.ui?.usageDetailsViewByAgent),
     statusBarCompactChangeNoticeDismissed:
       state.ui?.statusBarCompactChangeNoticeDismissed !== false,
     trayMinimizeNoticeShown: state.ui?.trayMinimizeNoticeShown === true,

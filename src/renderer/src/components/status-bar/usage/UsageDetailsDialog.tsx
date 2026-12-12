@@ -1,33 +1,32 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
-import {
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger
-} from '@/components/ui/dropdown-menu'
+import React, { useEffect, useMemo, useState } from 'react'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../store/index'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  AntigravityAccountUsage,
+  ProviderRateLimits
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { LOCAL_USAGE_READINGS_HOST_ID } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   emptyClaudeAccountsState,
   emptyCodexAccountsState
 } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { isUsageDialogTarget } from './ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 import { canOfferReset } from './usage-row-actions'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
-import { buildUsageDetailsSubmenuData } from './usage-details-readings-fallback'
-import { useUsageDetailsChartState } from './UsageDetailsViewPicker'
 import {
-  USAGE_DETAILS_MIN_WIDTH,
-  USAGE_DETAILS_MIN_WIDTH_WITH_RAIL,
-  useUsageDetailsSubmenuLayout
-} from './usage-details-submenu-layout'
+  buildUsageDetailsSubmenuData,
+  hasUsageDetailsChart
+} from './usage-details-readings-fallback'
+import { useUsageDetailsChartState } from './UsageDetailsViewPicker'
+import { UsageDetailsDialogHeader } from './UsageDetailsControls'
+import { useResetCountdownClock } from './useResetCountdownClock'
 import { getOwnerAccountRows } from '../accounts/owner-account-rows'
 import { useProviderAccountList } from '../accounts/use-provider-account-list'
 import {
@@ -66,29 +65,35 @@ const EMPTY_CODEX_LIMITS: ProviderRateLimits = {
   error: null
 }
 
-/** Submenu trigger + popover mounted at the bottom of UsageRosterPanel. */
-export function UsageDetailsSubmenu({
+export function UsageDetailsDialog({
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
   providers,
   ownerUsage,
   display,
-  now,
-  disabled = false,
   canSignIn,
   onSignIn,
   onManageAccounts
 }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onCloseAutoFocus: (event: Event) => void
   providers: readonly ProviderRateLimits[]
   ownerUsage: OwnerUsageRateLimits
   display: UsagePercentageDisplay
-  now: number
-  disabled?: boolean
   canSignIn: (provider: ProviderId) => boolean
   onSignIn: (provider: ProviderId) => void
   onManageAccounts: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
-  const triggerRef = useRef<HTMLDivElement>(null)
+  const now = useResetCountdownClock(
+    open
+      ? providers.flatMap((provider) =>
+          getUsageWindowSections(provider).map((section) => section.window?.resetsAt)
+        )
+      : []
+  )
   const settings = useAppStore((s) => s.settings)
   const fetchInactiveCodex = useAppStore((s) => s.fetchInactiveCodexAccountUsage)
   const fetchInactiveClaude = useAppStore((s) => s.fetchInactiveClaudeAccountUsage)
@@ -105,18 +110,71 @@ export function UsageDetailsSubmenu({
   const runtimeTarget = owner?.target ?? { kind: 'local' as const }
   const envId = runtimeTargetEnvironmentId(runtimeTarget)
   const wslHostDistro = owner?.wslHostDistro ?? null
+  const antigravityTarget = ownerUsage.rateLimits.antigravityTarget
+  const antigravityRuntime = wslHostDistro ? 'wsl' : (antigravityTarget?.runtime ?? 'host')
+  const antigravityDistro = wslHostDistro ?? antigravityTarget?.wslDistro ?? null
+  const antigravityProvider = providers.find((provider) => provider.provider === 'antigravity')
+  const streamedRoster = ownerUsage.rateLimits.antigravityAccounts
+  const needsAntigravityRoster =
+    Boolean(antigravityProvider) &&
+    !antigravityProvider?.usageMetadata?.unverifiableOwner &&
+    !streamedRoster?.length &&
+    !ownerUsage.remoteUnreachable
+  const [rosterRead, setRosterRead] = useState<{
+    key: string
+    accounts?: AntigravityAccountUsage[] | null
+  } | null>(null)
+  const rosterKey = `${antigravityRuntime}:${antigravityDistro ?? ''}`
+  const roster = rosterRead?.key === rosterKey ? rosterRead : null
+  const antigravityRoster = roster?.accounts
+  if (open && streamedRoster?.length && (!roster || antigravityRoster)) {
+    setRosterRead({ key: rosterKey })
+  }
+  const waitingForRoster = owner !== null && needsAntigravityRoster && !roster
+
+  // Why: the saved roster sizes the account list before quota readings arrive.
+  useEffect(() => {
+    if (!open || !owner || !waitingForRoster) {
+      return
+    }
+    let cancelled = false
+    void callRuntimeRpc<{ accountIds: string[] }>(
+      owner.target,
+      'accounts.antigravityList',
+      { runtime: antigravityRuntime, wslDistro: antigravityDistro, rosterOnly: true },
+      { timeoutMs: 2_000 }
+    )
+      .then(({ accountIds }) =>
+        accountIds.map((accountId) => ({
+          accountId,
+          email: null,
+          active: false,
+          rateLimits: null
+        }))
+      )
+      .catch(() => null)
+      .then((accounts) => {
+        if (!cancelled) {
+          setRosterRead({ key: rosterKey, accounts })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open, owner, waitingForRoster, antigravityRuntime, antigravityDistro, rosterKey])
+
   const chartState = useUsageDetailsChartState(open, envId ?? LOCAL_USAGE_READINGS_HOST_ID)
   const isRemote = envId !== null
   const localEnabled = owner !== null && (!ownerUsage.remoteOwner || wslHostDistro !== null)
 
-  const { accounts: localCodex, loadAccounts: loadCodex } = useProviderAccountList(
+  const { accounts: localCodex } = useProviderAccountList(
     'codex',
     runtimeTarget,
     codexSyncKey,
     EMPTY_CODEX_ACCOUNTS,
     localEnabled
   )
-  const { accounts: localClaude, loadAccounts: loadClaude } = useProviderAccountList(
+  const { accounts: localClaude } = useProviderAccountList(
     'claude',
     runtimeTarget,
     claudeSyncKey,
@@ -124,21 +182,12 @@ export function UsageDetailsSubmenu({
     localEnabled
   )
 
-  const handleOpenChange = useCallback(
-    (nextOpen: boolean): void => {
-      setOpen(nextOpen)
-      if (!nextOpen) {
-        return
-      }
-      if (localEnabled) {
-        void loadCodex().catch(() => {})
-        void loadClaude().catch(() => {})
-        void fetchInactiveCodex()
-        void fetchInactiveClaude()
-      }
-    },
-    [fetchInactiveClaude, fetchInactiveCodex, loadClaude, loadCodex, localEnabled]
-  )
+  useEffect(() => {
+    if (open && localEnabled) {
+      void fetchInactiveCodex()
+      void fetchInactiveClaude()
+    }
+  }, [open, localEnabled, fetchInactiveCodex, fetchInactiveClaude])
 
   const codexProvider = providers.find((p) => p.provider === 'codex') ?? null
   const claudeProvider = providers.find((p) => p.provider === 'claude') ?? null
@@ -225,6 +274,7 @@ export function UsageDetailsSubmenu({
         ? buildUsageDetailsSubmenuData({
             providers,
             ownerUsage,
+            antigravityRoster: antigravityRoster ?? undefined,
             codexInfo,
             claudeInfo,
             display,
@@ -235,6 +285,7 @@ export function UsageDetailsSubmenu({
           })
         : { sections: [], lastUpdatedAt: null, isUpdating: false },
     [
+      antigravityRoster,
       chartState.readings,
       claudeInfo,
       codexInfo,
@@ -248,13 +299,6 @@ export function UsageDetailsSubmenu({
     ]
   )
 
-  const hasRail = sections.length > 1
-  const submenuLayout = useUsageDetailsSubmenuLayout(
-    open,
-    triggerRef,
-    hasRail ? USAGE_DETAILS_MIN_WIDTH_WITH_RAIL : USAGE_DETAILS_MIN_WIDTH
-  )
-
   const codexConfirmAccountLabel = ownerUsage.remoteOwner
     ? codexInfo.group?.targets.find((item) => item.id === codexReset.confirmedResetAccountId)?.label
     : codexInfo.rosterKnown
@@ -262,44 +306,33 @@ export function UsageDetailsSubmenu({
       : undefined
 
   return (
-    <DropdownMenuSub open={open} onOpenChange={handleOpenChange}>
-      <DropdownMenuSubTrigger ref={triggerRef} disabled={disabled} variant="roster-row" hideChevron>
-        {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
-        <ChevronRight size={14} className="text-muted-foreground" />
-      </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent
-        {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
-        sideOffset={submenuLayout?.sideOffset ?? 0}
-        collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
-        variant="picker"
-        style={submenuLayout ? { maxWidth: submenuLayout.maxWidth } : undefined}
-        className={cn(
-          'flex max-w-[calc(100vw-1rem)] max-h-[min(640px,calc(100vh-4rem))] flex-col overflow-hidden',
-          hasRail ? 'w-[min(512px,calc(100vw-1rem))]' : 'w-[min(460px,calc(100vw-1rem))]'
-        )}
-        onInteractOutside={(event) => {
-          if (isUsageDialogTarget(event.target)) {
-            event.preventDefault()
-          }
-        }}
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <UsageDetailsDialogFrame
+        view={chartState.view}
+        onViewChange={chartState.setView}
+        hasCharts={!waitingForRoster && sections.some(hasUsageDetailsChart)}
+        lastUpdatedAt={lastUpdatedAt}
+        isUpdating={waitingForRoster || isUpdating}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
-        <UsageDetailsSubContentView
-          sections={sections}
-          display={display}
-          view={chartState.legacyGlobalView}
-          viewByAgent={chartState.viewByAgent}
-          onAgentViewChange={chartState.setViewForAgent}
-          readings={chartState.readings}
-          readingsHostId={envId ?? LOCAL_USAGE_READINGS_HOST_ID}
-          now={now}
-          lastUpdatedAt={lastUpdatedAt}
-          isUpdating={isUpdating}
-          canSignIn={canSignIn}
-          onSignIn={onSignIn}
-          onManageAccounts={onManageAccounts}
-          resetActionByProvider={{ codex: codexResetButton, claude: claudeReset.rowAction }}
-        />
-      </DropdownMenuSubContent>
+        {waitingForRoster ? (
+          <div className="h-24" aria-busy="true" />
+        ) : (
+          <UsageDetailsSubContentView
+            sections={sections}
+            reserveAntigravityAccounts={antigravityRoster === null}
+            display={display}
+            view={chartState.view}
+            readings={chartState.readings}
+            readingsHostId={envId ?? LOCAL_USAGE_READINGS_HOST_ID}
+            now={now}
+            canSignIn={canSignIn}
+            onSignIn={onSignIn}
+            onManageAccounts={onManageAccounts}
+            resetActionByProvider={{ codex: codexResetButton, claude: claudeReset.rowAction }}
+          />
+        )}
+      </UsageDetailsDialogFrame>
       {codexProvider ? (
         <CodexResetConfirmation
           open={codexReset.resetConfirmOpen}
@@ -313,6 +346,45 @@ export function UsageDetailsSubmenu({
         />
       ) : null}
       {claudeReset.dialog}
-    </DropdownMenuSub>
+    </Dialog>
+  )
+}
+
+export function UsageDetailsDialogFrame({
+  children,
+  onCloseAutoFocus,
+  ...header
+}: React.ComponentProps<typeof UsageDetailsDialogHeader> & {
+  onCloseAutoFocus?: (event: Event) => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <DialogContent
+      {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+      showCloseButton={false}
+      aria-describedby={undefined}
+      surface="panel"
+      className="flex max-h-[min(820px,90vh)] w-[min(980px,calc(100vw-3rem))] flex-col overflow-hidden sm:max-w-none"
+      overlayClassName="group/usage-details"
+      onOpenAutoFocus={(event) => {
+        if (event.target instanceof HTMLElement) {
+          event.preventDefault()
+          event.target.focus()
+        }
+      }}
+      onCloseAutoFocus={onCloseAutoFocus}
+      onInteractOutside={(event) => {
+        if (
+          isUsageDialogTarget(event.target) &&
+          event.target instanceof Element &&
+          !event.target.classList.contains('group/usage-details')
+        ) {
+          event.preventDefault()
+        }
+      }}
+    >
+      <UsageDetailsDialogHeader {...header} />
+      {children}
+    </DialogContent>
   )
 }

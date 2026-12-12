@@ -14,20 +14,15 @@ import {
 
 export function RunOutCaption({
   wp,
-  anyLoading,
+  reading,
   now
 }: {
   wp: UsageDetailsWindowPool
-  anyLoading: boolean
+  reading: boolean
   now: number
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  if (anyLoading) {
-    return (
-      <span className="mt-0.5 inline-block h-[9px] w-[92px] animate-pulse rounded bg-foreground/10 motion-reduce:animate-none" />
-    )
-  }
   const { estimate } = wp
   if (estimate.kind === 'out') {
     return (
@@ -59,7 +54,9 @@ export function RunOutCaption({
       ? t('auto.components.status.bar.UsageDetails.tooEarly', 'Too early to estimate')
       : estimate.kind === 'lasts'
         ? t('auto.components.status.bar.UsageDetails.lastsUntilReset', 'Lasts until reset')
-        : t('auto.components.status.bar.UsageDetails.noReading', 'No reading')
+        : reading
+          ? t('auto.components.status.bar.UsageDetails.readingUsage', 'Reading usage…')
+          : t('auto.components.status.bar.UsageRosterPanel.usageUnavailable', 'Usage unavailable')
   return <span className="text-muted-foreground">{copy}</span>
 }
 
@@ -78,7 +75,7 @@ export function RowFactsTooltipContent({
     return (
       <span>
         {account.errorMessage ||
-          t('auto.components.status.bar.UsageDetails.noReading', 'No reading')}
+          t('auto.components.status.bar.UsageRosterPanel.usageUnavailable', 'Usage unavailable')}
       </span>
     )
   }

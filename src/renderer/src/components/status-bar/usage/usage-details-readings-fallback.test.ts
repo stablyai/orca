@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import {
   buildUsageReadingSeriesKey,
   type UsageReadingsSnapshot
 } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
+import {
+  buildUsageDetailsSubmenuData,
+  hasUsageDetailsChart
+} from './usage-details-readings-fallback'
 import { hydrateLimitsFromReadings } from './usage-details-history-fill'
 
 const HOUR_SEC = 3600
@@ -68,4 +73,42 @@ describe('hydrateLimitsFromReadings', () => {
     expect(hydrateLimitsFromReadings('codex', 'unknown', 'local', snapshot, NOW_MS)).toBeNull()
     expect(hydrateLimitsFromReadings('codex', 'hotel', 'local', null, NOW_MS)).toBeNull()
   })
+})
+
+it('keeps the saved account count and a balance-only section before the first readings', () => {
+  const antigravity = {
+    provider: 'antigravity',
+    status: 'fetching',
+    session: null,
+    weekly: null,
+    updatedAt: 0,
+    error: null
+  } as const
+  const deepseek = { ...antigravity, provider: 'deepseek' } as const
+  const antigravityRoster = [
+    { accountId: 'one', email: 'one@example.test', active: true, rateLimits: null },
+    { accountId: 'two', email: 'two@example.test', active: false, rateLimits: null }
+  ]
+  const emptyAccountInfo = { rosterKnown: false, inactiveAccounts: [] }
+  const { sections } = buildUsageDetailsSubmenuData({
+    providers: [antigravity, deepseek],
+    ownerUsage: {
+      owner: null,
+      accounts: null,
+      remoteOwner: null,
+      rateLimits: createEmptyRateLimitState({ antigravity, deepseek }),
+      refreshRemote: null
+    },
+    antigravityRoster,
+    codexInfo: emptyAccountInfo,
+    claudeInfo: emptyAccountInfo,
+    display: 'remaining',
+    hostId: 'local',
+    readings: null,
+    now: NOW_MS,
+    t: (_key, fallback) => fallback
+  })
+  const charts = sections.filter(hasUsageDetailsChart)
+  expect(charts.map(({ provider }) => provider)).toEqual(['antigravity'])
+  expect(charts[0]?.accounts.map(({ id }) => id)).toEqual(['one', 'two'])
 })

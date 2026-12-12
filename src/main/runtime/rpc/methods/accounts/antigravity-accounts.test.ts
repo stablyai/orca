@@ -101,6 +101,22 @@ async function accounts() {
   return { ...native, a: id('a'), b: id('b') }
 }
 
+it('returns the saved usage roster when reading the live login fails', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  vi.mocked(host.backend.read).mockRejectedValue(new Error('Login unavailable'))
+  const list = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityList'
+  )!
+  if ('stream' in list) {
+    throw new Error('list streams')
+  }
+  expect(await list.handler({ runtime: 'host', rosterOnly: true }, context)).toEqual({
+    selectedAccountId: null,
+    accountIds: [host.a, host.b]
+  })
+})
+
 it("selecting another host account lists the host agy catalog again and leaves Orca's homes fresh", async () => {
   const host = await accounts()
   agy.set('host', host.service)
