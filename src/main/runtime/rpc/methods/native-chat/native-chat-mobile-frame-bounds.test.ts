@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import type { SubscribeNativeChatTranscriptArgs } from '../../../../native-chat/transcript-watching/transcript-watch-contract'
 import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
+import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../../../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { eraseRpcMethods, type RpcContext } from '../../core'
 import { NATIVE_CHAT_METHODS } from './native-chat'
@@ -51,6 +52,10 @@ function mobile(): RpcContext {
   return { runtime: new OrcaRuntimeService(), clientKind: 'mobile', connectionId: 'c1' }
 }
 
+function runtimeClient(): RpcContext {
+  return { runtime: new OrcaRuntimeService(), clientKind: 'runtime', connectionId: 'c1' }
+}
+
 type Frame = {
   type: string
   messages?: NativeChatMessage[]
@@ -73,20 +78,27 @@ async function readPage(
   return (await read.handler({ ...params, capabilities }, mobile())) as Frame
 }
 
-async function subscribe(
-  sourceOrder: boolean,
-  resumeAfter?: { id: string; transcriptOrder: number; timestamp: number | null }
-): Promise<Frame[]> {
+async function stream(params: Record<string, unknown>, context: RpcContext): Promise<Frame[]> {
   const method = METHODS.find((candidate) => candidate.name === 'nativeChat.subscribe')
   if (!method || !('stream' in method)) {
     throw new Error('nativeChat.subscribe missing')
   }
   const frames: Frame[] = []
-  const capabilities = sourceOrder ? { transcriptSourceOrder: 1 } : {}
-  const params = { agent: 'claude', sessionId: 's', capabilities, resumeAfter }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler emits transcript frames.
-  await method.handler(params, mobile(), (frame) => frames.push(frame as Frame))
+  await method.handler(params, context, (frame) => frames.push(frame as Frame))
   return frames
+}
+
+function subscribe(
+  sourceOrder: boolean,
+  resumeAfter?: { id: string; transcriptOrder: number; timestamp: number | null }
+): Promise<Frame[]> {
+  const capabilities = sourceOrder ? { transcriptSourceOrder: 1 } : {}
+  return stream({ agent: 'claude', sessionId: 's', capabilities, resumeAfter }, mobile())
+}
+
+function subscribeOpenCode(capabilities: Record<string, 1>): Promise<Frame[]> {
+  return stream({ agent: 'opencode', sessionId: 's', capabilities }, runtimeClient())
 }
 
 // The size the mobile shell checks: the whole frame inside its bridge event envelope.
@@ -168,6 +180,41 @@ describe('nativeChat mobile frame bounds', () => {
       expect(bridgeEventBytes(frame)).toBeLessThanOrEqual(MOBILE_BRIDGE_MAX_FRAME_BYTES)
     }
     expect(frames.flatMap((frame) => frame.messages ?? [])).toEqual(rows.slice(2))
+  })
+
+  it('only offers in-place updates to clients that ask for them', async () => {
+    await subscribeOpenCode({})
+    expect(watched.args?.onUpdate).toBeUndefined()
+  })
+
+  it('splits in-place updates under the remote frame budget', async () => {
+    const frames = await subscribeOpenCode({ transcriptInPlaceUpdates: 1 })
+    const rows = Array.from({ length: 6 }, (_, index) => ({
+      ...row(index),
+      blocks: [{ type: 'text' as const, text: 'x'.repeat(600_000) }]
+    }))
+    const huge = { ...row(6), blocks: [{ type: 'text' as const, text: 'x'.repeat(5_000_000) }] }
+    watched.args?.onUpdate?.([...rows, huge])
+
+    expect(frames.length).toBeGreaterThan(1)
+    for (const frame of frames) {
+      expect(frame.type).toBe('updated')
+      expect(Buffer.byteLength(JSON.stringify(frame.messages))).toBeLessThanOrEqual(
+        HISTORY_PAGE_CONTENT_BUDGET_BYTES
+      )
+    }
+    const sent = frames.flatMap((frame) => frame.messages ?? [])
+    expect(sent.slice(0, -1)).toEqual(rows)
+    expect(sent.at(-1)).toMatchObject({ id: 'row-6', role: 'assistant' })
+  })
+
+  it('keeps appended oversized rows as the system placeholder', async () => {
+    const frames = await subscribeOpenCode({ transcriptInPlaceUpdates: 1 })
+    const huge = { ...row(6), blocks: [{ type: 'text' as const, text: 'x'.repeat(5_000_000) }] }
+    watched.args?.onAppend([huge])
+
+    const sent = frames.flatMap((frame) => frame.messages ?? [])
+    expect(sent).toMatchObject([{ id: 'row-6', role: 'system' }])
   })
 
   it('delivers a lone row that fits the frame cap instead of a placeholder', async () => {

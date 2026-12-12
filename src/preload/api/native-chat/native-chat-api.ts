@@ -40,7 +40,7 @@ export type NativeChatSubscriptionFrame =
       messages: NativeChatMessage[]
       lifecycle?: NativeChatTurnLifecycle
     }
-  /** Desktop-only: rows already shown, rewritten in place under the same ids. */
+  /** Rows already shown, rewritten in place under the same ids. */
   | { type: 'updated'; messages: NativeChatMessage[] }
 
 export type NativeChatAppendedPayload = {

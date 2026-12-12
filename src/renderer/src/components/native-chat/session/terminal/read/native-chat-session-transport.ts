@@ -110,7 +110,11 @@ function createRuntimeNativeChatTransport(environmentId: string): NativeChatSess
                 sessionId,
                 transcriptPath,
                 limit,
-                capabilities: { transcriptPending: 1, transcriptSourceOrder: 1 }
+                capabilities: {
+                  transcriptPending: 1,
+                  transcriptSourceOrder: 1,
+                  transcriptInPlaceUpdates: 1
+                }
               },
               timeoutMs: 15_000
             },
@@ -145,6 +149,11 @@ function createRuntimeNativeChatTransport(environmentId: string): NativeChatSess
                 const lifecycle = parseRuntimeNativeChatTurnLifecycle(frame?.lifecycle)
                 // Pending frames stop the spinner without claiming a settled initial transcript.
                 const pending = frame?.pending === true
+                if (frame?.type === 'updated' && Array.isArray(frame.messages)) {
+                  // Rewrites of rows the client already shows must not reset its scroll anchor.
+                  onFrame({ type: 'updated', messages: frame.messages })
+                  return
+                }
                 if (
                   (frame?.type === 'appended' ||
                     frame?.type === 'snapshot' ||

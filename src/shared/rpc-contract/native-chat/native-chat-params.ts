@@ -30,7 +30,9 @@ export const NativeChatSession = lazyZodSchema(() =>
     capabilities: z
       .object({
         transcriptPending: z.literal(1).optional(),
-        transcriptSourceOrder: z.literal(1).optional()
+        transcriptSourceOrder: z.literal(1).optional(),
+        // Rows rewritten under the same ids arrive as `updated` frames instead of full replacements.
+        transcriptInPlaceUpdates: z.literal(1).optional()
       })
       .optional(),
     beforeOffset: z.number().int().nonnegative().optional(),

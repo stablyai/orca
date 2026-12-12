@@ -8,11 +8,11 @@ import { boundJournalKeyComponent } from '../../../../../shared/agent-session/jo
 import type { NativeChatTranscriptAgent } from '../../../../../shared/native-chat/native-chat-agent-support'
 import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../../../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
 
-function oversizedRow(message: NativeChatMessage): NativeChatMessage {
+function oversizedRow(message: NativeChatMessage, preserveRole = false): NativeChatMessage {
   const { text, presentation } = agentSessionHostStatusBody('history-item-too-large')
   return {
     id: boundJournalKeyComponent(nativeChatSemanticRowId(message)),
-    role: 'system',
+    role: preserveRole ? message.role : 'system',
     blocks: [{ type: 'text', text, presentation }],
     timestamp: message.timestamp,
     source: message.source,
@@ -85,14 +85,16 @@ export function boundNativeChatRpcPageByBytes(
 
 export function nativeChatRpcAppendBatches(
   messages: readonly NativeChatMessage[],
-  budgetBytes: number
+  budgetBytes: number,
+  preserveOversizedRole = false
 ): NativeChatMessage[][] {
   const batches: NativeChatMessage[][] = []
   let batch: NativeChatMessage[] = []
   let bytes = 2
   for (const group of rowGroups(messages)) {
     const whole = groupBytes(group)
-    const bounded = 2 + whole > budgetBytes ? [oversizedRow(group[0])] : group
+    const bounded =
+      2 + whole > budgetBytes ? [oversizedRow(group[0], preserveOversizedRole)] : group
     const size = bounded === group ? whole : groupBytes(bounded)
     if (batch.length > 0 && bytes + size > budgetBytes) {
       batches.push(batch)
@@ -106,4 +108,15 @@ export function nativeChatRpcAppendBatches(
     batches.push(batch)
   }
   return batches
+}
+
+/** Streamed rows as frame batches under the budget, or one frame when the stream is unbounded. */
+export function nativeChatRpcStreamBatches(
+  messages: NativeChatMessage[],
+  budgetBytes: number | undefined,
+  preserveOversizedRole = false
+): NativeChatMessage[][] {
+  return messages.length > 0 && budgetBytes !== undefined
+    ? nativeChatRpcAppendBatches(messages, budgetBytes, preserveOversizedRole)
+    : [messages]
 }
