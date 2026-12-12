@@ -285,6 +285,7 @@ export function AppWorkspaceShell(props: {
                 <AppRail
                   listVisible={layout.showSidebar && layout.sidebarOpen}
                   style={layout.leftSidebarStyle}
+                  orientation={topDockActive ? 'horizontal' : 'vertical'}
                 />
               }
               list={

@@ -8,7 +8,7 @@ export function useTopDockedSidebarHeight(active: boolean): {
   style: React.CSSProperties | undefined
   onResizeStart: (event: React.MouseEvent) => void
 } {
-  const [height, setHeight] = useState(240)
+  const [height, setHeight] = useState(300)
   const { containerRef, onResizeStart } = useSidebarResize<HTMLDivElement>({
     isOpen: active,
     axis: 'y',

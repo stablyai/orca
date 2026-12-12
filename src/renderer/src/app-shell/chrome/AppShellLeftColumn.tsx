@@ -38,6 +38,26 @@ export function AppShellLeftColumn({
 }): React.JSX.Element {
   const railOn = layout.appRailVisible
   const { shouldMount, isFloating } = layout.leftTitlebarChromeLayout
+  if (placement === 'top') {
+    return (
+      <div
+        key="left-column"
+        data-app-left-column=""
+        data-sidebar-tinted={layout.sidebarOpen && layout.leftSidebarStyle ? '' : undefined}
+        className="relative flex h-(--top-sidebar-height) w-full shrink-0 flex-col"
+      >
+        {shouldMount || railOn ? (
+          <div className="flex w-full min-h-0 shrink-0 flex-row items-center border-b border-worktree-sidebar-border">
+            {shouldMount ? <div className="shrink-0">{titlebarLeftControls}</div> : null}
+            {railOn ? <div className="flex min-w-0 flex-1 flex-row">{rail}</div> : null}
+          </div>
+        ) : null}
+        <div className="flex min-h-0 w-full flex-1 flex-col" data-left-column-list="">
+          {list}
+        </div>
+      </div>
+    )
+  }
   const listInColumn = layout.showSidebar && (railOn || shouldMount)
   const listDirect = layout.showSidebar && !railOn && !shouldMount
   // The header follows the chrome layout, not the list's slot: with the rail on the list is always in the column.
@@ -85,16 +105,8 @@ export function AppShellLeftColumn({
         data-sidebar-tinted={layout.sidebarOpen && layout.leftSidebarStyle ? '' : undefined}
         className={
           railOn
-            ? `relative flex min-h-0 shrink-0 flex-row${
-                placement === 'top' ? ' w-full h-(--top-sidebar-height)' : ''
-              }`
-            : `flex min-h-0 flex-col shrink-0${
-                placement === 'top'
-                  ? ' w-full h-(--top-sidebar-height)'
-                  : layout.sidebarOpen
-                    ? ''
-                    : ' relative w-0 overflow-visible'
-              }`
+            ? 'relative flex min-h-0 shrink-0 flex-row'
+            : `flex min-h-0 flex-col shrink-0${layout.sidebarOpen ? '' : ' relative w-0 overflow-visible'}`
         }
       >
         {header}
@@ -132,15 +144,7 @@ export function AppShellLeftColumn({
   return (
     <>
       {column}
-      {listDirect ? (
-        <Fragment key="worktree-list-direct">
-          {placement === 'top' ? (
-            <div className="flex min-h-0 w-full h-(--top-sidebar-height)">{list}</div>
-          ) : (
-            list
-          )}
-        </Fragment>
-      ) : null}
+      {listDirect ? <Fragment key="worktree-list-direct">{list}</Fragment> : null}
     </>
   )
 }

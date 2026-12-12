@@ -5,8 +5,7 @@ import {
   TouchSensor,
   pointerWithin,
   useSensor,
-  useSensors,
-  type Modifier
+  useSensors
 } from '@dnd-kit/core'
 import { useAppStore } from '@/store/index'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -14,11 +13,17 @@ import { useSidebarResize } from '@/hooks/useSidebarResize'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
 import { setSidebarLiveWidth } from './chrome/sidebar-live-width'
-import SetupScriptPromptCard from './setup-script-prompts/SetupScriptPromptCard'
 import WorktreeList from './worktree-list/listing/WorktreeList'
 import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
 import HiddenProjectsSection from './hidden-projects/HiddenProjectsSection'
-import SidebarToolbar from './chrome/SidebarToolbar'
+import { SidebarFooter } from './SidebarFooter'
+import {
+  SIDEBAR_MIN_WIDTH,
+  SIDEBAR_MAX_WIDTH,
+  WORKTREE_SIDEBAR_RESIZE_HANDLE_CLASS_NAME,
+  WORKTREE_SIDEBAR_RESIZE_HANDLE_UNDER_DRAWER_CLASS_NAME,
+  sidebarSectionDragModifiers
+} from './sidebar-layout-constants'
 import WorkspaceKanbanDrawer from './workspace-board/surface/WorkspaceKanbanDrawer'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { cn } from '@/lib/class-names'
@@ -29,7 +34,6 @@ import { useWorkspaceBoardPanel } from './workspace-board/surface/useWorkspaceBo
 import { useWorkspaceRevealBodyRedirect } from './worktree-list/navigation/use-workspace-reveal-body-redirect'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { SidebarActivityBody } from './sidebar-activity-body'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
@@ -37,6 +41,7 @@ import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/Stal
 import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
+import { SidebarTopBand } from './SidebarTopBand'
 import { SidebarSectionDragOverlay } from './SidebarSectionDragOverlay'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { useBotsEnabled } from '@/lib/bot-catalog'
@@ -53,38 +58,7 @@ import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-l
 import { SidebarModalHost } from './SidebarModalHost'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
-
-const SidebarBotsSection = lazyWithRetry(() =>
-  import('@/components/bots/SidebarBotsSection').then((module) => ({
-    default: module.SidebarBotsSection
-  }))
-)
-
-const AgentDashboardSidebarHost = lazyWithRetry(
-  () => import('../dashboard/sidebar/AgentDashboardSidebarHost')
-)
-
-const MIN_WIDTH = 220
-const MAX_WIDTH = 500
-const sidebarSectionDragModifiers: Modifier[] = [
-  ({ draggingNodeRect, scrollableAncestorRects: [viewport], transform }) => ({
-    ...transform,
-    x: 0,
-    // Keep the preview within the sidebar viewport when the pointer leaves it.
-    y:
-      draggingNodeRect && viewport
-        ? Math.max(
-            viewport.top - draggingNodeRect.top,
-            Math.min(transform.y, viewport.bottom - draggingNodeRect.bottom)
-          )
-        : transform.y
-  })
-]
-// Why: start on the divider pixel so pointing at the visible seam resizes instead of scrolling the list.
-export const WORKTREE_SIDEBAR_RESIZE_HANDLE_CLASS_NAME =
-  'peer absolute -right-[9px] top-0 z-20 h-full w-[9px] cursor-col-resize'
-// Why: an open drawer covers the outer side of the seam, so keep the inner overlap wide enough to grab.
-const WORKTREE_SIDEBAR_RESIZE_HANDLE_UNDER_DRAWER_CLASS_NAME = '-right-1.5 w-3'
+import { AgentDashboardSidebarHost, SidebarBotsSection } from './sidebar-lazy-surfaces'
 
 type SidebarProps = {
   worktreeScrollOffsetRef: React.MutableRefObject<number>
@@ -196,11 +170,18 @@ function Sidebar({
   const { containerRef, onResizeStart } = useSidebarResize<HTMLDivElement>({
     isOpen: sidebarOpen,
     width: sidebarWidth,
-    minWidth: MIN_WIDTH,
-    maxWidth: MAX_WIDTH,
+    minWidth: SIDEBAR_MIN_WIDTH,
+    maxWidth: SIDEBAR_MAX_WIDTH,
     deltaSign: 1,
     setWidth: setSidebarWidth,
-    onDraftWidthChange: setSidebarLiveWidth
+    onDraftWidthChange: setSidebarLiveWidth,
+    // The top band spans the window, so its list never keeps the saved column width.
+    applyRenderedSize:
+      placement === 'top'
+        ? (container) => {
+            container.style.width = '100%'
+          }
+        : undefined
   })
 
   const drawerCoversSeam =
@@ -232,6 +213,7 @@ function Sidebar({
       key="bots"
       projectsCollapsed={projectsCollapsed}
       projectsFirst={projectsFirst}
+      fillHeight={placement === 'top'}
     >
       <React.Suspense fallback={null}>
         <SidebarBotsSection onOpenBot={closeWorkspaceBoard} reorderable />
@@ -310,6 +292,15 @@ function Sidebar({
       )}
     </React.Fragment>
   )
+  const navContent = activityInbox && sidebarBody === 'agents' ? null : <SidebarNav />
+  const footer = (
+    <SidebarFooter
+      workspaceBoardAvailable={workspaceBoardAvailable}
+      workspaceBoardOpen={workspaceBoardOpen}
+      workspaceBoardDragPreviewOpen={workspaceBoardDragPreviewOpen}
+      onWorkspaceBoardToggle={toggleWorkspaceBoard}
+    />
+  )
 
   return (
     <TooltipProvider>
@@ -317,7 +308,7 @@ function Sidebar({
       <div
         className={cn(
           'relative flex min-h-0 flex-shrink-0 scrollbar-sleek-parent',
-          placement === 'top' && 'h-full'
+          placement === 'top' && 'h-full w-full'
         )}
       >
         <div
@@ -328,7 +319,7 @@ function Sidebar({
           id={WORKSPACE_LIST_REGION_ID}
           className={cn(
             'relative min-h-0 flex-shrink-0 bg-worktree-sidebar flex flex-col overflow-hidden',
-            placement === 'top' && 'h-full'
+            placement === 'top' && 'h-full w-full'
           )}
           style={leftSidebarStyle}
           // Hidden rows stay mounted but out of the tab order, pointer and accessibility tree.
@@ -348,25 +339,30 @@ function Sidebar({
                   }
                 }}
               >
-                <SidebarContentViewport>
-                  {/* The inbox lists only what needs you; workspace search stays with Workspaces. */}
-                  {activityInbox && sidebarBody === 'agents' ? null : <SidebarNav />}
-                  {projectsFirst ? [projectsSection, botsSection] : [botsSection, projectsSection]}
-                </SidebarContentViewport>
+                {placement === 'top' ? (
+                  <SidebarTopBand
+                    nav={navContent}
+                    bots={botsSection}
+                    projects={projectsSection}
+                    footer={footer}
+                    projectsFirst={projectsFirst}
+                  />
+                ) : (
+                  <SidebarContentViewport>
+                    {/* The inbox lists only what needs you; workspace search stays with Workspaces. */}
+                    {navContent}
+                    {projectsFirst
+                      ? [projectsSection, botsSection]
+                      : [botsSection, projectsSection]}
+                  </SidebarContentViewport>
+                )}
                 <SidebarSectionDragOverlay sidebarStyle={leftSidebarStyle} />
               </DndContext>
 
               {/* mt-auto keeps the toolbar at the bottom when both sections are folded and nothing grows. */}
-              <div className="relative mt-auto shrink-0">
-                <SetupScriptPromptCard />
-
-                <SidebarToolbar
-                  workspaceBoardAvailable={workspaceBoardAvailable}
-                  workspaceBoardOpen={workspaceBoardOpen}
-                  workspaceBoardDragPreviewOpen={workspaceBoardDragPreviewOpen}
-                  onWorkspaceBoardToggle={toggleWorkspaceBoard}
-                />
-              </div>
+              {placement === 'top' ? null : (
+                <div className="relative mt-auto shrink-0">{footer}</div>
+              )}
             </>
           )}
 
@@ -390,7 +386,7 @@ function Sidebar({
           ) : null}
         </div>
 
-        {sidebarOpen && (
+        {sidebarOpen && placement === 'left' && (
           <div
             data-sidebar-resize-handle=""
             // No highlight on hover or drag: the resize cursor is the only cue.

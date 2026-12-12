@@ -15,7 +15,8 @@ import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-con
 import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-guide-progress-snapshot'
 import { nextAppRailFocusIndex } from './app-rail-roving-focus'
 import { WORKSPACE_LIST_REGION_ID, selectAppRailAutoHide } from './app-rail-layout'
-import { AppRailFrame } from './AppRailFrame'
+import { AppRailFrame, type AppRailOrientation } from './AppRailFrame'
+import { railGroupClassName, railToolbarClassName } from './app-rail-classes'
 import { trackAppRailAutoHideToggled } from './app-rail-telemetry'
 import { activateListRailItem, navigateFromRail } from './app-rail-navigation'
 import {
@@ -57,10 +58,12 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 /** Icon-only app navigation below the left titlebar; one tab stop, arrow keys move within it. */
 export function AppRail({
   listVisible,
-  style
+  style,
+  orientation = 'vertical'
 }: {
   listVisible: boolean
   style?: React.CSSProperties
+  orientation?: AppRailOrientation
 }): React.JSX.Element {
   const t = useTranslate()
   const railListState = useAppStore(selectRailListState)
@@ -95,7 +98,7 @@ export function AppRail({
   }, [])
   // Focus ownership sampled at the moment a fold/unfold is about to commit; only that transition may recover it.
   const transitionOwnerRef = useRef<AppRailItemId | null>(null)
-  const capacity = useAppRailSlotCapacity(toolbar, () => {
+  const measuredCapacity = useAppRailSlotCapacity(toolbar, () => {
     transitionOwnerRef.current = toolbarRef.current ? railItemOwningFocus(toolbarRef.current) : null
   })
   // Customize can change the shown set with its menu open; sample focus before that commits, as for a fold.
@@ -133,7 +136,10 @@ export function AppRail({
     (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
   const partition = partitionAppRail(
     shownDestinations.length,
-    Math.max(0, capacity - fixedExtraSlots)
+    // A horizontal band wraps/scrolls instead of folding into the vertical height-budgeted More slot.
+    orientation === 'horizontal'
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, measuredCapacity - fixedExtraSlots)
   )
   const railDestinations = shownDestinations.slice(0, partition.shownDestinations)
   const foldedDestinations = shownDestinations.slice(partition.shownDestinations)
@@ -336,18 +342,19 @@ export function AppRail({
       divider={listVisible || settingsActive}
       label={navigationLabel}
       style={style}
+      orientation={orientation}
     >
       {/* Why pb-1: the account button lines up with the list footer icons and its focus ring stays unclipped. */}
       <div
         ref={attachToolbar}
         role="toolbar"
-        aria-orientation="vertical"
+        aria-orientation={orientation}
         aria-label={toolsLabel}
-        className="flex min-h-0 flex-1 flex-col items-center justify-between overflow-hidden pt-2 pb-1"
+        className={railToolbarClassName(orientation)}
         onKeyDownCapture={handleKeyDown}
         onFocus={handleFocus}
       >
-        <div className="flex flex-col items-center gap-3.5">
+        <div className={railGroupClassName(orientation)}>
           <RailItem tooltip={workspacesLabel}>
             <AppRailButton
               itemId="workspaces"
@@ -412,7 +419,7 @@ export function AppRail({
             <AppRailCustomizeMenu rows={customizeRows} tabStop={tabStopItem === 'customize'} />
           )}
         </div>
-        <div className="flex flex-col items-center gap-3.5">
+        <div className={railGroupClassName(orientation)}>
           {revealCurrentShown ? (
             <RevealCurrentRailButton tabStop={tabStopItem === 'revealCurrent'} />
           ) : null}
