@@ -9,11 +9,7 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { browserWorkspaceHasRemoteOwner } from '@/runtime/browser/ownership/remote-browser-tab-ownership'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import type { TabGroupWorktreeSnapshot } from './useTabGroupItemProjections'
-import {
-  endPassiveWorkspaceActivation,
-  isPassiveWorkspaceActivation
-} from '@/lib/workspace/activation/workspace-activation-signal'
-import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
+import { signalExplicitTerminalSelection } from '@/lib/workspace/activation/workspace-activation-signal'
 
 export function useTabGroupActivationCommands({
   groupId,
@@ -41,10 +37,6 @@ export function useTabGroupActivationCommands({
       if (!item) {
         return
       }
-      if (isPassiveWorkspaceActivation(worktreeId)) {
-        endPassiveWorkspaceActivation(worktreeId)
-        clearWorktreeSleepIntent(worktreeId)
-      }
       focusGroup(worktreeId, groupId)
       activateTab(item.id)
       const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(
@@ -60,6 +52,7 @@ export function useTabGroupActivationCommands({
       }
       setActiveTab(terminalId)
       setActiveTabType('terminal', worktreeId)
+      signalExplicitTerminalSelection(worktreeId, terminalId)
       const activeLeafId = worktreeState.terminalLayoutsByTabId[terminalId]?.activeLeafId ?? null
       // Why: restore xterm focus to the store-active leaf so keyboard input can't drift to a sibling pane.
       focusTerminalTabSurface(terminalId, activeLeafId)

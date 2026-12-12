@@ -1,4 +1,8 @@
 import { readChatOpenView } from '@/lib/agent-session/open/chat-open-still-wanted'
+import { onPendingChatOpenCancellation } from '@/lib/agent-session/open/chat-open-intent'
+import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
+import { applyingSessionTabInventory } from '@/runtime/web-session-tabs-sync/snapshots/inventory-patch'
+import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { PluginChatWorkspace } from './plugin-chat-workspace'
 
@@ -27,4 +31,40 @@ export function pluginChatOpenWasSuperseded(
       (state.activeWorktreeId !== workspace.id ||
         state.activeWorkspaceExecutionHostId !== workspace.hostId ||
         readChatOpenView(state).focusedSessionId !== sessionId))
+}
+
+export function watchPluginChatOpen(workspace: PluginChatWorkspace, sessionId: string) {
+  const controller = new AbortController()
+  const cancel = () => controller.abort()
+  let navigating = false
+  let superseded = pluginChatOpenWasSuperseded(useAppStore.getState(), workspace, sessionId)
+  const stopWatching = useAppStore.subscribe((state, previous) => {
+    if (!navigating && superseded(state, previous, applyingSessionTabInventory())) {
+      cancel()
+    }
+  })
+  const stopWatchingActivation = onWorkspaceActivation(() => {
+    if (!navigating) {
+      cancel()
+    }
+  })
+  const stopWatchingTabSelection = onPendingChatOpenCancellation(cancel)
+  return {
+    signal: controller.signal,
+    cancel,
+    navigate<T>(action: () => T): T {
+      navigating = true
+      try {
+        return action()
+      } finally {
+        superseded = pluginChatOpenWasSuperseded(useAppStore.getState(), workspace, sessionId)
+        navigating = false
+      }
+    },
+    stop() {
+      stopWatching()
+      stopWatchingActivation()
+      stopWatchingTabSelection()
+    }
+  }
 }

@@ -21,6 +21,7 @@ type OpenWatch = {
 }
 
 let active: OpenWatch | undefined
+const cancellationListeners = new Set<() => void>()
 
 export function historyChatOpenKey(
   source: StructuredSessionOpenSource,
@@ -55,6 +56,14 @@ export function cancelPendingChatOpen(): void {
   if (active) {
     retire(active)
   }
+  for (const listener of cancellationListeners) {
+    listener()
+  }
+}
+
+export function onPendingChatOpenCancellation(listener: () => void): () => void {
+  cancellationListeners.add(listener)
+  return () => cancellationListeners.delete(listener)
 }
 
 /** A newer open or workspace navigation replaces the current intent. Duplicate opens share it. */

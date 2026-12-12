@@ -1,7 +1,10 @@
 import { resolvePluginChatWorkspace } from './plugin-chat-workspace'
+import { watchPluginChatOpen } from './plugin-chat-open-intent'
 import {
+  authorizePluginChatOpen,
   chatIsFocused,
   runPluginChatOpen,
+  superseded,
   unauthorized,
   type ChatOpenRequest
 } from './plugin-view-chat-open-operation'
@@ -9,9 +12,13 @@ import { useAppStore } from '@/store'
 import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
 import type { PluginViewReply } from '../../../../../shared/plugins/view/plugin-view-protocol'
 
-let pendingOpen:
-  | { key: string; intent: AbortController; result: Promise<PluginViewReply> }
-  | undefined
+type PendingOpen = {
+  key: string
+  intent: ReturnType<typeof watchPluginChatOpen>
+  result: Promise<PluginViewReply>
+}
+
+let pendingOpen: PendingOpen | undefined
 
 export async function openPluginChat(
   request: ChatOpenRequest,
@@ -19,7 +26,7 @@ export async function openPluginChat(
 ): Promise<PluginViewReply> {
   const workspace = resolvePluginChatWorkspace(useAppStore.getState(), request.workspaceId)
   if (!workspace || workspace === 'ambiguous' || callerSignal.aborted) {
-    return runPluginChatOpen(request, callerSignal, workspace, new AbortController())
+    return runPluginChatOpen(request, callerSignal, workspace)
   }
   const key = JSON.stringify([
     workspace.hostId,
@@ -27,46 +34,60 @@ export async function openPluginChat(
     request.orcaSessionId,
     request.restore
   ])
-  const matching = pendingOpen
-  if (matching?.key === key && !matching.intent.signal.aborted) {
-    try {
-      const allowed = await waitForPromiseWithSignal(
-        window.api.plugins.authorizeChatOpen?.(request.requestId) ?? Promise.resolve(false),
-        callerSignal
-      )
-      if (allowed) {
-        const reply = await waitForPromiseWithSignal(matching.result, callerSignal)
+  let operation = pendingOpen
+  if (operation?.key === key && !operation.intent.signal.aborted) {
+    const { intent, result: predecessor } = operation
+    const signal = AbortSignal.any([callerSignal, intent.signal])
+    operation.result = (async () => {
+      try {
+        // Keep the predecessor in the queue even when this caller cancels.
+        const reply = await waitForPromiseWithSignal(predecessor, intent.signal)
+        signal.throwIfAborted()
+        if (!reply.ok && reply.code === 'chat_open_unauthorized') {
+          return await runPluginChatOpen(request, callerSignal, workspace, intent)
+        }
+        const allowed = await authorizePluginChatOpen(request.requestId, signal)
+        signal.throwIfAborted()
+        if (!allowed) {
+          return unauthorized(request.requestId)
+        }
         if (
           reply.ok &&
           reply.chatOpen?.focused &&
           !chatIsFocused(workspace, request.orcaSessionId)
         ) {
-          return {
-            requestId: request.requestId,
-            ok: true,
-            chatOpen: { focused: false, restored: false, reason: 'superseded' }
-          }
+          return superseded(request.requestId)
         }
         return { ...reply, requestId: request.requestId }
+      } catch {
+        return !callerSignal.aborted && intent.signal.aborted
+          ? superseded(request.requestId)
+          : unauthorized(request.requestId)
       }
-    } catch {
-      return unauthorized(request.requestId)
+    })()
+  } else {
+    pendingOpen?.intent.cancel()
+    const intent = watchPluginChatOpen(workspace, request.orcaSessionId)
+    operation = {
+      key,
+      intent,
+      result: runPluginChatOpen(request, callerSignal, workspace, intent)
     }
-    return unauthorized(request.requestId)
+    pendingOpen = operation
   }
-  pendingOpen?.intent.abort()
-  const intent = new AbortController()
-  const operation = {
-    key,
-    intent,
-    result: runPluginChatOpen(request, callerSignal, workspace, intent)
+  const { result } = operation
+  const finish = () => {
+    if (operation.result === result) {
+      operation.intent.stop()
+      if (pendingOpen === operation) {
+        pendingOpen = undefined
+      }
+    }
   }
-  pendingOpen = operation
+  void result.then(finish, finish)
   try {
-    return await operation.result
-  } finally {
-    if (pendingOpen === operation) {
-      pendingOpen = undefined
-    }
+    return await waitForPromiseWithSignal(result, callerSignal)
+  } catch {
+    return unauthorized(request.requestId)
   }
 }

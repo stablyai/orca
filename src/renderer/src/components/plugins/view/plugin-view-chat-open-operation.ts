@@ -3,12 +3,11 @@ import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { selectFocusedTab } from '@/lib/focused-chat-workers'
 import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
-import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
 import {
   findStructuredAgentSessionTab,
   activateStructuredAgentSessionTab
 } from '@/lib/agent-session/structured-agent-session-tab-activation'
-import { pluginChatOpenWasSuperseded } from './plugin-chat-open-intent'
+import type { watchPluginChatOpen } from './plugin-chat-open-intent'
 import {
   refreshPairedStructuredSessionTab,
   withStructuredSessionRestoreTimeout
@@ -18,7 +17,6 @@ import {
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
-import { applyingSessionTabInventory } from '@/runtime/web-session-tabs-sync/snapshots/inventory-patch'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
@@ -48,6 +46,22 @@ export function unauthorized(requestId: string): PluginViewReply {
   }
 }
 
+export function superseded(requestId: string): PluginViewReply {
+  return {
+    requestId,
+    ok: true,
+    chatOpen: { focused: false, restored: false, reason: 'superseded' }
+  }
+}
+
+export function authorizePluginChatOpen(requestId: string, signal: AbortSignal): Promise<boolean> {
+  signal.throwIfAborted()
+  return waitForPromiseWithSignal(
+    window.api.plugins.authorizeChatOpen?.(requestId) ?? Promise.resolve(false),
+    signal
+  )
+}
+
 export function chatIsFocused(workspace: PluginChatWorkspace, sessionId: string): boolean {
   const state = useAppStore.getState()
   const focused = selectFocusedTab(state, state.activeWorktreeId)
@@ -65,7 +79,7 @@ export async function runPluginChatOpen(
   request: ChatOpenRequest,
   callerSignal: AbortSignal,
   workspace: PluginChatWorkspace | 'ambiguous' | null,
-  intent: AbortController
+  intent?: ReturnType<typeof watchPluginChatOpen>
 ): Promise<PluginViewReply> {
   const { requestId, workspaceId, orcaSessionId, restore } = request
   const success = (chatOpen: PluginChatOpenResult): PluginViewReply => ({
@@ -87,7 +101,7 @@ export async function runPluginChatOpen(
       message: AMBIGUOUS_WORKSPACE
     }
   }
-  if (!workspace) {
+  if (!workspace || !intent) {
     return refused('workspace-missing')
   }
   const target = structuredAgentSessionTargetForHost(workspace.hostId)
@@ -111,13 +125,6 @@ export async function runPluginChatOpen(
   const timeout = new AbortController()
   const timer = setTimeout(() => timeout.abort(), 10_000)
   const signal = AbortSignal.any([callerSignal, timeout.signal, intent.signal])
-  const wasSuperseded = pluginChatOpenWasSuperseded(initial, workspace, orcaSessionId)
-  const stopWatching = useAppStore.subscribe((state, previous) => {
-    if (wasSuperseded(state, previous, applyingSessionTabInventory())) {
-      intent.abort()
-    }
-  })
-  const stopWatchingActivation = onWorkspaceActivation(() => intent.abort())
   const findTab = () =>
     findStructuredAgentSessionTab(useAppStore.getState().unifiedTabsByWorktree, {
       workspaceId: workspace.id,
@@ -125,12 +132,6 @@ export async function runPluginChatOpen(
       target,
       exactOwner: true
     })
-  const authorize = async () => {
-    signal.throwIfAborted()
-    const allowed = await window.api.plugins.authorizeChatOpen?.(requestId)
-    signal.throwIfAborted()
-    return allowed === true
-  }
   const refresh = () =>
     target.kind === 'environment'
       ? refreshPairedStructuredSessionTab(target.environmentId, workspace.id, orcaSessionId, {
@@ -165,7 +166,9 @@ export async function runPluginChatOpen(
       if (!recovery) {
         return refused('unsupported')
       }
-      if (!(await authorize())) {
+      const allowed = await authorizePluginChatOpen(requestId, signal)
+      signal.throwIfAborted()
+      if (!allowed) {
         return unauthorized(requestId)
       }
       if (!workspaceStillMatches()) {
@@ -177,7 +180,9 @@ export async function runPluginChatOpen(
         if (!checked.ok) {
           return refused(checked.chatUnavailable ?? 'host-unreachable')
         }
-        if (!(await authorize())) {
+        const allowed = await authorizePluginChatOpen(requestId, signal)
+        signal.throwIfAborted()
+        if (!allowed) {
           return unauthorized(requestId)
         }
         if (!workspaceStillMatches()) {
@@ -207,7 +212,9 @@ export async function runPluginChatOpen(
         }
       }
     }
-    if (!(await authorize())) {
+    const allowed = await authorizePluginChatOpen(requestId, signal)
+    signal.throwIfAborted()
+    if (!allowed) {
       return unauthorized(requestId)
     }
     if (!workspaceStillMatches()) {
@@ -217,33 +224,38 @@ export async function runPluginChatOpen(
     if (!tab) {
       return refused('host-unreachable')
     }
-    stopWatching()
-    stopWatchingActivation()
-    const outcome = activateAndRevealWorkspaceWithOutcome(workspace.id, {
-      executionHostId: workspace.hostId,
-      runtimeEnvironmentId: environmentId,
-      providesInitialSurface: true,
-      withoutAgentWake: true
+    const opened = intent.navigate(() => {
+      const outcome = activateAndRevealWorkspaceWithOutcome(workspace.id, {
+        executionHostId: workspace.hostId,
+        runtimeEnvironmentId: environmentId,
+        providesInitialSurface: true,
+        withoutAgentWake: true
+      })
+      if (!('opened' in outcome)) {
+        return false
+      }
+      activateStructuredAgentSessionTab({
+        worktreeId: workspace.id,
+        tabId: tab.id,
+        target,
+        flashPane: true,
+        callerOnly: environmentId !== null
+      })
+      return true
     })
-    if (!('opened' in outcome)) {
+    if (!opened) {
       return refused('workspace-missing')
     }
-    activateStructuredAgentSessionTab({
-      worktreeId: workspace.id,
-      tabId: tab.id,
-      target,
-      flashPane: true,
-      callerOnly: environmentId !== null
-    })
     const stopWatchingAfterFocus = useAppStore.subscribe(() => {
       if (!chatIsFocused(workspace, orcaSessionId)) {
-        intent.abort()
+        intent.cancel()
       }
     })
     try {
       const selector = `[data-native-chat-tab-id="${CSS.escape(tab.id)}"]`
       while (chatIsFocused(workspace, orcaSessionId)) {
         await waitForPromiseWithSignal(nextPaintedFrames(), signal)
+        signal.throwIfAborted()
         if (document.querySelector(selector)?.checkVisibility()) {
           return success({ focused: true, restored })
         }
@@ -269,7 +281,5 @@ export async function runPluginChatOpen(
     return refused('host-unreachable')
   } finally {
     clearTimeout(timer)
-    stopWatching()
-    stopWatchingActivation()
   }
 }
