@@ -1,0 +1,75 @@
+import { runProcess } from '@orca/process-host'
+import { canonicalEmail } from './text-codec'
+import type { IMessageAccess } from '../../shared/connector-imessage-contract'
+
+// Ask TCC without sending an event or launching Messages during passive refreshes.
+const PREFLIGHT = `ObjC.import('Cocoa')
+ObjC.import('CoreServices')
+ObjC.bindFunction('AEDeterminePermissionToAutomateTarget',['int',['void *','unsigned int','unsigned int','bool']])
+const app = $.NSAppleEventDescriptor.descriptorWithBundleIdentifier('com.apple.MobileSMS')
+$.AEDeterminePermissionToAutomateTarget(app.aeDesc,0x2a2a2a2a,0x2a2a2a2a,false)`
+
+const ACCOUNTS = `use framework "Foundation"
+use scripting additions
+set accountsList to current application's NSMutableArray's array()
+tell application "Messages"
+  repeat with acc in (every account whose service type is iMessage and enabled is true)
+    if connection status of acc is connected then
+      set accountId to (id of acc) as text
+      set accountName to (description of acc) as text
+      accountsList's addObject:{accountId, accountName}
+    end if
+  end repeat
+end tell
+set payload to current application's NSJSONSerialization's dataWithJSONObject:accountsList options:0 |error|:(missing value)
+return (current application's NSString's alloc()'s initWithData:payload encoding:4) as text`
+
+export type Account = { id: string; address: string }
+
+export function verifiedAccounts(data: unknown): Account[] {
+  if (!Array.isArray(data)) {
+    return []
+  }
+  const accounts: Account[] = []
+  for (const row of data) {
+    if (!Array.isArray(row) || typeof row[0] !== 'string' || !row[0]) {
+      return []
+    }
+    const addresses = new Set(row.map(canonicalEmail).filter((email) => email !== null))
+    if (addresses.size !== 1) {
+      return []
+    }
+    accounts.push({ id: row[0], address: [...addresses][0] })
+  }
+  return new Set(accounts.map((a) => a.address)).size === accounts.length ? accounts : []
+}
+
+export async function messagesAccounts(allow: boolean): Promise<{
+  automation: IMessageAccess['automation']
+  accounts: Account[]
+}> {
+  const run = (args: string[]) =>
+    runProcess({
+      program: '/usr/bin/osascript',
+      args,
+      timeoutMs: allow ? 60000 : 6000,
+      maxOutputBytes: 8192
+    })
+  if (!allow) {
+    const probe = await run(['-l', 'JavaScript', '-e', PREFLIGHT])
+    if (probe.code !== 0 || probe.stdout.trim() !== '0') {
+      if (probe.stdout.trim() === '-600') {
+        return { automation: 'closed', accounts: [] }
+      }
+      return { automation: probe.stdout.trim() === '-1743' ? 'denied' : 'ask', accounts: [] }
+    }
+  }
+  const result = await run(['-e', ACCOUNTS])
+  if (result.code !== 0 || result.timedOut) {
+    if (result.stderr.includes('(-600)')) {
+      return { automation: 'closed', accounts: [] }
+    }
+    return { automation: result.stderr.includes('-1743') ? 'denied' : 'ask', accounts: [] }
+  }
+  return { automation: 'allowed', accounts: verifiedAccounts(JSON.parse(result.stdout)) }
+}

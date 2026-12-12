@@ -1,3 +1,4 @@
+import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import {
@@ -5,12 +6,19 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { ComponentType } from 'react'
-import { Webhook } from 'lucide-react'
+import { useSyncExternalStore } from 'react'
+import {
+  readLocalRuntimeCapabilitiesOrUnknown,
+  subscribeLocalRuntimeCapabilityObservation
+} from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { IMESSAGE_HOST_CAPABILITY } from '../../../../shared/connector-imessage-contract'
+import { MessageCircle, Webhook } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useBotDiscord } from '@/lib/bot-discord-state'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { useBotLark } from '@/lib/bot-lark-state'
 import { useBotLinear } from '@/lib/bot-linear-state'
+import { imessageState } from '@/lib/bot-imessage-state'
 import { useBotTelegram } from '@/lib/bot-telegram-state'
 import {
   botDiscordServers,
@@ -30,7 +38,16 @@ import { TelegramIcon } from '../icons/TelegramIcon'
 import { useWebhooksConnector } from './webhooks/use-webhooks-connector'
 
 export type BotConnector = {
-  id: 'slack' | 'discord' | 'telegram' | 'lark' | 'google' | 'linear' | 'github' | 'webhooks'
+  id:
+    | 'imessage'
+    | 'slack'
+    | 'discord'
+    | 'telegram'
+    | 'lark'
+    | 'google'
+    | 'linear'
+    | 'github'
+    | 'webhooks'
   label: string
   Icon: ComponentType<{ className?: string }>
   /** False shows the connector as "Coming soon"; see useBotConnectorAvailable for Linear and GitHub. */
@@ -107,8 +124,13 @@ export function useBotConnectorAvailable(
 }
 
 /** The same test the bot's Connectors settings use, for connectors a bot's own record shows. */
-export function connectorAdded(bot: Bot, id: BotConnector['id']): boolean {
+export function connectorAdded(
+  bot: Bot,
+  id: BotConnector['id'],
+  linkedId = imessageState.read(bot.hostId)
+): boolean {
   return (
+    (id === 'imessage' && linkedId === bot.id) ||
     (id === 'slack' && botSlackApps(bot).length > 0) ||
     (id === 'discord' && botDiscordServers(bot).length > 0) ||
     (id === 'telegram' && botTelegramBots(bot).length > 0) ||
@@ -140,12 +162,33 @@ export function useBotConnectorState(bot: Bot): {
   available: (connector: BotConnector) => boolean
   added: (connector: BotConnector) => boolean
 } {
+  const t = useTranslate()
+  const local = useSyncExternalStore(
+    subscribeLocalRuntimeCapabilityObservation,
+    readLocalRuntimeCapabilitiesOrUnknown
+  )
+  const server = useBotHostHas(bot.hostId, IMESSAGE_HOST_CAPABILITY)
+  const supported =
+    bot.hostId === LOCAL_EXECUTION_HOST_ID ? local?.includes(IMESSAGE_HOST_CAPABILITY) : server
+  const linkedId = imessageState.useView(bot.hostId, Boolean(supported))
+  const catalog: readonly BotConnector[] = supported
+    ? [
+        ...BOT_CONNECTORS,
+        {
+          id: 'imessage',
+          label: t('bots.imessage.name', 'iMessage'),
+          Icon: MessageCircle,
+          available: true,
+          add: 'link'
+        }
+      ]
+    : BOT_CONNECTORS
   const accountAvailable = useBotConnectorAvailable(bot.hostId)
   const webhooks = useWebhooksConnector(bot)
   // Slack, Linear and GitHub set up on the bot's host; an older one can't from here.
   const setUpHere = useBotHostHas(bot.hostId, BOTS_CONNECTORS_RUNTIME_CAPABILITY)
   return {
-    catalog: BOT_CONNECTORS.filter(
+    catalog: catalog.filter(
       (connector) =>
         (connector.id !== 'webhooks' || webhooks !== null) &&
         (connector.id !== 'telegram' || accountAvailable(connector)) &&
@@ -156,7 +199,9 @@ export function useBotConnectorState(bot: Bot): {
         ? webhooks !== null
         : accountAvailable(connector) && (setUpHere || connector.id === 'google'),
     added: (connector) =>
-      connector.id === 'webhooks' ? webhooks === 'added' : connectorAdded(bot, connector.id)
+      connector.id === 'webhooks'
+        ? webhooks === 'added'
+        : connectorAdded(bot, connector.id, supported ? linkedId : null)
   }
 }
 

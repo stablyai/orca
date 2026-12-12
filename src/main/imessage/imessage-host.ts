@@ -1,3 +1,7 @@
+import { messagesAccounts } from './imessage-permissions'
+import { createIMessageSetup } from './imessage-setup'
+import type { IMessageAction } from '../../shared/rpc-contract/bots-connector-setup-params'
+import type { IMessageSetupView } from '../../shared/connector-imessage-contract'
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ConnectorHostOptions } from '../connector-cloud/connector-host-install'
@@ -11,11 +15,14 @@ import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-reques
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { createIMessageBridge } from './imessage-bridge'
 import { imessageWorkerData, imessageConnectorOn } from './imessage-switch'
-import type { Command, Result, Setup, Transport } from './imessage-transport'
+import type { Probe, Command, Result, Setup, Transport } from './imessage-transport'
 
-function worker(userData: string) {
+function worker(userData: string, idleTeardownMs = 2_147_483_647) {
   const unavailable = () => 'IMESSAGE_UNAVAILABLE'
-  return new WorkerThreadRequestQueue<{ id: number; command: Command }, Result & { id: number }>({
+  return new WorkerThreadRequestQueue<
+    { id: number; command: Command | Probe },
+    Result & { id: number }
+  >({
     factory: () => {
       const workerData = imessageWorkerData(userData)
       if (!workerData) {
@@ -28,7 +35,7 @@ function worker(userData: string) {
       return spawnWorkerThread(path, { name: 'orca-imessage', workerData })
     },
     maxConsecutiveDeaths: 1,
-    idleTeardownMs: 2_147_483_647,
+    idleTeardownMs,
     awaitRetirement: true,
     queueCap: { maxQueuedCalls: 8, describeFull: unavailable },
     createUnavailableError: () => new Error(unavailable()),
@@ -156,18 +163,59 @@ export function installIMessageHost({
       opening = false
     }
   }
+  let checks: ReturnType<typeof worker> | undefined
+  const setup = createIMessageSetup({
+    now: Date.now,
+    accounts: messagesAccounts,
+    open: async (target) => {
+      if (!store.getBots().some((b) => b.id === target.botId) || !(await open(target))) {
+        throw new Error('IMESSAGE_UNAVAILABLE')
+      }
+    },
+    probe: async (command) => {
+      if (!enabled()) {
+        throw new Error('IMESSAGE_UNAVAILABLE')
+      }
+      checks ??= worker(userDataPath, 10_000)
+      const { evidence } = await checks.dispatch((id) => ({ id, command }), 10000)
+      if (!evidence) {
+        throw new Error('IMESSAGE_UNAVAILABLE')
+      }
+      return evidence
+    }
+  })
   const unwatch = runtime.onBotsWritten(() => {
     if (connectedId && !store.getBots().some((bot) => bot.id === connectedId)) {
       void disconnect().catch(() => {})
     }
   })
-  void open().catch(() => {})
+  const restored = open().catch(() => {})
   return {
-    open,
+    async connectedBot() {
+      await restored
+      return enabled() ? (connectedId ?? null) : null
+    },
+    async setup(action: IMessageAction): Promise<IMessageSetupView> {
+      if (!enabled() || !store.getBots().some((b) => b.id === action.botId)) {
+        throw new Error('IMESSAGE_UNAVAILABLE')
+      }
+      if (connectedId && connectedId !== action.botId) {
+        return { step: 'in-use' }
+      }
+      if (action.action === 'disconnect') {
+        await disconnect()
+        return { step: 'expired' }
+      }
+      if (connectedId) {
+        return { step: 'connected' }
+      }
+      return setup(action)
+    },
     disconnect,
 
     stop() {
       stopped = true
+      checks?.dispose()
       unwatch()
       release()
     }
