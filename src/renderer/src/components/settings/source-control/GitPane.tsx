@@ -11,34 +11,22 @@ import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { AutoRenameBranchFromWorkSetting } from './AutoRenameBranchFromWorkSetting'
-import {
-  JIRA_ISSUE_KEY_CASING_KEYWORDS,
-  JiraIssueKeyCasingSetting,
-  getJiraIssueKeyCasingDescription,
-  getJiraIssueKeyCasingTitle
-} from '../tasks/JiraIssueKeyCasingSetting'
+import { JiraIssueKeyCasingSetting } from '../tasks/JiraIssueKeyCasingSetting'
 import {
   CompareAgainstUpstreamSetting,
   compareAgainstUpstreamMatchesSearch
 } from './CompareAgainstUpstreamSetting'
 import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
-import { getKeepLocalMainUpToDateTitle } from './keep-local-main-up-to-date-setting'
 import {
-  KEEP_LOCAL_MAIN_UP_TO_DATE_DESCRIPTION,
-  KEEP_LOCAL_MAIN_UP_TO_DATE_KEYWORDS,
-  KeepLocalMainUpToDateSetting
-} from './KeepLocalMainUpToDateSetting'
+  getBranchPrefixSearchEntry,
+  getJiraIssueKeyCasingSearchEntry,
+  getKeepLocalMainUpToDateSearchEntry,
+  getSourceControlGroupOrderSearchEntry
+} from './git-search'
+import { KeepLocalMainUpToDateSetting } from './KeepLocalMainUpToDateSetting'
 import { useTranslate } from '@/i18n/use-translate'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
-
-const SOURCE_CONTROL_GROUP_ORDER_KEYWORDS = [
-  'group order',
-  'changes first',
-  'staged first',
-  'untracked first',
-  'source control',
-  'git changes'
-]
 
 export function shouldShowAutoRenameBranchSetting(
   searchQuery: string,
@@ -82,7 +70,7 @@ export function SourceControlGroupOrderSetting({
     <SearchableSetting
       title={title}
       description={description}
-      keywords={SOURCE_CONTROL_GROUP_ORDER_KEYWORDS}
+      keywords={getSourceControlGroupOrderSearchEntry().keywords}
       className="max-w-none"
     >
       <SettingsRow
@@ -127,24 +115,12 @@ export function GitPane({
   branchPromptDiscardSignal,
   settingsSearchQuery
 }: GitPaneProps): React.JSX.Element | null {
-  const t = useTranslate()
+  useUiLanguageRevision()
   const storeSearchQuery = useAppStore((s) => s.settingsSearchQuery)
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
-  const keepLocalMainUpToDateTitle = getKeepLocalMainUpToDateTitle(t)
 
   const visibleSections = [
-    matchesSettingsSearch(searchQuery, {
-      title: t('auto.components.settings.GitPane.7826f35f63', 'Branch prefix'),
-      description: t(
-        'auto.components.settings.GitPane.1ffaadf0a0',
-        'Prefix added to branch names when creating worktrees.'
-      ),
-      keywords: [
-        t('auto.components.settings.GitPane.cc63fce906', 'branch naming'),
-        t('auto.components.settings.GitPane.2351aa5a31', 'git username'),
-        t('auto.components.settings.GitPane.813e15b346', 'custom')
-      ]
-    }) ? (
+    matchesSettingsSearch(searchQuery, getBranchPrefixSearchEntry()) ? (
       <BranchPrefixSetting
         // A fresh row per host, so one host's unsaved draft never shows on another.
         key={`branch-prefix:${runtimeTargetEnvironmentId(hostScope.target) ?? 'local'}`}
@@ -154,22 +130,14 @@ export function GitPane({
         displayedGitUsername={displayedGitUsername}
       />
     ) : null,
-    matchesSettingsSearch(searchQuery, {
-      title: getJiraIssueKeyCasingTitle(t),
-      description: getJiraIssueKeyCasingDescription(t),
-      keywords: JIRA_ISSUE_KEY_CASING_KEYWORDS
-    }) ? (
+    matchesSettingsSearch(searchQuery, getJiraIssueKeyCasingSearchEntry()) ? (
       <JiraIssueKeyCasingSetting
         key="jira-issue-key-casing"
         settings={settings}
         updateSettings={updateSettings}
       />
     ) : null,
-    matchesSettingsSearch(searchQuery, {
-      title: keepLocalMainUpToDateTitle,
-      description: KEEP_LOCAL_MAIN_UP_TO_DATE_DESCRIPTION,
-      keywords: KEEP_LOCAL_MAIN_UP_TO_DATE_KEYWORDS
-    }) ? (
+    matchesSettingsSearch(searchQuery, getKeepLocalMainUpToDateSearchEntry()) ? (
       <KeepLocalMainUpToDateSetting
         key={`refresh-base-ref:${runtimeTargetEnvironmentId(hostScope.target) ?? 'local'}`}
         hostScope={hostScope}
@@ -177,21 +145,14 @@ export function GitPane({
         updateSettings={updateSettings}
       />
     ) : null,
-    matchesSettingsSearch(searchQuery, {
-      title: t('auto.components.settings.GitPane.53a0daed73', 'Source control group order'),
-      description: t(
-        'auto.components.settings.GitPane.sourceControlGroupOrderDescription',
-        'Choose whether Staged Changes or Changes appear first in Source Control.'
-      ),
-      keywords: SOURCE_CONTROL_GROUP_ORDER_KEYWORDS
-    }) ? (
+    matchesSettingsSearch(searchQuery, getSourceControlGroupOrderSearchEntry()) ? (
       <SourceControlGroupOrderSetting
         key="source-control-group-order"
         settings={settings}
         updateSettings={updateSettings}
       />
     ) : null,
-    compareAgainstUpstreamMatchesSearch(searchQuery, t) ? (
+    compareAgainstUpstreamMatchesSearch(searchQuery) ? (
       <CompareAgainstUpstreamSetting
         key="compare-against-upstream"
         settings={settings}
