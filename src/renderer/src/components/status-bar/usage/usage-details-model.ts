@@ -54,6 +54,8 @@ export type UsageDetailsAccountRow = {
   active: boolean
   status: 'ok' | 'loading' | 'failed' | 'signedOut' | 'notChecked'
   errorMessage?: string | null
+  /** Why the live read failed while saved history fills the row. */
+  staleReason?: string | null
   updatedAt: number
   stale: boolean
   windows: UsageDetailsAccountWindow[]
