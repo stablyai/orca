@@ -134,7 +134,8 @@ export function MobileNativeChatOverlayContent({
     ],
     controller.nativeChatShowsCiResultLines
   )
-  const taskList = useMobileNativeChatDockedTaskList(folded, controller.nativeChatTurnJournal)
+  // prettier-ignore
+  const taskList = useMobileNativeChatDockedTaskList(folded, controller.nativeChatTurnJournal, session.taskList)
   const streaming = controller.nativeChatStreamingText ?? null
   const senderSource = useContext(MobileAgentMessageContext)
   const dockWorkers = controller.nativeChatWorkerDock

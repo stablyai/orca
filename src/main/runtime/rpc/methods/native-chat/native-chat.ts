@@ -16,8 +16,9 @@ import type {
   SubscribeNativeChatTranscriptArgs
 } from '../../../../native-chat/transcript-watching/transcript-watch-contract'
 import { nativeChatTranscriptPathOnExecutionHost } from '../../../../native-chat/transcript-filesystem/ssh-transcript-path'
+import * as chatTasks from '../../../../native-chat/native-chat-transcript-task-scan'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
-import { sanitizeNativeChatRpcBlock } from './native-chat-rpc-block-sanitize'
+import { sanitizeNativeChatRpcMessages } from './native-chat-rpc-block-sanitize'
 import {
   boundNativeChatRpcPageByBytes,
   nativeChatRpcAppendBatches,
@@ -33,24 +34,6 @@ import {
 // Default to a small transcript tail for fast paired-client paint; clients page older history, while local IPC stays virtualized.
 const MOBILE_NATIVE_CHAT_DEFAULT_WINDOW = 40
 
-function sanitizeMessage(
-  message: NativeChatMessage,
-  clientKind: RpcContext['clientKind']
-): NativeChatMessage {
-  return {
-    ...message,
-    blocks: message.blocks.map((block) => sanitizeNativeChatRpcBlock(block, clientKind))
-  }
-}
-
-function sanitizeForClient(
-  messages: readonly NativeChatMessage[],
-  clientKind: RpcContext['clientKind']
-): NativeChatMessage[] {
-  return messages.map((message) => sanitizeMessage(message, clientKind))
-}
-
-/** Window every RPC client by message count; apply mobile-only character clipping separately. */
 function windowTranscript(
   messages: readonly NativeChatMessage[],
   limit: number
@@ -69,7 +52,7 @@ function pageForClient(
   budget: number | undefined
 ): NativeChatTranscriptPage {
   const windowed = agent === 'opencode' ? messages : windowTranscript(messages, limit)
-  const sanitized = sanitizeForClient(windowed, clientKind)
+  const sanitized = sanitizeNativeChatRpcMessages(windowed, clientKind)
   return budget === undefined
     ? { messages: sanitized, hasMore, beforeOffset }
     : boundNativeChatRpcPageByBytes(sanitized, hasMore, beforeOffset, budget)
@@ -84,20 +67,27 @@ export const NATIVE_CHAT_METHODS = [
     handler: async (params, { runtime, clientKind, signal }) => {
       const limit = params.limit ?? MOBILE_NATIVE_CHAT_DEFAULT_WINDOW
       const agent = resolveNativeChatTranscriptAgent(params.agent)
+      const transcriptPath = nativeChatTranscriptPathOnExecutionHost(
+        runtime.getAgentProviderSessionRows(),
+        params.sessionId,
+        params.transcriptPath
+      )
       const result = await readNativeChatTranscriptTail(
         {
           agent: params.agent,
           sessionId: params.sessionId,
-          transcriptPath: nativeChatTranscriptPathOnExecutionHost(
-            runtime.getAgentProviderSessionRows(),
-            params.sessionId,
-            params.transcriptPath
-          ),
+          transcriptPath,
           limit,
           beforeOffset: params.beforeOffset,
           sourceOrder: params.capabilities?.transcriptSourceOrder === 1
         },
         signal
+      )
+      const taskList = await chatTasks.readSessionTaskList(
+        params.capabilities?.taskList === 1,
+        params.agent,
+        params.sessionId,
+        transcriptPath
       )
       return 'messages' in result
         ? {
@@ -110,7 +100,8 @@ export const NATIVE_CHAT_METHODS = [
               agent,
               openCodeHistoryBudget(agent)
             ),
-            ...(result.lifecycle ? { lifecycle: result.lifecycle } : {})
+            ...(result.lifecycle ? { lifecycle: result.lifecycle } : {}),
+            ...(taskList ? { taskList } : {})
           }
         : result
     }
@@ -168,14 +159,23 @@ export const NATIVE_CHAT_METHODS = [
       if (closed) {
         return
       }
+      const transcriptPath = nativeChatTranscriptPathOnExecutionHost(
+        runtime.getAgentProviderSessionRows(),
+        params.sessionId,
+        params.transcriptPath
+      )
+      const publishTasks = chatTasks.transcriptTaskListPublisher({
+        enabled: params.capabilities?.taskList === 1,
+        agent: params.agent,
+        sessionId: params.sessionId,
+        filePath: transcriptPath,
+        closed: () => closed,
+        emit: (taskList) => emit({ type: 'task-list', taskList })
+      })
       const subscribeArgs: SubscribeNativeChatTranscriptArgs = {
         agent: params.agent,
         sessionId: params.sessionId,
-        transcriptPath: nativeChatTranscriptPathOnExecutionHost(
-          runtime.getAgentProviderSessionRows(),
-          params.sessionId,
-          params.transcriptPath
-        ),
+        transcriptPath,
         initialLimit: limit,
         sourceOrder,
         onInitialSnapshot: (messages, hasMore, beforeOffset, error, lifecycle) => {
@@ -190,7 +190,10 @@ export const NATIVE_CHAT_METHODS = [
           // A resumed replay merges only while it starts at the client's row, so it goes oldest-first and newer rows follow as appends.
           const [head, ...rest] =
             resumed && pageBudget !== undefined
-              ? nativeChatRpcAppendBatches(sanitizeForClient(replay, clientKind), pageBudget)
+              ? nativeChatRpcAppendBatches(
+                  sanitizeNativeChatRpcMessages(replay, clientKind),
+                  pageBudget
+                )
               : []
           const page = head
             ? { messages: head, hasMore: pageHasMore, beforeOffset: pageOffset }
@@ -205,6 +208,9 @@ export const NATIVE_CHAT_METHODS = [
           })
           for (const batch of rest) {
             emit({ type: 'appended', messages: batch })
+          }
+          if (!error) {
+            publishTasks()
           }
         },
         ...(params.capabilities?.transcriptPending === 1
@@ -225,12 +231,13 @@ export const NATIVE_CHAT_METHODS = [
             ...pageForClient(messages, hasMore, beforeOffset, clientKind, limit, agent, pageBudget),
             ...(lifecycle ? { lifecycle } : {})
           })
+          publishTasks()
         },
         onAppend: (messages, lifecycle) => {
           if (closed) {
             return
           }
-          const sanitized = sanitizeForClient(messages, clientKind)
+          const sanitized = sanitizeNativeChatRpcMessages(messages, clientKind)
           const batches =
             sanitized.length > 0 && appendBudget !== undefined
               ? nativeChatRpcAppendBatches(sanitized, appendBudget)

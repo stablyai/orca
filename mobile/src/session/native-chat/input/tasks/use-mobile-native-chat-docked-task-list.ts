@@ -5,6 +5,7 @@ import {
   nativeChatDockedTaskListNeedsTurns
 } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-state'
 import type { NativeChatTaskList } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list'
+import type { NativeChatTaskSeedList } from '../../../../../../src/shared/native-chat/input/native-chat-claude-task-updates'
 import {
   nativeChatTurnMembership,
   type NativeChatTurnJournal
@@ -50,16 +51,18 @@ function turnsOf(messages: readonly NativeChatMessage[], journal: NativeChatTurn
 /** The plan above the composer; the journal's turns tell a steer the agent took in from a new turn. */
 export function useMobileNativeChatDockedTaskList(
   messages: readonly NativeChatMessage[],
-  turnJournal: NativeChatTurnJournal | null
+  turnJournal: NativeChatTurnJournal | null,
+  seed?: NativeChatTaskSeedList | null
 ): NativeChatTaskList | null {
   return useMemo(() => {
     if (!turnJournal || !nativeChatDockedTaskListNeedsTurns(messages)) {
-      return nativeChatDockedTaskList(messages)
+      return nativeChatDockedTaskList(messages, undefined, seed)
     }
     const { turnKeys, drawOrder } = turnsOf(messages, turnJournal)
     return nativeChatDockedTaskList(
       nativeChatRowsInDrawOrder(messages, drawOrder),
-      nativeChatRowsInDrawOrder(turnKeys, drawOrder)
+      nativeChatRowsInDrawOrder(turnKeys, drawOrder),
+      seed
     )
-  }, [messages, turnJournal])
+  }, [messages, turnJournal, seed])
 }

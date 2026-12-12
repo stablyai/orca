@@ -1,7 +1,9 @@
 import { normalizeNativeChatTaskList, type NativeChatTaskList } from './native-chat-task-list'
+import { pairToolBlocks } from '../../tools/native-chat-tool-pairs'
 import { removedTaskListPlanId } from './native-chat-task-list-frames'
 import type { NativeChatMessage, NativeChatToolCallBlock } from '../../native-chat-types'
-import { pairToolBlocks } from '../../tools/native-chat-tool-pairs'
+import { latestNativeChatTaskList } from '../native-chat-task-seed'
+import type { NativeChatTaskSeedList } from '../native-chat-claude-task-updates'
 
 // Folding copies messages but keeps their blocks, so each call normalizes once and keeps identity.
 const callSnapshots = new WeakMap<NativeChatToolCallBlock, NativeChatTaskList | null>()
@@ -101,15 +103,29 @@ function newestSnapshot(
   return null
 }
 
+function isTaskSeedList(
+  value: readonly (string | undefined)[] | NativeChatTaskSeedList | null | undefined
+): value is NativeChatTaskSeedList {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 /** The plan docked above the composer: the latest snapshot, gone once emptied or removed, and a
  *  finished one gone once a later turn starts. `turnKeys` (each row's turn, by index into
  *  `messages` in draw order) tells steers the agent took in from new turns. */
 export function nativeChatDockedTaskList(
   messages: readonly NativeChatMessage[],
-  turnKeys?: readonly (string | undefined)[]
+  turnKeysOrSeed?: readonly (string | undefined)[] | NativeChatTaskSeedList | null,
+  seedArg?: NativeChatTaskSeedList | null
 ): NativeChatTaskList | null {
+  const turnKeys = Array.isArray(turnKeysOrSeed) ? turnKeysOrSeed : undefined
+  const seed =
+    seedArg !== undefined ? seedArg : isTaskSeedList(turnKeysOrSeed) ? turnKeysOrSeed : undefined
   const snapshot = newestSnapshot(messages, turnKeys)
-  return snapshot && !(snapshot.afterLaterTurn && finished(snapshot.list)) ? snapshot.list : null
+  if (snapshot) {
+    return snapshot.afterLaterTurn && finished(snapshot.list) ? null : snapshot.list
+  }
+  const fromBook = latestNativeChatTaskList(messages, seed)
+  return fromBook && fromBook.tasks.length > 0 ? fromBook : null
 }
 
 /** Only a finished newest list depends on which turns later rows belong to. */
