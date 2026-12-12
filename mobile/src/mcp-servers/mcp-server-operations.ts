@@ -12,6 +12,7 @@ import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
 import { isMobileMethodUnavailableError } from '../transport/rpc/mobile-method-unavailable'
 import {
   AttemptSchema,
+  BotToolProblemSchema,
   SignInStatusSchema,
   ToolDetailsSchema,
   type PhoneOwnedSignInOps
@@ -27,6 +28,7 @@ export const McpServerSchema = z.looseObject({
   transport: z.enum(['http', 'command']).catch('http'),
   remote: z.boolean().catch(false),
   signIn: SignInStatusSchema.optional().catch(undefined),
+  keyMissing: z.literal(true).optional().catch(undefined),
   agentsOff: z.array(z.string()).catch([]),
   workspaces: z
     .looseObject({ later: z.boolean(), on: z.array(z.string()), off: z.array(z.string()) })
@@ -65,7 +67,8 @@ const AgentProblemsSchema = z
 const ListSchema = z.looseObject({
   servers: z.array(McpServerSchema),
   agentFiles: AgentFilesSchema,
-  agentProblems: AgentProblemsSchema
+  agentProblems: AgentProblemsSchema,
+  projectBoundBotHomeKeys: z.array(z.string()).optional().catch(undefined)
 })
 
 export type PhoneMcpServerList = z.output<typeof ListSchema>
@@ -148,13 +151,7 @@ export const mcpServerProblemsRead = operation(
   rpcResultVariant(
     'mcp-server-problems',
     z.looseObject({
-      problems: z.record(
-        z.string(),
-        z.looseObject({
-          kind: z.enum(['sign-in', 'failed', 'unconfirmed']),
-          detail: z.string().optional()
-        })
-      )
+      problems: z.record(z.string(), BotToolProblemSchema)
     })
   )
 )

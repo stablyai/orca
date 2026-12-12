@@ -229,6 +229,38 @@ describe('terminateDescendantSnapshotAndWait', () => {
     expect(sendSignal).not.toHaveBeenCalled()
   })
 
+  it('hangs up the login shell only after a fresh read shows its children gone', async () => {
+    const shell = row(20, 10, 20)
+    const child = row(30, 20, 30)
+    let reads = 0
+    const signals: string[] = []
+    const pending = terminateDescendantSnapshotWithVerdict(snapshot([shell, child]), {
+      sendSignal: (pid, signal) => {
+        signals.push(`${pid} ${signal} after read ${reads}`)
+      },
+      readTable: async () => {
+        reads += 1
+        // Read 1 started before the snapshot and missed the just-forked child; its absence is not fresh.
+        return reads === 1
+          ? tableCapture([shell], CAPTURED_AT_MS - 1)
+          : tableCapture(reads <= 3 ? [shell, child] : reads <= 5 ? [shell] : [], Date.now())
+      },
+      verifyMs: 5_000,
+      keepAlive: true,
+      requireIdentityBeforeSignal: true,
+      shellPid: 20
+    })
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    await expect(pending).resolves.toBe('exited')
+    // The shell forwards SIGHUP to its jobs, so the child keeps its SIGTERM grace until it leaves the table.
+    expect(signals).toEqual([
+      '20 SIGTERM after read 1',
+      '30 SIGTERM after read 2',
+      '20 SIGHUP after read 4'
+    ])
+  })
+
   it('uses row-scoped boundaries for forced cleanup in the exit verifier', async () => {
     const oldBoundary = CAPTURED_AT_MS + 900
     const refreshBoundary = CAPTURED_AT_MS + 2_100

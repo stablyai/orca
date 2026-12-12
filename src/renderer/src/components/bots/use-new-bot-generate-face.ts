@@ -8,7 +8,7 @@ import type { NewBotPicture } from './use-new-bot-picture'
 import type { Bot } from '../../../../shared/bot-types'
 
 function useNewBotGenerateFace(picture: NewBotPicture, intake: BotAvatarIntake): GenerateFace {
-  // A picture taken in after Generate was asked for keeps the slot.
+  // A picture taken in after Generate was asked for wins.
   const generateTurn = useRef<(() => boolean) | null>(null)
   return useGenerateFace(
     (made, apply) => {
@@ -16,11 +16,7 @@ function useNewBotGenerateFace(picture: NewBotPicture, intake: BotAvatarIntake):
       if (apply && ownTurn) {
         picture.onUpload(made.png, -1)
       }
-      return ownTurn
     },
-    picture.custom?.src
-      ? { src: picture.custom.src, description: picture.custom.description }
-      : null,
     () => {
       generateTurn.current = intake.claim()
     },

@@ -1,5 +1,6 @@
 import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import type { HostAccountSignInChannel } from '../../../shared/agent-accounts/host-account-sign-in-types'
+import { runAsWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
 import type { ClaudeCommandConfig, ClaudeCommandOptions } from './claude-command-process'
 import { isClaudeLocalSignInLink, prepareClaudeSignInBrowser } from './claude-sign-in-browser'
 
@@ -69,33 +70,37 @@ export async function runClaudePastedCodeLogin(
   try {
     // Suppress browser opening on the unattended execution host.
     browser = await prepareClaudeSignInBrowser(folder)
-    await runCommand(['auth', 'login', '--claudeai'], folder, LOGIN_TIMEOUT_MS, {
-      signal: controller.signal,
-      keepStdinOpen: true,
-      browser: browser.path,
-      onStdin: (send) => {
-        sendToClaude = send
-      },
-      onStdout: (text) => {
-        if (prompted) {
-          return
+    const browserPath = browser.path
+    // Sign-in is a user act: its wsl.exe starts the distro, which background holds must hear.
+    await runAsWslUserAct(folder.wslDistro, () =>
+      runCommand(['auth', 'login', '--claudeai'], folder, LOGIN_TIMEOUT_MS, {
+        signal: controller.signal,
+        keepStdinOpen: true,
+        browser: browserPath,
+        onStdin: (send) => {
+          sendToClaude = send
+        },
+        onStdout: (text) => {
+          if (prompted) {
+            return
+          }
+          scanned = `${scanned}${text}`.slice(-MAX_SCAN_CHARS)
+          const url = parseClaudePastedCodeSignInLink(scanned)
+          if (!url) {
+            return
+          }
+          prompted = true
+          channel.onPrompt({ url, userCode: null, needsCode: true })
+          void channel.nextCode().then(
+            (code) => {
+              codeSent = true
+              sendToClaude?.(`${code}\n`)
+            },
+            () => {}
+          )
         }
-        scanned = `${scanned}${text}`.slice(-MAX_SCAN_CHARS)
-        const url = parseClaudePastedCodeSignInLink(scanned)
-        if (!url) {
-          return
-        }
-        prompted = true
-        channel.onPrompt({ url, userCode: null, needsCode: true })
-        void channel.nextCode().then(
-          (code) => {
-            codeSent = true
-            sendToClaude?.(`${code}\n`)
-          },
-          () => {}
-        )
-      }
-    })
+      })
+    )
   } catch (error) {
     if (!prompted) {
       // What Claude printed shows why no link matched; queries carry the PKCE state, so drop them.

@@ -21,6 +21,11 @@ export type StructuredAgentSessionAdapterPermission = {
   }): void
   /** The mode the running child applies now, when that can differ from the mode it launched with. */
   runningPermissionMode?(sessionId: string): AgentChatPermissionChoice | undefined
+  /** True when provider settings/policy refuse `mode`, so restarting on the next message won't apply it. */
+  permissionModeRefusedByPolicy?(
+    sessionId: string,
+    mode: AgentChatPermissionChoice
+  ): boolean | undefined
   /** Settle native work without withdrawing previously admitted input; false proves no permission transition. */
   settlePermissionTransition?(input: {
     sessionId: string

@@ -14,7 +14,7 @@ import {
   SettingsPicture,
   settle,
   shownField,
-  step,
+  pressGenerate,
   stubGeneration
 } from '../../component-fixtures/fixture-bot-picture'
 
@@ -102,10 +102,7 @@ async function toggleNewPicture(): Promise<void> {
 
 async function generateInNewBot(frame: HTMLElement, description?: string): Promise<void> {
   await toggleNewPicture()
-  for (let tries = 0; tries < 25 && !shownField(); tries += 1) {
-    await step('ArrowLeft')
-  }
-  await settle(400)
+  await pressGenerate()
   if (description === undefined) {
     return
   }

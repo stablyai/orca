@@ -8,11 +8,18 @@ const ORCA_WORKTREE_MUTATION_SETTLE_MS = WORKTREE_BASE_POLL_INTERVAL_MS + 1_000
 // so a burst of creates cannot keep external changes from the renderer.
 const ORCA_WORKTREE_MUTATION_MAX_HOLD_MS = 10_000 + ORCA_WORKTREE_MUTATION_SETTLE_MS
 
+// Large-repo removals (git worktree remove, branch delete, and cleanup) outlast the create cap;
+// bound the hold so external structural changes cannot stay muted indefinitely.
+export const WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS = 60_000 + ORCA_WORKTREE_MUTATION_SETTLE_MS
+
 const activeMutations = new Map<string, number>()
 // `settleUntil` is 0 while a write runs; the hold ends for good once nothing is active or settling.
-const holds = new Map<string, { since: number; settleUntil: number }>()
+const holds = new Map<string, { since: number; settleUntil: number; maxHoldMs: number }>()
 
-function liveHold(repoId: string, now: number): { since: number; settleUntil: number } | null {
+function liveHold(
+  repoId: string,
+  now: number
+): { since: number; settleUntil: number; maxHoldMs: number } | null {
   const hold = holds.get(repoId)
   if (hold && !activeMutations.has(repoId) && now >= hold.settleUntil) {
     holds.delete(repoId)
@@ -27,10 +34,22 @@ function liveHold(repoId: string, now: number): { since: number; settleUntil: nu
  */
 export async function runOrcaWorktreeMutation<T>(
   repoId: string,
-  mutate: () => Promise<T>
+  mutate: () => Promise<T>,
+  options?: { maxHoldMs?: number }
 ): Promise<T> {
-  const hold = liveHold(repoId, Date.now()) ?? { since: Date.now(), settleUntil: 0 }
+  const now = Date.now()
+  const requestedMaxHoldMs = options?.maxHoldMs ?? ORCA_WORKTREE_MUTATION_MAX_HOLD_MS
+  const existing = liveHold(repoId, now)
+  const hold = existing ?? {
+    since: now,
+    settleUntil: 0,
+    maxHoldMs: requestedMaxHoldMs
+  }
   hold.settleUntil = 0
+  // Keep an already-expired hold released until the repo settles instead of re-arming it with a larger cap.
+  if (!existing || now - existing.since < existing.maxHoldMs) {
+    hold.maxHoldMs = Math.max(hold.maxHoldMs, requestedMaxHoldMs)
+  }
   holds.set(repoId, hold)
   activeMutations.set(repoId, (activeMutations.get(repoId) ?? 0) + 1)
   try {
@@ -43,7 +62,15 @@ export async function runOrcaWorktreeMutation<T>(
       activeMutations.set(repoId, remaining)
     } else {
       activeMutations.delete(repoId)
-      hold.settleUntil = Date.now() + ORCA_WORKTREE_MUTATION_SETTLE_MS
+      const finishedAt = Date.now()
+      // Reset extended caps once active work finishes so follow-up creates keep the default cap.
+      if (hold.maxHoldMs > ORCA_WORKTREE_MUTATION_MAX_HOLD_MS) {
+        if (finishedAt - hold.since < hold.maxHoldMs) {
+          hold.since = finishedAt
+        }
+        hold.maxHoldMs = ORCA_WORKTREE_MUTATION_MAX_HOLD_MS
+      }
+      hold.settleUntil = finishedAt + ORCA_WORKTREE_MUTATION_SETTLE_MS
     }
   }
 }
@@ -52,7 +79,7 @@ export async function runOrcaWorktreeMutation<T>(
 export function holdsWatchedWorktreeStructure(repoId: string, now = Date.now()): boolean {
   const hold = liveHold(repoId, now)
   // Past the cap, notices flow until the repo fully settles and a later write starts a new hold.
-  return hold !== null && now - hold.since < ORCA_WORKTREE_MUTATION_MAX_HOLD_MS
+  return hold !== null && now - hold.since < hold.maxHoldMs
 }
 
 /** A create's notice keeps its repo settling a while longer, so the rearm it fires next joins one release. */

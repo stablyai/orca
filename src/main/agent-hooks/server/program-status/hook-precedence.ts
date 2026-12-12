@@ -1,6 +1,7 @@
 import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import { isPiCompatibleAgentType } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
 import type { EnrichedAgentHookEventPayload } from '../server-types'
 
 // Long tool calls can be hook-silent; allow sustained disagreement before yielding to OSC 7501.
@@ -60,12 +61,22 @@ export function isOpenCodeHookRow(
   return row.observation?.origin === 'hook' && isOpenCodeAgent(row.payload.agentType)
 }
 
+/** Pi-family extensions withhold agent_end while children run, so a held hook row is working and lists them without a done lead. */
+function isPiHookRowHeldByChildren({ payload }: EnrichedAgentHookEventPayload): boolean {
+  return (
+    isPiCompatibleAgentType(payload.agentType) &&
+    payload.state === 'working' &&
+    (payload.subagents?.some((child) => child.state !== 'idle') ?? false)
+  )
+}
+
 /** Hook precedence ends at this time; undefined means no yield, Infinity means silence cannot end it. */
 export function programStatusHookYieldEndsAt(
   previous: EnrichedAgentHookEventPayload | undefined,
   payload: ParsedAgentStatusPayload,
   programWorkingSince?: number,
-  antigravityHelpersIdleAt?: number
+  antigravityHelpersIdleAt?: number,
+  lapsesProgramStatusChildHold?: true
 ): number | undefined {
   if (previous?.observation?.origin !== 'hook' || previous.providerSessionOnly === true) {
     return undefined
@@ -100,6 +111,10 @@ export function programStatusHookYieldEndsAt(
     return (
       Math.max(antigravityHelpersIdleAt, previous.receivedAt) + ANTIGRAVITY_PARENT_WAKE_GRACE_MS
     )
+  }
+  // A lapsed hold only means no child re-reported; a Pi roster still listing live children knows better.
+  if (lapsesProgramStatusChildHold === true && sameAgent && isPiHookRowHeldByChildren(previous)) {
+    return Infinity
   }
   // Hook and program child rosters cannot settle or reopen each other's turns.
   if (

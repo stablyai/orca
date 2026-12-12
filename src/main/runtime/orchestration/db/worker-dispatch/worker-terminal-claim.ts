@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { DispatchContextRow } from '../orchestration-records'
@@ -137,7 +138,8 @@ function terminalBusyError(
     )
   }
   const task = db.getTask(claim.taskId)
-  const title = task?.task_title ?? task?.spec.split('\n')[0]?.slice(0, 80)
+  const title =
+    task?.task_title ?? (task ? sliceAtCodeUnitLimit(task.spec.split('\n')[0], 80) : undefined)
   const followUp = claim.followUpOf ? `, the follow-up of Dispatch ${claim.followUpOf}` : ''
   return new OrchestrationError(
     'terminal_busy',

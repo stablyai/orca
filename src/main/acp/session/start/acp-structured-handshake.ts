@@ -13,23 +13,25 @@ import type { StructuredAgentSessionProviderOpenResult } from '../../../native-c
 import {
   ACP_REOPEN_FAILED,
   AcpConversationBackendChanged,
-  acpIsBackendReplacementReason,
+  acpReplacementDropsUnlistedModel,
   acpReplacement,
   acpVerifyReplacementSession,
   reopenAcpSession,
   type acpReopenTakeover
 } from './acp-session-reopen-failure'
 import { acpStartWarningRows } from './acp-start-warning-rows'
+import { acpBeforeResumeReplacement } from './acp-session-replacement-log'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
 import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
 import { acpAgentName } from '../acp-structured-agent-definitions'
+import { settleAcpSessionMigration } from '../../launch/acp-session-store-migration'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
-import { acpSessionStartMeta } from '../../launch/acp-session-meta'
+import { acpSessionOpenFields } from '../../launch/acp-session-meta'
 import { withAcpSessionOpen } from '../../launch/acp-instructions'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
@@ -92,7 +94,6 @@ export async function initializeAcpStructuredSession(
       `${agentName}${version ? ` ${version}` : ''} cannot take this chat's standing instructions, so it did not start`
     )
   }
-  const sessionMeta = sessionMetaRefused ? undefined : launch.sessionMeta
   options.adoptInitialize(initialized)
   const meta = await spec.resolveSessionMeta?.({ initialized, cwd, env, signal: input.signal })
   assertStarting()
@@ -136,9 +137,14 @@ export async function initializeAcpStructuredSession(
       sessionId
     })
     takeover = acpReplacement(resume.key, backend ? 'poisoned' : 'restore-failed', now())
-  } else if (resume && !connection.kept && backend?.movedBeforeResume?.(resume.cursor, launch)) {
-    takeover = acpReplacement(resume.key, 'backend-changed', now())
   } else if (resume) {
+    takeover = connection.kept
+      ? null
+      : acpBeforeResumeReplacement(deps.logger, launch, resume, sessionId, now())
+  }
+  const openSession = <T>(openCwd: string, open: () => Promise<T>): Promise<T> =>
+    connection.kept ? open() : withAcpSessionOpen(launch, openCwd, open)
+  if (resume && !takeover) {
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
         async () => {
@@ -146,17 +152,13 @@ export async function initializeAcpStructuredSession(
           input.lanes.clear()
           const attaching = input.lanes.create(resume.sessionId, true)
           liveLane = attaching
-          const opened = await withAcpSessionOpen(launch, cwd, () =>
+          const opened = await openSession(cwd, () =>
             connection.start(
               {
                 cwd,
                 mcpServers: launch.mcpServers ?? [],
                 sessionId: resume.sessionId,
-                ...acpSessionStartMeta(
-                  spec,
-                  meta,
-                  sessionMetaRefused ? undefined : launch.resumeSessionMeta
-                ),
+                ...acpSessionOpenFields(launch, meta, sessionMetaRefused, true),
                 ...setup
               },
               acceptSession
@@ -189,15 +191,16 @@ export async function initializeAcpStructuredSession(
       takeover = outcome.takeover
     }
   }
+  await settleAcpSessionMigration(launch, connection.kept, started, resume, assertStarting)
   if (!started || !liveLane) {
     liveLane?.dispose()
     input.lanes.clear()
-    started = await withAcpSessionOpen(launch, launch.cwd, () =>
+    started = await openSession(launch.cwd, () =>
       connection.start(
         {
           cwd: launch.cwd,
           mcpServers: launch.mcpServers ?? [],
-          ...acpSessionStartMeta(spec, meta, sessionMeta),
+          ...acpSessionOpenFields(launch, meta, sessionMetaRefused, false),
           ...setup
         },
         acceptSession
@@ -210,7 +213,7 @@ export async function initializeAcpStructuredSession(
   }
   // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.
   child.releaseSpawnWindow?.()
-  if (backend && resume?.lossKeys.some(({ reason }) => acpIsBackendReplacementReason(reason))) {
+  if (backend && resume?.lossKeys.some(({ reason }) => acpReplacementDropsUnlistedModel(reason))) {
     options.replacedBackend = true
   }
   // Only a load that reopened the chat's own conversation catches up, and only from what that
