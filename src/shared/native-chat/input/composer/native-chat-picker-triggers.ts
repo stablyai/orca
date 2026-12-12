@@ -45,17 +45,14 @@ export function applyPickerSuggestion(
   }
   const tokenStart = before.length - query.length - 1
   // Absorb the rest of a typed name the picked name, alias or prompt label contains, plus one space.
-  const rest = draft.slice(caret).match(/^[\p{L}\p{M}\p{N}_:-]*/u)?.[0] ?? ''
-  const typedName = `${query}${rest}`
-  // Composed too, so an item listed for its decomposed (NFD) name still absorbs the typed rest.
-  const completesName =
-    query !== '' &&
-    (item.kind === 'prompt'
-      ? item.matchKey.includes(nativeChatPromptMatchKey(typedName))
-      : [item.token.slice(1), ...(item.kind === 'command' ? (item.aliases ?? []) : [])].some(
-          (name) => includesComposedSearchText(name.toLowerCase(), toComposedSearchQuery(typedName))
-        ))
-  const nameEnd = caret + (completesName ? rest.length : 0)
+  const after = draft.slice(caret)
+  const rest =
+    query === ''
+      ? ''
+      : item.kind === 'prompt'
+        ? promptLabelRest(item.matchKey, query, after)
+        : nameRest(item, query, after)
+  const nameEnd = caret + rest.length
   const replacedEnd = nameEnd + (draft[nameEnd] === ' ' ? 1 : 0)
   const inserted = item.kind === 'prompt' ? item.text.trimEnd() : item.token
   // Prompt text is prose, so punctuation typed after it stays attached.
@@ -67,4 +64,34 @@ export function applyPickerSuggestion(
     insertedToken: inserted,
     replacedEnd
   }
+}
+
+const NAME_RUN = /[\p{L}\p{M}\p{N}_:-]+/gu
+const LEADING_NAME_RUN = new RegExp(`^${NAME_RUN.source}`, 'u')
+
+function nameRest(
+  item: Exclude<NativeChatPickerItem, { kind: 'prompt' }>,
+  query: string,
+  after: string
+): string {
+  const rest = after.match(LEADING_NAME_RUN)?.[0] ?? ''
+  const typedName = toComposedSearchQuery(`${query}${rest}`)
+  const names = [item.token.slice(1), ...(item.kind === 'command' ? (item.aliases ?? []) : [])]
+  // Composed too, so an item listed for its decomposed (NFD) name still absorbs the typed rest.
+  return names.some((name) => includesComposedSearchText(name.toLowerCase(), typedName)) ? rest : ''
+}
+
+// A label can hold punctuation (`Review.v2`); punctuation and mentions past the label stay put.
+// Cut only after a whole word, so a word that runs past the label stays whole.
+function promptLabelRest(matchKey: string, query: string, after: string): string {
+  const run = after.match(/^\S*/)?.[0] ?? ''
+  const ends = [...run.matchAll(NAME_RUN)].map((word) => word.index + word[0].length)
+  let rest = ''
+  for (const end of [...ends, run.length]) {
+    if (!matchKey.includes(nativeChatPromptMatchKey(`${query}${run.slice(0, end)}`))) {
+      break
+    }
+    rest = run.slice(0, end)
+  }
+  return rest
 }

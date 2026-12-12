@@ -95,6 +95,7 @@ describe('applyPickerSuggestion with a saved prompt', () => {
     expect(pickPrompt('veja /revis|ar agora', 'Revisar mudanças', 'Revise.')).toMatchObject({
       draft: 'veja Revise. agora'
     })
+    expect(pickPrompt('/rev|iew.v2 now', 'Review.v2', 'P')).toMatchObject({ draft: 'P now' })
   })
 
   it('keeps words, punctuation and mentions that do not continue the label', () => {
@@ -113,5 +114,7 @@ describe('applyPickerSuggestion with a saved prompt', () => {
     expect(pickPrompt('run /rev|@src/a.ts', 'Review', 'Revise as mudanças.')).toMatchObject({
       draft: 'run Revise as mudanças. @src/a.ts'
     })
+    expect(pickPrompt('use /rev|iew.v2.', 'Review.v2', 'P')).toMatchObject({ draft: 'use P.' })
+    expect(pickPrompt('/rev|iew.v3', 'Review.v2', 'P')).toMatchObject({ draft: 'P.v3' })
   })
 })

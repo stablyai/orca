@@ -2,6 +2,7 @@ import type { NativeChatPickerItem } from './native-chat-picker-items'
 import { getMatchRank } from './native-chat-picker-match-rank'
 import { compareRankedPickerEntries } from './native-chat-picker-skill-selection'
 import { toComposedSearchQuery } from '../../../quick-open/quick-open-path-search'
+import { stripUnsafeDisplayCharacters } from '../../../text/display-text-safety'
 
 type NamedPickerItem = Exclude<NativeChatPickerItem, { kind: 'prompt' }>
 
@@ -60,14 +61,22 @@ export function nativeChatPromptRank(matchKey: string, query: string): number | 
 }
 
 const COMBINING_MARKS = /\p{M}/gu
-// NFD and lowercasing leave these whole: stroke letters have no decomposition, and ß uppercases to SS.
-const FOLDED_LETTERS: Readonly<Record<string, string>> = { ł: 'l', ø: 'o', đ: 'd', ß: 'ss' }
+// NFD and lowercasing leave these whole: stroke letters have no decomposition, ß uppercases to SS,
+// and a word-final Σ lowercases to ς.
+const FOLDED_LETTERS: Readonly<Record<string, string>> = {
+  ł: 'l',
+  ø: 'o',
+  đ: 'd',
+  ß: 'ss',
+  ς: 'σ'
+}
 
+/** Folds the label as its row shows it, so hidden characters the row strips never block a match. */
 export function nativeChatPromptMatchKey(value: string): string {
-  return value
+  return stripUnsafeDisplayCharacters(value)
     .normalize('NFD')
     .replace(COMBINING_MARKS, '')
     .toLowerCase()
-    .replace(/[łøđß]/g, (letter) => FOLDED_LETTERS[letter] ?? letter)
+    .replace(/[łøđßς]/g, (letter) => FOLDED_LETTERS[letter] ?? letter)
     .replace(/\s+/g, '')
 }
