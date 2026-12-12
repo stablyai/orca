@@ -1,11 +1,16 @@
 import { useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, GitPullRequest, LoaderCircle } from 'lucide-react'
-import type { MultiRepoRepositoryStatus } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
+import type {
+  MultiRepoFileChange,
+  MultiRepoRepositoryStatus
+} from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
+import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { basename, dirname } from '@/lib/path'
 import { STATUS_COLORS } from '@/lib/source-control/paths/git-path-decoration'
+import { useAppStore } from '@/store/index'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -13,9 +18,19 @@ import {
   getTaskFolderMemberDiff,
   type TaskFolderSourceControlRoute
 } from '@/runtime/source-control/git/runtime-task-folder-client'
+import { openUncommittedEntry } from '../listing/open-uncommitted-entry'
+import {
+  shouldOpenSourceControlRowAsPreview,
+  toPermanentSourceControlRowOpenEvent,
+  toSourceControlRowOpenEvent,
+  type SourceControlRowOpenEvent
+} from '../listing/split-open'
+import { createSourceControlSplitTargetGroup } from '../listing/use-row-opening'
+import { useSourceControlScope } from './worktree-scope'
 
 type TaskFolderRepoCardProps = {
   route: TaskFolderSourceControlRoute
+  taskFolderRoot: string
   repo: MultiRepoRepositoryStatus
   showIncludeToggle: boolean
   included: boolean
@@ -54,8 +69,28 @@ function statusDecorationColor(statusChar: string): string {
   return STATUS_COLORS.modified
 }
 
+// The row is one file, so a file changed in both areas opens its working-tree diff.
+function toTaskFolderEntry(
+  repo: MultiRepoRepositoryStatus,
+  change: MultiRepoFileChange
+): GitStatusEntry {
+  const statusChar = change.unstaged ? change.worktreeStatus : change.indexStatus
+  return {
+    path: repo.relativePath === '.' ? change.path : `${repo.relativePath}/${change.path}`,
+    area: change.untracked ? 'untracked' : change.unstaged ? 'unstaged' : 'staged',
+    status: change.untracked
+      ? 'untracked'
+      : statusChar === 'A'
+        ? 'added'
+        : statusChar === 'D'
+          ? 'deleted'
+          : 'modified'
+  }
+}
+
 export function TaskFolderRepoCard({
   route,
+  taskFolderRoot,
   repo,
   showIncludeToggle,
   included,
@@ -65,6 +100,7 @@ export function TaskFolderRepoCard({
   onPushAndPr
 }: TaskFolderRepoCardProps): React.JSX.Element {
   const t = useTranslate()
+  const scope = useSourceControlScope()
   const [expandedOverride, setExpandedOverride] = useState<boolean | null>(null)
   const [openFilePath, setOpenFilePath] = useState<string | null>(null)
   const [diffByPath, setDiffByPath] = useState<Record<string, string>>({})
@@ -106,6 +142,35 @@ export function TaskFolderRepoCard({
           [filePath]: error instanceof Error ? error.message : String(error)
         }))
         setLoadingDiffPath(null)
+      }
+    )
+  }
+
+  const handleOpenDiffTab = (
+    change: MultiRepoFileChange,
+    event: SourceControlRowOpenEvent
+  ): void => {
+    // Why: the diff tab resolves a file's member repository only on this computer; elsewhere the inline diff is the correct read.
+    if (route.target.kind !== 'local') {
+      handleToggleFileDiff(change.path, change.untracked)
+      return
+    }
+    // Why: inside a Folder Workspace the tab belongs to the pane showing this card, not the Task Folder's own.
+    const placementWorkspaceId = scope?.placementWorkspaceId
+    const targetGroupId = createSourceControlSplitTargetGroup(
+      placementWorkspaceId ?? route.worktreeId,
+      event,
+      navigator.userAgent.includes('Mac')
+    )
+    openUncommittedEntry(
+      useAppStore.getState(),
+      route.worktreeId,
+      taskFolderRoot,
+      toTaskFolderEntry(repo, change),
+      {
+        targetGroupId,
+        preview: shouldOpenSourceControlRowAsPreview(event, targetGroupId),
+        placementWorkspaceId
       }
     )
   }
@@ -192,30 +257,56 @@ export function TaskFolderRepoCard({
                 const dirHint = parentDir === '.' ? '' : parentDir
                 return (
                   <li key={change.path}>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleFileDiff(change.path, change.untracked)}
+                    <div
                       className={cn(
-                        'flex w-full items-center gap-2 px-3 py-1 text-left transition-colors hover:bg-accent/60',
+                        'flex items-center transition-colors hover:bg-accent/60',
                         isDiffOpen && 'bg-accent/50'
                       )}
                     >
-                      <FileTypeIcon filePath={change.path} className="size-3.5 shrink-0" />
-                      <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-                        <span className="truncate text-xs text-foreground">{fileName}</span>
-                        {dirHint ? (
-                          <span className="truncate text-2xs text-muted-foreground/75">
-                            {dirHint}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span
-                        className="shrink-0 font-mono text-2xs font-semibold"
-                        style={{ color: statusDecorationColor(statusChar) }}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleFileDiff(change.path, change.untracked)}
+                        aria-expanded={isDiffOpen}
+                        aria-label={t(
+                          'sourceControl.multiRepo.inlineDiff',
+                          'Inline diff for {{name}}',
+                          { name: fileName }
+                        )}
+                        className="flex shrink-0 items-center self-stretch pr-1 pl-2.5 text-muted-foreground hover:text-foreground"
                       >
-                        {statusChar}
-                      </span>
-                    </button>
+                        {isDiffOpen ? (
+                          <ChevronDown className="size-3" />
+                        ) : (
+                          <ChevronRight className="size-3" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleOpenDiffTab(change, toSourceControlRowOpenEvent(e))}
+                        onDoubleClick={(e) => {
+                          if (route.target.kind === 'local') {
+                            handleOpenDiffTab(change, toPermanentSourceControlRowOpenEvent(e))
+                          }
+                        }}
+                        className="flex min-w-0 flex-1 items-center gap-2 py-1 pr-3 text-left"
+                      >
+                        <FileTypeIcon filePath={change.path} className="size-3.5 shrink-0" />
+                        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+                          <span className="truncate text-xs text-foreground">{fileName}</span>
+                          {dirHint ? (
+                            <span className="truncate text-2xs text-muted-foreground/75">
+                              {dirHint}
+                            </span>
+                          ) : null}
+                        </span>
+                        <span
+                          className="shrink-0 font-mono text-2xs font-semibold"
+                          style={{ color: statusDecorationColor(statusChar) }}
+                        >
+                          {statusChar}
+                        </span>
+                      </button>
+                    </div>
                     {isDiffOpen ? (
                       <div className="scrollbar-sleek mx-3 my-1 max-h-52 overflow-auto rounded-md border border-border/70 bg-background font-mono text-2xs leading-relaxed">
                         {loadingDiffPath === change.path ? (
