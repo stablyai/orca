@@ -163,6 +163,8 @@ export class TelegramPollerManager {
 
   private async runLoop(entry: ActivePoller): Promise<void> {
     let attempt = 0
+    let consecutiveFailures = 0
+    let hasConnected = false
     try {
       while (!entry.controller.signal.aborted) {
         try {
@@ -177,6 +179,8 @@ export class TelegramPollerManager {
             signal: entry.controller.signal
           })
           attempt = 0
+          consecutiveFailures = 0
+          hasConnected = true
           if (entry.state !== 'connected') {
             entry.lastError = undefined
             this.transition(entry, 'connected', 'poll_ok')
@@ -225,7 +229,11 @@ export class TelegramPollerManager {
             if (error.kind === 'rate_limit') {
               const delayMs = Math.max(100, (error.retryAfterSec ?? 1) * 1000)
               entry.lastError = `Rate limited (${error.retryAfterSec ?? 1}s)`
-              this.transition(entry, 'reconnecting', 'http_429')
+              consecutiveFailures += 1
+              // Only report Reconnecting… after the bot has been connected and a retry also failed.
+              if (hasConnected && consecutiveFailures >= 2) {
+                this.transition(entry, 'reconnecting', 'http_429')
+              }
               await abortableDelay(delayMs, entry.controller.signal)
               continue
             }
@@ -236,7 +244,10 @@ export class TelegramPollerManager {
             )
           }
           attempt += 1
-          this.transition(entry, 'reconnecting', 'transient_error')
+          consecutiveFailures += 1
+          if (hasConnected && consecutiveFailures >= 2) {
+            this.transition(entry, 'reconnecting', 'transient_error')
+          }
           const backoff = Math.min(
             this.maxBackoffMs,
             this.baseBackoffMs * 2 ** Math.min(attempt - 1, 5)

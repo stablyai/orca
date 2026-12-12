@@ -296,4 +296,196 @@ describe('TelegramPollerManager', () => {
     expect(seenStates).toContain('auth_error')
     await poller.stopAll()
   })
+
+  it('transitions to reconnecting only after having connected and a retry also fails (not on a single 429 or pre-connect blip)', async () => {
+    const fake = new FakeTelegramServer()
+    servers.push(fake)
+    const baseUrl = await fake.start()
+    fake.registerBot(FAKE_TOKEN, {
+      id: 100001001,
+      is_bot: true,
+      first_name: 'Scout',
+      username: 'scout_a8f29c_bot'
+    })
+    const stateStore = new TelegramStateStore(makeStatePath())
+    const seenStates: TelegramPollState[] = []
+    const poller = makePoller({
+      stateStore,
+      pollTimeoutSec: 1,
+      baseBackoffMs: 10,
+      allowWhenSwitchOff: true,
+      onUpdate: async () => undefined,
+      onStateChange: (_id, state) => seenStates.push(state)
+    })
+
+    // Pre-connect 429 must not report reconnecting.
+    fake.injectNextError(FAKE_TOKEN, 'getUpdates', {
+      status: 429,
+      errorCode: 429,
+      description: 'Too Many Requests',
+      retryAfterSec: 0
+    })
+    poller.startBot({
+      telegramBotId: '100001001',
+      botId: 'bot-scout',
+      botToken: FAKE_TOKEN,
+      botUsername: 'scout_a8f29c_bot',
+      apiBaseUrl: baseUrl
+    })
+    fake.pushUpdate(FAKE_TOKEN, {
+      message: {
+        message_id: 39,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: FIXED_DATE_SEC,
+        text: 'initial-connect'
+      }
+    })
+    await vi.waitFor(() => expect(poller.getState('100001001')).toBe('connected'), {
+      timeout: 3_000
+    })
+    expect(seenStates).not.toContain('reconnecting')
+
+    // A single 429 after connect must not report reconnecting.
+    fake.injectNextError(FAKE_TOKEN, 'getUpdates', {
+      status: 429,
+      errorCode: 429,
+      description: 'Too Many Requests',
+      retryAfterSec: 0
+    })
+    const after429Id = fake.pushUpdate(FAKE_TOKEN, {
+      message: {
+        message_id: 40,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: FIXED_DATE_SEC,
+        text: 'after-single-429'
+      }
+    })
+    await vi.waitFor(() => expect(stateStore.getOffset('100001001')).toBe(after429Id + 1), {
+      timeout: 3_000
+    })
+    expect(seenStates).not.toContain('reconnecting')
+
+    // Two consecutive transient failures after connect DO report reconnecting, then clear on recovery.
+    fake.injectNextError(FAKE_TOKEN, 'getUpdates', {
+      status: 503,
+      errorCode: 503,
+      description: 'Service Unavailable'
+    })
+    fake.injectNextError(FAKE_TOKEN, 'getUpdates', {
+      status: 503,
+      errorCode: 503,
+      description: 'Service Unavailable'
+    })
+    fake.pushUpdate(FAKE_TOKEN, {
+      message: {
+        message_id: 41,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: FIXED_DATE_SEC,
+        text: 'after-503-recovery'
+      }
+    })
+    await vi.waitFor(() => expect(seenStates).toContain('reconnecting'), { timeout: 3_000 })
+    await vi.waitFor(() => expect(poller.getState('100001001')).toBe('connected'), {
+      timeout: 3_000
+    })
+    expect(seenStates.at(-1)).toBe('connected')
+    await poller.stopAll()
+  })
+
+  it('waits the base backoff delay (not doubled) on a network error right after a 429', async () => {
+    const fake = new FakeTelegramServer()
+    servers.push(fake)
+    const baseUrl = await fake.start()
+    fake.registerBot(FAKE_TOKEN, {
+      id: 100001001,
+      is_bot: true,
+      first_name: 'Scout',
+      username: 'scout_a8f29c_bot'
+    })
+    const stateStore = new TelegramStateStore(makeStatePath())
+    const seenStates: TelegramPollState[] = []
+    const baseBackoffMs = 63
+    const poller = makePoller({
+      stateStore,
+      pollTimeoutSec: 1,
+      baseBackoffMs,
+      maxBackoffMs: 500,
+      allowWhenSwitchOff: true,
+      onUpdate: async () => undefined,
+      onStateChange: (_id, state) => seenStates.push(state)
+    })
+
+    poller.startBot({
+      telegramBotId: '100001001',
+      botId: 'bot-scout',
+      botToken: FAKE_TOKEN,
+      botUsername: 'scout_a8f29c_bot',
+      apiBaseUrl: baseUrl
+    })
+    const initId = fake.pushUpdate(FAKE_TOKEN, {
+      message: {
+        message_id: 50,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: FIXED_DATE_SEC,
+        text: 'connected'
+      }
+    })
+    await vi.waitFor(() => expect(stateStore.getOffset('100001001')).toBe(initId + 1), {
+      timeout: 3_000
+    })
+
+    const realFetch = globalThis.fetch
+    let failNextWithNetworkError = false
+    let recoveryId: number | undefined
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (failNextWithNetworkError) {
+        failNextWithNetworkError = false
+        recoveryId = fake.pushUpdate(FAKE_TOKEN, {
+          message: {
+            message_id: 51,
+            chat: { id: 500001, type: 'private' },
+            from: { id: 500001, is_bot: false, first_name: 'Maya' },
+            date: FIXED_DATE_SEC + 1,
+            text: 'recovered'
+          }
+        })
+        throw new TypeError('fetch failed')
+      }
+      const res = await realFetch(input, init)
+      if (res.status === 429) {
+        failNextWithNetworkError = true
+      }
+      return res
+    })
+
+    try {
+      fake.injectNextError(FAKE_TOKEN, 'getUpdates', {
+        status: 429,
+        errorCode: 429,
+        description: 'Too Many Requests',
+        retryAfterSec: 0
+      })
+      await vi.waitFor(
+        () => {
+          expect(recoveryId).toBeDefined()
+          expect(stateStore.getOffset('100001001')).toBe(recoveryId! + 1)
+          expect(poller.getState('100001001')).toBe('connected')
+        },
+        { timeout: 3_000 }
+      )
+      const scheduledDelays = setTimeoutSpy.mock.calls.map((call) => call[1])
+      expect(seenStates).toContain('reconnecting')
+      expect(scheduledDelays).toContain(baseBackoffMs)
+      expect(scheduledDelays).not.toContain(baseBackoffMs * 2)
+    } finally {
+      fetchSpy.mockRestore()
+      setTimeoutSpy.mockRestore()
+      await poller.stopAll()
+    }
+  })
 })
