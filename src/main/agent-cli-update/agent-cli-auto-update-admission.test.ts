@@ -66,6 +66,21 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
     await writeFile(join(root, 'managed-settings.json'), '{}')
     expect(await isAgentCliAutoUpdateEligible(input)).toBe(false)
   })
+  it.each([
+    '{"autoUpdates":false}',
+    '{"autoUpdates":false,"autoUpdatesProtectedForNative":true}',
+    '{"env":{"DISABLE_AUTOUPDATER":"1"}}',
+    '{'
+  ])('denies updates for global CLI config %s', async (content) => {
+    await writeFile(join(root, '.claude.json'), content)
+    expect(await isAgentCliAutoUpdateEligible(candidate())).toBe(false)
+  })
+  it('honors a legacy global opt-out even when the primary config allows updates', async () => {
+    await writeFile(join(root, '.claude.json'), '{"autoUpdates":true}')
+    expect(await isAgentCliAutoUpdateEligible(candidate())).toBe(true)
+    await writeFile(join(root, '.claude/.config.json'), '{"autoUpdates":false}')
+    expect(await isAgentCliAutoUpdateEligible(candidate())).toBe(false)
+  })
   it('rejects stale, overridden, non-Claude and backend offers', async () => {
     const input = candidate()
     expect(
