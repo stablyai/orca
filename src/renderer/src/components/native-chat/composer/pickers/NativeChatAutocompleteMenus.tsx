@@ -193,9 +193,16 @@ function PickerOption({
       ) : null}
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className="min-w-0 truncate font-mono text-chat-code font-medium">
-            {item.token}
+          <span
+            className={`min-w-0 truncate text-chat-code font-medium${item.kind === 'skill' && item.displayName ? '' : ' font-mono'}`}
+          >
+            {item.kind === 'skill' && item.displayName ? item.displayName : item.token}
           </span>
+          {item.kind === 'skill' && item.displayName ? (
+            <span className="min-w-0 truncate font-mono text-2xs text-muted-foreground">
+              {item.token}
+            </span>
+          ) : null}
           {item.argumentHint ? (
             <span className="min-w-0 truncate font-mono text-2xs text-muted-foreground">
               {item.argumentHint}

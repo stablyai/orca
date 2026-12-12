@@ -432,6 +432,8 @@ export type AgentSessionSlashCommand = {
   kindUnspecified?: true
   /** Provider-authored row text; absent when the report carried names only. */
   description?: string
+  /** Provider-authored label for display (a localized title), when it differs from the name. */
+  displayName?: string
   /** Provider-authored argument sketch, e.g. `<issue-url>`. */
   argumentHint?: string
   /** The provider's own built-in command, not a user command or skill of the same name. */

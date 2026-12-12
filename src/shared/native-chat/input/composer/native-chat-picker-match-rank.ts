@@ -4,10 +4,12 @@ import {
   type ComposedSearchQuery
 } from '../../../quick-open/quick-open-path-search'
 
+// Picker match tiers: an exact name beats a prefix, and a provider's display name or alias ranks like the name it stands for.
 const NO_ALIASES: readonly string[] = []
 
 type RankedText = Pick<NativeChatPickerItem, 'name' | 'description'> & {
   aliases?: readonly string[]
+  displayName?: string
 }
 
 export function getMatchRank(
@@ -16,7 +18,13 @@ export function getMatchRank(
   matchDescriptions: boolean
 ): number | null {
   // Why: macOS can store a skill or command name decomposed (NFD) while typed text is composed (NFC).
-  let rank = matchComposedSearchText(item.name.toLowerCase(), query, getNameRank)
+  let rank = bestRank(null, matchComposedSearchText(item.name.toLowerCase(), query, getNameRank))
+  if (item.displayName) {
+    rank = bestRank(
+      rank,
+      matchComposedSearchText(item.displayName.toLowerCase(), query, getNameRank)
+    )
+  }
   for (const alias of item.aliases ?? NO_ALIASES) {
     // A provider's own name match outranks an alias match of the same tier.
     const aliasRank = getNameRank(alias, query.lower)
@@ -31,6 +39,11 @@ export function getMatchRank(
     return 4
   }
   return null
+}
+
+/** The better (lower) of two match tiers; null when neither matched. */
+function bestRank(best: number | null, candidate: number | null): number | null {
+  return candidate !== null && (best === null || candidate < best) ? candidate : best
 }
 
 function getNameRank(name: string, query: string): number | null {

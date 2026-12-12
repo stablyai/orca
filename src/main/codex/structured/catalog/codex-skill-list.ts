@@ -72,7 +72,17 @@ function entrySkillRows(entry: unknown): AgentSessionSlashCommand[] {
       stringField(ui, 'shortDescription') ??
       stringField(skill, 'shortDescription') ??
       stringField(skill, 'description')
-    return [{ name, kind: 'skill', path, ...(description ? { description } : {}) }]
+    const reportedName = stringField(ui, 'displayName')
+    const displayName = reportedName !== name ? reportedName : undefined
+    return [
+      {
+        name,
+        kind: 'skill',
+        path,
+        ...(displayName ? { displayName } : {}),
+        ...(description ? { description } : {})
+      }
+    ]
   })
 }
 
