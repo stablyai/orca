@@ -140,7 +140,7 @@ function goneChatMailbox() {
 
 it('mail for a chat whose workspace is gone is parked before any send, escalations included', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-  const { db, send, state, pass } = goneChatMailbox()
+  const { db, send, state, startDelivery, pass } = goneChatMailbox()
   state.gone = true
   const mail = [send(), send('escalation')]
   await pass()
@@ -149,6 +149,11 @@ it('mail for a chat whose workspace is gone is parked before any send, escalatio
   expect(state.sends).toBe(0)
   expect(state.escalations).not.toHaveBeenCalled()
   expect(mail.map((m) => db.getMessageById(m.id)!.read)).toEqual([0, 0])
+  // An escalation retry armed before the workspace went stops instead of re-arming every 30 s.
+  const target = { sessionId: SESSION, dispatchId: null }
+  expect(await startDelivery().retryEscalation(db, db.getMessageById(mail[1]!.id)!, target)).toBe(
+    false
+  )
   // The same mail, one card each, still goes to a chat that can run.
   state.gone = false
   await pass()
