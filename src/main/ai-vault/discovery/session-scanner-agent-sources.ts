@@ -38,7 +38,7 @@ import { SUBAGENT_DIR_NAME } from '../scanners/claude/session-scanner-subagent-t
 import type { AiVaultScanOptions, FileWithMtime } from '../session-scanner-types'
 import { ANTIGRAVITY_SESSION_SOURCE } from '../scanners/antigravity/session-scanner-antigravity-sources'
 import {
-  normalizeAgentSessionsDir,
+  piSessionHistorySessionsDir,
   primeAgentSessionsDirFromEnv
 } from './agent-session-directories'
 
@@ -50,12 +50,6 @@ const COPILOT_SESSIONS_DIR = join(
 )
 const CODEBUDDY_PROJECTS_DIR = join(homedir(), '.codebuddy', 'projects')
 const ROVO_SESSIONS_DIR = join(homedir(), '.rovodev', 'sessions')
-export function piSessionHistorySessionsDir(): string {
-  return normalizeAgentSessionsDir(
-    process.env.PI_CODING_AGENT_DIR?.trim() || join(homedir(), '.pi', 'agent', 'sessions'),
-    '.pi'
-  )
-}
 const PRIME_AGENT_SESSIONS_DIR = primeAgentSessionsDirFromEnv()
 const DROID_SESSIONS_DIR = join(homedir(), '.factory', 'sessions')
 const DROID_PROJECTS_DIR = join(homedir(), '.factory', 'projects')
