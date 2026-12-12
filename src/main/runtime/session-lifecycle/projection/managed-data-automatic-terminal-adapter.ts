@@ -37,12 +37,13 @@ export function createManagedDataAutomaticTerminalAdapter(
     }
     const row = rt
       .getAgentStatusRowsForPane(paneKey)
-      .find((c) => c.agentType !== undefined && agents.includes(c.agentType as TuiAgent))
-    if (!row || row.structuredHost) {
+      .find((c) => agents.some((a) => a === c.agentType))
+    const agent = agents.find((a) => a === row?.agentType)
+    if (!row || !agent || row.structuredHost) {
       return null
     }
     return {
-      agent: row.agentType as TuiAgent,
+      agent,
       pty,
       paneKey,
       session: normalizeAgentProviderSession(row.providerSession) ?? null,

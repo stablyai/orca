@@ -66,6 +66,7 @@ function rowFromPlugin(fields: Record<string, unknown>, paneKey = PANE_KEY): Age
     paneKey,
     { root_state: 'done', ...fields }
   )!
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the trigger reads only these row fields.
   return {
     ...parsed,
     paneKey,
@@ -77,9 +78,10 @@ function rowFromPlugin(fields: Record<string, unknown>, paneKey = PANE_KEY): Age
 
 type LimitedPane = { paneKey: string; ptyId: string; row: AgentStatusIpcPayload }
 
-async function runTurnEnds(panes: { pane: LimitedPane; launchedOn: string | null | 'unknown' }[]) {
+async function runTurnEnds(panes: { pane: LimitedPane; launchedOn: string | null | undefined }[]) {
   for (const { pane, launchedOn } of panes) {
-    if (launchedOn !== 'unknown') {
+    // undefined: no launch was recorded, as after a relaunch.
+    if (launchedOn !== undefined) {
       noteManagedDataLaunchProfile(pane.ptyId, { provider: 'opencode', accountId: launchedOn })
       commitManagedDataPaneProfile(pane.ptyId, false)
     }
@@ -162,7 +164,7 @@ async function runTurnEnds(panes: { pane: LimitedPane; launchedOn: string | null
   }
 }
 
-async function runTurnEnd(row: AgentStatusIpcPayload, launchedOn: string | null | 'unknown') {
+async function runTurnEnd(row: AgentStatusIpcPayload, launchedOn: string | null | undefined) {
   const { outcomes, ...rest } = await runTurnEnds([
     { pane: { paneKey: PANE_KEY, ptyId: PTY_ID, row }, launchedOn }
   ])
@@ -175,7 +177,7 @@ it.each([
   ['provider.quota', { root_turn_error_status: 402 }, A, false],
   ['provider.transport', {}, A, false],
   ['MessageAbortedError', {}, A, false],
-  ['provider.rate-limit', {}, 'unknown', false],
+  ['provider.rate-limit', {}, undefined, false],
   ['provider.rate-limit', {}, null, false],
   ['provider.rate-limit', {}, B, false]
 ] as const)(
