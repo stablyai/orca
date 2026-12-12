@@ -13,6 +13,30 @@ else
   exit 1
 fi`
 
+/** Restores a dropped WSL_INTEROP from this process's nearest ancestor session; roots are a test seam. */
+export function wslInteropRecoveryScript(procRoot = '/proc', runRoot = '/run/WSL'): string {
+  return `# Why: an agent that starts its MCP servers with a trimmed environment drops WSL_INTEROP, and
+# interop can't reach Windows without it; use the socket of this process's own WSL session, the
+# first ancestor that has one (another session's would carry its identity and end with it).
+if [ -z "\${WSL_INTEROP:-}" ]; then
+  ORCA_INTEROP_PID=$$
+  while [ -n "$ORCA_INTEROP_PID" ] && [ "$ORCA_INTEROP_PID" -gt 1 ] 2>/dev/null; do
+    if [ -S "${runRoot}/\${ORCA_INTEROP_PID}_interop" ]; then
+      export WSL_INTEROP="${runRoot}/\${ORCA_INTEROP_PID}_interop"
+      break
+    fi
+    # Builtins: minimal distros ship no awk (#65477).
+    ORCA_INTEROP_PARENT=
+    { while read -r ORCA_STATUS_KEY ORCA_STATUS_VALUE; do
+      if [ "$ORCA_STATUS_KEY" = PPid: ]; then ORCA_INTEROP_PARENT=$ORCA_STATUS_VALUE; break; fi
+    done < "${procRoot}/$ORCA_INTEROP_PID/status"; } 2>/dev/null || true
+    ORCA_INTEROP_PID=$ORCA_INTEROP_PARENT
+  done
+fi`
+}
+
+const WSL_INTEROP_RECOVERY = wslInteropRecoveryScript()
+
 export function buildWslLauncher(
   windowsLauncherPath: string,
   bridgePath = '${XDG_DATA_HOME:-$HOME/.local/share}/orca/orca-wsl-bridge.ps1'
@@ -52,19 +76,7 @@ ${MANAGED_MARKER}
 # ORCA_WIN_LAUNCHER_B64=${encodedTarget}
 ORCA_WIN_LAUNCHER=${quotePosixShellDoubleQuotedApostrophe(windowsLauncherPath)}
 ORCA_BRIDGE_PS1=${bridgePathExpression}
-# Why: an agent that starts its MCP servers with a trimmed environment drops WSL_INTEROP, and
-# interop can't reach Windows without it; use the socket of this process's own WSL session, the
-# first ancestor that has one (another session's would carry its identity and end with it).
-if [ -z "\${WSL_INTEROP:-}" ]; then
-  ORCA_INTEROP_PID=$$
-  while [ -n "$ORCA_INTEROP_PID" ] && [ "$ORCA_INTEROP_PID" -gt 1 ] 2>/dev/null; do
-    if [ -S "/run/WSL/\${ORCA_INTEROP_PID}_interop" ]; then
-      export WSL_INTEROP="/run/WSL/\${ORCA_INTEROP_PID}_interop"
-      break
-    fi
-    ORCA_INTEROP_PID=$(awk '/^PPid:/ { print $2 }' "/proc/$ORCA_INTEROP_PID/status" 2>/dev/null || true)
-  done
-fi
+${WSL_INTEROP_RECOVERY}
 ${resolvePowerShell}
 # Why: a shell can outlive a deleted worktree; keep explicit CLI selectors and
 # help usable, and repair cwd before any WSL interop tool tries to resolve it.

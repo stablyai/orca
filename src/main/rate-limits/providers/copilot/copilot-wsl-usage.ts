@@ -10,7 +10,7 @@ import {
 import { runWslProcess, type WslResult, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { readCopilotCliUserCache } from './copilot-cli-config'
 import { fetchCopilotRateLimits, resolveCopilotUsage } from './copilot-fetcher'
-import { COPILOT_LOGIN_FIELDS_FILTER, parseCopilotLoginFields } from './copilot-wsl-login-fields'
+import { COPILOT_LOGIN_FIELDS_FUNCTIONS, parseCopilotLoginFields } from './copilot-wsl-login-fields'
 
 const CACHE = 'cache'
 const FIELD = 'field:'
@@ -20,6 +20,7 @@ const MAX_FILE_BYTES = 256 * 1024
 // wsl.exe call; nothing else in config.json leaves the distro. loginPath 'none' sources no
 // profile, so only the CLI's default $HOME locations are read.
 export const COPILOT_WSL_READ_SCRIPT = `
+${COPILOT_LOGIN_FIELDS_FUNCTIONS}
 file_size() {
   stat -L -c %s -- "$1" 2>/dev/null || stat -L -f %z -- "$1" 2>/dev/null || echo ${MAX_FILE_BYTES + 1}
 }
@@ -28,7 +29,7 @@ if [ ! -f "$config" ] && [ -n "\${XDG_CONFIG_HOME:-}" ] && [ -f "$XDG_CONFIG_HOM
   config="$XDG_CONFIG_HOME/copilot/config.json"
 fi
 if [ -f "$config" ] && [ "$(file_size "$config")" -le ${MAX_FILE_BYTES} ]; then
-  ${COPILOT_LOGIN_FIELDS_FILTER} < "$config" || exit 1
+  copilot_login_fields "$config" || exit 1
   cache="\${XDG_CACHE_HOME:-$HOME/.cache}/copilot/copilot-user-cache.json"
   if [ -f "$cache" ] && [ "$(file_size "$cache")" -le ${MAX_FILE_BYTES} ]; then
     printf '${CACHE}:'; base64 < "$cache" | tr -d '\\r\\n'; printf '\\n'
