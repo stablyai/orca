@@ -128,7 +128,9 @@ export function MobileNativeChatTurnStatus({
   return (
     <View style={[styles.row, workedSeconds != null && styles.worked]}>
       {identity}
-      {live ? <LoadingSpinner size={12 * fontScale} color={colors.textMuted} /> : null}
+      {live ? (
+        <LoadingSpinner size={(bot?.showName ? 13 : 16) * fontScale} color={colors.textSecondary} />
+      ) : null}
       {bot?.showName ? (
         <Text style={[styles.name, nameScale]} numberOfLines={1}>
           {bot.name}
