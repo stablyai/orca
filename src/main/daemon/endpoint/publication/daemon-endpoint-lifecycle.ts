@@ -39,6 +39,15 @@ export class DaemonEndpointLifecycle {
     return this.options.tokenPath
   }
 
+  isPublishedAt(params: { socketPath: string; tokenPath: string; pidPath?: string }): boolean {
+    return (
+      this.ownedArtifactsPublished &&
+      this.options.socketPath === params.socketPath &&
+      this.options.tokenPath === params.tokenPath &&
+      (params.pidPath === undefined || this.options.pidPath === (params.pidPath || null))
+    )
+  }
+
   rebindTarget(params: { socketPath: string; tokenPath: string; pidPath?: string }): {
     cleanupOldArtifacts: () => void
     restorePrevious: () => void
@@ -136,11 +145,6 @@ export class DaemonEndpointLifecycle {
       this.ownedArtifactsPublished = false
       throw error
     }
-  }
-
-  retireUnstarted(): void {
-    this.stopOwnershipWatch()
-    this.unlinkOwnedArtifacts()
   }
 
   unlinkOwnedArtifacts(): void {

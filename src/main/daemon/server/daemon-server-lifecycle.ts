@@ -30,6 +30,7 @@ export class DaemonServerLifecycle {
   private initialAdoptionTimer: unknown = null
   private initialAdoptionDeadlineMs: number | null = null
   private retirementRequested = false
+  private rebindInFlight = false
   private shutdownPromise: Promise<void> | null = null
   private ordinaryShutdownServerClose: Promise<void> | null = null
   private readonly pendingShutdownReplies = new Map<string, PendingShutdownReply>()
@@ -41,7 +42,7 @@ export class DaemonServerLifecycle {
   }
 
   async start(handleConnection: (socket: Socket) => void): Promise<void> {
-    this.server = await this.listenAndPublish(handleConnection, true)
+    this.server = await this.listenAndPublish(handleConnection)
     if (this.options.protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
       this.armInitialAdoptionTimeout()
     }
@@ -52,50 +53,51 @@ export class DaemonServerLifecycle {
     params: { socketPath: string; tokenPath: string; pidPath?: string },
     handleConnection: (socket: Socket) => void
   ): Promise<void> {
+    if (this.options.endpoint.isPublishedAt(params)) {
+      return
+    }
+    if (this.rebindInFlight) {
+      throw new Error('Daemon endpoint rebind already in progress')
+    }
+    this.rebindInFlight = true
     const { cleanupOldArtifacts, restorePrevious } = this.options.endpoint.rebindTarget(params)
     const previousServer = this.server
     try {
-      this.server = await this.listenAndPublish(handleConnection, false)
+      this.server = await this.listenAndPublish(handleConnection)
       this.options.endpoint.startOwnershipWatch()
       cleanupOldArtifacts()
       previousServer?.close()
     } catch (error) {
       restorePrevious()
       throw error
+    } finally {
+      this.rebindInFlight = false
     }
   }
 
-  private listenAndPublish(
-    handleConnection: (socket: Socket) => void,
-    warnOnError: boolean
-  ): Promise<Server> {
+  private listenAndPublish(handleConnection: (socket: Socket) => void): Promise<Server> {
     return new Promise((resolve, reject) => {
       const server = createServer(handleConnection)
       let settled = false
       let failedError: unknown = null
       let publishing = false
       const settle = (err?: unknown): void => {
-        if (settled) {
-          return
-        }
-        settled = true
-        if (err) {
-          reject(err)
-        } else {
-          resolve(server)
+        if (!settled) {
+          settled = true
+          if (err) {
+            reject(err)
+          } else {
+            resolve(server)
+          }
         }
       }
       server.on('error', (error: Error) => {
         if (settled) {
           this.options.log.log('server-error', { message: error.message })
-          if (warnOnError) {
-            console.warn(`[daemon] Socket server error: ${error.message}`)
-          }
+          console.warn(`[daemon] Socket server error: ${error.message}`)
           return
         }
-        if (failedError === null) {
-          failedError = error
-        }
+        failedError ??= error
         // If publish() is in flight, wait for it to observe isCancelled and exit before rejecting/restoring.
         if (!publishing) {
           settle(error)

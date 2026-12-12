@@ -1,14 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { DaemonClient } from '../transport/client/daemon-client'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
-import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { readDaemonProcessIncarnation } from '../endpoint/identity/daemon-ready-identity'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
-import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarnation'
-import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
-import { noteSeveredDaemon } from '../providers/lifecycle/daemon-host-image-state'
 import { readSystemBootId } from '../../system/system-boot'
-import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import {
   type DaemonPidFile,
   type DaemonProcessHandle,
@@ -26,39 +21,6 @@ function readDaemonEndpointIdentity(
   client: DaemonEndpointIdentityReader
 ): DaemonEndpointIdentity | null {
   return client.getDaemonIdentity?.() ?? null
-}
-
-export function createPreservedDaemonHandle(
-  runtimeDir: string,
-  pidPath: string,
-  options?: {
-    mode?: 'degraded-new-pty-fallback'
-    adopted?: boolean
-    shutdown?: () => Promise<void>
-  }
-): DaemonProcessHandle {
-  const handle: DaemonProcessHandle = {
-    ...(options?.adopted === false ? {} : { adopted: true }),
-    shutdown:
-      options?.shutdown ??
-      (async () => {
-        await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION)
-      })
-  }
-  const hostImage = inspectDaemonHostImage(readDaemonPidRecord(pidPath))
-  if (hostImage.verdict === 'severed') {
-    console.warn(
-      `[daemon] DEGRADED MODE: keeping daemon PID ${hostImage.pid} whose AppImage files are gone. Existing sessions keep working; fresh terminals run on the local provider WITHOUT daemon persistence until you restart the terminal daemon.`
-    )
-    noteSeveredDaemon(hostImage)
-    handle.mode = 'degraded-new-pty-fallback'
-    handle.quarantine = 'host-image-severed'
-    return handle
-  }
-  if (options?.mode) {
-    handle.mode = options.mode
-  }
-  return handle
 }
 
 export async function holdDaemonAdoptionLease(

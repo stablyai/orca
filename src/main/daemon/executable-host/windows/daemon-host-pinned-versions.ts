@@ -57,17 +57,24 @@ export function collectPinnedDaemonVersions(runtimeDir: string): PinnedDaemonVer
     if (!entry.isFile()) {
       continue
     }
-    if (entry.name === TERMINAL_HOST_PID_FILE) {
-      let raw: string
-      try {
-        raw = readFileSync(join(runtimeDir, entry.name), 'utf8')
-      } catch {
-        return {
-          status: 'unverifiable',
-          reason: `the terminal host pid file could not be read: ${entry.name}`
-        }
+    const isHostPin = entry.name === TERMINAL_HOST_PID_FILE
+    if (!isHostPin && !/^daemon-v\d+\.pid$/.test(entry.name)) {
+      continue
+    }
+    let contents: string
+    try {
+      contents = readFileSync(join(runtimeDir, entry.name), 'utf8')
+    } catch {
+      // Read failures veto this prune; retry from the record on the next launch.
+      return {
+        status: 'unverifiable',
+        reason: isHostPin
+          ? `the terminal host pid file could not be read: ${entry.name}`
+          : `the daemon pid file could not be read: ${entry.name}`
       }
-      const hostPin = parseTerminalHostPin(raw)
+    }
+    if (isHostPin) {
+      const hostPin = parseTerminalHostPin(contents)
       if (!hostPin) {
         return {
           status: 'unverifiable',
@@ -82,19 +89,6 @@ export function collectPinnedDaemonVersions(runtimeDir: string): PinnedDaemonVer
         )
       }
       continue
-    }
-    if (!/^daemon-v\d+\.pid$/.test(entry.name)) {
-      continue
-    }
-    let contents
-    try {
-      contents = readFileSync(join(runtimeDir, entry.name), 'utf8')
-    } catch {
-      // Read failures veto this prune; retry from the record on the next launch.
-      return {
-        status: 'unverifiable',
-        reason: `the daemon pid file could not be read: ${entry.name}`
-      }
     }
     const parsed = parseDaemonPidFile(contents)
     // Records are empty during publication; a torn record must veto pruning instead of appearing legacy.
