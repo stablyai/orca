@@ -57,8 +57,8 @@ export function useLandingPreflightRuntime(): { preflightIssues: PreflightIssue[
           return
         }
         lastActiveRefreshAt = now
-        // Focus is a user act on the focused workspace, the only one preflight checks.
-        void refreshPreflightStatus({ force: true, wakeWslDistro: true })
+        // Focus is not a start: a stopped WSL distro refuses this and is re-checked once it runs (E9).
+        void refreshPreflightStatus({ force: true })
       }
     }
     document.addEventListener('visibilitychange', handleWindowActive)

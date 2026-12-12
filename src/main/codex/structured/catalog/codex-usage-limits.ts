@@ -77,13 +77,18 @@ export class CodexUsageLimits {
       return false
     }
     const update = record(record(payload)?.rateLimits)
-    // Model-specific buckets do not describe the account's session or weekly limits.
-    if (update && (update.limitId == null || update.limitId === 'codex')) {
+    if (!update) {
+      return true
+    }
+    if (update.limitId == null || update.limitId === 'codex') {
       // Reports may omit unchanged fields.
       this.snapshot = {
         ...this.snapshot,
         ...Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined))
       }
+    } else if (update.rateLimitReachedType !== undefined) {
+      // Other buckets' windows are not the account's, but their reached type names the meter that ran out.
+      this.snapshot = { ...this.snapshot, rateLimitReachedType: update.rateLimitReachedType }
     }
     return true
   }

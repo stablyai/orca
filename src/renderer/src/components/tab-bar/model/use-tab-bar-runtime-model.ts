@@ -1,7 +1,6 @@
-import { shallow } from 'zustand/shallow'
+import { shallow, useShallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useEffect, useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../../store/index'
 import { buildStatusMap } from '../../../../../shared/git/status/git-path-decoration'
 import '@/lib/workspace/ownership/connection-context'
@@ -119,7 +118,9 @@ export function useTabBarRuntimeModel({
   const unifiedTabs = useAppStore((s) => s.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS)
   const pinTab = useAppStore((s) => s.pinTab)
   const unpinTab = useAppStore((s) => s.unpinTab)
-  const activeGroupIdForWorktree = useAppStore((s) => s.activeGroupIdByWorktree[worktreeId])
+  const activeGroupIdForWorktree = useAppStore((s) =>
+    groupId ? undefined : s.activeGroupIdByWorktree[worktreeId]
+  )
   const defaultWindowsShell = useAppStore(
     (s) => s.settings?.terminalWindowsShell ?? 'powershell.exe'
   )

@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import {
@@ -22,7 +21,7 @@ import {
 } from './gitlab-repo-access'
 import { registerGitLabWorkItemHandlers } from './gitlab-work-item-handlers'
 
-export function registerGitLabHandlers(store: Store, ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerGitLabHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   ipc.handle('gitlab:viewer', async () => {
     return getAuthenticatedViewer()
   })

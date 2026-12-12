@@ -5,11 +5,20 @@ import { readAgentSessionFailureFact } from '../../../../shared/agent-session/fa
 // Codex writes the time in its own local zone, which is this process's zone on the same host.
 const NOW = new Date(2026, 10, 22, 14, 0).getTime()
 
-function resetOf(message: string, limits = new CodexUsageLimits(() => NOW, true)) {
+function usageLimitOf(limits: CodexUsageLimits, message = 'You’ve hit your usage limit.') {
   const fact = readAgentSessionFailureFact(
     limits.failure({ error: { message, codexErrorInfo: 'usageLimitExceeded' } })
   )
-  return fact?.kind === 'usageLimitReached' ? fact.usageLimit?.resetsAt : 'not a usage limit'
+  return fact?.kind === 'usageLimitReached' ? fact.usageLimit : 'not a usage limit'
+}
+
+function report(limits: CodexUsageLimits, rateLimits: Record<string, unknown>) {
+  limits.observe('notification:account/rateLimits/updated', { rateLimits })
+}
+
+function resetOf(message: string, limits = new CodexUsageLimits(() => NOW, true)) {
+  const usageLimit = usageLimitOf(limits, message)
+  return typeof usageLimit === 'string' ? usageLimit : usageLimit?.resetsAt
 }
 
 it("reads the reset Codex's error text names when no report gave one", () => {
@@ -40,36 +49,67 @@ it('never guesses a reset the text does not name exactly', () => {
 it("keeps the report's reset over the text's", () => {
   const limits = new CodexUsageLimits(() => NOW, true)
   const reported = new Date(2026, 10, 22, 16, 0).getTime()
-  limits.observe('notification:account/rateLimits/updated', {
-    rateLimits: {
-      limitId: 'codex',
-      primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: reported / 1000 }
-    }
+  report(limits, {
+    limitId: 'codex',
+    primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: reported / 1000 }
   })
   expect(resetOf('You’ve hit your usage limit. Try again at 3:05 PM.', limits)).toBe(reported)
+})
+
+it('names the credits meter a separate bucket reports, keeping the windows that bucket omits', () => {
+  const limits = new CodexUsageLimits(() => NOW, false)
+  const sessionReset = new Date(2026, 10, 22, 16, 0).getTime()
+  const weeklyReset = new Date(2026, 10, 25, 9, 0).getTime()
+  report(limits, {
+    limitId: 'codex',
+    primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: sessionReset / 1000 },
+    secondary: { usedPercent: 40, windowDurationMins: 10080, resetsAt: weeklyReset / 1000 }
+  })
+  report(limits, {
+    limitId: 'premium',
+    primary: null,
+    secondary: null,
+    rateLimitReachedType: 'workspace_member_credits_depleted'
+  })
+  expect(
+    usageLimitOf(
+      limits,
+      'Your workspace is out of credits. Ask your workspace owner to refill in order to continue.'
+    )
+  ).toMatchObject({ window: 'credits', resetsAt: sessionReset })
+  // The next codex report names its own meter again, so the credit label does not stick.
+  report(limits, {
+    limitId: 'codex',
+    primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: sessionReset / 1000 },
+    rateLimitReachedType: null
+  })
+  expect(usageLimitOf(limits)).toMatchObject({ window: 'session' })
+})
+
+it('drops the credits label once another bucket reports a clear reached type', () => {
+  const limits = new CodexUsageLimits(() => NOW, false)
+  const sessionReset = new Date(2026, 10, 22, 16, 0).getTime()
+  report(limits, {
+    limitId: 'codex',
+    primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: sessionReset / 1000 }
+  })
+  report(limits, { limitId: 'premium', rateLimitReachedType: 'workspace_member_credits_depleted' })
+  report(limits, { limitId: 'other' })
+  expect(usageLimitOf(limits)).toMatchObject({ window: 'credits' })
+  report(limits, { limitId: 'other', rateLimitReachedType: null })
+  expect(usageLimitOf(limits)).toMatchObject({ window: 'session' })
 })
 
 it('skips a spent window that already reset', () => {
   const weekly = new Date(2026, 10, 25, 9, 0).getTime()
   const limitAfter = (sessionResetsAt: number, weeklyPercent: number) => {
     const limits = new CodexUsageLimits(() => NOW, false)
-    limits.observe('notification:account/rateLimits/updated', {
-      rateLimits: {
-        limitId: 'codex',
-        primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: sessionResetsAt / 1000 },
-        secondary: {
-          usedPercent: weeklyPercent,
-          windowDurationMins: 10080,
-          resetsAt: weekly / 1000
-        }
-      }
+    report(limits, {
+      limitId: 'codex',
+      primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: sessionResetsAt / 1000 },
+      secondary: { usedPercent: weeklyPercent, windowDurationMins: 10080, resetsAt: weekly / 1000 }
     })
-    const fact = readAgentSessionFailureFact(
-      limits.failure({
-        error: { message: 'You’ve hit your usage limit.', codexErrorInfo: 'usageLimitExceeded' }
-      })
-    )
-    return fact?.kind === 'usageLimitReached' ? fact.usageLimit : 'not a usage limit'
+    return usageLimitOf(limits)
   }
   const earlierToday = new Date(2026, 10, 22, 12, 0).getTime()
   const laterToday = new Date(2026, 10, 22, 16, 0).getTime()

@@ -1,7 +1,8 @@
 import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { getAgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
+import { expiresAgentModelListing } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
   takeNativeChatStatusReport,
   type NativeChatStatusReportMemory
@@ -19,8 +20,9 @@ import {
   subscribeNativeChatEnrichedModels
 } from '../catalog/native-chat-session-option-enrichment'
 import {
-  discoverNativeChatCatalogModels,
-  resolveNativeChatModelDiscoveryContext
+  resolveNativeChatModelDiscoveryContext,
+  startNativeChatCatalogModelDiscovery,
+  usesLocalHostModelCatalog
 } from '../catalog/native-chat-session-option-discovery'
 
 const EMPTY_SNAPSHOT: SessionOptionDescriptor[] = []
@@ -55,6 +57,30 @@ export function useNativeChatSessionOptions(args: {
     () => resolveNativeChatModelDiscoveryContext(terminalTabId),
     [terminalTabId]
   )
+  const usesHostCatalog = discoveryContext
+    ? usesLocalHostModelCatalog(agent, discoveryContext.runtime, discoveryContext.hostKey)
+    : false
+  const requestEnrichment = useCallback(
+    (refreshOnDemand: boolean) => {
+      if (!discoveryContext) {
+        return
+      }
+      ensureNativeChatModelEnrichment({
+        agent,
+        hostKey: discoveryContext.hostKey,
+        usesHostCatalog,
+        refreshOnDemand,
+        discover: (callbacks) =>
+          startNativeChatCatalogModelDiscovery(
+            agent,
+            discoveryContext.runtime,
+            discoveryContext.hostKey,
+            callbacks
+          )
+      })
+    },
+    [agent, discoveryContext, usesHostCatalog]
+  )
   const surface = useMemo(() => {
     // Chat attaches after startup is queued, so a draft picker could no longer change its command.
     if (!targetPtyId) {
@@ -64,6 +90,10 @@ export function useNativeChatSessionOptions(args: {
     const discoveredModels = discoveryContext
       ? readNativeChatEnrichedModels(agent, discoveryContext.hostKey)
       : null
+    const demandModelCatalog =
+      discoveryContext && usesHostCatalog && expiresAgentModelListing(agent)
+        ? () => requestEnrichment(true)
+        : undefined
     return createNativeChatPtySessionOptions({
       agent,
       scopeKey,
@@ -74,7 +104,8 @@ export function useNativeChatSessionOptions(args: {
       modelLabel: sayNativeChatSessionOptionTranslated('model'),
       dispatchCommand,
       canSwitchOmpModel,
-      onAgentPicker
+      onAgentPicker,
+      ...(demandModelCatalog ? { demandModelCatalog } : {})
     })
   }, [
     agent,
@@ -82,8 +113,10 @@ export function useNativeChatSessionOptions(args: {
     dispatchCommand,
     discoveryContext,
     onAgentPicker,
+    requestEnrichment,
     targetPtyId,
-    terminalTabId
+    terminalTabId,
+    usesHostCatalog
   ])
 
   useEffect(() => {
@@ -135,14 +168,9 @@ export function useNativeChatSessionOptions(args: {
         setDiscoveredModelsRevision((revision) => revision + 1)
       }
     )
-    ensureNativeChatModelEnrichment({
-      agent,
-      hostKey: discoveryContext.hostKey,
-      discover: () =>
-        discoverNativeChatCatalogModels(agent, discoveryContext.runtime, discoveryContext.hostKey)
-    })
+    requestEnrichment(false)
     return unsubscribe
-  }, [agent, discoveryContext, surface])
+  }, [agent, discoveryContext, requestEnrichment, surface])
 
   const snapshot = useSyncExternalStore(
     surface?.subscribe ?? subscribeEmpty,

@@ -6,6 +6,7 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalNotAnswered } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { AcpAgentError } from '../transport/acp-errors'
 import type {
   AcpSteerMode,
@@ -125,12 +126,17 @@ export class AcpPendingSteers {
     return true
   }
 
-  accept(clientMessageId: string, turn?: AgentJournalItemIdentity): void {
+  accept(
+    clientMessageId: string,
+    turn?: AgentJournalItemIdentity,
+    notAnswered?: AgentJournalNotAnswered
+  ): void {
     if (this.unsettled.delete(clientMessageId)) {
       this.deps.settle({
         clientMessageId,
         providerIdentity: { provider: 'orca', clientMessageId },
-        ...(turn ? { answeredInTurn: { turn, via: 'steer' } } : {})
+        ...(turn ? { answeredInTurn: { turn, via: 'steer' } } : {}),
+        ...(notAnswered ? { notAnswered } : {})
       })
     }
   }

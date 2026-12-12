@@ -1,3 +1,5 @@
+import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import {
   useDiffCommentView,
   useOwnedDiffCommentTarget
@@ -86,11 +88,13 @@ export function useMonacoMarkdownAnnotations(params: {
   const scrollToDiffCommentId = useAppStore((s) => s.scrollToDiffCommentId)
   const setScrollToDiffCommentId = useAppStore((s) => s.setScrollToDiffCommentId)
 
-  const markdownComments = useMemo(
-    () =>
-      (allDiffComments ?? []).filter((c) => c.filePath === relativePath && isMarkdownComment(c)),
-    [allDiffComments, relativePath]
-  )
+  const markdownComments = useMemo(() => {
+    const matchesPath = pathSpellingMatcher(
+      relativePath,
+      lazyWorktreeHostFoldsUnicodeSpellings(worktreeId ?? null)
+    )
+    return (allDiffComments ?? []).filter((c) => isMarkdownComment(c) && matchesPath(c.filePath))
+  }, [allDiffComments, relativePath, worktreeId])
 
   const [commentPopover, setCommentPopover, commentPopoverOwnerRef] =
     useOwnedDiffCommentTarget<MarkdownCommentPopoverState>(worktreeId, noteSource)

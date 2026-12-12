@@ -68,7 +68,7 @@ type PanZoomImageDialogProps = Omit<
   onImageLoad?: () => void
 }
 
-async function copyImageAsPng(
+export async function copyImageAsPng(
   src: string,
   size: PanZoomSize,
   background: string | undefined

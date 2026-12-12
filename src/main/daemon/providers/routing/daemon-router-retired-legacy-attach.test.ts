@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CLEAN_DISCONNECT_PROTOCOL_VERSION,
   PROTOCOL_VERSION
@@ -39,13 +39,25 @@ function fakeAdapter(protocolVersion: number, overrides: Record<string, unknown>
 }
 
 describe('an attach-only reattach in a router built by a restart', () => {
+  beforeEach(() => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  })
+  afterEach(() => vi.restoreAllMocks())
+
   it('skips a legacy daemon that already accepted idle retirement and lands on the current daemon', async () => {
     let retired = false
     const decision = Promise.withResolvers<DaemonIdleRetirementResult>()
+    const retirementEntered = Promise.withResolvers<void>()
     const current = fakeAdapter(PROTOCOL_VERSION)
     const legacy = fakeAdapter(CLEAN_DISCONNECT_PROTOCOL_VERSION, {
       hasRetiredForIdle: vi.fn(() => retired),
-      requestIdleRetirement: vi.fn(() => decision.promise),
+      requestIdleRetirement: vi.fn(() => {
+        retirementEntered.resolve()
+        return decision.promise
+      }),
+      spawn: async () => {
+        throw new Error('retired daemon cannot spawn')
+      },
       // A closing daemon cannot answer inventory, so resolving through it fails as owner-unverified.
       listProcesses: vi.fn(async () => {
         if (retired) {
@@ -56,7 +68,7 @@ describe('an attach-only reattach in a router built by a restart', () => {
     })
     const before = new DaemonPtyRouter({ current, legacy: [legacy] })
     await before.discoverLegacySessions()
-    await vi.waitFor(() => expect(legacy.requestIdleRetirement).toHaveBeenCalledTimes(1))
+    await retirementEntered.promise
     // A restart builds a new router on the same adapters before the old one detaches the daemon.
     const after = new DaemonPtyRouter({ current, legacy: [legacy] })
     before.disposeRouterOnly()
@@ -66,7 +78,6 @@ describe('an attach-only reattach in a router built by a restart', () => {
     await expect(
       after.spawn({ sessionId: 'restored', attachOnly: true, cwd: '/tmp', cols: 80, rows: 24 })
     ).resolves.toMatchObject({ id: 'restored' })
-    expect(current.spawn).toHaveBeenCalledTimes(1)
     expect(after.getLegacyAdapters()).toEqual([])
     after.dispose()
   })

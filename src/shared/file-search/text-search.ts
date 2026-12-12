@@ -11,6 +11,7 @@ import { pushSearchMatch, sortedSearchFiles } from './text-search-match-accumula
 import {
   splitSearchGlobPatterns,
   toGitGlobPathspecs,
+  toRgExcludeGlobs,
   toRgIncludeGlobs
 } from './text-search-glob-patterns'
 import {
@@ -67,10 +68,8 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
   for (const glob of toRgIncludeGlobs(opts.includePattern ?? '')) {
     args.push('--glob', glob)
   }
-  if (opts.excludePattern) {
-    for (const pat of splitSearchGlobPatterns(opts.excludePattern, 'rg')) {
-      args.push('--glob', `!${pat}`)
-    }
+  for (const glob of toRgExcludeGlobs(opts.excludePattern ?? '')) {
+    args.push('--glob', glob)
   }
   // Last so a broad include like `*` cannot re-include VCS metadata; later rg globs win.
   args.push('--glob', '!{.git,.jj}')
