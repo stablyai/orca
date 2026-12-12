@@ -76,4 +76,51 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       await cur.dispose()
     }
   })
+
+  it('applies permissions using record.provider even when a Home runs a different agent than bot.agent', async () => {
+    let saved = makeTestBot({
+      id: 'bot-1',
+      agent: 'codex',
+      folderWorkspaceId: 'home-bot-1',
+      chatSessionId: 'home-chat'
+    })
+    const location = {
+      ...HOST_TEST_LOCATION,
+      workspaceId: folderWorkspaceKey(saved.folderWorkspaceId),
+      workspaceKind: 'folder' as const
+    }
+    const cur = await createQueuedMessageTestRig({
+      agent: 'claude',
+      sessionId: 'home-chat',
+      restartable: true,
+      location,
+      attach: { options: { permissionMode: 'ask' } }
+    })
+    try {
+      vi.spyOn(Date, 'now').mockReturnValue(HOST_TEST_NOW)
+      setStructuredAgentSessionHost(cur.host)
+      const update = async (
+        _id: string,
+        edit: BotHostUpdates | ((c: Bot) => BotHostUpdates | null)
+      ) => {
+        const u = typeof edit === 'function' ? edit(saved) : edit
+        saved = u ? { ...applyBotUpdates(saved, u), updatedAt: saved.updatedAt + 1 } : saved
+        return saved
+      }
+      const runtime = {
+        bots: { list: () => [saved], update },
+        ensureStructuredAgentSessionHost: async () => undefined,
+        requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset exercised by updateBot.
+      const owner = { runtime } as unknown as RpcContext
+
+      await updateBot({ botId: 'bot-1', updates: { permissionMode: 'full-access' } }, owner)
+      expect(cur.store.getRecord('home-chat')?.permissionMode).toBe('full-access')
+    } finally {
+      vi.restoreAllMocks()
+      setStructuredAgentSessionHost(null)
+      await cur.dispose()
+    }
+  })
 })

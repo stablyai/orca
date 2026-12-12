@@ -8,6 +8,7 @@ import { isBotAgent } from '../../shared/bot-types'
 import {
   type ConversationChatHost,
   chatTurnFacts,
+  sessionProviderOf,
   watchChatNews
 } from './external-conversation-chat'
 import { answerConversation } from './external-conversation-answer'
@@ -159,6 +160,7 @@ export class ExternalConversationSeam {
       store: this.deps.store,
       readHookRow: this.deps.readHookRow,
       onAgentPaneChange: this.deps.onAgentPaneChange,
+      agentOf: (id) => sessionProviderOf(host.chat, id),
       ...chatPromptReads(host.chat),
       onChatNews: (listener) => (host.chat ? watchChatNews(host.chat, listener) : () => {}),
       onWatchDisposed: () => this.chatDeliveries.followUnwatched(host.chat),
@@ -305,22 +307,16 @@ export class ExternalConversationSeam {
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
-    const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal)
-    const delivered = await this.chatDeliveries.deliver(host.chat, key, chat, {
-      ...message,
-      signal,
-      ...(images.length > 0 ? { images } : {})
-    })
-    // Its outbox row may have committed even when the send was then rejected: watch from now on.
+    const agent = sessionProviderOf(host.chat, chat.sessionId)
+    const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, agent)
+    const payload = { ...message, signal, ...(images.length > 0 ? { images } : {}) }
+    const delivered = await this.chatDeliveries.deliver(host.chat, key, chat, payload)
     if (message.reply) {
       this.deps.replyAdmitted?.(chat.sessionId)
     }
-    // A new conversation's link is written only once its chat took the message, after admission.
     if (delivered.outcome !== 'refused') {
-      recordLastTurn(this.deps, key, 'conversation', {
-        worktreeId: chat.worktreeId,
-        sshHostId: null
-      })
+      const loc = { worktreeId: chat.worktreeId, sshHostId: null }
+      recordLastTurn(this.deps, key, 'conversation', loc)
     }
     return delivered
   }

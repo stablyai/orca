@@ -96,9 +96,12 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
   }
 
   /** Moves a bot's saved tool values out of its folder and Claude's config before its CLI runs. */
-  protected override async scrubBotToolSecrets(bot: Parameters<typeof scrubBotToolSecrets>[1]) {
+  protected override async scrubBotToolSecrets(
+    bot: Parameters<typeof scrubBotToolSecrets>[1],
+    agent?: Parameters<typeof scrubBotToolSecrets>[2]
+  ) {
     const { scrubBotToolSecrets: scrub } = await import('./rpc/methods/bots-tools')
-    return scrub(this, bot)
+    return scrub(this, bot, agent)
   }
 
   // Lazy: the database can open, and arm relays, while the runtime is still constructing.

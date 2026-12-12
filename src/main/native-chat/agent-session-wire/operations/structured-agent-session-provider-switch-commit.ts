@@ -169,6 +169,13 @@ export async function commitProviderSwitchOnRecord(
     context.publish(sessionId, session.journal)
   }
   context.publishWorkChanged(sessionId)
+  if (context.deps.onProviderSwitched) {
+    try {
+      await context.deps.onProviderSwitched(updated, record.provider)
+    } catch (error: unknown) {
+      console.warn('[agent-session] onProviderSwitched failed:', error)
+    }
+  }
   return updated
 }
 

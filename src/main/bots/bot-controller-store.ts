@@ -1,5 +1,6 @@
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
+import type { BotLaunch } from '../../shared/bots/bot-launch'
 import {
   botHome,
   withBotHome,
@@ -76,22 +77,34 @@ export function requireBotStore(store: RuntimeStore | null): BotStore {
   return store
 }
 
+export type BotHomeAgentUpdate = BotAgent | { agent: BotAgent; launch?: BotLaunch | null }
+
 export async function saveBotHomeChange(
   deps: { filesystem: BotHomeFilesystem; botsRoot: () => string },
   store: BotStore,
   botId: string,
   of: BotHomeOf,
   pointer: BotHomePointer,
-  agent?: BotAgent
+  agentUpdate?: BotHomeAgentUpdate
 ): Promise<{ previous: Bot; next: Bot }> {
+  const agent = typeof agentUpdate === 'string' ? agentUpdate : agentUpdate?.agent
+  const launch = typeof agentUpdate === 'object' ? agentUpdate.launch : undefined
   const bot = requireStoredBot(store, botId)
   const previousHome = botHome(bot, of)
   const agentChanged = of === 'owner' && agent !== undefined && agent !== bot.agent
-  const home = agentChanged ? await readBotHomePicture(deps, bot) : null
+  const launchChanged = of === 'owner' && launch !== undefined
+  const home = agentChanged || launchChanged ? await readBotHomePicture(deps, bot) : null
   const base = home ? home.bot : bot
-  const updatedBot = agentChanged
-    ? botOnSetup(withUnrecordedBotHomeAgents(base, base.agent), { agent })
+  let updatedBot = agentChanged
+    ? botOnSetup(withUnrecordedBotHomeAgents(base, base.agent), {
+        agent,
+        ...(launch ? { launch } : {})
+      })
     : base
+  if (!agentChanged && launchChanged) {
+    const { launch: _old, ...rest } = updatedBot
+    updatedBot = launch ? { ...rest, launch } : rest
+  }
   const now = Date.now()
   const next: Bot = {
     ...updatedBot,
@@ -106,7 +119,8 @@ export async function saveBotHomeChange(
   if (
     (bot.remoteOfferKickoff && bot.firstRun) ||
     previousHome !== pointer.sessionId ||
-    agentChanged
+    agentChanged ||
+    launchChanged
   ) {
     await persistBotStore(store).catch(async (error: unknown) => {
       store.saveBot(bot)
