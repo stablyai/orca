@@ -24,11 +24,16 @@ export const FILE_DOC_PREVIEW_RUNTIME_CAPABILITY = 'files.readDocPreview' as con
 export const TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY =
   'files.readTerminalArtifactChunk.v1' as const
 
+// Older hosts ignore statOnly and hash the file to issue a grant.
+export const TERMINAL_PATH_STAT_ONLY_RUNTIME_CAPABILITY =
+  'files.resolve-terminal-path.stat-only.v1' as const
+
 // Why: older hosts refuse phones files.createDir, files.rename, files.copy and files.delete, so the phone hides those actions.
 export const FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY =
   'files.mobile-explorer-mutations.v1' as const
 
 export const FILES_RUNTIME_CAPABILITIES = [
+  TERMINAL_PATH_STAT_ONLY_RUNTIME_CAPABILITY,
   'files.pathsExist',
   'files.resolve-terminal-path.cross-workspace.v1',
   'files.resolve-terminal-path.absolute-files.v1',
