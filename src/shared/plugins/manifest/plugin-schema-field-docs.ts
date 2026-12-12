@@ -27,6 +27,8 @@ export const PLUGIN_THEME_VIDEO_BACKGROUND_SINCE = '1.4.254'
 export const PLUGIN_PANEL_PATH_ICON_SINCE = '1.4.274'
 /** First release that reads panel `whenHidden`, so an html panel can keep its page while hidden. */
 export const PLUGIN_PANEL_WHEN_HIDDEN_SINCE = '1.4.291'
+/** First release that reads `customEditors[].diff` and offers such editors in diff tabs. */
+export const PLUGIN_EDITOR_DIFF_SINCE = '1.4.300'
 
 type PluginFieldDoc = {
   description: string
