@@ -194,7 +194,7 @@ export function buildMobileWorkspacePlan(
               !isRepoHidden(repo) &&
               (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id)) &&
               (!query ||
-                repo.displayName.toLowerCase().includes(query) ||
+                groupSearch.matchesRepoName(repo) ||
                 (repo.projectGroupId != null &&
                   groupSearch.matchedGroupIds.has(repo.projectGroupId)))
           ),

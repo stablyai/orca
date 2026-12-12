@@ -1,17 +1,15 @@
-import { useShallow } from 'zustand/react/shallow'
-import { useAppStore } from '../../store/index'
+import { appStoreActions } from '@/store/actions'
+
+const APP_SHORTCUT_ACTIONS = {
+  toggleSidebar: appStoreActions.toggleSidebar,
+  toggleRightSidebar: appStoreActions.toggleRightSidebar,
+  setRightSidebarOpen: appStoreActions.setRightSidebarOpen,
+  setRightSidebarTab: appStoreActions.setRightSidebarTab,
+  showRightSidebarFiles: appStoreActions.showRightSidebarFiles,
+  showRightSidebarSearch: appStoreActions.showRightSidebarSearch,
+  openDiffNotesSendMenuForActiveWorktree: appStoreActions.openDiffNotesSendMenuForActiveWorktree
+}
 
 export function useAppShortcutActions() {
-  // One shallow action subscription avoids an equality check per action on every store mutation.
-  return useAppStore(
-    useShallow((s) => ({
-      toggleSidebar: s.toggleSidebar,
-      toggleRightSidebar: s.toggleRightSidebar,
-      setRightSidebarOpen: s.setRightSidebarOpen,
-      setRightSidebarTab: s.setRightSidebarTab,
-      showRightSidebarFiles: s.showRightSidebarFiles,
-      showRightSidebarSearch: s.showRightSidebarSearch,
-      openDiffNotesSendMenuForActiveWorktree: s.openDiffNotesSendMenuForActiveWorktree
-    }))
-  )
+  return APP_SHORTCUT_ACTIONS
 }

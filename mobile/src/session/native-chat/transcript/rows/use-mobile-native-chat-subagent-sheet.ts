@@ -127,18 +127,24 @@ export function mobileNativeChatSubagentOpenValue(
 /** The view prop the overlay hands down, named as the view names it; stable while the scope and
  *  the chat's background tasks hold, so the in-chat open context keeps its identity across frames. */
 export function useMobileNativeChatSubagentViewProp(
-  controller: Pick<MobileNativeChatController, 'nativeChatSubagents' | 'nativeChatBackgroundTasks'>
+  controller:
+    | Pick<MobileNativeChatController, 'nativeChatSubagents' | 'nativeChatBackgroundTasks'>
+    | undefined
 ) {
-  const { nativeChatSubagents: scope, nativeChatBackgroundTasks: backgroundTasks } = controller
+  const scope = controller?.nativeChatSubagents
+  const backgroundTasks = controller?.nativeChatBackgroundTasks
   return useMemo(
-    () => ({
-      rows: scope.rows,
-      entries: scope.entries,
-      openId: scope.shownId,
-      onOpen: scope.open ?? undefined,
-      onClose: scope.close,
-      backgroundTasks
-    }),
+    () =>
+      scope
+        ? {
+            rows: scope.rows,
+            entries: scope.entries,
+            openId: scope.shownId,
+            onOpen: scope.open ?? undefined,
+            onClose: scope.close,
+            backgroundTasks
+          }
+        : undefined,
     [scope, backgroundTasks]
   )
 }

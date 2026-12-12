@@ -39,6 +39,7 @@ import {
 import { useCombinedDiffSectionActions } from './review-controls/use-combined-diff-section-actions'
 import { useCombinedDiffViewPreferences } from './review-controls/use-combined-diff-view-preferences'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
+import { appStoreActions } from '@/store/actions'
 
 export default function CombinedDiffViewer({
   file,
@@ -64,8 +65,8 @@ export default function CombinedDiffViewer({
     (s) => s.gitBranchChangesByWorktree[file.worktreeId] ?? EMPTY_GIT_BRANCH_ENTRIES
   )
   const branchSummary = useAppStore((s) => s.gitBranchCompareSummaryByWorktree[file.worktreeId])
-  const openConflictReview = useAppStore((s) => s.openConflictReview)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const openConflictReview = appStoreActions.openConflictReview
+  const updateSettings = appStoreActions.updateSettings
   // The notes of the copy this diff was read from (the file's server when it names one).
   const notesView = useVisibleWorktreeDiffComments(file.worktreeId, file)
   const activeGroupId = useAppStore((s) => s.activeGroupIdByWorktree[file.worktreeId])
@@ -131,8 +132,13 @@ export default function CombinedDiffViewer({
     sections
   })
   const { hasDirectScrollInput, markDirectScrollInput } = useCombinedDiffDirectScrollInput()
-  const { cleanupActiveScrollbarDrag, handleScrollbarPointerDown, scrollThumb, updateScrollbar } =
-    useCombinedDiffScrollbar({ markDirectScrollInput, scrollContainerRef })
+  const {
+    cleanupActiveScrollbarDrag,
+    handleScrollbarPointerDown,
+    scrollbarTrackRef,
+    scrollbarThumbRef,
+    updateScrollbar
+  } = useCombinedDiffScrollbar({ markDirectScrollInput, scrollContainerRef })
   const virtualizer = useCombinedDiffVirtualizer({
     generation,
     programmaticScrollMarks,
@@ -374,7 +380,8 @@ export default function CombinedDiffViewer({
           openSection={openSection}
           openSectionPreview={openSectionPreview}
           retrySection={retrySection}
-          scrollThumb={scrollThumb}
+          scrollbarTrackRef={scrollbarTrackRef}
+          scrollbarThumbRef={scrollbarThumbRef}
           sectionHeights={sectionHeights}
           sections={sections}
           setScrollContainerRef={setScrollContainerRef}

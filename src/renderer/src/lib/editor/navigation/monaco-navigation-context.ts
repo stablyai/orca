@@ -7,6 +7,7 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { buildWorkspaceFileContextForFile } from '@/runtime/files/workspace-file-host-routing'
 import { searchRuntimeFiles } from '@/runtime/files/search/runtime-file-search-client'
 import { readWorktreeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
 import type { DefinitionSearchHost } from './symbol-definition-resolver'
 import type { ResolvedEditorNavContext } from './monaco-navigation-providers'
@@ -173,6 +174,10 @@ export function resolveModelNavContext(
     pathsExist: async (paths) => {
       const rows = await runtimePathsExist(fileContext, paths)
       return rows.map((row) => 'exists' in row && row.exists === true)
+    },
+    listDir: async (dirPath) => {
+      const entries = await readRuntimeDirectory(fileContext, dirPath)
+      return entries.map((entry) => ({ name: entry.name, isDirectory: entry.isDirectory }))
     }
   }
   return {

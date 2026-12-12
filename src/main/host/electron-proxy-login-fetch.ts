@@ -1,6 +1,6 @@
 import { Readable, Writable } from 'node:stream'
 import { net, type Session } from 'electron'
-import { getElectronProxyCredentialsForChallenge } from '../network/electron-proxy-credentials'
+import { answerProxyLoginOnce } from '../network/electron-proxy-credentials'
 import { NULL_BODY_STATUSES, toWebBody } from '../network/readable-web-body'
 
 function abortReason(signal: AbortSignal): unknown {
@@ -43,19 +43,7 @@ export function fetchWithProxyLogin(
       },
       { once: true }
     )
-    let challenged = false
-    native.on('login', (authInfo, callback) => {
-      // A repeat challenge means the proxy rejected the credentials; cancel rather than loop.
-      const credentials = challenged
-        ? null
-        : getElectronProxyCredentialsForChallenge(proxySession, authInfo)
-      challenged = true
-      if (credentials) {
-        callback(credentials.username, credentials.password)
-      } else {
-        callback()
-      }
-    })
+    answerProxyLoginOnce(native, proxySession)
     native.on('response', (response) => {
       if (aborted) {
         return

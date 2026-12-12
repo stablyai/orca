@@ -243,5 +243,14 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
       linux: ['Alt+ArrowRight'],
       win32: ['Alt+ArrowRight']
     }
+  },
+  {
+    id: 'editor.goToSymbolInWorkspace',
+    title: 'Go to Symbol in Workspace',
+    group: 'Editors',
+    scope: 'editor',
+    searchKeywords: ['shortcut', 'editor', 'symbol', 'workspace', 'outline', 'jump', 'search'],
+    // Why: editor-pane-only shortcut so Mod+T stays `tab.newTerminal` across the app.
+    defaultBindings: platformBindings(['Mod+Shift+S'])
   }
 ]

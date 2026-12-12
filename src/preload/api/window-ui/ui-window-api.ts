@@ -5,6 +5,7 @@ import type {
   ClipboardPasteContent,
   ReadClipboardPasteContentOptions
 } from '../../../shared/clipboard/clipboard-paste-content'
+import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
 import type {
   RichMarkdownContextMenuCommandPayload,
   RichMarkdownContextMenuTableTarget
@@ -69,7 +70,7 @@ export type UiWindowApi = {
   setZoomLevel: (level: number) => void
   /** True when the window was created with Electron's native Window Controls Overlay. */
   hasNativeTitleBarOverlay?: boolean
-  syncWindowChrome: (zoomFactor: number) => void
+  syncWindowChrome: (zoomFactor: number, colors?: TitleBarOverlayColors) => void
   setMarkdownEditorFocused: (focused: boolean) => void
   setRichMarkdownContextMenuTarget: (target: RichMarkdownContextMenuTableTarget | null) => void
   markPlainTextContextMenuTarget: () => void
