@@ -144,8 +144,14 @@ export function scheduleDeferredMaintenance(
 
 export function startDeferredProviderSync(
   providerMaintenanceReady: Promise<void>,
-  registerCleanup: (cleanup: () => void) => void
+  deps: {
+    store: Store
+    paths: { home: string }
+    native: { isQuitting(): boolean }
+    registerCleanup: (cleanup: () => void) => void
+  }
 ): void {
+  const { store, paths, native, registerCleanup } = deps
   void providerMaintenanceReady.then(async () => {
     const [
       { startCodexStateDbBackfillRecoveryInBackground },
@@ -159,4 +165,14 @@ export function startDeferredProviderSync(
     startCodexStateDbBackfillRecoveryInBackground(getOrcaManagedCodexHomePath())
     registerCleanup(startMcpAgentFileSync())
   })
+  if (process.platform === 'linux') {
+    void providerMaintenanceReady
+      .then(() => (native.isQuitting() ? null : import('../theme/external-palette-watcher')))
+      .then((mod) => {
+        if (mod && !native.isQuitting()) {
+          const { dispose } = mod.startLinuxExternalPaletteWatcher(store, { home: paths.home })
+          registerCleanup(dispose)
+        }
+      })
+  }
 }

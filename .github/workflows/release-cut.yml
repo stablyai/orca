@@ -80,6 +80,10 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           fetch-tags: true
+          sparse-checkout: |
+            /package.json
+            /config/scripts/release/
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Resolve the source commit
@@ -110,7 +114,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
+          package-manager-cache: false
 
       - name: Compute RC slot
         id: slot
@@ -511,10 +515,20 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
-          # Version recovery needs complete history and tags, but not historical file contents.
+          # Version recovery needs complete history and tags, but only package.json and skill-manifest inputs in the working tree.
           filter: blob:none
           # Fetch unpublished tags for version recovery; hidden tags can recreate/overwrite an existing version.
           fetch-tags: true
+          sparse-checkout: |
+            /package.json
+            /config/tsconfig.relay.json
+            /config/scripts/skills/
+            /config/scripts/git/pr-diff-base/
+            /skills/
+            /resources/skills/
+            /src/shared/skills/bundled/
+            /src/main/skills/bundled-skill-install/
+          sparse-checkout-cone-mode: false
           # prepare pushes nothing and runs release-source code, so keep the write token out of git config.
           persist-credentials: false
 
@@ -532,7 +546,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
+          package-manager-cache: false
 
       - name: Configure git author
         run: |

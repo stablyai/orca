@@ -554,3 +554,126 @@ describe('provider conversation title', () => {
     expect(reopened.getRecord('session-alpha')?.providerConversationTitle).toBeUndefined()
   })
 })
+
+describe('workspace location rekey', () => {
+  it('atomically rekeys records, journal_chat_state, and indexes across reopen and isolates remote host twins', async () => {
+    const db = await openTestAgentSessionDatabase(directory)
+    const store = await open()
+    const localFolder: AgentSessionExecutionLocation = {
+      ...WSL,
+      workspaceId: 'folder:ws-1',
+      workspaceKind: 'folder'
+    }
+    const sshTwin: AgentSessionExecutionLocation = {
+      ...SSH,
+      workspaceId: 'folder:ws-1',
+      workspaceKind: 'folder'
+    }
+    const reserved = await store.reserveOwner(
+      reserveRequest({
+        sessionId: 'session-local',
+        location: localFolder,
+        provider: 'antigravity',
+        accountHome: { variable: 'GEMINI_HOME', path: '/home/dev/.gemini' },
+        spawnToken: 'spawn-local',
+        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-local' }
+      })
+    )
+    await store.commitProcessIdentity({
+      sessionId: 'session-local',
+      fence: reserved.record.lease.runtimeFence,
+      process: processIdentity({ spawnToken: 'spawn-local' }),
+      now: NOW
+    })
+    await store.proveOwner({
+      sessionId: 'session-local',
+      fence: reserved.record.lease.runtimeFence,
+      link: handleLink({
+        mintedAtFence: reserved.record.lease.runtimeFence,
+        handle: { transport: 'acp', agent: 'antigravity', nativeId: 'agy-1' }
+      }),
+      now: NOW
+    })
+    await db.openSession(
+      {
+        sessionId: 'session-local',
+        workspaceId: localFolder.workspaceId,
+        hostId: 'local',
+        agent: 'antigravity',
+        providerHandle: { transport: 'acp', agent: 'antigravity', nativeId: 'agy-1' }
+      },
+      NOW
+    )
+    await store.reserveOwner(
+      reserveRequest({
+        sessionId: 'session-ssh',
+        location: sshTwin,
+        spawnToken: 'spawn-ssh',
+        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-ssh' }
+      })
+    )
+    await db.openSession(
+      {
+        sessionId: 'session-ssh',
+        workspaceId: sshTwin.workspaceId,
+        hostId: sshTwin.executionHostId,
+        agent: 'codex',
+        providerHandle: null
+      },
+      NOW
+    )
+
+    const migrated: AgentSessionExecutionLocation = {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: 'repo-anchor::/projects/acme::workspace:ws-1',
+      workspaceKind: 'git-worktree'
+    }
+    const rekey = {
+      fromWorkspaceId: localFolder.workspaceId,
+      toWorkspaceId: migrated.workspaceId,
+      toWorkspaceKind: migrated.workspaceKind,
+      executionHostId: 'local' as const,
+      toWslDistro: null
+    }
+
+    expect(await store.rekeyWorkspaceLocations([rekey])).toEqual(['session-local'])
+    expect(store.listWorkspaceSessions(migrated)).toEqual({
+      sessionIds: ['session-local'],
+      hasUnreadable: false
+    })
+    expect(store.listWorkspaceSessions(localFolder)).toEqual({
+      sessionIds: [],
+      hasUnreadable: false
+    })
+    expect(store.getRecord('session-ssh')?.location).toEqual(sshTwin)
+    // Repeated call hits the in-memory workspace index and returns empty immediately.
+    expect(await store.rekeyWorkspaceLocations([rekey])).toEqual([])
+
+    const renewed = await store.renewLease({
+      sessionId: 'session-local',
+      fence: reserved.record.lease.runtimeFence,
+      childProbe: MATCHED,
+      now: NOW + 5_000
+    })
+    expect(renewed.location).toEqual(migrated)
+
+    await closeTestAgentSessionDatabase(directory)
+    const chatStateRows = await withTestAgentSessionDatabase(directory, (sqlite) =>
+      sqlite
+        .prepare('SELECT session_id, workspace_id FROM journal_chat_state ORDER BY session_id')
+        .all()
+    )
+    expect(chatStateRows).toEqual([
+      { session_id: 'session-local', workspace_id: migrated.workspaceId },
+      { session_id: 'session-ssh', workspace_id: sshTwin.workspaceId }
+    ])
+
+    const reopened = await open()
+    expect(reopened.listWorkspaceSessions(migrated)).toEqual({
+      sessionIds: ['session-local'],
+      hasUnreadable: false
+    })
+    expect(reopened.getRecord('session-ssh')?.location).toEqual(sshTwin)
+  })
+})

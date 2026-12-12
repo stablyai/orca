@@ -15,6 +15,7 @@ import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
 import { getServeOptionValidationError } from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
 import type { ClaimResult } from '../../../shared/window-ownership/window-ownership-contracts'
 import { resolveOpenNewWindowClaim } from '../../windows/open-new-window-target'
+import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
 
 function envRecord(): Record<string, string> {
   // Inherited ELECTRON_RUN_AS_NODE would force nested Electron children into plain Node mode.
@@ -63,7 +64,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     if (!paneKey) {
       throw new RuntimeClientError(
         'invalid_environment',
-        'orca claude-teams must be run inside an Orca terminal.'
+        `${resolveInvokedCliCommand()} claude-teams must be run inside an Orca terminal.`
       )
     }
     const inheritedEnv = envRecord()
@@ -144,7 +145,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       if (flags.has('data-root') && (typeof dataRoot !== 'string' || !dataRoot.trim())) {
         throw new RuntimeClientError(
           'invalid_argument',
-          '--data-root expects a directory. Usage: orca serve --reclaim-stale-lock [--data-root <dir>] [--yes] [--json]'
+          `--data-root expects a directory. Usage: ${resolveInvokedCliCommand()} serve --reclaim-stale-lock [--data-root <dir>] [--yes] [--json]`
         )
       }
       // Why lazy: only this mode needs orcad's lock code, and every other command skips loading it.

@@ -328,7 +328,7 @@
     "electron-builder": "26.15.3",
     "electron-updater": "^6.8.12",
     "electron-vite": "^6.0.0",
-    "es-module-lexer": "1.7.0",
+    "es-module-lexer": "2.3.2",
     "esbuild": "^0.28.2",
     "fflate": "0.8.3",
     "github-slugger": "2.0.0",

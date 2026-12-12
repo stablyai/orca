@@ -114,6 +114,15 @@ describe('empty selector flags', () => {
     ],
     ['cookie delete', 'domain', ['cookie', 'delete'], [['name', 'n']]],
     ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]],
+    // A blank entry among --domain values used to import fewer sites than named.
+    ['cookie import', 'domain', ['cookie', 'import'], [['from', 'chrome']]],
+    [
+      'cookie import (blank among domains)',
+      'domain',
+      ['cookie', 'import'],
+      [['from', 'chrome']],
+      `github.com${REPEATED_FLAG_SEPARATOR}`
+    ],
     ['set offline', 'state', ['set', 'offline'], []],
     [
       'emulator tap',

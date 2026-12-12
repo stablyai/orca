@@ -92,9 +92,8 @@ export type DrawnBotEntry = {
 export type BotHostNames = ReadonlyMap<ExecutionHostId, { label: string; offline?: string }>
 
 /** Work a capped list never hides: running, or a needs-you dot (asking, failed, unconfirmed). */
-function isLiveStatus(status: WorktreeStatus): boolean {
-  return status === 'working' || status === 'monitoring' || botStatusNeedsAttention(status)
-}
+const isLiveStatus = (status: WorktreeStatus): boolean =>
+  status === 'working' || status === 'monitoring' || botStatusNeedsAttention(status)
 
 /** About what a row's line shows of a purpose before it cuts. */
 const PURPOSE_SHOWN = 32
@@ -111,7 +110,7 @@ function phonePurposeSnippet(
   return cut.text.startsWith('…')
     ? {
         text: cut.text.slice(1),
-        ranges: cut.ranges.map(({ start, end }) => ({ start: start - 1, end: end - 1 }))
+        ranges: cut.ranges.map((r) => ({ start: r.start - 1, end: r.end - 1 }))
       }
     : cut
 }
@@ -239,9 +238,9 @@ export function drawHostBotEntries(
     const drawnHome = shown(home.row)
     const place = (line: WorkspaceListItem) =>
       placeWorkerLine(line, hostOf(line.row), hostId, hosts)
-    // Searching lists the matching workspaces flat, as before chats; otherwise its chats, once read. A
-    // down host's last tree is not live, and its bot lists nothing.
-    const tree = query || offline ? undefined : inputs.chatTrees.get(hostBotTreeKey(hostId, bot.id))
+    // Searching lists matching workspaces flat; a folded or down host's bot lists nothing.
+    const tree =
+      !listsUnder || query ? undefined : inputs.chatTrees.get(hostBotTreeKey(hostId, bot.id))
     // Until its first read lands it lists nothing, so its rows don't swap under you.
     const chatItems =
       tree === 'loading'
@@ -280,6 +279,7 @@ export function drawHostBotEntries(
       ...(upNext > 0 ? { upNext } : {}),
       line: {
         chatSessionId: bot.chatSessionId ?? null,
+        chatStartedAt: bot.chatStartedAt,
         links: listing.links?.[home.id] ?? [],
         ...(listing.ownChats?.[bot.id] ? { chats: listing.ownChats[bot.id] } : {}),
         waits: listing.waits?.[bot.id] ?? [],
