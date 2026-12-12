@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../store/index'
 import { isWebClientLocation } from '../platform/web-client-location'
 import {
@@ -15,6 +16,7 @@ import {
   capturePersistedUIWriteBaseline,
   diffPersistedUIWriteFields,
   PERSISTED_UI_WRITE_BASELINE_FIELDS,
+  persistedRightSidebarOpen,
   persistedUIWriteFieldsToWireUpdate,
   type PersistedUIWriteBaseline
 } from '../../store/slices/ui/persisted-ui-write-baseline'
@@ -191,99 +193,86 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
   return controller
 }
 
-function persistedUIWriteBaselineEqual(
-  a: PersistedUIWriteBaseline,
-  b: PersistedUIWriteBaseline
-): boolean {
-  for (const field of PERSISTED_UI_WRITE_BASELINE_FIELDS) {
-    if (!Object.is(a[field], b[field])) {
-      return false
-    }
-  }
-  return true
-}
-
 /** Diff against hydrated/acknowledged state so concurrent mobile/web writes cannot be overwritten by stale sibling fields (STA-5781). Main merges partial updates.
  * Keep activeView off this debounce; its tiny separate preference avoids full durable writes per navigation (#9002). */
 export function usePersistedUIWriter(): void {
-  // Subscribe imperatively outside React so persisted UI edits never re-render the root App tree.
+  const controller = useMemo(() => createPersistedUIWriteController(), [])
+  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
+  const activeView = useAppStore((s) => s.activeView)
+  const ui = useAppStore(
+    useShallow((s): PersistedUIWriteBaseline => ({
+      gitGraphFiltersByWorktree: s.gitGraphFiltersByWorktree,
+      sidebarWidth: s.sidebarWidth,
+      sidebarOpen: s.sidebarOpen,
+      rightSidebarOpen: persistedRightSidebarOpen(s),
+      rightSidebarTab: s.rightSidebarTab,
+      rightSidebarExplorerView: s.rightSidebarExplorerView,
+      rightSidebarWidth: s.rightSidebarWidth,
+      activityBarPosition: s.activityBarPosition,
+      activityBarOrder: s.activityBarOrder,
+      activityBarBotOrder: s.activityBarBotOrder,
+      activityBarHidden: s.activityBarHidden,
+      markdownTocPanelWidth: s.markdownTocPanelWidth,
+      combinedDiffFileTreeWidth: s.combinedDiffFileTreeWidth,
+      groupBy: s.groupBy,
+      sortBy: s.sortBy,
+      projectOrderBy: s.projectOrderBy,
+      showSleepingWorkspaces: s.showSleepingWorkspaces,
+      workspaceHostScope: s.workspaceHostScope,
+      visibleWorkspaceHostIds: s.visibleWorkspaceHostIds,
+      hideDefaultBranchWorkspace: s.hideDefaultBranchWorkspace,
+      hideAutomationGeneratedWorkspaces: s.hideAutomationGeneratedWorkspaces,
+      hideCliCreatedWorkspaces: s.hideCliCreatedWorkspaces,
+      hideDetachedHeadWorkspaces: s.hideDetachedHeadWorkspaces,
+      hideWorkspacesFromOtherDevices: s.hideWorkspacesFromOtherDevices,
+      alwaysShowDefaultBranchWorkspace: s.alwaysShowDefaultBranchWorkspace,
+      explorerDisplayRootByWorktree: s.explorerDisplayRootByWorktree,
+      showDotfilesByWorktree: s.showDotfilesByWorktree,
+      notificationsMutedByWorktree: s.notificationsMutedByWorktree,
+      filterRepoIds: s.filterRepoIds,
+      // Persist focus/visibility acknowledgements and close/dismiss cleanup by map identity so live history keeps its read state after restart.
+      acknowledgedAgentsByPaneKey: s.acknowledgedAgentsByPaneKey,
+      // Retain Clear completed across restart.
+      activityClearedAtByPaneKey: s.activityClearedAtByPaneKey,
+      // Retain explicit mark-unread across restart.
+      manuallyUnreadTurnsByPaneKey: s.manuallyUnreadTurnsByPaneKey
+    }))
+  )
   useEffect(() => {
-    const controller = createPersistedUIWriteController()
     controller.activate()
-
-    let debounceTimer: number | null = null
-    let lastReady = false
-    let lastObservedUI: PersistedUIWriteBaseline | null = null
-    let lastSentActiveView: ReturnType<typeof useAppStore.getState>['activeView'] | null = null
-
-    const clearDebounce = (): void => {
-      if (debounceTimer !== null) {
-        window.clearTimeout(debounceTimer)
-        debounceTimer = null
-      }
+    return () => controller.dispose()
+  }, [controller])
+  useEffect(() => {
+    // Diff against last hydration plus flushed writes; never echo unchanged remote fields. Read baseline via getState so broadcasts cannot rerender/rearm this debounce.
+    const armBaseline = useAppStore.getState().persistedUIWriteBaseline
+    if (!persistedUIReady || !armBaseline) {
+      return
     }
-
-    const sync = (state: ReturnType<typeof useAppStore.getState>): void => {
-      if (!state.persistedUIReady) {
-        if (lastReady) {
-          lastReady = false
-          lastObservedUI = null
-          lastSentActiveView = null
-          clearDebounce()
-        }
+    if (Object.keys(diffPersistedUIWriteFields(ui, armBaseline)).length === 0) {
+      return
+    }
+    const timer = window.setTimeout(() => {
+      // Rediff at fire time for intervening broadcasts; baseline is not an effect dependency so remote traffic cannot starve the timer.
+      const state = useAppStore.getState()
+      const baseline = state.persistedUIWriteBaseline
+      if (!baseline) {
         return
       }
-
-      // activeView uses a tiny profile preference rather than the multi-MB durable writer (#9002).
-      if (!lastReady || state.activeView !== lastSentActiveView) {
-        lastSentActiveView = state.activeView
-        void window.api.ui.set({ activeView: state.activeView })
-      }
-
-      const currentUI = capturePersistedUIWriteBaseline(state)
-      const uiChanged =
-        !lastReady || !lastObservedUI || !persistedUIWriteBaselineEqual(currentUI, lastObservedUI)
-      lastReady = true
-      if (!uiChanged) {
+      const changed = diffPersistedUIWriteFields(capturePersistedUIWriteBaseline(state), baseline)
+      if (Object.keys(changed).length === 0) {
         return
       }
-      lastObservedUI = currentUI
+      controller.send(changed)
+    }, 150)
 
-      // Diff against last hydration plus flushed writes; never echo unchanged remote fields. Baseline updates alone do not rearm this debounce.
-      clearDebounce()
-      const armBaseline = state.persistedUIWriteBaseline
-      if (
-        !armBaseline ||
-        Object.keys(diffPersistedUIWriteFields(currentUI, armBaseline)).length === 0
-      ) {
-        return
-      }
-      debounceTimer = window.setTimeout(() => {
-        debounceTimer = null
-        // Rediff at fire time for intervening broadcasts; baseline changes do not starve the timer.
-        const latest = useAppStore.getState()
-        const baseline = latest.persistedUIWriteBaseline
-        if (!baseline) {
-          return
-        }
-        const changed = diffPersistedUIWriteFields(
-          capturePersistedUIWriteBaseline(latest),
-          baseline
-        )
-        if (Object.keys(changed).length === 0) {
-          return
-        }
-        controller.send(changed)
-      }, 150)
+    return () => window.clearTimeout(timer)
+  }, [controller, persistedUIReady, ui])
+
+  // activeView uses a tiny profile preference rather than the multi-MB durable writer (#9002).
+  useEffect(() => {
+    if (!persistedUIReady) {
+      return
     }
-
-    sync(useAppStore.getState())
-    const unsubscribe = useAppStore.subscribe(sync)
-
-    return () => {
-      unsubscribe()
-      clearDebounce()
-      controller.dispose()
-    }
-  }, [])
+    void window.api.ui.set({ activeView })
+  }, [activeView, persistedUIReady])
 }

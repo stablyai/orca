@@ -86,8 +86,9 @@ export function AttachedWorktreeCards({
     }
     return { lanes: found, childLaneIds: childIds }
   }, [compactLine, stableRoots, lineageChildrenByParentIdentity])
-  const laneIdsKey = useMemo(() => lanes.map((line) => line.id).join('\n'), [lanes])
-  const laneIds = useMemo(() => (laneIdsKey ? laneIdsKey.split('\n') : []), [laneIdsKey])
+  // Filesystem paths can include newlines, but no workspace path can contain NUL.
+  const laneIdsKey = useMemo(() => lanes.map((line) => line.id).join('\0'), [lanes])
+  const laneIds = useMemo(() => (laneIdsKey ? laneIdsKey.split('\0') : []), [laneIdsKey])
   const laneStatuses = useWorktreeActivityStatuses(laneIds)
   // Only these lines' own collapsed and waiting states reshape their layout.
   const collapsedKey = useMemo(
