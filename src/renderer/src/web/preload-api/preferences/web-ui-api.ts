@@ -231,6 +231,7 @@ export function createWebUiApi(): WebUiApi {
     onToggleAgentDashboard: () => noopUnsubscribe,
     onJumpToWorktreeIndex: () => noopUnsubscribe,
     onJumpToTabIndex: () => noopUnsubscribe,
+    onMainKeyInput: () => noopUnsubscribe,
     onWorktreeHistoryNavigate: () => noopUnsubscribe,
     onHistorySwipe: () => noopUnsubscribe,
     setHistorySwipeAvailability: () => {},

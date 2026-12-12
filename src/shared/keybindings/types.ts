@@ -1,6 +1,8 @@
 import type { KeybindingReasonCode } from './keybinding-diagnostic-copy'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 
+export type { MainKeyInput } from './main-key-input'
+
 export type KeybindingScope =
   | 'global'
   | 'tabs'
