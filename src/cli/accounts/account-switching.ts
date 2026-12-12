@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, open, readdir, rename, rmdir, unlink } from 'node:fs/promises'
+import { lstat, mkdir, open, readdir, rename, rm, rmdir, unlink } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { hasStructuredSessionMarker } from '../../shared/agent-launch/environment/structured-session-marker'
@@ -15,7 +15,7 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { isProcessRunning } from '../runtime/connection/runtime-pid-liveness'
 
-// Only a dead writer's unique file may be reclaimed. Time alone cannot distinguish a suspended CLI.
+// Only reclaim a dead writer's unique staging directory. A suspended CLI still owns its lock.
 async function claimDirectory(directory: string): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -32,10 +32,15 @@ async function claimDirectory(directory: string): Promise<void> {
       )
     }
     const entries = await readdir(directory).catch(() => [])
-    const owner = entries.length === 1 && /^(\d+)-[a-f0-9-]{36}\.tmp$/.exec(entries[0])
+    const owner = entries.length === 1 && /^(\d+)-[a-f0-9-]{36}$/.exec(entries[0])
     if (owner && !isProcessRunning(Number(owner[1]))) {
+      const abandoned = join(directory, entries[0])
       try {
-        await unlink(join(directory, entries[0]))
+        if (!(await lstat(abandoned)).isDirectory()) {
+          throw new Error('Unexpected entry in the account switching lock directory.')
+        }
+        await rm(join(abandoned, 'settings.tmp'), { force: true })
+        await rmdir(abandoned)
         await rmdir(directory)
       } catch (error) {
         if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
@@ -66,7 +71,7 @@ async function stageSwitchingFile(
   if (previous && uid !== undefined && uid !== 0 && uid !== previous.uid) {
     throw new Error('Only the file owner or root can replace the account switching file.')
   }
-  const temp = join(directory, `${process.pid}-${randomUUID()}.tmp`)
+  const temp = join(directory, 'settings.tmp')
   const handle = await open(temp, 'wx', 0o600)
   try {
     const settings = { ...(await readSwitchingFile(path, true)), ...change }
@@ -118,11 +123,22 @@ export const accountSwitching: CommandHandler = async ({ client, flags, json }) 
     ...(paused !== undefined && { pausedAccounts: JSON.parse(paused) })
   })
   const directory = `${path}.lock`
+  const owner = `${process.pid}-${randomUUID()}`
   await claimDirectory(directory)
   try {
-    await stageSwitchingFile(path, directory, change)
-  } finally {
+    await mkdir(join(directory, owner), { mode: 0o700 })
+  } catch (error) {
     await rmdir(directory)
+    throw error
+  }
+  try {
+    await stageSwitchingFile(path, join(directory, owner), change)
+  } finally {
+    // Release in one rename so a crash after publication never leaves an anonymous lock.
+    const retired = `${directory}.${owner}`
+    await rename(directory, retired)
+    await rmdir(join(retired, owner))
+    await rmdir(retired)
   }
   const result = { path, restartRequired: true }
   console.log(
