@@ -4,6 +4,8 @@ import type {
   RuntimeWorktreePsResult,
   RuntimeWorktreePsSummary
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { formatRepoList } from '../projects/repo-format'
 import {
   formatListingHostScope,
@@ -67,6 +69,7 @@ export type BotContextResult = {
   worktrees: {
     items: BotContextWorktreeSummary[]
     totalCount: number
+    totalCountIsUpperBound?: true
     truncated: boolean
     hostScope?: WithAnnotatedHostScope<RuntimeWorktreePsResult>['hostScope']
   }
@@ -141,11 +144,16 @@ function formatWorktreeContextRow(row: RuntimeWorktreePsSummary): string {
   const branchPart =
     row.workspaceKind !== 'folder-workspace' && row.branch ? `branch ${row.branch}` : null
   const ownerPart = row.bot ? `under bot ${row.bot}` : null
+  const parsedHost = row.hostId ? parseExecutionHostId(row.hostId) : null
+  const worktreeSelector =
+    parsedHost?.kind === 'runtime'
+      ? `--on ${quoteCliCommandArgument(parsedHost.environmentId)} --worktree id:${row.worktreeId}`
+      : `--worktree id:${row.worktreeId}`
   return [
     `${row.displayName || row.branch}`,
     `${row.repo}${row.workspaceKind === 'folder-workspace' ? ' (folder)' : ''}`,
     `host=${row.hostId ?? 'unverifiable'}`,
-    `--worktree id:${row.worktreeId}`,
+    worktreeSelector,
     agentPart,
     ...(branchPart ? [branchPart] : []),
     ...(prPart ? [prPart] : []),
@@ -160,9 +168,12 @@ export function formatBotContextText(
     repoTotalCount: number
     worktrees: RuntimeWorktreePsSummary[]
     worktreeTotalCount: number
+    worktreeTotalIsUpperBound?: boolean
     worktreeTruncated: boolean
     worktreeHostScope?: WithAnnotatedHostScope<RuntimeWorktreePsResult>['hostScope']
     workers: BotContextWorkerRow[]
+    workersAvailable?: boolean
+    workersHasCursor?: boolean
     workerCounts: Record<string, number>
     workerScope: WorkerListRunScope
     workerNextCursor?: string
@@ -185,18 +196,25 @@ export function formatBotContextText(
       : input.worktrees.map(formatWorktreeContextRow)
   if (input.worktreeTruncated) {
     worktreeLines.push(
-      `truncated: showing ${input.worktrees.length} of ${input.worktreeTotalCount}`
+      input.worktreeTotalIsUpperBound
+        ? `truncated: showing ${input.worktrees.length} of at most ${input.worktreeTotalCount} (source list truncated before filtering)`
+        : `truncated: showing ${input.worktrees.length} of ${input.worktreeTotalCount}`
     )
   }
-  const omittedHosts = input.worktreeHostScope?.omittedHostIds ?? []
-  if (omittedHosts.length > 0) {
+  if (!input.worktreeHostScope || input.worktreeHostScope.omittedHostIds.length > 0) {
     worktreeLines.push(formatListingHostScope(input.worktreeHostScope))
   }
   sections.push(`Worktrees (${input.worktrees.length}):\n${worktreeLines.join('\n')}`)
 
+  const emptyWorkersText =
+    input.workersAvailable === false
+      ? 'Workers unavailable (see Warnings).'
+      : input.workerNextCursor || input.workersHasCursor
+        ? 'No active workers on this page.'
+        : 'No active workers.'
   const workerLines =
     input.workers.length === 0
-      ? ['No active workers.']
+      ? [emptyWorkersText]
       : input.workers.map((worker) => formatFieldPairs(worker))
   const countSummary = Object.entries(input.workerCounts)
     .filter(([, count]) => count > 0)

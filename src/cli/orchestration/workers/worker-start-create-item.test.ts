@@ -129,6 +129,17 @@ describe('CLI orchestration worker-start --create-item-* invariants', () => {
           ['agent', 'codex'],
           ['from', 'term_coord']
         ]
+      ],
+      [
+        'empty --repo selector',
+        [
+          ['create-item-title', 'Task'],
+          ['create-item-done-means', 'Done'],
+          ['spec', 'Do work'],
+          ['repo', ''],
+          ['agent', 'codex'],
+          ['from', 'term_coord']
+        ]
       ]
     ]
 
@@ -581,5 +592,86 @@ describe('CLI orchestration worker-start --create-item-* invariants', () => {
       dispatchId: 'ctx_pending_55',
       createdItem: { number: 55, uid: 'item_uid_42', status: 'in_progress', retained: true }
     })
+  })
+
+  it('refreshes item status on uncertain cleanup errors instead of reporting canceled items as open', async () => {
+    let showOutcome: 'canceled' | 'fail' = 'canceled'
+    const client = makeClient(async (method) => {
+      if (method === 'bots.items.add') {
+        return {
+          id: '1',
+          ok: true,
+          result: { item: mockBotItem(88), eventId: 'e1', created: true },
+          _meta: { runtimeId: 'rt_1' }
+        }
+      }
+      if (method === 'orchestration.workerStart') {
+        throw new RuntimeRpcFailureError({
+          id: '2',
+          ok: false,
+          error: { code: 'selector_not_found', message: 'No repo named missing' },
+          _meta: { runtimeId: 'rt_1' }
+        })
+      }
+      if (method === 'bots.items.cancel') {
+        throw new RuntimeClientError('runtime_timeout', 'Cancel reply lost')
+      }
+      if (method === 'bots.items.show') {
+        if (showOutcome === 'fail') {
+          throw new RuntimeClientError('runtime_timeout', 'Show timed out')
+        }
+        return {
+          id: '3',
+          ok: true,
+          result: { item: { ...mockBotItem(88), status: 'canceled' }, events: [] },
+          _meta: { runtimeId: 'rt_1' }
+        }
+      }
+      return { id: '9', ok: true, result: {}, _meta: { runtimeId: 'rt_1' } }
+    })
+
+    const run = async () => {
+      try {
+        await ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
+          flags: new Map<string, string | boolean>([
+            ['create-item-title', 'Fix compound dispatch'],
+            ['create-item-done-means', 'PR merged and CI green'],
+            ['spec', 'Implement the fix'],
+            ['agent', 'codex'],
+            ['from', 'term_coord']
+          ]),
+          client,
+          cwd: '/tmp',
+          json: true
+        })
+      } catch (error) {
+        return error
+      }
+      throw new Error('Expected worker-start to throw')
+    }
+
+    // 1) Refresh confirms cancellation committed despite lost reply.
+    const confirmedCanceled = await run()
+    expect(confirmedCanceled).toBeInstanceOf(RuntimeRpcFailureError)
+    if (!(confirmedCanceled instanceof RuntimeRpcFailureError)) {
+      throw new Error('Expected RuntimeRpcFailureError')
+    }
+    expect(confirmedCanceled.response.error.data).toMatchObject({
+      createdItem: { number: 88, status: 'canceled', canceled: true }
+    })
+
+    // 2) Refresh also fails -> report cancellation and status as unconfirmed, not open.
+    showOutcome = 'fail'
+    const unconfirmed = await run()
+    expect(unconfirmed).toBeInstanceOf(RuntimeRpcFailureError)
+    if (!(unconfirmed instanceof RuntimeRpcFailureError)) {
+      throw new Error('Expected RuntimeRpcFailureError')
+    }
+    expect(unconfirmed.response.error.message).toContain('cancellation is unconfirmed')
+    expect(unconfirmed.response.error.message).not.toContain('remains open')
+    expect(unconfirmed.response.error.data).toMatchObject({
+      createdItem: { number: 88, status: 'unconfirmed', cancelError: 'Cancel reply lost' }
+    })
+    expect(unconfirmed.response.error.data).not.toHaveProperty('createdItem.canceled')
   })
 })
