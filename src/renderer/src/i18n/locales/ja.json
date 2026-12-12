@@ -23450,6 +23450,7 @@
         "replyRunning": "この返信が完了すると利用できます。",
         "noReply": "最初の返信の後に利用できます。",
         "textOnly": "サイドチャットに送れるのはテキストのみです。添付ファイルを削除してから、もう一度送信してください。",
+        "unsupportedReferences": "サイドチャットに質問を送る前に、ファイル、貼り付けたテキスト、Agent への参照を削除してください。",
         "questionNotSent": "{{agent}} に質問が届きませんでした",
         "questionNotSentDetail": "質問はこのチャットに残っています。再試行するには、もう一度 /btw を送信してください。",
         "questionUnconfirmed": "{{agent}} のサイドチャットに質問が届いたか確認できませんでした",

@@ -23357,6 +23357,7 @@
         "replyRunning": "이 응답이 끝나면 사용할 수 있습니다.",
         "noReply": "첫 응답 이후에 사용할 수 있습니다.",
         "textOnly": "사이드 채팅은 텍스트만 받습니다. 첨부 파일을 제거한 뒤 다시 보내세요.",
+        "unsupportedReferences": "사이드 채팅에 질문을 보내기 전에 파일, 붙여넣은 텍스트 또는 에이전트 참조를 제거하세요.",
         "questionNotSent": "{{agent}}이(가) 질문을 받지 못했습니다",
         "questionNotSentDetail": "질문은 이 채팅에 그대로 남아 있습니다. /btw를 다시 보내 다시 시도하세요.",
         "questionUnconfirmed": "{{agent}}이(가) 사이드 채팅이 질문을 받았는지 확인하지 못했습니다",

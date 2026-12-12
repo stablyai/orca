@@ -24285,6 +24285,7 @@
         "replyRunning": "此回覆完成後即可使用。",
         "noReply": "第一則回覆後即可使用。",
         "textOnly": "旁支聊天僅接受文字。請移除附件，然後重新傳送。",
+        "unsupportedReferences": "請先移除檔案、貼上文字或代理程式的參照，再傳送支線問題。",
         "questionNotSent": "{{agent}} 未收到你的問題",
         "questionNotSentDetail": "你的問題仍在此聊天中。請再次傳送 /btw 以重試。",
         "questionUnconfirmed": "{{agent}} 無法確認旁支聊天已收到你的問題",
