@@ -30,9 +30,7 @@ export function formatTerminalList(
 ): string {
   const scope = formatListingHostScope(result.hostScope)
   if (result.terminals.length === 0) {
-    return result.truncated
-      ? `No terminals listed (truncated from ${result.totalCount} total).\n${scope}`
-      : `No terminals listed.\n${scope}`
+    return `No terminals listed.\n${scope}`
   }
   const body = result.terminals
     .map(

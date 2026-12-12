@@ -1,4 +1,4 @@
-// Lazy-load offline launch and remote pairing modules so local CLI calls skip ~150 unused modules (#60342).
+// Lazy-load offline launch and remote pairing modules so local CLI calls skip those dependencies (#60342).
 export const loadWebSocketTransport = async () =>
   await import('./connection/websocket-transport.js')
 

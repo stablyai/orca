@@ -101,8 +101,6 @@ export const TerminalListParams = lazyZodSchema(() =>
     requireFreshPtyLiveness: z.boolean().optional(),
     // Only human CLI formatting needs the costly layouts; absent includes them for older clients.
     includeVisualLayouts: z.boolean().optional(),
-    // Filter to orphaned PTYs server-side before slicing limit; older hosts safely ignore it.
-    orphanedOnly: z.boolean().optional(),
     // Readers that never show the output tail drop it; absent includes it, as older hosts always do.
     includePreview: z.boolean().optional(),
     // Agent sleep asks who else is viewing or typing; older hosts ignore it and report nothing.

@@ -71,33 +71,15 @@ const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }
 
 export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
   'terminal list': async ({ flags, client, cwd, json }) => {
-    const orphanedOnly = flags.get('orphaned') === true
-    const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
     const result = await client.call<WithAnnotatedHostScope<RuntimeTerminalListResult>>(
       'terminal.list',
       {
         worktree: await getOptionalWorktreeSelector(flags, 'worktree', cwd, client),
-        limit,
-        ...(orphanedOnly ? { orphanedOnly: true } : {}),
-        // Omit topology for JSON or orphaned-only listings (orphans have no open tab).
-        includeVisualLayouts: orphanedOnly ? false : !json || flags.has('include-visual-layouts')
+        limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
+        // Omit topology from JSON unless requested to keep agent responses small.
+        includeVisualLayouts: !json || flags.has('include-visual-layouts')
       }
     )
-    // Fallback for older hosts that ignore orphanedOnly and return all terminals.
-    if (orphanedOnly && result.result.terminals.some((terminal) => terminal.orphaned !== true)) {
-      const orphanedTerminals = result.result.terminals.filter(
-        (terminal) => terminal.orphaned === true
-      )
-      const limitedTerminals =
-        limit !== undefined ? orphanedTerminals.slice(0, limit) : orphanedTerminals
-      const { visualLayouts: _omittedVisualLayouts, ...rest } = result.result
-      result.result = {
-        ...rest,
-        terminals: limitedTerminals,
-        totalCount: result.result.truncated ? result.result.totalCount : orphanedTerminals.length,
-        truncated: result.result.truncated || limitedTerminals.length < orphanedTerminals.length
-      }
-    }
     await annotateOmittedHostScope(result.result)
     printResult(result, json, formatTerminalList)
   },

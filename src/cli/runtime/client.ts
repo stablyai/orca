@@ -157,9 +157,10 @@ export class RuntimeClient {
       compatibilityEnvelope
     )
     if (this.remoteSelected) {
-      const [transport, remoteCompat] = await Promise.all([
+      const [transport, remoteCompat, recordRuntimeEnvironmentUsage] = await Promise.all([
         loadWebSocketTransport(),
-        this.getRemoteCompat()
+        this.getRemoteCompat(),
+        loadRecordRuntimeEnvironmentUsage()
       ])
       let response
       try {
@@ -180,7 +181,7 @@ export class RuntimeClient {
         throw recover(new RuntimeRpcFailureError(response), null)
       }
       if (this.environmentSelector) {
-        ;(await loadRecordRuntimeEnvironmentUsage())(this.userDataPath, this.environmentSelector, {
+        recordRuntimeEnvironmentUsage(this.userDataPath, this.environmentSelector, {
           runtimeId: response._meta.runtimeId
         })
       }

@@ -55,7 +55,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['orchestration', 'check'],
     summary: "Check this agent's messages",
     usage:
-      'orca orchestration check [--terminal <handle>] [--run <run_id>] [--ack <delivery_id>] [--unread | --peek | --all] [--types <type,...>] [--format] [--wait] [--no-keepalive] [--timeout-ms <n>] [--retry-request <id>] [--json]\n' +
+      'orca orchestration check [--terminal <handle>] [--run <run_id>] [--ack <delivery_id>] [--unread | --peek | --all] [--types <type,...>] [--format] [--wait] [--timeout-ms <n>] [--retry-request <id>] [--json]\n' +
       "  default: return the bound Run's oldest unread FIFO batch and mark it handled.\n" +
       '  --ack: optional; acknowledges a batch from an older Orca that does not mark it.\n' +
       '  --peek: return only unread messages without marking them read.\n' +
@@ -64,7 +64,6 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       '          Emits JSON keepalive lines to stderr every 15s so the caller can\n' +
       '          tell the process is alive. `_keepalive` is unrelated to heartbeat\n' +
       '          messages; `_heartbeat` remains as a deprecated compatibility alias.\n' +
-      '          Pass --no-keepalive (or ORCA_KEEPALIVE_INTERVAL_MS=0) to silence keepalives.\n' +
       '          Filter with `jq "select(._keepalive|not)"` when merging streams.',
     allowedFlags: [
       ...GLOBAL_FLAGS,
@@ -77,7 +76,6 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       'types',
       'format',
       'wait',
-      'no-keepalive',
       'timeout-ms',
       'retry-request'
     ],
