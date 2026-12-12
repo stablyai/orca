@@ -93,7 +93,8 @@ UPDATE files SET byte_offset = ${PARTIAL_FILE_CURSOR} WHERE ${pathGlob ? `path G
   )) AS pending CROSS JOIN sessions
   WHERE ${sessionsWhere}
 );
-INSERT OR REPLACE INTO meta(key, value) VALUES ('${versionKey}', '1');
+INSERT INTO meta(key, value) VALUES ('${versionKey}', '1')
+ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE meta.value <> excluded.value;
 `
 }
 // ^ anchors each phrase to the column start, so the FTS index finds the runs without a scan.
@@ -116,6 +117,8 @@ const FILES_REPAIR_SQL =
   filesRepairSql('opencode_json_parts_files_version', 'opencode', '*.json') +
   // Copilot transcripts indexed before synthetic memory/autopilot turns were skipped.
   filesRepairSql('copilot_synthetic_turn_files_version', 'copilot') +
+  // Copilot transcripts indexed before subagent turns were skipped.
+  filesRepairSql('copilot_subagent_files_version', 'copilot') +
   // Cursor transcripts whose title retained injected <timestamp>/<user_query> wrappers.
   sessionFilesRepairSql(
     'cursor_metadata_title_files_version',

@@ -13,6 +13,7 @@ import {
 } from '../../workspaces/catalog/lazy-repo-git-enrichment'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
+import { refreshProjectsWhenRetiredNoticeQueued } from './wsl-retired-notice-projects-refresh'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
 import { ProjectUpdateIpcArgs, parseProjectGroupIpcArgs } from './repo-ipc-arg-schemas'
 import {
@@ -42,6 +43,8 @@ export function registerRepoCatalogHandlers(
 ): void {
   // Enrichment deduplicates by callback identity; per-call closures accumulate broadcasts during slow sweeps.
   const broadcastReposChanged = (): void => notifyReposChanged(mainWindow)
+  // Paired and mobile clients and watchers too, not only this window.
+  refreshProjectsWhenRetiredNoticeQueued(store, broadcastReposChanged)
 
   ipcMain.handle('repos:list', () => {
     scheduleMissingRepoGitRemoteIdentityEnrichment(store, { onChanged: broadcastReposChanged })

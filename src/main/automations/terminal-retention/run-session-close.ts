@@ -20,6 +20,9 @@ export type RunSessionCloseDeps = {
   /** The host's Settings › Automations defaults. */
   closeDefaults: () => Partial<RunSessionCloseDefaults>
   observeRunSession: (run: AutomationRun) => ObservedRunSession
+  /** A run completes at its turn's end; shells it left, or the turn they wake, may still be
+   *  working, so its idle close waits for them. */
+  runPaneHoldsLiveWork: (run: AutomationRun) => boolean
   /** Someone has the session on screen now; its close waits until they leave. */
   viewedNow: (run: AutomationRun) => boolean
   /** Stop the run's process and close its pane (the tab too when it was the last one).
@@ -81,7 +84,7 @@ export async function applyRunSessionTimers(
   // Clients show the limit the host acts on; the timer's start never moves for it.
   const state = next.phase === 'idle' || next.phase === 'waiting' ? { ...next, limitMs } : next
   const decision = decideRunSessionClose(state, policy, now, deps.viewedNow(run))
-  if (decision.close) {
+  if (decision.close && (decision.reason !== 'idle' || !deps.runPaneHoldsLiveWork(run))) {
     return closeRunSession(deps, run, decision.reason, observed)
   }
   if (!sameSession(run.session, state)) {
@@ -108,6 +111,7 @@ export async function closePreviousRunSessions(
     if (
       !closesPreviousRunSessions(automation, session) ||
       !isFinalAutomationRunStatus(run.status) ||
+      (session.phase === 'idle' && deps.runPaneHoldsLiveWork(run)) ||
       deps.viewedNow(run)
     ) {
       if (session.phase === 'interactive' && !sameSession(run.session, session)) {

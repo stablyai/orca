@@ -5,7 +5,6 @@ import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { AutomationService } from './automation-service'
 import { createRuntimeRunTerminalRetention } from './terminal-retention/runtime-run-terminal-retention'
-import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
 import { closeEarlierRunSessions } from './terminal-retention/close-earlier-run-sessions'
 import {
   getTuiAgentDetectCommands,
@@ -16,6 +15,7 @@ import {
   AGENT_HOOKS_REVIEW_BLOCKED_ERROR,
   createRuntimeAutomationRunTerminalObserver
 } from './observation/runtime-terminal-run-observer'
+import { createRuntimeTerminalBlockedNotifier } from './observation/automation-run-owner-notice'
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
 import { runtimeBotRunsNotLaunched } from '../bots/bot-could-not-finish'
 import { automationSystemSettled } from './dispatch/automation-wake-settle'
@@ -48,7 +48,6 @@ export function createRuntimeAutomationService(input: {
   const { store, runtime, claudeUsage, codexUsage } = input
   // Launch handles remain usable before pane-key lookup resolves.
   const launchedHandles = new Map<string, string>()
-  let retention: RunTerminalRetention | null = null
   let chatLaunchDeps: ChatLaunchDeps | null = null
   let terminalLaunchDeps: TerminalLaunchDeps | null = null
   const loadChatLaunchDeps = async (): Promise<ChatLaunchDeps> => {
@@ -104,7 +103,7 @@ export function createRuntimeAutomationService(input: {
   const chatDispatcher: AutomationLauncher = Object.assign(
     async (request: Parameters<AutomationLauncher>[0]) => {
       const deps = chatLaunchDeps ?? (await loadChatLaunchDeps())
-      await closeEarlierRunSessions(retention, request)
+      await closeEarlierRunSessions(service.runTerminalRetention, request)
       const opened = await deps.launchAutomationChatAgent(runtime, {
         ...request,
         runs: store.listAutomationRuns(request.automation.id)
@@ -120,7 +119,7 @@ export function createRuntimeAutomationService(input: {
   const launchTerminal: AutomationLauncher = Object.assign(
     async (request: Parameters<AutomationLauncher>[0]) => {
       const deps = terminalLaunchDeps ?? (await loadTerminalLaunchDeps())
-      await closeEarlierRunSessions(retention, request)
+      await closeEarlierRunSessions(service.runTerminalRetention, request)
       const opened = await deps.launchAutomationTerminalAgent(runtime, {
         ...request,
         runs: store.listAutomationRuns(request.automation.id)
@@ -134,15 +133,20 @@ export function createRuntimeAutomationService(input: {
       }
     }
   )
-  const observer = createRuntimeAutomationRunTerminalObserver(runtime, {
-    getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
-    getAcceptedReply: (paneKey, leadTurnKey) => runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
-    subscribeStatusChanges: (listener) => runtime.subscribeAgentStatusRowChanges(listener),
-    agentCommandsForRun: (run) =>
-      automationAgentCommands(
-        store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
-      )
-  })
+  const observer = createRuntimeAutomationRunTerminalObserver(
+    runtime,
+    {
+      getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
+      getAcceptedReply: (paneKey, leadTurnKey) =>
+        runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
+      subscribeStatusChanges: (listener) => runtime.subscribeAgentStatusRowChanges(listener),
+      agentCommandsForRun: (run) =>
+        automationAgentCommands(
+          store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
+        )
+    },
+    createRuntimeTerminalBlockedNotifier(runtime, () => store.listAutomations())
+  )
   const service = new AutomationService(store, {
     claudeUsage,
     codexUsage,
@@ -194,11 +198,7 @@ export function createRuntimeAutomationService(input: {
                     await import('./observation/self-sent-run-restart-recovery')
                   ).selfSentRunReceipt(runtime, run)
                 : null)
-            const agent =
-              tuiAgentDisplayName(
-                store.listAutomations().find((entry) => entry.id === run?.automationId)?.agentId ??
-                  'Agent'
-              ) ?? 'Agent'
+            const agent = tuiAgentDisplayName(automation?.agentId ?? 'Agent') ?? 'Agent'
             if (!receipt) {
               if (automation && bot) {
                 runtimeBotRunsNotLaunched(runtime)(automation)
@@ -243,16 +243,19 @@ export function createRuntimeAutomationService(input: {
           if (run.sessionKind === 'chat') {
             try {
               // A bot automation sends its own prompt; any other chat run is launched with a receipt.
-              const sentByRun = Boolean(
-                store.listAutomations().find((entry) => entry.id === run?.automationId)?.bot
-              )
+              const automation = store
+                .listAutomations()
+                .find((entry) => entry.id === run?.automationId)
+              const sentByRun = Boolean(automation?.bot)
               const { observeAutomationChatRun } =
                 await import('./observation/runtime-chat-run-observer')
               if (sentByRun) {
                 const recovery = await import('./observation/self-sent-run-restart-recovery')
                 await recovery.sendRunPromptKeptAtRestart(runtime, run, options.signal)
               }
-              return await observeAutomationChatRun(runtime, run, options.signal, sentByRun)
+              return await observeAutomationChatRun(runtime, run, options.signal, sentByRun, {
+                automation
+              })
             } catch (error) {
               if (options.signal.aborted) {
                 throw error
@@ -294,10 +297,7 @@ export function createRuntimeAutomationService(input: {
       launch: launchTerminal,
       available: () => runtime.canOpenRunTerminals()
     },
-    runTerminalRetention: (owner) => {
-      retention = createRuntimeRunTerminalRetention(owner, store, runtime)
-      return retention
-    }
+    runTerminalRetention: (owner) => createRuntimeRunTerminalRetention(owner, store, runtime)
   })
   service.wakeGate.settled = () => automationSystemSettled()
   runtime.setAutomationService(service)

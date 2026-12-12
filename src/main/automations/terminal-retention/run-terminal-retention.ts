@@ -12,7 +12,7 @@ import {
 } from './run-session-close'
 
 export type RunTerminalRetentionDeps = Omit<RunSessionCloseDeps, 'now'> & {
-  listRuns: () => readonly AutomationRun[]
+  listRuns: (automationId?: string) => readonly AutomationRun[]
   /** A run's own chat, which runs on the same timers as a terminal. */
   ownsRunChat: (run: AutomationRun) => boolean
   /** Used, viewed, or unknown-use terminals belong to the user and must stay open. */
@@ -59,7 +59,7 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
     const ownedPaneKeys = new Set<string>()
     const live: AutomationRun[] = []
     const runs = deps
-      .listRuns()
+      .listRuns(automationId)
       .filter(
         (run) =>
           run.automationId === automationId &&
@@ -94,7 +94,10 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
     if (!run.terminalPaneKey || deps.terminalClientUse(run) !== 'unused') {
       return false
     }
-    if (run.status !== 'completed' && !(await deps.shellAloneAtPrompt(run))) {
+    if (
+      !(run.status === 'completed' && !deps.runPaneHoldsLiveWork(run)) &&
+      !(await deps.shellAloneAtPrompt(run))
+    ) {
       return false
     }
     // Closing a completed run's own workspace would lose its resumable session.

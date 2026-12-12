@@ -20,6 +20,7 @@ import {
 } from './git-checkpoint-capture-index'
 import { isCaptureIndexUnchanged } from './git-checkpoint-index-staleness'
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
+import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
 
 /** Copy `fromRef` to `toRef` when the working tree matches the previous snapshot unchanged. */
 export async function copyGitCheckpointRefIfUnchanged(
@@ -244,13 +245,11 @@ export async function deleteGitCheckpointRefs(
     const stdin = [...refs].map((ref) => `delete ${ref}\0\0`).join('')
     await runCheckpointGit(gitTarget, [...gitDirArgs, 'update-ref', '--stdin', '-z'], { stdin })
   }
-  if (
-    options.removeScopeIndexes &&
-    options.removeScopeIndexes.length > 0 &&
-    !wslDistro &&
-    resolvedCommonDir
-  ) {
-    await removeCaptureIndexesForScopes(resolvedCommonDir, options.removeScopeIndexes)
+  if (!wslDistro && resolvedCommonDir) {
+    if (options.removeScopeIndexes && options.removeScopeIndexes.length > 0) {
+      await removeCaptureIndexesForScopes(resolvedCommonDir, options.removeScopeIndexes)
+    }
+    await sweepStaleCheckpointScratch(resolvedCommonDir)
   }
   if (options.includeSubmodules === false || gitDirArgs.length > 0) {
     return

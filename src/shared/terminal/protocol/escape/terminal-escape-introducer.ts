@@ -27,3 +27,33 @@ export function classifyTerminalEscapeIntroducer(code: number): TerminalEscapeIn
   }
   return 'final'
 }
+
+/** The index of the sequence's last code unit, or -1 when the input ends first. */
+export function findTerminalEscapeSequenceEnd(
+  value: string,
+  escapeIndex: number,
+  introducer: TerminalEscapeIntroducer
+): number {
+  if (introducer === 'csi') {
+    for (let index = escapeIndex + 2; index < value.length; index += 1) {
+      const code = value.charCodeAt(index)
+      if (code >= 0x40 && code <= 0x7e) {
+        return index
+      }
+    }
+    return -1
+  }
+  if (introducer === 'osc' || introducer === 'string') {
+    for (let index = escapeIndex + 2; index < value.length; index += 1) {
+      const code = value.charCodeAt(index)
+      if (code === 0x07 && introducer === 'osc') {
+        return index
+      }
+      if (code === 0x1b && value.charCodeAt(index + 1) === 0x5c) {
+        return index + 1
+      }
+    }
+    return -1
+  }
+  return escapeIndex + 1
+}

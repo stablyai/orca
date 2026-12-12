@@ -13,6 +13,10 @@ import {
 } from '../../shared/app-lifecycle/windows/window-material'
 import { windowMaterialOptions } from './presentation/window-material-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
+import {
+  nativeTitleBarOptions,
+  usesNativeTitleBarOverlay
+} from './presentation/window-title-bar-overlay'
 import { markSystemSessionEnding } from '../crash-reporting/process-exits/expected-teardown-state'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
@@ -42,6 +46,7 @@ import {
 import {
   forceRepaint,
   installMacosVisibilityRepaint,
+  installTitleBarOverlaySync,
   MIN_HEIGHT,
   MIN_WIDTH,
   TITLEBAR_CSS_CENTER,
@@ -115,6 +120,8 @@ export function createMainWindow(
   })()
 
   const settings = nativeSettings?.getSettings()
+  // Frame style is fixed at creation; toggling tiling mode takes effect on the next window.
+  const linuxTilingWindowMode = settings?.linuxTilingWindowMode === true
   browserManager.setDictationShortcutForwardingPredicate(() => {
     const voice = nativeSettings?.getSettings().voice
     // Chromium drops a page's key releases after a press cancelled here, so Hold can't see its release; the page keeps the key then.
@@ -127,6 +134,10 @@ export function createMainWindow(
   )
 
   const pumpHiddenFrames = shouldPumpHiddenWindowFrames(process.env, process.platform)
+  const hasNativeTitleBarOverlay = usesNativeTitleBarOverlay(
+    process.platform,
+    linuxTilingWindowMode
+  )
   const mainWindow = new BrowserWindow({
     width: savedBounds?.width ?? defaultBounds.width,
     height: savedBounds?.height ?? defaultBounds.height,
@@ -144,16 +155,14 @@ export function createMainWindow(
       process.platform,
       nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff'
     ),
-    // Keep macOS traffic lights inset; hide Windows native chrome to avoid duplicate titlebars.
-    titleBarStyle:
-      process.platform === 'darwin'
-        ? 'hiddenInset'
-        : process.platform === 'win32'
-          ? 'hidden'
-          : undefined,
-    // Linux ignores hidden titleBarStyle; remove its native frame to avoid duplicate titlebars.
-    ...(process.platform === 'linux' ? { frame: false } : {}),
-    // Start at 1x traffic-light position; syncTrafficLightPosition follows zoom.
+    ...nativeTitleBarOptions(
+      process.platform,
+      nativeTheme.shouldUseDarkColors,
+      linuxTilingWindowMode
+    ),
+    // Disable GTK CSD shadow on Linux (shows as a light border on tiling WMs until maximized, #8972).
+    ...(process.platform === 'linux' ? { hasShadow: false } : {}),
+    // Start at 1x traffic-light position; syncWindowChrome follows zoom.
     ...(process.platform === 'darwin'
       ? {
           trafficLightPosition: {
@@ -171,6 +180,7 @@ export function createMainWindow(
       additionalArguments: [
         formatBrowserClientHostIdArgument(getBrowserClientHostId()),
         ...(isSignInRequiredByManagedPolicy() ? ['--orca-managed-device'] : []),
+        ...(hasNativeTitleBarOverlay ? ['--orca-title-bar-overlay'] : []),
         ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
         ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),
         ...sharedPreloadWindowArguments()
@@ -178,6 +188,9 @@ export function createMainWindow(
     }
   })
   rememberWindowMaterial(mainWindow, windowMaterial)
+  if (hasNativeTitleBarOverlay) {
+    installTitleBarOverlaySync(mainWindow)
+  }
   mainWindow.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
   mainWindow.webContents.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
   const rendererWebContentsId = mainWindow.webContents.id
@@ -200,6 +213,9 @@ export function createMainWindow(
       })
       agentHookServer.flushStatusPersistSync()
       flushUnsavedCloudSessions()
+      void import('../browser/cookies/session-restore/browser-session-cookie-save-now')
+        .then(({ flushBrowserSessionCookiesBeforeExit }) => flushBrowserSessionCookiesBeforeExit())
+        .catch(() => {})
       // Windows emits no will-quit for an OS shutdown or logoff, so its teardown never records it.
       recordAgentSessionRuntimeEnd('quit')
     })

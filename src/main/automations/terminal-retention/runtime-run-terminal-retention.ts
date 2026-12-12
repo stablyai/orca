@@ -39,7 +39,7 @@ export function createRuntimeRunTerminalRetention(
     store.listAutomations().find((automation) => automation.id === automationId)
   const chats = chatsOf(findAutomation)
   return createRunTerminalRetention({
-    listRuns: () => store.listAutomationRuns(),
+    listRuns: (automationId) => store.listAutomationRuns(automationId),
     ownsRunChat: (run) => chats.owns(run),
     findAutomation,
     closeDefaults: () => {
@@ -99,6 +99,11 @@ export function createRuntimeRunTerminalRetention(
     runTerminalAlive: (run) =>
       isChatRun(run) ? chats.open(run) : runOwnHandle(runtime, run) !== null,
     runPaneKept: (run) => !isChatRun(run) && runPaneKeepsRunPty(runtime, run),
+    runPaneHoldsLiveWork: (run) =>
+      !!run.terminalPaneKey &&
+      runtime
+        .getAgentStatusRowsForPane(run.terminalPaneKey)
+        .some((row) => !row.providerSessionOnly && row.state !== 'done'),
     shellAloneAtPrompt: (run) =>
       run.terminalPtyId
         ? runtime.confirmTerminalShellAlone(run.terminalPtyId)

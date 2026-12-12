@@ -3,10 +3,10 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { Button } from '@/components/ui/button'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { AutomationRunSessionCloseSetting } from './AutomationRunSessionCloseSetting'
+import { appStoreActions } from '@/store/actions'
 
 export function AutomationsSettingsPane({
   settings,
@@ -18,7 +18,7 @@ export function AutomationsSettingsPane({
   hostScope: SettingsHostScope
 }): React.JSX.Element {
   const t = useTranslate()
-  const openAutomationsPage = useAppStore((state) => state.openAutomationsPage)
+  const openAutomationsPage = appStoreActions.openAutomationsPage
 
   return (
     <div className="space-y-8">

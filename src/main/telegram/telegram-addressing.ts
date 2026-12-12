@@ -1,7 +1,7 @@
 // Conversation ID helpers, routing decision types, and Telegram addressing/callback helpers.
 import type { Bot } from '../../shared/bot-types'
 import { escapeRegex } from '../../shared/text/regex-escaping'
-import type { TelegramCallbackQuery, TelegramMessage } from './telegram-api-types'
+import type { TelegramCallbackQuery, TelegramChatType, TelegramMessage } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
 
 export type TelegramBotRef = Pick<
@@ -61,6 +61,7 @@ export type TelegramRouteDecision =
       kind: 'notice'
       botRef: TelegramBotRef
       chatId: number
+      chatType?: TelegramChatType
       messageThreadId?: number
       replyToMessageId?: number
       text: string

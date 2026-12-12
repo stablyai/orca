@@ -17,8 +17,8 @@ export class LazyPluginPanelController implements PluginPanelControllerSurface {
       return Promise.resolve(this.controller)
     }
     if (!this.loading) {
-      const pending = import('./plugin-panel-controller').then(
-        ({ PluginPanelController: Ctor }) => {
+      const pending = import('./plugin-panel-controller')
+        .then(({ PluginPanelController: Ctor }) => {
           const instance = new Ctor(this.options)
           for (const [ownerKey, signal] of this.pendingOwnerSignals) {
             instance.bindOwnerSignal(ownerKey, signal)
@@ -29,14 +29,14 @@ export class LazyPluginPanelController implements PluginPanelControllerSurface {
           }
           this.controller = instance
           return instance
-        }
-      )
-      this.loading = pending.catch((error: unknown) => {
-        if (this.loading === pending) {
-          this.loading = null
-        }
-        throw error
-      })
+        })
+        .catch((error: unknown) => {
+          if (this.loading === pending) {
+            this.loading = null
+          }
+          throw error
+        })
+      this.loading = pending
     }
     return this.loading
   }

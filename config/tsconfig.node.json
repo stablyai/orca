@@ -44,7 +44,6 @@
     "../src/renderer/src/components/browser-pane/navigate/browser-page-download-activity.ts",
     "../src/renderer/src/components/browser-pane/host-guest/browser-guest-activity.ts",
     "../src/renderer/src/components/browser-pane/host-guest/browser-guest-page-retention.ts",
-    "../src/renderer/src/components/browser-pane/host-guest/browser-guest-priority-index.ts",
     "../src/renderer/src/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends.ts",
     "../src/renderer/src/components/native-chat/queue/structured-agent-session-queue-request.ts",
     "../src/renderer/src/components/terminal-pane/pty-transport/legacy-relay/legacy-relay-bridge-panes.ts",
