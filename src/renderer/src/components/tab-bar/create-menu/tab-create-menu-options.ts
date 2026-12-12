@@ -5,6 +5,7 @@ import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/la
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 
 export type TabCreateMenuOptionKind =
+  | 'git-graph'
   | 'go-to-simulator'
   | 'new-browser'
   | 'new-markdown'
@@ -30,11 +31,16 @@ export type TabCreateMenuOption = {
   kind: TabCreateMenuOptionKind
   keywords: readonly string[]
   label: string
+  disabled?: boolean
+  disabledReason?: string
   shell?: BuiltInWindowsTerminalShell
   pluginNewFile?: TabCreateMenuPluginNewFile
 }
 
 export type TabCreateMenuOptionsContext = {
+  hasGitGraph?: boolean
+  gitGraphDisabled?: boolean
+  gitGraphDisabledReason?: string
   hasNewBrowser: boolean
   hasNewMarkdown: boolean
   hasOpenMarkdown: boolean
@@ -157,6 +163,25 @@ export function buildTabCreateMenuOptions(
         t('auto.components.tab.bar.tab.create.menu.options.44caaf7b36', 'md'),
         t('auto.components.tab.bar.tab.create.menu.options.164c394bab', 'open file')
       ]
+    })
+  }
+
+  if (context.hasGitGraph) {
+    const label = t('gitGraph.title', 'Git Graph')
+    options.push({
+      id: 'git-graph',
+      kind: 'git-graph',
+      label,
+      keywords: [
+        t('auto.components.tab.bar.tab.create.menu.options.gitLog', 'git log'),
+        t('auto.components.tab.bar.tab.create.menu.options.history', 'history'),
+        t('auto.components.tab.bar.tab.create.menu.options.commits', 'commits'),
+        t('auto.components.tab.bar.tab.create.menu.options.graph', 'graph')
+      ],
+      ...(context.gitGraphDisabled ? { disabled: true } : {}),
+      ...(context.gitGraphDisabled && context.gitGraphDisabledReason
+        ? { disabledReason: context.gitGraphDisabledReason }
+        : {})
     })
   }
 

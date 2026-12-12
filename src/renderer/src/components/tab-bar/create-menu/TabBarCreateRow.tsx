@@ -86,6 +86,9 @@ export function TabBarCreateRow({
   useShortcutRecorderFocus(recordingActionId !== null)
 
   const run = (item: TabBarCreateRowItem): void => {
+    if (item.disabled) {
+      return
+    }
     item.run()
     closeMenu()
   }
@@ -98,7 +101,12 @@ export function TabBarCreateRow({
             ? formatOptionalPrimaryShortcutLabel(item.actionId, keybindings)
             : null
           return (
-            <DropdownMenuItem key={item.id} onSelect={() => item.run()} variant="create">
+            <DropdownMenuItem
+              key={item.id}
+              disabled={item.disabled}
+              onSelect={() => item.run()}
+              variant="create"
+            >
               <span className="flex text-muted-foreground">{item.icon}</span>
               <span className="flex-1">{item.label}</span>
               {shortcut ? <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut> : null}

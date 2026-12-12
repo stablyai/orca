@@ -73,6 +73,7 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.tabNewSimulator', 'New mobile emulator tab'),
   'tab.newMarkdown': () => translate('keybindings.title.tabNewMarkdown', 'New markdown tab'),
   'tab.openMarkdown': () => translate('keybindings.title.tabOpenMarkdown', 'Open markdown tab'),
+  'tab.openGitGraph': () => translate('keybindings.title.tabOpenGitGraph', 'Open Git Graph'),
   'tab.close': () => translate('keybindings.title.tabClose', 'Close active tab'),
   'tab.closeAll': () => translate('keybindings.title.tabCloseAll', 'Close all editor tabs'),
   'tab.rename': () => translate('keybindings.title.tabRename', 'Rename active tab'),
