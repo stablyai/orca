@@ -60,7 +60,12 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     }
   }
   if (u.runsOn !== undefined) {
-    ownerOnly(context, 'Only your owner chooses which computers your automations run on, in Orca.')
+    const refusal = 'Only your owner chooses which computers your automations run on, in Orca.'
+    ownerOnly(context, refusal)
+    // A teammate's Orca may not move the shared agent's automations either.
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
   }
   if (
     isTeammate &&
