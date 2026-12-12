@@ -136,7 +136,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
       deleteModifierPressed: linked.deleteModifierPressed,
       isDeleting: linked.isDeleting,
       isMainWorktree: worktree.isMainWorktree,
-      isRuntimeDisconnected: foundation.isRuntimeDisconnected
+      isRuntimeUnreachable: foundation.isRuntimeDisconnected || foundation.isRuntimeKnownUnreachable
     })
   const workspaceActions = useWorktreeCardWorkspaceActions({
     worktree,

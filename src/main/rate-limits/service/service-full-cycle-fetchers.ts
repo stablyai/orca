@@ -64,22 +64,6 @@ export function hashZcodePlanConfig(result: ZcodePlanResolvedConfig): string {
     : (result.error ?? '')
 }
 
-/** Fill an undiagnosed empty OpenCode Go reading with its decryption error while keeping cookie errors. */
-export function applyOpenCodeGoApiKeyErrorFallback(
-  result: PromiseSettledResult<ProviderRateLimits>,
-  opencodeSkipped: boolean,
-  apiKeyError: string | null
-): void {
-  if (
-    !opencodeSkipped &&
-    apiKeyError &&
-    result.status === 'fulfilled' &&
-    result.value.status === 'unavailable'
-  ) {
-    result.value = { ...result.value, error: apiKeyError, status: 'error' }
-  }
-}
-
 function makeMiniMaxCredentialError(message: string): ProviderRateLimits {
   return {
     provider: 'minimax',

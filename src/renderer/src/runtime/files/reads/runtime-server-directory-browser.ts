@@ -11,13 +11,15 @@ export type RuntimeServerDirectoryListing = {
 
 export async function browseRuntimeServerDirectory(
   environmentId: string,
-  path: string
+  path: string,
+  /** `wake`: the user opened or navigated this listing, so it may boot an idle-stopped WSL host. */
+  options: { wake?: true } = {}
 ): Promise<RuntimeServerDirectoryListing> {
   const listing = await callRuntimeRpc<RuntimeServerDirectoryListing>(
     { kind: 'environment', environmentId },
     'files.browseServerDir',
     { path },
-    { timeoutMs: 15_000 }
+    { timeoutMs: 15_000, ...options }
   )
   return { ...listing, entries: sortDirEntries(listing.entries) }
 }

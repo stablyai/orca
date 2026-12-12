@@ -111,8 +111,7 @@ export function AgentSessionContinuationDialog({
   const observation = useAgentMenuObservation(
     workspace ? { workspace, launchCwd: request?.initialCwd } : null,
     open && Boolean(request),
-    detectionTarget,
-    { wakeOnOpen: true }
+    detectionTarget
   )
   const { detectedIds, detectionFailed } = observation.detection
   const detecting =
@@ -234,6 +233,7 @@ export function AgentSessionContinuationDialog({
           )
         : {}),
       launchSource: request.launchSource,
+      ...(request.replacedSessionId ? { replacedSessionId: request.replacedSessionId } : {}),
       signal
     })
     setStartingFor((current) => (current === start ? null : current))

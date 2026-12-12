@@ -109,8 +109,11 @@ export async function publishGzipUsageCache(
     if (next.done) {
       return false
     }
-    head.push(next.value)
     plainBytes += Buffer.byteLength(next.value)
+    if (plainBytes > maxPlainBytes) {
+      return false
+    }
+    head.push(next.value)
   }
   function* counted(): Generator<string> {
     yield* head

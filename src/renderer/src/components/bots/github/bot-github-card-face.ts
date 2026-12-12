@@ -4,7 +4,11 @@ import type { BotGitHubView } from '@/lib/bot-github-state'
 import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { signedOutConnectorFace } from '../orca-cloud-sign-in'
-import { botGitHubErrorMessage, gitHubInstallationLabel } from './bot-github-copy'
+import {
+  botGitHubErrorMessage,
+  gitHubInstallationLabel,
+  gitHubIpAllowListMessage
+} from './bot-github-copy'
 
 export type GitHubCardFace = {
   /** The org, or GitHub as a whole until it is linked and installed. */
@@ -88,11 +92,13 @@ function gitHubStateFace(
   }
   if (installations.length === 0) {
     return {
-      description: translate(
-        'bots.github.connection.notInstalled',
-        'Signed in as @{{login}}. Install the Orca app on the repositories it may work in.',
-        { login: account.login }
-      ),
+      description: view.github.ipAllowListBlocked
+        ? gitHubIpAllowListMessage()
+        : translate(
+            'bots.github.connection.notInstalled',
+            'Signed in as @{{login}}. Install the Orca app on the repositories it may work in.',
+            { login: account.login }
+          ),
       status: {
         label: translate('settings.bots.githubStatus.notInstalled', 'Orca not installed'),
         tone: 'attention'

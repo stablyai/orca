@@ -80,7 +80,6 @@ export function PortRow({
   external?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
   const localhostLabelRoute = useLocalhostLabelRouteForPort(port)
   const createBrowserTab = useAppStore((s) => s.createBrowserTab)
   const setRemoteBrowserPageHandle = useAppStore((s) => s.setRemoteBrowserPageHandle)
@@ -106,7 +105,7 @@ export function PortRow({
       event.stopPropagation()
       recordFeatureInteraction('ports')
       const openInOrcaBrowser = resolvePortOpenInOrcaBrowser({
-        settings,
+        settings: useAppStore.getState().settings,
         // Keyboard activation has no pointer modifier intent for the system-browser escape hatch.
         event: event.detail > 0 ? event : null,
         isMac: navigator.userAgent.includes('Mac')
@@ -138,7 +137,6 @@ export function PortRow({
       port,
       recordFeatureInteraction,
       runtimeTarget,
-      settings,
       setRemoteBrowserPageHandle
     ]
   )

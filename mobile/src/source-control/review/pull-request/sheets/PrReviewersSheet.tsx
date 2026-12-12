@@ -73,6 +73,7 @@ export function PrReviewersSheet({
   const searching = query.trim().length > 0
   // Candidates belong to this open request's repository; closing or a PR departure ends their visit at once.
   const people = useReviewerPeople({
+    provider: readyPrData(tab)?.provider ?? tab.provider,
     hostId: tab.hostId,
     client,
     worktreeId,

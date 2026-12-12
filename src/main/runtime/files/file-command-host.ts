@@ -10,6 +10,8 @@ import type {
 
 export type RuntimeFileCommandHost = {
   getRuntimeId(): string
+  /** Before a local file save: what records it once it lands (a bot's MEMORY.md); null for others. */
+  beforeEditorSave?(path: string): Promise<((saved: string) => void) | null>
   requireStore(): RuntimeStore
   resolveRuntimeFileTarget(selector: string): Promise<ResolvedRuntimeFileTarget>
   resolveKnownWorkspaceFileTarget?(

@@ -2,9 +2,184 @@ import type {
   WorktreeAdminProbeResult,
   WorktreeCatalogFlightPlan,
   WorktreeCatalogObservation,
+  WorktreeCatalogOutcome,
   WorktreeCatalogRequirement,
   WorktreeCatalogVerifier
 } from './repo-worktree-catalog-observation'
+import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import {
+  computeUnavailableRootBackoffMs,
+  isUnavailableWorktreeCatalogRoot,
+  UNAVAILABLE_ROOT_BACKOFF_BASE_MS
+} from './worktree-catalog-scan-availability'
+
+export const MIN_TRAILING_FLIGHT_COOLDOWN_MS = 1_000
+export const MAX_TRAILING_FLIGHT_COOLDOWN_MS = 5_000
+
+export function trailingFlightCooldownMs(startedAt: number, completedAt: number): number {
+  return Math.min(
+    MAX_TRAILING_FLIGHT_COOLDOWN_MS,
+    Math.max(MIN_TRAILING_FLIGHT_COOLDOWN_MS, completedAt - startedAt)
+  )
+}
+
+export function runCatalogScanFlight(args: {
+  requirement: WorktreeCatalogRequirement
+  plan: WorktreeCatalogFlightPlan
+  probe: Promise<WorktreeAdminProbeResult> | null
+  witness: WorktreeCatalogObservation['witness']
+  startedAt: number
+  generation: number
+  revision: number
+  normalizeRows: (worktrees: GitWorktreeInfo[]) => GitWorktreeInfo[]
+  onCompleted: (observation: WorktreeCatalogObservation) => void
+}): Promise<WorktreeCatalogObservation> {
+  const {
+    requirement,
+    plan,
+    probe,
+    witness,
+    startedAt,
+    generation,
+    revision,
+    normalizeRows,
+    onCompleted
+  } = args
+  const run = (adminFingerprint: string | null): Promise<WorktreeCatalogObservation> =>
+    plan
+      .scan()
+      .catch((error: unknown): WorktreeCatalogOutcome => ({ kind: 'failed', error }))
+      .then((outcome) => {
+        const completedAt = Math.max(startedAt, Date.now())
+        const observation: WorktreeCatalogObservation = {
+          outcome:
+            outcome.kind === 'rows'
+              ? // Owners are per repo id, so this registration's locator cannot leak into another.
+                {
+                  kind: 'rows',
+                  worktrees: normalizeRows(outcome.worktrees)
+                }
+              : outcome,
+          startedAt,
+          completedAt,
+          generation,
+          revision,
+          adminFingerprint,
+          startedBy: requirement.kind,
+          witness,
+          // A pre-scan fingerprint can only vouch from scan start; the first verifier read after it probes once.
+          confirmedAt: adminFingerprint ? startedAt : completedAt
+        }
+        onCompleted(observation)
+        return observation
+      })
+  // The fingerprint must settle before Git reads, or it could vouch for a mutation the scan missed.
+  return probe
+    ? probe.then((result) => run(result === 'timeout' ? null : result.fingerprint))
+    : run(null)
+}
+
+export function createDelayedFlight(
+  delayMs: number,
+  onFire: () => Promise<WorktreeCatalogObservation | null>,
+  onCancel: () => void
+): { promise: Promise<WorktreeCatalogObservation | null>; cancelDelay: () => void } {
+  let cancelDelay!: () => void
+  const promise = new Promise<WorktreeCatalogObservation | null>((resolve) => {
+    const timer = setTimeout(() => {
+      resolve(Promise.resolve().then(onFire))
+    }, delayMs)
+    timer.unref?.()
+    cancelDelay = () => {
+      clearTimeout(timer)
+      onCancel()
+      resolve(null)
+    }
+  })
+  return { promise, cancelDelay }
+}
+
+export function stampUnavailableRootFailure(
+  previous: WorktreeCatalogObservation | null,
+  observation: WorktreeCatalogObservation
+): void {
+  if (
+    observation.outcome.kind !== 'failed' ||
+    !isUnavailableWorktreeCatalogRoot(observation.outcome.error)
+  ) {
+    return
+  }
+  const previousCount =
+    previous?.outcome.kind === 'failed' && isUnavailableWorktreeCatalogRoot(previous.outcome.error)
+      ? (previous.unavailableRootFailureCount ?? 1)
+      : 0
+  const count = previousCount + 1
+  observation.unavailableRootFailureCount = count
+  observation.unavailableRootBackoffMs = computeUnavailableRootBackoffMs(count)
+}
+
+export function releaseCatalogWitness(observation: WorktreeCatalogObservation | null): void {
+  const witness = observation?.witness
+  if (witness) {
+    observation.witness = undefined
+    witness.release()
+  }
+}
+
+export function publishCatalogObservation(
+  entry: {
+    success: WorktreeCatalogObservation | null
+    failure: WorktreeCatalogObservation | null
+  },
+  observation: WorktreeCatalogObservation,
+  plan: WorktreeCatalogFlightPlan,
+  live: boolean,
+  isCurrent: boolean
+): void {
+  if (observation.outcome.kind === 'failed') {
+    // Like the evidence gate's own claim, a failed pass is not retried on every read (#17775); new evidence re-arms it.
+    observation.witness = undefined
+    if (live && (entry.failure?.startedAt ?? -1) <= observation.startedAt) {
+      stampUnavailableRootFailure(entry.failure, observation)
+      entry.failure = observation
+    }
+    return
+  }
+  // An obsolete route or a newer published observation keeps late completions out.
+  if (!live || (entry.success?.startedAt ?? -1) > observation.startedAt) {
+    releaseCatalogWitness(observation)
+    return
+  }
+  releaseCatalogWitness(entry.success)
+  entry.success = observation
+  if (entry.failure && entry.failure.startedAt <= observation.startedAt) {
+    entry.failure = null
+  }
+  if (isCurrent) {
+    plan.observed?.(observation)
+  }
+}
+
+export function isReusableFailure(
+  failure: WorktreeCatalogObservation,
+  requirement: WorktreeCatalogRequirement,
+  now: number
+): boolean {
+  if (failure.outcome.kind !== 'failed') {
+    return false
+  }
+  const unavailableRoot = isUnavailableWorktreeCatalogRoot(failure.outcome.error)
+  const baseWindowMs = requirement.failureMaxAgeMs ?? requirement.maxAgeMs
+  const windowMs = unavailableRoot
+    ? Math.max(baseWindowMs, failure.unavailableRootBackoffMs ?? UNAVAILABLE_ROOT_BACKOFF_BASE_MS)
+    : baseWindowMs
+  // Time failure reuse from completion so 30 s timeouts don't expire immediately on finish.
+  return (
+    now - failure.completedAt <= windowMs &&
+    ((Boolean(requirement.reusesFailure) && failure.startedBy === requirement.kind) ||
+      unavailableRoot)
+  )
+}
 
 type Verification =
   | { reuse: true }
