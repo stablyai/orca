@@ -47,7 +47,7 @@
       "description": "Elige cómo se ven y se comportan los chats.",
       "names": {
         "title": "Nombres de chats",
-        "description": "Usa el agente de cada chat para darle un nombre a partir del primer mensaje. Elige otro agente en Avanzado. Hasta que se genere un nombre, el chat muestra su primer mensaje.",
+        "description": "Los chats nuevos usan su primer mensaje como título. Configura una receta de nombres personalizada en Avanzado para generar nombres automáticamente.",
         "enable": "Nombrar chats automáticamente",
         "recipe": "Nombre del chat",
         "useChatAgent": "Usar el agente del chat",

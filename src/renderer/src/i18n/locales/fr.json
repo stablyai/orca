@@ -666,7 +666,7 @@
       "description": "Choisissez l’apparence et le comportement des chats.",
       "names": {
         "title": "Noms des chats",
-        "description": "Utilisez l’agent de chaque chat pour le nommer à partir de son premier message. Choisissez un autre agent dans Avancé. En attendant un nom, le chat affiche son premier message.",
+        "description": "Les nouveaux chats utilisent leur premier message comme titre. Définissez une recette de nommage personnalisée dans Avancé pour générer des noms automatiquement.",
         "enable": "Nommer automatiquement les chats",
         "recipe": "Nom du chat",
         "useChatAgent": "Utiliser l’agent du chat",
