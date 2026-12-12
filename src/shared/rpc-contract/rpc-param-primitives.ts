@@ -6,6 +6,9 @@ import { memoizeStringResult } from '../collections/string-result-cache'
 // ~300 declarations repeat ~170 messages; zod schemas are immutable, so equal messages can share one instance.
 const MAX_CACHED_VALIDATION_MESSAGES = 256
 
+// Lenient readers coerce bad values instead of rejecting them, so JSON Schema cannot see their wire type.
+// Declare it in .meta(): rpc-params-contract.snapshot.json and its compat check read only that declaration.
+
 // Preserve legacy nonnumeric/nonfinite limits as absent. Zod v4 needs outer optional(): one hidden by pipe
 // still makes object keys required.
 export const OptionalFiniteNumber = lazyZodSchema(() =>
@@ -14,6 +17,7 @@ export const OptionalFiniteNumber = lazyZodSchema(() =>
     .transform((value) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined))
     .pipe(z.union([z.number(), z.undefined()]))
     .optional()
+    .meta({ type: 'number' })
 )
 
 export const OptionalPositiveInt = lazyZodSchema(() =>
@@ -24,6 +28,7 @@ export const OptionalPositiveInt = lazyZodSchema(() =>
     )
     .pipe(z.union([z.number(), z.undefined()]))
     .optional()
+    .meta({ type: 'number' })
 )
 
 export const OptionalString = lazyZodSchema(() =>
@@ -32,6 +37,7 @@ export const OptionalString = lazyZodSchema(() =>
     .transform((value) => (typeof value === 'string' && value.length > 0 ? value : undefined))
     .pipe(z.union([z.string(), z.undefined()]))
     .optional()
+    .meta({ type: 'string' })
 )
 
 export const OptionalPlainString = lazyZodSchema(() =>
@@ -40,6 +46,7 @@ export const OptionalPlainString = lazyZodSchema(() =>
     .transform((value) => (typeof value === 'string' ? value : undefined))
     .pipe(z.union([z.string(), z.undefined()]))
     .optional()
+    .meta({ type: 'string' })
 )
 
 export const OptionalBoolean = lazyZodSchema(() =>
@@ -48,6 +55,7 @@ export const OptionalBoolean = lazyZodSchema(() =>
     .transform((value) => (typeof value === 'boolean' ? value : undefined))
     .pipe(z.union([z.boolean(), z.undefined()]))
     .optional()
+    .meta({ type: 'boolean' })
 )
 
 // Preserve three update meanings: undefined leaves unchanged, null clears, number sets.
@@ -65,6 +73,7 @@ export const TriStateLinkedIssue = lazyZodSchema(() =>
     })
     .pipe(z.union([z.number(), z.null(), z.undefined()]))
     .optional()
+    .meta({ type: ['number', 'null'] })
 )
 
 // Legacy browser targeting permits empty worktree (“any worktree”) but requires a nonempty page; preserve that asymmetry.
@@ -83,6 +92,7 @@ export const ExpectUrlBrowserTarget = lazyZodSchema(() =>
         message: '--expect-url must be an absolute URL, like https://example.com/chat/a'
       })
       .optional()
+      .meta({ type: 'string' })
   })
 )
 
@@ -91,13 +101,17 @@ export const requiredString = memoizeStringResult(
     z
       .unknown()
       .transform((value) => (typeof value === 'string' ? value : ''))
-      .pipe(z.string().min(1, message)),
+      .pipe(z.string().min(1, message))
+      .meta({ type: 'string', minLength: 1 }),
   MAX_CACHED_VALIDATION_MESSAGES
 )
 
 export const requiredStringAllowingEmpty = memoizeStringResult(
   (message: string) =>
-    z.unknown().refine((value): value is string => typeof value === 'string', { message }),
+    z
+      .unknown()
+      .refine((value): value is string => typeof value === 'string', { message })
+      .meta({ type: 'string' }),
   MAX_CACHED_VALIDATION_MESSAGES
 )
 
@@ -108,6 +122,7 @@ export const requiredNumber = memoizeStringResult(
       .transform((value) =>
         typeof value === 'number' && Number.isFinite(value) ? value : Number.NaN
       )
-      .pipe(z.number().refine((v) => Number.isFinite(v), { message })),
+      .pipe(z.number().refine((v) => Number.isFinite(v), { message }))
+      .meta({ type: 'number' }),
   MAX_CACHED_VALIDATION_MESSAGES
 )

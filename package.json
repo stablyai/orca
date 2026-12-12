@@ -105,6 +105,7 @@
     "validate:plugin": "node config/scripts/plugin-authoring/content-validation/validate-plugin-files.mjs",
     "generate:rpc-params-catalog": "node config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs",
     "verify:rpc-params-catalog": "node config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs --check",
+    "check:rpc-params-compat": "node config/scripts/plugin-authoring/rpc-catalog/check-rpc-params-compat.mjs",
     "generate:acp-protocol": "node config/scripts/acp/generate-protocol.mjs",
     "verify:acp-protocol": "node config/scripts/acp/generate-protocol.mjs --check",
     "generate:bundled-skill-guides": "node config/scripts/skills/bundle-generation/generate-bundled-skill-guides.mjs --write",
