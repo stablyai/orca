@@ -15,6 +15,9 @@ import {
   type DiffCommentBaseMutation
 } from '../../../../shared/file-review/diff-comment-mutation'
 
+/** Write directive: keep a newer manual move by dropping a status planned from one that changed since. */
+export type WorkspaceStatusMoveGuard = { ifWorkspaceStatus?: string }
+
 type WorktreeMetaIdentity = {
   instanceId: string
   hostId: ExecutionHostId
@@ -36,14 +39,24 @@ function createDefaultWorktreeMeta(): WorktreeMeta {
 
 export function mergeWorktreeMetaForWrite(
   existing: WorktreeMeta | undefined,
-  updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation & DiffCommentBaseMutation,
+  updates: Partial<WorktreeMeta> &
+    WorkspaceAttachmentMutation &
+    DiffCommentBaseMutation &
+    WorkspaceStatusMoveGuard,
   identity?: WorktreeMetaIdentity
 ): WorktreeMeta {
   const {
     diffCommentsBase: _diffCommentsBase,
     deliveredDiffCommentSnapshots,
+    ifWorkspaceStatus,
     ...metaUpdates
   } = updates
+  if (
+    ifWorkspaceStatus !== undefined &&
+    (existing?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID) !== ifWorkspaceStatus
+  ) {
+    delete metaUpdates.workspaceStatus
+  }
   if (metaUpdates.diffComments !== undefined || deliveredDiffCommentSnapshots !== undefined) {
     metaUpdates.diffComments = applyDiffCommentWrite(existing?.diffComments, updates)
   }
