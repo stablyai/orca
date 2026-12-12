@@ -1,9 +1,9 @@
 import { createNoActionSelectorRule } from './app-store-action-rule.mjs'
 import {
   allocates,
+  cachedLocalVars,
   expandThroughNamedHelper,
-  nestedFreshValues,
-  writesOuterCache
+  nestedFreshValues
 } from './app-store-freshness-analysis.mjs'
 import { createNoFullStateSpreadInSetRule } from './app-store-full-spread-rule.mjs'
 import { inspectWholeHotMapSelector } from './app-store-hot-map-rule.mjs'
@@ -118,7 +118,7 @@ function unwrapCallback(rawNode, state) {
     const callee = unwrapExpression(node.callee)
     const isUseCallback =
       (callee?.type === 'Identifier' &&
-        callee.name === 'useCallback' &&
+        state.hookNames.has(callee.name) &&
         state.callbackHooks.has(variableFor(callee, state))) ||
       (callee?.type === 'MemberExpression' &&
         !callee.computed &&
@@ -302,16 +302,26 @@ function isShallowFnArg(rawArg, state) {
   )
 }
 
+const eqClass = (objIs, sh, nil, falsy) => ({
+  canBeObjectIs: objIs,
+  canBeShallow: sh,
+  canBeNullish: nil,
+  canBeNonNullishFalsy: falsy
+})
+
 function classifyEqualityArgRaw(rawArg, state, seen = new Set()) {
   const arg = unwrapExpression(rawArg)
   if (!arg || isNullishExpression(arg, state.sourceCode)) {
-    return { canBeObjectIs: false, canBeShallow: false, canBeNullish: true }
+    return eqClass(false, false, true, false)
   }
   if (isExplicitObjectIs(arg, state.sourceCode)) {
-    return { canBeObjectIs: true, canBeShallow: false, canBeNullish: false }
+    return eqClass(true, false, false, false)
   }
   if (isShallowFnArg(arg, state)) {
-    return { canBeObjectIs: false, canBeShallow: true, canBeNullish: false }
+    return eqClass(false, true, false, false)
+  }
+  if (arg.type === 'Literal' && !arg.value) {
+    return eqClass(false, false, false, true)
   }
   if (arg.type === 'Identifier' && !seen.has(arg)) {
     const init = resolveConstInit(arg, state)
@@ -323,35 +333,43 @@ function classifyEqualityArgRaw(rawArg, state, seen = new Set()) {
   if (arg.type === 'ConditionalExpression') {
     const a = classifyEqualityArgRaw(arg.consequent, state, new Set(seen))
     const b = classifyEqualityArgRaw(arg.alternate, state, new Set(seen))
-    return {
-      canBeObjectIs: a.canBeObjectIs || b.canBeObjectIs,
-      canBeShallow: a.canBeShallow || b.canBeShallow,
-      canBeNullish: a.canBeNullish || b.canBeNullish
-    }
+    return eqClass(
+      a.canBeObjectIs || b.canBeObjectIs,
+      a.canBeShallow || b.canBeShallow,
+      a.canBeNullish || b.canBeNullish,
+      a.canBeNonNullishFalsy || b.canBeNonNullishFalsy
+    )
   }
   if (arg.type === 'LogicalExpression') {
     const right = classifyEqualityArgRaw(arg.right, state, new Set(seen))
     if (arg.operator === '&&') {
-      return {
-        canBeObjectIs: true,
-        canBeShallow: right.canBeShallow,
-        canBeNullish: right.canBeNullish
-      }
+      return eqClass(right.canBeObjectIs, right.canBeShallow, right.canBeNullish, true)
     }
     const left = classifyEqualityArgRaw(arg.left, state, new Set(seen))
-    return {
-      canBeObjectIs: left.canBeObjectIs || right.canBeObjectIs,
-      canBeShallow: left.canBeShallow || right.canBeShallow,
-      canBeNullish: right.canBeNullish
+    if (arg.operator === '||') {
+      // `||` consumes both nullish and non-nullish falsy values on the LHS.
+      return eqClass(
+        left.canBeObjectIs || right.canBeObjectIs,
+        left.canBeShallow || right.canBeShallow,
+        right.canBeNullish,
+        right.canBeNonNullishFalsy
+      )
     }
+    // `??` consumes only nullish values on the LHS; non-nullish falsy (e.g. `false`) survives.
+    return eqClass(
+      left.canBeObjectIs || right.canBeObjectIs,
+      left.canBeShallow || right.canBeShallow,
+      right.canBeNullish,
+      left.canBeNonNullishFalsy || right.canBeNonNullishFalsy
+    )
   }
-  return { canBeObjectIs: false, canBeShallow: false, canBeNullish: false }
+  return eqClass(false, false, false, false)
 }
 
 function classifyEqualityArg(rawArg, state) {
   const raw = classifyEqualityArgRaw(rawArg, state)
   return {
-    canBeObjectIs: raw.canBeObjectIs || raw.canBeNullish,
+    canBeObjectIs: raw.canBeObjectIs || raw.canBeNullish || raw.canBeNonNullishFalsy,
     canBeShallow: raw.canBeShallow
   }
 }
@@ -482,16 +500,20 @@ function noFreshSelectorResultRule(sourceCode, filename) {
       const returns = returnedExpressions(selector).flatMap((expression) =>
         expandThroughNamedHelper(expression, selector, state, ANALYSIS_HELPERS)
       )
-      // Only exempt cache-hit/miss module selectors that write to an outer memo cache;
-      // plain module-scope selectors like `s => s.ids ?? []` must still flag allocating branches.
-      const memoizedModuleSelector =
-        isModuleLevelSelector(selector) && writesOuterCache(selector, state, variableFor)
-      const freshResult = memoizedModuleSelector
-        ? returns.length > 0 &&
-          returns.every(({ expr, owner }) => allocates(expr, true, owner, state, ANALYSIS_HELPERS))
-          ? returns[0]
-          : null
-        : returns.find(({ expr, owner }) => allocates(expr, false, owner, state, ANALYSIS_HELPERS))
+      // Exempt only local bindings actually written into an outer module cache (e.g. `cached = { rows }; return rows`);
+      // uncached branches like `if (!s.repos.length) return []` in the same selector still get flagged.
+      const cachedVars = isModuleLevelSelector(selector)
+        ? cachedLocalVars(selector, state, variableFor)
+        : null
+      const freshResult = returns.find(({ expr, owner }) => {
+        if (cachedVars && cachedVars.size > 0 && owner === selector) {
+          const unwrapped = unwrapExpression(expr)
+          if (unwrapped?.type === 'Identifier' && cachedVars.has(variableFor(unwrapped, state))) {
+            return false
+          }
+        }
+        return allocates(expr, false, owner, state, ANALYSIS_HELPERS)
+      })
       if (!freshResult) {
         return null
       }

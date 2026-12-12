@@ -521,4 +521,81 @@ export function validMap(map: Map<string, number>) {
       'app-store-performance(no-full-state-spread-in-set)'
     ])
   })
+
+  it('catches uncached branches in memoized selectors, local const helper calls, StoreApi.getState spreads, aliased useCallback, and flatMap(Object.entries) while allowing (enabled && sameIds) || shallow', () => {
+    const r4Bad = lintSnippet(
+      'src/renderer/src/components/bad-r4.tsx',
+      `
+import { useCallback as useCb } from 'react'
+import { useAppStore } from '@/store'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+
+let cached: { repos: any[]; ids: string[] } | null = null
+function selectIds(s: any) {
+  if (!s.repos.length) return []
+  if (cached?.repos === s.repos) return cached.ids
+  const ids = s.repos.map((r: any) => r.id)
+  cached = { repos: s.repos, ids }
+  return ids
+}
+
+function idsOf(rs: any[]) {
+  const ids = rs.map((r) => r.id)
+  return ids
+}
+
+export function BadR4() {
+  const a = useAppStore(selectIds)
+  const b = useAppStoreKey('repos', useShallow((rs) => {
+    const ids = idsOf(rs)
+    return { ids }
+  }))
+  const select = useCb((rs: any[]) => rs.map((r) => r.id), [])
+  const c = useAppStoreKey('repos', select)
+  const d = useAppStoreKey('repos', useShallow((rs) => rs.flatMap(Object.entries)))
+  return [a, b, c, d]
+}
+`
+    )
+    expect(r4Bad.map((d) => d.code).toSorted()).toEqual(
+      [
+        'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(no-nested-fresh-under-shallow)'
+      ].toSorted()
+    )
+
+    const r4Good = lintSnippet(
+      'src/renderer/src/components/good-r4.tsx',
+      `
+import { shallow, useShallow } from '@/store/shallow'
+import { useAppStoreKey, useAppStoreKeys2 } from '@/store/use-app-store-keys'
+
+const sameIds = (a: string[], b: string[]) => a.length === b.length
+
+export function GoodR4({ enabled }: { enabled: boolean }) {
+  const eq = (enabled && sameIds) || shallow
+  const a = useAppStoreKeys2('repos', 'activeRepoId', (rs, id) => rs.filter((r) => r.id !== id).map((r) => r.id), eq)
+  const b = useAppStoreKey('repos', useShallow((rs) => rs.flatMap(Object.keys)))
+  const c = useAppStoreKey('repos', useShallow((rs) => rs.flatMap(Object.values)))
+  return [a, b, c]
+}
+`
+    )
+    expect(r4Good).toEqual([])
+
+    const storeR4 = lintSnippet(
+      'src/renderer/src/store/slices/r4-spread.ts',
+      `
+export function update(api: StoreApi<AppState>) {
+  api.setState({ ...api.getState(), sortEpoch: 1 })
+}
+`
+    )
+    expect(storeR4.map((d) => d.code)).toEqual([
+      'app-store-performance(no-full-state-spread-in-set)'
+    ])
+  })
 })

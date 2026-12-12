@@ -434,7 +434,7 @@ function findMemberSliceSetter(obj, propName, sourceCode) {
   return {
     fn: findEnclosingFunction(def.node),
     getParamVar: null,
-    memberGetObjVar: hasGetProp ? objVar : null
+    memberGetObjVar: objVar
   }
 }
 

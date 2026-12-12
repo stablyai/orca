@@ -59,12 +59,14 @@ function propertyName(node) {
     : null
 }
 
-export function writesOuterCache(selector, state, variableFor) {
+/** Local variable bindings written into an outer cache (e.g. `cached = { rows }` or `cache.set(k, rows)`). */
+export function cachedLocalVars(selector, state, variableFor) {
+  const cached = new Set()
   if (!selector || selector.body?.type !== 'BlockStatement') {
-    return false
+    return cached
   }
-  const isLocal = (id) => {
-    const defNode = variableFor(id, state)?.defs[0]?.node
+  const isLocalVar = (variable) => {
+    const defNode = variable?.defs[0]?.node
     for (let parent = defNode; parent; parent = parent.parent) {
       if (parent === selector) {
         return true
@@ -79,9 +81,30 @@ export function writesOuterCache(selector, state, variableFor) {
     }
     return cur?.type === 'Identifier' ? cur : null
   }
-  let found = false
+  const collectLocalRefs = (node) => {
+    if (!node || typeof node !== 'object' || FUNCTION_NODES.has(node.type)) {
+      return
+    }
+    if (node.type === 'Identifier') {
+      const variable = variableFor(node, state)
+      if (variable && isLocalVar(variable)) {
+        cached.add(variable)
+      }
+      return
+    }
+    for (const [key, child] of Object.entries(node)) {
+      if (key === 'parent' || (node.type === 'Property' && !node.computed && key === 'key')) {
+        continue
+      }
+      if (Array.isArray(child)) {
+        child.forEach(collectLocalRefs)
+      } else {
+        collectLocalRefs(child)
+      }
+    }
+  }
   const visit = (node) => {
-    if (found || !node || typeof node !== 'object') {
+    if (!node || typeof node !== 'object') {
       return
     }
     if (node !== selector.body && FUNCTION_NODES.has(node.type)) {
@@ -89,9 +112,8 @@ export function writesOuterCache(selector, state, variableFor) {
     }
     if (node.type === 'AssignmentExpression') {
       const root = rootId(node.left)
-      if (root && !isLocal(root)) {
-        found = true
-        return
+      if (root && !isLocalVar(variableFor(root, state))) {
+        collectLocalRefs(node.right)
       }
     }
     if (
@@ -101,9 +123,11 @@ export function writesOuterCache(selector, state, variableFor) {
       identifierName(node.callee.property) === 'set'
     ) {
       const root = rootId(node.callee.object)
-      if (root && !isLocal(root)) {
-        found = true
-        return
+      if (root && !isLocalVar(variableFor(root, state))) {
+        const valueArg = node.arguments.at(-1)
+        if (valueArg) {
+          collectLocalRefs(valueArg)
+        }
       }
     }
     for (const [key, child] of Object.entries(node)) {
@@ -118,7 +142,7 @@ export function writesOuterCache(selector, state, variableFor) {
     }
   }
   visit(selector.body)
-  return found
+  return cached
 }
 
 export function resolveSelectorLocalConst(id, selector, state, variableFor) {
@@ -195,9 +219,19 @@ export function allocates(rawExpression, everyBranch, selector, state, helpers, 
   return false
 }
 
-// Inspect one delegated module helper hop to catch hidden allocations; leave unresolved helpers alone.
-export function expandThroughNamedHelper(rawExpression, owner, state, helpers) {
+// Inspect one delegated module helper hop (including local const aliases to helper calls) to catch hidden allocations.
+export function expandThroughNamedHelper(rawExpression, owner, state, helpers, seen = new Set()) {
   const expression = unwrapExpression(rawExpression)
+  if (expression?.type === 'Identifier' && owner && !seen.has(expression)) {
+    const init = resolveSelectorLocalConst(expression, owner, state, helpers.variableFor)
+    if (init) {
+      seen.add(expression)
+      const expanded = expandThroughNamedHelper(init, owner, state, helpers, seen)
+      if (expanded.some((entry) => entry.owner !== owner)) {
+        return expanded
+      }
+    }
+  }
   const callee = expression?.type === 'CallExpression' ? unwrapExpression(expression.callee) : null
   const helper = callee?.type === 'Identifier' ? helpers.resolveSelector(callee, state) : undefined
   const returned = helper ? helpers.returnedExpressions(helper) : []
@@ -307,7 +341,19 @@ export function nestedFreshValues(rawExpression, owner, state, helpers, seen = n
       return nestedFreshValues(callee?.object, owner, state, helpers, seen)
     }
     if (method === 'map' || method === 'flatMap') {
-      const mapper = helpers.resolveSelector(expression.arguments[0], state)
+      const mapperArg = unwrapExpression(expression.arguments[0])
+      if (
+        mapperArg?.type === 'MemberExpression' &&
+        !mapperArg.optional &&
+        identifierName(unwrapExpression(mapperArg.object)) === 'Object'
+      ) {
+        const staticMethod = propertyName(mapperArg)
+        if (method === 'flatMap') {
+          return staticMethod === 'entries' ? [{ expr: expression, owner }] : []
+        }
+        return ALLOCATING_OBJECT_STATICS.has(staticMethod) ? [{ expr: expression, owner }] : []
+      }
+      const mapper = helpers.resolveSelector(mapperArg, state)
       if (mapper && !seen.has(mapper)) {
         seen.add(mapper)
         const mapped = helpers.returnedExpressions(mapper)
