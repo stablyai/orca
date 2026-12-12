@@ -34,7 +34,7 @@ import {
   mcpHostServerNameOfEntry,
   type McpAgentFileEntry
 } from './mcp-agent-file-entry'
-import { McpAgentFileLedger } from './mcp-agent-file-ledger'
+import { McpAgentFileLedger, type McpAgentFileRecord } from './mcp-agent-file-ledger'
 import {
   hasMcpServersTable,
   hasOwnJsonEntries,
@@ -69,19 +69,14 @@ export async function syncMcpAgentFiles(deps: McpAgentFileSyncDeps): Promise<voi
       deps.log(`[mcp-servers] Orca's CLI wasn't found, so ${agent}'s MCP file is left as it is`)
       continue
     }
-    const launcher = deps.launcher
+    const { launcher, userDataPath, context } = deps
     const wanted = new Map<string, McpAgentFileEntry>(
       agentFiles[agent] && launcher !== null
         ? entries
             .filter((entry) => !mcpServerSettingsOf(entry.extras).agentsOff.includes(agent))
             .map((entry) => [
-              mcpAgentFileEntryName(entry.server.name, deps.userDataPath),
-              mcpAgentFileEntry(
-                { userDataPath: deps.userDataPath, launcher },
-                entry.id,
-                agent,
-                deps.context.platform
-              )
+              mcpAgentFileEntryName(entry.server.name, userDataPath),
+              mcpAgentFileEntry({ userDataPath, launcher }, entry.id, agent, context.platform)
             ])
         : []
     )
@@ -108,23 +103,27 @@ async function syncAgentFile(
     markers: mcpAgentFileMarkers(deps.userDataPath)
   }
   // A file Orca wrote where GROK_HOME (or the others) used to point loses its entries too.
-  const retired = Object.entries((await deps.ledger.read()).files)
+  const { files } = await deps.ledger.read()
+  const retired = Object.entries(files)
     .filter(([path, record]) => record.agent === agent && path !== location.path)
     .map(([path]) => path)
   for (const path of retired) {
     await syncFile(path, edit, new Map(), deps)
   }
-  await syncFile(location.path, edit, wanted, deps)
+  // Reuse a known record only if no other file operation has intervened.
+  const current = retired.length === 0 ? files[location.path] : undefined
+  await syncFile(location.path, edit, wanted, deps, current)
 }
 
 async function syncFile(
   path: string,
   edit: McpAgentFileEdit,
   wanted: ReadonlyMap<string, McpAgentFileEntry>,
-  deps: McpAgentFileSyncDeps
+  deps: McpAgentFileSyncDeps,
+  current?: McpAgentFileRecord
 ): Promise<void> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-    if (await syncFileOnce(path, edit, wanted, deps)) {
+    if (await syncFileOnce(path, edit, wanted, deps, attempt === 0 ? current : undefined)) {
       return
     }
   }
@@ -166,9 +165,10 @@ async function syncFileOnce(
   path: string,
   edit: McpAgentFileEdit,
   wanted: ReadonlyMap<string, McpAgentFileEntry>,
-  deps: McpAgentFileSyncDeps
+  deps: McpAgentFileSyncDeps,
+  currentRecord?: McpAgentFileRecord
 ): Promise<boolean> {
-  const record = (await deps.ledger.read()).files[path] ?? null
+  const record = currentRecord ?? (await deps.ledger.read()).files[path] ?? null
   const cleanKey = `${deps.userDataPath}\0${path}`
   if (record || wanted.size > 0) {
     checkedUnrecordedClean.delete(cleanKey)

@@ -175,9 +175,9 @@ function mount(group: BotGroup): void {
 }
 
 /** Opens a row, then unmounts as a workspace switch does; the walk keeps the item. */
-function openThenLeave(group: BotGroup, title: string): void {
+async function openThenLeave(group: BotGroup, title: string): Promise<void> {
   mount(group)
-  fireEvent.click(screen.getByText(title))
+  fireEvent.click(await screen.findByText(title))
   expect(screen.getByTestId('pane')).toBeTruthy()
   cleanup()
 }
@@ -196,26 +196,27 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-it('reopens a paired member’s item from its kept list while its computer is offline', () => {
+it('reopens a paired member’s item from its kept list while its computer is offline', async () => {
   const group = makeGroup()
-  openThenLeave(group, pairedItem.title)
+  await openThenLeave(group, pairedItem.title)
   hosts('offline')
   read(paired, kept([pairedItem]))
   mount(group)
-  expect(pane()?.dataset.bot).toBe('p')
+  await waitFor(() => expect(pane()?.dataset.bot).toBe('p'))
   expect(pane()?.dataset.offline).toBe('true')
 })
 
 it('closes it when its list was let go, and leaves the local members’ list usable', async () => {
   const group = makeGroup()
-  openThenLeave(group, pairedItem.title)
+  await openThenLeave(group, pairedItem.title)
   hosts('offline')
   read(paired, evicted)
   mount(group)
   // The offline member can't say the item is its own, so it isn't held: the list is the local one.
-  await waitFor(() => expect(listDisabled()).toBe(false))
+  const localRow = await screen.findByText(localItem.title)
+  expect(listDisabled()).toBe(false)
   expect(pane()).toBeNull()
-  fireEvent.click(screen.getByText(localItem.title))
+  fireEvent.click(localRow)
   expect(pane()?.dataset.bot).toBe('a')
   expect(pane()?.dataset.offline).toBe('false')
 })

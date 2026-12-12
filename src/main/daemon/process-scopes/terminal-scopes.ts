@@ -49,7 +49,7 @@ const SYSTEM_BIN_DIRS = ['/usr/bin', '/bin']
 const PROBE_SCRIPT =
   'read -r line < /proc/self/cgroup; echo "$line"; d="/sys/fs/cgroup${line#0::}"; ' +
   `for f in pids.max ${TERMINAL_MEMORY_LIMIT_FILES.join(' ')}; do ` +
-  '[ -r "$d/$f" ] && printf "%s=%s\\n" "$f" "$(cat "$d/$f")"; done; :'
+  '[ -r "$d/$f" ] && IFS= read -r value < "$d/$f" && printf "%s=%s\\n" "$f" "$value"; done; :'
 
 export type TerminalScopeRuntime = {
   slice: string

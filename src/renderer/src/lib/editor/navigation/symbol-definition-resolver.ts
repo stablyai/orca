@@ -8,9 +8,9 @@ import {
   mapWithBoundedConcurrency,
   selectRankedCrossFileCandidates
 } from './definition-candidate-ranking'
+import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
 import {
   extractImportSpecifierAtColumn,
-  findLocalSymbolImport,
   isImportOrExportLine,
   resolveImportTargetPath
 } from './import-path-resolver'
@@ -43,6 +43,7 @@ export type DefinitionSearchHost = {
   searchFiles: (options: SearchOptions, signal?: AbortSignal) => Promise<SearchResult>
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
   pathsExist: (filePaths: string[]) => Promise<boolean[]>
+  listDir?: (dirPath: string) => Promise<readonly { name: string; isDirectory: boolean }[]>
   findDefinitions?: (
     grammarId: TreeSitterGrammarId,
     sourceText: string,
@@ -72,7 +73,7 @@ export type ResolveDefinitionRequest = {
   modelInstanceId?: number
   /** Optional editor buffer version so same-length edits invalidate the short-lived cache. */
   contentVersion?: number
-  /** When true (passive hover), skip repo-wide ripgrep search and resolve only same-file + explicit imports. */
+  /** When true (passive hover), skip repo-wide ripgrep search and resolve only same-file + direct imports. */
   disableWorkspaceSearch?: boolean
   /** When true (hover), return empty immediately if cursor is already on the symbol's own declaration. */
   stopIfCursorOnOwnDefinition?: boolean
@@ -111,7 +112,7 @@ export async function resolveSymbolDefinitions(
   }
 
   const cursorOnImportLine = isImportOrExportLine(request.lineText, grammar.family)
-  const cacheKey = buildCacheKey(request, cursorOnImportLine)
+  const cacheKey = buildCacheKey(request)
   const cached = resolutionCache.get(cacheKey)
   if (cached) {
     return cached
@@ -123,20 +124,6 @@ export async function resolveSymbolDefinitions(
   const cacheScopeKey = `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}`
   const hasWorktree = Boolean(request.worktreePath)
 
-  const resolveSpecifier = (specifier: string) =>
-    hasWorktree
-      ? resolveImportTargetPath(
-          request.worktreePath,
-          request.relativePath,
-          specifier,
-          grammar.family,
-          host.pathsExist,
-          host.readFile,
-          request.signal,
-          cacheScopeKey
-        )
-      : Promise.resolve(null)
-
   // 1. Direct click on a relative or tsconfig-alias import/include specifier string.
   const importAtCursor = hasWorktree
     ? extractImportSpecifierAtColumn(request.lineText, request.column, grammar.family, {
@@ -144,7 +131,16 @@ export async function resolveSymbolDefinitions(
       })
     : null
   if (importAtCursor) {
-    const resolvedImport = await resolveSpecifier(importAtCursor.specifier)
+    const resolvedImport = await resolveImportTargetPath(
+      request.worktreePath,
+      request.relativePath,
+      importAtCursor.specifier,
+      grammar.family,
+      host.pathsExist,
+      host.readFile,
+      request.signal,
+      cacheScopeKey
+    )
     if (request.signal?.aborted) {
       return []
     }
@@ -161,29 +157,30 @@ export async function resolveSymbolDefinitions(
 
   const lookupSameFile = async (): Promise<{
     targets: SymbolDefinitionTarget[]
-    cursorOnOwnDecl: boolean
+    ownDeclTargets: SymbolDefinitionTarget[]
   }> => {
     const sites = await findDefs(grammar.id, request.sourceText, request.symbolName)
-    let cursorOnOwnDecl = false
     const targets: SymbolDefinitionTarget[] = []
+    const ownDeclTargets: SymbolDefinitionTarget[] = []
     for (const site of sites) {
+      const target = { filePath: request.filePath, relativePath: request.relativePath, ...site }
       if (isCursorInsideSite(request.lineNumber, request.column, site)) {
-        cursorOnOwnDecl = true
+        ownDeclTargets.push(target)
       } else {
-        targets.push({ filePath: request.filePath, relativePath: request.relativePath, ...site })
+        targets.push(target)
       }
     }
-    return { targets, cursorOnOwnDecl }
+    return { targets, ownDeclTargets }
   }
 
-  // 2/3. Prefer same-file definitions over local imports so shadowing local bindings win,
-  // unless the cursor itself sits on the import/export-from statement.
+  // 2. Prefer same-file definitions over imports so shadowing local bindings win.
+  // When cursor is on the symbol's own sole declaration (`F12` / `Cmd+Click`), return it so Monaco auto-opens Show Usages / Peek References.
   if (!cursorOnImportLine) {
     const sameFile = await lookupSameFile()
     if (request.signal?.aborted) {
       return []
     }
-    if (request.stopIfCursorOnOwnDefinition && sameFile.cursorOnOwnDecl) {
+    if (request.stopIfCursorOnOwnDefinition && sameFile.ownDeclTargets.length > 0) {
       resolutionCache.set(cacheKey, [])
       return []
     }
@@ -191,42 +188,33 @@ export async function resolveSymbolDefinitions(
       resolutionCache.set(cacheKey, sameFile.targets)
       return sameFile.targets
     }
+    if (sameFile.ownDeclTargets.length > 0) {
+      const ownResult = [sameFile.ownDeclTargets[0]]
+      resolutionCache.set(cacheKey, ownResult)
+      return ownResult
+    }
   }
 
+  // 3. Direct imports, barrel re-exports, Rust/PHP modules, and Go package siblings (no ripgrep).
   if (hasWorktree) {
-    const localImport = findLocalSymbolImport(
-      request.sourceText,
-      request.symbolName,
-      grammar.family,
-      { allowNonRelative: allowAliasImports }
-    )
-    if (localImport) {
-      const resolvedImport = await resolveSpecifier(localImport.specifier)
-      if (request.signal?.aborted) {
-        return []
-      }
-      const targetGrammar = resolvedImport
-        ? resolveGrammarForFile(resolvedImport.relativePath)
-        : null
-      if (resolvedImport && targetGrammar) {
-        const fileData = await host.readFile(resolvedImport.filePath).catch(() => null)
-        if (request.signal?.aborted) {
-          return []
-        }
-        if (fileData && !fileData.isBinary && fileData.content.length <= MAX_PARSE_BYTES) {
-          const sites = localImport.isDefault
-            ? await findDefault(targetGrammar.id, fileData.content)
-            : await findDefs(targetGrammar.id, fileData.content, localImport.importedName)
-          if (request.signal?.aborted) {
-            return []
-          }
-          if (sites.length > 0) {
-            const results = sites.map((site) => ({ ...resolvedImport, ...site }))
-            resolutionCache.set(cacheKey, results)
-            return results
-          }
-        }
-      }
+    const directHits = await resolveDirectImportDefinitions({
+      worktreePath: request.worktreePath,
+      relativePath: request.relativePath,
+      sourceText: request.sourceText,
+      symbolName: request.symbolName,
+      family: grammar.family,
+      cacheScopeKey,
+      signal: request.signal,
+      host,
+      findDefs,
+      findDefault
+    })
+    if (request.signal?.aborted) {
+      return []
+    }
+    if (directHits.length > 0) {
+      resolutionCache.set(cacheKey, directHits)
+      return directHits
     }
   }
 
@@ -235,13 +223,23 @@ export async function resolveSymbolDefinitions(
     if (request.signal?.aborted) {
       return []
     }
+    if (request.stopIfCursorOnOwnDefinition && sameFile.ownDeclTargets.length > 0) {
+      resolutionCache.set(cacheKey, [])
+      return []
+    }
     if (sameFile.targets.length > 0) {
       resolutionCache.set(cacheKey, sameFile.targets)
       return sameFile.targets
     }
+    if (sameFile.ownDeclTargets.length > 0) {
+      const ownResult = [sameFile.ownDeclTargets[0]]
+      resolutionCache.set(cacheKey, ownResult)
+      return ownResult
+    }
   }
 
   if (!hasWorktree || request.disableWorkspaceSearch) {
+    resolutionCache.set(cacheKey, [])
     return []
   }
 
@@ -257,7 +255,8 @@ export async function resolveSymbolDefinitions(
         wholeWord: true,
         includePattern: includePattern || undefined,
         excludePattern: buildRipgrepExcludePattern(normalizedCurrentRel),
-        maxResults: MAX_RIPGREP_RESULTS
+        maxResults: MAX_RIPGREP_RESULTS,
+        searchLane: 'navigation'
       },
       request.signal
     )
@@ -276,7 +275,6 @@ export async function resolveSymbolDefinitions(
     request.symbolName,
     MAX_CANDIDATE_FILES
   )
-
   if (candidates.length === 0) {
     return []
   }
@@ -329,8 +327,7 @@ function isCursorInsideSite(line: number, column: number, site: SymbolDefinition
   )
 }
 
-function buildCacheKey(request: ResolveDefinitionRequest, includeColumn: boolean): string {
+function buildCacheKey(request: ResolveDefinitionRequest): string {
   const mode = `${request.disableWorkspaceSearch ? 1 : 0}${request.stopIfCursorOnOwnDefinition ? 1 : 0}`
-  const posKey = includeColumn ? `${request.lineNumber}:${request.column}` : `${request.lineNumber}`
-  return `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}\0${request.worktreePath}\0${request.modelInstanceId ?? 0}\0${request.filePath}\0${request.contentVersion ?? request.sourceText.length}\0${mode}\0${posKey}\0${request.symbolName}`
+  return `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}\0${request.worktreePath}\0${request.modelInstanceId ?? 0}\0${request.filePath}\0${request.contentVersion ?? request.sourceText.length}\0${mode}\0${request.lineNumber}:${request.column}\0${request.symbolName}`
 }

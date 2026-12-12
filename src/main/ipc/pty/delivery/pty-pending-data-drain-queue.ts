@@ -1,4 +1,5 @@
 import type * as Contract from './pty-pending-data-drain-contract'
+import { pendingPtyDataLength } from './pending-pty-chunks'
 
 type LinkedLaneName = Contract.PtyPendingDataDrainDisposition
 type NodeLaneName = LinkedLaneName | 'none' | 'selected'
@@ -80,7 +81,7 @@ export class PtyPendingDataDrainQueue {
         eligibleRound: this.roundSerial + 1
       }
       this.nodes.set(id, node)
-      this.pendingChars += pending.data.length
+      this.pendingChars += pendingPtyDataLength(pending)
       this.createdNodeCount += 1
       this.peakNodeCount = Math.max(this.peakNodeCount, this.nodes.size)
       this.appendToLane(node, this.classify(id))
@@ -90,7 +91,7 @@ export class PtyPendingDataDrainQueue {
     if (existing === this.selectedNode) {
       throw new Error('Selected PTY pending data must commit before update')
     }
-    this.pendingChars += pending.data.length - existing.pending.data.length
+    this.pendingChars += pendingPtyDataLength(pending) - pendingPtyDataLength(existing.pending)
     existing.pending = pending
     if (this.openRound) {
       // Renderer notification can synchronously append; defer this ID beyond the current round's frontier.
@@ -107,7 +108,7 @@ export class PtyPendingDataDrainQueue {
       return undefined
     }
     this.nodes.delete(id)
-    this.pendingChars -= node.pending.data.length
+    this.pendingChars -= pendingPtyDataLength(node.pending)
     this.unlink(node)
     if (this.selectedNode === node) {
       this.selectedNode = null
@@ -201,7 +202,7 @@ export class PtyPendingDataDrainQueue {
     const node = this.requireSelectedNode(selection)
     this.selectedNode = null
     this.nodes.delete(node.id)
-    this.pendingChars -= node.pending.data.length
+    this.pendingChars -= pendingPtyDataLength(node.pending)
     node.lane = 'none'
   }
 
@@ -212,7 +213,7 @@ export class PtyPendingDataDrainQueue {
     const node = this.requireSelectedNode(selection)
     this.selectedNode = null
     this.nodes.delete(node.id)
-    this.pendingChars += pending.data.length - node.pending.data.length
+    this.pendingChars += pendingPtyDataLength(pending) - pendingPtyDataLength(node.pending)
     node.pending = pending
     node.eligibleRound = (this.openRound?.round ?? this.roundSerial) + 1
     this.nodes.set(node.id, node)

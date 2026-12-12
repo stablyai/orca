@@ -104,8 +104,8 @@ export default function DiffViewer({
   useDiffModelDiskLineEnding(modifiedEditor, editableFileId, modifiedContent)
   useEffect(() => {
     const models = diffEditorRef.current?.getModel()
-    applyModelLanguage([models?.original, models?.modified], language)
-  }, [modifiedEditor, language])
+    applyModelLanguage([models?.original, models?.modified], language, filePath)
+  }, [modifiedEditor, language, filePath])
   useEffect(() => {
     const diffEditor = diffEditorRef.current
     if (!diffEditor || !modifiedEditor || !worktreeId) {
