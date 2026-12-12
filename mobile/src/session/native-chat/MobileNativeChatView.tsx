@@ -99,6 +99,7 @@ export function MobileNativeChatView({
   composerScopeKey,
   onComposerTextChange,
   onAttachImage,
+  onAttachFiles,
   onPasteImages,
   attachments,
   onRemoveAttachment,
@@ -347,10 +348,9 @@ export function MobileNativeChatView({
           sendSurfaceId={sendSurfaceId}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           steerHead={tray.steerHead}
-          {...{ agent, sessionOptions, contextUsage }}
-          {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment }}
+          {...{ agent, sessionOptions, contextUsage, dictationMode, onMicPressIn, onMicPressOut }}
+          {...{ onAttachImage, onPasteImages, onAttachFiles, attachments, onRemoveAttachment }}
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
-          {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...offlineQueue.composerLock}
           sendDisabled={expandedPromptOwnsSend}
           placeholder={composerPlaceholder}

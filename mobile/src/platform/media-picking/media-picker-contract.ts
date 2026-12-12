@@ -1,4 +1,4 @@
-import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../src/shared/clipboard/clipboard-image'
+import { AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES } from '../../../../src/shared/agent-session/agent-session-attachments'
 
 // Keep contracts/errors free of Expo imports so a page-side instanceof cannot pull native picker code into the bundle.
 
@@ -21,9 +21,15 @@ export type PickedMobileFile = {
   readonly name: string
   readonly mime: string
   readonly byteLength: number
-  // Raw base64 (no data: prefix).
-  readonly base64: string
+  // Read while uploading so a large file never sits in memory whole; valid until the picker iterates on.
+  readonly readBytes: () => AsyncIterable<Uint8Array>
 }
+
+// Videos come from the photo library, which the Files app cannot reach on iOS; both stream like any file.
+export type MobilePickedFileSource = 'files' | 'videos'
+
+// Files stream to the host's chunked upload, so they share its ceiling rather than the in-memory image one.
+export const MOBILE_PICKED_FILE_MAX_BYTES = AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES
 
 /** A picked file left in the shell's cache and read a chunk at a time, so no whole copy sits in page memory. */
 export type StagedMobileFile = {
@@ -45,13 +51,16 @@ export class MobilePickedFileGoneError extends Error {
   }
 }
 
-// Match the shell’s staging ceiling so native/page callers refuse the same file sizes.
-export const MOBILE_PICKED_FILE_MAX_BYTES = CLIPBOARD_IMAGE_MAX_SOURCE_BYTES
-
+/** `maxBytes` null: the shell refused it at its own limit, which an older shell doesn't report. */
 export class MobileFileTooLargeError extends Error {
-  constructor(fileName: string | null) {
+  constructor(
+    fileName: string | null,
+    readonly maxBytes: number | null = MOBILE_PICKED_FILE_MAX_BYTES
+  ) {
     super(
-      `${fileName ?? 'That file'} is over ${Math.floor(MOBILE_PICKED_FILE_MAX_BYTES / (1024 * 1024))} MB`
+      maxBytes === null
+        ? `${fileName ?? 'That file'} is too large to pick`
+        : `${fileName ?? 'That file'} is over ${Math.floor(maxBytes / (1024 * 1024))} MB`
     )
     this.name = 'MobileFileTooLargeError'
   }
@@ -76,7 +85,7 @@ export class ImageLibraryPermissionError extends Error {
 export type MediaPicker = {
   pickImage: (source: MobileImageSource) => Promise<PickedMobileImage | null>
   pickImages: (source: MobileImageSource) => AsyncIterable<PickedMobileImage>
-  pickFiles: () => AsyncIterable<PickedMobileFile>
+  pickFiles: (from?: MobilePickedFileSource) => AsyncIterable<PickedMobileFile>
   /** Absent where the shell can't keep picked files for chunked reads (native screens, older shells). */
   pickStagedFiles?: () => Promise<readonly StagedMobileFile[]>
 }

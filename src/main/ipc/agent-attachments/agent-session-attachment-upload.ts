@@ -5,7 +5,7 @@ import { basename } from 'node:path'
 import { lstat } from '../../filesystem/asar-transparent-fs'
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
-  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+  AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES,
   agentSessionAttachmentUploadDestination,
   agentSessionPastedImageName,
   base64DecodedByteLength,
@@ -275,8 +275,8 @@ export async function uploadExternalPathsToAgentSessionAttachments(
       if (staged.kind !== 'file' || entry?.kind !== 'file') {
         return () => result.skipped.push({ sourcePath, reason: 'unsupported', sourceIndex })
       }
-      if (entry.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-        const reason = `'${basename(sourcePath)}' is ${formatByteCeiling(entry.byteLength)}, over the ${formatByteCeiling(AGENT_SESSION_ATTACHMENT_MAX_BYTES)} chat attachment limit`
+      if (entry.byteLength > AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES) {
+        const reason = `'${basename(sourcePath)}' is ${formatByteCeiling(entry.byteLength)}, over the ${formatByteCeiling(AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES)} chat attachment limit`
         return () => result.failed.push({ sourcePath, reason, sourceIndex })
       }
       try {
@@ -291,7 +291,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
               expected: entry,
               signal,
               frames: streamed ? STREAM_FRAMES : undefined,
-              maxFileBytes: AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+              maxFileBytes: AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES,
               limitLabel: 'chat attachment limit',
               writeSlice
             }),

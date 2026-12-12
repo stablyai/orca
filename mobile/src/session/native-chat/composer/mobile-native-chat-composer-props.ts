@@ -1,3 +1,4 @@
+import type { MobilePickedFileSource } from '../../../platform/media-picking/media-picker-contract'
 import type { TextInputInstance } from 'react-native'
 import type { NativeChatSendFollowUp } from '../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
@@ -45,6 +46,8 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   onAttachImage?: () => void
   /** Images pasted into the field attach like a Photos pick. */
   onPasteImages?: (paste: MobilePastedImages) => void
+  /** A terminal-backed chat's Files and Videos rows; a structured chat brings its own. */
+  onAttachFiles?: (from: MobilePickedFileSource) => void
   attachments?: PendingNativeChatImage[]
   onRemoveAttachment?: (id: string) => void
   isAttaching?: boolean
@@ -69,3 +72,9 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   /** Set while the agent can be stopped; Stop takes Send's slot when Send can't deliver. */
   stop?: { onStop?: () => void; held: boolean } | null
 }
+
+/** What a chat's composer sends through, which the chat view hands down from its route. */
+export type MobileNativeChatSendProps = Pick<
+  MobileNativeChatComposerProps,
+  'onSend' | 'sendFollowUp'
+>
