@@ -39,8 +39,9 @@ function withQuotedLineSuffix(
 }
 
 // .NET prints `Program.cs:line 12`, bash `a.sh: line 12`, Perl `a.pl line 12`, PHP `a.php on line 12`;
-// Maven's javac prints `Foo.java:[12,5]` (as VS Code reads).
-const TOOL_LINE_SUFFIX_REGEX = /(?:: ?| on | )line (\d+)(?!\w)|:\[(\d+)(?:,(\d+))?\]/y
+// Maven's javac prints `Foo.java:[12,5]` and kotlinc `A.kt: (12, 5)` (as VS Code reads).
+const TOOL_LINE_SUFFIX_REGEX =
+  /(?:: ?| on | )line (\d+)(?!\w)|:\[(\d+)(?:,(\d+))?\]|: \((\d+), (\d+)\)/y
 const LINE_WORD = ':line'
 
 function withToolLineSuffix(
@@ -54,14 +55,8 @@ function withToolLineSuffix(
   const swallowed = link.pathText.endsWith(LINE_WORD) ? LINE_WORD.length : 0
   TOOL_LINE_SUFFIX_REGEX.lastIndex = link.endIndex - swallowed
   const match = TOOL_LINE_SUFFIX_REGEX.exec(lineText)
-  if (!match) {
-    return link
-  }
-  const line = Number(match[1] ?? match[2]) || null
-  if (line === null) {
-    return link
-  }
-  return { ...withoutPathSuffix(link, swallowed), line, column: Number(match[3]) || null }
+  const location = parseLineColumn(match?.[1] ?? match?.[2] ?? match?.[4], match?.[3] ?? match?.[5])
+  return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
 }
 
 function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): ParsedTerminalFileLink {
