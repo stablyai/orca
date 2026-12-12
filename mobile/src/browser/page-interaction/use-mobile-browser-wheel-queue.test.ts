@@ -155,6 +155,36 @@ describe('mobile browser wheel delivery', () => {
     expect(h.deltas().slice(3)).toMatchObject([{ ...other }, { ...other }, { ...other }])
   })
 
+  it('delivers all moving-point batches and fractions at the latest serial position', async () => {
+    const h = mountBrowser()
+    await h.warm()
+    for (let i = 0; i < 6; i++) {
+      h.wheel(10.5, 0, 1, { x: 50, y: 200 - i }, false)
+    }
+    expect(h.deltas()).toMatchObject([{ y: 200, dy: 10 }])
+    await h.reply(0)
+    expect(h.deltas()).toMatchObject([
+      { y: 200, dy: 10 },
+      { y: 195, dy: 53 }
+    ])
+    await h.reply(1)
+    expect(h.deltas()).toHaveLength(2)
+  })
+
+  it('separates the letterbox tail from pipelined touch at the same edge', async () => {
+    const h = mountBrowser()
+    await h.warm()
+    const edge = { x: 50, y: 0 }
+    h.wheel(10, 0, 1, edge, false)
+    h.wheel(20.5, 0, 1, edge, false)
+    h.wheel(30.5, 0, 1, edge)
+    await h.reply(0)
+    expect(h.deltas()).toMatchObject([{ dy: 10 }, { dy: 20 }])
+    await h.reply(1)
+    h.wheel(40.5, 0, 1, edge)
+    expect(h.deltas()).toMatchObject([{ dy: 10 }, { dy: 20 }, { dy: 30 }, { dy: 41 }])
+  })
+
   it('bounds a stalled queue to the two latest targets without mixing their deltas', async () => {
     const h = mountBrowser()
     await h.warm()

@@ -9,18 +9,18 @@ import {
   computeBrowserFrameGeometry,
   type BrowserPoint,
   type BrowserTouchLayout,
+  type BrowserWheelDelta,
   type BrowserZoomState
 } from './browser-touch-geometry'
 
-type PendingWheelCommand = {
+type WheelTarget = {
   base: BrowserPageParams
   point: BrowserPoint
   gestureId: number
   singleTouch: boolean
-  scale: number
-  dx: number
-  dy: number
 }
+
+type PendingWheelCommand = WheelTarget & BrowserWheelDelta & { scale: number }
 
 type BrowserWheelQueueArgs = {
   client: RpcClient | null
@@ -34,13 +34,13 @@ type BrowserWheelQueueArgs = {
 // Remember per host client whether browser.mouseWheel honors inline x/y coordinates (false on older hosts).
 const positionedWheelSupportByClient = new WeakMap<RpcClient, boolean>()
 
-function sameTarget(a: PendingWheelCommand, b: PendingWheelCommand): boolean {
+function sameTarget(a: WheelTarget, b: WheelTarget): boolean {
   return (
     a.gestureId === b.gestureId &&
     a.base.page === b.base.page &&
     a.base.worktree === b.base.worktree &&
-    a.point.x === b.point.x &&
-    a.point.y === b.point.y
+    a.singleTouch === b.singleTouch &&
+    (!a.singleTouch || (a.point.x === b.point.x && a.point.y === b.point.y))
   )
 }
 
@@ -58,7 +58,7 @@ class WheelGeneration {
   directionY = 0
   lastMoved: PendingWheelCommand | null = null
   lastWarnedGestureId: number | null = null
-  remainder: (BrowserPoint & { gestureId: number; dx: number; dy: number }) | null = null
+  remainder: (WheelTarget & BrowserWheelDelta) | null = null
 
   enqueue(next: PendingWheelCommand): void {
     // Only two distinct targets can wait. A returning anchor keeps its own distance.
@@ -71,7 +71,6 @@ class WheelGeneration {
     if (pending) {
       next.dx += pending.dx
       next.dy += pending.dy
-      next.singleTouch &&= pending.singleTouch
     }
     if (next.dx === 0 && next.dy === 0) {
       this.currentPending = this.olderPending
@@ -117,7 +116,6 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
       active &&
       (!positioned ||
         !active.singleTouch ||
-        !pending.singleTouch ||
         !sameTarget(active, pending) ||
         queue.directionX * dirX < 0 ||
         queue.directionY * dirY < 0)
@@ -211,19 +209,19 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
       const geometry = computeBrowserFrameGeometry(layoutRef.current, frameMetadataRef.current)
       const queue = (wheelGenerationRef.current ??= new WheelGeneration())
       const prev = queue.remainder
-      const sameBurst = prev?.gestureId === gestureId && prev.x === point.x && prev.y === point.y
+      const target = { base, point, gestureId, singleTouch }
       const { delta, remainder, scale } = accumulateBrowserWheelDelta(
         screenDx,
         screenDy,
-        sameBurst ? prev : { dx: 0, dy: 0 },
+        prev && sameTarget(prev, target) ? prev : { dx: 0, dy: 0 },
         geometry,
         zoomRef.current.scale
       )
-      queue.remainder = { x: point.x, y: point.y, gestureId, ...remainder }
+      queue.remainder = Object.assign(remainder, target)
       if (delta.dx === 0 && delta.dy === 0) {
         return
       }
-      queue.enqueue({ base, point, gestureId, singleTouch, scale, ...delta })
+      queue.enqueue({ ...target, scale, ...delta })
       flushPendingWheelCommand()
     },
     [client, flushPendingWheelCommand, pageParams]
