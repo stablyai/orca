@@ -32,10 +32,10 @@ export const mobileNativeChatNoticeStylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'flex-start',
     gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT
   },
-  // The fill bleeds left so the icon and words stay on the transcript's columns.
+  // 4 + the 20 pt icon slot + 6 keeps the fill on the page margin and its words on the text column.
   toneFill: {
-    marginLeft: -spacing.sm,
-    paddingLeft: spacing.sm - StyleSheet.hairlineWidth
+    paddingLeft: spacing.xs - StyleSheet.hairlineWidth,
+    gap: spacing.xsm
   },
   toneIcon: {
     width: TRANSCRIPT_GLYPH_SLOT,
