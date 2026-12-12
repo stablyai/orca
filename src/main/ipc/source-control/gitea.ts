@@ -26,6 +26,7 @@ import {
   GiteaUpdateIssue,
   GiteaWorkItemsList
 } from '../../../shared/rpc-contract/source-control/gitea-params'
+import { listGiteaAccountRepositories } from '../../gitea/servers/gitea-account-repositories'
 import type { Store } from '../../persistence/loading-store/store'
 import { _resetPreflightCache } from '../../preflight/agent-detection'
 import { registerGiteaPullRequestHandlers } from './gitea-pull-request-handlers'
@@ -58,6 +59,8 @@ export function registerGiteaHandlers(store: Store, ipc: IpcHandleRegistrar = ip
   })
 
   ipc.handle('gitea:status', async () => getStatus())
+
+  ipc.handle('gitea:listAccountRepositories', async () => listGiteaAccountRepositories())
 
   ipc.handle('gitea:testConnection', async (_event, args: unknown) =>
     testConnection(GiteaServerIdParams.parse(args).serverId)

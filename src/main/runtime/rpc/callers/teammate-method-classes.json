@@ -941,6 +941,7 @@
     "folderWorkspace.update",
     "gitea.connect",
     "gitea.disconnect",
+    "gitea.listAccountRepositories",
     "gitea.matchReferenceUrl",
     "gitea.status",
     "gitea.testConnection",
