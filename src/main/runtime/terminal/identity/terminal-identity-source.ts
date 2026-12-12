@@ -111,7 +111,7 @@ export class TerminalIdentitySource {
 
   /** `inferredFromCwd` marks a guess that must never drive a worktree-scoped stop (#36716). */
   setPtyWorktree(record: RuntimePtyWorktreeRecord, worktreeId: string, inferredFromCwd: boolean) {
-    this.setPtyField(record, 'worktreeId', worktreeId)
+    this.setPtyField(record, 'worktreeId', worktreeId, record.ptyId)
     this.setPtyField(record, 'worktreeInferredFromCwd', inferredFromCwd || undefined)
   }
 
@@ -126,7 +126,7 @@ export class TerminalIdentitySource {
 
   setPtyIncarnationId(record: RuntimePtyWorktreeRecord, value: string | null): void {
     retireReplacedLaunch(record, value)
-    this.setPtyField(record, 'incarnationId', value)
+    this.setPtyField(record, 'incarnationId', value, record.ptyId)
   }
 
   setPtyLaunchIdentity(

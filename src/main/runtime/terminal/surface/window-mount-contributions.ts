@@ -23,6 +23,7 @@ type WindowContribution = {
 
 const EMPTY_TABS: RuntimeSyncedTab[] = []
 const EMPTY_LEAVES: RuntimeSyncedLeaf[] = []
+const EMPTY_MOUNTED_KEYS: ReadonlySet<string> = new Set()
 
 function mountedLeafKey(leaf: Pick<RuntimeMountedLeaf, 'tabId' | 'leafId'>): string {
   return `${leaf.tabId}::${leaf.leafId}`
@@ -55,6 +56,7 @@ export class WindowMountContributions {
   private readonly overflowByKey = new Map<string, Map<number, MountedEntry>>()
   /** Merged view handed directly to surface composition; keeps object identity for unchanged leaves. */
   private readonly mergedMountedMap = new Map<string, RuntimeMountedLeaf>()
+  private readonly changedMountedKeys = new Set<string>()
   private readonly tabListCountByTabId = new Map<string, number>()
   private readonly windowsWithTabs = new Set<number>()
   private readonly windowsWithLeaves = new Set<number>()
@@ -66,6 +68,16 @@ export class WindowMountContributions {
 
   get hasAnyWindow(): boolean {
     return this.byWindow.size > 0
+  }
+
+  /** Returns and clears the leaf keys whose merged mounted entry changed since the last drain. */
+  takeChangedMountedKeys(): ReadonlySet<string> {
+    if (this.changedMountedKeys.size === 0) {
+      return EMPTY_MOUNTED_KEYS
+    }
+    const taken = new Set(this.changedMountedKeys)
+    this.changedMountedKeys.clear()
+    return taken
   }
 
   recordWindow(windowId: number, graph: RuntimeSyncWindowGraph): void {
@@ -140,6 +152,9 @@ export class WindowMountContributions {
   }
 
   clear(): void {
+    for (const key of this.mergedMountedMap.keys()) {
+      this.changedMountedKeys.add(key)
+    }
     this.byWindow.clear()
     this.primaryByKey.clear()
     this.overflowByKey.clear()
@@ -195,18 +210,31 @@ export class WindowMountContributions {
     return [...byLeafKey.values()]
   }
 
+  private setMergedMounted(key: string, leaf: RuntimeMountedLeaf): void {
+    if (this.mergedMountedMap.get(key) !== leaf) {
+      this.mergedMountedMap.set(key, leaf)
+      this.changedMountedKeys.add(key)
+    }
+  }
+
+  private deleteMergedMounted(key: string): void {
+    if (this.mergedMountedMap.delete(key)) {
+      this.changedMountedKeys.add(key)
+    }
+  }
+
   private upsertMountedEntry(key: string, entry: MountedEntry): void {
     const primary = this.primaryByKey.get(key)
     if (!primary) {
       this.primaryByKey.set(key, entry)
-      this.mergedMountedMap.set(key, entry.leaf)
+      this.setMergedMounted(key, entry.leaf)
       return
     }
     if (primary.windowId === entry.windowId) {
       const overflow = this.overflowByKey.get(key)
       if (!overflow || overflow.size === 0) {
         this.primaryByKey.set(key, entry)
-        this.mergedMountedMap.set(key, entry.leaf)
+        this.setMergedMounted(key, entry.leaf)
         return
       }
       // Re-evaluate against competing windows in case this window transitioned from active to parked.
@@ -218,12 +246,12 @@ export class WindowMountContributions {
       }
       if (best === entry) {
         this.primaryByKey.set(key, entry)
-        this.mergedMountedMap.set(key, entry.leaf)
+        this.setMergedMounted(key, entry.leaf)
       } else {
         overflow.delete(best.windowId)
         overflow.set(entry.windowId, entry)
         this.primaryByKey.set(key, best)
-        this.mergedMountedMap.set(key, best.leaf)
+        this.setMergedMounted(key, best.leaf)
       }
       return
     }
@@ -236,7 +264,7 @@ export class WindowMountContributions {
       overflow.delete(entry.windowId)
       overflow.set(primary.windowId, primary)
       this.primaryByKey.set(key, entry)
-      this.mergedMountedMap.set(key, entry.leaf)
+      this.setMergedMounted(key, entry.leaf)
     } else {
       overflow.set(entry.windowId, entry)
     }
@@ -257,7 +285,7 @@ export class WindowMountContributions {
     }
     if (!overflow || overflow.size === 0) {
       this.primaryByKey.delete(key)
-      this.mergedMountedMap.delete(key)
+      this.deleteMergedMounted(key)
       return
     }
     let best: MountedEntry | undefined
@@ -268,7 +296,7 @@ export class WindowMountContributions {
     }
     if (!best) {
       this.primaryByKey.delete(key)
-      this.mergedMountedMap.delete(key)
+      this.deleteMergedMounted(key)
       this.overflowByKey.delete(key)
       return
     }
@@ -277,7 +305,7 @@ export class WindowMountContributions {
       this.overflowByKey.delete(key)
     }
     this.primaryByKey.set(key, best)
-    this.mergedMountedMap.set(key, best.leaf)
+    this.setMergedMounted(key, best.leaf)
   }
 
   private updateListedTabs(contribution: WindowContribution, nextListedTabIds: Set<string>): void {

@@ -190,6 +190,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       isExcludedPartition: (hostId) => this.isPureClientPartitionExcluded(hostId),
       registered: (ptyId) => this.ptysById.get(ptyId) ?? null,
       exited: (ptyId) => this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited',
+      onPtyStateChanged: (listener) => this.terminalIdentity.handleTouches.listenPty(listener),
       isLeafBoundToPty: (tabId, leafId, ptyId) => {
         const leaf = this.leaves.get(this.getLeafKey(tabId, leafId))
         return Boolean(

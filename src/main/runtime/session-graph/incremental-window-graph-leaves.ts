@@ -6,24 +6,45 @@ import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-sta
 import type { ComposedGraphDelta } from '../terminal/surface/incremental-main-surface-composer'
 import type { LeafRecordReuse } from './unchanged-leaf-record'
 
-/** Collects candidate leaves for incremental install (touched + bound + previously bound), or null on missing leaf. */
+/** Collects candidate leaves for incremental install (touched + dirty-PTY leaves, or all bound leaves when `dirtyPtyIds` is null). */
 export function collectIncrementalCandidateLeaves(
   graphDelta: ComposedGraphDelta,
   leavesByPtyId: ReadonlyMap<string, readonly RuntimeLeafRecord[]>,
   removedLeafKeySet: ReadonlySet<string>,
   leafRecordReuse: LeafRecordReuse,
-  getLeafKey: (tabId: string, leafId: string) => string
+  getLeafKey: (tabId: string, leafId: string) => string,
+  dirtyPtyIds: ReadonlySet<string> | null = null
 ): Map<string, RuntimeSyncedLeaf> | null {
   const candidateLeaves = new Map<string, RuntimeSyncedLeaf>()
   for (const leaf of graphDelta.upsertLeaves) {
     candidateLeaves.set(leafRecordReuse.keyOf(leaf, getLeafKey), leaf)
   }
-  for (const [leafKey, leaf] of graphDelta.boundComposedLeaves) {
-    if (!candidateLeaves.has(leafKey)) {
-      candidateLeaves.set(leafKey, leaf)
+  if (dirtyPtyIds === null) {
+    for (const [leafKey, leaf] of graphDelta.boundComposedLeaves) {
+      if (!candidateLeaves.has(leafKey)) {
+        candidateLeaves.set(leafKey, leaf)
+      }
     }
+    for (const group of leavesByPtyId.values()) {
+      for (const existingLeaf of group) {
+        const leafKey = getLeafKey(existingLeaf.tabId, existingLeaf.leafId)
+        if (removedLeafKeySet.has(leafKey) || candidateLeaves.has(leafKey)) {
+          continue
+        }
+        const composed = graphDelta.getComposedLeaf(leafKey)
+        if (!composed) {
+          return null
+        }
+        candidateLeaves.set(leafKey, composed)
+      }
+    }
+    return candidateLeaves
   }
-  for (const group of leavesByPtyId.values()) {
+  for (const ptyId of dirtyPtyIds) {
+    const group = leavesByPtyId.get(ptyId)
+    if (!group) {
+      continue
+    }
     for (const existingLeaf of group) {
       const leafKey = getLeafKey(existingLeaf.tabId, existingLeaf.leafId)
       if (removedLeafKeySet.has(leafKey) || candidateLeaves.has(leafKey)) {

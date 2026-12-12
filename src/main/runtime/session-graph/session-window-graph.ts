@@ -87,6 +87,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
       if (incrementalResult !== null) {
         mobileSessionResyncWorktrees = incrementalResult
       } else {
+        this.beginFullWindowGraphInstall()
         const { tabs: previousTabs, leaves: previousLeaves } = this
         const graphWasReady = this.graphStatus === 'ready'
         this.terminalIdentity.replaceTabs(graph.tabs)

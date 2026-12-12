@@ -7,9 +7,14 @@ import type {
 import type { BoundTerminal, MainTerminalSurfaces } from './terminal-surface-index'
 import { surfaceLeafCount } from './terminal-surface-assembled'
 import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
+import { verifyIncrementalComposedGraph } from './graph-sync-cache-oracle'
 import { surfaceDeltaBetween, type MainSurfacesDelta } from './terminal-surface-splice'
 import {
+  addReverseSetEntry,
   buildIncrementalComposedGraph,
+  collectMountedChanges,
+  removeReverseSetEntry,
+  setOptionalMapEntry,
   type ComposedGraphDelta
 } from './incremental-main-surface-delta'
 import {
@@ -33,29 +38,11 @@ export function composedGraphDeltaOf(graph: RuntimeSyncWindowGraph): ComposedGra
   return composedGraphDeltas.get(graph) ?? null
 }
 
-function setOptionalEntry<T>(map: Map<string, T>, key: string, value: T | null): void {
-  if (value !== null) {
-    map.set(key, value)
-  } else {
-    map.delete(key)
-  }
-}
-
-function collectMountedChanges(
-  mounted: ReadonlyMap<string, MountedLeaf>,
-  previous: ReadonlyMap<string, MountedLeaf>,
-  out: Set<string>
-): void {
-  for (const [key, shown] of mounted) {
-    if (previous.get(key) !== shown) {
-      out.add(key)
-    }
-  }
-  for (const key of previous.keys()) {
-    if (!mounted.has(key)) {
-      out.add(key)
-    }
-  }
+export type IncrementalComposeDirtyHints = {
+  /** PTY ids whose registration, liveness, incarnation, or workspace changed; `null` rechecks all bound leaves. */
+  dirtyPtyIds?: ReadonlySet<string> | null
+  /** Leaf keys whose merged mounted entry changed; `null` diffs against the last mounted snapshot. */
+  changedMountedKeys?: ReadonlySet<string> | null
 }
 
 export class IncrementalMainSurfaceComposer {
@@ -64,9 +51,11 @@ export class IncrementalMainSurfaceComposer {
   private composeEpoch = 0
   private readonly boundByKey = new Map<string, BoundLeaf>()
   private readonly boundWithPtyByKey = new Map<string, BoundLeaf>()
+  private readonly boundKeysByPtyId = new Map<string, Set<string>>()
   private readonly composedByKey = new Map<string, ComposedLeaf>()
   private readonly boundComposedLeaves = new Map<string, ComposedLeaf>()
   private lastMountedSnapshot = new Map<string, MountedLeaf>()
+  private lastMountedFrozen: ReadonlyMap<string, MountedLeaf> = new Map()
 
   reset(): void {
     this.lastMain = null
@@ -74,9 +63,11 @@ export class IncrementalMainSurfaceComposer {
     this.composeEpoch += 1
     this.boundByKey.clear()
     this.boundWithPtyByKey.clear()
+    this.boundKeysByPtyId.clear()
     this.composedByKey.clear()
     this.boundComposedLeaves.clear()
     this.lastMountedSnapshot.clear()
+    this.lastMountedFrozen = new Map()
   }
 
   compose(
@@ -84,7 +75,8 @@ export class IncrementalMainSurfaceComposer {
     main: MainTerminalSurfaces,
     registered: (ptyId: string) => BoundTerminal | null,
     exited: (ptyId: string) => boolean,
-    mountedByKey?: ReadonlyMap<string, MountedLeaf>
+    mountedByKey?: ReadonlyMap<string, MountedLeaf>,
+    dirty?: IncrementalComposeDirtyHints
   ): RuntimeSyncWindowGraph {
     const nonMainTabs = filterNonMainTabs(graph.tabs, main.worktreeIds)
     const nonMainLeaves = filterNonMainLeaves(graph.leaves, main.worktreeIds)
@@ -106,7 +98,8 @@ export class IncrementalMainSurfaceComposer {
         surfaceDelta,
         registered,
         exited,
-        mounted
+        mounted,
+        dirty
       )
       if (incremental !== null) {
         return incremental
@@ -140,6 +133,7 @@ export class IncrementalMainSurfaceComposer {
       this.boundByKey.set(key, bound)
       if (bound.ptyId !== null) {
         this.boundWithPtyByKey.set(key, bound)
+        addReverseSetEntry(this.boundKeysByPtyId, bound.ptyId, key)
       }
       this.composedByKey.set(key, composed)
       if (composed.ptyId !== null) {
@@ -150,6 +144,7 @@ export class IncrementalMainSurfaceComposer {
     this.lastMain = main
     this.lastToken = token
     this.lastMountedSnapshot = new Map(mounted)
+    this.lastMountedFrozen = new Map(mounted)
     composedGraphDeltas.set(result, {
       fromToken: null,
       toToken: token,
@@ -177,14 +172,17 @@ export class IncrementalMainSurfaceComposer {
     surfaceDelta: MainSurfacesDelta | null,
     registered: (ptyId: string) => BoundTerminal | null,
     exited: (ptyId: string) => boolean,
-    mounted: ReadonlyMap<string, MountedLeaf>
+    mounted: ReadonlyMap<string, MountedLeaf>,
+    dirty?: IncrementalComposeDirtyHints
   ): RuntimeSyncWindowGraph | null {
     let removedTabIds: string[] = []
     let upsertTabs: readonly RuntimeSyncedTab[] = []
     let removedLeafKeys: string[] = []
     let tabsOrderChanged = false
     let leavesOrderChanged = false
-    const candidateLeafKeys = new Set<string>(this.boundWithPtyByKey.keys())
+    const dirtyPtyIds = dirty?.dirtyPtyIds ?? null
+    const candidateLeafKeys =
+      dirtyPtyIds === null ? new Set<string>(this.boundWithPtyByKey.keys()) : new Set<string>()
 
     if (surfaceDelta) {
       const parsed = collectSurfaceDeltaKeys(surfaceDelta)
@@ -194,6 +192,10 @@ export class IncrementalMainSurfaceComposer {
       ;({ removedTabIds, upsertTabs, removedLeafKeys, tabsOrderChanged, leavesOrderChanged } =
         parsed)
       for (const key of removedLeafKeys) {
+        const previous = this.boundByKey.get(key)
+        if (previous?.ptyId !== null && previous?.ptyId !== undefined) {
+          removeReverseSetEntry(this.boundKeysByPtyId, previous.ptyId, key)
+        }
         this.boundByKey.delete(key)
         this.boundWithPtyByKey.delete(key)
         this.composedByKey.delete(key)
@@ -202,12 +204,46 @@ export class IncrementalMainSurfaceComposer {
       }
       for (const leaf of surfaceDelta.addedLeaves) {
         const key = `${leaf.tabId}::${leaf.leafId}`
+        const previous = this.boundByKey.get(key)
+        if (previous?.ptyId && previous.ptyId !== leaf.ptyId) {
+          removeReverseSetEntry(this.boundKeysByPtyId, previous.ptyId, key)
+        }
+        if (leaf.ptyId !== null && leaf.ptyId !== previous?.ptyId) {
+          addReverseSetEntry(this.boundKeysByPtyId, leaf.ptyId, key)
+        }
         this.boundByKey.set(key, leaf)
-        setOptionalEntry(this.boundWithPtyByKey, key, leaf.ptyId !== null ? leaf : null)
+        setOptionalMapEntry(this.boundWithPtyByKey, key, leaf.ptyId !== null ? leaf : null)
         candidateLeafKeys.add(key)
       }
     }
-    collectMountedChanges(mounted, this.lastMountedSnapshot, candidateLeafKeys)
+    if (dirtyPtyIds !== null) {
+      for (const ptyId of dirtyPtyIds) {
+        const keys = this.boundKeysByPtyId.get(ptyId)
+        if (!keys) {
+          continue
+        }
+        for (const key of keys) {
+          candidateLeafKeys.add(key)
+        }
+      }
+    }
+    const changedMountedKeys = dirty?.changedMountedKeys ?? null
+    let mountedSnapshot: ReadonlyMap<string, MountedLeaf>
+    if (changedMountedKeys !== null) {
+      for (const key of changedMountedKeys) {
+        candidateLeafKeys.add(key)
+        setOptionalMapEntry(this.lastMountedSnapshot, key, mounted.get(key) ?? null)
+      }
+      if (changedMountedKeys.size > 0) {
+        this.lastMountedFrozen = new Map(mounted)
+      }
+      mountedSnapshot = this.lastMountedFrozen
+    } else {
+      collectMountedChanges(mounted, this.lastMountedSnapshot, candidateLeafKeys)
+      mountedSnapshot = new Map(mounted)
+      this.lastMountedSnapshot = new Map(mounted)
+      this.lastMountedFrozen = mountedSnapshot
+    }
 
     const verifyOracle =
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
@@ -229,18 +265,25 @@ export class IncrementalMainSurfaceComposer {
       )
       if (this.composedByKey.get(key) !== next) {
         this.composedByKey.set(key, next)
-        setOptionalEntry(this.boundComposedLeaves, key, next.ptyId !== null ? next : null)
+        setOptionalMapEntry(this.boundComposedLeaves, key, next.ptyId !== null ? next : null)
         upsertLeaves.push(next)
       }
+    }
+    if (verifyOracle) {
+      const fresh = composeMainTerminalSurfaces(graph, main, registered, exited, mounted)
+      verifyIncrementalComposedGraph({
+        canonicalLeaves: main.leaves,
+        composedByKey: this.composedByKey,
+        boundComposedLeaves: this.boundComposedLeaves,
+        freshLeaves: fresh.leaves
+      })
     }
 
     const fromToken = this.lastToken!
     const toToken = Symbol('composed-graph')
     const myEpoch = ++this.composeEpoch
-    const mountedSnapshot = new Map(mounted)
     this.lastMain = main
     this.lastToken = toToken
-    this.lastMountedSnapshot = mountedSnapshot
 
     const { result, delta } = buildIncrementalComposedGraph({
       graph,

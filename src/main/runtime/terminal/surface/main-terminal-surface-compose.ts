@@ -169,6 +169,30 @@ export function composeMainTerminalSurfaces(
 
 const EMPTY_MOUNTED_MAP: ReadonlyMap<string, MountedLeaf> = new Map()
 
+export function filterOwnedMobileSessionTabs(
+  graph: RuntimeSyncWindowGraph,
+  owned: ReadonlySet<string>,
+  override?: Pick<RuntimeSyncWindowGraph, 'tabs' | 'leaves'>
+): RuntimeSyncWindowGraph {
+  const filteredMobileSessionTabs = graph.mobileSessionTabs?.some((rows) =>
+    owned.has(rows.worktree)
+  )
+    ? graph.mobileSessionTabs.filter((rows) => !owned.has(rows.worktree))
+    : undefined
+  if (!override) {
+    return filteredMobileSessionTabs !== undefined
+      ? { ...graph, mobileSessionTabs: filteredMobileSessionTabs }
+      : graph
+  }
+  return {
+    ...graph,
+    ...override,
+    ...(filteredMobileSessionTabs !== undefined
+      ? { mobileSessionTabs: filteredMobileSessionTabs }
+      : {})
+  }
+}
+
 export function resolveMountedLeavesMap(
   graph: RuntimeSyncWindowGraph,
   mountedByKey?: ReadonlyMap<string, MountedLeaf>
