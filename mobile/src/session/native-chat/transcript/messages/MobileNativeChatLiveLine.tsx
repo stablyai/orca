@@ -8,7 +8,7 @@ import { describeNativeChatActiveTurnLabel } from '../../../../../../src/shared/
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
-import { feedback, layout } from '../../../../theme/mobile-theme'
+import { feedback, layout, spacing } from '../../../../theme/mobile-theme'
 import {
   HALF_RULE_GAP,
   scaledTranscriptGlyphSize,
@@ -77,7 +77,7 @@ export function MobileNativeChatLiveLine({
     )
   }
   return (
-    <View style={!hidden ? underTurnBarStyle : undefined}>
+    <View style={!hidden ? (underTurnBarStyle ?? styles.apart) : undefined}>
       {/* One element for every state of the line, so TalkBack hears each new label; the body
           sits outside it. Hidden, it stays mounted and empty, so the first step it fills is heard. */}
       <Pressable
@@ -134,6 +134,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   glyphOnEdge: {
     alignItems: 'flex-start'
+  },
+  // 16 pt under the row before it, which pads the other 8.
+  apart: {
+    marginTop: spacing.sm
   },
   row: {
     flexDirection: 'row',

@@ -21,7 +21,7 @@ export const paddedIconButton = {
 } as const
 
 export const CHAT_ACTION_GLYPH = 16
-export const CHAT_ACTION_GAP = spacing.sm
+export const CHAT_ACTION_GAP = spacing.lg
 export const chatActionIcon = {
   size: CHAT_ACTION_GLYPH,
   strokeWidth: 1.5,

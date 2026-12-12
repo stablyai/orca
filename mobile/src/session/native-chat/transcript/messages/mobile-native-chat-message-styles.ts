@@ -123,7 +123,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   metaActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.lg,
     marginTop: spacing.sm
   },
   unsentNotice: {
