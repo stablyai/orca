@@ -1,23 +1,23 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
 
-export function runPowerShellVerifierProbe(proxyUrl) {
+export function runPowerShellVerifierProbe() {
   if (process.platform !== 'win32') {
     return
   }
-  const probeDir = mkdtempSync(path.join(tmpdir(), 'orca-ps-probe-'))
-  const fakeHome = path.join(probeDir, 'home')
-  mkdirSync(fakeHome, { recursive: true })
   const run = (label, cmd, args, opts) => {
     const t0 = Date.now()
     try {
       const out = execFileSync(cmd, args, { encoding: 'utf8', ...opts }).trim()
       console.log(`[ps-probe] ${label}: OK (${Date.now() - t0}ms) out=${out.slice(0, 140)}`)
     } catch (err) {
+      const stdout = String(err.stdout ?? '')
+        .trim()
+        .slice(0, 100)
+      const stderr = String(err.stderr ?? '')
+        .trim()
+        .slice(0, 100)
       console.log(
-        `[ps-probe] ${label}: ERR (${Date.now() - t0}ms) code=${err.code} msg=${String(err.message).slice(0, 160)}`
+        `[ps-probe] ${label}: ERR (${Date.now() - t0}ms) code=${err.code} status=${err.status} msg=${String(err.message).slice(0, 120)} out=${stdout} err=${stderr}`
       )
     }
   }
@@ -30,65 +30,60 @@ export function runPowerShellVerifierProbe(proxyUrl) {
     '-Command',
     'ConvertTo-Json test'
   ]
-  run('where-ps', 'where.exe', ['powershell.exe'], { timeout: 5_000 })
   run(
-    'explorer',
+    'os-ver',
     'powershell.exe',
     [
       '-NoProfile',
       '-Command',
-      '(Get-Process explorer -EA SilentlyContinue | Measure-Object).Count'
+      '"{0} | PS={1} | IsAdmin={2} | Explorer={3}" -f [Environment]::OSVersion.VersionString, $PSVersionTable.PSVersion, ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator), ((Get-Process explorer -EA SilentlyContinue | Select-Object -ExpandProperty SessionId) -join ",")'
     ],
     { timeout: 10_000 }
   )
-  run('eu-default', euExec, euArgs, { shell: true, timeout: 12_000, windowsHide: true })
-  run('eu-fakehome', euExec, euArgs, {
-    shell: true,
-    timeout: 12_000,
+  run('cmd-echo-hide', 'echo hello', [], { shell: true, windowsHide: true, timeout: 5_000 })
+  run('cmd-echo-nohide', 'echo hello', [], { shell: true, windowsHide: false, timeout: 5_000 })
+  run('ps-direct-conv', 'powershell.exe', euArgs, { timeout: 10_000, windowsHide: true })
+  run('ps-direct-nopsmod', 'powershell.exe', euArgs, {
+    timeout: 10_000,
     windowsHide: true,
-    env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome }
+    env: { ...process.env, PSModulePath: '' }
   })
-  run('eu-proxy', euExec, euArgs, {
-    shell: true,
-    timeout: 12_000,
+  run('ps-direct-stdin-ign', 'powershell.exe', euArgs, {
+    timeout: 10_000,
     windowsHide: true,
-    env: {
-      ...process.env,
-      HOME: fakeHome,
-      USERPROFILE: fakeHome,
-      HTTP_PROXY: proxyUrl,
-      HTTPS_PROXY: proxyUrl,
-      NO_PROXY: 'localhost,127.0.0.1'
-    }
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, PSModulePath: '' }
   })
-  run('eu-no-chcp', 'set "PSModulePath=" & powershell.exe', euArgs, {
+  run('eu-nohide', euExec, euArgs, { shell: true, timeout: 10_000, windowsHide: false })
+  run('eu-stdin-ign', euExec, euArgs, {
     shell: true,
-    timeout: 12_000,
-    windowsHide: true
+    timeout: 10_000,
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe']
   })
   run(
-    'eu-auth-sig',
+    'eu-no-inputfmt',
     euExec,
-    [
-      '-NoProfile',
-      '-NonInteractive',
-      '-InputFormat',
-      'None',
-      '-Command',
-      `"Get-AuthenticodeSignature -LiteralPath '${process.execPath}' | ConvertTo-Json -Compress"`
-    ],
+    ['-NoProfile', '-NonInteractive', '-Command', 'ConvertTo-Json test'],
     {
       shell: true,
-      timeout: 20_000,
-      windowsHide: true,
-      env: {
-        ...process.env,
-        HOME: fakeHome,
-        USERPROFILE: fakeHome,
-        HTTP_PROXY: proxyUrl,
-        HTTPS_PROXY: proxyUrl
-      }
+      timeout: 10_000,
+      windowsHide: true
     }
   )
-  rmSync(probeDir, { recursive: true, force: true })
+  run(
+    'cmd-ps-simple',
+    'cmd.exe',
+    ['/d', '/s', '/c', 'powershell.exe -NoProfile -Command "ConvertTo-Json test"'],
+    {
+      timeout: 10_000,
+      windowsHide: true
+    }
+  )
+  run('cmd-chcp-only', 'chcp 65001 >NUL & echo ok', [], {
+    shell: true,
+    timeout: 5_000,
+    windowsHide: true
+  })
+  run('ps-30s', euExec, euArgs, { shell: true, timeout: 30_000, windowsHide: true })
 }
