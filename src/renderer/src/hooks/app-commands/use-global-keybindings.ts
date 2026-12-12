@@ -6,10 +6,8 @@ import { getSelectedTextForFileSearch } from '../../lib/files/search/file-search
 import { registerAppCommandDispatcher } from '@/lib/app-commands/app-command-dispatch'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
-import {
-  findPluginCommandForKeybinding,
-  globalShortcutTargetYields
-} from '@/lib/plugins/commands/plugin-command-keybindings'
+import { findPluginCommandForKeybinding } from '@/lib/plugins/commands/plugin-command-keybindings'
+import { agentsAwareTargetYields } from './agents-shortcut-handlers'
 import { shouldMinimizeFloatingWorkspacePanelOnCloseShortcut } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { selectedExplorerFolderIncludeGlob } from '../../components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
@@ -206,7 +204,7 @@ export function useGlobalKeybindings(args: {
 
       const matchOptions = { context, terminalShortcutPolicy }
       const targetYields = (actionId?: KeybindingActionId): boolean =>
-        globalShortcutTargetYields(
+        agentsAwareTargetYields(
           input,
           shortcutPlatform,
           keybindings,
