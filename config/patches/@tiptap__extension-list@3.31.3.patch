@@ -1,7 +1,8 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
+index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..fa973ffc49e9e85cc9e364479f37ecee229fcdc0 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -245,10 +245,9 @@
+@@ -245,10 +245,9 @@ const ROMAN_NUMERALS = [
  ];
  const ALPHA_NUMERALS = "abcdefghijklmnopqrstuvwxyz";
  /**
@@ -14,7 +15,18 @@ diff --git a/dist/index.cjs b/dist/index.cjs
  /**
  * Convert a number to lowercase roman numerals.
  * @example toRoman(1) // 'i'
-@@ -897,6 +896,26 @@
+@@ -488,7 +487,9 @@ const ListItem = _tiptap_core.Node.create({
+ 			if (context.parentType === "bulletList") return "- ";
+ 			if (context.parentType === "orderedList") {
+ 				var _context$meta, _context$meta2;
+-				const start = ((_context$meta = context.meta) === null || _context$meta === void 0 || (_context$meta = _context$meta.parentAttrs) === null || _context$meta === void 0 ? void 0 : _context$meta.start) || 1;
++				const parentStart = (_context$meta = context.meta) === null || _context$meta === void 0 || (_context$meta = _context$meta.parentAttrs) === null || _context$meta === void 0 ? void 0 : _context$meta.start;
++				// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++				const start = parentStart === 0 ? 0 : parentStart || 1;
+ 				return getListMarker((_context$meta2 = context.meta) === null || _context$meta2 === void 0 || (_context$meta2 = _context$meta2.parentAttrs) === null || _context$meta2 === void 0 ? void 0 : _context$meta2.type, start - 1 + (context.index || 0), ". ");
+ 			}
+ 			return "- ";
+@@ -897,6 +898,26 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -41,7 +53,7 @@ diff --git a/dist/index.cjs b/dist/index.cjs
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -920,7 +939,7 @@
+@@ -920,7 +941,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -50,10 +62,31 @@ diff --git a/dist/index.cjs b/dist/index.cjs
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
+@@ -1076,7 +1097,8 @@ const OrderedList = _tiptap_core.Node.create({
+ 	markdownTokenName: "list",
+ 	parseMarkdown: (token, helpers) => {
+ 		if (token.type !== "list" || !token.ordered) return [];
+-		const startValue = token.start || 1;
++		// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++		const startValue = token.start === 0 ? 0 : token.start || 1;
+ 		const typeValue = token.typeMarker;
+ 		const content = token.items ? parseListItems(token.items, helpers) : [];
+ 		const attrs = {};
+@@ -1110,7 +1132,8 @@ const OrderedList = _tiptap_core.Node.create({
+ 			return {
+ 				type: "list",
+ 				ordered: true,
+-				start: ((_listItems$ = listItems[0]) === null || _listItems$ === void 0 ? void 0 : _listItems$.number) || 1,
++				// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++				start: listItems[0].number === 0 ? 0 : listItems[0].number || 1,
+ 				typeMarker: (_listItems$2 = listItems[0]) === null || _listItems$2 === void 0 ? void 0 : _listItems$2.type,
+ 				items,
+ 				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/index.js b/dist/index.js
+index 1fa29e72a755ce527b1840765bbe44e80df38c3d..362f47cb5bb98bf097ff6e01675b288c4fe757c6 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -233,10 +233,9 @@
+@@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
  ];
  const ALPHA_NUMERALS = "abcdefghijklmnopqrstuvwxyz";
  /**
@@ -66,7 +99,18 @@ diff --git a/dist/index.js b/dist/index.js
  /**
  * Convert a number to lowercase roman numerals.
  * @example toRoman(1) // 'i'
-@@ -885,6 +884,26 @@
+@@ -476,7 +475,9 @@ const ListItem = Node.create({
+ 			if (context.parentType === "bulletList") return "- ";
+ 			if (context.parentType === "orderedList") {
+ 				var _context$meta, _context$meta2;
+-				const start = ((_context$meta = context.meta) === null || _context$meta === void 0 || (_context$meta = _context$meta.parentAttrs) === null || _context$meta === void 0 ? void 0 : _context$meta.start) || 1;
++				const parentStart = (_context$meta = context.meta) === null || _context$meta === void 0 || (_context$meta = _context$meta.parentAttrs) === null || _context$meta === void 0 ? void 0 : _context$meta.start;
++				// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++				const start = parentStart === 0 ? 0 : parentStart || 1;
+ 				return getListMarker((_context$meta2 = context.meta) === null || _context$meta2 === void 0 || (_context$meta2 = _context$meta2.parentAttrs) === null || _context$meta2 === void 0 ? void 0 : _context$meta2.type, start - 1 + (context.index || 0), ". ");
+ 			}
+ 			return "- ";
+@@ -885,6 +886,26 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -93,7 +137,7 @@ diff --git a/dist/index.js b/dist/index.js
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -908,7 +927,7 @@
+@@ -908,7 +929,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -102,10 +146,61 @@ diff --git a/dist/index.js b/dist/index.js
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
+@@ -1064,7 +1085,8 @@ const OrderedList = Node.create({
+ 	markdownTokenName: "list",
+ 	parseMarkdown: (token, helpers) => {
+ 		if (token.type !== "list" || !token.ordered) return [];
+-		const startValue = token.start || 1;
++		// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++		const startValue = token.start === 0 ? 0 : token.start || 1;
+ 		const typeValue = token.typeMarker;
+ 		const content = token.items ? parseListItems(token.items, helpers) : [];
+ 		const attrs = {};
+@@ -1098,7 +1120,8 @@ const OrderedList = Node.create({
+ 			return {
+ 				type: "list",
+ 				ordered: true,
+-				start: ((_listItems$ = listItems[0]) === null || _listItems$ === void 0 ? void 0 : _listItems$.number) || 1,
++				// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++				start: listItems[0].number === 0 ? 0 : listItems[0].number || 1,
+ 				typeMarker: (_listItems$2 = listItems[0]) === null || _listItems$2 === void 0 ? void 0 : _listItems$2.type,
+ 				items,
+ 				raw: lines.slice(0, consumed).join("\n")
+diff --git a/dist/item/index.cjs b/dist/item/index.cjs
+index 4d65c663f87541a808836c1f0fa7de705767c802..9c6602a430f7ccb64c55706eba902fa549fb439f 100644
+--- a/dist/item/index.cjs
++++ b/dist/item/index.cjs
+@@ -285,7 +285,9 @@ const ListItem = _tiptap_core.Node.create({
+ 			if (context.parentType === "bulletList") return "- ";
+ 			if (context.parentType === "orderedList") {
+ 				var _context$meta, _context$meta2;
+-				const start = ((_context$meta = context.meta) === null || _context$meta === void 0 || (_context$meta = _context$meta.parentAttrs) === null || _context$meta === void 0 ? void 0 : _context$meta.start) || 1;
++				const parentStart = (_context$meta = context.meta) === null || _context$meta === void 0 || (_context$meta = _context$meta.parentAttrs) === null || _context$meta === void 0 ? void 0 : _context$meta.start;
++				// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++				const start = parentStart === 0 ? 0 : parentStart || 1;
+ 				return getListMarker((_context$meta2 = context.meta) === null || _context$meta2 === void 0 || (_context$meta2 = _context$meta2.parentAttrs) === null || _context$meta2 === void 0 ? void 0 : _context$meta2.type, start - 1 + (context.index || 0), ". ");
+ 			}
+ 			return "- ";
+diff --git a/dist/item/index.js b/dist/item/index.js
+index 5d9fdc2674d8da66d895e843565c48c3ea61d62a..37f3cc98cab285b79adef2d26d6e39a78f948824 100644
+--- a/dist/item/index.js
++++ b/dist/item/index.js
+@@ -284,7 +284,9 @@ const ListItem = Node.create({
+ 			if (context.parentType === "bulletList") return "- ";
+ 			if (context.parentType === "orderedList") {
+ 				var _context$meta, _context$meta2;
+-				const start = ((_context$meta = context.meta) === null || _context$meta === void 0 || (_context$meta = _context$meta.parentAttrs) === null || _context$meta === void 0 ? void 0 : _context$meta.start) || 1;
++				const parentStart = (_context$meta = context.meta) === null || _context$meta === void 0 || (_context$meta = _context$meta.parentAttrs) === null || _context$meta === void 0 ? void 0 : _context$meta.start;
++				// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++				const start = parentStart === 0 ? 0 : parentStart || 1;
+ 				return getListMarker((_context$meta2 = context.meta) === null || _context$meta2 === void 0 || (_context$meta2 = _context$meta2.parentAttrs) === null || _context$meta2 === void 0 ? void 0 : _context$meta2.type, start - 1 + (context.index || 0), ". ");
+ 			}
+ 			return "- ";
 diff --git a/dist/kit/index.cjs b/dist/kit/index.cjs
+index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c7fb81d7c0ba97f4729556373401ce3bcb37227a 100644
 --- a/dist/kit/index.cjs
 +++ b/dist/kit/index.cjs
-@@ -233,10 +233,9 @@
+@@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
  ];
  const ALPHA_NUMERALS = "abcdefghijklmnopqrstuvwxyz";
  /**
@@ -118,7 +213,18 @@ diff --git a/dist/kit/index.cjs b/dist/kit/index.cjs
  /**
  * Convert a number to lowercase roman numerals.
  * @example toRoman(1) // 'i'
-@@ -839,6 +838,26 @@
+@@ -476,7 +475,9 @@ const ListItem = _tiptap_core.Node.create({
+ 			if (context.parentType === "bulletList") return "- ";
+ 			if (context.parentType === "orderedList") {
+ 				var _context$meta, _context$meta2;
+-				const start = ((_context$meta = context.meta) === null || _context$meta === void 0 || (_context$meta = _context$meta.parentAttrs) === null || _context$meta === void 0 ? void 0 : _context$meta.start) || 1;
++				const parentStart = (_context$meta = context.meta) === null || _context$meta === void 0 || (_context$meta = _context$meta.parentAttrs) === null || _context$meta === void 0 ? void 0 : _context$meta.start;
++				// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++				const start = parentStart === 0 ? 0 : parentStart || 1;
+ 				return getListMarker((_context$meta2 = context.meta) === null || _context$meta2 === void 0 || (_context$meta2 = _context$meta2.parentAttrs) === null || _context$meta2 === void 0 ? void 0 : _context$meta2.type, start - 1 + (context.index || 0), ". ");
+ 			}
+ 			return "- ";
+@@ -839,6 +840,26 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -145,7 +251,7 @@ diff --git a/dist/kit/index.cjs b/dist/kit/index.cjs
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -862,7 +881,7 @@
+@@ -862,7 +883,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -154,10 +260,31 @@ diff --git a/dist/kit/index.cjs b/dist/kit/index.cjs
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
+@@ -1018,7 +1039,8 @@ const OrderedList = _tiptap_core.Node.create({
+ 	markdownTokenName: "list",
+ 	parseMarkdown: (token, helpers) => {
+ 		if (token.type !== "list" || !token.ordered) return [];
+-		const startValue = token.start || 1;
++		// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++		const startValue = token.start === 0 ? 0 : token.start || 1;
+ 		const typeValue = token.typeMarker;
+ 		const content = token.items ? parseListItems(token.items, helpers) : [];
+ 		const attrs = {};
+@@ -1052,7 +1074,8 @@ const OrderedList = _tiptap_core.Node.create({
+ 			return {
+ 				type: "list",
+ 				ordered: true,
+-				start: ((_listItems$ = listItems[0]) === null || _listItems$ === void 0 ? void 0 : _listItems$.number) || 1,
++				// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++				start: listItems[0].number === 0 ? 0 : listItems[0].number || 1,
+ 				typeMarker: (_listItems$2 = listItems[0]) === null || _listItems$2 === void 0 ? void 0 : _listItems$2.type,
+ 				items,
+ 				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/kit/index.js b/dist/kit/index.js
+index ee2b2a9114cb40daa6061340ccd80d128c2981ba..04b37cf709e156eef1188d3a2a927ddbc5033752 100644
 --- a/dist/kit/index.js
 +++ b/dist/kit/index.js
-@@ -232,10 +232,9 @@
+@@ -232,10 +232,9 @@ const ROMAN_NUMERALS = [
  ];
  const ALPHA_NUMERALS = "abcdefghijklmnopqrstuvwxyz";
  /**
@@ -170,7 +297,18 @@ diff --git a/dist/kit/index.js b/dist/kit/index.js
  /**
  * Convert a number to lowercase roman numerals.
  * @example toRoman(1) // 'i'
-@@ -838,6 +837,26 @@
+@@ -475,7 +474,9 @@ const ListItem = Node.create({
+ 			if (context.parentType === "bulletList") return "- ";
+ 			if (context.parentType === "orderedList") {
+ 				var _context$meta, _context$meta2;
+-				const start = ((_context$meta = context.meta) === null || _context$meta === void 0 || (_context$meta = _context$meta.parentAttrs) === null || _context$meta === void 0 ? void 0 : _context$meta.start) || 1;
++				const parentStart = (_context$meta = context.meta) === null || _context$meta === void 0 || (_context$meta = _context$meta.parentAttrs) === null || _context$meta === void 0 ? void 0 : _context$meta.start;
++				// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++				const start = parentStart === 0 ? 0 : parentStart || 1;
+ 				return getListMarker((_context$meta2 = context.meta) === null || _context$meta2 === void 0 || (_context$meta2 = _context$meta2.parentAttrs) === null || _context$meta2 === void 0 ? void 0 : _context$meta2.type, start - 1 + (context.index || 0), ". ");
+ 			}
+ 			return "- ";
+@@ -838,6 +839,26 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -197,7 +335,7 @@ diff --git a/dist/kit/index.js b/dist/kit/index.js
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -861,7 +880,7 @@
+@@ -861,7 +882,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -206,10 +344,31 @@ diff --git a/dist/kit/index.js b/dist/kit/index.js
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
+@@ -1017,7 +1038,8 @@ const OrderedList = Node.create({
+ 	markdownTokenName: "list",
+ 	parseMarkdown: (token, helpers) => {
+ 		if (token.type !== "list" || !token.ordered) return [];
+-		const startValue = token.start || 1;
++		// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++		const startValue = token.start === 0 ? 0 : token.start || 1;
+ 		const typeValue = token.typeMarker;
+ 		const content = token.items ? parseListItems(token.items, helpers) : [];
+ 		const attrs = {};
+@@ -1051,7 +1073,8 @@ const OrderedList = Node.create({
+ 			return {
+ 				type: "list",
+ 				ordered: true,
+-				start: ((_listItems$ = listItems[0]) === null || _listItems$ === void 0 ? void 0 : _listItems$.number) || 1,
++				// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++				start: listItems[0].number === 0 ? 0 : listItems[0].number || 1,
+ 				typeMarker: (_listItems$2 = listItems[0]) === null || _listItems$2 === void 0 ? void 0 : _listItems$2.type,
+ 				items,
+ 				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.cjs b/dist/ordered-list/index.cjs
+index 9373d830293b67e463c9764cec5bacd8c189b473..3ade688989d56c9906a6c8add381974e0bcba91f 100644
 --- a/dist/ordered-list/index.cjs
 +++ b/dist/ordered-list/index.cjs
-@@ -19,10 +19,9 @@
+@@ -19,10 +19,9 @@ const ROMAN_NUMERALS = [
  ];
  const ALPHA_NUMERALS = "abcdefghijklmnopqrstuvwxyz";
  /**
@@ -222,7 +381,7 @@ diff --git a/dist/ordered-list/index.cjs b/dist/ordered-list/index.cjs
  /**
  * Convert a number to lowercase roman numerals.
  * @example toRoman(1) // 'i'
-@@ -333,6 +332,26 @@
+@@ -333,6 +332,26 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -249,7 +408,7 @@ diff --git a/dist/ordered-list/index.cjs b/dist/ordered-list/index.cjs
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -356,7 +375,7 @@
+@@ -356,7 +375,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -258,10 +417,31 @@ diff --git a/dist/ordered-list/index.cjs b/dist/ordered-list/index.cjs
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
+@@ -512,7 +531,8 @@ const OrderedList = _tiptap_core.Node.create({
+ 	markdownTokenName: "list",
+ 	parseMarkdown: (token, helpers) => {
+ 		if (token.type !== "list" || !token.ordered) return [];
+-		const startValue = token.start || 1;
++		// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++		const startValue = token.start === 0 ? 0 : token.start || 1;
+ 		const typeValue = token.typeMarker;
+ 		const content = token.items ? parseListItems(token.items, helpers) : [];
+ 		const attrs = {};
+@@ -546,7 +566,8 @@ const OrderedList = _tiptap_core.Node.create({
+ 			return {
+ 				type: "list",
+ 				ordered: true,
+-				start: ((_listItems$ = listItems[0]) === null || _listItems$ === void 0 ? void 0 : _listItems$.number) || 1,
++				// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++				start: listItems[0].number === 0 ? 0 : listItems[0].number || 1,
+ 				typeMarker: (_listItems$2 = listItems[0]) === null || _listItems$2 === void 0 ? void 0 : _listItems$2.type,
+ 				items,
+ 				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.js b/dist/ordered-list/index.js
+index ace73267067e8c785e080cbf5bc6655a0527aa36..ae10dc002d02d87f3c7b4a5873022f4d1cfd965a 100644
 --- a/dist/ordered-list/index.js
 +++ b/dist/ordered-list/index.js
-@@ -18,10 +18,9 @@
+@@ -18,10 +18,9 @@ const ROMAN_NUMERALS = [
  ];
  const ALPHA_NUMERALS = "abcdefghijklmnopqrstuvwxyz";
  /**
@@ -274,7 +454,7 @@ diff --git a/dist/ordered-list/index.js b/dist/ordered-list/index.js
  /**
  * Convert a number to lowercase roman numerals.
  * @example toRoman(1) // 'i'
-@@ -332,6 +331,26 @@
+@@ -332,6 +331,26 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -301,7 +481,7 @@ diff --git a/dist/ordered-list/index.js b/dist/ordered-list/index.js
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -355,7 +374,7 @@
+@@ -355,7 +374,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -310,3 +490,23 @@ diff --git a/dist/ordered-list/index.js b/dist/ordered-list/index.js
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
+@@ -511,7 +530,8 @@ const OrderedList = Node.create({
+ 	markdownTokenName: "list",
+ 	parseMarkdown: (token, helpers) => {
+ 		if (token.type !== "list" || !token.ordered) return [];
+-		const startValue = token.start || 1;
++		// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++		const startValue = token.start === 0 ? 0 : token.start || 1;
+ 		const typeValue = token.typeMarker;
+ 		const content = token.items ? parseListItems(token.items, helpers) : [];
+ 		const attrs = {};
+@@ -545,7 +565,8 @@ const OrderedList = Node.create({
+ 			return {
+ 				type: "list",
+ 				ordered: true,
+-				start: ((_listItems$ = listItems[0]) === null || _listItems$ === void 0 ? void 0 : _listItems$.number) || 1,
++				// Orca patch: keep a start of 0; NaN and other falsy starts still fall back to 1.
++				start: listItems[0].number === 0 ? 0 : listItems[0].number || 1,
+ 				typeMarker: (_listItems$2 = listItems[0]) === null || _listItems$2 === void 0 ? void 0 : _listItems$2.type,
+ 				items,
+ 				raw: lines.slice(0, consumed).join("\n")

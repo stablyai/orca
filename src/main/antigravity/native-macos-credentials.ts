@@ -8,6 +8,7 @@ import {
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import { ANTIGRAVITY_KEYCHAIN_PROMPT_WAIT_MS } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { markPublishedError } from './native-file-credential-stage'
 
 function requireMacOS(): void {
   if (process.platform !== 'darwin') {
@@ -279,7 +280,8 @@ export async function readAntigravityMacOSCredential(
 
 export async function writeAntigravityMacOSCredential(
   contents: string,
-  target = nativeTarget
+  target = nativeTarget,
+  beforeWrite?: () => void
 ): Promise<void> {
   requireMacOS()
   parseAntigravityNativeCredential(contents)
@@ -294,15 +296,23 @@ export async function writeAntigravityMacOSCredential(
   if (Buffer.byteLength(input) > 4096) {
     throw new Error('Antigravity credentials exceed the macOS credential command limit.')
   }
+  beforeWrite?.()
   const result = await runSecurity(['-i'], secretWaitMs(), input)
   if (result.code !== 0 || result.timedOut || result.signal || result.outputTruncated) {
-    throw (
+    const error =
       accessFailure(result) ??
       new Error('The Antigravity macOS credential store could not be updated.')
-    )
+    // Timeout/signal/truncation after `security -i` started may already have updated the keychain item.
+    throw result.timedOut || result.signal || result.outputTruncated
+      ? markPublishedError(error)
+      : error
   }
-  const actual = await readAntigravityMacOSCredential(target)
-  if (actual?.contents !== contents) {
-    throw new Error('The Antigravity macOS credential update could not be verified.')
+  try {
+    const actual = await readAntigravityMacOSCredential(target)
+    if (actual?.contents !== contents) {
+      throw new Error('The Antigravity macOS credential update could not be verified.')
+    }
+  } catch (error) {
+    throw markPublishedError(error)
   }
 }

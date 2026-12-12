@@ -7,6 +7,7 @@ import {
   isPathContinuation,
   markdownReferenceEnd,
   remoteUrlEnd,
+  stripMarkdownTitle,
   type MarkdownValidation
 } from './markdown-reference-bounds'
 import {
@@ -61,7 +62,7 @@ const ROOT_AFTER_SPACE = new RegExp(
 const TRAILING_PUNCTUATION = /[.,;:!?]+$/
 
 function targetOf(raw: string): string {
-  const trimmed = raw.trim().replace(/\s+(?:"[^"]*"|'[^']*'|\([^)]*\))$/, '')
+  const trimmed = stripMarkdownTitle(raw.trim())
   return trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed
 }
 

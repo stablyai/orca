@@ -1,4 +1,5 @@
 import { projectHostSetupProjectionFromRepos } from '../../../../../shared/project/host-setup/project-host-setup-projection'
+import type { ProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Project, ProjectHostSetup } from '../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -65,9 +66,10 @@ type BuildNewWorkspaceProjectOptionsInput = {
   projectHostSetups: readonly ProjectHostSetup[]
   eligibleRepos: readonly Repo[]
   hosts?: readonly Pick<ExecutionHostRegistryEntry, 'id' | 'label'>[]
+  groupingSettings?: ProjectGroupingSettings
 }
 
-type BuildNewWorkspaceCreateTargetOptionsInput = BuildNewWorkspaceProjectOptionsInput & {
+export type BuildNewWorkspaceCreateTargetOptionsInput = BuildNewWorkspaceProjectOptionsInput & {
   projectGroups: readonly ProjectGroup[]
 }
 
@@ -107,7 +109,11 @@ export function buildNewWorkspaceProjectOptions(
   const eligibleRepoById = new Map(eligibleRepos.map((repo) => [repo.id, repo]))
   const hostLabelById = new Map((input.hosts ?? []).map((host) => [host.id, host.label]))
   const liveHostIds = input.hosts ? new Set(input.hosts.map((host) => host.id)) : null
-  const groupingIndex = buildProjectGroupingIndex({ projects, projectHostSetups })
+  const groupingIndex = buildProjectGroupingIndex({
+    projects,
+    projectHostSetups,
+    groupingSettings: input.groupingSettings
+  })
   const readySetupCountsByProjectId = new Map<string, number>()
   const representativeRepoByProjectId = new Map<string, Repo>()
   const setupDirectoriesByProjectId = new Map<string, ProjectSetupDirectory[]>()

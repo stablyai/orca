@@ -2,7 +2,7 @@ import { redactBrowserMetadata } from '../../../../shared/browser/browser-metada
 // List saved headless browser tabs immediately; start pages lazily on first use, never merely on host restart.
 
 import { BrowserError } from '../../../browser/browser-error'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
@@ -340,7 +340,7 @@ export class ServeBrowserTabs {
   private write(
     worktreeId: string,
     change: (
-      hostId: ExecutionHostId,
+      hostId: WorkspaceSessionPartitionId,
       session: WorkspaceSessionState
     ) => WorkspaceSessionState | null
   ): boolean {

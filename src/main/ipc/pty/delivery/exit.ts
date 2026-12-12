@@ -8,9 +8,12 @@ import {
 import { allocatePtyLifecycleSequence } from '../host-env/types'
 import { makePtyDataPayload, sendPtyDataToRenderer } from './payload'
 import { makeDroppedOutputPayload } from './pending'
+import { pendingPtyDataText } from './pending-pty-chunks'
 import { getRendererInFlightCharsForPty } from './accounting'
 import { clearFlushTimerIfIdle } from './flush'
 import type { PtyIpcSession } from '../session'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
+import { isReplacedIntentionalStop } from '../../../runtime/terminal/stop/terminal-intentional-stops'
 
 export function rememberSyntheticKillExit(
   session: PtyIpcSession,
@@ -94,7 +97,7 @@ function preparePtyExitForRenderer(
           payload.id,
           makePtyDataPayload(
             payload.id,
-            remaining.data,
+            pendingPtyDataText(remaining),
             remaining.startSeq,
             remaining.containsBackgroundOutput,
             remaining.rawLength,
@@ -113,7 +116,7 @@ function preparePtyExitForRenderer(
 
 function finalizePtyExitForRenderer(
   session: PtyIpcSession,
-  payload: { id: string; code: number; incarnationId?: string }
+  payload: { id: string; code: number; incarnationId?: string; hostLost?: true }
 ): void {
   if (!session.mainWindow || session.mainWindow.isDestroyed()) {
     session.rendererCreditBeforeExitByPty.delete(payload.id)
@@ -151,15 +154,19 @@ function finalizePtyExitForRenderer(
     ...payload,
     hostId: resolvePtyExecutionHost(payload.id),
     ...(intentionalStops.includes('reversible') ? { preserveRendererBinding: true } : {}),
-    ...(intentionalStops.includes('replaced') ? { replacedByRestart: true } : {})
+    ...(isReplacedIntentionalStop(intentionalStops) ? { replacedByRestart: true } : {})
   })
 }
 
 export function sendPtyExitToRenderer(
   session: PtyIpcSession,
-  payload: { id: string; code: number; incarnationId?: string }
+  payload: { id: string; code: number; incarnationId?: string; hostLost?: true }
 ): void {
+  session.pendingDataDropWarnedPtys.delete(payload.id)
   session.options?.onPtyExit?.(payload.id, allocatePtyLifecycleSequence())
+  if (!windowHearsPty(payload.id)) {
+    return
+  }
   const release = preparePtyExitForRenderer(session, payload)
   if (!release) {
     return
@@ -172,7 +179,7 @@ export function sendPtyExitToRenderer(
 }
 
 export function sendPtySpawnedToRenderer(session: PtyIpcSession, id: string): void {
-  if (session.mainWindow && !session.mainWindow.isDestroyed()) {
+  if (session.mainWindow && !session.mainWindow.isDestroyed() && windowHearsPty(id)) {
     session.mainWindow.webContents.send('pty:spawned', {
       id,
       incarnationId: ptyIncarnationById.get(id),

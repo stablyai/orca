@@ -167,6 +167,23 @@ export function escapedAt(text: string, index: number): boolean {
   return backslashes % 2 !== 0
 }
 
+export function stripMarkdownTitle(target: string): string {
+  const close = target.at(-1)
+  const open = close === '"' ? '"' : close === "'" ? "'" : close === ')' ? '(' : null
+  if (open === null || escapedAt(target, target.length - 1)) {
+    return target
+  }
+  for (let index = target.length - 2; index >= 1; index--) {
+    const char = target[index]
+    if ((char === open || char === close) && !escapedAt(target, index)) {
+      return char === open && MARKDOWN_URL_STOP.test(target[index - 1]!)
+        ? target.slice(0, index).trimEnd()
+        : target
+    }
+  }
+  return target
+}
+
 const PATH_CONTINUATION_BREAK = /[\n\r<>'"`|=;,]/
 const NON_COMPONENT_BEFORE_SEP = /[\s\\/([{<>'"`|=;,]/
 

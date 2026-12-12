@@ -661,4 +661,28 @@ describe('redactLocalPaths', () => {
       expect(redactLocalPaths(once)).toBe(expected)
     }
   )
+
+  it.each([
+    ["![](/Users/ada/shots/before.png 'before shot')", '`~/shots/before.png`'],
+    ["[](/Users/ada/My Docs/a.png 'dir/sub')", '`~/My Docs/a.png`'],
+    ["[deck](</Users/ada/My Docs/deck.pdf> 'Q4 deck')", 'deck (`~/My Docs/deck.pdf`)'],
+    ['![](/Users/ada/shots/before.png (before shot))', '`~/shots/before.png`'],
+    ['[deck](</Users/ada/My Docs/deck.pdf> (Q4 deck))', 'deck (`~/My Docs/deck.pdf`)'],
+    [
+      String.raw`[deck](</Users/ada/My Docs/deck.pdf> "Q4 \"final\" deck")`,
+      'deck (`~/My Docs/deck.pdf`)'
+    ],
+    [String.raw`![](/Users/ada/shots/before.png "a \"b\" c")`, '`~/shots/before.png`'],
+    [String.raw`![](/Users/ada/shots/before.png 'it\'s a shot')`, '`~/shots/before.png`'],
+    [String.raw`![](/Users/ada/shots/before.png "a\\")`, '`~/shots/before.png`'],
+    ["![](/tmp/shots/before.png 'before shot')", 'before.png'],
+    ["[](/tmp/My Docs/a.png 'dir/sub')", 'a.png'],
+    [String.raw`[deck](</tmp/My Docs/deck.pdf> "Q4 \"final\" deck")`, 'deck']
+  ])(
+    'strips single-quoted, parenthesized and escaped Markdown titles from local targets %#',
+    (input, expected) => {
+      expect(redactLocalPaths(input)).toBe(expected)
+      expect(redactLocalPaths(expected)).toBe(expected)
+    }
+  )
 })

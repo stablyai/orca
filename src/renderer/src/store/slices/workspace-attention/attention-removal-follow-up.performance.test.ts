@@ -29,7 +29,6 @@ it.each([100, 1000])('skips address derivation for %i chats on terminal dismissa
   const leafId = '2b8ea975-8113-41ae-a25c-feb50cbe084a'
   const before: AttentionRemovalSnapshot = {
     unreadTerminalTabs: { 'terminal-tab': true },
-    unreadTerminalPanes: {},
     unreadAgentCompletionPanes: {},
     tabsByWorktree: {
       'chat-worktree': [],

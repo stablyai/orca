@@ -29,8 +29,18 @@ import {
   composeDesktopCore,
   type DesktopCoreNative
 } from '../core-desktop/desktop-core-composition'
+import { WORKTREE_TRASH_SWEEP_FALLBACK_MS } from '../core-desktop/desktop-core-deferred-maintenance'
+import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
+import {
+  showMainWindowFromTray,
+  showMessageBoxOnMainWindow
+} from './main-window/main-window-actions'
+import { restartApp } from './quit/app-relaunch'
+import { readInstalledBundleChange } from './quit/installed-bundle-replacement'
+import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-host-ports'
 import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
 
 function liveBrowserGuest(browserPageId: string): Electron.WebContents | null {
   const id = browserManager.getGuestWebContentsId(browserPageId)
@@ -145,40 +155,42 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     startObservers: () => initializeMainProcessObservers(store),
     getWorkingAgentCount: () => state.agentAwakeService?.getWorkingAgentCount() ?? 0,
     startUsageBackend,
-    getDesktopWindowStatus,
-    sendTerminalSideEffects: (batch) => {
-      if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-        state.mainWindow.webContents.send('pty:sideEffect', batch)
-      }
-    },
-    attachBrowserHost: (runtime) => {
-      browserManager.setBrowserGuestStateChangedListener((worktreeId) => {
-        runtime.notifyMobileSessionTabsChanged(worktreeId)
-      })
-      // Main writes the rows of what it owns, so a window page's live fields reach them from here.
-      browserManager.setWindowPageRowChangedListener(
-        ORCA_LAYOUT_OWNER_IS_MAIN
-          ? (worktreeId) => runtime.windowBrowserPageChanged(worktreeId)
-          : null
-      )
-      runtime.setBrowserTabLiveRowReader((tabId, pageId) =>
-        readBrowserTabLiveRowFields(browserManager, liveBrowserGuest, tabId, pageId)
-      )
-      browserManager.setOffscreenTabOpener(async (request) => {
-        const { openOffscreenBrowserPageLink } =
-          await import('../runtime/browser/commands/offscreen-browser-page-link')
-        return openOffscreenBrowserPageLink(
-          (params, caller) => runtime.browserTabCreate(params, caller),
-          request
-        )
-      })
-      browserManager.setServerPagePopupPresenter((popup) => {
-        void runtime.showServerPagePopupToClient(popup).catch((error: unknown) => {
-          console.warn('[browser] could not show a page popup to its client:', error)
+    desktopHost: createElectronRuntimeDesktopHostPorts({
+      getDesktopWindowStatus,
+      sendTerminalSideEffects: (batch) => {
+        if (state.mainWindow && !state.mainWindow.isDestroyed() && windowHearsPty(batch.ptyId)) {
+          state.mainWindow.webContents.send('pty:sideEffect', batch)
+        }
+      },
+      attachBrowserHost: (runtime) => {
+        browserManager.setBrowserGuestStateChangedListener((worktreeId) => {
+          runtime.notifyMobileSessionTabsChanged(worktreeId)
         })
-      })
-      browserSessionRegistry.onProfilesChanged = () => runtime.notifyBrowserProfilesChanged()
-    },
+        // Main writes the rows of what it owns, so a window page's live fields reach them from here.
+        browserManager.setWindowPageRowChangedListener(
+          ORCA_LAYOUT_OWNER_IS_MAIN
+            ? (worktreeId) => runtime.windowBrowserPageChanged(worktreeId)
+            : null
+        )
+        runtime.setBrowserTabLiveRowReader((tabId, pageId) =>
+          readBrowserTabLiveRowFields(browserManager, liveBrowserGuest, tabId, pageId)
+        )
+        browserManager.setOffscreenTabOpener(async (request) => {
+          const { openOffscreenBrowserPageLink } =
+            await import('../runtime/browser/commands/offscreen-browser-page-link')
+          return openOffscreenBrowserPageLink(
+            (params, caller) => runtime.browserTabCreate(params, caller),
+            request
+          )
+        })
+        browserManager.setServerPagePopupPresenter((popup) => {
+          void runtime.showServerPagePopupToClient(popup).catch((error: unknown) => {
+            console.warn('[browser] could not show a page popup to its client:', error)
+          })
+        })
+        browserSessionRegistry.onProfilesChanged = () => runtime.notifyBrowserProfilesChanged()
+      }
+    }),
     createAgentBrowserBridge: async (onTabsChanged) => {
       const { AgentBrowserBridge: Ctor } =
         await import('../browser/agent-browser/agent-browser-bridge')
@@ -197,6 +209,41 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     startThemeAndSpeech: (fallbackMs) => startThemeAndSpeech(store, fallbackMs),
     startCrashObservers: startProcessCrashObservers
   }
+}
+
+function startInstalledBundleReplacedWatch(fallbackMs: number): void {
+  if (!app.isPackaged) {
+    return
+  }
+  runAfterFirstWindowShown(() => {
+    void import('./quit/installed-bundle-replaced-prompt')
+      .then(({ createInstalledBundleReplacedWatch }) => {
+        const watch = createInstalledBundleReplacedWatch({
+          readChange: readInstalledBundleChange,
+          isQuitting: () => state.isQuitting || isNativeUpdateInstallUnderWay(),
+          showMessageBox: (options) => {
+            if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+              showMainWindowFromTray()
+            }
+            return showMessageBoxOnMainWindow(options)
+          },
+          restart: () => {
+            void restartApp('installed-bundle-replaced').catch((error: unknown) => {
+              console.warn('[app] Failed to restart for replaced bundle:', error)
+            })
+          },
+          recordBreadcrumb: (change) =>
+            recordDurableCrashBreadcrumb('installed_bundle_replaced', {
+              runningVersion: change.runningVersion,
+              installedVersion: change.installedVersion
+            })
+        })
+        app.on('browser-window-focus', watch.onAppFocused)
+      })
+      .catch((error: unknown) =>
+        console.warn('[startup] Could not load installed bundle replaced watch:', error)
+      )
+  }, fallbackMs)
 }
 
 export async function initializeReadyRuntimeServices(): Promise<void> {
@@ -225,4 +272,6 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     native: desktopCoreNative(store),
     registerCleanup: (cleanup) => app.once('will-quit', cleanup)
   })
+  // Offer a restart once the bundle on disk stops matching this process, before a lazy chunk fails.
+  startInstalledBundleReplacedWatch(WORKTREE_TRASH_SWEEP_FALLBACK_MS)
 }

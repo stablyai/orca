@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   readAntigravityMacOSCredential,
+  readAntigravityMacOSCredentialPresence,
   readAntigravityMacOSCredentialRevision,
   writeAntigravityMacOSCredential,
   type AntigravityKeychainRevision
@@ -38,26 +39,44 @@ const CONFLICT =
 
 function hostKeyring(): {
   read: () => Promise<AntigravityNativeCredential | null>
-  write: (contents: string) => Promise<void>
+  write: (contents: string, beforeWrite?: () => void) => Promise<void>
   /** Only where reading the secret can raise a dialog: the Linux keyring refuses when locked. */
   revision?: () => Promise<AntigravityKeychainRevision | null>
 } {
   if (process.platform === 'darwin') {
     return {
       read: () => readAntigravityMacOSCredential(),
-      write: writeAntigravityMacOSCredential,
+      write: (contents, beforeWrite) =>
+        writeAntigravityMacOSCredential(contents, undefined, beforeWrite),
       revision: readAntigravityMacOSCredentialRevision
     }
   }
   if (process.platform === 'linux') {
-    return { read: readAntigravityLinuxCredential, write: writeAntigravityLinuxCredential }
+    return {
+      read: readAntigravityLinuxCredential,
+      write: (contents, beforeWrite) => writeAntigravityLinuxCredential(contents, beforeWrite)
+    }
   }
   throw new Error('Native Antigravity account switching is not supported on this host.')
 }
 
-/** agy writes this after a keyring timeout and may read its file store for a while after. */
+// agy keeps to its token file this long after a keyring timeout, then removes the marker and retries.
+const KEYRING_FALLBACK_MS = 60 * 60_000
+
+/** agy writes this after a keyring timeout and reads only its file store until it expires. */
 export function antigravityKeyringFallbackMarker(home: string): string {
   return join(home, '.gemini', 'antigravity-cli', 'cache', 'antigravity-keyring-unavailable')
+}
+
+/** `active` while agy reads only its token file; `expired` once agy would retry the keyring. */
+export async function readAntigravityKeyringFallback(
+  home: string
+): Promise<'active' | 'expired' | null> {
+  const marker = await stat(antigravityKeyringFallbackMarker(home)).catch(() => null)
+  if (!marker) {
+    return null
+  }
+  return Date.now() - marker.mtimeMs < KEYRING_FALLBACK_MS ? 'active' : 'expired'
 }
 
 export function createAntigravityHostCredentialBackend(home: string): AntigravityCredentialBackend {
@@ -74,31 +93,32 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   }
   const keyring = hostKeyring()
   const marker = antigravityKeyringFallbackMarker(home)
-  async function refuseMarker() {
-    if (await markerPresent(marker)) {
-      throw new Error(
-        'Antigravity has a keyring fallback marker; Orca cannot verify which credential store agy will use.'
-      )
-    }
-  }
+  const fileStoreOnly = async () => (await readAntigravityKeyringFallback(home)) === 'active'
   async function read() {
-    await refuseMarker()
-    return (await keyring.read()) ?? (await file.read())
+    return ((await fileStoreOnly()) ? null : await keyring.read()) ?? (await file.read())
   }
   const { revision } = keyring
   return {
+    automaticSelection: async () =>
+      process.platform !== 'darwin' ||
+      (await readAntigravityMacOSCredentialPresence()) !== 'locked',
     read,
     ...(revision
       ? {
           async readWithoutPrompt() {
-            await refuseMarker()
-            const item = await revision()
+            const item = (await fileStoreOnly()) ? null : await revision()
             // With no keychain item agy uses its token file, which reads without a prompt.
             return item ?? { credential: await file.read() }
           }
         }
       : {}),
-    async write(contents, expected) {
+    async write(contents, expected, beforeWrite) {
+      // agy returns to the keyring once the marker expires, so a switch saved now may not hold.
+      if (await markerPresent(marker)) {
+        throw new Error(
+          'Antigravity has a keyring fallback marker; Orca cannot verify which credential store agy will use.'
+        )
+      }
       if ((await read())?.contents !== (expected ?? undefined)) {
         throw new Error(CONFLICT)
       }
@@ -110,9 +130,9 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
         if (native.contents !== expected) {
           throw new Error(CONFLICT)
         }
-        await keyring.write(contents)
+        await keyring.write(contents, beforeWrite)
       } else {
-        await file.write(contents, expected)
+        await file.write(contents, expected, beforeWrite)
       }
       try {
         if ((await read())?.contents !== contents) {

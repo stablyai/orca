@@ -1,3 +1,5 @@
+import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
+import type { CreateOrAttachReply } from './daemon-pty-provider-sequence'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { ColdRestorePayload } from '../../history/restoration/cold-restore-payload-cache'
@@ -151,7 +153,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     const requestCreateOrAttach = async (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
-    ): Promise<CreateOrAttachResult> => {
+    ): Promise<CreateOrAttachReply> => {
       const { opts } = context
       if (opts.signal?.aborted) {
         throw new Error('client_disconnected')
@@ -194,6 +196,8 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
           ? { agentSessionEnsure: opts.agentSessionEnsure }
           : {})
       }
+      // A reply settles only on the connection that carried its request.
+      const answeringConnection = daemonConnectionOrdinal(this.client)
       const created = await (opts.signal
         ? this.client.request<CreateOrAttachResult>(
             'createOrAttach',
@@ -202,7 +206,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
             opts.signal
           )
         : this.client.request<CreateOrAttachResult>('createOrAttach', payload))
-      return created
+      return { ...created, answeringConnection }
     }
 
     let historySeedUnavailable = false

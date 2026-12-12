@@ -255,6 +255,15 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
       {displayLabel}
     </span>
   )
+  // Why: "+N" shows the hidden child count when collapsed; it sits left of the model chip so the chip column stays aligned.
+  const childCountBadge = hasChildDisclosure && !childAgentsExpanded && (
+    <span className="inline-flex shrink-0 items-center gap-0.5 text-3xs font-normal leading-none text-muted-foreground/70 tabular-nums">
+      {collapsedChildAgentsState && (
+        <AgentStateDot state={collapsedChildAgentsState} size="sm" tooltipSide="right" />
+      )}
+      <span aria-hidden>+{childAgentCount}</span>
+    </span>
+  )
 
   return (
     // Why: no role="button" — nested interactive children (buttons, tooltip triggers) would violate ARIA nesting rules.
@@ -345,6 +354,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
           // Why: title and chip split only what the fixed controls leave, so neither can push out the Send button.
           <span className="flex min-w-0 flex-1 items-center gap-1.5">
             {label}
+            {childCountBadge}
             <span
               className="min-w-0 max-w-24 truncate font-mono text-3xs text-muted-foreground/70"
               title={model}
@@ -353,16 +363,10 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
             </span>
           </span>
         ) : (
-          label
-        )}
-        {/* Why: "+N" badge shows the hidden child count when collapsed; redundant once children are expanded below. */}
-        {hasChildDisclosure && !childAgentsExpanded && (
-          <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-normal leading-none text-muted-foreground/70 tabular-nums">
-            {collapsedChildAgentsState && (
-              <AgentStateDot state={collapsedChildAgentsState} size="sm" tooltipSide="right" />
-            )}
-            <span aria-hidden>+{childAgentCount}</span>
-          </span>
+          <>
+            {label}
+            {childCountBadge}
+          </>
         )}
         <DashboardAgentRowTrailingControls
           paneKey={agent.paneKey}

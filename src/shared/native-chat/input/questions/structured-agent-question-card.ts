@@ -58,7 +58,8 @@ export function structuredQuestionAnswers(
       }),
       ...(other !== undefined && (other.length > 0 || question.freeTextInput?.allowEmpty)
         ? { other }
-        : {})
+        : {}),
+      ...(selection?.attachments?.length ? { attachments: selection.attachments } : {})
     }
   })
   return answers.some((answer, index) => isAgentSessionQuestionAnswered(questions[index]!, answer))

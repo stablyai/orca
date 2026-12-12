@@ -1,3 +1,5 @@
+import type { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
+import type { HostSessionRouting, SessionApi } from './workspace-session-host-persistence'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -8,7 +10,10 @@ import type {
   WorkspaceSessionSetOptions,
   WorkspaceSessionSetResult
 } from '../../../../../shared/workspace-session/desktop-relay-write'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type {
+  WorkspaceSessionPatch,
+  WorkspaceSessionState
+} from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { nonLocalHostSessionEntries, type HostSessionSlices } from './workspace-session-host-split'
 import type { SessionRelevantField } from './workspace-session'
 import { carriedRelayAnswer, type CarriedRelayStatus } from './workspace-session-host-entries-write'
@@ -30,6 +35,23 @@ export function relayWriteOutcome(
   return result?.skipped.length || result?.refused.length
     ? { pendingFields: SEAM_RELAY_RETRY_FIELDS }
     : undefined
+}
+
+export function planAcknowledgedHostPatch(
+  api: SessionApi,
+  slices: HostSessionSlices,
+  relays: DesktopRelayWrite | null,
+  acknowledged: AcknowledgedWorkspaceSessionEntries | undefined,
+  routing: HostSessionRouting,
+  inputs: readonly SessionRelevantField[],
+  patch: WorkspaceSessionPatch
+) {
+  const hosts = acknowledged && api.patchEntries ? slicedHostIds(slices) : null
+  return {
+    relayPlan: relays && planDesktopRelayWrite(api, relays, hosts ?? new Set()),
+    settleAcknowledgement:
+      hosts && acknowledged?.prepareWholeWrite(routing, inputs, patch, hosts, slices)
+  }
 }
 
 /** One save's relay write, narrowed once: hosts that ride with their entries patch, and the rest

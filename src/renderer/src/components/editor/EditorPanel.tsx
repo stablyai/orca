@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { withSharedVisualImages } from '@/components/native-chat/media/visuals/native-chat-visual-share'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
@@ -51,10 +52,14 @@ function EditorPanelInner({
   markdownAnnotationsEnabled?: boolean
 } = {}): React.JSX.Element | null {
   const openFiles = useAppStore((s) => s.openFiles)
-  const globalActiveFileId = useAppStore((s) => s.activeFileId)
-  const activeFileId = activeFileIdProp ?? globalActiveFileId
+  const activeFileId = useAppStore((s) => activeFileIdProp ?? s.activeFileId)
   const activeViewStateId = activeViewStateIdProp ?? activeFileId
   const activeFile = openFiles.find((f) => f.id === activeFileId) ?? null
+  const markdownDocumentStateFileId = activeFile
+    ? activeFile.mode === 'markdown-preview'
+      ? (activeFile.markdownPreviewSourceFileId ?? activeFile.filePath)
+      : activeFile.id
+    : null
   const activeWorktreeId = activeFile?.worktreeId
   const canOpenWorkspaceFileBrowser = useAppStore((s) =>
     activeWorktreeId && activeFile
@@ -79,9 +84,17 @@ function EditorPanelInner({
   const editorViewMode = useAppStore((s) => s.editorViewMode)
   const setEditorViewMode = useAppStore((s) => s.setEditorViewMode)
   const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
-  const markdownFrontmatterVisible = useAppStore((s) => s.markdownFrontmatterVisible)
+  const isMarkdownFrontmatterVisible = useAppStore((s) =>
+    markdownDocumentStateFileId
+      ? (s.markdownFrontmatterVisible[markdownDocumentStateFileId] ?? true)
+      : true
+  )
   const setMarkdownFrontmatterVisible = useAppStore((s) => s.setMarkdownFrontmatterVisible)
-  const markdownTableOfContentsVisible = useAppStore((s) => s.markdownTableOfContentsVisible)
+  const isMarkdownTableOfContentsVisible = useAppStore((s) =>
+    markdownDocumentStateFileId
+      ? (s.markdownTableOfContentsVisible[markdownDocumentStateFileId] ?? false)
+      : false
+  )
   const setMarkdownTableOfContentsVisible = useAppStore((s) => s.setMarkdownTableOfContentsVisible)
   const clearUntitled = useAppStore((s) => s.clearUntitled)
   const editorDraftSelector = useMemo(
@@ -282,14 +295,13 @@ function EditorPanelInner({
     renameDialogFileOffClient ||
     (renameDialogFile ? getConnectionId(renameDialogFile.worktreeId) : null)
   )
-  const markdownDocumentStateFileId =
-    activeFile.mode === 'markdown-preview'
-      ? (activeFile.markdownPreviewSourceFileId ?? activeFile.filePath)
-      : activeFile.id
+  const activeMarkdownDocumentStateFileId = markdownDocumentStateFileId ?? activeFile.id
   let activeDocumentContent: string | null = null
   if (activeFile.mode === 'markdown-preview') {
     activeDocumentContent =
-      editorDrafts[markdownDocumentStateFileId] ?? fileContents[activeFile.id]?.content ?? null
+      editorDrafts[activeMarkdownDocumentStateFileId] ??
+      fileContents[activeFile.id]?.content ??
+      null
   } else if (activeFile.mode === 'edit') {
     activeDocumentContent =
       editorDrafts[activeFile.id] ?? fileContents[activeFile.id]?.content ?? null
@@ -300,24 +312,27 @@ function EditorPanelInner({
     activeDocumentContent &&
     extractFrontMatter(activeDocumentContent)
   )
-  // The map stores only per-file hide overrides; frontmatter is visible by default.
-  const isMarkdownFrontmatterVisible =
-    markdownFrontmatterVisible[markdownDocumentStateFileId] ?? true
-  const isMarkdownTableOfContentsVisible =
-    markdownTableOfContentsVisible[markdownDocumentStateFileId] ?? false
   const artifactContentType = editorArtifactContentType(activeFile.filePath, model.isMarkdown)
   const createActiveArtifactRequest =
     activeDocumentContent === null || artifactContentType === null
       ? undefined
-      : () =>
-          Promise.resolve(
-            createCurrentEditorArtifactRequest(
-              activeFile,
-              markdownDocumentStateFileId,
-              activeDocumentContent ?? '',
-              artifactContentType
-            )
+      : () => {
+          const request = createCurrentEditorArtifactRequest(
+            activeFile,
+            activeMarkdownDocumentStateFileId,
+            activeDocumentContent ?? '',
+            artifactContentType
           )
+          const target = getRuntimeTargetForFileOwner(
+            useAppStore.getState(),
+            activeFile.worktreeId,
+            activeFile.runtimeEnvironmentId
+          )
+          // A chat visual opened here shares with its images, as from the chat.
+          return target
+            ? withSharedVisualImages(request, { target, path: activeFile.filePath })
+            : Promise.resolve(request)
+        }
 
   return (
     <EditorCommandOwnerContext value={isCmdSaveOwner}>
@@ -352,13 +367,13 @@ function EditorPanelInner({
           onEditorToggleChange={handleEditorToggleChange}
           onToggleMarkdownTableOfContents={() =>
             setMarkdownTableOfContentsVisible(
-              markdownDocumentStateFileId,
+              activeMarkdownDocumentStateFileId,
               !isMarkdownTableOfContentsVisible
             )
           }
           onToggleMarkdownFrontmatter={() =>
             setMarkdownFrontmatterVisible(
-              markdownDocumentStateFileId,
+              activeMarkdownDocumentStateFileId,
               !isMarkdownFrontmatterVisible
             )
           }
@@ -374,7 +389,7 @@ function EditorPanelInner({
           onReloadContent={reloadContent}
           onReloadFromDisk={reloadFromDisk}
           onCloseMarkdownTableOfContents={() =>
-            setMarkdownTableOfContentsVisible(markdownDocumentStateFileId, false)
+            setMarkdownTableOfContentsVisible(activeMarkdownDocumentStateFileId, false)
           }
           onCloseRenameDialog={closeRenameDialog}
           onRenameConfirm={handleRenameConfirm}

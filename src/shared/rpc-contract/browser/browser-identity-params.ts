@@ -1,11 +1,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { requiredString } from '../rpc-param-primitives'
 
 export const ProfileCreate = lazyZodSchema(() =>
   z
     .object({
-      label: requiredString('Missing required --label'),
+      label: z.string('Missing required --label').trim().min(1, 'Missing required --label'),
       // Reject unknown scopes rather than silently coercing to isolated (#1397).
       scope: z.enum(['isolated', 'imported']),
       userAgentMode: z.unknown().optional()

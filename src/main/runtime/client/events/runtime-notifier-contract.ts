@@ -45,6 +45,8 @@ import type {
   AgentPaneActivityChange
 } from '../../../../shared/agent-status/presentation/agent-list-status'
 
+export type FocusEditorTabOptions = { userInitiated: true } | { inPlace: true }
+
 export type RuntimeNotifier = {
   automationsChanged?(payload: {
     selector?: { kind: 'self' } | { kind: 'ssh'; targetId: string } | { kind: 'orphan' }
@@ -126,7 +128,7 @@ export type RuntimeNotifier = {
   /** A draft main was to paste into a window tab's agent never landed: the window says so. */
   startupDraftNotPasted?(event: StartupDraftNotPastedEvent): void
   /** A launch's recipe when no reveal carried it, so resume can replay it. */
-  rememberLaunchRecipe?(recipe: PaneLaunchRecipe): void
+  rememberLaunchRecipe?(recipe: PaneLaunchRecipe, worktreeId: string): void
   /** A terminal worker's restart resume now waits on a person beside the cut chats. */
   restartOffersChanged?(): void
   resolveLegacyWorkerTerminalRecovery?(
@@ -138,17 +140,24 @@ export type RuntimeNotifier = {
   splitTerminal(
     tabId: string,
     paneRuntimeId: number,
-    opts: Omit<RendererTerminalSplitRequest, 'tabId' | 'paneRuntimeId'>
+    opts: Omit<RendererTerminalSplitRequest, 'tabId' | 'paneRuntimeId'> & { worktreeId: string }
   ): void
-  /** `recordInteraction: false` marks a title the host applied, not one the user typed. */
-  renameTerminal(tabId: string, title: string | null, options?: { recordInteraction: false }): void
+  /** `recordInteraction: false` marks a title the host applied, not one the user typed. Tab acts
+   *  name their tab's workspace, which the window guard reads (window-relay-guard.ts). */
+  renameTerminal(
+    tabId: string,
+    title: string | null,
+    worktreeId: string,
+    options?: { recordInteraction: false }
+  ): void
   /** False when the window could not be reached; absent on notifiers that predate pane titles. */
-  setPaneTitle?(tabId: string, leafId: string, title: string | null): boolean
+  setPaneTitle?(tabId: string, leafId: string, title: string | null, worktreeId: string): boolean
   focusTerminal(tabId: string, worktreeId: string, leafId?: string | null): boolean | void
   /** Raises the window onto a pane it shows; resolves false when the window does not know the worktree. */
   revealTerminalPane?(target: TerminalPaneRevealTarget): Promise<boolean>
-  /** `userInitiated` lets a chat tab move the window to another worktree. */
-  focusEditorTab?(tabId: string, worktreeId: string, options?: { userInitiated: true }): void
+  /** `userInitiated` lets a chat tab move the window to another worktree; `inPlace` selects it in its own
+   *  worktree without showing that worktree. */
+  focusEditorTab?(tabId: string, worktreeId: string, options?: FocusEditorTabOptions): void
   closeSessionTab?(tabId: string, worktreeId: string): void | Promise<void>
   moveSessionTab?(worktreeId: string, move: RuntimeMobileSessionTabMove): void
   /** The window moves a client's pane to a new tab, since it owns the layout; rejects when it cannot answer. */
@@ -176,11 +185,12 @@ export type RuntimeNotifier = {
     oldPath?: string
   ): void
   /** Closes the whole tab. */
-  closeTerminal(tabId: string): void
+  closeTerminal(tabId: string, worktreeId: string): void
   /** Drops one split pane main already closed; never closes its tab. */
-  closeTerminalPane?(tabId: string, leafId: string): void
+  closeTerminalPane?(tabId: string, leafId: string, worktreeId: string): void
   closeTerminalTab?(
     tabId: string,
+    worktreeId: string,
     options?: { localPtyTeardownOwnedExternally?: boolean; force?: boolean }
   ): Promise<void>
   /** A sleep main runs, for the window to follow; optional as only the real bridge wires it. */
@@ -206,7 +216,8 @@ export type RuntimeNotifier = {
   terminalDriverChanged(ptyId: string, driver: RuntimeTerminalDriverState): void
   nativeChatLaunchDraftResolved?(
     tabId: string,
-    resolution: { text: string; createdAt: number }
+    resolution: { text: string; createdAt: number },
+    worktreeId: string
   ): void
   browserDriverChanged?(browserPageId: string, driver: RuntimeTerminalDriverState): void
   browserRemoteViewersChanged?(browserPageId: string, hasRemoteViewers: boolean): void

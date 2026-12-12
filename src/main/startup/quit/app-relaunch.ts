@@ -3,13 +3,34 @@ import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { runWithLaunchPath } from '../shell-environment/hydrate-shell-path'
 import { getWindowsAdministratorRelaunchOptions } from '../../windows/windows-administrator-restart'
+import { appImageAwareRelaunch } from './appimage-aware-relaunch'
 import { BACKGROUND_OPEN_ARG } from '../../../shared/app-lifecycle/launch/background-open-argv'
+import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { writeRuntimeRestartMarker } from '../../runtime/rpc/server/runtime-restart-marker-file'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
+import type { Store } from '../../persistence/loading-store/store'
+import { withinProfilePersistenceDeadline } from '../../orca-profiles/storage/profile-persistence-deadline'
+import { quitProcess } from './process-quit-request'
+
+let beforeRelaunchHook: (() => void | Promise<void>) | undefined
+
+export function setBeforeRelaunchHook(hook: (() => void | Promise<void>) | undefined): void {
+  beforeRelaunchHook = hook
+}
+
+/** Restart through normal quit so daemon terminals survive for reattachment; main-owned prompts share this with app:restart. */
+export async function restartApp(reason: AppRelaunchReason): Promise<void> {
+  relaunchApp(reason)
+  await runBeforeRelaunchCleanup(beforeRelaunchHook)
+  await announceRuntimeRelaunch()
+  // Normal quit flushes daemon checkpoints and telemetry.
+  setTimeout(quitProcess, 150)
+}
 
 export type AppRelaunchReason =
   | 'admin-restart'
   | 'gpu-fallback'
+  | 'installed-bundle-replaced'
   | 'profile-switch'
   | 'profile-transfer'
   | 'renderer-request'
@@ -23,7 +44,50 @@ export function relaunchApp(
 ): void {
   // Persist the cause before relaunch can exit this process.
   recordDurableCrashBreadcrumb('app_relaunch_requested', { ...data, reason })
-  runWithLaunchPath(() => app.relaunch(options ?? defaultRelaunchOptions()))
+  try {
+    if (!runWithLaunchPath(() => appImageAwareRelaunch(options ?? defaultRelaunchOptions()))) {
+      throw new Error('Orca could not register the relaunch')
+    }
+  } catch (error) {
+    const cause = error instanceof Error ? error.name : typeof error
+    recordDurableCrashBreadcrumb('app_relaunch_failed', { reason }, cause)
+    throw error
+  }
+}
+
+/** For restarts that quit either way: a failure is already recorded, so the caller quits without relaunching. */
+export function relaunchAppIfPossible(
+  reason: AppRelaunchReason,
+  data?: CrashReportBreadcrumbData
+): void {
+  try {
+    relaunchApp(reason, data)
+  } catch {
+    // relaunchApp recorded app_relaunch_failed.
+  }
+}
+
+/** Commits a relaunch that relaunchApp already registered. */
+export function scheduleAppRelaunchExit(
+  store: Pick<Store, 'flushPendingOrThrowAsync'>,
+  beforeExit: () => void
+): void {
+  setTimeout(async () => {
+    await runBeforeRelaunchCleanup(beforeExit)
+    // The relay can accept settings writes between the preflight save and the committed fence.
+    await runBeforeRelaunchCleanup(() =>
+      withinProfilePersistenceDeadline(
+        (signal) =>
+          store.flushPendingOrThrowAsync({
+            drainToStableGeneration: false,
+            trackedOnly: true,
+            signal
+          }),
+        WILL_QUIT_TEARDOWN_DEADLINE_MS
+      )
+    )
+    app.exit(0)
+  }, 150)
 }
 
 // The user restarted Orca, so the new window comes forward even when `orca open` started this one.

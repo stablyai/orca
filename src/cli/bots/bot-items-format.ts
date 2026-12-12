@@ -133,7 +133,7 @@ function snoozedUntil(item: BotItem, now: number): string | null {
 
 export function formatBotItemRow(item: BotItem, now: number): string {
   const what = [
-    item.title,
+    titleLine(item),
     ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),
     ...linkSummary(item.links)
   ].join(' · ')
@@ -187,7 +187,12 @@ function shownLinkLines(links: readonly BotItemLinkView[]): string[] {
 }
 
 function eventLine(event: BotItemEvent): string | null {
-  const who = event.actor.kind === 'bot' ? '' : event.actor.kind === 'owner' ? 'Owner: ' : 'Orca: '
+  const who =
+    event.actor.kind === 'bot'
+      ? ''
+      : event.actor.kind === 'owner'
+        ? `${event.actor.person?.name.replace(/\s+/g, ' ').trim() || 'Owner'}: `
+        : 'Orca: '
   const data = event.data
   const words = (() => {
     switch (event.kind) {

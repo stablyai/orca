@@ -33,14 +33,7 @@ import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
 import { readTerminalCursorLineContext } from '../../../shared/terminal/input/terminal-cursor-line-context'
 import type { TerminalGridReadOptions } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
-import {
-  isHeadlessCursorOnEmptyPromptLine,
-  readHeadlessTerminalRows,
-  readHeadlessTerminalBottomLines,
-  readHeadlessTerminalLines,
-  readHeadlessTerminalVisibleRange,
-  type HeadlessTerminalRow
-} from './headless-terminal-rows'
+import * as emulatorRows from './headless-terminal-rows'
 
 /** windowsPty: ConPTY repaints its own grid after a resize, so growing rows must not pull scrollback. */
 export type HeadlessEmulatorOptions = Pick<ITerminalOptions, 'windowsPty'> & {
@@ -52,6 +45,7 @@ export type HeadlessEmulatorOptions = Pick<ITerminalOptions, 'windowsPty'> & {
   pathFlavor?: 'posix' | 'win32'
   remotePosixFileUriAuthority?: boolean
   wslDistro?: string
+  uncHost?: string | null
 }
 
 export type HeadlessEmulatorWriteOptions = {
@@ -67,7 +61,7 @@ type TerminalWithSynchronousWrite = Terminal & { _core?: { writeSync?: (data: st
 
 export class HeadlessEmulator {
   protected terminal: Terminal
-  protected serializer: SerializeAddon
+  private _serializer: SerializeAddon | null = null
   private oscText: TerminalOscCwdTitleScanner
   private readonly pathFlavor?: 'posix' | 'win32'
   private readonly remotePosixFileUriAuthority: boolean
@@ -88,7 +82,8 @@ export class HeadlessEmulator {
     this.oscText = new TerminalOscCwdTitleScanner({
       pathFlavor: this.pathFlavor,
       remotePosixAuthority: this.remotePosixFileUriAuthority,
-      wslDistro: opts.wslDistro
+      wslDistro: opts.wslDistro,
+      uncHost: opts.uncHost
     })
     this.terminal = new Terminal({
       cols: opts.cols,
@@ -101,8 +96,6 @@ export class HeadlessEmulator {
       windowsPty: opts.windowsPty ?? {}
     })
 
-    this.serializer = new SerializeAddon()
-    this.terminal.loadAddon(this.serializer)
     trackModifyOtherKeys(this.terminal)
     trackProtectedContent(this.terminal)
 
@@ -115,6 +108,14 @@ export class HeadlessEmulator {
     if (this.onQueryReply) {
       this.terminal.onData((reply) => this.emitQueryReply(reply))
     }
+  }
+
+  protected get serializer(): SerializeAddon {
+    if (!this._serializer) {
+      this._serializer = new SerializeAddon()
+      this.terminal.loadAddon(this._serializer)
+    }
+    return this._serializer
   }
 
   /** ConPTY 1.22+ blocks at spawn awaiting a DA1 reply. */
@@ -155,6 +156,11 @@ export class HeadlessEmulator {
     this.terminal.options.cursorStyle = attributes.cursorStyle
     this.terminal.options.cursorBlink = attributes.cursorBlink
     this.viewAttributeResponder?.clearColorOverrides()
+  }
+
+  /** OSC 4/10/11/12 state a restore must apply; snapshots drop palette mutations. */
+  get colorState(): ReturnType<TerminalViewAttributeResponder['exportColorState']> {
+    return this.viewAttributeResponder?.exportColorState()
   }
 
   /** Restore kitty flags without allowing query replies. */
@@ -288,23 +294,23 @@ export class HeadlessEmulator {
   }
 
   isCursorOnEmptyPromptLine(): boolean {
-    return isHeadlessCursorOnEmptyPromptLine(this.terminal)
+    return emulatorRows.isHeadlessCursorOnEmptyPromptLine(this.terminal)
   }
 
   getVisibleLines(): string[] {
-    return readHeadlessTerminalLines(this.terminal)
+    return emulatorRows.readHeadlessTerminalLines(this.terminal)
   }
 
   getBottomVisibleLines(maxNonBlank: number, maxRows: number): string[] {
-    return readHeadlessTerminalBottomLines(this.terminal, maxNonBlank, maxRows)
+    return emulatorRows.readHeadlessTerminalBottomLines(this.terminal, maxNonBlank, maxRows)
   }
 
-  getVisibleRows(options?: TerminalGridReadOptions): HeadlessTerminalRow[] {
-    return readHeadlessTerminalRows(this.terminal, undefined, options)
+  getVisibleRows(options?: TerminalGridReadOptions): emulatorRows.HeadlessTerminalRow[] {
+    return emulatorRows.readHeadlessTerminalRows(this.terminal, undefined, options)
   }
 
-  getBufferTailRows(limit: number): HeadlessTerminalRow[] {
-    return readHeadlessTerminalRows(this.terminal, limit)
+  getBufferTailRows(limit: number): emulatorRows.HeadlessTerminalRow[] {
+    return emulatorRows.readHeadlessTerminalRows(this.terminal, limit)
   }
 
   get isSynchronizedOutput(): boolean {
@@ -312,7 +318,7 @@ export class HeadlessEmulator {
   }
 
   getVisibleBufferRange() {
-    return readHeadlessTerminalVisibleRange(this.terminal)
+    return emulatorRows.readHeadlessTerminalVisibleRange(this.terminal)
   }
 
   getCursorLineContext(rowsAbove = this.terminal.rows, options?: TerminalGridReadOptions) {
@@ -320,7 +326,7 @@ export class HeadlessEmulator {
   }
 
   getBufferTailLines(limit: number): string[] {
-    return readHeadlessTerminalLines(this.terminal, limit)
+    return emulatorRows.readHeadlessTerminalLines(this.terminal, limit)
   }
 
   captureExtraSuspendState(): HeadlessEmulatorExtraSuspendState {

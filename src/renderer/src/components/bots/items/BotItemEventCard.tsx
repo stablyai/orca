@@ -13,6 +13,8 @@ import {
   UserRoundPen
 } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   botItemEventAssignee,
@@ -25,7 +27,7 @@ import {
 } from '../../../../../shared/bots/bot-items'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
-import { BotItemBotNamesContext } from './BotItemAssigneeMenu'
+import { BotItemBotNamesContext, botItemOwnerAssigneeLabel } from './BotItemAssigneeMenu'
 import { botItemStatusName } from './bot-item-status-name'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
@@ -97,32 +99,31 @@ function editedFields(data: BotItemEvent['data']): [string, unknown][] {
   return Object.entries(typeof data.fields === 'object' && data.fields !== null ? data.fields : {})
 }
 
-function assigneeLabel(v: unknown, names: ReadonlyMap<string, string>, t: Translate): string {
+function assigneeLabel(
+  v: unknown,
+  names: ReadonlyMap<string, string>,
+  t: Translate,
+  bot: Bot
+): string {
   const a = botItemEventAssignee(v)
   return !a
     ? ''
     : a.kind === 'owner'
-      ? t('bots.items.assignee.you', 'You')
+      ? botItemOwnerAssigneeLabel(bot, t)
       : (a.botId && names.get(a.botId)) ||
         a.name ||
         t('bots.items.activity.anotherAgent', 'Another agent')
 }
 
-function eventActorName(
-  e: BotItemEvent,
-  item: BotItem,
-  names: ReadonlyMap<string, string>,
-  t: Translate
-) {
-  if (e.actor.kind === 'bot' && e.actor.botId !== item.owner.botId) {
-    const from = e.kind === 'reassigned' ? botItemEventAssignee(e.data.from) : null
-    const id = e.actor.botId
-    const name = names.get(id) ?? (from?.kind === 'bot' && from.botId === id ? from.name : null)
-    if (name) {
-      return name
-    }
+function otherBotName(e: BotItemEvent, item: BotItem, names: ReadonlyMap<string, string>) {
+  if (e.actor.kind !== 'bot' || e.actor.botId === item.owner.botId) {
+    return null
   }
-  return botItemActorName(e, item, t)
+  const from = e.kind === 'reassigned' ? botItemEventAssignee(e.data.from) : null
+  return (
+    names.get(e.actor.botId) ??
+    (from?.kind === 'bot' && from.botId === e.actor.botId ? from.name : null)
+  )
 }
 
 /** An event's sentence, its actor first; a status note and an edit's before and after go in the body. */
@@ -224,13 +225,13 @@ function EventBody({
     case 'reassigned': {
       const from = isSameBotItemActorAssignee(event.actor, botItemEventAssignee(data.from))
         ? ''
-        : assigneeLabel(data.from, botNames, t)
+        : assigneeLabel(data.from, botNames, t, bot)
       const label = from
         ? t('bots.items.activity.reassignedFrom', 'reassigned this from {{from}} to', { from })
         : t('bots.items.activity.reassignedTo', 'reassigned this to')
       return (
         <>
-          {by} {label} <b className={BOT_ITEM_ACTOR}>{assigneeLabel(data.to, botNames, t)}</b>
+          {by} {label} <b className={BOT_ITEM_ACTOR}>{assigneeLabel(data.to, botNames, t, bot)}</b>
         </>
       )
     }
@@ -327,7 +328,12 @@ function OrcaEventRow({
   const note = event.kind === 'status' || event.kind === 'reassigned' ? str(event.data.note) : ''
   return (
     <div className="relative flex min-w-0 flex-wrap items-start gap-x-2 px-4 py-[3px] text-xs leading-[18px] text-muted-foreground">
-      <span className="flex h-[18px] w-5 shrink-0 items-center justify-center bg-[var(--bot-item-surface,var(--sidebar))]">
+      <span
+        className={cn(
+          'flex h-[18px] w-5 shrink-0 items-center justify-center bg-[var(--bot-item-surface,var(--sidebar))]',
+          openFields.size === 0 && 'self-center'
+        )}
+      >
         <EventIcon event={event} />
       </span>
       {/* Any long word (a path, a URL, a linked ref) wraps, so the page never scrolls sideways. */}
@@ -362,11 +368,13 @@ export function BotItemEventCard({
   const t = useTranslate()
   const botNames = useContext(BotItemBotNamesContext)
   const [openFields, setOpenFields] = useState<ReadonlySet<string>>(() => new Set())
+  const viewerAccountId = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
   // The Activity list leaves out a wait's end it can't read.
   if (event.kind === 'wait_ended' && !itemWaitEnded(event.data)) {
     return null
   }
-  const name = eventActorName(event, item, botNames, t)
+  const name =
+    otherBotName(event, item, botNames) ?? botItemActorName(event, item, t, bot, viewerAccountId)
   const orca = event.actor.kind === 'orca'
   const card = {
     avatar: <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />,

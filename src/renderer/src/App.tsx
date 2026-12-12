@@ -23,11 +23,12 @@ import {
   MAC_TRAFFIC_LIGHTS_WIDTH,
   WINDOW_CONTROLS_HEIGHT,
   WINDOW_CONTROLS_WIDTH,
-  hasCustomTitleBar,
+  hasCustomWindowControls,
   isMac,
   supportsLinuxTilingWindowMode
 } from './app-shell/chrome/app-window-chrome'
-import { useAppChromeLayout } from './app-shell/chrome/use-app-chrome-layout'
+import { useAppChromeLayout, type AppChromeLayout } from './app-shell/chrome/use-app-chrome-layout'
+import { useWindowControlsOverlay } from './app-shell/chrome/use-window-controls-overlay'
 import { useAppSessionPersistence } from './app-shell/storage/use-app-session-persistence'
 import { useAppShellServices } from './app-shell/use-app-shell-services'
 import { useAppStartupHydration } from './app-shell/startup/use-app-startup-hydration'
@@ -35,7 +36,10 @@ import { startNativeChatDraftLoad } from './components/native-chat/drafts/native
 import { runWslMoveRendererStoreRewrites } from './lib/workspace/persistence/wsl-move-renderer-store-rewrites'
 import { runWslDriveUncRendererStoreRewrites } from './lib/workspace/persistence/wsl-drive-unc-renderer-store-rewrites'
 import { useDocumentAppearance } from './app-shell/appearance/use-document-appearance'
-import { useFloatingWorkspacePanel } from './components/floating-terminal/workspace/use-floating-workspace-panel'
+import {
+  useFloatingWorkspacePanel,
+  type FloatingWorkspacePanelState
+} from './components/floating-terminal/workspace/use-floating-workspace-panel'
 import { useGlobalKeybindings } from './hooks/app-commands/use-global-keybindings'
 import { useOnboardingAndFeatureTips } from './app-shell/startup/use-onboarding-and-feature-tips'
 import { usePersistedUIWriter } from './app-shell/storage/use-persisted-ui-writer'
@@ -53,6 +57,22 @@ import { useAppStore } from './store'
 // Only the macOS desktop app has a Dock badge.
 const showsDockBadge = isMac && !isWebClientLocation()
 
+function AppGlobalKeybindings({
+  layout,
+  floatingWorkspace
+}: {
+  layout: AppChromeLayout
+  floatingWorkspace: FloatingWorkspacePanelState
+}): null {
+  useGlobalKeybindings({ layout, floatingWorkspace })
+  return null
+}
+
+function PersistedUIWriter(): null {
+  usePersistedUIWriter()
+  return null
+}
+
 function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
   const tilingWindowMode = useAppStore(
@@ -63,8 +83,16 @@ function App(): React.JSX.Element {
       isManagedAuthBlocked(s.orcaProfileAuthStatus) ||
       (window.api.orcaProfiles?.initialManagedDevice === true && s.orcaProfileAuthStatus === null)
   )
-  const windowControlsWidth = tilingWindowMode ? '46px' : WINDOW_CONTROLS_WIDTH
-  const compactWorkspaceChrome = tilingWindowMode && layout.workspaceChromeActive
+  const nativeControls = useWindowControlsOverlay()
+  // A native overlay was fixed at window creation; tiling's close-only chrome applies to frameless windows only.
+  const tilingControls = tilingWindowMode && !nativeControls.active
+  const windowControlsWidth = nativeControls.active
+    ? `${nativeControls.trailing}px`
+    : tilingControls
+      ? '46px'
+      : WINDOW_CONTROLS_WIDTH
+  const leadingWindowControlsWidth = `${nativeControls.leading}px`
+  const compactWorkspaceChrome = tilingControls && layout.workspaceChromeActive
   const windowControlsHeight = compactWorkspaceChrome
     ? 'var(--workspace-tab-row-height)'
     : WINDOW_CONTROLS_HEIGHT
@@ -85,10 +113,8 @@ function App(): React.JSX.Element {
   useAppStartupHydration(onboardingGate.applyStartupOnboardingState)
   useAppSessionPersistence()
   useRuntimeGraphSync()
-  usePersistedUIWriter()
   useDocumentAppearance()
   useWindowVisibilityEffects()
-  useGlobalKeybindings({ layout, floatingWorkspace })
   // App owns active-selection removal; the Space window only mirrors selection.
   useEffect(() => installActiveWorktreeRemovalSuccessor(), [])
 
@@ -96,9 +122,10 @@ function App(): React.JSX.Element {
   useLayoutEffect(() => {
     const root = document.documentElement.style
     root.setProperty('--window-controls-width', windowControlsWidth)
+    root.setProperty('--window-controls-leading-width', leadingWindowControlsWidth)
     root.setProperty('--window-controls-height', windowControlsHeight)
     root.setProperty('--mac-traffic-lights-width', MAC_TRAFFIC_LIGHTS_WIDTH)
-  }, [windowControlsHeight, windowControlsWidth])
+  }, [leadingWindowControlsWidth, windowControlsHeight, windowControlsWidth])
 
   const { cancelReturnFocusFrame } = floatingWorkspace
   const setAppRootNode = useCallback(
@@ -118,6 +145,7 @@ function App(): React.JSX.Element {
       data-linux-tiling-window-mode={tilingWindowMode || undefined}
       style={layoutStyle}
     >
+      <PersistedUIWriter />
       <TooltipProvider>
         {managedAuthBlocked ? (
           <ManagedSignInGate />
@@ -160,10 +188,14 @@ function App(): React.JSX.Element {
           <AccountSwitchDialog agent="antigravity" />
           <PinnedTabCloseDialog />
           <RunningTerminalCloseDialog />
+          {/* Mount last: key owners run in registration order, and the global handler must follow them. */}
+          <AppGlobalKeybindings layout={layout} floatingWorkspace={floatingWorkspace} />
         </>
       )}
-      {/* Electron drag hit-testing follows DOM order, ignoring z-index; render controls last to keep them clickable. */}
-      {hasCustomTitleBar && <WindowControls closeOnly={tilingWindowMode} />}
+      {/* Electron drag hit-testing follows DOM order, ignoring z-index; render Linux controls last to keep them clickable. */}
+      {hasCustomWindowControls && !nativeControls.active && (
+        <WindowControls closeOnly={tilingWindowMode} />
+      )}
     </div>
   )
 }
