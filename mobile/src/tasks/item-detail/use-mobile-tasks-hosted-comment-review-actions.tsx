@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import { refreshMobileTaskPRChecks } from '../hosted-review/mobile-task-pr-check-refresh'
 import { githubTaskKey, sameGitHubTask, requireGitHubTaskTarget } from './github-task-identity'
@@ -129,7 +130,10 @@ export function useMobileTasksHostedCommentReviewActions<
                   )
                 )
         if (written.ok === false) {
-          throw new Error(written.error ?? 'Failed to add comment')
+          throw new Error(
+            written.error ??
+              translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
+          )
         }
         clearDraft()
         if (!isCurrent()) {
@@ -161,7 +165,11 @@ export function useMobileTasksHostedCommentReviewActions<
           return
         }
         triggerError()
-        setError(err instanceof Error ? err.message : 'Failed to add comment')
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
+        )
       } finally {
         finish()
       }
@@ -177,7 +185,11 @@ export function useMobileTasksHostedCommentReviewActions<
         scheduleMobileTaskCopyFeedbackReset(copiedLinkResetTimerRef, key, setCopiedLinkKey)
       } catch (err) {
         triggerError()
-        setError(err instanceof Error ? err.message : 'Failed to copy link')
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.copyLinkFailed', 'Failed to copy link')
+        )
       }
     },
     [clipboard]
@@ -191,7 +203,11 @@ export function useMobileTasksHostedCommentReviewActions<
         scheduleMobileTaskCopyFeedbackReset(copiedLinkResetTimerRef, key, setCopiedLinkKey)
       } catch (err) {
         triggerError()
-        setError(err instanceof Error ? err.message : 'Failed to copy text')
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.copyTextFailed', 'Failed to copy text')
+        )
       }
     },
     [clipboard]
@@ -225,7 +241,10 @@ export function useMobileTasksHostedCommentReviewActions<
         )
         const result = githubReviewerRequest.interpret(reply)
         if (result.ok === false) {
-          throw new Error(result.error ?? 'Failed to request reviewers')
+          throw new Error(
+            result.error ??
+              translate('tasks.itemActions.requestReviewersFailed', 'Failed to request reviewers')
+          )
         }
         if (!isCurrent()) {
           return
@@ -283,7 +302,11 @@ export function useMobileTasksHostedCommentReviewActions<
           return
         }
         triggerError()
-        setError(err instanceof Error ? err.message : 'Failed to request reviewers')
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.requestReviewersFailed', 'Failed to request reviewers')
+        )
       } finally {
         finish()
       }

@@ -6,14 +6,12 @@ import {
 } from '../../../../src/shared/remote-runtime/relay/client/relay-director-fallback'
 import { isPhoneDirectorResolutionFailure } from './mobile-relay-director-fallback'
 import { RelayHostOfflineStreak } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
-import {
-  RelayDirectorHttpError,
-  RelayResolveTimeoutBudget
-} from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
+import { RelayResolveTimeoutBudget } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import { encodeBase64Url } from '../encryption/mobile-session-id-encoding'
 import { persistResumeConfirmation } from './mobile-relay-credential-rotation'
 import { isExplicitCredentialRejection } from './relay-credential-eligibility'
 import { relayHostReachabilityForFailure } from './relay-host-reachability-latch'
+import { isDirectorRefusal } from './relay-director-refusal-streak'
 import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
 import type { RelayReconnectController } from './mobile-relay-reconnect-controller'
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
@@ -21,10 +19,6 @@ import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/
 import { RELAY_HOST_CLOSE_REASON } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
 import { waitForAuthenticated } from './replacement-session-authentication'
 import { waitForResumeConfirmationWithAbort } from './mobile-relay-resume-confirmation'
-
-function isDirectorRefusal(error: Error | null): boolean {
-  return error instanceof RelayDirectorHttpError && error.status === 401
-}
 
 type EstablishResult = { ok: true } | { ok: false; error: Error }
 
@@ -88,11 +82,11 @@ export class MobileRelaySessionEstablisher {
   ): Promise<
     | { outcome: 'established' }
     | { outcome: 'aborted' }
-    | { outcome: 'failed'; error: Error | null; evidence?: Error }
+    | { outcome: 'failed'; error: Error | null; evidence?: Error; directorRefusal?: Error }
   > {
     let lastError: Error | null = null
     let refusal: Error | undefined
-    let directorRefused = false
+    let directorRefusal: Error | undefined
     const pendingToken = this.args.bundle()?.pending?.token
     const pendingFirst = this.pendingLookupNext
     this.pendingLookupNext = false
@@ -106,7 +100,7 @@ export class MobileRelaySessionEstablisher {
     for (const credential of ordered) {
       // After a director 401 the rest only redial the cell that sent us there, which can know only the newer
       // pending install; redialing current or grace would just repeat its wrong-assignment answer.
-      if (directorRefused && credential.token !== pendingToken) {
+      if (directorRefusal && credential.token !== pendingToken) {
         continue
       }
       // The director admits one resolve per host per window, so after any lookup the rest only dial the cell.
@@ -140,13 +134,16 @@ export class MobileRelaySessionEstablisher {
         break
       }
       this.pendingLookupNext ||= pendingToken !== undefined && credential.token !== pendingToken
-      directorRefused = true
+      directorRefusal = result.error
     }
+    const verdictless = relayHostReachabilityForFailure(lastError) === 'connecting'
     return {
       outcome: 'failed',
       error: lastError,
       // A verdict-less last failure (say, a director 503 for pending) must not reopen the refused verdict.
-      evidence: relayHostReachabilityForFailure(lastError) === 'connecting' ? refusal : undefined
+      evidence: verdictless ? refusal : undefined,
+      // Pending's verdict-less cell answer after a director 401 still counts toward slowing retries.
+      directorRefusal: verdictless ? directorRefusal : undefined
     }
   }
 

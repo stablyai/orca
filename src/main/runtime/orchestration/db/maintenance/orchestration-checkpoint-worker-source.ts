@@ -111,7 +111,11 @@ const tick = () => {
     // Exiting hands checkpoints back to main rather than letting the WAL grow.
     if (++failures >= 3) throw error;
   }
-  setTimeout(tick, interval);
+  // Cap successful idle polls at retirement without shortening retries on a busy database.
+  const delay = failures || idleSince === null
+    ? interval
+    : Math.min(interval, Math.max(1, workerData.idleRetireMs - (Date.now() - idleSince)));
+  setTimeout(tick, delay);
 };
 setTimeout(tick, interval);
 `

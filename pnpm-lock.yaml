@@ -206,18 +206,20 @@ patchedDependencies:
   '@radix-ui/react-menu@2.1.24': a21d18697be25b83f91656d94ba7a64aaaf9eead32e404dacc23297c3363083b
   '@tiptap/extension-list@3.31.3': b7f9434d310233f758b7aabe3ae9e8b2a096341512bab3c6b28d04c4b2988d25
   '@tiptap/markdown@3.31.3': 4fe6aebb0d868ea9e8977f371bd088e96d5018ea8cf83a7ae3f3f924b87ee7cf
+  '@vscode/tree-sitter-wasm@0.3.1': 5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd
   '@vscode/windows-process-tree@0.8.0': cf4e93cf04167076e5ca943578f08adc57626ebe1536b3b7794b565cf4045cb6
-  '@xterm/addon-image@0.10.0-beta.335': 047610387ab83a408cccb4722c5b58771091ee2a2ace73569f4fe68ec50a3532
+  '@xterm/addon-image@0.10.0-beta.335': 0e59fbda613df16cdfeaeca8b8d812c87dd612b585ce0a417a41f0848a9ef003
   '@xterm/addon-ligatures@0.11.0-beta.334': 47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920
-  '@xterm/addon-search@0.17.0-beta.334': eee5338dd2621ece46e79c61ec06766cd7fadaf79ffdb24e2a8ab68e97ef31f0
-  '@xterm/addon-serialize@0.15.0-beta.334': 17ca66ab9c7f52fc2fee94053b3b587c1210da468f3ddc7c4f5dba50b521c93e
-  '@xterm/addon-webgl@0.20.0-beta.333': d234349bece0bd9918aeb0fe2ce51a56013ff3d76c3c08a6176e9d2aa70b7968
-  '@xterm/headless@6.1.0-beta.338': dab2eff8a99cb4d8403ca9c38199bdd47fe8c77e931f6c4fec6f62af6d0f1f01
-  '@xterm/xterm@6.1.0-beta.340': c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb
+  '@xterm/addon-search@0.17.0-beta.334': e6064766fd7c283b0b7036915fafa0a7713d03bd7eb17db39b2ff52cdc53483b
+  '@xterm/addon-serialize@0.15.0-beta.334': 7a09a533ecd8c7ebc6b1292d4356321d0744d00abad71b8e7785e7a3e40a5e3c
+  '@xterm/addon-webgl@0.20.0-beta.333': b77756322d1eeeee1b4e9842cca461e43012178a8d32c13bc0c27370b2e99063
+  '@xterm/headless@6.1.0-beta.338': a8f3621e470984c1423cf9f03deb0d17e6d3c8b02d5047127854cd768443a984
+  '@xterm/xterm@6.1.0-beta.340': e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab
+  app-builder-lib@26.15.3: 9f0d3984f8674cd743144772dd4585bc787803aa26b3389ec1f5a82ee6bdee52
   electron-updater@6.8.12: 71299912afac87369f2d235ebbb80634e197578e99b24f6566f30e2d44ff7c45
   i18next-cli@1.74.2: 2ee32eef742615cd133e1a6940f027deb3723a8430bb7953bba3a6769b0aac47
   lint-staged@16.4.0: b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d
-  monaco-editor@0.55.1: 53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636
+  monaco-editor@0.55.1: 020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb
   node-pty@1.1.0: a5d433185680c215bb202e9778b140b8ff7a8d55d1a156cb075ca74db7989f73
   pdfjs-dist@6.3.289: 424fde648e16c965ce45c55bdda49ecb3a4aa992c856900714c841c3f13f8415
   picomatch@4.0.4: 76f93480db68f4e3e460f56ccd209911ee596325ff3ae5fcf356a454d36536f8
@@ -306,7 +308,7 @@ importers:
         version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
       '@monaco-editor/react':
         specifier: ^4.7.0
-        version: 4.7.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(monaco-editor@0.55.1(patch_hash=53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636))(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)
+        version: 4.7.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(monaco-editor@0.55.1(patch_hash=020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb))(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)
       '@noble/hashes':
         specifier: 1.8.0
         version: 1.8.0
@@ -319,9 +321,6 @@ importers:
       '@playwright/test':
         specifier: ^1.64.1
         version: 1.64.1(electron@45.6.1(supports-color@7.2.0))
-      '@sanity/diff-match-patch':
-        specifier: ^3.2.1
-        version: 3.2.1
       '@shadcn/lint':
         specifier: ~0.2.5
         version: 0.2.5(eslint@10.10.0(@types/keyv@3.1.4)(jiti@2.7.0)(supports-color@7.2.0))
@@ -415,36 +414,39 @@ importers:
       '@vscode/ripgrep-universal':
         specifier: 1.18.0
         version: 1.18.0
+      '@vscode/tree-sitter-wasm':
+        specifier: ^0.3.1
+        version: 0.3.1(patch_hash=5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd)
       '@xterm/addon-fit':
         specifier: 0.12.0-beta.336
-        version: 0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))
+        version: 0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
       '@xterm/addon-image':
         specifier: 0.10.0-beta.335
-        version: 0.10.0-beta.335(patch_hash=047610387ab83a408cccb4722c5b58771091ee2a2ace73569f4fe68ec50a3532)(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))
+        version: 0.10.0-beta.335(patch_hash=0e59fbda613df16cdfeaeca8b8d812c87dd612b585ce0a417a41f0848a9ef003)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
       '@xterm/addon-ligatures':
         specifier: 0.11.0-beta.334
-        version: 0.11.0-beta.334(patch_hash=47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920)(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))
+        version: 0.11.0-beta.334(patch_hash=47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
       '@xterm/addon-search':
         specifier: 0.17.0-beta.334
-        version: 0.17.0-beta.334(patch_hash=eee5338dd2621ece46e79c61ec06766cd7fadaf79ffdb24e2a8ab68e97ef31f0)(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))
+        version: 0.17.0-beta.334(patch_hash=e6064766fd7c283b0b7036915fafa0a7713d03bd7eb17db39b2ff52cdc53483b)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
       '@xterm/addon-serialize':
         specifier: 0.15.0-beta.334
-        version: 0.15.0-beta.334(patch_hash=17ca66ab9c7f52fc2fee94053b3b587c1210da468f3ddc7c4f5dba50b521c93e)(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))
+        version: 0.15.0-beta.334(patch_hash=7a09a533ecd8c7ebc6b1292d4356321d0744d00abad71b8e7785e7a3e40a5e3c)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
       '@xterm/addon-unicode11':
         specifier: 0.10.0-beta.334
-        version: 0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))
+        version: 0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
       '@xterm/addon-web-links':
         specifier: 0.13.0-beta.334
-        version: 0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))
+        version: 0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
       '@xterm/addon-webgl':
         specifier: 0.20.0-beta.333
-        version: 0.20.0-beta.333(patch_hash=d234349bece0bd9918aeb0fe2ce51a56013ff3d76c3c08a6176e9d2aa70b7968)(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))
+        version: 0.20.0-beta.333(patch_hash=b77756322d1eeeee1b4e9842cca461e43012178a8d32c13bc0c27370b2e99063)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
       '@xterm/headless':
         specifier: 6.1.0-beta.338
-        version: 6.1.0-beta.338(patch_hash=dab2eff8a99cb4d8403ca9c38199bdd47fe8c77e931f6c4fec6f62af6d0f1f01)
+        version: 6.1.0-beta.338(patch_hash=a8f3621e470984c1423cf9f03deb0d17e6d3c8b02d5047127854cd768443a984)
       '@xterm/xterm':
         specifier: 6.1.0-beta.340
-        version: 6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb)
+        version: 6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)
       agent-browser:
         specifier: 0.43.0
         version: 0.43.0
@@ -485,8 +487,8 @@ importers:
         specifier: ^6.0.0
         version: 6.0.0(@swc/core@1.16.22)(electron@45.6.1(supports-color@7.2.0))(supports-color@7.2.0)(vite@8.4.2(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       es-module-lexer:
-        specifier: 1.7.0
-        version: 1.7.0
+        specifier: 2.3.2
+        version: 2.3.2
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -537,7 +539,10 @@ importers:
         version: 3.0.2
       monaco-editor:
         specifier: ^0.55.1
-        version: 0.55.1(patch_hash=53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636)
+        version: 0.55.1(patch_hash=020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb)
+      monaco-vim:
+        specifier: ^0.4.4
+        version: 0.4.4(monaco-editor@0.55.1(patch_hash=020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb))
       node-gyp:
         specifier: 12.4.0
         version: 12.4.0
@@ -3464,10 +3469,6 @@ packages:
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
 
-  '@sanity/diff-match-patch@3.2.1':
-    resolution: {integrity: sha512-Ll3BPOn9aPGeBUOFDZpKk0IObL+NI4tNq7VyOKj680xd+iCtfjnbcZZU0vpj94XozVGE0Zf+0FoYWXk2xJgZCg==}
-    engines: {node: '>=18.18'}
-
   '@sec-ant/readable-stream@0.4.1':
     resolution: {integrity: sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg==}
 
@@ -4570,6 +4571,9 @@ packages:
   '@vscode/ripgrep-universal@1.18.0':
     resolution: {integrity: sha512-kgrAVy1L/v/8erAjo+I720ifTf7o4rvYUwgsuEu97XAEBtPT9sk3HhcSgFpxMydvNmwdJtXo9/AVee7JjocTrg==}
 
+  '@vscode/tree-sitter-wasm@0.3.1':
+    resolution: {integrity: sha512-RJFoomET6FajjG511fmQxeBQfU6M24a0aFZPqpid+ttIxanWf1VGytBG0UmsGjt07qmIPJS8U31D+aecuCucsQ==}
+
   '@vscode/windows-process-tree@0.8.0':
     resolution: {integrity: sha512-TI+h2GRwX+igD/YYJMQQVAFcsCNSg7Te2yYxQpKMzwto5RsJ8d2KKgOeur/p/6sAOQwZvopiTDOClyTHEn9MhQ==}
 
@@ -5303,9 +5307,6 @@ packages:
   es-errors@1.3.0:
     resolution: {integrity: sha512-Zf5H2Kxt2xjTvbJvP2ZWLEICxA6j+hAmMzIlypy4xcBg1vKVnx89Wy0GbS+kf5cwCVFFzdCFh2XSCFNULS6csw==}
     engines: {node: '>= 0.4'}
-
-  es-module-lexer@1.7.0:
-    resolution: {integrity: sha512-jEQoCwk8hyb2AZziIOLhDqpm5+2ww5uIE6lkO/6jcOCusfk6LhMHpXXfBLXTZ7Ydyt0j4VoUQv6uGNYbdW+kBA==}
 
   es-module-lexer@2.3.2:
     resolution: {integrity: sha512-poHGpORABojJJucnV9KbOavETW8lBVnphkW77ER5/BQ5Fz7oXSoCNek7IH3vR5nRjdsEz926ibFYX8KtLQmdyw==}
@@ -6419,6 +6420,15 @@ packages:
 
   monaco-editor@0.55.1:
     resolution: {integrity: sha512-jz4x+TJNFHwHtwuV9vA9rMujcZRb0CEilTEwG2rRSpe/A7Jdkuj8xPKttCgOh+v/lkHy7HsZ64oj+q3xoAFl9A==}
+
+  monaco-vim@0.4.4:
+    resolution: {integrity: sha512-LNChAb//WEm/W+eyeHG/0+pdVEHotk2hLTN+M3sQZx5E8cAlSWSgqcxpcRuQnxDybSln7pfHF9i63HmbIQvrWw==}
+    peerDependencies:
+      '@types/monaco-editor': '*'
+      monaco-editor: '*'
+    peerDependenciesMeta:
+      '@types/monaco-editor':
+        optional: true
 
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
@@ -8777,10 +8787,10 @@ snapshots:
     dependencies:
       state-local: 1.0.7
 
-  '@monaco-editor/react@4.7.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(monaco-editor@0.55.1(patch_hash=53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636))(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)':
+  '@monaco-editor/react@4.7.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(monaco-editor@0.55.1(patch_hash=020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb))(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)':
     dependencies:
       '@monaco-editor/loader': 1.7.0
-      monaco-editor: 0.55.1(patch_hash=53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636)
+      monaco-editor: 0.55.1(patch_hash=020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb)
       react: 19.2.9
       react-dom: 19.2.9(@types/react@19.2.18)(react@19.2.9)
     optionalDependencies:
@@ -10170,8 +10180,6 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
-  '@sanity/diff-match-patch@3.2.1': {}
-
   '@sec-ant/readable-stream@0.4.1': {}
 
   '@shadcn/lint@0.2.5(eslint@10.10.0(@types/keyv@3.1.4)(jiti@2.7.0)(supports-color@7.2.0))':
@@ -10911,6 +10919,8 @@ snapshots:
 
   '@vscode/ripgrep-universal@1.18.0': {}
 
+  '@vscode/tree-sitter-wasm@0.3.1(patch_hash=5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd)': {}
+
   '@vscode/windows-process-tree@0.8.0(patch_hash=cf4e93cf04167076e5ca943578f08adc57626ebe1536b3b7794b565cf4045cb6)':
     dependencies:
       node-addon-api: 7.1.0
@@ -10918,43 +10928,43 @@ snapshots:
 
   '@xmldom/xmldom@0.8.15': {}
 
-  '@xterm/addon-fit@0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))':
+  '@xterm/addon-fit@0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)
 
-  '@xterm/addon-image@0.10.0-beta.335(patch_hash=047610387ab83a408cccb4722c5b58771091ee2a2ace73569f4fe68ec50a3532)(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))':
+  '@xterm/addon-image@0.10.0-beta.335(patch_hash=0e59fbda613df16cdfeaeca8b8d812c87dd612b585ce0a417a41f0848a9ef003)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)
 
-  '@xterm/addon-ligatures@0.11.0-beta.334(patch_hash=47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920)(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))':
+  '@xterm/addon-ligatures@0.11.0-beta.334(patch_hash=47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)
       lru-cache: 11.5.1
       opentype.js: 2.0.0
 
-  '@xterm/addon-search@0.17.0-beta.334(patch_hash=eee5338dd2621ece46e79c61ec06766cd7fadaf79ffdb24e2a8ab68e97ef31f0)(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))':
+  '@xterm/addon-search@0.17.0-beta.334(patch_hash=e6064766fd7c283b0b7036915fafa0a7713d03bd7eb17db39b2ff52cdc53483b)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)
 
-  '@xterm/addon-serialize@0.15.0-beta.334(patch_hash=17ca66ab9c7f52fc2fee94053b3b587c1210da468f3ddc7c4f5dba50b521c93e)(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))':
+  '@xterm/addon-serialize@0.15.0-beta.334(patch_hash=7a09a533ecd8c7ebc6b1292d4356321d0744d00abad71b8e7785e7a3e40a5e3c)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)
 
-  '@xterm/addon-unicode11@0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))':
+  '@xterm/addon-unicode11@0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)
 
-  '@xterm/addon-web-links@0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))':
+  '@xterm/addon-web-links@0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)
 
-  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=d234349bece0bd9918aeb0fe2ce51a56013ff3d76c3c08a6176e9d2aa70b7968)(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))':
+  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=b77756322d1eeeee1b4e9842cca461e43012178a8d32c13bc0c27370b2e99063)(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)
 
-  '@xterm/headless@6.1.0-beta.338(patch_hash=dab2eff8a99cb4d8403ca9c38199bdd47fe8c77e931f6c4fec6f62af6d0f1f01)': {}
+  '@xterm/headless@6.1.0-beta.338(patch_hash=a8f3621e470984c1423cf9f03deb0d17e6d3c8b02d5047127854cd768443a984)': {}
 
-  '@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb)': {}
+  '@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab)': {}
 
   abbrev@4.0.0: {}
 
@@ -11020,7 +11030,7 @@ snapshots:
 
   any-promise@1.3.0: {}
 
-  app-builder-lib@26.15.3(dmg-builder@26.15.3)(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0):
+  app-builder-lib@26.15.3(patch_hash=9f0d3984f8674cd743144772dd4585bc787803aa26b3389ec1f5a82ee6bdee52)(dmg-builder@26.15.3)(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0):
     dependencies:
       '@electron/asar': 3.4.1
       '@electron/fuses': 1.8.0
@@ -11474,7 +11484,7 @@ snapshots:
 
   dmg-builder@26.15.3(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0):
     dependencies:
-      app-builder-lib: 26.15.3(dmg-builder@26.15.3)(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
+      app-builder-lib: 26.15.3(patch_hash=9f0d3984f8674cd743144772dd4585bc787803aa26b3389ec1f5a82ee6bdee52)(dmg-builder@26.15.3)(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
       builder-util: 26.15.3(supports-color@7.2.0)
       fs-extra: 10.1.0
       js-yaml: 4.3.2
@@ -11517,7 +11527,7 @@ snapshots:
 
   electron-builder-squirrel-windows@26.15.3(dmg-builder@26.15.3)(supports-color@7.2.0):
     dependencies:
-      app-builder-lib: 26.15.3(dmg-builder@26.15.3)(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
+      app-builder-lib: 26.15.3(patch_hash=9f0d3984f8674cd743144772dd4585bc787803aa26b3389ec1f5a82ee6bdee52)(dmg-builder@26.15.3)(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
       builder-util: 26.15.3(supports-color@7.2.0)
       electron-winstaller: 5.4.0(supports-color@7.2.0)
     transitivePeerDependencies:
@@ -11529,7 +11539,7 @@ snapshots:
 
   electron-builder@26.15.3(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0):
     dependencies:
-      app-builder-lib: 26.15.3(dmg-builder@26.15.3)(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
+      app-builder-lib: 26.15.3(patch_hash=9f0d3984f8674cd743144772dd4585bc787803aa26b3389ec1f5a82ee6bdee52)(dmg-builder@26.15.3)(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
       builder-util: 26.15.3(supports-color@7.2.0)
       builder-util-runtime: 9.7.0(supports-color@7.2.0)
       chalk: 4.1.2
@@ -11644,8 +11654,6 @@ snapshots:
   es-define-property@1.0.1: {}
 
   es-errors@1.3.0: {}
-
-  es-module-lexer@1.7.0: {}
 
   es-module-lexer@2.3.2: {}
 
@@ -13181,10 +13189,14 @@ snapshots:
     dependencies:
       minimist: 1.2.8
 
-  monaco-editor@0.55.1(patch_hash=53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636):
+  monaco-editor@0.55.1(patch_hash=020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb):
     dependencies:
       dompurify: 3.5.1
       marked: 14.0.0
+
+  monaco-vim@0.4.4(monaco-editor@0.55.1(patch_hash=020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb)):
+    dependencies:
+      monaco-editor: 0.55.1(patch_hash=020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb)
 
   ms@2.1.3: {}
 
