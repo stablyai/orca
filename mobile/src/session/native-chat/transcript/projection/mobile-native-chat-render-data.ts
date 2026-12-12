@@ -77,9 +77,9 @@ export function mobileNativeChatEmptyState(
     agent: agent ?? undefined
   })
   switch (status) {
-    // Missing history may mean new or unreadable; promise neither in the waiting copy.
+    // Agents like Codex report no session id until the first prompt; greet as a new chat like desktop.
     case 'waiting-session':
-      return mobileNativeChatEmptyStateCopy('notFound', agentLabel, t)
+      return newChat()
     // A session the running agent just reported has no file until its first prompt.
     case 'awaiting-transcript':
       return sessionLive ? newChat() : mobileNativeChatEmptyStateCopy('notFound', agentLabel, t)
