@@ -145,6 +145,7 @@ export function PullRequestTab({
       {showActive ? (
         <PullRequestTabView
           model={model}
+          isVisible={isVisible}
           refreshError={refreshError}
           coldChecks={coldChecks}
           coldComments={coldComments}

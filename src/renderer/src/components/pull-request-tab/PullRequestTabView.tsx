@@ -45,6 +45,7 @@ function clearPendingCommentRefs(
 
 export function PullRequestTabView({
   model,
+  isVisible = true,
   refreshError,
   coldChecks,
   coldComments,
@@ -52,6 +53,7 @@ export function PullRequestTabView({
   githubDetailsOverride
 }: {
   model: ChecksPanelActiveContentModel
+  isVisible?: boolean
   refreshError: string | null
   coldChecks: boolean
   coldComments: boolean
@@ -97,23 +99,60 @@ export function PullRequestTabView({
   } = model
 
   const headBranch = activeWorktree?.branch?.replace(/^refs\/heads\//, '') ?? null
+  const reviewProvider = activeReview?.provider
+  const reviewNumber = activeReview?.number
+  const reviewTitle = activeReview?.title
+  const reviewState = activeReview?.state
+  const reviewUrlField = activeReview?.url
+  const reviewUpdatedAt = activeReview?.updatedAt
+  const reviewHeadSha = activeReview?.headSha
+  const reviewBaseRefName = activeReview?.baseRefName
+  const reviewDecision = activeReview?.reviewDecision
+  const repoId = repo?.id
+  const repoHostId = repo?.executionHostId ?? activeWorktree?.hostId
   const workItem = useMemo(
     () =>
-      hostedReviewToGitHubWorkItem(activeReview, repo?.id, {
-        branchName: headBranch,
-        repoHostId: repo?.executionHostId ?? activeWorktree?.hostId
-      }),
-    [activeReview, activeWorktree?.hostId, headBranch, repo?.executionHostId, repo?.id]
+      reviewProvider && reviewNumber !== undefined && reviewTitle !== undefined
+        ? hostedReviewToGitHubWorkItem(
+            {
+              provider: reviewProvider,
+              number: reviewNumber,
+              title: reviewTitle,
+              state: reviewState,
+              url: reviewUrlField,
+              updatedAt: reviewUpdatedAt ?? '',
+              headSha: reviewHeadSha,
+              baseRefName: reviewBaseRefName,
+              reviewDecision
+            },
+            repoId,
+            { branchName: headBranch, repoHostId }
+          )
+        : null,
+    [
+      headBranch,
+      repoHostId,
+      repoId,
+      reviewBaseRefName,
+      reviewDecision,
+      reviewHeadSha,
+      reviewNumber,
+      reviewProvider,
+      reviewState,
+      reviewTitle,
+      reviewUpdatedAt,
+      reviewUrlField
+    ]
   )
   const sourceContext = useMemo(
     () =>
-      repo && activeReview?.provider === 'github'
+      repo && reviewProvider === 'github'
         ? buildTaskSourceContextFromRepo({ provider: 'github', projectId: repo.id, repo })
         : null,
-    [activeReview?.provider, repo]
+    [repo, reviewProvider]
   )
   const liveDetails = useGitHubWorkItemDetails({
-    workItem: githubDetailsOverride ? null : workItem,
+    workItem: githubDetailsOverride || !isVisible ? null : workItem,
     repoPath: repo?.path ?? null,
     effectiveRepoId: repo?.id ?? null,
     sourceContext,

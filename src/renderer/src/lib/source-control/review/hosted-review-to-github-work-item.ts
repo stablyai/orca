@@ -33,7 +33,7 @@ export function hostedReviewToGitHubWorkItem(
     state: review.state ?? 'open',
     url: review.url,
     labels: [],
-    updatedAt: review.updatedAt || new Date().toISOString(),
+    updatedAt: review.updatedAt ?? '',
     author: null,
     headSha: review.headSha ?? undefined,
     baseRefName: review.baseRefName ?? undefined,
