@@ -19,7 +19,7 @@ const PRUNE_EVERY_INSERTS = 100
 const MAX_THREADS_PER_APP = 1_000
 const MAX_SEEN_PEOPLE_PER_APP = 2_000
 const MAX_SEEN_MESSAGES = 50_000
-const DEFAULT_PERSIST_DEBOUNCE_MS = 500
+const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
 export class LarkStateStore {
   private readonly filePath: string
@@ -29,7 +29,6 @@ export class LarkStateStore {
     string,
     { appId: string; messageId: string; seenAt: number }
   >()
-  private readonly lastInboundByApp = new Map<string, number>()
   private insertsSincePrune = 0
   private dirty = false
   private closed = false
@@ -85,10 +84,6 @@ export class LarkStateStore {
     }
     for (const seen of snapshot.seenMessages) {
       this.seenMessages.set(pairKey(seen.appId, seen.messageId), seen)
-      const prev = this.lastInboundByApp.get(seen.appId)
-      if (prev === undefined || seen.seenAt > prev) {
-        this.lastInboundByApp.set(seen.appId, seen.seenAt)
-      }
     }
     this.loaded = true
   }
@@ -103,10 +98,6 @@ export class LarkStateStore {
     }
     this.seenMessages.delete(key)
     this.seenMessages.set(key, { appId, messageId, seenAt: now })
-    const prevInbound = this.lastInboundByApp.get(appId)
-    if (prevInbound === undefined || now > prevInbound) {
-      this.lastInboundByApp.set(appId, now)
-    }
     for (const oldest of this.seenMessages.keys()) {
       if (this.seenMessages.size <= MAX_SEEN_MESSAGES) {
         break
@@ -123,7 +114,13 @@ export class LarkStateStore {
   }
 
   getLastInboundMessageAt(appId: string): number | undefined {
-    return this.lastInboundByApp.get(appId)
+    let latest: number | undefined
+    for (const entry of this.seenMessages.values()) {
+      if (entry.appId === appId && (latest === undefined || entry.seenAt > latest)) {
+        latest = entry.seenAt
+      }
+    }
+    return latest
   }
 
   pruneSeenMessages(now: number = Date.now()): number {
@@ -136,13 +133,6 @@ export class LarkStateStore {
       }
     }
     if (removed > 0) {
-      this.lastInboundByApp.clear()
-      for (const entry of this.seenMessages.values()) {
-        const prev = this.lastInboundByApp.get(entry.appId)
-        if (prev === undefined || entry.seenAt > prev) {
-          this.lastInboundByApp.set(entry.appId, entry.seenAt)
-        }
-      }
       this.schedulePersist()
     }
     return removed
@@ -236,7 +226,6 @@ export class LarkStateStore {
     const t = deleteForApp(this.threads, appId)
     const p = deleteForApp(this.seenPeople, appId)
     const m = deleteForApp(this.seenMessages, appId)
-    this.lastInboundByApp.delete(appId)
     if (t || p || m) {
       this.schedulePersist()
     }

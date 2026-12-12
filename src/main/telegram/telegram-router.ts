@@ -1,6 +1,5 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
 import { botMemberSource, type Bot } from '../../shared/bot-types'
-import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
   addressesOther,
@@ -25,11 +24,9 @@ const GROUP_MAX_AGE_SEC = 1_800
 const ANDROID_TOPIC_WINDOW_MS = 10_000
 
 export class TelegramRouter {
-  private readonly noticeAt = new BoundedMap<string, number>({ maxEntries: 1_000 })
-  private readonly privateTopics = new BoundedMap<string, { threadId: number; at: number }>({
-    maxEntries: 256
-  })
-  private readonly teammateCtx = new BoundedMap<string, string[]>({ maxEntries: 256 })
+  private readonly noticeAt = new Map<string, number>()
+  private readonly privateTopics = new Map<string, { threadId: number; at: number }>()
+  private readonly teammateCtx = new Map<string, string[]>()
 
   constructor(
     private readonly deps: {

@@ -4,9 +4,9 @@ import { randomBytes } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { connectorStateFolder } from '../bots/profile-state-root'
 import {
-  claimSeenMessage,
   emptyTelegramBotState,
   parsePersistedTelegramState,
+  pruneSeenMessages,
   TELEGRAM_SEEN_MESSAGE_TTL_MS,
   type PersistedTelegramState,
   type TelegramBotRuntimeState,
@@ -103,18 +103,16 @@ export class TelegramStateStore {
     this.schedulePersist()
   }
 
-  private readonly seenMessageInsertsByBot = new Map<string, number>()
-
   async claimMessage(telegramBotId: string, dedupKey: string, now = Date.now()): Promise<boolean> {
     await this.load()
     const bot = this.ensureBot(telegramBotId)
-    const count = this.seenMessageInsertsByBot.get(telegramBotId) ?? 0
-    const { claimed, insertsSincePrune } = claimSeenMessage(bot.seenMessages, dedupKey, now, count)
-    this.seenMessageInsertsByBot.set(telegramBotId, insertsSincePrune)
-    if (claimed) {
-      this.schedulePersist()
+    pruneSeenMessages(bot.seenMessages, now)
+    if (dedupKey in bot.seenMessages) {
+      return false
     }
-    return claimed
+    bot.seenMessages[dedupKey] = now
+    this.schedulePersist()
+    return true
   }
 
   /** Forgets claims so an update whose handling failed can be handled again. */
@@ -131,9 +129,8 @@ export class TelegramStateStore {
   ): Promise<void> {
     await this.load()
     const bot = this.ensureBot(telegramBotId)
-    const isNewPerson = !(person.userId in bot.seenPeople)
     bot.seenPeople[person.userId] = { ...person, lastSeenAt: now }
-    if (isNewPerson && Object.keys(bot.seenPeople).length > MAX_SEEN_PEOPLE_PER_BOT) {
+    if (Object.keys(bot.seenPeople).length > MAX_SEEN_PEOPLE_PER_BOT) {
       const entries = Object.entries(bot.seenPeople)
       entries.sort((a, b) => b[1].lastSeenAt - a[1].lastSeenAt)
       bot.seenPeople = Object.fromEntries(entries.slice(0, MAX_SEEN_PEOPLE_PER_BOT))

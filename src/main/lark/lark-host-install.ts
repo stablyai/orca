@@ -63,13 +63,10 @@ export function installLarkHost(options: InstallLarkHostOptions): InstalledLarkH
     return activating
   }
 
-  const hasConfiguredApps = (): boolean =>
-    options.deps.getBots().some((bot) => (bot.larkApps?.length ?? 0) > 0)
-
   const unwatch = onLarkConnectorSwitched((on) => {
-    if (on && hasConfiguredApps()) {
+    if (on) {
       void activate()
-    } else if (!on && instance) {
+    } else if (instance) {
       const current = instance
       instance = null
       options.onInstance(null)
@@ -77,7 +74,7 @@ export function installLarkHost(options: InstallLarkHostOptions): InstalledLarkH
     }
   })
 
-  if (isEnabled() && hasConfiguredApps()) {
+  if (isEnabled()) {
     void activate()
   }
 

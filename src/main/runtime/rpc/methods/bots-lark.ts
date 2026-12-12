@@ -42,14 +42,10 @@ async function withHost<T>(
   context: RpcContext,
   run: (host: LarkHostService) => Promise<ConnectorLarkResult<T>>
 ): Promise<ConnectorLarkResult<T>> {
-  if (!larkConnectorOn()) {
+  if (!larkConnectorOn() || !context.runtime.larkHost) {
     return fail(BOT_LARK_OFF)
   }
-  const host = context.runtime.larkHost ?? (await context.runtime.ensureLarkHost?.()) ?? null
-  if (!host) {
-    return fail(BOT_LARK_OFF)
-  }
-  return run(host)
+  return run(context.runtime.larkHost)
 }
 
 export const BOT_LARK_METHODS = [

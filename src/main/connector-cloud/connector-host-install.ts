@@ -237,11 +237,7 @@ export function installConnectorHost({
       runtime.larkHost = service
     }
   })
-  runtime.ensureLarkHost = larkInstall.ensureStarted
-  stops.push(() => {
-    runtime.ensureLarkHost = null
-    larkInstall.stop()
-  })
+  stops.push(larkInstall.stop)
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   const refreshLinearLogins = () => {
     void import('../linear/accounts/linear-login-refresh')
