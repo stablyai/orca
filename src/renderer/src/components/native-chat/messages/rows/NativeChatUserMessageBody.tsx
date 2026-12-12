@@ -32,6 +32,7 @@ export function NativeChatUserMessageBody({
       <NativeChatTextAttachments
         content={drawnMarkdown ?? markdown}
         structured={structuredAttachments}
+        previewStoredImages
         runtimeContext={runtimeContext}
         renderText={(text) => (
           <NativeChatMarkdown

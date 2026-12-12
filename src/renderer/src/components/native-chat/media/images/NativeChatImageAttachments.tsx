@@ -165,6 +165,7 @@ function galleryAttachment(
 export function NativeChatImageAttachments({
   blocks,
   runtimeContext,
+  failureFallback,
   enablePreview: enablePreviewProp,
   className
 }: {
@@ -172,6 +173,7 @@ export function NativeChatImageAttachments({
   runtimeContext?: RuntimeFileOperationArgs | null
   /** Callers without an image owner get label-only chips. */
   enablePreview?: boolean
+  failureFallback?: React.ReactNode
   className?: string
 }): React.JSX.Element | null {
   const enablePreview = enablePreviewProp ?? runtimeContext !== undefined
@@ -286,6 +288,7 @@ export function NativeChatImageAttachments({
           <NativeChatImageTile
             key={key}
             block={image}
+            failureFallback={failureFallback}
             runtimeContext={runtimeContext}
             remoteLoaded={
               remote

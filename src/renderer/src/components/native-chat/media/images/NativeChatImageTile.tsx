@@ -31,6 +31,7 @@ export function NativeChatImageTile({
   onOpen,
   onRemoteImageLoaded,
   remoteLoaded = false,
+  failureFallback,
   className = 'size-20',
   imageClassName = 'size-full object-cover'
 }: {
@@ -39,6 +40,7 @@ export function NativeChatImageTile({
   onOpen: () => void
   onRemoteImageLoaded?: (url: string) => void
   remoteLoaded?: boolean
+  failureFallback?: React.ReactNode
   className?: string
   imageClassName?: string
 }): React.JSX.Element {
@@ -77,6 +79,7 @@ export function NativeChatImageTile({
       block={block}
       runtimeContext={runtimeContext}
       onOpen={onOpen}
+      failureFallback={failureFallback}
       className={className}
       imageClassName={imageClassName}
     />
@@ -87,12 +90,14 @@ function NativeChatImageTileContent({
   block,
   runtimeContext,
   onOpen,
+  failureFallback,
   className = 'size-20',
   imageClassName = 'size-full object-cover'
 }: {
   block: ImageRef
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   onOpen: () => void
+  failureFallback?: React.ReactNode
   className?: string
   imageClassName?: string
 }): React.JSX.Element {
@@ -115,7 +120,11 @@ function NativeChatImageTileContent({
     block.path && (uploadState !== undefined || isNativeChatStagedUploadPath(block.path))
       ? ({ target: { kind: 'local' }, worktreeId: null, worktreePath: null } as const)
       : runtimeContext
-  const { source, displaySrc, external } = useTranscriptImageSrc(block, effectiveContext, active)
+  const { source, displaySrc, external, readFailed } = useTranscriptImageSrc(
+    block,
+    effectiveContext,
+    active
+  )
   const label = nativeChatImageLabel(block)
   const viewImageLabel = t('components.native-chat.composer.viewAttachment', 'View image')
   const tooltip = uploadFailed
@@ -133,6 +142,13 @@ function NativeChatImageTileContent({
   const showPreview =
     previewable && active && Boolean(displaySrc) && displaySrc !== thumbnailErrorSrc
 
+  if (failureFallback && (readFailed || (displaySrc && displaySrc === thumbnailErrorSrc))) {
+    return (
+      <div ref={ref} className="min-w-0">
+        {failureFallback}
+      </div>
+    )
+  }
   if (!previewable) {
     return (
       <div ref={ref} className="min-w-0">
