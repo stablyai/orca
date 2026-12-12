@@ -1,4 +1,3 @@
-import { useAppStore } from '@/store'
 import type { TaskPageLinearBoardModel } from '../../linear/issues/use-task-page-linear-board'
 import { useMemo, useCallback } from 'react'
 import { resolveTaskPageJiraIssues } from '@/components/task-page/jira/listing/task-page-jira-cache-selectors'
@@ -49,17 +48,14 @@ export function useTaskPageJiraListProjection(model: TaskPageLinearBoardModel) {
     () => buildJiraIssueWorkspaceAttachmentIndex(linearAttachmentWorkspaces),
     [linearAttachmentWorkspaces]
   )
-  const worktreeActivityStamps = useAppStore((state) => state.worktreeActivityStamps)
-  const folderActivityStamps = useAppStore((state) => state.folderActivityStamps)
   const getJiraIssueWorkspaces = useCallback(
     (issue: Parameters<typeof findJiraIssueWorkspaceAttachmentsInIndex>[1]) =>
       findJiraIssueWorkspaceAttachmentsInIndex(
         jiraIssueAttachmentIndex,
         issue,
-        { worktreeActivityStamps, folderActivityStamps },
         jiraTaskSourceContext
       ),
-    [jiraIssueAttachmentIndex, jiraTaskSourceContext, worktreeActivityStamps, folderActivityStamps]
+    [jiraIssueAttachmentIndex, jiraTaskSourceContext]
   )
   const linkedJiraIssueRefs = useMemo(
     () =>
@@ -71,7 +67,10 @@ export function useTaskPageJiraListProjection(model: TaskPageLinearBoardModel) {
       ),
     [linearAttachmentWorkspaces, jiraStatus.sites, selectedJiraSiteId, jiraTaskSourceContext]
   )
-  const linkedJiraIssueRefsSignature = JSON.stringify(linkedJiraIssueRefs)
+  const linkedJiraIssueRefsSignature = useMemo(
+    () => JSON.stringify(linkedJiraIssueRefs),
+    [linkedJiraIssueRefs]
+  )
   const displayedJiraIssues = useMemo(
     () =>
       resolveTaskPageJiraIssues(

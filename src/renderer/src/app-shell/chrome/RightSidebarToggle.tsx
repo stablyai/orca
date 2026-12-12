@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -6,10 +7,11 @@ import { useShortcutLabel } from '../../lib/keyboard/useShortcutLabel'
 import { useAppStore } from '../../store'
 import { useBotForWorkspace } from '../../components/bots/bot-workspace'
 import { useBotNeedsYouCount, useBotNow } from '../../components/bots/use-bot-now'
+import { appStoreActions } from '@/store/actions'
 
-export function RightSidebarToggle(): React.JSX.Element {
+export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.Element {
   const t = useTranslate()
-  const toggleRightSidebar = useAppStore((s) => s.toggleRightSidebar)
+  const toggleRightSidebar = appStoreActions.toggleRightSidebar
   const rightSidebarShortcutLabel = useShortcutLabel('sidebar.right.toggle')
   const open = useAppStore((s) => s.rightSidebarOpen)
   const bot = useBotForWorkspace(useAppStore((s) => s.activeWorktreeId))
@@ -51,4 +53,4 @@ export function RightSidebarToggle(): React.JSX.Element {
       </TooltipContent>
     </Tooltip>
   )
-}
+})

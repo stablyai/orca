@@ -14,6 +14,7 @@ import {
   isSshExecTimeout,
   isUnconfirmedSshCommandTermination
 } from '../remote-exec/remote-exec-command'
+import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { isSshSessionLimitError } from '../connection/ssh-session-limit-error'
 
 import { powerShellCommand } from '../remote-exec/ssh-remote-powershell'
@@ -134,7 +135,9 @@ function probeEvidence(outcome: PlatformProbeOutcome): string {
 // Marker is last, so retain bounded tail and collapse banner whitespace for status display.
 function summarizeProbeOutput(output: string, maxChars: number): string {
   const collapsed = output.replace(/\s+/gu, ' ').trim()
-  return collapsed.length > maxChars ? `…${collapsed.slice(-maxChars)}` : collapsed
+  return collapsed.length > maxChars
+    ? `…${sliceTailAtCodeUnitLimit(collapsed, maxChars)}`
+    : collapsed
 }
 
 async function detectUnamePlatform(
