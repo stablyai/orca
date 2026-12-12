@@ -254,8 +254,9 @@ describe('MobileNativeChatComposerAttachments', () => {
     expect(fallbackStyle.justifyContent).toBe('center')
   })
 
-  it('draws each upload state and retries only a failed chip on tap', () => {
+  it('draws each upload state, retries a failed chip on tap and explains an expired one', () => {
     const onRetryImage = vi.fn()
+    const onExpiredImage = vi.fn()
     const openImage = vi.fn()
     const images: PendingNativeChatImage[] = [
       { id: 'waiting', path: '', previewUri: DATA_URI_A, cacheId: 'c1', uploadState: 'waiting' },
@@ -271,6 +272,8 @@ describe('MobileNativeChatComposerAttachments', () => {
             images={images}
             files={[]}
             onRetryImage={onRetryImage}
+            onExpiredImage={onExpiredImage}
+            numbered
           />
         </MobileNativeChatRowOverlaysContext.Provider>
       )
@@ -283,7 +286,15 @@ describe('MobileNativeChatComposerAttachments', () => {
 
     act(() => findButtonByLabel(renderer!.root, 'Upload failed').props.onPress())
     expect(onRetryImage).toHaveBeenCalledWith('failed')
-    expect(findButtonByLabel(renderer!.root, 'Image expired').props.disabled).toBe(true)
+    // A numbered waiting chip still shows its clock beside the number.
+    expect(
+      nodesByTag(renderer!.root, 'Text').filter((node) => typeof node.props.children === 'number')
+    ).toHaveLength(4)
+    const expired = findButtonByLabel(renderer!.root, 'Image expired')
+    expect(expired.props.disabled).toBe(false)
+    act(() => expired.props.onPress())
+    expect(onExpiredImage).toHaveBeenCalledWith('missing')
+    expect(onRetryImage).toHaveBeenCalledTimes(1)
 
     // A thumbnail-less chip with a local copy still opens, reading the full image by its cacheId.
     const waiting = renderer!.root.findAll(

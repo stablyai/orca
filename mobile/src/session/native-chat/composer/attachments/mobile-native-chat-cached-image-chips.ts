@@ -104,15 +104,18 @@ export function createCachedImageStore(args: {
 function patchChip(
   destination: MobileNativeChatDraftDestination,
   id: string,
-  patch: Partial<PendingNativeChatImage>
+  patch: Partial<Pick<PendingNativeChatImage, 'path' | 'previewUri' | 'uploadState'>>
 ): void {
   const chip = readMobileNativeChatDraftInputs(destination.scope).images.find(
     (image) => image.id === id
   )
-  const changed = (Object.keys(patch) as (keyof PendingNativeChatImage)[]).some(
-    (key) => chip?.[key] !== patch[key]
-  )
-  if (chip && changed) {
+  const differs = <T>(next: T | undefined, current: T) => next !== undefined && next !== current
+  const changed =
+    chip !== undefined &&
+    (differs(patch.path, chip.path) ||
+      differs(patch.previewUri, chip.previewUri) ||
+      differs(patch.uploadState, chip.uploadState))
+  if (changed) {
     updateMobileNativeChatDraftInputs(destination, (inputs) => ({
       ...inputs,
       images: inputs.images.map((image) => (image.id === id ? { ...image, ...patch } : image))

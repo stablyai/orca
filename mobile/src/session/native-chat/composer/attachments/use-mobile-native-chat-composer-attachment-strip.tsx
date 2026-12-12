@@ -46,6 +46,15 @@ export function useMobileNativeChatComposerAttachmentStrip({
     (image) => image.uploadState === 'failed' || image.uploadState === 'missing'
   )
   const locked = editSession?.locked === true
+  // The toast for sighted users, the same words for a screen reader.
+  const notice = (image: PendingNativeChatImage): void => {
+    cachedImageChips?.noticeBrokenAttachment(image)
+    AccessibilityInfo.announceForAccessibility(
+      image.uploadState === 'missing'
+        ? t('chat.composerAttachments.imageExpired', 'Image expired')
+        : t('chat.composerAttachments.uploadFailed', 'Upload failed')
+    )
+  }
   return {
     count: attachments.length + files.length,
     busy: imagesUploading || files.some((file) => file.path === null),
@@ -56,12 +65,7 @@ export function useMobileNativeChatComposerAttachmentStrip({
       }
       setRevealImage({ id: broken.id })
       triggerError()
-      cachedImageChips?.noticeBrokenAttachment(broken)
-      AccessibilityInfo.announceForAccessibility(
-        broken.uploadState === 'missing'
-          ? t('chat.composerAttachments.imageExpired', 'Image expired')
-          : t('chat.composerAttachments.uploadFailed', 'Upload failed')
-      )
+      notice(broken)
       return true
     },
     strip: (
@@ -71,6 +75,12 @@ export function useMobileNativeChatComposerAttachmentStrip({
         onRemoveImage={locked ? undefined : onRemoveAttachment}
         onRemoveFile={locked ? undefined : structured?.onRemoveFile}
         onRetryImage={locked ? undefined : cachedImageChips?.retryAttachment}
+        onExpiredImage={(id) => {
+          const image = attachments.find((chip) => chip.id === id)
+          if (image) {
+            notice(image)
+          }
+        }}
         revealImage={revealImage}
       />
     )

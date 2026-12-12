@@ -133,8 +133,9 @@ export function stripMissingMobileNativeChatOfflineSendImages(
   if (!existing) {
     return null
   }
+  // A later image still kept on the phone stays: the send uploads it first.
   const reached = (image: PendingNativeChatImage) =>
-    image.path !== '' && image.uploadState !== 'missing'
+    image.uploadState !== 'missing' && (image.path !== '' || Boolean(image.cacheId))
   const images = existing.images.filter(reached)
   if (existing.text.trim() === '' && images.length === 0 && existing.files.length === 0) {
     return null
@@ -157,7 +158,9 @@ export function returnMobileNativeChatOfflineSend(
   write(scope, (current) => {
     const rest = current.filter((queued) => queued.id !== send.id)
     const at = rest.findIndex((queued) => queued.seq > send.seq)
-    const returned = { ...send, paused: 'failed' as const }
+    // A late hand-back can land after the send settled; it must not come back still marked sending.
+    const { sending: _sending, ...unsent } = send
+    const returned: MobileNativeChatOfflineSend = { ...unsent, paused: 'failed' }
     return at === -1 ? [...rest, returned] : [...rest.slice(0, at), returned, ...rest.slice(at)]
   })
 }

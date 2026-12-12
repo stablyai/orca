@@ -183,7 +183,23 @@ function QueuedMessageCardContents({
             expanded={expanded}
             onToggle={onToggleExpanded}
           />
-          {card.caption && !returned ? (
+          {card.caption && !returned && card.sendWithoutImage ? (
+            // One row: why it waits on the left, the way past it on the right.
+            <View style={[styles.metaLine, { justifyContent: 'space-between' }]}>
+              <Text style={styles.caption} numberOfLines={1}>
+                {card.caption}
+              </Text>
+              <MobilePendingButton
+                label={t('chat.queuedMessages.sendWithoutImage', 'Send without it')}
+                style={styles.headerAction}
+                labelStyle={styles.actionLabel}
+                spinnerColor={colors.textPrimary}
+                pending={busyControl === 'send'}
+                disabled={busy}
+                onPress={onSend}
+              />
+            </View>
+          ) : card.caption && !returned ? (
             card.switchesTo && card.hold !== 'paused' && isTuiAgent(card.switchesTo) ? (
               <View style={styles.metaLine}>
                 <MobileAgentIcon agentId={card.switchesTo} size={12} />
@@ -196,17 +212,6 @@ function QueuedMessageCardContents({
                 {card.caption}
               </Text>
             )
-          ) : null}
-          {card.sendWithoutImage ? (
-            <MobilePendingButton
-              label={t('chat.queuedMessages.sendWithoutImage', 'Send without it')}
-              style={[styles.headerAction, { alignSelf: 'flex-end' }]}
-              labelStyle={styles.actionLabel}
-              spinnerColor={colors.textPrimary}
-              pending={busyControl === 'send'}
-              disabled={busy}
-              onPress={onSend}
-            />
           ) : null}
         </View>
         <View style={styles.iconColumns}>

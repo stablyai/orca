@@ -330,4 +330,34 @@ describe('useMobileNativeChatOfflineQueue', () => {
     expect(back?.paused).toBe('failed')
     expect(back?.images.map((image) => image.path)).toEqual(['/host/a.png', '/host/b.png'])
   })
+
+  it('brings a late-unconfirmed message back no longer sending, with its uploaded paths, and sends it again on Resume', async () => {
+    let handBack: (() => void) | undefined
+    const send = vi.fn<Send>(async (_text, intent) => {
+      handBack ??= intent?.onHandBack
+      return true
+    })
+    prepare = prepareUploading().fn
+    await mount('disconnected', send)
+    await queueWithCachedImages('late answer')
+    await reconnect(send)
+    expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
+
+    // The reply is lost after the send settled: the message returns, paused, not on its way.
+    await act(async () => handBack?.())
+    const [back] = readMobileNativeChatOfflineSends(SCOPE)
+    expect(back?.sending).toBeUndefined()
+    expect(back?.paused).toBe('failed')
+    expect(back?.images.map((image) => image.path)).toEqual(['/host/a.png', '/host/b.png'])
+
+    await act(async () => {
+      await queue?.resume()
+    })
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1]?.[1]?.queued?.images.map((image) => image.path)).toEqual([
+      '/host/a.png',
+      '/host/b.png'
+    ])
+    expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
+  })
 })

@@ -251,13 +251,6 @@ export function useMobileNativeChatImageUpload(args: {
           showToast(localImageCacheRefusalMessage(uploadError), 2000)
           return
         }
-        if (connStateRef.current !== 'connected') {
-          showToast(
-            translate('chat.useImageUpload.disconnected', 'Attach failed (disconnected)'),
-            1500
-          )
-          return
-        }
         if (uploadError instanceof ImageLibraryPermissionError) {
           showToast(
             translate('chat.useImageUpload.permissionDenied', 'Photo permission denied'),
@@ -279,6 +272,14 @@ export function useMobileNativeChatImageUpload(args: {
         if (message === CLIPBOARD_IMAGE_TOO_LARGE_ERROR) {
           showToast(
             translate('chat.useImageUpload.imageTooLarge', 'Image too large to attach'),
+            1500
+          )
+          return
+        }
+        // An offline pick reaches these checks too; only an otherwise unexplained failure blames the connection.
+        if (connStateRef.current !== 'connected') {
+          showToast(
+            translate('chat.useImageUpload.disconnected', 'Attach failed (disconnected)'),
             1500
           )
           return

@@ -62,7 +62,9 @@ export function MobileNativeChatOfflineQueue({
           ...(expired &&
           (send.text.trim() !== '' ||
             send.files.length > 0 ||
-            send.images.some((image) => image.path && image.uploadState !== 'missing'))
+            send.images.some(
+              (image) => image.uploadState !== 'missing' && (image.path || image.cacheId)
+            ))
             ? { sendWithoutImage: true as const }
             : {})
         }

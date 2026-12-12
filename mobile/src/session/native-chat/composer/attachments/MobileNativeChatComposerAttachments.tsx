@@ -29,6 +29,7 @@ import { MobileCachedImageViewer } from '../../visual/MobileCachedImageViewer'
 import { chatTextAttachmentName } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 
 const THUMB_SIZE = 58
+const REMOVE_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 3 }
 // Items sit 12pt in from the composer box's edge (box padding plus strip padding).
 const ITEM_RADIUS = concentricRadius(radii.floating, 12)
 
@@ -56,6 +57,7 @@ export function MobileNativeChatComposerAttachments({
   onRemoveImage,
   onRemoveFile,
   onRetryImage,
+  onExpiredImage,
   revealImage = null,
   numbered = false
 }: {
@@ -66,6 +68,8 @@ export function MobileNativeChatComposerAttachments({
   onRemoveFile?: (id: string) => void
   /** A failed chip's tap uploads it again from its local copy. */
   onRetryImage?: (id: string) => void
+  /** An expired chip's tap says why it cannot go; × still removes it. */
+  onExpiredImage?: (id: string) => void
   /** Scrolls this chip into view; a new object reveals it again. */
   revealImage?: { readonly id: string } | null
   /** Each image shows its number, the N of the [Image #N] the words name it by. */
@@ -140,7 +144,7 @@ export function MobileNativeChatComposerAttachments({
             state === 'failed'
               ? onRetryImage && (() => onRetryImage(image.id))
               : state === 'missing'
-                ? undefined
+                ? onExpiredImage && (() => onExpiredImage(image.id))
                 : isRenderableImageUri(image.previewUri) || image.cacheId
                   ? () => openPreview(image, label)
                   : undefined
@@ -184,7 +188,7 @@ export function MobileNativeChatComposerAttachments({
                   <ActivityIndicator size="small" color={colors.onAccent} />
                 </View>
               ) : broken ? (
-                <View style={styles.uploading} pointerEvents="none">
+                <View style={[styles.uploading, styles.brokenEdge]} pointerEvents="none">
                   {state === 'failed' ? (
                     <RotateCw size={17} color={colors.onAccent} strokeWidth={2} />
                   ) : (
@@ -196,8 +200,9 @@ export function MobileNativeChatComposerAttachments({
                 <View style={styles.number} pointerEvents="none">
                   <Text style={styles.numberText}>{index + 1}</Text>
                 </View>
-              ) : state === 'waiting' ? (
-                <View style={styles.number} pointerEvents="none">
+              ) : null}
+              {state === 'waiting' ? (
+                <View style={[styles.number, styles.waiting]} pointerEvents="none">
                   <Clock size={10} color={colors.onAccent} strokeWidth={2.5} />
                 </View>
               ) : null}
@@ -273,8 +278,9 @@ function RemoveBadge({ label, onPress }: { label: string; onPress: () => void })
       accessibilityLabel={label}
       style={({ pressed }) => [styles.remove, pressed && pressedStyle]}
       onPress={onPress}
-      // A 44 pt target around the 20 pt badge.
-      hitSlop={12}
+      // 44 pt tall around the 20 pt badge. The badge overhangs its chip by 5 pt and the next chip
+      // starts 8 pt out, so the right slop stops at 3 pt and never takes that chip's taps.
+      hitSlop={REMOVE_HIT_SLOP}
     >
       <X size={11} color={colors.textPrimary} strokeWidth={3} />
     </Pressable>
@@ -366,6 +372,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(0, 0, 0, 0.6)'
+  },
+  // Opposite the number, so a numbered chip still shows it waits.
+  waiting: {
+    left: undefined,
+    right: 4
+  },
+  // An expired chip with no thumbnail would sink into a dark composer without an edge.
+  brokenEdge: {
+    borderWidth: 1,
+    borderColor: colors.floatingCardBorder
   },
   numberText: {
     color: colors.onAccent,

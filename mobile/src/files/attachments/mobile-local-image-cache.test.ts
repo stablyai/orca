@@ -16,11 +16,17 @@ import {
 
 function fakeStore() {
   const rows = new Map<string, string>()
-  const state = {
+  const state: {
+    available: boolean
+    readsUnavailable: boolean
+    refuseWriteAt: number | null
+    refuseChunkWrites: boolean
+    writes: number
+  } = {
     available: true,
     readsUnavailable: false,
     // Refuses the write call with this 0-based index (counting every write call).
-    refuseWriteAt: null as number | null,
+    refuseWriteAt: null,
     refuseChunkWrites: false,
     writes: 0
   }
