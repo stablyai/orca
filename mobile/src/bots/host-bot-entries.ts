@@ -1,8 +1,5 @@
-import {
-  botPreviewFacts,
-  botStatusNeedsAttention
-} from '../../../src/shared/bots/bot-collapsed-preview'
-import { hostBotActivity } from './host-bot-activity'
+import { botPreviewFacts } from '../../../src/shared/bots/bot-collapsed-preview'
+import { hostBotActivity, isLiveStatus } from './host-bot-activity'
 import type { Translate } from '../i18n/mobile-i18n'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
@@ -27,7 +24,6 @@ import type {
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
 import type { MobileLineageStores } from '../worktree/agent-lineage/mobile-workspace-lineage'
 import { botStatusLine, mobileBotAvatarSource } from './host-bot-row-facts'
-import type { WorktreeStatus } from '../../../src/shared/worktree/row-display/worktree-status-rollup'
 import {
   botPurposeSnippet,
   matchBotSearchText,
@@ -90,11 +86,6 @@ export type DrawnBotEntry = {
 
 /** A host's name and down word by id, for worker lines on another computer than their bot's. */
 export type BotHostNames = ReadonlyMap<ExecutionHostId, { label: string; offline?: string }>
-
-/** Work a capped list never hides: running, or a needs-you dot (asking, failed, unconfirmed). */
-function isLiveStatus(status: WorktreeStatus): boolean {
-  return status === 'working' || status === 'monitoring' || botStatusNeedsAttention(status)
-}
 
 /** About what a row's line shows of a purpose before it cuts. */
 const PURPOSE_SHOWN = 32
@@ -243,20 +234,21 @@ export function drawHostBotEntries(
     const drawnHome = shown(home.row)
     const place = (line: WorkspaceListItem) =>
       placeWorkerLine(line, hostOf(line.row), hostId, hosts)
-    // Searching lists the matching workspaces flat, as before chats; otherwise its chats, once read. A
-    // down host's last tree is not live, and its bot lists nothing.
-    // Until its first read lands it lists nothing, so its rows don't swap under you.
-    const chatItems = hostBotChatItems({
-      ...placement,
-      branches: branches.map((branch) => ({ id: branch.id, lines: branch.lines.map(place) })),
-      home: drawnHome,
-      homeIdentity: identity(home.row),
-      hostKey: hostBotsKey(inputs.pairedHostId, hostId),
-      botId: bot.id,
-      folds: inputs.chatFolds,
-      steps: inputs.chatSteps,
-      dimmed: bot.paused
-    })
+    // A folded bot still counts linked workspaces, but only an open row draws its chat items.
+    const chatItems =
+      listsUnder && !query
+        ? hostBotChatItems({
+            ...placement,
+            branches: branches.map((branch) => ({ id: branch.id, lines: branch.lines.map(place) })),
+            home: drawnHome,
+            homeIdentity: identity(home.row),
+            hostKey: hostBotsKey(inputs.pairedHostId, hostId),
+            botId: bot.id,
+            folds: inputs.chatFolds,
+            steps: inputs.chatSteps,
+            dimmed: bot.paused
+          })
+        : null
     // As the desktop's search: a bot whose name doesn't match may match by what it's for, which its row then shows.
     const nameMatches = !query || matchBotSearchText(bot.name, inputs.search) !== null
     const saved = nameMatches ? undefined : purposes?.get(bot.id)
@@ -280,6 +272,7 @@ export function drawHostBotEntries(
       ...(upNext > 0 ? { upNext } : {}),
       line: {
         chatSessionId: bot.chatSessionId ?? null,
+        chatStartedAt: bot.chatStartedAt,
         links: listing.links?.[home.id] ?? [],
         ...(listing.ownChats?.[bot.id] ? { chats: listing.ownChats[bot.id] } : {}),
         waits: listing.waits?.[bot.id] ?? [],
