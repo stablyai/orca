@@ -13,6 +13,7 @@ import {
   unlockPreparedWorktree
 } from '../../../git/worktrees/creation/worktree-create-preparation'
 import { retryPendingPreparationDiscards } from './worktree-preparation-discard-retry'
+import { reclaimOrphanedPreparationDirectories } from './worktree-create-preparation-orphan-cleanup'
 
 const STALE_PREPARATION_CLEANUP_CONCURRENCY = 4
 
@@ -62,7 +63,8 @@ export function preparationOwnerExitedHere(
 export async function startStalePreparationCleanup(
   cleanupKey: string,
   repoPath: string,
-  options: AddWorktreeOptions
+  options: AddWorktreeOptions,
+  workspaceRoot?: string
 ): Promise<void> {
   void retryPendingPreparationDiscards(cleanupKey)
   const existing = staleCleanupInFlight.get(cleanupKey)
@@ -113,6 +115,15 @@ export async function startStalePreparationCleanup(
     }
     const workerCount = Math.min(STALE_PREPARATION_CLEANUP_CONCURRENCY, staleWorktrees.length)
     await Promise.all(Array.from({ length: workerCount }, () => discardNextStalePreparation()))
+    if (workspaceRoot) {
+      await reclaimOrphanedPreparationDirectories(
+        repoPath,
+        workspaceRoot,
+        worktrees,
+        reclaimOptions,
+        defaultOwnerProbe
+      ).catch(() => {})
+    }
   })
   // Keep reclamation single-flighted, but do not make a new checkout wait for old file removal.
   const entry = { scanned, settled: cleanup }

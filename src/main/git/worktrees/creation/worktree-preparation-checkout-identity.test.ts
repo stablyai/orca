@@ -199,4 +199,67 @@ describe('prepared checkout identity guard when .git is missing', () => {
       execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: repo, encoding: 'utf8' })
     ).not.toContain(prepared)
   })
+
+  it('reclaims orphaned dead-pid .orca-preparing checkouts whose git registration is gone while preserving foreign, live, and user directories', async () => {
+    const { root, repo } = await setupRepo()
+    const otherRepo = join(root, 'other-repo')
+    await mkdir(otherRepo, { recursive: true })
+    execFileSync('git', ['init'], { cwd: otherRepo })
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: otherRepo })
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: otherRepo })
+    await writeFile(join(otherRepo, 'README.md'), 'other\n')
+    execFileSync('git', ['add', 'README.md'], { cwd: otherRepo })
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: otherRepo })
+
+    const deadPid = 999_999
+    const prepRoot = join(root, '.orca-preparing')
+
+    // Orphaned preparation of this repo: git admin dir removed after checkout creation.
+    const orphaned = join(prepRoot, `${deadPid}-66666666-6666-4666-8666-666666666666`)
+    execFileSync('git', ['worktree', 'add', '--detach', orphaned], { cwd: repo })
+    const orphanedAdmin = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
+      cwd: orphaned,
+      encoding: 'utf8'
+    }).trim()
+    await rm(orphanedAdmin, { recursive: true, force: true })
+
+    // Orphaned preparation belonging to another repo sharing the same workspaceRoot.
+    const foreignOrphan = join(prepRoot, `${deadPid}-77777777-7777-4777-8777-777777777777`)
+    execFileSync('git', ['worktree', 'add', '--detach', foreignOrphan], { cwd: otherRepo })
+    const foreignAdmin = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
+      cwd: foreignOrphan,
+      encoding: 'utf8'
+    }).trim()
+    await rm(foreignAdmin, { recursive: true, force: true })
+
+    // Live-PID orphaned directory must be preserved.
+    const liveOrphan = join(prepRoot, `${process.pid}-88888888-8888-4888-8888-888888888888`)
+    execFileSync('git', ['worktree', 'add', '--detach', liveOrphan], { cwd: repo })
+    const liveAdmin = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
+      cwd: liveOrphan,
+      encoding: 'utf8'
+    }).trim()
+    await rm(liveAdmin, { recursive: true, force: true })
+
+    // Plain user directory with a preparation-shaped name and no .git pointer must be preserved.
+    const userDir = join(prepRoot, `${deadPid}-99999999-9999-4999-8999-999999999999`)
+    await mkdir(userDir, { recursive: true })
+    await writeFile(join(userDir, 'notes.txt'), 'keep me\n')
+
+    const originalKill = process.kill.bind(process)
+    vi.spyOn(process, 'kill').mockImplementation((pid: number, signal?: string | number) => {
+      if (pid === deadPid && signal === 0) {
+        throw Object.assign(new Error('No such process'), { code: 'ESRCH' })
+      }
+      return originalKill(pid, signal)
+    })
+
+    await startStalePreparationCleanup(repo, repo, {}, root)
+    await resetStalePreparationCleanupForTests()
+
+    await expect(lstat(orphaned)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect((await lstat(foreignOrphan)).isDirectory()).toBe(true)
+    expect((await lstat(liveOrphan)).isDirectory()).toBe(true)
+    expect(await readFile(join(userDir, 'notes.txt'), 'utf8')).toBe('keep me\n')
+  })
 })
