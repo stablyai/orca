@@ -14,7 +14,6 @@ import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMe
 import { NativeChatCliForkMenuItems } from '@/components/tab-bar/session-actions/NativeChatCliForkMenuItems'
 import { resolveAgentRowMenuTab, type AgentRowMenuTarget } from './agent-row-menu-target'
 
-/** The workspace menu's content; opened on an agent row, it leads with that agent and nests the workspace items. */
 export function AgentRowAwareMenuContent({
   agentRow,
   worktreeId,
@@ -41,7 +40,6 @@ export function AgentRowAwareMenuContent({
       }}
       onCloseAutoFocus={(event) => {
         props.onCloseAutoFocus?.(event)
-        // A keyboard dismissal returns to the row; an item that moved focus elsewhere keeps it.
         const active = document.activeElement
         const row = agentRow?.element
         if (openedFromKeyboard && row?.isConnected && (!active || active.contains(row))) {

@@ -9,7 +9,6 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host
 
 /** The agent row a workspace card's menu opened on; the row reports it while its contextmenu bubbles. */
 export type AgentRowMenuTarget = {
-  /** The contextmenu event the row saw, so the menu ignores a report from an earlier open. */
   event: Event
   element: HTMLElement
   agent: DashboardAgentRow
@@ -20,18 +19,24 @@ export const AgentRowMenuTargetContext = createContext<
   ((target: AgentRowMenuTarget) => void) | null
 >(null)
 
-/** Inside a workspace card, an agent row takes focus (so Shift+F10 reaches it) and reports itself to the menu. */
+/** Inside a workspace card, an agent row is a tab stop (Enter opens it, Shift+F10 its menu) and reports itself to the menu. */
 export function useAgentRowMenuTrigger(
   agent: DashboardAgentRow,
   open: () => void,
   sendTargetStatus: string | undefined
-): Pick<React.HTMLAttributes<HTMLElement>, 'tabIndex' | 'onContextMenu'> | undefined {
+): React.HTMLAttributes<HTMLElement> | undefined {
   const report = useContext(AgentRowMenuTargetContext)
   if (!report || sendTargetStatus !== undefined) {
     return undefined
   }
   return {
     tabIndex: 0,
+    onKeyDown: (event) => {
+      if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault()
+        open()
+      }
+    },
     onContextMenu: (event) =>
       report({ event: event.nativeEvent, element: event.currentTarget, agent, open })
   }

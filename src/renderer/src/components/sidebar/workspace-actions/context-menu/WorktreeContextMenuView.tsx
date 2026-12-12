@@ -41,10 +41,9 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
   } = model
   const portalScope = useId()
   const [openedFromAgentRow, setOpenedFromAgentRow] = useState(false)
-  // Capture and portal opens see the row's report on opposite sides of the open, so match by event;
+  // Match by event (capture and portal opens order the report differently); outlives close for focus return.
   const [openEvent, setOpenEvent] = useState<Event | null>(null)
   const [reportedRow, reportAgentRow] = useState<AgentRowMenuTarget | null>(null)
-  // the match outlives close so the closing popup can still return focus to its row.
   const matchedRow = reportedRow?.event === openEvent ? reportedRow : null
   const agentRow = menuOpen ? matchedRow : null
   useEffect(() => {

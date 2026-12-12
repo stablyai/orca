@@ -143,7 +143,6 @@ it('closes the row menu once Continue in terminal settles', async () => {
   fireEvent.contextMenu(container.querySelector('.agent-disclosure-row span')!)
   const menu = within(await screen.findByRole('menu'))
   const item = menu.getByRole('menuitem', { name: 'Continue in terminal' })
-  // A primary press ends the opening right-click's click suppression, as a real pick does.
   fireEvent.pointerDown(item, { button: 0 })
   fireEvent.click(item)
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
