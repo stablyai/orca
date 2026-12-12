@@ -19,7 +19,8 @@ import { repointRowArrays, repointRowRecord } from './worktree-identity-row-repo
 export function migrateWorkspaceSessionWorktreeIdentity(
   session: WorkspaceSessionState,
   oldWorktreeId: string,
-  newWorktreeId: string
+  newWorktreeId: string,
+  options?: { preserveFocus?: boolean }
 ): WorkspaceSessionState | null {
   const oldWorkspaceKey = worktreeWorkspaceKey(oldWorktreeId)
   const newWorkspaceKey = worktreeWorkspaceKey(newWorktreeId)
@@ -142,14 +143,16 @@ export function migrateWorkspaceSessionWorktreeIdentity(
       session.activeWorktreeIdsOnShutdown.map((id) => (id === oldWorktreeId ? newWorktreeId : id))
     )
   }
-  if (session.activeWorktreeId === oldWorktreeId) {
-    setField('activeWorktreeId', newWorktreeId)
-  }
-  if (
-    session.activeWorkspaceKey === oldWorkspaceKey ||
-    session.activeWorkspaceKey === oldWorktreeId
-  ) {
-    setField('activeWorkspaceKey', newWorkspaceKey)
+  if (!options?.preserveFocus) {
+    if (session.activeWorktreeId === oldWorktreeId) {
+      setField('activeWorktreeId', newWorktreeId)
+    }
+    if (
+      session.activeWorkspaceKey === oldWorkspaceKey ||
+      session.activeWorkspaceKey === oldWorktreeId
+    ) {
+      setField('activeWorkspaceKey', newWorkspaceKey)
+    }
   }
   // Pane/tab/environment-keyed rows still carry worktree IDs in values; explicit typed fields retain census coverage.
   const nextSleeping = repointRowRecord(

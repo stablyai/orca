@@ -81,10 +81,12 @@ export async function reconcileMigratedFolderSessionsAtStartup(
     return
   }
   try {
-    // Wait for durable profile persistence before rekeying so an abrupt exit never strands sessions ahead of the profile.
+    // Only rekey pairs captured before the flush so any concurrent upgrade runs its own durable flush first.
+    const durablePairs = new Set(orphaned.map(([fromId, toId]) => `${fromId}\0${toId}`))
     await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false, trackedOnly: true })
-    const pairs = collectMigratedFolderWorktreePairs(store).filter(([fromId]) =>
-      recordStore.hasLoadedLocalFolderWorkspace(fromId)
+    const pairs = collectMigratedFolderWorktreePairs(store).filter(
+      ([fromId, toId]) =>
+        durablePairs.has(`${fromId}\0${toId}`) && recordStore.hasLoadedLocalFolderWorkspace(fromId)
     )
     if (pairs.length > 0) {
       await rekey(pairs)

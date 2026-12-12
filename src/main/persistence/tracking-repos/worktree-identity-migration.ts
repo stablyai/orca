@@ -209,12 +209,18 @@ export function migrateWorktreeIdentity(
 
   // Publish replacements: rollback of an in-flight session write keeps the previous objects.
   const migrateSession = (session: WorkspaceSessionState): WorkspaceSessionState | null => {
+    const preserveFocus = Boolean(
+      hostId &&
+      session.activeWorkspaceExecutionHostId &&
+      workspaceSessionPartitionHostId(session.activeWorkspaceExecutionHostId) !== hostId
+    )
     const folded = mergeDestination
       ? foldWorktreeSessionDestination(session, oldWorktreeId, newWorktreeId)
       : null
     return (
-      migrateWorkspaceSessionWorktreeIdentity(folded ?? session, oldWorktreeId, newWorktreeId) ??
-      folded
+      migrateWorkspaceSessionWorktreeIdentity(folded ?? session, oldWorktreeId, newWorktreeId, {
+        preserveFocus
+      }) ?? folded
     )
   }
   const ownedPartitionHosts = hostId
