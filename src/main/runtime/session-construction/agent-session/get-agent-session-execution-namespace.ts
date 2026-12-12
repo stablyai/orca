@@ -148,13 +148,20 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     const namespace = this.getAgentSessionExecutionNamespace(workspace, request.agent)
     if (
       !namespace ||
+      (request.agent === 'mistral-vibe' && namespace.container !== 'native') ||
       !(await this.executionOwnerSupportsAgentSessionOperation(workspace, 'resume', _caller.signal))
     ) {
       // Why: the renderer still holds the exact old request and may retry it before any side effect.
       throw new Error('agent_session_legacy_required')
     }
     // Choose SSH compatibility before canonicalizing paths that belong to the execution owner.
-    const identity = canonicalizeAgentSessionIdentity(request.agent, request.providerSession)
+    const providerSession =
+      request.agent === 'mistral-vibe'
+        ? await (
+            await import('../../../mistral-vibe/vibe-history-stores')
+          ).resolveVibeTerminalSession(request.providerSession, workspace.path)
+        : request.providerSession
+    const identity = canonicalizeAgentSessionIdentity(request.agent, providerSession)
     const claim = this.agentSessionClaimSigner.createClaim({
       namespace,
       identity,

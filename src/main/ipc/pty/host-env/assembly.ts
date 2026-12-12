@@ -1,3 +1,4 @@
+import { enableVibeTerminalHooks } from '../../../mistral-vibe/vibe-terminal-hook-plugin'
 import { applyClaudeAgentViewEnv, stripInheritedClaudePluginDir } from './claude-agent-view'
 import { resolveSetupAgentSequenceLaunchCommand } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
@@ -125,6 +126,7 @@ export function buildPtyHostEnv(
   }
   if (opts.agentStatusHooksEnabled) {
     Object.assign(baseEnv, agentHookServer.buildPtyEnv())
+    enableVibeTerminalHooks(baseEnv, opts)
     if (opts.isWsl !== true && isTuiAgentEnabled('claude', opts.disabledTuiAgents)) {
       baseEnv[CLAUDE_HOOK_PLUGIN_DIR_ENV] = getClaudeHookPluginDir(opts.userDataPath)
     }

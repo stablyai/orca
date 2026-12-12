@@ -95,6 +95,12 @@ function readPaneProviderSession(
   antigravityTranscriptOrigin: AntigravityTranscriptOrigin = 'unknown'
 ): AgentProviderSessionMetadata | null {
   if (
+    source === 'mistral-vibe' &&
+    (eventName === 'child_turn_start' || eventName === 'child_turn_end')
+  ) {
+    return state.lastStatusByPaneKey.get(paneKey)?.providerSession ?? null
+  }
+  if (
     source === 'copilot' &&
     readFirstString(hookPayload, ['agent_id', 'agentId', 'parent_agent_id', 'parentAgentId'])
   ) {
@@ -208,12 +214,16 @@ function continuedProviderSession(
   return sameAgent && continues ? previous?.providerSession : undefined
 }
 
-/** The folder the pane's agent started in. Only Claude/Codex hooks are known to report it (Cursor's cwd is a shell command's). */
+/** The folder the pane's agent started in. Cursor's cwd belongs to a shell command. */
 function readAgentCwd(
   source: AgentHookSource,
   hookPayload: Record<string, unknown>,
   continued: AgentProviderSessionMetadata | undefined
 ): string | undefined {
+  if (source === 'mistral-vibe') {
+    const reported = readPathFromKeys(hookPayload, ['cwd'])
+    return hookPayload.hook_event_name === 'session_start' ? reported : (continued?.cwd ?? reported)
+  }
   if (source !== 'claude' && source !== 'codex') {
     return undefined
   }

@@ -139,11 +139,11 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         )
       : args.env
   if (launchEnv && Object.hasOwn(launchEnv, VIBE_RESUME_FILE_ENV)) {
-    const { resolveVibeHistoryResumeEnv } =
-      await import('../../../mistral-vibe/vibe-history-stores')
-    launchEnv = await resolveVibeHistoryResumeEnv(
+    const vibe = await import('../../../mistral-vibe/vibe-history-stores')
+    launchEnv = await vibe.resolveVibeHistoryResumeEnv(
       launchEnv,
-      !args.preAdopted && !args.connectionId && target.runtime !== 'wsl'
+      !args.preAdopted && !args.connectionId && target.runtime !== 'wsl',
+      args.resumeProviderSession?.cwd ?? args.cwd
     )
   }
   const codexResumePreparation = args.preAdopted

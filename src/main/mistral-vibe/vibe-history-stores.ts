@@ -1,4 +1,8 @@
-import { basename, dirname, join, relative } from 'node:path'
+import { isVibeRootSessionId } from '../../shared/agent-session/lifecycle/resume/vibe-resume-locator'
+import type { AgentProviderSessionMetadata } from '../../shared/agent-session/lifecycle/agent-session-resume'
+import { isVibeSourceFileError } from './vibe-stored-session-error'
+import { admitTranscriptPath } from '../native-chat/transcript-discovery/transcript-path-admission'
+import { basename, dirname, join } from 'node:path'
 import {
   MANAGED_DATA_ACCOUNT_RESUME_ENV,
   SYSTEM_DATA_ACCOUNT_RESUME_ID,
@@ -6,48 +10,136 @@ import {
 } from '../../shared/agent-launch/environment/managed-data-account-resume'
 import { vibeHistoryHomes } from './vibe-transcript'
 import { vibeSessionLogging } from './vibe-session-paths'
-import { isVibeLegacyMetaPath, setVibeLegacyPrefix } from './vibe-legacy-session'
+import {
+  isVibeLegacyMetaPath,
+  isVibeLegacyFolderResumable,
+  setVibeLegacyPrefix
+} from './vibe-legacy-session'
 import { VibeTerminalStartupRefusal } from './vibe-worktree-startup'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 
-/** `legacyRootDir` holds the `session_*` folders Vibe wrote before its unified store. */
-export async function resolveVibeHistoryStores(): Promise<
-  { home: string; rootDir: string; legacyRootDir: string }[]
-> {
-  const stores = await Promise.allSettled(
-    vibeHistoryHomes().map(async (home) => {
-      const { saveDir, prefix } = await vibeSessionLogging(home)
-      setVibeLegacyPrefix(saveDir, prefix)
-      return { home, rootDir: join(saveDir, 'unified'), legacyRootDir: saveDir }
-    })
-  )
+function vibeStorePaths(cwd?: string) {
+  return vibeHistoryHomes().map(async (home) => {
+    const { saveDir, prefix } = await vibeSessionLogging(home, cwd)
+    setVibeLegacyPrefix(saveDir, prefix)
+    return { home, rootDir: join(saveDir, 'unified'), legacyRootDir: saveDir }
+  })
+}
+
+export async function resolveVibeHistoryStores(cwd?: string) {
+  const stores = await Promise.allSettled(vibeStorePaths(cwd))
   return stores.flatMap((store) => (store.status === 'fulfilled' ? [store.value] : []))
 }
 
-/** A custom save_dir can place CURRENT anywhere, so resolve it against the host's own scanner roots. */
-export async function resolveVibeHistoryResumeEnv(
-  env: Record<string, string>,
-  nativeHost: boolean
-): Promise<Record<string, string>> {
-  const { [VIBE_RESUME_FILE_ENV]: filePath, ...launchEnv } = env
-  if (!nativeHost) {
-    return launchEnv
-  }
-  const root = dirname(dirname(filePath))
-  const legacy = isVibeLegacyMetaPath(filePath)
-  const owners = (await resolveVibeHistoryStores()).filter(
-    (store) => relative(legacy ? store.legacyRootDir : store.rootDir, root) === ''
-  )
+async function findVibeStoreOwner(id: string, filePath: string | undefined, cwd?: string) {
+  const name = filePath ? basename(filePath) : 'CURRENT'
+  const { readVibeStoredIdentity } = await import('./vibe-stored-projection')
+  const stores = filePath
+    ? await resolveVibeHistoryStores(cwd)
+    : await Promise.all(vibeStorePaths(cwd))
+  const owners = (
+    await Promise.all(
+      stores.map(async ({ home, rootDir }) => {
+        const candidate = filePath ?? join(rootDir, id, name)
+        const admitted = await admitTranscriptPath(rootDir, candidate)
+        if (admitted?.relativePath !== join(id, name)) {
+          return null
+        }
+        try {
+          const saved = await readVibeStoredIdentity(admitted.path)
+          return saved.sessionId === id
+            ? { home, transcriptPath: admitted.path, cwd: saved.cwd }
+            : null
+        } catch (error) {
+          // Only a missing session is evidence that this account can be skipped.
+          if (
+            !filePath &&
+            isVibeSourceFileError(error) &&
+            error.code === 'ENOENT' &&
+            error.path === dirname(admitted.path)
+          ) {
+            return null
+          }
+          throw error
+        }
+      })
+    )
+  ).filter((owner) => owner !== null)
   if (owners.length !== 1) {
     throw new VibeTerminalStartupRefusal(
       'Could not identify the account owning this Mistral Vibe session.'
     )
   }
-  const managed = getManagedDataAccountService().environmentForHome('mistral-vibe', owners[0].home)
+  return owners[0]
+}
+
+/** A bare ID can name copies in different accounts. Resolve it only on the executing host. */
+export async function resolveVibeTerminalSession(
+  session: AgentProviderSessionMetadata,
+  workspaceCwd: string
+) {
+  if (
+    process.platform !== 'darwin' ||
+    session.key !== 'session_id' ||
+    !isVibeRootSessionId(session.id)
+  ) {
+    throw new VibeTerminalStartupRefusal(
+      'Mistral Vibe terminal resume requires a full local session ID.'
+    )
+  }
+  const owner = await findVibeStoreOwner(
+    session.id,
+    session.transcriptPath,
+    session.cwd ?? workspaceCwd
+  )
+  if (!owner.cwd?.startsWith('/')) {
+    throw new VibeTerminalStartupRefusal(
+      'Mistral Vibe did not record the working directory for this session.'
+    )
+  }
+  return { key: session.key, id: session.id, transcriptPath: owner.transcriptPath, cwd: owner.cwd }
+}
+
+/** A custom save_dir can place CURRENT anywhere, so resolve it against the host's own scanner roots. */
+export async function resolveVibeHistoryResumeEnv(
+  env: Record<string, string>,
+  nativeHost: boolean,
+  cwd?: string
+): Promise<Record<string, string>> {
+  const { [VIBE_RESUME_FILE_ENV]: filePath, ...launchEnv } = env
+  if (!nativeHost) {
+    return launchEnv
+  }
+  const owner = isVibeLegacyMetaPath(filePath)
+    ? await findLegacyHistoryOwner(filePath)
+    : await findVibeStoreOwner(basename(dirname(filePath)), filePath, cwd)
+  const managed = getManagedDataAccountService().environmentForHome('mistral-vibe', owner.home)
   return {
     ...launchEnv,
+    ...(!managed ? { VIBE_HOME: owner.home } : {}),
     [MANAGED_DATA_ACCOUNT_RESUME_ENV]: managed
       ? basename(dirname(managed.VIBE_HOME))
       : SYSTEM_DATA_ACCOUNT_RESUME_ID
   }
+}
+
+async function findLegacyHistoryOwner(filePath: string) {
+  const stores = await resolveVibeHistoryStores()
+  const directory = dirname(filePath)
+  const expected = join(basename(directory), basename(filePath))
+  const owners = await Promise.all(
+    stores.map(async ({ home, legacyRootDir }) => {
+      const admitted = await admitTranscriptPath(legacyRootDir, filePath)
+      return admitted?.relativePath === expected && isVibeLegacyFolderResumable(directory)
+        ? home
+        : null
+    })
+  )
+  const matches = owners.filter((home) => home !== null)
+  if (matches.length !== 1) {
+    throw new VibeTerminalStartupRefusal(
+      'Could not identify the account owning this Mistral Vibe session.'
+    )
+  }
+  return { home: matches[0] }
 }

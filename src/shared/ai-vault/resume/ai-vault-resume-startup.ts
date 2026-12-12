@@ -75,7 +75,8 @@ type AiVaultResumeStartupArgs = {
 export function getAiVaultAgentProviderSession(
   session: Pick<AiVaultSession, 'agent' | 'sessionId'> & { filePath?: string }
 ): AgentProviderSessionMetadata | null {
-  if (!isResumableTuiAgent(session.agent)) {
+  // History already resolves Vibe's account from its scanned file on the execution host.
+  if (!isResumableTuiAgent(session.agent) || session.agent === 'mistral-vibe') {
     return null
   }
   if (isAntigravityReferenceSession(session)) {

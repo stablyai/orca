@@ -1,11 +1,16 @@
 import { execSync } from 'node:child_process'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { buildShellCommandFromArgv } from '../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { buildAgentResumeStartupPlan } from '../../shared/agent-launch/startup/tui-agent-resume-startup'
+import {
+  tokenizeStartupCommand,
+  buildShellCommandFromArgv
+} from '../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { buildAiVaultLocalResumeStartup } from '../../shared/ai-vault/resume/ai-vault-resume-startup'
 import {
+  resolveVibeTerminalSession,
   resolveVibeHistoryStores,
   resolveVibeHistoryResumeEnv
 } from '../mistral-vibe/vibe-history-stores'
@@ -35,7 +40,7 @@ it.each(['default', 'custom'])(
           `[session_logging]\nsave_dir = ${JSON.stringify(saved)}`
         )
       }
-      const sessionId = 'synthetic-conversation'
+      const sessionId = 'a4e3289a-785a-4488-b238-f404d687c1b6'
       const dir = join(saved, 'unified', sessionId)
       const generation = '0000000000000001'
       await mkdir(join(dir, 'generations', generation), { recursive: true })
@@ -58,6 +63,41 @@ it.each(['default', 'custom'])(
       await service.add('mistral-vibe', root, 'B')
       expect(service.launchEnvironment('mistral-vibe').VIBE_HOME).not.toBe(home)
 
+      const providerSession = {
+        key: 'session_id' as const,
+        id: sessionId,
+        cwd: root,
+        transcriptPath: join(dir, 'CURRENT')
+      }
+      // The captured terminal route is currently available only for Unix-style locators on macOS.
+      if (process.platform === 'darwin') {
+        const resume = {
+          agent: 'mistral-vibe' as const,
+          platform: process.platform,
+          cmdOverrides: {},
+          providerSession
+        }
+        const identified = await resolveVibeTerminalSession(
+          { key: 'session_id', id: sessionId },
+          root
+        )
+        expect(identified).toEqual({
+          ...providerSession,
+          transcriptPath: await realpath(providerSession.transcriptPath)
+        })
+        const terminal = buildAgentResumeStartupPlan({ ...resume, providerSession: identified })
+        expect.assert(terminal)
+        expect(tokenizeStartupCommand(terminal.launchCommand, 'posix')).toMatchObject({
+          tokens: ['vibe', '--workdir', root, '--resume', sessionId]
+        })
+        const resolved = await resolveVibeHistoryResumeEnv({ ...terminal.env }, true, root)
+        applyManagedDataAccountEnvironment(resolved, { launchAgent: 'mistral-vibe' })
+        expect(resolved.VIBE_HOME).toBe(home)
+        expect(buildAgentResumeStartupPlan({ ...resume, isRemote: true })).toBeNull()
+        expect(
+          buildAgentResumeStartupPlan({ ...resume, agentCommand: 'VIBE_HOME=/other vibe' })
+        ).toBeNull()
+      }
       const result = await scanAiVaultSessions({
         ...isolatedScanRoots(root),
         wslHomeDirs: [],
@@ -88,6 +128,18 @@ it.each(['default', 'custom'])(
         encoding: 'utf8'
       })
       expect(JSON.parse(output)).toEqual([home, '--resume', sessionId])
+      if (process.platform === 'darwin') {
+        const other = service.launchEnvironment('mistral-vibe').VIBE_HOME
+        const copy = join(other, 'logs', 'session', 'unified', sessionId)
+        await mkdir(copy, { recursive: true })
+        await cp(dir, copy, { recursive: true })
+        await expect(
+          resolveVibeTerminalSession({ key: 'session_id', id: sessionId }, root)
+        ).rejects.toThrow('account owning')
+        expect((await resolveVibeTerminalSession(providerSession, root)).transcriptPath).toBe(
+          await realpath(providerSession.transcriptPath)
+        )
+      }
     } finally {
       vi.restoreAllMocks()
       vi.unstubAllEnvs()
