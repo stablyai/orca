@@ -226,7 +226,9 @@ export async function foundConversation(
                 store,
                 openingMessageReceipt(store, request, first.clientMessageId)
               ),
-              now: context.now
+              now: context.now,
+              // Approval is asked again after the admission read, synchronously right before the write.
+              ...(options.beforeEffect ? { beforeAdmissionWrite: options.beforeEffect } : {})
             },
             {
               ...first,
@@ -255,12 +257,14 @@ export async function foundConversation(
       } else {
         if (params.fork && installation) {
           const preparedFork = installation
-          await params.fork.withAdmission(() =>
-            session.journal.write({ kind: 'fork-install' }, () => ({
+          await params.fork.withAdmission(() => {
+            // The admission awaits before it runs this: approval is asked right before the write.
+            options.beforeEffect?.()
+            return session.journal.write({ kind: 'fork-install' }, () => ({
               receipt: store.founding.receipt(request),
               forkInstall: preparedFork
             }))
-          )
+          })
         } else {
           await store.founding.commit(request)
         }

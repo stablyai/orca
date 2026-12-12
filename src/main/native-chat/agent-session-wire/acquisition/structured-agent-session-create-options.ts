@@ -2,7 +2,8 @@ import type { StructuredAgentSessionFirstMessage } from '../../../../shared/agen
 import type { reserveRequestFor } from './structured-agent-session-attach'
 
 export type StructuredAgentSessionCreateOptions = {
-  /** Plugin handoff re-approval, checked after preparation and before durable ownership. */
+  /** Plugin handoff re-approval, checked after preparation and before durable ownership, then again
+   *  synchronously right before each durable write, since an await precedes each of them. */
   beforeEffect?: () => void
   firstMessage?: StructuredAgentSessionFirstMessage
   /** Saved with the record as the user's own name, so automatic naming never runs for it. */
