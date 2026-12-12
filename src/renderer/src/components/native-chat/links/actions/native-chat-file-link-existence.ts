@@ -8,6 +8,10 @@ import {
   type FileLinkPathExistence,
   type FileLinkTarget
 } from '@/components/terminal-pane/links/files/terminal-file-link-target'
+import {
+  checkHostFileLinkTargetExists,
+  isHostPathOutsideWorkspace
+} from '@/components/terminal-pane/links/files/terminal-host-file-link-existence'
 import { getTerminalFileContext } from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
@@ -62,6 +66,10 @@ export function createNativeChatFileLinkExistence(
           runtimeTargetEnvironmentId(target.fileContext.target)
       ) {
         throw new Error('The workspace host changed or could not be determined')
+      }
+      if (isHostPathOutsideWorkspace(target)) {
+        // Why: a paired-host path outside the workspace must ask its host, never stat this machine.
+        return checkHostFileLinkTargetExists(target, { hostFileOnly: true })
       }
       return pathExists(target.fileContext, target.absolutePath, target.isRemoteRuntimePath)
     }

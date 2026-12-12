@@ -17,6 +17,31 @@ export function isHostPathOutsideWorkspace(target: FileLinkTarget): boolean {
   return !target.isRemoteRuntimePath && hasRemoteRuntimeOwner(target.fileContext)
 }
 
+/** Ask the host directly using click eligibility; reject uncertainty so an outage never masquerades as absence. */
+export async function checkHostFileLinkTargetExists(
+  target: FileLinkTarget,
+  options: { terminalHandle?: string | null; hostFileOnly?: boolean } = {}
+): Promise<boolean> {
+  // Why: an unprompted stat of a network share can send the user's credentials to its server.
+  if (/^[\\/]{2}/.test(target.absolutePath)) {
+    return false
+  }
+  try {
+    const resolved = await resolveHostWorkspaceFile(target.fileContext, target.absolutePath, {
+      existenceOnly: true,
+      terminalHandle: options.terminalHandle,
+      ...(options.hostFileOnly ? { hostFileOnly: true } : {})
+    })
+    // Why: a folder link opens only by switching to the workspace it names.
+    return target.hostWorkspaceRootOnly ? isHostWorkspaceRoot(resolved) : resolved !== null
+  } catch (error) {
+    if (!(error instanceof HostFileRefusal)) {
+      throw error
+    }
+    return false
+  }
+}
+
 /** Ask the host using click eligibility; reject uncertainty so an outage never masquerades as absence. */
 export async function hostFileLinkTargetExists(
   target: FileLinkTarget,
@@ -32,20 +57,7 @@ export async function hostFileLinkTargetExists(
     return cached
   }
   const probe = startTerminalPathExistsProbe()
-  let exists: boolean
-  try {
-    const resolved = await resolveHostWorkspaceFile(target.fileContext, target.absolutePath, {
-      existenceOnly: true,
-      terminalHandle
-    })
-    // Why: a folder link opens only by switching to the workspace it names.
-    exists = target.hostWorkspaceRootOnly ? isHostWorkspaceRoot(resolved) : resolved !== null
-  } catch (error) {
-    if (!(error instanceof HostFileRefusal)) {
-      throw error
-    }
-    exists = false
-  }
+  const exists = await checkHostFileLinkTargetExists(target, { terminalHandle })
   writeTerminalPathExistence(cache, target.cacheKey, exists, probe)
   return exists
 }
