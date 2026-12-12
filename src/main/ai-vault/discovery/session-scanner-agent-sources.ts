@@ -1,6 +1,8 @@
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { pathSegments } from './session-file-discovery'
+import { vibeStoreRevision } from '../../mistral-vibe/vibe-store-revision'
+import type { SessionContentRevision } from './session-file-observation'
 import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultFileDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
@@ -69,6 +71,7 @@ export type AiVaultAgentSource = {
   selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   // Sidecar stats affect freshness and recency; async resolution supports non-derived paths.
   contentDependencyPath?: (filePath: string) => string | undefined | Promise<string | undefined>
+  contentRevision?: SessionContentRevision
   // Return false to skip a directory; depth 0 is a child of the root.
   directoryPredicate?: (name: string, depth: number) => boolean
   // Share the per-agent limit across alternate roots for one install.
@@ -94,6 +97,7 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     ],
     extensions: [''],
     filePredicate: (path) => basename(path) === 'CURRENT',
+    contentRevision: (path, signal) => vibeStoreRevision(dirname(path), signal),
     directoryPredicate: (_name, depth) => depth === 0,
     dedupeRealRootDirs: true
   },

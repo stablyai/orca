@@ -29,6 +29,7 @@ import type { SessionDiscoveryStatCache } from './session-discovery-stat-cache'
 import {
   directoryMtime,
   observeSessionFile,
+  type SessionContentRevision,
   type SessionFileObservation
 } from './session-file-observation'
 
@@ -54,6 +55,7 @@ export async function discoverFiles(args: {
   filePredicate?: (path: string) => boolean
   selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>
+  contentRevision?: SessionContentRevision
   directoryPredicate?: (name: string, depth: number) => boolean
   // Sees each listing the walk already made, so callers can read layout without another readdir.
   onDirectoryEntries?: (dirPath: string, entries: readonly Dirent[]) => void
@@ -164,14 +166,19 @@ export async function discoverFiles(args: {
   }
 
   // Sidecars can change without their transcript, so agents with one always restat.
-  const statCache = args.contentDependencyPath ? undefined : args.statCache
+  const statCache = args.contentDependencyPath || args.contentRevision ? undefined : args.statCache
 
   async function observe(path: string): Promise<SessionFileObservation> {
     const reused = statCache?.reusable(path)
     if (reused) {
       return reused
     }
-    const observation = await observeSessionFile(path, args.contentDependencyPath, args.signal)
+    const observation = await observeSessionFile(
+      path,
+      args.contentDependencyPath,
+      args.signal,
+      args.contentRevision
+    )
     statCache?.observed(path, 'file' in observation ? observation : null)
     return observation
   }

@@ -25,7 +25,7 @@ export type MistralVibeUsagePersistedFile = {
 export type MistralVibeUsagePersistedState = {
   schemaVersion: number
   worktreeFingerprint: string | null
-  processedFiles: MistralVibeUsagePersistedFile[]
+  processedFiles: VibeSessionRollup[]
   sessions: MistralVibeUsageSession[]
   dailyAggregates: MistralVibeUsageDailyAggregate[]
   scanState: {
@@ -34,6 +34,24 @@ export type MistralVibeUsagePersistedState = {
     lastScanCompletedAt: number | null
     lastScanError: string | null
   }
+}
+
+export type VibeSessionRollup = {
+  id: string
+  fingerprint: string
+  sessions: MistralVibeUsageSession[]
+  dailyAggregates: MistralVibeUsageDailyAggregate[]
+  integrity: string
+  cursor?: { source: string; rowid: number; hash: string; token: string }
+  mtimeMs?: number
+}
+
+export type VibeLedgerBatch = {
+  userData: string
+  home: string
+  openedAt: number
+  events: (VibeLedgerEvent & { token: string; receivedAt: number })[]
+  heads: [string, string][]
 }
 
 export type MistralVibeUsageParsedEvent = {
@@ -50,6 +68,11 @@ export type MistralVibeUsageParsedEvent = {
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
+}
+
+export type VibeLedgerEvent = MistralVibeUsageParsedEvent & {
+  turnId: string
+  previousCounts: NonNullable<MistralVibeUsageParsedEvent['previousCounts']>
 }
 
 export type MistralVibeUsageAttributedEvent = MistralVibeUsageParsedEvent & {

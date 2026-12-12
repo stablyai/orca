@@ -1,6 +1,7 @@
 import type {
   MistralVibeUsageDailyAggregate,
-  MistralVibeUsageSession
+  MistralVibeUsageSession,
+  VibeLedgerBatch
 } from '../../mistral-vibe-analytics/types'
 import { access } from 'node:fs/promises'
 import type { Worker } from 'node:worker_threads'
@@ -39,7 +40,10 @@ function workerEntryPath(): string {
 }
 
 function defaultWorkerFactory(): Worker {
-  return spawnWorkerThread(workerEntryPath(), { name: 'orca-usage-scan' })
+  return spawnWorkerThread(workerEntryPath(), {
+    name: 'orca-usage-scan',
+    workerData: { vibeHistoryOwner: true }
+  })
 }
 
 let sharedClient: UsageScanWorkerClient | null = null
@@ -138,6 +142,18 @@ export async function stopUsageScanWorker(): Promise<void> {
   const client = sharedClient
   sharedClient = null
   await client?.dispose()
+}
+
+export async function appendVibeUsageViaWorker(
+  batch: VibeLedgerBatch
+): Promise<[string, string][]> {
+  const result = await (
+    await getSharedClient()
+  ).dispatch({ operation: 'appendVibeUsage', providerId: 'mistral-vibe', batch })
+  if (result.operation !== 'appendVibeUsage') {
+    throw new Error('Unexpected Vibe ledger write response')
+  }
+  return result.heads
 }
 
 export async function scanMistralVibeUsageFilesViaWorker(

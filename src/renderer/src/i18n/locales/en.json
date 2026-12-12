@@ -7731,7 +7731,7 @@
           "scopeAll": "All local Mistral Vibe usage",
           "title": "Mistral Vibe Usage Tracking",
           "enableLabel": "Enable Mistral Vibe usage analytics",
-          "disabledDescription": "Reads saved Mistral Vibe session summaries to show token, model, and project totals.",
+          "disabledDescription": "Orca records token counts for native Vibe chats on this host even when analytics is off. Enable scanning to see usage by day, model, and project.",
           "optionsLabel": "Mistral Vibe usage options",
           "refreshAriaLabel": "Refresh Mistral Vibe usage",
           "emptyMessage": "No local Mistral Vibe usage found yet for this scope.",

@@ -129,7 +129,13 @@ export class UsageScanRequestScheduler {
       if (request.operation === 'splitCacheFile') {
         return index === 0 && requests.length === 0 ? index : -1
       }
-      if (!requests.some((active) => active.providerId === request.providerId)) {
+      // A native session scan may wait on a provider process; independent ledger commits can proceed.
+      if (
+        !requests.some(
+          (active) =>
+            active.operation === request.operation && active.providerId === request.providerId
+        )
+      ) {
         return index
       }
     }

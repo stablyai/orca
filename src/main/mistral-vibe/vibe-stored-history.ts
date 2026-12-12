@@ -1,12 +1,9 @@
-import { mkdtemp, writeFile, rm } from 'node:fs/promises'
-import { tmpdir, homedir } from 'node:os'
+import { writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join, delimiter } from 'node:path'
 import { copyVibeHistoryStore } from './vibe-history-snapshot'
-import {
-  readVibeHistoryProcess,
-  VibeHistoryExitUnprovenError,
-  type VibeHistoryRead
-} from './vibe-history-process'
+import { readVibeHistoryProcess, type VibeHistoryRead } from './vibe-history-process'
+import { acquireVibeHistoryLease } from './vibe-history-worker-lease'
 import { VibeStoredSessionError } from './vibe-stored-session-error'
 import { AiVaultScanIssueError } from '../ai-vault/parsing/session-scan-issues'
 import { aiVaultScanIssueText } from '../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
@@ -61,47 +58,29 @@ async function readPrivateHistory(
       })
     )
   }
-  const home = await mkdtemp(join(tmpdir(), 'orca-vibe-history-'))
-  let remove = true
-  const cleanup = () => rm(home, { recursive: true, force: true })
+  const lease = acquireVibeHistoryLease()
   try {
+    const home = await lease.home
     await copyVibeHistoryStore(directory, home, sessionId, signal)
     await writeFile(join(home, 'config.toml'), '[session_logging]\ngenerate_titles = false\n', {
       mode: 0o600
     })
-    return await readVibeHistoryProcess(
-      command,
-      home,
-      {
-        ...env,
-        HOME: home,
-        USERPROFILE: home,
-        APPDATA: home,
-        LOCALAPPDATA: home,
-        XDG_CONFIG_HOME: home,
-        XDG_DATA_HOME: home,
-        XDG_CACHE_HOME: home,
-        VIBE_HOME: home,
-        VIBE_TOKEN_STORE: 'file',
-        VIBE_TEST_DISABLE_KEYRING: '1'
-      },
-      sessionId,
-      signal,
-      read
-    )
-  } catch (error) {
-    if (error instanceof VibeHistoryExitUnprovenError) {
-      remove = false
-      void error.exited
-        .then(cleanup)
-        .catch((cause: unknown) =>
-          console.warn('[vibe] Could not remove private history copy', cause)
-        )
-    }
-    throw error
+    signal.throwIfAborted()
+    const child = await lease.start(command, {
+      ...env,
+      HOME: home,
+      USERPROFILE: home,
+      APPDATA: home,
+      LOCALAPPDATA: home,
+      XDG_CONFIG_HOME: home,
+      XDG_DATA_HOME: home,
+      XDG_CACHE_HOME: home,
+      VIBE_HOME: home,
+      VIBE_TOKEN_STORE: 'file',
+      VIBE_TEST_DISABLE_KEYRING: '1'
+    })
+    return await readVibeHistoryProcess(child, sessionId, signal, read)
   } finally {
-    if (remove) {
-      await cleanup()
-    }
+    await lease.release()
   }
 }

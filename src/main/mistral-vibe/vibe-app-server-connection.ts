@@ -178,7 +178,9 @@ export class VibeAppServerConnection extends AcpAgentConnection {
     try {
       return await super.close(error)
     } finally {
-      await this.state.usage.drain()
+      await this.state.usage.drain().catch((cause: unknown) => {
+        this.options.onDiagnostic?.(`Vibe usage could not be saved: ${String(cause)}`)
+      })
     }
   }
 }

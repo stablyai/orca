@@ -94,7 +94,7 @@ export function MistralVibeAnalyticsPane(): React.JSX.Element {
         title={title}
         disabledDescription={t(
           'auto.components.stats.MistralVibeAnalyticsPane.disabledDescription',
-          'Reads saved Mistral Vibe session summaries to show token, model, and project totals.'
+          'Orca records token counts for native Vibe chats on this host even when analytics is off. Enable scanning to see usage by day, model, and project.'
         )}
         enableLabel={enableLabel}
         onEnabledChange={handleSetEnabled}

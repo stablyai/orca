@@ -76,7 +76,7 @@ export class UsageScanWorkerClient {
     }
   }
 
-  private async dispatch(body: UsageScanWorkerRequestBody): Promise<UsageScanWorkerValue> {
+  async dispatch(body: UsageScanWorkerRequestBody): Promise<UsageScanWorkerValue> {
     const response = await this.queue.dispatch(body, USAGE_SCAN_NO_PROGRESS_TIMEOUT_MS)
     if (!response.ok) {
       throw new Error(response.error)

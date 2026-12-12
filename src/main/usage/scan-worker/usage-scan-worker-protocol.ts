@@ -1,6 +1,7 @@
 import type {
   MistralVibeUsageDailyAggregate,
-  MistralVibeUsageSession
+  MistralVibeUsageSession,
+  VibeLedgerBatch
 } from '../../mistral-vibe-analytics/types'
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude-usage/types'
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
@@ -56,6 +57,7 @@ export type UsageScanWorkerScanBody =
 
 export type UsageScanWorkerRequestBody =
   | UsageScanWorkerScanBody
+  | { operation: 'appendVibeUsage'; providerId: 'mistral-vibe'; batch: VibeLedgerBatch }
   | ({ operation: 'splitCacheFile' } & UsageCacheSplitRequest)
 
 export type UsageScanWorkerRequest = UsageScanWorkerRequestBody & { id: number }
@@ -95,6 +97,7 @@ export type UsageScanWorkerScanValue =
 
 export type UsageScanWorkerValue =
   | UsageScanWorkerScanValue
+  | { operation: 'appendVibeUsage'; heads: [string, string][] }
   | ({ operation: 'splitCacheFile' } & UsageCacheSplitResult)
 
 export type UsageScanWorkerResponse =

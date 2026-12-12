@@ -351,6 +351,7 @@ function sameSidecar(
     (typeof left === 'object' &&
       typeof right === 'object' &&
       left.path === right.path &&
+      left.revision === right.revision &&
       left.mtimeMs === right.mtimeMs &&
       left.sizeBytes === right.sizeBytes)
   )

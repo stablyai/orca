@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { constants, type BigIntStats } from 'node:fs'
-import { lstat, open, readdir } from 'node:fs/promises'
+import { lstat, open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -13,6 +13,7 @@ import { isVibeSourceFileError } from '../mistral-vibe/vibe-stored-session-error
 import type { MistralVibeUsagePersistedFile } from './types'
 
 const MAX_EVENT_BYTES = 64 * 1024
+export const isVibeLedgerName = (name: string): boolean => /^[a-f0-9]{64}\.json$/.test(name)
 export const vibeLiveUsageRoot = (home: string): string => join(home, 'orca-usage', 'v1')
 export const vibeUsageHash = (key: string): string => createHash('sha256').update(key).digest('hex')
 const count = () => z.number().int().safe().nonnegative()
@@ -68,10 +69,10 @@ function decodeEvent(bytes: Buffer, name: string): MistralVibeUsagePersistedFile
   return null
 }
 
-export async function readVibeUsageLedgerEntry(
+async function readVibeUsageLedgerEntry(
   path: string,
   name: string,
-  previous?: MistralVibeUsagePersistedFile
+  previous: MistralVibeUsagePersistedFile
 ): Promise<MistralVibeUsagePersistedFile | null> {
   const expected = await lstat(path, { bigint: true })
   if (
@@ -82,10 +83,7 @@ export async function readVibeUsageLedgerEntry(
     return null
   }
   const stamp = fingerprint(expected)
-  if (
-    previous?.fingerprint === stamp &&
-    (previous.event === null || eventSchema.safeParse(previous.event).success)
-  ) {
+  if (previous.fingerprint === stamp) {
     return previous
   }
   const file = await open(path, LOCAL_READ_OPEN_FLAGS | (constants.O_NOFOLLOW ?? 0))
@@ -104,38 +102,34 @@ export async function readVibeUsageLedgerEntry(
   }
 }
 
-export async function readVibeUsageLedger(
-  home: string,
-  previous: ReadonlyMap<string, MistralVibeUsagePersistedFile>,
-  onFilesScanned?: (count: number) => void
-): Promise<MistralVibeUsagePersistedFile[]> {
-  const root = vibeLiveUsageRoot(home)
-  let names: string[]
+export async function readLegacyObservation(
+  root: string,
+  name: string,
+  previousFingerprint: string
+): Promise<MistralVibeUsagePersistedFile> {
+  if (!isVibeLedgerName(name)) {
+    throw new Error('Invalid filename in the legacy Vibe usage index')
+  }
+  const path = join(root, name)
+  const previous = { path, fingerprint: previousFingerprint, event: null }
   try {
-    names = await readdir(root)
+    const row = await readVibeUsageLedgerEntry(path, name, previous)
+    if (row) {
+      return row
+    }
   } catch (error) {
-    if (isVibeSourceFileError(error)) {
-      return []
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === 'EACCES' || error.code === 'EPERM') &&
+      previous.fingerprint
+    ) {
+      return previous
     }
-    throw error
+    if (!(error instanceof FileTooLargeError) && !isVibeSourceFileError(error)) {
+      throw error
+    }
   }
-  const entries: MistralVibeUsagePersistedFile[] = []
-  for (const name of names) {
-    if (!/^[a-f0-9]{64}\.json$/.test(name)) {
-      continue
-    }
-    const path = join(root, name)
-    try {
-      const entry = await readVibeUsageLedgerEntry(path, name, previous.get(path))
-      if (entry) {
-        entries.push(entry)
-      }
-    } catch (error) {
-      if (!(error instanceof FileTooLargeError) && !isVibeSourceFileError(error)) {
-        throw error
-      }
-    }
-    onFilesScanned?.(1)
-  }
-  return entries
+  // Keep the name in the audit rotation, including oversized, malformed and unreadable inputs.
+  return { path, fingerprint: 'unread', event: null }
 }

@@ -1,6 +1,5 @@
 import { VIBE_HISTORY_MAX_BYTES, vibeHistoryPagesNewestFirst } from './vibe-history-pages'
-import { spawnProcess } from '@orca/process-host'
-import { setTimeout as delay } from 'node:timers/promises'
+import type { Readable, Writable } from 'node:stream'
 import { createIncrementalNdjsonFramer } from '../../shared/json-stream/main-process-ndjson-framer'
 import { vibeObject, type VibeObject } from './vibe-wire-values'
 import { VibeStoredSessionError } from './vibe-stored-session-error'
@@ -31,16 +30,12 @@ export type VibeHistoryRead = 'metadata' | 'projection' | 'entries' | 'projectio
 
 /** Passive history reads never attach a session or authorize agent callbacks. */
 export async function readVibeHistoryProcess(
-  command: string,
-  home: string,
-  env: NodeJS.ProcessEnv,
+  child: { stdin: Writable; stdout: Readable; failed: Promise<Error> },
   sessionId: string,
   signal: AbortSignal,
   read: VibeHistoryRead
 ) {
   signal.throwIfAborted()
-  const child = spawnProcess({ program: command, args: [], cwd: home, env })
-  const exited = new Promise<true>((resolve) => child.once('close', () => resolve(true)))
   let nextId = 0
   let failure: Error | undefined
   let pending:
@@ -94,12 +89,8 @@ export async function readVibeHistoryProcess(
   )
   child.stdout.setEncoding('utf8')
   child.stdout.on('data', (text: string) => framer.feed(text))
-  child.stderr.resume()
-  child.on('error', fail)
-  child.on('close', () => fail(new Error('Vibe history reader closed')))
-  for (const stream of [child.stdin, child.stdout, child.stderr]) {
-    stream.on('error', fail)
-  }
+  child.stdout.on('end', () => fail(new Error('Vibe history reader closed')))
+  void child.failed.then(fail)
   signal.addEventListener('abort', abort, { once: true })
   const request = (method: string, params: unknown): Promise<unknown> => {
     signal.throwIfAborted()
@@ -111,15 +102,6 @@ export async function readVibeHistoryProcess(
       pending = { id, method, resolve, reject }
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
     })
-  }
-  const stop = async (): Promise<void> => {
-    child.stdin.end()
-    if (!(await Promise.race([exited, delay(2_000, false, { ref: false })]))) {
-      child.kill('SIGKILL')
-      if (!(await Promise.race([exited, delay(2_000, false, { ref: false })]))) {
-        throw new VibeHistoryExitUnprovenError(exited)
-      }
-    }
   }
   try {
     await request('initialize', {
@@ -165,13 +147,6 @@ export async function readVibeHistoryProcess(
     throw error
   } finally {
     signal.removeEventListener('abort', abort)
-    await stop()
     signal.throwIfAborted()
-  }
-}
-
-export class VibeHistoryExitUnprovenError extends Error {
-  constructor(readonly exited: Promise<true>) {
-    super('Vibe history reader did not stop')
   }
 }

@@ -1,11 +1,16 @@
 import { createHash } from 'node:crypto'
 import { copyFile, mkdtemp, mkdir, rename, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { scanMistralVibeUsage } from './scanner'
 import { readVibeSession } from './session-reader'
-import { VibeLiveUsage, vibeLiveUsageRoot } from './live-usage'
+import { VibeLiveUsage } from './live-usage'
+import { vibeLiveUsageRoot, vibeUsageHash } from './live-usage-index'
+import { appendVibeLedgerBatch } from './ledger-append'
+import { openVibeLedger } from './ledger-database'
+import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import type { MistralVibeUsageParsedEvent } from './types'
 
 const roots: string[] = []
 afterEach(async () => {
@@ -16,6 +21,40 @@ async function root(): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), 'vibe-analytics-'))
   roots.push(directory)
   return directory
+}
+
+let profile: string
+beforeEach(async () => {
+  profile = await root()
+  installFakeAppEnvironment({ getPath: () => profile })
+})
+
+function writer(home: string) {
+  return new VibeLiveUsage(
+    home,
+    (error) => {
+      throw error
+    },
+    appendVibeLedgerBatch
+  )
+}
+
+async function copyToV1(home: string, destination: string, omitPreviousCounts: boolean) {
+  const db = (await openVibeLedger(profile, home, false))!
+  const ledger = vibeLiveUsageRoot(destination)
+  await mkdir(ledger, { recursive: true })
+  try {
+    for (const row of db.prepare('SELECT body FROM events').all()) {
+      const event: MistralVibeUsageParsedEvent = JSON.parse(String(row.body))
+      delete event.previousEventHash
+      if (omitPreviousCounts) {
+        delete event.previousCounts
+      }
+      await writeFile(join(ledger, `${vibeUsageHash(event.eventKey)}.json`), JSON.stringify(event))
+    }
+  } finally {
+    db.close()
+  }
 }
 
 async function save(
@@ -95,9 +134,7 @@ it('drops unreadable session totals on warm refresh, publishes healthy changes a
   const time = 1796817600000
   const session = await save(damaged, 'old', 30, 2, 0, time)
   await save(healthy, 'good', 10, 0, 0, time)
-  const usage = new VibeLiveUsage(healthy, (error) => {
-    throw error
-  })
+  const usage = writer(healthy)
   usage.seed('good', { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 })
   usage.record({
     sessionId: 'good',
@@ -111,7 +148,7 @@ it('drops unreadable session totals on warm refresh, publishes healthy changes a
   const scan = (previous?: Awaited<ReturnType<typeof scanMistralVibeUsage>>) =>
     scanMistralVibeUsage([], [damaged, healthy], undefined, previous?.processedFiles)
   const cold = await scan()
-  expect(cold.processedFiles).toHaveLength(1)
+  expect(cold.processedFiles).toHaveLength(2)
   expect(cold.dailyAggregates.reduce((sum, day) => sum + day.totalTokens, 0)).toBe(42)
 
   const pointer = join(session, 'CURRENT')
@@ -134,10 +171,7 @@ it('drops unreadable session totals on warm refresh, publishes healthy changes a
 
 it('persists per-turn model usage across restarts without recounting snapshots or losing spent tokens on rewind', async () => {
   const home = await root()
-  const failed = (error: unknown) => {
-    throw error
-  }
-  const usage = new VibeLiveUsage(home, failed)
+  const usage = writer(home)
   usage.seed('one', { inputTokens: 100, outputTokens: 20, cachedInputTokens: 60 })
   const observation = {
     sessionId: 'one',
@@ -152,7 +186,7 @@ it('persists per-turn model usage across restarts without recounting snapshots o
   usage.seed('one', { inputTokens: 100, outputTokens: 20, cachedInputTokens: 60 })
   usage.record({ ...observation, turnId: 'stale-replay' })
   await usage.drain()
-  const resumed = new VibeLiveUsage(home, failed)
+  const resumed = writer(home)
   resumed.seed('one', observation.counts)
   resumed.record({
     ...observation,
@@ -164,10 +198,7 @@ it('persists per-turn model usage across restarts without recounting snapshots o
   await resumed.drain()
   await save(home, 'one', 240, 40, 100, 1796990400000)
   const scanned = await scanMistralVibeUsage([], [home, home])
-  expect(scanned.processedFiles).toHaveLength(2)
-  expect(scanned.processedFiles.map(({ event }) => event?.totalTokens)).toEqual(
-    expect.arrayContaining([50, 110])
-  )
+  expect(scanned.processedFiles).toHaveLength(1)
   expect(scanned.sessions.map((session) => [session.sessionId, session.totalTokens])).toEqual([
     ['one', 280]
   ])
@@ -190,22 +221,16 @@ it('persists per-turn model usage across restarts without recounting snapshots o
   const continued = await scanMistralVibeUsage([], [home])
   expect(continued.sessions[0]).toMatchObject({ totalTokens: 291, totalCachedInputTokens: 101 })
 
-  for (const { path, event } of continued.processedFiles) {
-    await writeFile(
-      path,
-      JSON.stringify({ ...event, previousCounts: undefined, previousEventHash: undefined })
-    )
-  }
-  const legacy = await scanMistralVibeUsage([], [home], undefined, continued.processedFiles)
+  const old = await root()
+  await copyToV1(home, old, true)
+  await save(old, 'one', 110, 21, 61, 1796990500000)
+  const legacy = await scanMistralVibeUsage([], [old])
   expect(legacy.sessions[0].totalTokens).toBe(291)
 })
 
 it('reconciles by observation order while billing each delta on its provider date', async () => {
   const home = await root()
-  const create = () =>
-    new VibeLiveUsage(home, (error) => {
-      throw error
-    })
+  const create = () => writer(home)
   const counts = (inputTokens: number) => ({ inputTokens, outputTokens: 0, cachedInputTokens: 0 })
   const record = (usage: VibeLiveUsage, turnId: string, value: number, day: number) =>
     usage.record({
@@ -226,6 +251,11 @@ it('reconciles by observation order while billing each delta on its provider dat
     ['2026-12-03', 2],
     ['2026-12-04', 1]
   ])
+  const old = await root()
+  await copyToV1(home, old, false)
+  const imported = await scanMistralVibeUsage([], [old])
+  expect(imported.sessions).toEqual(initial.sessions)
+  expect(imported.dailyAggregates).toEqual(initial.dailyAggregates)
   const resumed = create()
   resumed.seed('clock', counts(8))
   record(resumed, 'three', 9, 2)
@@ -242,18 +272,6 @@ it('reconciles by observation order while billing each delta on its provider dat
   record(afterRestart, 'three', 9, 2)
   await afterRestart.drain()
   expect((await scanMistralVibeUsage([], [home])).sessions[0].totalTokens).toBe(13)
-
-  const old = await root()
-  const oldLedger = vibeLiveUsageRoot(old)
-  await mkdir(oldLedger, { recursive: true })
-  for (const { path, event } of initial.processedFiles) {
-    await writeFile(
-      join(oldLedger, basename(path)),
-      JSON.stringify({ ...event, previousEventHash: undefined })
-    )
-  }
-  const imported = await scanMistralVibeUsage([], [old])
-  expect(imported.sessions[0].totalTokens).toBe(3)
 })
 
 it('keeps bounded, deduplicated observations across warm scans, replacement and deletion', async () => {
@@ -334,9 +352,7 @@ it('keeps bounded, deduplicated observations across warm scans, replacement and 
 
 it('counts one turn across model switches and midnight while keeping each token delta in its bucket', async () => {
   const home = await root()
-  const usage = new VibeLiveUsage(home, (error) => {
-    throw error
-  })
+  const usage = writer(home)
   const at = new Date(2026, 11, 8, 23, 58).getTime()
   usage.seed('example', { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 })
   for (const [minutes, model] of [
@@ -373,4 +389,169 @@ it('counts one turn across model switches and midnight while keeping each token 
     ['2026-12-08', 'second', 11, 0],
     ['2026-12-09', 'first', 22, 0]
   ])
+})
+
+it('reconciles retries, overlapping connections and late version-one publications across accounts', async () => {
+  const home = await root()
+  const other = await root()
+  let lostAcknowledgement = true
+  const coarse = new VibeLiveUsage(
+    home,
+    (error) => {
+      throw error
+    },
+    async (batch) => {
+      const result = await appendVibeLedgerBatch(batch)
+      if (lostAcknowledgement) {
+        lostAcknowledgement = false
+        throw new Error('simulated lost acknowledgement after commit')
+      }
+      return result
+    }
+  )
+  const at = new Date(2026, 11, 8, 12).getTime()
+  const observe = (usage: VibeLiveUsage, value: number) =>
+    usage.record({
+      sessionId: 'session',
+      turnId: 'one',
+      cwd: home,
+      model: 'vibe',
+      at: at + value,
+      counts: { inputTokens: value, outputTokens: value, cachedInputTokens: value }
+    })
+  const fine = writer(home)
+  observe(coarse, 3)
+  observe(fine, 1)
+  await Promise.all([coarse.drain(), fine.drain()])
+  const initial = await scanMistralVibeUsage([], [home, other])
+  expect(initial.sessions[0]).toMatchObject({
+    totalTokens: 6,
+    totalCachedInputTokens: 3,
+    eventCount: 1
+  })
+  await copyToV1(home, other, false)
+  const legacy = {
+    sessionId: 'session',
+    turnId: 'two',
+    eventKey: 'session:two:5:4',
+    timestamp: new Date(at + 4).toISOString(),
+    model: 'other-model',
+    cwd: other,
+    inputTokens: 2,
+    outputTokens: 1,
+    cachedInputTokens: 1,
+    totalTokens: 3,
+    reasoningOutputTokens: 0,
+    previousCounts: { inputTokens: 3, outputTokens: 3, cachedInputTokens: 3 }
+  }
+  await writeFile(
+    join(vibeLiveUsageRoot(other), `${vibeUsageHash(legacy.eventKey)}.json`),
+    JSON.stringify(legacy)
+  )
+  const merged = await scanMistralVibeUsage([], [home, other], undefined, initial.processedFiles)
+  expect(merged.sessions[0]).toMatchObject({
+    totalTokens: 9,
+    totalCachedInputTokens: 4,
+    eventCount: 2
+  })
+  expect(
+    merged.dailyAggregates.map((row) => [row.model, row.totalTokens, row.eventCount]).sort()
+  ).toEqual([
+    ['other-model', 3, 1],
+    ['vibe', 6, 1]
+  ])
+  expect(
+    await scanMistralVibeUsage([], [home, other], undefined, merged.processedFiles)
+  ).toMatchObject({ ledgerChanged: false })
+})
+
+it('isolates host profiles and removes the managed ledger when its account is removed', async () => {
+  const { ManagedDataAccountService } = await import('../managed-data-accounts/service')
+  const { vibeLedgerPath } = await import('./ledger-database')
+  const { stat, access } = await import('node:fs/promises')
+  const { dirname } = await import('node:path')
+  const systemHome = await root()
+  await writeFile(join(systemHome, '.env'), 'MISTRAL_API_KEY="synthetic-key"')
+  await writeFile(join(systemHome, 'auth_mechanism.json'), '{"version":1,"mechanism":"api_key"}')
+  const accounts = new ManagedDataAccountService(join(profile, 'managed-data-accounts'))
+  const account = await accounts.add('mistral-vibe', systemHome, 'Synthetic')
+  const managedHome = accounts.launchEnvironment('mistral-vibe').VIBE_HOME
+  const input = {
+    sessionId: 's',
+    turnId: 'one',
+    cwd: systemHome,
+    model: 'vibe',
+    at: 1796817600000,
+    counts: { inputTokens: 3, outputTokens: 1, cachedInputTokens: 1 }
+  }
+  const a = writer(systemHome),
+    b = writer(managedHome)
+  a.record(input)
+  b.record({ ...input, sessionId: 'other' })
+  await Promise.all([a.drain(), b.drain()])
+  const initial = await scanMistralVibeUsage([], [systemHome, managedHome])
+  expect(initial.sessions).toHaveLength(2)
+  expect(
+    (await scanMistralVibeUsage([], [systemHome], undefined, initial.processedFiles, await root()))
+      .sessions
+  ).toEqual([])
+  const database = vibeLedgerPath(profile, managedHome)
+  if (process.platform !== 'win32') {
+    expect((await stat(dirname(database))).mode & 0o777).toBe(0o700)
+    expect((await stat(database)).mode & 0o777).toBe(0o600)
+  }
+  await expect(access(vibeLiveUsageRoot(systemHome))).rejects.toMatchObject({ code: 'ENOENT' })
+  await accounts.remove('mistral-vibe', account.activeAccountId!)
+  await expect(access(database)).rejects.toMatchObject({ code: 'ENOENT' })
+  b.record({
+    ...input,
+    sessionId: 'other',
+    turnId: 'two',
+    counts: { inputTokens: 4, outputTokens: 1, cachedInputTokens: 1 }
+  })
+  await expect(b.drain()).rejects.toMatchObject({ code: 'ENOENT' })
+  expect(
+    (await scanMistralVibeUsage([], [systemHome], undefined, initial.processedFiles)).sessions.map(
+      (row) => row.sessionId
+    )
+  ).toEqual(['s'])
+})
+
+it('resumes an immutable ledger prefix and rebuilds after a database restore or a damaged rollup', async () => {
+  const { vibeLedgerPath } = await import('./ledger-database')
+  const home = await root()
+  const u = writer(home)
+  const record = (n: number) =>
+    u.record({
+      sessionId: 's',
+      turnId: 'one',
+      cwd: home,
+      model: 'vibe',
+      at: 1796817600000 + n,
+      counts: { inputTokens: n, outputTokens: 0, cachedInputTokens: n }
+    })
+  record(3)
+  await u.drain()
+  const start = await scanMistralVibeUsage([], [home])
+  expect(start.processedFiles[0].cursor?.rowid).toBe(1)
+  const file = vibeLedgerPath(profile, home)
+  const backup = join(profile, 'snapshot.sqlite')
+  await copyFile(file, backup)
+  record(8)
+  await u.drain()
+  const appended = await scanMistralVibeUsage([], [home], undefined, start.processedFiles)
+  expect(appended.processedFiles[0].cursor?.rowid).toBe(2)
+  expect(appended.sessions[0]).toMatchObject({
+    totalTokens: 8,
+    totalCachedInputTokens: 8,
+    eventCount: 1
+  })
+  await copyFile(backup, file)
+  const restored = await scanMistralVibeUsage([], [home], undefined, appended.processedFiles)
+  expect(restored.sessions).toEqual(start.sessions)
+  const damaged = structuredClone(restored.processedFiles)
+  damaged[0].sessions[0].totalTokens = 9001
+  const repaired = await scanMistralVibeUsage([], [home], undefined, damaged)
+  expect(repaired.sessions).toEqual(start.sessions)
+  expect(repaired.ledgerChanged).toBe(true)
 })

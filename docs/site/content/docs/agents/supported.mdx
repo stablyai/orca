@@ -93,7 +93,9 @@ reporting a harness problem.
 
 Stats & usage and the status bar show the selected Mistral Vibe account’s monthly allowance and reset date, when reported by Vibe. API billing accounts display that subscription usage is unavailable.
 
-Enable Mistral Vibe usage analytics in Stats & usage to scan the host’s Vibe home and Orca-managed accounts. New native chats persist input, output and cache-read counts per turn with timestamps and model names. Daily usage, model/project breakdowns and recent sessions combine these records with older saved session totals without double counting. Older totals use their last activity date and latest model/project; exact historical daily distribution, cache-write counts and costs are unavailable.
+Orca records input, output and cache-read counts for native Vibe chats in the host’s Orca profile, even when analytics is off. Enable Mistral Vibe usage analytics in Stats & usage to scan those records and the saved sessions in the host’s Vibe home and Orca-managed accounts. Removing a saved account also removes its usage records. Daily usage, model/project breakdowns and recent sessions combine these records with older saved session totals without double counting. Older totals use their last activity date and latest model/project; exact historical daily distribution, cache-write counts and costs are unavailable.
+
+The first scan imports usage files written by older Orca versions. Later refreshes detect added and removed filenames and import up to 256 new files per refresh. Replacing a file under the same name or editing it in place can take longer to appear. Orca checks up to 256 existing files per refresh during a verification pass. A pass starts when the directory changes but its filenames stay the same, or when an enabled refresh runs at least 24 hours after the last pass.
 
 Messages sent while Vibe is working steer its active turn. Native branching verifies the copied transcript through the selected turn. Vibe 3.2.1 can omit tool calls or change subagent and goal history when forking. If Orca cannot verify the copied history, it discards the copy. You can try a response before the affected turn. In a copied chat, choose **Fork from this response** on an inherited reply to copy through that turn. Rewind is available for user messages sent after the fork divider. It removes the selected turn and later history, without asking Vibe to modify workspace files. Child-agent activity and individual interruption use the native session events. Goals persist in Vibe and connect to Orca’s goal controls. History discovers Vibe’s unified conversation stores, including absolute `session_logging.save_dir` settings, and imports messages through Vibe’s read-only history API.
 
@@ -116,3 +118,13 @@ chats retain their original account. Direct SSH relay and Windows-hosted WSL lau
 their own credentials. Orca
 passes bot instructions in a private additional folder, preserving the workspace's `AGENTS.md`.
 Existing terminal transcripts are not imported into native chat history.
+
+When you save an account, Orca copies only the sign-in and any proxy settings Vibe's setup saved
+(`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`, `SSL_CERT_FILE`, `SSL_CERT_DIR`). It does
+not copy other values from Vibe's `.env`. A proxy URL must start with `http://` or `https://`.
+Orca stops the save if a proxy value contains a line break or a `${...}` reference. Orca never
+replaces credential files that already exist, so the Orca profile must be on a file system that
+supports hard links, such as APFS, ext4 or NTFS. Saved accounts turn off Vibe's OS keyring with
+`VIBE_TEST_DISABLE_KEYRING=1`, so a key in the system keyring is never used for another account.
+Orca has verified this setting with Vibe 3.2.1 and 3.2.2. Vibe defines it as a testing option, so
+a later Vibe release could change it.

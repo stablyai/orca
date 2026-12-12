@@ -88,6 +88,7 @@ async function agentDiscoveries(
       filePredicate: source.filePredicate,
       selectFiles: source.selectFiles,
       contentDependencyPath: source.contentDependencyPath,
+      contentRevision: source.contentRevision,
       directoryPredicate: source.directoryPredicate,
       keepScopeFiles: scopeWalksAgentFiles(agent, options.scopePaths),
       statCache: options.statCache,

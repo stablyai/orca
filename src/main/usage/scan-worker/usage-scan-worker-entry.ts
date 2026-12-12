@@ -1,5 +1,7 @@
 import { scanMistralVibeUsage } from '../../mistral-vibe-analytics/scanner'
-import type { MistralVibeUsagePersistedFile } from '../../mistral-vibe-analytics/types'
+import { appendVibeLedgerBatch } from '../../mistral-vibe-analytics/ledger-append'
+import { dirname } from 'node:path'
+import type { VibeSessionRollup } from '../../mistral-vibe-analytics/types'
 import { parentPort } from 'node:worker_threads'
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
@@ -63,6 +65,9 @@ async function runRequest(
   request: UsageScanWorkerRequest,
   onFilesScanned: (count: number) => void
 ): Promise<UsageScanWorkerValue> {
+  if (request.operation === 'appendVibeUsage') {
+    return { operation: 'appendVibeUsage', heads: await appendVibeLedgerBatch(request.batch) }
+  }
   if (request.operation === 'splitCacheFile') {
     return {
       operation: 'splitCacheFile',
@@ -140,7 +145,8 @@ async function runScan(
         request.worktrees,
         request.homes ?? [],
         onFilesScanned,
-        await readUsageSourceCache<MistralVibeUsagePersistedFile>(request.sourceCache)
+        await readUsageSourceCache<VibeSessionRollup>(request.sourceCache),
+        dirname(request.sourceCache.path)
       )
       if (result.ledgerChanged) {
         await persistSourceCache(request.sourceCache, result.processedFiles)

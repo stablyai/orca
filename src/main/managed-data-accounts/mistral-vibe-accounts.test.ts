@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ManagedDataAccountService } from './service'
 import { captureMistralVibeCredentials } from './mistral-vibe-credentials'
+import { parseVibeDotenv, serializeVibeDotenvValue } from './mistral-vibe-dotenv'
 import { loadWindowsSecurity } from '../../shared/secure-storage/windows-security-addon'
 
 const roots: string[] = []
@@ -42,7 +43,7 @@ it('keeps saved credentials isolated, pins the original account, and restores th
   })
   expect(readdirSync(selected.VIBE_HOME).sort()).toEqual(['.env', 'auth_mechanism.json'])
   expect(readFileSync(join(selected.VIBE_HOME, '.env'), 'utf8')).toBe(
-    'MISTRAL_API_KEY="test-key"\n'
+    "MISTRAL_API_KEY='test-key'\n"
   )
   if (process.platform === 'win32') {
     const security = loadWindowsSecurity()
@@ -98,7 +99,7 @@ it('publishes exactly one login when two captures target the same private direct
   expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
   const winner = results.findIndex((result) => result.status === 'fulfilled')
   const path = join(destination, '.env')
-  expect(readFileSync(path, 'utf8')).toBe(`MISTRAL_API_KEY="${keys[winner]}"\n`)
+  expect(readFileSync(path, 'utf8')).toBe(`MISTRAL_API_KEY='${keys[winner]}'\n`)
   expect(statSync(path).nlink).toBe(1)
   expect(readdirSync(destination).sort()).toEqual(['.env', 'auth_mechanism.json'])
 })
@@ -159,4 +160,71 @@ it('preserves the OIDC token store envelope and refresh token', async () => {
     'auth_mechanism.json',
     'oidc_tokens.json'
   ])
+})
+
+it('copies only Vibe proxy settings beside either login and reads them back unchanged', async () => {
+  const { root, source } = fixture()
+  const proxy = "http://user:p'a\\ss#1@proxy.test:8080"
+  writeFileSync(
+    join(source, '.env'),
+    [
+      'MISTRAL_API_KEY="test-key"',
+      `HTTPS_PROXY='${proxy.replace(/[\\']/g, (char) => `\\${char}`)}'`,
+      'export NO_PROXY=localhost,.internal # comment',
+      'HTTP_PROXY=',
+      'https_proxy=http://lowercase.test',
+      'MULTI="line one',
+      'HTTP_PROXY=http://inside-quoted-value.test"',
+      'UNRELATED_SECRET=do-not-copy'
+    ].join('\n')
+  )
+  await captureMistralVibeCredentials(source, join(root, 'key'))
+  const copied = readFileSync(join(root, 'key', '.env'), 'utf8')
+  expect(copied).not.toContain('do-not-copy')
+  expect(copied).not.toContain('inside-quoted-value')
+  expect([...parseVibeDotenv(copied)]).toEqual([
+    ['MISTRAL_API_KEY', 'test-key'],
+    ['HTTPS_PROXY', proxy],
+    ['NO_PROXY', 'localhost,.internal']
+  ])
+
+  writeFileSync(join(source, 'auth_mechanism.json'), '{"mechanism":"oidc"}')
+  writeFileSync(
+    join(source, 'oidc_tokens.json'),
+    JSON.stringify({
+      version: 1,
+      entries: {
+        'cli-oidc:v1:tokens': JSON.stringify({
+          version: 1,
+          issuer: 'https://auth.example.test',
+          client_id: 'vibe-cli',
+          audience: 'vibe',
+          subject: 'test-user',
+          access_token: 'test-access',
+          refresh_token: null,
+          id_token: 'test-id',
+          expires_at: 2000000000
+        })
+      }
+    })
+  )
+  await captureMistralVibeCredentials(source, join(root, 'oidc'))
+  expect([...parseVibeDotenv(readFileSync(join(root, 'oidc', '.env'), 'utf8'))]).toEqual([
+    ['HTTPS_PROXY', proxy],
+    ['NO_PROXY', 'localhost,.internal']
+  ])
+
+  writeFileSync(join(source, '.env'), 'HTTPS_PROXY=proxy.test:8080?token=never-print-this\n')
+  const refused = captureMistralVibeCredentials(source, join(root, 'bad'))
+  await expect(refused).rejects.toThrow(/^Vibe setup saved HTTPS_PROXY in a form/)
+  await expect(refused).rejects.not.toThrow(/never-print-this/)
+})
+
+it('serializes only values python-dotenv reads back unchanged', () => {
+  for (const value of ['plain', "it's", 'back\\slash\\', "\\'", 'a"b # c', '$HOME', 'ünï']) {
+    expect(parseVibeDotenv(`K=${serializeVibeDotenvValue(value)}\n`).get('K')).toBe(value)
+  }
+  for (const value of ['line\nbreak', 'tab\t', '${HOME}', 'x${A:-b}y']) {
+    expect(serializeVibeDotenvValue(value)).toBeNull()
+  }
 })
