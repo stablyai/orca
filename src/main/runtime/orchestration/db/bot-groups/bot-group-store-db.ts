@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import {
   BotGroupLatestSchema,
   BotGroupSchema,
@@ -189,7 +190,7 @@ export function setBotGroupLatest(
   latest: BotGroupLatest,
   order: BotGroupLatestOrder
 ): boolean {
-  const text = latest.text.replace(/\s+/g, ' ').trim().slice(0, 500)
+  const text = sliceAtCodeUnitLimit(latest.text.replace(/\s+/g, ' ').trim(), 500)
   const sequence = 'post' in order ? order.post : order.after
   const tie = 'post' in order ? -1 : order.reply
   const replyTie = 'post' in order ? undefined : order.tie
