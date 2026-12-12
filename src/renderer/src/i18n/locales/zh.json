@@ -34114,6 +34114,67 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的电脑处于离线状态",
       "unshared": "此智能体已停止共享。"
+    },
+    "customGroups": {
+      "tabs": {
+        "label": "Bot 分组视图",
+        "all": "全部",
+        "departments": "部门",
+        "projects": "项目组",
+        "rooms": "群组"
+      },
+      "menu": {
+        "newDepartment": "新建部门",
+        "newProject": "新建项目组"
+      },
+      "section": {
+        "pinned": "置顶",
+        "empty": "暂无成员",
+        "edit": "编辑「{{name}}」"
+      },
+      "department": {
+        "createTitle": "新建部门",
+        "editTitle": "编辑部门",
+        "description": "填写部门名称并选择归属该部门的 Bot（每个 Bot 仅归属一个部门）。",
+        "nameLabel": "部门名称",
+        "namePlaceholder": "例如：工程部、综合管理部...",
+        "membersLabel": "选择部门成员",
+        "currentDepartment": "当前：{{name}}",
+        "createAction": "创建部门",
+        "deleteAction": "删除部门",
+        "createdToast": "已新建部门",
+        "updatedToast": "部门已更新",
+        "deletedToast": "已删除部门",
+        "saveFailed": "保存部门失败",
+        "deleteFailed": "删除部门失败"
+      },
+      "project": {
+        "createTitle": "新建项目组",
+        "editTitle": "编辑项目组",
+        "description": "填写项目组信息并选择参与的 Bot（支持单个 Bot 同时加入多个项目组）。",
+        "nameLabel": "项目组名称",
+        "namePlaceholder": "例如：一期施工项目组、招投标专项组...",
+        "noteLabel": "项目组备注（选填）",
+        "notePlaceholder": "一句话说明项目组范围或目标...",
+        "membersLabel": "选择项目组成员",
+        "createAction": "创建项目组",
+        "archiveAction": "归档",
+        "restoreAction": "恢复",
+        "deleteAction": "删除",
+        "createdToast": "已新建项目组",
+        "updatedToast": "项目组已更新",
+        "deletedToast": "已删除项目组",
+        "saveFailed": "保存项目组失败",
+        "deleteFailed": "删除项目组失败"
+      },
+      "common": {
+        "selectedCount": "已选 {{count}} 个",
+        "noBots": "暂无可选 Bot",
+        "confirmDelete": "确认删除",
+        "cancel": "取消",
+        "saving": "保存中...",
+        "saveChanges": "保存修改"
+      }
     }
   },
   "speechModelUpdate": {

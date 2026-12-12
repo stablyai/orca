@@ -1,5 +1,14 @@
 import React from 'react'
-import { Bot as BotIcon, Download, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import {
+  Bot as BotIcon,
+  Download,
+  FolderKanban,
+  Layers,
+  LayoutTemplate,
+  Link2,
+  Plus,
+  Users
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -25,7 +34,9 @@ export function BotSidebarNewMenu({
   canCreateGroup,
   onNewBot,
   onImport,
-  onNewGroup
+  onNewGroup,
+  onNewDepartment,
+  onNewProject
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -33,6 +44,8 @@ export function BotSidebarNewMenu({
   onNewBot: () => void
   onImport: () => void
   onNewGroup: () => void
+  onNewDepartment?: () => void
+  onNewProject?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const newBotLabel = t('bots.section.newBot', 'New bot')
@@ -112,6 +125,23 @@ export function BotSidebarNewMenu({
             {t('bots.groups.newGroup', 'New group')}
           </span>
         </DropdownMenuItem>
+        {onNewDepartment || onNewProject ? <DropdownMenuSeparator /> : null}
+        {onNewDepartment ? (
+          <DropdownMenuItem onSelect={onNewDepartment}>
+            <span className={BOT_MENU_ROW}>
+              <Layers className="size-3.5" />
+              {t('bots.customGroups.menu.newDepartment', 'New department')}
+            </span>
+          </DropdownMenuItem>
+        ) : null}
+        {onNewProject ? (
+          <DropdownMenuItem onSelect={onNewProject}>
+            <span className={BOT_MENU_ROW}>
+              <FolderKanban className="size-3.5" />
+              {t('bots.customGroups.menu.newProject', 'New project')}
+            </span>
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

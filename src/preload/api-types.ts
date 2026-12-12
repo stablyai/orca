@@ -66,6 +66,7 @@ import type { WslDriveUncConversionApi } from './api/wsl/wsl-drive-unc-conversio
 import type { KeybindingsApi, SettingsApi } from './api/preferences/settings-api'
 import type { ShellApi } from './api/terminal/shell-api'
 import type { BotChangesApi } from './api/bot-changes-api'
+import type { CustomBotGroupsApi } from '../shared/bots/custom-bot-groups'
 import type { GoogleSetupApi } from './api/google-setup-api'
 import type { OauthLoopbackApi } from '../shared/oauth-loopback-ipc'
 import type { SlackHandOffApi } from './api/slack-hand-off-api'
@@ -156,6 +157,7 @@ export type PreloadApi = {
   computerUsePermissions: ComputerUsePermissionsApi
   shell: ShellApi
   botChanges: BotChangesApi
+  customBotGroups?: CustomBotGroupsApi
   googleSetup: GoogleSetupApi
   /** Desktop only: catches local loopback OAuth redirects and relays them to remote hosts. */
   oauthLoopback?: OauthLoopbackApi
