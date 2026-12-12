@@ -54,6 +54,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.smk': 'python',
   '.rs': 'rust',
   '.zig': 'zig',
+  '.odin': 'odin',
   '.go': 'go',
   '.java': 'java',
   '.kt': 'kotlin',
