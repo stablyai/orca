@@ -72,7 +72,7 @@ export class BotItemsReads extends BotItemsTables {
     }
     return this.db
       .prepare(
-        `SELECT * FROM item_links WHERE kind = ? AND ref IN (SELECT value FROM json_each(?))`
+        `SELECT ${this.columns.link} FROM item_links WHERE kind = ? AND ref IN (SELECT value FROM json_each(?))`
       )
       .all(kind, JSON.stringify(refs))
       .flatMap((row) => linkRecordOf(row) ?? [])
@@ -237,7 +237,7 @@ export class BotItemsReads extends BotItemsTables {
     return { items: [...sameAt, ...afterAt].map(itemRecordOf), counts }
   }
 
-  /** Which of `chatIds` hold any of `botId`'s items, and which hold an open one, in one read. */
+  /** Which of `chatIds` hold an open item of `botId`'s, and when each one's newest closed item closed. */
   chatsHoldingItems(botId: string, chatIds: readonly string[]) {
     return readChatsHoldingItems(this.db, this.canMutateSchema, botId, chatIds)
   }
@@ -287,7 +287,7 @@ export class BotItemsReads extends BotItemsTables {
     const closes: Record<string, BotItemClose> = {}
     for (const row of this.db
       .prepare(
-        `SELECT * FROM item_events WHERE id IN (SELECT (SELECT id FROM item_events
+        `SELECT ${this.columns.event} FROM item_events WHERE id IN (SELECT (SELECT id FROM item_events
            WHERE item_uid = json_extract(named.value, '$.uid') AND kind = 'status'
              AND created_at = json_extract(named.value, '$.closedAt')
              AND json_extract(data, '$.to') IN ('done', 'canceled')
@@ -319,7 +319,8 @@ export class BotItemsReads extends BotItemsTables {
       uids,
       (item) => this.waitingAsk(item),
       withWaitingAsks,
-      viewer
+      viewer,
+      this.canMutateSchema
     )
   }
 

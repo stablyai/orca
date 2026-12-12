@@ -22,23 +22,33 @@ export abstract class CodexRuntimeHomePaths extends CodexRuntimeHomeState {
   }
 
   /** Resolve config-mirror status without side effects; a ready null path means no mirror runs. */
-  getMirroredHostHomePathForStatus(): CodexMirroredHomeStatus {
-    const selfContainedAccount = this.getSelfContainedManagedHostAccount()
-    if (selfContainedAccount) {
-      const resolved = this.resolveSelfContainedManagedHome(selfContainedAccount)
-      if (resolved.kind === 'indeterminate') {
-        // An unreadable home cannot claim the healthy no-mirror status.
-        return { kind: 'unavailable' }
+  async getMirroredHostHomePathForStatus(): Promise<CodexMirroredHomeStatus> {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const selfContainedAccount = this.getSelfContainedManagedHostAccount()
+      if (selfContainedAccount) {
+        const resolved = await this.resolveSelfContainedManagedHomeAsync(selfContainedAccount)
+        const current = this.getSelfContainedManagedHostAccount()
+        if (
+          current?.id !== selfContainedAccount.id ||
+          current.managedHomePath !== selfContainedAccount.managedHomePath
+        ) {
+          continue
+        }
+        if (resolved.kind === 'indeterminate') {
+          // An unreadable home cannot claim the healthy no-mirror status.
+          return { kind: 'unavailable' }
+        }
+        return { kind: 'ready', homePath: resolved.kind === 'owned' ? resolved.homePath : null }
       }
-      return { kind: 'ready', homePath: resolved.kind === 'owned' ? resolved.homePath : null }
+      if (this.isHostSystemDefaultRealHomeSelected()) {
+        return { kind: 'ready', homePath: null }
+      }
+      return {
+        kind: 'ready',
+        homePath: join(getOrcaUserDataPath(), 'codex-runtime-home', 'home')
+      }
     }
-    if (this.isHostSystemDefaultRealHomeSelected()) {
-      return { kind: 'ready', homePath: null }
-    }
-    return {
-      kind: 'ready',
-      homePath: join(getOrcaUserDataPath(), 'codex-runtime-home', 'home')
-    }
+    return { kind: 'unavailable' }
   }
 
   protected getRuntimeAuthPath(): string {

@@ -1,7 +1,10 @@
 import { readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { joinWslUncGitPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
+import { gitReportedPath } from '../git-pathspec'
 import { findEnclosingGitDir, resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
 
 /** Stamp HEAD, index, routing metadata and working-file inputs without Git; null forbids caching. */
@@ -16,6 +19,8 @@ export type WorktreeDiffStamp = {
 // Wait beyond FAT/exFAT's 2s timestamp bucket so another write cannot share a recent timestamp.
 export const DIFF_STAMP_RACY_WRITE_MARGIN_MS = 2_000
 
+// Bound concurrent fs.stat calls so large diff/status stamps cannot starve Node's libuv threadpool.
+const STAMP_STAT_CONCURRENCY = 16
 const MISSING = '-'
 const ABSENT: StampComponent = { text: MISSING, timestampMs: Number.NEGATIVE_INFINITY }
 
@@ -29,16 +34,6 @@ export function canProveUnchangedByStamp(stamp: WorktreeDiffStamp): boolean {
 /** Future component timestamps cannot satisfy the cache's freshness margin. */
 export function isDiffStampClockSkewed(stamp: WorktreeDiffStamp): boolean {
   return Number.isFinite(stamp.newestTimestampMs) && stamp.newestTimestampMs > stamp.capturedAtMs
-}
-
-/** Staged diffs compare HEAD/index only; omit working-tree inputs for those reads. */
-export async function readWorktreeDiffStamp(
-  worktreePath: string,
-  filePath: string,
-  includeWorkingTree: boolean,
-  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
-): Promise<WorktreeDiffStamp | null> {
-  return readStamp(worktreePath, filePath, includeWorkingTree ? [filePath] : [], options)
 }
 
 /** Stamp one read spanning several working files, such as a whole-worktree numstat; host paths stamp settings files. */
@@ -96,7 +91,11 @@ export async function readHostFilesStamp(
 ): Promise<WorktreeDiffStamp | null> {
   const capturedAtMs = Date.now()
   try {
-    const components = await Promise.all(filePaths.map(readWorkingTreeComponent))
+    const components = await mapWithConcurrency(
+      filePaths,
+      STAMP_STAT_CONCURRENCY,
+      readWorkingTreeComponent
+    )
     return {
       value: JSON.stringify([filePaths, ...components.map((component) => component.text)]),
       newestTimestampMs: Math.max(
@@ -126,22 +125,29 @@ async function readStamp(
     }
     // Retain distro options for non-drvfs gitdir pointers even after the worktree becomes a drive path.
     const gitDir = await resolveGitDir(hostWorktreePath, options)
-    const [head, index, gitmodules, ...workingTree] = await Promise.all([
+    const [head, index, gitmodules, workingTreeComponents, hostFileComponents] = await Promise.all([
       readHeadComponent(gitDir),
       // Keep index stamps even when only stat metadata changed: dropping them would make staging invisible.
       readFileStampComponent(path.join(gitDir, 'index')),
       readFileStampComponent(path.join(hostWorktreePath, '.gitmodules')),
-      ...(workingTreePaths.length > 0
-        ? workingTreePaths.map((filePath) =>
-            readWorkingTreeComponent(path.join(hostWorktreePath, filePath))
+      workingTreePaths.length > 0
+        ? mapWithConcurrency(workingTreePaths, STAMP_STAT_CONCURRENCY, (filePath) =>
+            readWorkingTreeComponent(
+              joinWslUncGitPath(
+                hostWorktreePath,
+                gitReportedPath(filePath, worktreePath, options)
+              ) ?? path.join(hostWorktreePath, filePath)
+            )
           )
-        : [Promise.resolve(ABSENT)]),
-      ...hostFilePaths.map(readWorkingTreeComponent)
+        : Promise.resolve([ABSENT]),
+      hostFilePaths.length > 0
+        ? mapWithConcurrency(hostFilePaths, STAMP_STAT_CONCURRENCY, readWorkingTreeComponent)
+        : Promise.resolve([])
     ])
     if (!head) {
       return null
     }
-    const components = [head, index, gitmodules, ...workingTree]
+    const components = [head, index, gitmodules, ...workingTreeComponents, ...hostFileComponents]
     return {
       // Structural encoding avoids collisions when paths or refs contain separators.
       value: JSON.stringify([

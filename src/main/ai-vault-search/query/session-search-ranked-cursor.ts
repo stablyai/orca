@@ -1,6 +1,12 @@
 import { SessionSearchCursorError } from './session-search-page-cursor'
+import { SESSION_SEARCH_MESSAGE_CANDIDATES } from './session-search-postings'
 
 export const SESSION_SEARCH_MAX_CANDIDATES = 600
+// Text hits fold every distinct session among the admitted message rows before the candidate slice.
+const MAX_DUPLICATE_COUNT = Math.max(
+  SESSION_SEARCH_MAX_CANDIDATES,
+  SESSION_SEARCH_MESSAGE_CANDIDATES
+)
 const PREFIX = 'ss2.'
 const MAX_CURSOR_CHARS = 256 * 1024
 
@@ -79,7 +85,7 @@ function parseHit(value: unknown): SessionSearchFrozenHit | null {
     typeof score !== 'number' ||
     !Number.isFinite(score) ||
     !isPositiveSafeInt(d) ||
-    d > SESSION_SEARCH_MAX_CANDIDATES
+    d > MAX_DUPLICATE_COUNT
   ) {
     return null
   }

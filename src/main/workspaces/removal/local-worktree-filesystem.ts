@@ -20,10 +20,9 @@ import {
 import { resolveWslInteropSpawnCwdAsync } from '../../wsl/execution/wsl-interop-spawn-directory'
 import { describeWslProcessFailure } from '../../wsl/execution/wsl-process-failure'
 import type { WorktreeProofAccess } from './worktree-orphan-gitdir-proof'
+import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
 
-export type LocalWorktreeFilesystemOptions = {
-  wslDistro?: string
-}
+export type LocalWorktreeFilesystemOptions = { wslDistro?: string }
 
 export type CheckoutMarkerState =
   | { kind: 'absent' }
@@ -71,6 +70,7 @@ async function runWslCommand(
     cwd,
     timeoutMs: WSL_FILE_OPERATION_TIMEOUT_MS
   })
+  signalWslDistroLaunched(distro)
   if (result.timedOut) {
     throw new Error(`WSL filesystem command timed out after ${WSL_FILE_OPERATION_TIMEOUT_MS}ms`)
   }

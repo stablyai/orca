@@ -70,6 +70,23 @@ export function discordNeedsHandle(
   )
 }
 
+export function discordInstallBaseline(
+  bot: Pick<Bot, 'discordServers'>,
+  guilds: readonly ConnectorDiscordGuild[],
+  pending: { readonly baselineGuildIds: ReadonlySet<string> } | null,
+  hostBots: readonly Pick<Bot, 'discordServers'>[]
+): ReadonlySet<string> {
+  return new Set([
+    ...botDiscordServers(bot).map((e) => e.guildId),
+    ...(pending
+      ? [
+          ...pending.baselineGuildIds,
+          ...hostBots.flatMap((entry) => botDiscordServers(entry).map((e) => e.guildId))
+        ]
+      : guilds.filter((e) => e.installed && e.joined).map((e) => e.guildId))
+  ])
+}
+
 export function findNewlyConnectedDiscordGuild(
   guilds: readonly ConnectorDiscordGuild[],
   knownGuildIds: ReadonlySet<string>,

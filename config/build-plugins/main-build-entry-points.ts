@@ -87,6 +87,14 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   ),
   // A long PDF's text extraction would freeze the window on the main thread.
   'google-pdf-text-worker-entry': resolve('src/main/google/google-pdf-text-worker-entry.ts'),
+  // Tiled screenshot decoding, stitching, and PNG encoding would otherwise stall main.
+  'cdp-screenshot-stitch-worker-entry': resolve(
+    'src/main/browser/cdp/commands/cdp-screenshot-stitch-worker-entry.ts'
+  ),
+  // Copies and reads another browser's cookie store to list its sites.
+  'browser-cookie-source-sites-worker-entry': resolve(
+    'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts'
+  ),
   // Why: a first account setup can merge a large history tree with sync fs calls.
   'claude-profile-setup-worker-entry': resolve(
     'src/main/claude-accounts/profiles/setup/claude-profile-setup-worker-entry.ts'
