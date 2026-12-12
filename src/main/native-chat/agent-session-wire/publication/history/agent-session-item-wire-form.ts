@@ -69,12 +69,22 @@ export function shortenedAgentJournalItem(
   return body === null ? null : { ...item, body, shortened: true }
 }
 
-function wireItem(item: AgentJournalRenderItem): HistoryItemForm {
+function wireItemWithJson(item: AgentJournalRenderItem): HistoryItemForm & { json: string } {
   const body = wireBody(item.body)
   const sent = body === item.body ? item : { ...item, body, shortened: true as const }
-  const bytes = jsonBytes(sent)
+  const sentJson = JSON.stringify(sent)
+  const bytes = Buffer.byteLength(sentJson, 'utf8')
   const fitted = shortenedAgentJournalItem(sent, CLIENT_ITEM_MAX_BYTES, bytes) ?? sent
-  return { item: fitted, bytes: fitted === sent ? bytes : jsonBytes(fitted) }
+  if (fitted === sent) {
+    return { item: fitted, bytes, json: sentJson }
+  }
+  const fittedJson = JSON.stringify(fitted)
+  return { item: fitted, bytes: Buffer.byteLength(fittedJson, 'utf8'), json: fittedJson }
+}
+
+function wireItem(item: AgentJournalRenderItem): HistoryItemForm {
+  const { item: fitted, bytes } = wireItemWithJson(item)
+  return { item: fitted, bytes }
 }
 
 // Revision objects are immutable, so readers/subscribers may reuse wire forms.
@@ -88,6 +98,19 @@ export function rememberAgentJournalItemWireForm(
   const form = { item, bytes }
   sentForms.set(item, form)
   return form
+}
+
+/** Returns the wire form and its already-serialized JSON without retaining the string in `sentForms`. */
+export function agentJournalItemForWireWithJson(
+  item: AgentJournalRenderItem
+): HistoryItemForm & { json: string } {
+  const cached = sentForms.get(item)
+  if (cached !== undefined) {
+    return { ...cached, json: JSON.stringify(cached.item) }
+  }
+  const built = wireItemWithJson(item)
+  sentForms.set(item, { item: built.item, bytes: built.bytes })
+  return built
 }
 
 export function agentJournalItemForWire(item: AgentJournalRenderItem): HistoryItemForm {
