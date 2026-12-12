@@ -193,6 +193,8 @@ export function MobileNativeChatView({
     send: onSend
   })
   const composerShown = !promptOwnsInput && !offlineQueue.composerHidden
+  // Offline keeps the composer so sends queue, but the quick prompt chips hide: their sheet and Edit need the desktop.
+  const chipsShown = composerShown && !offlineQueue.composerLock.offline
   const handleSend = useCallback(
     async (...send: Parameters<typeof onSend>): Promise<boolean> => {
       // Retire the previous notice before this action can report a new one.
@@ -336,7 +338,7 @@ export function MobileNativeChatView({
         collapsedPrompt={collapsed}
       />
       <View style={composerShown ? undefined : styles.hidden}>
-        <QuickPromptsShownContext value={composerShown}>{quickPrompts}</QuickPromptsShownContext>
+        <QuickPromptsShownContext value={chipsShown}>{quickPrompts}</QuickPromptsShownContext>
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}

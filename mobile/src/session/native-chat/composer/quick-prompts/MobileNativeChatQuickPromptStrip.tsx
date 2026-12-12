@@ -58,12 +58,13 @@ export function MobileNativeChatQuickPromptStrip({
   // Kept after closing so the sheet keeps its text while it slides away.
   const [preview, setPreview] = useState<QuickPromptChip | null>(null)
   const [previewOpen, setPreviewOpen] = useState(false)
-  // A question taking the input, or a chat that can't take text, ends the preview: Insert would write out of sight.
-  const canInsert = useContext(QuickPromptsShownContext) && supported && scope !== null
+  // Hidden with the composer or offline; that ends the preview too, so Insert never writes out of sight.
+  const shown = useContext(QuickPromptsShownContext)
+  const canInsert = shown && supported && scope !== null
   if (previewOpen && !canInsert) {
     setPreviewOpen(false)
   }
-  if (!supported) {
+  if (!supported || !shown) {
     return null
   }
   const openPreview = (chip: QuickPromptChip) => {

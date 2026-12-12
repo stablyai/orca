@@ -33,39 +33,40 @@ export function quickCommandsQueryKey(hostId: string): HostQueryKey {
 
 type PendingWrite = { id: number; mutation: TerminalQuickCommandMutation }
 
-// One per cache, host and client: saves run in order, and each saved reply bumps `settled` so an older read can't replace it.
+// One per cache, host and client: each saved reply bumps `settled` so an older read can't replace it.
 type WriteLane = {
   client: RpcClient
   confirmed: TerminalQuickCommand[]
   pending: PendingWrite[]
-  queue: Promise<void>
   nextId: number
   settled: number
 }
 
-const writeLanes = new WeakMap<QueryClient, Map<string, WriteLane>>()
+// The queue outlives the lane: a save through a new workspace route still reaches the desktop after older ones.
+type HostWrites = { lane: WriteLane | undefined; queue: Promise<void> }
 
-function writeLanesOf(queryClient: QueryClient): Map<string, WriteLane> {
-  let lanes = writeLanes.get(queryClient)
-  if (!lanes) {
-    lanes = new Map()
-    writeLanes.set(queryClient, lanes)
+const hostWrites = new WeakMap<QueryClient, Map<string, HostWrites>>()
+
+function writesOf(queryClient: QueryClient, hostId: string): HostWrites {
+  let hosts = hostWrites.get(queryClient)
+  if (!hosts) {
+    hosts = new Map()
+    hostWrites.set(queryClient, hosts)
   }
-  return lanes
+  let writes = hosts.get(hostId)
+  if (!writes) {
+    writes = { lane: undefined, queue: Promise.resolve() }
+    hosts.set(hostId, writes)
+  }
+  return writes
 }
 
-// A replaced client's saves no longer speak for the list, so its lane is dropped rather than waited on.
-function laneForClient(
-  lanes: Map<string, WriteLane>,
-  hostId: string,
-  client: RpcClient
-): WriteLane | undefined {
-  const lane = lanes.get(hostId)
-  if (lane && lane.client !== readViewBase(client)) {
-    lanes.delete(hostId)
-    return undefined
+// A replaced client's saves no longer speak for the list, so its lane is dropped; they still send first.
+function laneForClient(writes: HostWrites, client: RpcClient): WriteLane | undefined {
+  if (writes.lane && writes.lane.client !== readViewBase(client)) {
+    writes.lane = undefined
   }
-  return lane
+  return writes.lane
 }
 
 const LOAD_CUTOVER_MAX_RETRIES = 5
@@ -130,13 +131,13 @@ export const quickCommandsQuery = defineHostQuery<
   refetchOnWindowFocus: true,
   signal: settingsSignal(['terminalQuickCommands']),
   fetch: async (client, _target, _input, _previous, { hostId, queryClient }) => {
-    const lanes = queryClient && writeLanesOf(queryClient)
-    const lane = lanes && laneForClient(lanes, hostId, client)
-    await lane?.queue
+    const writes = queryClient && writesOf(queryClient, hostId)
+    const lane = writes && laneForClient(writes, client)
+    await writes?.queue
     const settledBefore = lane?.settled ?? 0
     const response = await requestWithCutoverRetry(() => quickCommandsRead.request(client))
     const commands = parseQuickCommands(response, quickCommandsRead)
-    const current = lanes?.get(hostId)
+    const current = writes?.lane
     if (!current) {
       return commands
     }
@@ -162,12 +163,13 @@ export const quickCommandProjectSetupsQuery = defineHostQuery<
   staleTime: 60_000,
   refetchOnWindowFocus: true,
   signal: { events: ['reposChanged'] },
-  fetch: async (client, _target, _input, previous) => {
+  fetch: async (client) => {
     const response = await requestWithCutoverRetry(() =>
       quickCommandProjectSetupsRead.request(client)
     )
     const setups = quickCommandProjectSetupsRead.interpret(response)
-    return setups.accepted ? setups.value.setups : (previous ?? [])
+    // A refusal means exact repoId matching; an older answer's links would offer a prompt in the wrong checkout.
+    return setups.accepted ? setups.value.setups : []
   }
 })
 
@@ -207,18 +209,11 @@ export async function saveQuickCommandMutation(
   if (!entry || shown === undefined) {
     return null
   }
-  const lanes = writeLanesOf(queryClient)
-  let lane = laneForClient(lanes, hostId, client)
+  const writes = writesOf(queryClient, hostId)
+  let lane = laneForClient(writes, client)
   if (!lane) {
-    lane = {
-      client: readViewBase(client),
-      confirmed: shown,
-      pending: [],
-      queue: Promise.resolve(),
-      nextId: 0,
-      settled: 0
-    }
-    lanes.set(hostId, lane)
+    lane = { client: readViewBase(client), confirmed: shown, pending: [], nextId: 0, settled: 0 }
+    writes.lane = lane
   }
   const owned = lane
   const write: PendingWrite = { id: (owned.nextId += 1), mutation }
@@ -239,13 +234,13 @@ export async function saveQuickCommandMutation(
       outcome = { ok: false, message: quickCommandsErrorText(error) }
     }
     owned.pending = owned.pending.filter((pending) => pending.id !== write.id)
-    if (lanes.get(hostId) === owned) {
+    if (writes.lane === owned) {
       showOnEntry(queryClient, entry, withPending(owned))
     }
     return { ...outcome, superseded: owned.pending.some((pending) => pending.id > write.id) }
   }
-  const request = owned.queue.then(send, send)
-  owned.queue = request.then(
+  const request = writes.queue.then(send, send)
+  writes.queue = request.then(
     () => undefined,
     () => undefined
   )

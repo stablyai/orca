@@ -15,6 +15,7 @@ import {
   quickCommandProjectSetupsQuery,
   quickCommandsErrorText,
   quickCommandsQuery,
+  quickCommandsQueryKey,
   saveQuickCommandMutation
 } from './quick-commands-host-query'
 
@@ -48,7 +49,7 @@ export function useQuickCommands({
   const t = useMobileTranslation()
   const queryClient = useQueryClient()
   const signalled = useHostSettingsChangeSignal(hostId, client)
-  const { data, error, isFetching } = useHostQuery(
+  const { data, error, errorUpdateCount, isFetching } = useHostQuery(
     quickCommandsQuery,
     { hostId, client },
     QUICK_COMMANDS_TARGET,
@@ -63,7 +64,8 @@ export function useQuickCommands({
     QUICK_COMMANDS_INPUT,
     { enabled: enabled && readProjectSetups }
   )
-  const [saveError, setSaveError] = useState<string | null>(null)
+  // `loadErrors` counts the list's failed reads when the save failed, so a later one shows instead.
+  const [saveError, setSaveError] = useState<{ message: string; loadErrors: number } | null>(null)
   // Reopening the screen or another client or host starts a new surface; older save outcomes stay off it.
   const surfaceRef = useRef(0)
   useLayoutEffect(() => {
@@ -87,8 +89,13 @@ export function useQuickCommands({
         setSaveError(
           outcome.ok
             ? null
-            : outcome.message ||
-                t('session.useQuickCommands.saveFailed', 'Failed to save quick command')
+            : {
+                message:
+                  outcome.message ||
+                  t('session.useQuickCommands.saveFailed', 'Failed to save quick command'),
+                loadErrors:
+                  queryClient.getQueryState(quickCommandsQueryKey(hostId))?.errorUpdateCount ?? 0
+              }
         )
       }
       return outcome.ok
@@ -108,7 +115,10 @@ export function useQuickCommands({
     projectSetups,
     loading: projectSetupsLoading || (data === undefined && isFetching),
     ready,
-    error: saveError ?? loadError,
+    error:
+      saveError && (error === null || errorUpdateCount === saveError.loadErrors)
+        ? saveError.message
+        : loadError,
     persist
   }
 }
