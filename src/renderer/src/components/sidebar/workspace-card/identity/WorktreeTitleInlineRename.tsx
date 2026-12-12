@@ -68,6 +68,8 @@ export function WorktreeTitleInlineRename({
   // Set while editing for an Enter/Escape close; kept after the title remounts only while the title holds focus.
   const focusBeforeEditingRef = useRef<Element | null>(null)
   const titleNodeRef = useRef<HTMLSpanElement | null>(null)
+  const titleResizeObserverRef = useRef<ResizeObserver | null>(null)
+  const removeTitleResizeListenerRef = useRef<(() => void) | null>(null)
   const [editing, setEditing] = useState(false)
   const [titleTruncated, setTitleTruncated] = useState(false)
 
@@ -94,26 +96,39 @@ export function WorktreeTitleInlineRename({
         if (target instanceof HTMLElement && document.activeElement === document.body) {
           target.focus({ preventScroll: true })
         }
+        // Measuring below can re-wrap a focused title in the tooltip trigger, remounting it.
         focusBeforeEditingRef.current = document.activeElement === node ? node : null
       }
+      titleResizeObserverRef.current?.disconnect()
+      titleResizeObserverRef.current = null
+      removeTitleResizeListenerRef.current?.()
+      removeTitleResizeListenerRef.current = null
+
+      // Wrapped titles cannot truncate; skip measurements and observers that would only churn unused state.
       if (!node || editingRef.current || wrapTitle) {
         measureTitleTruncated(null)
+        return
       }
+
+      measureTitleTruncated(node)
+      const updateTitleTruncated = () => measureTitleTruncated(node)
+      if (typeof ResizeObserver === 'undefined') {
+        window.addEventListener('resize', updateTitleTruncated)
+        removeTitleResizeListenerRef.current = () =>
+          window.removeEventListener('resize', updateTitleTruncated)
+        return
+      }
+
+      // Width changes can clip unchanged text; track rendered geometry for the tooltip.
+      const observer = new ResizeObserver(updateTitleTruncated)
+      observer.observe(node)
+      titleResizeObserverRef.current = observer
     },
     [measureTitleTruncated, wrapTitle]
   )
 
-  // Measure truncation lazily on hover/focus instead of attaching a ResizeObserver + forced reflow to every card.
-  const handleTitleMeasure = useCallback(
-    (event: React.SyntheticEvent<HTMLSpanElement>) => {
-      if (!editingRef.current && !wrapTitle) {
-        measureTitleTruncated(event.currentTarget)
-      }
-    },
-    [measureTitleTruncated, wrapTitle]
-  )
-
-  const titleElementKey = displayName
+  // Re-key only the display title for measurement; sharing the key would remount/reselect an active editor on unread changes.
+  const titleElementKey = `${displayName}:${showUnreadEmphasis ? 'unread' : 'read'}`
 
   const setEditingMode = useCallback(
     (nextEditing: boolean) => {
@@ -221,8 +236,6 @@ export function WorktreeTitleInlineRename({
       )}
       data-worktree-title-inline-rename=""
       onDoubleClick={startRename}
-      onPointerEnter={handleTitleMeasure}
-      onFocus={handleTitleMeasure}
       tabIndex={disabled ? undefined : 0}
     >
       {/* Why: visible text alone misses the unread state for assistive tech. */}

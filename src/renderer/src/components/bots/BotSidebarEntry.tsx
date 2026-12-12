@@ -67,6 +67,7 @@ function createSleepingIdsSelector(
   let prevPtys: unknown
   let prevBrowser: unknown
   let prevStatus: unknown
+  let prevEpoch: number | undefined
   let cached = ''
   return (s: SleepingStateInput): string => {
     if (!hideSleeping) {
@@ -78,6 +79,7 @@ function createSleepingIdsSelector(
       s.tabsByWorktree === prevTabs &&
       s.ptyIdsByTabId === prevPtys &&
       s.browserTabsByWorktree === prevBrowser &&
+      s.agentStatusEpoch === prevEpoch &&
       s.agentStatusByPaneKey === prevStatus
     ) {
       return cached
@@ -88,6 +90,7 @@ function createSleepingIdsSelector(
     prevPtys = s.ptyIdsByTabId
     prevBrowser = s.browserTabsByWorktree
     prevStatus = s.agentStatusByPaneKey
+    prevEpoch = s.agentStatusEpoch
     let result = ''
     for (const worktree of ordered) {
       if (worktree !== activeLine && selectIsSleepingWorktree(s, worktree.id)) {
