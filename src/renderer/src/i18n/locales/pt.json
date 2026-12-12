@@ -25052,6 +25052,7 @@
       "dismissDeliveryNotice": "Dispensar",
       "addSelectionToChat": "Adicionar ao chat",
       "messageNotSent": "Mensagem não enviada",
+      "messageMayNotHaveBeenSent": "A mensagem pode não ter sido enviada",
       "userMessage": {
         "showFull": "Mostrar mensagem completa",
         "showLess": "Mostrar menos"

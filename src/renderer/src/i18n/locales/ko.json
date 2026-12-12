@@ -22796,6 +22796,7 @@
       "editDeliveryNotice": "편집",
       "addSelectionToChat": "채팅에 추가",
       "messageNotSent": "메시지가 전송되지 않음",
+      "messageMayNotHaveBeenSent": "메시지가 전송되지 않았을 수 있습니다",
       "userMessage": {
         "showFull": "전체 메시지 표시",
         "showLess": "접기"

@@ -23686,6 +23686,7 @@
       "editDeliveryNotice": "Modifier",
       "addSelectionToChat": "Ajouter au chat",
       "messageNotSent": "Message non envoyé",
+      "messageMayNotHaveBeenSent": "Le message n’a peut-être pas été envoyé",
       "userMessage": {
         "showFull": "Afficher le message complet",
         "showLess": "Afficher moins"

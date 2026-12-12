@@ -22796,6 +22796,7 @@
       "editDeliveryNotice": "編集",
       "addSelectionToChat": "チャットに追加",
       "messageNotSent": "メッセージは送信されませんでした",
+      "messageMayNotHaveBeenSent": "メッセージが送信されていない可能性があります",
       "userMessage": {
         "showFull": "メッセージ全体を表示",
         "showLess": "折りたたむ"
