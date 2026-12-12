@@ -62,16 +62,18 @@ function readCycleEntries(args: {
         bot: entry.bot
       }))
   )
-  return rows.map((row) => ({
-    entryKey: row.owner.entryKey,
-    worktreeId: row.worktreeId,
-    executionHostId: row.executionHostId,
-    // A home the store doesn't hold (its server away, a shared agent not listed yet) can't open now,
-    // and the row's open reports success before that settles: say so, and the step moves past it.
-    open: () =>
-      Boolean(useAppStore.getState().getKnownWorktreeById(row.worktreeId, row.executionHostId)) &&
-      openBotFromSidebar(row.owner.bot, args.onOpenBot)
-  }))
+  // A home the store doesn't hold (its server away, a shared agent not listed yet) can't open now,
+  // and the row's open reports success before that settles, so it is no stop: neither a press nor a
+  // held key's preview lands on it.
+  const { getKnownWorktreeById } = useAppStore.getState()
+  return rows
+    .filter((row) => getKnownWorktreeById(row.worktreeId, row.executionHostId) !== undefined)
+    .map((row) => ({
+      entryKey: row.owner.entryKey,
+      worktreeId: row.worktreeId,
+      executionHostId: row.executionHostId,
+      open: () => openBotFromSidebar(row.owner.bot, args.onOpenBot)
+    }))
 }
 
 /**
