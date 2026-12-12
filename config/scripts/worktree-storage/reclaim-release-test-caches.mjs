@@ -41,6 +41,27 @@ async function removeEmptyDirectory(targetPath) {
   }
 }
 
+async function lockArtifactState(targetPath, nowMs, staleMs = 60_000) {
+  const lockPath = `${targetPath}.lock`
+  let info
+  try {
+    info = await lstat(lockPath)
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      return 'absent'
+    }
+    throw error
+  }
+  if (!info.isDirectory() || info.isSymbolicLink()) {
+    return 'unexpected'
+  }
+  const children = await readdir(lockPath)
+  if (children.length > 0) {
+    return 'unexpected'
+  }
+  return nowMs - info.mtimeMs <= staleMs ? 'active' : 'stale'
+}
+
 async function descend(root, parts) {
   let path = root
   for (const part of parts) {
@@ -113,6 +134,17 @@ export async function reclaimReleaseTestCaches({
   async function processEntry(path, commit, format, recheckParents, verifyLease = () => {}) {
     const info = await directory(path)
     if (!info || info.mtimeMs > cutoff || !(await matchingStamp(path, commit, format))) {
+      return
+    }
+    const lockState = await lockArtifactState(path, nowMs)
+    if (lockState === 'unexpected') {
+      result.protected += 1
+      report(`skip unexpected lock path ${JSON.stringify(`${path}.lock`)}`)
+      return
+    }
+    if (!apply && lockState === 'active') {
+      result.protected += 1
+      report(`skip locked cache ${JSON.stringify(path)}`)
       return
     }
     let release
@@ -247,7 +279,7 @@ export async function reclaimReleaseTestCaches({
             result.protected += 1
             report(`skip locked shared format ${entry.name}`)
           }
-          if (!locked && format < CHECKOUT_FORMAT) {
+          if (!locked && testsStopped && format < CHECKOUT_FORMAT) {
             await removeEmptyDirectory(join(shared, entry.name))
           }
         }
@@ -260,6 +292,13 @@ export async function reclaimReleaseTestCaches({
       }
       const legacyRoot = join(shared, entry.name)
       if (!(await directory(legacyRoot))) {
+        continue
+      }
+      if (!testsStopped) {
+        result.protected += 1
+        report(
+          `skip legacy shared cache ${JSON.stringify(legacyRoot)} (rerun with --tests-stopped)`
+        )
         continue
       }
       for (const child of await readdir(legacyRoot, { withFileTypes: true })) {

@@ -23,7 +23,7 @@ async function seedStampedCheckout(dir, commit, format, ageDays) {
   await utimes(dir, mtime, mtime)
 }
 
-it('reclaims legacy pre-format release-source entries and removes empty superseded format directories', async () => {
+it('reclaims legacy pre-format release-source entries and removes empty superseded format directories when tests are stopped', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-release-reclaim-'))
   roots.push(root)
   const commonDirectory = join(root, 'common')
@@ -47,6 +47,21 @@ it('reclaims legacy pre-format release-source entries and removes empty supersed
   await mkdir(currentFormatDir, { recursive: true })
 
   const targets = { commonDirectory, worktrees: [] }
+
+  // Without --tests-stopped, legacy shared entries and empty format parents stay protected.
+  const withoutStopped = await reclaimReleaseTestCaches({
+    targets,
+    apply: true,
+    testsStopped: false,
+    report: () => {}
+  })
+  expect(withoutStopped.entries).toBe(1)
+  expect((await lstat(legacyDir)).isDirectory()).toBe(true)
+  expect((await lstat(supersededFormatDir)).isDirectory()).toBe(true)
+  expect((await lstat(emptySupersededDir)).isDirectory()).toBe(true)
+
+  // Re-seed superseded format seed and verify --tests-stopped preview & apply.
+  await seedStampedCheckout(supersededSeedDir, OLD_COMMIT, CHECKOUT_FORMAT - 1, 45)
   const preview = await reclaimReleaseTestCaches({
     targets,
     apply: false,
@@ -70,17 +85,42 @@ it('reclaims legacy pre-format release-source entries and removes empty supersed
   expect((await lstat(currentFormatDir)).isDirectory()).toBe(true)
 })
 
-it('preserves legacy release-source entries whose checkout stamp is missing or mismatched', async () => {
+it('preserves legacy entries with missing, wrong-commit, or wrong-format stamps and unexpected non-empty lock siblings', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-release-reclaim-invalid-'))
   roots.push(root)
   const commonDirectory = join(root, 'common')
   const shared = join(commonDirectory, 'orca-cache', 'release-source')
   const legacyFormat = Math.max(1, CHECKOUT_FORMAT - 2)
-  const badDir = join(shared, OLD_COMMIT, `${OLD_COMMIT}-format-${legacyFormat}`)
-  await mkdir(badDir, { recursive: true })
-  await writeFile(join(badDir, 'user.txt'), 'keep me')
-  const mtime = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000)
-  await utimes(badDir, mtime, mtime)
+  const oldMtime = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000)
+
+  const missingStampDir = join(shared, OLD_COMMIT, `${OLD_COMMIT}-format-${legacyFormat}`)
+  await mkdir(missingStampDir, { recursive: true })
+  await writeFile(join(missingStampDir, 'user.txt'), 'keep missing')
+  await utimes(missingStampDir, oldMtime, oldMtime)
+
+  const wrongCommitCommit = '1111111111111111111111111111111111111111'
+  const wrongCommitDir = join(
+    shared,
+    wrongCommitCommit,
+    `${wrongCommitCommit}-format-${legacyFormat}`
+  )
+  await seedStampedCheckout(wrongCommitDir, OLD_COMMIT, legacyFormat, 60)
+
+  const wrongFormatCommit = '2222222222222222222222222222222222222222'
+  const wrongFormatDir = join(
+    shared,
+    wrongFormatCommit,
+    `${wrongFormatCommit}-format-${legacyFormat}`
+  )
+  await seedStampedCheckout(wrongFormatDir, wrongFormatCommit, legacyFormat + 1, 60)
+
+  const lockedCommit = '3333333333333333333333333333333333333333'
+  const lockedDir = join(shared, lockedCommit, `${lockedCommit}-format-${legacyFormat}`)
+  await seedStampedCheckout(lockedDir, lockedCommit, legacyFormat, 60)
+  const unexpectedLockDir = `${lockedDir}.lock`
+  await mkdir(unexpectedLockDir, { recursive: true })
+  await writeFile(join(unexpectedLockDir, 'keep.txt'), 'unrelated lock dir content')
+  await utimes(unexpectedLockDir, oldMtime, oldMtime)
 
   const applied = await reclaimReleaseTestCaches({
     targets: { commonDirectory, worktrees: [] },
@@ -89,5 +129,11 @@ it('preserves legacy release-source entries whose checkout stamp is missing or m
     report: () => {}
   })
   expect(applied.entries).toBe(0)
-  expect(await readFile(join(badDir, 'user.txt'), 'utf8')).toBe('keep me')
+  expect(applied.protected).toBe(1)
+  expect(await readFile(join(missingStampDir, 'user.txt'), 'utf8')).toBe('keep missing')
+  expect(await readFile(join(wrongCommitDir, 'payload.txt'), 'utf8')).toBe('release-checkout-bytes')
+  expect(await readFile(join(wrongFormatDir, 'payload.txt'), 'utf8')).toBe('release-checkout-bytes')
+  expect(await readFile(join(unexpectedLockDir, 'keep.txt'), 'utf8')).toBe(
+    'unrelated lock dir content'
+  )
 })
