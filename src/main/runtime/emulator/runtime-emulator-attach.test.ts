@@ -264,7 +264,10 @@ describe('emulator panes of one workspace', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a fake of only the bridge calls attach makes, over the real registry.
     const bridge = {
       getActiveForWorktree: (id: string) => registry.getActiveForWorktree(id),
-      getReusableActiveForWorktree: async () => null,
+      getReusableActiveForWorktree: async (id: string, device?: string) => {
+        const active = registry.getActiveForWorktree(id)
+        return device && active?.deviceUdid !== device ? null : active
+      },
       listAllDevices: async () => devices,
       stopActiveForSwitch: async (id: string) => {
         stopped.push(id)
@@ -317,7 +320,10 @@ describe('emulator panes of one workspace', () => {
     // A reloaded pane takes back its own session and never starts one for a binding without it.
     await expect(
       attach.attach({ worktree: 'wt', pane: 'tab-2', reuseOnly: true, userInitiated: true })
-    ).resolves.toMatchObject({ attached: false })
+    ).resolves.toMatchObject({ attached: true, info: { deviceUdid: 'IOS-2' } })
+    await expect(
+      attach.attach({ worktree: 'wt', pane: 'tab-2', reuseOnly: true, device: 'IOS-1' })
+    ).resolves.toEqual({ attached: false })
     await expect(
       attach.attach({ worktree: 'wt', pane: 'tab-3', reuseOnly: true, userInitiated: true })
     ).resolves.toEqual({ attached: false })
