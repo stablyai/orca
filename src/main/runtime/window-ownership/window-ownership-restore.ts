@@ -59,15 +59,24 @@ async function refreshRestoreMembershipToState(
       await Promise.all(transferring.map((ws) => state.whenUnlocked(ws)))
       continue
     }
-    state.syncParentWindowKeys(roots)
+    const parentChanged = state.syncParentWindowKeys(roots)
+    let ownersChanged = false
     for (const change of diff.changes) {
       if (change.toWindowKey === MAIN_WINDOW_KEY) {
-        state.applied.delete(change.workspace)
-      } else if (!state.closingWindows.has(change.toWindowKey)) {
+        if (state.applied.delete(change.workspace)) {
+          ownersChanged = true
+        }
+      } else if (
+        !state.closingWindows.has(change.toWindowKey) &&
+        state.applied.get(change.workspace) !== change.toWindowKey
+      ) {
         state.applied.set(change.workspace, change.toWindowKey)
+        ownersChanged = true
       }
     }
-    state.publishStateChanged(ports)
+    if (parentChanged || ownersChanged) {
+      state.publishStateChanged(ports)
+    }
 
     return
   }

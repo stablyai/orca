@@ -51,6 +51,7 @@ function createHarness(options?: {
 }) {
   const rows = options?.rows ?? [makeRow(WS_1), makeRow(WS_2)]
   const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
+  let broadcastCount = 0
   const ports: WindowOwnershipPorts = {
     windows: {
       isLive: (key) => liveWindows.has(key),
@@ -65,7 +66,9 @@ function createHarness(options?: {
       focusWindow: () => true,
       requestRelease: async (_key, req) => ({ transferId: req.transferId, heldInput: {} }),
       notifyReleaseAborted: () => {},
-      broadcastChanged: () => {},
+      broadcastChanged: () => {
+        broadcastCount += 1
+      },
       sendMoved: () => {},
       sendMoveFailed: () => {},
       getBounds: () => ({ x: 100, y: 120, width: 900, height: 700 }),
@@ -101,7 +104,11 @@ function createHarness(options?: {
       ...(options?.waitForInitialRows ? { waitForInitialRows: options.waitForInitialRows } : {})
     }
   }
-  return { service: new WindowOwnershipService(ports), liveWindows }
+  return {
+    service: new WindowOwnershipService(ports),
+    liveWindows,
+    getBroadcastCount: () => broadcastCount
+  }
 }
 
 describe('WindowOwnershipService state-change notifications (persistence#10)', () => {
@@ -214,5 +221,43 @@ describe('WindowOwnershipService state-change notifications (persistence#10)', (
     resolveRows()
     await restoreRun
     expect(restoreOwners).toEqual([MAIN_WINDOW_KEY, 'win-project'])
+  })
+
+  it('does not publish duplicate notifications when restore membership refresh finds no owner or parent changes', async () => {
+    let resolveRows!: () => void
+    const rowsLoaded = new Promise<void>((resolve) => {
+      resolveRows = resolve
+    })
+    // Rows are already loaded before beginRestore reserves claims, so refresh finds no diff.
+    const h = createHarness({
+      rows: [makeRow(WS_1)],
+      waitForInitialRows: () => rowsLoaded
+    })
+    let stateChanges = 0
+    h.service.onStateChanged(() => {
+      stateChanges += 1
+    })
+
+    const restoreRun = h.service.beginRestore(
+      Promise.resolve([
+        {
+          windowKey: 'win-project',
+          kind: 'project',
+          payload: {
+            v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+            claims: [{ kind: 'project', hostId: HOST, repoId: REPO_A }],
+            view: { activeWorkspace: null, activeRepoId: REPO_A }
+          }
+        }
+      ])
+    )
+    await h.service.claimsReady
+    expect(stateChanges).toBe(1)
+    expect(h.getBroadcastCount()).toBe(1)
+
+    resolveRows()
+    await restoreRun
+    expect(stateChanges).toBe(1)
+    expect(h.getBroadcastCount()).toBe(1)
   })
 })

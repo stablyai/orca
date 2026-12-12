@@ -13,11 +13,15 @@ import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import { useAppStore } from '@/store'
 import { mascotAvatar } from '../../../../shared/bot-avatar'
 import type { Bot } from '../../../../shared/bot-types'
+import { botChatFoldKey, type BotChatTreeRead } from '../../../../shared/bots/bot-chat-tree'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
+import {
+  getLineageGroupKey,
+  getWorktreeLineageGroupKey
+} from '../../../../shared/sidebar-list/sections/group-keys'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
@@ -26,6 +30,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { SidebarBotsSection } from './SidebarBotsSection'
 
 const mockedBots: Bot[] = []
+let mockedChatTree: BotChatTreeRead = { chats: [], workspaceChats: {} }
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (_target: unknown, method: string) => {
@@ -33,7 +38,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
       return Promise.resolve({ bots: mockedBots })
     }
     if (method === 'bots.chatTree') {
-      return Promise.resolve({ chats: [], workspaceChats: {} })
+      return Promise.resolve(mockedChatTree)
     }
     return Promise.resolve({ groups: [] })
   }
@@ -116,6 +121,7 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
     vi.setSystemTime(FIXED_NOW)
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mockedBots.length = 0
+    mockedChatTree = { chats: [], workspaceChats: {} }
     setVisibleWorktreeShortcutTargets(null)
   })
 
@@ -265,6 +271,272 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
       folderWorkspaceKey(home1.id),
       folderWorkspaceKey(home2.id),
       wBea.id
+    ])
+  })
+
+  it('includes expanded child rows in visible order and drops them when their lineage group collapses', async () => {
+    const bot1 = makeBot('ada-tree', 'Ada Tree', 'fw-ada-tree')
+    const home1 = makeFolderWorkspace({ id: 'fw-ada-tree', folderPath: '/bots/ada-tree' })
+    const wWorking = makeWorker('repo-a::/w-parent', bot1.id, {
+      instanceId: 'repo-a::/w-parent#1',
+      displayName: 'Working',
+      lastActivityAt: 100
+    })
+    const wChild = makeWorker('repo-a::/w-child', bot1.id, {
+      instanceId: 'repo-a::/w-child#1',
+      displayName: 'Child',
+      lastActivityAt: 90
+    })
+    const wIdle = makeWorker('repo-a::/w-sibling-idle', bot1.id, {
+      displayName: 'Idle',
+      lastActivityAt: 500
+    })
+    mockedBots.push(bot1)
+
+    useAppStore.setState({
+      settings: getDefaultSettings('/fixture'),
+      ownLineageInstallationId: 'inst-1',
+      repos: [REPO],
+      folderWorkspaces: [home1],
+      worktreesByRepo: { [REPO.id]: [wWorking, wChild, wIdle] },
+      worktreeLineageById: {
+        [wChild.id]: {
+          worktreeId: wChild.id,
+          worktreeInstanceId: `${wChild.id}#1`,
+          parentWorktreeId: wWorking.id,
+          parentWorktreeInstanceId: `${wWorking.id}#1`,
+          origin: 'orchestration',
+          capture: { source: 'orchestration-context', confidence: 'explicit' },
+          createdAt: 1
+        }
+      },
+      activeView: 'terminal',
+      activeWorkspaceKey: folderWorkspaceKey(home1.id),
+      activeWorktreeId: null,
+      activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
+      collapsedGroups: new Set<string>(),
+      botSidebarView: {
+        sortBy: 'manual',
+        hidePausedBots: false,
+        hideSleepingBots: false,
+        hideSleepingWorkers: true,
+        hideSharedBots: false,
+        hidePoppedOutBots: false
+      },
+      tabsByWorktree: {
+        [wWorking.id]: [makeTerminalTab('tab-parent', wWorking.id, 'pty-parent')],
+        [wChild.id]: [makeTerminalTab('tab-child', wChild.id, 'pty-child')],
+        [wIdle.id]: [makeTerminalTab('tab-sibling', wIdle.id, 'pty-sibling')]
+      },
+      ptyIdsByTabId: {
+        'tab-parent': ['pty-parent'],
+        'tab-child': ['pty-child'],
+        'tab-sibling': ['pty-sibling']
+      },
+      agentStatusByPaneKey: acceptedAgentStatuses([
+        [
+          makePaneKey('tab-parent', '22222222-2222-4222-8222-222222222222'),
+          {
+            paneKey: makePaneKey('tab-parent', '22222222-2222-4222-8222-222222222222'),
+            worktreeId: wWorking.id,
+            state: 'working',
+            prompt: '',
+            agentType: 'claude',
+            stateStartedAt: FIXED_NOW,
+            stateHistory: [],
+            updatedAt: FIXED_NOW
+          } satisfies AgentStatusEntry
+        ]
+      ])
+    })
+
+    await refreshBotHost(LOCAL_EXECUTION_HOST_ID)
+
+    render(
+      <ConfirmationDialogContext.Provider value={decline}>
+        <TooltipProvider>
+          <SidebarBotsSection
+            onOpenBot={() => {}}
+            windowScoped
+            scopedClaims={[
+              {
+                kind: 'bot',
+                hostId: LOCAL_EXECUTION_HOST_ID,
+                botId: bot1.id,
+                homeWorkspaceKey: folderWorkspaceKey(home1.id)
+              }
+            ]}
+          />
+        </TooltipProvider>
+      </ConfirmationDialogContext.Provider>
+    )
+    await act(async () => {})
+    await act(async () => {})
+
+    // Expanded: Home / Working / Child / Idle.
+    expect(getVisibleWorktreeShortcutTargets().map((t) => t.id)).toEqual([
+      folderWorkspaceKey(home1.id),
+      wWorking.id,
+      wChild.id,
+      wIdle.id
+    ])
+
+    // Collapsing Working's lineage group hides Child from shortcut targets.
+    await act(async () => {
+      useAppStore.setState({
+        collapsedGroups: new Set([getWorktreeLineageGroupKey(wWorking)])
+      })
+    })
+    await act(async () => {})
+
+    expect(getVisibleWorktreeShortcutTargets().map((t) => t.id)).toEqual([
+      folderWorkspaceKey(home1.id),
+      wWorking.id,
+      wIdle.id
+    ])
+  })
+
+  it('includes expanded child rows in visible order when rendered under BotSidebarChats', async () => {
+    const bot1 = makeBot('ada-chats', 'Ada Chats', 'fw-ada-chats')
+    const home1 = makeFolderWorkspace({ id: 'fw-ada-chats', folderPath: '/bots/ada-chats' })
+    const wWorking = makeWorker('repo-a::/w-chat-parent', bot1.id, {
+      instanceId: 'repo-a::/w-chat-parent#1',
+      displayName: 'Working',
+      lastActivityAt: 100
+    })
+    const wChild = makeWorker('repo-a::/w-chat-child', bot1.id, {
+      instanceId: 'repo-a::/w-chat-child#1',
+      displayName: 'Child',
+      lastActivityAt: 90
+    })
+    const wIdle = makeWorker('repo-a::/w-chat-idle', bot1.id, {
+      instanceId: 'repo-a::/w-chat-idle#1',
+      displayName: 'Idle',
+      lastActivityAt: 500
+    })
+    const chatId = 'chat-ada-chats'
+    mockedBots.push(bot1)
+    mockedChatTree = {
+      chats: [
+        {
+          chatId,
+          title: 'Home Chat',
+          origin: 'home',
+          tab: true,
+          live: 'replying',
+          lastActiveAt: FIXED_NOW,
+          unread: false,
+          closed: false,
+          running: [
+            {
+              key: 'worker-parent',
+              title: 'Working',
+              state: 'running',
+              startedAt: FIXED_NOW,
+              worktreeId: wWorking.id
+            }
+          ],
+          runningTotal: 1,
+          finished: [],
+          finishedTotal: 0,
+          failedTotal: 0
+        }
+      ],
+      workspaceChats: {
+        [wWorking.id]: chatId,
+        [wIdle.id]: chatId
+      }
+    }
+
+    useAppStore.setState({
+      settings: getDefaultSettings('/fixture'),
+      ownLineageInstallationId: 'inst-1',
+      repos: [REPO],
+      folderWorkspaces: [home1],
+      worktreesByRepo: { [REPO.id]: [wWorking, wChild, wIdle] },
+      worktreeLineageById: {
+        [wChild.id]: {
+          worktreeId: wChild.id,
+          worktreeInstanceId: `${wChild.id}#1`,
+          parentWorktreeId: wWorking.id,
+          parentWorktreeInstanceId: `${wWorking.id}#1`,
+          origin: 'orchestration',
+          capture: { source: 'orchestration-context', confidence: 'explicit' },
+          createdAt: 1
+        }
+      },
+      activeView: 'terminal',
+      activeWorkspaceKey: folderWorkspaceKey(home1.id),
+      activeWorktreeId: null,
+      activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
+      collapsedGroups: new Set<string>(),
+      botChatFolds: {
+        [botChatFoldKey(bot1.hostId, bot1.id, chatId)]: 'open'
+      },
+      botSidebarView: {
+        sortBy: 'manual',
+        hidePausedBots: false,
+        hideSleepingBots: false,
+        hideSleepingWorkers: true,
+        hideSharedBots: false,
+        hidePoppedOutBots: false
+      },
+      tabsByWorktree: {
+        [wWorking.id]: [makeTerminalTab('tab-chat-parent', wWorking.id, 'pty-chat-parent')],
+        [wChild.id]: [makeTerminalTab('tab-chat-child', wChild.id, 'pty-chat-child')],
+        [wIdle.id]: [makeTerminalTab('tab-chat-idle', wIdle.id, 'pty-chat-idle')]
+      },
+      ptyIdsByTabId: {
+        'tab-chat-parent': ['pty-chat-parent'],
+        'tab-chat-child': ['pty-chat-child'],
+        'tab-chat-idle': ['pty-chat-idle']
+      },
+      agentStatusByPaneKey: acceptedAgentStatuses([
+        [
+          makePaneKey('tab-chat-parent', '33333333-3333-4333-8333-333333333333'),
+          {
+            paneKey: makePaneKey('tab-chat-parent', '33333333-3333-4333-8333-333333333333'),
+            worktreeId: wWorking.id,
+            state: 'working',
+            prompt: '',
+            agentType: 'claude',
+            stateStartedAt: FIXED_NOW,
+            stateHistory: [],
+            updatedAt: FIXED_NOW
+          } satisfies AgentStatusEntry
+        ]
+      ])
+    })
+
+    await refreshBotHost(LOCAL_EXECUTION_HOST_ID)
+
+    render(
+      <ConfirmationDialogContext.Provider value={decline}>
+        <TooltipProvider>
+          <SidebarBotsSection
+            onOpenBot={() => {}}
+            windowScoped
+            scopedClaims={[
+              {
+                kind: 'bot',
+                hostId: LOCAL_EXECUTION_HOST_ID,
+                botId: bot1.id,
+                homeWorkspaceKey: folderWorkspaceKey(home1.id)
+              }
+            ]}
+          />
+        </TooltipProvider>
+      </ConfirmationDialogContext.Provider>
+    )
+    await act(async () => {})
+    await act(async () => {})
+
+    // Under BotSidebarChats: Home -> open chat's Working -> expanded Child -> stray Idle.
+    expect(getVisibleWorktreeShortcutTargets().map((t) => t.id)).toEqual([
+      folderWorkspaceKey(home1.id),
+      wWorking.id,
+      wChild.id,
+      wIdle.id
     ])
   })
 })

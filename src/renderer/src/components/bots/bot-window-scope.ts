@@ -7,16 +7,21 @@ import {
   setVisibleWorktreeShortcutTargets,
   type VisibleWorktreeShortcutTarget
 } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
+import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
+import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { walkVisibleBotLines } from '../../../../shared/bots/bot-line-lanes'
 import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entries'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { getWorktreeLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
 import {
   workspaceIdentityOf,
   type BotWindowClaim
 } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { buildBotWindowShortcutTargets } from './bot-window-shortcut-targets'
 
@@ -208,6 +213,8 @@ export function useBotWindowShortcutTargetsSync(
 }
 
 const EMPTY_SHORTCUT_WORKERS: readonly Worktree[] = []
+const EMPTY_CHILD_IDS: string[] = []
+const EMPTY_COLLAPSED_GROUPS: ReadonlySet<string> = new Set()
 
 /** Report one bot entry's rendered workers when folded/offline and clean up on unmount. */
 export function useBotEntryShortcutWorkersLifecycle(
@@ -228,18 +235,63 @@ export function useBotEntryShortcutWorkersLifecycle(
   }, [onShortcutWorkersChange, entryKey])
 }
 
-/** Report flat-list workers when chats are not rendering them. */
-export function useBotListShortcutWorkersReport(
+/** Expand visible root lines with their uncollapsed descendants (matching AttachedWorktreeCards) and report them. */
+export function useBotExpandedShortcutWorkersReport(
   onShortcutWorkersChange: BotWindowEntryWorkersHandler | undefined,
   entryKey: string,
-  loading: boolean,
-  hasChats: boolean,
-  shown: readonly Worktree[] | null
+  active: boolean,
+  roots: readonly Worktree[] | null,
+  lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
 ): void {
-  const workers = !loading && !hasChats && shown ? shown : EMPTY_SHORTCUT_WORKERS
-  useEffect(() => {
-    if (onShortcutWorkersChange && (loading || !hasChats)) {
-      onShortcutWorkersChange(entryKey, workers)
+  const activeRoots = onShortcutWorkersChange && active && roots ? roots : EMPTY_SHORTCUT_WORKERS
+  const childIds = useMemo(() => {
+    if (activeRoots.length === 0 || lineageChildrenByParentIdentity.size === 0) {
+      return EMPTY_CHILD_IDS
     }
-  }, [onShortcutWorkersChange, entryKey, loading, hasChats, workers])
+    const seen = new Set<string>()
+    const children: string[] = []
+    const visit = (line: Worktree): void => {
+      const identity = getWorktreeHostIdentity(line)
+      if (seen.has(identity)) {
+        return
+      }
+      seen.add(identity)
+      for (const child of lineageChildrenByParentIdentity.get(identity) ?? []) {
+        children.push(child.id)
+        visit(child)
+      }
+    }
+    for (const root of activeRoots) {
+      visit(root)
+    }
+    return children.length > 0 ? children : EMPTY_CHILD_IDS
+  }, [activeRoots, lineageChildrenByParentIdentity])
+  const hasDescendants = childIds.length > 0
+  const collapsedGroups = useAppStore((s) =>
+    hasDescendants ? s.collapsedGroups : EMPTY_COLLAPSED_GROUPS
+  )
+  const childStatuses = useWorktreeActivityStatuses(childIds)
+  const expanded = useMemo(() => {
+    if (!hasDescendants) {
+      return activeRoots
+    }
+    const visible: Worktree[] = []
+    walkVisibleBotLines(
+      activeRoots,
+      (line) => lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? [],
+      getWorktreeHostIdentity,
+      {
+        isCollapsed: (line) => collapsedGroups.has(getWorktreeLineageGroupKey(line)),
+        needsYou: (line) => childStatuses.get(line.id) === 'permission',
+        onVisit: (line) => visible.push(line)
+      }
+    )
+    return visible
+  }, [hasDescendants, activeRoots, lineageChildrenByParentIdentity, collapsedGroups, childStatuses])
+
+  useEffect(() => {
+    if (onShortcutWorkersChange && active) {
+      onShortcutWorkersChange(entryKey, expanded)
+    }
+  }, [onShortcutWorkersChange, entryKey, active, expanded])
 }

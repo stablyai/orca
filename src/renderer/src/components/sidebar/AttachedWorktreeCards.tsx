@@ -25,7 +25,7 @@ import { getWorktreeLineageGroupKey } from '../../../../shared/sidebar-list/sect
 import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-reveal-target'
-import { botLineLanes, lanesNeedingYouFirst } from '../../../../shared/bots/bot-line-lanes'
+import { botLineLanes, walkVisibleBotLines } from '../../../../shared/bots/bot-line-lanes'
 import { useWorktreeActivityStatuses } from './workspace-card/activity/use-worktree-activity-statuses'
 import { lineageChildRef } from '../../../../shared/sidebar-list/sections/row-builders'
 
@@ -288,47 +288,45 @@ function buildBotLineFamilies(
     repoById: ReadonlyMap<string, Repo>
   }
 ) {
-  const ancestors = new Set<string>()
-  const childrenOf = (line: Worktree) =>
-    (childrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? []).filter(
-      (child) => !ancestors.has(getWorktreeHostIdentity(child))
-    )
   return roots.map((root) => {
     const rows: WorktreeRow[] = []
-    const visit = (line: Worktree, depth: number) => {
-      const identity = getWorktreeHostIdentity(line)
-      ancestors.add(identity)
-      const children = lanesNeedingYouFirst(childrenOf(line), (child) => waitingIds.has(child.id))
-      const lineageGroupKey = getWorktreeLineageGroupKey(line)
-      const lineageCollapsed = collapsedGroups.has(lineageGroupKey)
-      const summaryChildren =
-        lineageCollapsed && children.length > 0
-          ? botLineLanes(line, childrenOf, getWorktreeHostIdentity)
-          : children
-      rows.push({
-        type: 'item',
-        rowKey: identity,
-        sectionKey: '',
-        worktree: line,
-        repo: repoById.get(line.repoId),
-        depth,
-        groupDepth: 0,
-        isLastLineageChild: false,
-        lineageChildCount: children.length,
-        lineageChildRefs: summaryChildren.map((child) =>
-          lineageChildRef(child, repoById.get(child.repoId))
-        ),
-        lineageGroupKey,
-        lineageCollapsed
-      })
-      if (!lineageCollapsed) {
-        for (const child of children) {
-          visit(child, depth + 1)
+    walkVisibleBotLines(
+      [root],
+      (line) => childrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? [],
+      getWorktreeHostIdentity,
+      {
+        isCollapsed: (line) => collapsedGroups.has(getWorktreeLineageGroupKey(line)),
+        needsYou: (child) => waitingIds.has(child.id),
+        onVisit: (line, depth, children, lineageCollapsed) => {
+          const identity = getWorktreeHostIdentity(line)
+          const lineageGroupKey = getWorktreeLineageGroupKey(line)
+          const summaryChildren =
+            lineageCollapsed && children.length > 0
+              ? botLineLanes(
+                  line,
+                  (parent) => childrenByParentIdentity.get(getWorktreeHostIdentity(parent)) ?? [],
+                  getWorktreeHostIdentity
+                )
+              : children
+          rows.push({
+            type: 'item',
+            rowKey: identity,
+            sectionKey: '',
+            worktree: line,
+            repo: repoById.get(line.repoId),
+            depth,
+            groupDepth: 0,
+            isLastLineageChild: false,
+            lineageChildCount: children.length,
+            lineageChildRefs: summaryChildren.map((child) =>
+              lineageChildRef(child, repoById.get(child.repoId))
+            ),
+            lineageGroupKey,
+            lineageCollapsed
+          })
         }
       }
-      ancestors.delete(identity)
-    }
-    visit(root, 0)
+    )
     return {
       rows,
       projection: buildLineageRowProjection(rows, 'none', false, false, COMPACT_LINES)

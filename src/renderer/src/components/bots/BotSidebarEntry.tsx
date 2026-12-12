@@ -42,7 +42,7 @@ import { useBotsRevealSettle } from './bots-sidebar-reveal-context'
 import { lineHoldsActive } from './bot-window-shortcut-targets'
 import {
   useBotEntryShortcutWorkersLifecycle,
-  useBotListShortcutWorkersReport,
+  useBotExpandedShortcutWorkersReport,
   type BotWindowEntryWorkersHandler
 } from './bot-window-scope'
 
@@ -299,7 +299,13 @@ export function BotSidebarList({
   const hasChats = chatTree.chats.length > 0
   const capped = !loading && !hasChats ? capBotWorkspaceLines(workspaces, activeLine) : null
   const shown = capped ? (showAllWorkspaces ? workspaces : capped.visible) : null
-  useBotListShortcutWorkersReport(onShortcutWorkersChange, entryKey, loading, hasChats, shown)
+  useBotExpandedShortcutWorkersReport(
+    onShortcutWorkersChange,
+    entryKey,
+    loading || !hasChats,
+    shown,
+    lineageChildrenByParentIdentity
+  )
   if (loading) {
     return null
   }

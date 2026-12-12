@@ -7,16 +7,31 @@ import {
   registerWorktreeViewportKeyboardHandler,
   setVisibleWorktreeShortcutTargets
 } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
+import type * as VisibleWorktreesModule from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { installAppKeyboardRouter } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import type * as WindowOwnershipClient from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
+import type { HostSectionRow } from '../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { Worktree } from '../../../../shared/worktree/types'
 import { registerUnmountedWorkspaceCycleShortcutListener } from './unmounted-workspace-cycle-shortcut'
 
-const { activateSpy, focusWindowSpy } = vi.hoisted(() => ({
-  activateSpy: vi.fn(),
-  focusWindowSpy: vi.fn()
-}))
+const { activateSpy, focusWindowSpy, unmountedRows } = vi.hoisted(() => {
+  const rows: HostSectionRow[] = []
+  return {
+    activateSpy: vi.fn(),
+    focusWindowSpy: vi.fn(),
+    unmountedRows: rows
+  }
+})
+
+vi.mock('@/components/sidebar/worktree-list/listing/visible-worktrees', async (importOriginal) => {
+  const actual = await importOriginal<typeof VisibleWorktreesModule>()
+  return {
+    ...actual,
+    computeUnmountedSidebarRows: () => unmountedRows
+  }
+})
 
 vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
   activateAndRevealWorkspace: activateSpy
@@ -52,6 +67,7 @@ describe('unmounted-workspace-cycle-shortcut (renderer#4)', () => {
   beforeEach(() => {
     activateSpy.mockReset()
     focusWindowSpy.mockReset()
+    unmountedRows.length = 0
     useAppStore.setState({
       settings: getDefaultSettings('/fixture'),
       activeModal: 'none',
@@ -111,5 +127,59 @@ describe('unmounted-workspace-cycle-shortcut (renderer#4)', () => {
     } finally {
       unregister()
     }
+  })
+
+  it('preserves activeWorktreeId anchor on non-bot closed-sidebar navigation while on Tasks/Activity', () => {
+    const makeRow = (id: string): HostSectionRow => {
+      const worktree: Worktree = {
+        id,
+        repoId: 'repo-a',
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        path: id.split('::')[1] ?? '/work',
+        head: 'abc',
+        branch: 'refs/heads/main',
+        isBare: false,
+        isMainWorktree: false,
+        displayName: id,
+        comment: '',
+        linkedIssue: null,
+        linkedLinearIssue: null,
+        linkedPR: null,
+        isArchived: false,
+        isUnread: false,
+        isPinned: false,
+        sortOrder: 0,
+        lastActivityAt: 0
+      }
+      return {
+        type: 'item',
+        rowKey: id,
+        sectionKey: 'repo-a',
+        worktree,
+        repo: undefined,
+        depth: 0,
+        groupDepth: 0,
+        isLastLineageChild: false,
+        lineageChildCount: 0
+      }
+    }
+    unmountedRows.push(makeRow('repo-a::/w1'), makeRow('repo-a::/w2'), makeRow('repo-a::/w3'))
+    setVisibleWorktreeShortcutTargets(null)
+    useAppStore.setState({
+      activeView: 'tasks',
+      activeWorkspaceKey: null,
+      activeWorktreeId: 'repo-a::/w2',
+      activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
+      worktreeNavHistory: [],
+      worktreeNavHistoryIndex: -1
+    })
+
+    const downEvent = dispatchCycleKey('down')
+    expect(downEvent.defaultPrevented).toBe(true)
+    expect(activateSpy).toHaveBeenLastCalledWith('repo-a::/w3', {
+      navigationIntent: 'user-open',
+      revealInSidebar: false,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
   })
 })

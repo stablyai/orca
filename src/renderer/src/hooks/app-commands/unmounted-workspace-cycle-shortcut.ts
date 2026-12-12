@@ -110,12 +110,12 @@ export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
     if (textFieldClaimsActionKey(event, cycleAction) || hasVisibleOverlay()) {
       return
     }
-    const activeSidebarWorkspaceId =
-      store.activeView === 'tasks' || store.activeView === 'activity'
-        ? null
-        : getActiveSidebarWorkspaceId(store.activeWorkspaceKey, store.activeWorktreeId)
     const publishedTargets = getPublishedVisibleWorktreeShortcutTargets()
     if (publishedTargets !== null) {
+      const activeSidebarWorkspaceId =
+        store.activeView === 'tasks' || store.activeView === 'activity'
+          ? null
+          : getActiveSidebarWorkspaceId(store.activeWorkspaceKey, store.activeWorktreeId)
       const target = resolveCycledPublishedShortcutTarget({
         targets: publishedTargets,
         activeWorktreeId: activeSidebarWorkspaceId,
@@ -142,7 +142,7 @@ export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
     const target = resolveCycledSidebarTarget({
       rows: computeUnmountedSidebarRows(),
       pinnedDisplayPolicy: getPinnedWorktreeDisplayPolicy(store.settings),
-      activeWorktreeId: activeSidebarWorkspaceId,
+      activeWorktreeId: store.activeWorktreeId,
       activeWorkspaceExecutionHostId: store.activeWorkspaceExecutionHostId,
       lastActiveWorkspace: null,
       navHistory: store.worktreeNavHistory,

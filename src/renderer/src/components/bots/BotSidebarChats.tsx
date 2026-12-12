@@ -36,7 +36,10 @@ import {
   useBotSidebarOlderChats,
   useListHold
 } from './use-bot-sidebar-older-chats'
-import type { BotWindowEntryWorkersHandler } from './bot-window-scope'
+import {
+  useBotExpandedShortcutWorkersReport,
+  type BotWindowEntryWorkersHandler
+} from './bot-window-scope'
 
 /** Not a chat id: chat ids are session ids. */
 const OLDER_TOGGLE_KEY = '\u0000older-toggle'
@@ -189,18 +192,20 @@ export function BotSidebarChats({
     }
   }, [older.length, holdRef])
   const entryKey = botSidebarEntryKey(bot)
-  const visibleWorkers = useMemo(
+  const visibleRootWorkers = useMemo(
     () =>
       onShortcutWorkersChange
         ? [...recent.flatMap((chatView) => (chatView.open ? chatView.lines : [])), ...view.stray]
         : null,
     [onShortcutWorkersChange, recent, view.stray]
   )
-  useEffect(() => {
-    if (onShortcutWorkersChange && visibleWorkers) {
-      onShortcutWorkersChange(entryKey, visibleWorkers)
-    }
-  }, [onShortcutWorkersChange, entryKey, visibleWorkers])
+  useBotExpandedShortcutWorkersReport(
+    onShortcutWorkersChange,
+    entryKey,
+    true,
+    visibleRootWorkers,
+    lineageChildrenByParentIdentity
+  )
 
   const notes = useMemo(() => {
     const labels = new Map<string, string>()
