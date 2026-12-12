@@ -180,6 +180,19 @@ function useChangeUnread(bot: Bot | null): boolean {
   return useSyncExternalStore(subscribe, getUnread, getUnread)
 }
 
+function createTurnAcksSelector(turnPanes: readonly string[]) {
+  let values: number[] = []
+  return ({ acknowledgedAgentsByPaneKey: marks }: AppState) => {
+    for (let i = 0; i < turnPanes.length; i++) {
+      if (!Object.is(values[i], marks[turnPanes[i]] ?? 0)) {
+        values = turnPanes.map((paneKey) => marks[paneKey] ?? 0)
+        break
+      }
+    }
+    return values
+  }
+}
+
 /** The bot's chats with their workers, from its host (a paired server's too); empty until read.
  *  Pass null to read nothing, for a surface that shows no chats (a folded bot, say). */
 const NO_TABS: string[] = []
@@ -193,18 +206,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
     () => (read?.chats ?? []).flatMap((chat) => (chat.turnDone ? [chat.turnDone.paneKey] : [])),
     [read]
   )
-  const selectAcks = useMemo(() => {
-    let values: number[] = []
-    return ({ acknowledgedAgentsByPaneKey: marks }: AppState) => {
-      for (let i = 0; i < turnPanes.length; i++) {
-        if (!Object.is(values[i], marks[turnPanes[i]] ?? 0)) {
-          values = turnPanes.map((paneKey) => marks[paneKey] ?? 0)
-          break
-        }
-      }
-      return values
-    }
-  }, [turnPanes])
+  const selectAcks = useMemo(() => createTurnAcksSelector(turnPanes), [turnPanes])
   const acks = useAppStore(selectAcks)
   // A shared agent's host lists its owner's tabs; this window's own say which of this account's
   // chats have one.
