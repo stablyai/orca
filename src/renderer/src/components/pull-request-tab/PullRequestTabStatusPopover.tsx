@@ -146,68 +146,70 @@ export function usePullRequestTabStatusMenu(
   }
 
   const statusItems: PullRequestTabStatusItem[] = []
-  if (activeReview.state === 'draft') {
-    statusItems.push({
-      key: 'ready',
-      disabled: stateBusy,
-      onClick: runStateAction(reviewActions.handleMarkReadyForReview),
-      icon: <GitPullRequestArrow className="size-3.5 text-status-success" />,
-      label: t(
-        'auto.components.right.sidebar.HostedReviewActions.markReady',
-        'Mark ready for review'
-      )
-    })
-  }
-  if (activeReview.state === 'draft' || activeReview.state === 'open') {
-    statusItems.push({
-      key: 'close',
-      disabled: stateBusy,
-      destructive: true,
-      onClick: runStateAction(reviewActions.handleCloseReview),
-      icon: <GitPullRequestClosed className="size-3.5" />,
-      label: t(
-        'auto.components.right.sidebar.HostedReviewActions.closeReview',
-        'Close {{review}}',
-        {
-          review: shortLabel
-        }
-      )
-    })
-  } else if (activeReview.state === 'closed') {
-    statusItems.push({
-      key: 'reopen',
-      disabled: stateBusy,
-      onClick: runStateAction(reviewActions.handleReopenReview),
-      icon: <CircleDot className="size-3.5 text-status-success" />,
-      label: t(
-        'auto.components.right.sidebar.HostedReviewActions.3ce211ece6',
-        'Reopen {{value0}}',
-        {
-          value0: shortLabel
-        }
-      )
-    })
-  } else if (activeWorktree) {
-    statusItems.push({
-      key: 'delete',
-      disabled: isDeletingWorktree,
-      destructive: true,
-      onClick: () => {
-        setStatusOpen(false)
-        runWorktreeDelete(
-          activeWorktree.id,
-          activeWorktree.hostId ? { expectedHostId: activeWorktree.hostId } : {}
+  if (canActOnState) {
+    if (activeReview.state === 'draft') {
+      statusItems.push({
+        key: 'ready',
+        disabled: stateBusy,
+        onClick: runStateAction(reviewActions.handleMarkReadyForReview),
+        icon: <GitPullRequestArrow className="size-3.5 text-status-success" />,
+        label: t(
+          'auto.components.right.sidebar.HostedReviewActions.markReady',
+          'Mark ready for review'
         )
-      },
-      icon: isDeletingWorktree ? (
-        <LoaderCircle className="size-3.5 animate-spin" />
-      ) : (
-        <Trash2 className="size-3.5" />
-      ),
-      label: activeWorktree.isMainWorktree
-        ? t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')
-        : t('auto.components.right.sidebar.HostedReviewActions.e4aca40024', 'Delete Workspace')
-    })
+      })
+    }
+    if (activeReview.state === 'draft' || activeReview.state === 'open') {
+      statusItems.push({
+        key: 'close',
+        disabled: stateBusy,
+        destructive: true,
+        onClick: runStateAction(reviewActions.handleCloseReview),
+        icon: <GitPullRequestClosed className="size-3.5" />,
+        label: t(
+          'auto.components.right.sidebar.HostedReviewActions.closeReview',
+          'Close {{review}}',
+          {
+            review: shortLabel
+          }
+        )
+      })
+    } else if (activeReview.state === 'closed') {
+      statusItems.push({
+        key: 'reopen',
+        disabled: stateBusy,
+        onClick: runStateAction(reviewActions.handleReopenReview),
+        icon: <CircleDot className="size-3.5 text-status-success" />,
+        label: t(
+          'auto.components.right.sidebar.HostedReviewActions.3ce211ece6',
+          'Reopen {{value0}}',
+          {
+            value0: shortLabel
+          }
+        )
+      })
+    } else if (activeWorktree) {
+      statusItems.push({
+        key: 'delete',
+        disabled: isDeletingWorktree,
+        destructive: true,
+        onClick: () => {
+          setStatusOpen(false)
+          runWorktreeDelete(
+            activeWorktree.id,
+            activeWorktree.hostId ? { expectedHostId: activeWorktree.hostId } : {}
+          )
+        },
+        icon: isDeletingWorktree ? (
+          <LoaderCircle className="size-3.5 animate-spin" />
+        ) : (
+          <Trash2 className="size-3.5" />
+        ),
+        label: activeWorktree.isMainWorktree
+          ? t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')
+          : t('auto.components.right.sidebar.HostedReviewActions.e4aca40024', 'Delete Workspace')
+      })
+    }
   }
 
   return {

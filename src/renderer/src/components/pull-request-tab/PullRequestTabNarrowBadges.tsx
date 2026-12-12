@@ -65,7 +65,7 @@ function PullRequestTabNarrowBadgesContent({
   const badgesRowRef = useRef<HTMLDivElement>(null)
   const { activeConflictReview } = model
   const statusMenu = usePullRequestTabStatusMenu(model, activeReview, repo)
-  const { checksSummary, failingCount, pendingCount, passedCount, checksOutcome } =
+  const { checksSummary, failingCount, pendingCount, checksOutcome } =
     getPullRequestTabChecksSummary(model, activeReview)
 
   const reviewers = githubDetail ? getGitHubPRReviewerRows(githubDetail.workItem) : []
@@ -77,17 +77,23 @@ function PullRequestTabNarrowBadgesContent({
       : t('pullRequestTab.reviewers.addReviewer', 'Add reviewer'))
 
   const checksLabel =
-    failingCount > 0
-      ? t('pullRequestTab.checks.failingCount', '{{count}} failing', { count: failingCount })
-      : pendingCount > 0
-        ? t('pullRequestTab.checks.runningCount', '{{count}} running', { count: pendingCount })
-        : checksOutcome === 'success' || passedCount > 0
-          ? t('pullRequestTab.checks.passed', 'Passed')
-          : coldChecks
-            ? t('pullRequestTab.checks.loading', 'Loading')
-            : checksSummary && checksSummary.total > 0
-              ? String(checksSummary.total)
-              : t('pullRequestTab.checks.none', 'None')
+    checksOutcome === 'failure'
+      ? failingCount > 0
+        ? t('pullRequestTab.checks.failingCount', '{{count}} failing', { count: failingCount })
+        : t('pullRequestTab.checks.failed', 'Failed')
+      : checksOutcome === 'pending'
+        ? pendingCount > 0
+          ? t('pullRequestTab.checks.runningCount', '{{count}} running', { count: pendingCount })
+          : t('pullRequestTab.checks.running', 'Running')
+        : checksOutcome === 'cancelled'
+          ? t('pullRequestTab.checks.cancelled', 'Cancelled')
+          : checksOutcome === 'success'
+            ? t('pullRequestTab.checks.passed', 'Passed')
+            : coldChecks
+              ? t('pullRequestTab.checks.loading', 'Loading')
+              : checksSummary && checksSummary.total > 0
+                ? String(checksSummary.total)
+                : t('pullRequestTab.checks.none', 'None')
 
   const statusDisabled = !statusMenu.canActOnState && !statusMenu.showBranchRow
 
@@ -203,7 +209,7 @@ function PullRequestTabNarrowBadgesContent({
                 data-testid="pr-tab-narrow-checks-trigger"
                 className={BADGE_BTN}
               >
-                {coldChecks && checksOutcome === 'neutral' ? (
+                {coldChecks && (checksOutcome === 'neutral' || checksOutcome === 'none') ? (
                   <LoaderCircle className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
                 ) : (
                   <ChecksOutcomeIcon outcome={checksOutcome} />

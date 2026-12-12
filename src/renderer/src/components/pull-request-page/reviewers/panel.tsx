@@ -86,11 +86,14 @@ export function PRReviewersPanel({
 
   useEffect(() => {
     reviewerPanelMountedRef.current = true
+    if (inline) {
+      scheduleReviewerInputFocus()
+    }
     return () => {
       reviewerPanelMountedRef.current = false
       cancelReviewerInputFocusFrame()
     }
-  }, [cancelReviewerInputFocusFrame])
+  }, [cancelReviewerInputFocusFrame, inline, scheduleReviewerInputFocus])
 
   // Why: clear stale optimistic review requests before paint on item switch/refetch (a passive Effect leaves one stale render).
   if (

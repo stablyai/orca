@@ -34863,7 +34863,10 @@
       "noMatches": "No checks match \"{{query}}\"",
       "none": "None",
       "failingCount": "{{count}} failing",
+      "failed": "Failed",
       "runningCount": "{{count}} running",
+      "running": "Running",
+      "cancelled": "Cancelled",
       "passed": "Passed",
       "loading": "Loading"
     },
