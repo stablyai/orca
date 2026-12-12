@@ -71,7 +71,9 @@ export class OpenAiTranscriptionSession {
 
   constructor(
     private readonly readTarget: () => CloudTranscriptionTarget | Promise<CloudTranscriptionTarget>,
-    private readonly language?: string
+    private readonly language?: string,
+    /** Dictionary spellings; only Gemini takes them. */
+    private readonly vocabulary: readonly string[] = []
   ) {}
 
   cancel(): void {
@@ -105,7 +107,7 @@ export class OpenAiTranscriptionSession {
     const signal = AbortSignal.any([this.abortController.signal, timeout])
     try {
       return target.protocol === 'gemini'
-        ? await transcribeWithGemini(target, chunks, this.language, signal)
+        ? await transcribeWithGemini(target, chunks, this.language, this.vocabulary, signal)
         : await upload(target, openAiTranscriptionForm(target.model, chunks, this.language), signal)
     } catch (error) {
       if (timeout.aborted && !this.abortController.signal.aborted) {

@@ -20,7 +20,7 @@ import {
 } from './openai-transcription-client'
 
 const KEY_CHECK_TIMEOUT_MS = 10_000
-const GEMINI_KEY_CHECK_MODEL = 'gemini-3.5-transcribe'
+const GEMINI_KEY_CHECK_MODEL = 'gemini-transcribe-1'
 
 /** Refuses keys OpenAI rejects for transcription; offline or other failures still save, as before. */
 export async function saveVerifiedOpenAiSpeechApiKey(apiKey: string): Promise<void> {

@@ -219,8 +219,8 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     streaming: false
   },
   {
-    id: 'gemini-3.5-transcribe',
-    label: 'Gemini 3.5 Transcribe',
+    id: 'gemini-transcribe-1',
+    label: 'Gemini Transcribe 1',
     type: 'gemini',
     provider: 'gemini',
     language: 'multilingual',
