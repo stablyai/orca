@@ -93,18 +93,23 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
       expectedWebContentsId === undefined ? null : webContents.fromId(expectedWebContentsId)
     const previousHeld = this.agentViewportByTabId.get(browserTabId)
     const held = source === 'load' ? this.currentHeldAgentViewport(browserTabId) : null
-    // Resolved here, not when queued, so a user pick behind an agent's write still wins.
     if (source === 'user' || source === 'reset') {
       this.setHeldAgentViewport(browserTabId, null)
+      if (this.transientAgentViewportTabIds.delete(browserTabId)) {
+        this.sendHeldAgentViewport(browserTabId, null)
+      }
     }
     const keepUserAgent =
       source === 'agent' ? options.keepUserAgent === true : held?.keepUserAgent === true
+    let userAgentCleared = true
     if (guest && !guest.isDestroyed()) {
       if (previousHeld?.keepUserAgent && !keepUserAgent && source !== 'load') {
         // agent-browser's device user agent outlives the metrics; Orca's own identity takes over again.
-        await this.writeCdpUserAgentOverride(guest, { userAgent: '' })
+        // A destroyed guest or detached debugger already dropped it.
+        userAgentCleared =
+          (await this.writeCdpUserAgentOverride(guest, { userAgent: '' })) ||
+          !this.canOverrideUserAgentOverCdp(guest)
       } else if (keepUserAgent && source === 'agent') {
-        // agent-browser replaced whatever Orca had written, so Orca's record of it is stale.
         this.cdpUserAgentOverrideStateByGuestId.delete(guest.id)
       }
     }
@@ -117,7 +122,6 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
     )
     const current = this.viewportPresetByTabId.get(browserTabId)
     if (current && current.guestWebContentsId === expectedWebContentsId) {
-      // The early write was a panning hint; record what the page really has now.
       const kept = this.agentViewportByTabId.get(browserTabId)?.override ?? null
       const fallback = kept ?? this.paneViewportByTabId.get(browserTabId) ?? null
       this.viewportPresetByTabId.set(browserTabId, {
@@ -138,7 +142,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
         keepUserAgent
       })
     }
-    return applied
+    return applied && (userAgentCleared || source !== 'reset')
   }
 
   /** An older caller's size (no `hold`): shown and pannable until the page's next load, as before. */
@@ -202,9 +206,9 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
         }
         void this.setViewportOverride(browserTabId, paneOverride, { source: 'load' })
           .then((applied) => {
-            // No pane box sizes an offscreen page's compositor, so give it the held size too.
-            if (applied && held && !guest.isDestroyed() && guest.isOffscreen()) {
-              const { width, height } = held.override
+            const now = this.agentViewportByTabId.get(browserTabId)
+            if (applied && now && !guest.isDestroyed() && guest.isOffscreen()) {
+              const { width, height } = now.override
               return sendGuestCdpCommand(guest, 'Emulation.setVisibleSize', { width, height })
             }
             return undefined

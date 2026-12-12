@@ -12,7 +12,6 @@ export async function applyAgentViewport(
   override: BrowserViewportOverride | null,
   options: { hold: boolean; keepUserAgent?: boolean }
 ): Promise<void> {
-  // A popup is no registered page: nothing reapplies or shows its size.
   const registered =
     browserManager.getGuestWebContentsId(target.browserPageId) === target.webContentsId
   if (!registered || !options.hold) {

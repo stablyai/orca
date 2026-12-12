@@ -67,7 +67,6 @@ export const Viewport = lazyZodSchema(() => {
     mobile: OptionalBoolean,
     // Holds the size across loads; older desktop viewers send sizes on every pane resize and must not.
     hold: OptionalBoolean,
-    // Drops the agent's viewport, so the page goes back to the user's preset or the pane's size.
     reset: OptionalBoolean
   }).refine((v) => v.reset === true || (v.width !== undefined && v.height !== undefined), {
     message: 'Width and height must be positive numbers'

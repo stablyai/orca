@@ -64,7 +64,6 @@ export function BrowserPageStateChips({
   const read = useBrowserPageSiteDisplay(browserPageId, siteDisplaySource, url, isActive)
   // Why: until the re-read lands after navigation, the last display belongs to the previous site.
   const display = read?.site && read.site === browserSiteDisplayKey(url) ? read : null
-  // An agent's viewport outranks the preset, so it is the size to show; resetting it restores the preset.
   const agentViewport = useBrowserPageAgentViewport(browserPageId)
   const viewport = agentViewport ?? getBrowserViewportPreset(viewportPresetId)
   const showZoom = Boolean(display?.siteHasZoom)

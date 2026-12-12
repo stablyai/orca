@@ -14,7 +14,6 @@ export function applyBrowserViewportPreset(
   browserPageId: string,
   nextId: BrowserViewportPresetId | null
 ): void {
-  // Main drops its copy too; clearing the mirror now keeps the box from flashing the old size.
   setBrowserPageAgentViewport(browserPageId, null)
   useAppStore.getState().setBrowserPageViewportPreset(browserPageId, nextId)
   const preset = getBrowserViewportPreset(nextId)

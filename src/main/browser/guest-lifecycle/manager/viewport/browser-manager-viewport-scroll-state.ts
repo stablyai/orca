@@ -41,7 +41,7 @@ export abstract class BrowserManagerViewportScrollState {
     this.sendHeldAgentViewport(browserTabId, held?.override ?? null)
   }
 
-  /** Also sent on each load's reapply, so a reloaded renderer's empty mirror catches up. */
+  /** Also resent on a held page's loads, so a reloaded renderer's empty mirror catches up. */
   protected sendHeldAgentViewport(
     browserTabId: string,
     override: BrowserViewportOverride | null
