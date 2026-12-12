@@ -32,7 +32,10 @@ const sessionSchema = lazyZodSchema(() => z.object({ sessionId: z.string() }))
 
 export class AcpChildSessions {
   /** ACP has no message end; a child's text closes at the next message on its channel, or when it ends. */
-  private readonly openText = new Map<string, ProviderTimelineTextItem>()
+  private readonly openText = new Map<
+    string,
+    { item: ProviderTimelineTextItem; join: ProviderTimelineJoin }
+  >()
   /** The current run's latest message: its reply if the run completes before more tool work. */
   private readonly replies = new Map<string, { item: string; text: string; final: boolean }>()
   /** Children that have not reported an ending, which a user's Stop also ends. */
@@ -182,8 +185,8 @@ export class AcpChildSessions {
       this.replies.delete(child.agentId)
       this.activeCalls.clearChild(child.agentId)
       events.push(
-        ...this.closeText(child.agentId, 'assistant'),
-        ...this.closeText(child.agentId, 'reasoning')
+        ...this.closeText(`${child.agentId}:assistant`),
+        ...this.closeText(`${child.agentId}:reasoning`)
       )
     }
     return events
@@ -213,11 +216,11 @@ export class AcpChildSessions {
       // OpenCode keeps one fragment per channel open, so only a new message on the same channel ends one.
       const slot = `${producer.agentId}:${channel}`
       const open = this.openText.get(slot)
+      const changed =
+        open && (open.join.thread !== placed.thread || textKey(open.item) !== textKey(item))
       const snapshot = this.dialect.messageSnapshots && acpMessageSnapshot(update)
       events = [
-        ...(open === undefined || textKey(open) === textKey(item)
-          ? []
-          : this.closeText(producer.agentId, channel)),
+        ...(changed ? this.closeText(slot) : []),
         snapshot || { type: 'text.delta', item, channel, text: update.content.text }
       ]
       if (snapshot && channel === 'assistant') {
@@ -225,8 +228,8 @@ export class AcpChildSessions {
       }
       if (snapshot && snapshot.complete) {
         this.openText.delete(slot)
-      } else {
-        this.openText.set(slot, item)
+      } else if (!open || changed) {
+        this.openText.set(slot, { item, join: placed })
       }
       if (channel === 'assistant') {
         this.recordReply(producer.agentId, textKey(item), update.content.text)
@@ -278,11 +281,9 @@ export class AcpChildSessions {
     })
   }
 
-  private closeText(thread: string, channel: string): ProviderTimelineEvent[] {
-    const slot = `${thread}:${channel}`
-    const item = this.openText.get(slot)
+  private closeText(slot: string): ProviderTimelineEvent[] {
+    const open = this.openText.get(slot)
     this.openText.delete(slot)
-    const join = { thread, scope: AGENT_JOURNAL_THREAD_SCOPE }
-    return item ? [{ type: 'text.close', item, join }] : []
+    return open ? [{ type: 'text.close', ...open }] : []
   }
 }
