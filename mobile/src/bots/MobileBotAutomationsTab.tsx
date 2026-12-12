@@ -121,6 +121,7 @@ function AutomationRow(props: {
   return (
     <View ref={anchor} collapsable={false}>
       <ListRow
+        emphasis="content"
         title={automation.name}
         subtitle={automationWhenText(automation, automation.enabled, t)}
         subtitleNote={
@@ -174,6 +175,7 @@ function WaitRow(props: {
   const by = automation.once?.by
   return (
     <ListRow
+      emphasis="content"
       title={automation.name}
       leading={<Hourglass {...KIND_GLYPH} color={colors.textSecondary} />}
       subtitle={

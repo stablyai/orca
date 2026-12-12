@@ -1,6 +1,6 @@
 import { app, session } from 'electron'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
-import { applyBackgroundActivationPolicy } from '../window/activation/foreground-activation-policy'
+import * as activation from '../window/activation/foreground-activation-policy'
 import { applyElectronProxySettings } from '../network/proxy-settings'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
@@ -17,7 +17,7 @@ import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { loadWslMoveFence } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { loadWslMoveFenceAndMovedChats } from '../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
 import { wslHostsGateOpen, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
 import { createProfileStateStoreForStartup } from '../persistence/profile-state/startup/profile-state-startup-authority'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
@@ -48,12 +48,13 @@ import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reportProfileStateWriteFailure } from './profile-startup/profile-state-write-failure'
 import { reportProfileStateSaveDelay } from './profile-startup/profile-state-save-delay'
+import { loadWslMappedDriveStartup } from '../wsl/filesystem/wsl-mapped-drive-startup'
 
 export async function initializeReadyFoundation(): Promise<void> {
   logStartupMilestone('app-ready')
   configureMacMenuDeadKeyGuard()
   // Background automation and a windowless serve must not claim the macOS Dock/menu bar.
-  applyBackgroundActivationPolicy({
+  activation.applyBackgroundActivationPolicy({
     serveWithoutDesktopWindow: state.isServeMode,
     warn: console.warn
   })
@@ -158,18 +159,17 @@ export async function initializeReadyFoundation(): Promise<void> {
   // Why before the store loads: its pane normalization tells a moved project's retained rows from
   // a rival host's, and no handler or runtime may give a moving project a new terminal.
   // Saved drive answers first: the fence and the move prune read them and never a drive.
-  if (process.platform === 'win32') {
-    const { loadWslMappedDriveAnswers } =
-      await import('../wsl/filesystem/wsl-mapped-drive-answers-file')
-    await loadWslMappedDriveAnswers(getAppEnvironment().getPath('userData'))
-  }
-  loadWslMoveFence(getAppEnvironment().getPath('userData'))
+  const classifyProjectDrives = await loadWslMappedDriveStartup(
+    getAppEnvironment().getPath('userData')
+  )
+  await loadWslMoveFenceAndMovedChats(getAppEnvironment().getPath('userData'))
   const profileState = await createProfileStateStoreForStartup({
     userDataPath: getProfileUserDataPath(),
     dataFile: profile.dataFile,
     databaseFile: profile.stateDatabaseFile,
     profileId: profile.profile.id,
     runtime: 'desktop',
+    onboardingAgentSurfaceLaunch: activation.isBackgroundLaunch() ? 'background' : 'interactive',
     initializeHomeWorkspace: !state.isServeMode,
     storageAuthority: state.isServeMode ? 'runtime' : 'desktop',
     onPersistenceFailure: reportProfileStateWriteFailure,
@@ -185,6 +185,8 @@ export async function initializeReadyFoundation(): Promise<void> {
   state.store = store
   const nativeSettings = createStoreNativeSettingsProjection(store)
   state.nativeSettings = nativeSettings
+  // Before any scan reads a project's drive: only a known WSL-mapped letter can be gated.
+  await classifyProjectDrives(store)
   hangWatchdog?.setMenuBarIconSetting(nativeSettings.getSettings().showMenuBarIcon !== false)
   // SSH users keep ssh2 loaded before interactive use, as before #35731; others load it on first connect.
   if (store.getSshTargets().length > 0) {
@@ -193,9 +195,9 @@ export async function initializeReadyFoundation(): Promise<void> {
   setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)
   // Main-process-ready waits on interrupted moves being reset or finished, bounded.
   state.wslMoveStartupRewriteReady = wslHostsServing()
-    ? import('../persistence/moving-wsl-projects/startup/wsl-move-startup').then(
-        ({ startWslMoveStartup }) =>
-          startWslMoveStartup(getAppEnvironment().getPath('userData'), store)
+    ? import('../persistence/moving-wsl-projects/startup/wsl-move-main-startup').then(
+        ({ startWslMoveStartupInMain }) =>
+          startWslMoveStartupInMain(getAppEnvironment().getPath('userData'), store)
       )
     : Promise.resolve()
   // Publish proxy readiness before guarding default-session requests; network awaits it, while window creation can proceed.

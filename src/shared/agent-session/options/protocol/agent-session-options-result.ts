@@ -8,6 +8,7 @@ import type {
   AgentSessionFastModeSupport
 } from '../../agent-session-wire'
 import type { AgentSessionModelOption } from '../model-catalog/agent-session-model-option'
+import type { AgentSessionCapabilities } from '../../capabilities/agent-session-capabilities'
 
 export type AgentSessionAcceptedInputSources = Partial<
   Record<
@@ -43,6 +44,8 @@ export type AgentSessionOptionsResult = {
   contextUsage?: { current: AgentSessionContextUsage; contextFloor?: AgentJournalCursor }
   /** This session takes image attachments. Absent = unknown (an older host). */
   acceptsImages?: boolean
+  /** Under `queue`, a mid-turn send cancels the running turn first. Absent = unknown (an older host). */
+  steering?: AgentSessionCapabilities['steering']
   models: AgentSessionModelOption[]
   /** False means inventory is unknown; retain existing rows. Absent keeps older hosts' authoritative-list behavior. */
   modelsKnown?: false

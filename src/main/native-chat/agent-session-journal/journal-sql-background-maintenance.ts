@@ -4,14 +4,15 @@ import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { JournalBackgroundConversions } from './journal-sql-conversions'
 import type { JournalSqlActivity } from './journal-sql-activity'
 import type { JournalPagedMaintenanceKind, JournalSqlMaintenance } from './journal-sql-maintenance'
-import { JOURNAL_STORED_OUTPUT_WRITES } from './journal-stored-output'
 import { JournalSavedChatConversion } from './journal-saved-chat-conversion'
 import { DeletedChatsDiscardPass } from '../../telemetry/deleted-chats-telemetry'
+import { JournalStoredOutputPass } from './journal-stored-output-pass'
+import { JournalDerivedJsonCleanupPass } from './journal-derived-json-cleanup-pass'
+import { completeJournalPromptEligibility } from './journal-sql-point-request'
+import { JournalMaintenanceIdleGate } from './journal-sql-maintenance-idle-gate'
 
 const MINUTE = 60_000
 const COMPACTION_INTERVAL = 6 * 60 * MINUTE
-// About 8k saved outputs a minute at the shared 10% duty cycle; none while writes are off.
-const STORED_OUTPUT_PAGES_PER_TICK = JOURNAL_STORED_OUTPUT_WRITES ? 256 : 0
 
 /** Idle conversion and periodic pruning share one owner; activity never blocks retired cleanup. */
 export class JournalSqlBackgroundMaintenance {
@@ -21,6 +22,9 @@ export class JournalSqlBackgroundMaintenance {
   private sweep = false
   private periodic = false
   private reclaim = 0
+  /** Resumed when compressed writes turn back on. */
+  readonly storedOutput = new JournalStoredOutputPass()
+  private readonly derivedJsonCleanup = new JournalDerivedJsonCleanupPass()
   private retiredAfter: string | null = null
   private retiredThrough: string | null = null
   private resume = false
@@ -28,10 +32,11 @@ export class JournalSqlBackgroundMaintenance {
   private work = 0
   private wake = new AbortController()
   private timer: NodeJS.Timeout | undefined
+  private readonly idleGate = new JournalMaintenanceIdleGate(COMPACTION_INTERVAL)
 
   constructor(
-    private readonly writer: Pick<JournalSqlOwner, 'maintain'>,
-    private readonly readers: Pick<JournalSqlReaderPool, 'database'>,
+    readonly writer: Pick<JournalSqlOwner, 'maintain'> & { readonly mutationGeneration?: number },
+    readonly readers: Pick<JournalSqlReaderPool, 'database'>,
     private readonly conversions: JournalBackgroundConversions,
     private readonly activity: JournalSqlActivity,
     private readonly onError: (error: unknown, sessionId?: string) => void,
@@ -62,6 +67,7 @@ export class JournalSqlBackgroundMaintenance {
       return Promise.resolve()
     }
     this.sweep = true
+    this.idleGate.markDirty()
     return this.requestRun()
   }
 
@@ -109,6 +115,9 @@ export class JournalSqlBackgroundMaintenance {
     await this.running
   }
 
+  completePromptEligibility = (sessionId: string, signal?: AbortSignal): Promise<void> =>
+    completeJournalPromptEligibility(this.writer, sessionId, this.stopped.signal, signal)
+
   async boundary(): Promise<boolean> {
     while (!this.stopped.signal.aborted) {
       await this.runOrdinaryWork()
@@ -145,42 +154,33 @@ export class JournalSqlBackgroundMaintenance {
   private async runOrdinaryWork(): Promise<void> {
     if (this.periodic && !this.stopped.signal.aborted) {
       this.periodic = false
-      this.sweep = true
+      this.idleGate.syncMutationGeneration(this.writer.mutationGeneration)
+      if (this.idleGate.needsSweep) {
+        this.sweep = true
+      }
       try {
-        const state = await this.writer.maintain({ kind: 'compaction-state' })
-        if (
-          !state ||
-          typeof state !== 'object' ||
-          !('kind' in state) ||
-          state.kind !== 'compaction-state'
-        ) {
-          throw new Error('journal writer returned no compaction state')
+        await this.idleGate.runCompactionIfDue(
+          this.writer,
+          (op) => this.pages(op),
+          () => this.stopped.signal.aborted
+        )
+        if (this.idleGate.needsReclaim && this.reclaim > 0) {
+          this.idleGate.recordReclaim(await this.pages({ kind: 'page-reclaim' }, this.reclaim))
         }
-        const now = Date.now()
-        if (state.completedAt === null || now - state.completedAt >= COMPACTION_INTERVAL) {
-          await this.pages({ kind: 'event-tail-prune', now })
-          if (!this.stopped.signal.aborted) {
-            await this.writer.maintain({ kind: 'compaction-complete', now: Date.now() })
-          }
-        }
-        await this.pages({ kind: 'page-reclaim' }, this.reclaim)
-        await this.pages({ kind: 'stored-output-compaction' }, STORED_OUTPUT_PAGES_PER_TICK)
+        await this.storedOutput.tick(this)
+        await this.derivedJsonCleanup.tick((page, limit) => this.pages(page, limit))
       } catch (error) {
+        this.idleGate.markDirty()
         this.report(error)
       }
     }
     if (this.sweep && !this.stopped.signal.aborted) {
       this.sweep = false
-      try {
-        await this.retiredPages()
-      } catch (error) {
-        this.report(error)
-      }
-      try {
-        await this.forgottenChats()
-      } catch (error) {
-        this.report(error)
-      }
+      let failed = false
+      const onError = (error: unknown): void => ((failed = true), this.report(error))
+      await this.retiredPages().catch(onError)
+      await this.forgottenChats().catch(onError)
+      this.idleGate.recordSweep(failed)
     }
   }
 
@@ -246,18 +246,19 @@ export class JournalSqlBackgroundMaintenance {
     }
   }
 
-  private async pages(
+  async pages(
     operation: Extract<JournalSqlMaintenance, { kind: JournalPagedMaintenanceKind }>,
     limit = Infinity,
     onPage?: (page: { more: unknown }) => void
-  ): Promise<void> {
+  ): Promise<boolean> {
+    // True while pages remain past `limit` or a stop cut the run short.
     for (let unit = 0; unit < limit && !this.stopped.signal.aborted; unit++) {
       if (operation.kind !== 'page-reclaim' && this.reclaim > 0) {
         await this.pages({ kind: 'page-reclaim' }, 1)
       }
       await setImmediate()
       if (this.stopped.signal.aborted) {
-        return
+        return true
       }
       const started = performance.now()
       const result = await this.writer.maintain(operation)
@@ -269,10 +270,11 @@ export class JournalSqlBackgroundMaintenance {
         this.reclaim = result.more ? Math.max(0, this.reclaim - 1) : 0
       }
       await this.rest(started)
-      if (!result.more) {
-        return
+      if (!result.more || ('oversizedRowId' in result && result.oversizedRowId !== undefined)) {
+        return Boolean(result.more)
       }
     }
+    return true
   }
 
   async rest(started: number): Promise<void> {

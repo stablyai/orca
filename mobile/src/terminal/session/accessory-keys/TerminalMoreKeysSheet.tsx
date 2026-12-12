@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ClipboardPaste, Image, Monitor, Paperclip, Plus } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
@@ -14,6 +14,7 @@ import { MobileSwitch } from '../../../components/controls/MobileSwitch'
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import {
+  TERMINAL_ACCESSORY_KEY_DEFINITIONS,
   TERMINAL_SHORTCUT_SPECIAL_KEY_DEFINITIONS as TERMINAL_SHORTCUT_SPECIAL_KEYS,
   terminalAccessoryKeyAccessibilityLabel,
   terminalSpecialKeyAccessibilityLabel
@@ -24,6 +25,7 @@ import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { terminalDockStylesSheet } from './terminal-dock-styles'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { PHONE_DOCK_SHORTCUTS, phoneDockShortcutLabel } from './phone-dock-shortcuts'
 
 const EXTRA_KEY_IDS = new Set([
   'home',
@@ -45,6 +47,7 @@ const EXTRA_KEY_IDS = new Set([
   'f12'
 ])
 const EXTRA_KEYS = TERMINAL_SHORTCUT_SPECIAL_KEYS.filter((key) => EXTRA_KEY_IDS.has(key.id))
+const SHIFT_TAB = TERMINAL_ACCESSORY_KEY_DEFINITIONS.find((key) => key.id === 'shiftTab')!
 
 // What a Ctrl combo does, so the sheet names it rather than spelling the chord.
 function shortcutName(t: Translate, id: string): string | null {
@@ -84,6 +87,7 @@ type TerminalMoreKeysSheetProps = {
   readonly canSend: boolean
   readonly canPaste: boolean
   readonly isAttaching: boolean
+  readonly isAttachmentBusy: boolean
   readonly phoneDisplay: boolean
   readonly builtInKeys: readonly TerminalAccessoryKey[]
   readonly customKeys: readonly CustomKey[]
@@ -105,6 +109,7 @@ export function TerminalMoreKeysSheet({
   canSend,
   canPaste,
   isAttaching,
+  isAttachmentBusy,
   phoneDisplay,
   rowKeyIds,
   keyRow,
@@ -126,18 +131,52 @@ export function TerminalMoreKeysSheet({
   const t = useMobileTranslation()
   // Pickers and modals open after the sheet is gone so they never stack under it.
   const afterCloseRef = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    // A phone reopen interrupts the close, so its deferred action no longer belongs to this sheet.
+    if (showClose && visible) {
+      afterCloseRef.current = null
+    }
+  }, [showClose, visible])
   const closeThen = (action: () => void) => {
+    if (showClose && afterCloseRef.current) {
+      return
+    }
     afterCloseRef.current = action
     onClose()
   }
   const sheetKeys = builtInKeys.filter((key) => !rowKeyIds.has(key.id))
-  const shortcuts = sheetKeys.flatMap((key) => {
-    const name = shortcutName(t, key.id)
-    return name === null ? [] : [{ key, name }]
-  })
+  const shortcuts = showClose
+    ? PHONE_DOCK_SHORTCUTS.map((key) => ({ key, name: key.label }))
+    : sheetKeys.flatMap((key) => {
+        const name = shortcutName(t, key.id)
+        return name === null ? [] : [{ key, name }]
+      })
   const keys = sheetKeys.filter((key) => shortcutName(t, key.id) === null)
+  if (showClose && !keys.some((key) => key.id === SHIFT_TAB.id)) {
+    keys.unshift(SHIFT_TAB)
+  }
 
   const icon = (Icon: LucideIcon) => <Icon size={16} color={colors.textSecondary} />
+  const shortcutSection = shortcuts.length > 0 && (
+    <View>
+      <SectionHeader title={t('session.terminalMoreKeys.shortcuts', 'Shortcuts')} />
+      <ListGroup>
+        {shortcuts.map(({ key: shortcut, name }) => (
+          <ListRow
+            key={shortcut.id}
+            title={name}
+            accessibilityLabel={showClose ? phoneDockShortcutLabel(shortcut, t) : undefined}
+            value={showClose ? undefined : shortcut.label.replace('Ctrl+', '⌃')}
+            disabled={!canSend}
+            onPress={() => {
+              onBuiltInKey(shortcut)
+              onClose()
+            }}
+          />
+        ))}
+      </ListGroup>
+    </View>
+  )
 
   const key = (id: string, label: string, accessibilityLabel: string, onPress: () => void) => (
     <Pressable
@@ -178,6 +217,7 @@ export function TerminalMoreKeysSheet({
         onClose={showClose ? onClose : undefined}
       />
       <View style={styles.sheetContent}>
+        {showClose && shortcutSection}
         {keyRow}
         <ListGroup separatorInset={LIST_LEADING_INSET}>
           {canPaste ? (
@@ -197,14 +237,14 @@ export function TerminalMoreKeysSheet({
                 : t('session.terminalMoreKeys.photo', 'Photo')
             }
             leading={icon(Image)}
-            disabled={!canSend || isAttaching}
+            disabled={!canSend || isAttachmentBusy}
             onPress={() => closeThen(onAttachImage)}
           />
           <ListRow
             key="file"
             title={t('session.terminalMoreKeys.file', 'File')}
             leading={icon(Paperclip)}
-            disabled={!canSend || isAttaching}
+            disabled={!canSend || isAttachmentBusy}
             onPress={() => closeThen(onAttachFile)}
           />
           <ListRow
@@ -222,25 +262,7 @@ export function TerminalMoreKeysSheet({
             }
           />
         </ListGroup>
-        {shortcuts.length > 0 ? (
-          <View>
-            <SectionHeader title={t('session.terminalMoreKeys.shortcuts', 'Shortcuts')} />
-            <ListGroup>
-              {shortcuts.map(({ key: shortcut, name }) => (
-                <ListRow
-                  key={shortcut.id}
-                  title={name}
-                  value={shortcut.label.replace('Ctrl+', '⌃')}
-                  disabled={!canSend}
-                  onPress={() => {
-                    onBuiltInKey(shortcut)
-                    onClose()
-                  }}
-                />
-              ))}
-            </ListGroup>
-          </View>
-        ) : null}
+        {!showClose && shortcutSection}
         <View>
           <SectionHeader title={t('session.terminalMoreKeys.keys', 'Keys')} />
           <View style={styles.sheetGrid}>

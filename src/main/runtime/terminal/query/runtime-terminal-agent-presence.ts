@@ -1,12 +1,14 @@
 import {
+  GENERIC_PROCESS_NAME_AGENTS,
   isAgentForegroundWrapperProcess,
   isExpectedAgentProcess,
   recognizeAgentProcess
 } from '../../../../shared/agent-status/process/agent-process-recognition'
+import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/providers/opencode-terminal-title'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import { isKnownReadyPromptPreview } from '../wait/terminal-wait-detection'
-import { buildTerminalWaitText } from '../wait/terminal-wait-tail-state'
+import { readTerminalWaitText } from '../wait/terminal-wait-tail-state'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -44,6 +46,8 @@ export type RuntimeTerminalAgentPresenceOptions = {
   retryForegroundWrappers?: boolean
   /** Foreground identity the caller already confirmed; skips the provider's cached read. */
   foregroundProcess?: string | null
+  /** Reports the live agent observed during this presence check without an extra foreground read. */
+  onObservedAgent?: (agent: TerminalAgent) => void
 }
 
 export class RuntimeTerminalAgentPresence {
@@ -94,7 +98,7 @@ export class RuntimeTerminalAgentPresence {
         return true
       }
       const markerTitle = paneTitle ?? tabTitle
-      const waitText = buildTerminalWaitText(leaf.tailBuffer, leaf.tailPartialLine, leaf.preview)
+      const waitText = readTerminalWaitText(leaf)
       if (!isOpenCodeNativeTitle(markerTitle) && isKnownReadyPromptPreview(waitText)) {
         return true
       }
@@ -117,7 +121,8 @@ export class RuntimeTerminalAgentPresence {
         leaf.ptyId,
         foreground,
         suppressClaude,
-        options.retryForegroundWrappers !== false
+        options.retryForegroundWrappers !== false,
+        options.onObservedAgent
       )
     } catch {
       return false
@@ -155,7 +160,7 @@ export class RuntimeTerminalAgentPresence {
     if (isOpenCodeNativeTitle(markerTitle) && pty.launchAgent === 'opencode') {
       return true
     }
-    const waitText = buildTerminalWaitText(pty.tailBuffer, pty.tailPartialLine, pty.preview)
+    const waitText = readTerminalWaitText(pty)
     if (!isOpenCodeNativeTitle(markerTitle) && isKnownReadyPromptPreview(waitText)) {
       return true
     }
@@ -182,7 +187,8 @@ export class RuntimeTerminalAgentPresence {
       pty.ptyId,
       foreground,
       suppressClaude,
-      options.retryForegroundWrappers !== false
+      options.retryForegroundWrappers !== false,
+      options.onObservedAgent
     )
   }
 
@@ -200,7 +206,8 @@ export class RuntimeTerminalAgentPresence {
     ptyId: string,
     foregroundProcess: string,
     suppressClaude: boolean,
-    retryForegroundWrappers: boolean
+    retryForegroundWrappers: boolean,
+    onObservedAgent?: (agent: TerminalAgent) => void
   ): Promise<boolean> {
     const wrapper = isAgentForegroundWrapperProcess(foregroundProcess)
     // Why: macOS p_comm names the native Claude install by its version directory (`2.1.310`).
@@ -210,7 +217,13 @@ export class RuntimeTerminalAgentPresence {
         ? recognizeAgentProcess(await this.deps.confirmForegroundProcess(ptyId))
         : null)
     if (recognized) {
-      return !(suppressClaude && isExpectedAgentProcess(recognized.processName, 'claude'))
+      if (suppressClaude && isExpectedAgentProcess(recognized.processName, 'claude')) {
+        return false
+      }
+      if (!GENERIC_PROCESS_NAME_AGENTS.has(recognized.agent)) {
+        onObservedAgent?.(recognized.agent)
+      }
+      return true
     }
     if (!wrapper || !retryForegroundWrappers) {
       return false
@@ -221,9 +234,13 @@ export class RuntimeTerminalAgentPresence {
       const refreshed = await this.deps.getForegroundProcess(ptyId)
       const refreshedRecognition = recognizeAgentProcess(refreshed)
       if (refreshedRecognition) {
-        return !(
-          suppressClaude && isExpectedAgentProcess(refreshedRecognition.processName, 'claude')
-        )
+        if (suppressClaude && isExpectedAgentProcess(refreshedRecognition.processName, 'claude')) {
+          return false
+        }
+        if (!GENERIC_PROCESS_NAME_AGENTS.has(refreshedRecognition.agent)) {
+          onObservedAgent?.(refreshedRecognition.agent)
+        }
+        return true
       }
       if (!refreshed || !isAgentForegroundWrapperProcess(refreshed)) {
         return false

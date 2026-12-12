@@ -20,11 +20,12 @@ export function selectCommandPage(
   pages: Map<string, PageState>,
   maxPages: number,
   retiredGenerationFloor: number,
-  command: BrowserClientHostCommandEvent
+  command: BrowserClientHostCommandEvent,
+  hasEvictableRetired = false
 ): PageAdmission {
   const page = pages.get(command.browserPageId)
   if (!page) {
-    if (pages.size >= maxPages) {
+    if (pages.size >= maxPages && !hasEvictableRetired) {
       throw new Error('browser_host_page_capacity')
     }
     if (command.pageHostGeneration < 1 || command.pageHostGeneration <= retiredGenerationFloor) {
@@ -119,7 +120,8 @@ function commandsMatch(record: CommandRecord, incoming: BrowserClientHostCommand
     return (
       first.command.browserProfileId === second.command.browserProfileId &&
       first.command.executionHostKey === second.command.executionHostKey &&
-      first.command.initialUrl === second.command.initialUrl
+      first.command.initialUrl === second.command.initialUrl &&
+      Boolean(first.command.deferred) === Boolean(second.command.deferred)
     )
   }
   if (first.command.type === 'restorePage' && second.command.type === 'restorePage') {

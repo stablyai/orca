@@ -1,8 +1,5 @@
 import { join } from 'node:path'
-import {
-  findGrokChatHistoryByCwd,
-  resolveGrokHomeDir
-} from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
@@ -13,11 +10,10 @@ export const GROK_TRANSCRIPT_IMPORT = directoryTranscriptImport({
     selectedAccountHomePath,
     resolveGrokHomeDir()
   ],
-  findTranscript: async ({ providerSessionId, store, workspaceCwd, strictErrors }) =>
-    (await findGrokChatHistoryByCwd({
-      sessionId: providerSessionId,
+  findTranscript: ({ providerSessionId, store, workspaceCwd, strictErrors }) =>
+    resolveSessionFilePath('grok', providerSessionId, {
+      grokSessionsDir: store,
       cwd: workspaceCwd,
-      sessionsDir: store
-    })) ??
-    resolveSessionFilePath('grok', providerSessionId, { grokSessionsDir: store, strictErrors })
+      strictErrors
+    })
 })

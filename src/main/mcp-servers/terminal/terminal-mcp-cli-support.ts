@@ -12,9 +12,10 @@ import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-r
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { wslGuestDrivePath } from './terminal-mcp-launch-files'
+import { resolveWslDistroName } from './terminal-mcp-wsl-servers'
 
 /** What a launch waits for a first probe; later launches of the same binary read the cache. */
-const PROBE_BUDGET_MS = 3_000
+const PROBE_BUDGET_MS = 6_000
 const PROBE_TIMEOUT_MS = 10_000
 
 export type TerminalMcpCliRequirement =
@@ -159,19 +160,19 @@ const WSL_FACT_TTL_MS = 10 * 60_000
 /** Whether `executable`, as `distro`'s login PATH finds it from the terminal's folder, meets
  *  `requirement`. A run without the login PATH proves nothing: the distro's fallback PATH may hold
  *  another install. */
-export function terminalMcpCliSupportsInWsl(
+export async function terminalMcpCliSupportsInWsl(
   executable: string,
   requirement: TerminalMcpCliRequirement,
   distro: string | null,
   hostCwd: string | undefined
 ): Promise<TerminalMcpCliFact> {
   const wslPath = hostCwd ? parseWslUncPath(hostCwd) : null
+  const guestDistro = wslPath?.distro ?? (await resolveWslDistroName(distro))
   // A Windows folder goes through the distro's own drive mount, as the launch files do.
   const cwd = hostCwd
-    ? (wslPath?.linuxPath ?? wslGuestDrivePath(distro, hostCwd) ?? hostCwd)
+    ? (wslPath?.linuxPath ?? wslGuestDrivePath(guestDistro, hostCwd) ?? hostCwd)
     : undefined
   const guestCwd = cwd?.startsWith('/') ? cwd : undefined
-  const guestDistro = wslPath?.distro ?? distro
   // By folder too: a project's own install or a version manager's shim answers for that folder.
   const key = `wsl\n${guestDistro ?? ''}\n${guestCwd ?? ''}\n${executable}\n${JSON.stringify(requirement)}`
   return cached(

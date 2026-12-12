@@ -8,7 +8,7 @@ import {
   type ConnectorPromptAudience
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { isConversationReport } from './external-conversation-turn-opener'
+import { opensConversationReport } from './external-conversation-turn-opener'
 
 /**
  * 'conversation' only when the turn's opening message is this conversation's own delivery, as it was
@@ -28,7 +28,7 @@ export function promptRaisedBy(
   if (from && from.source === link.source && from.externalId === link.externalId) {
     return 'conversation'
   }
-  return link.bot?.kind === 'bot' && isConversationReport(body) ? 'conversation' : 'orca'
+  return link.bot?.kind === 'bot' && opensConversationReport(body, link) ? 'conversation' : 'orca'
 }
 
 /** Who woke the turn: the first sender of the mail that opened it, by name. */

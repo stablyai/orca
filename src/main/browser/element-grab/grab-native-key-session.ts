@@ -118,9 +118,10 @@ export class GrabNativeKeySession {
       this.enabled &&
       'key' in payload &&
       typeof payload.key === 'string' &&
-      isBrowserGuestToolKey(payload.key) &&
-      (this.paletteKeys || isBrowserGrabActionKey(payload.key)) &&
-      !this.host.isDestroyed()
+      !this.host.isDestroyed() &&
+      (payload.key === 'cut' ||
+        (isBrowserGuestToolKey(payload.key) &&
+          (this.paletteKeys || isBrowserGrabActionKey(payload.key))))
     ) {
       this.host.send('browser:grabActionShortcut', { browserPageId: this.pageId, key: payload.key })
     }

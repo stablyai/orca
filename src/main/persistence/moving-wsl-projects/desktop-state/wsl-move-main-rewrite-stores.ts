@@ -4,7 +4,10 @@
  * so a run after a crash before its ledger entry finds its own earlier write and changes nothing.
  */
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type {
+  WslMoveCutover,
+  WslMoveFocusBeforePause
+} from '../../../../shared/wsl-move/wsl-move-cutover'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
@@ -63,7 +66,12 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
     side: 'main',
     run: (context) => {
       holdWslMoveWindowWrites()
-      applyWslMoveSessionFocus(profile, wslMoveRewriteScope(context))
+      applyWslMoveSessionFocus(
+        profile,
+        wslMoveRewriteScope(context),
+        wslMoveSessionGlobalsPatch,
+        context.cutover.focusBeforePause
+      )
     },
     flush
   })
@@ -90,6 +98,8 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
 /**
  * The local session's focus onto the host when it names a moved project, or (undo, given
  * wslMoveReleasedSessionFocusPatch) back here from a released one; true when it wrote.
+ * `focusBeforePause`: the focus the move journaled before its pause slept the active workspace,
+ * which cleared it; used only while the focus is still clear, so a later choice of the user's wins.
  */
 export function applyWslMoveSessionFocus(
   profile: Pick<Store, 'getWorkspaceSession' | 'patchWorkspaceSession'>,
@@ -97,9 +107,15 @@ export function applyWslMoveSessionFocus(
   focusPatch: (
     session: WorkspaceSessionState,
     scope: WslMoveRewriteScope
-  ) => WorkspaceSessionPatch | null = wslMoveSessionGlobalsPatch
+  ) => WorkspaceSessionPatch | null = wslMoveSessionGlobalsPatch,
+  focusBeforePause?: WslMoveFocusBeforePause
 ): boolean {
-  const patch = focusPatch(profile.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID), scope)
+  const session = profile.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
+  const cleared = !session.activeWorktreeId && !session.activeWorkspaceKey
+  const patch = focusPatch(
+    cleared && focusBeforePause ? { ...session, ...focusBeforePause } : session,
+    scope
+  )
   if (!patch) {
     return false
   }

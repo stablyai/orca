@@ -175,11 +175,15 @@ function WorktreeListRowComponent({
         view={view}
         isReadOnly={isReadOnly}
         pairedHostId={pairedHostId}
-        // The bot opens on its Home Chat, which no row under it lists.
-        onPress={() => {
-          const chat = view.botFacts?.line.chatSessionId
-          if (chat && onAgentPress) {
-            onAgentPress(item, chatPaneKey(chat))
+        // Open the chat the row previews when it names a side chat or thread; otherwise Home Chat.
+        onPress={(previewPaneKey) => {
+          const targetPaneKey =
+            previewPaneKey ??
+            (view.botFacts?.line.chatSessionId
+              ? chatPaneKey(view.botFacts.line.chatSessionId)
+              : undefined)
+          if (targetPaneKey && onAgentPress) {
+            onAgentPress(item, targetPaneKey)
           } else {
             onPress(item)
           }
@@ -382,11 +386,6 @@ function WorktreeListRowComponent({
                   guardDragRelease(() => onToggleLineage({ row: item, view }))()
                 }}
               >
-                {view.lineageCollapsed ? (
-                  <ChevronRight size={12} color={colors.textSecondary} />
-                ) : (
-                  <ChevronDown size={12} color={colors.textSecondary} />
-                )}
                 <GitBranch size={12} color={colors.textSecondary} />
                 <Text style={styles.lineageToggleText}>
                   {count === 1
@@ -395,6 +394,11 @@ function WorktreeListRowComponent({
                         count
                       })}
                 </Text>
+                {view.lineageCollapsed ? (
+                  <ChevronRight size={12} color={colors.textSecondary} />
+                ) : (
+                  <ChevronDown size={12} color={colors.textSecondary} />
+                )}
               </Pressable>
             ) : null}
           </View>

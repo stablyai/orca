@@ -186,7 +186,10 @@ export class BotWorkRecord {
         state: worker?.state ?? null,
         ...(worker?.idle ? { idle: true } : {}),
         ...(worker?.state === 'working' && worker.progressNote
-          ? { progressNote: cleanBotWorkText(worker.progressNote) }
+          ? {
+              progressNote: cleanBotWorkText(worker.progressNote),
+              progressUpdatedAt: worker.progressUpdatedAt ?? null
+            }
           : {}),
         dispatchId: worker?.dispatchId ?? row.dispatchId,
         workspace: found ? cleanBotWorkText(found.name) : null,

@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { Presence } from '../../components/motion/AutoHeight'
 import { HostRouteNoticeBanner } from '../../components/host-connection/HostRouteNoticeBanner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -6,7 +7,7 @@ import { useMobileWorkerAutoClose, workerSubjectOf } from './mobile-worker-auto-
 import type { MobileSessionController } from '../use-mobile-session-controller'
 
 /** Above a temporary orchestration worker's terminal or chat: when it closes, and Keep open. */
-export function MobileWorkerAutoCloseStrip({
+export const MobileWorkerAutoCloseStrip = memo(function MobileWorkerAutoCloseStrip({
   controller
 }: {
   controller: MobileSessionController
@@ -34,4 +35,4 @@ export function MobileWorkerAutoCloseStrip({
       )}
     </Presence>
   )
-}
+})

@@ -32,9 +32,14 @@ import { conversationRecordReader } from '../../../orchestration/addressing/sess
 import type { AgentSessionRecordStore } from '../../../agent-session/records/agent-session-record-store'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredWorkerHostScope } from '../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import { BOT_ITEM_WRITE_METHOD_NAMES } from '../../../../../shared/bots/bot-items'
+import {
+  BOT_ITEM_READ_METHOD_NAMES,
+  BOT_ITEM_WRITE_METHOD_NAMES
+} from '../../../../../shared/bots/bot-items'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../../../shared/connector-action-contract'
 import type { RpcRequest } from '../../core'
+import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { isOwnBackgroundWakeSend } from '../../../orchestration/mailbox/senders/own-background-wake'
 import type { OrchestrationCallerField } from '../../methods/orchestration/access/orchestration-method-access'
 
 export type OrchestrationRequestRoute = {
@@ -64,6 +69,7 @@ const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
   'automation.create',
   'automation.update',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
+  ...BOT_ITEM_READ_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
 ])
 
@@ -132,7 +138,7 @@ export async function resolveOrchestrationSessionCaller(
   return {
     request: {
       ...request,
-      params: bindDeclaredCaller(callerField, request.params, caller, db),
+      params: bindDeclaredCaller(callerField, request, caller, db),
       // Session identity wins; discard terminal attestation on the same request.
       orchestrationCompatibilityEvidence: { agentSessionId: sessionId }
     },
@@ -265,7 +271,7 @@ function declaredNamesCaller(
 /** The declared caller, if any, must name this session; it is then replaced by its address. */
 function bindDeclaredCaller(
   name: OrchestrationCallerField | undefined,
-  params: unknown,
+  { method, params }: Pick<RpcRequest, 'method' | 'params'>,
   caller: OrchestrationSessionCaller,
   db: OrchestrationDb
 ): unknown {
@@ -274,6 +280,11 @@ function bindDeclaredCaller(
   }
   const values: Record<string, unknown> = { ...params }
   const declared = values[name]
+  // The session's own background job waking it: still this caller, but sent as Orca's wake.
+  if (method === 'orchestration.send' && isOwnBackgroundWakeSend(values, caller, db)) {
+    values[name] = BACKGROUND_WAKE_SENDER
+    return values
+  }
   if (declared !== undefined && !declaredNamesCaller(declared, caller, db)) {
     throw consumerFenced(caller, String(declared))
   }

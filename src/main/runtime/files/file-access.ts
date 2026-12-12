@@ -4,6 +4,7 @@ import type {
 } from '../../../shared/file-access/runtime-editor-file-open'
 import { listFilesystemMarkdownDocuments } from '../../providers/filesystem/markdown-listing'
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
+import type { PathStat } from '../../../shared/file-access/path-stat'
 import {
   validatePathExistenceBatch,
   type PathExistenceResult
@@ -111,7 +112,7 @@ export class RuntimeFileAccess {
         ? 'markdown'
         : 'text'
     const filePath = joinWorktreeRelativePath(worktree.path, relativePath)
-    this.host.openDiff(
+    await this.host.openDiff(
       worktree.id,
       filePath,
       relativePath,
@@ -147,13 +148,14 @@ export class RuntimeFileAccess {
   async statRuntimeFile(
     worktreeSelector: string,
     relativePath: string
-  ): Promise<{ size: number; isDirectory: boolean; mtime: number; ctime?: number }> {
+  ): Promise<PathStat & { ctime?: number }> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     const fileStat = await requireRuntimeFileProvider(target, this.host).stat(target.path)
     return {
       size: fileStat.size,
       isDirectory: fileStat.type === 'directory',
       mtime: fileStat.mtime,
+      mode: fileStat.mode,
       ...(fileStat.ctimeMs === undefined ? {} : { ctime: fileStat.ctimeMs })
     }
   }

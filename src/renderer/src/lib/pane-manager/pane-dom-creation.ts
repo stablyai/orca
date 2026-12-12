@@ -9,13 +9,18 @@ import {
   type ITerminalOptions
 } from '@xterm/xterm'
 
+import { translate } from '@/i18n/i18n'
 import { createWrappedTerminalHttpLinkProvider } from '../../components/terminal-pane/links/http/wrapped-terminal-http-link-provider'
 import { TERMINAL_HTTP_URL_REGEX } from '../../../../shared/terminal/links/terminal-http-url-extraction'
 import type { TerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { DragReorderCallbacks, DragReorderState } from './pane-layout/pane-drag-reorder'
 import { attachPaneDrag } from './pane-layout/pane-drag-pointer'
 import type { ManagedPaneInternal, PaneManagerOptions } from './pane-manager-types'
-import { PANE_TERMINAL_VT_EXTENSIONS, buildDefaultTerminalOptions } from './pane-terminal-options'
+import {
+  PANE_TERMINAL_VT_EXTENSIONS,
+  PANE_TERMINAL_WINDOW_OPTIONS,
+  buildDefaultTerminalOptions
+} from './pane-terminal-options'
 import { shouldFocusTerminalFromPanePointerDown } from './pane-focus/pane-pointer-focus'
 import { ENABLE_WEBGL_RENDERER } from './terminal-rendering/pane-webgl-renderer'
 import { installGuardedLinkProviderRegistration } from './terminal-input/terminal-link-provider-guard'
@@ -55,9 +60,13 @@ export function createPaneDOM(
       ...defaultOpts.vtExtensions,
       ...userOpts.vtExtensions,
       ...PANE_TERMINAL_VT_EXTENSIONS
-    }
+    },
+    windowOptions: { ...userOpts.windowOptions, ...PANE_TERMINAL_WINDOW_OPTIONS }
   }
 
+  if (Terminal.strings) {
+    Terminal.strings.promptLabel = translate('terminal.inputAriaLabel', 'Terminal input')
+  }
   const terminal = new Terminal(terminalOpts)
   // Contain every provider’s synchronous provideLinks errors, including pathological web-links RangeError, before they reach window.onerror and terminate the renderer.
   installGuardedLinkProviderRegistration(terminal)

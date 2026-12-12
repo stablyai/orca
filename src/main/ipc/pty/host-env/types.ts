@@ -43,6 +43,8 @@ export type BuildPtyHostEnvOptions = {
 export type CodexHomeLaunchContext = {
   unavailableManagedHomePath?: string
   launchesCodex?: boolean
+  /** False skips the 30-min Windows elevated-sandbox marker poll when launching a non-Codex chat. */
+  pollWindowsSandboxMarker?: boolean
 }
 
 // Codex hook-trust preparation may await app-server I/O without blocking main (#16441).
@@ -57,6 +59,12 @@ export type PrepareCodexSessionResume = (args: {
   target: CodexAccountSelectionTarget
   launchEnv?: NodeJS.ProcessEnv
   useSelectedAccount?: boolean
+  accountRestart?: {
+    ptyId: string
+    homeRoute?: CodexPaneHomeRoute
+    allowIdlePreStopCheck?: boolean
+    stop: () => Promise<void>
+  }
 }) => Promise<CodexSessionResumePreparation | null>
 
 export type CodexHomePtySpawnedLifecycleArgs = {

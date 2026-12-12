@@ -40,20 +40,33 @@ export function parseBranchRef(line: string): BranchRef | null {
 
 export function resolveConfiguredRemoteBranchName(
   fullRef: string,
-  longestFirstRemoteNames: readonly string[]
+  remoteNames: readonly string[] | ReadonlySet<string>
 ): string | null {
   if (!fullRef.startsWith('refs/remotes/')) {
     return null
   }
   const remoteAndBranch = fullRef.slice('refs/remotes/'.length)
-  const remote = longestFirstRemoteNames.find((name) => remoteAndBranch.startsWith(`${name}/`))
+  if ('has' in remoteNames) {
+    for (
+      let slash = remoteAndBranch.lastIndexOf('/');
+      slash > 0;
+      slash = remoteAndBranch.lastIndexOf('/', slash - 1)
+    ) {
+      if (remoteNames.has(remoteAndBranch.slice(0, slash))) {
+        return remoteAndBranch.slice(slash + 1) || null
+      }
+    }
+    return null
+  }
+  // Snapshot callers already order their arrays by longest name first.
+  const remote = remoteNames.find((name) => remoteAndBranch.startsWith(`${name}/`))
   return remote ? remoteAndBranch.slice(remote.length + 1) || null : null
 }
 
 export function resolveLocalBranchName(
   fullRef: string,
   fallback: string,
-  remotes: string[]
+  remotes: readonly string[] | ReadonlySet<string>
 ): string {
   if (fullRef.startsWith('refs/heads/')) {
     return fullRef.slice('refs/heads/'.length) || fallback

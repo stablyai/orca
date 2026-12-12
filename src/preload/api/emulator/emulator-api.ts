@@ -4,6 +4,8 @@ export type EmulatorApi = {
     callback: (data: {
       worktreeId: string
       info: { deviceUdid: string; streamUrl: string; wsUrl: string; axUrl?: string }
+      /** False: only a pane already showing this workspace's simulator takes the session. */
+      openTab?: boolean
     }) => void
   ) => () => void
   startFrameStream: (args: { streamUrl: string; streamKey?: string }) => Promise<{

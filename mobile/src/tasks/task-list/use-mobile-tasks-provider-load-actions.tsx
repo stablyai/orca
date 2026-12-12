@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import type { ClassifiedError } from '../../../../src/shared/errors/classified-error'
 import { getWorkItemPageErrorTypes } from '../../../../src/shared/github/work-items/work-item-page-errors'
 import type { RuntimeHydrationModel } from '../screen-state/use-mobile-tasks-runtime-hydration'
@@ -129,7 +130,9 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       }
       const result = jiraAccountConnect.interpret(reply)
       if (result.ok === false) {
-        throw new Error(result.error ?? 'Failed to connect Jira')
+        throw new Error(
+          result.error ?? translate('tasks.listErrors.connectJiraFailed', 'Failed to connect Jira')
+        )
       }
       if (clientRef.current !== client) {
         return
@@ -255,7 +258,13 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
             return {
               items: [] as Array<Extract<TaskItem, { provider: 'github' }>>,
               repoId: repo.id,
-              error: err instanceof Error ? err.message : 'Failed to load GitHub tasks'
+              error:
+                err instanceof Error
+                  ? err.message
+                  : translate(
+                      'tasks.listErrors.loadGitHubTasksFailed',
+                      'Failed to load GitHub tasks'
+                    )
             }
           }
         }

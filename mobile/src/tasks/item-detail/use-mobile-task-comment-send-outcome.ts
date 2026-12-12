@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { taskItemIdentity } from './task-draft-rows'
+import { translate } from '../../i18n/mobile-i18n'
+import { taskItemIdentity } from './github-task-identity'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
@@ -52,6 +53,10 @@ export function useMobileTaskCommentSendOutcome(model: {
   useLayoutEffect(() => {
     threadRef.current = detailPayload
   }, [detailPayload])
+  const openItemRef = useRef(openItem)
+  useLayoutEffect(() => {
+    openItemRef.current = openItem
+  }, [openItem])
 
   useEffect(() => {
     const unconfirmed = outcome?.unconfirmed
@@ -87,7 +92,10 @@ export function useMobileTaskCommentSendOutcome(model: {
       setOutcome({
         item: send.item,
         slot,
-        notice: COMMENT_SEND_UNCONFIRMED_NOTICE,
+        notice: translate(
+          'tasks.commentSend.unconfirmed',
+          'Not confirmed. Check the thread before sending again.'
+        ),
         unconfirmed: { send, postedBody, clearDraft }
       })
       requestDetailRefresh()
@@ -95,9 +103,24 @@ export function useMobileTaskCommentSendOutcome(model: {
     [requestDetailRefresh]
   )
 
+  // Reopening the item read its thread before this send landed; read it again so the comment shows.
+  const refreshIfReopened = useCallback(
+    (send: CommentSend) => {
+      if (openItemRef.current === send.item) {
+        requestDetailRefresh()
+      }
+    },
+    [requestDetailRefresh]
+  )
+
   const noteCommentNotSent = useCallback(
     (send: CommentSend, slot: CommentDraftSlot) =>
-      setOutcome({ item: send.item, slot, notice: COMMENT_SEND_FAILED_NOTICE, unconfirmed: null }),
+      setOutcome({
+        item: send.item,
+        slot,
+        notice: translate('tasks.commentSend.failed', 'Not sent. Try sending it again.'),
+        unconfirmed: null
+      }),
     []
   )
 
@@ -106,6 +129,7 @@ export function useMobileTaskCommentSendOutcome(model: {
       outcome && outcome.item === openItem ? { slot: outcome.slot, text: outcome.notice } : null,
     beginCommentSend,
     holdUnconfirmedCommentSend,
+    refreshIfReopened,
     noteCommentNotSent
   }
 }

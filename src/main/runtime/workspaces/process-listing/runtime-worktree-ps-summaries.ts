@@ -1,10 +1,7 @@
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status/workspace-statuses'
-import {
-  folderLineageEdgeOf,
-  pickFolderLineageRecord
-} from '../../../../shared/worktree/lineage/folder-lineage-parents'
+import { folderLineageEdgeOf } from '../../../../shared/worktree/lineage/folder-lineage-parents'
 import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachments'
@@ -18,15 +15,31 @@ import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
-import { resolveWorkspaceLineageParents } from '../../../../shared/worktree/lineage/workspace-lineage-graph'
+import { botOwnerOf } from '../../../bots/bot-workspace-place'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import { workspaceKeyOfRow } from '../../../../shared/worktree/lineage/lineage-row-identity'
-import { nearestBotHome } from '../../../../shared/bots/bot-workspace-owner'
+import { knownHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
+import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import { runtimeVisibleFolderWorkspaces } from '../catalog/runtime-visible-catalog'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { isLocalOnlyWorktreeMetaId } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { runtimeWorktreePsRowKey } from './runtime-worktree-summary-paths'
+
+function hasOwnEntries(record: Readonly<Record<string, unknown>> | undefined): boolean {
+  if (!record) {
+    return false
+  }
+  for (const key in record) {
+    if (Object.hasOwn(record, key)) {
+      return true
+    }
+  }
+  return false
+}
 
 export function buildRuntimeWorktreePsSummaries(args: {
   store: RuntimeStore | null
@@ -41,7 +54,18 @@ export function buildRuntimeWorktreePsSummaries(args: {
   // A same-id twin on another host has its own metadata; an unhosted row keeps the id-keyed read.
   const readMeta = (worktree: ResolvedWorktree): WorktreeMeta | undefined => {
     const hostId = worktree.identity?.executionHostId ?? worktree.hostId
-    if (!hostId || !args.store?.getAllWorktreeMetaForHost) {
+    if (!hostId) {
+      return (
+        args.store?.getWorktreeMeta?.(worktree.id) ?? args.store?.getAllWorktreeMeta()[worktree.id]
+      )
+    }
+    if (args.store?.peekWorktreeMetaForHost) {
+      if (hostId !== LOCAL_EXECUTION_HOST_ID && isLocalOnlyWorktreeMetaId(worktree.id)) {
+        return undefined
+      }
+      return args.store.peekWorktreeMetaForHost(worktree.id, hostId)
+    }
+    if (!args.store?.getAllWorktreeMetaForHost) {
       return (
         args.store?.getWorktreeMeta?.(worktree.id) ?? args.store?.getAllWorktreeMeta()[worktree.id]
       )
@@ -54,6 +78,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
     return hostMeta[worktree.id]
   }
   const ghCache = args.store?.getGitHubCache?.()
+  const prCache = ghCache && hasOwnEntries(ghCache.pr) ? ghCache.pr : null
   const crossStoreLineage = args.store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
   const workspaceLineage = args.store?.getAllWorkspaceLineage?.()
   const resolvedWorktrees =
@@ -66,7 +91,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
   )) {
     const meta = readMeta(worktree)
     // Why: read the cache entry the desktop's PR lanes read; an uncached link keeps its badge as state 'unknown'.
-    const cachedPR = ghCache ? readWorkspaceReviewPR(worktree, repo, ghCache.pr) : null
+    const cachedPR = prCache ? readWorkspaceReviewPR(worktree, repo, prCache) : null
     const linkedPR: RuntimeWorktreePsSummary['linkedPR'] = cachedPR
       ? {
           number: cachedPR.number,
@@ -216,31 +241,51 @@ export function buildRuntimeWorktreePsSummaries(args: {
   return summaries
 }
 
-/** The bot a workspace is under: the nearest bot home among the folders the sidebar's own parent
- * rules nest it beneath, however it got there. */
-function botOwnerLookup(store: RuntimeStore | null, worktrees: readonly Worktree[]) {
-  const lineage = store?.getAllWorkspaceLineage?.() ?? {}
-  const botByHome = new Map(
-    (store?.getBots?.() ?? []).map((bot) => [folderWorkspaceKey(bot.folderWorkspaceId), bot.name])
+type BotLookupRow = Worktree & Partial<Pick<ResolvedWorktree, 'parentWorktreeId' | 'lineage'>>
+
+/** The bot a workspace is under, resolved through the host's single `botOwnerOf` resolver. */
+function botOwnerLookup(store: RuntimeStore | null, worktrees: readonly ResolvedWorktree[]) {
+  const bots = store?.getBots?.() ?? []
+  if (bots.length === 0) {
+    return (): { bot?: string; botHome?: true } => ({})
+  }
+  const botByHome = new Map(bots.map((b) => [folderWorkspaceKey(b.folderWorkspaceId), b.name]))
+  const homeOf = botHomeLookup(store, worktrees)
+  return (key: WorkspaceKey, worktree: BotLookupRow): { bot?: string; botHome?: true } => {
+    const home = homeOf(key, worktree)
+    const bot = home ? botByHome.get(home) : undefined
+    return bot ? (home === key ? { bot, botHome: true } : { bot }) : {}
+  }
+}
+
+/** The local bot home a workspace belongs to, resolved via `botOwnerOf` (stamp or chain). */
+export function botHomeLookup(
+  store: RuntimeStore | null,
+  worktrees: readonly BotLookupRow[],
+  ownInstallationId = knownHostInstallationId(getCanonicalUserDataPath())
+): (key: WorkspaceKey, worktree: BotLookupRow) => WorkspaceKey | undefined {
+  const homeByBotId = new Map(
+    (store?.getBots?.() ?? []).map((b) => [b.id, folderWorkspaceKey(b.folderWorkspaceId)])
   )
-  const rows = new Map(
-    [...worktrees, ...(store?.getFolderWorkspaces?.() ?? []).map(folderWorkspaceToWorktree)].map(
-      (row) => [getWorktreeHostIdentity(row), row]
+  const opts = {
+    ownInstallationId,
+    rowsByHostIdentity: new Map(worktrees.map((row) => [getWorktreeHostIdentity(row), row]))
+  }
+  return (key, worktree) => {
+    const owner = botOwnerOf(
+      store,
+      {
+        ...worktree,
+        workspaceId: key,
+        executionHostId: worktree.identity?.executionHostId ?? worktree.hostId,
+        lineageOrigin: worktree.lineage?.origin
+      },
+      opts
     )
-  )
-  const parentOf = resolveWorkspaceLineageParents({}, rows, undefined, (row) =>
-    pickFolderLineageRecord(lineage[workspaceKeyOfRow(row)], row)
-  )
-  const isHome = (row: Worktree) => botByHome.has(workspaceKeyOfRow(row))
-  const parent = (row: Worktree) => parentOf.get(getWorktreeHostIdentity(row))
-  return (key: WorkspaceKey, worktree: Worktree): { bot?: string; botHome?: true } => {
-    const home = botByHome.get(key)
-    if (home) {
-      return { bot: home, botHome: true }
-    }
-    const homeRow = nearestBotHome(worktree, parent, isHome)
-    const bot = homeRow ? botByHome.get(workspaceKeyOfRow(homeRow)) : undefined
-    return bot ? { bot } : {}
+    return owner?.kind === 'bot' &&
+      (!ownInstallationId || !owner.installationId || owner.installationId === ownInstallationId)
+      ? homeByBotId.get(owner.botId)
+      : undefined
   }
 }
 

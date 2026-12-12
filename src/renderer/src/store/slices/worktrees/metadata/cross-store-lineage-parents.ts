@@ -151,7 +151,7 @@ function resolveSidebarParents(
   }
   const rows = buildRowsByHostIdentity(worktreeMap, folders)
   const workspaceLineage = state.workspaceLineageByChildKey ?? {}
-  const parents = resolveSidebarLineageParentIdentities(
+  const rawParents = resolveSidebarLineageParentIdentities(
     state.worktreeLineageById,
     rows,
     view,
@@ -159,6 +159,8 @@ function resolveSidebarParents(
       ? (row) => pickFolderLineageRecord(workspaceLineage[workspaceKeyOfRow(row)], row)
       : undefined
   )
+  const parents =
+    cached && sameLineageParentIdentities(cached.parents, rawParents) ? cached.parents : rawParents
   cached = {
     worktreeMap,
     worktreeLineageById: state.worktreeLineageById,
@@ -169,6 +171,24 @@ function resolveSidebarParents(
     parents
   }
   return parents
+}
+
+function sameLineageParentIdentities(
+  left: SidebarLineageParentIdentities,
+  right: SidebarLineageParentIdentities
+): boolean {
+  if (left === right) {
+    return true
+  }
+  if (left.size !== right.size) {
+    return false
+  }
+  for (const [key, value] of left) {
+    if (right.get(key) !== value) {
+      return false
+    }
+  }
+  return true
 }
 
 type FolderChildrenInputs = CrossStoreLineageInputs & Pick<AppState, 'folderWorkspaces'>

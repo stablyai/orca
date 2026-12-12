@@ -18,6 +18,7 @@ export function createTerminalRestartActions(
   | 'isPtyShutdownPending'
   | 'suppressPtyExit'
   | 'queuePaneAccountRestarts'
+  | 'discardPendingPaneAccountRestarts'
   | 'consumePendingPaneAccountRestart'
   | 'markCodexRestartNotices'
   | 'clearCodexRestartNotice'
@@ -70,6 +71,17 @@ export function createTerminalRestartActions(
           pendingPaneAccountRestarts,
           codexRestartNoticeByPtyId: nextCodexRestartNoticeByPtyId
         }
+      })
+    },
+    discardPendingPaneAccountRestarts: (agent, keepPtyIds) => {
+      set((s) => {
+        const entries = Object.entries(s.pendingPaneAccountRestarts)
+        const kept = entries.filter(
+          ([ptyId, queuedAgent]) => queuedAgent !== agent || keepPtyIds?.has(ptyId)
+        )
+        return kept.length === entries.length
+          ? s
+          : { pendingPaneAccountRestarts: Object.fromEntries(kept) }
       })
     },
     consumePendingPaneAccountRestart: (ptyId) => {

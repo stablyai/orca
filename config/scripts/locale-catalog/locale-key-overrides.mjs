@@ -182,7 +182,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ja: '新機能'
   },
   // The worktree cards notice badge marks a new feature too.
-  'sidebar.worktreeCardsUpdateNotice.newLabel': { zh: '新功能' },
   // Automation status: "Active" means enabled, not the generic "current" (当前).
   'auto.components.automations.listGroups.active': { zh: '已启用' },
   'auto.components.automations.AutomationDetail.active': { zh: '已启用' },
@@ -197,7 +196,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   // Bots: "Review" opens items, an access request, a finished setup or a tidy-up, not a code review (评审).
   'bots.hover.review': { zh: '查看' },
   'bots.accessRequest.review': { zh: '审核' },
-  'bots.github.pill.review': { zh: '查看' },
   'settings.bots.tidyUp.review': { zh: '查看' },
   'auto.components.sidebar.SidebarSettingsHelpMenu.eb9884e55b': {
     ko: 'Discord',

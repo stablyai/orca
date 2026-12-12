@@ -1,4 +1,8 @@
 import { useMemo, useState } from 'react'
+import {
+  createdWorkspaceWarning,
+  type CreatedWorkspaceWarning
+} from '../../../host-new-worktree-session-route'
 import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
 import {
   getRepoExecutionHostId,
@@ -111,7 +115,7 @@ export function useGroupWorkspaceCreate(args: {
   onCreated: (
     worktreeId: string,
     name: string,
-    warning?: string,
+    warning?: CreatedWorkspaceWarning,
     executionHost?: ExecutionHostId
   ) => void
   onClose: () => void
@@ -139,7 +143,12 @@ export function useGroupWorkspaceCreate(args: {
       }
       triggerSuccess()
       args.onClose()
-      args.onCreated(result.worktreeId, result.name, result.warning, group.host.executionHost)
+      args.onCreated(
+        result.worktreeId,
+        result.name,
+        createdWorkspaceWarning(result.warning),
+        group.host.executionHost
+      )
     } finally {
       setCreating(false)
     }

@@ -1,5 +1,8 @@
-import { defineMethod, defineStreamingMethod } from '../../core'
-import { runFileWatchStream } from './file-watch-stream-lifecycle'
+import type { z } from 'zod'
+import { BOT_FOLDER_READ, confinedFolderRead } from './files-bot-folder-read'
+import { notShared, defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
+import { FILE_WATCH_METHOD } from './files-watch-method'
 import { FILE_MUTATION_METHODS } from './files-mutation-methods'
 import { dirListingPageCache } from './files-read-dir-page'
 import { FILE_STAGED_SAVE_METHODS } from './files-staged-save-methods'
@@ -10,7 +13,6 @@ import {
 import { limitQuickOpenSearchReplyBySerializedBytes } from '../../../../../shared/quick-open/quick-open-transport-budget'
 import {
   FileOpen,
-  FileWatch,
   WorktreeSelector
 } from '../../../../../shared/rpc-contract/filesystem/files-target-params'
 import { FILE_TERMINAL_ARTIFACT_METHODS } from './files-terminal-artifact-methods'
@@ -32,12 +34,12 @@ import {
 } from '../../../../../shared/rpc-contract/filesystem/files-params'
 import { FILE_SEARCH_METHODS } from './files-search-methods'
 
-let filesWatchSubscriptionSeq = 0
+type FileOpenParams = z.infer<typeof FileOpen>
 
 export const FILE_METHODS = [
   defineMethod({
     name: 'files.list',
-    permission: 'workspace',
+    ...BOT_FOLDER_READ,
     params: WorktreeSelector,
     handler: async (params, { runtime, signal }) =>
       signal === undefined
@@ -46,7 +48,7 @@ export const FILE_METHODS = [
   }),
   defineMethod({
     name: 'files.searchPaths',
-    permission: 'workspace',
+    ...BOT_FOLDER_READ,
     params: FilePathSearch,
     handler: async (params, { runtime, signal, clientKind, requestId }) => {
       if (params.mode !== 'quick-open') {
@@ -70,9 +72,9 @@ export const FILE_METHODS = [
         : limitQuickOpenSearchReplyBySerializedBytes(result, maxContentBytes)
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'files.open',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: FileOpenTab,
     handler: async (params, { runtime }) =>
       runtime.openMobileFile(
@@ -82,9 +84,9 @@ export const FILE_METHODS = [
         ...(params.line === undefined ? [] : [{ line: params.line, column: params.column }])
       )
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'files.openDiff',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: FileOpenDiff,
     handler: async (params, { runtime }) =>
       runtime.openMobileDiff(
@@ -97,14 +99,15 @@ export const FILE_METHODS = [
   }),
   defineMethod({
     name: 'files.read',
-    permission: 'workspace',
+    ...BOT_FOLDER_READ,
     params: FileOpen,
-    handler: async (params, { runtime }) =>
+    handler: confinedFolderRead(async (params: FileOpenParams, { runtime }) =>
       runtime.readMobileFile(params.worktree, params.relativePath)
+    )
   }),
   defineMethod({
     name: 'files.readDocPreview',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: DocPreviewFileRead,
     handler: async (params, { runtime, clientKind, requestId }) =>
       runtime.readDocPreviewFile(
@@ -118,7 +121,7 @@ export const FILE_METHODS = [
   }),
   defineMethod({
     name: 'files.readDocPreviewChunk',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: DocPreviewFileReadChunk,
     handler: async (params, { runtime }) =>
       runtime.readDocPreviewChunk(
@@ -134,7 +137,7 @@ export const FILE_METHODS = [
   }),
   defineMethod({
     name: 'files.resolveTerminalPath',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: ResolveTerminalPath,
     handler: async (params, { runtime, clientId }) =>
       runtime.resolveTerminalPath(
@@ -150,18 +153,20 @@ export const FILE_METHODS = [
   ...FILE_TERMINAL_ARTIFACT_METHODS,
   defineMethod({
     name: 'files.readPreview',
-    permission: 'workspace',
+    ...BOT_FOLDER_READ,
     params: FileOpen,
-    handler: async (params, { runtime, clientKind, requestId }) => {
-      const budget = remoteFileContentBudget(clientKind, requestId)
-      return budget === undefined
-        ? runtime.readFileExplorerPreview(params.worktree, params.relativePath)
-        : runtime.readFileExplorerPreview(params.worktree, params.relativePath, budget)
-    }
+    handler: confinedFolderRead(
+      async (params: FileOpenParams, { runtime, clientKind, requestId }) => {
+        const budget = remoteFileContentBudget(clientKind, requestId)
+        return budget === undefined
+          ? runtime.readFileExplorerPreview(params.worktree, params.relativePath)
+          : runtime.readFileExplorerPreview(params.worktree, params.relativePath, budget)
+      }
+    )
   }),
   defineMethod({
     name: 'files.readChatImage',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: ChatImageRead,
     handler: async (params, { runtime, clientKind, requestId }) =>
       runtime.readChatImagePreview(
@@ -172,39 +177,45 @@ export const FILE_METHODS = [
   }),
   defineMethod({
     name: 'files.readChunk',
-    permission: 'workspace',
+    ...BOT_FOLDER_READ,
     params: FileReadChunk,
-    handler: async (params, { runtime }) =>
+    handler: confinedFolderRead(async (params: z.infer<typeof FileReadChunk>, { runtime }) =>
       runtime.readFileExplorerChunk(
         params.worktree,
         params.relativePath,
         params.offset,
         params.length
       )
+    )
   }),
   defineMethod({
     name: 'files.readDir',
-    permission: 'workspace',
+    ...BOT_FOLDER_READ,
     params: FileDirRead,
-    handler: async (params, { runtime, clientKind, requestId, connectionId }) => {
-      const list = () =>
-        params.followSymlinks === undefined
-          ? runtime.readFileExplorerDir(params.worktree, params.relativePath)
-          : runtime.readFileExplorerDir(params.worktree, params.relativePath, {
-              followSymlinks: params.followSymlinks
-            })
-      const budget = remoteFileContentBudget(clientKind, requestId)
-      if (params.after === undefined && params.limit === undefined) {
-        return assertDirListingWithinRemoteBudget(await list(), budget)
+    handler: confinedFolderRead(
+      async (
+        params: z.infer<typeof FileDirRead>,
+        { runtime, clientKind, requestId, connectionId }
+      ) => {
+        const list = () =>
+          params.followSymlinks === undefined
+            ? runtime.readFileExplorerDir(params.worktree, params.relativePath)
+            : runtime.readFileExplorerDir(params.worktree, params.relativePath, {
+                followSymlinks: params.followSymlinks
+              })
+        const budget = remoteFileContentBudget(clientKind, requestId)
+        if (params.after === undefined && params.limit === undefined) {
+          return assertDirListingWithinRemoteBudget(await list(), budget)
+        }
+        const page = await dirListingPageCache.readPage(connectionId, params, list)
+        assertDirListingWithinRemoteBudget(page.entries, budget)
+        return page
       }
-      const page = await dirListingPageCache.readPage(connectionId, params, list)
-      assertDirListingWithinRemoteBudget(page.entries, budget)
-      return page
-    }
+    )
   }),
   defineMethod({
     name: 'files.browseServerDir',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: ServerDirectoryBrowse,
     handler: async (params, { runtime }) =>
       runtime.browseServerDir(params.path, { markGitRepos: params.markGitRepos })
@@ -214,7 +225,7 @@ export const FILE_METHODS = [
   ...FILE_SEARCH_METHODS,
   defineMethod({
     name: 'files.listAll',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: FileListAll,
     handler: async (params, { runtime, clientKind, requestId, signal }) => {
       const maxContentBytes = remoteFileContentBudget(clientKind, requestId)
@@ -231,45 +242,29 @@ export const FILE_METHODS = [
   }),
   defineMethod({
     name: 'files.listMarkdownDocuments',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: WorktreeSelector,
     handler: async (params, { runtime }) => runtime.listRuntimeMarkdownDocuments(params.worktree)
   }),
   defineMethod({
     name: 'files.pathsExist',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: FilePathsExist,
     handler: async (params, { runtime }) =>
       runtime.pathsExistRuntimeFiles(params.worktree, params.relativePaths)
   }),
   defineMethod({
     name: 'files.stat',
-    permission: 'workspace',
+    ...BOT_FOLDER_READ,
     params: FileTreePath,
-    handler: async (params, { runtime }) =>
+    handler: confinedFolderRead(async (params: z.infer<typeof FileTreePath>, { runtime }) =>
       runtime.statRuntimeFile(params.worktree, params.relativePath)
+    )
   }),
-  defineStreamingMethod({
-    name: 'files.watch',
-    permission: 'workspace',
-    params: FileWatch,
-    handler: async (params, { runtime, connectionId, signal }, emit) => {
-      const seq = ++filesWatchSubscriptionSeq
-      const subscriptionId = `files-watch-${connectionId ?? 'inproc'}-${seq}`
-      await runFileWatchStream({
-        runtime,
-        worktree: params.worktree,
-        batchCadence: params.batchCadence,
-        connectionId,
-        signal,
-        subscriptionId,
-        emit
-      })
-    }
-  }),
+  FILE_WATCH_METHOD,
   defineMethod({
     name: 'files.unwatch',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: FileUnwatch,
     handler: async (params, { runtime }) => {
       await runtime.cleanupSubscriptionAndWait(params.subscriptionId)

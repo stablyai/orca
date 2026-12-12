@@ -9,7 +9,10 @@ import {
   type PublishSharedToolProcessSessionEnv
 } from './shared-tool-process-session-env'
 import type { ToolRelayFrontCaller } from '../../../daemon/protocol/daemon-tool-relay-front-protocol'
-import { stageProviderRelayFrontCaller } from '../../../provider-relay/provider-relay-front-pins'
+import {
+  providerRelayFrontSpawnToken,
+  stageProviderRelayFrontCaller
+} from '../../../provider-relay/provider-relay-front-pins'
 
 const callers = new Map<string, Readonly<Record<string, string>>>()
 
@@ -132,7 +135,8 @@ export class SharedToolProcessSession {
   keepWith(chatKey: string, owner: string): boolean {
     const caller = callers.get(this.key)
     const kept = caller ? { owner, token: this.token, caller: { ...caller } } : null
-    if (this.ended || !kept || !stageProviderRelayFrontCaller(chatKey, kept)) {
+    const launch = { chatKey, spawnToken: providerRelayFrontSpawnToken(this.sealed) }
+    if (this.ended || !kept || !stageProviderRelayFrontCaller(launch, kept)) {
       return false
     }
     // A reattach keeps the chat's kept caller as it is: the agent already holds that token.
@@ -146,10 +150,6 @@ export class SharedToolProcessSession {
     this.pendingKeep = null
     if (!pending || this.ended) {
       return
-    }
-    const earlier = keptCallers.get(pending.chatKey)
-    if (earlier && earlier.token !== pending.kept.token) {
-      callers.delete(hashToken(earlier.token))
     }
     keptCallers.set(pending.chatKey, pending.kept)
     this.keptFor = pending.chatKey

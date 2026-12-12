@@ -85,7 +85,10 @@ export function formatConnectionLogHistory(entries: readonly ConnectionLogEntry[
     lines.push(`Recent connection history (${entries.length} events, oldest first):`)
     for (const rawEntry of entries) {
       const entry = redactConnectionLogEntry(rawEntry)
-      const detail = entry.detail ? ` — ${entry.detail}` : ''
+      const repeats = entry.repeatCount
+        ? ` (×${entry.repeatCount} since ${new Date(entry.firstTs ?? entry.ts).toISOString()})`
+        : ''
+      const detail = `${repeats}${entry.detail ? ` — ${entry.detail}` : ''}`
       const evidence = [entry.code, entry.path].filter(Boolean).join(' · ')
       lines.push(
         truncateUtf8WithMarker(
