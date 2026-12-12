@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -45,6 +46,8 @@ type Props<Value extends string> = {
   tabs?: boolean
   /** Give each segment a 44 pt target within the track, including in a clipped scroll view. */
   largeTargets?: boolean
+  /** Spoken name for the radio group or tab list when no visible heading names it. */
+  accessibilityLabel?: string
 }
 
 /** A pick-one pill control; each segment reads as a radio button, or as a tab with `tabs`. */
@@ -88,6 +91,12 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
   const activeFill = props.onSheet ? styles.segmentActiveOnSheet : styles.segmentActive
   const segments = props.segments.map((segment) => {
     const active = segment.value === props.selected
+    const select = (): void => {
+      if (!active) {
+        triggerSelection()
+      }
+      props.onSelect(segment.value)
+    }
     return (
       <Pressable
         key={segment.value}
@@ -102,19 +111,25 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
         aria-checked={props.tabs ? undefined : active}
         accessibilityState={{
           disabled: props.disabled === true,
-          ...(props.tabs ? { selected: active } : {})
+          ...(props.tabs ? { selected: active } : { checked: active })
         }}
         // The page drops accessibilityState.selected without emitting aria-selected; set both.
         aria-selected={props.tabs ? active : undefined}
         disabled={props.disabled}
         accessibilityLabel={segment.accessibilityLabel ?? segment.label}
         testID={props.testIDPrefix ? `${props.testIDPrefix}${segment.value}` : undefined}
-        onPress={() => {
-          if (!active) {
-            triggerSelection()
-          }
-          props.onSelect(segment.value)
-        }}
+        onPress={select}
+        onKeyDown={
+          Platform.OS === 'web' && !props.disabled
+            ? (event) => {
+                const key = event.nativeEvent.key
+                if ((key === ' ' || key === 'Spacebar') && event.target === event.currentTarget) {
+                  event.preventDefault()
+                  select()
+                }
+              }
+            : undefined
+        }
         // Stretches the 34 pt segment to a 44 pt touch box.
         hitSlop={props.largeTargets ? undefined : { top: 5, bottom: 5 }}
         style={({ pressed }) => [
@@ -165,6 +180,7 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
       <View
         style={[styles.segmented, sheetStyle, props.style]}
         accessibilityRole={accessibilityRole}
+        accessibilityLabel={props.accessibilityLabel}
       >
         {thumb}
         {segments}
@@ -182,6 +198,7 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
       style={[styles.scrollTrack, sheetStyle, props.style]}
       contentContainerStyle={styles.scrollContent}
       accessibilityRole={accessibilityRole}
+      accessibilityLabel={props.accessibilityLabel}
       onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
       onScroll={(event) => {
         scrollX.current = event.nativeEvent.contentOffset.x
