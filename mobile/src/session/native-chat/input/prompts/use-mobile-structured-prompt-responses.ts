@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { translate } from '../../../../i18n/mobile-i18n'
 import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import type { AgentSessionPromptResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import type { AgentJournalQuestionItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
@@ -73,7 +74,12 @@ export function useMobileStructuredPromptResponses(args: {
         feedback === undefined ? target : { ...target, feedback }
       )
       if (result.status === 'unknown') {
-        onSendError('Response unconfirmed — check chat before retrying')
+        onSendError(
+          translate(
+            'chat.promptSend.responseUnconfirmed',
+            'Response unconfirmed — check chat before retrying'
+          )
+        )
         return false
       }
       if (result.status === 'accepted' && text !== undefined && feedback === undefined) {
@@ -153,7 +159,12 @@ export function useMobileStructuredPromptResponses(args: {
         return false
       }
       if (result.status === 'unknown') {
-        onSendError('Answer unconfirmed — check chat before retrying')
+        onSendError(
+          translate(
+            'chat.promptSend.answerUnconfirmed',
+            'Answer unconfirmed — check chat before retrying'
+          )
+        )
         return false
       }
       return result.status === 'accepted'

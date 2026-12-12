@@ -3,16 +3,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { claudeUpdateChannel, fetch, refreshPin } = vi.hoisted(() => ({
+const { claudeUpdateChannel, fetch, invalidatePin, refreshPin } = vi.hoisted(() => ({
   claudeUpdateChannel: vi.fn(),
   fetch: vi.fn(),
+  invalidatePin: vi.fn(),
   refreshPin: vi.fn()
 }))
 
 vi.mock('../network/http-client', () => ({ getMainHttpClient: () => ({ fetch }) }))
 vi.mock('../claude/managed-runtime/claude-managed-runtime', () => ({
   claudeUpdateChannel,
-  CLAUDE_MANAGED_RUNTIME: { refreshPin, pin: () => ({ version: '2.1.339' }) }
+  CLAUDE_MANAGED_RUNTIME: { invalidatePin, refreshPin, pin: () => ({ version: '2.1.339' }) }
 }))
 
 const NPM_CLAUDE = '/nvm/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe'
@@ -117,5 +118,118 @@ describe('unified Grok/Cursor CLI release lookup', () => {
       '[cli]\nartifact_base = "https://mirror.example/cli"\n'
     )
     expect(await latestAgentCliRelease({ kind: 'grok-unified', env })).toBeNull()
+  })
+})
+
+describe('release lookup failure backoff', () => {
+  const codexSource = { kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' } as const
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-11T00:00:00Z'))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('retries after a minute on transient failure, caches successes hourly, and keeps the last release on refresh failure', async () => {
+    fetch
+      .mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tag_name: 'rust-v0.169.1' })))
+      .mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tag_name: 'rust-v0.170.0' })))
+
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    expect(await latestAgentCliRelease(codexSource)).toBeNull()
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    vi.setSystemTime(Date.now() + 59_000)
+    expect(await latestAgentCliRelease(codexSource)).toBeNull()
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    vi.setSystemTime(Date.now() + 1_000)
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.169.1')
+    expect(fetch).toHaveBeenCalledTimes(2)
+
+    // A successful lookup stays cached for the full hour.
+    vi.setSystemTime(Date.now() + 59 * 60_000)
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.169.1')
+    expect(fetch).toHaveBeenCalledTimes(2)
+
+    // A failed refresh keeps the previous release and retries after 1 minute instead of another hour.
+    vi.setSystemTime(Date.now() + 60_000)
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.169.1')
+    expect(fetch).toHaveBeenCalledTimes(3)
+
+    vi.setSystemTime(Date.now() + 60_000)
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.170.0')
+    expect(fetch).toHaveBeenCalledTimes(4)
+  })
+
+  it('backs off exponentially across repeated failures and caps at one hour', async () => {
+    fetch.mockResolvedValue(new Response('rate limited', { status: 429 }))
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    const expectedBackoffMinutes = [1, 2, 4, 8, 16, 32, 60, 60]
+    let calls = 0
+
+    expect(await latestAgentCliRelease(codexSource)).toBeNull()
+    calls += 1
+    expect(fetch).toHaveBeenCalledTimes(calls)
+
+    for (const minutes of expectedBackoffMinutes) {
+      vi.setSystemTime(Date.now() + minutes * 60_000 - 1_000)
+      expect(await latestAgentCliRelease(codexSource)).toBeNull()
+      expect(fetch).toHaveBeenCalledTimes(calls)
+
+      vi.setSystemTime(Date.now() + 1_000)
+      expect(await latestAgentCliRelease(codexSource)).toBeNull()
+      calls += 1
+      expect(fetch).toHaveBeenCalledTimes(calls)
+    }
+  })
+
+  it('invalidates healthy release caches and CLAUDE_MANAGED_RUNTIME without shortening backoff or dropping last value', async () => {
+    fetch
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tag_name: 'rust-v0.172.0' })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tag_name: 'rust-v0.173.0' })))
+      .mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tag_name: 'rust-v0.174.0' })))
+
+    const { invalidateAgentCliReleaseCache, latestAgentCliRelease } =
+      await import('./agent-cli-latest-release')
+
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.172.0')
+    invalidateAgentCliReleaseCache()
+    expect(invalidatePin).toHaveBeenCalledTimes(1)
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.173.0')
+
+    // Failed refresh keeps last good release; invalidate during backoff never shortens 1m retry.
+    invalidateAgentCliReleaseCache()
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.173.0')
+    invalidateAgentCliReleaseCache()
+    vi.setSystemTime(Date.now() + 59_000)
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.173.0')
+    expect(fetch).toHaveBeenCalledTimes(3)
+    vi.setSystemTime(Date.now() + 1_000)
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.174.0')
+  })
+
+  it('re-fetches before returning when invalidate happens during an in-flight lookup', async () => {
+    let done!: (res: Response) => void
+    fetch
+      .mockImplementationOnce(() => new Promise<Response>((r) => (done = r)))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tag_name: 'rust-v0.173.0' })))
+    const { invalidateAgentCliReleaseCache, latestAgentCliRelease } =
+      await import('./agent-cli-latest-release')
+    const first = latestAgentCliRelease(codexSource)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    invalidateAgentCliReleaseCache()
+    const refreshed = latestAgentCliRelease(codexSource)
+    done(new Response(JSON.stringify({ tag_name: 'rust-v0.172.0' })))
+    expect(await Promise.all([first, refreshed])).toEqual(['0.172.0', '0.173.0'])
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 })
