@@ -61,7 +61,7 @@ describe('Pi relay ack floor and stable message identity', () => {
       floor.observe(i + 1, line(frames[i]))
       const f = frames[i]
       if (f.type.startsWith('message_')) {
-        const emitted = app1.message(f, i + 1)
+        const emitted = app1.message(f, i + 1).events
         const delta = emitted.find((e) => e.type === 'text.delta')
         if (delta && delta.type === 'text.delta' && 'id' in delta.item) {
           app1MessageId = delta.item.id
@@ -91,7 +91,7 @@ describe('Pi relay ack floor and stable message identity', () => {
     for (let i = 1; i < frames.length; i += 1) {
       const f = frames[i]
       if (f.type.startsWith('message_')) {
-        for (const ev of app2.message(f, i + 1)) {
+        for (const ev of app2.message(f, i + 1).events) {
           if ((ev.type === 'text.delta' || ev.type === 'text.close') && 'id' in ev.item) {
             textIds.add(ev.item.id)
           }

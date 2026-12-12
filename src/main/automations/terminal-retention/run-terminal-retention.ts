@@ -16,6 +16,8 @@ export type RunTerminalRetentionDeps = {
   runTerminalAlive: (run: AutomationRun) => boolean
   /** True while the workspace layout still binds the run's pane to its PTY, as a sleep does to resume. */
   runPaneKept: (run: AutomationRun) => boolean
+  /** A run completes at its turn's end; shells it left, or the turn they wake, may still be working. */
+  runPaneHoldsLiveWork: (run: AutomationRun) => boolean
   /** Require fresh proof that only an idle shell remains in the PTY. */
   shellAloneAtPrompt: (run: AutomationRun) => Promise<boolean>
   /** Close only this run's pane and PTY; preserve user-created splits. */
@@ -56,7 +58,10 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
     if (deps.terminalClientUse(run) !== 'unused') {
       return false
     }
-    return run.status === 'completed' || (await deps.shellAloneAtPrompt(run))
+    return (
+      (run.status === 'completed' && !deps.runPaneHoldsLiveWork(run)) ||
+      (await deps.shellAloneAtPrompt(run))
+    )
   }
 
   const sweepAutomation = async (
