@@ -16,7 +16,7 @@ import {
 } from '../navigation/file-explorer-operation-owner'
 import { runFileExplorerExternalImport } from './file-explorer-import-executor'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { dropFileExplorerHistoryThrough, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
+import { getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
 
 export const FILE_EXPLORER_DROP_DIR_ATTRIBUTE = 'data-file-explorer-drop-dir'
 
