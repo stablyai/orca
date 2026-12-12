@@ -151,9 +151,8 @@ async function admitBotRequestMail(
     : null
   const landsIn = groupRequestChat(groupScope, args, target.name)
   // In a group the request lands in the target's chat in the room: the sending chat when it names itself.
-  const landsInOtherChat = groupScope ? landsIn !== acting.sessionId : namesOtherChat
   if (groupScope) {
-    check(landsInOtherChat)
+    check(landsIn !== acting.sessionId)
   }
   // Kept by uid: an item's number reads as a different item on a paired computer.
   const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
@@ -251,7 +250,7 @@ async function admitBotRequestMail(
       throw new OrchestrationError(recipient.code, recipient.message)
     }
     // The bot may have been paused or removed while the Chat was found.
-    check(landsInOtherChat)
+    check(groupScope ? landsIn !== acting.sessionId : namesOtherChat)
     runtimeBotGroups(runtime).assertPeerScope(groupScope)
     const mail = {
       id: messageId,
