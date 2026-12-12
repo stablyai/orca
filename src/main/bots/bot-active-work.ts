@@ -341,6 +341,7 @@ export function joinedTurnSections(
   const said = slots.filter(
     (section, index): section is BotActiveWorkSection =>
       section !== null &&
+      section.text.length > 0 &&
       (section.key !== NOTHING_LIVE_KEY ||
         (before[index]?.key ?? NOTHING_LIVE_KEY) !== NOTHING_LIVE_KEY)
   )
