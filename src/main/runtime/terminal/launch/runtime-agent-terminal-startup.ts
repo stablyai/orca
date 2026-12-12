@@ -34,7 +34,10 @@ import {
   agentLaunchProjectRuntime,
   resolveTerminalAgentLaunchRuntime
 } from './agent-launch-scope-runtime'
-import { resolveQoderTerminalCommand } from './qoder-terminal-command-resolution'
+import {
+  needsTerminalCommandResolution,
+  resolveAgentTerminalCommand
+} from './agent-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
@@ -137,8 +140,8 @@ export async function resolveAgentTerminalCreateOptions(
   if (!launch.launchAgent) {
     return launch
   }
-  const qoderLaunch = await resolveQoderLaunchCommand(launch, workspace, store, runtime)
-  return runtime ? { ...qoderLaunch, launchRuntime: runtime } : qoderLaunch
+  const resolvedLaunch = await resolveAgentLaunchAlias(launch, workspace, store, runtime)
+  return runtime ? { ...resolvedLaunch, launchRuntime: runtime } : resolvedLaunch
 }
 
 /** Desktop-selected account env overrides the launch plan; explicit caller env/accountEnv still wins. */
@@ -257,18 +260,18 @@ async function buildRuntimeAgentTerminalStartupOptions(
   }
 }
 
-/** Qoder ships under two command names; the launch runs whichever the machine that runs it has. */
-function resolveQoderLaunchCommand(
+/** Resolve alternate executable names on the host that will run the command. */
+function resolveAgentLaunchAlias(
   launch: TerminalCreateOptions,
   workspace: TerminalWorkspaceLaunchScope,
   store: RuntimeStore,
   runtime: AgentLaunchRuntime | undefined
 ): Promise<TerminalCreateOptions> {
-  if (launch.launchAgent !== 'qoder') {
+  if (!needsTerminalCommandResolution(launch.launchAgent)) {
     return Promise.resolve(launch)
   }
   if (workspace.connectionId) {
-    return resolveQoderTerminalCommand(launch, {
+    return resolveAgentTerminalCommand(launch, {
       connectionId: workspace.connectionId,
       shell: resolveStartupShell(remoteExecutionPlatform(workspace.path))
     })
@@ -291,7 +294,7 @@ function resolveQoderLaunchCommand(
     shellOverride: fact.pty.shellOverride,
     terminalWindowsWslDistro: fact.pty.terminalWindowsWslDistro
   })
-  return resolveQoderTerminalCommand(launch, {
+  return resolveAgentTerminalCommand(launch, {
     context: wsl ? { wslDistro: wsl.distro } : {},
     shell: agentLaunchQuotingShell(fact)
   })

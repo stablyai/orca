@@ -278,6 +278,12 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     workspaceSegments: null
   },
   {
+    id: 'openworkbuddy',
+    displayName: 'Aijentra Work',
+    globalSegments: null,
+    workspaceSegments: null
+  },
+  {
     id: 'reasonix',
     displayName: 'Reasonix',
     globalSegments: null,

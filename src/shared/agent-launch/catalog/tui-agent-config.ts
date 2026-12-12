@@ -185,14 +185,8 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     suppressOscColorQueryReplies: true
   },
   aider: { detectCmd: 'aider', promptInjectionMode: 'stdin-after-start' },
-  goose: {
-    detectCmd: 'goose',
-    promptInjectionMode: 'stdin-after-start'
-  },
-  amp: {
-    detectCmd: 'amp',
-    promptInjectionMode: 'stdin-after-start'
-  },
+  goose: { detectCmd: 'goose', promptInjectionMode: 'stdin-after-start' },
+  amp: { detectCmd: 'amp', promptInjectionMode: 'stdin-after-start' },
   kilo: {
     detectCmd: 'kilo',
     promptInjectionMode: 'stdin-after-start'
@@ -341,7 +335,13 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
-  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
+  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
+  // A positional task runs once and exits. Paste into the interactive session instead.
+  openworkbuddy: {
+    detectCmd: 'openworkbuddy',
+    detectCmdAliases: ['aijentrawork'],
+    promptInjectionMode: 'stdin-after-start'
+  }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(
