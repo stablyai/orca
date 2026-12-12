@@ -27921,6 +27921,24 @@
       "web": {
         "pairFromTerminal": "Para parear um telefone com este servidor, abra um terminal e execute `orca pair --mobile`."
       }
+    },
+    "botDock": {
+      "label": "Dock de bots",
+      "open": "Abrir {{bot}} · {{state}}",
+      "setting": {
+        "title": "Dock de bots",
+        "description": "Bots na borda da tela, acima de outros apps.",
+        "copy": "Mantém seus bots na borda da tela, acima de outros apps, com o estado que a barra lateral de Bots mostra. Passe o ponteiro para ver os nomes; clique em um bot para abri-lo no Orca. Nunca tira o teclado do app em que você está e não aparece sobre apps em tela cheia.",
+        "side": "Borda da tela",
+        "left": "Esquerda",
+        "right": "Direita"
+      },
+      "search": {
+        "bots": "bots",
+        "dock": "dock",
+        "alwaysOnTop": "sempre visível",
+        "desktop": "área de trabalho"
+      }
     }
   },
   "csv": {

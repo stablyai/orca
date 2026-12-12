@@ -26627,6 +26627,24 @@
       "web": {
         "pairFromTerminal": "Um ein Smartphone mit diesem Server zu koppeln, öffne ein Terminal und führe `orca pair --mobile` aus."
       }
+    },
+    "botDock": {
+      "label": "Bot-Dock",
+      "open": "{{bot}} öffnen · {{state}}",
+      "setting": {
+        "title": "Bot-Dock",
+        "description": "Bots am Bildschirmrand, über anderen Apps.",
+        "copy": "Hält deine Bots am Bildschirmrand, über anderen Apps, mit dem Status aus der Bots-Seitenleiste. Fahre darüber, um ihre Namen zu sehen; klicke auf einen Bot, um ihn in Orca zu öffnen. Es nimmt der App, in der du arbeitest, nie die Tastatur weg und erscheint nicht über Vollbild-Apps.",
+        "side": "Bildschirmrand",
+        "left": "Links",
+        "right": "Rechts"
+      },
+      "search": {
+        "bots": "bots",
+        "dock": "dock",
+        "alwaysOnTop": "immer im vordergrund",
+        "desktop": "desktop"
+      }
     }
   },
   "dashboardPopout": {

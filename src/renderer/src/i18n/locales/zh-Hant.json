@@ -26630,6 +26630,24 @@
       "web": {
         "pairFromTerminal": "若要將手機與此伺服器配對，請開啟終端機並執行 `orca pair --mobile`。"
       }
+    },
+    "botDock": {
+      "label": "Bot 停駐列",
+      "open": "開啟 {{bot}} · {{state}}",
+      "setting": {
+        "title": "Bot 停駐列",
+        "description": "在其他應用程式上方、螢幕邊緣顯示 bot。",
+        "copy": "將你的 bot 放在螢幕邊緣、其他應用程式上方，並顯示 Bots 側邊欄中的狀態。將指標移到上面可看到名稱；按一下 bot 即可在 Orca 中開啟。它不會搶走你正在使用的應用程式的鍵盤焦點，也不會顯示在全螢幕應用程式上方。",
+        "side": "螢幕邊緣",
+        "left": "左",
+        "right": "右"
+      },
+      "search": {
+        "bots": "bot",
+        "dock": "停駐列",
+        "alwaysOnTop": "最上層",
+        "desktop": "桌面"
+      }
     }
   },
   "dashboardPopout": {

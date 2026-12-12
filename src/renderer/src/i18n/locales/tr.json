@@ -26630,6 +26630,24 @@
       "web": {
         "pairFromTerminal": "Bu sunucuyla bir telefon eşleştirmek için bir terminal açın ve `orca pair --mobile` komutunu çalıştırın."
       }
+    },
+    "botDock": {
+      "label": "Bot Dock",
+      "open": "{{bot}} aç · {{state}}",
+      "setting": {
+        "title": "Bot Dock",
+        "description": "Botlar ekranın kenarında, diğer uygulamaların üstünde.",
+        "copy": "Botlarını ekranın kenarında, diğer uygulamaların üstünde tutar ve Botlar kenar çubuğundaki durumu gösterir. Adlarını görmek için üzerine gel; Orca'da açmak için bir bota tıkla. Çalıştığın uygulamanın klavyesini asla almaz ve tam ekran uygulamaların üstünde görünmez.",
+        "side": "Ekran kenarı",
+        "left": "Sol",
+        "right": "Sağ"
+      },
+      "search": {
+        "bots": "botlar",
+        "dock": "dock",
+        "alwaysOnTop": "her zaman üstte",
+        "desktop": "masaüstü"
+      }
     }
   },
   "dashboardPopout": {
