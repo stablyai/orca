@@ -78,6 +78,8 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
 
   it('outlives its slot when the chat ends before anything else looked for it', async () => {
     await agyStrandsLoginIn('chat-c')
+    // Left by a publish Orca quit in the middle of.
+    await writeFile(`${slotLogin('chat-c')}.orca-sharing`, '')
 
     expect(await stripAntigravitySessionSlotDir(join(slots, 'chat-c'), home)).toBe(true)
 

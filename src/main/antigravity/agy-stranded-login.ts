@@ -4,8 +4,9 @@
 // other agy reads. Orca publishes that login to agy's own token file, where the fallback of an agy
 // run outside Orca leaves it and every agy finds it.
 
-import { readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import {
   createAntigravityFileCredentialBackend,
   forcesAntigravityFileStore,
@@ -18,6 +19,9 @@ const TOKEN_FILE = 'antigravity-oauth-token'
 // Beside a login agy's shared stores already account for: Orca copied it in or published it. A
 // login without one is agy's own fallback write.
 const SHARED_MARKER = `${TOKEN_FILE}.orca-shared`
+// Written before a publish and renamed to the marker after it: a slot that can't take a marker is
+// never published from, and a publish cut short leaves the login still to recover.
+const PENDING_MARKER = `${TOKEN_FILE}.orca-sharing`
 
 type KeychainItem = 'present' | 'absent' | 'locked'
 
@@ -27,18 +31,42 @@ const mtimeMs = (path: string): Promise<number | null> =>
     () => null
   )
 
-export async function markAgyLoginShared(folder: string): Promise<void> {
-  await writeFile(join(folder, SHARED_MARKER), '', { flag: 'wx', mode: 0o600 }).catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code !== 'EEXIST') {
-        throw error
-      }
+const createEmpty = (path: string): Promise<void> =>
+  writeFile(path, '', { flag: 'wx', mode: 0o600 }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EEXIST') {
+      throw error
     }
-  )
+  })
+
+export function markAgyLoginShared(folder: string): Promise<void> {
+  return createEmpty(join(folder, SHARED_MARKER))
 }
 
 export async function unmarkAgyLoginShared(folder: string): Promise<void> {
-  await rm(join(folder, SHARED_MARKER), { force: true, maxRetries: 3 })
+  await Promise.all(
+    [SHARED_MARKER, PENDING_MARKER].map((marker) =>
+      rm(join(folder, marker), { force: true, maxRetries: 3 })
+    )
+  )
+}
+
+/** The folders of `folders` that `mark` succeeded in, in order. */
+async function markedFolders(
+  folders: readonly string[],
+  mark: (folder: string) => Promise<void>
+): Promise<string[]> {
+  const marked = await Promise.all(
+    folders.map((folder) =>
+      mark(folder).then(
+        () => folder,
+        (error: unknown) => {
+          console.warn("[antigravity] agy's login not marked as shared:", folder, error)
+          return null
+        }
+      )
+    )
+  )
+  return marked.filter((folder) => folder !== null)
 }
 
 async function strandedLogin(
@@ -78,57 +106,41 @@ export async function publishStrandedAgyLogin(
   if (process.platform !== 'darwin' || forcesAntigravityFileStore(process.env)) {
     return false
   }
-  try {
+  const target = join(userHome, '.gemini', 'antigravity-cli', TOKEN_FILE)
+  // One at a time, so a second check finds the first one's publish instead of racing it.
+  return inCredentialFileOrder(`${target}.stranded`, async () => {
     const stranded = (await Promise.all(folders.map(strandedLogin)))
       .filter((login) => login !== null)
       .sort((a, b) => b.writtenAt - a.writtenAt)
+      .map(({ folder }) => folder)
     if (stranded.length === 0) {
       return false
     }
-    const target = join(userHome, '.gemini', 'antigravity-cli', TOKEN_FILE)
     const item = (await mtimeMs(target)) === null ? await keychainItem() : 'present'
     if (item === 'locked') {
       return false
     }
-    // Marked first, and published only from a marked slot: a later sign-out is never undone from
-    // a login a running chat still keeps here.
-    const marked = (
-      await Promise.all(
-        stranded.map(({ folder }) =>
-          markAgyLoginShared(folder).then(
-            () => folder,
-            (error: unknown) => {
-              console.warn("[antigravity] agy's login not marked as shared:", folder, error)
-              return null
-            }
-          )
-        )
-      )
-    ).filter((folder) => folder !== null)
     if (item === 'present') {
+      await markedFolders(stranded, markAgyLoginShared)
       return false
     }
-    const contents = await newestWholeLogin(marked)
-    const published =
-      contents !== null &&
-      (await createAntigravityFileCredentialBackend(target)
-        .write(contents, null)
-        .then(
-          () => true,
-          (error: unknown) => {
-            console.warn("[antigravity] agy's stranded login not published:", error)
-            return false
-          }
-        ))
-    // Left for the next check, unless agy's token file was written meanwhile.
-    if (!published && (await mtimeMs(target)) === null) {
-      await Promise.all(marked.map(unmarkAgyLoginShared))
+    const pending = await markedFolders(stranded, (folder) =>
+      createEmpty(join(folder, PENDING_MARKER))
+    )
+    const contents = await newestWholeLogin(pending)
+    if (contents === null) {
+      return false
     }
-    return published
-  } catch (error) {
+    // Throws on a login written here since the check above.
+    await createAntigravityFileCredentialBackend(target).write(contents, null)
+    await markedFolders(pending, (folder) =>
+      rename(join(folder, PENDING_MARKER), join(folder, SHARED_MARKER))
+    )
+    return true
+  }).catch((error: unknown) => {
     console.warn("[antigravity] agy's stranded login not published:", error)
     return false
-  }
+  })
 }
 
 export const antigravitySessionSlotsRoot = (dataDirectory: string): string =>
