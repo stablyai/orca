@@ -10,6 +10,7 @@ import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '../../../../../shared/workspac
 import { parsePersistedAutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
 import {
   normalizeActivityGroupBy,
+  normalizeActivityInboxStatusFilter,
   normalizeThreadReadFilter
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
@@ -20,7 +21,7 @@ import {
 
 export function hydrateWorkspaceFilters(
   ui: PersistedUIState,
-  s: Pick<AppState, 'agentsVisibleHostIds' | 'agentsFilterRepoIds'>,
+  s: Pick<AppState, 'agentsVisibleHostIds' | 'agentsFilterRepoIds' | 'botsVisibleHostIds'>,
   validRepoIds: ReadonlySet<string>,
   {
     persistedFilterRepoIds,
@@ -62,6 +63,10 @@ export function hydrateWorkspaceFilters(
       s.agentsVisibleHostIds,
       normalizeVisibleExecutionHostIds(ui.agentsVisibleHostIds)
     ),
+    botsVisibleHostIds: preserveStringArrayIdentity(
+      s.botsVisibleHostIds,
+      normalizeVisibleExecutionHostIds(ui.botsVisibleHostIds)
+    ),
     agentsFilterRepoIds: preserveStringArrayIdentity(
       s.agentsFilterRepoIds,
       validRepoIds.size === 0
@@ -75,6 +80,7 @@ export function hydrateWorkspaceFilters(
     agentsCompactMode: ui.agentsCompactMode !== false,
     agentsShowSearch: ui.agentsShowSearch !== false,
     agentsReadFilter: normalizeThreadReadFilter(ui.agentsReadFilter),
-    agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy)
+    agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy),
+    activityInboxStatusFilter: normalizeActivityInboxStatusFilter(ui.activityInboxStatusFilter)
   }
 }

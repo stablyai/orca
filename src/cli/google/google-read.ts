@@ -17,7 +17,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
-import { callGoogle, googleCallParams } from './google-call'
+import { calendarTarget, callGoogle, googleCallParams } from './google-call'
 import {
   formatCalendarEvent,
   formatCalendarList,
@@ -89,7 +89,7 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
     const page = getOptionalStringFlag(flags, 'page')
     const result = await callGoogle<CalendarListView>(client, 'google.calendar.list', {
       ...googleCallParams(flags),
-      ...optional('calendar'),
+      ...calendarTarget(flags),
       ...optional('from'),
       ...optional('to'),
       ...(page ? { pageToken: page } : {})
@@ -97,11 +97,10 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatCalendarList)
   },
   'calendar get': async ({ flags, client, json }) => {
-    const calendar = getOptionalStringFlag(flags, 'calendar')
     const result = await callGoogle<CalendarEventView>(client, 'google.calendar.get', {
       ...googleCallParams(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
-      ...(calendar ? { calendar } : {})
+      ...calendarTarget(flags)
     })
     printResult(result, json, formatCalendarEvent)
   },

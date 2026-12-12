@@ -1,3 +1,4 @@
+import { frameDrawnServerTabOfPage } from './frame-drawn-server-browser-tab'
 import { RemoteBrowserPageSession } from './remote-browser-page-session'
 import { RemoteBrowserPagePrompts } from './remote-browser-page-prompts'
 import { RemoteBrowserHostContextMenus } from './remote-browser-host-context-menus'
@@ -5,6 +6,7 @@ import { openRemoteBrowserScreencastStream } from './remote-browser-screencast-s
 import { assertRemoteBrowserScreencastSupported } from './remote-browser-screencast-control'
 import { RemoteBrowserStreamRestartScheduler } from './remote-browser-stream-restart-scheduler'
 import { RemoteBrowserStreamLiveness } from './remote-browser-stream-liveness'
+import { RemoteBrowserViewportUpdateTracker } from './remote-browser-viewport-update-tracker'
 import { createRemoteBrowserStreamRestartAttempt } from './remote-browser-stream-restart-attempt'
 import {
   REMOTE_BROWSER_STREAM_LIVE,
@@ -22,11 +24,9 @@ import {
 } from './remote-browser-stream-errors'
 import {
   toOperationToken,
-  areRemoteViewportSizesNear,
   RemoteBrowserOperationTokens,
   type RemoteBrowserStreamSubscription,
-  type RemoteBrowserStreamToken,
-  type RemoteBrowserViewportSize
+  type RemoteBrowserStreamToken
 } from './remote-browser-stream-tokens'
 import type { RemoteBrowserStreamLifecycleDeps } from './remote-browser-stream-lifecycle-deps'
 
@@ -38,13 +38,19 @@ export class RemoteBrowserStreamLifecycle {
   readonly hostContextMenus = new RemoteBrowserHostContextMenus()
   private readonly restartScheduler: RemoteBrowserStreamRestartScheduler
   private subscription: RemoteBrowserStreamSubscription | null = null
-  private streamViewportSize: RemoteBrowserViewportSize | null = null
+  private readonly viewportUpdates: RemoteBrowserViewportUpdateTracker
   private readonly liveness = new RemoteBrowserStreamLiveness()
   private status: RemoteBrowserStreamStatus = REMOTE_BROWSER_STREAM_IDLE
 
   constructor(private readonly deps: RemoteBrowserStreamLifecycleDeps) {
     this.tokens = new RemoteBrowserOperationTokens(deps.identity)
-    this.session = new RemoteBrowserPageSession({ ...deps, tokens: this.tokens })
+    const joins = { frameDrawnServerTab: frameDrawnServerTabOfPage }
+    this.session = new RemoteBrowserPageSession({ ...joins, ...deps, tokens: this.tokens })
+    this.viewportUpdates = new RemoteBrowserViewportUpdateTracker(
+      (token) =>
+        this.tokens.isCurrentStreamToken(token) &&
+        void this.deps.syncViewport(token.remotePageId).catch(() => {})
+    )
     // Attempts can end before ready without throwing; exhaustion still needs a notice containing Reconnect.
     this.restartScheduler = new RemoteBrowserStreamRestartScheduler(undefined, () =>
       this.setStatus(
@@ -61,7 +67,7 @@ export class RemoteBrowserStreamLifecycle {
   }
 
   forgetStreamViewportSize(): void {
-    this.streamViewportSize = null
+    this.viewportUpdates.reset()
   }
 
   open(): () => void {
@@ -86,10 +92,10 @@ export class RemoteBrowserStreamLifecycle {
         if (!ensured || cancelled || !tokens.isCurrent(operationToken)) {
           return
         }
-        const { pageId, tab: initialTab } = ensured
+        const { pageId } = ensured
         const pageToken = { ...operationToken, remotePageId: pageId }
-        if (initialTab) {
-          this.session.captureTabInfoAdmission(pageToken).apply(initialTab)
+        if (ensured.tab) {
+          ensured.tabAdmission.apply(ensured.tab)
         } else {
           let readFailed = false
           await this.session.refreshTabInfo(pageToken, {
@@ -137,36 +143,28 @@ export class RemoteBrowserStreamLifecycle {
 
   // Prefer in-place binary viewport updates when the host supports them; fall back to restarting older streams.
   restartForViewport(pageId: string): boolean {
-    const current = this.subscription
-    const nextViewportSize = this.deps.readViewportSize()
-    if (
-      !current ||
-      current.token.remotePageId !== pageId ||
-      !nextViewportSize ||
-      areRemoteViewportSizesNear(this.streamViewportSize, nextViewportSize) ||
-      !this.tokens.isCurrentStreamToken(current.token)
-    ) {
-      return false
-    }
-    if (current.updateViewport?.(nextViewportSize, this.deps.getDeviceScaleFactor())) {
-      this.streamViewportSize = nextViewportSize
-      // In-place updates emit no `ready`, so re-sync CSS viewport even when preset size stays identical.
-      void this.deps.syncViewport(pageId).catch(() => {})
-      return true
-    }
-    this.retireInFlightWork()
-    this.streamViewportSize = null
-    const restartToken = this.tokens.createOperationToken(pageId)
-    this.setStatus(REMOTE_BROWSER_STREAM_OPENING)
-    current.unsubscribe()
-    void this.startStream(pageId)
-      .then((subscription) => subscription && this.adoptSubscription(subscription))
-      .catch((error: unknown) => {
-        if (restartToken && this.tokens.isCurrent(restartToken)) {
-          this.reportStreamFailure(error, pageId)
-        }
-      })
-    return true
+    return this.viewportUpdates.requestUpdate({
+      current: this.subscription,
+      pageId,
+      nextViewportSize: this.deps.readViewportSize(),
+      deviceScaleFactor: this.deps.getDeviceScaleFactor(),
+      isCurrentSubscription: (sub) =>
+        this.subscription === sub && this.tokens.isCurrentStreamToken(sub.token),
+      onFallback: (current) => {
+        this.retireInFlightWork()
+        this.viewportUpdates.reset()
+        const restartToken = this.tokens.createOperationToken(pageId)
+        this.setStatus(REMOTE_BROWSER_STREAM_OPENING)
+        current.unsubscribe()
+        void this.startStream(pageId).then(
+          (sub) => sub && this.adoptSubscription(sub),
+          (error: unknown) =>
+            restartToken &&
+            this.tokens.isCurrent(restartToken) &&
+            this.reportStreamFailure(error, pageId)
+        )
+      }
+    })
   }
 
   abandonRemotePage(): void {
@@ -175,22 +173,17 @@ export class RemoteBrowserStreamLifecycle {
     this.session.cancelTabInfoRefresh()
   }
 
-  // Unmount: retire in-flight work without unsubscribing, which the stream effect's own teardown owns.
+  // Unmount: retire in-flight work and unsubscribe any active stream (idempotent if stream cleanup already ran).
   dispose(): void {
-    this.tokens.supersedeOperations()
-    this.tokens.supersedeStream()
-    this.tokens.releaseStreamToken()
-    this.streamViewportSize = null
-    this.liveness.clear()
-    this.restartScheduler.cancel()
+    this.retireInFlightWork()?.unsubscribe()
+    this.viewportUpdates.reset()
     this.session.cancelTabInfoRefresh()
   }
 
   // Retire pending work and return the displaced subscription for caller-owned teardown.
   private retireInFlightWork(): RemoteBrowserStreamSubscription | null {
-    this.tokens.supersedeOperations()
-    this.tokens.supersedeStream()
-    this.tokens.releaseStreamToken()
+    this.tokens.retireAll()
+    this.viewportUpdates.clearPending()
     this.liveness.clear()
     const previous = this.subscription
     this.subscription = null
@@ -228,7 +221,7 @@ export class RemoteBrowserStreamLifecycle {
     if (!tokens.isCurrent(operationToken)) {
       return null
     }
-    this.streamViewportSize = viewportSize
+    this.viewportUpdates.setConfirmed(viewportSize)
     const token = tokens.claimStreamToken(operationToken, pageId)
     const admitsTabInfo = this.session.captureTabInfoAdmission(toOperationToken(token))
     // Treat a silent host as a drop so it spends the same bounded retry budget.
@@ -265,7 +258,16 @@ export class RemoteBrowserStreamLifecycle {
             this.setStatus(remoteBrowserStreamStopped(remoteBrowserStreamLostNotice()))
           },
           onPageMissing: () => deps.closeMissingRemotePage(pageId),
-          onFrame: (bytes) => deps.handleFrameBytes(token, bytes),
+          onFrame: (bytes) => {
+            this.viewportUpdates.confirmFromFrame(token, bytes)
+            deps.handleFrameBytes(token, bytes)
+          },
+          onViewportUpdated: (event) => this.viewportUpdates.confirmFromEvent(token, event),
+          onViewportUpdateFailed: (event) => {
+            if (this.viewportUpdates.failFromEvent(token, event)) {
+              this.handleStreamClosed(token, true)
+            }
+          },
           ...deps.viewerEvents,
           hostContextMenus: this.hostContextMenus,
           onClosed: () => this.handleStreamClosed(token, true),
@@ -293,7 +295,7 @@ export class RemoteBrowserStreamLifecycle {
     const current = this.subscription
     this.subscription = null
     this.tokens.releaseStreamToken()
-    this.streamViewportSize = null
+    this.viewportUpdates.reset()
     if (restart) {
       this.setStatus(remoteBrowserStreamRetrying(null))
       current?.unsubscribe()

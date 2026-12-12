@@ -1,3 +1,4 @@
+import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
 import type {
   RuntimeEditorTabReveal,
@@ -88,6 +89,9 @@ export type UiCommandEventApi = {
   set: (args: Partial<PersistedUIState>) => Promise<void>
   /** Unlike web set, rejects transport failures so the diff writer retries unacknowledged patches. */
   setWithAck?: (args: Partial<PersistedUIState>) => Promise<void>
+  /** Activity marks per key, so another device's change to a different key is never overwritten. Desktop only. */
+  /** `live`: the panes open in this window, sent near the cap so eviction keeps their marks. */
+  patchActivityMarks?: (patch: ActivityMarkPatch, live?: readonly string[]) => Promise<void>
   recordFeatureInteraction: (id: FeatureInteractionId) => Promise<PersistedUIState>
   onStateChanged: (callback: (ui: PersistedUIState) => void) => () => void
   onOpenSettings: (callback: () => void) => () => void
@@ -176,7 +180,6 @@ export type UiCommandEventApi = {
   ) => () => void
   onHardReloadBrowserPage: (callback: (target: BrowserPageCommandTarget) => void) => () => void
   onCloseActiveTab: (callback: (payload?: CloseActiveTabPayload) => void) => () => void
-  onCloseFloatingItem: (callback: (payload: { sourceId: string }) => void) => () => void
   onSelectFloatingIndex: (callback: (payload: { index: number }) => void) => () => void
   onSwitchRecentTab: (callback: () => void) => () => void
   onCtrlTabKeyDown: (callback: (data: { shiftKey: boolean }) => void) => () => void
@@ -265,6 +268,8 @@ export type UiCommandEventApi = {
       paneKey?: string
       /** A notification click authorizes revealing the tab. */
       userInitiated?: boolean
+      /** The host selects a chat in its own worktree without showing that worktree. */
+      inPlace?: boolean
     }) => void
   ) => () => void
   onCloseSessionTab: (callback: (data: { tabId: string; worktreeId: string }) => void) => () => void

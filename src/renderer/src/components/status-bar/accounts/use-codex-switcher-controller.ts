@@ -17,7 +17,7 @@ import {
   useWindowsTerminalCapabilities
 } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { getOwnerAccountRows } from './owner-account-rows'
-import { getCodexAccountSyncKey } from './provider-account-sync-key'
+import { getCodexAccountSyncKey, getCodexSwitcherSettings } from './provider-account-sync-key'
 import {
   getCodexStatusRuntimeKey,
   getStatusBarPreferredWslDistro,
@@ -34,6 +34,7 @@ import {
 } from './status-bar-codex-accounts'
 import { signInCodexAccount } from './codex-sign-in-action'
 import { useCodexResetAction } from './use-codex-reset-action'
+import { canOfferReset } from '../usage/usage-row-actions'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 
 const EMPTY_CODEX_ACCOUNTS: CodexRateLimitAccountsState = emptyCodexAccountsState()
@@ -41,7 +42,8 @@ const EMPTY_CODEX_ACCOUNTS: CodexRateLimitAccountsState = emptyCodexAccountsStat
 export function useCodexSwitcherController(
   codex: ProviderRateLimits,
   ownerUsage: OwnerUsageRateLimits,
-  owner: AccountOwner
+  owner: AccountOwner,
+  checkHostSupport = false
 ) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -56,13 +58,15 @@ export function useCodexSwitcherController(
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
   const refreshCodexRateLimitsForTarget = useAppStore((s) => s.refreshCodexRateLimitsForTarget)
   const fetchInactiveCodexAccountUsage = useAppStore((s) => s.fetchInactiveCodexAccountUsage)
-  const settings = useAppStore((s) => s.settings)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const settings = useAppStore((s) => getCodexSwitcherSettings(s.settings))
   const { target: runtimeTarget, wslHostDistro } = owner
   const activeRuntimeEnvironmentId = runtimeTargetEnvironmentId(runtimeTarget)
   const hasActiveRuntimeEnvironment = activeRuntimeEnvironmentId !== null
+  const runtimeEnvironments = useAppStore((s) =>
+    hasActiveRuntimeEnvironment ? s.runtimeEnvironments : null
+  )
   const providerAccountHostLabel = hasActiveRuntimeEnvironment
-    ? (runtimeEnvironments.find((environment) => environment.id === activeRuntimeEnvironmentId)
+    ? (runtimeEnvironments?.find((environment) => environment.id === activeRuntimeEnvironmentId)
         ?.name ?? t('auto.components.status.bar.StatusBar.remoteServerLabel', 'Remote server'))
     : undefined
   const windowsTerminalCapabilities = useWindowsTerminalCapabilities(
@@ -228,12 +232,18 @@ export function useCodexSwitcherController(
   const selectedGroup =
     switchGroups.find((group) => group.key === accountRuntimeKey) ?? switchGroups[0]
   const activeTarget = selectedGroup?.targets.find((target) => target.active)
+  const isHostResetEligible = wslHostDistro === null && codexTarget.runtime !== 'wsl'
+  const mayOfferRowReset =
+    checkHostSupport &&
+    canOfferReset(codex, {
+      canRedeemReset: isHostResetEligible && (codex.rateLimitResetCredits?.availableCount ?? 0) > 0
+    })
   const reset = useCodexResetAction(
     codex,
     activeRuntimeEnvironmentId,
     hasActiveRuntimeEnvironment ? ownerUsage.accounts : null,
-    open,
-    wslHostDistro === null && codexTarget.runtime !== 'wsl'
+    open || mayOfferRowReset,
+    isHostResetEligible
   )
 
   return {

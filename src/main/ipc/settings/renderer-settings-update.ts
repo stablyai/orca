@@ -21,9 +21,12 @@ export function sanitizeRendererSettingsUpdate(
   delete sanitizedArgs.pluginConsents
   delete sanitizedArgs.disabledPlugins
   delete sanitizedArgs.pluginExternalHostGrants
-  // Main-owned: the frozen Floating Workspace cohort and its one-shot stamp are written only on load.
+  // Main-owned: frozen rollout cohorts and one-shot stamps are written only on load.
   delete sanitizedArgs.floatingWorkspaceInSettings
   delete sanitizedArgs.floatingTerminalDefaultedForAllUsers
+  delete sanitizedArgs.worktreeCardStyleInSettings
+  delete sanitizedArgs.workspaceBoardAvailable
+  delete sanitizedArgs.orcaChatHistoryNoticeEligible
   // Telemetry identity, consent, and cohorts are main-owned.
   delete sanitizedArgs.telemetry
   if (

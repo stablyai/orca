@@ -26,6 +26,7 @@ import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { useBotStatusWorkers } from '@/lib/bot-own-work'
 import { useBotWorkspaceOrder } from './use-bot-workspace-order'
 import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
 import { useBotWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
@@ -51,6 +52,54 @@ export type BotSidebarEntryDrag = {
   /** How far this row slides to open the drop gap. */
   offset: number
   onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
+}
+
+type SleepingStateInput = Parameters<typeof selectIsSleepingWorktree>[0]
+
+function createSleepingIdsSelector(
+  hideSleeping: boolean,
+  ordered: readonly Worktree[],
+  activeLine: Worktree | undefined
+): (s: SleepingStateInput) => string {
+  let prevUnified: unknown
+  let prevSleptAt: unknown
+  let prevTabs: unknown
+  let prevPtys: unknown
+  let prevBrowser: unknown
+  let prevStatus: unknown
+  let prevEpoch: number | undefined
+  let cached = ''
+  return (s: SleepingStateInput): string => {
+    if (!hideSleeping) {
+      return ''
+    }
+    if (
+      s.unifiedTabsByWorktree === prevUnified &&
+      s.structuredChatSleptAtByPaneKey === prevSleptAt &&
+      s.tabsByWorktree === prevTabs &&
+      s.ptyIdsByTabId === prevPtys &&
+      s.browserTabsByWorktree === prevBrowser &&
+      s.agentStatusEpoch === prevEpoch &&
+      s.agentStatusByPaneKey === prevStatus
+    ) {
+      return cached
+    }
+    prevUnified = s.unifiedTabsByWorktree
+    prevSleptAt = s.structuredChatSleptAtByPaneKey
+    prevTabs = s.tabsByWorktree
+    prevPtys = s.ptyIdsByTabId
+    prevBrowser = s.browserTabsByWorktree
+    prevStatus = s.agentStatusByPaneKey
+    prevEpoch = s.agentStatusEpoch
+    let result = ''
+    for (const worktree of ordered) {
+      if (worktree !== activeLine && selectIsSleepingWorktree(s, worktree.id)) {
+        result = result ? `${result}\n${worktree.id}` : worktree.id
+      }
+    }
+    cached = result
+    return cached
+  }
 }
 
 export function BotSidebarEntry({
@@ -84,7 +133,7 @@ export function BotSidebarEntry({
       : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
   )
   const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
-  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(home)
+  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(bot, home)
   const ordered = useBotWorkspaceOrder(childWorktrees)
   // The open workspace's line, or the line it is nested under, so that line stays listed too.
   const activeLine = useMemo(() => {
@@ -98,15 +147,12 @@ export function BotSidebarEntry({
       : undefined
   }, [ordered, lineageChildrenByParentIdentity, activeWorktreeId, activeHostId])
   const hideSleeping = useAppStore((s) => s.botSidebarView.hideSleepingWorkers)
-  // Joined ids keep the selector's result stable between unrelated store writes.
-  const sleepingIds = useAppStore((s) =>
-    hideSleeping
-      ? ordered
-          .filter((worktree) => worktree !== activeLine && selectIsSleepingWorktree(s, worktree.id))
-          .map((worktree) => worktree.id)
-          .join('\n')
-      : ''
+  // Memoize against the sleep-state slices so unrelated store writes return in O(1) without allocating.
+  const selectSleepingIds = useMemo(
+    () => createSleepingIdsSelector(hideSleeping, ordered, activeLine),
+    [hideSleeping, ordered, activeLine]
   )
+  const sleepingIds = useAppStore(selectSleepingIds)
   const workspaces = useMemo(() => {
     if (!sleepingIds) {
       return ordered
@@ -114,7 +160,12 @@ export function BotSidebarEntry({
     const sleeping = new Set(sleepingIds.split('\n'))
     return ordered.filter((worktree) => !sleeping.has(worktree.id))
   }, [ordered, sleepingIds])
-  const workspaceIds = useMemo(() => workspaces.map((worktree) => worktree.id), [workspaces])
+  // The fold lists every worker; its counts are the viewer's own work alone.
+  const statusWorkspaces = useBotStatusWorkers(bot, workspaces)
+  const workspaceIds = useMemo(
+    () => statusWorkspaces.map((worktree) => worktree.id),
+    [statusWorkspaces]
+  )
   const entryKey = botSidebarEntryKey(bot)
   useEffect(() => {
     setBotSidebarChildren(entryKey, { workspaces: workspaces.length > 0, available: !offline })

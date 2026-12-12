@@ -1,3 +1,4 @@
+import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { ipcRenderer } from 'electron'
 import {
   RUNTIME_HOST_STATUS_CHANNEL,
@@ -11,6 +12,10 @@ import type {
   RuntimeEnvironmentRemoval
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+import {
+  BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL,
+  type BrowserClientHostViewerChangedEvent
+} from '../../../shared/browser/client-hosting/browser-client-host-placement'
 import { RUNTIME_ENVIRONMENT_DIAGNOSTICS_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-diagnostics'
 import { RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-catalog-channel'
 import {
@@ -32,6 +37,8 @@ export const runtimeEnvironmentsApi = {
     ipcRenderer.invoke('runtimeEnvironments:desktopCreatedChatIds'),
   getStatusSnapshots: (): Promise<RuntimeHostStatusSnapshot[]> =>
     ipcRenderer.invoke('runtimeEnvironments:getStatusSnapshots'),
+  listRelayedWslHosts: (): Promise<RelayedWslHostMachine[]> =>
+    ipcRenderer.invoke('runtimeEnvironments:listRelayedWslHosts'),
   onStatusChanged: (callback: (snapshot: RuntimeHostStatusSnapshot) => void): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
@@ -63,6 +70,8 @@ export const runtimeEnvironmentsApi = {
     pairingCode: string
   }): Promise<VerifyAndAddRuntimeEnvironmentResult> =>
     ipcRenderer.invoke('runtimeEnvironments:repairFromPairingCode', args),
+  bindTeammateView: (args: { view: string; environmentId: string }): Promise<void> =>
+    ipcRenderer.invoke('runtimeEnvironments:bindTeammateView', args),
   resolve: (args: { selector: string }): Promise<PublicKnownRuntimeEnvironment> =>
     ipcRenderer.invoke('runtimeEnvironments:resolve', args),
   remove: (args: { selector: string }): Promise<RuntimeEnvironmentRemoval> =>
@@ -113,6 +122,16 @@ export const runtimeEnvironmentsApi = {
   },
   prepareBrowserClientHostPlacement: (args) =>
     ipcRenderer.invoke('runtimeEnvironments:prepareBrowserClientHostPlacement', args),
+  browserClientHostViewer: (environmentId) =>
+    ipcRenderer.invoke('runtimeEnvironments:browserClientHostViewer', environmentId),
+  onBrowserClientHostViewerChanged: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: BrowserClientHostViewerChangedEvent
+    ): void => callback(data)
+    ipcRenderer.on(BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL, listener)
+  },
   retryConnectionsNow: (): Promise<void> =>
     ipcRenderer.invoke('runtimeEnvironments:retryConnectionsNow'),
   call: (args: {
@@ -120,6 +139,7 @@ export const runtimeEnvironmentsApi = {
     method: string
     params?: unknown
     timeoutMs?: number
+    responseTimeoutMs?: number
     expectedEnvironmentPairingRevision?: number
     expectedEnvironmentRuntimeId?: string
     background?: boolean

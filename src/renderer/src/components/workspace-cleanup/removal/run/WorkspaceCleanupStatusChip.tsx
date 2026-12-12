@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { AlertCircle, Check } from 'lucide-react'
+import { AlertCircle, Check, InfoIcon } from 'lucide-react'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '@/components/status-bar/composition/status-bar-context-menu-policy'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,7 +10,7 @@ import {
   getWorkspaceCleanupRunPhase,
   useWorkspaceCleanupRunStore
 } from './workspace-cleanup-run-store'
-import { getWorkspaceCleanupRunFinishedTitle } from './workspace-cleanup-run-view'
+import { getWorkspaceCleanupChipFinishedLabel } from './workspace-cleanup-run-view'
 
 const RING_RADIUS = 4.5
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
@@ -50,7 +50,7 @@ function ProgressRing({ progress }: { progress: number }): React.JSX.Element {
   )
 }
 
-/** Status-bar chip shown while the delete progress card is minimized; click restores the card. */
+/** Status-bar chip shown for the whole delete run; click toggles the progress card. */
 export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
   const t = useTranslate()
   const run = useWorkspaceCleanupRunStore((s) => s.run)
@@ -60,10 +60,12 @@ export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
   const dialogOpen = useAppStore((s) => s.activeModal === 'workspace-cleanup')
   const [fading, setFading] = useState(false)
 
-  const visible = run !== null && minimized && !dialogOpen
-  const running = run !== null && getWorkspaceCleanupRunPhase(run) === 'running'
-  const counts = run !== null ? getWorkspaceCleanupRunCounts(run) : null
-  const cleanFinish = visible && !running && counts !== null && counts.failed === 0
+  // Why: the open dialog already scans every row per update; a hidden chip must not scan them again.
+  const shownRun = dialogOpen ? null : run
+  const expanded = !minimized
+  const running = shownRun !== null && getWorkspaceCleanupRunPhase(shownRun) === 'running'
+  const counts = shownRun !== null ? getWorkspaceCleanupRunCounts(shownRun) : null
+  const cleanFinish = minimized && !running && counts !== null && counts.failed === 0
   const runId = run?.id ?? null
 
   useEffect(() => {
@@ -83,7 +85,7 @@ export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
     }
   }, [cleanFinish, runId, dismissRun])
 
-  if (!visible || counts === null) {
+  if (counts === null) {
     return null
   }
 
@@ -92,7 +94,8 @@ export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
     total: counts.total
   })
   const runningTitle = t('components.workspace.cleanup.runCard.title', 'Deleting workspaces')
-  const finishedTitle = getWorkspaceCleanupRunFinishedTitle(t, counts)
+  const finishedTitle = getWorkspaceCleanupChipFinishedLabel(t, counts)
+  const keptOnly = counts.failed === 0 && counts.deleted === 0 && counts.kept > 0
   const ariaLabel = running
     ? t(
         'components.workspace.cleanup.runCard.restoreAria',
@@ -107,22 +110,27 @@ export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
   return (
     <>
       {/* Preserves the card's live status announcements at start and finish while minimized. */}
-      <span role="status" className="sr-only">
-        {running ? runningTitle : finishedTitle}
-      </span>
+      {minimized ? (
+        <span role="status" className="sr-only">
+          {running ? runningTitle : finishedTitle}
+        </span>
+      ) : null}
       <Tooltip>
         <TooltipTrigger asChild>
           <button
             type="button"
             data-workspace-cleanup-chip=""
             data-fading={fading ? '' : undefined}
+            aria-pressed={expanded}
             {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
             className={cn(
-              '-ms-1 inline-flex h-[18px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-foreground/[0.06] px-1.5 text-muted-foreground transition-[color,background-color,opacity] duration-300 hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+              '-ms-1 inline-flex h-[18px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-transparent bg-foreground/[0.06] px-1.5 text-muted-foreground transition-[color,background-color,border-color,opacity] duration-300 hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+              expanded &&
+                'border-foreground/15 bg-foreground/[0.12] text-foreground hover:bg-foreground/[0.16]',
               fading && 'opacity-0'
             )}
             aria-label={ariaLabel}
-            onClick={() => setMinimized(false)}
+            onClick={() => setMinimized(expanded)}
           >
             {running ? (
               <ProgressRing progress={counts.total === 0 ? 0 : counts.settled / counts.total} />
@@ -131,6 +139,8 @@ export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
                 className="size-3 shrink-0 text-status-warning-text"
                 aria-hidden="true"
               />
+            ) : keptOnly ? (
+              <InfoIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
             ) : (
               <Check className="size-3 shrink-0 text-status-success" aria-hidden="true" />
             )}

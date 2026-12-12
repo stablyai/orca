@@ -1,17 +1,30 @@
 // What a paired client reads and may write of this host's settings.
 
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { HostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
+import type {
+  HostOwnedSettings,
+  ReportedHostOwnedSettings
+} from '../../../../shared/settings/host-owned-settings'
 import type { VoiceSettings } from '../../../../shared/speech/speech-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import {
+  mergeWorkspaceCleanupRulesInput,
+  type WorkspaceCleanupRules,
+  type WorkspaceCleanupRulesInput
+} from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { legacyLaunchTextUpdates } from '../../../../shared/agent-launch/choices/agent-launch-permission-updates'
+import { getDefaultNotificationSettings } from '../../../../shared/notifications/notification-settings-defaults'
+import type {
+  HostNotificationSettings,
+  NotificationSettings
+} from '../../../../shared/notifications/notification-settings-types'
 import type { SourceControlAiActionDefaults } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { HostNotificationSettings } from '../../../../shared/notifications/notification-settings-types'
 import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
   | 'defaultTuiAgent'
+  | 'defaultWorktreeHostId'
   | 'newWorkspaceSetupOnly'
   | 'disabledTuiAgents'
   | 'agentCmdOverrides'
@@ -20,6 +33,7 @@ export type RuntimeClientSettings = Pick<
   | 'agentStatusHooksEnabled'
   | 'claudeSubagentNavigationEnabled'
   | 'terminalCopyTrimsGutter'
+  | 'terminalScrollOnUserInput'
   | 'terminalScrollbackRows'
   | 'terminalWordSeparator'
   | 'defaultTaskSource'
@@ -29,6 +43,8 @@ export type RuntimeClientSettings = Pick<
   | 'defaultLinearTeamSelection'
   | 'githubProjects'
   | 'experimentalNewWorktreeCardStyle'
+  | 'experimentalWorktreeCardV2'
+  | 'worktreeCardStyleInSettings'
   | 'worktreeCardDetailsRow'
   | 'compactWorktreeCards'
   | 'minimaxGroupId'
@@ -36,9 +52,7 @@ export type RuntimeClientSettings = Pick<
   | 'minimaxEndpoint'
   | 'zcodePlanSite'
   | 'prBotAuthorOverrides'
-  | 'artifactSharingEnabled'
   | 'worktreeVisibilityDefaults'
-  | 'agentSkillSharingEnabled'
   | 'machineName'
   | 'nativeChatPermissionMode'
   | 'nativeChatQueueFollowUps'
@@ -50,6 +64,8 @@ export type RuntimeClientSettings = Pick<
   | 'newTabMenuLayout'
   | 'floatingTerminalNewTabMenuLayout'
 > & {
+  /** Present on hosts that accept paired edits to their artifact publishing setting. */
+  artifactSharingBlockedByTeam?: boolean
   /** Always set; older hosts omit it, so clients must not write it to them (settings.update is strict). */
   workspaceCleanupPolicy: WorkspaceCleanupRules
   hostSettingOverrides: RuntimeHostDisplayLabelOverrides
@@ -63,7 +79,7 @@ export type RuntimeClientSettings = Pick<
   /** Where a phone's Linear account setup goes (the "New projects open on" host); the phone reads it once
    *  when setup starts so a later change cannot move the key. Absent on older hosts. */
   trackerAccountHost: ExecutionHostId
-} & HostOwnedSettings
+} & ReportedHostOwnedSettings
 
 export type HostTerminalThemeSettingKey =
   | 'terminalThemeDark'
@@ -76,10 +92,11 @@ const HOST_TERMINAL_THEME_SETTING_KEYS: readonly HostTerminalThemeSettingKey[] =
   'terminalUseSeparateLightTheme'
 ]
 
-/** Generic settings.update replies omit host terminal themes unless updated, so v1.4.284 paired web tabs keep browser-local themes. */
+/** Generic settings.update replies omit host terminal themes unless updated, so v1.4.284 paired web tabs keep browser-local themes.
+ *  Scroll to Bottom on Input is read-only for paired clients, so update replies never carry it and older web tabs keep their own. */
 export type RuntimeClientSettingsUpdateReply = Omit<
   RuntimeClientSettings,
-  HostTerminalThemeSettingKey
+  HostTerminalThemeSettingKey | 'terminalScrollOnUserInput'
 > &
   Partial<Pick<RuntimeClientSettings, HostTerminalThemeSettingKey>>
 
@@ -87,15 +104,16 @@ export function projectRuntimeClientSettingsUpdateReply(
   reply: RuntimeClientSettings,
   updates: RuntimeClientSettingsUpdate
 ): RuntimeClientSettingsUpdateReply {
+  const { terminalScrollOnUserInput: _terminalScrollOnUserInput, ...replyWithoutScroll } = reply
   if (HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)) {
-    return reply
+    return replyWithoutScroll
   }
   const {
     terminalThemeDark: _terminalThemeDark,
     terminalThemeLight: _terminalThemeLight,
     terminalUseSeparateLightTheme: _terminalUseSeparateLightTheme,
     ...replyWithoutTerminalThemes
-  } = reply
+  } = replyWithoutScroll
   return replyWithoutTerminalThemes
 }
 
@@ -127,6 +145,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'defaultLinearTeamSelection'
   | 'githubProjects'
   | 'experimentalNewWorktreeCardStyle'
+  | 'experimentalWorktreeCardV2'
   | 'worktreeCardDetailsRow'
   | 'compactWorktreeCards'
   | 'minimaxGroupId'
@@ -140,10 +159,58 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'nativeChatResumeWorkOnRestart'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
-  | 'nativeChatAutoName'
   | 'antigravityChatNaming'
-  | 'workspaceCleanupPolicy'
   | 'prAutoRefresh'
   | 'newTabMenuLayout'
   | 'floatingTerminalNewTabMenuLayout'
-> & { hostNotifications?: Partial<HostNotificationSettings> } & Partial<HostOwnedSettings>
+> & {
+  workspaceCleanupPolicy?: WorkspaceCleanupRulesInput
+  hostNotifications?: Partial<HostNotificationSettings>
+} & Partial<HostOwnedSettings>
+
+export function projectHostNotificationSettings(
+  settings: NotificationSettings = getDefaultNotificationSettings()
+): RuntimeClientSettings['hostNotifications'] {
+  const { enabled, agentTaskComplete, agentNeedsInput, terminalBell } = settings
+  return { enabled, agentTaskComplete, agentNeedsInput, terminalBell }
+}
+
+export function buildRuntimeClientSettingsPatch(
+  beforeSettings: Parameters<typeof legacyLaunchTextUpdates>[0] &
+    Pick<Partial<GlobalSettings>, 'workspaceCleanupPolicy' | 'notifications'>,
+  updates: RuntimeClientSettingsUpdate,
+  platform: NodeJS.Platform
+): Partial<GlobalSettings> {
+  const {
+    agentDefaultArgs,
+    agentDefaultEnv,
+    hostNotifications,
+    workspaceCleanupPolicy,
+    ...otherUpdates
+  } = updates
+  return {
+    ...otherUpdates,
+    ...(workspaceCleanupPolicy !== undefined
+      ? {
+          workspaceCleanupPolicy: mergeWorkspaceCleanupRulesInput(
+            beforeSettings.workspaceCleanupPolicy,
+            workspaceCleanupPolicy
+          )
+        }
+      : {}),
+    ...(hostNotifications
+      ? {
+          notifications: {
+            ...(beforeSettings.notifications ?? getDefaultNotificationSettings()),
+            ...hostNotifications
+          }
+        }
+      : {}),
+    // An older client writes Arguments as it reads them, flag included.
+    ...(agentDefaultArgs !== undefined || agentDefaultEnv !== undefined
+      ? legacyLaunchTextUpdates(beforeSettings, { agentDefaultArgs, agentDefaultEnv }, platform)
+      : {}),
+    ...(updates.defaultTuiAgent !== undefined ? { newWorkspaceSetupOnly: false } : {}),
+    ...(updates.agentDefaultSurface !== undefined ? { agentDefaultSurfaceChosen: true } : {})
+  }
+}

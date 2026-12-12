@@ -1,7 +1,9 @@
+import { join } from 'node:path'
+import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { installProviderAccountCatalogWarmup } from '../../providers/accounts/provider-account-catalog-warmup'
 import { createDesktopCodexSessionMigration } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { KeybindingService } from '../../keybindings/keybinding-service'
-import { getUnavailableKeybindingActionIds } from '../../keybindings/keybinding-feature-gates'
+import { getUnavailableKeybindingActionIds } from '../../../shared/keybindings/keybinding-feature-gates'
 import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
 import {
   hasOpenCodeGoApiKey,
@@ -9,6 +11,8 @@ import {
   saveOpenCodeGoApiKey
 } from '../../opencode/accounts/opencode-go-api-key-store'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { setAgentBrowserUseEnabledResolver } from '../../browser/browser-team-policy'
+import { setGiteaApiBaseUrlResolver } from '../../gitea/auth-config'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
@@ -39,7 +43,9 @@ export async function initializeMainProcessAccountServices(
   )
   const services = createProviderAccountServices(store, {
     codexAccountLifecycle: { onHostSystemDefaultSelected: core.codexSessionMigration.requestRun },
-    setClaudeStatusLineListener: (listener) => agentHookServer.setClaudeStatusLineListener(listener)
+    setClaudeStatusLineListener: (listener) =>
+      agentHookServer.setClaudeStatusLineListener(listener),
+    readingsFilePath: join(getCanonicalUserDataPath(), 'orca-usage-readings.json')
   })
   core.rateLimits = services.rateLimits
   core.codexRuntimeHome = services.codexRuntimeHome
@@ -94,4 +100,6 @@ export async function initializeMainProcessAccountServices(
     keybindings: core.keybindings?.getOverrides(),
     floatingWorkspaceShortcutsActive: core.keybindings?.committedFloatingWorkspaceShortcutsActive()
   }))
+  setAgentBrowserUseEnabledResolver(() => store.getSettings().agentBrowserUseEnabled !== false)
+  setGiteaApiBaseUrlResolver(() => store.getSettings().giteaApiBaseUrl)
 }

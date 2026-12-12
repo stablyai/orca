@@ -1,6 +1,7 @@
 import type React from 'react'
 
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { TilingModeRestartBanner } from './TilingModeRestartBanner'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { SettingsGroupNestedRows, SettingsGroupSubsection } from '../section-layout/SettingsGroup'
@@ -27,6 +28,7 @@ import { LeftSidebarAppearanceSetting } from './LeftSidebarAppearanceSetting'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
 import { StatusBarUsageFormatSetting } from './StatusBarUsageFormatSetting'
 import { AppearanceStatusBarToggles } from './AppearanceStatusBarToggles'
+import { WorktreeCardStyleSetting } from './WorktreeCardStyleSetting'
 
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -39,6 +41,7 @@ type AppearanceWindowSidebarSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
   tilingWindowModeEntry?: SettingsSearchEntry
+  worktreeCardStyleEntry?: SettingsSearchEntry
   /** Absent when the drawn cards ignore the layout. */
   workspaceCardLayoutEntry?: SettingsSearchEntry
   forceVisiblePrimary?: boolean
@@ -49,6 +52,7 @@ export function AppearanceWindowSidebarSection({
   settings,
   updateSettings,
   tilingWindowModeEntry,
+  worktreeCardStyleEntry,
   workspaceCardLayoutEntry,
   forceVisiblePrimary = false
 }: AppearanceWindowSidebarSectionProps): React.JSX.Element {
@@ -100,11 +104,19 @@ export function AppearanceWindowSidebarSection({
   const showSidebarAdvanced = !isSearching || sidebarAdvancedMatches
   const showFileExplorerAdvanced = !isSearching || fileExplorerAdvancedMatches
   const showAdvanced = showSidebarAdvanced || showFileExplorerAdvanced
+  const hasNativeTitleBarOverlay = window.api?.ui?.hasNativeTitleBarOverlay
+  const tilingModeRestartPending =
+    typeof hasNativeTitleBarOverlay === 'boolean' &&
+    (settings.linuxTilingWindowMode === true) !== !hasNativeTitleBarOverlay
 
   return (
     <>
       {tilingWindowModeEntry && (
-        <SearchableSetting {...tilingWindowModeEntry} forceVisible={forceVisiblePrimary}>
+        <SearchableSetting
+          {...tilingWindowModeEntry}
+          className="space-y-2"
+          forceVisible={forceVisiblePrimary}
+        >
           <SettingsSwitchRow
             label={tilingWindowModeEntry.title}
             description={tilingWindowModeEntry.description}
@@ -113,6 +125,7 @@ export function AppearanceWindowSidebarSection({
               updateSettings({ linuxTilingWindowMode: settings.linuxTilingWindowMode !== true })
             }
           />
+          {tilingModeRestartPending ? <TilingModeRestartBanner /> : null}
         </SearchableSetting>
       )}
       <SearchableSetting
@@ -124,6 +137,15 @@ export function AppearanceWindowSidebarSection({
       >
         <LeftSidebarAppearanceSetting settings={settings} updateSettings={updateSettings} />
       </SearchableSetting>
+
+      {worktreeCardStyleEntry ? (
+        <WorktreeCardStyleSetting
+          entry={worktreeCardStyleEntry}
+          settings={settings}
+          updateSettings={updateSettings}
+          forceVisible={forceVisiblePrimary}
+        />
+      ) : null}
 
       <SearchableSetting
         title={statusBarTitle}
@@ -182,7 +204,6 @@ export function AppearanceWindowSidebarSection({
 
             <AppearanceStatusBarToggles
               toggles={visibleStatusBarToggles}
-              settings={settings}
               statusBarItems={statusBarItems}
               toggleStatusBarItem={toggleStatusBarItem}
               recordFeatureInteraction={recordFeatureInteraction}

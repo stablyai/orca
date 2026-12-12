@@ -115,15 +115,14 @@ export function getStructuredMailSendMailboxes(this: OrchestrationDb): string[] 
     .flatMap(({ mailbox_handle }) => (typeof mailbox_handle === 'string' ? [mailbox_handle] : []))
 }
 
-/** Reserve a send before the host call: its record and the message's delivered stamp land together,
- *  so no crash between the send and its bookkeeping leaves the message selectable again. The message
- *  stays unread. `replacing` swaps one attempt for the next only while it is still the current one,
- *  so two passes that both saw it fail cannot both send it again. False when another pass holds it. */
+/** Reserve a send before the host call. Escalations defer the delivered stamp until admission.
+ *  `replacing` swaps the current attempt only, so two passes cannot both retry it. */
 export function reserveStructuredMailSend(
   this: OrchestrationDb,
   row: StructuredMailSendRow,
   replacing?: string,
-  whole = false
+  whole = false,
+  stampDelivered = true
 ): boolean {
   return runLifecycleWriteTransaction(this.db, 'reserve_structured_mail_send', () => {
     const reserved =
@@ -157,7 +156,9 @@ export function reserveStructuredMailSend(
               replacing
             ).changes === 1
     if (reserved) {
-      this.markAsDelivered([row.message_id], row.mailbox_handle)
+      if (stampDelivered) {
+        this.markAsDelivered([row.message_id], row.mailbox_handle)
+      }
       if (whole) {
         if (replacing === undefined) {
           this.db
@@ -209,6 +210,21 @@ export function moveStructuredMailSends(
         WHERE id IN (${marks}) AND whole_offer_operation_id IN (${marks})`
     )
     .run(operationId, ...ids, ...from)
+  // Point reads are cheaper for tiny cards. Batch larger cards under their shared mailbox.
+  if (moving.length > 4 && moving.every((row) => row.mailbox_handle === first.mailbox_handle)) {
+    const moved = this.db
+      .prepare(
+        `SELECT ${SEND_COLUMNS} FROM structured_mail_sends
+          WHERE mailbox_handle = ? AND operation_id = ? AND message_id IN (${marks})`
+      )
+      .all(first.mailbox_handle, operationId, ...ids)
+    const movedIds = new Set(moved.map((row) => readStructuredMailSendRow(row)?.message_id))
+    return rows.map((row) =>
+      row.operation_id !== operationId && movedIds.has(row.message_id)
+        ? { ...row, operation_id: operationId }
+        : row
+    )
+  }
   return rows.map((row) =>
     row.operation_id !== operationId &&
     this.getStructuredMailSend(row.mailbox_handle, row.message_id)?.operation_id === operationId

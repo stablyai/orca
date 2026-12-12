@@ -2,19 +2,30 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import { getEditorFileReadContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { useAppStore } from '@/store/index'
+import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import {
   getRuntimeGitBranchDiff,
   getRuntimeGitCommitDiff,
   getRuntimeGitDiff
 } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { getRuntimeGitScope } from '@/runtime/source-control/git/runtime-git-client-context'
-import type { DiffContent, InFlightContentRead } from './editor-panel-content-types'
+import type {
+  DiffContent,
+  InFlightContentRead,
+  OutstandingDiffRead
+} from './editor-panel-content-types'
 import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
 import type { EditorPanelContentLoadOptions } from '../external-changes/useEditorPanelExternalContentEvents'
 import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-disk-baseline'
 import { translate } from '@/i18n/i18n'
 import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { runWithFinally } from '@/lib/run-with-finally'
+import {
+  getGitDiffEncodingOptions,
+  gitDiffEncodingKey
+} from '../../../../../shared/git/diff/git-diff-encoding'
+import { findTaskFolderGitMemberForPath } from '../../../../../shared/project/task-folder/task-folder-git-member-path'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 
 const inFlightDiffReads = new Map<string, InFlightContentRead<DiffContent>>()
 
@@ -26,7 +37,7 @@ export type EditorPanelDiffContentLoader = (
 type UseEditorPanelDiffContentLoaderParams = {
   diffReadGenerationCounterRef: MutableRefObject<number>
   diffReadGenerationRef: MutableRefObject<Record<string, number>>
-  outstandingDiffReadsRef: MutableRefObject<Record<string, number>>
+  outstandingDiffReadsRef: MutableRefObject<Record<string, OutstandingDiffRead>>
   setDiffContents: Dispatch<SetStateAction<Record<string, DiffContent>>>
 }
 
@@ -57,10 +68,25 @@ export function useEditorPanelDiffContentLoader({
       if (!file || (file.mode === 'edit' && !canUseChangesModeForFile(file))) {
         return
       }
+      const { settings } = useAppStore.getState()
+      const encoding = getGitDiffEncodingOptions(
+        settings?.diffFileEncoding,
+        settings?.diffGuessFileEncoding
+      )
+      const encodingKey = gitDiffEncodingKey(encoding)
       const generation = diffReadGenerationCounterRef.current + 1
       diffReadGenerationCounterRef.current = generation
       diffReadGenerationRef.current[file.id] = generation
-      outstandingDiffReadsRef.current[file.id] = generation
+      outstandingDiffReadsRef.current[file.id] = { generation, encodingKey }
+      const isCurrentRead = (): boolean => {
+        const current = useAppStore.getState().settings
+        return (
+          diffReadGenerationRef.current[file.id] === generation &&
+          gitDiffEncodingKey(
+            getGitDiffEncodingOptions(current?.diffFileEncoding, current?.diffGuessFileEncoding)
+          ) === encodingKey
+        )
+      }
       await runWithFinally(
         async () => {
           try {
@@ -75,22 +101,33 @@ export function useEditorPanelDiffContentLoader({
                 ? file.branchCompare
                 : null
             const commitCompare = file.commitCompare?.commitOid ? file.commitCompare : null
+            const state = useAppStore.getState()
             const { connectionId, target: fileTarget } = getEditorFileReadContext(
-              useAppStore.getState(),
+              state,
               file,
               worktreePath
             )
+            // Why: a Task Folder tab's path is relative to the folder root; Git must run in the member repo holding it.
+            const taskFolderMember =
+              fileTarget.kind === 'local'
+                ? findTaskFolderGitMemberForPath(
+                    findWorktreeById(state, file.worktreeId, LOCAL_EXECUTION_HOST_ID)
+                      ?.taskFolderMembers,
+                    file.filePath
+                  )
+                : null
             const gitScope = getRuntimeGitScope(fileTarget, connectionId)
             const effectiveDiffSource: typeof file.diffSource =
               file.mode === 'edit' ? 'unstaged' : file.diffSource
             const compareAgainstHead = file.mode === 'edit'
             const wake = options?.wakeWslDistro ? { wakeWslDistro: true } : undefined
+            const readOptions = { ...wake, encoding }
             // A background reload must not join (and inherit the refusal of) a wake, or vice versa.
             const key = `${inFlightDiffKey(
               { ...file, diffSource: effectiveDiffSource },
               gitScope ?? undefined,
               compareAgainstHead
-            )}${wake ? '::wake' : ''}`
+            )}${wake ? '::wake' : ''}::${encodingKey}`
             const registeredRead = inFlightDiffReads.get(key)
             if (
               options?.force &&
@@ -118,7 +155,7 @@ export function useEditorPanelDiffContentLoader({
                           filePath: file.relativePath,
                           oldPath: file.branchOldPath
                         },
-                        wake
+                        readOptions
                       )
                     : Promise.reject(new Error('Missing commit comparison for diff tab.'))
                   : effectiveDiffSource === 'branch' && branchCompare
@@ -139,24 +176,26 @@ export function useEditorPanelDiffContentLoader({
                           filePath: file.relativePath,
                           oldPath: file.branchOldPath
                         },
-                        wake
+                        readOptions
                       )
                     : getRuntimeGitDiff(
                         {
                           target: fileTarget,
-                          worktreeId: file.worktreeId,
-                          worktreePath,
+                          worktreeId: taskFolderMember ? null : file.worktreeId,
+                          worktreePath: taskFolderMember?.checkoutPath ?? worktreePath,
                           connectionId
                         },
                         {
-                          filePath: file.relativePath,
+                          filePath: taskFolderMember?.relativePath ?? file.relativePath,
                           staged: effectiveDiffSource === 'staged',
                           compareAgainstHead,
                           ...(effectiveDiffSource === 'staged' && file.branchOldPath
                             ? { oldPath: file.branchOldPath }
                             : {})
                         },
-                        wake
+                        taskFolderMember
+                          ? { ...readOptions, taskFolderWorktreeId: file.worktreeId }
+                          : readOptions
                       )
               pending = { externalEventGeneration: options?.externalEventGeneration, promise }
               inFlightDiffReads.set(key, pending)
@@ -167,23 +206,27 @@ export function useEditorPanelDiffContentLoader({
               })
             }
             const result = await pending.promise
-            if (diffReadGenerationRef.current[file.id] !== generation) {
+            if (!isCurrentRead()) {
               return
             }
-            setDiffContents((prev) => ({ ...prev, [file.id]: result }))
+            setDiffContents((prev) => ({
+              ...prev,
+              [file.id]: { ...result, encodingKey }
+            }))
             // Why: an unstaged diff saves its modified side to the working-tree file, so that side is its baseline.
             if (
               file.diffSource === 'unstaged' &&
               result.kind === 'text' &&
               result.largeDiffRenderLimit === undefined
             ) {
-              stampCleanTabDiskBaseline(file.id, {
-                content: result.modifiedContent,
-                isBinary: false
-              })
+              stampCleanTabDiskBaseline(
+                file.id,
+                { content: result.modifiedContent, isBinary: false },
+                result.modifiedUtf8DiskSignature
+              )
             }
           } catch (err) {
-            if (diffReadGenerationRef.current[file.id] !== generation) {
+            if (!isCurrentRead()) {
               return
             }
             setDiffContents((prev) => {
@@ -213,7 +256,7 @@ export function useEditorPanelDiffContentLoader({
           }
         },
         () => {
-          if (outstandingDiffReadsRef.current[file.id] === generation) {
+          if (outstandingDiffReadsRef.current[file.id]?.generation === generation) {
             delete outstandingDiffReadsRef.current[file.id]
           }
         }

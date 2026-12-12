@@ -4,7 +4,10 @@ import { randomBytes } from 'node:crypto'
 import { serveLoopbackCallback } from '../orca-profiles/cloud-auth/loopback-callback'
 import { orcaCallbackSuccessPage } from '../orca-profiles/cloud-auth/profile-cloud-callback-page'
 import type { BotSlackResult } from '../../shared/connector-bot-slack-contract'
-import type { ConnectorConnectSource } from '../../shared/connectors/connector-cloud-contract'
+import {
+  CONNECT_ACCOUNT_CHANGED,
+  type ConnectorConnectSource
+} from '../../shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_CONNECT_CODE_PATTERN,
   CONNECTOR_CONNECT_LOOPBACK_PATH,
@@ -16,6 +19,8 @@ import {
   openConnectLogin,
   type ConnectLogin
 } from '../../../cloud/packages/connector-contract/src/connect-login-seal'
+import { englishTranslate } from '../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import type { botsCloudClient } from './bots-cloud-client'
 
 type ConnectClient = Pick<ReturnType<typeof botsCloudClient>, 'startConnect' | 'redeemConnect'>
@@ -26,7 +31,8 @@ const CONNECT_TIMEOUT_MS = 10 * 60_000
 const SOURCE_LABELS: Record<ConnectorConnectSource, string> = {
   linear: 'Linear',
   github: 'GitHub',
-  slack: 'Slack'
+  slack: 'Slack',
+  discord: 'Discord'
 }
 
 const EXPIRED: ConnectorConnectError = 'expired'
@@ -53,9 +59,6 @@ const running = new Map<ConnectorConnectSource, AbortController>()
 // When a trip that ended at "Open Orca" stops accepting its deep link, and the key its login is
 // sealed to; only such a trip redeems one.
 const fallbacks = new Map<ConnectorConnectSource, { until: number; loginKey: LoginKey | null }>()
-
-/** A trip the host's Orca account changed under: its redeem would be refused, so it ends now. */
-export const CONNECT_ACCOUNT_CHANGED = 'account_changed'
 
 /** Stops a trip still waiting on the browser; its listener closes and its "Open Orca" link is refused. */
 export function cancelConnectorConnect(source: ConnectorConnectSource): void {
@@ -189,13 +192,19 @@ export async function connectConnector(
     }
   }
   try {
+    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
     const result = await serveLoopbackCallback<string>({
       path: CONNECTOR_CONNECT_LOOPBACK_PATH,
       timeoutMs: CONNECT_TIMEOUT_MS,
       signal: controller.signal,
-      successPage: orcaCallbackSuccessPage(`Signed in to ${SOURCE_LABELS[source]}`),
+      successPage: orcaCallbackSuccessPage(
+        translate('connectors.callback.signedInToSource', 'Signed in to {{source}}', {
+          source: SOURCE_LABELS[source]
+        })
+      ),
       errors: FLOW_ERRORS,
       read: (url) => {
+        const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
         const code = url.searchParams.get('r')
         // Only this trip's nonce counts; probes and stale tabs leave the trip waiting.
         return url.searchParams.get('n') === nonce &&
@@ -204,7 +213,10 @@ export async function connectConnector(
           ? { kind: 'accept', value: code }
           : {
               kind: 'stray',
-              message: 'This sign-in is not for this Orca. Return to Orca and try again.'
+              message: translate(
+                'auth.callback.notForThisOrca',
+                'This sign-in is not for this Orca. Return to Orca and try again.'
+              )
             }
       },
       onListening: (port) => {

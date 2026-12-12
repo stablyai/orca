@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { AppState, type AppStateStatus } from 'react-native'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
 import { triggerSelection, triggerError } from '../../platform/haptics/haptics'
@@ -53,6 +53,12 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     activeSessionTab,
     nativeChatController.nativeChatAgent
   )
+  const resetPredictiveEchoForHandle = useCallback(
+    (handle: string) => {
+      terminalRefs.current.get(handle)?.resetPredictiveEcho?.()
+    },
+    [terminalRefs]
+  )
   const handlePaste = useMobileTerminalPaste({
     sendTerminalUserInput: scope.sendTerminalUserInput,
     sendTerminalUserInputChunks: scope.sendTerminalUserInputChunks,
@@ -69,6 +75,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     getActiveWorktreeConnectionId,
     onError: triggerError,
     onStart: triggerSelection,
+    onBeforeSend: resetPredictiveEchoForHandle,
     ptyModesRef,
     refreshCanPaste,
     showToast
@@ -82,6 +89,17 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     nativeChatInputLeaseReadyRef,
     showToast
   })
+
+  const beforeTerminalAttachmentSend = useCallback(
+    async (terminal: string) => {
+      const ok = await flushPendingLiveInputBeforeAttachmentSend(terminal)
+      if (ok) {
+        terminalRefs.current.get(terminal)?.resetPredictiveEcho?.()
+      }
+      return ok
+    },
+    [flushPendingLiveInputBeforeAttachmentSend, terminalRefs]
+  )
 
   const structuredNativeChat = activeSessionTab?.type === 'agent-session'
   const nativeChatSessionId = resolveMobileNativeChatSessionId(activeSessionTab)
@@ -107,7 +125,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     nativeChatInputLeaseReady,
     nativeChatAgentConfirmed: isMobileNativeChatAgentConfirmed(activeSessionTab),
     getActiveWorktreeConnectionId,
-    beforeTerminalSend: flushPendingLiveInputBeforeAttachmentSend,
+    beforeTerminalSend: beforeTerminalAttachmentSend,
     nativeChatBaseSend: nativeChatController.handleNativeChatSendWithOutcome,
     structuredNativeChat,
     nativeChatSessionId,

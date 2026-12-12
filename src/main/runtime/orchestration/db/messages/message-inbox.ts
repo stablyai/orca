@@ -1,5 +1,6 @@
 import { undeliveredInboxQuery, type UndeliveredInboxOptions } from './undelivered-inbox-query'
 import { noteQuestionEdge } from './question-edges'
+import { schedulePruneReadMessagesFromAudienceCache } from './run-mailbox-audience-cache'
 import type { MessageType, MessageRow } from '../orchestration-records'
 import { exposeMessageTimestamps, exposeMessageListTimestamps } from '../utc-timestamp'
 import { addLifecycleRejectionMarker } from '../lifecycle-rejection-marker'
@@ -10,6 +11,18 @@ import { stampQuestionTakes, type MailTaker } from './mail-taker'
 import { MESSAGE_ID_UPDATE_BATCH_SIZE, unreadMailboxesOf } from './message-read-mailboxes'
 
 const MESSAGE_MUTATION_SAVEPOINT = 'message_id_mutation'
+
+function selectMessageRows(
+  db: OrchestrationDb,
+  suffixSql: string,
+  ...params: (string | number | null)[]
+): MessageRow[] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST names every column of MessageRow, enabling SyncDatabase statement caching.
+  const rows = db.db
+    .prepare(`SELECT ${MESSAGE_COLUMN_LIST} ${suffixSql}`)
+    .all(...params) as MessageRow[]
+  return exposeMessageListTimestamps(rows)
+}
 
 function runBatchedMessageMutation(
   db: OrchestrationDb,
@@ -69,15 +82,13 @@ export function getUnreadMessages(
   const runOwnedSql = options?.excludeRunOwnedDirect
     ? ` AND NOT ${runOwnsDirectMessageSql('messages')}`
     : ''
-  return exposeMessageListTimestamps(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over messages returns the row shape its schema and MessageRow define, like every row cast in db/.
-    this.db
-      .prepare(
-        `SELECT * FROM messages
+  return selectMessageRows(
+    this,
+    `FROM messages
          WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'${typeSql}${runOwnedSql}
-         ORDER BY sequence`
-      )
-      .all(toHandle, ...(types ?? [])) as MessageRow[]
+         ORDER BY sequence`,
+    toHandle,
+    ...(types ?? [])
   )
 }
 
@@ -118,10 +129,7 @@ export function getUndeliveredUnreadMessages(
   options?: UndeliveredInboxOptions
 ): MessageRow[] {
   const query = undeliveredInboxQuery(toHandle, types, options)
-  return exposeMessageListTimestamps(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared predicate changes selection only; SELECT * still returns the messages schema.
-    this.db.prepare(`SELECT * ${query.sql}`).all(...query.params) as MessageRow[]
-  )
+  return selectMessageRows(this, query.sql, ...query.params)
 }
 
 export function getUndeliveredUnreadSequence(
@@ -152,10 +160,11 @@ export function getUndeliveredUnreadMailboxHandles(this: OrchestrationDb): strin
 }
 
 export function getAllMessages(this: OrchestrationDb, toHandle: string, limit = 20): MessageRow[] {
-  return exposeMessageListTimestamps(
-    this.db
-      .prepare('SELECT * FROM messages WHERE to_handle = ? ORDER BY sequence DESC LIMIT ?')
-      .all(toHandle, limit) as MessageRow[]
+  return selectMessageRows(
+    this,
+    'FROM messages WHERE to_handle = ? ORDER BY sequence DESC LIMIT ?',
+    toHandle,
+    limit
   )
 }
 
@@ -234,6 +243,7 @@ function markRead(db: OrchestrationDb, ids: string[], taker: MailTaker, delivere
     (batch) => stampQuestionTakes(db, batch, taker),
     true
   )
+  schedulePruneReadMessagesFromAudienceCache(db, ids)
 }
 
 export function getInbox(this: OrchestrationDb, limit = 20, runId?: string): MessageRow[] {
@@ -258,15 +268,15 @@ export function getAllMessagesForHandle(
 ): MessageRow[] {
   const typed = types && types.length > 0
   const typeFilter = typed ? `AND type IN (${types.map(() => '?').join(',')})` : ''
-  return exposeMessageListTimestamps(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over messages returns the row shape its schema and MessageRow define, like every row cast in db/.
-    this.db
-      .prepare(
-        `SELECT * FROM messages WHERE to_handle = ? AND (? IS NULL OR run_id = ?) ${typeFilter}
-         ORDER BY sequence DESC LIMIT ?`
-      )
-      .all(toHandle, runId ?? null, runId ?? null, ...(typed ? types : []), limit) as MessageRow[]
-  )
+  const typeArgs = typed ? types : []
+  // Why: splitting runId lets SQLite walk idx_messages_(run_)to_handle_sequence in order without a temp B-tree sort.
+  const hasRunId = runId != null
+  const sql = hasRunId
+    ? `SELECT * FROM messages WHERE run_id = ? AND to_handle = ? ${typeFilter} ORDER BY sequence DESC LIMIT ?`
+    : `SELECT * FROM messages WHERE to_handle = ? ${typeFilter} ORDER BY sequence DESC LIMIT ?`
+  const args = hasRunId ? [runId, toHandle, ...typeArgs, limit] : [toHandle, ...typeArgs, limit]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over messages returns the row shape its schema and MessageRow define, like every row cast in db/.
+  return exposeMessageListTimestamps(this.db.prepare(sql).all(...args) as MessageRow[])
 }
 
 // Resume after the outbound ask and return only replies addressed to this worker.
@@ -277,57 +287,43 @@ export function getThreadMessagesFor(
   afterSequence?: number
 ): MessageRow[] {
   if (afterSequence !== undefined) {
-    return exposeMessageListTimestamps(
-      this.db
-        .prepare(
-          'SELECT * FROM messages WHERE thread_id = ? AND to_handle = ? AND sequence > ? ORDER BY sequence ASC'
-        )
-        .all(threadId, toHandle, afterSequence) as MessageRow[]
+    return selectMessageRows(
+      this,
+      'FROM messages WHERE thread_id = ? AND to_handle = ? AND sequence > ? ORDER BY sequence ASC',
+      threadId,
+      toHandle,
+      afterSequence
     )
   }
-  return exposeMessageListTimestamps(
-    this.db
-      .prepare('SELECT * FROM messages WHERE thread_id = ? AND to_handle = ? ORDER BY sequence ASC')
-      .all(threadId, toHandle) as MessageRow[]
+  return selectMessageRows(
+    this,
+    'FROM messages WHERE thread_id = ? AND to_handle = ? ORDER BY sequence ASC',
+    threadId,
+    toHandle
   )
 }
 
-export type MessageInboxMethods = {
-  hasUnreadMessages: typeof hasUnreadMessages
-  getUnreadMessages: typeof getUnreadMessages
-  convertLifecycleMessageToRejection: typeof convertLifecycleMessageToRejection
-  getUndeliveredUnreadSequence: typeof getUndeliveredUnreadSequence
-  getUndeliveredUnreadMessages: typeof getUndeliveredUnreadMessages
-  getUndeliveredUnreadMailboxHandles: typeof getUndeliveredUnreadMailboxHandles
-  getAllMessages: typeof getAllMessages
-  getMessageById: typeof getMessageById
-  markAsRead: typeof markAsRead
-  markAsDelivered: typeof markAsDelivered
-  markAsUndelivered: typeof markAsUndelivered
-  areUnreadMessages: typeof areUnreadMessages
-  markAsReadAndDelivered: typeof markAsReadAndDelivered
-  getInbox: typeof getInbox
-  getAllMessagesForHandle: typeof getAllMessagesForHandle
-  getThreadMessagesFor: typeof getThreadMessagesFor
+const MESSAGE_INBOX_METHODS = {
+  hasUnreadMessages,
+  getUnreadMessages,
+  convertLifecycleMessageToRejection,
+  getUndeliveredUnreadSequence,
+  getUndeliveredUnreadMessages,
+  getUndeliveredUnreadMailboxHandles,
+  getAllMessages,
+  getMessageById,
+  markAsRead,
+  markAsDelivered,
+  markAsUndelivered,
+  areUnreadMessages,
+  markAsReadAndDelivered,
+  getInbox,
+  getAllMessagesForHandle,
+  getThreadMessagesFor
 }
 
+export type MessageInboxMethods = typeof MESSAGE_INBOX_METHODS
+
 export function attachMessageInbox(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    hasUnreadMessages,
-    getUnreadMessages,
-    convertLifecycleMessageToRejection,
-    getUndeliveredUnreadSequence,
-    getUndeliveredUnreadMessages,
-    getUndeliveredUnreadMailboxHandles,
-    getAllMessages,
-    getMessageById,
-    markAsRead,
-    markAsDelivered,
-    markAsUndelivered,
-    areUnreadMessages,
-    markAsReadAndDelivered,
-    getInbox,
-    getAllMessagesForHandle,
-    getThreadMessagesFor
-  })
+  Object.assign(ctor.prototype, MESSAGE_INBOX_METHODS)
 }

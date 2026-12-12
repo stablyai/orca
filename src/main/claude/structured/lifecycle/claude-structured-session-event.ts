@@ -31,7 +31,8 @@ export type ClaudeStructuredSessionEvent =
     }
   | { type: 'provider-frame'; sessionId: string; kind: string; payload: unknown }
   | { type: 'prompt'; sessionId: string; prompt: ClaudePendingPrompt }
-  | { type: 'prompt-cancelled'; sessionId: string; promptKey: string }
+  /** `agentEnded`: Claude's output ended, so the agent, not a withdrawal, dropped the request. */
+  | { type: 'prompt-cancelled'; sessionId: string; promptKey: string; agentEnded?: true }
   | { type: 'options'; sessionId: string; models: unknown[] }
   | {
       type: 'handle'
@@ -52,6 +53,7 @@ export type ClaudeStructuredSessionEvent =
       reason: string
       failure?: SubmissionRejectionFact
       deathEvidenceKind?: 'kill-delivered'
+      outcomeLost?: true
       /** Present for first-hand child exits so the host can fence recovery. */
       cause?: 'unexpected-exit' | 'requested-close'
       fence?: number

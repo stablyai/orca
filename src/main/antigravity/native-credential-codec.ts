@@ -1,4 +1,5 @@
 const MAX_CREDENTIAL_BYTES = 64 * 1024
+const MAX_EMAIL_LENGTH = 320
 
 function invalidCredential(): Error {
   return new Error('Antigravity credentials could not be decoded.')
@@ -158,4 +159,75 @@ export function parseAntigravityNativeCredential(contents: string): AntigravityN
       typeof token.refresh_token === 'string' && token.refresh_token ? token.refresh_token : null,
     expiry: token.expiry
   })
+}
+
+function isDisplayEmail(email: string): boolean {
+  if (email.length === 0 || email.length > MAX_EMAIL_LENGTH || /\s/.test(email)) {
+    return false
+  }
+  let atIndex = -1
+  for (let i = 0; i < email.length; i++) {
+    const code = email.charCodeAt(i)
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
+      return false
+    }
+    if (code === 0x40) {
+      if (atIndex !== -1) {
+        return false
+      }
+      atIndex = i
+    }
+  }
+  return atIndex > 0 && atIndex < email.length - 1
+}
+
+// Display-only fallback for credentials whose id_token was omitted or stripped on refresh.
+export function readAgyCredentialEmail(contents: string): string | null {
+  if (Buffer.byteLength(contents) > MAX_CREDENTIAL_BYTES) {
+    return null
+  }
+  let value: unknown
+  try {
+    value = JSON.parse(contents)
+  } catch {
+    return null
+  }
+  if (!isRecord(value)) {
+    return null
+  }
+  const rawEmail =
+    value.id_token_email ?? (isRecord(value.token) ? value.token.id_token_email : undefined)
+  if (typeof rawEmail !== 'string') {
+    return null
+  }
+  const email = rawEmail.trim()
+  return isDisplayEmail(email) ? email : null
+}
+
+// Display-only fallback for saved accounts without a verified email or subject.
+export function resolveStoredAntigravityEmail(account: {
+  email: string | null
+  subject: string | null
+  credentials: string
+}): string | null {
+  return account.email ?? (account.subject ? null : readAgyCredentialEmail(account.credentials))
+}
+
+// Display-only email for the active agy login: verified identity/saved email wins; id_token_email is used only when neither has a verified subject.
+export function resolveAntigravityLoginEmail(
+  current: Pick<AntigravityNativeCredential, 'identity' | 'contents'>,
+  matched?: { email: string | null; subject: string | null; credentials: string }
+): string | null {
+  if (current.identity) {
+    return current.identity.email ?? matched?.email ?? null
+  }
+  if (matched) {
+    return (
+      matched.email ??
+      (matched.subject
+        ? null
+        : (readAgyCredentialEmail(current.contents) ?? readAgyCredentialEmail(matched.credentials)))
+    )
+  }
+  return readAgyCredentialEmail(current.contents)
 }

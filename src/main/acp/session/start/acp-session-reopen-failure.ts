@@ -3,8 +3,19 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import {
+  nothingExchangedOn,
+  savedItemRecorded,
+  type SavedProviderTurnReads
+} from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
 import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
+import { createLegacyProviderTimelineIdentityScheme } from '../../../native-chat/agent-session-timeline/provider-timeline-identity'
 import {
   AcpAgentError,
   AcpAuthRequiredError,
@@ -17,6 +28,8 @@ import type { InitializeResponse } from '../../generated/acp-protocol.generated'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import { providerRequestTimeoutOf } from '../../../provider-process/provider-request-timeout'
+import { retryAcpRequest } from '../../protocol/acp-request-retry'
+import { withAcpStartupDiagnostic } from './acp-startup-diagnostic'
 
 const ACP_RESOURCE_NOT_FOUND = -32002
 // Without a `cwd`, OpenCode 2.x lists every folder's sessions.
@@ -28,10 +41,80 @@ const sessionListPage = lazyZodSchema(() =>
 )
 export const ACP_REOPEN_FAILED = 'ACP agent could not reopen its saved session; starting a new one'
 
+export class AcpConversationBackendChanged extends Error {}
+
+export function acpReplacement(key: string, reason: string, replacedAt: number) {
+  return { replaces: { key, reason, replacedAt } }
+}
+
+export async function reopenAcpSession<Opened>(input: {
+  resume: NonNullable<AcpStructuredLaunch['resume']>
+  dialect: AcpDialect
+  cwd: string
+  initialized: InitializeResponse
+  connection: AcpStructuredConnection
+  assertStarting: () => void
+  abandoned: () => boolean
+  signal: AbortSignal
+  now: () => number
+  warn: Parameters<typeof acpReopenTakeover>[2]['warn']
+  reopenIn: (cwd: string) => Promise<Opened>
+  catchUpOnRestoreFailure?: boolean
+}): Promise<{ reopened: Opened } | { takeover: Awaited<ReturnType<typeof acpReopenTakeover>> }> {
+  const { resume, dialect, cwd, connection, assertStarting, signal, reopenIn } = input
+  const retry = { signal, assertCurrent: assertStarting }
+  // A failed listing says nothing about whether the session can reopen.
+  const listedIn = dialect.reopenMovesSession
+    ? await retryAcpRequest(() => acpListedSessionFolder(resume.sessionId, input), retry)
+    : null
+  try {
+    return { reopened: await reopenIn(listedIn ?? cwd) }
+  } catch (refused) {
+    let error = refused
+    try {
+      const movedTo = await retryAcpRequest(
+        () => acpSessionOtherFolder(refused, resume.sessionId, cwd, input),
+        retry
+      )
+      if (movedTo) {
+        return { reopened: await reopenIn(movedTo) }
+      }
+    } catch (followFailed) {
+      error = followFailed
+    }
+    if (error instanceof AcpConversationBackendChanged) {
+      assertStarting()
+      input.warn({
+        scope: 'acp-session-replaced',
+        reason: 'backend-changed',
+        detail: 'backend-changed-after-resume'
+      })
+      return { takeover: acpReplacement(resume.key, 'backend-changed', input.now()) }
+    }
+    withAcpStartupDiagnostic(error, connection, dialect)
+    if (error instanceof AcpAgentError && dialect.reopenRefusedKeepSession?.(error)) {
+      throw new AgentSessionStartFailure(error, 'never')
+    }
+    return {
+      takeover: await acpReopenTakeover(error, resume, {
+        over: connection.closed || connection.exited || input.abandoned(),
+        now: input.now(),
+        warn: input.warn,
+        ...(input.catchUpOnRestoreFailure ? { catchUp: true } : {})
+      })
+    }
+  }
+}
+
 export async function acpReopenTakeover(
   error: unknown,
   resume: NonNullable<AcpStructuredLaunch['resume']>,
-  start: { over: boolean; now: number; warn: (fields: { scope: string; error: unknown }) => void }
+  start: {
+    over: boolean
+    now: number
+    warn: (fields: { scope: string; error?: unknown; reason?: string; detail?: string }) => void
+    catchUp?: boolean
+  }
 ): Promise<Pick<AgentSessionProviderHandleLink, 'supersedesKey' | 'replaces'>> {
   if (temporaryAcpProviderAnswer(error)) {
     // Restore already spent its retry budget; an explicit retry gets a fresh flight.
@@ -55,7 +138,11 @@ export async function acpReopenTakeover(
     return { supersedesKey: resume.key }
   }
   start.warn({ scope: 'acp-restore-failed', error })
-  return { replaces: { key: resume.key, reason: 'restore-failed', replacedAt: start.now } }
+  return acpReplacement(
+    resume.key,
+    start.catchUp ? 'restore-failed-catch-up' : 'restore-failed',
+    start.now
+  )
 }
 
 /** The folder the agent now keeps a session in that it refused to reopen from `cwd`; null when it
@@ -117,11 +204,111 @@ export function acpSessionNotRestoredItem(lostKey: string): string {
   return `session-not-restored:${lostKey}`
 }
 
+const ACP_POISONED_SESSION_ITEM = 'poisoned-session'
+
+export function acpPoisonedSessionItemId(
+  agent: AgentType,
+  sessionId: string,
+  providerSessionId: string
+): string {
+  const identity = createLegacyProviderTimelineIdentityScheme({ agent, sessionId }).item({
+    namespace: providerSessionId,
+    key: { source: 'provider', value: ACP_POISONED_SESSION_ITEM },
+    family: 'item',
+    thread: providerSessionId
+  })
+  return agentJournalItemKey(identity)
+}
+
+export function acpPoisonedSessionRow(providerSessionId: string): ProviderTimelineEvent {
+  return {
+    type: 'item.update',
+    item: ACP_POISONED_SESSION_ITEM,
+    body: { kind: 'status', text: '', presentation: 'poisoned-session' },
+    join: { thread: providerSessionId, scope: AGENT_JOURNAL_THREAD_SCOPE }
+  }
+}
+
+export async function resolveAcpLaunchResume(input: {
+  agent: AgentType
+  sessionId: string
+  dialect: AcpDialect
+  providerHandleChain: readonly AgentSessionProviderHandleLink[]
+  savedSession: SavedProviderTurnReads
+}): Promise<AcpStructuredLaunch['resume']> {
+  const head = agentSessionProviderHandleChainHead(input.providerHandleChain)
+  if (!head) {
+    return null
+  }
+  const poisoned =
+    input.dialect.replacesPoisonedSession &&
+    (await savedItemRecorded(
+      input.savedSession,
+      input.sessionId,
+      acpPoisonedSessionItemId(input.agent, input.sessionId, head.handle.nativeId)
+    ))
+  return {
+    sessionId: head.handle.nativeId,
+    key: agentSessionProviderHandleKey(head.handle),
+    cursor: head.handle.resumeCursor,
+    ...(head.origin === 'adopted' ? { adopted: true as const } : {}),
+    ...(poisoned ? { poisoned: true } : {}),
+    mayBeUnsaved: async () =>
+      head.origin === 'created' &&
+      (await nothingExchangedOn(input.savedSession, input.sessionId, head.handle.nativeId)),
+    lossKeys: input.providerHandleChain.flatMap(({ replaces }) =>
+      replaces &&
+      (acpIsRestoreFailedReason(replaces.reason) || acpIsBackendReplacementReason(replaces.reason))
+        ? [replaces]
+        : []
+    )
+  }
+}
+
+export function acpIsRestoreFailedReason(reason: string | undefined): boolean {
+  return (
+    reason === 'restore-failed' ||
+    reason === 'restore-failed-catch-up' ||
+    reason === 'mcp-servers-changed'
+  )
+}
+
+export function acpIsBackendReplacementReason(reason: string | undefined): boolean {
+  return reason === 'backend-changed' || reason === 'poisoned'
+}
+
+export function acpReplacementDropsUnlistedModel(reason: string | undefined): boolean {
+  return reason === 'mcp-servers-changed'
+}
+
+export function acpVerifyReplacementSession(
+  options: { replacedBackend: boolean },
+  acceptedSessionId: string,
+  previousSessionId: string | undefined,
+  takeover: { replaces?: { reason: string } } | null
+): void {
+  if (takeover && acceptedSessionId === previousSessionId) {
+    throw new AgentSessionStartFailure(
+      new Error('ACP agent reused the previous session ID'),
+      'never'
+    )
+  }
+  if (acpReplacementDropsUnlistedModel(takeover?.replaces?.reason)) {
+    options.replacedBackend = true
+  }
+}
+
 export function acpSessionNotRestoredRow(
   lostKey: string,
   providerSessionId: string,
-  agentName: string
+  agentName: string,
+  reason: string
 ): ProviderTimelineEvent[] {
+  const kind = acpIsBackendReplacementReason(reason)
+    ? 'sessionBackendChanged'
+    : reason === 'restore-failed-catch-up' || reason === 'mcp-servers-changed'
+      ? 'sessionRestoredWithHistory'
+      : 'sessionNotRestored'
   return [
     {
       type: 'item.update',
@@ -130,10 +317,7 @@ export function acpSessionNotRestoredRow(
       body: {
         kind: 'status',
         tone: 'warning',
-        ...agentSessionFailureWords(agentSessionFailureFact('sessionNotRestored'), {
-          surface: 'row',
-          agentName
-        })
+        ...agentSessionFailureWords(agentSessionFailureFact(kind), { surface: 'row', agentName })
       },
       join: { thread: providerSessionId }
     }

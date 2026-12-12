@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { tryStealInstallLockCommand } from './remote-install-lock-commands'
+import { posixStealInstallLockCommand } from './remote-install-lock-commands'
 import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
 import {
   INSTALL_LOCK_HOLDER_FILENAME,
@@ -107,7 +107,14 @@ function stealAs(
   staleAfterSeconds = 20 * 60
 ): string {
   return sh(
-    tryStealInstallLockCommand(host, lock, staleAfterSeconds, second, undefined, seen ?? undefined)
+    posixStealInstallLockCommand(
+      host,
+      lock,
+      staleAfterSeconds,
+      second,
+      undefined,
+      seen ?? undefined
+    )
   ).stdout
 }
 
@@ -169,22 +176,40 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
     const lock = lockOwnedBy('t-first')
     const holder = await holdLock(lock)
     holder.stdin.end()
-    await exited(holder)
+    expect(await exited(holder)).toBe(0)
     const seen = parseInstallLockHolderExit(probe(lock)) ?? undefined
-    const command = tryStealInstallLockCommand(host, lock, 20 * 60, second, undefined, seen)
-    const outputs = await Promise.all(
-      Array.from(
-        { length: 6 },
-        () =>
-          new Promise<string>((resolve) => {
-            let out = ''
+    expect(seen?.token).toBe(first.token)
+    const outcomes = await Promise.all(
+      Array.from({ length: 6 }, (_, index) => {
+        const token = `contender-${index + 1}`
+        const owner = { fileName: OWNER, token }
+        const command = posixStealInstallLockCommand(host, lock, 20 * 60, owner, undefined, seen)
+        return new Promise<{ token: string; code: number | null; stdout: string; stderr: string }>(
+          (resolve, reject) => {
             const child = start(command)
-            child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()))
-            child.once('exit', () => resolve(out.trim()))
-          })
-      )
+            let stdout = ''
+            let stderr = ''
+            child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))
+            child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk))
+            child.once('error', reject)
+            child.once('close', (code) => resolve({ token, code, stdout, stderr }))
+          }
+        )
+      })
     )
-    expect(outputs.filter((output) => output === 'HOLDER_EXITED_OK')).toHaveLength(1)
+    for (const { token, code, stderr } of outcomes) {
+      expect({ code, stderr }, token).toEqual({ code: 0, stderr: '' })
+    }
+    expect(outcomes.map(({ stdout }) => stdout).sort()).toEqual([
+      'BUSY\n',
+      'BUSY\n',
+      'BUSY\n',
+      'BUSY\n',
+      'BUSY\n',
+      'HOLDER_EXITED_OK\n'
+    ])
+    const winner = outcomes.find(({ stdout }) => stdout === 'HOLDER_EXITED_OK\n')
+    expect(readFileSync(join(lock, OWNER), 'utf8')).toBe(winner?.token)
   })
 
   it('leaves a live flock-backed lock to the age rules for a contender without proof', async () => {

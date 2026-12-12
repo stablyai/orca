@@ -7,7 +7,18 @@ import {
   type ReactNode,
   type RefObject
 } from 'react'
+import { AppState } from 'react-native'
 import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
+import {
+  botWorkerChatMap,
+  type BotGroupItemsScope
+} from '../../../src/shared/bots/bot-group-items-scope'
+import {
+  botItemInChats,
+  botItemsByDispatch,
   botItemStaleDays,
   botItemsClosedInTimeOrder,
   filterBotItems,
@@ -16,29 +27,32 @@ import {
 } from '../../../src/shared/bots/bot-item-groups'
 import { mergeBotItemsByUid } from '../../../src/shared/bots/bot-item-merge'
 import type { BotItem } from '../../../src/shared/bots/bot-items'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import { botGroupMemberBots } from '../../../src/shared/bots/bot-sidebar-entries'
 import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { groupList } from './bot-group-operations'
 import { botActivityRead, type SheetActivity } from './bot-sheet-operations'
 import type { BotGroupItemReads } from './use-mobile-bot-group-transcript'
 import type { PhoneBot } from './host-bots-operations'
 import { usePhoneBotChatTree, type PhoneBotChatTree } from './use-phone-bot-chat-tree'
-import { usePhoneNeedsYouAsks, type PhoneAsk } from './items/phone-needs-you-asks'
+import {
+  needsYouAskKey,
+  needsYouAskWorker,
+  usePhoneNeedsYouAsks,
+  type PhoneAsk
+} from './items/phone-needs-you-asks'
+import { useNeedsYouUnanswered } from './items/needs-you-held-answers'
 import { usePhoneBotItems, type PhoneBotItems } from './items/use-phone-bot-items'
 import { groupItemsFresh, memberItemReads } from './phone-group-items-freshness'
+import { phoneAskChatId, useMobileGroupList } from './phone-group-item-source'
 import { recomputeOn } from '../hooks/recompute-on'
 export { memberItemReads } from './phone-group-items-freshness'
+
+const groupAskKey = ({ ask }: { ask: PhoneAsk }): string => needsYouAskKey(ask)
+const groupAskWorker = ({ ask }: { ask: PhoneAsk }) => needsYouAskWorker(ask)
 
 /** A member's ask read count: its item reads', and its chats' own. */
 function memberAskReads(reads: BotGroupItemReads, botId: string): number {
   return memberItemReads(reads, botId) + reads.asks.all + (reads.asks.bots[botId] ?? 0)
-}
-
-function roomsOf(group: BotGroup): string {
-  const { name, members, formerSessionIds, threads } = group
-  return JSON.stringify({ name, members, formerSessionIds, threads })
 }
 
 /** A member's workers as its Activity reads them, for which of their asks are approvals. */
@@ -75,6 +89,7 @@ function MemberItemsReader({
   client,
   hostKey,
   botId,
+  chatIds,
   showing,
   reads,
   askReads,
@@ -84,6 +99,7 @@ function MemberItemsReader({
   client: RpcClient | null
   hostKey: string
   botId: string
+  chatIds: readonly string[] | null
   showing: boolean
   reads: number
   askReads: number
@@ -96,7 +112,7 @@ function MemberItemsReader({
   ) => void
 }) {
   useLayoutEffect(() => () => forget(botId), [botId, forget])
-  const items = usePhoneBotItems({ client, hostKey, botId, chatIds: null, showing, reads })
+  const items = usePhoneBotItems({ client, hostKey, botId, chatIds, showing, reads })
   const tree = usePhoneBotChatTree({ client, botId, showing, reads: askReads })
   const workers = useMemberWorkers(client, botId, showing, askReads)
   const chats = tree.kind === 'tree' ? tree.chats : null
@@ -109,25 +125,41 @@ function MemberItemsReader({
     access: null,
     itemCount: 0
   })
+  const asks = useMemo(() => {
+    if (chatIds === null) {
+      return all
+    }
+    const byDispatch = botItemsByDispatch(allItems ?? [])
+    const under = botWorkerChatMap(chats ?? [])
+    const home = chats?.find((c) => c.origin === 'home')?.chatId ?? null
+    return all.filter((ask) => {
+      const id = phoneAskChatId(ask, home, byDispatch, under)
+      return id !== null && chatIds.includes(id)
+    })
+  }, [all, chatIds, chats, allItems])
   // Runs each render; the panel redraws only when a read itself changed.
-  useEffect(() => report(botId, items, all, tree))
+  useEffect(() => report(botId, items, asks, tree))
   return null
 }
 
 export function useMobileBotGroupItems({
   visible,
+  online = true,
   client,
   hostKey,
+  executionHost,
   groupId,
   bots,
-  reads,
+  reads: incomingReads,
   memberIds,
   now
 }: {
   visible: boolean
+  online?: boolean
   client: RpcClient | null
   /** The phone's key for the group's host (`hostBotsKey`). */
   hostKey: string
+  executionHost?: ExecutionHostId
   groupId: string
   bots: readonly PhoneBot[]
   reads: BotGroupItemReads
@@ -135,40 +167,22 @@ export function useMobileBotGroupItems({
   memberIds: RefObject<readonly string[]>
   now: number
 }) {
-  // The whole group, with its original room's members: a thread's room read lists the thread's.
-  const [group, setGroup] = useState<BotGroup | null>(null)
-  const [groupError, setGroupError] = useState<string | null>(null)
+  const settledRef = useRef(true)
+  const reads = useRelayedGroupItemReads(incomingReads, visible, online, executionHost, settledRef)
   const [groupAttempt, setGroupAttempt] = useState(0)
-  useEffect(() => {
-    if (!visible || !client) {
-      return
-    }
-    let current = true
-    void groupList
-      .request(client, undefined)
-      .then((reply) => {
-        if (current) {
-          const next = groupList.interpret(reply).groups.find((entry) => entry.id === groupId)
-          // A new post changes only the group's preview; its rooms (and so every read's chats) stay.
-          setGroup((last) =>
-            last && next && roomsOf(last) === roomsOf(next) ? last : (next ?? null)
-          )
-          // A group the host no longer lists has nothing to load: say so with Retry, not a spinner.
-          setGroupError(next ? null : '')
-        }
-      })
-      .catch((error: unknown) => {
-        if (current) {
-          setGroupError(String(error))
-        }
-      })
-    return () => {
-      current = false
-    }
-  }, [visible, client, groupId, reads.rooms, groupAttempt])
+  const groupState = useMobileGroupList(visible, client, groupId, reads.rooms, groupAttempt)
+  const { group, allGroups, groupChatIds, groupError } = groupState
 
+  const [scopeGroupId, setScopeGroupId] = useState(groupId)
+  const [scope, setScope] = useState<BotGroupItemsScope>('group')
   const [pickedIds, setBotIds] = useState<readonly string[] | null>(null)
   const [needsYouOnly, setNeedsYouOnly] = useState(false)
+  if (scopeGroupId !== groupId) {
+    setScopeGroupId(groupId)
+    setScope('group')
+    setBotIds(null)
+    setNeedsYouOnly(false)
+  }
   const members = useMemo(() => (group ? botGroupMemberBots(group, bots) : []), [group, bots])
   useEffect(() => {
     memberIds.current = members.map((bot) => bot.id)
@@ -216,7 +230,14 @@ export function useMobileBotGroupItems({
 
   const shownKey = shownBots.map((bot) => bot.id).join('\n')
   // Merged once per read or filter change: the room redraws this on every keystroke.
-  const { shownReads, groups, ownerOf, asks } = useMemo(
+  const {
+    shownReads,
+    groups,
+    ownerOf,
+    byDispatch,
+    workerChatByBot,
+    asks: listed
+  } = useMemo(
     () =>
       recomputeOn([version, members, shownKey], () => {
         const shownReads = shownBots.flatMap((bot) => {
@@ -225,7 +246,7 @@ export function useMobileBotGroupItems({
         })
         const perBot = shownReads.map(({ bot, items, read }) => ({
           items: filterBotItems(mergeBotItemsByUid(read.items, items.items), {
-            chatIds: null,
+            chatIds: scope === 'group' ? groupChatIds : null,
             botIds: null,
             needsYou: needsYouOnly
           }),
@@ -249,6 +270,13 @@ export function useMobileBotGroupItems({
             [...read.items, ...items.items].map((item) => [item.uid, bot] as const)
           )
         )
+        const byDispatch = botItemsByDispatch(shownReads.flatMap(({ read }) => read.items))
+        const workerChatByBot = new Map(
+          shownBots.map((b) => {
+            const tr = memberTrees.current.get(b.id)
+            return [b.id, botWorkerChatMap(tr?.kind === 'tree' ? tr.chats : [])] as const
+          })
+        )
         // Keyed by member too: two bots' chats can share an ask's key.
         const asks = shownBots.flatMap((bot) =>
           (memberAsks.current.get(bot.id) ?? []).map((ask) => ({
@@ -256,11 +284,13 @@ export function useMobileBotGroupItems({
             bot
           }))
         )
-        return { shownReads, groups, ownerOf, asks }
+        return { shownReads, groups, ownerOf, byDispatch, workerChatByBot, asks }
         // `version` stands for the member reads (a ref, so a report never loops), `shownKey` for the shown bots.
       }),
-    [version, members, shownKey, needsYouOnly, now]
+    [version, members, shownKey, scope, groupChatIds, needsYouOnly, now]
   )
+  // Answered here under the member-prefixed keys the group's rows answer with.
+  const asks = useNeedsYouUnanswered(listed, groupAskKey, groupAskWorker)
   const isUnseen = (item: BotItem) => {
     const owner = ownerOf.get(item.uid)
     const seen = owner ? readOf(owner)?.read?.seenEventId : undefined
@@ -280,8 +310,12 @@ export function useMobileBotGroupItems({
     shownBots.every(
       (bot) => memberTrees.current.get(bot.id)?.currentReads === memberAskReads(reads, bot.id)
     )
-  const filterOn = botIds !== null || needsYouOnly
+  useEffect(() => {
+    settledRef.current = allRead && fresh
+  }, [allRead, fresh])
+  const filterOn = scope === 'all' || botIds !== null || needsYouOnly
   const clearFilter = () => {
+    setScope('group')
     setBotIds(null)
     setNeedsYouOnly(false)
   }
@@ -299,15 +333,22 @@ export function useMobileBotGroupItems({
       memberTrees.current.get(bot.id)?.retry()
     })
   }
-  const openCount = (bot: PhoneBot) =>
-    readOf(bot)?.read?.items.filter((item) => item.status !== 'done' && item.status !== 'canceled')
-      .length ?? 0
+  const openCount = (bot: PhoneBot) => {
+    const chats = scope === 'group' ? groupChatIds : null
+    return (
+      readOf(bot)?.read?.items.filter(
+        (i) =>
+          i.status !== 'done' && i.status !== 'canceled' && (!chats || botItemInChats(i, chats))
+      ).length ?? 0
+    )
+  }
   const readers: ReactNode = members.map((bot) => (
     <MemberItemsReader
       key={bot.id}
       client={client}
       hostKey={hostKey}
       botId={bot.id}
+      chatIds={scope === 'group' ? groupChatIds : null}
       showing={visible}
       reads={memberItemReads(reads, bot.id)}
       askReads={memberAskReads(reads, bot.id)}
@@ -317,13 +358,20 @@ export function useMobileBotGroupItems({
   ))
   return {
     group,
+    allGroups,
+    groupChatIds,
+    reads,
     members,
+    scope,
+    setScope,
     botIds,
     setBotIds,
     needsYouOnly,
     setNeedsYouOnly,
     groups,
     ownerOf,
+    byDispatch,
+    workerChatByBot,
     asks,
     isUnseen,
     allRead,
@@ -339,6 +387,36 @@ export function useMobileBotGroupItems({
     openCount,
     readers
   }
+}
+
+/** Adds a bounded foreground poll to group item reads only while a relayed server's drawer is open and settled. */
+export function useRelayedGroupItemReads(
+  reads: BotGroupItemReads,
+  visible: boolean,
+  online: boolean,
+  executionHost: ExecutionHostId | undefined,
+  settledRef: RefObject<boolean>
+): BotGroupItemReads {
+  const [tick, setTick] = useState(0)
+  const relayed = executionHost !== undefined && executionHost !== LOCAL_EXECUTION_HOST_ID
+  useEffect(() => {
+    if (!visible || !online || !relayed) {
+      return
+    }
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active' && settledRef.current) {
+        setTick((count) => count + 1)
+      }
+    }, 10_000)
+    return () => clearInterval(timer)
+  }, [visible, online, relayed, settledRef])
+  return useMemo(
+    () =>
+      tick === 0
+        ? reads
+        : { ...reads, all: reads.all + tick, asks: { ...reads.asks, all: reads.asks.all + tick } },
+    [reads, tick]
+  )
 }
 
 export type MobileBotGroupItemsRead = ReturnType<typeof useMobileBotGroupItems>

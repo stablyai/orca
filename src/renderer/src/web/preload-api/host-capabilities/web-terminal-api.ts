@@ -12,6 +12,7 @@ import { noopUnsubscribe } from '../web-storage'
 export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
   return {
     spawn: () => Promise.reject(new Error('Local PTYs are unavailable in the web client.')),
+    attachPane: () => Promise.reject(new Error('Local PTYs are unavailable in the web client.')),
     write: () => {},
     writeAccepted: () => Promise.resolve(false),
     resize: () => {},
@@ -202,6 +203,8 @@ export function createSshApi(): NonNullable<Partial<PreloadApi>['ssh']> {
       Promise.reject(new Error('SSH port forwarding is unavailable in the web client.')),
     updatePortForward: () =>
       Promise.reject(new Error('SSH port forwarding is unavailable in the web client.')),
+    // Explicit undefined keeps the web fallback proxy from claiming a browser can forward ports.
+    ensurePortForward: undefined,
     removePortForward: () => Promise.resolve(null),
     listPortForwards: () => Promise.resolve([]),
     listUnrestoredPortForwards: () => Promise.resolve([]),

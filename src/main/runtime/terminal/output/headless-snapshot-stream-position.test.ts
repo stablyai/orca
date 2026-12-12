@@ -84,3 +84,49 @@ it.each([false, true])(
     }
   }
 )
+
+it('resolves exact continued provider snapshotSeq even while live output advances during reattach', async () => {
+  const runtime = createRuntime()
+  const ptyId = 'pty-reattach-stream'
+  try {
+    // Before initialization, a continued attach cannot translate providerSequence without an established offset.
+    expect(
+      runtime.resolveProviderSnapshotSequence(ptyId, { value: 50, generation: 'continued' })
+    ).toBeUndefined()
+
+    // Establish provider offset via initial spawn at runtime sequence 10.
+    runtime.onPtyData(ptyId, '0123456789', 1)
+    runtime.synchronizePtyOutputSequenceFromProvider(ptyId, { value: 0, generation: 'reset' }, 10)
+    expect(
+      runtime.resolveProviderSnapshotSequence(ptyId, { value: 0, generation: 'reset' })
+    ).toBeUndefined()
+
+    // Live output advances during reattach (20 chars before snapshot, 10 more after snapshot).
+    runtime.onPtyData(ptyId, 'a'.repeat(30), 2)
+    expect(runtime.getPtyOutputSequence(ptyId)).toBe(40)
+    expect(
+      runtime.resolveProviderSnapshotSequence(ptyId, { value: 20, generation: 'continued' })
+    ).toBe(30)
+    // A re-snapshot that painted past the attach point moves the cut to where its paint ends.
+    expect(
+      runtime.resolveProviderSnapshotSequence(ptyId, {
+        value: 20,
+        snapshotValue: 25,
+        generation: 'continued'
+      })
+    ).toBe(35)
+
+    // A dropped connection caps the attach point at the loss; the painted lead still sits past it.
+    runtime.notePtyEndpointLoss(ptyId, 1)
+    expect(
+      runtime.resolveProviderSnapshotSequence(ptyId, {
+        value: 80,
+        snapshotValue: 85,
+        generation: 'continued',
+        connection: 2
+      })
+    ).toBe(45)
+  } finally {
+    await runtime.onPtyExit(ptyId, 0)
+  }
+})

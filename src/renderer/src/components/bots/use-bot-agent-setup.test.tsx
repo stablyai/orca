@@ -3,7 +3,6 @@ import { act, renderHook } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import type { BotAgent } from '../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { suggestedBotAgent } from '../../../../shared/bots/hand-over-workspace'
 import { useBotAgentSetup } from './use-bot-agent-setup'
 import type { BotAgentMenu } from './use-bot-agent-choices'
 
@@ -15,12 +14,12 @@ const settled: Pick<BotAgentMenu, 'choices' | 'defaultAgent'> = {
 it('preselects the host default agent unless an agent is handed in', () => {
   const preselected = renderHook(() => useBotAgentSetup(settled, LOCAL_EXECUTION_HOST_ID))
   expect(preselected.result.current.setup.agent).toBe('codex')
-  const handed = renderHook(() => useBotAgentSetup(settled, LOCAL_EXECUTION_HOST_ID, 'claude'))
+  const handed = renderHook(() =>
+    useBotAgentSetup(settled, LOCAL_EXECUTION_HOST_ID, { agent: 'claude' })
+  )
   expect(handed.result.current.setup.agent).toBe('claude')
   // Hand to bot from a workspace whose agents can't be bots keeps the host default.
-  const handOver = renderHook(() =>
-    useBotAgentSetup(settled, LOCAL_EXECUTION_HOST_ID, suggestedBotAgent(['aider']))
-  )
+  const handOver = renderHook(() => useBotAgentSetup(settled, LOCAL_EXECUTION_HOST_ID, undefined))
   expect(handOver.result.current.setup.agent).toBe('codex')
 })
 
@@ -41,7 +40,7 @@ it('does not change the selection after load when the default agent is ready', (
   hook.rerender({ menu: settled })
   expect(new Set(seen)).toEqual(new Set(['codex']))
   const handed = renderHook(
-    ({ menu }) => useBotAgentSetup(menu, LOCAL_EXECUTION_HOST_ID, 'claude'),
+    ({ menu }) => useBotAgentSetup(menu, LOCAL_EXECUTION_HOST_ID, { agent: 'claude' }),
     {
       initialProps: { menu: loading }
     }
@@ -53,17 +52,25 @@ it('does not change the selection after load when the default agent is ready', (
 
 it('starts a card’s Edit on its agent, or on the computer’s own with a hint when it can’t run it', () => {
   const asked = renderHook(() =>
-    useBotAgentSetup(settled, LOCAL_EXECUTION_HOST_ID, 'claude', undefined, ['claude', 'codex'])
+    useBotAgentSetup(settled, LOCAL_EXECUTION_HOST_ID, { agent: 'claude' }, undefined, [
+      'claude',
+      'codex'
+    ])
   )
   expect(asked.result.current.setup.agent).toBe('claude')
   expect(asked.result.current.initial).toBe('kept')
   // Asked for the computer's default: shown as that agent, not as Chat default.
   const askedDefault = renderHook(() =>
-    useBotAgentSetup(settled, LOCAL_EXECUTION_HOST_ID, 'codex', undefined, ['claude', 'codex'])
+    useBotAgentSetup(settled, LOCAL_EXECUTION_HOST_ID, { agent: 'codex' }, undefined, [
+      'claude',
+      'codex'
+    ])
   )
   expect(askedDefault.result.current.chatDefault.chosen).toBe(false)
   // Hand to bot's suggestion is no card's request: its default still reads as Chat default.
-  const handed = renderHook(() => useBotAgentSetup(settled, LOCAL_EXECUTION_HOST_ID, 'codex'))
+  const handed = renderHook(() =>
+    useBotAgentSetup(settled, LOCAL_EXECUTION_HOST_ID, { agent: 'codex' })
+  )
   expect(handed.result.current.chatDefault.chosen).toBe(true)
   // Grok is offered only to install first: never picked for the owner, and the swap is said.
   const installFirst: Pick<BotAgentMenu, 'choices' | 'defaultAgent'> = {
@@ -71,7 +78,10 @@ it('starts a card’s Edit on its agent, or on the computer’s own with a hint 
     defaultAgent: 'codex'
   }
   const swapped = renderHook(() =>
-    useBotAgentSetup(installFirst, LOCAL_EXECUTION_HOST_ID, 'grok', undefined, ['claude', 'codex'])
+    useBotAgentSetup(installFirst, LOCAL_EXECUTION_HOST_ID, { agent: 'grok' }, undefined, [
+      'claude',
+      'codex'
+    ])
   )
   expect(swapped.result.current.setup.agent).toBe('codex')
   expect(swapped.result.current.initial).toBe('swapped')

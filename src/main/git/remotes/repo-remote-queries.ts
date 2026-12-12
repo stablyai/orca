@@ -67,6 +67,7 @@ export async function getRecentDriftSubjects(
             'log',
             '--no-show-signature',
             '--no-color',
+            '--encoding=UTF-8',
             '--format=%s',
             '-n',
             String(limit),
@@ -162,7 +163,14 @@ export async function getRemoteFileUrl(
 ): Promise<string | null> {
   const target = await getRemoteFileTarget(repoPath, options)
   return target
-    ? buildHostedRemoteFileUrl(target.remoteUrl, relativePath, target.ref, line, endLine)
+    ? buildHostedRemoteFileUrl(
+        target.remoteUrl,
+        relativePath,
+        target.ref,
+        line,
+        endLine,
+        target.atBranch
+      )
     : null
 }
 

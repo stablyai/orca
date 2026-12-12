@@ -17,8 +17,12 @@ import {
   getAutomaticUpdateModeLabel,
   getAutomaticUpdatesSettingCopy
 } from './automatic-updates-copy'
+import { resolveAutomaticUpdatesSettingState } from './automatic-updates-setting-state'
 
-export function AutomaticUpdatesSetting(): React.JSX.Element {
+export function AutomaticUpdatesSetting({
+  appVersion = null,
+  forceVisible = false
+}: { appVersion?: string | null; forceVisible?: boolean } = {}): React.JSX.Element {
   const t = useTranslate()
   const mode = useAppStore((state) => resolveAutomaticUpdateMode(state.settings))
   const teamPolicy = useAppStore(
@@ -31,11 +35,11 @@ export function AutomaticUpdatesSetting(): React.JSX.Element {
   const [saving, setSaving] = useState(false)
   const { title, description } = getAutomaticUpdatesSettingCopy(t)
 
-  const teamDisabled = teamPolicy?.disableUpdates === true
-  const teamForced = !teamDisabled && teamPolicy?.forceUpdates === true
+  const { teamDisabled, teamForced, teamMinimumRequired, effectiveMode } =
+    resolveAutomaticUpdatesSettingState(mode, teamPolicy, appVersion)
 
   function selectMode(next: AutomaticUpdateMode): void {
-    if (next === mode) {
+    if (next === effectiveMode || (next === 'off' && teamMinimumRequired)) {
       return
     }
     setSaving(true)
@@ -46,7 +50,7 @@ export function AutomaticUpdatesSetting(): React.JSX.Element {
       .finally(() => setSaving(false))
   }
 
-  const modeDescription = getAutomaticUpdateModeDescription(mode, t)
+  const modeDescription = getAutomaticUpdateModeDescription(effectiveMode, t)
   const locked = teamDisabled || teamForced
 
   return (
@@ -54,6 +58,7 @@ export function AutomaticUpdatesSetting(): React.JSX.Element {
       title={title}
       description={description}
       keywords={['update', 'automatic', 'behavior', 'disable', 'off', 'manual', 'check', 'install']}
+      forceVisible={forceVisible}
     >
       {/* What the chosen mode does is a tooltip, so the row stays one line: hovering the label or
           the control opens it, and so does keyboard focus on a mode. Screen readers get it as the
@@ -89,7 +94,7 @@ export function AutomaticUpdatesSetting(): React.JSX.Element {
               <TooltipTrigger asChild>
                 <span className="inline-flex">
                   <SettingsSegmentedControl
-                    value={mode}
+                    value={effectiveMode}
                     onChange={selectMode}
                     ariaLabelledBy={labelId}
                     ariaDescribedBy={descriptionId}
@@ -97,7 +102,8 @@ export function AutomaticUpdatesSetting(): React.JSX.Element {
                     options={AUTOMATIC_UPDATE_MODES.map((option) => ({
                       value: option,
                       label: getAutomaticUpdateModeLabel(option, t),
-                      disabled: !settingsLoaded || saving
+                      disabled:
+                        !settingsLoaded || saving || (option === 'off' && teamMinimumRequired)
                     }))}
                   />
                 </span>

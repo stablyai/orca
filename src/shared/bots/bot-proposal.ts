@@ -10,6 +10,7 @@ import type { BotCreateParams } from '../rpc-contract/bots-params'
 import { isBotMascotId, mascotAvatar } from '../bot-avatar'
 import { BOT_AGENTS, type Bot, type BotAgent, BotNameSchema } from '../bot-types'
 import { tuiAgentDisplayName } from '../agent-launch/catalog/tui-agent-display-names'
+import { BotLaunchSchema, type BotLaunch } from './bot-launch'
 import {
   BOT_CONNECTOR_NAMES,
   type BotTemplate,
@@ -17,6 +18,7 @@ import {
   isLegacyBotTemplateId
 } from './bot-templates'
 import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from './bot-made-for-workspaces'
+import { RuntimeHostDescriptorSchema } from '../remote-runtime/host-status/runtime-host-descriptor'
 
 const line = (max: number) => z.string().trim().min(1).max(max)
 
@@ -53,6 +55,15 @@ export const BotProposalSeedSchema = z.object({
 
 export type BotProposalSeed = z.infer<typeof BotProposalSeedSchema>
 
+export const BotOfferDestinationSchema = lazyZodSchema(() =>
+  RuntimeHostDescriptorSchema.pick({ installationId: true }).extend({
+    version: z.literal(1),
+    label: z.string().min(1)
+  })
+)
+
+export type BotOfferDestination = z.infer<typeof BotOfferDestinationSchema>
+
 export const BotProposalSchema = lazyZodSchema(() =>
   BotProposalSeedSchema.extend({
     name: BotNameSchema,
@@ -61,7 +72,9 @@ export const BotProposalSchema = lazyZodSchema(() =>
     /** Workspaces it is made for: its first turn offers to take them over. */
     worktrees: z.array(HandedWorkspaceSchema).max(HANDED_WORKSPACES_MAX).optional(),
     /** The agent a bot's card asks for (`--agent`); absent, the card makes it on its proposer's. */
-    agent: z.enum(BOT_AGENTS).optional()
+    agent: z.enum(BOT_AGENTS).optional(),
+    launch: BotLaunchSchema.optional(),
+    destination: BotOfferDestinationSchema.optional()
   })
 )
 
@@ -127,6 +140,7 @@ export function proposalCreateParams(
   return {
     name: proposal.name.trim(),
     agent,
+    ...(agent === proposal.agent && proposal.launch ? { launch: proposal.launch } : {}),
     ...(proposal.mascot && isBotMascotId(proposal.mascot)
       ? { avatar: mascotAvatar(proposal.mascot) }
       : {}),
@@ -194,6 +208,7 @@ export function proposalSoul(name: string, seed: BotProposalSeed): string {
 // ---- The card a bot shows with `orca bot create --offer` ----
 
 export const BOT_CREATE_OFFER_PRESENTATION = 'bot-create-offer'
+export const BOT_CREATE_OFFER_DESTINATION_FRAME_KIND = 'bot-create-offer:destination.v1'
 
 export const BotCreateOfferSchema = lazyZodSchema(() =>
   z.object({
@@ -206,20 +221,41 @@ export const BotCreateOfferSchema = lazyZodSchema(() =>
   })
 )
 
-export type BotCreateOffer = z.infer<typeof BotCreateOfferSchema>
+export type BotCreateOfferRecord = z.infer<typeof BotCreateOfferSchema>
+export type BotCreateOffer = Omit<BotCreateOfferRecord, 'proposal'> & {
+  proposal: Omit<BotProposal, 'destination'>
+}
+
+export function botCreateOfferLaunchText(launch: BotLaunch | undefined): string {
+  return [launch?.model, launch?.options?.effort].filter(Boolean).join(' · ')
+}
+
+export function botCreateOfferRunText({
+  agent,
+  launch
+}: Pick<BotProposal, 'agent' | 'launch'>): string {
+  return agent
+    ? [tuiAgentDisplayName(agent) ?? agent, botCreateOfferLaunchText(launch)]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+}
 
 /** The line a client that can't draw the card shows instead. */
-export function botCreateOfferText(offer: BotCreateOffer, botName: string): string {
-  const { name, purpose, worktrees, agent } = offer.proposal
+export function botCreateOfferText(offer: BotCreateOfferRecord, botName: string): string {
+  const { name, purpose, worktrees, destination } = offer.proposal
   const takes = worktrees?.length
     ? ` It would take over ${worktrees.map((entry) => entry.name).join(', ')}.`
     : ''
-  const runs = agent ? ` It would run on ${tuiAgentDisplayName(agent) ?? agent}.` : ''
-  return `${botName} suggests a new bot, ${name}: ${purpose}${takes}${runs} Create it from New bot in Orca.`
+  const setup = botCreateOfferRunText(offer.proposal)
+  const runs = setup ? ` It would run on ${setup}.` : ''
+  const action = destination
+    ? ` Proposed computer: ${destination.label}. Accepting this offer requires remote bot creation support.`
+    : ' Create it from New bot in Orca.'
+  return `${botName} suggests a new bot, ${name}: ${purpose}${takes}${runs}${action}`
 }
 
-/** A card that names its agent goes under its own key: a build before it reads only `botCreateOffer`,
- *  drops the agent and would make the bot on its proposer's, so it shows the line instead. */
+/** A card that names its agent goes under its own key: older clients show the line instead. */
 export function botCreateOfferBody(
   offer: BotCreateOffer,
   botName: string
@@ -241,7 +277,7 @@ export function botCreateOfferOf(body: AgentJournalItemBody): BotCreateOffer | n
       : 'botCreateOfferWithAgent' in body
         ? BotCreateOfferSchema.safeParse(body.botCreateOfferWithAgent)
         : null
-  return offer?.success ? offer.data : null
+  return offer?.success && !offer.data.proposal.destination ? offer.data : null
 }
 
 /** Where the card stands: accepted (by its id, on the proposing bot's record, so a rename or an edited

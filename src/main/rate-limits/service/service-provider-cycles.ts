@@ -1,8 +1,6 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
-import { fetchAntigravityReadingForTarget } from './antigravity-reading-fetch'
+import { runKimiOnlyUsageCycle } from './service-kimi-usage-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import { hasKnownProvenanceChange } from './service-result-policy'
-import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFullCycleApplication {
@@ -30,6 +28,8 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
         this.state.codex?.status === 'fetching'
       ) {
         this.updateState({ ...this.state, codex: null })
+      } else if (this.state.codex?.status === 'error') {
+        this.trackActiveFailureStreak('codex', this.state.codex)
       }
       return
     }
@@ -45,6 +45,13 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       codex: this.withFetchingStatus(previousState.codex, 'codex')
     })
 
+    await this.watchHostCredential('codex', codexTarget.runtime, codexHomePath, codexSignal)
+    if (
+      signal.aborted ||
+      (!allowDisabled && (codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex')))
+    ) {
+      return
+    }
     const missingWslCodexHome = codexHomePath
       ? null
       : this.getMissingWslCodexHomeResult(codexTarget)
@@ -97,7 +104,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       codexProvenance === this.getCodexProvenance(codexTarget, latestCodexHome.homePath)
 
     if (shouldApplyCodex) {
-      this.trackActiveFailureStreak('codex', codex)
+      this.trackWatchedProviderSettlement('codex', codex)
       this.rememberUsageReadingAccount('codex', codexTarget, codexHomePath, codexProvenance)
     }
     this.updateState({
@@ -153,6 +160,18 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       claude: this.withFetchingStatus(previousState.claude, 'claude')
     })
 
+    await this.watchHostCredential(
+      'claude',
+      claudeTarget.runtime,
+      this.lastClaudeAuthSnapshot?.configDir,
+      claudeSignal
+    )
+    if (
+      signal.aborted ||
+      (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
+    ) {
+      return
+    }
     const claude = await import('../providers/claude/claude-active-usage-fetch')
       .then(({ fetchActiveClaudeRateLimits }) =>
         claudeSignal.aborted
@@ -195,9 +214,13 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       this.isSameClaudeTarget(claudeTarget, this.claudeFetchTarget)
 
     if (shouldApplyClaude) {
-      this.trackActiveFailureStreak('claude', claude)
-      const home = claudeAuthPreparation?.configDir
-      this.rememberUsageReadingAccount('claude', claudeTarget, home, claudeProvenance)
+      this.trackWatchedProviderSettlement('claude', claude)
+      this.rememberUsageReadingAccount(
+        'claude',
+        claudeTarget,
+        claudeAuthPreparation?.configDir,
+        claudeProvenance
+      )
     }
     this.updateState({
       ...this.state,
@@ -264,59 +287,31 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     })
   }
 
-  protected async runFetchAntigravityOnlyCycle(
+  protected runFetchKimiOnlyCycle(
     signal: AbortSignal,
-    options?: { force?: boolean }
+    options?: { allowDisabled?: boolean }
   ): Promise<void> {
-    if (signal.aborted) {
-      return
-    }
-    if (!this.isAntigravityUsageEnabled()) {
-      if (this.state.antigravity !== null) {
-        this.updateState({ ...this.state, antigravity: null })
-      }
-      return
-    }
-    if (!options?.force && this.shouldSkipAutomatedFetch('antigravity', this.state.antigravity)) {
-      return
-    }
-    const generation = this.antigravityFetchGeneration
-    const target = this.antigravityFetchTarget
-    const targetKey = localAccountRuntimeTargetKey(target)
-    const previousAntigravity = this.state.antigravity
-    this.antigravityFetchStartedAt = Date.now()
-    this.updateState({
-      ...this.state,
-      antigravity: this.withFetchingStatus(previousAntigravity, 'antigravity')
-    })
-
-    const antigravity = await fetchAntigravityReadingForTarget({
+    return runKimiOnlyUsageCycle(
+      {
+        isEnabled: () => this.isProviderUsageEnabled('kimi'),
+        providerSignal: () => this.providerUsageAbortSignal('kimi'),
+        getCurrent: () => this.state.kimi,
+        withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'kimi'),
+        fetchKimi: (kimiSignal) => this.fetchKimiWithResolvedHome(kimiSignal),
+        applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
+        onBeforeFetch: (kimi) => this.updateState({ ...this.state, kimi }),
+        onSettled: (kimi) => this.trackWatchedProviderSettlement('kimi', kimi),
+        onApplied: (kimi) => this.updateState({ ...this.state, kimi })
+      },
       signal,
-      target,
-      targetKey,
-      networkProxySettings: this.networkProxySettingsResolver?.(),
-      isStillValid: () =>
-        !signal.aborted &&
-        this.isAntigravityUsageEnabled() &&
-        generation === this.antigravityFetchGeneration &&
-        localAccountRuntimeTargetKey(this.antigravityFetchTarget) === targetKey
-    })
+      options
+    )
+  }
 
-    if (
-      !antigravity ||
-      signal.aborted ||
-      !this.isAntigravityUsageEnabled() ||
-      generation !== this.antigravityFetchGeneration ||
-      localAccountRuntimeTargetKey(this.antigravityFetchTarget) !== targetKey
-    ) {
-      return
-    }
-    this.trackActiveFailureStreak('antigravity', antigravity)
-    this.updateState({
-      ...this.state,
-      antigravity: hasKnownProvenanceChange(previousAntigravity, antigravity)
-        ? antigravity
-        : this.applyStalePolicy(antigravity, previousAntigravity)
-    })
+  protected runFetchAntigravityOnlyCycle(
+    signal: AbortSignal,
+    options?: { force?: boolean; allowDisabled?: boolean }
+  ): Promise<void> {
+    return this.runAntigravityUsageFetchCycle(signal, options)
   }
 }

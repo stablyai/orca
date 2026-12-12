@@ -3,7 +3,7 @@ import {
   readAgentLaunchModeSettings,
   decideAgentLaunchMode
 } from '../../agent-launch/agent-launch-mode'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   encodeTerminalStreamFrame,
   decodeTerminalStreamFrame,
@@ -15,6 +15,7 @@ import {
 } from '../../../shared/browser/screencast/browser-screencast-protocol'
 import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
 import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
+import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import {
   declareRelayedPhoneCapabilities,
   RelayedPhoneReplies,
@@ -76,6 +77,26 @@ describe('relayed phone capabilities', () => {
       relayedPhoneCapabilities(phone)
     )
   })
+
+  it('strips rpc.staged-reply.v1 because MobileDesktopRelay does not forward rpc.readStagedReply', () => {
+    const phone = [
+      'agent-session.turn-item.v1',
+      RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
+      COMPRESSED_FRAMES_CLIENT_CAPABILITY
+    ]
+    const update = JSON.stringify({
+      id: 'r2',
+      method: 'runtime.clientCapabilities.update',
+      params: { clientCapabilities: phone }
+    })
+
+    expect(relayedPhoneCapabilities(phone)).not.toContain(
+      RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
+    )
+    expect(
+      JSON.parse(declareRelayedPhoneCapabilities(update)).params.clientCapabilities
+    ).not.toContain(RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
+  })
 })
 
 describe('RelayedPhoneReplies', () => {
@@ -104,8 +125,8 @@ describe('RelayedPhoneReplies', () => {
     relay.noteForwarded('s1')
     relay.noteForwarded('s2')
     // Independent hosts allocate overlapping ids; the phone must see distinct ones.
-    expect(JSON.parse(relay.text(subscribed('s1', 1))!).result.streamId).toBe(100)
-    expect(JSON.parse(relay.text(subscribed('s2', 2))!).result.streamId).toBe(101)
+    expect(JSON.parse(relay.text(subscribed('s1', 1))!.frame).result.streamId).toBe(100)
+    expect(JSON.parse(relay.text(subscribed('s2', 2))!.frame).result.streamId).toBe(101)
     const frame = decodeTerminalStreamFrame(relay.binary(output(2))!)
     expect(frame).toMatchObject({ streamId: 101, seq: 7, opcode: TerminalStreamOpcode.Output })
     expect(new TextDecoder().decode(frame!.payload)).toBe('hi')
@@ -126,15 +147,18 @@ describe('RelayedPhoneReplies', () => {
 
   it('passes non-stream replies through byte for byte and forgets a stream once it ends', () => {
     const relay = replies()
-    relay.noteForwarded('s1')
-    relay.noteForwarded('q')
+    relay.noteForwarded('s1', { method: 'terminal.subscribe' })
+    relay.noteForwarded('q', { method: 'status.get' })
     const plain = '{"id":"q","ok":true,"result":{"x":1},"_meta":{"runtimeId":"h"}}'
-    expect(relay.text(plain)).toBe(plain)
-    expect(relay.text('{"_keepalive":true}')).toBe('{"_keepalive":true}')
-    relay.text(subscribed('s1', 1))
-    relay.text(
+    expect(relay.text(plain)).toEqual({ frame: plain, method: 'status.get' })
+    expect(relay.text('{"_keepalive":true}')).toEqual({ frame: '{"_keepalive":true}' })
+    const subscribedReply = relay.text(subscribed('s1', 1))
+    // Streaming events omit method so they stay on the normal outbound lane.
+    expect(subscribedReply?.method).toBeUndefined()
+    const endReply = relay.text(
       JSON.stringify({ id: 's1', ok: true, streaming: true, result: { type: 'end' }, _meta: {} })
     )
+    expect(endReply?.method).toBeUndefined()
     expect(relay.binary(output(1))).toBeNull()
     expect(relay.takeOpenRequestIds()).toEqual([])
   })
@@ -146,6 +170,54 @@ describe('RelayedPhoneReplies', () => {
     expect(relay.text('{"id":"mine","ok":true,"result":{},"_meta":{"runtimeId":"h"}}')).toBeNull()
     relay.noteForwarded('mine-2', { swallowReplies: true })
     expect(relay.takeOpenRequestIds()).toEqual(['open'])
+  })
+
+  it('bounds swallow tombstones with a FIFO cap when a host silently drops internal replies (STA-21589)', async () => {
+    const relay = replies()
+    const total = 300
+    for (let i = 0; i < total; i += 1) {
+      const controller = new AbortController()
+      const pending = relay.request(`probe-${i}`, () => true, 10_000, controller.signal)
+      controller.abort()
+      await expect(pending).rejects.toThrow('The relayed request was cancelled.')
+    }
+    const oldestReply = '{"id":"probe-0","ok":true,"result":{}}'
+    const newestReply = `{"id":"probe-${total - 1}","ok":true,"result":{}}`
+    // Oldest tombstones beyond the 256 FIFO cap must be evicted; newest tombstones stay swallowed.
+    expect(relay.text(oldestReply)).toEqual({ frame: oldestReply })
+    expect(relay.text(newestReply)).toBeNull()
+  })
+
+  it('expires swallow tombstones after 60s TTL without keeping background timers (STA-21589)', async () => {
+    vi.useFakeTimers()
+    try {
+      const relay = replies()
+      const first = relay.request('probe-ttl-1', () => true, 1_000)
+      const second = relay.request('probe-ttl-2', () => true, 1_000)
+      const firstRejection = expect(first).rejects.toThrow(
+        'Timed out confirming the executing Orca server.'
+      )
+      const secondRejection = expect(second).rejects.toThrow(
+        'Timed out confirming the executing Orca server.'
+      )
+      await vi.advanceTimersByTimeAsync(1_000)
+      await firstRejection
+      await secondRejection
+
+      // Zero timers should remain once the requests have settled into tombstones.
+      expect(vi.getTimerCount()).toBe(0)
+
+      // Within the 60s TTL, late replies are still swallowed.
+      await vi.advanceTimersByTimeAsync(59_000)
+      expect(relay.text('{"id":"probe-ttl-1","ok":true,"result":{}}')).toBeNull()
+
+      // Past the 60s TTL, tombstones expire cleanly without timers.
+      await vi.advanceTimersByTimeAsync(2_000)
+      const lateExpired = '{"id":"probe-ttl-2","ok":true,"result":{}}'
+      expect(relay.text(lateExpired)).toEqual({ frame: lateExpired })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

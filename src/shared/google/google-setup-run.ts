@@ -96,6 +96,9 @@ export const GoogleSetupRunSchema = lazyZodSchema(() =>
     projectId: Text(120).optional(),
     /** Started over an app already on this computer: only a key saved after the start is this setup's. */
     newApp: z.literal(true).optional(),
+    /** Whose Home Chat the run's cards and turns are in, stamped when it starts; absent (a run an
+     *  older build started), they post nowhere until a person's button claims it. Older builds drop it. */
+    home: z.union([z.literal('owner'), z.object({ accountId: Text(200) })]).optional(),
     /** The browser page the setup runs in; while the person clicks, the bot only reads it. */
     browserPageId: Text(200).optional(),
     answers: z.partialRecord(z.enum(GOOGLE_SETUP_CARDS), GoogleSetupAnswerSchema).default({}),
@@ -127,6 +130,32 @@ export function currentGoogleSetupStep(run: Pick<GoogleSetupRun, 'steps'>): Goog
       const status = run.steps[step]?.status ?? 'pending'
       return status !== 'done' && status !== 'skipped'
     }) ?? null
+  )
+}
+
+/** Whether the step waits on the person: handed to them, or theirs and under way. */
+export function googleSetupStepIsPersonsTurn(
+  run: GoogleSetupRun | null,
+  step: GoogleSetupStep
+): boolean {
+  const status = run?.steps[step]?.status
+  return (
+    status === 'needs-user' ||
+    (status === 'active' && run !== null && personDoesGoogleSetupStep(run, step))
+  )
+}
+
+/** Whether the owner's turn is picking a path: none is answered, the bot doesn't click, and no
+ *  missed key, step or sign-in waits on them first. The path card is then the waiting card. */
+export function googleSetupAwaitsPath(run: GoogleSetupRun): boolean {
+  return (
+    googleSetupAwaitsKey(run) &&
+    !run.keyMissed &&
+    !run.answers.path &&
+    run.mode !== 'do-it-for-me' &&
+    !GOOGLE_SETUP_STEPS.some(
+      (step) => step !== 'connect' && googleSetupStepIsPersonsTurn(run, step)
+    )
   )
 }
 

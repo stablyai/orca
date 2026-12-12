@@ -2,15 +2,24 @@ import type { Cookie, Session } from 'electron'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import {
   liveCookieScopeKey,
+  liveCookieSignature,
   noteScopeChange,
+  valueScopeChange,
   type ScopeChange
 } from './browser-session-cookie-scopes'
+
+export type PendingCookieOverwrite = {
+  key: string
+  signature: string
+}
 
 export type SessionCookieTracker = {
   target: Session
   filePath: string
   /** What the file holds now, by scope; for 'stale', what it should hold. */
   saved: Map<string, CdpCookie[]>
+  /** Sealed blobs from other OS keychains preserved across saves so switching keychains restores them. */
+  alternates: string[]
   /**
    * 'same': the file holds `saved`. 'stale': a clear's write failed, so it may still hold cookies
    * `saved` dropped, and the next save must rewrite it. 'unread': launch could not read it, so
@@ -29,12 +38,22 @@ export type SessionCookieTracker = {
    * partitioned twins, so each is kept as saved until an authorized CDP read shows that one live.
    */
   unrestored: Map<string, CdpCookie[]>
-  /** Set when changes went unrecorded (a clear of a file launch couldn't read): the next save reads the whole jar. */
+  /**
+   * Set when changes went unrecorded (a clear of a file launch couldn't read) or an import just
+   * wrote to the jar: the next save reads the whole jar.
+   */
   fullRead: boolean
   /** Scopes whose cookies changed since `saved` was read. */
   changedScopes: Map<string, ScopeChange>
   /** Set while a save reads: scopes that changed meanwhile, which the read may have missed. */
   changedDuringSave: Map<string, ScopeChange> | null
+  /**
+   * Preceding `(removed: true, cause: 'overwrite')` session cookie awaiting its paired insert event
+   * so `inserted-no-change-overwrite` stays a no-op while real overwrites record the replaced signature.
+   */
+  pendingOverwrite: PendingCookieOverwrite | null
+  /** Set once quit has finished reading the live jar for this tracker, so late events stop recording. */
+  quitFlushed: boolean
   timer: ReturnType<typeof setTimeout> | null
   /** Settles once the launch restore put the file's cookies back; a clear before then would be undone. */
   restored: Promise<void> | null
@@ -52,6 +71,24 @@ const snapshotPathBySession = new WeakMap<Session, string>()
 // Only in-flight removals are retained; entries clear as soon as they settle.
 const pendingRemovals = new Map<string, Promise<void>>()
 
+/** Commits an unpaired overwrite event as a real change; returns true when one was pending. */
+export function commitPendingOverwrite(tracker: SessionCookieTracker): boolean {
+  const pending = tracker.pendingOverwrite
+  if (!pending) {
+    return false
+  }
+  tracker.pendingOverwrite = null
+  const change: ScopeChange = tracker.unrestored.has(pending.key)
+    ? 'other'
+    : valueScopeChange([pending.signature])
+  noteScopeChange(tracker.changedScopes, pending.key, change)
+  if (tracker.changedDuringSave) {
+    noteScopeChange(tracker.changedDuringSave, pending.key, change)
+  }
+  tracker.captureFailures = 0
+  return true
+}
+
 export function createSessionCookieTracker(
   filePath: string,
   target: Session,
@@ -66,6 +103,7 @@ export function createSessionCookieTracker(
     target,
     filePath,
     saved: new Map(),
+    alternates: [],
     savedFile: 'same',
     rewriteRetried: false,
     captureFailures: 0,
@@ -74,39 +112,69 @@ export function createSessionCookieTracker(
     fullRead: false,
     changedScopes: new Map(),
     changedDuringSave: null,
+    pendingOverwrite: null,
+    quitFlushed: false,
     timer: null,
     // Writes start after a retirement still removing the file.
     saving: pendingSnapshotRemoval(filePath) ?? null,
     retired: null,
     restored: null,
     onChanged: (_event, cookie, cause, removed) => {
-      // The insert that follows an overwrite says whether the value really changed.
-      // An unread file takes no saves, so its changes would only pile up.
-      if (
-        isQuitting() ||
-        tracker.savedFile === 'unread' ||
-        (!cookie.session && tracker.saved.size === 0) ||
-        cause === 'inserted-no-change-overwrite' ||
-        (removed && cause === 'overwrite')
-      ) {
+      // An unread file takes no saves, so its changes would only pile up; stop once quit flushed.
+      if (tracker.quitFlushed || tracker.savedFile === 'unread') {
+        tracker.pendingOverwrite = null
         return
       }
       const key = liveCookieScopeKey(cookie)
+      const pending = tracker.pendingOverwrite
+      if (
+        pending &&
+        !removed &&
+        cause === 'inserted-no-change-overwrite' &&
+        cookie.session === true &&
+        key === pending.key &&
+        liveCookieSignature(cookie) === pending.signature
+      ) {
+        // Confirmed no-op overwrite: neither value nor protections changed.
+        tracker.pendingOverwrite = null
+        return
+      }
+      const committedPending = pending ? commitPendingOverwrite(tracker) : false
+      if (removed && cause === 'overwrite') {
+        // Chromium pairs every overwrite removal with the immediately following insert event.
+        if (cookie.session === true && key) {
+          tracker.pendingOverwrite = { key, signature: liveCookieSignature(cookie) }
+        }
+        if (committedPending && !isQuitting()) {
+          onChangeRecorded(tracker)
+        }
+        return
+      }
       // A saved cookie replaced by an expiring one must leave the file too.
-      if (!key || (!cookie.session && !tracker.saved.has(key))) {
+      if (
+        cause === 'inserted-no-change-overwrite' ||
+        !key ||
+        (!cookie.session && (tracker.saved.size === 0 || !tracker.saved.has(key)))
+      ) {
+        if (committedPending && !isQuitting()) {
+          onChangeRecorded(tracker)
+        }
         return
       }
       // Even an insert matching the file counts: it may be a partitioned twin, which this event can't
       // show. A removal or an expiring cookie can hide a partition change, so only CDP can tell.
       // In a scope launch couldn't restore, the jar may hold another cookie: only CDP can tell.
       const unrestored = tracker.unrestored.has(key)
-      const change: ScopeChange = unrestored || removed || !cookie.session ? 'other' : 'value'
+      const change: ScopeChange =
+        unrestored || removed || !cookie.session ? 'other' : valueScopeChange()
       noteScopeChange(tracker.changedScopes, key, change)
       if (tracker.changedDuringSave) {
         noteScopeChange(tracker.changedDuringSave, key, change)
       }
       tracker.captureFailures = 0
-      onChangeRecorded(tracker)
+      if (!isQuitting()) {
+        onChangeRecorded(tracker)
+      }
     }
   }
   sessionCookieTrackers.set(filePath, tracker)
@@ -125,6 +193,7 @@ export function stopTrackingSessionCookies(filePath: string): void {
   const tracker = sessionCookieTrackers.get(filePath)
   if (tracker) {
     cancelPendingSave(tracker)
+    tracker.pendingOverwrite = null
     tracker.target.cookies.off('changed', tracker.onChanged)
     sessionCookieTrackers.delete(filePath)
     if (activeTrackersBySession.get(tracker.target) === tracker) {
@@ -158,6 +227,7 @@ export function retireSessionCookieSnapshot(
   })
   if (tracker) {
     tracker.saved = new Map()
+    tracker.alternates = []
     tracker.unrestored = new Map()
     tracker.retired = removal.then(
       () => true,

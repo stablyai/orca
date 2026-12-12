@@ -3,6 +3,7 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { DECLARE_ORCA_ACCOUNT_METHOD } from '../../../../shared/remote-runtime/pairing/paired-desktop-account-contract'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { pairedDesktopInstanceId } from './paired-desktop-instance-id'
 import { sanitizeDeviceLabel } from '../../../../shared/remote-runtime/pairing/device-key-proof'
 import {
@@ -34,7 +35,7 @@ export function declarePairedDesktopAccount(request: ControlRequest): void {
     account = id
       ? {
           id,
-          name: connectorAccountName(userData).slice(0, 80),
+          name: sliceAtCodeUnitLimit(connectorAccountName(userData), 80),
           ...(computer ? { computer } : {})
         }
       : null
