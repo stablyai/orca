@@ -102,7 +102,12 @@ const REPLY_TEXT = JSON.stringify(successResponse('r', META, { worktrees: WORKTR
 const PARTS = Math.ceil(REPLY_TEXT.length / RUNTIME_RPC_STAGED_REPLY_PART_CHARS)
 
 /** A server answering worktree.ps through its real reply limit and staging, seen through the 512K-token reply wall. */
-function stagingServer(staged: RuntimeRpcStagedReplies, deviceId = 'desktop-1') {
+function stagingServer(
+  staged: RuntimeRpcStagedReplies,
+  deviceId = 'desktop-1',
+  runtimeId = 'rt-1'
+) {
+  const meta = { runtimeId }
   const methods: string[] = []
   const call = vi.fn<ServerCall>(async (method, params) => {
     methods.push(method)
@@ -116,9 +121,9 @@ function stagingServer(staged: RuntimeRpcStagedReplies, deviceId = 'desktop-1') 
       limitRuntimeRpcReplySize(
         admitted.request.id,
         reply,
-        (id, code, message) => errorResponse(id, META, code, message),
+        (id, code, message) => errorResponse(id, meta, code, message),
         admitted.stager(undefined, false, undefined, { readyState: 1 })
-      )(JSON.stringify(successResponse(admitted.request.id, META, { worktrees: WORKTREES })))
+      )(JSON.stringify(successResponse(admitted.request.id, meta, { worktrees: WORKTREES })))
     }
     // Each staged reply frame stays under the 512K-token reply frame wall.
     assertJsonTextStructureWithinLimits(text, REMOTE_RUNTIME_REPLY_JSON_STRUCTURE_LIMITS)
@@ -427,6 +432,38 @@ describe('ServerReadsInParts', () => {
     methods.length = 0
     expect((await reader('worktree.ps', {})).ok).toBe(true)
     expect(methods.slice(0, 2)).toEqual(['worktree.ps', 'rpc.callInParts'])
+  })
+
+  it('preserves the multipart floor after a server restart while clearing parts on a single-frame reply', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const reads = new ServerReadsInParts()
+    // Read 1 on runtime rt-1 sets server.runtimeId = 'rt-1'.
+    expect((await reads.forServer('env-1', async () => OK)('worktree.ps', {})).ok).toBe(true)
+    expect(reads.deferred('env-1')).toBe(false)
+
+    // Restart to rt-2 returning a multipart reply: must keep rt-2's parts and schedule its full floor.
+    const restarted = stagingServer(new RuntimeRpcStagedReplies(() => 'rt-2'), 'desktop-1', 'rt-2')
+    const fetched = await fetchServerWorktreeRows('env-1', reads.forServer('env-1', restarted.call))
+    expect(fetched?.rows).toHaveLength(1_500)
+    const floorMs = 2_000 * PARTS * 0.8
+    expect(reads.deferred('env-1')).toBe(true)
+    await vi.advanceTimersByTimeAsync(floorMs - 10)
+    expect(reads.deferred('env-1')).toBe(true)
+    await vi.advanceTimersByTimeAsync(20)
+    expect(reads.deferred('env-1')).toBe(false)
+
+    // Restart to rt-3 returning a single-frame reply: clears parts so a later throw sets no floor.
+    const single = await reads.forServer('env-1', async () => ({
+      ...OK,
+      _meta: { runtimeId: 'rt-3' }
+    }))('worktree.ps', {})
+    expect(single.ok).toBe(true)
+    await expect(
+      reads.forServer('env-1', async () => {
+        throw new Error('transient')
+      })('worktree.ps', {})
+    ).rejects.toThrow()
+    expect(reads.deferred('env-1')).toBe(false)
   })
 
   it('stops part reads at the 120 s deadline and on retirement without dispatching extra parts', async () => {
