@@ -1,9 +1,12 @@
+import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { WorktreeBaseWatchTarget } from '../creation/worktree-base-directory-event-filter'
 import type {
   WorktreeBasePollEvent,
   WorktreeBaseSubscription,
   WorktreePollerWindowVisibility
 } from '../creation/worktree-base-directory-poller'
+import { isOnNetworkVolume } from './worktree-git-common-network-volume'
 import { startGitCommonNarrowWatch } from './worktree-git-common-narrow-watch'
 import { startGitCommonPrimaryWatch } from './worktree-git-common-primary-watch'
 import { startGitCommonPolling } from './worktree-git-common-polling'
@@ -20,6 +23,15 @@ function supportsNarrowWatch(platform: NodeJS.Platform): boolean {
   return NARROW_WATCH_PLATFORMS[platform] === true
 }
 
+async function hasReftableStore(commonDirPath: string): Promise<boolean> {
+  try {
+    return (await stat(join(commonDirPath, 'reftable'))).isDirectory()
+  } catch (error) {
+    const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
+    return code !== 'ENOENT' && code !== 'ENOTDIR'
+  }
+}
+
 export async function startGitCommonWatch(
   target: WorktreeBaseWatchTarget,
   onEvents: (events: WorktreeBasePollEvent[]) => void,
@@ -34,7 +46,7 @@ export async function startGitCommonWatch(
   getRepos: () => ReadonlyMap<string, unknown> = () => target.repos
 ): Promise<WorktreeBaseSubscription> {
   if (supportsNarrowWatch(platform)) {
-    const [narrowWatch, primaryWatch] = await Promise.all([
+    const [narrowWatch, primaryWatch, networkVolume, reftable] = await Promise.all([
       startGitCommonNarrowWatch(
         target,
         onEvents,
@@ -54,10 +66,17 @@ export async function startGitCommonWatch(
         visibility,
         onFullScan,
         onWatchError
-      )
+      ),
+      isOnNetworkVolume(target.path, platform),
+      hasReftableStore(target.path)
     ])
     return {
       syncRepos: () => narrowWatch.syncRepos(),
+      isNativeLive: () =>
+        !networkVolume &&
+        !reftable &&
+        (narrowWatch.isNativeLive?.() ?? false) &&
+        (primaryWatch.isNativeLive?.() ?? false),
       unsubscribe: async () => {
         await Promise.all([narrowWatch.unsubscribe(), primaryWatch.unsubscribe()])
       }

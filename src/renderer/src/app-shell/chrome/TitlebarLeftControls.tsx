@@ -131,8 +131,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
     isFullScreen,
     showSidebar,
     showTitlebarAppName,
-    activeView,
-    appRailWidth
+    activeView
   } = layout
 
   return (
@@ -149,6 +148,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
         ) : hasCustomTitleBar ? (
           /* Replace native Windows/Linux chrome with logo and application-menu access. */
           <>
+            {/* Clears native buttons the desktop layout puts on the left (e.g. GNOME "close:"). */}
+            <div className="window-controls-leading-spacer" aria-hidden />
             <img src={logo} alt="" aria-hidden className="titlebar-logo" />
             <Tooltip>
               <TooltipTrigger asChild>
@@ -168,11 +169,9 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
             </Tooltip>
           </>
         ) : (
-          // The floating header spans the docked rail too, so start past it, inside the content card.
-          <div
-            className="pl-2"
-            style={leftTitlebarChromeLayout.isFloating ? { marginLeft: appRailWidth } : undefined}
-          />
+          // With a docked rail, the top header row sits on the frame (cardBelowHeader), so full-screen / web-client
+          // controls stay aligned with rail pages and the open sidebar.
+          <div className="pl-2" />
         )}
         {showSidebar && !hasCustomTitleBar && showTitlebarAppName && (
           <ContextMenu onOpenChange={setAppNameMenuOpen}>

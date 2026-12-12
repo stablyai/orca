@@ -2,10 +2,6 @@ import type { PRSnapshotReply } from '../../../../shared/github/pull-requests/re
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { withOwnerRepos } from '../../../../shared/sidebar-list/feed-facts/workspace-rows'
 import {
-  blockedWslDistroForPath,
-  wslDistroForPath
-} from '../../../wsl/filesystem/wsl-unc-access-gate'
-import {
   hostPRCacheKey,
   recordHostPROutcome,
   type HostPRCacheRepo,
@@ -13,17 +9,24 @@ import {
   type HostPRReadRequest
 } from './host-pr-cache-recording'
 import {
+  HOST_PR_BACKFILL_MAX_PER_RUN,
+  HOST_PR_BACKFILL_TTL_MS,
   eligibleHostPRBackfillTarget,
+  hostPRBackfillSortAt,
+  isHostPRBackfillEntryFreshOrFinal,
+  linkedPRAttemptKey,
   noteBoundedBackfillTime,
   readHostPRForBackfill,
+  takeBoundedUnblockedBackfillTargets,
   waitBoundedBackfill,
+  type HostPRBackfillEntryState,
   type HostPRBackfillRuntime,
   type HostPRBackfillTargetOptions,
   type HostPRBackfillWorktree
 } from './host-pr-cache-read'
 
-export type { HostPRBackfillRuntime, HostPRBackfillWorktree }
-export { readHostPRForBackfill }
+export type { HostPRBackfillEntryState, HostPRBackfillRuntime, HostPRBackfillWorktree }
+export { HOST_PR_BACKFILL_MAX_PER_RUN, HOST_PR_BACKFILL_TTL_MS, readHostPRForBackfill }
 
 export type HostPROutcomeRecorder = (
   repo: Repo,
@@ -46,6 +49,8 @@ export type HostPRCache = {
   backfill(options?: HostPRCacheBackfillOptions): Promise<void>
   /** Timestamp of the last answered GitHub read confirming this PR, even when unchanged on disk. */
   verifiedAt?(repo: HostPRCacheRepo, branch: string, prNumber: number): number | undefined
+  /** Backfill attempt, verification, and in-flight state for pre-filtering before catalog resolution. */
+  backfillState?(repo: HostPRCacheRepo, branch: string, prNumber: number): HostPRBackfillEntryState
 }
 
 type BackfillTarget = {
@@ -58,15 +63,9 @@ type BackfillTarget = {
   linkedPRUrl?: string
 }
 
-// Matches the renderer's PR cache TTL: an entry or attempt younger than this is not re-read.
-export const HOST_PR_BACKFILL_TTL_MS = 300_000
-const HOST_PR_BACKFILL_MAX_PER_RUN = 16
 const HOST_PR_BACKFILL_CONCURRENCY = 2
 // Unawaited runs (worktree.ps) are throttled so a polling client adds no per-call work.
 const HOST_PR_BACKFILL_UNAWAITED_MIN_GAP_MS = 30_000
-
-const linkedPRAttemptKey = (cacheKey: string, linkedPR: number): string =>
-  `${cacheKey}\0${linkedPR}`
 
 export function createHostPRCache(deps: {
   store: HostPRCacheStore
@@ -94,22 +93,13 @@ export function createHostPRCache(deps: {
   const inFlight = new Map<string, Promise<void>>()
   let lastUnawaitedRunAt = -Infinity
 
-  const isFreshOrFinal = (cacheKey: string, attemptKey: string, linkedPR: number, at: number) => {
-    const entry = deps.store.getGitHubCache().pr[cacheKey]
-    // Only a cached answer for THIS linked PR counts as fresh or final; stale null or older PRs still refresh.
-    if (
-      entry?.data?.number === linkedPR &&
-      (entry.data.state === 'merged' || at - entry.fetchedAt < HOST_PR_BACKFILL_TTL_MS)
-    ) {
-      return true
-    }
-    const attempted = attemptedAt.get(attemptKey)
-    if (attempted !== undefined && at - attempted < HOST_PR_BACKFILL_TTL_MS) {
-      return true
-    }
-    const checked = checkedAt.get(attemptKey)
-    return checked !== undefined && at - checked < HOST_PR_BACKFILL_TTL_MS
-  }
+  const isFreshOrFinal = (cacheKey: string, attemptKey: string, linkedPR: number, at: number) =>
+    isHostPRBackfillEntryFreshOrFinal(
+      deps.store.getGitHubCache().pr[cacheKey],
+      linkedPR,
+      { attemptedAt: attemptedAt.get(attemptKey), verifiedAt: checkedAt.get(attemptKey) },
+      at
+    )
 
   const selectTargets = async (
     requestedWorktreeIds: readonly string[] | undefined,
@@ -161,17 +151,11 @@ export function createHostPRCache(deps: {
       if (isFreshOrFinal(key, attemptKey, linkedPR, at)) {
         continue
       }
-      const entry = prCache[key]
-      const fetchedAt =
-        entry?.data?.number === linkedPR && Number.isFinite(entry.fetchedAt)
-          ? entry.fetchedAt
-          : -Infinity
       // Keep expired attempt/check timestamps in the bounded maps so >16 open PRs rotate oldest-first across passes.
-      const sortAt = Math.max(
-        fetchedAt,
-        attemptedAt.get(attemptKey) ?? -Infinity,
-        checkedAt.get(attemptKey) ?? -Infinity
-      )
+      const sortAt = hostPRBackfillSortAt(prCache[key], linkedPR, {
+        attemptedAt: attemptedAt.get(attemptKey),
+        verifiedAt: checkedAt.get(attemptKey)
+      })
       candidates.push({
         sortAt,
         target: {
@@ -185,25 +169,12 @@ export function createHostPRCache(deps: {
         }
       })
     }
-    candidates.sort((a, b) => (a.sortAt === b.sortAt ? 0 : a.sortAt < b.sortAt ? -1 : 1))
-    const targets: BackfillTarget[] = []
-    const blockedWslByRepoPath = new Map<string, boolean>()
-    for (const { target } of candidates) {
-      if (targets.length >= HOST_PR_BACKFILL_MAX_PER_RUN || signal?.aborted) {
-        break
-      }
-      if (wslDistroForPath(target.repo.path)) {
-        let blocked = blockedWslByRepoPath.get(target.repo.path)
-        if (blocked === undefined) {
-          blocked = (await blockedWslDistroForPath(target.repo.path)) !== null
-          blockedWslByRepoPath.set(target.repo.path, blocked)
-        }
-        if (blocked) {
-          continue
-        }
-      }
-      targets.push(target)
-    }
+    const selected = takeBoundedUnblockedBackfillTargets(
+      candidates,
+      HOST_PR_BACKFILL_MAX_PER_RUN,
+      signal
+    )
+    const targets = selected instanceof Promise ? await selected : selected
     return { targets, pending }
   }
 
@@ -264,6 +235,18 @@ export function createHostPRCache(deps: {
     verifiedAt: (repo, branch, prNumber) => {
       const key = hostPRCacheKey(repo, branch)
       return key ? checkedAt.get(linkedPRAttemptKey(key, prNumber)) : undefined
+    },
+    backfillState: (repo, branch, prNumber) => {
+      const key = hostPRCacheKey(repo, branch)
+      if (!key) {
+        return { inFlight: false }
+      }
+      const attemptKey = linkedPRAttemptKey(key, prNumber)
+      return {
+        attemptedAt: attemptedAt.get(attemptKey),
+        verifiedAt: checkedAt.get(attemptKey),
+        inFlight: inFlight.has(attemptKey)
+      }
     },
     async backfill(options = {}) {
       if (options.signal?.aborted) {

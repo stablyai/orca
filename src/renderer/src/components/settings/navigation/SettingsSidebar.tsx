@@ -65,6 +65,7 @@ type SettingsSidebarProps = {
   setupGuideProgress?: SettingsSetupGuideProgress
   onBack: () => void
   onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
+  onPreloadSection?: (sectionId: string) => void
   onOpenSearchResult: (result: SettingsSearchResult) => void
 }
 
@@ -93,6 +94,7 @@ export function SettingsSidebar({
   setupGuideProgress: setupGuideProgressProp,
   onBack,
   onSelectSection,
+  onPreloadSection,
   onOpenSearchResult
 }: SettingsSidebarProps): React.JSX.Element {
   const t = useTranslate()
@@ -106,7 +108,10 @@ export function SettingsSidebar({
     () => rankSettingsSearchResults(deferredSearchQuery, searchCandidates),
     [searchCandidates, deferredSearchQuery]
   )
-  const searchResults = rankedResults.slice(0, SETTINGS_SEARCH_RESULT_LIMIT)
+  const searchResults = useMemo(
+    () => rankedResults.slice(0, SETTINGS_SEARCH_RESULT_LIMIT),
+    [rankedResults]
+  )
   const hiddenResultCount = rankedResults.length - searchResults.length
   const isSearching = searchQuery.trim() !== ''
   // The first result is highlighted until the user moves or picks, so Enter opens it.
@@ -297,6 +302,8 @@ export function SettingsSidebar({
                           key={section.id}
                           aria-current={isActive ? 'page' : undefined}
                           data-current={isActive ? 'true' : undefined}
+                          onPointerEnter={() => onPreloadSection?.(section.id)}
+                          onFocus={() => onPreloadSection?.(section.id)}
                           onClick={() => onSelectSection(section.id)}
                           className={navItemClassName(isActive)}
                         >

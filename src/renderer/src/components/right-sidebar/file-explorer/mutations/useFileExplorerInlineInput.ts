@@ -19,6 +19,7 @@ import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
 } from '../navigation/file-explorer-operation-owner'
+import { getFileExplorerDeletionEditors } from './file-explorer-deletion-editors'
 import {
   isMissingRuntimePathError,
   statRuntimePath
@@ -83,7 +84,14 @@ async function assertCreatedPathUnchanged(
     }
     throw error
   }
-  if (!unchanged) {
+  const state = useAppStore.getState()
+  if (
+    !unchanged ||
+    (kind === 'file' &&
+      getFileExplorerDeletionEditors(state, state.openFiles, path, context).some(
+        (file) => file.isDirty
+      ))
+  ) {
     throw new Error(
       translate(
         'components.toastFallbacks.undoCreateKeptContent',

@@ -3,6 +3,10 @@ import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-cr
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { assertNotBotGroupHomeFolderWorkspace } from '../../../../bots/bot-group-runtime'
 import {
+  removeAnsweringCallerFirst,
+  type BeforeCallerStop
+} from '../../../workspaces/removal/reply-before-caller-stop'
+import {
   FolderWorkspaceCreate,
   FolderWorkspaceDelete,
   FolderWorkspacePathStatus,
@@ -64,11 +68,17 @@ export const FOLDER_WORKSPACE_METHODS = [
     params: FolderWorkspaceDelete,
     handler: async (params, { runtime }) => {
       assertNotBotGroupHomeFolderWorkspace(runtime, params.folderWorkspaceId)
-      return runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
-        requireUniqueId: params.requireUniqueId,
-        runHooks: params.runHooks,
-        allowFailedArchiveHook: params.allowFailedArchiveHook
-      })
+      const remove = (beforeCallerStop?: BeforeCallerStop) =>
+        runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
+          requireUniqueId: params.requireUniqueId,
+          runHooks: params.runHooks,
+          allowFailedArchiveHook: params.allowFailedArchiveHook,
+          ...(beforeCallerStop ? { beforeCallerStop } : {})
+        })
+      const outcome = await removeAnsweringCallerFirst(params, params.folderWorkspaceId, remove)
+      return outcome.kind === 'accepted'
+        ? { ...outcome.fields, deleted: false, removing: true as const, stopsCaller: true as const }
+        : outcome.result
     }
   }),
   defineMethod({

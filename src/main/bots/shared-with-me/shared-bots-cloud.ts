@@ -84,9 +84,7 @@ export class CloudSharesSupport {
     return answer
   }
 
-  /** The account's shares an answer gives: its list; none once refused as signed out with no account
-   *  signed in; null (keep what is kept) for anything else, a fenced or quitting connector's same
-   *  refusal while the account stays, or any error or no answer. */
+  /** A signed-out reply with no active account clears shares. The quit path stops reads before fencing. */
   sharesIn(answer: Awaited<ReturnType<SharedBotsCloud['mine']>> | null) {
     if (answer?.ok) {
       return answer.value.shares

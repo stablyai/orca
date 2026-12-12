@@ -9,6 +9,7 @@ import {
   distanceFromBottom,
   geometryOf,
   hasMeasurableViewport,
+  isNearBottom,
   NATIVE_CHAT_FOLLOW_REARM_PX,
   nextFollowingEnd,
   shouldShowJumpToLatest,
@@ -48,7 +49,12 @@ export function useNativeChatTranscriptScroll({
   )
   const followingRef = useRef(true)
   const previousGeometryRef = useRef<ScrollGeometry | null>(null)
-  const readerReturn = useNativeChatReaderReturn(scrollRef, followingRef, previousGeometryRef)
+  const readerReturn = useNativeChatReaderReturn(
+    scrollRef,
+    followingRef,
+    previousGeometryRef,
+    takePendingApplicationGeometry
+  )
   const { performApplicationScroll, observeVisibility, readerAtEnd } = readerReturn
   const detachedScrollTopRef = useRef<number | null>(null)
   const isVisibleRef = useRef(isVisible)
@@ -96,6 +102,16 @@ export function useNativeChatTranscriptScroll({
     leaveEnd()
   }, [clearForwardedScroll, leaveEnd])
 
+  const scrollToEndWhenMeasurable = useCallback(() => {
+    if (isVisibleRef.current && hasMeasurableViewport(scrollRef.current)) {
+      if (deferPinIfForwarding()) {
+        return
+      }
+      clearForwardedScroll()
+      performApplicationScroll(scrollToEnd)
+    }
+  }, [clearForwardedScroll, deferPinIfForwarding, performApplicationScroll, scrollRef, scrollToEnd])
+
   const onScroll = useCallback<UIEventHandler<HTMLDivElement>>(
     (event) => {
       const element = scrollRef.current
@@ -111,13 +127,14 @@ export function useNativeChatTranscriptScroll({
       const programmatic = consumeProgrammaticScroll(event.nativeEvent, previous)
       observeForwardedMovement(geometry, programmatic)
       const wasFollowing = followingRef.current
+      const settling = isAlignPending()
       followingRef.current = nextFollowingEnd({
         following: wasFollowing,
         programmatic,
         geometry,
         previous,
         previousDistanceFromEnd: previousDistanceFromEndRef.current,
-        settling: isAlignPending()
+        settling
       })
       if (wasFollowing && !followingRef.current) {
         clearForwardedScroll()
@@ -128,6 +145,15 @@ export function useNativeChatTranscriptScroll({
       syncScrollState()
       if (readerReturn.readerReturned(geometry, programmatic)) {
         onReturnToEnd?.()
+      }
+      if (
+        followingRef.current &&
+        previous !== null &&
+        !programmatic &&
+        !settling &&
+        !isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX)
+      ) {
+        scrollToEndWhenMeasurable()
       }
     },
     [
@@ -140,20 +166,11 @@ export function useNativeChatTranscriptScroll({
       readerReturn,
       reconcileReaderScroll,
       scrollRef,
+      scrollToEndWhenMeasurable,
       syncScrollState,
       takePendingApplicationGeometry
     ]
   )
-
-  const scrollToEndWhenMeasurable = useCallback(() => {
-    if (isVisibleRef.current && hasMeasurableViewport(scrollRef.current)) {
-      if (deferPinIfForwarding()) {
-        return
-      }
-      clearForwardedScroll()
-      performApplicationScroll(scrollToEnd)
-    }
-  }, [clearForwardedScroll, deferPinIfForwarding, performApplicationScroll, scrollRef, scrollToEnd])
 
   const scrollToBottom = useCallback(
     (reason?: 'send') => {

@@ -6,6 +6,7 @@ import type {
 } from '../../../shared/worktree/branch-auto-rename-attempt'
 import type { AgentGenerationFailureOutput } from '../../text-generation/failures/agent-failure-output'
 import type { FirstWorkAttempt, FirstWorkRenameVerdict } from './first-work-rename-attempts'
+import type { GenerationTargetPreparation } from './first-work-generation-target'
 
 /** What the generator names from: the event's prompt, or a click-time lookup. */
 export type FirstWorkContextResolution =
@@ -82,4 +83,31 @@ export async function resolveFirstWorkContext(
     return { kind: 'outcome', outcome: { kind: 'deferred', reason: 'history-unreadable' } }
   }
   return resolved
+}
+
+/** A stopped distro defers quietly; setup and runtime-repair failures report and back off. */
+export function unpreparedTargetVerdict(
+  prepared: Exclude<GenerationTargetPreparation, { kind: 'ready' }>,
+  worktreeId: string,
+  environmentFailedHeadline: string,
+  deps: RenameErrorSink,
+  verdicts: FirstWorkVerdictBuilders
+): FirstWorkRenameVerdict {
+  if (prepared.kind === 'wsl-stopped') {
+    return verdicts.defer('interrupted', `WSL distro ${prepared.distro} is not running`)
+  }
+  deps.setRenameError(
+    worktreeId,
+    prepared.kind === 'runtime-repair' ? prepared.error : environmentFailedHeadline
+  )
+  // Back off like a failed generation so each later working event does not re-run the setup.
+  return {
+    ...verdicts.failed(
+      prepared.kind === 'runtime-repair'
+        ? prepared.error
+        : 'could not prepare generation environment',
+      false
+    ),
+    generationFailed: true
+  }
 }

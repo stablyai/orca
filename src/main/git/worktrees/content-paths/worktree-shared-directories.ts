@@ -15,19 +15,14 @@ const configuredSharedDirectoriesByRepoPath = new Map<
   { directories: string[]; expiresAt: number }
 >()
 
-/** Return the cached readonly names; removal needs them before existence/ignore filtering drops shared links. */
-export function getConfiguredWorktreeSharedDirectories(repoPath: string): readonly string[] {
-  const cached = configuredSharedDirectoriesByRepoPath.get(repoPath)
-  const now = Date.now()
-  if (cached && cached.expiresAt > now) {
-    configuredSharedDirectoriesByRepoPath.delete(repoPath)
-    configuredSharedDirectoriesByRepoPath.set(repoPath, cached)
-    return cached.directories
-  }
-  const configured = loadHooks(repoPath)?.worktree?.sharedDirectories ?? []
+function setCachedConfiguredWorktreeSharedDirectories(
+  repoPath: string,
+  configured: string[],
+  expiresAt: number
+): void {
   configuredSharedDirectoriesByRepoPath.set(repoPath, {
     directories: configured,
-    expiresAt: now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
+    expiresAt
   })
   while (
     configuredSharedDirectoriesByRepoPath.size > MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES
@@ -38,6 +33,42 @@ export function getConfiguredWorktreeSharedDirectories(repoPath: string): readon
     }
     configuredSharedDirectoriesByRepoPath.delete(oldest.value)
   }
+}
+
+/** Return the cached readonly names; removal needs them before existence/ignore filtering drops shared links. */
+export function getConfiguredWorktreeSharedDirectories(repoPath: string): readonly string[] {
+  const cached = configuredSharedDirectoriesByRepoPath.get(repoPath)
+  const now = Date.now()
+  if (cached && cached.expiresAt > now) {
+    configuredSharedDirectoriesByRepoPath.delete(repoPath)
+    configuredSharedDirectoriesByRepoPath.set(repoPath, cached)
+    return cached.directories
+  }
+  const configured = loadHooks(repoPath)?.worktree?.sharedDirectories ?? []
+  setCachedConfiguredWorktreeSharedDirectories(
+    repoPath,
+    configured,
+    now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
+  )
+  return configured
+}
+
+export async function getConfiguredWorktreeSharedDirectoriesAsync(
+  repoPath: string
+): Promise<readonly string[]> {
+  const cached = configuredSharedDirectoriesByRepoPath.get(repoPath)
+  const now = Date.now()
+  if (cached && cached.expiresAt > now) {
+    configuredSharedDirectoriesByRepoPath.delete(repoPath)
+    configuredSharedDirectoriesByRepoPath.set(repoPath, cached)
+    return cached.directories
+  }
+  const configured = (await loadHooksAsync(repoPath))?.worktree?.sharedDirectories ?? []
+  setCachedConfiguredWorktreeSharedDirectories(
+    repoPath,
+    configured,
+    now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
+  )
   return configured
 }
 
@@ -45,6 +76,17 @@ export function getConfiguredWorktreeSharedDirectories(repoPath: string): readon
 export function getWorktreeSharedLinkPaths(repo: Pick<Repo, 'path' | 'symlinkPaths'>): string[] {
   return Array.from(
     new Set([...(repo.symlinkPaths ?? []), ...getConfiguredWorktreeSharedDirectories(repo.path)])
+  )
+}
+
+export async function getWorktreeSharedLinkPathsAsync(
+  repo: Pick<Repo, 'path' | 'symlinkPaths'>
+): Promise<string[]> {
+  return Array.from(
+    new Set([
+      ...(repo.symlinkPaths ?? []),
+      ...(await getConfiguredWorktreeSharedDirectoriesAsync(repo.path))
+    ])
   )
 }
 

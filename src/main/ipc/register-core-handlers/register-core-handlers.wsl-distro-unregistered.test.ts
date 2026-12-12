@@ -6,6 +6,7 @@ import { registerCoreHandlers } from './register-core-handlers'
 // Every registrar is stubbed: this checks which ones run, not what they register.
 vi.mock('electron', () => ({ app: { once: vi.fn() }, ipcMain: { handle: vi.fn() } }))
 vi.mock('../app', () => ({ registerAppHandlers: vi.fn() }))
+vi.mock('../bun-aot-runtime', () => ({ registerBunAotRuntimeHandlers: vi.fn() }))
 vi.mock('../wsl/wsl-host-service-availability', () => ({
   canCreateWslHostService: vi.fn(() => false)
 }))
@@ -86,6 +87,9 @@ vi.mock('../../updater/lifecycle/updater-ipc-handlers', () => ({
 vi.mock('../../window/clipboard/lazy-clipboard-ipc-handlers', () => ({
   registerLazyClipboardHandlers: vi.fn()
 }))
+vi.mock('../../window/capture/lazy-native-chat-frame-capture', () => ({
+  registerLazyNativeChatFrameCaptureHandler: vi.fn()
+}))
 vi.mock('../../window/clipboard/clipboard-ipc-sender-trust', () => ({
   setTrustedClipboardRendererWebContentsId: vi.fn()
 }))
@@ -97,6 +101,8 @@ vi.mock('./lazy-account-and-diagnostic-ipc-handlers', () => ({
 }))
 vi.mock('./lazy-secondary-ipc-handlers', () => ({ registerLazySecondaryIpcHandlers: vi.fn() }))
 vi.mock('./lazy-setup-ipc-handlers', () => ({ registerLazySetupIpcHandlers: vi.fn() }))
+vi.mock('../wsl/wsl-move-driver-wiring', () => ({ registerWslMoveWiring: vi.fn() }))
+vi.mock('../wsl/wsl-drive-project-handlers', () => ({ registerWslDriveProjectHandlers: vi.fn() }))
 
 it('registers the channel a window uses to report an unregistered WSL distro', async () => {
   const stub = {

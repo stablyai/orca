@@ -5,6 +5,8 @@ import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catal
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { botsChangeScopeOf } from '../worktree/execution-hosts/host-worktree-refresh'
 import { homeBotOwnWorkQuery } from '../home/bots/home-bot-own-work-query'
+import { botRowPreviewPaneKey } from '../../../src/shared/bots/bot-row-line'
+import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import { mobileBotRowLine } from './mobile-bot-row-line'
 import { isOthersAsk } from './items/phone-ask-owner'
 import { botOthersWorkScope } from '../../../src/shared/bots/bot-others-work'
@@ -42,6 +44,52 @@ it('leaves another person’s working chat in the Home out of the row’s line',
     automationIds: []
   }
   expect(mobileBotRowLine({ ...bot, othersWork }, [hers], 2, t)).toBeNull()
+})
+
+it('resolves the exact paneKey for a previewed side chat and undefined for Home Chat', () => {
+  const homeKey = chatPaneKey('home-1')
+  const olderSide = chatPaneKey('side-older')
+  const newerSide = chatPaneKey('side-newer')
+  const row = (
+    paneKey: string,
+    updatedAt: number,
+    lastAssistantMessage: string
+  ): RuntimeWorktreeAgentRow => ({
+    paneKey,
+    parentPaneKey: null,
+    state: 'done',
+    agentType: 'claude',
+    prompt: '',
+    taskTitle: null,
+    displayName: null,
+    lastAssistantMessage,
+    toolName: null,
+    toolInput: null,
+    interrupted: false,
+    stateStartedAt: updatedAt,
+    updatedAt
+  })
+  const bot = {
+    paused: false,
+    line: {
+      chatSessionId: 'home-1',
+      links: [],
+      waits: [],
+      chats: [
+        { paneKey: olderSide, title: 'Same title' },
+        { paneKey: newerSide, title: 'Same title' }
+      ]
+    }
+  }
+  const sideLine = mobileBotRowLine(
+    bot,
+    [row(homeKey, 1, 'Home'), row(olderSide, 2, 'Old'), row(newerSide, 3, 'New')],
+    4,
+    t
+  )
+  expect(botRowPreviewPaneKey(sideLine, 'home-1')).toBe(newerSide)
+  const homeLine = mobileBotRowLine(bot, [row(homeKey, 5, 'Home'), row(newerSide, 3, 'New')], 6, t)
+  expect(botRowPreviewPaneKey(homeLine, 'home-1')).toBeUndefined()
 })
 
 it('re-reads whose work is whose on a worker-only change, without the thread links', () => {

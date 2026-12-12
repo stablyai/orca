@@ -1,5 +1,17 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import {
+  antigravityComposerHoldsDraft,
+  hasAntigravityIdleComposerBody
+} from '../../../../shared/terminal/input/antigravity-composer'
+import {
+  projectTerminalRows,
+  restoreProjectedComposerDraft
+} from '../../../daemon/emulation/terminal-screen-projection'
+import {
+  hasAntigravityWorkingComposerBox,
+  isAntigravityScreenInputVeto
+} from '../wait/antigravity-readiness-screen'
 import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
 import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { readPiComposerDraft } from '../../../../shared/terminal/input/pi-composer'
@@ -12,9 +24,6 @@ import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-st
 
 export type DeferredPointerComposerState = 'matched' | 'missing' | 'unreadable'
 
-// Kept in sync with src/shared/terminal/input/antigravity-composer.ts without modifying it.
-const OFFICIAL_MODE_PLACEHOLDER_BODY_RE =
-  /^(?:auto mode: edits & safe commands auto-\s?approved|accept-edits mode: file edits auto-\s?approved|plan mode: research & plan only|best-of-n mode: parallel arms, \/model to pick models)\s+\(shift\+tab to cycle\)$/i
 const MAX_COMPOSER_FOOTER_LINES = 12
 const OPENCODE_BOX_GUTTER = '┃'
 
@@ -219,12 +228,62 @@ export function providerVisibleScreenHasComposerDraft(
     return false
   }
   if (isAntigravity) {
-    const draft = readAntigravityComposerDraftFromLines(screen.lines)
-    return Boolean(
-      draft && !OFFICIAL_MODE_PLACEHOLDER_BODY_RE.test(draft.replace(/\s+/g, ' ').trim())
+    return (
+      Boolean(readAntigravityComposerDraftFromLines(screen.lines)) &&
+      !hasAntigravityIdleComposerBody(screen.lines)
     )
   }
   // Why gate projected draft on driving input: screen.draft is non-typed-only and can include a
   // Claude dim suggestion on an untouched reattached pane (#38015).
   return allowProjectedDraft && Boolean(screen.draft)
+}
+
+function isAntigravityVisibleComposerEmpty(lines: readonly string[]): boolean {
+  // Reject a newer incomplete composer (`rule` + `> draft`) below an older empty box.
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    if (isAntigravityComposerRule(lines[index])) {
+      if (lines.slice(index + 1).some((row) => hasAntigravityCaret(row))) {
+        return false
+      }
+      break
+    }
+  }
+  return (
+    hasAntigravityIdleComposerBody(lines) &&
+    !hasAntigravityWorkingComposerBox(lines) &&
+    !isAntigravityScreenInputVeto({ lines, alternateScreen: false })
+  )
+}
+
+/** True only when a provider snapshot proves Antigravity's idle composer is mounted and empty. */
+export function isAntigravityProviderComposerEmpty(
+  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'isAlternateScreen'> | null
+): boolean {
+  if (!screen || screen.isAlternateScreen || !screen.lines.some((line) => line.trim() !== '')) {
+    return false
+  }
+  return isAntigravityVisibleComposerEmpty(
+    restoreProjectedComposerDraft(screen.lines, screen.draft)
+  )
+}
+
+/** True only when a caught-up headless emulator proves Antigravity's idle composer is mounted and empty. */
+export function isAntigravityEmulatorComposerEmpty(emulator: {
+  isSynchronizedOutput: boolean
+  isAlternateScreen: boolean
+  getCursorLineContext(): TerminalCursorContext | null
+  getVisibleRows(): Parameters<typeof projectTerminalRows>[0]
+}): boolean {
+  if (emulator.isSynchronizedOutput || emulator.isAlternateScreen) {
+    return false
+  }
+  const cursor = emulator.getCursorLineContext()
+  if (
+    !cursor ||
+    readAntigravityComposerDraft(cursor) === null ||
+    antigravityComposerHoldsDraft(cursor)
+  ) {
+    return false
+  }
+  return isAntigravityVisibleComposerEmpty(projectTerminalRows(emulator.getVisibleRows()).lines)
 }

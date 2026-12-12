@@ -4,8 +4,9 @@ import { notify } from '../host-bridge/host-notify'
 import { viewportToCell } from '../viewport/viewport-cell'
 import type { TerminalDocumentScope } from '../document-scope'
 import { queuedNormalBufferScrollReachesRow } from '../viewport/normal-buffer-smooth-scroll'
-import { notifyTerminalSurfaceTap } from './surface-tap'
+import { blurActiveElementInDocument, notifyTerminalSurfaceTap } from './surface-tap'
 import {
+  elementInRoot,
   eventTargetInRoot,
   touchesInRoot,
   type TerminalDocumentTargetContainer
@@ -108,6 +109,9 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
   const onHandle = target === scope.handleStart || target === scope.handleEnd
   const inOverlay = targetInside(target, scope.selectionOverlay)
   const inSurface = targetInside(target, scope.surface)
+  const inContainer =
+    !inSurface &&
+    targetInside(target, scope.container ?? elementInRoot(scope.root, 'terminal-container'))
   // Only fresh single-finger surface touches can arm taps; clear stale candidates before handle drags, pinches or dismissals.
   scope.tapCandidate = null
 
@@ -150,6 +154,19 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
     scope.touchDispatch.touchId = t.identifier
     scope.tapCandidate = { x: t.clientX, y: t.clientY, t: Date.now(), identifier: t.identifier }
     armLongPress(scope, t)
+    return
+  }
+
+  if (inContainer && scope.selMode === 'select') {
+    cancelSelect(scope)
+    return
+  }
+
+  if (inContainer && touches.length === 1 && t) {
+    // Tapping empty ground below/beside a short grid still focuses keyboard without claiming swipes.
+    scope.touchDispatch.mode = 'container'
+    scope.touchDispatch.touchId = t.identifier
+    scope.tapCandidate = { x: t.clientX, y: t.clientY, t: Date.now(), identifier: t.identifier }
   }
 }
 
@@ -167,7 +184,11 @@ function onDocumentTouchMove(scope: TerminalDocumentScope, e: TouchEvent) {
     handleDragMove(scope, scope.sel.activeHandle, t.clientX, t.clientY)
     return
   }
-  if (scope.touchDispatch.mode === 'surface' || scope.touchDispatch.mode === 'pinch') {
+  if (
+    scope.touchDispatch.mode === 'surface' ||
+    scope.touchDispatch.mode === 'pinch' ||
+    scope.touchDispatch.mode === 'container'
+  ) {
     if (scope.longPressTimer && touches.length === 1) {
       if (touchSlopExceeded(scope, touches[0])) {
         clearLongPress(scope)
@@ -226,6 +247,23 @@ function onDocumentTouchEnd(scope: TerminalDocumentScope, e: TouchEvent) {
       notifyTerminalSurfaceTap(scope, scope.tapCandidate.x, scope.tapCandidate.y, true)
     }
     clearLongPress(scope)
+    scope.tapCandidate = null
+    if (touches.length === 0) {
+      scope.touchDispatch.mode = 'idle'
+      scope.touchDispatch.touchId = null
+    }
+    return
+  }
+  if (scope.touchDispatch.mode === 'container') {
+    if (
+      touches.length === 0 &&
+      scope.tapCandidate &&
+      scope.selMode !== 'select' &&
+      Date.now() - scope.tapCandidate.t <= TAP_MAX_MS
+    ) {
+      blurActiveElementInDocument(scope)
+      notify(scope, { type: 'terminal-tap' })
+    }
     scope.tapCandidate = null
     if (touches.length === 0) {
       scope.touchDispatch.mode = 'idle'
