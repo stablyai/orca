@@ -34,6 +34,7 @@ export type QuickCreationRequestInput = {
   pushTarget: GitPushTarget | undefined
   agent: TuiAgent | null
   agentLaunchRoute?: WorktreeCreationRequest['agentLaunchRoute']
+  requestedSurface?: WorktreeCreationRequest['requestedSurface']
   launchInputs?: WorktreeCreationRequest['launchInputs']
   legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
   linkedLinearIssue: string | undefined
@@ -106,6 +107,7 @@ export function buildQuickCreationRequest(
     ...(input.pushTarget ? { pushTarget: input.pushTarget } : {}),
     agent: input.agent,
     ...(input.agentLaunchRoute ? { agentLaunchRoute: input.agentLaunchRoute } : {}),
+    ...(input.requestedSurface ? { requestedSurface: input.requestedSurface } : {}),
     ...(input.launchInputs ? { launchInputs: input.launchInputs } : {}),
     ...(input.legacyLaunchInputs ? { legacyLaunchInputs: input.legacyLaunchInputs } : {}),
     ...(input.creationStartup ? { creationStartup: input.creationStartup } : {}),

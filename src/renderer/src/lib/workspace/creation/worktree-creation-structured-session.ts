@@ -108,7 +108,11 @@ export async function launchStructuredWorktreeSession(
   // Reuse composer-fixed route/delivery through retries; later host changes must not re-resolve this create.
   const plan = adoptAgentSessionLaunchVerdict({
     route: args.agentLaunchRoute,
-    ...(needsChat() ? { requestedSurface: 'chat' as const } : {}),
+    ...(request.requestedSurface
+      ? { requestedSurface: request.requestedSurface }
+      : needsChat()
+        ? { requestedSurface: 'chat' as const }
+        : {}),
     // One create is one user action: a retry of it re-delivers the same request.
     requestId: args.creationId,
     agent,
