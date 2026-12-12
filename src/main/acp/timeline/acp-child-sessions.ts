@@ -13,6 +13,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '../../../shared/agent-status/child-work/agent-status-child-work'
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type {
   AcpChildSessionReport,
   AcpDialect,
@@ -261,7 +262,8 @@ export class AcpChildSessions {
     // The record keeps a bounded preview, so only its prefix is worth holding.
     this.replies.set(agentId, {
       item,
-      text: prior + text.slice(0, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH - prior.length),
+      text:
+        prior + sliceAtCodeUnitLimit(text, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH - prior.length),
       final: true
     })
   }
