@@ -51,6 +51,7 @@ import { useRecheckNativeChatFileLinksWhenTurnEnds } from './links/actions/use-n
 import { useNativeChatLocalCommandAnswer } from './session/options/terminal/use-native-chat-local-command-answer'
 import { useNativeChatImageRuntimeContext } from './media/images/native-chat-image-runtime-context'
 import { useNativeChatAgentPresenceStatus } from './session/status/use-native-chat-agent-presence'
+import { appStoreActions } from '@/store/actions'
 
 export function NativeChatResolvedView({
   paneKey,
@@ -79,7 +80,7 @@ export function NativeChatResolvedView({
     enabled: isVisible
   })
   const launchPrompt = useAppStore((s) => s.nativeChatLaunchPromptByTabId[terminalTabId] ?? null)
-  const clearNativeChatLaunchPrompt = useAppStore((s) => s.clearNativeChatLaunchPrompt)
+  const clearNativeChatLaunchPrompt = appStoreActions.clearNativeChatLaunchPrompt
   const paneLaunchPrompt = launchPrompt?.agent === agent ? launchPrompt : null
   // Adopt the TUI’s unsent launch context into the GUI composer.
   const launchDraftSignal = useNativeChatLaunchDraftSignal({ terminalTabId, agent, session })

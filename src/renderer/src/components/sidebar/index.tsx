@@ -52,6 +52,7 @@ import { useRailPageListFocusRelease } from '@/components/app-rail/rail-page-lis
 import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-list-region-presence'
 import { SidebarModalHost } from './SidebarModalHost'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
+import { appStoreActions } from '@/store/actions'
 
 const SidebarBotsSection = lazyWithRetry(() =>
   import('@/components/bots/SidebarBotsSection').then((module) => ({
@@ -102,7 +103,7 @@ function Sidebar({
   const hiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
   useRailPageListFocusRelease(hiddenByRailPage)
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
-  const setSidebarWidth = useAppStore((s) => s.setSidebarWidth)
+  const setSidebarWidth = appStoreActions.setSidebarWidth
   const repoCount = useAppStore((s) => s.repos.length)
   const botsEnabled = useBotsEnabled()
   const startupWorktreeRefreshCompleted = useAppStore((s) => s.startupWorktreeRefreshCompleted)
@@ -114,11 +115,11 @@ function Sidebar({
   // With the experimental Activity Center and app rail on, Activity is an inbox opened from the rail; it mounts only while open.
   const activityInbox = useAppStore(selectActivityInboxEnabled)
   const agentDashboardDrawerOpen = useAppStore((s) => s.agentDashboardDrawerOpen)
-  const setAgentDashboardDrawerOpen = useAppStore((s) => s.setAgentDashboardDrawerOpen)
+  const setAgentDashboardDrawerOpen = appStoreActions.setAgentDashboardDrawerOpen
   const agentReadFilter = useAppStore((s) => s.agentsReadFilter)
-  const setAgentReadFilter = useAppStore((s) => s.setAgentsReadFilter)
+  const setAgentReadFilter = appStoreActions.setAgentsReadFilter
   const agentGroupBy = useAppStore((s) => s.agentsGroupBy)
-  const setAgentGroupBy = useAppStore((s) => s.setAgentsGroupBy)
+  const setAgentGroupBy = appStoreActions.setAgentsGroupBy
   const [agentQuery, setAgentQuery] = React.useState('')
   const [agentOptionsTarget, setAgentOptionsTarget] = React.useState<HTMLDivElement | null>(null)
   const [activityCountTarget, setActivityCountTarget] = React.useState<HTMLSpanElement | null>(null)
@@ -149,7 +150,7 @@ function Sidebar({
     }),
     [agentsCollapsedGroupKeys]
   )
-  const fetchAllWorktrees = useAppStore((s) => s.fetchAllWorktrees)
+  const fetchAllWorktrees = appStoreActions.fetchAllWorktrees
   const statusBarVisible = useAppStore((s) => s.statusBarVisible)
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
   const { dropOwnerRef, dropHandlers, affordance } = useSidebarProjectDrop()
@@ -204,7 +205,7 @@ function Sidebar({
 
   useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody === 'agents')
   const projectsFirst = useAppStore((s) => s.sidebarProjectsFirst)
-  const setProjectsFirst = useAppStore((s) => s.setSidebarProjectsFirst)
+  const setProjectsFirst = appStoreActions.setSidebarProjectsFirst
   const sidebarSectionDragSensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } })

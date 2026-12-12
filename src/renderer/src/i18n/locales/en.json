@@ -3595,6 +3595,9 @@
           "removeProjectFailed": "Failed to remove project",
           "wslFilesystemBoundaryTitle": "This project is stored on a Windows drive",
           "wslFilesystemBoundaryDescription": "Git for this project runs in {{distro}}, which reaches Windows drives over the WSL filesystem bridge. Expect git to be roughly 20x slower than it would be on a copy stored inside {{distro}}.",
+          "wslMappedDriveBoundaryTitle": "{{name}} is {{distro}}'s own files, opened through a drive letter",
+          "wslMappedDriveBoundaryDescription": "{{drive}} maps to {{distro}} over a network share. Git for this project runs in {{gitDistro}} through /mnt/{{letter}}, which is slow, and fails if that drive is not mounted there.",
+          "wslMappedDriveBoundaryNoHost": "Add it from \\\\wsl.localhost\\{{distro}} instead to run Git on its own path.",
           "moveProjectFailed": "Could not move project",
           "moveToGroupOtherHost": "Could not move project to group",
           "moveToGroupOtherHostDesc": "The computer this project runs on does not have this group. A project can only join groups saved on its own computer.",
@@ -5880,7 +5883,8 @@
               "def355ff38": "Able to merge",
               "e42c5bae67": "GitHub says this PR can merge and checks passed",
               "cbf0113af6": "GitHub says this PR can merge",
-              "autoMergeOn": "Auto-merge on"
+              "autoMergeOn": "Auto-merge on",
+              "viewerMergeDenied": "Your GitHub account can't merge into this repository"
             }
           }
         },
@@ -7534,7 +7538,8 @@
             "refreshing": "Refreshing…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "API key · est.",
-            "apiSpendToday": "today {{value}}"
+            "apiSpendToday": "today {{value}}",
+            "showingMachine": "Showing usage from {{machine}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
@@ -7731,6 +7736,13 @@
             "logsHaveNoPrices": "Cost unknown: {{provider}} logs have no prices",
             "partlyPriced": "Estimated at API list prices. Some models have no price, so the real cost is higher.",
             "listPrices": "Estimated at API list prices"
+          },
+          "UsageOptionsMenu": {
+            "title": "Usage options",
+            "machine": "Machine",
+            "currentWorkspace": "Current workspace",
+            "unreachable": "Can’t reach",
+            "show": "Show"
           }
         }
       },
@@ -16444,7 +16456,8 @@
         },
         "PluginSettingsSection": {
           "reset": "Reset",
-          "title": "Settings"
+          "title": "Settings",
+          "resetSetting": "Reset {{title}} to default"
         },
         "FontAutocomplete": {
           "installedFontsUnavailable": "Couldn’t list installed fonts. Type any installed font name to use it."
@@ -23658,6 +23671,7 @@
           "unverifiableCount": "{{value0}} with status unavailable",
           "workingCount": "{{value0}} working"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} tokens",
         "unnamed": "Subagent",
         "started_one": "Kicked off {{count}} subagent",
@@ -26623,6 +26637,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "Open",
+        "copyId": "Copy ID"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "Remove {{name}} from Orca?",
         "ghostHostLine": "{{host}} is no longer a saved host. Its files stay on it.",
@@ -29525,6 +29543,13 @@
     "choice": "Keep on {{drive}}, run agents in {{distro}}",
     "updateHost": "Update Orca in {{distro}} to run agents on a Windows-drive folder there.",
     "warning": "For agents and terminals only. Source Control, worktrees and branches stay in the Windows entry. Edits made from Windows appear on refresh. Search and Quick Open can be slow or time out on large folders. Git that agents run there themselves can report false line-ending changes and be slow."
+  },
+  "wslRuntimeRetired": {
+    "hint": "To run agents in WSL, add the project on its WSL host instead.",
+    "addedTitle": "{{name}} runs on Windows",
+    "pinnedBody": "Orca doesn't run projects stored on Windows drives in WSL anymore, so this project's Git, terminals and agents run on Windows. To run agents in {{distro}} too, add the folder to {{distro}} as well.",
+    "leaveProject": "WSL can't be selected again; you can add the project on its WSL host instead.",
+    "leaveDefault": "WSL can't be selected again; you can add projects on their WSL host instead. Projects that use the default also leave WSL."
   },
   "wslDriveUnc": {
     "label": "Location",

@@ -4,6 +4,7 @@ import { servesWslMovedPaneHistory } from '../../../orcad/migration/orcad-migrat
 import { movedPaneHistorySessionId } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 /**
  * The session a WSL move installed for this pane (its carried checkpoint, interrupted), so its
@@ -11,6 +12,7 @@ import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
  */
 export async function claimMovedPaneHistorySession(
   resolveLaunchScope: (selector: string) => Promise<{ connectionId: string | null }>,
+  store: Pick<RuntimeStore, 'whenOrcadMigrationTerminalHistoryInstalled'> | null | undefined,
   { worktreeId, tabId, leafId }: RestoredPane
 ): Promise<string | undefined> {
   // Only a WSL host installs moved panes' history; other hosts skip the scope and meta.json reads.
@@ -23,6 +25,8 @@ export async function claimMovedPaneHistorySession(
     if (workspace.connectionId !== null) {
       return undefined
     }
+    // Why: the move installs this history off the event loop; a first start must not outrun it.
+    await store?.whenOrcadMigrationTerminalHistoryInstalled?.()
     const sessionId = movedPaneHistorySessionId(worktreeId, makePaneKey(tabId, leafId))
     const probe = await new HistoryReader(getDaemonHistoryDir()).probeRestorableHistoryAsync(
       sessionId

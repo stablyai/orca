@@ -20,6 +20,7 @@ import { isEligibleTextQuery, useCombinedTextResults } from './use-combined-text
 import { getCombinedSearchAnnouncement } from './combined-search-announcement'
 import { useOpenSearchMatch } from './use-open-search-match'
 import type { NameMatch, NameMatchResults } from './name-match-results'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_COLLAPSED_FILES = new Set<string>()
 // Results computed under the previous options must not stay clickable while the rerun debounces.
@@ -77,8 +78,8 @@ export function useCombinedSearch({
   const focusRequestId = searchState?.focusRequestId
   const searchRevision = searchState?.searchRevision
 
-  const updateFileSearchState = useAppStore((s) => s.updateFileSearchState)
-  const toggleFileSearchCollapsedFile = useAppStore((s) => s.toggleFileSearchCollapsedFile)
+  const updateFileSearchState = appStoreActions.updateFileSearchState
+  const toggleFileSearchCollapsedFile = appStoreActions.toggleFileSearchCollapsedFile
 
   const inputRef = useRef<HTMLInputElement>(null)
   const includeInputRef = useRef<HTMLInputElement>(null)

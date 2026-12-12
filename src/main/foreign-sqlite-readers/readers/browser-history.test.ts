@@ -75,12 +75,19 @@ describe('foreign SQLite browser history reader', () => {
     )
     insertChrome.run('https://zero-ts.example.com/', 'Zero', 1, 0, 0n)
     insertChrome.run('https://hidden.example.com/', 'Hidden', 2, 1, chromeMicros)
+    insertChrome.run(
+      'https://long-title.example.com/',
+      `${'a'.repeat(510)} 🎉${'z'.repeat(20)}`,
+      1,
+      0,
+      chromeMicros - 3000n
+    )
     chromeDb.close()
 
     const chromeResult = readBrowserHistorySqlite(chromePath, 'chromium')
     expect(chromeResult.status).toBe('ok')
     if (chromeResult.status === 'ok') {
-      expect(chromeResult.entries).toHaveLength(4)
+      expect(chromeResult.entries).toHaveLength(5)
       expect(chromeResult.skippedCount).toBe(2)
       const byHost = new Map(
         chromeResult.entries.map((entry) => [new URL(entry.url).hostname, entry])
@@ -94,6 +101,7 @@ describe('foreign SQLite browser history reader', () => {
       expect(byHost.get('kagi.com')?.url).not.toContain('secret123')
       expect(byHost.get('creds.example.com')?.url).toBe('https://creds.example.com/app')
       expect(byHost.get('future.example.com')!.lastVisitedAt).toBeLessThan(futureMs)
+      expect(byHost.get('long-title.example.com')?.title).toBe(`${'a'.repeat(510)} `)
     }
 
     const ffPath = join(dir, 'places.sqlite')

@@ -1,5 +1,6 @@
 // Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and prompt & callback helpers.
 import { randomBytes } from 'node:crypto'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -55,7 +56,7 @@ export function buildPromptKeyboard(
               ? 'success'
               : undefined
         return {
-          text: opt.label.slice(0, 64),
+          text: sliceAtCodeUnitLimit(opt.label, 64),
           callback_data: `p:${token}:${i + off}`.slice(0, 64),
           ...(style ? { style } : {})
         }
@@ -91,7 +92,7 @@ export async function postTelegramPrompt(
   const msg = await client
     .sendMessage({
       chatId: target.chatId,
-      text: text.slice(0, TELEGRAM_MAX_MESSAGE_CHARS),
+      text: sliceAtCodeUnitLimit(text, TELEGRAM_MAX_MESSAGE_CHARS),
       messageThreadId: target.kind === 'topic' ? target.threadId : undefined,
       replyMarkup: masked ? undefined : buildPromptKeyboard(token, options, isApproval)
     })

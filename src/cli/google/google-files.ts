@@ -155,12 +155,13 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     const download = flags.get('download')
     if (download !== undefined) {
       refuseForwardedShell()
+      const out = getPresentStringFlag(flags, 'out')
       const result = await callGoogle<DriveDownload>(client, 'google.drive.download', {
         ...googleCallParams(flags),
         ref: typeof download === 'string' ? download : getRequiredStringFlag(flags, 'ref')
       })
       const { data, ...file } = result.result
-      const savedTo = await saveDownload(cwd, getOptionalStringFlag(flags, 'out'), {
+      const savedTo = await saveDownload(cwd, out, {
         id: file.file.id,
         name: file.name,
         data

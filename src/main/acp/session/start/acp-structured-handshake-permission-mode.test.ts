@@ -20,6 +20,10 @@ import {
 } from '../../options/acp-live-permission-mode'
 import { AcpStructuredOptions } from '../../options/acp-structured-options'
 import { AcpAgentError } from '../../transport/acp-errors'
+import {
+  isAcpPermissionModeRefusedByPolicy,
+  type AcpStructuredChild
+} from '../children/acp-structured-child'
 import { acpReopenTakeover } from './acp-session-reopen-failure'
 import { acpStartFailure } from './acp-startup-outcome'
 import { initializeAcpStructuredSession } from './acp-structured-handshake'
@@ -40,7 +44,8 @@ async function openChat(
     omitPermissionConfigOption = false,
     launchVersion,
     agentVersion,
-    kept = false
+    kept = false,
+    allowAutoFallback = false
   }: {
     spec?: AcpLaunchSpec
     wanted?: AgentChatPermissionChoice
@@ -50,6 +55,7 @@ async function openChat(
     launchVersion?: string
     agentVersion?: string
     kept?: boolean
+    allowAutoFallback?: boolean
   } = {}
 ) {
   const writes: { configId: string; value: string }[] = []
@@ -136,6 +142,7 @@ async function openChat(
   const input = {
     acquire: { identity: { sessionId: 'chat-1' }, fence: 1, permissionMode: wanted },
     signal: new AbortController().signal,
+    allowAutoFallback,
     deps: {
       mintLinkId: () => {
         throw new Error(OPENED)
@@ -168,7 +175,12 @@ async function openChat(
       : {}),
     reported: options.reportedPermissionMode(child.permissionModes),
     childPermission: child.permission,
-    answersRequests: acpAnswersRequests(child.spec)
+    answersRequests: acpAnswersRequests(child.spec),
+    refusedAutoByPolicy: isAcpPermissionModeRefusedByPolicy(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: predicate reads lane, turns, spec, options, permissionModes, and autoUnavailableByPolicy.
+      { ...child, lane, turns: {} } as unknown as AcpStructuredChild,
+      'auto'
+    )
   }
 }
 
@@ -234,20 +246,37 @@ describe('a chat open while the agent runs a turn', () => {
     ).rejects.toThrow('session_busy')
   })
 
-  it('refuses Antigravity auto handshake before writing when agy omits auto from its mode choices', async () => {
-    const result = await openChat(false, 'default', {
-      spec: ANTIGRAVITY_LAUNCH_SPEC,
-      wanted: 'auto',
-      failure: null,
-      modeOptions: [
-        { value: 'default', name: 'Default' },
-        { value: 'accept-edits', name: 'Accept edits' },
-        { value: 'plan', name: 'Plan' }
-      ]
-    })
-    expect(result).toMatchObject({
+  it('refuses Antigravity auto handshake before writing when agy omits auto from its mode choices, and falls back to Ask in place when first-start fallback is allowed', async () => {
+    const modeOptions = [
+      { value: 'default', name: 'Default' },
+      { value: 'accept-edits', name: 'Accept edits' },
+      { value: 'plan', name: 'Plan' }
+    ]
+    expect(
+      await openChat(false, 'default', {
+        spec: ANTIGRAVITY_LAUNCH_SPEC,
+        wanted: 'auto',
+        failure: null,
+        modeOptions
+      })
+    ).toMatchObject({
       writes: [],
       refusalReason: 'autoPermissionUnavailable'
+    })
+    expect(
+      await openChat(false, 'default', {
+        spec: ANTIGRAVITY_LAUNCH_SPEC,
+        wanted: 'auto',
+        failure: null,
+        modeOptions,
+        allowAutoFallback: true
+      })
+    ).toMatchObject({
+      writes: ['default'],
+      error: OPENED,
+      reported: 'ask',
+      childPermission: 'ask',
+      refusedAutoByPolicy: true
     })
   })
 
@@ -267,7 +296,8 @@ describe('a chat open while the agent runs a turn', () => {
       writes: ['auto'],
       error: OPENED,
       reported: 'auto',
-      childPermission: 'auto'
+      childPermission: 'auto',
+      refusedAutoByPolicy: false
     })
   })
 
@@ -466,13 +496,31 @@ describe('a chat open while the agent runs a turn', () => {
       writes: [],
       refusalReason: 'autoPermissionUnavailable'
     })
+    // Auto falls back to Ask on first start when no permission selector is offered, and blocks live Auto picks.
     expect(
       await openChat(false, '', {
         spec: COPILOT_LAUNCH_SPEC,
         wanted: 'auto',
         failure: null,
         omitPermissionConfigOption: true,
-        agentVersion: '1.0.116'
+        allowAutoFallback: true
+      })
+    ).toMatchObject({
+      writes: [],
+      error: OPENED,
+      reported: 'ask',
+      childPermission: 'ask',
+      refusedAutoByPolicy: true
+    })
+    // Known pre-Auto CLI versions still surface the CLI upgrade error even when first-start policy fallback is allowed.
+    expect(
+      await openChat(false, '', {
+        spec: COPILOT_LAUNCH_SPEC,
+        wanted: 'auto',
+        failure: null,
+        omitPermissionConfigOption: true,
+        agentVersion: '1.0.116',
+        allowAutoFallback: true
       })
     ).toMatchObject({
       writes: [],
