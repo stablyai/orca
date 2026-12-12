@@ -2,9 +2,30 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { useAppStore } from '@/store'
+import { captureInsertionTarget, insertText } from '../../dictation/dictation-insertion-target'
+import { DICTATION_CONTROL_EVENT } from '../../dictation/dictation-control-events'
 import { BotItemQuickReplyRows } from './BotItemQuickReplyRows'
 
-afterEach(cleanup)
+const initialSettings = useAppStore.getState().settings
+const initialDictationState = useAppStore.getState().dictationState
+
+function enableVoiceDictation(): void {
+  useAppStore.setState({
+    // SAFETY: test-only partial AppSettings override exercising only `settings.voice` read by useNativeChatDictation.
+    settings: {
+      ...initialSettings,
+      voice: { enabled: true, dictationMode: 'toggle' }
+    } as typeof initialSettings,
+    dictationState: 'idle'
+  })
+}
+
+afterEach(() => {
+  cleanup()
+  useAppStore.setState({ settings: initialSettings, dictationState: initialDictationState })
+})
 
 function Controlled({ onOther }: { onOther: (words: string) => void }): React.JSX.Element {
   const [other, setOther] = useState('a long answer')
@@ -46,4 +67,52 @@ it('clears its own Other… field once the answer goes', () => {
   fireEvent.keyDown(field, { key: 'Enter' })
   expect(onOther).toHaveBeenCalledWith('my words')
   expect(field.value).toBe('')
+})
+
+it('renders a voice dictation button when enabled and inserts dictated text into Other…', async () => {
+  enableVoiceDictation()
+  const actions: unknown[] = []
+  const onControl = (event: Event): void => {
+    if (event instanceof CustomEvent) {
+      actions.push(event.detail)
+    }
+  }
+  document.addEventListener(DICTATION_CONTROL_EVENT, onControl)
+  try {
+    render(
+      <TooltipProvider>
+        <Controlled onOther={() => {}} />
+      </TooltipProvider>
+    )
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox')
+    const mic = screen.getByRole('button', { name: 'Start dictation' })
+    fireEvent.click(mic)
+    expect(document.activeElement).toBe(field)
+    expect(actions).toEqual(['toggle'])
+
+    const target = captureInsertionTarget()
+    expect(target?.kind).toBe('composer')
+    // Even if focus moves to the Stop button before transcription finishes, insertion still lands cleanly.
+    mic.focus()
+    const landed = await insertText('with visual\nproof', target!)
+    expect(landed).toBe(true)
+    expect(field.value).toBe('a long answer with visual proof')
+  } finally {
+    document.removeEventListener(DICTATION_CONTROL_EVENT, onControl)
+  }
+})
+
+it('refuses late dictation into Other… after unmount', async () => {
+  enableVoiceDictation()
+  const { unmount } = render(
+    <TooltipProvider>
+      <Controlled onOther={() => {}} />
+    </TooltipProvider>
+  )
+  const field = screen.getByRole<HTMLTextAreaElement>('textbox')
+  field.focus()
+  const target = captureInsertionTarget()
+  expect(target?.kind).toBe('composer')
+  unmount()
+  expect(await insertText('late words', target!)).toBe(false)
 })

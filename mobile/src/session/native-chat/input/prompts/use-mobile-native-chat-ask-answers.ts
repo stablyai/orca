@@ -1,6 +1,6 @@
 // The answer card's picks and typed words per question, seeded from a saved draft when its owner keeps
 // one (an item's card, so closing the item doesn't lose them), and reported back as they change.
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { AgentJournalFreeTextInput } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 
@@ -36,32 +36,55 @@ export function useMobileNativeChatAskAnswers(
   )
   // Each question's latest answer by key, as the edits set it, so a save never reads an older render's.
   const latest = useRef<Record<string, MobileNativeChatAskDraft>>({ ...drafts?.saved })
-  const save = (qi: number, change: Partial<MobileNativeChatAskDraft>): void => {
-    const key = questionKeys?.[qi]
-    if (!drafts || !questionKeys || key === undefined) {
-      return
+  const otherTextRef = useRef(otherText)
+  const selectionsRef = useRef(selections)
+  const questionKeysRef = useRef(questionKeys)
+  const draftsRef = useRef(drafts)
+  useLayoutEffect(() => {
+    otherTextRef.current = otherText
+    selectionsRef.current = selections
+    questionKeysRef.current = questionKeys
+    draftsRef.current = drafts
+  })
+  const save = (qi: number, change: Partial<MobileNativeChatAskDraft>): boolean => {
+    const keys = questionKeysRef.current
+    const currentDrafts = draftsRef.current
+    const key = keys?.[qi]
+    if (!currentDrafts || !keys || key === undefined) {
+      return false
     }
     const shown = (at: number): MobileNativeChatAskDraft => ({
-      picks: selections[at] ?? [],
-      other: otherText[at] ?? ''
+      picks: selectionsRef.current[at] ?? [],
+      other: otherTextRef.current[at] ?? ''
     })
     latest.current[key] = { ...shown(qi), ...latest.current[key], ...change }
-    drafts.onChange(
-      Object.fromEntries(questionKeys.map((k, at) => [k, latest.current[k] ?? shown(at)]))
+    currentDrafts.onChange(
+      Object.fromEntries(keys.map((k, at) => [k, latest.current[k] ?? shown(at)]))
     )
+    return true
   }
   /** Sets every question's picks after one question's change. */
   const setPicks = (qi: number, next: number[][]): void => {
+    selectionsRef.current = next
     setSelections(next)
     save(qi, { picks: next[qi] ?? [] })
   }
-  const setOther = (qi: number, value: string): void => {
-    setOtherText((prev) => {
-      const next = [...prev]
-      next[qi] = value
-      return next
-    })
-    save(qi, { other: value })
+  const setOther = (
+    qi: number,
+    value: string | ((current: string) => string),
+    draftOnly = false
+  ): boolean => {
+    const current = otherTextRef.current[qi] ?? ''
+    const resolved = typeof value === 'function' ? value(current) : value
+    const next = [...otherTextRef.current]
+    next[qi] = resolved
+    otherTextRef.current = next
+    const saved = save(qi, { other: resolved })
+    if (!draftOnly) {
+      setOtherText(next)
+      return true
+    }
+    return saved
   }
   // What each of this render's questions opens with, for a line carried in when the prompt changes.
   const seeds = prompt.questions.map((_, qi) => seed(qi))

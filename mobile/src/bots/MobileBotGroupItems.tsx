@@ -7,8 +7,8 @@ import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bot
 import type { BotItem } from '../../../src/shared/bots/bot-items'
 import { botItemWalkOf } from '../../../src/shared/bots/bot-item-walk'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
-import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
+import { GroupItemsDictationHost, type GroupDictation } from './use-mobile-bot-group-dictation'
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
@@ -60,7 +60,8 @@ export function MobileBotGroupItems({
   memberIds,
   online,
   hostName,
-  onOpenRoom
+  onOpenRoom,
+  dictation
 }: {
   visible: boolean
   onClose: () => void
@@ -76,6 +77,7 @@ export function MobileBotGroupItems({
   hostName: string
   /** Opens one of the group's rooms: the original's (undefined) or a thread's. */
   onOpenRoom: (threadId: string | undefined) => void
+  dictation?: GroupDictation
 }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -84,11 +86,7 @@ export function MobileBotGroupItems({
   const pager = useOptionPager<Page>()
   // Each open lands on the list, as the bot panel's does.
   const { forget } = pager
-  useEffect(() => {
-    if (visible) {
-      forget()
-    }
-  }, [visible, forget])
+  useEffect(() => void (visible && forget()), [visible, forget])
   // A worker lookup that answers after the drawer closed, or its item was left, opens nothing.
   const showing = useRef<{ visible: boolean; item: string | null }>({ visible, item: null })
   const { message, action, showToast } = useTransientToast()
@@ -356,10 +354,9 @@ export function MobileBotGroupItems({
         onBack={pager.close}
         setSheet={setSheet}
         onOpenChat={openChat}
-        onOpenWorker={(worker) => {
-          const from = itemUid
-          open.worker(worker, () => showing.current.visible && showing.current.item === from)
-        }}
+        onOpenWorker={(worker) =>
+          open.worker(worker, () => showing.current.visible && showing.current.item === itemUid)
+        }
         onOpenFile={(path) =>
           openBotItemFile({
             path,
@@ -381,7 +378,7 @@ export function MobileBotGroupItems({
       {/* Outside the drawer and its modal host, which remount their children: the last reads stay. */}
       {read.readers}
       {visible ? <HeldWorkerApprovalStreams client={client} disabled={!online || failed} /> : null}
-      <BottomDrawerModalHost>
+      <GroupItemsDictationHost dictation={dictation} visible={visible} client={client}>
         <BottomDrawer
           visible={visible}
           onClose={onClose}
@@ -392,8 +389,8 @@ export function MobileBotGroupItems({
           <View style={styles.root}>
             <OptionPager pager={pager} main={main} page={pageNode} fill />
             <TransientToast
-              message={message}
-              action={action}
+              message={message ?? dictation?.toast ?? null}
+              action={message ? action : (dictation?.toastAction ?? null)}
               bottomInset={itemUid ? boxHeight : -spacing.lg}
             />
           </View>
@@ -408,7 +405,7 @@ export function MobileBotGroupItems({
           move={(moved, to, reason) => moves.move(moved, to, reason)}
           snooze={(snoozed, until) => moves.snooze(snoozed, until)}
         />
-      </BottomDrawerModalHost>
+      </GroupItemsDictationHost>
     </>
   )
 }
