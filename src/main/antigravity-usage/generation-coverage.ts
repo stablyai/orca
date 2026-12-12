@@ -29,75 +29,89 @@ function exactBreakdown(total: UsageReading, attempts: UsageReading[]) {
   )
 }
 
+// Anonymous totals are local to their row. Named totals can also appear in forks.
 function responseMeter(reading: UsageReading) {
-  return JSON.stringify([reading.responseId, meterKey(reading)])
+  return reading.responseId ? JSON.stringify([reading.responseId, meterKey(reading)]) : reading
 }
 
-// Coverage is about a particular total, never an alias between its response IDs.
-export function indexCoverage(sources: Iterable<ConversationReadings>) {
-  const independent = new Set<string>()
-  const generations: MeasuredCall[] = []
-  for (const source of sources) {
-    for (const row of source.calls) {
-      if (row.kind === 'generation' && row.attempts.length > 1) {
-        generations.push(row)
-      } else if (row.kind === 'step') {
-        for (const reading of [row.primary, ...row.attempts]) {
-          if (reading?.responseId) {
-            independent.add(responseMeter(reading))
-          }
-        }
+export type Breakdown = {
+  attempts: UsageReading[]
+  reasoning: number | null
+  measuredReasoning: number
+}
+
+export function expandTotal(total: UsageReading, split?: Breakdown): UsageReading[] {
+  if (!split) {
+    return [total]
+  }
+  const reasoning = total.reasoningOutputTokens ?? split.reasoning
+  if (reasoning !== null && split.measuredReasoning !== reasoning) {
+    return [{ ...total, reasoningOutputTokens: reasoning }]
+  }
+  return split.attempts
+}
+
+type Meter = ReturnType<typeof responseMeter>
+
+function collectEvidence(rows: MeasuredCall[]) {
+  const independent = new Set<Meter>()
+  const reasoning = new Map<Meter, number>()
+  for (const row of rows) {
+    for (const reading of [row.primary, ...row.attempts]) {
+      if (!reading?.responseId) {
+        continue
+      }
+      const key = responseMeter(reading)
+      if (row.kind === 'step') {
+        independent.add(key)
+      }
+      if (reading.reasoningOutputTokens !== null && (!reasoning.has(key) || row.kind === 'step')) {
+        reasoning.set(key, reading.reasoningOutputTokens)
       }
     }
   }
-  const breakdowns: { primary: UsageReading; attempts: UsageReading[] }[] = []
-  const keepTotal = new Set<UsageReading | string>()
-  const totalKey = (primary: UsageReading) =>
-    primary.responseId ? responseMeter(primary) : primary
-  const replaced = new Set<string>()
-  const local = new Set<UsageReading>()
-  const omit = (reading: UsageReading) => {
-    local.add(reading)
-    if (reading.responseId) {
-      replaced.add(responseMeter(reading))
-    }
+  return { independent, reasoning }
+}
+
+// Select the owner of the total before expanding it into separately measured retries.
+export function indexCoverage(sources: Iterable<ConversationReadings>) {
+  const rows = Array.from(sources).flatMap((source) => source.calls)
+  const generations = rows.filter((row) => row.kind === 'generation' && row.attempts.length > 1)
+  if (!generations.length) {
+    return () => undefined
   }
+  const { independent, reasoning } = collectEvidence(rows)
+  const coverage = new Map<Meter, Breakdown | 'component'>()
   for (const { primary, attempts } of generations) {
     if (!primary || !exactBreakdown(primary, attempts)) {
       continue
     }
-    const ids = new Set(attempts.map((attempt) => attempt.responseId).filter(Boolean))
-    if (ids.size < attempts.filter((attempt) => attempt.responseId).length) {
+    const key = responseMeter(primary)
+    const ids = attempts.map((attempt) => attempt.responseId).filter(Boolean)
+    if (new Set(ids).size !== ids.length) {
       continue
     }
     if (
       primary.responseId &&
-      !ids.has(primary.responseId) &&
-      independent.has(responseMeter(primary)) &&
+      !ids.includes(primary.responseId) &&
+      independent.has(key) &&
       attempts.some((attempt) => independent.has(responseMeter(attempt)))
     ) {
       continue
     }
-    breakdowns.push({ primary, attempts })
-    if (
-      ids.size !== attempts.length ||
-      (primary.reasoningOutputTokens !== null &&
-        attempts.some((attempt) => attempt.outputTokens && attempt.reasoningOutputTokens === null))
-    ) {
-      keepTotal.add(totalKey(primary))
+    const parts = attempts.map((attempt) => {
+      const partKey = responseMeter(attempt)
+      coverage.set(partKey, 'component')
+      const known = attempt.reasoningOutputTokens ?? reasoning.get(partKey)
+      return known === undefined ? attempt : { ...attempt, reasoningOutputTokens: known }
+    })
+    if (ids.length === attempts.length && !coverage.has(key)) {
+      coverage.set(key, {
+        attempts: parts,
+        reasoning: reasoning.get(key) ?? primary.reasoningOutputTokens,
+        measuredReasoning: parts.reduce((sum, entry) => sum + (entry.reasoningOutputTokens ?? 0), 0)
+      })
     }
   }
-  // Copies must agree on a representation or they can suppress both the total and its parts.
-  for (const { primary, attempts } of breakdowns) {
-    if (keepTotal.has(totalKey(primary))) {
-      attempts.forEach(omit)
-    } else {
-      omit(primary)
-    }
-  }
-  if (!local.size) {
-    return () => false
-  }
-  return (reading: UsageReading) =>
-    local.has(reading) || (!!reading.responseId && replaced.has(responseMeter(reading)))
+  return (reading: UsageReading) => coverage.get(responseMeter(reading))
 }

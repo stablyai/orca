@@ -9,6 +9,7 @@ export type UsageSnapshot = {
   scanState: {
     enabled: boolean
     isScanning: boolean
+    lastScanStartedAt: number | null
     lastScanCompletedAt: number | null
     lastScanError: string | null
   }

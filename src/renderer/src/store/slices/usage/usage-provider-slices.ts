@@ -68,6 +68,7 @@ export const createAntigravityUsageSlice = createUsageProviderSlice<
 >({
   prefix: 'antigravity',
   name: 'Antigravity',
+  publishesScanPreview: true,
   initialScope: 'orca',
   initialRange: '30d',
   getApi: (host) => usageApiForHost(host, 'antigravityUsage'),

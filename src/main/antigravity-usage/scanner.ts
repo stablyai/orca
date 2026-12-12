@@ -35,7 +35,7 @@ import { readTranscript } from './transcript'
 
 export type CachedConversation = Awaited<ReturnType<typeof fingerprint>> &
   Source &
-  ConversationReadings
+  ConversationReadings & { incomplete?: boolean }
 
 const aggregation = createUsageEventAggregation<UsageAttributedEventFields, Record<never, never>>({
   metric: { empty: () => ({}), fromEvent: () => ({}), fold: () => {} },
@@ -46,13 +46,14 @@ async function readSource(
   source: Source,
   cached: CachedConversation | undefined,
   budget: UsageScanReadBudget
-) {
+): Promise<CachedConversation | null> {
   const stamp = await fingerprint(source)
   if (!stamp) {
     return null
   }
   if (
     cached &&
+    !cached.incomplete &&
     cached.chunkFingerprint === stamp.chunkFingerprint &&
     cached.mtimeMs === stamp.mtimeMs &&
     cached.size === stamp.size &&
@@ -69,7 +70,7 @@ async function readSource(
   } else if (source.database) {
     readings = readConversationDatabase(source.path)
   } else {
-    readings = { calls: await readTranscript(source), ancestorIds: [] }
+    readings = { ...(await readTranscript(source)), ancestorIds: [] }
   }
   await budget.consume(stamp.size + stamp.walSize)
   return { ...source, ...stamp, ...readings }
@@ -123,21 +124,37 @@ function validSnapshot(entry: CachedConversation) {
 async function readWithFallback(
   source: Source,
   cached: Map<string, CachedConversation>,
-  budget: UsageScanReadBudget
+  budget: UsageScanReadBudget,
+  unavailable: Set<string>
 ): Promise<CachedConversation | undefined> {
-  const prior = cached.get(source.path)
+  let retained = cached.get(source.path)
   try {
-    return (await readSource(source, prior, budget)) ?? undefined
-  } catch (error) {
-    const chunks = await fallbackChunks(source)
-    if (chunks) {
-      const backup = await readWithFallback(chunks, cached, budget)
-      if (backup) {
-        return backup
-      }
+    const record = await readSource(source, retained, budget)
+    if (!record?.incomplete) {
+      return record ?? undefined
     }
-    return isMissingTranscriptPathError(error) ? undefined : prior
+    // A valid prefix is useful on first read, but cannot replace a complete snapshot.
+    if (retained && !retained.incomplete) {
+      return retained
+    }
+    retained = record
+  } catch (error) {
+    if (isMissingTranscriptPathError(error)) {
+      retained = undefined
+    } else if (source.database) {
+      unavailable.add(source.path)
+    }
   }
+  const chunks = await fallbackChunks(source)
+  if (!chunks) {
+    return retained
+  }
+  if ('unavailablePath' in chunks) {
+    unavailable.add(chunks.unavailablePath)
+    return cached.get(chunks.unavailablePath) ?? retained
+  }
+  const backup = await readWithFallback(chunks, cached, budget, unavailable)
+  return backup?.incomplete && retained ? retained : (backup ?? retained)
 }
 
 export async function scanAntigravityUsage(
@@ -176,7 +193,7 @@ export async function scanAntigravityUsage(
     for (const source of sources) {
       const record = offline.has(source.path)
         ? cached.get(source.path)
-        : await readWithFallback(source, cached, budget)
+        : await readWithFallback(source, cached, budget, unavailable)
       if (!record) {
         continue
       }
@@ -204,17 +221,11 @@ export async function scanAntigravityUsage(
     })
   )
   conversations.sort((a, b) => a.depth - b.depth || a.sessionId.localeCompare(b.sessionId))
-  const covered = indexCoverage(current.values())
+  const coverage = indexCoverage(conversations.flatMap(({ records }) => records))
   const recorded = new Set<string>()
   for (const { sessionId, records } of conversations) {
     const fallbackCwd = records.find((record) => record.cwd)?.cwd ?? null
-    for (const call of resolveConversation(records, covered)) {
-      if (call.responseId) {
-        if (recorded.has(call.responseId)) {
-          continue
-        }
-        recorded.add(call.responseId)
-      }
+    for (const call of resolveConversation(records, coverage, recorded)) {
       const event = attributeUsageEvent(
         { ...call, sessionId, cwd: call.cwd ?? fallbackCwd },
         resolver
@@ -224,5 +235,9 @@ export async function scanAntigravityUsage(
       }
     }
   }
-  return { ...accumulator.finalize(), sources: [...current.values()] }
+  return {
+    ...accumulator.finalize(),
+    sources: [...current.values()],
+    wslReadFailed: [...unavailable].some((path) => openCodeWslPath(path) !== null)
+  }
 }

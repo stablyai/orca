@@ -102,6 +102,7 @@ export function createBackendDesktopCapabilities(
       }
       const { prepareOpenCodeWslReaders } =
         await import('../ai-vault/scanners/opencode/reader-transport/opencode-wsl-runtime-preparation')
+      signal.throwIfAborted()
       const readers = await prepareOpenCodeWslReaders(
         homes,
         homes.map((home) => join(home, '.gemini')),

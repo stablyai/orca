@@ -1,6 +1,6 @@
 import type { AntigravityUsagePersistedState } from './types'
 
-const SCHEMA_VERSION = 9
+const SCHEMA_VERSION = 10
 
 export function getDefaultAntigravityUsageState(): AntigravityUsagePersistedState {
   return {

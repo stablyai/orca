@@ -52,8 +52,8 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
       sourceKey: 'processedFiles',
       dataPresenceKey: 'hasAnyAntigravityData',
       scan: async (worktrees, sourceCache, signal) => {
-        const scan = (wsl: AntigravityWslSources) =>
-          scanTokenUsageViaWorker({
+        const scan = async (wsl: AntigravityWslSources, preview = false) => {
+          const result = await scanTokenUsageViaWorker({
             operation: 'scan',
             providerId: 'antigravity',
             worktrees,
@@ -61,6 +61,18 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
             userData: host.userDataPath,
             wsl
           })
+          signal.throwIfAborted()
+          if (preview || result.wslReadFailed) {
+            this.state.sessions = result.sessions
+            this.state.dailyAggregates = result.dailyAggregates
+            // A previous successful scan cannot vouch for this partial snapshot.
+            this.state.worktreeFingerprint = null
+            if (!preview) {
+              throw new Error('Could not read all Antigravity usage in WSL. Refresh to retry.')
+            }
+          }
+          return result
+        }
         if (!host.antigravityWslSources) {
           return scan({ confirmed: true, homes: [], readers: [] })
         }
@@ -71,16 +83,17 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
           return scan(wsl)
         }
         const waiting = new Set(pending.map((reader) => reader.distro.toLowerCase()))
-        const available = await scan({
-          confirmed: wsl.confirmed,
-          homes: wsl.homes.filter(
-            (home) => !waiting.has(parseWslUncPath(home)?.distro.toLowerCase() ?? '')
-          ),
-          readers: wsl.readers.filter((reader) => !reader.pending)
-        })
+        const available = await scan(
+          {
+            confirmed: wsl.confirmed,
+            homes: wsl.homes.filter(
+              (home) => !waiting.has(parseWslUncPath(home)?.distro.toLowerCase() ?? '')
+            ),
+            readers: wsl.readers.filter((reader) => !reader.pending)
+          },
+          true
+        )
         signal.throwIfAborted()
-        this.state.sessions = available.sessions
-        this.state.dailyAggregates = available.dailyAggregates
         for (const publish of this.partialSnapshotListeners) {
           publish()
         }

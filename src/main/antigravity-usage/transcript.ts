@@ -66,8 +66,9 @@ async function* transcriptBytes(source: Source): AsyncGenerator<Buffer> {
   }
 }
 
-export async function readTranscript(source: Source): Promise<MeasuredCall[]> {
+export async function readTranscript(source: Source) {
   const calls: MeasuredCall[] = []
+  const responses = new Map<string, number>()
   const lines = splitTranscriptStreamLines(
     transcriptBytes(source),
     MAX_SESSION_TRANSCRIPT_RECORD_BYTES
@@ -79,14 +80,29 @@ export async function readTranscript(source: Source): Promise<MeasuredCall[]> {
     const row = parseJsonObject(line)
     if (!row) {
       if (!terminated && calls.length) {
-        break
+        return { calls, incomplete: true }
       }
       throw new Error('Invalid Antigravity transcript record')
     }
     const call = transcriptCall(row)
-    if (call) {
-      calls.push(call)
+    if (!call?.primary) {
+      continue
     }
+    const reading = call.primary
+    const id = reading.responseId
+    if (id) {
+      const index = responses.get(id)
+      if (index !== undefined) {
+        const previous = calls[index].primary
+        if (previous && reading.outputTokens === previous.outputTokens) {
+          reading.reasoningOutputTokens ??= previous.reasoningOutputTokens
+        }
+        calls[index] = call
+        continue
+      }
+      responses.set(id, calls.length)
+    }
+    calls.push(call)
   }
-  return calls
+  return { calls, incomplete: false }
 }

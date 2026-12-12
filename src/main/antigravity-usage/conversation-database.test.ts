@@ -97,6 +97,14 @@ it('preserves the steps linked to a generation and the parent conversation acros
   ])
 })
 
+it('keeps parent references for forks metered only in the transcript', () => {
+  const { calls, ancestorIds } = conversation((db) => {
+    db.prepare('INSERT INTO parent_references VALUES (0, ?)').run(field(6, 'parent'))
+  })
+  expect(calls).toEqual([])
+  expect(ancestorIds).toEqual(['parent'])
+})
+
 it('retains checkpoint usage recorded only on retries and distinguishes missing reasoning from zero', () => {
   const { calls } = conversation((db) => {
     const first = field(28, field(2, field(3, 7)))

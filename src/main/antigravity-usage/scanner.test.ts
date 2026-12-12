@@ -387,6 +387,9 @@ it('preserves the exact retry breakdown when a fork also reports the aggregate r
         "CREATE TABLE steps(idx INTEGER, metadata BLOB); INSERT INTO steps VALUES (1, X'4a0510645a0162')"
       )
       if (id === 'b') {
+        db.exec(
+          "CREATE TABLE parent_references(data BLOB); INSERT INTO parent_references VALUES (X'320161')"
+        )
         // The generation reuses response b for the total of a=60 and b=40.
         db.exec(`
           CREATE TABLE gen_metadata(idx INTEGER, data BLOB);
@@ -398,8 +401,12 @@ it('preserves the exact retry breakdown when a fork also reports the aggregate r
     }
   }
   const result = await scan([root])
-  expect(result.sessions).toMatchObject([{ totalTokens: 100, eventCount: 2 }])
+  expect(result.sessions).toMatchObject([{ sessionId: 'a', totalTokens: 100, eventCount: 2 }])
   expect((await scan([], result.sources.toReversed())).sessions).toEqual(result.sessions)
+  rmSync(join(dir, 'a.db'))
+  expect((await scan([root], result.sources)).sessions).toMatchObject([
+    { sessionId: 'b', totalTokens: 100, eventCount: 2 }
+  ])
 })
 
 it('does not add an anonymous log revision on top of an exact retry split', async () => {
@@ -447,4 +454,49 @@ it('keeps one total when a copied generation lacks reasoning on one retry', asyn
   expect((await scan([], result.sources.toReversed())).dailyAggregates).toEqual(
     result.dailyAggregates
   )
+})
+
+it('keeps reasoning from a step when its generation only breaks down output tokens', async () => {
+  const root = fixture()
+  const dir = join(root, 'conversations')
+  mkdirSync(dir)
+  const db = new Database(join(dir, 'session.db'))
+  try {
+    // Step p reports 4 reasoning tokens. Its generation reports only a=6 and b=4.
+    db.exec(`
+      CREATE TABLE steps(idx INTEGER, metadata BLOB);
+      INSERT INTO steps VALUES (1, X'4a07180a48045a0170');
+      CREATE TABLE gen_metadata(idx INTEGER, data BLOB);
+      INSERT INTO gen_metadata VALUES (0, X'0a1b2205180a5a01708a0107120518065a01618a0107120518045a0162120101');
+    `)
+  } finally {
+    db.close()
+  }
+  const result = await scan([root])
+  expect(result.dailyAggregates).toMatchObject([{ outputTokens: 10, reasoningOutputTokens: 4 }])
+})
+
+it('links a generation to the only compatible transcript step among its references', async () => {
+  const root = fixture()
+  const dir = join(root, 'conversations')
+  mkdirSync(dir)
+  const db = new Database(join(dir, 'session.db'))
+  try {
+    db.exec(`
+      CREATE TABLE gen_metadata(idx INTEGER, data BLOB);
+      INSERT INTO gen_metadata VALUES (0, X'0a0422021028120400830105');
+    `)
+  } finally {
+    db.close()
+  }
+  log(root, 'transcript.jsonl', [
+    [131, 40],
+    [5, 7]
+  ])
+  expect((await scan([root])).sessions).toMatchObject([{ totalTokens: 47, eventCount: 2 }])
+  log(root, 'transcript.jsonl', [
+    [131, 40],
+    [5, 40]
+  ])
+  expect((await scan([root])).sessions).toMatchObject([{ totalTokens: 120, eventCount: 3 }])
 })

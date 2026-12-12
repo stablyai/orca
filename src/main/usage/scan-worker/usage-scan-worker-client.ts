@@ -142,10 +142,16 @@ export type TokenUsageScanRequest = Extract<
 export async function scanTokenUsageOnWorker(
   scan: (body: UsageScanWorkerScanBody) => Promise<UsageScanWorkerValue>,
   request: TokenUsageScanRequest
-): Promise<ProviderScanResult<TokenUsageSession, TokenUsageDailyAggregate>> {
+): Promise<
+  ProviderScanResult<TokenUsageSession, TokenUsageDailyAggregate> & { wslReadFailed?: boolean }
+> {
   const value = await scan(request)
   if (value.operation !== 'scan' || value.providerId !== request.providerId) {
     throw wrongProvider(request.providerId, value)
   }
-  return { sessions: value.sessions, dailyAggregates: value.dailyAggregates }
+  return {
+    sessions: value.sessions,
+    dailyAggregates: value.dailyAggregates,
+    ...(value.providerId === 'antigravity' ? { wslReadFailed: value.wslReadFailed } : {})
+  }
 }

@@ -83,11 +83,17 @@ export function createUsageProviderSlice<
       }
       operation = current
       const api = config.getApi(target)
-      const { project, joinScan } = createUsageProjection<T>(api, config, host, current, {
-        ended: () => ended(current),
-        forcePending: () => pending === 2,
-        clearUsage
-      })
+      const { project, projectAfterRefresh } = createUsageProjection<T>(
+        api,
+        config,
+        host,
+        current,
+        {
+          ended: () => ended(current),
+          forcePending: () => pending === 2,
+          clearUsage
+        }
+      )
       const unsubscribe = api.onConnectionChanged?.((connected, detail) => {
         if (detail?.initial || detail?.unavailable) {
           return
@@ -137,18 +143,7 @@ export function createUsageProviderSlice<
                     throw new Error('Usage disconnected.')
                   }
                   current.phase = 'projecting'
-                  let completed = await project(false)
-                  // A refresh can return a preview while the same scan finishes on the host.
-                  if (
-                    refreshed?.isScanning &&
-                    completed?.enabled &&
-                    completed.isScanning &&
-                    pending !== 2 &&
-                    !ended(current)
-                  ) {
-                    await joinScan()
-                    completed = await project(false)
-                  }
+                  const completed = await projectAfterRefresh()
                   if (ended(current)) {
                     throw new Error('Usage disconnected.')
                   }

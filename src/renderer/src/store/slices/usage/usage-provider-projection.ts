@@ -10,7 +10,10 @@ export type UsageProjection = {
 
 export function createUsageProjection<T extends UsageProviderTypes<string, string, UsageSnapshot>>(
   api: UsageApi<T>,
-  config: Pick<UsageProviderConfig<string, string, T>, 'name' | 'hasCachedData'>,
+  config: Pick<
+    UsageProviderConfig<string, string, T>,
+    'name' | 'hasCachedData' | 'publishesScanPreview'
+  >,
   { read, update, updateFailure }: ReturnType<typeof createUsageProviderHostWrites<T>>,
   current: UsageProjection,
   {
@@ -82,5 +85,26 @@ export function createUsageProjection<T extends UsageProviderTypes<string, strin
       current.projectSelection = undefined
     }
   }
-  return { project, joinScan }
+  const projectAfterRefresh = async () => {
+    let latest = await project(false)
+    let joins = 0
+    while (
+      config.publishesScanPreview &&
+      latest?.enabled &&
+      latest.isScanning &&
+      !forcePending() &&
+      !ended()
+    ) {
+      // One preview and one completion per scan. Older hosts can return a cached state immediately.
+      if (joins === 2) {
+        throw new Error('Usage scan did not finish after its preview.')
+      }
+      const startedAt = latest.lastScanStartedAt
+      await joinScan()
+      latest = await project(false)
+      joins = latest?.lastScanStartedAt === startedAt ? joins + 1 : 0
+    }
+    return latest
+  }
+  return { project, projectAfterRefresh }
 }

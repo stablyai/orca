@@ -91,6 +91,7 @@ export type UsageScanWorkerScanValue =
   | {
       operation: 'scan'
       providerId: 'antigravity'
+      wslReadFailed: boolean
       sessions: AntigravityUsageSession[]
       dailyAggregates: AntigravityUsageDailyAggregate[]
     }

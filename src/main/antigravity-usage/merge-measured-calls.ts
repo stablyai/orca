@@ -1,4 +1,5 @@
-import { meterKey, type indexCoverage } from './generation-coverage'
+import { meterKey, expandTotal, type Breakdown, type indexCoverage } from './generation-coverage'
+import { indexIdentities, indexSteps, sameMeter } from './conversation-links'
 import type { MeasuredCall, UsageReading } from './measured-calls'
 
 type Source = {
@@ -15,82 +16,19 @@ type Observation = {
   reading: UsageReading
   identity: string | null
   retry: boolean
-  covered: boolean
-}
-
-function aliases(reading: UsageReading): string[] {
-  const keys: string[] = []
-  if (reading.providerMessageId) {
-    keys.push(`provider:${reading.providerMessageId}`)
-  }
-  if (reading.messageId) {
-    keys.push(`message:${reading.messageId}`)
-  }
-  return keys
-}
-
-// A request shared by distinct responses cannot identify a single attempt.
-function indexIdentities(rows: MeasuredCall[]) {
-  const responses = new Map<string, string | null>()
-  for (const row of rows) {
-    for (const reading of [row.primary, ...row.attempts]) {
-      if (reading?.responseId) {
-        for (const key of aliases(reading)) {
-          const prior = responses.get(key)
-          responses.set(
-            key,
-            prior === undefined || prior === reading.responseId ? reading.responseId : null
-          )
-        }
-      }
-    }
-  }
-  return (reading: UsageReading) => {
-    if (reading.responseId) {
-      return `response:${reading.responseId}`
-    }
-    const keys = aliases(reading)
-    for (const key of keys) {
-      const id = responses.get(key)
-      if (id) {
-        return `response:${id}`
-      }
-    }
-    return keys.find((key) => !responses.has(key)) ?? null
-  }
-}
-
-function sameMeter(a: UsageReading, b: UsageReading) {
-  return (
-    meterKey(a) === meterKey(b) &&
-    (a.reasoningOutputTokens === null ||
-      b.reasoningOutputTokens === null ||
-      a.reasoningOutputTokens === b.reasoningOutputTokens)
-  )
-}
-
-function linkedStep(row: MeasuredCall, steps: Set<number>) {
-  if (row.kind !== 'generation') {
-    return row.index
-  }
-  const indices = row.stepIndices ?? []
-  if (indices.length === 1) {
-    return indices[0]
-  }
-  const metered = indices.filter((index) => steps.has(index))
-  return metered.length === 1 ? metered[0] : undefined
+  split?: Breakdown
 }
 
 function supplement(selected: Observation, copy: Observation) {
   const reading = selected.reading
   if (sameMeter(reading, copy.reading)) {
+    selected.split ??= copy.split
     selected.reading = {
       ...reading,
       responseId: reading.responseId ?? copy.reading.responseId,
       reasoningOutputTokens: reading.reasoningOutputTokens ?? copy.reading.reasoningOutputTokens
     }
   }
-  selected.covered ||= copy.covered
   selected.identity ??= copy.identity
   selected.row = {
     ...selected.row,
@@ -100,6 +38,75 @@ function supplement(selected: Observation, copy: Observation) {
 }
 
 const priority = { step: 0, generation: 1, transcript: 2 }
+
+// Step links permit model aliases. Without a step, conflicting named models stay separate.
+function matchingModel(item: Observation) {
+  return item.row.index === undefined ? item.row.model : null
+}
+
+function indexCandidates(available: Set<Observation>) {
+  if (available.size <= 1) {
+    const [single] = available
+    return (item: Observation) => {
+      if (
+        !single ||
+        !available.has(single) ||
+        single.retry !== item.retry ||
+        (item.identity && single.identity)
+      ) {
+        return undefined
+      }
+      const model = matchingModel(item)
+      const other = matchingModel(single)
+      return (!model || !other || model === other) && sameMeter(item.reading, single.reading)
+        ? single
+        : undefined
+    }
+  }
+  const buckets = new Map<string, Observation[]>()
+  const key = (
+    item: Observation,
+    anonymous: boolean,
+    reasoning: number | null | '*',
+    model: string | null | undefined
+  ) =>
+    JSON.stringify([
+      item.retry,
+      meterKey(item.reading),
+      anonymous,
+      reasoning,
+      model === undefined ? false : model
+    ])
+  for (const item of available) {
+    for (const value of [item.reading.reasoningOutputTokens, '*' as const]) {
+      for (const model of [matchingModel(item), undefined]) {
+        const id = key(item, !item.identity, value, model)
+        const bucket = buckets.get(id) ?? []
+        bucket.push(item)
+        buckets.set(id, bucket)
+      }
+    }
+  }
+  return (item: Observation) => {
+    const exact = item.reading.reasoningOutputTokens
+    const fallback = exact === null ? '*' : null
+    const model = matchingModel(item)
+    for (const value of [exact, fallback] as const) {
+      for (const name of model === null ? [null, undefined] : [model, null]) {
+        for (const anonymous of item.identity ? [true] : [false, true]) {
+          const bucket = buckets.get(key(item, anonymous, value, name))
+          while (bucket?.length) {
+            const candidate = bucket.pop()
+            if (candidate && available.has(candidate)) {
+              return candidate
+            }
+          }
+        }
+      }
+    }
+    return undefined
+  }
+}
 
 // Different layers can mirror one another. Each occurrence in a layer has one claim.
 function selectSlot(items: Observation[]) {
@@ -122,30 +129,17 @@ function selectSlot(items: Observation[]) {
     remaining.sort(
       (a, b) =>
         Number(a.reading.reasoningOutputTokens === null) -
-        Number(b.reading.reasoningOutputTokens === null)
+          Number(b.reading.reasoningOutputTokens === null) ||
+        Number(!a.identity) - Number(!b.identity)
     )
+    const matchCandidate = indexCandidates(available)
     const unmatchedLogs: Observation[] = []
     for (const item of remaining) {
-      let match = item.identity ? byId.get(item.identity) : undefined
-      if (!match) {
-        for (const candidate of available) {
-          if (
-            candidate.retry !== item.retry ||
-            (candidate.identity && item.identity) ||
-            !sameMeter(candidate.reading, item.reading)
-          ) {
-            continue
-          }
-          match = candidate
-          if (candidate.reading.reasoningOutputTokens === item.reading.reasoningOutputTokens) {
-            break
-          }
-        }
-      }
+      const match = (item.identity ? byId.get(item.identity) : undefined) ?? matchCandidate(item)
       if (match) {
         supplement(match, item)
         available.delete(match)
-      } else if (!item.identity && item.row.kind === 'transcript') {
+      } else if (!item.identity && item.row.kind === 'transcript' && item.row.index !== undefined) {
         unmatchedLogs.push(item)
       } else {
         selected.push(item)
@@ -162,37 +156,27 @@ function selectSlot(items: Observation[]) {
       selected.push(...unmatchedLogs.slice(unclaimed.length))
     }
   }
-  return selected.filter((item) => !item.covered)
+  return selected
 }
 
-function collectSlots(sources: Source[], covered: ReturnType<typeof indexCoverage>) {
+function collectSlots(sources: Source[], coverage: ReturnType<typeof indexCoverage>) {
   const rows = sources.flatMap((source) => source.calls)
   const identify = indexIdentities(rows)
-  const steps = new Set<number>()
-  for (const row of rows) {
-    if (row.kind === 'step' && row.index !== undefined) {
-      steps.add(row.index)
-    }
-  }
+  const linkedStep = indexSteps(rows)
   const slots = new Map<string, Observation[]>()
   for (const source of sources) {
     for (const row of source.calls) {
-      const index = linkedStep(row, steps)
-      const observe = (reading: UsageReading, retry: boolean): Observation => {
-        const identity = identify(reading)
-        const isCovered = covered(reading)
-        return {
-          row,
-          source,
-          reading,
-          // A summary can reuse an attempt's ID. Keep its place until log matching is complete.
-          identity: isCovered && identity ? `covered:${identity}:${meterKey(reading)}` : identity,
-          retry,
-          covered: isCovered
-        }
+      const index = linkedStep(row)
+      const observe = (reading: UsageReading, retry: boolean): Observation | null => {
+        const split = coverage(reading)
+        return split === 'component'
+          ? null
+          : { row, source, reading, identity: identify(reading), retry, split }
       }
       const primary = row.primary && observe(row.primary, false)
-      const attempts = row.attempts.map((attempt) => observe(attempt, true))
+      const attempts = row.attempts
+        .map((attempt) => observe(attempt, true))
+        .filter((item) => item !== null)
       const slot =
         index !== undefined
           ? `step:${index}`
@@ -213,7 +197,7 @@ function collectSlots(sources: Source[], covered: ReturnType<typeof indexCoverag
         }
         group.push(primary)
       }
-      group.push(...attempts.filter((item) => !item.covered))
+      group.push(...attempts)
     }
   }
   for (const group of slots.values()) {
@@ -230,8 +214,12 @@ function collectSlots(sources: Source[], covered: ReturnType<typeof indexCoverag
   return slots
 }
 
-export function resolveConversation(sources: Source[], covered: ReturnType<typeof indexCoverage>) {
-  const readings = Array.from(collectSlots(sources, covered).values()).flatMap(selectSlot)
+export function resolveConversation(
+  sources: Source[],
+  coverage: ReturnType<typeof indexCoverage>,
+  recorded: Set<string>
+) {
+  const readings = Array.from(collectSlots(sources, coverage).values()).flatMap(selectSlot)
   readings.sort((a, b) => priority[a.row.kind] - priority[b.row.kind])
   const unique = new Map<string, Observation>()
   const events: Observation[] = []
@@ -246,12 +234,30 @@ export function resolveConversation(sources: Source[], covered: ReturnType<typeo
     }
     events.push(item)
   }
-  return events.map(({ row, reading, source }) => ({
-    ...reading,
-    reasoningOutputTokens: reading.reasoningOutputTokens ?? 0,
-    totalTokens: reading.inputTokens + reading.outputTokens,
-    timestamp: row.timestamp ?? new Date(Math.max(source.mtimeMs, source.walMtimeMs)).toISOString(),
-    model: row.model,
-    cwd: source.cwd
-  }))
+  return events.flatMap(({ row, reading: total, source, split }) => {
+    if (total.responseId && recorded.has(total.responseId)) {
+      return []
+    }
+    const parts = expandTotal(total, split)
+    const fresh = split
+      ? parts.filter((part) => !part.responseId || !recorded.has(part.responseId))
+      : parts
+    if (total.responseId) {
+      recorded.add(total.responseId)
+    }
+    return fresh.map((reading) => {
+      if (reading.responseId) {
+        recorded.add(reading.responseId)
+      }
+      return {
+        ...reading,
+        reasoningOutputTokens: reading.reasoningOutputTokens ?? 0,
+        totalTokens: reading.inputTokens + reading.outputTokens,
+        timestamp:
+          row.timestamp ?? new Date(Math.max(source.mtimeMs, source.walMtimeMs)).toISOString(),
+        model: row.model,
+        cwd: source.cwd
+      }
+    })
+  })
 }

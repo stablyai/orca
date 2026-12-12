@@ -151,6 +151,7 @@ async function runScan(
       return {
         operation: 'scan',
         providerId: 'antigravity',
+        wslReadFailed: result.wslReadFailed,
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }

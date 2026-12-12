@@ -23,11 +23,22 @@ import {
 import { isSqliteAvailable } from '../sqlite/sync-database'
 import { readAntigravitySummaryWorkspacesByIds } from '../ai-vault/scanners/antigravity/session-scanner-antigravity-summaries-db-query'
 
-async function entries(path: string, unavailable: Set<string>) {
+async function isDirectory(path: string, unavailable: Set<string>, affectedPath = path) {
   try {
-    if (!(await wslGatedLstat(path, 'scan')).isDirectory()) {
-      return []
+    return (await wslGatedLstat(path, 'scan')).isDirectory()
+  } catch (error) {
+    if (!isMissingTranscriptPathError(error)) {
+      unavailable.add(affectedPath)
     }
+    return false
+  }
+}
+
+async function entries(path: string, unavailable: Set<string>) {
+  if (!(await isDirectory(path, unavailable))) {
+    return []
+  }
+  try {
     return await wslGatedReaddir(path, 'scan')
   } catch (error) {
     if (!isMissingTranscriptPathError(error)) {
@@ -106,40 +117,26 @@ async function transcriptSources(
   const system = join(conversation, '.system_generated')
   const logs = join(system, 'logs')
   const sources: Source[] = []
-  try {
-    if (
-      !(await wslGatedLstat(conversation, 'scan')).isDirectory() ||
-      !(await wslGatedLstat(system, 'scan')).isDirectory()
-    ) {
-      return sources
-    }
-  } catch (error) {
-    if (!isMissingTranscriptPathError(error)) {
-      unavailable.add(system)
-    }
+  if (
+    !(await isDirectory(conversation, unavailable)) ||
+    !(await isDirectory(system, unavailable))
+  ) {
     return sources
   }
   const contents = await entries(logs, unavailable)
   const chunks = join(logs, 'chunks')
-  let chunkKinds: Set<string> | undefined
+  const hasChunks = contents.some((item) => item.name === 'chunks' && item.isDirectory())
   for (const kind of fallbackKind ? [fallbackKind] : ANTIGRAVITY_CHUNK_KINDS) {
     const name = `${kind}.jsonl`
     if (!fallbackKind && contents.some((item) => item.name === name && item.isFile())) {
       sources.push({ id, root, path: join(logs, name), database: false, cwd: null })
       continue
     }
-    if (!contents.some((item) => item.name === 'chunks' && item.isDirectory())) {
-      continue
-    }
-    chunkKinds ??= new Set(
-      (await entries(chunks, unavailable))
-        .filter((item) => item.isDirectory())
-        .map((item) => item.name)
-    )
-    if (!chunkKinds.has(kind)) {
-      continue
-    }
     const path = join(chunks, kind)
+    // A sibling kind served by its current standalone log must not replay stale chunks.
+    if (!hasChunks || !(await isDirectory(chunks, unavailable, path))) {
+      continue
+    }
     const files = (await entries(path, unavailable))
       .filter((item) => item.isFile() && isAntigravityChunkFileName(item.name))
       .map((item) => item.name)
@@ -151,7 +148,9 @@ async function transcriptSources(
   return sources
 }
 
-export async function fallbackChunks(source: Source): Promise<Source | null> {
+export async function fallbackChunks(
+  source: Source
+): Promise<Source | { unavailablePath: string } | null> {
   if (source.database || source.chunks) {
     return null
   }
@@ -161,14 +160,14 @@ export async function fallbackChunks(source: Source): Promise<Source | null> {
   if (!kind) {
     return null
   }
-  for (const path of [source.root, brain]) {
-    const stat = await wslGatedLstat(path, 'scan').catch(() => null)
-    if (!stat?.isDirectory()) {
-      return null
+  const unavailable = new Set<string>()
+  if ((await isDirectory(source.root, unavailable)) && (await isDirectory(brain, unavailable))) {
+    const [series] = await transcriptSources(source.root, source.id, unavailable, kind)
+    if (series) {
+      return { ...series, cwd: source.cwd }
     }
   }
-  const [series] = await transcriptSources(source.root, source.id, new Set(), kind)
-  return series ? { ...series, cwd: source.cwd } : null
+  return unavailable.size ? { unavailablePath: join(logs, 'chunks', kind) } : null
 }
 
 export async function discoverSources(
@@ -177,14 +176,7 @@ export async function discoverSources(
 ): Promise<Map<string, Source[]>> {
   const sources = new Map<string, Source[]>()
   for (const root of roots) {
-    try {
-      if (!(await wslGatedLstat(root, 'scan')).isDirectory()) {
-        continue
-      }
-    } catch (error) {
-      if (!isMissingTranscriptPathError(error)) {
-        unavailable.add(root)
-      }
+    if (!(await isDirectory(root, unavailable))) {
       continue
     }
     const dbDir = join(root, 'conversations')

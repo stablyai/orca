@@ -49,11 +49,7 @@ export function readConversationDatabase(path: string): ConversationReadings {
       throw new Error('Unrecognized Antigravity conversation schema')
     }
     const ancestors = new Set<string>()
-    if (
-      calls.length &&
-      tableExists(db, 'parent_references') &&
-      columnExists(db, 'parent_references', 'data')
-    ) {
+    if (tableExists(db, 'parent_references') && columnExists(db, 'parent_references', 'data')) {
       for (const row of db
         .prepare('SELECT data FROM parent_references WHERE data IS NOT NULL')
         .iterate()) {
