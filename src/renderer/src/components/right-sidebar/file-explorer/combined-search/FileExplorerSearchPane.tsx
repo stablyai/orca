@@ -9,6 +9,7 @@ import React, {
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { joinPath } from '@/lib/path'
 import { useFileExplorerNameFilter } from '../panel/use-file-explorer-name-filter'
+import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useClearNameFilterForReveal } from '../navigation/use-clear-name-filter-for-reveal'
 import { useFileExplorerIgnoredPaths } from '../tree/use-file-explorer-ignored-paths'
 import type { TreeNode } from '../tree/file-explorer-types'
@@ -155,6 +156,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   )
 
   const dismissSearch = useCallback(() => onCloseSearch(true), [onCloseSearch])
+  const confirm = useConfirmationDialog()
   const search = useCombinedSearch({
     activeWorktreeId,
     worktreePath,
@@ -167,6 +169,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     onOpenName: handleOpenName,
     onShowAllNames: showAllNameMatches,
     onDismiss: dismissSearch,
+    confirm,
     initial
   })
   const { clearQuery, retireLatch, inputRef, field } = search
@@ -247,6 +250,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
             inputRef={search.inputRef}
             field={search.field}
             filters={search.filters}
+            replace={search.replace}
             worktreeId={activeWorktreeId}
             onClose={dismissSearch}
           />

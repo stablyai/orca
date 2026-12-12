@@ -32,7 +32,7 @@ function trimBackgroundFileSearchResults(
     }
     const entry = next[key]
     if (entry && entry.results !== null) {
-      next[key] = { ...entry, results: null, resultOwner: null }
+      next[key] = { ...entry, results: null, resultOwner: null, resultsQuery: null }
       excess -= 1
     }
   }
@@ -147,6 +147,7 @@ export function createFileSearchActions(
               query: '',
               results: null,
               resultOwner: null,
+              resultsQuery: null,
               loading: false,
               error: null,
               collapsedFiles: new Set()

@@ -112,6 +112,7 @@ function FieldHost({
     namesError: null,
     onOpenName,
     onShowAllNames: () => undefined,
+    confirm: vi.fn(async () => true),
     initial: start
   })
   mounted.field = search

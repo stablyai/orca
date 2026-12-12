@@ -1,23 +1,27 @@
 import React from 'react'
-import { Copy, Search } from 'lucide-react'
+import { Replace, ReplaceAll, Search } from 'lucide-react'
 import { basename, dirname } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger
-} from '@/components/ui/context-menu'
+import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { normalizeSearchFileMatchCount } from '../../../../../../shared/file-search/search-match-count'
 import { getSearchMatchPreviewParts } from '../content-search/search-match-preview'
+import type { SearchResultsReplaceProps } from './useFileSearchReplace'
 import { FileExplorerRowContextMenu } from '../panel/file-explorer-row-context-menu'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { NameMatch } from './name-match-results'
 import { formatFileOptionAriaLabel } from './combined-search-announcement'
+import {
+  CopyPathMenu,
+  HighlightedName,
+  RowActionButton,
+  keepSearchFieldFocus,
+  matchReplacementPreview,
+  searchOptionClassName
+} from './CombinedSearchRowChrome'
 import {
   formatScopeHeadingPath,
   getCombinedSearchOptionId,
@@ -29,65 +33,6 @@ export type ActivateRow = (index: number, permanent: boolean) => void
 export type ToNode = (match: NameMatch) => TreeNode | null
 const noop = (): void => {}
 
-function optionClassName(active: boolean): string {
-  return cn(
-    'flex w-full cursor-default items-center rounded-sm px-2 text-xs',
-    // Light accent nearly matches the sidebar, so the keyboard row mixes in foreground there.
-    active
-      ? 'bg-foreground/10 text-foreground dark:bg-accent dark:text-accent-foreground'
-      : 'hover:bg-foreground/5 dark:hover:bg-accent/50'
-  )
-}
-
-/** Left mouse would move focus out of the field; opening hands focus to the editor instead. */
-function keepFieldFocus(event: React.MouseEvent): void {
-  if (event.button === 0) {
-    event.preventDefault()
-  }
-}
-
-function CopyPathMenu({
-  children,
-  copyValue,
-  label
-}: {
-  children: React.ReactElement
-  copyValue: string
-  label: string
-}): React.JSX.Element {
-  return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent>
-        <ContextMenuItem onClick={() => window.api.ui.writeClipboardText(copyValue)}>
-          <Copy className="size-3.5" />
-          {label}
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
-  )
-}
-
-function HighlightedName({ match }: { match: NameMatch }): React.JSX.Element {
-  const parts: React.ReactNode[] = []
-  let cursor = 0
-  for (const [start, end] of match.ranges) {
-    if (start > cursor) {
-      parts.push(match.name.slice(cursor, start))
-    }
-    parts.push(
-      <mark key={start} className="rounded-[2px] bg-annotation-highlight/30 px-0 text-foreground">
-        {match.name.slice(start, end)}
-      </mark>
-    )
-    cursor = end
-  }
-  if (cursor < match.name.length) {
-    parts.push(match.name.slice(cursor))
-  }
-  return <>{parts}</>
-}
-
 export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
   row,
   index,
@@ -98,7 +43,8 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
   rowActions,
   toNode,
   workspaceId,
-  onMenuClosed
+  onMenuClosed,
+  replace
 }: {
   row: CombinedSearchRow
   index: number
@@ -110,6 +56,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
   toNode: ToNode
   workspaceId: string | null
   onMenuClosed: () => void
+  replace?: SearchResultsReplaceProps | undefined
 }): React.JSX.Element | null {
   const t = useTranslate()
   const copyPathLabel = t('auto.components.right.sidebar.SearchResultItems.3596b9668d', 'Copy Path')
@@ -117,7 +64,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
     id: getCombinedSearchOptionId(index),
     role: 'option' as const,
     'aria-selected': active,
-    onMouseDown: keepFieldFocus,
+    onMouseDown: keepSearchFieldFocus,
     onClick: () => onActivate(index, false)
   }
   switch (row.type) {
@@ -157,7 +104,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         <div
           {...optionProps}
           title={row.match.relativePath}
-          className={cn(optionClassName(active), 'h-6 gap-1.5')}
+          className={cn(searchOptionClassName(active), 'h-6 gap-1.5')}
           draggable={node !== null}
           onDragStart={node ? (event) => rowActions.dragStart(event, node, workspaceId) : undefined}
           onDoubleClick={() => onActivate(index, true)}
@@ -218,7 +165,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         <div
           {...optionProps}
           className={cn(
-            optionClassName(active),
+            searchOptionClassName(active),
             'h-6',
             !active && 'text-muted-foreground hover:text-foreground'
           )}
@@ -280,7 +227,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
       return (
         <div
           {...optionProps}
-          className={cn(optionClassName(active), 'h-6 gap-1.5')}
+          className={cn(searchOptionClassName(active), 'h-6 gap-1.5')}
           onContextMenu={(event) => event.preventDefault()}
           data-combined-search-search-text=""
           aria-keyshortcuts={isMac ? 'Meta+Enter' : 'Control+Enter'}
@@ -327,13 +274,13 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         collapsed: row.collapsed
       })
       return (
-        <div className="pt-1">
+        <div className="group relative pt-1">
           <CopyPathMenu copyValue={row.fileResult.relativePath} label={copyPathLabel}>
             <div
               {...optionProps}
               aria-label={fileAriaLabel}
               title={row.fileResult.relativePath}
-              className={cn(optionClassName(active), 'h-6 gap-1.5')}
+              className={cn(searchOptionClassName(active), 'h-6 gap-1.5')}
             >
               <FileTypeIcon
                 filePath={row.fileResult.relativePath}
@@ -343,11 +290,24 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
               <span className="min-w-0 flex-1 basis-0 truncate text-2xs text-muted-foreground">
                 {folder}
               </span>
-              <span className="shrink-0 pl-1.5 text-2xs tabular-nums text-muted-foreground">
+              <span
+                className={cn(
+                  'shrink-0 pl-1.5 text-2xs tabular-nums text-muted-foreground',
+                  replace?.canReplace && 'group-hover:invisible'
+                )}
+              >
                 {matchCount}
               </span>
             </div>
           </CopyPathMenu>
+          {replace?.canReplace ? (
+            <RowActionButton
+              label={t('auto.components.right.sidebar.SearchReplace.replaceAll', 'Replace All')}
+              onClick={() => replace.onReplaceFile(row.fileResult)}
+            >
+              <ReplaceAll className="size-3.5" />
+            </RowActionButton>
+          ) : null}
         </div>
       )
     }
@@ -355,6 +315,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
       const parts = getSearchMatchPreviewParts(row.match)
       const lineDigits = getFileLineNumberDigits(row.fileResult)
       const preview = `${parts.before}${parts.match}${parts.after}`.trim()
+      const replacement = matchReplacementPreview(replace, row.match)
       const matchAriaLabel = t(
         'fileExplorer.combinedSearch.matchOption',
         'Line {{line}}: {{preview}}',
@@ -364,35 +325,65 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         }
       )
       return (
-        <CopyPathMenu
-          copyValue={`${row.fileResult.relativePath}#L${row.match.line}`}
-          label={t('auto.components.right.sidebar.SearchResultItems.cc06595a3b', 'Copy Line Path')}
-        >
-          <div
-            {...optionProps}
-            aria-label={matchAriaLabel}
-            className={cn(optionClassName(active), 'h-5 gap-1 pl-7')}
-            title={`${row.fileResult.relativePath}:${row.match.line}`}
+        <div className="group relative">
+          <CopyPathMenu
+            copyValue={`${row.fileResult.relativePath}#L${row.match.line}`}
+            label={t(
+              'auto.components.right.sidebar.SearchResultItems.cc06595a3b',
+              'Copy Line Path'
+            )}
           >
-            <span
-              className="shrink-0 text-right text-2xs tabular-nums text-muted-foreground"
-              style={{ minWidth: `${lineDigits}ch` }}
+            <div
+              {...optionProps}
+              aria-label={matchAriaLabel}
+              className={cn(searchOptionClassName(active), 'h-5 gap-1 pl-7')}
+              title={`${row.fileResult.relativePath}:${row.match.line}`}
             >
-              {row.match.line}
-            </span>
-            <span className="flex min-w-0 flex-1 items-baseline overflow-hidden whitespace-pre">
-              <span className="shrink-0 whitespace-pre text-muted-foreground">{parts.before}</span>
-              {parts.match ? (
-                <span className="max-w-full shrink-0 truncate rounded-[2px] bg-annotation-highlight/30 px-0 text-foreground">
-                  {parts.match}
-                </span>
-              ) : null}
-              <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-pre text-muted-foreground">
-                {parts.after}
+              <span
+                className="shrink-0 text-right text-2xs tabular-nums text-muted-foreground"
+                style={{ minWidth: `${lineDigits}ch` }}
+              >
+                {row.match.line}
               </span>
-            </span>
-          </div>
-        </CopyPathMenu>
+              <span
+                className={cn(
+                  'flex min-w-0 flex-1 items-baseline overflow-hidden whitespace-pre',
+                  replace?.canReplace && 'group-hover:pr-5'
+                )}
+              >
+                <span className="shrink-0 whitespace-pre text-muted-foreground">
+                  {parts.before}
+                </span>
+                {parts.match && replacement === undefined ? (
+                  <span className="max-w-full shrink-0 truncate rounded-[2px] bg-annotation-highlight/30 px-0 text-foreground">
+                    {parts.match}
+                  </span>
+                ) : null}
+                {parts.match && replacement !== undefined ? (
+                  <span className="max-w-full shrink-0 truncate rounded-[2px] bg-[var(--diff-removed-gutter)] text-foreground line-through">
+                    {parts.match}
+                  </span>
+                ) : null}
+                {replacement ? (
+                  <span className="shrink-0 rounded-[2px] bg-[var(--diff-added-gutter)] text-foreground">
+                    {replacement.replace(/\r?\n/g, '↵')}
+                  </span>
+                ) : null}
+                <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-pre text-muted-foreground">
+                  {parts.after}
+                </span>
+              </span>
+            </div>
+          </CopyPathMenu>
+          {replace?.canReplace ? (
+            <RowActionButton
+              label={t('auto.components.right.sidebar.SearchReplace.replace', 'Replace')}
+              onClick={() => replace.onReplaceMatch(row.fileResult, row.match)}
+            >
+              <Replace className="size-3.5" />
+            </RowActionButton>
+          ) : null}
+        </div>
       )
     }
   }

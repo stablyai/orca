@@ -3,23 +3,21 @@ import { translate } from '@/i18n/i18n'
 import { RuntimeRpcDeadlineError } from '@/runtime/rpc/calls/abortable-runtime-environment-call'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
-import {
-  createFileSearchResultOwner,
-  type FileSearchResultOwner
-} from '@/lib/files/search/file-search-result-owner'
-import {
-  getRuntimeFileSearchRejectedField,
-  type RuntimeFileSearchRejectedField
-} from '@/runtime/files/search/runtime-file-search-bounds'
+import { createFileSearchResultOwner } from '@/lib/files/search/file-search-result-owner'
+import { getRuntimeFileSearchRejectedField } from '@/runtime/files/search/runtime-file-search-bounds'
 import { searchRuntimeFiles } from '@/runtime/files/search/runtime-file-search-client'
 import { useAppStore } from '@/store/index'
-import type { FileSearchError } from '@/store/slices/editor/types/file-search-worktree-state'
+import type { FileSearchResultsQuery } from '@/store/slices/editor/types/file-search-worktree-state'
+import {
+  getTextSearchTooLongMessage,
+  settleUnsearchableQuery,
+  type UpdateSearchState
+} from './file-search-query-eligibility'
 import {
   getExecutionHostIdForWorktree,
   runtimeEnvironmentIdOrLocalUnlessTwin
 } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
-import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
 import {
   isFileSearchRequestSnapshotCurrent,
   takeFileSearchRequestSnapshot
@@ -28,40 +26,15 @@ import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-
 import { runWithFinally } from '@/lib/run-with-finally'
 
 const SEARCH_DEBOUNCE_MS = 300
-export const TEXT_SEARCH_MIN_QUERY_LENGTH = 2
 const SEARCH_MAX_RESULTS = 2000
-
-/** One-character text scans of a large repo cost the most and fill the result cap with noise. */
-export function isTextSearchQuery(query: string): boolean {
-  return query.trim().length >= TEXT_SEARCH_MIN_QUERY_LENGTH
-}
-
-export function getTextSearchTimeoutMessage(): string {
-  return translate('fileSearch.textTimedOut', 'Search timed out')
-}
-
-export function getTextSearchTooLongMessage(field: RuntimeFileSearchRejectedField): string {
-  switch (field) {
-    case 'includePattern':
-      return translate('fileSearch.includePatternTooLong', 'Include pattern is too long')
-    case 'excludePattern':
-      return translate('fileSearch.excludePatternTooLong', 'Exclude pattern is too long')
-    case 'query':
-      return translate('fileSearch.textTooLong', 'Search text is too long')
-  }
-}
-
-type UpdateSearchState = (updates: {
-  query?: string
-  error?: FileSearchError | null
-  loading?: boolean
-  results?: SearchResult | null
-  resultOwner?: FileSearchResultOwner | null
-}) => void
 
 type ExecuteSearchOptions = {
   /** Seeded searches (search selection, Find in Folder) are explicit, so they run at any length. */
   allowShortQuery?: boolean
+}
+
+export function getTextSearchTimeoutMessage(): string {
+  return translate('fileSearch.textTimedOut', 'Search timed out')
 }
 
 type UseFileSearchRunnerArgs = {
@@ -113,7 +86,7 @@ export function useFileSearchRunner({
     setPendingQuery(null)
     updateActiveSearchState({
       loading: false,
-      ...(interrupted ? { results: null, resultOwner: null } : {})
+      ...(interrupted ? { results: null, resultOwner: null, resultsQuery: null } : {})
     })
   }, [updateActiveSearchState])
 
@@ -170,43 +143,22 @@ export function useFileSearchRunner({
           includePattern: currentSearchState?.includePattern || undefined,
           excludePattern: currentSearchState?.excludePattern || undefined
         })
-        if (rejectedField) {
-          // Why: an oversized input was never searched, so it must not read as a complete miss.
-          updateActiveSearchState({
+        if (
+          settleUnsearchableQuery({
             query,
-            error: { kind: 'input-limit', message: getTextSearchTooLongMessage(rejectedField) },
-            results: null,
-            resultOwner: null,
-            loading: false
+            rejectedField,
+            worktreePath,
+            activeWorktreeId,
+            ownerIsTwin,
+            allowShortQuery: options?.allowShortQuery,
+            updateActiveSearchState,
+            settle
           })
-          settle()
+        ) {
           return
         }
-        // Why: a skipped scan settles with its reason, so the field neither spins nor claims "No results".
-        if (!worktreePath || !activeWorktreeId || ownerIsTwin) {
-          updateActiveSearchState({
-            query,
-            error: {
-              kind: 'unavailable',
-              message: translate('fileSearch.unavailable', 'Not available here')
-            },
-            results: null,
-            resultOwner: null,
-            loading: false
-          })
-          settle()
-          return
-        }
-
-        if (options?.allowShortQuery ? !query.trim() : !isTextSearchQuery(query)) {
-          updateActiveSearchState({
-            query,
-            error: null,
-            results: null,
-            resultOwner: null,
-            loading: false
-          })
-          settle()
+        // The guard above already rejected a missing path; this narrows it for the publish below.
+        if (!activeWorktreeId || !worktreePath) {
           return
         }
         // Why: publish the pending state without the previous query's rows so none stay activatable.
@@ -215,7 +167,8 @@ export function useFileSearchRunner({
           error: null,
           loading: true,
           results: null,
-          resultOwner: null
+          resultOwner: null,
+          resultsQuery: null
         })
         // Results outlive navigation; clicks must retain the route that produced them.
         const resultOwner = createFileSearchResultOwner(activeWorktreeId, runtimeEnvironmentId, {
@@ -249,10 +202,17 @@ export function useFileSearchRunner({
                       message: getTextSearchTooLongMessage(dispatchRejectedField)
                     },
                     results: null,
-                    resultOwner: null
+                    resultOwner: null,
+                    resultsQuery: null
                   })
                 }
                 return
+              }
+              const resultsQuery: FileSearchResultsQuery = {
+                query,
+                caseSensitive: activeSearchState?.caseSensitive ?? false,
+                wholeWord: activeSearchState?.wholeWord ?? false,
+                useRegex: activeSearchState?.useRegex ?? false
               }
               const results = await searchRuntimeFiles(
                 {
@@ -262,11 +222,8 @@ export function useFileSearchRunner({
                   connectionId
                 },
                 {
-                  query,
+                  ...resultsQuery,
                   rootPath: worktreePath,
-                  caseSensitive: activeSearchState?.caseSensitive ?? false,
-                  wholeWord: activeSearchState?.wholeWord ?? false,
-                  useRegex: activeSearchState?.useRegex ?? false,
                   includePattern: activeSearchState?.includePattern || undefined,
                   excludePattern: activeSearchState?.excludePattern || undefined,
                   maxResults: SEARCH_MAX_RESULTS
@@ -274,7 +231,7 @@ export function useFileSearchRunner({
                 controller.signal
               )
               if (canPublish()) {
-                updateActiveSearchState({ results, resultOwner })
+                updateActiveSearchState({ results, resultOwner, resultsQuery })
               }
             } catch (err) {
               if (controller.signal.aborted) {
@@ -287,11 +244,12 @@ export function useFileSearchRunner({
               if (canPublish()) {
                 updateActiveSearchState({
                   results: null,
+                  resultOwner,
+                  resultsQuery: null,
                   error: timedOut
                     ? { kind: 'deadline', message: getTextSearchTimeoutMessage() }
                     : (readIpcErrorDetail(err) ??
-                      translate('fileSearch.failed', 'Search failed. Try again.')),
-                  resultOwner
+                      translate('fileSearch.failed', 'Search failed. Try again.'))
                 })
               }
             }

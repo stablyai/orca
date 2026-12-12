@@ -2,7 +2,7 @@ import { useDeferredValue, useMemo } from 'react'
 import type { FileSearchResultOwner } from '@/lib/files/search/file-search-result-owner'
 import type { FileSearchWorktreeState } from '@/store/slices/editor/types/file-search-worktree-state'
 import { buildSearchRows } from '../content-search/search-rows'
-import { isTextSearchQuery } from '../content-search/useFileSearchRunner'
+import { isTextSearchQuery } from '../content-search/file-search-query-eligibility'
 
 /** The query may run a text scan: 2+ characters, or the one-character text of an explicit seed. */
 export function isEligibleTextQuery(query: string, forcedShortQuery: string | null): boolean {
