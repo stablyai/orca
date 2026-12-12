@@ -58,7 +58,9 @@ export function editCsvTextCells(
       values,
       document.delimiter,
       original,
-      csvRecordTokens(document, index)
+      csvRecordTokens(document, index),
+      // Keep commas added to a semicolon header from changing Auto's delimiter.
+      { quoteCommas: index === 0 && document.delimiter === ';' }
     )
     cells += values.length - original.length
     bytes += measureUtf8ByteLength(record).byteLength

@@ -8,7 +8,8 @@ export function serializeCsvRecord(
   values: readonly string[],
   delimiter: string,
   originalValues: readonly string[] = [],
-  originalTokens: readonly string[] = []
+  originalTokens: readonly string[] = [],
+  options: { quoteCommas?: boolean } = {}
 ): string {
   return values
     .map((value, index) => {
@@ -24,7 +25,11 @@ export function serializeCsvRecord(
       ) {
         return token
       }
-      return serializeCsvCell(value, delimiter, token?.startsWith('"') || quoteSingleField)
+      return serializeCsvCell(
+        value,
+        delimiter,
+        token?.startsWith('"') || quoteSingleField || (options.quoteCommas && value.includes(','))
+      )
     })
     .join(delimiter)
 }

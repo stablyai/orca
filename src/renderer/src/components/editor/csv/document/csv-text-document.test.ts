@@ -26,6 +26,28 @@ describe('CSV text mutations', () => {
       ['a;b']
     ])
   })
+  it.each(['Price, EUR', 'City, State, Zip'])(
+    'round-trips a semicolon CSV after changing a header to %s',
+    (label) => {
+      const source = 'Item;Price\nTea;1,50\nCoffee;2,75\n'
+      const filePath = 'orders.csv'
+      const document = parseCsvTextDocument(source, detectCsvDelimiter(filePath, source))
+      const result = mutateCsvTextDocument(document, {
+        kind: 'cells',
+        edits: [{ row: 0, column: 1, value: label }]
+      })
+      const reopened = parseCsvTextDocument(result, detectCsvDelimiter(filePath, result))
+
+      expect(reopened.delimiter).toBe(';')
+      expect(reopened.rows).toEqual([
+        ['Item', label],
+        ['Tea', '1,50'],
+        ['Coffee', '2,75']
+      ])
+      expect(result).toBe(`Item;"${label}"\nTea;1,50\nCoffee;2,75\n`)
+    }
+  )
+
   it('retains other tokens, BOM, mixed record endings and absent final newline', () => {
     const source = '\ufeff"name",note\r\n"Ada","a""b"\nBob,"two\r\nlines"\rEnd,last'
     const document = parseCsvTextDocument(source, ',')
