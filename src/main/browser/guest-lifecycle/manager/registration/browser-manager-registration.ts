@@ -141,6 +141,8 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     if (reason === 'page-closed') {
       closeBrowserMemoryPage(browserTabId)
       this.mutedOffscreenPageIds.delete(browserTabId)
+      this.setHeldAgentViewport(browserTabId, null)
+      this.paneViewportByTabId.delete(browserTabId)
     }
     const wcId = this.webContentsIdByTabId.get(browserTabId)
     // A freed window page's row drops its live fields once the mapping below is gone.
@@ -259,6 +261,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     if (this.mutedOffscreenPageIds.has(browserPageId)) {
       guest.setAudioMuted(true)
     }
+    this.onOffscreenGuestRegistered(browserPageId, webContentsId)
     return true
   }
 
@@ -289,6 +292,8 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     this.sessionProfileIdByPageId.clear()
     this.viewportPresetByTabId.clear()
     this.viewportScrollStateByTabId.clear()
+    this.agentViewportByTabId.clear()
+    this.paneViewportByTabId.clear()
     this.cdpUserAgentOverrideStateByGuestId.clear()
     this.pendingNavigationByGuestId.clear()
     this.pendingLoadFailuresByGuestId.clear()

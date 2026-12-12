@@ -26,6 +26,7 @@ import {
 import { useAppStore } from '@/store/index'
 import { formatOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import type { BrowserViewportPresetId } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { useBrowserPageAgentViewport } from '../../host-guest/viewport/browser-page-agent-viewport'
 import type {
   BrowserPageSiteDisplay,
   BrowserSiteColorScheme
@@ -105,6 +106,7 @@ export function BrowserToolbarMenuDropdown({
 }: BrowserToolbarMenuDropdownProps): React.JSX.Element {
   const t = useTranslate()
   const keybindings = useAppStore((s) => s.keybindings)
+  const hasAgentViewport = useBrowserPageAgentViewport(browserPageId) !== null
   const historyShortcut = formatOptionalShortcutLabel('browser.showHistory', keybindings)
   const findShortcut = formatOptionalShortcutLabel('browser.find', keybindings)
   const hardReloadShortcut = formatOptionalShortcutLabel('browser.hardReload', keybindings)
@@ -171,9 +173,9 @@ export function BrowserToolbarMenuDropdown({
               </DropdownMenuSubTrigger>
               <DropdownMenuPortal>
                 <DropdownMenuSubContent data-browser-page-menu-id={browserPageId}>
-                  {/* Use radio semantics for viewport selection; encode null as default because Radix values must be strings. */}
+                  {/* Use radio semantics for viewport selection; encode null as default because Radix values must be strings. An agent's size checks no item, so Default can clear it. */}
                   <DropdownMenuRadioGroup
-                    value={viewportPresetId ?? 'default'}
+                    value={hasAgentViewport ? '' : (viewportPresetId ?? 'default')}
                     onValueChange={(v) =>
                       onApplyViewportPreset(v === 'default' ? null : (v as BrowserViewportPresetId))
                     }

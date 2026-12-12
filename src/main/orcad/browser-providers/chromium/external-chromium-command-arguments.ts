@@ -125,6 +125,7 @@ export function externalChromiumCommandArguments(
     }
     case 'browserSetViewport':
       if (
+        params.reset === true ||
         params.mobile === true ||
         (params.deviceScaleFactor != null && params.deviceScaleFactor !== 1)
       ) {

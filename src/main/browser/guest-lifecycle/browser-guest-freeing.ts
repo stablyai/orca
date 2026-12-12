@@ -1,3 +1,4 @@
+import { isDebuggerHeldOnlyForViewport } from '../cdp/debugger/electron-debugger-lease'
 import { readBrowserGuestCurrentFormData } from './manager/registration/browser-page-state-form-data'
 import {
   noteBrowserGuestFormData,
@@ -10,7 +11,7 @@ export function canFreeBrowserGuest(guest: Electron.WebContents): boolean {
     guest.isDestroyed() ||
     guest.isLoading() ||
     guest.isDevToolsOpened() ||
-    guest.debugger.isAttached() ||
+    (guest.debugger.isAttached() && !isDebuggerHeldOnlyForViewport(guest)) ||
     readBrowserGuestDiscardProtection(guest).protection !== 'discardable'
   )
 }

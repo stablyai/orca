@@ -268,6 +268,8 @@ export type BrowserViewportResult = {
   mobile: boolean
 }
 
+export type BrowserViewportResetResult = { reset: true }
+
 export type BrowserGeolocationResult = {
   latitude: number
   longitude: number
