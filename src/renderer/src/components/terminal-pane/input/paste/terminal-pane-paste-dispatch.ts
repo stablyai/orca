@@ -57,6 +57,7 @@ export async function pasteTextIntoTerminalPane({
         ? (data, signal) => writeTerminalPastePtyInput(transport, data, inputKind, signal)
         : undefined,
     isTargetCurrent,
-    canContinue: () => canContinue() && !isHolding()
+    canContinue,
+    isHoldingInput: isHolding
   })
 }
