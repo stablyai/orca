@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { withGitHubOperationSlot } from '../../execution/github-operation-slots'
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
 import { mapPullRequestWorkItem } from '../map/work-item'
@@ -119,7 +120,7 @@ export async function listPullRequestWorkItemPage(args: {
       }
     }
   }
-  const { stdout } = await ghExecFileAsync(request.args, options)
+  const { stdout } = await withGitHubOperationSlot(() => ghExecFileAsync(request.args, options))
   return z
     .array(z.record(z.string(), z.unknown()))
     .parse(JSON.parse(stdout))

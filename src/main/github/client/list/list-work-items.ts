@@ -6,7 +6,6 @@ import type { ListWorkItemsResult } from '../../../../shared/github/work-items/w
 import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
 import { isGitHubWorkItemsQueryTooLarge } from '../../../../shared/github/work-items/work-items-query-bounds'
 import { parseTaskQuery } from '../../../../shared/work-items/task-query'
-import { acquire, release } from '../../execution/github-operation-slots'
 
 import { resolveIssueGitHubApiRepositorySource } from '../../repositories/github-api-repository'
 import type { MainWorkItem } from './../map/work-item-field-coercion'
@@ -47,53 +46,49 @@ export async function listWorkItems(
       !issueOwnerRepo &&
       !prOwnerRepo &&
       (await isTaskRepositoryIneligible(repoPath, 'github', connectionId, localGitOptions))
-    await acquire()
-    try {
-      // Preserve fetch failures for IPC; an empty fallback would hide per-repo outages.
-      const partial = !trimmedQuery
-        ? await listRecentWorkItems(
-            repoPath,
-            issueOwnerRepo,
-            prOwnerRepo,
-            limit,
-            requestedPage,
-            connectionId,
-            noCache,
-            localGitOptions
-          )
-        : await listQueriedWorkItems(
-            repoPath,
-            issueOwnerRepo,
-            prOwnerRepo,
-            parseTaskQuery(trimmedQuery),
-            limit,
-            requestedPage,
-            connectionId,
-            localGitOptions,
-            noCache
-          )
+    // Preserve fetch failures for IPC; an empty fallback would hide per-repo outages.
+    // Why no slot here: batched searches take one per gh process, so holding one while queued could deadlock the batch.
+    const partial = !trimmedQuery
+      ? await listRecentWorkItems(
+          repoPath,
+          issueOwnerRepo,
+          prOwnerRepo,
+          limit,
+          requestedPage,
+          connectionId,
+          noCache,
+          localGitOptions
+        )
+      : await listQueriedWorkItems(
+          repoPath,
+          issueOwnerRepo,
+          prOwnerRepo,
+          parseTaskQuery(trimmedQuery),
+          limit,
+          requestedPage,
+          connectionId,
+          localGitOptions,
+          noCache
+        )
 
-      const errors =
-        partial.issuesError || partial.prsError
-          ? {
-              ...(partial.issuesError ? { issues: partial.issuesError } : {}),
-              ...(partial.prsError ? { prs: partial.prsError } : {})
-            }
-          : undefined
-      return {
-        items: partial.items,
-        sources: {
-          issues: issueOwnerRepo,
-          prs: prOwnerRepo,
-          originCandidate: prResolved.originCandidate,
-          upstreamCandidate: prResolved.upstreamCandidate,
-          ...(ineligible ? { ineligible: true as const } : {})
-        },
-        ...(errors ? { errors } : {}),
-        ...(issueResolved.fellBack ? { issueSourceFellBack: true } : {})
-      }
-    } finally {
-      release()
+    const errors =
+      partial.issuesError || partial.prsError
+        ? {
+            ...(partial.issuesError ? { issues: partial.issuesError } : {}),
+            ...(partial.prsError ? { prs: partial.prsError } : {})
+          }
+        : undefined
+    return {
+      items: partial.items,
+      sources: {
+        issues: issueOwnerRepo,
+        prs: prOwnerRepo,
+        originCandidate: prResolved.originCandidate,
+        upstreamCandidate: prResolved.upstreamCandidate,
+        ...(ineligible ? { ineligible: true as const } : {})
+      },
+      ...(errors ? { errors } : {}),
+      ...(issueResolved.fellBack ? { issueSourceFellBack: true } : {})
     }
   })
 }
