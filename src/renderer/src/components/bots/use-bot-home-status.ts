@@ -9,6 +9,7 @@ import {
 } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { readersWorktreeStatus } from '../../../../shared/bots/bot-others-work'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
+import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 
 /** The Home workspace's status; while another person's row is live there, the reader's own rows'. */
@@ -20,7 +21,8 @@ export function useBotHomeStatus(bot: BotRef, homeWorkspaceId: string): Worktree
     readersWorktreeStatus(
       selectLiveAgentStatusEntriesForWorktree(state, homeWorkspaceId),
       scope,
-      selectWorktreeTitleActivityStatus(state, homeWorkspaceId)
+      selectWorktreeTitleActivityStatus(state, homeWorkspaceId),
+      getAgentStatusEpochNow(state.agentStatusEpoch)
     )
   )
   return scoped ?? status

@@ -86,17 +86,19 @@ it('lists every need but counts only the reader’s own', () => {
 
 it('ranks the Home from the reader’s own rows, keeping their finished or failed mark', () => {
   const scope = botOthersWorkScope(others({ paneKeys: ['hers'] }))
+  const now = 1_000
   const row = (paneKey: string, state: 'working' | 'done', interrupted?: boolean) => ({
     paneKey,
     state,
+    updatedAt: now,
     ...(interrupted ? { interrupted } : {})
   })
   // Hers is working; the reader's own finished: the dot says theirs finished, not idle or working.
   expect(
-    readersWorktreeStatus([row('mine', 'done'), row('hers', 'working')], scope, 'active')
+    readersWorktreeStatus([row('mine', 'done'), row('hers', 'working')], scope, 'active', now)
   ).toBe('done')
   // Their own terminal title still says working.
-  expect(readersWorktreeStatus([row('hers', 'working')], scope, 'working')).toBe('working')
+  expect(readersWorktreeStatus([row('hers', 'working')], scope, 'working', now)).toBe('working')
   // With none of hers there, the workspace's own status stands.
-  expect(readersWorktreeStatus([row('mine', 'done')], scope, 'active')).toBeNull()
+  expect(readersWorktreeStatus([row('mine', 'done')], scope, 'active', now)).toBeNull()
 })
