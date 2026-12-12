@@ -34135,6 +34135,67 @@
         "denied": "Access wasn’t allowed. You can close this tab.",
         "expired": "This sign-in expired. Start again in Orca."
       }
+    },
+    "customGroups": {
+      "menu": {
+        "newDepartment": "New department",
+        "newProject": "New project"
+      },
+      "department": {
+        "updatedToast": "Department updated",
+        "createdToast": "Department created",
+        "saveFailed": "Failed to save department",
+        "deletedToast": "Department deleted",
+        "deleteFailed": "Failed to delete department",
+        "editTitle": "Edit department",
+        "createTitle": "New department",
+        "description": "Name the department and pick its bots. Each bot belongs to one department.",
+        "nameLabel": "Department name",
+        "namePlaceholder": "e.g. Engineering, Operations...",
+        "membersLabel": "Select members",
+        "currentDepartment": "Current: {{name}}",
+        "deleteAction": "Delete department",
+        "createAction": "Create department"
+      },
+      "common": {
+        "selectedCount": "{{count}} selected",
+        "noBots": "No bots available",
+        "confirmDelete": "Confirm delete",
+        "cancel": "Cancel",
+        "saving": "Saving...",
+        "saveChanges": "Save changes"
+      },
+      "project": {
+        "updatedToast": "Project updated",
+        "createdToast": "Project created",
+        "saveFailed": "Failed to save project",
+        "deletedToast": "Project deleted",
+        "deleteFailed": "Failed to delete project",
+        "editTitle": "Edit project",
+        "createTitle": "New project",
+        "description": "Name the project and pick participating bots. A bot can belong to multiple projects.",
+        "nameLabel": "Project name",
+        "namePlaceholder": "e.g. Q3 Launch, Platform Migration...",
+        "noteLabel": "Note (optional)",
+        "notePlaceholder": "Short summary of scope or goals...",
+        "membersLabel": "Select members",
+        "restoreAction": "Restore",
+        "archiveAction": "Archive",
+        "deleteAction": "Delete",
+        "createAction": "Create project"
+      },
+      "section": {
+        "pinned": "Pinned",
+        "edit": "Edit {{name}}",
+        "empty": "No members"
+      },
+      "tabs": {
+        "all": "All",
+        "departments": "Departments",
+        "projects": "Projects",
+        "rooms": "Groups",
+        "label": "Bot group views"
+      }
     }
   },
   "plugins": {
