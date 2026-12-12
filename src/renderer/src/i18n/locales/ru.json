@@ -28941,6 +28941,7 @@
           "running": "выполняется"
         },
         "settingAsk": "Перезапускать неактивные сессии",
+        "settingChoose": "Ask",
         "settingRestart": "Всегда перезапускать",
         "settingKeep": "Никогда не перезапускать",
         "restartingOne": "Перезапуск одной сессии Claude с {{account}}",

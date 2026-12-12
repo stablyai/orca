@@ -24,6 +24,7 @@ function AntigravitySettingFixture(): React.JSX.Element {
           copy={antigravityAccountSwitchCopy()}
           value={value}
           onChange={(next) =>
+            next !== 'choose' &&
             void updateSettings({ antigravityAccountSwitchRunningSessions: next })
           }
         />
