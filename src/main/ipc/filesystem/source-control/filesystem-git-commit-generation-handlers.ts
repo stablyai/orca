@@ -114,7 +114,11 @@ export function registerFilesystemGitCommitGenerationHandlers(
             getLocalAgentRuntimeTarget(gitOptions)
           )
           if (!localEnv.ok) {
-            return { success: false, error: localEnv.error }
+            return {
+              success: false,
+              error: localEnv.error,
+              ...textGenerationFailureCodeFields(localEnv)
+            }
           }
           if (isCanceled()) {
             return CANCELED_GENERATION_RESULT

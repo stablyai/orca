@@ -27149,7 +27149,10 @@
         "commandTemplateEmptyDictationCleanup": "Command template is empty for dictation cleanup.",
         "claudeCliCannotRunToolFree": "Claude Code needs an update.",
         "dictationCleanupAgentUnsupported": "Choose a supported agent for AI cleanup in Settings -> Voice -> Cleanup. Supported agents: {{agents}}, or Custom command.",
-        "agentCannotGenerateDictationCleanup": "Agent \"{{agent}}\" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command."
+        "agentCannotGenerateDictationCleanup": "Agent \"{{agent}}\" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command.",
+        "agentAccountPrepareFailed": "Failed to prepare the selected agent account for commit message generation.",
+        "branchNameEmptyAfterSanitization": "Generated branch name was empty after sanitization.",
+        "dictationReturnedNoText": "{{agent}} returned no text."
       },
       "enableSourceControlAi": "Enable Source Control AI in Settings -> Git.",
       "chooseBaseBranch": "Choose a base branch before generating.",
@@ -28481,7 +28484,8 @@
         "agentNotRun": "Orca could not run the chat-name agent.",
         "noAgentAvailable": "No chat-name agent can run in this workspace.",
         "grokFailed": "Grok could not name this chat. Try generating the name again.",
-        "antigravityFailed": "Antigravity could not name this chat. Try generating the name again."
+        "antigravityFailed": "Antigravity could not name this chat. Try generating the name again.",
+        "chatNameEmptyAfterSanitization": "Generated chat name was empty after sanitization."
       }
     }
   },

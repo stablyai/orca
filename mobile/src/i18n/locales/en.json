@@ -5415,7 +5415,10 @@
       "commandTemplateEmptyDictationCleanup": "Command template is empty for dictation cleanup.",
       "claudeCliCannotRunToolFree": "Claude Code needs an update.",
       "dictationCleanupAgentUnsupported": "Choose a supported agent for AI cleanup in Settings -> Voice -> Cleanup. Supported agents: {{agents}}, or Custom command.",
-      "agentCannotGenerateDictationCleanup": "Agent \"{{agent}}\" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command."
+      "agentCannotGenerateDictationCleanup": "Agent \"{{agent}}\" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command.",
+      "agentAccountPrepareFailed": "Failed to prepare the selected agent account for commit message generation.",
+      "branchNameEmptyAfterSanitization": "Generated branch name was empty after sanitization.",
+      "dictationReturnedNoText": "{{agent}} returned no text."
     },
     "conflictActions": {
       "resolveFile": "{{action}}: {{path}}",

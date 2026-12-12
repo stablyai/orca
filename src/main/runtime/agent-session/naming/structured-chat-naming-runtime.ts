@@ -199,7 +199,9 @@ export function structuredChatNamingDeps(
         return { name: result.name }
       }
       logger.warn(result.error, log)
-      return result.canceled ? null : { error: result.error, failureOutput: result.failureOutput }
+      return result.canceled
+        ? null
+        : { error: result.error, errorCode: result.errorCode, failureOutput: result.failureOutput }
     },
     onNamed: (workspaceId, sessionId) => {
       try {
