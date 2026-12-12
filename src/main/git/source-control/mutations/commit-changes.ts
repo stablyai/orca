@@ -34,27 +34,39 @@ async function runCommit(
   worktreePath: string,
   args: string[],
   options: GitRuntimeOptions
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; sha?: string }> {
   invalidateGitReadCaches()
   try {
-    await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
-    return { success: true }
-  } catch (error) {
-    // Hook/GPG failures use stderr; nothing-to-commit output can be on stdout.
-    const readStringField = (field: string): string | null => {
-      if (typeof error === 'object' && error && field in error) {
-        const v = (error as Record<string, unknown>)[field]
-        if (typeof v === 'string' && v.length > 0) {
-          return v
+    try {
+      await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+    } catch (error) {
+      // Hook/GPG failures use stderr; nothing-to-commit output can be on stdout.
+      const readStringField = (field: string): string | null => {
+        if (typeof error === 'object' && error && field in error) {
+          const v = (error as Record<string, unknown>)[field]
+          if (typeof v === 'string' && v.length > 0) {
+            return v
+          }
         }
+        return null
       }
-      return null
+      const errorMessage =
+        readStringField('stderr') ??
+        readStringField('stdout') ??
+        (error instanceof Error ? error.message : 'Commit failed')
+      return { success: false, error: errorMessage }
     }
-    const errorMessage =
-      readStringField('stderr') ??
-      readStringField('stdout') ??
-      (error instanceof Error ? error.message : 'Commit failed')
-    return { success: false, error: errorMessage }
+    // The commit already exists; a failed HEAD read (an aborting signal, say) must not report it as
+    // failed. The SHA is best effort: another process can still move HEAD between the two calls.
+    try {
+      const { stdout } = await gitExecFileAsync(['rev-parse', '--verify', 'HEAD'], {
+        ...gitOptionsForWorktree(worktreePath, options)
+      })
+      const sha = stdout.trim()
+      return { success: true, ...(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(sha) ? { sha } : {}) }
+    } catch {
+      return { success: true }
+    }
   } finally {
     invalidateGitReadCaches()
   }

@@ -48,7 +48,10 @@ export type IGitProvider = {
   checkIgnoredPaths(worktreePath: string, relativePaths: string[]): Promise<string[]>
   getHistoryRefs(worktreePath: string, query?: string): Promise<GitHistoryItemRef[]>
   getHistory(worktreePath: string, options?: GitHistoryOptions): Promise<GitHistoryResult>
-  commit(worktreePath: string, message: string): Promise<{ success: boolean; error?: string }>
+  commit(
+    worktreePath: string,
+    message: string
+  ): Promise<{ success: boolean; error?: string; sha?: string }>
   createBranch(
     worktreePath: string,
     name: string,
@@ -172,6 +175,8 @@ export type IGitProvider = {
     endLine?: number
   ): Promise<string | null>
   getRemoteCommitUrl(worktreePath: string, sha: string): Promise<string | null>
+  /** Every configured remote's name and credential-stripped URL, in `.git/config` order. */
+  listRemoteUrls(worktreePath: string): Promise<{ name: string; url: string }[]>
   worktreeIsClean(
     worktreePath: string,
     options?: { includeUntracked?: boolean }

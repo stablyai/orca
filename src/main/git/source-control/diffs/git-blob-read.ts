@@ -1,4 +1,5 @@
-import { readFile, stat } from 'node:fs/promises'
+import { lstat, readFile, readlink, realpath } from 'node:fs/promises'
+import { dirname, sep } from 'node:path'
 import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
@@ -242,15 +243,28 @@ async function listPathEntry(
 
 export async function readWorkingTreeFile(
   filePath: string,
-  options: GitDiffEncodingOptions = {}
+  options: GitDiffEncodingOptions = {},
+  containWithin?: string
 ): Promise<GitBlobReadResult> {
+  if (containWithin) {
+    await assertCanonicalParentWithin(filePath, containWithin)
+  }
   let fileStat
   try {
-    fileStat = await stat(filePath)
+    // lstat, not stat: Git stores a symlink as the link text itself, so following it here would
+    // report the target's contents and make an unchanged link look modified.
+    fileStat = await lstat(filePath)
   } catch (error) {
     // Only ENOENT proves deletion; other stat errors leave presence unknown.
     const missing = (error as NodeJS.ErrnoException)?.code === 'ENOENT'
     return { content: '', isBinary: false, exists: !missing, ...(missing ? {} : { failed: true }) }
+  }
+  if (fileStat.isSymbolicLink()) {
+    try {
+      return await bufferToBlob(Buffer.from(await readlink(filePath)), filePath, options, true)
+    } catch {
+      return { content: '', isBinary: false, exists: true, failed: true }
+    }
   }
   if (!fileStat.isFile()) {
     return { content: '', isBinary: false, exists: false }
@@ -264,6 +278,25 @@ export async function readWorkingTreeFile(
     return await bufferToBlob(buffer, filePath, options, true)
   } catch {
     return { content: '', isBinary: false, exists: true, failed: true }
+  }
+}
+
+/**
+ * Refuse a read whose parent directory resolves outside the worktree: the leaf `lstat` below keeps a
+ * symlink's own text, but a symlinked ancestor (`escape/secret.txt`) would otherwise read outside.
+ * A missing parent is left to `lstat`, which reports the file as deleted.
+ */
+async function assertCanonicalParentWithin(filePath: string, root: string): Promise<void> {
+  let realParent: string
+  let realRoot: string
+  try {
+    ;[realParent, realRoot] = await Promise.all([realpath(dirname(filePath)), realpath(root)])
+  } catch {
+    return
+  }
+  const prefix = realRoot.endsWith(sep) ? realRoot : `${realRoot}${sep}`
+  if (realParent !== realRoot && !realParent.startsWith(prefix)) {
+    throw new Error('path leaves the workspace')
   }
 }
 

@@ -12,6 +12,10 @@ export const GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY =
 export const HOSTED_REVIEW_EXACT_BASE_RUNTIME_CAPABILITY = 'hostedReview.exact-base.v1' as const
 export const HOSTED_REVIEW_EXACT_BASE_UPDATE_REQUIRED_MESSAGE =
   'This branch name requires a newer Orca server. Update the server and try again.'
+// Older servers drop `repoPath` from the repository-scoped Git writes (the stage, unstage and
+// discard writes, and the commit) and would act on the root repository instead; clients check
+// this capability before addressing a nested one.
+export const GIT_REPO_SCOPED_WRITES_RUNTIME_CAPABILITY = 'git.repoScopedWrites.v1' as const
 // Hosts with this capability let mobile call github.markPRReadyForReview.
 export const MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY =
   'mobile.github.markPRReadyForReview.v1' as const
@@ -45,6 +49,7 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_GRAPH_TAB_CAPABILITY,
   GIT_COMMIT_ACTIONS_CAPABILITY,
   GIT_BLAME_CAPABILITY,
+  GIT_REPO_SCOPED_WRITES_RUNTIME_CAPABILITY,
   GITHUB_COMPLETE_PR_CHECK_OBSERVATION_CAPABILITY,
   GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY,
   HOSTED_REVIEW_EXACT_BASE_RUNTIME_CAPABILITY,

@@ -2,8 +2,12 @@ import { stripAnsiEscapeSequences } from '../../terminal/protocol/escape/ansi-es
 import { isPushHookFailure } from '../../source-control/recovery/source-control-push-failure'
 
 // Why: strip `user:password@` on any scheme, but a lone `user@` only on HTTP(S) — SSH's git@host user-info is required, so stripping breaks the URL.
-const URL_USERPASS_PATTERN = /[^\s/@:?#]+:[^\s/?#]+@/y
-const HTTPS_TOKEN_URL_PATTERN = /(https?:\/\/)[^\s/@:?#]+@/gi
+// The username may be empty (`https://:token@host`), which Git's credential helper still treats as a password.
+const URL_USERPASS_PATTERN = /[^\s/@:?#]*:[^\s/?#]+@/y
+// Why the colon is allowed here: `https://TOKEN:@host` carries an empty password, which the
+// user:password pass above does not match (it needs a nonempty password). Path slashes stop the
+// match, so a `/@scope`-style segment is never mistaken for credentials.
+const HTTPS_TOKEN_URL_PATTERN = /(https?:\/\/)[^\s/@?#]+@/gi
 const SUBMODULE_PUSH_FAILURE_PATTERN = /Unable to push submodule ['"](.+?)['"]/i
 const SUBMODULE_PUSH_FAILURE_SENTINEL_PATTERN =
   /failed to push all needed submodules|Unable to push submodule/i

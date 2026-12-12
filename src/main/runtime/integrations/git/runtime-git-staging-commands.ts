@@ -7,7 +7,25 @@ import {
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost
 } from './runtime-git-command-target'
+import { writeRepoRootFor } from './runtime-git-write-repo-path'
+import { isWorktreeRootPath } from './runtime-git-repo-path'
 import type { ConflictResolution } from '../../../../shared/source-control/listing/source-control-entry-actions'
+
+/**
+ * A write to a repository inside the workspace reads that repository's own config: the outer
+ * workspace's shared links must not decide which of its files a stage-all excludes. The resolved
+ * root decides, so `repoPath: '.'` keeps the root repository's policy.
+ */
+async function nestedWriteProvider(
+  worktreePath: string,
+  repoPath: string | undefined,
+  root: string
+): Promise<{ nestedRepository: true } | undefined> {
+  if (repoPath === undefined || repoPath === '') {
+    return undefined
+  }
+  return (await isWorktreeRootPath(worktreePath, root)) ? undefined : { nestedRepository: true }
+}
 
 export class RuntimeGitStagingCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
@@ -44,36 +62,47 @@ export class RuntimeGitStagingCommands {
   async bulkStageRuntimeGitPaths(
     worktreeSelector: string,
     filePaths: string[],
-    scope?: GitStageWorktreeScope
+    scope?: GitStageWorktreeScope,
+    repoPath?: string
   ): Promise<{ ok: true } & Partial<GitStageWorktreeScopeReceipt>> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const root = await writeRepoRootFor(target.worktree.path, repoPath, target.localGitOptions)
     const relativePaths = filePaths.map((path) => normalizeRuntimeGitRelativePath(path))
     // Why: every provider throws when its host did not run the scoped stage, so success is a receipt.
-    await requireRuntimeGitProvider(target).bulkStageFiles(
-      target.worktree.path,
-      relativePaths,
-      scope
-    )
+    await requireRuntimeGitProvider(
+      target,
+      await nestedWriteProvider(target.worktree.path, repoPath, root)
+    ).bulkStageFiles(root, relativePaths, scope)
     return scope ? { ok: true, stagedScope: scope } : { ok: true }
   }
 
   async bulkUnstageRuntimeGitPaths(
     worktreeSelector: string,
-    filePaths: string[]
+    filePaths: string[],
+    repoPath?: string
   ): Promise<{ ok: true }> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const root = await writeRepoRootFor(target.worktree.path, repoPath, target.localGitOptions)
     const relativePaths = filePaths.map((path) => normalizeRuntimeGitRelativePath(path))
-    await requireRuntimeGitProvider(target).bulkUnstageFiles(target.worktree.path, relativePaths)
+    await requireRuntimeGitProvider(
+      target,
+      await nestedWriteProvider(target.worktree.path, repoPath, root)
+    ).bulkUnstageFiles(root, relativePaths)
     return { ok: true }
   }
 
   async bulkDiscardRuntimeGitPaths(
     worktreeSelector: string,
-    filePaths: string[]
+    filePaths: string[],
+    repoPath?: string
   ): Promise<{ ok: true }> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const root = await writeRepoRootFor(target.worktree.path, repoPath, target.localGitOptions)
     const relativePaths = filePaths.map((path) => normalizeRuntimeGitRelativePath(path))
-    await requireRuntimeGitProvider(target).bulkDiscardChanges(target.worktree.path, relativePaths)
+    await requireRuntimeGitProvider(
+      target,
+      await nestedWriteProvider(target.worktree.path, repoPath, root)
+    ).bulkDiscardChanges(root, relativePaths)
     return { ok: true }
   }
 

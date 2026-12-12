@@ -1,6 +1,7 @@
-import type {
-  BranchSwitchTarget,
-  BranchSwitchCreation
+import {
+  BRANCH_SWITCH_REFUSED_CODE,
+  type BranchSwitchTarget,
+  type BranchSwitchCreation
 } from '../../../../shared/git/branch-switch-target'
 import {
   resolveBranchSwitchTarget,
@@ -24,6 +25,8 @@ import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git
 
 /** A switch Orca refused before touching the checkout; the message is shown to the user as-is. */
 export class BranchSwitchRefusedError extends Error {
+  readonly code = BRANCH_SWITCH_REFUSED_CODE
+
   constructor(message: string) {
     super(message)
     this.name = 'BranchSwitchRefusedError'
