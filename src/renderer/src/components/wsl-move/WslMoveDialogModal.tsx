@@ -13,7 +13,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   cancelWslMove,
   wslMoveDialogLocked,
-  recheckWslMove,
+  checkWslMoveAgain,
   reviewWslMoveAgain,
   setWslMoveSelection,
   skipWslMoveProjects,
@@ -109,6 +109,7 @@ export function WslMoveDialogModal(): React.JSX.Element | null {
           }
           preview={preview}
           notMoving={wslMoveNotMovingLines(dialog.distroPreview, nameOf, distro, t)}
+          notMovingRefused={(dialog.distroPreview.refused?.length ?? 0) > 0}
           onRepair={(repoId) => repairWslMoveWorktrees(distro, repoId)}
           blockers={
             preview?.outcome === 'ready' ? blockerViews(catalog, preview.blockers, selected) : []
@@ -121,7 +122,7 @@ export function WslMoveDialogModal(): React.JSX.Element | null {
             )
           }
           onSkip={skipWslMoveProjects}
-          onRecheck={() => void recheckWslMove()}
+          onRecheck={() => void checkWslMoveAgain()}
           onStart={() => void startWslMove()}
           onClose={closeWslMoveDialog}
         />
