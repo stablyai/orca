@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -185,6 +185,12 @@ function dispatchPointerDrag(args: {
 }
 
 describe('host-sectioned remote workspace drag reorder and nesting', () => {
+  const originalStoreState = useAppStore.getState()
+
+  afterEach(() => {
+    useAppStore.setState(originalStoreState, true)
+  })
+
   function dragToReorder(args: {
     groupBy: 'none' | 'repo'
     draggedId: string

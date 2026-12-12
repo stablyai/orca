@@ -22,7 +22,12 @@ import {
   computeWorktreeSidebarDropPreview,
   type WorktreeSidebarDropPreview
 } from './worktree-sidebar-drop-preview'
-import { getDragGroupHostHeaderKey, getWorktreeDragGroups, hostScopedDragGroupKey } from './groups'
+import {
+  getDragGroupHostHeaderKey,
+  getWorktreeDragGroups,
+  hasSidebarDragDropTarget,
+  hostScopedDragGroupKey
+} from './groups'
 import type { WorktreeItemRow } from '../listing/renderable-rows'
 import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
 import {
@@ -264,6 +269,12 @@ export function useWorktreeDragSession(args: {
     [computeWorktreeDropForGroup, scrollRef, getRects]
   )
 
+  const hasSidebarDropTarget = useCallback(
+    (sourceGroupKey: string): boolean =>
+      hasSidebarDragDropTarget(rows, getWorktreeDragGroupsCb(), sourceGroupKey),
+    [getWorktreeDragGroupsCb, rows]
+  )
+
   // Keep session callback identity stable for memoized cards.
   return useMemo(
     () => ({
@@ -272,6 +283,7 @@ export function useWorktreeDragSession(args: {
       statusDropAnchorsRef,
       getWorktreeDragGroups: getWorktreeDragGroupsCb,
       getWorktreeDragUnitGroups,
+      hasSidebarDropTarget,
       groupKeyByRowKey,
       groupIndexByRowKey,
       getReorderDraggedIds,
@@ -290,6 +302,7 @@ export function useWorktreeDragSession(args: {
       getReorderUnitDraggedKeys,
       groupIndexByRowKey,
       groupKeyByRowKey,
+      hasSidebarDropTarget,
       refreshWorktreeDragSession,
       getWorktreeDragGroupsCb,
       getWorktreeDragUnitGroups

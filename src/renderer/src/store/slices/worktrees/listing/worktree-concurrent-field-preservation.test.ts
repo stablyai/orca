@@ -34,10 +34,10 @@ describe('preserveConcurrentManualOrder with in-flight remote manualOrder writes
       hostId: 'runtime:remote-1',
       manualOrder: 1500
     })
+    // Local rows in worktreesByRepo routinely omit hostId; must still isolate from remote writes.
     const localTwinB = makeWorktree({
       id: 'repo::/remote/b',
       repoId: 'repo',
-      hostId: 'local',
       manualOrder: 4000
     })
 
@@ -63,13 +63,13 @@ describe('preserveConcurrentManualOrder with in-flight remote manualOrder writes
     )
     expect(preserved.map((worktree) => worktree.manualOrder)).toEqual([2500, 1500])
 
-    // Same worktree id on another host is unaffected by the remote pending write.
+    // Same worktree id on local (unstamped hostId) is unaffected by the remote pending write.
     const localIncoming = [{ ...localTwinB, manualOrder: 9999 }]
     const preservedLocal = preserveConcurrentManualOrder(
       localIncoming,
       currentSnapshot,
       currentSnapshot,
-      (worktree) => worktree.hostId === 'local'
+      (worktree) => worktree.hostId === undefined || worktree.hostId === 'local'
     )
     expect(preservedLocal.map((worktree) => worktree.manualOrder)).toEqual([9999])
 

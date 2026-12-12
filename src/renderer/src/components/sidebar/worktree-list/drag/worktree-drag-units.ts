@@ -132,22 +132,21 @@ export function getWorktreeDragUnitGroups(
         folderLanes.set(laneKey, target)
         groups.push({ key: target.key, units: target.units, worktreeIds: [] })
       }
-    } else if (
-      !current ||
-      (!current.fromHeader &&
-        current.key !== hostScopedDragGroupKey(row.sectionKey || ALL_GROUP_KEY, hostHeaderKey))
-    ) {
-      current = {
-        key: hostScopedDragGroupKey(row.sectionKey || ALL_GROUP_KEY, hostHeaderKey),
-        units: [],
-        fromHeader: false
+    } else {
+      const fallbackKey = hostScopedDragGroupKey(row.sectionKey || ALL_GROUP_KEY, hostHeaderKey)
+      if (!current || (!current.fromHeader && current.key !== fallbackKey)) {
+        current = {
+          key: fallbackKey,
+          units: [],
+          fromHeader: false
+        }
+        groups.push({
+          key: current.key,
+          units: current.units,
+          worktreeIds: current.units.map((unit) => unit.worktreeId)
+        })
+        target = current
       }
-      groups.push({
-        key: current.key,
-        units: current.units,
-        worktreeIds: current.units.map((unit) => unit.worktreeId)
-      })
-      target = current
     }
     if (!target) {
       continue

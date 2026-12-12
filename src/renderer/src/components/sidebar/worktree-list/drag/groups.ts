@@ -94,6 +94,42 @@ export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup
   return groups
 }
 
+export function hasSidebarDragDropTarget(
+  rows: readonly HostSectionRow[],
+  groups: readonly WorktreeDragGroup[],
+  sourceGroupKey: string
+): boolean {
+  let draggableWorktreeCount = 0
+  for (const group of groups) {
+    draggableWorktreeCount += group.worktreeIds.length
+    if (draggableWorktreeCount > 1) {
+      return true
+    }
+  }
+  let hostHeaderKey: string | null = null
+  for (const row of rows) {
+    if (row.type === 'host-header') {
+      hostHeaderKey = row.key
+      continue
+    }
+    if (row.type === 'folder-workspace') {
+      return true
+    }
+    if (row.type === 'header') {
+      if (row.key === PINNED_GROUP_KEY) {
+        return true
+      }
+      if (
+        row.icon.kind === 'workspace-status' &&
+        hostScopedDragGroupKey(row.key, hostHeaderKey) !== sourceGroupKey
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 export function getWorktreeDragIndexes(rows: readonly HostSectionRow[]): {
   groupKeyByRowKey: Map<string, string>
   groupIndexByRowKey: Map<string, number>
@@ -130,7 +166,7 @@ export function getWorktreeDragIndexes(rows: readonly HostSectionRow[]): {
         continue
       }
     }
-    const sectionKey = hostScopedDragGroupKey(row.sectionKey, hostHeaderKey)
+    const sectionKey = hostScopedDragGroupKey(row.sectionKey || ALL_GROUP_KEY, hostHeaderKey)
     if (sectionKey !== lastSectionKey) {
       if (lastSectionKey !== undefined) {
         ;(groupIndexes ??= new Map()).set(lastSectionKey, lastSectionCount)

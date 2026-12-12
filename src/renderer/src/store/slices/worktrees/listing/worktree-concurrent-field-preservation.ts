@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { branchName } from '@/lib/source-control/branches/branch-name'
 import {
@@ -55,7 +56,7 @@ export function preserveConcurrentManualOrder<T extends Worktree>(
     }
     if (
       started.manualOrder === latest.manualOrder &&
-      !isManualOrderPersistencePending(worktree.id, latest.hostId)
+      !isManualOrderPersistencePending(worktree.id, latest.hostId ?? LOCAL_EXECUTION_HOST_ID)
     ) {
       continue
     }
