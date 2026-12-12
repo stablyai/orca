@@ -1,3 +1,5 @@
+import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+import { NativeChatImageAttachments } from '../images/NativeChatImageAttachments'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { createContext, useContext, useState, useMemo, type ReactNode } from 'react'
@@ -202,12 +204,14 @@ export function NativeChatTextAttachments({
   content,
   structured,
   hideTokens = true,
+  previewStoredImages = false,
   runtimeContext,
   renderText
 }: {
   content: string
   structured: boolean
   hideTokens?: boolean
+  previewStoredImages?: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
   renderText: (text: string) => ReactNode
 }) {
@@ -218,13 +222,24 @@ export function NativeChatTextAttachments({
   return (
     <>
       {!hideTokens || text || paths.length === 0 ? renderText(hideTokens ? text : content) : null}
-      {paths.map((path) => (
-        <AttachmentButton
-          key={JSON.stringify([path, runtimeContext])}
-          path={path}
-          runtimeContext={runtimeContext}
-        />
-      ))}
+      {paths.map((path) => {
+        const key = JSON.stringify([path, runtimeContext])
+        if (
+          previewStoredImages &&
+          runtimeContext &&
+          isChatAttachmentStorePath(path) &&
+          isAgentInlineImagePath(path)
+        ) {
+          return (
+            <NativeChatImageAttachments
+              key={key}
+              blocks={[{ type: 'image-ref', path }]}
+              runtimeContext={runtimeContext}
+            />
+          )
+        }
+        return <AttachmentButton key={key} path={path} runtimeContext={runtimeContext} />
+      })}
     </>
   )
 }
