@@ -45,7 +45,7 @@ import { useWorktreeStatusMutations } from '../drag/use-status-mutations'
 import { shouldFiltersHideAllRows } from './sidebar-empty-state-gate'
 import { useWorkspaceBoardStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import { ProjectsCollapseAllButton } from '../controls/ProjectsCollapseAllButton'
-import { useProjectsCollapseShortcut } from '../controls/use-projects-collapse-shortcut'
+import { useSidebarCollapseShortcut } from '../../use-sidebar-collapse-shortcut'
 import { useProjectsCollapseAllAnnouncement } from '../controls/use-projects-collapse-all-announcement'
 import {
   areAllProjectsCollapsed,
@@ -273,7 +273,8 @@ const WorktreeList = React.memo(function WorktreeList({
     placeholderRepoCount: rowModel.placeholderRepoIds.size,
     importedWorktreeCardCount: externalWorktreeCards.importedWorktreesByRepo.size
   })
-  useProjectsCollapseShortcut(
+  useSidebarCollapseShortcut(
+    'sidebar.projects.toggleCollapse',
     projectCollapseKeys.length > 0 && !filtersHideAllRows,
     handleToggleAllProjects
   )

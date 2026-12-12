@@ -14,7 +14,10 @@ import {
   matchesGuestTabShortcut,
   matchesGuestReboundWorktreeChord
 } from './browser-guest-tab-shortcut'
-import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
+import {
+  shortcutProducesText,
+  textInputOwnsComposition
+} from '../../../../../shared/keybindings/text-input-shortcut-policy'
 
 export type ShouldForwardDictationShortcut = () => boolean
 export type IsMobileEmulatorEnabled = () => boolean
@@ -65,6 +68,10 @@ export function forwardGuestShortcutInput(
   } = ctx
   const page = ctx.browserPage !== false
   const keybindings = getKeybindings?.()
+  const matchesBotsCollapse =
+    keybindingMatchesAction('sidebar.bots.toggleCollapse', input, process.platform, keybindings) &&
+    !textInputOwnsComposition(input) &&
+    !shortcutProducesText(input, process.platform)
   // An IME composition keeps the key, as in the main window.
   const forwardsDictation =
     action?.type === 'dictationKeyDown' &&
@@ -101,6 +108,7 @@ export function forwardGuestShortcutInput(
     if (
       forwardsDictation ||
       matchesPlugins ||
+      matchesBotsCollapse ||
       action?.type === 'toggleLeftSidebar' ||
       // Why: Orca claims a held tab or worktree chord on every repeat but acts once, so repeats never reach the page.
       matchesGuestTabShortcut(
@@ -253,6 +261,7 @@ export function forwardGuestShortcutInput(
     renderer.send('ui:dictationKeyDown')
   } else if (
     matchesPlugins ||
+    matchesBotsCollapse ||
     matchesGuestTabShortcut(
       input,
       process.platform,
