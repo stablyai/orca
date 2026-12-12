@@ -6,11 +6,11 @@ import { defaultPierreScopeMapper } from './pierre-scope-map'
 export { defaultPierreScopeMapper }
 
 // Match Monaco's default editor.maxTokenizationLineLength so huge minified lines stay fast.
-const MAX_TOKENIZED_LINE_LENGTH = 20_000
+export const MAX_TOKENIZED_LINE_LENGTH = 20_000
 // Cap live WASM instances across open models; evicted sessions rehydrate lazily from their lines.
 const MAX_ACTIVE_TOKENIZERS = 16
 
-const MINIMAL_THEME: Theme = { name: 'monaco', appearance: 'dark', style: {} }
+export const MINIMAL_THEME: Theme = { name: 'monaco', appearance: 'dark', style: {} }
 
 type PierreRuntime = {
   LiveTokenizer: typeof LiveTokenizer
@@ -19,7 +19,7 @@ type PierreRuntime = {
 
 let runtimePromise: Promise<PierreRuntime> | undefined
 
-function loadPierreRuntime(): Promise<PierreRuntime> {
+export function loadPierreRuntime(): Promise<PierreRuntime> {
   runtimePromise ??= Promise.all([
     import('@pierre/highlights/core'),
     ensurePierreHighlightsLoaded()
@@ -151,47 +151,40 @@ function syncLine(
   return tokenizer
 }
 
+export function forEachPierreToken(
+  tokenizer: LiveTokenizer,
+  lineIndex: number,
+  tokenNames: readonly string[],
+  visit: (start: number, end: number, name: string) => void
+): void {
+  const { data, format } = tokenizer.getLineRecords(lineIndex)
+  const packed = format === 'packed24'
+  let start = 0
+  for (let i = 0; i < data.length; i += packed ? 1 : 2) {
+    const end = packed ? data[i] & 0xffffff : data[i]
+    if (end > start) {
+      const id = packed ? data[i] >>> 24 : data[i + 1]
+      visit(start, end, tokenNames[id] ?? 'none')
+      start = end
+    }
+  }
+}
+
 function readLineTokens(
   tokenizer: LiveTokenizer,
   lineIndex: number,
   tokenNames: readonly string[],
   mapTokenName: (tokenName: string) => string
 ): Monaco.languages.IToken[] {
-  const records = tokenizer.getLineRecords(lineIndex)
-  const { data, format } = records
-  if (data.length === 0) {
-    return []
-  }
   const tokens: Monaco.languages.IToken[] = []
-  let startIndex = 0
   let lastScope: string | undefined
-
-  if (format === 'packed24') {
-    for (let index = 0; index < data.length; index += 1) {
-      const word = data[index]
-      const endIndex = word & 0xffffff
-      if (endIndex > startIndex) {
-        const scope = mapTokenName(tokenNames[word >>> 24] ?? 'none')
-        if (scope !== lastScope) {
-          tokens.push({ startIndex, scopes: scope })
-          lastScope = scope
-        }
-        startIndex = endIndex
-      }
+  forEachPierreToken(tokenizer, lineIndex, tokenNames, (startIndex, _end, name) => {
+    const scope = mapTokenName(name)
+    if (scope !== lastScope) {
+      tokens.push({ startIndex, scopes: scope })
+      lastScope = scope
     }
-  } else {
-    for (let index = 0; index < data.length; index += 2) {
-      const endIndex = data[index]
-      if (endIndex > startIndex) {
-        const scope = mapTokenName(tokenNames[data[index + 1]] ?? 'none')
-        if (scope !== lastScope) {
-          tokens.push({ startIndex, scopes: scope })
-          lastScope = scope
-        }
-        startIndex = endIndex
-      }
-    }
-  }
+  })
   return tokens
 }
 
