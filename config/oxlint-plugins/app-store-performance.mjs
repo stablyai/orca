@@ -208,6 +208,21 @@ function createRuleState(sourceCode) {
   }
 }
 
+const ZUSTAND_SHALLOW_SOURCES = new Set([
+  'zustand/shallow',
+  'zustand/react/shallow',
+  'zustand/vanilla/shallow'
+])
+
+function isLocalShallowSource(source) {
+  return (
+    typeof source === 'string' &&
+    (source === '@/store/shallow' ||
+      source === '@renderer/store/shallow' ||
+      /(?:^|\/)(?:store\/)?shallow(?:\.[cm]?[jt]s)?$/.test(source))
+  )
+}
+
 function recordImports(node, state) {
   const source = node.source?.value
   for (const specifier of node.specifiers) {
@@ -215,7 +230,9 @@ function recordImports(node, state) {
       continue
     }
     const imported = identifierName(specifier.imported)
-    const shallow = source === 'zustand/react/shallow' && imported === 'useShallow'
+    const shallow =
+      imported === 'useShallow' &&
+      (source === 'zustand/react/shallow' || isLocalShallowSource(source))
     // useAppStore is the app store wherever it is re-exported from; sibling
     // stores are trusted by naming convention only when they come from this codebase.
     const store =
@@ -533,6 +550,42 @@ function noNestedFreshUnderShallowRule(sourceCode) {
 
 // Skip JS AST deserialization in files that cannot name a store hook.
 const STORE_HOOK_TEXT = /use[A-Z][A-Za-z0-9]*Store/
+const ZUSTAND_SHALLOW_TEXT = /zustand\/(?:react\/|vanilla\/)?shallow/
+
+function noZustandShallowRule() {
+  return {
+    ImportDeclaration(node) {
+      const source = node.source?.value
+      if (ZUSTAND_SHALLOW_SOURCES.has(source)) {
+        this.report({
+          node: node.source,
+          message:
+            "Import `shallow` or `useShallow` from '@/store/shallow' instead of zustand's shallow modules (avoids per-call Map allocations and keeps useShallow getSnapshot stable)."
+        })
+      }
+    }
+  }
+}
+
+function bindZustandShallowContext(createVisitors) {
+  return (context) => {
+    if (!ZUSTAND_SHALLOW_TEXT.test(context.sourceCode.text)) {
+      return {}
+    }
+    const normalized = context.filename.replaceAll('\\', '/')
+    if (
+      normalized.endsWith('/src/renderer/src/store/shallow.ts') ||
+      /\.(?:test|spec)\.[^/]+$/.test(normalized)
+    ) {
+      return {}
+    }
+    const visitors = createVisitors(context.sourceCode)
+    for (const [nodeType, visit] of Object.entries(visitors)) {
+      visitors[nodeType] = visit.bind(context)
+    }
+    return visitors
+  }
+}
 
 function bindContext(createVisitors) {
   return (context) => {
@@ -560,6 +613,7 @@ export default {
     'no-identity-selector': { create: bindContext(noIdentitySelectorRule) },
     'no-fresh-selector-result': { create: bindContext(noFreshSelectorResultRule) },
     'no-whole-hot-map-selector': { create: bindContext(noWholeHotMapSelectorRule) },
-    'no-nested-fresh-under-shallow': { create: bindContext(noNestedFreshUnderShallowRule) }
+    'no-nested-fresh-under-shallow': { create: bindContext(noNestedFreshUnderShallowRule) },
+    'no-zustand-shallow': { create: bindZustandShallowContext(noZustandShallowRule) }
   }
 }

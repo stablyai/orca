@@ -1,6 +1,6 @@
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import {
   registerAgentSubjectReadCapture,
   subscribeAgentSubjectReads,

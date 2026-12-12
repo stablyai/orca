@@ -11,6 +11,25 @@ type StorePartial =
   | Partial<AppState>
   | ((state: AppState) => AppState | Partial<AppState>)
 
+function isNoopPartialWrite(current: AppState, partial: Partial<AppState>): boolean {
+  if (partial === null || typeof partial !== 'object') {
+    return false
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both current and partial are non-null objects checked above.
+  const currentRecord = current as Record<string, unknown>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both current and partial are non-null objects checked above.
+  const partialRecord = partial as Record<string, unknown>
+  for (const key in partialRecord) {
+    if (!Object.hasOwn(partialRecord, key)) {
+      continue
+    }
+    if (!Object.hasOwn(currentRecord, key) || !Object.is(currentRecord[key], partialRecord[key])) {
+      return false
+    }
+  }
+  return true
+}
+
 /**
  * Outermost policy: finish transformations and getters, then per write stage each status owner's
  * draft, commit the drafts before the root write, and notify owners after it.
@@ -50,6 +69,13 @@ export function withStatusTransaction(
             swapOpenStatusTransaction(outerOpen)
           }
           if (requested === current && transaction.hostStatuses === undefined) {
+            return
+          }
+          if (
+            replace !== true &&
+            transaction.hostStatuses === undefined &&
+            isNoopPartialWrite(get(), requested)
+          ) {
             return
           }
           if (replace === true) {
