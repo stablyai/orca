@@ -33,6 +33,7 @@ import {
   trackTerminalSpawnDispatch,
   type TerminalSpawnDispatch
 } from '../../../../agent-launch/agent-launch-not-started'
+import { readCreatedWorkspaceLaunch } from '../../../../agent-launch/agent-launch-created-workspace'
 import { AgentLaunchTabClosedError } from '../../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
 import {
   agentLaunchMovesHostWindow,
@@ -49,7 +50,8 @@ export function agentLaunchSurfaceFactory(
   callerPresentsSurface = false,
   terminalSpawn: TerminalSpawnDispatch = trackTerminalSpawnDispatch(),
   // Read the early pane at spawn: publication and user close can finish after admission.
-  view: AgentLaunchView = { early: null, presentation: undefined }
+  view: AgentLaunchView = { early: null, presentation: undefined },
+  createsWorkspace = false
 ): AgentLaunchSurfaceFactory {
   const movesHostWindow = agentLaunchMovesHostWindow(context)
   const { early: earlyTab, presentation } = view
@@ -66,6 +68,9 @@ export function agentLaunchSurfaceFactory(
       firstMessage,
       signal
     }) => {
+      const initialSetupLaunchId = createsWorkspace
+        ? readCreatedWorkspaceLaunch(context.runtime, worktreeId)?.launchId
+        : undefined
       const sessionId = requested ?? createOrcaSessionId(randomUUID)
       const supported = supportedStructuredSeedOptions(
         agent,
@@ -116,6 +121,7 @@ export function agentLaunchSurfaceFactory(
         ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
         ...(seeded ? { options: seeded } : {}),
         ...(tabId ? { tabId } : {}),
+        ...(initialSetupLaunchId ? { initialSetupClaim: { initialSetupLaunchId } } : {}),
         ...(atRest ? { atRest: true as const } : {}),
         ...(firstMessage ? { firstMessage } : {}),
         ...(signal ? { signal } : {}),

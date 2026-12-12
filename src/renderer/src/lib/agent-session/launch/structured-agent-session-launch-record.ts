@@ -59,6 +59,7 @@ export type StructuredAgentLaunchPersistedRecord = {
   forkFrom?: StructuredAgentSessionForkSource
   /** The chat tab's id the create carries; absent, the tab keeps the legacy id. */
   tabId?: string
+  workspaceCreationId?: string
   firstMessage?: StructuredAgentSessionFirstMessage
   explicitLaunchOptions?: Readonly<Record<string, string>>
   optionsMode?: 'replace-model-selection'
@@ -90,6 +91,7 @@ export function structuredAgentLaunchRecordFor(
     ...(resumeFrom ? { resumeFrom } : {}),
     ...(forkFrom ? { forkFrom } : {}),
     ...(tabId ? { tabId } : {}),
+    ...(intent.workspaceCreationId ? { workspaceCreationId: intent.workspaceCreationId } : {}),
     ...(firstMessage ? { firstMessage } : {}),
     ...(optionsMode ? { optionsMode } : {}),
     ...(options ? { options } : {}),
@@ -135,6 +137,7 @@ export function validRecord(value: unknown): value is Omit<
   const executionHostId = 'executionHostId' in value ? value.executionHostId : undefined
   const failedAt = 'failedAt' in value ? value.failedAt : undefined
   const tabId = 'tabId' in value ? value.tabId : undefined
+  const workspaceCreationId = 'workspaceCreationId' in value ? value.workspaceCreationId : undefined
   const firstMessage = 'firstMessage' in value ? value.firstMessage : undefined
   const optionsMode = 'optionsMode' in value ? value.optionsMode : undefined
   const options = 'options' in value ? value.options : undefined
@@ -152,6 +155,11 @@ export function validRecord(value: unknown): value is Omit<
     (expectedRuntimeFence === null || typeof expectedRuntimeFence === 'number') &&
     (failedAt === undefined || Number.isFinite(failedAt)) &&
     (tabId === undefined || isAgentSessionSurfaceTabId(tabId)) &&
+    (workspaceCreationId === undefined ||
+      (typeof workspaceCreationId === 'string' &&
+        workspaceCreationId.length > 0 &&
+        workspaceCreationId.length <= 128 &&
+        workspaceCreationId === workspaceCreationId.trim())) &&
     (firstMessage === undefined || validFirstMessage(firstMessage)) &&
     (optionsMode === undefined || optionsMode === 'replace-model-selection') &&
     (options === undefined || isAgentSessionOptions(options)) &&

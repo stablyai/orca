@@ -3,7 +3,6 @@ import type { agentPickerLaunchInputs } from '../../../../../../shared/agent-lau
 import { toAgentLaunchPreferences } from '../../../../../../shared/agent-launch/choices/agent-launch-preferences'
 import { pickApprovedSetupHashes } from '../../../../../../shared/worktree/creation/approved-setup-hashes'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type {
   CreateWorktreeArgs,
   CreateWorktreeResult
@@ -179,10 +178,8 @@ export function buildRuntimeWorktreeCreateParams(
       : attempt.parentWorkspace || attempt.crossStoreParent
         ? { parentWorkspaceOrigin: 'manual' }
         : {}),
-    // Switch point: a host lists the window's creation under its id only on the dark path.
-    ...(ORCA_SIDEBAR_INPUTS_IS_MAIN && request.creationId
-      ? { creationId: request.creationId }
-      : {}),
+    // Correlates the paired create with its initial chat (and sidebar pending entry when main-owned).
+    ...(request.creationId ? { creationId: request.creationId } : {}),
     ...(options?.startupDraft ? { startupDraft: options.startupDraft } : {}),
     ...(creationAgentLaunch
       ? {

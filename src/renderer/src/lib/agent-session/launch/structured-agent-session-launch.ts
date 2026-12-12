@@ -197,6 +197,7 @@ function structuredAgentLaunchState(
   intent.beforeCreate = options.beforeCreate
   intent.createAfter = options.createAfter
   intent.surfaceAddress = options.surfaceAddress
+  intent.workspaceCreationId = options.workspaceCreationId
   const text = launchPromptText(options)
   const stagedPrompt =
     text || (options.promptDelivery !== 'draft' && options.promptAttachments?.length)

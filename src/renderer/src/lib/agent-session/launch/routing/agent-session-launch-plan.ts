@@ -53,12 +53,13 @@ export type AgentSessionLaunchRequest = AgentLaunchRouteArgs & {
   /** Options this launch asks for over the saved chat defaults, e.g. an action's model. */
   launchOptions?: Readonly<Record<string, string>>
   chatLaunchOptions?: Readonly<Record<string, string>>
+  workspaceCreationId?: string
 }
 
 /** Carry the decided route and delivery fields in memory so post-create launches and same-session retries reuse them without re-resolving. */
 export type AgentSessionLaunchVerdict = Pick<
   StructuredAgentLaunchOptions,
-  'promptAttachments' | 'promptSkills' | 'preparePrompt'
+  'promptAttachments' | 'promptSkills' | 'preparePrompt' | 'workspaceCreationId'
 > & {
   route: AgentLaunchRoute
   requestedSurface?: AgentLaunchSurface
@@ -117,6 +118,7 @@ function structuredLaunchOptions(verdict: AgentSessionLaunchVerdict): Structured
     ...(verdict.promptKeptByCaller ? { promptKeptByCaller: true as const } : {}),
     ...(verdict.draftFromScope ? { draftFromScope: verdict.draftFromScope } : {}),
     ...(verdict.executionHostId ? { executionHostId: verdict.executionHostId } : {}),
+    ...(verdict.workspaceCreationId ? { workspaceCreationId: verdict.workspaceCreationId } : {}),
     ...(verdict.chatLaunchOptions !== undefined || verdict.launchOptions !== undefined
       ? { launchOptions: verdict.chatLaunchOptions ?? verdict.launchOptions }
       : {})
@@ -311,6 +313,7 @@ export function planAgentSessionLaunch(
     ...(request.onPromptDelivered ? { onPromptDelivered: request.onPromptDelivered } : {}),
     ...(request.promptKeptByCaller ? { promptKeptByCaller: true as const } : {}),
     ...(request.launchOptions ? { launchOptions: request.launchOptions } : {}),
+    ...(request.workspaceCreationId ? { workspaceCreationId: request.workspaceCreationId } : {}),
     ...(request.chatLaunchOptions !== undefined
       ? { chatLaunchOptions: request.chatLaunchOptions }
       : {})

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import type { TerminalSplitOptions } from '../../terminal/launch/terminal-split-surface'
 import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -12,6 +13,11 @@ import {
   navigationTargetsHost,
   type RuntimeNavigationTarget
 } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import { readCreatedWorkspaceLaunch } from '../../../agent-launch/agent-launch-created-workspace'
+import type {
+  InitialSetupTabOwner,
+  InitialSetupTabReservation
+} from './initial-setup-tab-reservation'
 
 export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends OrcaRuntimeWithActivateManagedWorktree {
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
@@ -71,7 +77,8 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
       getSetupTerminalTitle: () => this.getSetupTerminalTitle(),
       getPtyId: (handle) => this.getTerminalPtyIdForHandle(handle) ?? undefined,
       recordSetupCompletionToken: (ptyId, token) =>
-        this.setupCompletionTokenByPtyId.set(ptyId, token)
+        this.setupCompletionTokenByPtyId.set(ptyId, token),
+      reserveInitialSetupTab: (worktreeId, owner) => this.reserveInitialSetupTab(worktreeId, owner)
     }
   }
 
@@ -132,7 +139,65 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
       },
       getPtyId: (handle) => this.getTerminalPtyIdForHandle(handle) ?? undefined,
       recordSetupCompletionToken: (ptyId, token) =>
-        this.setupCompletionTokenByPtyId.set(ptyId, token)
+        this.setupCompletionTokenByPtyId.set(ptyId, token),
+      reserveInitialSetupTab: (worktreeId, owner) => this.reserveInitialSetupTab(worktreeId, owner)
+    }
+  }
+
+  readonly initialSetupTabByWorktree = new Map<string, InitialSetupTabReservation>()
+
+  releaseInitialSetupTabForLaunch(worktreeId: string, launchId: string): void {
+    const existing = this.initialSetupTabByWorktree.get(worktreeId)
+    if (existing?.kind === 'agent-launch' && existing.launchId === launchId) {
+      this.initialSetupTabByWorktree.delete(worktreeId)
+    }
+  }
+
+  private reserveInitialSetupTab(
+    worktreeId: string,
+    owner: InitialSetupTabOwner
+  ): { pane: { tabId: string; leafId: string }; release: () => void } | undefined {
+    if (
+      this.mobileSessionTabsByWorktree
+        .get(worktreeId)
+        ?.tabs.some((tab) => tab.type === 'agent-session')
+    ) {
+      return undefined
+    }
+    let reservation: InitialSetupTabReservation
+    const tabId = randomUUID()
+    const launch = owner.promisedAgentChat
+      ? readCreatedWorkspaceLaunch(this, worktreeId)
+      : undefined
+    if (launch) {
+      reservation = { kind: 'agent-launch', tabId, launchId: launch.launchId }
+    } else if (owner.creationId && owner.creatorDeviceId) {
+      reservation = {
+        kind: 'workspace-creation',
+        tabId,
+        creationId: owner.creationId,
+        creatorDeviceId: owner.creatorDeviceId
+      }
+    } else {
+      return undefined
+    }
+    const leafId = randomUUID()
+    this.initialSetupTabByWorktree.delete(worktreeId)
+    this.initialSetupTabByWorktree.set(worktreeId, reservation)
+    while (this.initialSetupTabByWorktree.size > 256) {
+      const oldest = this.initialSetupTabByWorktree.keys().next().value
+      if (oldest === undefined) {
+        break
+      }
+      this.initialSetupTabByWorktree.delete(oldest)
+    }
+    return {
+      pane: { tabId, leafId },
+      release: () => {
+        if (this.initialSetupTabByWorktree.get(worktreeId)?.tabId === tabId) {
+          this.initialSetupTabByWorktree.delete(worktreeId)
+        }
+      }
     }
   }
 

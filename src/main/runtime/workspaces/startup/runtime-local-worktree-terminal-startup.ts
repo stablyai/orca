@@ -21,6 +21,7 @@ import type {
   WorktreeStartupFollowup
 } from './runtime-worktree-agent-startup'
 import type { WorktreeTerminalProvisioningArgs } from './runtime-worktree-terminal-provisioning'
+import { resolveInitialSetupTabOwner } from './initial-setup-tab-reservation'
 
 export type RuntimeLocalWorktreeTerminalPorts = {
   canSpawn: boolean
@@ -264,6 +265,7 @@ function provisionArgs(
   hasStartupTerminal: boolean,
   wrappedSetup: WorktreeTerminalProvisioningArgs['wrappedSetup']
 ): WorktreeTerminalProvisioningArgs {
+  const initialSetupOwner = resolveInitialSetupTabOwner(args)
   return {
     worktreeSelector: `id:${args.worktree.id}`,
     worktreeId: args.worktree.id,
@@ -274,6 +276,7 @@ function provisionArgs(
     hasStartupTerminal,
     ...(args.request.setupOnly !== undefined ? { setupOnly: args.request.setupOnly } : {}),
     callerProvidesSurface: callerProvidesInitialSurface(args),
+    ...(initialSetupOwner ? { initialSetupOwner } : {}),
     startupNeedsTerminal: args.startup !== undefined,
     setupCommandPlatform: setupPlatform(args.setup, 'posix'),
     observeSetupCompletion: args.request.observeSetupCompletion,
@@ -287,9 +290,7 @@ function callerProvidesInitialSurface(
   // Background agent creates already leave their initial surface to the caller.
   return (
     args.promisedAgentChat === true ||
-    (args.createdWithAgent !== undefined &&
-      args.request.activate !== true &&
-      args.request.runHooks !== true)
+    (args.createdWithAgent !== undefined && !args.request.activate && !args.request.runHooks)
   )
 }
 

@@ -15,6 +15,7 @@ export type FolderWorkspaceCreateInput = {
   createdWithAgent?: TuiAgent
   pendingFirstAgentMessageRename?: boolean
   agentLaunchMode?: 'structured'
+  creationId?: string
   startupCommand?: string
   startupEnv?: Record<string, string>
   startupLaunchConfig?: WorktreeStartupLaunch['launchConfig']

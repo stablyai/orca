@@ -214,7 +214,7 @@ export function applyLocalStructuredSessionTabSnapshots<
       options.skipVersionOnlyRepeats === true &&
       isVersionOnlyStructuredSessionRepeat(prior, effectiveSnapshot, existingTabs, drawn)
     if (!versionOnlyRepeat) {
-      const projected = projectLocalStructuredSessionTabs(effectiveSnapshot)
+      const projected = projectLocalStructuredSessionTabs(effectiveSnapshot, current)
       const applyOptions = {
         contentScope: 'agent-session' as const,
         preserveLocalLayout: true,
