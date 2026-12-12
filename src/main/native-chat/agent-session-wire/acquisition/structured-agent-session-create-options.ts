@@ -25,3 +25,16 @@ export type InProcessCreateOptions = Pick<
   StructuredAgentSessionCreateOptions,
   'userConversationName' | 'beforeFirstMessage' | 'beforeDelivery'
 >
+
+/** What the create asks of its host: the caller's approval, then the launch directory and the
+ *  catalog models the chat prepared, each left out when it has none. */
+export function structuredAgentSessionHostOptions(
+  beforeEffect: (() => void) | undefined,
+  prepared: Pick<StructuredAgentSessionCreateOptions, 'hostLaunchDirectory' | 'catalogModels'>
+): StructuredAgentSessionCreateOptions {
+  return {
+    ...(beforeEffect ? { beforeEffect } : {}),
+    ...(prepared.hostLaunchDirectory ? { hostLaunchDirectory: prepared.hostLaunchDirectory } : {}),
+    ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {})
+  }
+}

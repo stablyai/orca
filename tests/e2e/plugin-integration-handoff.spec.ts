@@ -1,15 +1,31 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect } from '@stablyai/playwright-test'
+import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
-import { enableDevPlugins } from './helpers/plugin-smoke'
 import { writeIntegrationHandoffFixture } from './desktop/electron-fixtures/plugin-integration-handoff-fixture'
 import {
   configureGoldenStubAgent,
   getGoldenStubAgentLaunchEnv
 } from './golden-journeys/golden-stub-agent'
 import { getTerminalContent } from './terminal/layout/terminal-pane-identity'
+
+/** Turns on the plugin system with these dev folders and approves each plugin's review. */
+async function enableDevPlugins(page: Page, paths: string[]): Promise<void> {
+  await page.evaluate(async (devPluginPaths) => {
+    const settings = await window.api.settings.set({ pluginSystemEnabled: true, devPluginPaths })
+    window.__store?.setState({ settings })
+    for (const plugin of await window.api.plugins.refresh()) {
+      if (plugin.isDev && plugin.status === 'pending' && plugin.consentFingerprint) {
+        await window.api.plugins.consent({
+          pluginKey: plugin.pluginKey,
+          reviewedFingerprint: plugin.consentFingerprint,
+          decision: 'approve'
+        })
+      }
+    }
+  }, paths)
+}
 
 test.use({
   launchEnv: getGoldenStubAgentLaunchEnv(),

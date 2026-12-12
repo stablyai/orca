@@ -1,5 +1,4 @@
 import { readForkMarker, withForkMarker } from '../publication/history/agent-session-fork-marker'
-import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   settlePostAcquisitionAttachFailure,
   settleUnsupportedReservation
@@ -7,7 +6,8 @@ import {
 import {
   failedAcquisitionRefusal,
   failedAcquisitionSettlement,
-  preSpawnFailureInWords
+  preSpawnFailureInWords,
+  unsupportedAttachRefusal
 } from './structured-agent-session-failed-create-refusal'
 import { keptProviderRelayUnreachableWithin } from '../../../provider-relay/provider-relay-kept-rebind'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
@@ -120,14 +120,6 @@ export async function performAttach(
   input: AttachFlowInput
 ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const { params, store } = input
-  const unsupported = (): AgentSessionMutationResult<AgentSessionAttachResult> => ({
-    ok: false,
-    refusal: refuse(
-      'structured_agent_session_unsupported',
-      { reason: 'hostUnsupported' },
-      'This execution host cannot create the requested structured agent session.'
-    )
-  })
   const sessionId = params.envelope.sessionId
   const admitted = admitAttachOrRefuse(params)
   if (!admitted.ok) {
@@ -141,7 +133,7 @@ export async function performAttach(
       : hostCanStartRecord(input, record)
   // Ensure/recovery bypass create intent, so recheck before effects.
   if (!supported(store.getRecord(sessionId))) {
-    return unsupported()
+    return unsupportedAttachRefusal()
   }
 
   const lock = input.lock ?? heldStructuredAgentSessionAttachLock(input.acquireSignal)
@@ -194,7 +186,7 @@ export async function performAttach(
           unsupportedReservationSettlementAttempted = true
           await settleUnsupportedReservation(input, record)
         }
-        return unsupported()
+        return unsupportedAttachRefusal()
       }
       if (
         replayed &&

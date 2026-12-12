@@ -365,7 +365,7 @@
 3 src/main/plugins/storage/plugin-secrets-store.ts
 3 src/main/plugins/storage/plugin-storage-store.ts
 1 src/main/plugins/testing/plugin-editor-static-check.ts
-1 src/main/plugins/workers/parent-process/plugin-host-process.ts
+1 src/main/plugins/workers/parent-process/plugin-worker-env.ts
 1 src/main/ports/port-scan-command-client.ts
 2 src/main/provider-process/provider-executable-missing.ts
 3 src/main/provider-process/provider-ownership-journal.ts

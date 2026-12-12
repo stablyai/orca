@@ -6,7 +6,7 @@ import { structuredAgentSessionTabId } from '../../../../../../shared/agent-sess
 import { seededPermissionMode } from '../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 // Resolve the host launch identity, then commit an at-rest create or the compatible acquired path.
 
-import { assertAgentPromptRequestActive } from '../../../../terminal/input/agent-prompt-signals'
+import { promptRequestGuard } from '../../../../terminal/input/agent-prompt-signals'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
   refuse,
@@ -29,6 +29,7 @@ import type {
 import '../../../../../native-chat/agent-session-wire/options/structured-agent-session-options-read'
 import { structuredAgentSessionOptionOverridesRefusal } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-intent'
 import type { StructuredAgentSessionCreateOptions } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-create'
+import { structuredAgentSessionHostOptions } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import {
   captureStructuredAgentCliSource,
@@ -180,6 +181,8 @@ export async function commitStructuredAgentSessionCreate(args: {
   /** Where the creating client opens the chat, in this host's ids. */
   tabPlacement?: ChatTabPlacement
   beforeEffect?: () => void
+  /** The asking request: its end refuses the create from here on, as a revoked approval does. */
+  signal?: AbortSignal
   /** Whom the chat's tab is for, named by the creator: a client's create the caller's
    *  (`callerTabPerson`), a system create whom it starts the chat for. No one: no tab anywhere. */
   person: NewChatTabPerson
@@ -189,6 +192,9 @@ export async function commitStructuredAgentSessionCreate(args: {
   /** Whom a person's own create is by when not whose list it lands in (`chatAuthorOf`). */
   author?: ChatAuthor
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
+  // Asked once here, before anything is made durable, and again right before each durable write.
+  const beforeEffect = promptRequestGuard(args.signal, args.beforeEffect)
+  beforeEffect()
   const prepared = withCreateTabPerson(args.runtime, args.prepared, args.person, args)
   const tab = prepared.tab
   const tabPlace = {
@@ -196,11 +202,7 @@ export async function commitStructuredAgentSessionCreate(args: {
     ...(args.placedByWindow ? { placedByWindow: true } : {}),
     ...(args.tabPlacement ? { placement: args.tabPlacement } : {})
   }
-  const hostOptions = {
-    beforeEffect: args.beforeEffect,
-    hostLaunchDirectory: prepared.hostLaunchDirectory,
-    catalogModels: prepared.catalogModels
-  }
+  const hostOptions = structuredAgentSessionHostOptions(beforeEffect, prepared)
   if (prepared.atRest) {
     return prepared.host.create(args.caller, prepared.attachParams, {
       ...hostOptions,
@@ -326,16 +328,6 @@ export async function createStructuredAgentSessionForWorktree(args: {
   if ('refusal' in prepared) {
     return { ok: false, refusal: prepared.refusal }
   }
-  const beforeEffect = () => {
-    assertAgentPromptRequestActive(args.signal)
-    args.beforeEffect?.()
-  }
-  beforeEffect()
   // Commit reads only its own fields from the rest.
-  return commitStructuredAgentSessionCreate({
-    ...args,
-    prepared,
-    person: args.person,
-    beforeEffect
-  })
+  return commitStructuredAgentSessionCreate({ ...args, prepared, person: args.person })
 }
