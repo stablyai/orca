@@ -56,7 +56,7 @@ export class SessionMcpTools {
     readonly env: Readonly<Record<string, string>>,
     /** Added to the environment of the commands the CLI runs, not the CLI's own. */
     readonly commandEnv: Readonly<Record<string, string>>,
-    /** Some server goes through the relay, so the CLI must reach loopback directly. */
+    /** Some server goes through the relay, or a key through the key gateway: the CLI must reach loopback directly. */
     readonly relayed: boolean,
     /** Which of `servers` came from the host's list, which the `/mcp` tray shows as Orca's. */
     readonly hostNames: ReadonlySet<string>,
@@ -69,7 +69,9 @@ export class SessionMcpTools {
     /** Owning bot id when these tools belong to a bot session; null for non-bot sessions. */
     readonly botId: string | null,
     /** True only when the non-bot host MCP config file and `.orca` directory are absent (`ENOENT`). */
-    readonly hostMcpConfigAbsent: boolean = false
+    readonly hostMcpConfigAbsent: boolean = false,
+    /** A key's gateway address is in env (`withKeyEnv`); it is on loopback whatever servers remain. */
+    private readonly keyGateway = false
   ) {}
 
   /**
@@ -173,11 +175,12 @@ export class SessionMcpTools {
   /**
    * The launch carries a token this run of Orca's tool relay issued (a bot's, or a delivered server
    * addressed through the relay), which ends with this app; one a daemon start holds behind its front
-   * doesn't. Read after `beside`: a relayed server the agent's own one replaced reaches the CLI with
-   * no token.
+   * doesn't. A key's gateway address (`withKeyEnv`) ends with the app whatever the front: the gateway
+   * runs in main. Read after `beside`: a relayed server the agent's own one replaced reaches the CLI
+   * with no token.
    */
   get appBound(): boolean {
-    return this.front === null && this.usesRelay
+    return (this.front === null && this.usesRelay) || this.keyGateway
   }
 
   /** Something the agent gets reaches the relay (a token, or a server addressed through it). */
@@ -186,6 +189,33 @@ export class SessionMcpTools {
       Object.keys(this.env).length > 0 ||
       Object.keys(this.commandEnv).length > 0 ||
       this.servers.some(isRelayedServer)
+    )
+  }
+
+  /**
+   * With a bot's shared API keys (Settings > API keys) added where its token goes: each key's
+   * placeholder and gateway address, never a value. The CLI's env, or only its commands' env for
+   * Codex, which saves its own env into shell snapshots on disk. Only a bot launch carries a token, so
+   * a launch without one gets no keys. The gateway is on loopback, so NO_PROXY must name it.
+   */
+  withKeyEnv(keyEnv: Readonly<Record<string, string>>): SessionMcpTools {
+    if (Object.keys(keyEnv).length === 0) {
+      return this
+    }
+    const commandsOnly = this.commandEnv[BOT_TOOLS_TOKEN_ENV] !== undefined
+    if (!commandsOnly && this.env[BOT_TOOLS_TOKEN_ENV] === undefined) {
+      return this
+    }
+    return new SessionMcpTools(
+      this.servers,
+      commandsOnly ? this.env : { ...keyEnv, ...this.env },
+      commandsOnly ? { ...keyEnv, ...this.commandEnv } : this.commandEnv,
+      true,
+      this.hostNames,
+      this.front,
+      this.botId,
+      this.hostMcpConfigAbsent,
+      true
     )
   }
 
@@ -200,11 +230,11 @@ export class SessionMcpTools {
       return { tools: this, skipped: [] }
     }
     const nextServers = this.servers.filter((server) => !skipped.has(server.name))
-    const nextRelayed = nextServers.some(isRelayedServer)
+    const serversRelayed = nextServers.some(isRelayedServer)
     const stripMcpToken = (
       record: Readonly<Record<string, string>>
     ): Readonly<Record<string, string>> => {
-      if (nextRelayed || !(MCP_TOKEN_ENV in record)) {
+      if (serversRelayed || !(MCP_TOKEN_ENV in record)) {
         return record
       }
       const { [MCP_TOKEN_ENV]: _dropped, ...rest } = record
@@ -215,10 +245,13 @@ export class SessionMcpTools {
         nextServers,
         stripMcpToken(this.env),
         stripMcpToken(this.commandEnv),
-        nextRelayed,
+        // Why: a key's gateway stays on loopback after its last relayed server is shadowed.
+        serversRelayed || this.keyGateway,
         new Set([...this.hostNames].filter((name) => !skipped.has(name))),
         this.front,
-        this.botId
+        this.botId,
+        this.hostMcpConfigAbsent,
+        this.keyGateway
       ),
       skipped: [...skipped]
     }
