@@ -43,6 +43,7 @@ export function AiVaultSessionMoveDialog({
   const repoMap = useRepoMap()
   const folderWorkspaces = useAppStore(selectFolderWorkspaces)
   const projectGroups = useAppStore((s) => s.projectGroups)
+  // oxlint-disable-next-line app-store-performance/no-whole-hot-map-selector -- the picker orders every project by its last visit
   const lastVisitedAtByWorktreeId = useAppStore((s) => s.lastVisitedAtByWorktreeId)
   const options = useMemo((): MoveOption[] => {
     const onChatHost = (hostId: string | undefined): boolean =>

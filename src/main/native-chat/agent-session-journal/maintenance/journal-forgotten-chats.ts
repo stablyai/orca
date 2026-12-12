@@ -6,8 +6,6 @@ import type Database from '../../../sqlite/sync-database'
 // The chat's `journal.legacy-revision:` key stays, so the older journal never brings it back.
 const FORGOTTEN_CHAT_KEY = 'journal.forgotten-chat:'
 const FORGOTTEN_CHAT_END = `${FORGOTTEN_CHAT_KEY.slice(0, -1)};`
-// Session History reads this to keep a moved chat's journal row when its native row is out of scope.
-const MOVED_CHAT_PREFIX = 'journal.moved-chat:'
 
 /**
  * True while the journal shows the chat in use: a fork holds it, input waits or is queued, or the
@@ -49,13 +47,6 @@ export function markJournalChatForgotten(db: Database.Database, sessionId: strin
 
 export function forgottenJournalChatBounds(after: string | null): [string, string] {
   return [`${FORGOTTEN_CHAT_KEY}${after ?? ''}`, FORGOTTEN_CHAT_END]
-}
-
-export function markJournalChatMoved(db: Database.Database, sessionId: string, at: number): void {
-  db.prepare('INSERT OR REPLACE INTO agent_session_store_meta (key, value) VALUES (?, ?)').run(
-    `${MOVED_CHAT_PREFIX}${sessionId}`,
-    String(at)
-  )
 }
 
 /** Forgotten chats whose rows are still being deleted, after `after` in id order. */

@@ -9,10 +9,8 @@ import type {
 import type { JournalRow } from '../durable-rows/journal-row-schema'
 import { resolveJournalWriterStoreMutation } from './journal-writer-store-mutation'
 import { commitAgentSessionPublicationFence } from '../../../runtime/agent-session/agent-session-publication-fence'
-import {
-  markJournalChatForgotten,
-  markJournalChatMoved
-} from '../maintenance/journal-forgotten-chats'
+import { markJournalChatForgotten } from '../maintenance/journal-forgotten-chats'
+import { markJournalChatMoved } from '../maintenance/journal-moved-chats'
 import { absorbForgottenJournalLegacyChat } from '../database/journal-legacy-compare'
 import { forgetJournalConnectorReplies } from '../connector-replies/journal-connector-replies'
 
