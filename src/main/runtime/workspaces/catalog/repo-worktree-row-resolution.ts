@@ -6,7 +6,6 @@ import {
   readAllWorktreeMetaForHost,
   readWorktreeMetaForHost
 } from '../../../persistence/host-qualified-worktree-meta'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
@@ -17,6 +16,7 @@ import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execu
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import { createProjectHostSetupStamp } from '../../../ipc/worktrees/listing/worktree-discovery-metadata'
 import { mergeWorktree } from '../../../ipc/worktrees/metadata/worktree-metadata-merge'
 import { pruneLineageForMissingRepoWorktrees } from '../../../workspaces/catalog/worktree-lineage-pruning'
 import { getLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
@@ -49,6 +49,7 @@ type RepoWorktreeRowStore = Pick<
   | 'getAllWorkspaceLineage'
   | 'removeWorktreeLineage'
   | 'adoptWorktreeIdentity'
+  | 'getProjectHostSetups'
 >
 
 /** Bound each repo independently for mobile startup; fingerprint probes derive their smaller budget from this shared constant. */
@@ -301,13 +302,15 @@ export function stampRepoWorktreeRows(
     adoptUnicodeVariantWorktreeMeta(deps.store, repo, scan.worktrees)
   }
   const hostId = getRepoExecutionHostId(repo)
+  const stampRow = createProjectHostSetupStamp(deps.store, repo, hostId, repoOwnerCount)
   for (const git of scan?.worktrees ?? []) {
     const id = composeWorktreeId(repo.id, git.path)
     const owned =
       readWorktreeMetaForHost(deps.store, id, hostId) ??
       getRepoOwnedWorktreeMeta(repo, id, metaById, repoOwnerCount)
-    if (!owned?.instanceId && (owned || (!metaById[id] && repoOwnerCount === 1))) {
-      stamped.set(id, deps.store.setWorktreeMeta(hostWorktreeTarget({ id, hostId }), {}))
+    const stampedMeta = stampRow(id, owned, metaById[id])
+    if (stampedMeta) {
+      stamped.set(id, stampedMeta)
     } else {
       ownedMeta?.set(id, owned)
     }
