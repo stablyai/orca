@@ -1,5 +1,6 @@
 /** Census all account-owned relays, including other desktops, before a session exists. Failed/truncated listings and unknown endpoints stay unverifiable; lost contact never proves exit (docs/reference/ssh-execution-boundary.md). */
 import type { SshConnection } from '../../connection/ssh-connection'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { RELAY_REMOTE_DIR } from '../../../managed-server/install/remote-install-root'
 import { SHORT_RELAY_SOCKET_DIR_PREFIX } from './relay-socket-path-limit'
@@ -71,13 +72,15 @@ export async function censusHostRelayEndpoints(
     runtimes.get(endpoint) ??
     anyRuntime ??
     (await (fallback ??= args.fallbackNodePath().catch(() => null)))
+  const outcomes = await mapWithConcurrency(endpoints, 4, async (endpoint) => {
+    const nodePath = await runtimeFor(endpoint)
+    return nodePath
+      ? classifyEndpoint(conn, args.host, nodePath, endpoint, args.signal)
+      : 'unverifiable'
+  })
   let live = 0
   let unverifiable = 0
-  for (const endpoint of endpoints) {
-    const nodePath = await runtimeFor(endpoint)
-    const outcome = nodePath
-      ? await classifyEndpoint(conn, args.host, nodePath, endpoint, args.signal)
-      : 'unverifiable'
+  for (const outcome of outcomes) {
     if (outcome === 'live') {
       live += 1
     } else if (outcome === 'unverifiable') {

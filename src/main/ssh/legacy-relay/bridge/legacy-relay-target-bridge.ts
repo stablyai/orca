@@ -1,6 +1,7 @@
 import type { LegacyRelayTargetBridgeDeps } from './legacy-relay-target-bridge-contract'
 /** Bridge leased legacy panes until relay-proven exit or a complete census proves absence. Lost contact stays unverifiable (docs/reference/ssh-execution-boundary.md). COMPAT(legacy-relay-bridge): revisit 2027-01-15. */
 import { toAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 
 import type {
   LegacyRelayBridgeAttachResult,
@@ -172,16 +173,17 @@ export class LegacyRelayTargetBridge {
     }
     const listedRows: ListedRow[] = []
     let complete = listing.kind === 'listed' && listing.exhaustive
-    for (const endpoint of listing.kind === 'listed' ? listing.endpoints : []) {
-      const listed = await this.listEndpoint(endpoint)
-      if (this.disposed) {
-        return
-      }
+    const endpoints = listing.kind === 'listed' ? listing.endpoints : []
+    const endpointListings = await mapWithConcurrency(endpoints, 4, (ep) => this.listEndpoint(ep))
+    if (this.disposed) {
+      return
+    }
+    for (const listed of endpointListings) {
       if (listed === null) {
         complete = false
-        continue
+      } else {
+        listedRows.push(...listed)
       }
-      listedRows.push(...listed)
     }
     const next = new Map<string, Pane>()
     // Re-read leases after census so a concurrent exit cannot revive a retired pane.

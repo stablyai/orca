@@ -96,13 +96,12 @@ export class ConversationTurnActivity {
     const wait = sameTurn ? last.at + TURN_ACTIVITY_MIN_GAP_MS - now : 0
     if (wait > 0) {
       if (!this.timers.has(paneKey)) {
-        this.timers.set(
-          paneKey,
-          setTimeout(() => {
-            this.timers.delete(paneKey)
-            this.observe(paneKey)
-          }, wait)
-        )
+        const timer = setTimeout(() => {
+          this.timers.delete(paneKey)
+          this.observe(paneKey)
+        }, wait)
+        timer.unref?.()
+        this.timers.set(paneKey, timer)
       }
       return
     }

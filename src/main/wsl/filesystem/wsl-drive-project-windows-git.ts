@@ -5,6 +5,7 @@
  * repo's worktrees.
  */
 import { win32 } from 'node:path'
+import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -92,16 +93,23 @@ export async function previewWslDriveProjectWindowsGit(
     preview.blockers.push({ kind: 'windows-git-missing' })
     return preview
   }
-  for (const repo of repos) {
-    const wslAuthored = await wslAuthoredWorktreePaths(deps, repo.path)
+  const repoChecks = await mapWithConcurrency(repos, 4, async (repo) => {
+    const [wslAuthored, windowsAutocrlf, localAutocrlf] = await Promise.all([
+      wslAuthoredWorktreePaths(deps, repo.path),
+      readConfig(deps.runWindowsGit, repo.path, []),
+      readConfig(deps.runWindowsGit, repo.path, ['--local'])
+    ])
+    return { repo, wslAuthored, windowsAutocrlf, localAutocrlf }
+  })
+  for (const { repo, wslAuthored, windowsAutocrlf, localAutocrlf } of repoChecks) {
     if (wslAuthored.length > 0) {
       preview.blockers.push({ kind: 'wsl-authored-worktrees', repoId: repo.id, paths: wslAuthored })
     }
     preview.repos.push({
       repoId: repo.id,
       path: repo.path,
-      windowsAutocrlf: await readConfig(deps.runWindowsGit, repo.path, []),
-      localAutocrlf: await readConfig(deps.runWindowsGit, repo.path, ['--local'])
+      windowsAutocrlf,
+      localAutocrlf
     })
   }
   return preview
@@ -160,15 +168,13 @@ export async function alignWslDriveProjectLineEndings(
         isWindowsDrivePath(repo.path) &&
         deps.driveMapsIntoWsl?.(repo.path) !== true
     )
-  const previews: WslDriveProjectPreview['repos'] = []
-  for (const repo of repos) {
-    previews.push({
-      repoId: repo.id,
-      path: repo.path,
-      windowsAutocrlf: await readConfig(deps.runWindowsGit, repo.path, []),
-      localAutocrlf: await readConfig(deps.runWindowsGit, repo.path, ['--local'])
-    })
-  }
+  const previews = await mapWithConcurrency(repos, 4, async (repo) => {
+    const [windowsAutocrlf, localAutocrlf] = await Promise.all([
+      readConfig(deps.runWindowsGit, repo.path, []),
+      readConfig(deps.runWindowsGit, repo.path, ['--local'])
+    ])
+    return { repoId: repo.id, path: repo.path, windowsAutocrlf, localAutocrlf }
+  })
   return alignRepoLineEndings(deps.runWindowsGit, previews)
 }
 
