@@ -36,7 +36,11 @@ import { exposeMessage } from './mailbox-message-receipt'
 import { botChatMailReachNow } from '../../bots-chats'
 import { resolveItem } from '../../bots-items-write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
-import { botRequestChain, botRequestSendKey } from './bot-request-chain'
+import {
+  botRequestAttachmentIdentity,
+  botRequestChain,
+  botRequestSendKey
+} from './bot-request-chain'
 import { answersRequest, askedInConversation, botRequestSender } from './bot-request-record'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
@@ -147,9 +151,8 @@ async function admitBotRequestMail(
     : null
   const landsIn = groupRequestChat(groupScope, args, target.name)
   // In a group the request lands in the target's chat in the room: the sending chat when it names itself.
-  const landsInOtherChat = groupScope ? landsIn !== acting.sessionId : namesOtherChat
   if (groupScope) {
-    check(landsInOtherChat)
+    check(landsIn !== acting.sessionId)
   }
   // Kept by uid: an item's number reads as a different item on a paired computer.
   const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
@@ -184,11 +187,14 @@ async function admitBotRequestMail(
   }
   // A worker's send is its own: another worker asking the same still gets an answer.
   const sendTurn = acting.worker ? `dispatch:${acting.worker}` : chain.turnKey
+  const imageIdentity = sendTurn ? await botRequestAttachmentIdentity(args.images) : undefined
   const key = {
     rootKey: chain.rootKey ?? `send:${randomUUID()}`,
     // A send is keyed by the chat it lands in: only this same send to that chat again is a duplicate;
     // a new request to a bot the chain reached is delivered.
-    ...(sendTurn ? { sendKey: botRequestSendKey(sendTurn, target, landsIn, purpose, params) } : {}),
+    ...(sendTurn
+      ? { sendKey: botRequestSendKey(sendTurn, target, landsIn, purpose, params, imageIdentity) }
+      : {}),
     toBotId: target.id,
     purpose
   }
@@ -244,7 +250,7 @@ async function admitBotRequestMail(
       throw new OrchestrationError(recipient.code, recipient.message)
     }
     // The bot may have been paused or removed while the Chat was found.
-    check(landsInOtherChat)
+    check(groupScope ? landsIn !== acting.sessionId : namesOtherChat)
     runtimeBotGroups(runtime).assertPeerScope(groupScope)
     const mail = {
       id: messageId,
