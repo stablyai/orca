@@ -27,6 +27,16 @@ import { withResolvedNextCommands } from '../recovery/orchestration-mutation-rec
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { readWorkerStartWakeNote } from './worker-start-wake-note'
+import {
+  assertSingleStdinFileFlag,
+  augmentWorkerStartErrorWithCreatedItem,
+  buildCreatedBotItemReceipt,
+  cancelCreatedBotItemAfterStartFailure,
+  createBotItemForWorkerStart,
+  isUncertainWorkerStartError,
+  parseCreateItemWorkerStartFlags,
+  refreshRetainedBotItemStatus
+} from './worker-start-create-item'
 
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async (ctx) => {
@@ -52,13 +62,39 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       }
     }
     const task = getOptionalStringFlag(flags, 'task')
+    assertSingleStdinFileFlag(flags)
     const spec = await readTextOrFileFlag(flags, cwd, 'spec', false)
     const taskTitle = getOptionalStringFlag(flags, 'task-title')
     const deps = getOptionalStringFlag(flags, 'deps')
     // An empty --parent must fail: a dropped parent silently starts a root worker.
     const parent = getPresentStringFlag(flags, 'parent')
-    const item = getOptionalStringFlag(flags, 'item')
+    // An empty --on/--worktree/--repo must fail: a dropped selector silently places the worker here.
+    const on = getPresentStringFlag(flags, 'on')
+    const worktree = getPresentStringFlag(flags, 'worktree')
+    const name = getOptionalStringFlag(flags, 'name')
+    const repo = getPresentStringFlag(flags, 'repo')
+    const baseBranch = getOptionalStringFlag(flags, 'base-branch')
+    const displayName = getOptionalStringFlag(flags, 'display-name')
+    const comment = getOptionalStringFlag(flags, 'comment')
+    const setup = getOptionalStringFlag(flags, 'setup')
+    const agent = getOptionalStringFlag(flags, 'agent')
+    const retryOf = getOptionalStringFlag(flags, 'retry-of')
+    const timeoutMs = getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms')
+    const run = getOptionalStringFlag(flags, 'run')
+    const existingItem = getOptionalStringFlag(flags, 'item')
     const forQuestion = getOptionalStringFlag(flags, 'for')
+    const createItemInput = await parseCreateItemWorkerStartFlags(flags, cwd, {
+      task,
+      spec,
+      retryOf,
+      on,
+      setup
+    })
+    const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
+    const createdItem = createItemInput
+      ? await createBotItemForWorkerStart(client, createItemInput)
+      : undefined
+    const item = createdItem ? String(createdItem.number) : existingItem
     const params = {
       task,
       ...(spec ? { spec } : {}),
@@ -68,23 +104,22 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       // The host checks the caller is a bot's own chat and the item is open, then records it.
       ...(item ? { origin: `bot-item:${item}` } : {}),
       ...(forQuestion ? { forQuestion } : {}),
-      // An empty --on/--worktree/--repo must fail: a dropped selector silently places the worker here.
-      on: getPresentStringFlag(flags, 'on'),
-      worktree: getPresentStringFlag(flags, 'worktree'),
-      name: getOptionalStringFlag(flags, 'name'),
-      repo: getPresentStringFlag(flags, 'repo'),
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
-      displayName: getOptionalStringFlag(flags, 'display-name'),
-      comment: getOptionalStringFlag(flags, 'comment'),
-      setup: getOptionalStringFlag(flags, 'setup'),
-      agent: getOptionalStringFlag(flags, 'agent'),
+      on,
+      worktree,
+      name,
+      repo,
+      baseBranch,
+      displayName,
+      comment,
+      setup,
+      agent,
       model,
       effort,
       terminal,
-      retryOf: getOptionalStringFlag(flags, 'retry-of'),
-      timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
-      run: getOptionalStringFlag(flags, 'run'),
-      from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
+      retryOf,
+      timeoutMs,
+      run,
+      from,
       devMode: isDevCliInvocation()
     }
     // Once a start was sent, the note prints however it ends: started, recovered or thrown.
@@ -96,18 +131,50 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     )
       .catch(async (error: unknown) => {
         if (!flags.has('retry-request')) {
-          const recovered = await reconcileWorkerStartTimeout(client, error)
-          if (recovered) {
-            return recovered
+          try {
+            const recovered = await reconcileWorkerStartTimeout(client, error)
+            if (recovered) {
+              return recovered
+            }
+          } catch (reconciledError: unknown) {
+            if (createdItem) {
+              const status = await refreshRetainedBotItemStatus(client, createdItem)
+              throw augmentWorkerStartErrorWithCreatedItem(reconciledError, createdItem, {
+                retained: true,
+                status
+              })
+            }
+            throw reconciledError
           }
         }
-        throw await explainOlderRuntimeRunRequired(client, error)
+        const explained = await explainOlderRuntimeRunRequired(client, error)
+        if (createdItem) {
+          if (isUncertainWorkerStartError(explained)) {
+            const status = await refreshRetainedBotItemStatus(client, createdItem)
+            throw augmentWorkerStartErrorWithCreatedItem(explained, createdItem, {
+              retained: true,
+              status
+            })
+          }
+          const cleanup = await cancelCreatedBotItemAfterStartFailure(client, createdItem)
+          throw augmentWorkerStartErrorWithCreatedItem(explained, createdItem, cleanup)
+        }
+        throw explained
       })
       .finally(() => {
         if (wakeNote) {
           process.stderr.write(`${wakeNote}\n`)
         }
       })
+    const createdItemReceipt = createdItem
+      ? result.result.state === 'failed'
+        ? buildCreatedBotItemReceipt(createdItem, {
+            outcome: await cancelCreatedBotItemAfterStartFailure(client, createdItem)
+          })
+        : buildCreatedBotItemReceipt(createdItem, {
+            status: await refreshRetainedBotItemStatus(client, createdItem)
+          })
+      : undefined
     if (result.result.state !== 'ready') {
       process.exitCode = 1
     }
@@ -121,7 +188,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       ...result,
       result: {
         ...withResolvedNextCommands(result.result),
-        ...(keepOpenState === 'retained' ? { keptOpen: true as const } : {})
+        ...(keepOpenState === 'retained' ? { keptOpen: true as const } : {}),
+        ...(createdItemReceipt ? { createdItem: createdItemReceipt } : {})
       }
     }
     if (flags.has('full')) {

@@ -6,6 +6,7 @@ import {
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
+import { BOT_CONTEXT_COMMAND_SPEC, BOT_CONTEXT_NOTES } from './bot-context'
 
 const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.']
 
@@ -41,6 +42,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       '--model and --effort propose a model id and reasoning effort for that agent.'
     ]
   },
+  { ...BOT_CONTEXT_COMMAND_SPEC, notes: [...BOT_NOTES, ...BOT_CONTEXT_NOTES] },
   {
     path: ['bot', 'list'],
     summary: 'List the bots you can reach, what each is for, and the address that reaches it',
