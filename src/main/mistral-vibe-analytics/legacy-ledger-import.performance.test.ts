@@ -1,10 +1,16 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import type * as Fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { openLedgerForScan } from './legacy-ledger-import'
 import { vibeLiveUsageRoot, vibeUsageHash } from './live-usage-index'
 import { scanMistralVibeUsage } from './scanner'
+
+vi.mock('node:fs/promises', async (load) => {
+  const fs = await load<typeof Fs>()
+  return { ...fs, lstat: vi.fn(fs.lstat) }
+})
 
 // PR #62274 performed a stat for every migrated observation at each five-minute refresh.
 it('skips unchanged publications and checks a bounded page when a legacy audit is due', async () => {
@@ -29,12 +35,10 @@ it('skips unchanged publications and checks a bounded page when a legacy audit i
       )
     }
     const refresh = async () => {
-      let probes = 0
-      const db = await openLedgerForScan(root, root, (n) => {
-        probes += n
-      })
+      vi.mocked(lstat).mockClear()
+      const db = await openLedgerForScan(root, root)
       db?.close()
-      return probes
+      return vi.mocked(lstat).mock.calls.filter(([path]) => dirname(String(path)) === ledger).length
     }
     expect(await refresh()).toBe(600)
     for (let i = 0; i < 5; i++) {

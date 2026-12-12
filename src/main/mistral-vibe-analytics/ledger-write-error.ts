@@ -16,6 +16,9 @@ export function isRetryableVibeLedgerError(error: unknown): boolean {
       'EBUSY',
       'EINTR',
       'EIO',
+      'EACCES',
+      'EPERM',
+      'EROFS',
       'ETIMEDOUT',
       'EMFILE',
       'ENFILE',
@@ -30,6 +33,6 @@ export function isRetryableVibeLedgerError(error: unknown): boolean {
     isTransientSqliteContention(error) ||
     ('errcode' in error &&
       typeof error.errcode === 'number' &&
-      [10, 13].includes(error.errcode & 0xff))
+      [3, 8, 10, 13, 14].includes(error.errcode & 0xff))
   )
 }

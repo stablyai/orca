@@ -45,6 +45,9 @@ export function rollupIntegrity(row: Omit<VibeSessionRollup, 'integrity'>) {
   if (row.ledgerHomes) {
     values.push(row.ledgerHomes, row.readingRoster)
   }
+  if (row.timeZone !== undefined) {
+    values.push(row.timeZone, row.readingHomes, row.recoverySources, row.recoveryReading)
+  }
   return vibeUsageHash(JSON.stringify(values))
 }
 
@@ -131,7 +134,11 @@ export async function openScanSources({
         cached.ledgerHomes
           ? cached.ledgerHomes.some((key) => failedKeys.has(key)) &&
             cached.ledgerHomes.every((key) => homeKeys.has(key)) &&
-            (!cached.readingRoster || cached.readingRoster === roster)
+            (cached.readingHomes
+              ? cached.readingHomes.every((key) => homeKeys.has(key))
+              : !cached.readingRoster ||
+                cached.readingRoster === roster ||
+                cached.readingRoster === vibeUsageHash(JSON.stringify(cached.ledgerHomes)))
           : cached.cursor && oldCursorSources.has(cached.cursor.source)
       ) {
         retained.set(cached.id, cached)

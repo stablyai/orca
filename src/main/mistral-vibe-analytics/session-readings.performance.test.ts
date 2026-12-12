@@ -1,9 +1,12 @@
 import { mkdir, mkdtemp, readFile, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installVibeHistoryFixture } from '../mistral-vibe/vibe-history-reader.test-fixture'
 import { readVibeSessionReadings } from './session-readings'
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 6, 1) }))
+afterEach(() => vi.useRealTimers())
 
 // PR #62274 reopened every log store on each refresh even though CURRENT never moved.
 it.skipIf(process.platform === 'win32')(

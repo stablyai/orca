@@ -491,6 +491,7 @@ it('isolates host profiles and removes the managed ledger when its account is re
   const a = writer(systemHome),
     b = writer(managedHome)
   a.record(input)
+  b.record(input)
   b.record({ ...input, sessionId: 'other' })
   await Promise.all([a.drain(), b.drain()])
   const initial = await scanMistralVibeUsage([], [systemHome, managedHome])
@@ -503,10 +504,12 @@ it('isolates host profiles and removes the managed ledger when its account is re
   if (process.platform !== 'win32') {
     expect((await stat(dirname(database))).mode & 0o777).toBe(0o700)
     expect((await stat(database)).mode & 0o777).toBe(0o600)
+    expect((await stat(`${database}.recovery`)).mode & 0o777).toBe(0o600)
   }
   await expect(access(vibeLiveUsageRoot(systemHome))).rejects.toMatchObject({ code: 'ENOENT' })
   await accounts.remove('mistral-vibe', account.activeAccountId!)
   await expect(access(database)).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(access(`${database}.recovery`)).rejects.toMatchObject({ code: 'ENOENT' })
   b.record({
     ...input,
     sessionId: 'other',

@@ -12,11 +12,12 @@ import { readVibeSessionReadings } from './session-readings'
 import { aggregateVibeSession, mergeVibeRollups } from './session-rollup'
 import { incrementalVibeRollup } from './incremental-rollup'
 import { mergeVibeObservation } from './ledger-observations'
+import { readVibeRecoveryCopy, saveVibeRecoveryCopy } from './ledger-recovery-copy'
 import { vibeUsageHash } from './live-usage-index'
 import type SyncDatabase from '../sqlite/sync-database'
 import type { VibeSessionRollup, MistralVibeUsageParsedEvent } from './types'
 
-const VIBE_ROLLUP_VERSION = 2
+const VIBE_ROLLUP_VERSION = 3
 
 export async function scanMistralVibeUsage(
   worktrees: UsageScanWorktreeRef[],
@@ -58,7 +59,11 @@ async function scanReadableHomes(
   corrupt: Set<string>,
   issues: Map<string, string>
 ) {
-  const { readings, pricing } = await readVibeSessionReadings(homes, onFilesScanned, userData)
+  const { readings, pricing, readingHomes } = await readVibeSessionReadings(
+    homes,
+    onFilesScanned,
+    userData
+  )
   const resolver = await createUsageWorktreeResolver(worktrees)
   const previous = new Map(
     previousFiles
@@ -69,9 +74,10 @@ async function scanReadableHomes(
   )
   const processedFiles: VibeSessionRollup[] = []
   const opened: SyncDatabase[] = []
-  const attribution = vibeUsageHash(
-    JSON.stringify([worktrees, Intl.DateTimeFormat().resolvedOptions().timeZone])
-  )
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const attribution = vibeUsageHash(JSON.stringify([worktrees, timeZone]))
+  const unavailableDays = new Set<string>()
+  const homeByKey = new Map(homes.map((home) => [vibeUsageHash(home), home]))
   let preserveSourceCache = false
   try {
     const scanSources = await openScanSources({
@@ -87,15 +93,45 @@ async function scanReadableHomes(
     })
     const { sources, roster, retained } = scanSources
     preserveSourceCache = scanSources.preserveSourceCache
-    processedFiles.push(...retained.values())
-    for (const id of new Set([...readings.keys(), ...sources.keys()])) {
-      if (retained.has(id)) {
-        continue
-      }
-      const reading = readings.get(id)
+    for (const id of new Set([...readings.keys(), ...sources.keys(), ...retained.keys()])) {
       const entries = sources.get(id) ?? []
+      const saved = retained.get(id)
+      const recovery = new Map<string, MistralVibeUsageParsedEvent[]>()
+      if (saved) {
+        const readable = new Set(entries.map((entry) => entry.homeKey))
+        for (const home of homes) {
+          const key = vibeUsageHash(home)
+          const revision = saved.recoverySources?.[key]
+          if (revision && !readable.has(key)) {
+            const events = await readVibeRecoveryCopy(userData, home, id, revision)
+            if (events) {
+              recovery.set(key, events)
+            }
+          }
+        }
+        if (!saved.ledgerHomes?.every((key) => readable.has(key) || recovery.has(key))) {
+          processedFiles.push(saved)
+          if (saved.timeZone !== timeZone) {
+            unavailableDays.add(id)
+            issues.set(
+              `session ${id}`,
+              'daily breakdown unavailable until its ledger can be read in this timezone'
+            )
+          }
+          continue
+        }
+      }
+      const reading = readings.get(id) ?? saved?.recoveryReading
       const sourceKey = vibeUsageHash(
-        JSON.stringify([VIBE_ROLLUP_VERSION, attribution, entries.map((entry) => entry.priceKey)])
+        JSON.stringify([
+          VIBE_ROLLUP_VERSION,
+          attribution,
+          entries.map((entry) => entry.priceKey),
+          [...recovery.keys()].map((key) => {
+            const home = homeByKey.get(key)!
+            return [home, ...pricing.get(home)!]
+          })
+        ])
       )
       const fingerprint = vibeUsageHash(
         JSON.stringify([
@@ -111,12 +147,17 @@ async function scanReadableHomes(
             reading.event.outputTokens,
             reading.event.rates
           ],
-          entries.map((source) => source.revision)
+          entries.map((source) => source.revision),
+          [...recovery.keys()].map((key) => [key, saved!.recoverySources![key]])
         ])
       )
       const ownership = {
-        ledgerHomes: entries.map((entry) => entry.homeKey),
-        readingRoster: reading ? roster : undefined
+        ledgerHomes: [
+          ...new Set([...entries.map((entry) => entry.homeKey), ...recovery.keys()])
+        ].sort(),
+        readingRoster: reading ? roster : undefined,
+        readingHomes: readingHomes.get(id) ?? saved?.readingHomes ?? [],
+        timeZone
       }
       const cached = previous.get(id)
       if (
@@ -133,7 +174,7 @@ async function scanReadableHomes(
         }
         continue
       }
-      if (entries.length === 1) {
+      if (entries.length === 1 && !saved) {
         const tail = readLedger(entries[0].home, () =>
           incrementalVibeRollup(
             entries[0].db,
@@ -153,20 +194,46 @@ async function scanReadableHomes(
         }
       }
       const events = new Map<string, MistralVibeUsageParsedEvent>()
-      for (const { home, db, prices } of entries) {
+      const addEvent = (event: MistralVibeUsageParsedEvent) => {
+        const other = events.get(event.eventKey)
+        events.set(event.eventKey, other ? mergeVibeObservation(other, event) : event)
+      }
+      for (const [key, rows] of recovery) {
+        const home = homeByKey.get(key)!
+        for (const event of rows) {
+          event.rates = event.model ? (pricing.get(home)?.get(event.model) ?? null) : null
+          addEvent(event)
+        }
+      }
+      const recoverySources: Record<string, string> = {}
+      for (const key of recovery.keys()) {
+        recoverySources[key] = saved!.recoverySources![key]
+      }
+      for (const { home, homeKey, db, prices, revision } of entries) {
+        const rows: MistralVibeUsageParsedEvent[] = []
         for (const row of ledgerEventRows(home, db, id)) {
           const event: MistralVibeUsageParsedEvent = JSON.parse(String(row.body))
           event.rates = event.model ? (prices.get(event.model) ?? null) : null
-          const other = events.get(event.eventKey)
-          if (other) {
-            events.set(event.eventKey, mergeVibeObservation(other, event))
-          } else {
-            events.set(event.eventKey, event)
+          rows.push(event)
+          addEvent(event)
+        }
+        if (ownership.ledgerHomes.length > 1) {
+          try {
+            await saveVibeRecoveryCopy(userData, home, id, revision, rows)
+            recoverySources[homeKey] = revision
+          } catch {
+            issues.set(home, 'shared-session recovery copy could not be saved')
           }
         }
       }
       const rollup = aggregateVibeSession(reading, [...events.values()], resolver)
-      const row = { id, fingerprint, ...rollup, ...ownership }
+      const row = {
+        id,
+        fingerprint,
+        ...rollup,
+        ...ownership,
+        ...(ownership.ledgerHomes.length > 1 ? { recoverySources, recoveryReading: reading } : {})
+      }
       processedFiles.push({ ...row, integrity: rollupIntegrity(row) })
       onFilesScanned?.(1)
     }
@@ -190,6 +257,10 @@ async function scanReadableHomes(
     ledgerChanged:
       processedFiles.length !== previousFiles.length ||
       processedFiles.some((row) => previous.get(row.id) !== row),
-    ...mergeVibeRollups(processedFiles)
+    ...mergeVibeRollups(
+      processedFiles.map((row) =>
+        unavailableDays.has(row.id) ? { ...row, dailyAggregates: [] } : row
+      )
+    )
   }
 }

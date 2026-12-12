@@ -45,6 +45,10 @@ export type VibeSessionRollup = {
   integrity: string
   ledgerHomes?: string[]
   readingRoster?: string
+  readingHomes?: string[]
+  timeZone?: string
+  recoverySources?: Record<string, string>
+  recoveryReading?: { event: MistralVibeUsageParsedEvent; startedAt: string; turns: number }
   cursor?: { source: string; rowid: number; hash: string; token: string }
   mtimeMs?: number
 }

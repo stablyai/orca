@@ -126,16 +126,15 @@ export function aggregateVibeSession(
 ) {
   const sessions: MistralVibeUsageSession[] = []
   const dailyAggregates: MistralVibeUsageDailyAggregate[] = []
-  const observed = removeOverlaps(events)
-  const chronological = events
-    .map((event) => ({ ...event, previousCounts: priorCounts(event) }))
-    .sort(
-      (a, b) =>
-        a.timestamp.localeCompare(b.timestamp) ||
-        a.previousCounts.inputTokens - b.previousCounts.inputTokens ||
-        a.previousCounts.outputTokens - b.previousCounts.outputTokens ||
-        eventKeyOrder.compare(a.eventKey, b.eventKey)
-    )
+  const chronological = events.map((event) => ({ ...event, previousCounts: priorCounts(event) }))
+  const observed = removeOverlaps(chronological)
+  chronological.sort(
+    (a, b) =>
+      a.timestamp.localeCompare(b.timestamp) ||
+      a.previousCounts.inputTokens - b.previousCounts.inputTokens ||
+      a.previousCounts.outputTokens - b.previousCounts.outputTokens ||
+      eventKeyOrder.compare(a.eventKey, b.eventKey)
+  )
   let reading = projection ? structuredClone(projection) : undefined
   const earliest = chronological[0]
   if (!reading && earliest) {

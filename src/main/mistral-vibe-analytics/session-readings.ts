@@ -21,6 +21,7 @@ import {
 import { vibeMetadataFile } from '../mistral-vibe/vibe-metadata-file'
 import { commonVibeRates, vibeModelPricing, type VibeRates } from './model-pricing'
 import { vibeSessionCatalog } from './session-catalog'
+import { vibeUsageHash } from './live-usage-index'
 
 const rowSchema = lazyZodSchema(() => {
   const count = z.number().int().safe().nonnegative()
@@ -76,7 +77,9 @@ const rowSchema = lazyZodSchema(() => {
 function addReading(
   readings: Map<string, VibeSessionReading>,
   source: VibeSessionReading | null,
-  prices: ReadonlyMap<string, VibeRates | null>
+  prices: ReadonlyMap<string, VibeRates | null>,
+  owners: Map<string, string[]>,
+  home: string
 ) {
   if (!source) {
     return
@@ -100,6 +103,7 @@ function addReading(
       reading.event.totalTokens > other.event.totalTokens)
   ) {
     readings.set(reading.event.sessionId, reading)
+    owners.set(reading.event.sessionId, [vibeUsageHash(home)])
   } else if (
     other.event.timestamp === reading.event.timestamp &&
     other.event.totalTokens === reading.event.totalTokens
@@ -108,6 +112,9 @@ function addReading(
       other.event.model === reading.event.model
         ? commonVibeRates(other.event.rates, reading.event.rates)
         : null
+    owners.set(reading.event.sessionId, [
+      ...new Set([...(owners.get(reading.event.sessionId) ?? []), vibeUsageHash(home)])
+    ])
   }
 }
 
@@ -141,7 +148,7 @@ export async function readVibeSessionReadings(
 ) {
   const ref = {
     path: join(userDataPath, 'orca-mistral-vibe-native-sources.json'),
-    schemaVersion: 1,
+    schemaVersion: 2,
     worktreeFingerprint: null
   }
   const cached = await readUsageSourceCache<unknown>(ref)
@@ -155,6 +162,7 @@ export async function readVibeSessionReadings(
   }
   const next = new Map<string, Row>()
   const readings = new Map<string, VibeSessionReading>()
+  const readingHomes = new Map<string, string[]>()
   const pricing = new Map<string, ReturnType<typeof vibeModelPricing>>()
   for (const home of [...new Set(homes)].sort()) {
     const config = await readVibeHomeConfig(home)
@@ -185,7 +193,7 @@ export async function readVibeSessionReadings(
         }
       }
       next.set(path, row)
-      addReading(readings, row.reading, prices)
+      addReading(readings, row.reading, prices, readingHomes, home)
       onFilesScanned?.(1)
     }
     const directories = await sessionDirectories(home, root)
@@ -215,7 +223,7 @@ export async function readVibeSessionReadings(
         } else if (
           sourceFile.revision &&
           !missingReader &&
-          (!missedNativeRead || catalog?.reading) &&
+          !missedNativeRead &&
           (await sourceFile.unchanged())
         ) {
           next.set(path, { path, revision: sourceFile.revision, reading: native, catalog })
@@ -241,10 +249,12 @@ export async function readVibeSessionReadings(
                 cwd: source.event.cwd ?? native.event.cwd
               }
             },
-            prices
+            prices,
+            readingHomes,
+            home
           )
         } else {
-          addReading(readings, source, prices)
+          addReading(readings, native ?? source, prices, readingHomes, home)
         }
       } catch (error) {
         if (!isUnreadableVibeStore(error, path)) {
@@ -262,5 +272,5 @@ export async function readVibeSessionReadings(
       console.warn('[usage-scan] Could not persist native Vibe session cache', error)
     )
   }
-  return { readings, pricing }
+  return { readings, pricing, readingHomes }
 }

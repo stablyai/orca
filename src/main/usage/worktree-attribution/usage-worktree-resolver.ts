@@ -64,7 +64,18 @@ export async function createUsageWorktreeResolver(
   // Providers can report the registered path as typed, including a symlinked workspace root.
   const aliases = canonicalized.flatMap((worktree) => {
     const registered = normalizeFsPath(worktree.path)
-    return registered === worktree.canonicalPath ? [] : [{ ...worktree, canonicalPath: registered }]
+    if (registered === worktree.canonicalPath) {
+      return []
+    }
+    const paths = looksLikeWindowsPath(registered) ? win32 : posix
+    return canonicalized
+      .filter((child) => isContainingPath(worktree.canonicalPath, child.canonicalPath))
+      .map((child) => ({
+        ...child,
+        canonicalPath: normalizeFsPath(
+          paths.join(registered, paths.relative(worktree.canonicalPath, child.canonicalPath))
+        )
+      }))
   })
   if (aliases.length) {
     canonicalized.push(...aliases)

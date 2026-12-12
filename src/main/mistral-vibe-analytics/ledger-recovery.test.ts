@@ -14,6 +14,7 @@ const faults = vi.hoisted(
     list?: (path: string) => Promise<void>
     stat?: (path: string) => void
     open?: (path: string) => void
+    afterHandleStat?: (path: string) => Promise<void>
   } => ({})
 )
 vi.mock('node:fs/promises', async (load) => {
@@ -28,9 +29,17 @@ vi.mock('node:fs/promises', async (load) => {
       faults.stat?.(String(args[0]))
       return fs.stat(...args)
     },
-    open: (...args: Parameters<typeof fs.open>) => {
+    open: async (...args: Parameters<typeof fs.open>) => {
       faults.open?.(String(args[0]))
-      return fs.open(...args)
+      const handle = await fs.open(...args)
+      handle.stat = new Proxy(handle.stat, {
+        async apply(target, _receiver, options) {
+          const result = await Reflect.apply(target, handle, options)
+          await faults.afterHandleStat?.(String(args[0]))
+          return result
+        }
+      })
+      return handle
     }
   }
 })
@@ -48,6 +57,7 @@ afterEach(async () => {
   faults.list = undefined
   faults.stat = undefined
   faults.open = undefined
+  faults.afterHandleStat = undefined
   await rm(root, { recursive: true, force: true })
 })
 
@@ -86,6 +96,34 @@ function totals(result: Awaited<ReturnType<typeof scan>>) {
 function deny() {
   throw Object.assign(new Error('Access denied'), { code: 'EACCES' })
 }
+
+it('retains a verified observation that grows past the bound during a read and retries it', async () => {
+  const file = await publish(a, 'growing', 3)
+  const initial = await scan()
+  await publish(a, 'growing', 5)
+  faults.afterHandleStat = async (path) => {
+    if (path === file) {
+      faults.afterHandleStat = undefined
+      await writeFile(file, ' '.repeat(65537))
+    }
+  }
+  expect(totals(await scan(initial.processedFiles))).toEqual({ growing: 3 })
+  const row = {
+    sessionId: 'growing',
+    turnId: 'one',
+    eventKey: 'growing',
+    timestamp: '2026-02-01T10:00:00Z',
+    cwd: a,
+    model: 'test',
+    inputTokens: 7,
+    outputTokens: 0,
+    cachedInputTokens: 0,
+    reasoningOutputTokens: 0,
+    totalTokens: 7
+  }
+  await writeFile(file, JSON.stringify(row))
+  expect(totals(await scan(initial.processedFiles))).toEqual({ growing: 7 })
+})
 
 it('keeps mirrored rows when the directory changes during enumeration or during file reads', async () => {
   await publish(a, 'old', 2)
@@ -202,7 +240,15 @@ it('retains the last verified totals from a corrupt database while another home 
   expect(afterScan.length).toBe(broken.length)
   expect(afterScan.equals(broken)).toBe(true)
   const olderCache = initial.processedFiles.map(
-    ({ ledgerHomes: _ledgerHomes, readingRoster: _readingRoster, ...row }) => ({
+    ({
+      ledgerHomes: _ledgerHomes,
+      readingRoster: _readingRoster,
+      readingHomes: _readingHomes,
+      timeZone: _timeZone,
+      recoverySources: _recoverySources,
+      recoveryReading: _recoveryReading,
+      ...row
+    }) => ({
       ...row,
       integrity: vibeUsageHash(
         JSON.stringify([row.id, row.fingerprint, row.sessions, row.dailyAggregates, row.cursor])

@@ -2,10 +2,13 @@ import { lstat, mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/prom
 import type * as Fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { wslGatedDirectoryNames } from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsProcessOperations } from '../native-chat/transcript-filesystem/process/wsl-transcript-fs-process-operations'
 import { readVibeSessionReadings } from './session-readings'
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 6, 1) }))
+afterEach(() => vi.useRealTimers())
 
 const yielded = vi.hoisted(() => ({ entries: 0 }))
 vi.mock('node:fs/promises', async (original) => {

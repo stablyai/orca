@@ -125,10 +125,14 @@ export async function readLegacyObservation(
       return row
     }
   } catch (error) {
-    if (isVibeSourceAccessDenied(error) || isDefinitiveAbsence(error)) {
+    if (
+      error instanceof FileTooLargeError ||
+      isVibeSourceAccessDenied(error) ||
+      isDefinitiveAbsence(error)
+    ) {
       return null
     }
-    if (!(error instanceof FileTooLargeError) && !isVibeSourceFileError(error)) {
+    if (!isVibeSourceFileError(error)) {
       throw error
     }
   }
