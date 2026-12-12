@@ -15,6 +15,7 @@ import {
   resolveDocumentTheme
 } from './document-theme'
 import { browserColorProbe } from './plugin-theme-tokens'
+import { syncTitleBarOverlayColors } from '../chrome/sync-title-bar-overlay-colors'
 import {
   resolvePaintedTheme,
   synthesizeTerminalAppTheme,
@@ -88,6 +89,7 @@ export function useAppThemePaint(): AppThemePaintState {
     if (theme) {
       // Why the painted mode: Match Terminal may show a terminal theme of the other mode.
       applyDocumentTheme(dark ? 'dark' : 'light')
+      syncTitleBarOverlayColors()
     }
   }, [theme, dark])
 
@@ -96,6 +98,7 @@ export function useAppThemePaint(): AppThemePaintState {
     // Why theme too: contrast is checked against the built-ins of the current mode.
     if (ready && theme) {
       appPainted.current = applyPluginAppTheme(appTheme)
+      syncTitleBarOverlayColors()
     }
   }, [appTheme, ready, theme, dark])
 

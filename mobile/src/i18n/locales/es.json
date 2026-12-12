@@ -238,7 +238,7 @@
       "offline": "Sin conexión",
       "fontAndSize": "Fuente y tamaño",
       "keyRow": "Fila de teclas",
-      "leaveAppFooter": "El tamaño de teléfono evita que las herramientas de CLI se redibujen.",
+      "leaveAppFooter": "El temporizador restaura el tamaño de escritorio.",
       "noComputers": "Aún no hay equipos emparejados.",
       "pinchFooter": "Pellizca en una terminal para cambiar el tamaño.",
       "reorderKeys": "Reordenar teclas",
@@ -254,7 +254,7 @@
       "predictiveEchoStyleDim": "Atenuado",
       "predictiveEchoStyleNone": "Ninguno",
       "typingHeading": "Escritura",
-      "predictiveEchoFooter": "El eco local predictivo muestra los caracteres escritos al instante en conexiones lentas. Las contraseñas y pantallas con cursor oculto permanecen ocultas.",
+      "predictiveEchoFooter": "Muestra lo escrito sin esperar al host.",
       "predictiveEcho": "Eco local predictivo",
       "predictiveEchoStyle": "Estilo del texto predicho"
     },
@@ -2148,6 +2148,23 @@
       "viewedFile": "{{path}} visto"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} actualizaciones",
+        "memoryUpdated": "Memoria actualizada",
+        "toolAdded": "Herramienta agregada",
+        "importDone": "Importación finalizada",
+        "ran": "Ejecutado",
+        "automationCreated": "Automatización creada",
+        "automationUpdated": "Automatización actualizada",
+        "waitOver": "Espera finalizada"
+      },
+      "botRequest": {
+        "asked": "Le preguntó a",
+        "handedTo": "Se lo pasó a"
+      },
+      "clientAsk": {
+        "pairedComputer": "Equipo emparejado"
+      },
       "slashCommandDescriptions": {
         "newChat": "Iniciar un chat nuevo",
         "compactContext": "Compactar el contexto de la conversación",
@@ -4806,7 +4823,6 @@
       "voice": "Voz"
     },
     "nativeChatSettingsScreen": {
-      "defaultViewFooter": "Para cambiar una sola sesión, mantenla pulsada y usa su menú.",
       "openInChat": "Abrir sesiones de agentes en el chat"
     },
     "menuScreen": {
@@ -4815,7 +4831,7 @@
     },
     "nativeChatText": {
       "heading": "TEXTO",
-      "footer": "Pellizca en un chat para cambiarlo; se guarda aquí.",
+      "footer": "Pellizca el chat para ajustar el texto.",
       "size": "Tamaño del texto",
       "sizeDefault": "Predeterminado",
       "sizePoints": "{{size}} pt",
@@ -4830,10 +4846,7 @@
       "spacingCompact": "Compacto",
       "spacingDefault": "Predeterminado",
       "spacingRelaxed": "Amplio",
-      "reset": "Restablecer ajustes de texto",
-      "previewQuestion": "¿Por qué es inestable la prueba de reanudación?",
-      "previewTools": "Se leyeron 3 archivos · Se ejecutó pnpm test",
-      "previewAnswer": "La prueba espera a `setTimeout(0)` mientras el flujo aún se está vaciando, así que solo pasa cuando el vaciado gana."
+      "reset": "Restablecer ajustes de texto"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "No se pudo cargar la configuración de entrega. Vuelve a abrir esta pantalla para reintentarlo.",
