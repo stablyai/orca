@@ -1,0 +1,163 @@
+import { mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import * as path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { discardStagedChanges } from './discard-staged-changes'
+
+describe('discardStagedChanges', () => {
+  let repo: string
+
+  const git = (...args: string[]): string =>
+    execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
+  const read = (relativePath: string): Promise<string> =>
+    readFile(path.join(repo, relativePath), 'utf8')
+  const exists = (relativePath: string): boolean => existsSync(path.join(repo, relativePath))
+  const write = async (relativePath: string, content: string): Promise<void> => {
+    await mkdir(path.dirname(path.join(repo, relativePath)), { recursive: true })
+    await writeFile(path.join(repo, relativePath), content)
+  }
+  const commitAll = (): void => {
+    git('add', '-A')
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'initial')
+  }
+  const status = (): string => git('-c', 'core.quotePath=false', 'status', '--porcelain')
+
+  beforeEach(async () => {
+    repo = await mkdtemp(path.join(tmpdir(), 'orca-discard-staged-'))
+    git('init', '--quiet')
+    git('config', 'core.autocrlf', 'false')
+  })
+
+  afterEach(async () => {
+    await rm(repo, { recursive: true, force: true })
+  })
+
+  it('only unstages a file that also has unstaged edits, keeping the working copy', async () => {
+    await write('file.txt', 'initial\n')
+    commitAll()
+    await write('file.txt', 'staged\n')
+    git('add', 'file.txt')
+    await write('file.txt', 'staged\nplus unstaged edit\n')
+
+    await expect(discardStagedChanges(repo, ['file.txt'])).resolves.toEqual({
+      keptWorktreePaths: ['file.txt']
+    })
+    expect(await read('file.txt')).toBe('staged\nplus unstaged edit\n')
+    expect(git('show', ':file.txt')).toBe('initial\n')
+  })
+
+  it('matches workspace-relative paths when the workspace is a repository subdirectory', async () => {
+    await write('sub/clean.txt', 'initial\n')
+    await write('sub/edited.txt', 'initial\n')
+    commitAll()
+    await write('sub/clean.txt', 'staged\n')
+    await write('sub/edited.txt', 'staged\n')
+    git('add', '-A')
+    await write('sub/edited.txt', 'staged\nplus unstaged edit\n')
+
+    await expect(
+      discardStagedChanges(path.join(repo, 'sub'), ['clean.txt', 'edited.txt'])
+    ).resolves.toEqual({ keptWorktreePaths: ['edited.txt'] })
+    expect(await read('sub/clean.txt')).toBe('initial\n')
+    expect(await read('sub/edited.txt')).toBe('staged\nplus unstaged edit\n')
+    expect(git('show', ':sub/edited.txt')).toBe('initial\n')
+    expect(status()).toBe(' M sub/edited.txt\n')
+  })
+
+  // Windows reports creation time as ctime, so a full stat check cannot see this edit there either.
+  it.skipIf(process.platform === 'win32')(
+    'keeps a same-size unstaged edit that core.checkStat=minimal would miss',
+    async () => {
+      const past = new Date('2020-01-01T00:00:00Z')
+      await write('file.txt', 'aaaa\n')
+      commitAll()
+      await write('file.txt', 'bbbb\n')
+      await utimes(path.join(repo, 'file.txt'), past, past)
+      git('add', 'file.txt')
+      // A new inode keeps the edit visible to a full stat check without waiting for ctime to move.
+      await write('file.txt.next', 'cccc\n')
+      await utimes(path.join(repo, 'file.txt.next'), past, past)
+      await rename(path.join(repo, 'file.txt.next'), path.join(repo, 'file.txt'))
+      git('config', 'core.checkStat', 'minimal')
+
+      await expect(discardStagedChanges(repo, ['file.txt'])).resolves.toEqual({
+        keptWorktreePaths: ['file.txt']
+      })
+      expect(await read('file.txt')).toBe('cccc\n')
+      expect(git('show', ':file.txt')).toBe('aaaa\n')
+    }
+  )
+
+  it('undoes a staged rename when both paths are selected', async () => {
+    await write('old name.txt', 'content\n')
+    commitAll()
+    git('mv', 'old name.txt', 'new name.txt')
+
+    await discardStagedChanges(repo, ['new name.txt', 'old name.txt'])
+    expect(await read('old name.txt')).toBe('content\n')
+    expect(exists('new name.txt')).toBe(false)
+    expect(status()).toBe('')
+  })
+
+  it('keeps the edited side of a staged rename and restores the other', async () => {
+    await write('old.txt', 'content\n')
+    commitAll()
+    git('mv', 'old.txt', 'new.txt')
+    await write('new.txt', 'content\nedited after the rename\n')
+
+    await expect(discardStagedChanges(repo, ['new.txt', 'old.txt'])).resolves.toEqual({
+      keptWorktreePaths: ['new.txt']
+    })
+    expect(await read('old.txt')).toBe('content\n')
+    expect(await read('new.txt')).toBe('content\nedited after the rename\n')
+    expect(status()).toBe('?? new.txt\n')
+  })
+
+  it('removes a staged new file without unstaged edits and keeps one with them', async () => {
+    await write('base.txt', 'base\n')
+    commitAll()
+    await write('clean-new.txt', 'clean\n')
+    await write('edited-new.txt', 'staged\n')
+    git('add', 'clean-new.txt', 'edited-new.txt')
+    await write('edited-new.txt', 'staged\nplus unstaged edit\n')
+
+    await expect(discardStagedChanges(repo, ['clean-new.txt', 'edited-new.txt'])).resolves.toEqual({
+      keptWorktreePaths: ['edited-new.txt']
+    })
+    expect(exists('clean-new.txt')).toBe(false)
+    expect(await read('edited-new.txt')).toBe('staged\nplus unstaged edit\n')
+    expect(status()).toBe('?? edited-new.txt\n')
+  })
+
+  it('keeps an untracked file that sits at a staged deletion', async () => {
+    await write('file.txt', 'committed\n')
+    commitAll()
+    git('rm', '--cached', '--quiet', 'file.txt')
+    await write('file.txt', 'untracked replacement\n')
+
+    await expect(discardStagedChanges(repo, ['file.txt'])).resolves.toEqual({
+      keptWorktreePaths: ['file.txt']
+    })
+    expect(await read('file.txt')).toBe('untracked replacement\n')
+    expect(git('ls-files', '--', 'file.txt')).toBe('file.txt\n')
+  })
+
+  it('keeps ignored files that sit at staged deletions', async () => {
+    await write('.env', 'committed\n')
+    await write('build/out.js', 'committed\n')
+    commitAll()
+    await write('.gitignore', '.env\nbuild/\n')
+    git('rm', '--cached', '--quiet', '.env', 'build/out.js')
+    await write('.env', 'local edit\n')
+    await write('build/out.js', 'local edit\n')
+
+    await expect(discardStagedChanges(repo, ['.env', 'build/out.js'])).resolves.toEqual({
+      keptWorktreePaths: ['.env', 'build/out.js']
+    })
+    expect(await read('.env')).toBe('local edit\n')
+    expect(await read('build/out.js')).toBe('local edit\n')
+    expect(git('ls-files', '--', '.env', 'build/out.js')).toBe('.env\nbuild/out.js\n')
+  })
+})

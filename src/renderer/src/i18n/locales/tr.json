@@ -16918,7 +16918,6 @@
             "cc474e0b8c": "Notlar",
             "e131cd7128": "Kaynak Kontrolü yalnızca Git repository'leri için kullanılabilir",
             "c07b236287": "Değişiklikleri görüntülemek için bir çalışma alanı seçin",
-            "a5e5a11090": "Tüm değişiklikler geri alınamadı — geri alma işleminden önce dosyalar stage'den çıkarılamadı",
             "8a5ba6a988": "Commit diff'i yüklenemedi",
             "fe5bd1a610": "{{value0}} oluşturuluyor...",
             "812cb992ee": "{{value0}} üzerinde aç",
@@ -17531,7 +17530,6 @@
               "discard": {
                 "confirmation": {
                   "2ae5a785b3": "Tüm stage edilmemiş değişiklikler geri alınsın mı?",
-                  "ddf36f291c": "Bu, tüm stage edilmiş değişiklikleri unstage edip geri alır. Stage edilmiş yeni dosyalar silinir. Bu geri alınamaz.",
                   "5ddd8cac7f": "Tüm stage edilmiş değişiklikler geri alınsın mı?",
                   "d4df3a61df": "\"{{value0}}\" üzerindeki değişiklikler geri alınsın mı?",
                   "5c0bdbc4cb": "\"{{value0}}\" geri yüklensin mi?",

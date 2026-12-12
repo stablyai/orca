@@ -1,3 +1,4 @@
+import { NO_MODULE_EXPORTS } from './ecmascript-module-exports'
 import { queries, type NavigationRequest, type QueryName } from './navigation-queries'
 
 type Pending = { resolve: (value: unknown) => void; fail: () => void }
@@ -78,8 +79,8 @@ export const findLinkedJsxTagRangesInText = query('findLinkedJsxTagRangesInText'
 export const findAllDefinitionsInText = query('findAllDefinitionsInText', [])
 export const findIdentifierOccurrencesInText = query('findIdentifierOccurrencesInText', [])
 export const isIdentifierAtPosition = query('isIdentifierAtPosition', false)
-export const findDefaultExportInText = query('findDefaultExportInText', [])
 export const findDefinitionsInText = query('findDefinitionsInText', [])
+export const readModuleExports = query('readModuleExports', NO_MODULE_EXPORTS)
 
 export const scanSameFileDefinitions = query('scanSameFileDefinitions', {
   sites: [],
