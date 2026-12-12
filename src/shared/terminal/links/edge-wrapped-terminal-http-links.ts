@@ -1,4 +1,4 @@
-import { isWindowsAbsolutePathLike } from './cross-platform-path'
+import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 import { TERMINAL_HTTP_URL_MAX_LENGTH } from './terminal-http-link-limits'
 import { translateLineWithColumns, type WrappedLogicalLine } from './wrapped-terminal-link-ranges'
 import type { TerminalLinkBuffer, TerminalLinkBufferLine } from './terminal-link-buffer'
@@ -11,8 +11,7 @@ const EMPTY_LABEL_ROW_PATTERN = /^[^\s:][^:]*:$/
 const LABEL_WITH_SPACING_ROW_PATTERN = /^[^\s:][^:]*:\s/
 const NON_BLANK_ROW_PATTERN = /\S/
 const SINGLE_TOKEN_ROW_PATTERN = /^ *\S+\s*$/
-const HANGING_INDENT_REMAINDER_PATTERN = /^\s+\S/
-const URL_WRAP_REMAINDER_PREFIX_PATTERN = /^[/?#&=%]/
+const URL_CONTINUATION_PUNCTUATION_PATTERN = /^[/?#&=%]/
 
 function maxEdgeWrappedHttpRows(lineLength: number, padding: number): number {
   // Width-2 cells give at least floor(columns / 2) characters per continued row; add two fragment rows to bound scanning by URL length.
@@ -89,7 +88,6 @@ function findHttpSchemeIndex(text: string): number {
   return -1
 }
 
-
 function isNonUrlContinuationRow(
   nextRow: TrimmedTranslatedLine,
   padding: number,
@@ -125,28 +123,55 @@ function urlFragmentFromTranslatedRow(
   }
 }
 
+function urlHasStartedItsPath(url: string): boolean {
+  return /^https?:\/\/[^/?#]+[/?#]/i.test(url)
+}
+
+function isPowerShellFormatListHangingIndent(
+  row: TrimmedTranslatedLine,
+  nextRow: TrimmedTranslatedLine,
+  padding: number,
+  urlText: string
+): boolean {
+  const schemeIndex = findHttpSchemeIndex(row.text)
+  const remainder = nextRow.text.slice(padding)
+  return (
+    schemeIndex > row.padding &&
+    LABEL_WITH_SPACING_ROW_PATTERN.test(row.text.slice(row.padding, schemeIndex)) &&
+    nextRow.padding === schemeIndex &&
+    nextRow.padding === padding &&
+    remainder.length > 0 &&
+    !/\s/.test(remainder) &&
+    !URL_CONTINUATION_PUNCTUATION_PATTERN.test(remainder) &&
+    urlHasStartedItsPath(urlText)
+  )
+}
+
 function rowsCanContinueAtTerminalEdge(
   row: TrimmedTranslatedLine,
   nextRow: TrimmedTranslatedLine,
   padding: number,
-  rightPadding: number
+  rightPadding: number,
+  urlText: string
 ): boolean {
-  if (rightPadding > 0 && !row.hasWrittenRightPadding) {
-    return false
-  }
   // A cursor-positioned label is not continuation evidence even after an edge-ending URL.
   if (isNonUrlContinuationRow(nextRow, padding, rightPadding)) {
     return false
   }
-  // PowerShell wraps with a hard newline, so the first row often misses the edge.
-  // Join a hanging indent, or a / ? & # % = remainder only when the URL looks cut off.
-  // A complete `.../` next to `/usr/...` is a following path, not a wrap.
-  const nextRemainder = nextRow.text.trimStart()
+  // Format-List alignment plus an unwritten padded cell identifies PowerShell's hard-newline value continuation.
   if (
-    HANGING_INDENT_REMAINDER_PATTERN.test(nextRow.text) ||
-    (URL_WRAP_REMAINDER_PREFIX_PATTERN.test(nextRemainder) && !row.text.endsWith('/'))
+    rightPadding > 0 &&
+    !row.hasWrittenRightPadding &&
+    isPowerShellFormatListHangingIndent(row, nextRow, padding, urlText)
   ) {
     return true
+  }
+  // Other hard-newline continuations need an ended authority and terminal-edge evidence.
+  if (rightPadding > 0 && !row.hasWrittenRightPadding) {
+    return false
+  }
+  if (!urlHasStartedItsPath(urlText)) {
+    return false
   }
   if (nextRow.padding !== padding) {
     return false
@@ -246,14 +271,19 @@ export function buildEdgeWrappedHttpLogicalLineCandidates(
           getTranslatedLine(rowY - 1)!,
           translated,
           continuationPadding,
-          rightPadding
+          rightPadding,
+          text
         )
       ) {
         break
       }
       const fragmentStartIndex =
         rowY === startY ? schemeIndex : line.isWrapped ? 0 : continuationPadding
-      const fragment = urlFragmentFromTranslatedRow(translated, fragmentStartIndex, rowY > startY)
+      const fragment = urlFragmentFromTranslatedRow(
+        translated,
+        fragmentStartIndex,
+        rowY > startY && !line.isWrapped
+      )
       if (!fragment.text) {
         break
       }

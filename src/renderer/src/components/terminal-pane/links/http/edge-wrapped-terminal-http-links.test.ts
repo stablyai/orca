@@ -7,16 +7,28 @@ const COLS = 40
 const WIDE_GLYPH = '界'
 const openUrlMock = vi.fn()
 
-function makeBufferLine(content: string, cols = COLS): IBufferLine {
-  return makeBufferLineFromCells(
+function makeBufferLine(
+  content: string,
+  cols = COLS,
+  isWrapped = false,
+  unwrittenFinalCell = false
+): IBufferLine {
+  const line = makeBufferLineFromCells(
     Array.from(content, (text) => ({ text, width: text === WIDE_GLYPH ? 2 : 1 })),
-    cols
+    cols,
+    isWrapped
   )
+  return unwrittenFinalCell
+    ? (Object.assign(line, {
+        getCell: (column: number) => (column === cols - 1 ? { getChars: () => '' } : undefined)
+      }) as IBufferLine)
+    : line
 }
 
 function makeBufferLineFromCells(
   cells: { text: string; width: number }[],
-  cols = COLS
+  cols = COLS,
+  isWrapped = false
 ): IBufferLine {
   const columns: number[] = []
   let column = 0
@@ -36,7 +48,7 @@ function makeBufferLineFromCells(
   columns.push(column)
 
   return {
-    isWrapped: false,
+    isWrapped,
     length: cols,
     translateToString: (
       _trimRight?: boolean,
@@ -370,15 +382,16 @@ describe('edge-wrapped terminal HTTP links', () => {
     expect(openUrlMock).toHaveBeenCalledWith(new URL(url).toString())
   })
 
-  it('joins a URL split across two PowerShell lines before opening', () => {
+  it('joins an edge-wrapped URL across PowerShell hard-newline rows', () => {
     const cols = 80
-    const firstRow = 'https://example.com/orca-14291/wrapped-url-part-one'
+    const prefix = 'https://example.com/orca-14291/'
+    const firstRow = `${prefix}${'a'.repeat(cols - prefix.length)}`
     const continuationRow = '/wrapped-url-part-two'
     const expectedUrl = `${firstRow}${continuationRow}`
     const rows = [makeBufferLine(firstRow, cols), makeBufferLine(continuationRow, cols)]
     const buffer = { getLine: (y: number) => rows[y] }
 
-    expect(firstRow.length).toBeLessThan(cols)
+    expect(firstRow).toHaveLength(cols)
     expect(
       openHttpLinkAtBufferPosition(buffer, { x: firstRow.indexOf('https') + 8, y: 1 }, cols, {
         worktreeId: 'wt-1',
@@ -401,13 +414,21 @@ describe('edge-wrapped terminal HTTP links', () => {
 
   it('joins a PowerShell Format-List hanging-indent URL remainder', () => {
     const cols = 80
-    const firstRow = `DocumentationUri : https://example.com/docs/${'lear'.padEnd(cols - 44, 'n')}`
-    const continuationRow = `${' '.repeat(19)}ning-powershell/guide.md`
-    const expectedUrl = `https://example.com/docs/${'lear'.padEnd(cols - 44, 'n')}ning-powershell/guide.md`
-    const rows = [makeBufferLine(firstRow, cols), makeBufferLine(continuationRow, cols)]
+    const padding = 2
+    const label = 'DocumentationUri : '
+    const urlPrefix = 'https://example.com/docs/'
+    const firstRowPrefix = `${' '.repeat(padding)}${label}${urlPrefix}`
+    const urlRemainder = 'lear'.padEnd(cols - padding - 1 - firstRowPrefix.length, 'n')
+    const firstRow = `${firstRowPrefix}${urlRemainder}`
+    const continuationRow = `${' '.repeat(padding + label.length)}ning-powershell/guide.md`
+    const expectedUrl = `${urlPrefix}${urlRemainder}ning-powershell/guide.md`
+    const rows = [
+      makeBufferLine(firstRow, cols, false, true),
+      makeBufferLine(continuationRow, cols)
+    ]
     const buffer = { getLine: (y: number) => rows[y] }
 
-    expect(firstRow).toHaveLength(cols)
+    expect(firstRow).toHaveLength(cols - padding - 1)
     expect(
       openHttpLinkAtBufferPosition(buffer, { x: firstRow.indexOf('https') + 8, y: 1 }, cols, {
         worktreeId: 'wt-1',
@@ -416,6 +437,46 @@ describe('edge-wrapped terminal HTTP links', () => {
     ).toBe(true)
     expect(openUrlMock).toHaveBeenCalledOnce()
     expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
+  })
+
+  it.each([
+    ['https://example.com/docs/', '  summary available', 'https://example.com/docs/'],
+    ['https://example.com/docs', '/usr/bin', 'https://example.com/docs'],
+    ['https://trusted.example', '  @attacker.example/', 'https://trusted.example/']
+  ])(
+    'does not join unrelated hard-newline content after %s',
+    (firstRow, secondRow, expectedUrl) => {
+      const rows = [makeBufferLine(firstRow), makeBufferLine(secondRow)]
+      const buffer = { getLine: (y: number) => rows[y] }
+
+      expect(
+        openHttpLinkAtBufferPosition(buffer, { x: firstRow.indexOf('https') + 8, y: 1 }, COLS, {
+          worktreeId: 'wt-1',
+          modifierHeld: true
+        })
+      ).toBe(true)
+      expect(openUrlMock).toHaveBeenCalledOnce()
+      expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
+    }
+  )
+
+  it('preserves a space at the start of an xterm soft-wrapped row', () => {
+    const cols = 80
+    const prefix = 'DocumentationUri : https://example.com/docs/'
+    const firstRow = `${prefix}${'a'.repeat(cols - prefix.length)}`
+    const rows = [makeBufferLine(firstRow, cols), makeBufferLine(' next-word', cols, true)]
+    const buffer = { getLine: (y: number) => rows[y] }
+
+    expect(
+      openHttpLinkAtBufferPosition(buffer, { x: firstRow.indexOf('https') + 8, y: 1 }, cols, {
+        worktreeId: 'wt-1',
+        modifierHeld: true
+      })
+    ).toBe(true)
+    expect(openUrlMock).toHaveBeenCalledOnce()
+    expect(openUrlMock).toHaveBeenCalledWith(
+      `https://example.com/docs/${'a'.repeat(cols - prefix.length)}`
+    )
   })
 
   it('does not glue a mid-row URL to a next-line Windows path', () => {
