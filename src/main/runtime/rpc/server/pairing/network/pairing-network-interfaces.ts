@@ -65,14 +65,6 @@ export async function getPairingNetworkInterfaces(
   const result: NetworkInterface[] = []
   const interfaces = networkInterfaces()
   const hasHyperVInterface = Object.keys(interfaces).some((name) => /^vEthernet /i.test(name))
-  // Unknown default route cannot attest vEthernet reachability.
-  const defaultRouteInterfaceNames = hasHyperVInterface
-    ? await getDefaultRouteInterfaceNames()
-    : new Set<string>()
-  const normalizedDefaultRouteInterfaceNames =
-    defaultRouteInterfaceNames === null
-      ? null
-      : new Set([...defaultRouteInterfaceNames].map((name) => name.toLowerCase()))
 
   for (const [name, addrs] of Object.entries(interfaces)) {
     for (const addr of addrs ?? []) {
@@ -92,9 +84,6 @@ export async function getPairingNetworkInterfaces(
       result.push({
         name,
         address: addr.address,
-        ...(normalizedDefaultRouteInterfaceNames?.has(name.toLowerCase())
-          ? { hasDefaultRoute: true }
-          : {}),
         ...(!isTailnetPairingInterface({ name, address: addr.address }) &&
         isTunnelPairingInterface(name, addr.mac)
           ? { tunnel: true }
@@ -102,7 +91,44 @@ export async function getPairingNetworkInterfaces(
       })
     }
   }
-  return result.sort((a, b) => rankInterface(a) - rankInterface(b))
+  // Ask only when the answer can change the ranking: vEthernet reachability, or a tie the bonus breaks.
+  const defaultRouteInterfaceNames =
+    hasHyperVInterface || hasRankTie(result) ? await getDefaultRouteInterfaceNames() : null
+  const normalizedDefaultRouteInterfaceNames =
+    defaultRouteInterfaceNames === null
+      ? null
+      : new Set([...defaultRouteInterfaceNames].map((name) => name.toLowerCase()))
+  return result
+    .map((iface) =>
+      normalizedDefaultRouteInterfaceNames?.has(iface.name.toLowerCase())
+        ? { ...iface, hasDefaultRoute: true }
+        : iface
+    )
+    .sort((a, b) => rankInterface(a) - rankInterface(b))
+}
+
+/** The route bonus only decides anything when the best non-Tailscale candidates rank equal. */
+function hasRankTie(interfaces: readonly NetworkInterface[]): boolean {
+  // A bridge is dropped before selection, so it can neither win the rank nor stand in for Tailscale.
+  const advertisable = interfaces.filter(
+    (iface) => !iface.tunnel && !isVirtualBridgeInterface(iface.name)
+  )
+  // A Tailscale address wins every tie at rank 0, so the bonus cannot change the advertised one.
+  if (advertisable.some((iface) => isTailnetPairingInterface(iface))) {
+    return false
+  }
+  let best = Number.POSITIVE_INFINITY
+  let bestCount = 0
+  for (const iface of advertisable) {
+    const rank = rankInterface(iface)
+    if (rank < best) {
+      best = rank
+      bestCount = 1
+    } else if (rank === best) {
+      bestCount += 1
+    }
+  }
+  return bestCount > 1
 }
 
 function rankInterface(iface: NetworkInterface): number {
