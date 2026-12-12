@@ -54,7 +54,8 @@ export function isCodeViewTab(state: AppState, file: OpenFile): boolean {
     stored !== undefined && views.includes(stored)
       ? stored
       : getDefaultMarkdownViewMode(target, state.settings?.markdownDefaultViewMode)
-  return views.length === 0 || view === 'source'
+  // Split mounts the same shared Monaco model beside the preview.
+  return views.length === 0 || view === 'source' || view === 'split'
 }
 
 export function editorModelSiblingTabs(state: AppState, file: OpenFile): OpenFile[] {
