@@ -34150,7 +34150,15 @@
       "newPrompt": "New prompt: “{{prompt}}”",
       "unknownProject": "an unknown project",
       "automationNewWorkspaces": "Automation {{id}}: a new workspace of {{project}} each run, on {{schedule}}.",
-      "automationInWorkspace": "Automation {{id}}: in {{project}} / {{workspace}}, on {{schedule}}."
+      "automationInWorkspace": "Automation {{id}}: in {{project}} / {{workspace}}, on {{schedule}}.",
+      "field": {
+        "name": "name",
+        "prompt": "prompt",
+        "schedule": "schedule",
+        "timezone": "timezone",
+        "enabled": "enabled"
+      },
+      "fieldListSeparator": ", "
     },
     "catalog": {
       "managedByTeam": "Managed by your team",

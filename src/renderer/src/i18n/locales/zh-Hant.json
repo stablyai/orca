@@ -34055,7 +34055,15 @@
       "newPrompt": "新提示詞：「{{prompt}}」",
       "unknownProject": "未知專案",
       "automationNewWorkspaces": "自動化 {{id}}：依 {{schedule}} 執行，每次在 {{project}} 的新工作區中執行。",
-      "automationInWorkspace": "自動化 {{id}}：在 {{project}} / {{workspace}} 中依 {{schedule}} 執行。"
+      "automationInWorkspace": "自動化 {{id}}：在 {{project}} / {{workspace}} 中依 {{schedule}} 執行。",
+      "field": {
+        "name": "名稱",
+        "prompt": "提示詞",
+        "schedule": "排程",
+        "timezone": "時區",
+        "enabled": "啟用狀態"
+      },
+      "fieldListSeparator": "、"
     },
     "catalog": {
       "managedByTeam": "由你的團隊管理",
