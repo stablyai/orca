@@ -2265,6 +2265,8 @@
       "editMemory": "Edit",
       "addMemoryPlaceholder": "Remember something new…",
       "memoryEmpty": "No facts saved yet.",
+      "memoryNoMatch": "No memory matches your search.",
+      "searchMemory": "Search memory",
       "memoryAlreadySaved": "That fact is already in memory.",
       "memoryNoFact": "Add some words first.",
       "saving": "Saving…",
