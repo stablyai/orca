@@ -27,6 +27,7 @@ import { deliverTerminalAgentLaunchPrompt } from './agent-launch-terminal-prompt
 import { AgentLaunchSessionAlreadyExistsError } from '../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { withLaunchAccount } from '../../../orchestration/db/launch-accounts/launch-claude-account-lookup'
 import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
 import { paneIdentity } from '../../../terminal/identity/runtime-terminal-pane-identity'
 import {
@@ -64,7 +65,8 @@ export function agentLaunchSurfaceFactory(
       tabId,
       withoutPrompt,
       firstMessage,
-      signal
+      signal,
+      claudeAccountId
     }) => {
       const sessionId = requested ?? createOrcaSessionId(randomUUID)
       const supported = supportedStructuredSeedOptions(
@@ -91,38 +93,48 @@ export function agentLaunchSurfaceFactory(
         (withoutPrompt === true &&
           context.clientCapabilities?.includes(AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY) ===
             true)
-      const created = await createStructuredAgentSessionForWorktree({
-        runtime: context.runtime,
-        ensureHost: async () => {
-          await context.runtime.ensureStructuredAgentSessionHost()
-          return requireInstalledHost()
-        },
-        caller: operationCallerKey
-          ? { callerKey: operationCallerKey }
-          : structuredCallerFor(context),
-        envelope: {
-          sessionId,
-          clientOperationId:
-            attachOperationId ?? createStructuredAgentSessionOperationId(randomUUID),
-          expectedRuntimeFence: null,
-          // prepare supplies the host fingerprint; this id was host-minted, so no client create-intent conflict needs checking.
-          payloadFingerprint: ''
-        },
-        worktree: `id:${worktreeId}`,
-        agent,
-        person: callerTabPerson(context.callerScope),
-        stampsActsFor: true,
-        author: chatAuthorOf(context.callerScope),
-        ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
-        ...(seeded ? { options: seeded } : {}),
-        ...(tabId ? { tabId } : {}),
-        ...(atRest ? { atRest: true as const } : {}),
-        ...(firstMessage ? { firstMessage } : {}),
-        ...(signal ? { signal } : {}),
-        activate:
-          !callerPresentsSurface &&
-          (presentation === undefined || (presentation === 'focused' && movesHostWindow))
-      })
+      const createChat = (assertBound: () => void) =>
+        createStructuredAgentSessionForWorktree({
+          runtime: context.runtime,
+          ensureHost: async () => {
+            await context.runtime.ensureStructuredAgentSessionHost()
+            const host = requireInstalledHost()
+            assertBound()
+            return host
+          },
+          caller: operationCallerKey
+            ? { callerKey: operationCallerKey }
+            : structuredCallerFor(context),
+          envelope: {
+            sessionId,
+            clientOperationId:
+              attachOperationId ?? createStructuredAgentSessionOperationId(randomUUID),
+            expectedRuntimeFence: null,
+            // prepare supplies the host fingerprint; this id was host-minted, so no client create-intent conflict needs checking.
+            payloadFingerprint: ''
+          },
+          worktree: `id:${worktreeId}`,
+          agent,
+          person: callerTabPerson(context.callerScope),
+          stampsActsFor: true,
+          author: chatAuthorOf(context.callerScope),
+          ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
+          ...(seeded ? { options: seeded } : {}),
+          ...(tabId ? { tabId } : {}),
+          ...(atRest ? { atRest: true as const } : {}),
+          ...(firstMessage ? { firstMessage } : {}),
+          ...(signal ? { signal } : {}),
+          activate:
+            !callerPresentsSurface &&
+            (presentation === undefined || (presentation === 'focused' && movesHostWindow))
+        })
+      const created = await withLaunchAccount(
+        context.runtime,
+        sessionId,
+        claudeAccountId,
+        createChat,
+        requested !== undefined
+      )
       if (!created.ok) {
         // A caller-named session conflict must surface to that caller, never downgrade to terminal.
         if (requested && created.refusal.code === 'agent_session_conflict') {
@@ -196,7 +208,9 @@ export function agentLaunchSurfaceFactory(
         ...(viewMode ? { viewMode } : {}),
         ...(accountEnv ? { accountEnv: { ...accountEnv } } : {}),
         ...(presentation && (!movesHostWindow || !hasEarlyTab || presentation === 'background')
-          ? { presentation: movesHostWindow ? presentation : ('background' as const) }
+          ? {
+              presentation: movesHostWindow ? presentation : ('background' as const)
+            }
           : {}),
         ...(hasEarlyTab || !movesHostWindow ? { surfaceOwner: false as const } : {}),
         ...(earlyTab
@@ -216,7 +230,10 @@ export function agentLaunchSurfaceFactory(
         throw new AgentLaunchTabClosedError()
       }
       if (startupDraft && typeof context.runtime.deliverStartupDraft === 'function') {
-        context.runtime.deliverStartupDraft(terminal.handle, { agent, content: startupDraft })
+        context.runtime.deliverStartupDraft(terminal.handle, {
+          agent,
+          content: startupDraft
+        })
       }
       return {
         handle: terminal.handle,

@@ -93,6 +93,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'claudeAccountFolderMissing',
     /** The selected Claude account's folder could not be set up. */
     'claudeAccountSetupFailed',
+    /** A bot's own Claude account is signed out or removed; it never falls back to another. */
+    'claudeBotAccountUnavailable',
     /** Codex's System Default ~/.codex was missing when a shared server would start in it. */
     'codexSystemHomeMissing',
     /** Settings → Agents → Command names no program this host can run. */

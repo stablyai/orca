@@ -18,6 +18,7 @@ import {
   isOrcaSessionId
 } from '../../../../shared/agent-session/identity/orca-session-address'
 import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { botClaudeAccountLabel } from '../../../../shared/bots/bot-claude-account'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
   clearedInto,
@@ -66,8 +67,13 @@ const BOT_CHATS_METHOD = defineMethod({
     const asking = botShareScopeOf(context)
       ? undefined
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
+    // The owner's account names stay off a teammate's copy.
+    const claudeAccount = botShareScopeOf(context)
+      ? null
+      : botClaudeAccountLabel(bot, runtime.requireStore().getSettings())
     return {
       bot: bot.name,
+      ...(claudeAccount ? { claudeAccount } : {}),
       chats: await readBotChats(runtime, bot, asking ?? null, params.all ?? false)
     }
   }

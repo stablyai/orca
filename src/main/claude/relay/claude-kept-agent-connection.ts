@@ -107,8 +107,14 @@ export function claudeChatConnectionOpener(
   /** App-bound grants and ephemeral runs end with this app, outside the daemon. */
   {
     appBoundGrants,
-    options
-  }: { appBoundGrants?: true; options?: { persistSession?: boolean } } = {}
+    options,
+    freshSpawnRefusal
+  }: {
+    appBoundGrants?: true
+    options?: { persistSession?: boolean }
+    /** Answers instead of a new agent: only a kept one may run this launch. */
+    freshSpawnRefusal?: Error
+  } = {}
 ): (
   launch: ClaudeStreamJsonLaunch,
   handlers: ClaudeStreamJsonConnectionHandlers
@@ -120,10 +126,14 @@ export function claudeChatConnectionOpener(
     traceRelayFallback('its session is ephemeral')
   }
   const appBound = appBoundGrants || ephemeral ? (true as const) : undefined
-  return async (launch, handlers) =>
+  return async (launch, handlers) => {
     // A kept agent is reattached whatever this launch's grants: it carries the ones it started with.
-    (await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)) ??
-    open(appBound ? launch : { ...launch, relayChatKey: chatKey }, handlers)
+    const kept = await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)
+    if (kept || !freshSpawnRefusal) {
+      return kept ?? open(appBound ? launch : { ...launch, relayChatKey: chatKey }, handlers)
+    }
+    throw freshSpawnRefusal
+  }
 }
 
 /** The agent had already ended, or the daemon answered with a refusal; a lost reply proves nothing. */
