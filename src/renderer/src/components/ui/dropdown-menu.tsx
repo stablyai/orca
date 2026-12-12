@@ -14,6 +14,7 @@ import { MENU_SURFACE_CLASS } from './menu-surface'
 import { SECURITY_SURFACE_CLASS } from './security-surface'
 import {
   MENU_ITEM_INDICATOR_CLASS,
+  MENU_SEGMENT_ITEM_CLASS,
   MENU_LABEL_CLASS,
   MENU_SHORTCUT_CLASS,
   MENU_SUB_TRIGGER_CHEVRON_CLASS,
@@ -139,7 +140,8 @@ function DropdownMenuItem({
   /** `launch`: rows in the shared agent menu; at least 36px tall in either density.
    *  `combobox`: 32px rows matching the Project combobox menu (e.g. cascaded Add project flyout).
    *  `sortable`: compact drag-handle rows that lift while `data-dragging` is set.
-   *  `account-row` / `account-row-action`: an account row and its inline action; the row's wrapper draws one fill for both. */
+   *  `account-row` / `account-row-action`: an account row and its inline action; the row's wrapper draws one fill for both.
+   *  `icon` (20px header action) and `flush` (edge-to-edge panel row, ring inset and rounded): 2px keyboard focus ring, as the fill alone is faint. */
   variant?:
     | 'default'
     | 'destructive'
@@ -149,6 +151,8 @@ function DropdownMenuItem({
     | 'create'
     | 'account-row'
     | 'account-row-action'
+    | 'icon'
+    | 'flush'
   density?: MenuDensity
 }) {
   const rowDensity = useMenuDensity(density)
@@ -162,6 +166,8 @@ function DropdownMenuItem({
         'data-[variant=combobox]:h-8 data-[variant=combobox]:px-2.5 data-[variant=combobox]:py-0',
         'data-[variant=create]:rounded-[7px] data-[variant=create]:px-2 data-[variant=create]:py-1.5 data-[variant=create]:text-[12px] data-[variant=create]:leading-5 data-[variant=create]:font-medium',
         'data-[variant=account-row]:min-h-9 data-[variant=account-row]:rounded-[8px] data-[variant=account-row]:focus:bg-transparent data-[variant=account-row]:data-[current=true]:bg-transparent dark:data-[variant=account-row]:focus:bg-transparent',
+        'data-[variant=icon]:size-5 data-[variant=icon]:justify-center data-[variant=icon]:p-0 data-[variant=icon]:in-data-keyboard-focus:focus-visible:ring-2 data-[variant=icon]:focus-visible:ring-ring',
+        'data-[variant=flush]:w-full data-[variant=flush]:cursor-pointer data-[variant=flush]:rounded-none data-[variant=flush]:px-3.5 data-[variant=flush]:py-2.5 data-[variant=flush]:after:pointer-events-none data-[variant=flush]:after:absolute data-[variant=flush]:after:inset-x-2 data-[variant=flush]:after:inset-y-1 data-[variant=flush]:after:rounded-md data-[variant=flush]:after:ring-inset data-[variant=flush]:after:ring-ring data-[variant=flush]:in-data-keyboard-focus:focus-visible:after:ring-2',
         'data-[variant=account-row-action]:gap-1 data-[variant=account-row-action]:px-2.5 data-[variant=account-row-action]:text-xs data-[variant=account-row-action]:font-medium data-[variant=account-row-action]:focus:bg-transparent dark:data-[variant=account-row-action]:focus:bg-transparent',
         className
       )}
@@ -210,27 +216,37 @@ function DropdownMenuRadioItem({
   children,
   density,
   indicator = 'dot',
+  variant = 'default',
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.RadioItem> & {
   density?: MenuDensity
   indicator?: 'dot' | 'check'
+  /** `segment`: one option of a segmented control; the checked option fills instead of a dot. */
+  variant?: 'default' | 'segment'
 }) {
   const rowDensity = useMenuDensity(density)
+  const segment = variant === 'segment'
   return (
     <DropdownMenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
-      className={cn(menuIndicatorItemVariants({ density: rowDensity }), className)}
+      data-variant={variant}
+      className={cn(
+        segment ? MENU_SEGMENT_ITEM_CLASS : menuIndicatorItemVariants({ density: rowDensity }),
+        className
+      )}
       {...props}
     >
-      <span className={MENU_ITEM_INDICATOR_CLASS}>
-        <DropdownMenuPrimitive.ItemIndicator>
-          {indicator === 'check' ? (
-            <CheckIcon className="size-3.5" />
-          ) : (
-            <CircleIcon className="size-2 fill-current" />
-          )}
-        </DropdownMenuPrimitive.ItemIndicator>
-      </span>
+      {segment ? null : (
+        <span className={MENU_ITEM_INDICATOR_CLASS}>
+          <DropdownMenuPrimitive.ItemIndicator>
+            {indicator === 'check' ? (
+              <CheckIcon className="size-3.5" />
+            ) : (
+              <CircleIcon className="size-2 fill-current" />
+            )}
+          </DropdownMenuPrimitive.ItemIndicator>
+        </span>
+      )}
       {children}
     </DropdownMenuPrimitive.RadioItem>
   )

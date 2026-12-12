@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type React from 'react'
+import { TOOLTIP_DELAY_MS } from '@/components/ui/tooltip'
 
-const CREATE_ROW_TOOLTIP_DELAY_MS = 600
 const CREATE_ROW_TOOLTIP_SKIP_DELAY_MS = 300
 
 /** A touch or held button is a press or drag, not hover intent. */
@@ -87,7 +87,7 @@ export function useCreateRowHoverTooltip(): {
     openTimer.current = setTimeout(() => {
       openTimer.current = null
       show(index)
-    }, CREATE_ROW_TOOLTIP_DELAY_MS)
+    }, TOOLTIP_DELAY_MS)
   }
 
   const press = (): void => {

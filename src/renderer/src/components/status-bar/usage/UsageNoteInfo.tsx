@@ -1,28 +1,25 @@
 import React from 'react'
 import { Info } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
+import { useMenuRowKeyboardHighlight } from './use-menu-row-keyboard-highlight'
+import { useExclusiveUsageTooltip } from './use-exclusive-usage-tooltip'
 
 /** Decorative info icon; the owning menu item carries the note through aria-describedby. */
 export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
   const iconRef = React.useRef<HTMLSpanElement>(null)
   const [hoverOpen, setHoverOpen] = React.useState(false)
-  const [keyboardOpen, setKeyboardOpen] = React.useState(false)
   const [pinned, setPinned] = React.useState(false)
-  const [menuEl, setMenuEl] = React.useState<HTMLElement | null>(null)
+  const {
+    highlighted: keyboardOpen,
+    clear: clearKeyboardOpen,
+    item,
+    menu: menuEl
+  } = useMenuRowKeyboardHighlight(iconRef)
 
-  // Why: a menu item holds focus while highlighted, so the row's own focus drives the keyboard case.
   React.useEffect(() => {
-    const item = iconRef.current?.closest<HTMLElement>('[role="menuitem"]')
     if (!item) {
       return
     }
-    setMenuEl(item.closest<HTMLElement>('[role="menu"]'))
-    const onFocus = (): void => setKeyboardOpen(isKeyboardOrVirtualFocus())
-    if (document.activeElement === item) {
-      onFocus()
-    }
-    const onBlur = (): void => setKeyboardOpen(false)
     // Why: a click whose press and release straddle the icon boundary lands on the row and must not select it.
     let downOnIcon = false
     let upOnIcon = false
@@ -52,8 +49,6 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
         event.stopPropagation()
       }
     }
-    item.addEventListener('focus', onFocus)
-    item.addEventListener('blur', onBlur)
     item.addEventListener('pointerdown', onPointerDown, true)
     item.addEventListener('pointerup', onPointerUp, true)
     item.addEventListener('pointercancel', resetPress, true)
@@ -62,8 +57,6 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
     item.addEventListener('keydown', resetPress, true)
     item.addEventListener('click', onClick, true)
     return () => {
-      item.removeEventListener('focus', onFocus)
-      item.removeEventListener('blur', onBlur)
       item.removeEventListener('pointerdown', onPointerDown, true)
       item.removeEventListener('pointerup', onPointerUp, true)
       item.removeEventListener('pointercancel', resetPress, true)
@@ -71,9 +64,9 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
       item.removeEventListener('keydown', resetPress, true)
       item.removeEventListener('click', onClick, true)
     }
-  }, [])
+  }, [item])
 
-  // Why: a pinned note ends on any press elsewhere, so only one stays pinned across rows.
+  // Why: a pinned note ends on any press elsewhere or on arrow navigation to another row.
   React.useEffect(() => {
     if (!pinned) {
       return
@@ -83,19 +76,44 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
         setPinned(false)
       }
     }
-    const unpin = (): void => setPinned(false)
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        setPinned(false)
+      }
+    }
     document.addEventListener('pointerdown', onPointerDown, true)
-    // Why: a wheel-scrolled roster moves the row away from a pinned note.
-    menuEl?.addEventListener('scroll', unpin, true)
+    document.addEventListener('keydown', onKeyDown, true)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true)
-      menuEl?.removeEventListener('scroll', unpin, true)
+      document.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [pinned, menuEl])
+  }, [pinned])
+
+  // Why: a wheel-scrolled roster moves the row away from a pinned or hovered note.
+  React.useEffect(() => {
+    if (!menuEl || !(pinned || hoverOpen)) {
+      return
+    }
+    const close = (): void => {
+      setPinned(false)
+      setHoverOpen(false)
+    }
+    menuEl.addEventListener('scroll', close, true)
+    return () => menuEl.removeEventListener('scroll', close, true)
+  }, [pinned, hoverOpen, menuEl])
+
+  const open = pinned || hoverOpen || keyboardOpen
+  const closeAll = (): void => {
+    setPinned(false)
+    setHoverOpen(false)
+    clearKeyboardOpen()
+  }
+  useExclusiveUsageTooltip(open, closeAll)
 
   return (
-    <Tooltip open={pinned || hoverOpen || keyboardOpen} onOpenChange={setHoverOpen}>
-      <TooltipTrigger asChild>
+    <Tooltip open={open} onOpenChange={setHoverOpen}>
+      {/* Why no describedby: the row already describes the note; a second link would announce it twice. */}
+      <TooltipTrigger asChild aria-describedby={undefined}>
         <span
           ref={iconRef}
           aria-hidden
@@ -106,7 +124,11 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
           onClick={(event) => {
             event.preventDefault()
             event.stopPropagation()
-            setPinned((value) => !value)
+            if (pinned) {
+              closeAll()
+            } else {
+              setPinned(true)
+            }
           }}
           className="-m-[6px] flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
         >
@@ -121,11 +143,9 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
         wrap="normal"
         onEscapeKeyDown={(event) => {
           // Why: Esc closes the note first and leaves the menu open.
-          if (pinned || hoverOpen || keyboardOpen) {
+          if (open) {
             event.preventDefault()
-            setPinned(false)
-            setHoverOpen(false)
-            setKeyboardOpen(false)
+            closeAll()
           }
         }}
         className="max-w-[min(240px,var(--radix-tooltip-content-available-width))]"

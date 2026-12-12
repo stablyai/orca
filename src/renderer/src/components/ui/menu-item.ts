@@ -72,6 +72,10 @@ export const menuIndicatorItemVariants = cva(
   }
 )
 
+/** Matches the small segmented control; arrow keys reach it because it stays a menu item. */
+export const MENU_SEGMENT_ITEM_CLASS =
+  'flex-1 cursor-pointer rounded-sm px-2.5 py-0.5 text-center text-xs text-muted-foreground outline-hidden transition-colors select-none hover:text-foreground focus:text-foreground in-data-keyboard-focus:focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[state=checked]:bg-accent data-[state=checked]:font-medium data-[state=checked]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-40'
+
 export const MENU_ITEM_INDICATOR_CLASS =
   'pointer-events-none absolute left-2.5 flex size-3.5 items-center justify-center'
 
