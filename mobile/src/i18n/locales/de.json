@@ -5734,7 +5734,12 @@
       "status": "Status",
       "team": "Team",
       "updated": "Aktualisiert",
-      "updatedSortDescription": "Neueste Aktivität zuerst"
+      "updatedSortDescription": "Neueste Aktivität zuerst",
+      "giteaOpenDescription": "Offene Issues und Pull Requests",
+      "giteaAssignedDescription": "Offene Issues und Pull Requests, die dir zugewiesen sind",
+      "giteaCreatedDescription": "Von dir erstellte offene Issues und Pull Requests",
+      "giteaClosedDescription": "Geschlossene Issues und Pull Requests",
+      "giteaDescription": "Issues und Pull Requests"
     },
     "pickerProjection": {
       "allRepos": "Alle Repos",
@@ -5900,7 +5905,8 @@
       "noGitLabTasks": "Keine GitLab-Aufgaben",
       "noJiraTasks": "Keine Jira-Aufgaben",
       "noLinearTasks": "Keine Linear-Aufgaben",
-      "reportedSubtitle": "Von dir gemeldete ungelöste Issues"
+      "reportedSubtitle": "Von dir gemeldete ungelöste Issues",
+      "noGiteaTasks": "Keine Gitea-Aufgaben"
     },
     "tasksCreateDrawers": {
       "connect": "Verbinden",
@@ -6086,6 +6092,9 @@
       "partialLoadFailed_other": "{{failed}} von {{count}} Repositorys konnten nicht geladen werden.",
       "localHooks": "lokale Hooks",
       "repositoryHooks": "Repository-Hooks"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Gitea-Aufgaben konnten nicht geladen werden"
     }
   },
   "terminal": {
