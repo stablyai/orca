@@ -7,6 +7,9 @@ import {
   EMPTY_AGENT_STATUS_REFRESHES,
   initDraftInternalState,
   prepareAcceptedAgentStatusCommit,
+  recordUnwrappedStatusHandle,
+  UNWRAP_STATUS_HANDLE,
+  unwrapAcceptedAgentStatuses,
   type AcceptedAgentStatusInternalState,
   type AcceptedAgentStatusOwnerHead
 } from './accepted-agent-status-commit'
@@ -55,17 +58,20 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       sessionTabIndex.journal.cursor()
     )
   }
+  [UNWRAP_STATUS_HANDLE](): void {
+    void this.#internal
+    recordUnwrappedStatusHandle(this)
+  }
+  static unwrap(value: AcceptedAgentStatuses): AcceptedAgentStatuses | null {
+    return unwrapAcceptedAgentStatuses(value, AcceptedAgentStatuses.isRealInstance)
+  }
   /** Returns true only for genuine, unproxied AcceptedAgentStatuses instances. */
   static isRealInstance(value: unknown): value is AcceptedAgentStatuses {
     return value !== null && typeof value === 'object' && #internal in value
   }
-  /** Trusted static owner check immune to caller Proxy method overrides. */
   static sameOwner(left: AcceptedAgentStatuses, right: AcceptedAgentStatuses): boolean {
-    return (
-      AcceptedAgentStatuses.isRealInstance(left) &&
-      AcceptedAgentStatuses.isRealInstance(right) &&
-      left.#rows === right.#rows
-    )
+    const ok = AcceptedAgentStatuses.isRealInstance
+    return ok(left) && ok(right) && left.#rows === right.#rows
   }
   /** Trusted static freshness check reading #internal directly without caller method dispatch. */
   static captureTrustedFreshness(value: AcceptedAgentStatuses): () => boolean {
@@ -209,7 +215,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   *replacementsSince(offset: number): IterableIterator<AgentStatusReplacement> {
     const { operations } = this.#internal
     for (let index = offset; index < operations.length; index++) {
-      yield operations[index]
+      yield [operations[index][0], operations[index][1]]
     }
   }
   stagedKeys(): IterableIterator<string> {
@@ -222,8 +228,8 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     }
     const changes: AgentStatusChange[] = []
     for (const key of pending.keys()) {
-      const previous = this.#rows.get(key),
-        current = this.get(key)
+      const previous = this.#rows.get(key)
+      const current = this.get(key)
       if (previous !== current || moved.has(key)) {
         changes.push({ paneKey: key, previous, current })
       }

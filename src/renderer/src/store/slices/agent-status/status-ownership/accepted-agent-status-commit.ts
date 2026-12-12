@@ -7,6 +7,42 @@ import {
 } from './accepted-agent-status-session-tab-index'
 
 export const EMPTY_AGENT_STATUS_REFRESHES: readonly string[] = []
+export const UNWRAP_STATUS_HANDLE = Symbol('unwrapAcceptedAgentStatuses')
+
+let unwrappedStatusHandle: unknown = null
+
+export function recordUnwrappedStatusHandle(handle: unknown): void {
+  unwrappedStatusHandle = handle
+}
+
+/** Unwraps a forwarding Proxy to its genuine instance via an unforgeable private-symbol side channel. */
+export function unwrapAcceptedAgentStatuses<T extends object>(
+  value: T,
+  isReal: (candidate: unknown) => candidate is T
+): T | null {
+  if (isReal(value)) {
+    return value
+  }
+  if (value === null || typeof value !== 'object') {
+    return null
+  }
+  const previous = unwrappedStatusHandle
+  unwrappedStatusHandle = null
+  let found: T | null = null
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: probing internal unwrap symbol on caller-provided status handle.
+    const probe = (value as unknown as Record<symbol, unknown>)[UNWRAP_STATUS_HANDLE]
+    if (typeof probe === 'function') {
+      Reflect.apply(probe, value, [])
+      found = isReal(unwrappedStatusHandle) ? unwrappedStatusHandle : null
+    }
+  } catch {
+    found = null
+  } finally {
+    unwrappedStatusHandle = previous
+  }
+  return found
+}
 
 export type AcceptedAgentStatusOwnerHead = {
   titleRevision: number
@@ -67,7 +103,8 @@ export function prepareAcceptedAgentStatusCommit(args: {
   baseSessionRev: number
 }): () => void {
   const { internal, rows, sessionTabIndex, ownerHead, changes, baseTitleRev, baseSessionRev } = args
-  const operations = internal.operations.slice()
+  // Copy into independent internal tuples so caller mutations to external tuples cannot affect finalization.
+  const operations = internal.operations.map(([key, value]) => [key, value] as const)
   const opTabIds = operations.map(([, v]) => (v?.providerSession?.id ? sessionTabIdOf(v) : null))
   const revisionDelta =
     changes.length > 0

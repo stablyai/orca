@@ -41,6 +41,10 @@ export function createAgentStatusTransactionOwner() {
       return captureAgentStatusView(state)
     },
     stage(current: AppState, next: AppState): StagedAgentStatusDraft {
+      const unwrapped = AcceptedAgentStatuses.unwrap(next.agentStatusByPaneKey)
+      if (unwrapped !== null && unwrapped !== next.agentStatusByPaneKey) {
+        next.agentStatusByPaneKey = unwrapped
+      }
       const incoming = next.agentStatusByPaneKey
       const isIncomingFresh = AcceptedAgentStatuses.captureTrustedFreshness(incoming)
       const { statuses, fullResync } = normalizeAgentStatuses(current, next)
