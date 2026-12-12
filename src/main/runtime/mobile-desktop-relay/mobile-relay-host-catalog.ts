@@ -15,6 +15,8 @@ import { coarsenRelayedWorktreePsRows } from '../rpc/workspace-client-views/work
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { getWorkspaceSessionTabActivityIds } from '../../../shared/workspace-session/workspace-session-tab-activity'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
+import type { ActiveWorkspaceContext } from '../terminal/wait/active-worktree-context-fallback'
+import { worktreeMetaIdentityKey } from '../../../shared/worktree/identity'
 import { announceRowChanges, refreshRelayedRows } from './mobile-relay-host-rows-reads'
 import type { ServerReadsInParts } from './server-reads-in-parts'
 import { normalizePairedServerRow } from '../../../shared/sidebar-list/feed-facts/paired-server-rows'
@@ -77,12 +79,7 @@ export type ServerWorktreeRows = {
 }
 
 /** A paired server's workspace as the plugin host's active-workspace context needs it. */
-export type PairedWorkspaceContext = {
-  worktreeId: string
-  path: string
-  branch: string
-  displayName: string
-}
+export type PairedWorkspaceContext = ActiveWorkspaceContext
 
 /** The phones' own floor between row reads, so reused rows are never older than a poll's would be. */
 export const RELAYED_ROWS_REUSE_MS = 3_000
@@ -182,8 +179,11 @@ export class MobileRelayHostCatalog {
       const row = normalizePairedServerRow(hostId, raw)
       if (row && (row.worktreeId === worktreeId || worktreeIdentityKey(row.worktreeId) === key)) {
         const displayName = [row.displayName, row.path].find((label) => label.trim().length > 0)
+        const { worktreeId: id, instanceId } = row
+        const identityKey = worktreeMetaIdentityKey(id, { instanceId, hostId })
         return {
-          worktreeId: row.worktreeId,
+          worktreeId: id,
+          ...(identityKey ? { identityKey } : {}),
           path: row.path,
           branch: row.branch,
           displayName: displayName?.trim() ?? ''
