@@ -208,13 +208,7 @@ export function useWorktreeContextMenuModel({
     },
     t
   )
-  const {
-    hasParentLink,
-    hasAnyContextLineage,
-    cyclicLineageIds,
-    validParent,
-    eligibleParentCount
-  } = useMenuLineageParent({
+  const lineageParent = useMenuLineageParent({
     menuOpen,
     worktree,
     activeContextWorktrees,
@@ -224,7 +218,7 @@ export function useWorktreeContextMenuModel({
     worktreeLineageById,
     workspaceLineageByChildKey
   })
-  const validParentWorktreeId = validParent?.id ?? null
+  const validParentWorktreeId = lineageParent.validParent?.id ?? null
 
   const setMenuOpenState = useCallback(
     (open: boolean) => {
@@ -316,7 +310,7 @@ export function useWorktreeContextMenuModel({
     subtreeSleepableWorktrees,
     statusesForWorktree,
     updateWorktreeMeta,
-    validParent,
+    validParent: lineageParent.validParent,
     worktree
   })
   const { handleOpenParentPicker, handleParentPickerOpenChange, openPendingParentPicker } =
@@ -361,6 +355,7 @@ export function useWorktreeContextMenuModel({
 
   return {
     ...commands,
+    ...lineageParent,
     showsUnread,
     activeContextWorktrees,
     batchDeleteWorktrees,
@@ -371,20 +366,16 @@ export function useWorktreeContextMenuModel({
     contextMenuOpenedAtRef,
     contextWorkspaceStatus,
     createGroupDialogOpen,
-    cyclicLineageIds,
     deleteLabel,
     deletingContext,
     deletingSubtree,
     developerMenuRevealed,
-    eligibleParentCount,
     effectiveSelectedWorktrees,
     folderWorkspaceId,
     handleCloseAutoFocus,
     handleOpenParentPicker,
     handleParentPickerOpenChange,
     handleRemoveParentLink,
-    hasAnyContextLineage,
-    hasParentLink,
     isDeleting,
     isMultiContext,
     lineageDescendantCount,
