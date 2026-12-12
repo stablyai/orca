@@ -374,4 +374,70 @@ describe('placeAbsoluteTab for cross-workspace read-only preview tabs', () => {
     })
     expect(movedLog).toEqual({ kind: 'move', route: logRoute })
   })
+
+  it('keeps a read-only preview tab in place instead of colliding when the holding workspace already has the same file open', async () => {
+    usePluginPanelsStore.setState({ plugins: [makePngBytesPlugin()], fetchStatus: 'ready' })
+    const pngRoute = siblingRoute('/srv/repo-b/photo.png', 'photo.png')
+    const stateWithHolderTab = {
+      ...STATE,
+      openFiles: [
+        {
+          id: 'wt-repo-b::runtime:env-linux::/srv/repo-b/photo.png',
+          filePath: '/srv/repo-b/photo.png',
+          relativePath: 'photo.png',
+          worktreeId: 'wt-repo-b',
+          runtimeEnvironmentId: 'env-linux',
+          language: 'plaintext',
+          isDirty: false,
+          mode: 'edit' as const
+        }
+      ]
+    }
+
+    // In-session reload with a live read-only preview grant keeps reading in place instead of colliding.
+    vi.mocked(findWorkspaceFileRoute).mockReturnValueOnce(pngRoute)
+    const liveReload = await placeAbsoluteTab({
+      state: stateWithHolderTab,
+      worktreeId: 'folder:fw-chat',
+      tab: {
+        worktreeId: 'folder:fw-chat',
+        filePath: '/srv/repo-b/photo.png',
+        terminalArtifactGrantId: 'grant-live',
+        readOnly: true
+      },
+      executionHostId: 'runtime:env-linux',
+      readTarget: READ_TARGET,
+      runtimeEnvironmentId: 'env-linux'
+    })
+    expect(liveReload).toEqual({ kind: 'read' })
+
+    // Restored read-only preview tab also stays in place via read-only grant when holder tab already exists.
+    vi.mocked(findWorkspaceFileRoute).mockReturnValueOnce(pngRoute)
+    vi.mocked(grantRestoredHostFile).mockResolvedValueOnce({
+      grantId: 'grant-restored',
+      readOnly: false,
+      byteLength: 3_000_000,
+      binary: true
+    })
+    const restoredReload = await placeAbsoluteTab({
+      state: stateWithHolderTab,
+      worktreeId: 'folder:fw-chat',
+      tab: {
+        worktreeId: 'folder:fw-chat',
+        filePath: '/srv/repo-b/photo.png',
+        readOnly: true
+      },
+      executionHostId: 'runtime:env-linux',
+      readTarget: READ_TARGET,
+      runtimeEnvironmentId: 'env-linux'
+    })
+    expect(restoredReload).toEqual({
+      kind: 'grant',
+      grantId: 'grant-restored',
+      readOnly: true,
+      byteLength: 3_000_000,
+      binary: true,
+      pairing: 7
+    })
+  })
 })

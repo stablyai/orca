@@ -20,6 +20,7 @@ import {
   isSshWorkspaceGrantRefusal
 } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
 import { hasActiveBytesCustomEditorForFile } from '@/store/plugins/file-editors/plugin-custom-editors'
+import { buildOwnedEditorFileId } from '@/store/slices/editor/file-ids/editor-file-ids'
 import { getFileExplorerOperationOwnerFromState } from '@/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
 import { fileExplorerOwnerReadOnly } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
 import { grantRestoredHostFile } from './restored-host-file-grant'
@@ -41,6 +42,23 @@ type AbsoluteTabPlacementArgs = {
   executionHostId: ExecutionHostId
   readTarget: RuntimeClientTarget
   runtimeEnvironmentId: string | undefined
+}
+
+function hasHoldingWorkspaceTabCollision(
+  state: AppState,
+  filePath: string,
+  targetWorktreeId: string,
+  runtimeEnvironmentId: string
+): boolean {
+  const targetRuntime = runtimeEnvironmentId.trim() || null
+  const targetId = buildOwnedEditorFileId(filePath, targetWorktreeId, targetRuntime)
+  return state.openFiles.some(
+    (file) =>
+      file.id === targetId ||
+      (file.filePath === filePath &&
+        file.worktreeId === targetWorktreeId &&
+        (file.runtimeEnvironmentId?.trim() || null) === targetRuntime)
+  )
 }
 
 function shouldClearPreviewReadOnlyOnMove(
@@ -95,8 +113,20 @@ export async function placeAbsoluteTab(
     const hasBytesEditor = previewInPlace
       ? await hasActiveBytesCustomEditorForFile(tab.filePath)
       : false
+    const previewTargetCollides =
+      hasBytesEditor &&
+      tab.readOnly === true &&
+      tab.liveTail !== true &&
+      hasHoldingWorkspaceTabCollision(state, tab.filePath, route.worktreeId, runtimeEnvironmentId)
     if (tab.terminalArtifactGrantId) {
-      if (!(tab.readOnly === true && tab.liveTail !== true && hasBytesEditor)) {
+      if (
+        !(
+          tab.readOnly === true &&
+          tab.liveTail !== true &&
+          hasBytesEditor &&
+          !previewTargetCollides
+        )
+      ) {
         return { kind: 'read' }
       }
     } else if (await hostOpensGrantedFilesInPlace(readTarget.environmentId)) {
@@ -107,7 +137,7 @@ export async function placeAbsoluteTab(
         }
         if (
           previewInPlace &&
-          !hasBytesEditor &&
+          (!hasBytesEditor || previewTargetCollides) &&
           (await hostStreamsGrantedFiles(readTarget.environmentId))
         ) {
           return { ...granted, readOnly: true }
