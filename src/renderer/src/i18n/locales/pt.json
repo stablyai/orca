@@ -81,6 +81,7 @@
       "deleteUntrackedFileDescription": "Isso excluirá permanentemente este arquivo não rastreado. Essa ação não pode ser desfeita.",
       "deleteUntrackedFilesDescription_other": "Isso excluirá permanentemente estes {{count}} arquivos não rastreados. Essa ação não pode ser desfeita.",
       "deleteUntrackedFilesDescription_many": "Isso excluirá permanentemente estes {{count}} arquivos não rastreados. Essa ação não pode ser desfeita.",
+      "stagedDescription": "Isso reverterá as alterações preparadas e excluirá os novos arquivos preparados. Os arquivos que também têm alterações não preparadas são apenas removidos da preparação e mantêm essas alterações. Essa ação não pode ser desfeita.",
       "restoreStagedVersionDescription": "Isso restaurará a última versão preparada e descartará a exclusão. Essa ação não pode ser desfeita.",
       "unstagedChangesDescription": "Isso reverterá as alterações não preparadas neste arquivo. Essa ação não pode ser desfeita.",
       "unstagedSelectionIncludingUntrackedDescription": "Isso reverterá as alterações não preparadas e excluirá permanentemente quaisquer arquivos não rastreados nesta seleção. Essa ação não pode ser desfeita.",
@@ -2915,7 +2916,13 @@
         "title": "Linha de comando",
         "otherTerminals": "{{command}} em outros terminais",
         "skillTitle": "Skill do Orca para agentes",
-        "description": "Os terminais do próprio Orca já têm isso."
+        "description": "Os terminais do próprio Orca já têm isso.",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "O registro PATH do usuário do Windows só está disponível no Windows.",
+          "readKeyFailed": "O Orca não conseguiu ler a chave do registro PATH do usuário do Windows.",
+          "unsupportedFormat": "O valor do registro PATH do usuário do Windows tem um formato não suportado.",
+          "readValueFailed": "O Orca não conseguiu ler o valor do registro PATH do usuário do Windows."
+        }
       },
       "previewTabs": {
         "title": "Abas de prévia",
@@ -3171,14 +3178,6 @@
         "moved_one": "Moveu {{count}} linha antiga para memory/archive.md",
         "moved_other": "Moveu {{count}} linhas antigas para memory/archive.md",
         "moved_many": "Moveu {{count}} linhas antigas para memory/archive.md",
-        "reviewTitleNight": "Arrumação da noite passada",
-        "reviewTitle": "Última arrumação",
-        "learned": "Aprendeu dos chats",
-        "tidied": "Arrumado",
-        "undone": "Desfeito: o MEMORY.md voltou a ser como era antes desta arrumação.",
-        "undoNote": "Desfazer restaura o MEMORY.md como era antes desta arrumação, tudo de uma vez. As cópias nos arquivos de tópico e no arquivo morto permanecem.",
-        "undoAll": "Desfazer arrumação",
-        "openHistory": "Abrir histórico",
         "done": "Pronto",
         "nowRunning": "A arrumação já está em andamento.",
         "nowBusy": "Um chat ainda está trabalhando. Tente novamente quando terminar.",
@@ -3201,7 +3200,22 @@
         "whileRunning": "O Orca precisa estar em execução neste computador.",
         "tidying": "Arrumando…",
         "now": "Arrumar agora",
-        "undoStale": "Uma arrumação mais recente foi executada depois desta. Revise-a antes de desfazer."
+        "undoStale": "Uma arrumação mais recente foi executada depois desta. Revise-a antes de desfazer.",
+        "learnedCount_one": "Aprendeu {{count}} coisa",
+        "learnedCount_other": "Aprendeu {{count}} coisas",
+        "learnedCount_many": "Aprendeu {{count}} coisas",
+        "nothingLearned": "Nada novo aprendido",
+        "undoneMeta": "Desfeito · MEMORY.md voltou como estava",
+        "fromChatsAt_one": "De {{count}} chat · {{at}}",
+        "fromChatsAt_other": "De {{count}} chats · {{at}}",
+        "fromChatsAt_many": "De {{count}} chats · {{at}}",
+        "alsoTidied_one": "Também arrumou {{count}} linha",
+        "alsoTidied_other": "Também arrumou {{count}} linhas",
+        "alsoTidied_many": "Também arrumou {{count}} linhas",
+        "undoConfirmLead": "MEMORY.md volta a ficar como estava.",
+        "undoTip": "Restaura o MEMORY.md como era antes desta arrumação. As cópias nos arquivos de tópico e no arquivo morto permanecem.",
+        "undoAction": "Desfazer",
+        "showAll": "Mostrar tudo ({{count}})"
       },
       "teamDisabled": "Os bots foram desativados pela sua equipe.",
       "lookAround": {
@@ -4149,7 +4163,8 @@
       "upgradeUnavailable": "Este grupo não tem repositórios locais para atualizar.",
       "upgradeBannerTitle": "Atualizar para Projeto multirrepositório",
       "upgradeBannerDescription": "Converta este grupo de pastas em um único Projeto multirrepositório com worktrees coordenadas e Controle de código-fonte unificado. Seus hooks personalizados e espaços de trabalho são preservados.",
-      "upgradeButton": "Atualizar para Projeto multirrepositório"
+      "upgradeButton": "Atualizar para Projeto multirrepositório",
+      "upgradedToMultiRepoSessionRekeyWarning": "“{{name}}” foi atualizado para Projeto multirrepositório, mas os chats existentes ainda não puderam ser revinculados. Reinicie o Orca para concluir a vinculação."
     },
     "experimental": {
       "bunAotRuntime": {
@@ -4373,6 +4388,7 @@
         "continueRebaseNeedsNewerHost": "Continuar um rebase requer um Orca mais recente neste host. Atualize o Orca nesse host."
       },
       "runtimeGitWorkingTreeClient": {
+        "discardStagedNeedsNewerHost": "Para descartar com segurança as alterações preparadas, é necessária uma versão mais recente do Orca neste host. Atualize o Orca ou use Remover do stage e revise as alterações antes de descartar.",
         "resolveConflictNeedsNewerHost": "Para resolver conflitos, é necessária uma versão mais recente do Orca neste host. Atualize o Orca nesse host."
       },
       "bitbucket": {
@@ -4626,6 +4642,9 @@
           "removeProjectFailed": "Falha ao remover o projeto",
           "wslFilesystemBoundaryTitle": "Este projeto está armazenado em uma unidade Windows",
           "wslFilesystemBoundaryDescription": "O Git deste projeto é executado em {{distro}}, que acessa unidades Windows pela ponte de sistema de arquivos do WSL. Espere que o git seja cerca de 20x mais lento do que seria em uma cópia armazenada dentro de {{distro}}.",
+          "wslMappedDriveBoundaryTitle": "{{name}} são arquivos próprios de {{distro}}, abertos por meio de uma letra de unidade",
+          "wslMappedDriveBoundaryDescription": "{{drive}} é mapeado para {{distro}} por meio de um compartilhamento de rede. O Git deste projeto é executado em {{gitDistro}} por /mnt/{{letter}}, o que é lento e falha se essa unidade não estiver montada lá.",
+          "wslMappedDriveBoundaryNoHost": "Adicione-o a partir de \\\\wsl.localhost\\{{distro}} para executar o Git em seu próprio caminho.",
           "moveProjectFailed": "Não foi possível mover o projeto",
           "moveToGroupOtherHost": "Não foi possível mover o projeto para o grupo",
           "moveToGroupOtherHostDesc": "O computador em que este projeto é executado não tem este grupo. Um projeto só pode entrar em grupos salvos no seu próprio computador.",
@@ -5356,7 +5375,9 @@
         "chatOpenHideDetails": "Ocultar detalhes"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "Receitas de raiz provisionada não suportam sparse checkout."
+        "sparseCheckoutUnsupported": "Receitas de raiz provisionada não suportam sparse checkout.",
+        "hostLocalProjectUnsupported": "VMs efêmeras precisam de um projeto com um remoto Git de rede, como o GitHub. Adicione um a este repositório e tente novamente depois que o Orca verificar novamente, o que pode levar alguns minutos.",
+        "remoteIdentityPending": "O Orca ainda está verificando o remoto Git deste repositório. Tente novamente em instantes."
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "Esta worktree está oculta pelos filtros da barra lateral. O espaço de trabalho foi aberto, mas não é exibido em Espaços."
@@ -7492,6 +7513,10 @@
               "background": "segundo plano",
               "focus": "foco",
               "tab": "aba"
+            },
+            "linkPlacement": {
+              "split": "dividir",
+              "group": "grupo"
             },
             "terminalLinkActions": {
               "terminal": "terminal",
@@ -11536,6 +11561,12 @@
           "title": "Abrir links em segundo plano",
           "description": "Links do terminal, do chat e do markdown abrem no navegador sem tirar o foco de onde você clicou."
         },
+        "BrowserLinkPlacementSetting": {
+          "title": "Abrir links como",
+          "description": "“Dividir” abre o link ao lado do painel em que você clicou. “Aba” o abre como uma aba nesse painel.",
+          "split": "Dividir",
+          "tab": "Aba"
+        },
         "PluginKeybindingConsentPreview": {
           "worktree": "Somente em um espaço de trabalho"
         },
@@ -12850,7 +12881,8 @@
         },
         "PluginSettingsSection": {
           "reset": "Restaurar",
-          "title": "Configurações"
+          "title": "Configurações",
+          "resetSetting": "Redefinir {{title}} para o padrão"
         },
         "FontAutocomplete": {
           "installedFontsUnavailable": "Não foi possível listar as fontes instaladas. Digite qualquer nome de fonte instalada para usá-la."
@@ -13049,7 +13081,7 @@
             "cc474e0b8c": "Notas",
             "e131cd7128": "O Controle de Versão está disponível somente para repositórios Git",
             "c07b236287": "Selecione um espaço de trabalho para ver as alterações",
-            "a5e5a11090": "Falha ao descartar tudo — não foi possível remover os arquivos do stage antes de descartar",
+            "discardStagedFailed": "Não foi possível descartar as alterações preparadas",
             "8a5ba6a988": "Falha ao carregar o diff do commit",
             "fe5bd1a610": "Criando {{value0}}...",
             "812cb992ee": "Abrir em {{value0}}",
@@ -13178,6 +13210,9 @@
             "discardFailed_other": "Falha ao descartar {{count}} arquivos",
             "discardFailed_many": "Falha ao descartar {{count}} arquivos",
             "discardFailedWithSample": "{{error}} (por exemplo, {{paths}})",
+            "discardStagedKeptWorktree_one": "{{count}} arquivo removido da área de preparação sem alterar sua cópia de trabalho",
+            "discardStagedKeptWorktree_many": "{{count}} arquivos removidos da área de preparação sem alterar suas cópias de trabalho",
+            "discardStagedKeptWorktree_other": "{{count}} arquivos removidos da área de preparação sem alterar suas cópias de trabalho",
             "compareBaseCommitsAhead_one": "{{count}} commit adiante de {{ref}}",
             "compareBaseCommitsAhead_other": "{{count}} commits adiante de {{ref}}",
             "compareBaseCommitsAhead_many": "{{count}} commits adiante de {{ref}}",
@@ -13561,7 +13596,6 @@
               "discard": {
                 "confirmation": {
                   "2ae5a785b3": "Descartar todas as alterações unstaged?",
-                  "ddf36f291c": "Isso vai remover do stage e reverter todas as alterações staged. Novos arquivos staged serão excluídos. Isso não pode ser desfeito.",
                   "5ddd8cac7f": "Descartar todas as alterações staged?",
                   "d4df3a61df": "Descartar alterações em \"{{value0}}\"?",
                   "5c0bdbc4cb": "Restaurar \"{{value0}}\"?",
@@ -21157,24 +21191,14 @@
         },
         "cleanup": {
           "WorkspaceCleanupDialog": {
-            "3828408538": "Remover {{value0}}",
-            "e97e4580c7": "Sujo",
-            "9623a5107d": "Commits não enviados",
-            "e8b3741ff7": "Ignorado",
-            "a9957007eb": "Ignorar {{value0}}",
-            "bef0adef9b": "Branch",
             "bbb1ab6a6f": "Selecionar {{value0}}",
             "7eee951968": "Escaneando espaços de trabalho",
             "191f0bc98e": "Fechar",
-            "7f451a3e2c": "Não foi possível ignorar a sugestão de limpeza",
             "662b8ec3f8": "Falha na varredura de limpeza de espaços de trabalho",
-            "9cc26c019d": "Remover",
             "0e2d235c63": "Varredura de espaços de trabalho pronta",
             "4a35c08764": "Revisar",
             "47123d0108": "Coletando informações do espaço de trabalho. Você pode fechar isto e voltar depois.",
-            "archivedStatus": "Arquivado",
             "mergedStatus": "Mesclado",
-            "unchangedStatus": "Nenhum novo commit",
             "74f6c16279": "Voltar"
           },
           "backgroundRemoval": {
@@ -21185,24 +21209,9 @@
             "skippedPendingAncestor": "Ignorado porque um espaço de trabalho aninhado ainda não terminou de ser removido."
           },
           "candidateRow": {
-            "gitLabel": "Git",
-            "contextLabel": "Contexto",
-            "flagsLabel": "Flags",
-            "collapseDetails": "Recolher detalhes",
-            "expandDetails": "Expandir detalhes",
-            "cleanGit": "Git limpo",
-            "dirtyGit": "Git sujo",
             "unpushedCommits": "Commits não enviados",
-            "gitUnknown": "Git desconhecido",
-            "gitStatusUnknown": "Status do Git desconhecido",
-            "noUnpushedCommits": "Nenhum commit não enviado",
             "unpushedCommitsCount": "Commits não enviados: {{value0}}",
             "uncommittedChanges": "Alterações não commitadas",
-            "terminalTabsCount": "Abas de terminal: {{value0}}",
-            "editorTabsCount": "Abas de editor: {{value0}}",
-            "browserTabsCount": "Abas de navegador: {{value0}}",
-            "diffNotesCount": "Notas de diff: {{value0}}",
-            "completedAgentsCount": "Agentes concluídos: {{value0}}",
             "mainWorkspaceBlocker": "Espaço de trabalho principal",
             "folderProjectBlocker": "Projeto de pasta",
             "pinnedBlocker": "Fixado",
@@ -26290,202 +26299,22 @@
     },
     "workspace": {
       "cleanup": {
-        "presentation": {
-          "gitlabMergeRequestNumber": "MR #{{value0}}",
-          "githubPullRequestNumber": "PR #{{value0}}"
-        },
         "browse": {
-          "gitNotCheckedOffline": "Não verificado (host offline)",
-          "sortedByOldestActivity": "Atividade mais antiga primeiro",
-          "sortedByRecentActivity": "Atividade mais recente primeiro",
-          "sortedBy": "Ordenação: {{field}}",
-          "noSizes": "Nenhum tamanho de espaço de trabalho medido ainda.",
-          "noSizesDescription": "Os tamanhos aparecem após o uso de disco ser medido.",
-          "measureSizesTitle": "Verificar tamanhos dos espaços de trabalho",
-          "searchPlaceholder": "Pesquisar nome, repositório, branch, caminho, host",
+          "presetAll": "Todos",
+          "presetIdle": "Inativo 30d+",
+          "presetChanged": "Com alterações",
+          "sortOldest": "Mais antigos primeiro",
+          "sortNewest": "Mais recentes primeiro",
+          "shown": "Exibindo {{count}}",
+          "undeletable": "Não excluíveis: {{count}}",
           "searchLabel": "Pesquisar espaços de trabalho",
-          "filters": "Filtros",
-          "showingCount": "Exibindo {{value0}} de {{value1}}",
-          "clearFilters": "Limpar filtros",
-          "checkingGit": "Verificando status do git: {{value0}} restante(s)",
-          "facet": {
-            "git": "Git",
-            "review": "Revisão",
-            "ticket": "Tickets",
-            "location": "Localização",
-            "safety": "Segurança",
-            "activity": "Atividade",
-            "size": "Tamanho em disco",
-            "status": "Status do espaço de trabalho",
-            "agent": "Agente",
-            "context": "Contexto local"
-          },
-          "minAhead": "Commits adiante ≥",
-          "minBehind": "Commits atrás ≥",
-          "branchQuery": "Branch contém",
-          "prunable": "Removível",
-          "locked": "Bloqueado",
-          "reviewPresence": "PR / MR",
-          "reviewProvider": "Provedor",
-          "ticketPresence": "Ticket vinculado",
-          "host": "Host",
-          "repo": "Repositório",
-          "pathPrefix": "Caminho começa com",
-          "blockerMode": "Correspondência de bloqueio",
-          "blockerModeAny": "Tem algum",
-          "blockerModeNone": "Não tem nenhum",
-          "blockers": "Bloqueios",
-          "dismissed": "Ignorado",
-          "idleSignal": {
-            "lastVisited": "Não aberto",
-            "lastActivity": "Sem atividade",
-            "created": "Criado antes de"
-          },
-          "idleMinDays": "Inativo por pelo menos",
-          "days": "dias",
-          "neverVisited": "Nunca aberto",
-          "minSize": "Pelo menos",
-          "maxSize": "No máximo",
-          "includeUnsized": "Incluir espaços de trabalho não medidos",
-          "matchStatusless": "Incluir espaços de trabalho sem status",
-          "archived": "Arquivado",
-          "pinned": "Fixado",
-          "unread": "Não lido",
-          "comment": "Tem comentário",
-          "finishedAgents": "Agentes concluídos",
-          "contextPresence": "Abas abertas, terminais, comentários",
-          "completelyEmpty": "Nada a perder",
           "noWorkspaces": "Nenhum espaço de trabalho encontrado.",
           "noMatches": "Nenhum espaço de trabalho corresponde a estes filtros.",
-          "noMatchesDescription": "Todos os espaços de trabalho estão em uma lista — amplie uma faceta ou limpe os filtros.",
           "sortBy": "Ordenar por",
-          "sort": {
-            "lastActivity": "Última atividade",
-            "lastVisited": "Última abertura",
-            "created": "Criado",
-            "size": "Tamanho",
-            "name": "Espaço de trabalho",
-            "repo": "Repositório",
-            "path": "Caminho",
-            "host": "Host",
-            "workspaceStatus": "Status",
-            "agent": "Agente",
-            "git": "Git",
-            "ahead": "Adiante",
-            "behind": "Atrás",
-            "branch": "Branch",
-            "review": "Revisão",
-            "ticket": "Ticket",
-            "localContext": "Contexto aberto",
-            "blockerCount": "Bloqueios"
-          },
-          "git": {
-            "clean": "Limpo",
-            "dirty": "Alterações não commitadas",
-            "unpushed": "Commits não enviados",
-            "unknown": "Não verificado"
-          },
-          "agent": {
-            "working": "Trabalhando",
-            "permission": "Esperando por você",
-            "idle": "Inativo"
-          },
-          "review": {
-            "open": "Aberta",
-            "draft": "Rascunho",
-            "merged": "Mesclada",
-            "closed": "Encerrada",
-            "unknown": "Desconhecido",
-            "otherProvider": "Outro"
-          },
-          "ticket": {
-            "workItem": "Item de trabalho",
-            "linear": "Linear",
-            "issue": "Issue"
-          },
-          "triState": {
-            "any": "Qualquer",
-            "only": "Somente",
-            "exclude": "Excluir"
-          },
-          "presence": {
-            "any": "Qualquer",
-            "some": "Tem um",
-            "none": "Não tem nenhum"
-          },
-          "idleSignalField": "Sinal de inatividade",
-          "openWorkspaceNamed": "Abrir {{value0}}",
-          "openWorkspace": "Abrir espaço de trabalho",
-          "measuringSizesProgress": "Verificando {{value0}}/{{value1}}",
-          "measuringSizes": "Verificando tamanhos",
-          "measureSizesFailed": "Não foi possível verificar os tamanhos dos espaços de trabalho",
-          "gitStatusCheckFailed": "Falha na verificação do status do git",
-          "gitStatusUnverified": "Não foi possível verificar o status do git",
           "deleteAnyway": "Excluir assim mesmo",
-          "appliedFilters": "Filtros aplicados",
-          "removeFilter": "Remover filtro {{value0}}",
-          "chip": {
-            "idleDays": "Inativo {{value0}}d+",
-            "neverVisited": "Nunca visitado",
-            "minSize": "Pelo menos {{value0}} MB",
-            "maxSize": "No máximo {{value0}} MB",
-            "excludesUnsized": "Somente medidos",
-            "excludesStatusless": "Tem status",
-            "list": "{{value0}}: {{value1}}",
-            "triState": "{{value0}}: {{value1}}",
-            "only": "Somente",
-            "exclude": "Excluído",
-            "minAhead": "Adiante {{value0}}+",
-            "minBehind": "Atrás {{value0}}+",
-            "branchQuery": "Branch: {{value0}}",
-            "pathPrefix": "Caminho: {{value0}}",
-            "presence": "{{value0}}: {{value1}}",
-            "has": "Tem",
-            "none": "Nenhum",
-            "completelyEmpty": "Nada a perder",
-            "kind": {
-              "status": "Status",
-              "agent": "Agente",
-              "git": "Git",
-              "review": "Revisão",
-              "reviewState": "Estado da revisão",
-              "reviewProvider": "Provedor",
-              "ticket": "Ticket",
-              "ticketSource": "Origem do ticket",
-              "context": "Contexto",
-              "host": "Host",
-              "repo": "Repositório",
-              "blocker": "Bloqueio",
-              "dismissed": "Ignorado",
-              "archived": "Arquivado",
-              "pinned": "Fixado",
-              "unread": "Não lido",
-              "comment": "Comentário",
-              "prunable": "Removível",
-              "locked": "Bloqueado",
-              "finishedAgents": "Agentes concluídos"
-            }
-          },
-          "selectionVanishedCount_one": "{{count}} espaço de trabalho selecionado não existe mais.",
-          "selectionVanishedCount_other": "{{count}} espaços de trabalho selecionados não existem mais.",
-          "selectionVanishedCount_many": "{{count}} espaços de trabalho selecionados não existem mais.",
-          "selectionWithheldCount_one": "{{count}} espaço de trabalho selecionado está oculto pelos filtros atuais e foi desmarcado.",
-          "selectionWithheldCount_other": "{{count}} espaços de trabalho selecionados estão ocultos pelos filtros atuais e foram desmarcados.",
-          "selectionWithheldCount_many": "{{count}} espaços de trabalho selecionados estão ocultos pelos filtros atuais e foram desmarcados.",
-          "lastActive": "Última atividade: {{value0}}",
-          "projectNamed": "Projeto: {{value0}}",
-          "pathLabel": "Caminho",
-          "copyPath": "Copiar caminho",
-          "gitNotChecked": "Não verificado",
           "workspaceCount_one": "{{count}} espaço de trabalho",
           "workspaceCount_other": "{{count}} espaços de trabalho",
-          "workspaceCount_many": "{{count}} espaços de trabalho",
-          "restoreFailed": "Não foi possível parar de ignorar {{value0}}",
-          "ignoreTooltip": "Ignorar: não incluir na exclusão em massa",
-          "stopIgnoring": "Parar de ignorar",
-          "stopIgnoringNamed": "Parar de ignorar {{value0}}",
-          "sortAscending": "crescente",
-          "sortDescending": "decrescente"
+          "workspaceCount_many": "{{count}} espaços de trabalho"
         },
         "scan": {
           "progress": "Verificando espaços de trabalho ({{value0}}/{{value1}})",
@@ -26522,12 +26351,6 @@
           "descriptionMany": "A exclusão interromperá o trabalho atual destes agentes."
         },
         "candidateRow": {
-          "gitChip": {
-            "clean": "Limpo",
-            "dirty": "Com alterações",
-            "unpushed": "Não enviado",
-            "unknown": "Desconhecido"
-          },
           "ignoredFilesBlocker": "Arquivos locais ignorados",
           "ignoredFilesNamed": "Arquivos ignorados: {{value0}}",
           "ignoredFilesUnchecked": "Arquivos ignorados não foram totalmente verificados",
@@ -26554,17 +26377,15 @@
           "scannedWithSelections": "{{freshness}} · Seleção mantida",
           "title": "Revisar espaços de trabalho",
           "refresh": "Atualizar",
-          "checking": "Verificando alterações",
-          "updatesAvailable": "Há atualizações. Atualizar"
+          "checking": "Verificando alterações"
         },
         "row": {
-          "lastActiveLabel": "Última atividade",
-          "activityUnknownShort": "Desconhecida",
-          "lastActiveUnknownUnreachable": "Desconhecida · Host remoto {{host}} inacessível",
-          "lastActiveUnknownGitError": "Desconhecida · Status do Git indisponível",
-          "reviewLabel": "Revisão",
-          "statusLabel": "Status",
-          "signalsLabel": "Sinais",
+          "unsavedFiles_one": "{{count}} arquivo não salvo",
+          "unsavedFiles_other": "{{count}} arquivos não salvos",
+          "unsavedFiles_many": "{{count}} arquivos não salvos",
+          "prMerged": "PR mesclado",
+          "idle": "Inativo",
+          "noChanges": "Sem alterações",
           "projectOnHost": "{{project}} · {{host}}",
           "notGit": "Não é um espaço de trabalho Git. Remova o projeto do Orca.",
           "unreachable": "Não foi possível acessar {{host}}. Reconecte para excluir ou remova do Orca.",
@@ -26576,24 +26397,15 @@
           "unreachableReconnectOnly": "Não é possível alcançar {{host}}. Reconecte para excluir."
         },
         "group": {
-          "empty": "Nenhum espaço de trabalho aqui.",
-          "nothingLocal": "Nada local",
-          "localFiles": "Tem arquivos locais",
-          "cannotDelete": "Não pode ser excluído",
-          "label": "Grupos de espaços de trabalho",
-          "selected": "{{count}} selecionados"
+          "nothingLocal": "Nada local"
         },
         "footer": {
-          "clearSelection": "Limpar seleção",
-          "selectedWithSize": "Seleção: {{count}} · {{size}}",
-          "delete_one": "Excluir {{count}} espaço de trabalho",
-          "delete_other": "Excluir {{count}} espaços de trabalho",
-          "delete_many": "Excluir {{count}} espaços de trabalho",
+          "unsaved": "{{count}} com arquivos não salvos",
+          "deleteCount": "Excluir {{count}}",
           "selected": "{{count}} selecionados",
           "waitForDelete": "Aguarde a exclusão atual terminar."
         },
         "selectAll": {
-          "partial": "{{selected}} de {{total}} selecionados",
           "all": "Selecionar todos os {{count}}"
         },
         "runCard": {
@@ -26921,6 +26733,7 @@
         "models": {
           "retired": "Não é mais oferecido. Exclua para liberar espaço.",
           "sendsToOpenAi": "Envia seu áudio para a OpenAI.",
+          "openAiCompatibleLabel": "Compatível com OpenAI",
           "delete": "Excluir",
           "inUse": "Em uso",
           "use": "Usar",
@@ -28480,6 +28293,7 @@
         "failed": "Falha no login. Tente novamente."
       }
     },
+    "remoteCodexAddFailed": "Não foi possível adicionar uma conta do Codex em {{value0}}.",
     "remoteScopeAccountsAddHere": "Mostrando contas gerenciadas por {{value0}}. Novas contas são conectadas lá; você conclui no navegador deste dispositivo.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Ainda não é possível voltar a usar a conta padrão do sistema para o Claude no WSL deste host por aqui.",
@@ -29688,6 +29502,13 @@
       "listSeparator": ", "
     }
   },
+  "wslRuntimeRetired": {
+    "hint": "Para executar agentes no WSL, adicione o projeto no host WSL dele.",
+    "addedTitle": "{{name}} é executado no Windows",
+    "pinnedBody": "O Orca não executa mais projetos armazenados em unidades do Windows no WSL, portanto o Git, os terminais e os agentes deste projeto são executados no Windows. Para executar agentes também no {{distro}}, adicione a pasta ao {{distro}} também.",
+    "leaveProject": "O WSL não pode ser selecionado novamente; você pode adicionar o projeto no host WSL dele.",
+    "leaveDefault": "O WSL não pode ser selecionado novamente; você pode adicionar projetos no host WSL deles. Os projetos que usam o padrão também deixam o WSL."
+  },
   "runtime": {
     "health": {
       "available": "Conectado",
@@ -30252,6 +30073,7 @@
         "prompt": "O agente parou em um prompt que precisa da sua resposta."
       },
       "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Orca pulou esta.",
+      "sessionBusy": "Sessão ocupada",
       "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
       "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
       "chatDidNotTakeRun": "O chat do agente não recebeu esta execução em {{seconds}} s.",
@@ -34993,7 +34815,6 @@
     "failedDescription": "O Orca executou <code>{{command}}</code> em <strong>{{host}}</strong> para atualizar seu {{product}} de <strong>{{installedVersion}}</strong> para <strong>{{latestVersion}}</strong>, mas o comando falhou.",
     "failedDescriptionNoCommand": "O Orca não conseguiu atualizar seu {{product}} em <strong>{{host}}</strong>.",
     "cardLabel": "Atualizações de CLIs de agentes",
-    "cardLater": "Depois",
     "toastUpdating_one": "Atualizando {{current}} de {{count}} CLI",
     "toastUpdating_other": "Atualizando {{current}} de {{count}} CLIs",
     "toastUpdating_many": "Atualizando {{current}} de {{count}} CLIs",

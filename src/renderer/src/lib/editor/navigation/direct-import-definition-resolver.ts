@@ -1,6 +1,10 @@
 import { resolveThroughBarrelReexports } from './barrel-reexport-resolver'
 import { joinWorktreePath, resolveFirstExistingCandidatePaths } from './import-candidate-paths'
-import { findLocalSymbolImport, resolveImportTargetPath } from './import-path-resolver'
+import {
+  findLocalSymbolImport,
+  resolveImportTargetPath,
+  type LocalSymbolImport
+} from './import-path-resolver'
 import {
   resolveGrammarForFile,
   type LanguageFamilyId,
@@ -30,6 +34,7 @@ export type ResolveDirectImportParams = {
   /** Real import statements from the syntax tree; null falls back to scanning `sourceText`. */
   importStatementsText: string | null
   passive?: boolean
+  reexportAtCursor: LocalSymbolImport | null
   cacheScopeKey: string
   signal?: AbortSignal
   host: DefinitionSearchHost
@@ -37,10 +42,6 @@ export type ResolveDirectImportParams = {
     grammarId: TreeSitterGrammarId,
     sourceText: string,
     symbolName: string
-  ) => Promise<SymbolDefinitionSite[]>
-  findDefault: (
-    grammarId: TreeSitterGrammarId,
-    sourceText: string
   ) => Promise<SymbolDefinitionSite[]>
 }
 
@@ -57,6 +58,7 @@ export async function resolveDirectImportDefinitions(
     symbolName,
     family,
     importStatementsText,
+    reexportAtCursor,
     cacheScopeKey,
     signal,
     host
@@ -79,9 +81,9 @@ export async function resolveDirectImportDefinitions(
     )
 
   // 1. ECMAScript / Python / C++ explicit local import (+ multi-hop barrel re-exports for JS/TS).
-  const localImport = findLocalSymbolImport(importText, symbolName, family, {
-    allowNonRelative: allowAliasImports
-  })
+  const localImport =
+    reexportAtCursor ??
+    findLocalSymbolImport(importText, symbolName, family, { allowNonRelative: allowAliasImports })
   if (localImport) {
     const resolvedImport = await resolveSpecifierFrom(relativePath, localImport.specifier)
     if (signal?.aborted) {
@@ -94,30 +96,32 @@ export async function resolveDirectImportDefinitions(
         return []
       }
       if (fileData && !fileData.isBinary && fileData.content.length <= MAX_PARSE_BYTES) {
-        const sites = localImport.isDefault
-          ? await params.findDefault(targetGrammar.id, fileData.content)
-          : await params.findDefs(targetGrammar.id, fileData.content, localImport.importedName)
-        if (signal?.aborted) {
-          return []
-        }
-        if (sites.length > 0) {
-          return sites.map((site) => ({ ...resolvedImport, ...site }))
-        }
-        if (family === 'ecmascript') {
-          const barrelHits = await resolveThroughBarrelReexports({
+        if (family === 'ecmascript' && targetGrammar.family === 'ecmascript') {
+          const moduleHits = await resolveThroughBarrelReexports({
             maxReads: params.passive ? 2 : undefined,
             startFilePath: resolvedImport.filePath,
             startRelativePath: resolvedImport.relativePath,
             startContent: fileData.content,
+            startGrammar: targetGrammar.id,
             symbolName: localImport.isDefault ? 'default' : localImport.importedName,
             resolveSpecifier: resolveSpecifierFrom,
             readFile: host.readFile,
-            findDefinitions: params.findDefs,
-            findDefaultExport: params.findDefault,
             signal
           })
-          if (barrelHits.length > 0) {
-            return barrelHits
+          if (signal?.aborted || moduleHits.length > 0) {
+            return moduleHits
+          }
+        } else if (!localImport.isDefault) {
+          const sites = await params.findDefs(
+            targetGrammar.id,
+            fileData.content,
+            localImport.importedName
+          )
+          if (signal?.aborted) {
+            return []
+          }
+          if (sites.length > 0) {
+            return sites.map((site) => ({ ...resolvedImport, ...site }))
           }
         }
       }

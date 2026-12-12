@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnLifecycleState } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -22,7 +21,6 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
-  HOST_TEST_NOW,
   HOST_TEST_THREAD,
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
@@ -41,8 +39,8 @@ import {
 } from '../rpc/server/runtime-rpc-long-poll'
 import { MAX_RUNTIME_RPC_CONNECTIONS } from '../rpc/transports/unix-socket-transport'
 import { MUTATION_RECEIPT_MAX_ROWS } from '../orchestration/db/mutation-receipts/mutation-receipt-capacity'
+import { CHAT, liveTurn, writeTurn } from './agent-conversation-send-wait-turns.test-fixture'
 
-const CHAT = testOrcaSessionId('6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f')
 const ADDRESS = `orca_session_id:${CHAT}`
 const h = createOrchestrationRpcHarness()
 let rig: QueuedMessageTestRig | undefined
@@ -61,9 +59,12 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-async function start() {
+async function start(agent: 'codex' | 'claude' = 'codex') {
   directory = mkdtempSync(join(tmpdir(), 'orca-agent-send-'))
-  const current = await createQueuedMessageTestRig({ sessionId: CHAT })
+  const current = await createQueuedMessageTestRig({
+    sessionId: CHAT,
+    ...(agent === 'claude' ? { agent } : {})
+  })
   rig = current
   setStructuredAgentSessionHost(current.host)
   const state = h.setup(false, null, join(directory, 'orchestration.sqlite'))
@@ -121,45 +122,6 @@ function receiptOf(response: RpcResponse): AgentSendReceipt {
     throw new Error(`send refused: ${result.message}`)
   }
   return result.receipt
-}
-
-/** Writes the provider's record of one turn, as its lifecycle stream does. */
-async function writeTurn(
-  current: QueuedMessageTestRig,
-  clientMessageId: string,
-  turnId: string,
-  state: AgentJournalTurnLifecycleState,
-  outcome?: AgentJournalTurnOutcome
-): Promise<void> {
-  current.providerEvents().appendLifecycleBatch!(
-    `${turnId}:${state}:${outcome ?? 'none'}`,
-    [
-      {
-        kind: 'item',
-        identity: { provider: 'codex', threadId: HOST_TEST_THREAD, turnId, ordinal: 0 },
-        body: {
-          kind: 'turn',
-          turnId,
-          userItemId: agentJournalSubmissionKey(clientMessageId),
-          state,
-          startedAt: HOST_TEST_NOW,
-          ...(state === 'running' ? {} : { completedAt: HOST_TEST_NOW + 1 }),
-          ...(outcome ? { outcome } : {})
-        },
-        turnScope: AGENT_JOURNAL_THREAD_SCOPE
-      }
-    ],
-    { lifecycle: true }
-  )
-  await current.host.flushStreamedEvents(CHAT)
-}
-
-/** A person's turn the chat is running, so the next sends queue behind it. */
-async function liveTurn(current: QueuedMessageTestRig, turnId: string): Promise<string> {
-  const id = await current.workingSend()
-  await current.settleAccepted(id, turnId)
-  await writeTurn(current, id, turnId, 'running')
-  return id
 }
 
 /** The submission the chat handed the card over as, once it has. */
@@ -487,6 +449,26 @@ it('a lone /compact compacts the chat, or is refused by its command gate; /compa
   const prose = receiptOf(await send(REQUEST_B, '/compact is what I meant'))
   expect(await bodyOf(prose.chat.operationId)).not.toHaveProperty('command')
   expect(current.compact).toHaveBeenCalledTimes(1)
+})
+
+// Claude runs a user's own /new command, so only its dispatch can tell a built-in reset apart.
+it.each([
+  ['codex', '/new', ' /clear'],
+  ['claude', '/clear', '/new']
+] as const)('a bare /clear on a %s chat is refused before admission', async (agent, bare, text) => {
+  const { send, rig: current } = await start(agent)
+  for (const [refused, options] of [
+    ['/CLEAR  \n', {}],
+    [bare, { now: true }]
+  ] as const) {
+    expect(await send(REQUEST_A, refused, options)).toMatchObject({
+      error: { code: 'agent_unavailable', data: { effectsApplied: false } }
+    })
+  }
+  // No receipt was kept, so the same request ID is free for new text.
+  const sent = receiptOf(await send(REQUEST_A, text))
+  const { submissions } = await readTestHostJournal(current.host, CHAT)
+  expect(submissions.map((entry) => entry.clientMessageId)).toEqual([sent.chat.operationId])
 })
 
 it('a pending /compact admitted as text replays as text after a restart', async () => {

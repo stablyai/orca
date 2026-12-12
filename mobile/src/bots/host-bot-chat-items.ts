@@ -6,6 +6,7 @@ import {
   type BotChatFold
 } from '../../../src/shared/bots/bot-chat-tree'
 import { buildBotSidebarTree } from '../../../src/shared/bots/bot-sidebar-tree'
+import type { BotLineLive } from '../../../src/shared/bots/bot-sidebar-chat-groups'
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import type { MobileBotChatLineFacts } from './host-bot-row-facts'
 import type { HostBotWorkerBranch } from './host-bot-worker-lines'
@@ -60,6 +61,8 @@ export function hostBotChatItems(args: {
   folds: Readonly<Record<string, BotChatFold>>
   steps: Readonly<Record<string, number>>
   dimmed: boolean
+  /** The reader's own live workers; one whose chat is not listed shows under Home Chat. */
+  lineLive?: BotLineLive
 }): WorkspaceListItem[] | null {
   const { tree, home, hostKey, botId } = args
   if (tree === 'loading') {
@@ -78,7 +81,8 @@ export function hostBotChatItems(args: {
     linkedChats: args.linkedChats,
     foldOf: (chatId) => args.folds[keyOf(chatId)],
     stepsOf: (chatId) => args.steps[keyOf(chatId)] ?? 0,
-    activeLine: args.branches.find((branch) => branch.lines.some((line) => line.row.isActive))
+    activeLine: args.branches.find((branch) => branch.lines.some((line) => line.row.isActive)),
+    lineLive: args.lineLive
   })
   const lineItems = (
     branch: HostBotWorkerBranch,
