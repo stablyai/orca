@@ -20,13 +20,16 @@ export function isCommand(item: AgentJournalRenderItem): boolean {
   return !!turnId && isStructuredAgentSessionCommandTurnId(turnId)
 }
 
-/** A command's own verdict, whichever writer saved it, and a retry still under way are not the
- * agent reporting a failure. */
+/** A command's own verdict, whichever writer saved it, a retry still under way, and
+ *  `usageLimitReached` are not queue-holding failure reports: auto-continue (`latestRequestBoundary`)
+ *  skips command turns, while non-command turns still hold on `settledFailure` and schedule
+ *  auto-continue normally. */
 const NOT_REPORTS: ReadonlySet<string> = new Set([
   'compactionFailed',
   'compactionUnconfirmed',
   'commandRefused',
-  'providerRetrying'
+  'providerRetrying',
+  'usageLimitReached'
 ])
 
 /** The turn a root failure row reports for, unless it is a command's own verdict: one of the kinds
