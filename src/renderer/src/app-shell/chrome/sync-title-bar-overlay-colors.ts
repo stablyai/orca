@@ -87,7 +87,47 @@ export type CssVariableReader = {
   getPropertyValue: (name: string) => string
 }
 
-const SURFACE_TOKENS = [
+export type TitleBarOverlaySurface = 'frame' | 'left-titlebar' | 'content' | 'tab-strip'
+
+export type TitleBarOverlayLayoutInput = {
+  /** Native buttons sit on the leading (left) edge only (Linux with left-aligned buttons). */
+  leadingOnly: boolean
+  showSidebar: boolean
+  sidebarOpen: boolean
+  showRightSidebarControls: boolean
+  rightSidebarOpen: boolean
+  workspaceChromeActive: boolean
+  creationLayoutActive: boolean
+  /** Docked rail + collapsed left sidebar: top 36px sits on the shell frame above the workspace card. */
+  cardBelowHeader: boolean
+  /** Non-workspace page with docked left sidebar open: .titlebar sits inside [data-workspace-shell-content]. */
+  stackedSidebarOpen: boolean
+}
+
+export type TitleBarOverlayTarget = {
+  surface: TitleBarOverlaySurface
+  topRightGroupId?: string | null
+}
+
+/** Identifies which painted chrome surface sits behind the native Window Controls Overlay. */
+export function resolveTitleBarOverlaySurface(
+  layout: TitleBarOverlayLayoutInput
+): TitleBarOverlaySurface {
+  if (layout.leadingOnly) {
+    return layout.showSidebar && layout.sidebarOpen ? 'left-titlebar' : 'frame'
+  }
+  if (layout.showRightSidebarControls && layout.rightSidebarOpen) {
+    return 'frame'
+  }
+  if (!layout.workspaceChromeActive) {
+    return layout.stackedSidebarOpen || (layout.creationLayoutActive && !layout.cardBelowHeader)
+      ? 'content'
+      : 'frame'
+  }
+  return layout.cardBelowHeader ? 'frame' : 'tab-strip'
+}
+
+const FRAME_SURFACE_TOKENS = [
   '--shell-frame',
   '--worktree-sidebar',
   '--tab-bar',
@@ -95,7 +135,33 @@ const SURFACE_TOKENS = [
   '--background'
 ] as const
 
-const FRAME_SURFACE_TOKENS: ReadonlySet<string> = new Set(['--shell-frame', '--worktree-sidebar'])
+const LEFT_TITLEBAR_SURFACE_TOKENS = [
+  '--worktree-sidebar',
+  '--shell-frame',
+  '--tab-bar',
+  '--card',
+  '--background'
+] as const
+
+const TAB_STRIP_SURFACE_TOKENS = [
+  '--tab-active-base',
+  '--tab-bar',
+  '--card',
+  '--background'
+] as const
+const TAB_STRIP_BACKDROP_SURFACE_TOKENS = [
+  '--app-canvas',
+  '--tab-bar',
+  '--card',
+  '--sidebar',
+  '--background'
+] as const
+const CONTENT_SURFACE_TOKENS = ['--background', '--card'] as const
+
+const FRAME_OWNED_SURFACE_TOKENS: ReadonlySet<string> = new Set([
+  '--shell-frame',
+  '--worktree-sidebar'
+])
 
 const FRAME_SYMBOL_TOKENS = [
   '--worktree-sidebar-foreground',
@@ -103,6 +169,7 @@ const FRAME_SYMBOL_TOKENS = [
   '--foreground'
 ] as const
 
+const TAB_BAR_SYMBOL_TOKENS = ['--tab-active-foreground', '--foreground'] as const
 const FALLBACK_SYMBOL_TOKENS = ['--foreground'] as const
 
 function resolveFirstColor(
@@ -123,13 +190,36 @@ function resolveFirstColor(
   return null
 }
 
-/** Resolves the painted frame surface (--shell-frame -> --worktree-sidebar -> --tab-bar -> --card -> --background) and its symbol color into opaque #rrggbb hex. */
+function surfaceTokensFor(
+  surface: TitleBarOverlaySurface,
+  hasBackdrop: boolean
+): readonly string[] {
+  if (surface === 'left-titlebar') {
+    return LEFT_TITLEBAR_SURFACE_TOKENS
+  }
+  if (surface === 'tab-strip') {
+    return hasBackdrop ? TAB_STRIP_BACKDROP_SURFACE_TOKENS : TAB_STRIP_SURFACE_TOKENS
+  }
+  if (surface === 'content') {
+    return hasBackdrop ? FRAME_SURFACE_TOKENS : CONTENT_SURFACE_TOKENS
+  }
+  return FRAME_SURFACE_TOKENS
+}
+
+/** Resolves the surface painted behind the native controls and its matching symbol color into opaque #rrggbb hex. */
 export function resolveTitleBarOverlayColorsFromStyle(
   style: CssVariableReader,
-  options?: { dark?: boolean; probe?: ColorProbe }
+  options?: {
+    dark?: boolean
+    probe?: ColorProbe
+    surface?: TitleBarOverlaySurface
+    hasBackdrop?: boolean
+  }
 ): TitleBarOverlayColors {
   const probe = options?.probe ?? browserColorProbe
   const fallbackBackdrop = options?.dark === false ? WHITE : BLACK
+  const surface = options?.surface ?? 'frame'
+  const hasBackdrop = options?.hasBackdrop === true
 
   const rawBackground = style.getPropertyValue('--background').trim()
   const parsedBackground = parseCssColorToRgba(rawBackground, probe)
@@ -137,13 +227,23 @@ export function resolveTitleBarOverlayColorsFromStyle(
     ? toOpaque(parsedBackground, fallbackBackdrop)
     : fallbackBackdrop
 
-  const parsedSurface = resolveFirstColor(style, SURFACE_TOKENS, probe)
+  const parsedSurface = resolveFirstColor(style, surfaceTokensFor(surface, hasBackdrop), probe)
   const opaqueSurface = parsedSurface ? toOpaque(parsedSurface.rgba, opaqueBackground) : null
 
-  const symbolTokens =
-    !parsedSurface || FRAME_SURFACE_TOKENS.has(parsedSurface.token)
-      ? FRAME_SYMBOL_TOKENS
+  let symbolTokens: readonly string[] = FALLBACK_SYMBOL_TOKENS
+  if (surface === 'tab-strip') {
+    symbolTokens = style.getPropertyValue('--tab-bar').trim()
+      ? TAB_BAR_SYMBOL_TOKENS
       : FALLBACK_SYMBOL_TOKENS
+  } else if (
+    surface !== 'content' &&
+    (!parsedSurface || FRAME_OWNED_SURFACE_TOKENS.has(parsedSurface.token))
+  ) {
+    symbolTokens = FRAME_SYMBOL_TOKENS
+  } else if (surface === 'content' && hasBackdrop) {
+    symbolTokens = FRAME_SYMBOL_TOKENS
+  }
+
   const parsedForeground = resolveFirstColor(style, symbolTokens, probe)
   const opaqueForeground = parsedForeground
     ? toOpaque(parsedForeground.rgba, opaqueSurface ?? opaqueBackground)
@@ -155,14 +255,57 @@ export function resolveTitleBarOverlayColorsFromStyle(
   }
 }
 
-/** Reads the document's painted theme colors and pushes them to the native Window Controls Overlay. */
-export function syncTitleBarOverlayColors(): void {
+let activeOverlayTarget: TitleBarOverlayTarget = { surface: 'frame', topRightGroupId: null }
+let lastSyncedOverlayKey: string | null = null
+
+function findTopRightStripElement(groupId: string | null | undefined): Element | null {
+  if (!groupId) {
+    return null
+  }
+  let fallback: Element | null = null
+  for (const strip of document.querySelectorAll('[data-tab-group-strip-id]')) {
+    if (strip.getAttribute('data-tab-group-strip-id') !== groupId) {
+      continue
+    }
+    if (strip.hasAttribute('data-shell-top-strip')) {
+      return strip
+    }
+    fallback ??= strip
+  }
+  return fallback
+}
+
+function resolveStyleElement(root: HTMLElement, target: TitleBarOverlayTarget): Element {
+  if (target.surface === 'left-titlebar') {
+    return document.querySelector('.titlebar-left') ?? root
+  }
+  if (target.surface === 'tab-strip') {
+    return findTopRightStripElement(target.topRightGroupId) ?? root
+  }
+  return root
+}
+
+/** Reads the painted color of the active surface behind the native Window Controls Overlay and syncs main. */
+export function syncTitleBarOverlayColors(target?: TitleBarOverlayTarget): void {
+  if (target) {
+    activeOverlayTarget = target
+  }
   if (window.api?.ui?.hasNativeTitleBarOverlay !== true) {
     return
   }
   const root = document.documentElement
-  const colors = resolveTitleBarOverlayColorsFromStyle(getComputedStyle(root), {
-    dark: root.classList.contains('dark')
+  const styleElement = resolveStyleElement(root, activeOverlayTarget)
+  const hasBackdrop =
+    root.hasAttribute('data-window-material') || root.hasAttribute('data-theme-background')
+  const colors = resolveTitleBarOverlayColorsFromStyle(getComputedStyle(styleElement), {
+    dark: root.classList.contains('dark'),
+    surface: activeOverlayTarget.surface,
+    hasBackdrop
   })
+  const key = `${colors.color ?? ''}|${colors.symbolColor ?? ''}`
+  if (key === lastSyncedOverlayKey) {
+    return
+  }
+  lastSyncedOverlayKey = key
   window.api.ui.syncWindowChrome(getUIZoomFactor(), colors)
 }

@@ -34,7 +34,7 @@ describe('nativeTitleBarOptions', () => {
 })
 
 describe('titleBarOverlayOptions', () => {
-  it('leaves 1px for the bottom hairline across zoom levels and follows built-in frame defaults', () => {
+  it('clears the 1 CSS px bottom hairline across zoom levels and uses built-in frame defaults', () => {
     expect(titleBarOverlayOptions(false, 1.2)).toEqual({
       color: '#f5f5f5',
       symbolColor: '#0a0a0a',
@@ -45,16 +45,12 @@ describe('titleBarOverlayOptions', () => {
       symbolColor: '#f0f0f0',
       height: 35
     })
-    expect(titleBarOverlayOptions(true, 1.2 ** -3)).toEqual({
-      color: '#2a2a2a',
-      symbolColor: '#f0f0f0',
-      height: 20
-    })
-    expect(titleBarOverlayOptions(true, 0.01)).toEqual({
-      color: '#2a2a2a',
-      symbolColor: '#f0f0f0',
-      height: 1
-    })
+    // Zoom levels 2, 4, 5, -3 and tiny zoom: floor(35 * zoom) stays above the scaled 1 CSS px hairline.
+    expect(titleBarOverlayOptions(true, 1.2 ** 2).height).toBe(50)
+    expect(titleBarOverlayOptions(true, 1.2 ** 4).height).toBe(72)
+    expect(titleBarOverlayOptions(true, 1.2 ** 5).height).toBe(87)
+    expect(titleBarOverlayOptions(true, 1.2 ** -3).height).toBe(20)
+    expect(titleBarOverlayOptions(true, 0.01).height).toBe(1)
   })
 
   it('uses validated custom painted hex colors when provided', () => {
