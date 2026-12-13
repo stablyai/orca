@@ -86,7 +86,7 @@ export async function getFallbackPRListForBranch(
         '--repo',
         `${prRepo.owner}/${prRepo.repo}`,
         '--head',
-        `${headOwner}:${branchName}`,
+        branchName,
         '--state',
         state,
         '--limit',
@@ -98,12 +98,16 @@ export async function getFallbackPRListForBranch(
     )
     return parseBranchList<PullRequestLookupData>(stdout)
   }
-  const pr = await selectBranchReview({
-    readRecent: () => read('all', BRANCH_PR_LOOKUP_PAGE_SIZE),
-    readActive: async () => (await read('open', 1))[0] ?? null,
-    isActive: (row) => row.state.toLowerCase() === 'open',
-    pageSize: BRANCH_PR_LOOKUP_PAGE_SIZE
-  })
+  const fromHeadOwner = (rows: readonly PullRequestLookupData[]) =>
+    rows.filter(
+      (row) => row.headRepositoryOwner?.login?.trim().toLowerCase() === headOwner.trim().toLowerCase()
+    )
+  const recent = fromHeadOwner(await read('all', 100))
+  const active =
+    recent.find((row) => row.state.toLowerCase() === 'open') ??
+    fromHeadOwner(await read('open', 100)).find((row) => row.state.toLowerCase() === 'open') ??
+    null
+  const pr = active ?? recent[0] ?? null
   // Branch lists paginate PRs, not their nested check contexts.
   return pr ? { ...pr, statusCheckRollup: [], checksUnavailable: true } : null
 }
@@ -174,12 +178,19 @@ export async function lookupPRByBranchName(args: {
             )
         if (!branchData && args.headRepo && args.headRepoInferred) {
           // Why: an inferred fork owner can return no REST match even when the branch already has a PR.
-          branchData = await getFallbackPRListForBranch(
-            candidate,
-            args.headRepo.owner,
-            args.branchName,
-            args.ghOptions
-          )
+          try {
+            branchData = await getFallbackPRListForBranch(
+              candidate,
+              args.headRepo.owner,
+              args.branchName,
+              args.ghOptions
+            )
+          } catch (err) {
+            if (!hasPendingError) {
+              pendingError = err
+              hasPendingError = true
+            }
+          }
         }
         // Cheap branch discovery needs exact hydration for review, queue and auto-merge metadata.
         const data = await hydrateBranchLookupWithExactPR(
