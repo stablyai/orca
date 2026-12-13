@@ -214,11 +214,7 @@ export function SidebarBotsSection({
     return entries.flatMap((entry) => factById.get(entry.id) ?? [])
   }, [savedFacts, entries])
   const preview = summarizeBotPreview(facts)
-  const { drag, pinnedCount } = useBotSidebarManualDrag(
-    entries,
-    savedEntries,
-    () => listRef.current
-  )
+  const { drag, pinnedCount } = useBotSidebarManualDrag(entries, savedEntries, listRef)
   const listShown = !collapsed && entries.length > 0
   const singleBotExpanded =
     windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0

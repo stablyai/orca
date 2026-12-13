@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react'
+import { type RefObject, useCallback, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
 import {
@@ -22,7 +22,7 @@ type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
 export function useBotSidebarManualDrag(
   entries: readonly Entry[],
   savedEntries: readonly Entry[],
-  getScrollContainer: () => HTMLElement | null
+  listRef: RefObject<HTMLDivElement | null>
 ) {
   const pinnedIds = useAppStore((s) => s.botSidebarView.pinnedIds)
   const dragIds = useMemo(
@@ -70,7 +70,7 @@ export function useBotSidebarManualDrag(
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
     onCommitProjectGroupTabOrder: commitOrder,
-    getScrollContainer
+    getScrollContainer: () => listRef.current
   })
   return { drag, pinnedCount: entries.length - dragIds.length }
 }
