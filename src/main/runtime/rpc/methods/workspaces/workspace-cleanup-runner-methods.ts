@@ -16,6 +16,7 @@ import {
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
 import { readOrcaChatHistoryDiskUsage } from '../../../../workspaces/cleanup/chat-history/orca-chat-history-disk-usage'
 import { defineMethod, type RpcContext } from '../../core'
+import { normalizeWorkspaceCleanupRules } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 
 // Ids come from clients, so one socket can't release another's read.
 function codexHistoryConsumer(connectionId: string | undefined, consumerId: string): string {
@@ -59,6 +60,14 @@ async function readCodexHistoryDiskUsage(
 
 /** The cleanup runner of the host that owns the repos; clients merge hosts themselves. */
 export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
+  defineMethod({
+    name: 'workspaceCleanup.getRules',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: (_params, { runtime }) =>
+      normalizeWorkspaceCleanupRules(runtime.requireStore().getSettings().workspaceCleanupPolicy)
+  }),
   defineMethod({
     name: 'workspaceCleanup.preview',
     permission: 'workspace',
