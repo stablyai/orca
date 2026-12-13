@@ -7,9 +7,11 @@ export function registerPluginViewIpcBridge(unsubs: (() => void)[]): void {
   const answer = plugins.answerViewRequest
   unsubs.push(
     plugins.onViewRequest((request) => {
+      // Why here: main's deadline runs from when it sent the request, before the handler loads or reads anything.
+      const receivedAt = performance.now()
       // Lazy: the handler pulls in plugin stores most sessions never need.
       void import('@/components/plugins/view/plugin-view-request-handler')
-        .then(({ handlePluginViewRequest }) => handlePluginViewRequest(request))
+        .then(({ handlePluginViewRequest }) => handlePluginViewRequest(request, receivedAt))
         .then(answer, (error: unknown) =>
           answer({
             requestId: request.requestId,

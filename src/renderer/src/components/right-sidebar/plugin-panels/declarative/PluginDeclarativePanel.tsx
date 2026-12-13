@@ -36,6 +36,8 @@ type PluginDeclarativePanelProps = {
   onGuestGone: () => void
   /** Dev folder: saves swap the guest under this panel, keeping its last tree and memory atoms. */
   hotReload?: boolean
+  /** Shown as a page, so the right sidebar's state does not hide it. */
+  page?: boolean
 }
 
 function subscribeDocumentVisibility(onChange: () => void): () => void {
@@ -58,13 +60,14 @@ export function PluginDeclarativePanel({
   sessionToken,
   onUnresponsive,
   onGuestGone,
-  hotReload = false
+  hotReload = false,
+  page = false
 }: PluginDeclarativePanelProps): React.JSX.Element {
   const frameRef = useRef<PluginFrameElement | null>(null)
   const sendToGuest = useCallback((event: string, payload: unknown) => {
     pluginFrameWindowOf(frameRef.current)?.postMessage(pluginEvent(event, payload), '*')
   }, [])
-  const sidebarOpen = useAppStore((store) => store.rightSidebarOpen)
+  const surfaceOpen = useAppStore((store) => page || store.rightSidebarOpen)
   const windowVisible = useSyncExternalStore(
     subscribeDocumentVisibility,
     () => document.visibilityState !== 'hidden'
@@ -72,7 +75,7 @@ export function PluginDeclarativePanel({
   const state = usePluginDeclarativeState({
     panelId,
     sessionToken,
-    visible: sidebarOpen && windowVisible,
+    visible: surfaceOpen && windowVisible,
     sendToGuest,
     hotReload
   })

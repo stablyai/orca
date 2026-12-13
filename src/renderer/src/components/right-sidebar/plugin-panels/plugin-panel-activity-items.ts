@@ -84,7 +84,7 @@ const NO_NAMES: ReadonlySet<string> = new Set()
 
 /** The name a screen reader compares: whitespace collapsed, case folded. Not locale-aware, so the
  *  same two labels compare equal on every machine. */
-function nameKey(name: string): string {
+export function pluginPanelNameKey(name: string): string {
   return name.replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
@@ -105,16 +105,16 @@ export function pluginPanelAccessibleTitle(
   title: string,
   builtInNames: ReadonlySet<string> = NO_NAMES
 ): string {
-  const name = nameKey(pluginName)
+  const name = pluginPanelNameKey(pluginName)
   if (!name) {
     return title
   }
-  const key = nameKey(title)
+  const key = pluginPanelNameKey(title)
   const alreadyNamed =
     key === name || (key.startsWith(name) && NAME_SEPARATOR.test(key.slice(name.length)))
   const prefixed = `${pluginName.trim()}: ${title}`
   const named = alreadyNamed ? title : prefixed
-  return builtInNames.has(nameKey(named)) ? prefixed : named
+  return builtInNames.has(pluginPanelNameKey(named)) ? prefixed : named
 }
 
 /** The status a tab is announced with. */
@@ -124,7 +124,9 @@ export type PanelNameStatus = (item: ActivityBarItem) => ActivityItemStatus | nu
  *  ("Home, 1 needs you") and the status word, and its tooltip. Both are compared, since a tooltip
  *  can match another tab's name while the accessible names differ by the count or status word. */
 function finalNameKeys(item: ActivityBarItem, statusOf: PanelNameStatus, t: Translate): string[] {
-  return [activityItemAriaLabel(item, statusOf(item), t), activityItemTooltip(item)].map(nameKey)
+  return [activityItemAriaLabel(item, statusOf(item), t), activityItemTooltip(item)].map(
+    pluginPanelNameKey
+  )
 }
 
 function nameCounts(

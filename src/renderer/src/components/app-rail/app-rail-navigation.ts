@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
 import { isLiveEntry, isViewEntry } from '@/store/slices/ui/workspace-navigation-history'
 import { selectRailPageHidesWorkspaceList } from './app-rail-layout'
+import { isPluginPanelTabKey } from '../../../../shared/plugins/frames/plugin-tab-key'
 
 type PageCloseActions = Pick<
   UISlice,
@@ -24,7 +25,10 @@ export type RailNavigationStore = {
   setState: (partial: Pick<AppState, 'worktreeNavHistoryIndex'>) => void
 }
 
-const CLOSE_PAGE: Record<Exclude<UISlice['activeView'], 'terminal'>, keyof PageCloseActions> = {
+const CLOSE_PAGE: Record<
+  Exclude<UISlice['activeView'], 'terminal' | `plugin:${string}`>,
+  keyof PageCloseActions
+> = {
   tasks: 'closeTaskPage',
   automations: 'closeAutomationsPage',
   artifacts: 'closeArtifactsPage',
@@ -60,7 +64,12 @@ export function returnToTerminalView(store: RailNavigationStore): void {
   }
   while (view !== 'terminal' && !closed.has(view)) {
     closed.add(view)
-    getState()[CLOSE_PAGE[view]]()
+    if (isPluginPanelTabKey(view)) {
+      // A plugin page keeps no previous view of its own; the history cursor is settled below.
+      getState().setActiveView('terminal')
+    } else {
+      getState()[CLOSE_PAGE[view]]()
+    }
     view = getState().activeView
   }
   // Only a stale or cyclic previous-view chain gets here, after every page in it has already closed once.

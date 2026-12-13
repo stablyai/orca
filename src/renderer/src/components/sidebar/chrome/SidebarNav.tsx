@@ -15,6 +15,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useBotsEnabled } from '@/lib/bot-catalog'
+import { usePluginPagePanels } from '@/components/plugins/page/plugin-page-panels'
+import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
 import { selectAppRailVisible } from '../../app-rail/app-rail-layout'
 import { appStoreActions } from '@/store/actions'
 
@@ -60,6 +62,7 @@ const LazySidebarTaskNavButton = lazyWithRetry(
   { reloadKey: 'sidebar-task-nav-button' }
 )
 
+/** Keep revocable plugin pages separate from built-ins and the workspace viewport. */
 const SidebarNav = React.memo(function SidebarNav() {
   const t = useTranslate()
   const botsEnabled = useBotsEnabled()
@@ -73,6 +76,8 @@ const SidebarNav = React.memo(function SidebarNav() {
   const openModal = appStoreActions.openModal
   const updateSettings = appStoreActions.updateSettings
   const activeView = useAppStore((s) => s.activeView)
+  const openPluginPage = useAppStore((s) => s.openPluginPage)
+  const pluginPanels = usePluginPagePanels()
   const showAgentDashboardButton = useAppStore((s) => shouldShowAgentDashboardButton(s.settings))
   const showAutomationsButton = useAppStore((s) => shouldShowAutomationsButton(s.settings))
   const showMobileButton = useAppStore((s) => shouldShowMobileButton(s.settings))
@@ -200,6 +205,42 @@ const SidebarNav = React.memo(function SidebarNav() {
           </ContextMenuTrigger>
           <HideSidebarMenu onHide={hideSkillsButton} />
         </ContextMenu>
+      ) : null}
+      {/* With the app rail on, plugin pages sit on the rail with Orca's own pages. */}
+      {!appRailVisible && pluginPanels.length > 0 ? (
+        <div
+          data-plugin-navigation
+          className="worktree-sidebar-scrollbar max-h-[min(20vh,8rem)] min-h-0 overflow-y-auto"
+        >
+          <div className="flex flex-col gap-0.5">
+            {pluginPanels.map((panel) => {
+              const Icon = resolvePluginPanelIcon(panel.icon, panel.iconPath)
+              const active = activeView === panel.tabKey
+              return (
+                <button
+                  key={panel.tabKey}
+                  type="button"
+                  onClick={() => openPluginPage(panel.tabKey)}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium tracking-tight transition-colors',
+                    active
+                      ? 'bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground'
+                      : 'text-worktree-sidebar-foreground/60 hover:bg-worktree-sidebar-foreground/8'
+                  )}
+                >
+                  <Icon
+                    className={cn(
+                      'size-4 shrink-0',
+                      !active && 'text-worktree-sidebar-foreground/30'
+                    )}
+                  />
+                  <span className="flex-1 truncate">{panel.title}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
       ) : null}
       {showAutomationsButton && !appRailVisible ? (
         <ContextMenu>

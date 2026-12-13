@@ -1,14 +1,5 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import {
-  Blocks,
-  BookOpen,
-  CalendarClock,
-  Files,
-  Layers,
-  List,
-  PanelLeftDashed,
-  Smartphone
-} from 'lucide-react'
+import { Layers, PanelLeftDashed } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-controller'
@@ -37,22 +28,18 @@ import {
   type AppRailItemId
 } from './AppRailButton'
 import { AppRailMoreMenu, useAppRailSlotCapacity } from './AppRailMoreMenu'
-import { AppRailCustomizeMenu, type AppRailCustomizeRow } from './AppRailCustomizeMenu'
+import { AppRailCustomizeMenu } from './AppRailCustomizeMenu'
 import { AppRailAccountMenu } from './AppRailAccountMenu'
 import { partitionAppRail } from './app-rail-overflow'
 import { railItemOwningFocus } from './app-rail-focus-ownership'
 import { useWorkspaceListRegionPresent } from './workspace-list-region-presence'
+import { selectShownRailPagesSettingsKey } from './app-rail-destinations'
+import { useAppRailPages } from './app-rail-pages'
 import {
-  APP_RAIL_DESTINATION_IDS,
-  activateRailDestination,
-  selectCurrentRailDestination,
-  selectShownRailDestinationsKey,
-  setRailDestinationShown,
-  shownRailDestinationsFromKey,
-  type AppRailDestinationId
-} from './app-rail-destinations'
+  selectLeftNavigationPanelKeys,
+  usePluginPanelsStore
+} from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { getTitlebarSidebarToggle } from '@/app-shell/chrome/titlebar-sidebar-toggle-ref'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 /** Icon-only app navigation below the left titlebar; one tab stop, arrow keys move within it. */
 export function AppRail({
@@ -69,8 +56,9 @@ export function AppRail({
   const settingsActive = useAppStore((s) => s.activeView === 'settings')
   const workspaceBoardAvailable = useAppStore((s) => isWorkspaceBoardAvailable(s.settings))
   const autoHide = useAppStore(selectAppRailAutoHide)
-  const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
-  const currentDestination = useAppStore(selectCurrentRailDestination)
+  // Hidden pages are left out before partitioning; hidden is never folded.
+  const { pages, customizeRows, pluginPagesKey } = useAppRailPages()
+  const pagesKey = pages.map((page) => page.id).join(',')
   const listRegionPresent = useWorkspaceListRegionPresent()
   const setupProgress = useSetupGuideProgressSnapshot()
   // The account menu's Milestones row and ring read the app-wide setup reading; the rail runs no setup checks itself.
@@ -106,7 +94,7 @@ export function AppRail({
         // (e.g. picking a folded page from More), so it is sampled like a Customize change.
         const shownChanged =
           state.settings !== prev.settings &&
-          selectShownRailDestinationsKey(state) !== selectShownRailDestinationsKey(prev)
+          selectShownRailPagesSettingsKey(state) !== selectShownRailPagesSettingsKey(prev)
         // Opening or closing the list (Mod+B) on Workspaces adds or frees that slot too. Elsewhere the list toggle moves
         // nothing on the rail, so it is not sampled (an unconsumed sample could later pull focus back to the rail).
         if (
@@ -122,8 +110,23 @@ export function AppRail({
       }),
     []
   )
-  // Hidden destinations are left out before partitioning; hidden is never folded.
-  const shownDestinations = shownRailDestinationsFromKey(shownDestinationsKey)
+  // A plugin page can also leave the rail on a plugin list refresh alone (its plugin was disabled or removed), with
+  // no settings change and no resize; sample focus before that commits too.
+  useLayoutEffect(
+    () =>
+      usePluginPanelsStore.subscribe((state, prev) => {
+        if (
+          state.plugins !== prev.plugins &&
+          toolbarRef.current &&
+          selectLeftNavigationPanelKeys(state.plugins) !==
+            selectLeftNavigationPanelKeys(prev.plugins)
+        ) {
+          transitionOwnerRef.current =
+            railItemOwningFocus(toolbarRef.current) ?? transitionOwnerRef.current
+        }
+      }),
+    []
+  )
   // Reveal current sits above the account button only while the Workspaces list is in front (its rows are what it
   // scrolls to). Like Activity, it never folds, so each takes one slot before partitioning.
   const revealCurrentShown = workspacesActive && listVisible
@@ -131,32 +134,27 @@ export function AppRail({
   const workspaceBoardShown = revealCurrentShown && workspaceBoardAvailable
   const fixedExtraSlots =
     (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
-  const partition = partitionAppRail(
-    shownDestinations.length,
-    Math.max(0, capacity - fixedExtraSlots)
-  )
-  const railDestinations = shownDestinations.slice(0, partition.shownDestinations)
-  const foldedDestinations = shownDestinations.slice(partition.shownDestinations)
-  const destinationActive = (id: AppRailDestinationId): boolean => id === currentDestination
+  const partition = partitionAppRail(pages.length, Math.max(0, capacity - fixedExtraSlots))
+  const railPages = pages.slice(0, partition.shownDestinations)
+  const foldedPages = pages.slice(partition.shownDestinations)
 
   const renderedItems: AppRailItemId[] = [
     'workspaces',
     ...(activityInbox ? (['activity'] as const) : []),
-    ...railDestinations,
+    ...railPages.map((page) => page.id),
     partition.more ? 'more' : 'customize',
     ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
     ...(workspaceBoardShown ? (['workspaceBoard'] as const) : []),
     'account'
   ]
-  const shownCurrentDestination =
-    currentDestination && shownDestinations.includes(currentDestination) ? currentDestination : null
+  const shownCurrentPage = pages.find((page) => page.current)
   const activeItem: AppRailItemId | null = workspacesActive
     ? 'workspaces'
     : activityActive
       ? 'activity'
-      : shownCurrentDestination
-        ? railDestinations.includes(shownCurrentDestination)
-          ? shownCurrentDestination
+      : shownCurrentPage
+        ? railPages.includes(shownCurrentPage)
+          ? shownCurrentPage.id
           : 'more'
         : settingsActive
           ? 'account'
@@ -202,9 +200,9 @@ export function AppRail({
         ?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(frame)
-    // The shown set and the list state are deps so a sample taken for a change that moved nothing on the rail is
-    // consumed, not kept for a later unrelated transition.
-  }, [renderedKey, shownDestinationsKey, railListState])
+    // The shown set and the offered plugin pages are deps so a sample taken for a change that moved nothing on the rail
+    // (a hidden plugin page went away) is consumed, not kept.
+  }, [renderedKey, pagesKey, pluginPagesKey, railListState])
 
   // Turning the experiment off unmounts the rail (cleanup runs before its nodes leave the DOM): if a rail button or a
   // menu opened from one has focus, hand it to the titlebar's sidebar toggle, else blur. Other focus is untouched.
@@ -230,56 +228,6 @@ export function AppRail({
   // The toolbar inside the landmark gets its own name so screen readers don't hear "App navigation" twice.
   const toolsLabel = t('appRail.toolsLabel', 'App tools')
   const workspacesLabel = t('appRail.workspaces', 'Workspaces')
-  // The list rows' labels and icons, so the rail reads the same.
-  const destinationLabel = (id: AppRailDestinationId): string => {
-    switch (id) {
-      case 'tasks':
-        return t('auto.components.sidebar.SidebarNav.fee535205b', 'Tasks')
-      case 'automations':
-        return t('auto.components.sidebar.SidebarNav.f323383e9a', 'Automations')
-      case 'artifacts':
-        return t('auto.components.sidebar.SidebarNav.artifacts', 'Artifacts')
-      case 'skills':
-        return t('auto.components.sidebar.SidebarNav.skills', 'Skills')
-      case 'plugins':
-        return t('auto.components.settings.PluginsSettingsSection.title', 'Plugins')
-      case 'mobile':
-        return t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Orca Mobile')
-    }
-  }
-  const destinationIcon = (
-    id: AppRailDestinationId,
-    size: number,
-    strokeWidth?: number,
-    className?: string
-  ): React.ReactNode => {
-    const props = { size, strokeWidth, className, 'aria-hidden': true }
-    switch (id) {
-      case 'tasks':
-        return <List {...props} />
-      case 'automations':
-        return <CalendarClock {...props} />
-      case 'artifacts':
-        return <Files {...props} />
-      case 'skills':
-        return <BookOpen {...props} />
-      case 'plugins':
-        return <Blocks {...props} />
-      case 'mobile':
-        return <Smartphone {...props} />
-    }
-  }
-  const shownDestinationSet = new Set<AppRailDestinationId>(shownDestinations)
-  // Every page but Workspaces, in rail order, shown or not.
-  const customizeRows: AppRailCustomizeRow[] = APP_RAIL_DESTINATION_IDS.filter(
-    (id) => id !== 'plugins' || !isWebClientLocation()
-  ).map((id) => ({
-    id,
-    label: destinationLabel(id),
-    icon: destinationIcon(id, 14, undefined, 'size-3.5'),
-    shown: shownDestinationSet.has(id),
-    onToggle: () => setRailDestinationShown(id, !shownDestinationSet.has(id))
-  }))
   // The Dock's "Turn Hiding On": a rail setting, so it sits below the page rows in the same menu.
   customizeRows.push({
     id: 'autoHide',
@@ -382,15 +330,15 @@ export function AppRail({
               onClick={() => navigateFromRail(() => activateListRailItem(useAppStore, 'activity'))}
             />
           ) : null}
-          {railDestinations.map((id) => (
-            <RailItem key={id} tooltip={destinationLabel(id)}>
+          {railPages.map((page) => (
+            <RailItem key={page.id} tooltip={page.label}>
               <AppRailButton
-                itemId={id}
-                icon={destinationIcon(id, APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH)}
-                label={destinationLabel(id)}
-                active={destinationActive(id)}
-                tabStop={tabStopItem === id}
-                onClick={() => activateRailDestination(id)}
+                itemId={page.id}
+                icon={page.icon(APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH)}
+                label={page.label}
+                active={page.current}
+                tabStop={tabStopItem === page.id}
+                onClick={page.open}
               />
             </RailItem>
           ))}
@@ -398,14 +346,13 @@ export function AppRail({
             <AppRailMoreMenu
               tabStop={tabStopItem === 'more'}
               customizeRows={customizeRows}
-              destinations={foldedDestinations.map((id) => ({
-                id,
-                label: destinationLabel(id),
-                icon: destinationIcon(id, 14),
-                current: destinationActive(id),
-                // Automations focuses its own title when opened.
-                ownsFocusOnOpen: id === 'automations',
-                onSelect: () => activateRailDestination(id)
+              destinations={foldedPages.map((page) => ({
+                id: page.id,
+                label: page.label,
+                icon: page.icon(14),
+                current: page.current,
+                ownsFocusOnOpen: page.ownsFocusOnOpen,
+                onSelect: page.open
               }))}
             />
           ) : (
