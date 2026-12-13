@@ -1,5 +1,15 @@
 import { useRef, useState } from 'react'
-import { Link, Loader2, LogIn, MoreHorizontal, Pause, Pencil, Play, Trash2 } from 'lucide-react'
+import {
+  Cloud,
+  Link,
+  Loader2,
+  LogIn,
+  MoreHorizontal,
+  Pause,
+  Pencil,
+  Play,
+  Trash2
+} from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
@@ -11,6 +21,8 @@ import {
   DropdownMenuTrigger
 } from '../../ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
+import type { OrcaCloudAccountAgent } from '../../../../../shared/orca-cloud-agents/orca-cloud-agents-wire'
+import { useUseInOrcaCloud } from '../agent-accounts/use-in-orca-cloud'
 
 export function AccountRowMoreMenu({
   accountLabel,
@@ -18,6 +30,7 @@ export function AccountRowMoreMenu({
   signInAgain,
   copySignInLink,
   pause,
+  orcaCloud,
   remove,
   t = translate
 }: {
@@ -42,6 +55,9 @@ export function AccountRowMoreMenu({
     disabled: boolean
     onToggle: () => void
   }
+  /** Claude and Codex: in Orca Cloud builds, "Use in Orca Cloud" starts Orca Cloud's own sign-in
+   *  for the agent (use-in-orca-cloud.ts); hidden for another host's accounts. */
+  orcaCloud?: { agent: OrcaCloudAccountAgent; isRemoteAccountScope: boolean }
   remove?: {
     label: string
     disabled: boolean
@@ -52,8 +68,12 @@ export function AccountRowMoreMenu({
   const [open, setOpen] = useState(false)
   // Prevent Radix from restoring focus to the trigger after Rename focuses the inline field.
   const openingRenameRef = useRef(false)
+  const useInOrcaCloud = useUseInOrcaCloud(
+    orcaCloud?.agent ?? 'claude',
+    !orcaCloud || orcaCloud.isRemoteAccountScope
+  )
 
-  if (!rename && !signInAgain && !copySignInLink && !pause && !remove) {
+  if (!rename && !signInAgain && !copySignInLink && !pause && !useInOrcaCloud && !remove) {
     return null
   }
 
@@ -62,6 +82,7 @@ export function AccountRowMoreMenu({
     (!signInAgain || signInAgain.disabled || signInAgain.pending) &&
     (!copySignInLink || copySignInLink.disabled) &&
     (!pause || pause.disabled) &&
+    !useInOrcaCloud &&
     (!remove || remove.disabled)
 
   return (
@@ -147,7 +168,13 @@ export function AccountRowMoreMenu({
               : t('accounts.pause.pause', 'Pause account from auto switching')}
           </DropdownMenuItem>
         ) : null}
-        {(rename || signInAgain || copySignInLink || pause) && remove ? (
+        {useInOrcaCloud ? (
+          <DropdownMenuItem onSelect={useInOrcaCloud.onUse}>
+            <Cloud className="size-3.5" />
+            {t('settings.agentAccounts.useInCloud.action', 'Use in Orca Cloud')}
+          </DropdownMenuItem>
+        ) : null}
+        {(rename || signInAgain || copySignInLink || pause || useInOrcaCloud) && remove ? (
           <DropdownMenuSeparator />
         ) : null}
         {remove ? (

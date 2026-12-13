@@ -18,10 +18,10 @@ export const getAgentAccountsSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
-/** Settings › Orca Cloud › Cloud agent sign-ins: Claude and ChatGPT sign-ins for cloud workspaces. */
+/** Settings › Agent accounts › Orca Cloud: Claude and ChatGPT sign-ins for cloud workspaces. */
 export const getCloudAgentSignInsSearchEntries = createLocalizedCatalog(() => [
   {
-    title: translate('settings.cloudAgentSignIns.searchTitle', 'Cloud agent sign-ins'),
+    title: translate('settings.cloudAgentSignIns.searchTitleOrcaCloud', 'Orca Cloud sign-ins'),
     description: translate(
       'settings.cloudAgentSignIns.searchDescription',
       'Set up Claude and Codex once for every cloud workspace: your Claude subscription or ChatGPT sign-in.'

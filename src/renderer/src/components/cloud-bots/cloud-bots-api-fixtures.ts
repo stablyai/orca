@@ -176,7 +176,7 @@ export const CHECKS = {
         id: 'agent_login',
         state: 'failed',
         output: 'Alex’s Claude login for Orca Cloud has expired.',
-        fixHint: 'Sign in to Claude again in Settings → Cloud agent sign-ins.',
+        fixHint: 'Sign in to Claude again in Settings → Agent accounts → Orca Cloud.',
         retryable: true
       },
       { id: 'capacity', state: 'skipped', retryable: true }

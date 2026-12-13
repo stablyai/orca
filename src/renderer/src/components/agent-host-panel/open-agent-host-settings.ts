@@ -4,11 +4,12 @@ import { useAppStore } from '@/store'
 import { openOrcaCloudSignInSheet } from '@/components/settings/agent-accounts/sign-in-sheet/orca-cloud-sign-in-sheet-store'
 import type { AgentHostFooterLink } from './agent-host-capabilities'
 import { closeAgentHostPanel } from './agent-host-panel-store'
+import { AGENT_ACCOUNTS_ORCA_CLOUD_PART } from '@/components/settings/orca-cloud/orca-cloud-settings-anchors'
 
 const TARGET = {
   accounts: { pane: 'accounts' },
-  // Opens the sign-in sheet (below); its page is Settings › Orca Cloud › Cloud agent sign-ins.
-  agentAccounts: { pane: 'cloud-agent-sign-ins' },
+  // Opens the sign-in sheet (below); its page is Settings › Agent accounts › Orca Cloud.
+  agentAccounts: { pane: 'accounts', sectionId: AGENT_ACCOUNTS_ORCA_CLOUD_PART },
   agentApiKeys: { pane: 'agent-api-keys' },
   cloudSecrets: { pane: 'cloud-secrets' },
   customEnvironments: { pane: 'servers' },
