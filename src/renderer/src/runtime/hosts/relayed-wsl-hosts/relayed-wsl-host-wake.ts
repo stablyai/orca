@@ -11,7 +11,11 @@ import {
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { refreshRelayedWslHostsFresh } from './relayed-wsl-host-catalog'
 import { relayedWslHostUnavailable } from '@/runtime/hosts/platform/relayed-wsl-host-platform-fact'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  readRuntimeStatuses,
+  runtimeHostStatusEntry
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { runtimeHostContactForEntry } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
 
 const waking = new Map<string, Promise<boolean>>()
 const told = new Map<string, Promise<boolean>>()
@@ -102,13 +106,29 @@ export async function wakeIdleRelayedWslHostForUserAct(
       deadline - Date.now()
     )
     const listed = relayedWslHostOf(toRuntimeExecutionHostId(environmentId))
-    if (!listed || (!listed.idle && isLoadableRelayedWslHost(listed))) {
+    if (!listed || (!listed.idle && isLoadableRelayedWslHost(listed)) || noLongerWaking(listed)) {
       break
     }
     await sleep(Math.min(RELIST_AFTER_WAKE_PAUSE_MS, deadline - Date.now()))
   }
   return 'woken'
 }
+
+// Listed stopped or needing an update, or its machine dropped off: more reads won't help, so the
+// act's own check says why now instead of after the budget.
+function noLongerWaking(listed: RelayedWslHostView): boolean {
+  if (listed.stopped === true || listed.needsUpdate === true) {
+    return true
+  }
+  const contact = runtimeHostContactForEntry(
+    runtimeHostStatusEntry(readRuntimeStatuses(), listed.pairedEnvironmentId)
+  )
+  // A check still in flight is not a drop: keep reading, as the platform fact keeps it pending.
+  return contact.verdict === 'unverifiable'
+    ? !MACHINE_CONTACT_PENDING.has(contact.reason)
+    : contact.verdict !== 'live'
+}
+const MACHINE_CONTACT_PENDING = new Set(['checking', 'transport-connecting', 'never-asked'])
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)))

@@ -134,6 +134,33 @@ describe('a terminal on a relayed WSL host its machine stopped idle', () => {
     expect(outcome).toEqual({ status: 'failed', message: ASLEEP })
   })
 
+  it.each([
+    ['stopped', { idle: undefined, stopped: true as const }],
+    ['needing an update', { idle: undefined, needsUpdate: true as const }]
+  ])('stops reading the list once the woken host is listed %s', async (_case, patch) => {
+    vi.useFakeTimers()
+    relist.mockImplementation(async () => listIdle(patch))
+    const outcome = await settle(terminal(true))
+    // One read says more reads won't help; the act's own check refuses it at once.
+    expect(relist).toHaveBeenCalledOnce()
+    expect(create).not.toHaveBeenCalled()
+    expect(outcome).toMatchObject({ status: 'failed' })
+  })
+
+  it('stops reading the list once its machine drops off', async () => {
+    vi.useFakeTimers()
+    relist.mockImplementation(async () => {
+      listIdle({ idle: undefined })
+      useAppStore.getState().setRuntimeEnvironmentStatus('windows', { status: null, checkedAt: 2 })
+    })
+    const outcome = await settle(terminal(true))
+    expect(relist).toHaveBeenCalledOnce()
+    expect(outcome).toMatchObject({
+      status: 'failed',
+      message: expect.stringMatching(/Orca on hostbox isn’t connected/)
+    })
+  })
+
   it('refuses it as asleep when its list still says idle after a bounded wait', async () => {
     vi.useFakeTimers()
     // The machine's list never answers: the wait gives up, and the idle verdict still holds.
