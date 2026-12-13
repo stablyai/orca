@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { FolderPlus, Info } from 'lucide-react'
+import { FolderPlus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { CloudSecretScope } from '../../../../../shared/cloud-secrets/cloud-secrets-wire'
 import { Button } from '../../ui/button'
@@ -8,13 +8,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/tabs'
 import { CloudEmptyState } from '../orca-cloud/CloudEmptyState'
 import { cloudSecretScopeLabel } from './cloud-secrets-copy'
-import { CloudSecretList, type CloudSecretPeople } from './CloudSecretList'
+import type { CloudSecretPeople } from './CloudSecretList'
+import { ReadOnlyNotice, ScopeTab } from './CloudSecretScopeTab'
 import { CloudSecretsEffectiveView } from './CloudSecretsEffectiveView'
-import {
-  useCloudSecretList,
-  useCloudSecretsEffective,
-  type CloudSecretsApi
-} from './use-cloud-secrets'
+import { useCloudSecretsEffective, type CloudSecretsApi } from './use-cloud-secrets'
 
 export type CloudSecretRepoChoice = {
   /** `github.com/owner/name`, what the control plane keys repo secrets by. */
@@ -63,60 +60,6 @@ function RepoPicker({
           ))}
         </SelectContent>
       </Select>
-    </div>
-  )
-}
-
-function ReadOnlyNotice({ text }: { text: string }): React.JSX.Element {
-  return (
-    <div className="flex items-start gap-2 rounded-md bg-muted/40 px-3 py-2 text-xs leading-5 text-muted-foreground">
-      <Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-      <p>{text}</p>
-    </div>
-  )
-}
-
-function ScopeTab({
-  api,
-  scope,
-  repo,
-  canWrite,
-  people,
-  readOnlyNotice,
-  description,
-  emptyTitle,
-  emptyDetail,
-  onSetUpAgent,
-  emptyAction
-}: {
-  api: CloudSecretsApi
-  scope: CloudSecretScope
-  repo: string | null
-  canWrite: boolean
-  people: CloudSecretPeople
-  readOnlyNotice: string | null
-  description: string
-  emptyTitle: string
-  emptyDetail: string
-  onSetUpAgent?: () => void
-  emptyAction?: React.ReactNode
-}): React.JSX.Element {
-  const model = useCloudSecretList(api, scope, repo)
-  return (
-    <div className="space-y-3">
-      {!canWrite && readOnlyNotice ? <ReadOnlyNotice text={readOnlyNotice} /> : null}
-      <CloudSecretList
-        // A different repo is a different list: drop any half-typed form with it.
-        key={`${scope}:${repo ?? ''}`}
-        model={model}
-        canWrite={canWrite}
-        people={people}
-        emptyTitle={emptyTitle}
-        emptyDetail={emptyDetail}
-        description={description}
-        emptyAction={emptyAction}
-        onSetUpAgent={onSetUpAgent}
-      />
     </div>
   )
 }
@@ -263,17 +206,11 @@ export function CloudSecretsPane({
               api={api}
               scope="personal"
               repo={null}
+              withoutAgentKeys
               canWrite
               people={withViewer}
               readOnlyNotice={null}
               onSetUpAgent={onSetUpAgent}
-              emptyAction={
-                onSetUpAgent ? (
-                  <Button variant="outline" size="sm" onClick={onSetUpAgent}>
-                    {t('cloudSecrets.setUpAgent', 'Set up an agent')}
-                  </Button>
-                ) : null
-              }
               description={t(
                 'cloudSecrets.personal.descriptionUnshared',
                 'Only you get these, in cloud workspaces you haven’t shared. Shared workspaces don’t get them.'
@@ -294,17 +231,11 @@ export function CloudSecretsPane({
                 api={api}
                 scope="org"
                 repo={null}
+                withoutAgentKeys
                 canWrite={caller?.canWrite.org === true}
                 people={withViewer}
                 readOnlyNotice={adminNotice}
                 onSetUpAgent={onSetUpAgent}
-                emptyAction={
-                  caller?.canWrite.org && onSetUpAgent ? (
-                    <Button variant="outline" size="sm" onClick={onSetUpAgent}>
-                      {t('cloudSecrets.setUpAgent', 'Set up an agent')}
-                    </Button>
-                  ) : null
-                }
                 description={t(
                   'cloudSecrets.org.description',
                   'Everyone on your team gets these in their Orca Cloud workspaces.'
@@ -313,12 +244,12 @@ export function CloudSecretsPane({
                 emptyDetail={
                   caller?.canWrite.org
                     ? t(
-                        'cloudSecrets.org.emptyDetailAdmin',
-                        'Share an agent key here and every teammate’s Claude or Codex works with no setup.'
+                        'cloudSecrets.org.emptyDetailAdminVariables',
+                        'Add a variable here and every teammate’s cloud workspaces get it.'
                       )
                     : t(
-                        'cloudSecrets.org.emptyDetailMember',
-                        'An owner or admin can share agent keys and variables with the whole team.'
+                        'cloudSecrets.org.emptyDetailMemberVariables',
+                        'An owner or admin can share variables with the whole team.'
                       )
                 }
               />

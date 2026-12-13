@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { openOrcaCloudSignInSheet } from '@/components/settings/agent-accounts/sign-in-sheet/orca-cloud-sign-in-sheet-store'
 import type { AgentHostFooterLink } from './agent-host-capabilities'
 import { closeAgentHostPanel } from './agent-host-panel-store'
+import { AGENT_API_KEYS_ORCA_CLOUD_PART } from '@/components/settings/agent-api-keys/agent-api-keys-anchors'
 
 const TARGET = {
   accounts: { pane: 'accounts' },
@@ -29,6 +30,18 @@ export function openAgentHostSettings(link: AgentHostFooterLink): void {
     pane: target.pane,
     repoId: null,
     ...(target.sectionId ? { sectionId: target.sectionId } : {})
+  })
+  store.openSettingsPage()
+}
+
+/** The cloud panel's agent keys: Settings › Agent API keys, its Orca Cloud part (they left Cloud secrets). */
+export function openAgentApiKeysOrcaCloud(): void {
+  closeAgentHostPanel()
+  const store = useAppStore.getState()
+  store.openSettingsTarget({
+    pane: 'agent-api-keys',
+    repoId: null,
+    sectionId: AGENT_API_KEYS_ORCA_CLOUD_PART
   })
   store.openSettingsPage()
 }

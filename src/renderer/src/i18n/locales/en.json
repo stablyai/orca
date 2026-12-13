@@ -2538,10 +2538,10 @@
       "teamRequired": "Required by your team"
     },
     "agentApiKeys": {
-      "descriptionCloudSecretsLink": "Keys here work on this computer and your SSH and paired hosts. To use a key in cloud workspaces, save it to your Orca account in <secrets>Cloud secrets</secrets>.",
       "searchTitle": "Agent API keys",
       "title": "Agent API keys",
-      "descriptionCloudSecrets": "Keys here work on this computer and your SSH and paired hosts. To use a key in cloud workspaces, save it to your Orca account in Cloud secrets."
+      "descriptionCloudSecrets": "Keys here work on this computer and your SSH and paired hosts. To use a key in cloud workspaces, save it to your Orca account in Cloud secrets.",
+      "descriptionCloudPart": "Keys for this computer and your SSH and paired hosts, and below, the keys Orca Cloud gives agents in cloud workspaces."
     },
     "orcaCloud": {
       "mcp": {
@@ -36705,8 +36705,8 @@
     "org": {
       "description": "Everyone on your team gets these in their Orca Cloud workspaces.",
       "emptyTitle": "Your team shares no secrets yet",
-      "emptyDetailAdmin": "Share an agent key here and every teammate’s Claude or Codex works with no setup.",
-      "emptyDetailMember": "An owner or admin can share agent keys and variables with the whole team."
+      "emptyDetailAdminVariables": "Add a variable here and every teammate’s cloud workspaces get it.",
+      "emptyDetailMemberVariables": "An owner or admin can share variables with the whole team."
     },
     "paste": {
       "nameLabel": "Name, line {{line}}",
@@ -36777,7 +36777,8 @@
     },
     "loading": "Loading cloud secrets…",
     "unavailable": "Cloud secrets aren’t available for this account yet.",
-    "descriptionEdge": "Model keys and agent sign-ins never enter the workspace. Other secrets become environment variables any code there can read."
+    "descriptionEdge": "Model keys and agent sign-ins never enter the workspace. Other secrets become environment variables any code there can read.",
+    "agentKeysMoved": "Agent model keys (Anthropic, OpenAI and others) are in Settings → Agent API keys, under Orca Cloud."
   },
   "cloudMcpSync": {
     "appliesEverywhere": "Applies to every cloud workspace",
@@ -37413,7 +37414,19 @@
         "shell": "Shell environment"
       }
     },
-    "promiseAccount": "Keys are sealed on this computer. When you’re signed in to Orca, they’re also saved in your Orca account for cloud workspaces. On SSH hosts and paired machines, Orca passes a key for that run only and never writes it there."
+    "promiseAccount": "Keys are sealed on this computer. When you’re signed in to Orca, they’re also saved in your Orca account for cloud workspaces. On SSH hosts and paired machines, Orca passes a key for that run only and never writes it there.",
+    "cloudPart": {
+      "teamTitle": "Your team’s keys",
+      "youTitle": "Your keys",
+      "teamDescription": "Everyone on your team gets these in their cloud workspaces. Agents get a stand-in; the key never enters the sandbox.",
+      "youDescription": "Only you get these, in cloud workspaces you haven’t shared. Yours win over the team’s.",
+      "teamEmpty": "Your team shares no agent keys",
+      "youEmpty": "No agent keys in your Orca account",
+      "teamEmptyMember": "An owner or admin can share one.",
+      "emptyDetail": "Add a key or set up an agent. Keys saved above for every host are added here too.",
+      "title": "Orca Cloud",
+      "description": "Keys Orca Cloud gives agents in cloud workspaces, routines and bots. Write-only: you won’t see a value again after saving."
+    }
   },
   "orcaCloudAgentRow": {
     "fromAccount": "{{agent}} · from your Orca account",
