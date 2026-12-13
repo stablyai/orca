@@ -125,7 +125,9 @@ export async function createAgyHarness(
         }
         if (options.keychainReadbackTimeout) {
           await backend.write(contents, expected, beforeWrite)
-          throw markPublishedError(new AntigravityKeychainAccessError('readback timed out'))
+          throw markPublishedError(
+            new AntigravityKeychainAccessError('antigravityKeychainUnanswered')
+          )
         }
         await backend.write(contents, expected, beforeWrite)
       }

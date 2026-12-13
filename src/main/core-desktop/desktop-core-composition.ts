@@ -1,3 +1,4 @@
+import { registerAgentCliConsent } from '../runtime/host-runtime-capabilities'
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -287,5 +288,7 @@ export async function composeDesktopCore(
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
     await repairDuplicatePtyPanesOnStart(store, runtime)
   }
+  registerAgentCliConsent(runtime, store)
+  runtime.agentCliAutoUpdate().activate()
   logStartupMilestone('services-initialized')
 }

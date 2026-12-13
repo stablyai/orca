@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import {
   callAntigravityAccounts,
@@ -210,7 +211,10 @@ export function AntigravityAccountsSection({
       // A background re-read fails quietly, and a failed switch says why in its toast.
       if (mounted.current && !keepShown && action !== 'Select') {
         setActionError({
-          message: cause instanceof Error ? cause.message : 'Antigravity account action failed.',
+          message:
+            cause instanceof Error
+              ? hostRpcErrorText(cause, t)
+              : 'Antigravity account action failed.',
           accountId: accountId ?? null
         })
       }

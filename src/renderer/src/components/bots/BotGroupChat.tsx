@@ -38,6 +38,7 @@ import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-gro
 import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
 import { BotGroupSessionReader, useBotGroupSessions } from './BotGroupSessionReader'
 import { BotGroupTurn } from './BotGroupTurn'
+import { botErrorText } from './bot-presentation'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
 import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
@@ -226,7 +227,7 @@ export function BotGroupChat({
             }
           }
         })
-        .catch((error: unknown) => toast.error(String(error)))
+        .catch((error: unknown) => toast.error(botErrorText(error)))
     },
     [group, threadId]
   )
