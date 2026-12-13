@@ -2,16 +2,19 @@ import type { IBufferRange, Terminal } from '@xterm/xterm'
 import { parseHttpUrl } from '../../../../../shared/shell/opening/external-browser-types'
 import { getTerminalBufferPositionForMouseEvent } from '../input/pointer/terminal-mouse-buffer-position'
 
-type HoveredOscLink = { url: string; range: IBufferRange; rowsText: string }
+type HoveredOscLink = { url: string; range: IBufferRange; cellsText: string }
 
 // xterm hands an OSC 8 link's URI only to its link handler, so right-clicks read the hovered one.
 const hoveredOscLinks = new WeakMap<Terminal, HoveredOscLink>()
 
-// IBufferRange rows are 1-based.
-function readRangeRows(terminal: Terminal, range: IBufferRange): string {
+// Only the link's own cells; IBufferRange is 1-based with an inclusive end.
+function readRangeCells(terminal: Terminal, range: IBufferRange): string {
   const rows: string[] = []
   for (let y = range.start.y; y <= range.end.y; y++) {
-    rows.push(terminal.buffer.active.getLine(y - 1)?.translateToString(true) ?? '')
+    const startColumn = y === range.start.y ? range.start.x - 1 : 0
+    const endColumn = y === range.end.y ? range.end.x : undefined
+    const line = terminal.buffer.active.getLine(y - 1)
+    rows.push(line?.translateToString(false, startColumn, endColumn) ?? '')
   }
   return rows.join('\n')
 }
@@ -26,14 +29,14 @@ export function setHoveredTerminalOscLink(
     hoveredOscLinks.set(terminal, {
       url,
       range: link.range,
-      rowsText: readRangeRows(terminal, link.range)
+      cellsText: readRangeCells(terminal, link.range)
     })
   } else {
     hoveredOscLinks.delete(terminal)
   }
 }
 
-/** The hovered http(s) OSC 8 link, only when the event's cell is inside it and its rows are unchanged. */
+/** The hovered http(s) OSC 8 link, only when the event's cell is inside it and its cells are unchanged. */
 export function readHoveredTerminalOscHttpLink(
   terminal: Terminal,
   event: MouseEvent
@@ -47,7 +50,7 @@ export function readHoveredTerminalOscHttpLink(
   const afterStart = position.y > start.y || (position.y === start.y && position.x >= start.x)
   const beforeEnd = position.y < end.y || (position.y === end.y && position.x <= end.x)
   // Output that replaced the link's cells since hover would leave a stale URI.
-  if (!afterStart || !beforeEnd || readRangeRows(terminal, link.range) !== link.rowsText) {
+  if (!afterStart || !beforeEnd || readRangeCells(terminal, link.range) !== link.cellsText) {
     return null
   }
   return link.url

@@ -137,8 +137,7 @@ export function GlobalExternalLinkContextMenu(): React.JSX.Element | null {
       open
       modal={false}
       onOpenChange={(open) => {
-        // The opening right-click can land as an outside press on some platforms.
-        if (!open && Date.now() - openedAtRef.current >= 100) {
+        if (!open) {
           close()
         }
       }}
@@ -156,6 +155,12 @@ export function GlobalExternalLinkContextMenu(): React.JSX.Element | null {
         sideOffset={0}
         align="start"
         onCloseAutoFocus={(event) => event.preventDefault()}
+        onInteractOutside={(event) => {
+          // The opening right-click can land as an outside press on some platforms.
+          if (Date.now() - openedAtRef.current < 100) {
+            event.preventDefault()
+          }
+        }}
       >
         <ExternalLinkMenuItems target={menu.target} />
       </DropdownMenuContent>

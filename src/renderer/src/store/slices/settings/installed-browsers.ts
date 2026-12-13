@@ -9,6 +9,8 @@ export type InstalledBrowsersSlice = {
 }
 
 let latestRequest = 0
+// Reads started before the last applied forced scan return an older list.
+let supersededThrough = 0
 
 export const createInstalledBrowsersSlice: StateCreator<
   AppState,
@@ -23,8 +25,12 @@ export const createInstalledBrowsersSlice: StateCreator<
     const list = window.api.shell.listBrowsers
     try {
       const browsers = list ? await list(options) : []
-      // An older scan must not overwrite a newer one.
-      if (request === latestRequest) {
+      // A forced read is the newest scan, so a non-forced read that started meanwhile cannot drop it.
+      const forced = options?.forceRefresh === true
+      if (forced || (request === latestRequest && request > supersededThrough)) {
+        if (forced) {
+          supersededThrough = latestRequest
+        }
         set({ installedBrowsers: [...browsers].sort((a, b) => a.name.localeCompare(b.name)) })
       }
     } catch {
