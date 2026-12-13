@@ -4,6 +4,7 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { CODEBUDDY_ACP_DIALECT } from '../acp/acp-dialects/codebuddy-dialect'
 import { directoryAccountBinding, type AcpAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverCodeBuddyInstructions } from '../acp/launch/acp-instructions'
+import { discardCodeBuddyListingSession } from './codebuddy-listing-session-discard'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
   resumeInvocationFromOptions,
@@ -75,10 +76,14 @@ export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
       'full-access': 'fullAccess'
     }
   },
-  // Only a session lists models, and CodeBuddy cannot delete a listing session.
+  // Only a session lists models, and CodeBuddy cannot delete sessions over ACP,
+  // so it lists in a private temp folder on demand and removes that session's files after exit.
   modelDiscovery: {
-    kind: 'unavailable',
-    reason: 'CodeBuddy lists its models only inside a session it cannot delete'
+    kind: 'session',
+    listingNamesConfiguredModel: false,
+    inPrivateFolder: true,
+    listsOnDemand: true,
+    discardSession: discardCodeBuddyListingSession
   },
   instructions: deliverCodeBuddyInstructions,
   instructionsInWorkspace: true,
