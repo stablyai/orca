@@ -21,8 +21,11 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   return current
 }
 
-/** Java and C# variable declarators only: `int count;` and `string _name;` sit under a `field_declaration`. */
+/** Class fields: Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, and PHP `public $name;` elements under a `property_declaration`. */
 export function isClassFieldDeclarator(decl: Node): boolean {
+  if (decl.type === 'property_element') {
+    return decl.parent?.type === 'property_declaration'
+  }
   return (
     decl.type === 'variable_declarator' &&
     (decl.parent?.type === 'field_declaration' ||
@@ -51,6 +54,12 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
     const memberContainer =
       declNode.parent?.type === 'decorated_definition' ? declNode.parent.parent : declNode.parent
     if (memberContainer?.type === 'block' && memberContainer.parent?.type === 'class_definition') {
+      return 'method'
+    }
+  }
+  if (parentType === 'function_item' || parentType === 'function_signature_item') {
+    const memberContainer = declNode.parent?.parent
+    if (memberContainer?.type === 'impl_item' || memberContainer?.type === 'trait_item') {
       return 'method'
     }
   }
