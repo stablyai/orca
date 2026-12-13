@@ -3,10 +3,8 @@
  * preview, move result, distro check (R38) or user action leaves the distro in.
  */
 import type { WslMoveOutcome } from './wsl-move-orchestrator-outcome'
-import { withUserAskSettled } from './wsl-move-orchestrator-record-compare'
 import type {
   WslMoveOrchestratorRecord,
-  WslMoveOrchestratorState,
   WslMoveOrchestratorTrigger
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { parkedMayStart, withNewBuildRetrySpent } from './wsl-move-orchestrator-park'
@@ -18,8 +16,10 @@ import {
   WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS
 } from './wsl-move-orchestrator-failures'
 import { withWslMoveOwnMoveNotice } from './wsl-move-orchestrator-notice'
+import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
 import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
 
+export { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
 export {
   WSL_MOVE_ORCHESTRATOR_BACKOFF_MS,
   WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS,
@@ -101,21 +101,6 @@ export function wslMoveOrchestratorTimerDelay(
   return state.kind === 'deferred'
     ? (WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS[state.rechecks] ?? null)
     : null
-}
-
-/** The record in a new state, stamped now; shared with the user- and host-event transitions. */
-export function withWslMoveOrchestratorState(
-  record: WslMoveOrchestratorRecord,
-  state: WslMoveOrchestratorState,
-  now: number,
-  changes: Partial<
-    Pick<
-      WslMoveOrchestratorRecord,
-      'attempts' | 'appVersion' | 'answer' | 'userAsked' | 'userAskedAt' | 'notice'
-    >
-  > = {}
-): WslMoveOrchestratorRecord {
-  return withUserAskSettled({ ...record, ...changes, state, updatedAt: now })
 }
 
 /** A done distro whose wait (if any) is over; unchanged when it was not waiting. */

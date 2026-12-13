@@ -7,7 +7,7 @@ import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-transitions'
+import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
 
 /** Delay after failed attempt n; the attempt after the last delay parks if it fails. */
 export const WSL_MOVE_ORCHESTRATOR_BACKOFF_MS = [30 * 60_000, 6 * 60 * 60_000] as const
