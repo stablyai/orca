@@ -95,14 +95,18 @@ export function ProviderSettings({
   const label = t('accounts.directory.settings', '{{provider}} settings', {
     provider: getAgentLabel(provider)
   })
-  if (!agy && provider !== 'claude' && provider !== 'codex') {
+  const remoteClaudeInclusion =
+    provider === 'claude' &&
+    pausedAccounts &&
+    model.visibleClaudeAccounts.some(
+      (account) => getProviderAccountRuntime(account).runtime === 'host'
+    )
+  if (!claude && !agy && !remoteClaudeInclusion && provider !== 'codex') {
     return null
   }
   return (
     <Dialog open={target !== null} onOpenChange={(open) => setTarget(open ? 'dialog' : null)}>
-      {(provider === 'claude' || agy) && (
-        <span hidden id={`accounts-${provider}-terminals`} ref={terminals} />
-      )}
+      {(claude || agy) && <span hidden id={`accounts-${provider}-terminals`} ref={terminals} />}
       {claude && <span hidden id="accounts-claude-polling" ref={polling} />}
       <Tooltip>
         <TooltipTrigger asChild>
@@ -159,10 +163,8 @@ export function ProviderSettings({
                 updateSettings={updateSettings}
                 recordFeatureInteraction={recordFeatureInteraction}
               />
+              <ClaudeAskPerProjectSetting settings={settings} updateSettings={updateSettings} />
             </>
-          )}
-          {provider === 'claude' && (
-            <ClaudeAskPerProjectSetting settings={settings} updateSettings={updateSettings} />
           )}
           {agy && (
             <RunningSessionSwitchSetting

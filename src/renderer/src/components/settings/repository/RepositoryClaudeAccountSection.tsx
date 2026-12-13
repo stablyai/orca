@@ -11,7 +11,7 @@ import { fetchProviderAccountsSnapshot } from '@/runtime/provider-accounts/obser
 import { providerAccountMatchesView } from '../../provider-accounts/provider-account-visibility'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { searchKeywords } from '../search/settings-search-keywords'
+import { getRepositoryClaudeAccountSearchEntry } from './repository-account-search-entries'
 import {
   ASK_VALUE,
   DEFAULT_VALUE,
@@ -159,21 +159,7 @@ export function RepositoryClaudeAccountSection({
         'auto.components.settings.RepositoryClaudeAccountSection.description',
         'Choose which Claude account starts in this project.'
       )}
-      keywords={searchKeywords([
-        repo.displayName,
-        'claude',
-        'claude account',
-        'account',
-        'accounts',
-        {
-          key: 'auto.components.settings.repository.search.claudeAccountKeyword',
-          fallback: 'claude account'
-        },
-        {
-          key: 'auto.components.settings.repository.search.claudeAccountsKeyword',
-          fallback: 'claude accounts'
-        }
-      ])}
+      keywords={getRepositoryClaudeAccountSearchEntry(repo, t).keywords}
       className="space-y-3"
       forceVisible={forceVisible}
     >
