@@ -117,7 +117,11 @@ export class PaneStarter {
         if (this.isOwnLive(pane, winner)) {
           return { id: winner }
         }
-        this.ports.failed?.(pane, error)
+        if (winner === null) {
+          this.ports.startEnded?.(pane)
+        } else {
+          this.ports.failed?.(pane, error)
+        }
         throw error
       })
       .finally(() => {

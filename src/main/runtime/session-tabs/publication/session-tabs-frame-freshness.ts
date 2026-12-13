@@ -14,7 +14,10 @@ import {
   isMainLayoutCacheOracleEnabled
 } from '../../terminal/surface/layout-cache-oracle-gate'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { mobileTerminalTabPaneKey } from '../../session-lifecycle/projection/mobile-terminal-tab-pane-key'
+import {
+  hasValidMobileTerminalTabIdentity,
+  mobileTerminalTabPaneKey
+} from '../../session-lifecycle/projection/mobile-terminal-tab-pane-key'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   RuntimeLeafRecord,
@@ -170,6 +173,9 @@ export function computeSessionTabsFreshnessToken(
     }
     if (tab.type !== 'terminal') {
       continue
+    }
+    if (!hasValidMobileTerminalTabIdentity(tab)) {
+      return undefined
     }
     if (tab.ptyId && deps.ptysById.has(tab.ptyId)) {
       return undefined
