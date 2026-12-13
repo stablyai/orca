@@ -2,10 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import {
-  readRuntimeStatuses,
-  type RuntimeStatuses
-} from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { isRuntimeStatusCompatible } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
@@ -14,9 +11,10 @@ import {
   agentCliUpdateHostTarget
 } from '@/store/slices/runtime-host-updates/agent-cli-update-check-scope'
 import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
-import type {
-  AgentCliPolicy,
-  AgentCliUpdateMode as Mode
+import {
+  agentCliPolicy,
+  type AgentCliPolicy,
+  type AgentCliUpdateMode as Mode
 } from '../../../../../shared/updater/agent-cli-update-mode'
 import type { AppState } from '@/store/types'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
@@ -36,7 +34,7 @@ type Outcome = 'saved' | 'unchanged' | 'offline' | 'older' | 'managed' | 'failed
 type Result = { machine: Machine; outcome: Outcome }
 const slots = new PrioritySemaphore(4)
 
-type Reads = { controller: AbortController; selected: string; pending: Set<string> }
+type Reads = { controller: AbortController; selected: string; requested: Set<string> }
 export async function queuedConsent<T>(task: () => Promise<T>, reads?: Reads, key?: string) {
   const priority = reads ? () => (reads.selected === key ? 1 : 2) : 0
   const release = await slots.acquire(priority, reads?.controller.signal)
@@ -48,7 +46,7 @@ export async function queuedConsent<T>(task: () => Promise<T>, reads?: Reads, ke
   }
 }
 
-function remote(id: string, statuses: RuntimeStatuses) {
+function remote(id: string, statuses: ReturnType<typeof readRuntimeStatuses>) {
   const entry = statuses.get(id)
   const snapshot = entry?.snapshot
   const status = snapshot?.status
@@ -61,26 +59,19 @@ function remote(id: string, statuses: RuntimeStatuses) {
   const pairing = snapshot?.pairingRevision
   const contact = [entry?.connectionGeneration, entry?.hostContactEpoch, status?.runtimeId]
   const key = JSON.stringify([id, pairing, installation, contact])
-  return {
-    installation,
-    key,
-    live,
-    pairing,
-    capable:
-      status?.capabilities?.includes('agent-cli-consent.v1') && isRuntimeStatusCompatible(status)
-  }
+  const capable =
+    status?.capabilities?.includes('agent-cli-consent.v1') && isRuntimeStatusCompatible(status)
+  return { installation, key, live, pairing, capable }
 }
 
 function consentMachines(
   environments: AppState['runtimeEnvironments'],
-  statuses: RuntimeStatuses,
+  statuses: ReturnType<typeof readRuntimeStatuses>,
   local?: string
 ) {
-  const hosts = new Map<string, Host>()
-  const aliases = new Map<string, Host>()
   const own = { id: '', key: '', name: translateLocalExecutionHostLabel() }
-  hosts.set(local || '', own)
-  aliases.set('', own)
+  const hosts = new Map<string, Host>([[local ?? '', own]])
+  const aliases = new Map<string, Host>([['', own]])
   for (const { id, name, pairingRevision, createdAt } of environments) {
     const { installation, key, pairing, live, capable } = remote(id, statuses)
     const online = live && pairing === (pairingRevision ?? createdAt)
@@ -96,34 +87,29 @@ function consentMachines(
 function rpc(host: Host, write?: { mode: Mode; expectedRevision: string }, reads?: Reads) {
   const beforeSend = () => {
     reads?.controller.signal.throwIfAborted()
-    if (host.id) {
-      const now = remote(host.id, readRuntimeStatuses())
-      if (!now.live || !now.capable || now.key !== host.key) {
-        throw new Error('CLI host changed')
-      }
+    const now = host.id && remote(host.id, readRuntimeStatuses())
+    if (now && (!now.live || !now.capable || now.key !== host.key)) {
+      throw new Error('CLI host changed')
     }
   }
-  return queuedConsent(
-    async () => {
-      beforeSend()
-      const result = await callRuntimeRpc<Consent>(
-        agentCliUpdateHostTarget(host.id),
-        write ? 'agentCliUpdate.consentSet' : 'agentCliUpdate.consentGet',
-        write ?? {},
-        {
-          timeoutMs: 10000,
-          skipCompatibilityCheck: true,
-          expectedEnvironmentPairingRevision: host.pairing,
-          beforeSend,
-          wake: false
-        }
-      )
-      beforeSend()
-      return result
-    },
-    reads,
-    host.key
-  )
+  const send = async () => {
+    beforeSend()
+    const result = await callRuntimeRpc<Consent>(
+      agentCliUpdateHostTarget(host.id),
+      write ? 'agentCliUpdate.consentSet' : 'agentCliUpdate.consentGet',
+      write ?? {},
+      {
+        timeoutMs: 10000,
+        skipCompatibilityCheck: true,
+        expectedEnvironmentPairingRevision: host.pairing,
+        beforeSend,
+        wake: false
+      }
+    )
+    beforeSend()
+    return result
+  }
+  return queuedConsent(send, reads, host.key)
 }
 
 export function exclusion({ skip, consent }: Machine): Outcome | undefined {
@@ -132,25 +118,24 @@ export function exclusion({ skip, consent }: Machine): Outcome | undefined {
 }
 
 export function useConsentFleet(scope: SettingsHostScope) {
+  const policy = useAppStore((s) => agentCliPolicy(s.orcaProfileAuthStatus))
   const visible = useAppStateViewActive()
   const environments = useAppStore((s) => s.runtimeEnvironments)
   const statuses = useRuntimeStatusByEnvironmentId()
   const [cache, setCache] = useState(() => new Map<string, Consent | null>())
-
   const reads = useRef<Reads>(null)
   useEffect(() => {
     const controller = new AbortController()
-    reads.current = { controller, selected: '', pending: new Set() }
+    reads.current = { controller, selected: '', requested: new Set() }
     return () => controller.abort()
-  }, [visible])
+  }, [visible, policy])
   const [batch, setBatch] = useState<{ mode: Mode; results: Result[]; total: number }>()
-  const local = cache.get('')?.installationId
-  const selected = agentCliUpdateHostKey(scope.target)
+  const [local, setLocal] = useState<string>()
   const { hosts, aliases } = useMemo(
     () => consentMachines(environments, statuses, local),
     [environments, statuses, local]
   )
-  const picked = aliases.get(selected)
+  const picked = aliases.get(agentCliUpdateHostKey(scope.target))
   const machines = hosts.map((host) => ({
     ...host,
     consent: host.id && !local && cache.has('') ? null : cache.get(host.key)
@@ -158,13 +143,20 @@ export function useConsentFleet(scope: SettingsHostScope) {
   const current = scope.available ? machines.find((m) => m.key === picked?.key) : undefined
   const remember = useCallback(
     (host: Host, value: Consent | null) => {
+      if (!host.id && value?.installationId) {
+        setLocal(value.installationId)
+      }
       setCache((old) => new Map(old).set(host.key, value))
       if (value?.effective === 'off') {
-        const ids = [...aliases].filter(([, h]) => h.key === host.key).map(([id]) => id)
+        const group =
+          !host.id && !local
+            ? consentMachines(environments, statuses, value.installationId).aliases
+            : aliases
+        const ids = [...group].filter(([, h]) => h.key === host.key).map(([id]) => id)
         useAppStore.getState().forgetAgentCliUpdateHosts(ids)
       }
     },
-    [aliases]
+    [aliases, local, environments, statuses]
   )
   useEffect(() => {
     const group = reads.current
@@ -173,40 +165,45 @@ export function useConsentFleet(scope: SettingsHostScope) {
     }
     group.selected = current?.key ?? ''
     for (const host of picked ? [picked, ...hosts] : hosts) {
-      if (host.skip || (host.id && !local) || cache.has(host.key) || group.pending.has(host.key)) {
+      const cached = host.id && (!local || cache.has(host.key))
+      if (host.skip || cached || group.requested.has(host.key)) {
         continue
       }
-      group.pending.add(host.key)
+      group.requested.add(host.key)
       void rpc(host, undefined, group)
         .catch(() => null)
         .then((value) => {
-          group.pending.delete(host.key)
           if (!group.controller.signal.aborted) {
             remember(host, value)
           }
         })
     }
-  }, [cache, current, hosts, picked, local, visible, remember])
+  }, [cache, current, hosts, picked, local, visible, remember, policy])
   const saving = !!batch && batch.results.length < batch.total
-  const save = (mode: Mode, targets = machines) => {
+  const save = (mode: Mode, targets = machines, retrying?: Map<string, Outcome>) => {
     if (saving) {
       return
     }
     setBatch({ mode, results: [], total: targets.length })
     void Promise.all(
       targets.map(async (machine) => {
-        const { consent } = machine
-        let outcome = exclusion(machine)
+        let { consent } = machine
+        const reread = retrying?.get(machine.key) === 'unconfirmed'
+        if (reread && !machine.skip && (!machine.id || local)) {
+          consent = await rpc(machine).catch(() => null)
+          remember(machine, consent)
+        }
+        let outcome = exclusion({ ...machine, consent })
         if (!outcome && consent) {
           if (mode === 'auto' && !consent.canAuto) {
             outcome = 'failed'
-          } else if (consent.explicit && consent.stored === mode) {
+          } else if ((reread || consent.explicit) && consent.stored === mode) {
             outcome = 'unchanged'
           } else {
             const updated = await rpc(machine, { mode, expectedRevision: consent.revision }).catch(
               () => rpc(machine).catch(() => null)
             )
-            remember(machine, updated && { ...updated, installationId: consent.installationId })
+            remember(machine, updated)
             outcome = !updated
               ? 'unconfirmed'
               : updated.explicit && updated.stored === mode
@@ -220,15 +217,20 @@ export function useConsentFleet(scope: SettingsHostScope) {
     )
   }
   const retry = () => {
-    const failed = batch?.results.filter((r) => r.outcome === 'failed').map((r) => r.machine.key)
-    if (batch && failed?.length) {
-      save(
-        batch.mode,
-        machines.filter((m) => failed.includes(m.key) && !exclusion(m))
+    if (batch) {
+      const outcomes = new Map(batch.results.map((r) => [r.machine.key, r.outcome]))
+      const failed = machines.filter((m) =>
+        ['failed', 'unconfirmed'].includes(outcomes.get(m.key) ?? '')
       )
+      save(batch.mode, failed, outcomes)
     } else {
-      setCache((old) => new Map([...old].filter(([key, v]) => v && (key || v.installationId))))
-      setBatch(undefined)
+      const valid = new Map([...cache].filter(([key, v]) => v && (key || local)))
+      for (const key of cache.keys()) {
+        if (!valid.has(key)) {
+          reads.current?.requested.delete(key)
+        }
+      }
+      setCache(valid)
     }
   }
   return { current, machines, save, batch, saving, retry, multiple: environments.length > 0 }

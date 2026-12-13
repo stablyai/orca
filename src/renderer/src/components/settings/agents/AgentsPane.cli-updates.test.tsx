@@ -1,5 +1,13 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
@@ -152,6 +160,90 @@ describe('desktop machine consent', () => {
     await advance(30000)
     await Promise.all(work)
     expect(start).toHaveBeenCalledTimes(120)
+  })
+  it('clears local aliases on the first Off read without clearing other installations', async () => {
+    pair('self', 'own')
+    pair('other')
+    const forget = vi.fn()
+    useAppStore.setState({ forgetAgentCliUpdateHosts: forget })
+    vi.spyOn(rpc, 'callRuntimeRpc')
+      .mockResolvedValueOnce({ ...consent, effective: 'off' })
+      .mockResolvedValue(consent)
+    renderHook(() => useConsentFleet(local))
+    await advance()
+    await advance()
+    expect(forget).toHaveBeenCalledExactlyOnceWith(['', 'self'])
+  })
+  it('refreshes local pending consent when the team policy resolves', async () => {
+    useAppStore.setState({
+      orcaProfileAuthStatus: {
+        activeProfileId: 'a',
+        configured: true,
+        persistence: 'memory-only',
+        state: 'connected',
+        cloud: { cloudProfileId: 'a', userId: 'a', email: 'person@example.com', linkedAt: 0 }
+      }
+    })
+    const call = vi
+      .spyOn(rpc, 'callRuntimeRpc')
+      .mockResolvedValueOnce({ ...consent, policy: 'pending' })
+      .mockResolvedValue(consent)
+    const { result } = renderHook(() => useConsentFleet(local))
+    await advance()
+    expect(result.current.current?.consent?.policy).toBe('pending')
+    act(() => useAppStore.setState({ orcaProfileAuthStatus: initial.orcaProfileAuthStatus }))
+    await advance()
+    expect(result.current.current?.consent?.policy).toBe('member')
+    expect(call).toHaveBeenCalledTimes(2)
+  })
+  it('rechecks ambiguous saves alongside failures and only rewrites missing changes with fresh revisions', async () => {
+    pair('missing')
+    pair('applied')
+    const call = vi.spyOn(rpc, 'callRuntimeRpc').mockResolvedValue(consent)
+    const { result } = renderHook(() => useConsentFleet(local))
+    await advance()
+    await advance()
+    call.mockImplementation(async (target, method) => {
+      if (method.endsWith('Set') || target.kind === 'environment') {
+        throw new Error('timeout')
+      }
+      return { ...consent, revision: 'local-new' }
+    })
+    act(() => result.current.save('off'))
+    await advance(4000)
+    expect(result.current.batch?.results.map((r) => r.outcome).sort()).toEqual([
+      'failed',
+      'unconfirmed',
+      'unconfirmed'
+    ])
+    const off = { ...consent, explicit: true, stored: 'off', effective: 'off' }
+    call
+      .mockClear()
+      .mockImplementation(async (target, method) =>
+        method.endsWith('Get') &&
+        target.kind === 'environment' &&
+        target.environmentId === 'missing'
+          ? { ...consent, revision: 'fresh' }
+          : off
+      )
+    act(() => result.current.retry())
+    await advance(3000)
+    expect(
+      call.mock.calls.filter(([, method]) => method.endsWith('Get')).map(([target]) => target)
+    ).toEqual([scope('missing').target, scope('applied').target])
+    expect(
+      call.mock.calls
+        .filter(([, method]) => method.endsWith('Set'))
+        .map(([target, , params]) => [target, params])
+    ).toEqual([
+      [local.target, { mode: 'off', expectedRevision: 'local-new' }],
+      [scope('missing').target, { mode: 'off', expectedRevision: 'fresh' }]
+    ])
+    expect(result.current.batch?.results.map((r) => r.outcome).sort()).toEqual([
+      'saved',
+      'saved',
+      'unchanged'
+    ])
   })
   it('uses verified compatible snapshots for reads and writes without extra probes', async () => {
     pair('current')
