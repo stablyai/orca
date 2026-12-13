@@ -5,7 +5,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/cli-agent-caller-capability'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
+import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import { ArtifactCloudService } from '../../../../artifacts/artifact-cloud-service'
+import * as botChatSession from '../../../../bots/bot-chat-session'
 import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
 import { Store } from '../../../../persistence/loading-store/store'
 import {
@@ -46,16 +48,14 @@ const before = {
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: 4,
   orchestrationWorkerAutoReleaseEnabled: true,
-  orchestrationCoordinatorApprovalsEnabled: false,
-  botGroupCliAccessEnabled: false
+  orchestrationCoordinatorApprovalsEnabled: false
 }
 const after = {
   artifactSharingEnabled: true,
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
   orchestrationWorkerAutoReleaseEnabled: false,
-  orchestrationCoordinatorApprovalsEnabled: true,
-  botGroupCliAccessEnabled: true
+  orchestrationCoordinatorApprovalsEnabled: true
 }
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
@@ -132,12 +132,23 @@ it('lets only a person at a paired desktop app change the settings that limit ag
   expect(persisted()).toEqual(after)
 })
 
-it('withholds group conversation content from the CLI until the host opts in', async () => {
+it('lets CLI callers read and create group conversations without a setting', async () => {
   const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
   const runtime = new OrcaRuntimeService(store)
   const db = new OrchestrationDb(':memory:')
   try {
     runtime.setOrchestrationDb(db)
+    store.saveBot(makeTestBot({ id: 'reviewer' }))
+    let session = 0
+    vi.spyOn(botChatSession, 'startBotSession').mockImplementation(async () => {
+      session += 1
+      return `bot-group-member-${session}`
+    })
+    let home = 0
+    vi.spyOn(runtime.bots, 'createGroupHome').mockImplementation(async () => {
+      home += 1
+      return { folder: `group-cli-${home}`, folderWorkspaceId: `folder:group-cli-${home}` }
+    })
     const groups = runtimeBotGroups(runtime).store
     const members = [{ botId: 'reviewer', sessionId: 'bot-group-member-reviewer' }]
     const text = 'Private conversation'
@@ -170,13 +181,24 @@ it('withholds group conversation content from the CLI until the host opts in', a
       dispatcher.dispatch({ id: 'groups', authToken: 'test', method, params }, options)
     const localCli = refused["this host's own orca CLI"]
     const pairedCli = refused['the orca CLI over a desktop pairing']
-    for (const cli of [localCli, pairedCli]) {
+    for (const [index, cli] of [localCli, pairedCli].entries()) {
       const listing = await call(cli, 'bots.groups.list')
-      expect(listing).toMatchObject({ ok: true, result: { groups: [{ id: 'release' }] } })
-      expect(JSON.stringify(listing)).not.toContain(text)
+      expect(listing).toMatchObject({
+        ok: true,
+        result: {
+          groups: expect.arrayContaining([expect.objectContaining({ id: 'release' })])
+        }
+      })
+      expect(JSON.stringify(listing)).toContain(text)
       await expect(call(cli, 'bots.groups.read', { groupId: 'release' })).resolves.toMatchObject({
-        ok: false,
-        error: { code: 'invalid_argument' }
+        ok: true,
+        result: { messages: [{ text }] }
+      })
+      await expect(
+        call(cli, 'bots.groups.create', { name: `CLI Room ${index}`, botIds: ['reviewer'] })
+      ).resolves.toMatchObject({
+        ok: true,
+        result: { group: { members: [{ botId: 'reviewer' }] } }
       })
     }
     const readAs = (options: RpcDispatchStreamingOptions) =>
@@ -186,15 +208,22 @@ it('withholds group conversation content from the CLI until the host opts in', a
       })
     await readAs({ caller: { kind: 'desktop' } })
     await readAs(refused['a phone'])
+    const plugin = {
+      callerScope: paired,
+      pairedDeviceId: 'desktop-1',
+      plugin: { key: 'test-plugin', name: 'Test Plugin' }
+    }
+    await expect(call(plugin, 'bots.groups.read', { groupId: 'release' })).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'invalid_argument',
+        message:
+          'Use the group chat as its human owner. Bots use the explicit question or handoff action.'
+      }
+    })
     await expect(
-      call(
-        { callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person },
-        'settings.update',
-        { botGroupCliAccessEnabled: true }
-      )
-    ).resolves.toMatchObject({ ok: true })
-    await readAs(localCli)
-    await readAs(pairedCli)
+      call(plugin, 'bots.groups.create', { name: 'Plugin Room', botIds: ['reviewer'] })
+    ).resolves.toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
   } finally {
     db.close()
   }

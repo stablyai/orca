@@ -34,9 +34,6 @@ export function buildBotsPageSettingsSections({
           title: translate('settings.bots.title', 'Bots'),
           keywords: [translate('settings.bots.connectors', 'Connectors')]
         },
-        {
-          title: translate('settings.bots.groupCliAccess', 'Allow CLI access to group chats')
-        },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'

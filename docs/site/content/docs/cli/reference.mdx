@@ -325,8 +325,6 @@ orca bot group read "Release" --json
 orca bot group remove-member "Release" --bot Reviewer --json
 ```
 
-In the Orca desktop app, choose the host in **Settings → Bots** and turn on **Allow CLI access to group chats** to read conversations, send messages, or manage groups from the CLI. The setting is off by default and applies to CLI calls targeting that host, including calls through `--environment`. Listing groups and showing their members and threads are available with the setting off.
-
 Select a group by ID or by a unique name. Use `--thread <id>` to read or send in a thread from `orca bot group show`. Read older messages by passing the previous page's `result.nextBeforeSequence` as `--before`. To retry a send after a lost response, use the same `--message-id` and text in the same conversation.
 
 `add-member` and `remove-member` change membership in one group. Removing a member removes its soft link. The Bot's main entry, own chats, and other memberships stay available.

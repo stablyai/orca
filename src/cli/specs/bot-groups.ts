@@ -1,8 +1,6 @@
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
 
-const GROUP_ACCESS =
-  'Requires “Allow CLI access to group chats” in Orca Settings → Bots on the host that owns the group.'
 const GROUP_SELECTOR =
   'A group selector is its ID or an unambiguous name from `orca bot group list`.'
 const GROUP_THREAD = 'Pass --thread with an ID from `orca bot group show` to use a thread.'
@@ -30,7 +28,7 @@ export const BOT_GROUP_COMMAND_SPECS: CommandSpec[] = [
       'orca bot group create --name <name> --bot <name-or-id> [--bot <name-or-id>]... [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'name', 'bot'],
     repeatableFlags: ['bot'],
-    notes: ['Repeat --bot for each local member.', GROUP_ACCESS],
+    notes: ['Repeat --bot for each local member.'],
     examples: ['orca bot group create --name Release --bot Builder --bot Reviewer']
   },
   {
@@ -39,7 +37,7 @@ export const BOT_GROUP_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca bot group rename <group> --name <name> [--json]',
     positionalArgs: ['group'],
     allowedFlags: [...GLOBAL_FLAGS, 'group', 'name'],
-    notes: [GROUP_SELECTOR, GROUP_ACCESS]
+    notes: [GROUP_SELECTOR]
   },
   {
     path: ['bot', 'group', 'add-member'],
@@ -47,7 +45,7 @@ export const BOT_GROUP_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca bot group add-member <group> --bot <name-or-id> [--json]',
     positionalArgs: ['group'],
     allowedFlags: [...GLOBAL_FLAGS, 'group', 'bot'],
-    notes: [GROUP_SELECTOR, 'Choose a bot on the group’s host.', GROUP_ACCESS]
+    notes: [GROUP_SELECTOR, 'Choose a bot on the group’s host.']
   },
   {
     path: ['bot', 'group', 'remove-member'],
@@ -56,7 +54,7 @@ export const BOT_GROUP_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca bot group remove-member <group> --bot <name-or-id> [--json]',
     positionalArgs: ['group'],
     allowedFlags: [...GLOBAL_FLAGS, 'group', 'bot'],
-    notes: [GROUP_SELECTOR, 'The bot keeps its own chats and other memberships.', GROUP_ACCESS]
+    notes: [GROUP_SELECTOR, 'The bot keeps its own chats and other memberships.']
   },
   {
     path: ['bot', 'group', 'read'],
@@ -67,8 +65,7 @@ export const BOT_GROUP_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       GROUP_SELECTOR,
       GROUP_THREAD,
-      'For earlier posts, pass the printed cursor or JSON `result.nextBeforeSequence` as --before.',
-      GROUP_ACCESS
+      'For earlier posts, pass the printed cursor or JSON `result.nextBeforeSequence` as --before.'
     ]
   },
   {
@@ -81,8 +78,7 @@ export const BOT_GROUP_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       GROUP_SELECTOR,
       GROUP_THREAD,
-      'Use --text-file - to read stdin. To retry a send after a lost response, use the same message ID and text.',
-      GROUP_ACCESS
+      'Use --text-file - to read stdin. To retry a send after a lost response, use the same message ID and text.'
     ]
   },
   {
@@ -91,7 +87,7 @@ export const BOT_GROUP_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca bot group new-thread <group> [--json]',
     positionalArgs: ['group'],
     allowedFlags: [...GLOBAL_FLAGS, 'group'],
-    notes: [GROUP_SELECTOR, GROUP_ACCESS]
+    notes: [GROUP_SELECTOR]
   },
   {
     path: ['bot', 'group', 'rename-thread'],
@@ -99,7 +95,7 @@ export const BOT_GROUP_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca bot group rename-thread <group> --thread <id> --name <name> [--json]',
     positionalArgs: ['group'],
     allowedFlags: [...GLOBAL_FLAGS, 'group', 'thread', 'name'],
-    notes: [GROUP_SELECTOR, GROUP_THREAD, GROUP_ACCESS]
+    notes: [GROUP_SELECTOR, GROUP_THREAD]
   },
   {
     path: ['bot', 'group', 'stop'],
@@ -110,8 +106,7 @@ export const BOT_GROUP_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       GROUP_SELECTOR,
       GROUP_THREAD,
-      'Omit --bot to stop all local members in the selected conversation.',
-      GROUP_ACCESS
+      'Omit --bot to stop all local members in the selected conversation.'
     ]
   },
   {
@@ -121,7 +116,7 @@ export const BOT_GROUP_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca bot group delete <group> [--json]',
     positionalArgs: ['group'],
     allowedFlags: [...GLOBAL_FLAGS, 'group'],
-    notes: [GROUP_SELECTOR, GROUP_ACCESS]
+    notes: [GROUP_SELECTOR]
   }
 ]
 

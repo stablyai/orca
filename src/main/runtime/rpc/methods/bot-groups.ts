@@ -16,22 +16,12 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { isPersonCaller } from './orchestration/access/worker-approval-access'
 
 function canAccessBotGroupConversation(context: RpcContext): boolean {
-  return (
-    !context.plugin &&
-    (isPersonCaller(context) ||
-      (isAgentRpcCaller(context.caller) &&
-        context.runtime.requireStore().getSettings().botGroupCliAccessEnabled === true))
-  )
+  return !context.plugin && (isPersonCaller(context) || isAgentRpcCaller(context.caller))
 }
 
 function assertBotGroupAccess(context: RpcContext): void {
   if (canAccessBotGroupConversation(context)) {
     return
-  }
-  if (isAgentRpcCaller(context.caller) && !context.plugin) {
-    throw new InvalidArgumentError(
-      'Turn on “Allow CLI access to group chats” for this host in Orca Settings → Bots.'
-    )
   }
   throw new InvalidArgumentError(
     'Use the group chat as its human owner. Bots use the explicit question or handoff action.'

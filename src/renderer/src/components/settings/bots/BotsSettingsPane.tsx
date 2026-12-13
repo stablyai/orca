@@ -2,18 +2,11 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
-import {
-  getHostSettingUnsupportedNote,
-  getHostSettingUpdateFailedMessage,
-  useHostSetting,
-  useSettingsHostLabel
-} from '../host-scope/use-host-setting'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsGroupHeader } from '../section-layout/SettingsGroup'
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
@@ -43,28 +36,6 @@ export function BotsSettingsPane({
   const showCleanup = matchesSettingsSearch(query, [
     getWorkspaceCleanupSettingsSearchParts().botWorkspaces
   ])
-  const hostLabel = useSettingsHostLabel(hostScope.target)
-  const hostName =
-    hostScope.target.kind === 'local' ? translateLocalExecutionHostLabel(hostLabel, t) : hostLabel
-  const cliAccess = useHostSetting({
-    owner: hostScope.target,
-    available: hostScope.available,
-    settingKey: 'botGroupCliAccessEnabled',
-    localSettings: settings,
-    updateLocalSettings: updateHostSettings,
-    updateFailedMessage: getHostSettingUpdateFailedMessage(hostName, t)
-  })
-  const cliAccessEnabled = cliAccess.setting.state === 'ready' && cliAccess.setting.value
-  const cliAccessDescription =
-    cliAccess.setting.state === 'error'
-      ? t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')
-      : cliAccess.readOnly || cliAccess.setting.state === 'unsupported'
-        ? getHostSettingUnsupportedNote(hostName, t)
-        : t(
-            'settings.bots.groupCliAccessDescription',
-            'Lets Orca CLI commands targeting {{host}} read group conversations, manage groups and members, and send messages as you.',
-            { host: hostName }
-          )
   const enableRow = (
     <SettingsSwitchRow
       label={t('settings.bots.enable', 'Enable bots')}
@@ -85,15 +56,6 @@ export function BotsSettingsPane({
     <div className="space-y-8">
       <div>
         {enableRow}
-        {!blocked && (enabled || hostScope.target.kind === 'environment') ? (
-          <SettingsSwitchRow
-            label={t('settings.bots.groupCliAccess', 'Allow CLI access to group chats')}
-            description={cliAccessDescription}
-            checked={cliAccessEnabled}
-            disabled={cliAccess.setting.state !== 'ready' || cliAccess.readOnly}
-            onChange={() => void cliAccess.update(!cliAccessEnabled)}
-          />
-        ) : null}
         {enabled && sharingOffered ? (
           <SettingsSwitchRow
             label={t('settings.bots.askRemoveAccess', 'Ask before removing access')}
