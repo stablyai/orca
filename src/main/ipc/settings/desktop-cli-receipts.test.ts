@@ -10,14 +10,19 @@ import { subscribeRuntimeEnvironmentForDocument } from '../runtime-environments/
 const mocks = vi.hoisted(() => ({
   connect: vi.fn<(env: string, t?: ReceiptTarget, token?: string) => Promise<void>>(async () => {}),
   invalidate: vi.fn(),
+  trusted: false,
+  finish: vi.fn(),
   request: vi.fn(),
   generation: 1,
   subscribe: vi.fn(),
   handle: vi.fn()
 }))
+vi.mock('../../agent-cli-update/agent-cli-update-events', () => ({
+  onAgentCliUpdateFinished: mocks.finish
+}))
 vi.mock('electron', () => ({ ipcMain: { handle: mocks.handle } }))
 vi.mock('../ui', () => ({
-  isTrustedUIRendererMainFrame: () => false,
+  isTrustedUIRendererMainFrame: () => mocks.trusted,
   sendToTrustedUIRenderer: vi.fn()
 }))
 vi.mock('../../runtime/hosts/platform-probe/host-descriptor', () => ({
@@ -27,6 +32,7 @@ vi.mock('../../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => '/profile'
 }))
 vi.mock('../../agent-cli-update/desktop-receipt-inbox', () => ({
+  notSent: new Error('not sent'),
   DesktopReceiptInbox: class {
     connect = mocks.connect
     invalidate = mocks.invalidate
@@ -34,6 +40,16 @@ vi.mock('../../agent-cli-update/desktop-receipt-inbox', () => ({
 }))
 vi.mock('../runtime-environments/connections/runtime-environment-connection-caches', () => ({
   sharedControlConnections: new Map([
+    [
+      'teammate-view:one',
+      {
+        connection: {
+          isReady: () => true,
+          socketGeneration: { peek: () => 1 },
+          request: mocks.request
+        }
+      }
+    ],
     [
       'paired',
       {
@@ -57,6 +73,8 @@ vi.mock('../runtime-environments/connectivity/runtime-environment-manual-disconn
 }))
 afterEach(() => {
   vi.clearAllMocks()
+  vi.restoreAllMocks()
+  mocks.trusted = false
   delete receiptFeed.status
   delete receiptFeed.finished
 })
@@ -82,10 +100,16 @@ it('uses only verified capable desktop sockets and the local profile fallback', 
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This fixture implements only the local status, identity and runner methods used by registration.
   const owner = runtime as unknown as OrcaRuntimeService
+  mocks.connect.mockRejectedValueOnce(new Error('disk'))
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
   registerDesktopReceipts(owner)
   await Promise.resolve()
   await Promise.resolve()
   expect(mocks.connect.mock.calls[0][1]?.id).toBe('own')
+  await vi.waitFor(() => expect(console.warn).toHaveBeenCalled())
+  mocks.finish.mock.calls[0][0]()
+  await vi.waitFor(() => expect(mocks.invalidate).toHaveBeenCalledWith(''))
+  expect(mocks.connect).toHaveBeenCalledTimes(2)
   const snapshot: RuntimeHostStatusSnapshot = {
     environmentId: 'paired',
     pairingRevision: 1,
@@ -101,7 +125,10 @@ it('uses only verified capable desktop sockets and the local profile fallback', 
   receiptFeed.status?.({ ...snapshot, status: { ...status, runtimeProtocolVersion: 0 } })
   receiptFeed.status?.({ ...snapshot, sharedHost: true })
   receiptFeed.status?.({ ...snapshot, verification: 'checking' })
-  receiptFeed.status?.({ ...snapshot, transport: 'disconnected' })
+  receiptFeed.status?.({ ...snapshot, transport: 'connecting' })
+  Reflect.deleteProperty(status, 'agentCliReceiptToken')
+  receiptFeed.status?.({ ...snapshot, environmentId: 'teammate-view:one' })
+
   expect(mocks.connect.mock.calls.every(([, t]) => !t)).toBe(true)
   receiptFeed.status?.(snapshot)
   const [, target, token] = mocks.connect.mock.calls.at(-1)!
@@ -121,10 +148,21 @@ it('uses only verified capable desktop sockets and the local profile fallback', 
     undefined,
     expect.objectContaining({ idlePassive: true })
   )
+  mocks.request.mockRejectedValueOnce(new Error('queue closed'))
+  await expect(target?.call()).rejects.toThrow('not sent')
+  mocks.request.mockImplementationOnce(async (...args) => {
+    args[5].onDispatched()
+    throw new Error('lost reply')
+  })
+  await expect(target?.call()).rejects.toThrow('lost reply')
   mocks.generation++
   expect(target?.current()).toBe(false)
   expect(() => mocks.request.mock.calls[0][5].beforeSend()).toThrow('changed')
   expect(() => mocks.handle.mock.calls[0][1]({}, 'retry')).toThrow('Desktop required')
+  mocks.trusted = true
+  expect(() => mocks.handle.mock.calls[0][1]({}, 'mute', 'no')).toThrow(
+    'Invalid CLI receipt action'
+  )
 })
 
 it('taps the existing document stream and stops on retirement without opening a replacement', async () => {

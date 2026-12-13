@@ -2,8 +2,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import * as storage from '../../shared/secure-storage/secure-file-async-write'
-import { DesktopReceiptInbox, type ReceiptTarget } from './desktop-receipt-inbox'
+import * as storage from './desktop-receipt-storage'
+import { notSent, DesktopReceiptInbox, type ReceiptTarget } from './desktop-receipt-inbox'
 
 let dir: string
 let file: string
@@ -62,13 +62,13 @@ it('debounces, coalesces a dirty read, and announces a pending-to-terminal trans
   expect(call).toHaveBeenCalledTimes(2)
   await vi.advanceTimersByTimeAsync(750)
   const windows = await Promise.all([inbox.read(), inbox.read()])
-  expect(windows.map((s) => s.rows[0].announce)).toEqual([true, false])
+  expect(windows.map((s) => s.announcements.length)).toEqual([1, 0])
   await inbox.connect(t.env, t, 'terminal')
   await vi.advanceTimersByTimeAsync(2000)
   expect(call).toHaveBeenCalledTimes(2)
   inbox = create()
   await inbox.connect(t.env, t, 'terminal')
-  expect((await inbox.read()).rows[0]).toMatchObject({ requestId: 'a', announce: false })
+  expect(await inbox.read()).toMatchObject({ rows: [{ requestId: 'a' }], announcements: [] })
   await vi.advanceTimersByTimeAsync(1000)
   expect(call).toHaveBeenCalledTimes(2)
 })
@@ -105,13 +105,12 @@ it('persists muted completions without replay and removes only the final alias',
   expect(call).toHaveBeenCalledTimes(1)
   await inbox.mute(false)
   await vi.advanceTimersByTimeAsync(800)
-  expect((await inbox.read()).rows[0].announce).toBe(false)
+  expect((await inbox.read()).announcements).toEqual([])
   inbox = create()
   await inbox.connect('one', undefined, undefined, true)
   expect((await inbox.read()).rows[0]).toMatchObject({
     aliases: ['two'],
-    disabled: 'offline',
-    announce: false
+    disabled: 'offline'
   })
   await inbox.connect('two', undefined, undefined, true)
   expect((await inbox.read()).rows).toEqual([])
@@ -164,7 +163,7 @@ it('holds the cursor on persistence failure and never presents an unsaved result
   const t = host(async () => ({ token: 'v', receipts: [row('a')] }))
   await inbox.connect('one', t)
   vi.spyOn(console, 'warn').mockImplementation(() => {})
-  vi.spyOn(storage, 'writeSecureFileAsync').mockResolvedValueOnce(false)
+  vi.spyOn(storage, 'writeInbox').mockRejectedValueOnce(new Error('disk'))
   await flush()
   expect((await inbox.read()).rows).toEqual([])
   await inbox.connect('one', t, 'v')
@@ -183,4 +182,109 @@ it('admits four reads per second across independent installations', async () => 
   await vi.advanceTimersByTimeAsync(1)
   expect(calls).toHaveBeenCalledTimes(8)
   await inbox.read()
+})
+
+it('retains a terminal notice when a pending update replaces its pill before any reader attaches', async () => {
+  const snapshot = { token: 'a', receipts: [row('a', 'failed')] }
+  const t = host(async () => snapshot)
+  await inbox.connect('one', t)
+  await flush()
+  snapshot.receipts.push(row('b', 'pending'))
+  snapshot.token = 'b'
+  inbox.invalidate('one')
+  await flush()
+  await vi.advanceTimersByTimeAsync(750)
+  expect(await inbox.read()).toMatchObject({
+    rows: [{ requestId: 'b' }],
+    announcements: [{ requestId: 'a', outcome: 'failed', disabled: 'stale' }]
+  })
+  expect((await inbox.read()).announcements).toEqual([])
+})
+
+it('repairs an alias whose initial registration failed before removing the first pairing', async () => {
+  const call = vi.fn().mockResolvedValue({ token: 'a', receipts: [row('a')] })
+  await inbox.connect('one', host(call))
+  await flush()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  vi.spyOn(storage, 'writeInbox').mockRejectedValueOnce(new Error('disk'))
+  const alias = host(call, 'two')
+  await expect(inbox.connect('two', alias, 'a')).rejects.toThrow('disk')
+  await inbox.connect('two', alias, 'a')
+  await inbox.connect('one', undefined, undefined, true)
+  await vi.advanceTimersByTimeAsync(750)
+  expect(await inbox.read()).toMatchObject({
+    announcements: [{ requestId: 'a', aliases: ['two'] }]
+  })
+  expect(call).toHaveBeenCalledTimes(1)
+})
+
+it('clears a retry rejected before dispatch even across a restart', async () => {
+  const call = vi.fn().mockResolvedValue({ token: 'a', receipts: [row('a', 'failed')] })
+  await inbox.connect('one', host(call))
+  await flush()
+  call.mockRejectedValueOnce(notSent)
+  await expect(inbox.retry('machine', 'a')).rejects.toBe(notSent)
+  expect((await inbox.read()).rows[0].disabled).toBeNull()
+  inbox = create()
+  await inbox.connect('one', host(call), 'a')
+  expect((await inbox.read()).rows[0].disabled).toBeNull()
+})
+
+it('reuses the original persisted retry when the reconnected host has no record', async () => {
+  const failed = row('a', 'failed')
+  const call = vi
+    .fn()
+    .mockResolvedValueOnce({ token: 'a', receipts: [failed] })
+    .mockRejectedValueOnce(new Error('lost'))
+  await inbox.connect('one', host(call))
+  await flush()
+  await expect(inbox.retry('machine', 'a')).rejects.toThrow('lost')
+  const request = call.mock.calls[1][0]
+  await inbox.connect('one')
+  const done = row(request.requestId)
+  inbox = create()
+  const restored = vi
+    .fn()
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(done)
+    .mockResolvedValueOnce({ token: 'b', receipts: [failed, done] })
+  await inbox.connect('one', host(restored), 'a')
+  await flush()
+  expect(restored.mock.calls).toEqual([[request, true], [request], []])
+  expect((await inbox.read()).rows[0].requestId).toBe(request.requestId)
+})
+
+it.each(['mute', 'unpair'])('drops an unclaimed batch on %s', async (action) => {
+  await inbox.connect(
+    'one',
+    host(async () => ({ token: 'a', receipts: [row('a')] }))
+  )
+  await flush()
+  if (action === 'mute') {
+    await inbox.mute(true)
+    await inbox.mute(false)
+  } else {
+    await inbox.connect('one', undefined, undefined, true)
+    await inbox.connect(
+      'one',
+      host(async () => ({ token: 'b', receipts: [row('b', 'pending')] }))
+    )
+    await flush()
+  }
+  await vi.advanceTimersByTimeAsync(750)
+  expect((await inbox.read()).announcements).toEqual([])
+})
+
+it('keeps only the latest 128 undelivered machine notices', async () => {
+  vi.spyOn(storage, 'writeInbox').mockResolvedValue(undefined)
+  const call = vi.fn().mockResolvedValue({ token: 'a', receipts: [row('a')] })
+  for (let i = 0; i < 129; i++) {
+    const id = String(i)
+    await inbox.connect(id, host(call, id, id))
+  }
+  await vi.advanceTimersByTimeAsync(34000)
+  const { rows, announcements } = await inbox.read()
+  expect(rows).toHaveLength(129)
+  expect(announcements).toHaveLength(128)
+  expect(announcements.map((r) => r.id)).not.toContain('0')
 })

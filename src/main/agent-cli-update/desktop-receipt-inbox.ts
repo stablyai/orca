@@ -1,39 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
-import { z } from 'zod'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { AgentCliAutoRunParams } from '../../shared/rpc-contract/host-management/agent-cli-update-params'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { writeSecureFileAsync } from '../../shared/secure-storage/secure-file-async-write'
-
+import {
+  history,
+  readInbox,
+  writeInbox,
+  type InboxState,
+  type Machine
+} from './desktop-receipt-storage'
+export const notSent = new Error('CLI request was not dispatched')
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref())
-const row = lazyZodSchema(() =>
-  AgentCliAutoRunParams.extend({
-    outcome: z.enum(['pending', 'failed', 'succeeded', 'deferred', 'manual', 'interrupted']),
-    previousVersion: AgentCliAutoRunParams.shape.targetVersion.optional(),
-    failure: z.enum(['verification', 'install']).optional(),
-    retryable: z.boolean(),
-    pendingRetry: z.boolean(),
-    retryUsed: z.boolean()
-  }).strip()
-)
-const history = lazyZodSchema(() =>
-  z.object({ token: z.string().max(128), receipts: z.array(row).max(128) })
-)
-const record = lazyZodSchema(() =>
-  z.object({
-    id: z.string(),
-    aliases: z.array(z.string()),
-    token: z.string().optional(),
-    seen: z.array(z.string()).max(128),
-    rows: z.array(row),
-    retry: AgentCliAutoRunParams.optional(),
-    denied: z.string().optional()
-  })
-)
-type Machine = z.infer<typeof record>
-const stateSchema = lazyZodSchema(() => z.object({ muted: z.boolean(), machines: z.array(record) }))
 export type ReceiptTarget = {
   id: string
   env: string
@@ -44,44 +19,32 @@ export type ReceiptTarget = {
 const warn = (error: unknown) => console.warn('[CLI receipts] refresh failed', error)
 
 export class DesktopReceiptInbox {
-  private state!: z.infer<typeof stateSchema>
+  private state!: InboxState
   private tail: Promise<unknown>
   private targets = new Map<string, ReceiptTarget>()
   private slots = new PrioritySemaphore(4)
+  private sending = new Set<string>()
   private work = new Map<string, boolean>()
-  private batch = new Set<string>()
+  private batch = new Map<string, { id: string; row: Machine['rows'][number] }>()
   private timer?: NodeJS.Timeout
   constructor(
     private path: string,
     private changed: () => void,
     private active: () => boolean
   ) {
-    this.tail = this.load()
+    this.tail = readInbox(path).then((state) => {
+      this.state = state
+    })
     void this.tail.catch(warn)
-  }
-  private async load() {
-    try {
-      this.state = stateSchema.parse(JSON.parse(await readFile(this.path, 'utf8')))
-    } catch (e) {
-      if (!isDefinitiveAbsence(e)) {
-        throw e
-      }
-      this.state = { muted: false, machines: [] }
-    }
   }
   private commit(edit: (state: typeof this.state) => boolean | void, current = this.active) {
     const write = this.tail.then(async () => {
+      this.state ??= await readInbox(this.path)
       const next = { ...this.state, machines: this.state.machines.map((m) => ({ ...m })) }
       if (!current() || edit(next) === false) {
         return false
       }
-      const ok = await writeSecureFileAsync(this.path, JSON.stringify(next), {
-        durable: true,
-        shouldPublish: () => this.active() && current()
-      })
-      if (!ok) {
-        throw new Error('Receipt state unavailable')
-      }
+      await writeInbox(this.path, next, () => this.active() && current())
       this.state = next
       this.changed()
       return true
@@ -108,7 +71,7 @@ export class DesktopReceiptInbox {
         this.changed()
       }
     }
-    if (removed || (target && (!same || !this.machine(target.id)))) {
+    if (removed || (target && (!same || !this.machine(target.id)?.aliases.includes(env)))) {
       await this.commit((s) => {
         const previous = s.machines.find((m) => m.aliases.includes(env))
         if (previous?.id === target?.id) {
@@ -126,6 +89,11 @@ export class DesktopReceiptInbox {
         }
         return true
       })
+      for (const [key, notice] of this.batch) {
+        if (!this.machine(notice.id)) {
+          this.batch.delete(key)
+        }
+      }
     }
     if (target) {
       const m = this.machine(target.id)
@@ -157,7 +125,7 @@ export class DesktopReceiptInbox {
     const cooldown = delay(1000)
     try {
       if (!this.live(t)) {
-        throw new Error('CLI host changed')
+        throw notSent
       }
       return await t.call(...args)
     } finally {
@@ -169,18 +137,20 @@ export class DesktopReceiptInbox {
   }
   private async refresh(id: string) {
     const t = this.target(id)
-    if (!t) {
+    if (!t || this.sending.has(id)) {
       return
     }
     const retry = this.machine(id)?.retry
-    const result = retry ? await this.request(t, retry, true) : null
+    let result = retry ? await this.request(t, retry, true) : null
+    if (retry && result === null) {
+      result = await this.request(t, retry)
+    }
     const { receipts, token } = history.parse(await this.request(t))
-    const seen = receipts
-      .filter((r) => ['failed', 'succeeded'].includes(r.outcome))
-      .map((r) => r.requestId)
+    const terminal = receipts.filter((r) => ['failed', 'succeeded'].includes(r.outcome))
+    const seen = terminal.map((r) => r.requestId)
     const visible = receipts.filter((r) => !['manual', 'deferred'].includes(r.outcome))
     const rows = [...new Map(visible.map((r) => [r.agent, r])).values()]
-    const fresh: string[] = []
+    const fresh: Machine['rows'] = []
     const saved = await this.commit(
       (s) => {
         const m = s.machines.find((x) => x.id === id)
@@ -195,9 +165,9 @@ export class DesktopReceiptInbox {
             m.denied = seen.includes(retry.requestId) ? undefined : retry.retryOfRequestId
           }
         }
-        for (const r of rows) {
-          if (!s.muted && seen.includes(r.requestId) && !m.seen.includes(r.requestId)) {
-            fresh.push(JSON.stringify([id, r.requestId]))
+        for (const r of new Map(terminal.map((r) => [r.agent, r])).values()) {
+          if (!s.muted && !m.seen.includes(r.requestId)) {
+            fresh.push(r)
           }
         }
         Object.assign(m, { token, seen, rows })
@@ -206,13 +176,21 @@ export class DesktopReceiptInbox {
       () => this.live(t)
     )
     if (saved && fresh.length) {
-      fresh.forEach((key) => this.batch.add(key))
+      for (const row of fresh) {
+        const key = JSON.stringify([id, row.agent])
+        this.batch.delete(key)
+        this.batch.set(key, { id, row })
+        const first = this.batch.keys().next()
+        if (this.batch.size > 128 && !first.done) {
+          this.batch.delete(first.value)
+        }
+      }
       this.timer ??= setTimeout(() => {
         this.timer = undefined
         if (this.active()) {
           this.changed()
         }
-      }, 750)
+      }, 750).unref()
     }
   }
   async retry(id: string, parent: string) {
@@ -234,7 +212,24 @@ export class DesktopReceiptInbox {
       () => this.live(t)
     )
     if (accepted) {
-      await this.request(t, this.machine(id)?.retry).finally(() => this.invalidate(t.env))
+      this.sending.add(id)
+      const retry = this.machine(id)?.retry
+      try {
+        await this.request(t, retry)
+      } catch (error) {
+        if (error === notSent) {
+          await this.commit((s) => {
+            const m = s.machines.find((m) => m.id === id)
+            if (m && m.retry === retry) {
+              m.retry = undefined
+            }
+          })
+        }
+        throw error
+      } finally {
+        this.sending.delete(id)
+        this.invalidate(this.target(id)?.env ?? t.env)
+      }
     }
   }
   private disabled(m: Machine, r: Machine['rows'][number]) {
@@ -257,17 +252,24 @@ export class DesktopReceiptInbox {
   }
   async read() {
     await this.tail
-    const rows = this.state.machines.flatMap((m) =>
-      m.rows.map((r) => {
-        const key = JSON.stringify([m.id, r.agent])
-        const announce =
-          !this.timer && this.batch.has(JSON.stringify([m.id, r.requestId])) && !this.state.muted
-        return { ...r, key, id: m.id, aliases: m.aliases, disabled: this.disabled(m, r), announce }
-      })
-    )
+    const display = (m: Machine, r: Machine['rows'][number]) => {
+      const key = JSON.stringify([m.id, r.agent])
+      const disabled = m.rows.some((x) => x.requestId === r.requestId)
+        ? this.disabled(m, r)
+        : 'stale'
+      return { ...r, key, id: m.id, aliases: m.aliases, disabled }
+    }
+    const rows = this.state.machines.flatMap((m) => m.rows.map((r) => display(m, r)))
+    const announcements =
+      this.timer || this.state.muted
+        ? []
+        : [...this.batch.values()].flatMap(({ id, row }) => {
+            const m = this.machine(id)
+            return m ? [display(m, row)] : []
+          })
     if (!this.timer) {
       this.batch.clear()
     }
-    return { rows, muted: this.state.muted }
+    return { rows, announcements, muted: this.state.muted }
   }
 }
