@@ -115,7 +115,9 @@ export function useWslMoveTargetForRepo(
 /**
  * How many local projects a move from this distro would take, as the sidebar prompt counts them:
  * `\\wsl.localhost` paths and drive-letter paths whose drive maps into the distro, less the ones
- * the planner leaves behind (a folder already another project on the host, a pre-rollout repo).
+ * the planner leaves behind (one the host already holds, or whose folder is already another
+ * project on the host, or that another project of the move names first) and share-path repos
+ * kept on the legacy Git split. A mapped-drive repo counts even on that list: the planner moves it.
  * Reads the catalog, host statuses and stored drive answers only; never touches the distro.
  */
 export function useWslMoveMovableCount(distro: string): number {

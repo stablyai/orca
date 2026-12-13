@@ -136,9 +136,18 @@ export function wslBridgeMovableProjectCount(
   )
   // A repo the host holds under its own id is held, as in the planner: the move takes nothing.
   const heldIds = new Set(hostRepos.map((repo) => repo.id))
+  // A mapped-drive repo can be on the legacy split list (it holds drive-letter repos), but the
+  // planner moves it like any other, so the list only filters repos saved under their share path.
+  const viaMappedDrive = new Set(
+    bridgeCatalog.repos
+      .filter((repo) => toWslDistroUncPath(repo.path, mappedDrives) !== repo.path)
+      .map((repo) => repo.id)
+  )
   const movable = new Set(
     candidates.repoIds.filter(
-      (id) => !isWslDriveLegacyGitRepo(catalog.settings, id) && !heldIds.has(id)
+      (id) =>
+        (viaMappedDrive.has(id) || !isWslDriveLegacyGitRepo(catalog.settings, id)) &&
+        !heldIds.has(id)
     )
   )
   const conflicts = wslMoveHostPathConflicts(

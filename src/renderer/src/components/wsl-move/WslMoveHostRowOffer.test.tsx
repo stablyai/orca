@@ -2,7 +2,7 @@
 // After a move, a bridge project whose folder is already another project on the host stays behind
 // (host-path-conflict). The host row must not keep offering a move that would take nothing.
 import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -11,6 +11,7 @@ import { wslBridgeMovableProjectCount } from './wsl-bridge-move-prompt-eligibili
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
@@ -67,6 +68,38 @@ describe('wslBridgeMovableProjectCount with mapped drives', () => {
     expect(
       wslBridgeMovableProjectCount(catalog, 'Ubuntu', new Set(), [
         { letter: 'W', share: '\\\\wsl.localhost\\Ubuntu\\home\\me' }
+      ])
+    ).toBe(1)
+  })
+})
+
+describe('the Move offer for a project on a mapped drive', () => {
+  it("counts a W: project once main says W: maps into the distro's share", async () => {
+    vi.stubGlobal('api', {
+      ...window.api,
+      wslDriveProject: {
+        mappedDrives: vi.fn(async (letters: string[]) =>
+          letters.map((letter) => ({ letter, share: '\\\\wsl.localhost\\Ubuntu\\home\\me' }))
+        )
+      }
+    })
+    showRow([repo('mapped', 'W:\\proj')])
+
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('wsl-move-host-offer').textContent).toContain('1 project')
+    )
+  })
+
+  it('counts a legacy-split repo on a mapped drive, which the planner moves too', () => {
+    const catalog = {
+      repos: [repo('r', 'V:\\proj')],
+      folders: [],
+      settings: { wslDriveLegacyGitRepoIds: ['r'] }
+    }
+
+    expect(
+      wslBridgeMovableProjectCount(catalog, 'Ubuntu', new Set(), [
+        { letter: 'V', share: '\\\\wsl.localhost\\Ubuntu\\home\\me' }
       ])
     ).toBe(1)
   })
