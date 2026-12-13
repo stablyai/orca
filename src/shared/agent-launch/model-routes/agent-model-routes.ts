@@ -3,7 +3,16 @@ import type { TuiAgent } from '../catalog/tui-agent'
 import type { AgentSessionModelCatalogResult } from '../../agent-session/agent-session-model-catalog-wire'
 
 /** A model an agent reaches through its own launch command (a local server's wrapper, say). */
-export type AgentModelRoute = { model: string; label: string; command: string }
+export type AgentModelRoute = {
+  model: string
+  label: string
+  command: string
+  /** The id the server lists, when the agent names the model differently (Pi's `provider/id`). */
+  served?: string
+}
+
+// Pi picks models as `provider/id`; the source id is the provider its wrapper config names.
+const PROVIDER_QUALIFIED_AGENTS: ReadonlySet<TuiAgent> = new Set(['pi'])
 
 export type AgentModelRoutes = Partial<Record<TuiAgent, AgentModelRoute[]>>
 
@@ -28,7 +37,7 @@ type RouteSettings = AgentModelRouteSettings & {
   agentCmdOverrides?: Partial<Record<TuiAgent, string>>
 }
 
-type RouteFields = { model?: unknown; label?: unknown; command?: unknown }
+type RouteFields = { model?: unknown; label?: unknown; command?: unknown; served?: unknown }
 type SourceFields = { [K in keyof AgentModelRouteSource]?: unknown }
 
 // Model ids are spliced into a launch command, so only plain id characters are routed.
@@ -50,8 +59,9 @@ export function normalizeAgentModelRoutes(value: unknown): AgentModelRoutes {
     const kept = routes.flatMap((route: RouteFields | null): AgentModelRoute[] => {
       const model = text(route?.model)
       const command = text(route?.command)
+      const served = text(route?.served)
       return ROUTABLE_MODEL_ID.test(model) && command
-        ? [{ model, label: text(route?.label) || model, command }]
+        ? [{ model, label: text(route?.label) || model, command, ...(served ? { served } : {}) }]
         : []
     })
     if (kept.length) {
@@ -95,12 +105,14 @@ export function routesFromLiveModels(
   for (const { source, models } of live) {
     for (const agent of source.agents) {
       const list = (routes[agent] ??= [])
-      for (const model of models) {
+      for (const served of models) {
+        const model = PROVIDER_QUALIFIED_AGENTS.has(agent) ? `${source.id}/${served}` : served
         if (ROUTABLE_MODEL_ID.test(model) && !list.some((route) => route.model === model)) {
           list.push({
             model,
-            label: `${model} · ${source.label}`,
-            command: source.command.replaceAll('{agent}', agent).replaceAll('{model}', model)
+            label: `${served} · ${source.label}`,
+            command: source.command.replaceAll('{agent}', agent).replaceAll('{model}', served),
+            ...(model !== served ? { served } : {})
           })
         }
       }
@@ -170,7 +182,7 @@ export function withAgentModelRouteModels(
 ): AgentSessionModelCatalogResult {
   const routes = isTuiAgent(agent)
     ? normalizeAgentModelRoutes(settings?.agentModelRoutes)[agent]?.filter((route) =>
-        live.has(route.model)
+        live.has(route.served ?? route.model)
       )
     : undefined
   if (!routes?.length) {

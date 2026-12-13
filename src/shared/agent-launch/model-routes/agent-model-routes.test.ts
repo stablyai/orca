@@ -26,9 +26,10 @@ describe('agent model routes', () => {
     expect(agentModelRoutes).toEqual({
       pi: [
         {
-          model: 'qwen4-35b-a3b-4bit',
+          model: 'rapid-mlx/qwen4-35b-a3b-4bit',
           label: 'qwen4-35b-a3b-4bit · Rapid-MLX',
-          command: '/opt/local-agent pi qwen4-35b-a3b-4bit'
+          command: '/opt/local-agent pi qwen4-35b-a3b-4bit',
+          served: 'qwen4-35b-a3b-4bit'
         }
       ],
       claude: [
@@ -54,10 +55,10 @@ describe('agent model routes', () => {
   })
 
   it('refuses a chat moving between endpoints', () => {
-    expect(crossesAgentModelRoute(settings, 'pi', 'qwen4-35b-a3b-4bit', 'gpt-5')).toBe(true)
-    expect(crossesAgentModelRoute(settings, 'pi', 'gpt-5', 'qwen4-35b-a3b-4bit')).toBe(true)
-    expect(crossesAgentModelRoute(settings, 'pi', 'gpt-5', 'gpt-5.1')).toBe(false)
-    expect(crossesAgentModelRoute(settings, 'pi', undefined, 'qwen4-35b-a3b-4bit')).toBe(false)
+    expect(crossesAgentModelRoute(settings, 'claude', 'qwen4-35b-a3b-4bit', 'opus')).toBe(true)
+    expect(crossesAgentModelRoute(settings, 'claude', 'opus', 'qwen4-35b-a3b-4bit')).toBe(true)
+    expect(crossesAgentModelRoute(settings, 'claude', 'opus', 'sonnet')).toBe(false)
+    expect(crossesAgentModelRoute(settings, 'claude', undefined, 'qwen4-35b-a3b-4bit')).toBe(false)
   })
 
   it('lists only models the server serves now', () => {
@@ -70,7 +71,7 @@ describe('agent model routes', () => {
       new Set(['qwen4-35b-a3b-4bit'])
     )
     expect(listed.origin === 'unknown' ? [] : listed.models.map((model) => model.id)).toEqual([
-      'qwen4-35b-a3b-4bit'
+      'rapid-mlx/qwen4-35b-a3b-4bit'
     ])
   })
 })
