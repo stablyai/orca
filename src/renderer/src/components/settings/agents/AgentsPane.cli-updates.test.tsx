@@ -18,9 +18,9 @@ function show() {
   render(<AgentCliUpdateCheckSetting settings={createGlobalSettingsFixture({})} />)
   return save
 }
-it('defaults to reminders and saves the compatible mode pair', async () => {
+it('defaults to Off and saves the compatible mode pair', async () => {
   const save = show()
-  expect(screen.getByRole('radio', { name: 'Update reminder', checked: true })).toBeTruthy()
+  expect(screen.getByRole('radio', { name: 'Off', checked: true })).toBeTruthy()
   fireEvent.click(screen.getByRole('radio', { name: 'Auto-update' }))
   await waitFor(() =>
     expect(save).toHaveBeenCalledWith({ agentCliUpdateMode: 'auto', checkAgentCliUpdates: true })
@@ -32,9 +32,9 @@ it('keeps the paired host reminder switch editable without a policy', () => {
   vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
   const save = show()
   expect(screen.queryByRole('radio', { name: 'Auto-update' })).toBeNull()
-  expect(screen.getByRole('radio', { name: 'Update reminder', checked: true })).toBeTruthy()
-  fireEvent.click(screen.getByRole('radio', { name: 'Off' }))
-  expect(save).toHaveBeenCalledWith({ checkAgentCliUpdates: false })
+  expect(screen.getByRole('radio', { name: 'Off', checked: true })).toBeTruthy()
+  fireEvent.click(screen.getByRole('radio', { name: 'Update reminder' }))
+  expect(save).toHaveBeenCalledWith({ checkAgentCliUpdates: true })
 })
 it.each([undefined, 'auto'] as const)('locks every team segment for %s', (agentCliUpdateMode) => {
   vi.useFakeTimers({ toFake: ['Date'], now: 10000 })

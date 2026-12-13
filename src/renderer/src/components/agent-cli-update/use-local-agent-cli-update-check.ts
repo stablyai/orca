@@ -1,6 +1,9 @@
+import { selectAgentCliMode } from '@/store/slices/runtime-host-updates/select-agent-cli-mode'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useEffect } from 'react'
-import { selectAgentCliMode } from '@/store/slices/runtime-host-updates/select-agent-cli-mode'
+import {
+  needsAgentCliUpdateChoice,
+} from '../../../../shared/updater/agent-cli-update-mode'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
@@ -15,7 +18,11 @@ const PERIODIC_CHECK_INTERVAL_MS = 60 * 60_000
 export function useLocalAgentCliUpdateCheck(): void {
   const settingsLoaded = useAppStore((s) => s.settings !== null)
   const mode = useAppStore(selectAgentCliMode)
-  const enabled = mode !== 'off'
+  const promptOnly =
+    useAppStore((s) => needsAgentCliUpdateChoice(s.settings)) &&
+    !isPairedWebClientWindow() &&
+    !!window.api?.agentCliAutoUpdate
+  const enabled = mode !== 'off' || promptOnly
   const auto = mode === 'auto' && !isPairedWebClientWindow()
   useEffect(() => {
     if (auto && window.api?.agentCliAutoUpdate) {
@@ -45,7 +52,9 @@ export function useLocalAgentCliUpdateCheck(): void {
     const timer = window.setTimeout(() => {
       stopInterval = installWindowVisibilityInterval({
         run: () => {
-          if (auto) {
+          if (promptOnly) {
+            void appStoreActions.checkAgentCliUpdatePrompt()
+          } else if (auto) {
             void checkAgentCliUpdates(LOCAL_TARGET, evaluate)
           } else {
             void checkAgentCliUpdates(LOCAL_TARGET)
@@ -59,5 +68,5 @@ export function useLocalAgentCliUpdateCheck(): void {
       window.clearTimeout(timer)
       stopInterval?.()
     }
-  }, [checkAgentCliUpdates, clearAgentCliUpdates, enabled, settingsLoaded, auto])
+  }, [checkAgentCliUpdates, clearAgentCliUpdates, enabled, settingsLoaded, auto, promptOnly])
 }

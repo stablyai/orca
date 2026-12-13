@@ -20,7 +20,11 @@ export type AgentCliUpdateSettings = LaunchEnvironmentSettings &
   Partial<
     Pick<
       GlobalSettings,
-      'agentCmdOverrides' | 'disabledTuiAgents' | 'checkAgentCliUpdates' | 'agentCliUpdateMode'
+      | 'agentCmdOverrides'
+      | 'disabledTuiAgents'
+      | 'checkAgentCliUpdates'
+      | 'agentCliUpdateMode'
+      | 'agentCliAutoUpdatePromptSeen'
     >
   >
 

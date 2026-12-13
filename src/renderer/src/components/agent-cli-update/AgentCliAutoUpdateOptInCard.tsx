@@ -10,29 +10,15 @@ import {
   agentCliUpdateSettingsForMode,
   type AgentCliUpdateMode
 } from '../../../../shared/updater/agent-cli-update-mode'
-import {
-  readAgentCliUpdateCardMemory,
-  writeAgentCliUpdateCardMemory
-} from './agent-cli-update-card-offer'
 
-let claimFailed = false
-
-export function AgentCliAutoUpdateOptInCard({
-  offerKey,
-  onClaim,
-  onFinish
-}: {
-  offerKey: string
-  onClaim: (key: string) => void
-  onFinish: () => void
-}) {
+export function AgentCliAutoUpdateOptInCard() {
+  const onFinish = appStoreActions.dismissAgentCliUpdatePrompt
   const t = useTranslate()
   const [saveState, setSaveState] = useState<'pending' | 'idle' | 'saving' | 'failed'>('pending')
   const saving = saveState === 'saving'
   const claim = useRef<Promise<{ claimed: boolean }> | null>(null)
   useEffect(() => {
     let active = true
-    onClaim(offerKey)
     const request = () => {
       if (agentCliPolicy(useAppStore.getState().orcaProfileAuthStatus) !== 'member') {
         onFinish()
@@ -42,10 +28,7 @@ export function AgentCliAutoUpdateOptInCard({
         return
       }
       window.removeEventListener('focus', request)
-      if (
-        !claim.current &&
-        (claimFailed || useAppStore.getState().settings?.agentCliAutoUpdatePromptSeen)
-      ) {
+      if (!claim.current && useAppStore.getState().settings?.agentCliAutoUpdatePromptSeen) {
         onFinish()
         return
       }
@@ -65,33 +48,21 @@ export function AgentCliAutoUpdateOptInCard({
             onFinish()
             return
           }
-          writeAgentCliUpdateCardMemory({ closedAt: Date.now(), seen: [offerKey] })
           setSaveState('idle')
         })
         .catch(() => {
-          claimFailed = true
           if (active) {
             onFinish()
           }
         })
     }
-    const sync = (event: StorageEvent) => {
-      if (
-        event.key === 'orca.agentCliUpdateCard.v1' &&
-        readAgentCliUpdateCardMemory().seen.includes(offerKey)
-      ) {
-        onFinish()
-      }
-    }
-    window.addEventListener('storage', sync)
     window.addEventListener('focus', request)
     request()
     return () => {
       active = false
-      window.removeEventListener('storage', sync)
       window.removeEventListener('focus', request)
     }
-  }, [offerKey, onFinish, onClaim])
+  }, [onFinish])
   if (saveState === 'pending') {
     return null
   }
@@ -118,13 +89,13 @@ export function AgentCliAutoUpdateOptInCard({
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !saving) {
           event.preventDefault()
-          onFinish()
+          void save('off')
         }
       }}
     >
       <NoticeCloseButton
         label={t('agentCliUpdate.toastClose', 'Close')}
-        onClick={onFinish}
+        onClick={() => save('off')}
         disabled={saving}
       />
       <div className="overflow-hidden rounded-[inherit] p-4">
@@ -145,7 +116,7 @@ export function AgentCliAutoUpdateOptInCard({
             {t('agentCliUpdate.auto', 'Auto-update')}
           </Button>
           <Button size="sm" variant="secondary" disabled={saving} onClick={() => save('remind')}>
-            {t('agentCliUpdate.keep', 'Keep reminders')}
+            {t('agentCliUpdate.remind', 'Update reminder')}
           </Button>
           <Button size="sm" variant="ghost" disabled={saving} onClick={() => save('off')}>
             {t('settings.automaticUpdates.modeOff', 'Off')}

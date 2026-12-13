@@ -34230,7 +34230,7 @@
     "auto": "Auto-Update",
     "policy": "Dein Team verwaltet Updates",
     "invite": "Agenten-CLIs automatisch aktualisieren?",
-    "keep": "Erinnerungen behalten",
+    "firstCheck": "Einmal fragen, wenn ein CLI-Update verfügbar ist",
     "updating": "Wird aktualisiert…",
     "tryAgain": "Erneut versuchen",
     "update": "Aktualisieren",

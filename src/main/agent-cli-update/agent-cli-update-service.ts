@@ -6,7 +6,7 @@ import {
   getActiveAgentCliPolicy,
   captureAgentCliPolicy
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { effectiveAgentCliUpdateMode } from '../../shared/updater/agent-cli-update-mode'
+import { effectiveAgentCliUpdateMode, shouldCheckAgentCliUpdates } from '../../shared/updater/agent-cli-update-mode'
 import {
   isAgentCliUpdateAgent,
   LEGACY_AGENT_CLI_UPDATE_AGENTS,
@@ -148,7 +148,7 @@ export async function checkAgentCliUpdates(
   const fence = captureAgentCliPolicy()
   const disabled = () =>
     fence !== captureAgentCliPolicy() ||
-    effectiveAgentCliUpdateMode(settings, getActiveAgentCliPolicy()) === 'off'
+    (getActiveAgentCliPolicy() === 'member' ? !shouldCheckAgentCliUpdates(settings) : effectiveAgentCliUpdateMode(settings, getActiveAgentCliPolicy()) === 'off')
   if (disabled()) {
     return { updates: [], current: [] }
   }

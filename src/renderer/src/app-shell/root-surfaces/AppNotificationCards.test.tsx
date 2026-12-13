@@ -45,6 +45,9 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
   beforeEach(() => {
     window.localStorage.clear()
     useAppStore.setState(initial, true)
+    useAppStore.setState({
+      settings: createGlobalSettingsFixture({ agentCliUpdateMode: 'remind' })
+    })
   })
 
   afterEach(() => {
@@ -220,9 +223,7 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
       sidebarOpen,
       statusBarVisible: false,
       settings: createGlobalSettingsFixture({ agentCliAutoUpdatePromptSeen: seen }),
-      agentCliUpdates: new Map<string, AgentCliUpdateHost>([
-        ['', { updates: [{ ...CODEX_UPDATE, agent: 'claude' }], runs: {} }]
-      ]),
+      agentCliUpdatePromptPending: true,
       updateSettingsOrThrow: save
     })
     renderCards()
@@ -235,8 +236,8 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     const close = screen.getByRole('button', { name: 'Close' })
     expect(close.hasAttribute('data-close-button')).toBe(true)
     fireEvent.click(close)
-    expect(screen.queryByRole('complementary')).toBeNull()
-    expect(save).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull())
+    expect(save).toHaveBeenCalledWith({ agentCliUpdateMode: 'off', checkAgentCliUpdates: false })
     cleanup()
     renderCards()
     expect(claimPrompt).toHaveBeenCalledTimes(1)
@@ -259,7 +260,7 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     })
     focus.mockReturnValue(true)
     fireEvent.focus(window)
-    fireEvent.click(screen.getByRole('button', { name: 'Keep reminders' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Update reminder' }))
     await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull())
     expect(save).toHaveBeenCalledWith({ agentCliUpdateMode: 'remind', checkAgentCliUpdates: true })
     expect(claimPrompt).toHaveBeenCalledTimes(1)
@@ -267,7 +268,8 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
 
   it('honors another window’s claim', async () => {
     const { claimPrompt } = invite(true, true, false)
-    await screen.findByRole('button', { name: 'Update 1' })
+    await waitFor(() => expect(useAppStore.getState().agentCliUpdatePromptPending).toBe(false))
+    expect(screen.queryByRole('complementary')).toBeNull()
     expect(claimPrompt).not.toHaveBeenCalled()
   })
   it('suppresses standard offer fallback after another window claims while sidebar is visible', async () => {
@@ -299,24 +301,31 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
       useAppStore.setState({
         settings: createGlobalSettingsFixture({ agentCliAutoUpdatePromptSeen: true })
       })
-      const key = 'orca.agentCliUpdateCard.v1'
-      localStorage.setItem(
-        key,
-        JSON.stringify({ closedAt: 1_760_000_000_000, seen: ['\nclaude\n0.115.0'] })
-      )
-      window.dispatchEvent(new StorageEvent('storage', { key }))
     })
     vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     fireEvent.focus(window)
     expect(claimPrompt).not.toHaveBeenCalled()
     expect(screen.queryByRole('complementary')).toBeNull()
   })
-  it('falls back to the standard offer when the host declines the release', async () => {
+  it.each(['Off', 'Escape'])('persists Off on %s', async (action) => {
+    const { save } = invite()
+    const off = await screen.findByRole('button', { name: 'Off' })
+    if (action === 'Escape') {
+      fireEvent.keyDown(off, { key: 'Escape' })
+    } else {
+      fireEvent.click(off)
+    }
+    await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull())
+    expect(save).toHaveBeenCalledWith({ agentCliUpdateMode: 'off', checkAgentCliUpdates: false })
+    expect(useAppStore.getState().settings?.agentCliAutoUpdatePromptSeen).toBe(true)
+  })
+  it('stays quiet when the host declines the claim', async () => {
     const { claimPrompt } = invite(false, false, false)
     claimPrompt.mockResolvedValue({ claimed: false })
     vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     fireEvent.focus(window)
-    await screen.findByRole('button', { name: 'Update 1' })
+    await waitFor(() => expect(useAppStore.getState().agentCliUpdatePromptPending).toBe(false))
+    expect(screen.queryByRole('complementary')).toBeNull()
     expect(claimPrompt).toHaveBeenCalledTimes(1)
   })
 })

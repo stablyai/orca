@@ -1,3 +1,4 @@
+import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AGENT_CLI_UPDATE_AGENTS,
@@ -15,6 +16,12 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc }))
 vi.mock('@/runtime/rpc/subscriptions/runtime-rpc-subscribe', () => ({
   subscribeRuntimeRpc: () => new Promise(() => {})
 }))
+
+function reminderStore() {
+  const store = createTestStore()
+  store.setState({ settings: createGlobalSettingsFixture({ agentCliUpdateMode: 'remind' }) })
+  return store
+}
 
 const LOCAL = { kind: 'local' } as const
 const stale: AgentCliUpdate = {
@@ -43,8 +50,25 @@ describe('checkAgentCliUpdatesOnOpen', () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  it('only signals a fresh check for a successful scheduled request', async () => {
+  it('detects any local release without publishing sidebar or toast offers', async () => {
     const store = createTestStore()
+    store.setState({ settings: createGlobalSettingsFixture({}) })
+    callRuntimeRpc.mockResolvedValueOnce({
+      updates: [{ ...stale, agent: 'codex', runnable: false }]
+    })
+    await store.getState().checkAgentCliUpdates(LOCAL)
+    expect(callRuntimeRpc).not.toHaveBeenCalled()
+    await store.getState().checkAgentCliUpdatePrompt()
+    expect(store.getState().agentCliUpdatePromptPending).toBe(true)
+    expect(store.getState().agentCliUpdates.size).toBe(0)
+    store.setState({
+      settings: createGlobalSettingsFixture({ agentCliAutoUpdatePromptSeen: true })
+    })
+    await store.getState().checkAgentCliUpdatePrompt()
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(1)
+  })
+  it('only signals a fresh check for a successful scheduled request', async () => {
+    const store = reminderStore()
     const fresh = vi.fn()
     callRuntimeRpc
       .mockRejectedValueOnce(new Error('unavailable'))
@@ -58,7 +82,7 @@ describe('checkAgentCliUpdatesOnOpen', () => {
 
   it('asks again within the periodic interval, at most once in ten seconds', async () => {
     callRuntimeRpc.mockResolvedValueOnce({ updates: [stale] })
-    const store = createTestStore()
+    const store = reminderStore()
     await store.getState().checkAgentCliUpdates(LOCAL)
     // The user updates Claude Code in a terminal; no finish event comes.
     callRuntimeRpc.mockResolvedValue({ updates: [] })
@@ -89,7 +113,7 @@ describe('checkAgentCliUpdatesOnOpen', () => {
           answer = () => resolve({ updates: [] })
         })
     )
-    const store = createTestStore()
+    const store = reminderStore()
     const startup = store.getState().checkAgentCliUpdates(LOCAL)
     vi.setSystemTime(Date.now() + 15_000)
     let opened = false
@@ -121,7 +145,7 @@ describe('checkAgentCliUpdatesOnOpen', () => {
       .mockResolvedValueOnce({ updates: [codexUpdate] })
       .mockResolvedValueOnce({ updates: [codexUpdate] })
       .mockResolvedValueOnce({ ok: true })
-    const store = createTestStore()
+    const store = reminderStore()
     await store.getState().checkAgentCliUpdates(LOCAL)
     vi.setSystemTime(Date.now() + 1_000)
     await store
@@ -162,7 +186,7 @@ describe('forgetAgentCliUpdateHosts', () => {
   it('drops removed hosts and their late answers and run results, keeping this computer and remaining hosts', async () => {
     const answers: ((value: unknown) => void)[] = []
     callRuntimeRpc.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
-    const store = createTestStore()
+    const store = reminderStore()
     store
       .getState()
       .setRuntimeEnvironments([
@@ -202,7 +226,7 @@ describe('forgetAgentCliUpdateHosts', () => {
           answers.push(() => resolve({ updates }))
         })
     )
-    const store = createTestStore()
+    const store = reminderStore()
     const connected = new Map([['peer', hostStatus()]])
     store.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'peer' })])
     store.setState({ runtimeStatusByEnvironmentId: connected })
@@ -229,7 +253,7 @@ describe('runAgentCliUpdate', () => {
     callRuntimeRpc.mockReset()
     // Local calls carry no timeout of their own: an updater that never exits never answers.
     callRuntimeRpc.mockReturnValue(new Promise(() => {}))
-    const store = createTestStore()
+    const store = reminderStore()
     store.setState({ agentCliUpdates: new Map([['', listed]]) })
     const run = store.getState().runAgentCliUpdate(LOCAL, 'claude')
     await vi.advanceTimersByTimeAsync(0)
@@ -250,7 +274,7 @@ describe('runAgentCliUpdate', () => {
         answer = () => resolve({ ok: true })
       })
     )
-    const store = createTestStore()
+    const store = reminderStore()
     store.setState({ agentCliUpdates: new Map([['', listed]]) })
     const run = store.getState().runAgentCliUpdate(LOCAL, 'claude')
     await vi.advanceTimersByTimeAsync(12 * 60_000)
@@ -272,7 +296,7 @@ describe('runAgentCliUpdate', () => {
     callRuntimeRpc.mockImplementation(
       () => new Promise((resolve) => answers.push(() => resolve({ ok: true })))
     )
-    const store = createTestStore()
+    const store = reminderStore()
     const agents = ['claude', 'codex', 'grok', 'opencode'] as const
     store.setState({
       agentCliUpdates: new Map([
@@ -299,7 +323,7 @@ describe('runAgentCliUpdate', () => {
     callRuntimeRpc.mockResolvedValueOnce({ ok: false, output: 'still 1.0.0' })
     // A host no other test asked, so no earlier check time or answer in flight applies.
     const target = agentCliUpdateHostTarget('settled')
-    const store = createTestStore()
+    const store = reminderStore()
     store.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'settled' })])
     store.setState({
       agentCliUpdates: new Map([['settled', listed]]),
@@ -323,7 +347,7 @@ describe('runAgentCliUpdate', () => {
       .mockImplementationOnce(() => new Promise((r) => (settleFull = r)))
       .mockResolvedValueOnce({ updates: [stale] })
     const target = agentCliUpdateHostTarget('race-host')
-    const store = createTestStore()
+    const store = reminderStore()
     const failed = { phase: 'failed' as const, output: 'err', finishedAt: 1 }
     store.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'race-host' })])
     store.setState({

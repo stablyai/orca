@@ -1,16 +1,59 @@
+import type { StoreApi } from 'zustand'
+import type { AppState } from '../../types'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { needsAgentCliUpdateChoice } from '../../../../../shared/updater/agent-cli-update-mode'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   AGENT_CLI_UPDATE_AGENTS,
+  type AgentCliUpdateCheckResult,
   type AgentCliChannelLag,
   type AgentCliUpdate,
   type AgentCliUpdateAgent
 } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import {
+  AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS,
   agentCliUpdateRunsAfterCheck,
   sameAgentCliUpdates,
   type AgentCliUpdateRun,
   type AgentCliUpdateHost
 } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
+
+export function requestAgentCliUpdates(
+  target: RuntimeClientTarget,
+  agents: readonly AgentCliUpdateAgent[],
+  refreshModelList = false
+) {
+  return callRuntimeRpc<AgentCliUpdateCheckResult>(
+    target,
+    'agentCliUpdate.check',
+    { agents, ...(refreshModelList ? { refreshModelList: true } : {}) },
+    { timeoutMs: AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS }
+  )
+}
+
+// The first check must never publish offers to the sidebar, status bar or reminder toast.
+export function createAgentCliUpdatePrompt(
+  set: StoreApi<AppState>['setState'],
+  get: StoreApi<AppState>['getState']
+) {
+  return {
+    agentCliUpdatePromptPending: false,
+    dismissAgentCliUpdatePrompt: () => set({ agentCliUpdatePromptPending: false }),
+    checkAgentCliUpdatePrompt: async (): Promise<void> => {
+      if (!needsAgentCliUpdateChoice(get().settings) || get().agentCliUpdatePromptPending) {
+        return
+      }
+      try {
+        const { updates } = await requestAgentCliUpdates({ kind: 'local' }, AGENT_CLI_UPDATE_AGENTS)
+        if (updates.length && needsAgentCliUpdateChoice(get().settings)) {
+          set({ agentCliUpdatePromptPending: true })
+        }
+      } catch (error) {
+        console.warn('[agent-cli-update] check failed:', error)
+      }
+    }
+  }
+}
 
 export const FULL_CHECK_SCOPE = ''
 

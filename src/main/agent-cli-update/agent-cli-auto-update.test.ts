@@ -187,20 +187,19 @@ it.skipIf(process.platform === 'win32')('revokes queued admission on opt-out', a
   expect(changed).not.toHaveBeenCalled()
   expect(await readAgentCliAutoUpdateAttempt(install)).toBeUndefined()
 })
-it.skipIf(process.platform === 'win32')(
-  'awards only one durable prompt claim to competing windows',
-  async () => {
-    const { runner, settings, flush } = setup()
-    delete settings.agentCliUpdateMode
-    const claims = await Promise.all([runner.claimPrompt(), runner.claimPrompt()])
-    expect(claims.filter((result) => result.claimed)).toHaveLength(1)
-    expect(flush).toHaveBeenCalledWith(
-      { agentCliAutoUpdatePromptSeen: true },
-      expect.objectContaining({ notifyListeners: true })
-    )
-    expect(await runner.claimPrompt()).toEqual({ claimed: false })
-  }
-)
+it('awards only one durable prompt claim to competing windows', async () => {
+  const { runner, settings, flush } = setup()
+  delete settings.agentCliUpdateMode
+  pin.mockReturnValue(undefined)
+  const claims = await Promise.all([runner.claimPrompt(), runner.claimPrompt()])
+  expect(find).not.toHaveBeenCalled()
+  expect(claims.filter((result) => result.claimed)).toHaveLength(1)
+  expect(flush).toHaveBeenCalledWith(
+    { agentCliAutoUpdatePromptSeen: true },
+    expect.objectContaining({ notifyListeners: true })
+  )
+  expect(await runner.claimPrompt()).toEqual({ claimed: false })
+})
 
 it.skipIf(process.platform === 'win32')('finishes a started mutation after opt-out', async () => {
   const { runner, settings, changed } = setup()

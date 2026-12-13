@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
   agentCliUpdateSettingsForMode,
+  needsAgentCliUpdateChoice,
   effectiveAgentCliUpdateMode,
   agentCliPolicy,
   type AgentCliUpdateMode
@@ -185,7 +186,7 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
   ) : veto ? (
     t('agentCliUpdate.policy', 'Your team manages updates')
   ) : mode === 'off' ? (
-    t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
+    needsAgentCliUpdateChoice(settings) && !paired ? t('agentCliUpdate.firstCheck', 'Ask once when a CLI update is available') : t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
   ) : mode === 'auto' && !paired ? (
     getAgentCliUpdateCheckDescription(t)
   ) : (
