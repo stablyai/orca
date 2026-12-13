@@ -16,6 +16,7 @@ import {
   relayedWslHostRuntimeMatches
 } from './relayed-wsl-host-runtime-ids'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
+import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type {
@@ -28,6 +29,7 @@ import {
   runtimeEnvironmentChangedFailure,
   runtimeEnvironmentRevisionFailure
 } from '../requests/runtime-environment-revision-guard'
+import { isRuntimeHostContactRevoked } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { englishTranslate } from '../../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
@@ -70,6 +72,17 @@ export function relayedWslHostRefusal(
           'The computer this WSL host runs on isn’t connected. Reconnect to it, then try again.'
         )
   }
+}
+
+/** Paired and not disconnected by its user, just not answering now: what it last listed stands.
+ *  One that refused this client or was retired (blocked, revoked) is not offline: its hosts go. */
+export function relayedWslMachineOffline(pairedEnvironmentId: string): boolean {
+  const snapshot = getRuntimeEnvironmentStatusSnapshot(pairedEnvironmentId)
+  return (
+    !isRuntimeEnvironmentManuallyDisconnected(pairedEnvironmentId) &&
+    snapshot?.verification !== 'verified' &&
+    !isRuntimeHostContactRevoked({ snapshot })
+  )
 }
 
 // The team update policy gates a host's updates in the window that owns that host; this one
@@ -191,6 +204,8 @@ export function subscribeRelayedWslHost(
     callbacks: SharedControlSubscriptionCallbacks<unknown>
     idlePassive?: boolean
     signal?: AbortSignal
+    /** What the stream's own socket would add, as a port forward's attach declares its tunnel. */
+    channelCapabilities?: readonly RuntimeCapability[]
   }
 ): Promise<RemoteRuntimeSharedSubscription> {
   return relayedWslHostConnection(pairedEnvironmentId, pairedConnection).subscribe(
@@ -202,9 +217,10 @@ export function subscribeRelayedWslHost(
     {
       binaryChannel: true,
       executionHost,
-      channelCapabilities: remoteRuntimeClientCapabilities(
-        desktopRuntimeClientCapabilities(pairedEnvironmentId)
-      ),
+      channelCapabilities: remoteRuntimeClientCapabilities([
+        ...desktopRuntimeClientCapabilities(pairedEnvironmentId),
+        ...(stream.channelCapabilities ?? [])
+      ]),
       idlePassive: stream.idlePassive
     }
   )

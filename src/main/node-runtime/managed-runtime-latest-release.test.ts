@@ -21,9 +21,11 @@ it('forces the next refresh after invalidate while preserving the last value on 
   await lookup.refresh()
   expect(fetchLatest).toHaveBeenCalledTimes(1)
 
+  expect(lookup.latestWithFreshness()).toEqual({ value: '2.1.275', fresh: true })
   lookup.invalidate()
+  expect(lookup.latestWithFreshness().fresh).toBe(false)
   await expect(lookup.refresh()).rejects.toThrow('offline')
-  expect(lookup.latest()).toBe('2.1.275')
+  expect(lookup.latestWithFreshness()).toEqual({ value: '2.1.275', fresh: false })
   await lookup.refresh()
   expect(lookup.latest()).toBe('2.1.280')
 })

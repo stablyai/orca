@@ -20,6 +20,7 @@ import { openTelegramSetup } from './telegram/TelegramSetupMount'
 import type { Bot } from '../../../../shared/bot-types'
 import { googleBotConnectState } from '../../../../shared/google/google-bot-connect-state'
 
+const IMessageSetupDialog = lazy(() => import('./imessage/IMessageSetupDialog'))
 const BotLinearSetupDialog = lazy(() =>
   import('./linear/BotLinearSetupDialog').then((module) => ({
     default: module.BotLinearSetupDialog
@@ -110,6 +111,9 @@ export function useConnectorSetup(bot: Bot): {
   }
   const dialogs = (
     <Suspense fallback={null}>
+      {setupOpen === 'imessage' && (
+        <IMessageSetupDialog key={bot.hostId + bot.id} bot={bot} close={() => setSetupOpen(null)} />
+      )}
       {setupOpen === 'linear' ? (
         <BotLinearSetupDialog
           bot={bot}

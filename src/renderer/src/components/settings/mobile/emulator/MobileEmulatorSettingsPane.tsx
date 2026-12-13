@@ -152,7 +152,7 @@ export function MobileEmulatorSettingsPane({
 
   const devices = availability?.devices ?? []
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup>
         <SearchableSetting
           title={t(

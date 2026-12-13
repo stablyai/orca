@@ -205,4 +205,59 @@ describe('a worker start cut before its agent ran', () => {
     )
     await vi.waitFor(() => expect(closedChats).toEqual(['chat-session-1']))
   })
+
+  it('forwards sanitized model warning to failed receipt and mail without mutating last_error or settled ready receipts', async () => {
+    open()
+    const base: Omit<Parameters<typeof failWorkerStartWithReceipt>[0], 'taskId' | 'dispatchId'> = {
+      runtime: stub<OrcaRuntimeService>({
+        notifyMessageArrived: () => {},
+        reportUnconfirmedWorkerStart: async () => {}
+      }),
+      structuredSession: null,
+      db,
+      runId,
+      failedStage: 'dispatch_input',
+      error: new OrchestrationError('dispatch_preamble_undelivered', 'Unknown model ID: foo.', {
+        failureKind: 'providerRejected'
+      }),
+      setup: stub({}),
+      launch: {
+        requested: { agent: 'antigravity', model: 'requested-model', effort: 'low' },
+        effective: { agent: 'antigravity', model: 'foo', effort: null }
+      },
+      mode: stub({})
+    }
+    const failed = starting()
+    const expected =
+      'dropped bar line2 Antigravity could not find model foo. The user may need to update their Antigravity CLI.'
+    expect(
+      await failWorkerStartWithReceipt({
+        ...base,
+        taskId: failed.task_id,
+        dispatchId: failed.id,
+        warning: 'dropped \x1b[31mbar\x1b[0m\nline2'
+      })
+    ).toMatchObject({ state: 'failed', warning: expected })
+    expect(db.getWorkerDispatch(failed.id)?.last_error).not.toContain('may need to update')
+    const mail = db
+      .getAllMessagesForHandle(dispatchReportMailbox(db, db.getDispatchContextById(failed.id)!))
+      .find((m) => m.payload?.includes(failed.id))
+    expect(mail?.body).toContain(`Warning: ${expected}`)
+
+    const settled = starting()
+    db.markWorkerDispatchReady(settled.id, [])
+    db.settleWorkerReportInTransaction({
+      taskId: settled.task_id,
+      dispatchId: settled.id,
+      outcome: 'succeeded',
+      result: JSON.stringify({ outcome: 'succeeded' })
+    })
+    const ready = await failWorkerStartWithReceipt({
+      ...base,
+      taskId: settled.task_id,
+      dispatchId: settled.id
+    })
+    expect(ready).toMatchObject({ state: 'ready' })
+    expect(ready).not.toHaveProperty('warning')
+  })
 })

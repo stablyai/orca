@@ -17,6 +17,7 @@ const UPDATER_IPC_CHANNELS = [
   'updater:check',
   'updater:download',
   'updater:quitAndInstall',
+  'updater:getInstallReadiness',
   'updater:dismissNudge',
   'updater:dismissAvailableUpdate',
   'updater:snoozeRequiredUpdate',
@@ -39,6 +40,11 @@ export function registerUpdaterHandlers(): void {
   ipcMain.handle('updater:download', async () => (await loadUpdaterService()).downloadUpdate())
   ipcMain.handle('updater:quitAndInstall', async () =>
     (await loadUpdaterService()).quitAndInstall()
+  )
+  ipcMain.handle('updater:getInstallReadiness', async (_event, expectedVersion?: unknown) =>
+    (await loadUpdaterService()).getInstallReadiness(
+      typeof expectedVersion === 'string' ? expectedVersion : undefined
+    )
   )
   ipcMain.handle('updater:dismissNudge', async () => (await loadUpdaterService()).dismissNudge())
   ipcMain.handle('updater:dismissAvailableUpdate', async () =>
