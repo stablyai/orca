@@ -1,3 +1,4 @@
+import { registerDesktopReceipts } from '../settings/desktop-cli-receipts'
 import { registerAgentCliAutoUpdate } from '../settings/agent-cli-auto-update'
 import { app } from 'electron'
 import { registerAppHandlers } from '../app'
@@ -143,6 +144,7 @@ export async function registerCoreHandlers(
     registerNotificationHandlers(store, runtime)
     registerSettingsHandlers(store, agentAwakeService)
     registerAgentCliAutoUpdate(runtime)
+    registerDesktopReceipts(runtime)
     registerLazySkillsHandlers(store, runtime)
     registerLazySkillDeleteIpcHandlers(store, runtime)
     if (automations) {
