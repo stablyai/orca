@@ -2046,7 +2046,7 @@
       "browse": "Parcourir les paramètres",
       "skip": "Aller au contenu des paramètres",
       "accounts": {
-        "description": "Changement de compte et suivi de l'utilisation facultatifs pour Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax et Grok."
+        "description": "Changement de compte et suivi de l'utilisation facultatifs pour Claude, Codex, Antigravity, OpenCode Go, MiniMax et Grok."
       }
     },
     "general": {
@@ -16806,8 +16806,8 @@
             "5acbcedc1a": "Créer {{value0}}",
             "aaf1451654": "Créer un brouillon de {{value0}}",
             "26511c22b4": "Création...",
-            "d7ae61269b": "Committées",
-            "48a003c1b1": "Stagées",
+            "d7ae61269b": "Committé sur la branche",
+            "48a003c1b1": "Modifications stagées",
             "d4ef4bafc5": "Modifications",
             "9339382454": "Déstager tout",
             "24d2598eff": "Stager tout",
@@ -19267,7 +19267,7 @@
           "21783df79f": "Réduire l'arborescence des fichiers",
           "481e63ca52": "Fichiers",
           "resizeFileTree": "Redimensionner l'arborescence des fichiers",
-          "39b6b9e4e4": "Committées"
+          "39b6b9e4e4": "Committé sur la branche"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "Effacer les notes",
