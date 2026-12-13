@@ -1636,7 +1636,7 @@
     "fileAttachment": {
       "attachFailed": "Не удалось прикрепить этот файл",
       "uploadFailed": "Не удалось загрузить {{name}}",
-      "overLimit": "Файл {{fileName}} превышает {{max}} МБ",
+      "overLimit": "{{fileName}} превышает {{max}} МБ",
       "thatFile": "Этот файл"
     },
     "promptSend": {
