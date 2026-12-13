@@ -10,7 +10,7 @@ import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/rem
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { evaluateHostDetails, type RuntimeHostDetails } from './runtime-environment-host-details'
 import { LOCAL_RUNTIME_VALUE, NO_RUNTIME_VALUE } from './runtime-environment-selection'
-import { refreshRuntimeProjectWorktreesAndLineage } from '@/hooks/ipc-events/workspace-catalog/runtime-project-refresh-scheduler'
+import { refreshRuntimeSidebar } from '@/hooks/ipc-events/workspace-catalog/runtime-sidebar-refresh'
 
 type RuntimeEnvironmentConnectionActionParams = {
   allowLocalRuntime: boolean
@@ -63,7 +63,13 @@ export function useRuntimeEnvironmentConnectionActions({
       }
       return true
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to disconnect server.'
+      const message =
+        error instanceof Error
+          ? error.message
+          : t(
+              'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.disconnectFailed',
+              'Failed to disconnect server.'
+            )
       if (mountedRef.current) {
         setSwitchError(message)
         toast.error(message)
@@ -110,15 +116,7 @@ export function useRuntimeEnvironmentConnectionActions({
         }
         return false
       }
-      const store = useAppStore.getState()
-      // Connected hosts contribute projects even when they are not the default server.
-      const repos = await store.fetchRuntimeEnvironmentRepos(environment.id)
-      await refreshRuntimeProjectWorktreesAndLineage(
-        environment.id,
-        repos,
-        (repoId, options) => useAppStore.getState().fetchWorktrees(repoId, options),
-        (options) => useAppStore.getState().fetchWorktreeLineage(options)
-      )
+      await refreshRuntimeSidebar(environment.id)
       if (mountedRef.current) {
         toast.success(
           t(
@@ -130,7 +128,13 @@ export function useRuntimeEnvironmentConnectionActions({
       }
       return true
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to connect server.'
+      const message =
+        error instanceof Error
+          ? error.message
+          : t(
+              'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.connectFailed',
+              'Failed to connect server.'
+            )
       const remoteControl = extractRuntimeTransportDiagnostics(error)
       await useAppStore.getState().readRuntimeHostStatusSnapshots()
       if (mountedRef.current) {
@@ -178,11 +182,22 @@ export function useRuntimeEnvironmentConnectionActions({
         return true
       }
       if (mountedRef.current) {
-        setSwitchError('Could not switch servers. Fix the issue and try again.')
+        setSwitchError(
+          t(
+            'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.switchBlocked',
+            'Could not switch servers. Fix the issue and try again.'
+          )
+        )
       }
       return false
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to switch servers.'
+      const message =
+        error instanceof Error
+          ? error.message
+          : t(
+              'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.switchFailed',
+              'Failed to switch servers.'
+            )
       if (mountedRef.current) {
         setSwitchError(message)
         toast.error(message)

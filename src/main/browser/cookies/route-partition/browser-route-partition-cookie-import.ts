@@ -2,14 +2,8 @@ import type {
   BrowserCookieImportResult,
   BrowserSessionProfileSource
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import {
-  browserCookieImportFailure,
-  type BrowserCookieImportFailure
-} from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import {
-  detectInstalledBrowserByFamily,
-  selectBrowserProfile
-} from '../sources/browser-cookie-detection'
+import type { BrowserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import { resolveCookieImportBrowser } from '../sources/resolve-cookie-import-browser'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
 import { errorMessage } from '../../../../shared/errors/error-message'
@@ -114,31 +108,9 @@ export async function browserCookieImportSource(request: {
   detectedBrowser?: DetectedBrowser
   cookieImportOptions?: CookieImportOptions
 }): Promise<RouteCookieImportSource | BrowserCookieImportFailure> {
-  let browser: DetectedBrowser
-  if (request.detectedBrowser) {
-    browser = request.detectedBrowser
-  } else {
-    // Profile names become filesystem path segments.
-    if (
-      request.browserProfile &&
-      (/[/\\]/.test(request.browserProfile) || request.browserProfile.includes('..'))
-    ) {
-      return browserCookieImportFailure('invalidBrowserProfile')
-    }
-    const detected = await detectInstalledBrowserByFamily(request.browserFamily)
-    if (!detected) {
-      return browserCookieImportFailure('browserNotFound')
-    }
-    browser = detected
-    if (request.browserProfile && request.browserProfile !== detected.selectedProfile) {
-      const reselected = await selectBrowserProfile(detected, request.browserProfile)
-      if (!reselected) {
-        return browserCookieImportFailure('browserProfileDatabaseMissing', {
-          profile: request.browserProfile
-        })
-      }
-      browser = reselected
-    }
+  const browser = request.detectedBrowser ?? (await resolveCookieImportBrowser(request))
+  if ('reason' in browser) {
+    return browser
   }
   return {
     importInto: async (partition, options) =>

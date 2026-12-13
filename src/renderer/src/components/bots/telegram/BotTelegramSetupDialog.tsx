@@ -332,6 +332,16 @@ export function BotTelegramSetupDialog({
       botName={bot.name}
       waiting={step.kind === 'qr' && !step.expired && !step.error}
       contentClassName="sm:max-w-[456px]"
+      // Focus lands on the dialog, not a button, so opening does not show a stray focus ring.
+      onOpenAutoFocus={(event) => {
+        if (step.kind === 'token' || step.kind === 'connected') {
+          return
+        }
+        event.preventDefault()
+        if (event.currentTarget instanceof HTMLElement) {
+          event.currentTarget.focus()
+        }
+      }}
     >
       {step.kind === 'qr' ? (
         <TelegramQrStep

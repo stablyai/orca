@@ -19,6 +19,7 @@ import type { JournalStoredOutputPreparedRow } from './journal-stored-output-ove
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
   backgroundSessions: StoredAgentSessionBackground | null
+  deletedChats?: DeletedChat[]
 }
 
 /** A pending chat; epoch is null once its head is gone, generation settles exactly this entry. */

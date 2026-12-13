@@ -56,7 +56,9 @@ export function getWslFishInitCommand(): string {
 
 // `exit` reports its status so the host can tell fish's own exit from the distro stopping, then
 // exits with that same status. Ctrl-D, signals and a terminate never run it. A user's own `exit`
-// function stays; a command substitution's exit, or one fish would refuse (jobs left, or more than one argument), reports nothing.
+// function stays. No report from a command substitution, a signal or event handler, or an exit
+// fish would refuse (jobs left, or more than one argument). A handler counts when any caller frame
+// is a function `functions --handlers` lists: a user's HUP handler that exits is a hangup.
 const WSL_FISH_SHELL_EXIT_MARKER = `if set -q fish_pid; and not functions -q exit
     function exit
         set -l __orca_status $status
@@ -65,7 +67,13 @@ const WSL_FISH_SHELL_EXIT_MARKER = `if set -q fish_pid; and not functions -q exi
             return
         end
         set -q argv[1]; and set __orca_status $argv[1]
-        if not status is-command-substitution; and not jobs -q; and string match -qr '^[0-9]+$' -- $__orca_status
+        set -l __orca_handlers (functions --handlers 2>/dev/null | string replace -rf '^\\S+ (\\S+)$' '$1')
+        set -l __orca_in_handler
+        for __orca_frame in (status stack-trace | string replace -rf "^in function '([^']*)'.*" '$1')[2..-1]
+            contains -- $__orca_frame $__orca_handlers; and set __orca_in_handler 1
+        end
+        if not status is-command-substitution; and not jobs -q; and not set -q __orca_in_handler[1]
+            and string match -qr '^[0-9]+$' -- $__orca_status
             ${wslShellExitMarkerPrintf('$__orca_status')}
         end
         builtin exit $__orca_status

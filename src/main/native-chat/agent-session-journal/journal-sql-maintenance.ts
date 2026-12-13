@@ -27,10 +27,10 @@ import {
   completeJournalDomainCompaction,
   journalDomainCompactionState,
   pruneJournalDomainRetiredPage,
-  reclaimJournalDomainPage,
   type JournalDomainMaintenance,
   type JournalDomainMaintenanceResult
 } from './journal-domain-maintenance'
+import { reclaimJournalDomainPage } from './journal-domain-page-reclaim'
 import { compactJournalStoredOutputPage } from './journal-stored-output-compaction'
 import { commitPreparedStoredOutputRow } from './journal-stored-output-oversized'
 import { cleanupJournalDerivedJsonPage } from './journal-derived-json-cleanup'
@@ -40,6 +40,7 @@ import {
   discardJournalDomainImportPage,
   type JournalDomainImportDiscard
 } from './journal-domain-import-discard'
+import { readDeletedChats } from './journal-deleted-chats'
 import { discardForgottenJournalChatPage } from './journal-forgotten-chats'
 import { applyRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
 import { installAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
@@ -201,6 +202,7 @@ export function applyJournalSqlMaintenance(
         kind: 'records',
         records: {
           ...records,
+          deletedChats: readDeletedChats(db),
           sessionTabs: records.sessionTabs?.entries() ?? null,
           backgroundSessions: storedAgentSessionBackground(records.sessionTabs)
         }

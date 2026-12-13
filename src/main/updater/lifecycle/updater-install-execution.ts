@@ -134,6 +134,8 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
         }
         if (
           this.updateInstallMode === 'supervised-headless-serve' &&
+          // Linux supervisors watch the AppImage file instead of a handoff record.
+          process.platform === 'darwin' &&
           !requestServeUpdateHandoff(pendingVersion)
         ) {
           recordUpdaterLifecycle(
@@ -144,10 +146,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
               message: 'Could not persist supervised serve update handoff'
             }
           )
-          this.sendErrorStatus(
-            'Could not prepare the supervised server restart. Orca remains running.',
-            true
-          )
+          this.sendErrorStatus(updaterCodedMessage('serveRestartPrepareFailed'), true)
           this.resetQuitForUpdateState()
           // Mark the span failed; returning alone would trace an aborted handoff as success.
           span.fail('Could not persist the supervised serve update handoff')
@@ -244,9 +243,9 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
       this.sendInstallFailureStatus({
         state: 'error',
         // A synchronous throw carries the same installer text the 'error' event would have.
-        message: quitAndInstallNativeInvokedBeforeReset
-          ? this.withInstallFailureCause(this.getPreCommitInstallFailureMessage(), error)
-          : 'Could not restart to install the update. Quit and reopen Orca, then try again.'
+        ...(quitAndInstallNativeInvokedBeforeReset
+          ? this.getPreCommitInstallFailure(error)
+          : updaterCodedMessage('restartToInstallFailedMac'))
       })
     }
   }
@@ -328,10 +327,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
         message: 'Update install could not start; recovered app state'
       }
     )
-    this.sendInstallFailureStatus({
-      state: 'error',
-      message: this.withInstallFailureCause(this.getPreCommitInstallFailureMessage(), error)
-    })
+    this.sendInstallFailureStatus({ state: 'error', ...this.getPreCommitInstallFailure(error) })
     return true
   }
 }

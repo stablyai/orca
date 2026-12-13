@@ -157,12 +157,14 @@ export async function readRemotePreviewRange(
   offset: number,
   length: number,
   size: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  beforeChunk?: () => void
 ): Promise<Uint8Array> {
   const end = Math.min(offset + length, size)
   const range = new Uint8Array(Math.max(0, end - offset))
   let read = 0
   while (offset + read < end) {
+    beforeChunk?.()
     const chunk = await readRemotePreviewChunk(
       address,
       offset + read,

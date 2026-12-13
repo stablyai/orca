@@ -1,8 +1,10 @@
 // A bot row's second line on the phone: the desktop's pick (`selectBotRowLine`), read from the bot
 // home's agent rows as the phone's list reports them.
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import {
   botRowLineText,
+  botRowPreviewPaneKey,
   botWaitTimeFormat,
   selectBotRowLine,
   type BotRowLine,
@@ -135,6 +137,42 @@ export function mobileBotRowLimitText(
   return [place, mobileUsageLimitStopText(limit.stop, now, t, intlLocale)]
     .filter(Boolean)
     .join(' · ')
+}
+
+/** The usage-limit line (if any) and the non-Home chat pane a tap on the row should open, kept in
+ *  sync so whatever chat the row previews is the one tapping opens. */
+export function mobileBotRowLimitAndPane(
+  stop: (NamedUsageLimitStop & { workspaceId: string }) | null,
+  line: BotRowLine | null,
+  bot: {
+    dot: BotRowStatus | null
+    workers?: MobileBotRowFacts['line']['workers']
+    chatSessionId: string | null | undefined
+  },
+  now: number,
+  t: Translate,
+  intlLocale: string,
+  options?: { down?: boolean; asking?: boolean; homeWorktreeId?: string }
+): { limitText: string | null; previewPaneKey: string | undefined } {
+  const limitText = mobileBotRowLimitText(stop, line, bot, now, t, intlLocale)
+  if (options?.down) {
+    return { limitText, previewPaneKey: undefined }
+  }
+  if (limitText !== null) {
+    const inHome =
+      options?.homeWorktreeId === undefined || stop?.workspaceId === options.homeWorktreeId
+    return {
+      limitText,
+      previewPaneKey:
+        stop && inHome && stop.sessionId !== bot.chatSessionId
+          ? chatPaneKey(stop.sessionId)
+          : undefined
+    }
+  }
+  return {
+    limitText,
+    previewPaneKey: options?.asking ? undefined : botRowPreviewPaneKey(line, bot.chatSessionId)
+  }
 }
 
 /** A room's row line, the same on Home and a computer's page: its newest post, else how many are in it

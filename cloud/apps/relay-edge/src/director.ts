@@ -48,6 +48,8 @@ export const RETRY_AFTER_S = 5
 export const RESOLVE_LIMITED_RETRY_AFTER_S = 10
 // Long enough for the legacy director to finish a move away, short enough to notice a backfill.
 const ELSEWHERE_RETRY_AFTER_S = 30
+// As the legacy director's resolve of a host with no placement: the desktop's own assign places it.
+const HOST_UNASSIGNED_RETRY_AFTER_S = 15
 export const TOO_LARGE = Symbol('too_large')
 
 export function fail(status: number, error: string, retryAfter?: number): Response {
@@ -154,6 +156,8 @@ async function resolve(request: Request, ctx: DirectorContext): Promise<Response
   } catch {
     return fail(503, 'assignment_temporarily_unavailable', RETRY_AFTER_S)
   }
+  // Not held here (never placed, moved away, mid-move): no credential verdict, as phones latch a 401.
+  if (answer.outcome === 'not_here') { return fail(503, 'host_unassigned', HOST_UNASSIGNED_RETRY_AFTER_S) }
   if (answer.outcome !== 'verified') { return fail(401, 'invalid_credential') }
   return Response.json({
     v: 1,

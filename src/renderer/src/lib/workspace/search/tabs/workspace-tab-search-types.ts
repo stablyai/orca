@@ -16,6 +16,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { AgentMetadata, WorkspaceTabAgentMetadataState } from './workspace-tab-agent-metadata'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
+import type { Translate } from '@/i18n/use-translate'
 import './workspace-tab-palette-entry-builder'
 import './workspace-tab-palette-results'
 
@@ -73,4 +74,5 @@ export type BuildSearchableWorkspaceTabsOptions = WorkspaceTabAgentMetadataState
   chatNames: StructuredChatTabNames
   terminalLayoutsByTabId?: Record<string, TerminalLayoutSnapshot | undefined>
   paneForegroundAgentByPaneKey?: Record<string, PaneForegroundAgentEntry>
+  t?: Translate
 }

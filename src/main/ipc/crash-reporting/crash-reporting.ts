@@ -26,6 +26,7 @@ import {
   submittedReportIds
 } from './crash-reporting-sendable-reports'
 import { buildUncapturedCrashReportText, submitCrashReport } from './crash-reporting-submission'
+import { translateMain } from '../../i18n/main-i18n'
 
 export function registerCrashReportingHandlers(
   store: CrashReportStore,
@@ -98,7 +99,13 @@ export function registerCrashReportingHandlers(
         )
       } catch (error) {
         if (isClipboardTextWriteTooLargeError(error)) {
-          return { ok: false as const, error: 'Crash diagnostics are too large to copy safely.' }
+          return {
+            ok: false as const,
+            error: translateMain(
+              'crashReporting.errors.diagnosticsTooLargeToCopy',
+              'Crash diagnostics are too large to copy safely.'
+            )
+          }
         }
         throw error
       }

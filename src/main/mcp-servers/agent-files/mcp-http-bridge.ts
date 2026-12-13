@@ -152,6 +152,10 @@ export class HttpBridge {
         return
       }
       this.pending.delete(id!)
+    } else if (upstream !== this.upstream && upstream !== this.reopeningUpstream) {
+      // Only the live or reopening session reaches the agent; shutdown clears both. A reopening
+      // session's server requests are fine: the agent's answer waits on `reopening`.
+      return
     }
     const version =
       'result' in message && id === this.initialize?.id ? message.result.protocolVersion : undefined

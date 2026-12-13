@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { resolveAppImageRuntimeIdentity } from '../../updater/linux-package/appimage-runtime-identity'
+import { openAppImageRuntimeIdentity } from '../../updater/linux-package/appimage-runtime-identity'
 import { prepareAppImageCopyForServe } from '../../cli/appimage/appimage-serve-preparation'
 import { CliInstaller } from '../../cli/cli-installer'
 import { installLinuxBareOrcaDispatcher } from '../../cli/launchers/linux-bare-orca-dispatcher'
@@ -10,17 +10,23 @@ export async function registerCliForHeadlessServe(): Promise<void> {
   if (process.platform !== 'darwin' && process.platform !== 'linux') {
     return
   }
-  const appImagePath =
-    process.platform === 'linux' ? (resolveAppImageRuntimeIdentity()?.appImagePath ?? null) : null
+  const runtimeIdentity = process.platform === 'linux' ? openAppImageRuntimeIdentity() : null
   let appImageDeadlineAt: number | undefined
-  if (appImagePath) {
-    // Share one bounded AppImage extraction across CLI install/dispatcher and report progress.
-    const preparation = await prepareAppImageCopyForServe({ appImagePath })
-    if (preparation.status === 'unavailable') {
-      console.warn(`[serve] orca CLI install skipped: ${preparation.reason}`)
-      return
+  if (runtimeIdentity) {
+    try {
+      // Share one bounded AppImage extraction across CLI install/dispatcher and report progress.
+      const preparation = await prepareAppImageCopyForServe({
+        appImagePath: runtimeIdentity.appImagePath,
+        appImageDescriptor: runtimeIdentity.descriptor
+      })
+      if (preparation.status === 'unavailable') {
+        console.warn(`[serve] orca CLI install skipped: ${preparation.reason}`)
+        return
+      }
+      appImageDeadlineAt = preparation.deadlineAt
+    } finally {
+      runtimeIdentity.descriptor.close()
     }
-    appImageDeadlineAt = preparation.deadlineAt
   }
   try {
     // Headless serve cannot answer osascript elevation; user-local CLI installation needs none.

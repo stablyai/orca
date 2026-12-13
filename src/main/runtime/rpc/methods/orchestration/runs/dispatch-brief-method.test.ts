@@ -74,7 +74,10 @@ describe('orchestration.brief RPC and CLI command', () => {
       maxDepth: 4,
       taskSpec: 'Ship the Windows worker delivery fix with tests.',
       taskRunId: run.id,
-      startOptions: { agent: 'codex' },
+      startOptions: {
+        agent: 'codex',
+        launch: { effective: { model: 'gpt-5.2-codex', effort: 'high' } }
+      },
       runtimeEpoch: 'epoch_1'
     })
     const { task, dispatch } = started
@@ -122,6 +125,7 @@ describe('orchestration.brief RPC and CLI command', () => {
 
     const expectedPreamble =
       buildDispatchPreamble({
+        configured: { model: 'gpt-5.2-codex', effort: 'high' },
         canDispatchSubWorkers: dispatch.depth < runtime.getNestedWorkerMaxDepth(),
         taskId: task.id,
         dispatchId: dispatch.id,
@@ -150,6 +154,9 @@ describe('orchestration.brief RPC and CLI command', () => {
     expect(result.dispatchId).toBe(dispatch.id)
     expect(result.taskId).toBe(task.id)
     expect(result.preamble).toBe(expectedPreamble)
+    expect(result.preamble).toContain(
+      'Configured model=gpt-5.2-codex effort=high. If asked, quote these settings without guessing.'
+    )
     expect(result.preamble).toMatch(/unthreaded status[^.]*does not wake it/u)
     expect(result.preamble).toContain('Use task-update --note for progress')
     expect(result.fetchedAt).toEqual(expect.any(String))
