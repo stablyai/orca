@@ -219,14 +219,15 @@ describe('localization coverage audit', () => {
 
   it('stops ternary-condition and element-key suppression at function boundaries', () => {
     const source = [
-      'export function evaluate(flags: Record<string, boolean>, check: (fn: () => unknown) => boolean, getKey: (fn: () => unknown) => string) {',
+      'export function evaluate(flags: Record<string, boolean>, check: (fn: () => unknown) => boolean, getKey: (fn: () => unknown) => string, keyOf: (value: unknown) => string) {',
       "  const directCondition = { title: 'Direct condition title' } ? 'yes' : 'no'",
       "  const direct = flags['advanced'] ? { title: 'Branch title' } : null",
       "  const nestedTernary = check(() => ({ title: 'Callback title' })) ? 'yes' : 'no'",
       "  const nestedConfirm = (() => confirm('Proceed?'))() ? 'yes' : 'no'",
       "  const nestedElement = flags[getKey(() => ({ label: 'Element callback label' }))]",
+      "  const computedMethod = flags[keyOf({ [keyOf({ title: 'Computed name title' })]() { return { label: 'Method body label' } } })]",
       "  const innerCondition = check(() => (flags['innerKey'] ? { title: 'Inner branch' } : null)) ? 'yes' : 'no'",
-      '  return [directCondition, direct, nestedTernary, nestedConfirm, nestedElement, innerCondition]',
+      '  return [directCondition, direct, nestedTernary, nestedConfirm, nestedElement, computedMethod, innerCondition]',
       '}'
     ].join('\n')
     expect(scan('src/renderer/src/components/settings/Evaluate.ts', source)).toEqual([
@@ -234,6 +235,7 @@ describe('localization coverage audit', () => {
       'object-property:title: Callback title',
       'user-visible-call: Proceed?',
       'object-property:label: Element callback label',
+      'object-property:label: Method body label',
       'object-property:title: Inner branch'
     ])
   })
