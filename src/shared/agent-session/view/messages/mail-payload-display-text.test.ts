@@ -105,27 +105,35 @@ describe('mail payload on a message card', () => {
     ])
   })
 
-  it('keeps body code intact when visibility changes on the same transcript blocks', () => {
-    const body = '```json\n{"example":true}\n```'
-    const { text, mail } = banner('msg_aaaaaaaaaaaa', AGENT_REQUEST, body)
-    const blocks = [{ type: 'text' as const, text }]
-    const from: AgentMessageSource = {
-      kind: 'agent',
-      senders: [],
-      orchestration: {
-        message: 'mail-notice',
-        mailbox: 'term_reader',
-        dispatchId: null,
-        messages: [mail]
+  it.each([false, true])(
+    'keeps body code intact across visibility changes (image attached: %s)',
+    (withImage) => {
+      const body = '```json\n{"example":true}\n```'
+      const { text, mail } = banner('msg_aaaaaaaaaaaa', AGENT_REQUEST, body)
+      const blocks = [
+        { type: 'text' as const, text },
+        ...(withImage
+          ? [{ type: 'image-ref' as const, url: 'https://example.com/chart.png', alt: 'Chart' }]
+          : [])
+      ]
+      const from: AgentMessageSource = {
+        kind: 'agent',
+        senders: [],
+        orchestration: {
+          message: 'mail-notice',
+          mailbox: 'term_reader',
+          dispatchId: null,
+          messages: [mail]
+        }
       }
+      const visible = 'Where is the guide\n\n```json\n{"example":true}\n```'
+      expect(agentMessageTranscriptText(blocks, from)).toBe(visible)
+      expect(agentMessageTranscriptText(blocks, from, false, true)).toBe(
+        `${visible}\n\n${fenced(AGENT_REQUEST)}`
+      )
+      expect(agentMessageTranscriptText(blocks, from)).toBe(visible)
     }
-    const visible = 'Where is the guide\n\n```json\n{"example":true}\n```'
-    expect(agentMessageTranscriptText(blocks, from)).toBe(visible)
-    expect(agentMessageTranscriptText(blocks, from, false, true)).toBe(
-      `${visible}\n\n${fenced(AGENT_REQUEST)}`
-    )
-    expect(agentMessageTranscriptText(blocks, from)).toBe(visible)
-  })
+  )
 
   it('applies visibility to a truncated JSON payload', () => {
     const { text, mail } = banner('msg_aaaaaaaaaaaa', AGENT_REQUEST)
