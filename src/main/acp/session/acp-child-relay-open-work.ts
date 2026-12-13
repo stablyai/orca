@@ -123,11 +123,11 @@ export function acpChildLaunchAccountKey(
   launchAccount?: { target(): string | null }
 ): string | null {
   const target = launchAccount?.target() ?? null
-  if (target === null) {
-    return null
-  }
-  return isAcpReadySession(session) &&
+  if (
+    isAcpReadySession(session) &&
     (session.connection.sharedServerLoginInvalidated || session.loginInvalidated)
-    ? `${target}\0retired`
-    : target
+  ) {
+    return `${target ?? ''}\0retired`
+  }
+  return target
 }

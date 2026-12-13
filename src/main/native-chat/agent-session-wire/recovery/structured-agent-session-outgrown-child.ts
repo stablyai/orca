@@ -82,7 +82,10 @@ export async function launchedUnderOtherAccount(
       return true
     }
   }
-  const key = child.accountKey === undefined ? null : (currentKey?.() ?? null)
+  const key = currentKey?.() ?? null
+  if (child.accountKey === undefined) {
+    return key !== null && key.endsWith('\0retired')
+  }
   return key !== null && key !== child.accountKey
 }
 
