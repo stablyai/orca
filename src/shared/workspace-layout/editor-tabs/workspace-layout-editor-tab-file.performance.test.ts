@@ -1,4 +1,4 @@
-// Perf contract (STA-27689): bare-path editor tab lookups and closes must not run
+// Perf contract (PR #67578, STA-27689): bare-path editor tab lookups and closes must not run
 // ownedEditorFileId / encodeURIComponent across the full editor file list.
 
 import { describe, expect, it } from 'vitest'

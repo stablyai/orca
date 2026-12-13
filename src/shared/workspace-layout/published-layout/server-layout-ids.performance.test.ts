@@ -1,4 +1,4 @@
-// Perf contract (STA-27690): serverLayoutForDesktop must pre-index editor files once per frame
+// Perf contract (PR #67578, STA-27690): serverLayoutForDesktop must pre-index editor files once per frame
 // instead of rescanning and re-encoding every file per editor tab.
 
 import { describe, expect, it } from 'vitest'
