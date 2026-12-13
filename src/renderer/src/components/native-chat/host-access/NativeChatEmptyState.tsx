@@ -2,6 +2,7 @@ import { MessageSquare, TriangleAlert } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { hostCopyMessageText } from '@/lib/host-copy/host-copy-text'
 import { useScrollEdgeFades } from '@/lib/list-interaction/use-scroll-edge-fades'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import { NATIVE_CHAT_EMPTY_STATE_COPY } from '../../../../../shared/native-chat/native-chat-empty-state'
@@ -125,11 +126,12 @@ function emptyStateCopy(
         ),
         subtitle: retrying
           ? null
-          : (words.message ??
-            t(
-              'components.native-chat.state.error.subtitle',
-              NATIVE_CHAT_EMPTY_STATE_COPY.error.subtitle
-            ))
+          : words.message === undefined
+            ? t(
+                'components.native-chat.state.error.subtitle',
+                NATIVE_CHAT_EMPTY_STATE_COPY.error.subtitle
+              )
+            : hostCopyMessageText(words.message, t)
       }
     }
     case 'not-agent':
