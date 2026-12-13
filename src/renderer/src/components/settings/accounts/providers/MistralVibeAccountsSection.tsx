@@ -4,6 +4,7 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../../store/index'
+import { appStoreActions } from '@/store/actions'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
@@ -38,13 +39,12 @@ function credentialSourceLabel(source: string | undefined, t: Translate): string
 /** Status derives from the usage reading itself; the credential never leaves main. */
 export function MistralVibeAccountsSection(): React.JSX.Element {
   const t = useTranslate()
-  const refreshRateLimits = useAppStore((s) => s.refreshRateLimits)
   const usage = useAppStore((s) => s.rateLimits.mistralVibe)
   const [refreshing, setRefreshing] = useState(false)
 
   const handleRefreshUsage = (): void => {
     setRefreshing(true)
-    void refreshRateLimits().finally(() => setRefreshing(false))
+    void appStoreActions.refreshRateLimits().finally(() => setRefreshing(false))
   }
 
   const failureKind = usage?.usageMetadata?.failureKind
@@ -139,7 +139,6 @@ export function MistralVibeAccountsSection(): React.JSX.Element {
               'accounts.mistralVibe.monthlyDescription',
               'Same Vibe Code usage % as the usage gauge in the vibe footer.'
             )}
-            keywords={['mistral', 'vibe', 'usage', 'budget']}
             // The section renders only when its catalog entry matches, so its one data row must too.
             forceVisible
             className="py-3"
