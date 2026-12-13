@@ -1,7 +1,9 @@
-import { BrowserWindow, nativeTheme } from 'electron'
+import { readFile } from 'node:fs/promises'
+import { BrowserWindow } from 'electron'
+import classicIcon from '../../../../resources/icon.png?asset'
 import { showWindowWithoutStealingFocus } from '../../window/activation/foreground-activation-policy'
 
-export const FINISHING_UPDATE_WINDOW_TITLE = 'Finishing update…'
+export const FINISHING_UPDATE_WINDOW_TITLE = 'Orca Setup'
 
 export type FinishingUpdateWindowHandle = {
   show: () => void
@@ -11,18 +13,17 @@ export type FinishingUpdateWindowHandle = {
   closeQuietly: () => void
 }
 
-function buildFinishingUpdateHtml(dark: boolean): string {
-  const bg = dark ? '#0a0a0a' : '#ffffff'
-  const fg = dark ? '#fafafa' : '#0a0a0a'
-  const muted = dark ? '#a1a1aa' : '#71717a'
-  const track = dark ? '#27272a' : '#e4e4e7'
-  const fill = dark ? '#fafafa' : '#18181b'
+export function buildFinishingUpdateHtml(iconDataUri: string | null): string {
+  const iconMarkup = iconDataUri
+    ? `<img class="icon" src="${iconDataUri}" width="32" height="32" alt="">`
+    : ''
 
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:;">
 <title>${FINISHING_UPDATE_WINDOW_TITLE}</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -30,39 +31,57 @@ function buildFinishingUpdateHtml(dark: boolean): string {
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: ${bg};
-    color: ${fg};
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-    -webkit-font-smoothing: antialiased;
+    background: #f0f0f0;
+    color: #000000;
+    font-family: 'Segoe UI', Tahoma, system-ui, -apple-system, sans-serif;
+    font-size: 12px;
     user-select: none;
   }
   main {
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    height: 100%;
-    padding: 20px 24px;
-    gap: 10px;
-  }
-  h1 {
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.35;
-  }
-  .row {
-    display: flex;
-    align-items: center;
     justify-content: space-between;
-    font-size: 12px;
-    color: ${muted};
-    line-height: 1.4;
+    width: 100%;
+    height: 100%;
+    padding: 16px 15px 13px 16px;
+  }
+  .header {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .icon {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    display: block;
+  }
+  .text-row {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 1px;
+    line-height: 16px;
+  }
+  #status {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #pct {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .track {
     position: relative;
     width: 100%;
-    height: 5px;
-    border-radius: 999px;
-    background: ${track};
+    height: 18px;
+    background: #e6e6e6;
+    border: 1px solid #bcbcbc;
     overflow: hidden;
   }
   .bar {
@@ -70,27 +89,30 @@ function buildFinishingUpdateHtml(dark: boolean): string {
     top: 0;
     left: 0;
     bottom: 0;
-    width: 35%;
-    border-radius: 999px;
-    background: ${fill};
+    width: 0%;
+    background: #06b025;
     transition: width 120ms linear;
   }
   .bar.indeterminate {
-    animation: slide 1.4s ease-in-out infinite;
+    width: 28%;
+    background: linear-gradient(90deg, rgba(6, 176, 37, 0) 0%, #06b025 25%, #06b025 75%, rgba(6, 176, 37, 0) 100%);
+    animation: marquee 1.5s linear infinite;
+    transition: none;
   }
-  @keyframes slide {
-    0% { transform: translateX(-100%); }
-    50% { transform: translateX(140%); }
-    100% { transform: translateX(300%); }
+  @keyframes marquee {
+    0% { left: -28%; }
+    100% { left: 100%; }
   }
 </style>
 </head>
 <body>
 <main>
-  <h1>${FINISHING_UPDATE_WINDOW_TITLE}</h1>
-  <div class="row">
-    <span id="status">Checking for update…</span>
-    <span id="pct"></span>
+  <div class="header">
+    ${iconMarkup}
+    <div class="text-row">
+      <span id="status">Checking for update, please wait...</span>
+      <span id="pct"></span>
+    </div>
   </div>
   <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100">
     <div id="bar" class="bar indeterminate"></div>
@@ -101,10 +123,11 @@ function buildFinishingUpdateHtml(dark: boolean): string {
 }
 
 export function createFinishingUpdateWindow(): FinishingUpdateWindowHandle {
-  const dark = nativeTheme.shouldUseDarkColors
+  // Match the NSIS one-click "Orca Setup" progress dialog (381x127 body, ~383x154 frame, always light).
   const win = new BrowserWindow({
-    width: 380,
-    height: 152,
+    width: 381,
+    height: 127,
+    useContentSize: true,
     resizable: false,
     minimizable: false,
     maximizable: false,
@@ -113,7 +136,8 @@ export function createFinishingUpdateWindow(): FinishingUpdateWindowHandle {
     center: true,
     show: false,
     title: FINISHING_UPDATE_WINDOW_TITLE,
-    backgroundColor: dark ? '#0a0a0a' : '#ffffff',
+    icon: classicIcon,
+    backgroundColor: '#f0f0f0',
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -162,7 +186,7 @@ export function createFinishingUpdateWindow(): FinishingUpdateWindowHandle {
       if (bar) {
         if (${JSON.stringify(clamped === null)}) {
           bar.classList.add('indeterminate');
-          bar.style.width = '35%';
+          bar.style.width = '';
         } else {
           bar.classList.remove('indeterminate');
           bar.style.width = ${JSON.stringify(`${clamped ?? 0}%`)};
@@ -196,8 +220,17 @@ export function createFinishingUpdateWindow(): FinishingUpdateWindowHandle {
     }
   })
 
-  const html = buildFinishingUpdateHtml(dark)
-  void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => {})
+  void readFile(classicIcon)
+    .then((buf) => `data:image/png;base64,${buf.toString('base64')}`)
+    .catch(() => null)
+    .then((iconDataUri) => {
+      if (win.isDestroyed()) {
+        return
+      }
+      const html = buildFinishingUpdateHtml(iconDataUri)
+      return win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+    })
+    .catch(() => {})
 
   return {
     show: () => {

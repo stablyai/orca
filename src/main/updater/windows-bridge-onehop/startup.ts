@@ -1,5 +1,5 @@
 // COMPAT(win-onehop-bridge): remove once SignPath->Azure switch completes and bridge release B is retired.
-import { app, nativeTheme } from 'electron'
+import { app } from 'electron'
 import { resolveAutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import { isReleaseChannel } from '../../../shared/updater/release-channel'
 import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
@@ -74,12 +74,7 @@ export async function runWindowsBridgeOneHopStartup(
       createUpdaterLogger: createUpdaterDiagnosticLogger,
       resolveInstallDirectory: () =>
         resolveWindowsUpdateInstallDirectory(process.platform, process.execPath),
-      createFinishingWindow: () => {
-        if (settings?.theme) {
-          nativeTheme.themeSource = settings.theme
-        }
-        return createFinishingUpdateWindow()
-      },
+      createFinishingWindow: createFinishingUpdateWindow,
       setStartupUpdateInstallInProgress,
       armExitWatchdog: () => armUpdateInstallExitWatchdog(),
       disarmExitWatchdog: disarmUpdateInstallExitWatchdog,

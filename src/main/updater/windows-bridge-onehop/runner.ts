@@ -180,7 +180,7 @@ export async function runWindowsBridgeOneHop<
       checkWindowTimer = setTimeout(() => {
         checkWindowTimer = null
         if (!controller.signal.aborted && !handedOffToInstaller) {
-          ensureFinishingWindow('Checking for update…', null)
+          ensureFinishingWindow('Checking for update, please wait...', null)
         }
       }, checkWindowDelayMs)
       checkWindowTimer.unref?.()
@@ -251,16 +251,17 @@ export async function runWindowsBridgeOneHop<
 
     clearTimers()
     armPhaseTimer(downloadTimeoutMs)
-    ensureFinishingWindow('Downloading update…', 0)
-    const progressHandler = (progress: { percent: number }): void => {
+    ensureFinishingWindow('Downloading update, please wait...', null)
+    const progressHandler = (progress: { percent: number; total?: number }): void => {
       if (
         !controller.signal.aborted &&
         !handedOffToInstaller &&
         Number.isFinite(progress.percent)
       ) {
+        const hasKnownTotal = progress.total === undefined || progress.total > 0
         finishingWindow?.setProgress(
-          'Downloading update…',
-          Math.max(0, Math.min(100, Math.round(progress.percent)))
+          'Downloading update, please wait...',
+          hasKnownTotal ? Math.max(0, Math.min(100, Math.round(progress.percent))) : null
         )
       }
     }

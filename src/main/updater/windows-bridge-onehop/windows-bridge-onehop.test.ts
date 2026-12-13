@@ -330,16 +330,23 @@ describe('runWindowsBridgeOneHop', () => {
       ['arm64', 'stable-arm64']
     ] as const) {
       const h = makeRunnerHarness({ arch })
+      h.updater.downloadUpdateImpl = async () => {
+        h.updater.emit('download-progress', { percent: 0, total: 0 })
+        h.updater.emit('download-progress', { percent: 42.4, total: 100_000 })
+        return ['C:\\tmp\\orca.exe']
+      }
       const result = await runWindowsBridgeOneHop(h.deps)
       expect(result).toEqual({ action: 'installing', targetVersion: '1.4.308' })
       expect(h.updater.feedOptions).toMatchObject({ provider: 'generic', channel: expectedChannel })
       expect(h.updater.installDirectory).toBe('C:\\Users\\Alice\\AppData\\Local\\Programs\\Orca')
       expect(h.updater.receivedDownloadToken).toBe(h.token)
       expect(h.updater.quitAndInstallCalls).toEqual([[false, true]])
-      expect(h.fakeWindow.progress.at(-1)).toEqual({
-        detail: 'Installing… Orca will reopen in a moment',
-        percent: null
-      })
+      expect(h.fakeWindow.progress).toEqual([
+        { detail: 'Downloading update, please wait...', percent: null },
+        { detail: 'Downloading update, please wait...', percent: null },
+        { detail: 'Downloading update, please wait...', percent: 42 },
+        { detail: 'Installing… Orca will reopen in a moment', percent: null }
+      ])
       expect(h.setStartupUpdateInstallInProgress).toHaveBeenCalledWith(true)
       expect(h.armExitWatchdog).toHaveBeenCalledTimes(1)
       expect(h.getStoredState()).toEqual({ bridgeVersion: '1.4.307', attempts: 1 })

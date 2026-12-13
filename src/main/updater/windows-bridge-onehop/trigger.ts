@@ -61,12 +61,18 @@ export type OneHopAutoUpdater<
   } | null>
   downloadUpdate: (cancellationToken?: TToken) => Promise<string[]>
   on: {
-    (event: 'download-progress', listener: (progress: { percent: number }) => void): unknown
+    (
+      event: 'download-progress',
+      listener: (progress: { percent: number; total?: number }) => void
+    ): unknown
     (event: 'error', listener: (error: Error) => void): unknown
     (event: 'login', listener: OneHopProxyLoginListener): unknown
   }
   off: {
-    (event: 'download-progress', listener: (progress: { percent: number }) => void): unknown
+    (
+      event: 'download-progress',
+      listener: (progress: { percent: number; total?: number }) => void
+    ): unknown
     (event: 'error', listener: (error: Error) => void): unknown
     (event: 'login', listener: OneHopProxyLoginListener): unknown
   }
