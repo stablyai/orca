@@ -79,10 +79,10 @@ export function CliProviderSection({
           target="_blank"
           onClick={openAppHttpLinkFromAnchor}
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {header.linkLabel}
-          <ExternalLink className="size-3" />
+          <ExternalLink aria-hidden="true" className="size-3" />
         </a>
       </div>
     </ProviderSection>

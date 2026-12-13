@@ -71,10 +71,10 @@ export function renderCodexAccountsSection(
           onClick={openAppHttpLinkFromAnchor}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {t('accounts.codex.deviceCode', 'Device code')}
-          <ExternalLink className="size-3" />
+          <ExternalLink aria-hidden="true" className="size-3" />
         </a>
       }
       add={{

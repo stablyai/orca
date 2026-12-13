@@ -160,7 +160,7 @@ export function RemoteCliUsageAccountsSection({
       loading={awaitingReading}
       signedIn={signedIn}
       unavailable={usageUnavailable}
-      failed={Boolean(statusError || usage?.status === 'error')}
+      failed={usage?.status === 'error'}
       refreshing={refreshing}
       onRefresh={handleRefreshUsage}
     >

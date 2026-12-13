@@ -4493,9 +4493,6 @@
   "auto.components.settings.ZcodePlanAccountsSection.title": {
     "ko": "GLM Coding Plan"
   },
-  "auto.components.settings.ZcodePlanAccountsSection.subtitle": {
-    "ko": "상태 표시줄에서 Z.AI 또는 Zhipu(BigModel) GLM Coding Plan 사용량을 추적합니다. 여기에 요금제 API 키를 저장하면 ZCode CLI 설정이 필요하지 않습니다."
-  },
   "auto.components.settings.ZcodePlanAccountsSection.consoleLink": {
     "ko": "API 키 받기"
   },
