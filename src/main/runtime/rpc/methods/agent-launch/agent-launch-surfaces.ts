@@ -26,7 +26,7 @@ import { structuredCallerFor } from '../structured-sessions/creation/structured-
 import { createStructuredAgentSessionForWorktree } from '../structured-sessions/creation/structured-agent-session-create'
 import { expectCreatorToReadPromptSuggestions } from '../structured-sessions/creation/structured-agent-session-creator-reads'
 import { supportedStructuredSeedOptions } from '../../../agent-session/installation/structured-agent-runtime-metadata'
-import { deliverTerminalAgentLaunchPrompt } from './agent-launch-terminal-prompt'
+import { terminalPromptDelivery } from './agent-launch-terminal-prompt-delivery'
 import { AgentLaunchSessionAlreadyExistsError } from '../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
@@ -274,55 +274,10 @@ export function agentLaunchSurfaceFactory(
         ...(promptRodeLaunchCommand ? { promptRodeLaunchCommand } : {})
       }
     },
-    deliverTerminalPrompt: async ({
-      handle,
-      agent,
-      freshLaunch,
-      terminalCreation,
-      prompt,
-      signal
-    }) => {
-      const { runtime } = context
-      assertActive?.()
-      const launchStarting = freshLaunch || runtime.isTerminalLaunchStarting(handle, agent)
-      // A stdin-after-start prompt cannot ride a Windows launch line, so it needs the startup path's Windows proof (#10336).
-      if (launchStarting && typeof runtime.deliverStartupFollowup === 'function') {
-        return runtime.deliverStartupFollowup(
-          handle,
-          { agent, prompt: prompt.text },
-          {
-            agentLaunch: true,
-            terminalCreation,
-            ...(assertActive || beforeEffect
-              ? {
-                  assertBeforePromptWrite: () => {
-                    assertActive?.()
-                    beforeEffect?.()
-                  }
-                }
-              : {}),
-            ...(signal ? { signal } : {})
-          }
-        )
-      }
-      return deliverTerminalAgentLaunchPrompt({
-        runtime,
-        handle,
-        agent,
-        freshLaunch,
-        terminalCreation,
-        text: prompt.text,
-        ...(assertActive || beforeEffect
-          ? {
-              assertBeforePromptWrite: () => {
-                assertActive?.()
-                beforeEffect?.()
-              }
-            }
-          : {}),
-        ...(signal ? { signal } : {})
-      })
-    }
+    deliverTerminalPrompt: terminalPromptDelivery(context, {
+      ...(assertActive ? { assertActive } : {}),
+      ...(beforeEffect ? { beforeEffect } : {})
+    })
   }
 }
 
