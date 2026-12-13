@@ -130,7 +130,7 @@ export function MobileNativeChatTurnStatus({
   }
 
   return (
-    <View style={[styles.row, workedSeconds != null && styles.worked]}>
+    <View style={[styles.row, styles.apart, workedSeconds != null && styles.worked]}>
       {identity}
       {bot ? spinner : null}
       {bot?.showName ? (
@@ -161,7 +161,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // The 32 pt line inside a 44 pt target; the rows around it pad their own 8 pt part gap.
   hit: turnLineHit,
-  worked: { paddingVertical: spacing.lg, marginVertical: 0 },
+  // Set apart from the message above it, live or settled.
+  apart: { paddingTop: spacing.sm },
+  worked: { paddingTop: spacing.sm, paddingBottom: spacing.lg, marginVertical: 0 },
   // With the row's 6 pt gap, words start on the transcript's text column.
   identity: {
     width: TRANSCRIPT_GLYPH_SLOT,

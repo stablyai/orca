@@ -55,10 +55,11 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm
   },
-  // 24 pt above your message with the row before it.
+  // 24 pt above your message with the row before it, and room below it before the agent's turn.
   rowUser: {
     alignItems: 'flex-end',
-    paddingTop: spacing.lg
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.lg
   },
   content: {
     maxWidth: '100%',
