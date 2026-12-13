@@ -38,9 +38,9 @@ function using(pattern: string): string[] {
 
 describe('teammate Home title census', () => {
   it('works out a teammate Home’s title only in the name module', () => {
-    // bot-home-of.ts holds the shared wording the name module uses.
+    // bot-home-names.ts holds the shared wording the name module uses.
     expect(using('(botHomeName|teammateHomeName|withTeammateHomeName)\\(')).toEqual(
-      [NAME_MODULE, 'src/shared/bots/bot-home-of.ts'].sort()
+      [NAME_MODULE, 'src/shared/bots/bot-home-names.ts'].sort()
     )
   })
 
