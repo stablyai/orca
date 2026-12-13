@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -162,6 +162,12 @@ describe.skipIf(process.platform !== 'linux')('antigravity WSL credential write'
     ])
     expect((await guest.backend.read())?.contents).toBe(OLD)
     await rm(slotDir, { recursive: true })
+
+    // A symlink in the target slot's place is rejected before staging and never overwritten.
+    await symlink(guest.live, slotDir)
+    await expect(guest.backend.write(unified, OLD)).rejects.toThrow(/could not update/)
+    expect((await guest.backend.read())?.contents).toBe(OLD)
+    await rm(slotDir)
 
     await guest.backend.write(unified, OLD)
     expect((await guest.files()).sort()).toEqual([

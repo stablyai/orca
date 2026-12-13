@@ -77,7 +77,7 @@ if [ "$3" = unified ]; then [ "$unified" = 1 ] || exit 1; dst="$cli/antigravity-
 dst_before=-
 if [ "$dst" != "$f" ]; then
   if [ -L "$dst" ] || { [ -e "$dst" ] && [ ! -f "$dst" ]; }; then
-    dst_before=nonfile
+    exit 1
   elif [ -f "$dst" ]; then
     dst_before=$(digest "$dst")
   fi
@@ -94,16 +94,17 @@ if [ "$dst" != "$f" ]; then
   displaced=
   moved=
   published=
-  trap 'rm -f -- "$tmp" "$tmpflag"; if [ -n "$displaced" ]; then if [ -n "$published" ] || { [ -z "$moved" ] && [ ! -s "$displaced" ]; } || ln -T -- "$displaced" "$dst" 2>/dev/null || [ -e "$dst" ] || [ -L "$dst" ]; then rm -f -- "$displaced"; fi; fi' EXIT
+  trap 'rm -f -- "$tmp" "$tmp.link" "$tmpflag"; if [ -n "$displaced" ]; then if [ -n "$published" ] || { [ -z "$moved" ] && [ ! -s "$displaced" ]; } || ln -T -- "$displaced" "$dst" 2>/dev/null || [ -e "$dst" ] || [ -L "$dst" ]; then rm -f -- "$displaced"; fi; fi' EXIT
   trap 'exit 130' HUP INT TERM
   cat > "$tmp"
   [ "$(digest "$tmp")" = "$2" ] || exit 1
   chmod 600 "$tmp"
   if [ "$dst_before" = - ]; then
     ln -T -- "$tmp" "$dst" 2>/dev/null || exit ${CONFLICT_EXIT}
-  elif [ "$dst_before" = nonfile ]; then
-    mv -fT -- "$tmp" "$dst"
   else
+    # Why: probe hard-link support before moving the existing destination aside so unsupported filesystems fail safely.
+    ln -T -- "$tmp" "$tmp.link"
+    rm -f -- "$tmp.link"
     displaced=$(mktemp "$dir/.\${dst##*/}.displaced.XXXXXX")
     mv -f -- "$dst" "$displaced" || exit ${CONFLICT_EXIT}
     moved=1
