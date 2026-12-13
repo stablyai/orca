@@ -1,16 +1,14 @@
 import { createElement, useEffect, type ReactElement, type ReactNode } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type {
-  RemoteServerUpdaterSnapshot,
-  RemoteServerUpdateSupport
+import {
+  REMOTE_SERVER_UPDATE_CAPABILITY,
+  REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY,
+  type RemoteServerUpdaterSnapshot,
+  type RemoteServerUpdateSupport
 } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
 import type { RemoteServerUpdateEntry } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-update-entry'
 import type { MobileRelayHost } from '../../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import {
-  REMOTE_SERVER_UPDATE_CAPABILITY,
-  REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY
-} from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
 import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { HostUpdateSupport } from '../../../transport/connection/host-status-gates'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -19,25 +17,25 @@ import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
 import { useHostServerUpdates } from './HostServerUpdateRows'
 import { HostUpdatesSection } from './HostUpdatesSection'
 
-const mocks = vi.hoisted(
-  (): {
-    gates: {
-      desktopAppVersion: string | null
-      hostCapabilities: readonly string[]
-      hostUpdateSupport: HostUpdateSupport | undefined
-    }
-    orcaByKey: Map<string, HostOrcaUpdate>
-    relayHosts: MobileRelayHost[]
-  } => ({
-    gates: {
-      desktopAppVersion: '1.4.270',
-      hostCapabilities: [],
-      hostUpdateSupport: undefined
-    },
-    orcaByKey: new Map<string, HostOrcaUpdate>(),
-    relayHosts: []
-  })
-)
+type MockState = {
+  gates: {
+    desktopAppVersion: string | null
+    hostCapabilities: readonly string[]
+    hostUpdateSupport: HostUpdateSupport | undefined
+  }
+  orcaByKey: Map<string, HostOrcaUpdate>
+  relayHosts: MobileRelayHost[]
+}
+const mocks = vi.hoisted((): MockState & { readOrca: (key: string) => HostOrcaUpdate } => {
+  const orcaByKey = new Map<string, HostOrcaUpdate>()
+  const empty: HostOrcaUpdate = { snapshot: null, entry: null, impact: null, busy: false }
+  return {
+    gates: { desktopAppVersion: '1.4.270', hostCapabilities: [], hostUpdateSupport: undefined },
+    orcaByKey,
+    relayHosts: [],
+    readOrca: (key: string) => orcaByKey.get(key) ?? empty
+  }
+})
 
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
@@ -125,23 +123,17 @@ vi.mock('./host-managed-server-update', () => ({
   useManagedServerUpdate: () => ({ status: null, run: { phase: 'idle' as const } })
 }))
 vi.mock('./use-host-orca-update', () => ({
-  useHostOrcaUpdate: (key: string) =>
-    mocks.orcaByKey.get(key) ?? { snapshot: null, entry: null, impact: null, busy: false },
+  useHostOrcaUpdate: (key: string) => mocks.readOrca(key),
   useDueHostOrcaUpdateKeys: (keys: readonly string[], isDue: (update: HostOrcaUpdate) => boolean) =>
-    keys
-      .filter((key) => {
-        const update = mocks.orcaByKey.get(key)
-        return update !== undefined && isDue(update)
-      })
-      .join('\n')
+    keys.filter((key) => isDue(mocks.readOrca(key))).join('\n')
 }))
 vi.mock('./host-orca-update', () => ({
   discardHostOrcaUpdate: vi.fn(),
   downloadHostOrcaUpdate: vi.fn(),
   prepareHostOrcaUpdateSheet: vi.fn(),
   readHostOrcaUpdate: vi.fn(),
-  readHostOrcaUpdateState: (key: string) =>
-    mocks.orcaByKey.get(key) ?? { snapshot: null, entry: null, impact: null, busy: false },
+  readHostOrcaUpdateState: (key: string) => mocks.readOrca(key),
+  recheckHostOrcaUpdate: vi.fn(),
   restartHostOrcaUpdate: vi.fn(),
   settleHostOrcaUpdate: vi.fn()
 }))
@@ -197,17 +189,19 @@ const stubClient: RpcClient = {
 }
 
 let tree: ReactTestRenderer | null = null
-
-const render = (element: ReactElement): ReactTestRenderer => {
+const unmount = () => {
   if (tree) {
     act(() => tree?.unmount())
+    tree = null
   }
+}
+const render = (element: ReactElement): ReactTestRenderer => {
+  unmount()
   act(() => {
     tree = create(element)
   })
   return tree!
 }
-
 const findHost = (rendered: ReactTestRenderer, typeName: string): ReactTestInstance =>
   rendered.root.find((node) => node.type === typeName)
 
@@ -221,13 +215,7 @@ beforeEach(() => {
   ]
   mocks.gates.hostUpdateSupport = undefined
 })
-
-afterEach(() => {
-  if (tree) {
-    act(() => tree?.unmount())
-  }
-  tree = null
-})
+afterEach(unmount)
 
 describe('HostOrcaUpdateSheet current-phase version skew', () => {
   const renderSheet = (options: {
@@ -255,6 +243,7 @@ describe('HostOrcaUpdateSheet current-phase version skew', () => {
           ...(options.clientName ? { clientName: options.clientName } : {}),
           onClose: vi.fn(),
           onDownload: vi.fn(),
+          onRecheck: vi.fn(),
           onRestart: vi.fn()
         })
       ),
@@ -370,17 +359,17 @@ describe('useHostServerUpdates relayed server row and sheet parity', () => {
     relay: 'ready'
   }
 
-  it('labels a behind relayed server row as older than the paired computer without a check icon', () => {
+  it('labels behind relayed rows as older, passes computer info to sheet, and keeps matching rows updated', () => {
     mocks.relayHosts = [relayHost]
     setOrca('mac-1\u0000runtime:srv-1', { appVersion: '1.4.270' }, makeCurrentEntry())
-    const row = findHost(render(createElement(Harness, { computerVersion: '1.4.290' })), 'ListRow')
-    expect(row.props.subtitle).toBe('1.4.270')
-    expect(row.props.subtitleNote?.text).toBe('Older than MacBook')
-    expect(row.props.accessory).toBeUndefined()
-  })
+    const behindRow = findHost(
+      render(createElement(Harness, { computerVersion: '1.4.290' })),
+      'ListRow'
+    )
+    expect(behindRow.props.subtitle).toBe('1.4.270')
+    expect(behindRow.props.subtitleNote?.text).toBe('Older than MacBook')
+    expect(behindRow.props.accessory).toBeUndefined()
 
-  it('passes computerVersion and computerName to HostOrcaUpdateSheet for relayed servers', () => {
-    mocks.relayHosts = [relayHost]
     setOrca('mac-1\u0000runtime:srv-1', {
       appVersion: '1.4.270',
       status: { state: 'available', version: '1.4.280', changelog: null }
@@ -390,17 +379,17 @@ describe('useHostServerUpdates relayed server row and sheet parity', () => {
     )
     expect(sheet.props.clientVersion).toBe('1.4.290')
     expect(sheet.props.clientName).toBe('MacBook')
-  })
 
-  it('keeps "Updated to" with a check icon when the relayed server matches the paired computer', () => {
-    mocks.relayHosts = [relayHost]
     setOrca(
       'mac-1\u0000runtime:srv-1',
       { appVersion: '1.4.290' },
       makeCurrentEntry({ currentVersion: '1.4.290' })
     )
-    const row = findHost(render(createElement(Harness, { computerVersion: '1.4.290' })), 'ListRow')
-    expect(row.props.subtitle).toBe('Updated to 1.4.290')
-    expect(row.props.accessory).toBeDefined()
+    const matchedRow = findHost(
+      render(createElement(Harness, { computerVersion: '1.4.290' })),
+      'ListRow'
+    )
+    expect(matchedRow.props.subtitle).toBe('Updated to 1.4.290')
+    expect(matchedRow.props.accessory).toBeDefined()
   })
 })
