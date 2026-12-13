@@ -80,7 +80,7 @@ describe('useLocalAgentCliUpdateCheck', () => {
   })
 
   it.each(['off', 'remind', 'auto'] as const)(
-    'evaluates fresh scheduled checks only in auto mode (%s)',
+    'leaves scheduled automatic updates to the host (%s)',
     (mode) => {
       const evaluate = vi.fn(async () => {})
       const onChanged = vi.fn(() => vi.fn())
@@ -101,7 +101,7 @@ describe('useLocalAgentCliUpdateCheck', () => {
         vi.advanceTimersByTime(15000 + 3600000)
       })
       expect(check).toHaveBeenCalledTimes(mode === 'off' ? 0 : 2)
-      expect(evaluate).toHaveBeenCalledTimes(mode === 'auto' ? 2 : 0)
+      expect(evaluate).not.toHaveBeenCalled()
       expect(onChanged).toHaveBeenCalledTimes(mode === 'auto' ? 1 : 0)
     }
   )

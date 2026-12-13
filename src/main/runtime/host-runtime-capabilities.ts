@@ -6,6 +6,10 @@ export function supportsAgentCliAutoUpdate(platform = process.platform): boolean
   return (platform === 'darwin' || platform === 'linux') && readDesktopCoreOwner() === 'main'
 }
 
+export function cliCapabilityMask(consent: boolean, auto: boolean) {
+  return (consent && auto ? 1 << 29 : 0) | (consent ? 1 << 28 : 0) | (auto ? 1 << 27 : 0)
+}
+
 export const AGENT_CLI_CONSENT_CAPABILITY = 'agent-cli-consent.v1'
 export type AgentCliConsentOwner = { store: Store; active: boolean }
 const consentOwners = new WeakMap<object, AgentCliConsentOwner>()

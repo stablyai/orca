@@ -38,6 +38,6 @@ export async function agentCliAutoUpdateOffer(
   }
   const installedVersion = basename(cli.realPath)
   return (await isAgentCliAutoUpdateEligible({ ...candidate, cli, installedVersion }))
-    ? { candidate, cli, targetVersion, settings }
+    ? { candidate, cli, targetVersion, settings, installedVersion }
     : undefined
 }

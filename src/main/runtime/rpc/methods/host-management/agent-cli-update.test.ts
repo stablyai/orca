@@ -4,7 +4,14 @@ import { MOBILE_HOST_UPDATE_RPC_METHODS } from '../../server/runtime-rpc-mobile-
 import { AGENT_CLI_UPDATE_METHODS } from './agent-cli-update'
 
 it('keeps automatic updates restricted to host admins and preserves manual routes', () => {
-  for (const action of ['autoPlan', 'autoRun', 'autoResult', 'consentGet', 'consentSet']) {
+  for (const action of [
+    'autoPlan',
+    'autoRun',
+    'autoResult',
+    'autoReceipts',
+    'consentGet',
+    'consentSet'
+  ]) {
     const name = `agentCliUpdate.${action}`
     expect(AGENT_CLI_UPDATE_METHODS.find((m) => m.name === name)).toMatchObject({
       permission: 'host-admin',
