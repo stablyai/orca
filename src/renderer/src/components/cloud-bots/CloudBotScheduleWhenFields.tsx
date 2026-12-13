@@ -1,6 +1,6 @@
 // The "when" half of a schedule: the automations' cadence presets with their day and time
 // controls, a custom cron, the IANA zone the rule is read on, and how runs map to conversations.
-import React, { useId, useMemo } from 'react'
+import React from 'react'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -17,19 +17,12 @@ import {
   AUTOMATION_SCHEDULE_PRESET_OPTIONS,
   getAutomationSchedulePresetLabel
 } from '../automations/authoring/AutomationSchedulePicker'
+import { CloudBotTimeZonePicker } from './CloudBotTimeZonePicker'
+import { scheduleRuleText } from './cloud-bot-schedule-rule'
 import { cronOfDraft, type CloudBotScheduleDraft } from './cloud-bot-schedule-draft'
 
 const CONTROL = 'w-full min-w-0'
 const WEEKDAYS = ['0', '1', '2', '3', '4', '5', '6'] as const
-
-/** Every zone this runtime knows, for the zone field's suggestions; empty where Intl can't list them. */
-function knownTimeZones(): string[] {
-  try {
-    return Intl.supportedValuesOf('timeZone')
-  } catch {
-    return []
-  }
-}
 
 export function CloudBotScheduleWhenFields({
   draft,
@@ -40,9 +33,8 @@ export function CloudBotScheduleWhenFields({
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const zonesId = useId()
-  const zones = useMemo(() => knownTimeZones(), [])
   const weekdayNames = getUiWeekdayNames(locale)
+  const customText = scheduleRuleText(draft.customCron, t, locale)
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -114,21 +106,18 @@ export function CloudBotScheduleWhenFields({
             placeholder="0 9 * * 1-5"
             onChange={(event) => onChange({ customCron: event.target.value })}
           />
+          {/* The rule in words, when it has any beyond the cron itself. */}
+          {customText !== draft.customCron.trim() ? (
+            <p className="text-xs text-muted-foreground">{customText}</p>
+          ) : null}
         </Field>
       ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t('cloudBots.schedules.zone', 'Time zone')}>
-          <Input
+          <CloudBotTimeZonePicker
             value={draft.timezone}
-            list={zonesId}
-            spellCheck={false}
-            onChange={(event) => onChange({ timezone: event.target.value.trim() })}
+            onChange={(timezone) => onChange({ timezone })}
           />
-          <datalist id={zonesId}>
-            {zones.map((zone) => (
-              <option key={zone} value={zone} />
-            ))}
-          </datalist>
         </Field>
         <Field label={t('cloudBots.schedules.conversation', 'Each run')}>
           <Select

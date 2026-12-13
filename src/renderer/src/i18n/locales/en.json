@@ -38915,7 +38915,6 @@
       "conversation": "Each run",
       "modeNew": "Starts a new conversation",
       "modeSingle": "Continues one conversation",
-      "stopped": "Stopped",
       "paused": "Paused",
       "next": "Next {{when}}",
       "noNext": "No more runs",
@@ -38927,7 +38926,7 @@
       "stop": "Stop schedule…",
       "title": "Schedules",
       "add": "New schedule",
-      "foot": "Times follow each schedule’s time zone through daylight saving. Runs are at least {{minutes}} minutes apart, and a time is skipped while the last run is still open.",
+      "foot": "Times follow each schedule’s time zone through daylight saving. Runs are at least {{minutes}} minutes apart, and a time is skipped while the last run is still open. Turning one off pauses it until you turn it back on; stopping ends it for good.",
       "loadFailed": "Couldn’t load schedules.",
       "loading": "Loading…",
       "none": "No schedules",
@@ -38945,7 +38944,21 @@
       "prompt": "Request",
       "promptPlaceholder": "What the bot should do each time",
       "nextRuns": "Next runs on your clock",
-      "create": "Create schedule"
+      "create": "Create schedule",
+      "ruleIn": "{{rule}}, {{zone}} time",
+      "stoppedLine": "{{rule}} · Stopped: it won’t run again",
+      "nextYours": "Next {{when}} your time",
+      "setUpAgain": "Set up again",
+      "rule": {
+        "everyMinutes": "Every {{count}} minutes",
+        "everyHours": "Every {{count}} hours at :{{minute}}",
+        "daily": "Every day at {{times}}",
+        "weekdays": "Every {{days}} at {{times}}",
+        "monthDay": "Day {{days}} of each month at {{times}}",
+        "monthDays": "Days {{days}} of each month at {{times}}"
+      },
+      "zoneSearch": "Search cities or zones…",
+      "zoneNone": "No time zones found."
     }
   },
   "auth": {
