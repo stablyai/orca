@@ -1411,6 +1411,10 @@
       },
       "passwords": {
         "importFromBrowser": "從其他瀏覽器…",
+        "csvTooLarge": "檔案過大，無法匯入。",
+        "csvMalformed": "CSV 檔案格式不正確。",
+        "csvMissingColumns": "CSV 檔案缺少必要欄位。請確認檔案包含網址、使用者名稱和密碼欄。",
+        "csvTooManyRows": "CSV 檔案列數超出上限。",
         "searchKeywords": {
           "passwords": "密碼",
           "autofill": "自動填入",
@@ -1508,6 +1512,14 @@
       },
       "sessionHost": {
         "sshDetail": "此 SSH 主機的頁面會在這台電腦上開啟。"
+      },
+      "search": {
+        "hosted": "託管",
+        "render": "呈現",
+        "stream": "串流",
+        "streaming": "串流傳輸",
+        "egress": "出口",
+        "traffic": "流量"
       }
     },
     "agents": {
@@ -1684,7 +1696,18 @@
       "workspace": "工作區",
       "connectSshToInspect": "請先連線此 SSH 存放庫，再檢查或新增 MCP 設定檔。",
       "workspacePathUnavailable": "無法從此主機存取該工作區路徑。",
-      "workspacePathMissing": "磁碟上找不到該工作區路徑。"
+      "workspacePathMissing": "磁碟上找不到該工作區路徑。",
+      "errors": {
+        "configTooLarge": "MCP 設定超出檢視大小上限。",
+        "collectionTooLarge": "MCP 伺服器集合超出檢視上限。",
+        "entryNotObject": "伺服器項目必須是物件。",
+        "commandTooLong": "命令超出 MCP 檢視欄位上限。",
+        "urlTooLong": "URL 超出 MCP 檢視欄位上限。",
+        "envTooLarge": "環境變數超出 MCP 檢視欄位上限。",
+        "missingCommandOrUrl": "缺少命令或 URL。",
+        "missingUrl": "缺少 URL。",
+        "missingCommand": "缺少命令。"
+      }
     },
     "shortcuts": {
       "parseFailed": "無法解析快速鍵。",
@@ -3440,7 +3463,8 @@
       },
       "preloadApi": {
         "attachFileAgain": "請重新附加檔案。",
-        "attachmentOverLimit": "「{{fileName}}」超過 {{maxMb}} MB 的聊天附件大小上限"
+        "attachmentOverLimit": "「{{fileName}}」超過 {{maxMb}} MB 的聊天附件大小上限",
+        "cliManagedOnServer": "CLI 註冊由 Orca 伺服器管理，而非在網頁瀏覽器中進行。"
       }
     },
     "store": {
@@ -4292,7 +4316,11 @@
           "wslHomeUnresolved": "無法解析 WSL 主目錄。",
           "wslInteropUnavailable": "WSL 的 Windows 互通功能無法使用；Orca 無法從 WSL 啟動 Windows CLI。",
           "wslRegistrationUnavailable": "WSL CLI 註冊無法使用。",
-          "wslWindowsOnly": "WSL CLI 註冊僅適用於 Windows。"
+          "wslWindowsOnly": "WSL CLI 註冊僅適用於 Windows。",
+          "appImagePayloadStale": "{{commandPath}} 未指向目前的 Orca AppImage 內容。",
+          "wslDistroRemoved": "{{distro}} 已不再是已安裝的 WSL 發行版，因此其中沒有任何註冊項目。",
+          "wslNotResponding": "WSL（{{distro}}）未在時限內回應。它可能仍在啟動中；請重新整理後再試一次。",
+          "wslNotRespondingRetry": "WSL（{{distro}}）未在時限內回應。它可能仍在啟動中；請再試一次。"
         }
       },
       "ephemeralVm": {
@@ -4458,7 +4486,11 @@
       },
       "editor": {
         "fileOperations": {
-          "ownerChanged": "無法確認此檔案屬於哪台主機。連線穩定後請重新開啟檔案。"
+          "ownerChanged": "無法確認此檔案屬於哪台主機。連線穩定後請重新開啟檔案。",
+          "retargetReasonCollision": "路徑衝突",
+          "retargetReasonStale": "狀態已過時",
+          "retargetOpenEditorsFailed": "無法為這次搬移重新對應已開啟的編輯器（{{reason}}）。",
+          "retargetOpenEditorsRollbackFailed": "{{base}}無法復原磁碟上的搬移作業，檔案可能仍留在新路徑：{{error}}"
         }
       },
       "workspacePorts": {
@@ -4866,6 +4898,8 @@
         "middotUpdatedRelativeTime": "· 更新於 {{time}}",
         "resolvedThreadBy": "{{author}} 發起的已解決討論串",
         "resolvedCommentBy": "{{author}} 的已解決留言",
+        "unableToIdentifyItem": "無法識別此 GitHub 項目。請從「任務」重新開啟。",
+        "unableToLoadDetails": "無法載入此 GitHub 項目的詳細資訊。",
         "reactionCount_one": "{{count}} 個「{{reaction}}」反應",
         "filesViewed_one": "已檢視 {{viewed}} / {{count}} 個檔案"
       },
@@ -6494,6 +6528,7 @@
             "cff67afad1": "複製上下文",
             "15dd899676": "新增至 {{value0}}…"
           },
+          "sshConnectFailedDetail": "SSH 連線失敗：{{message}}",
           "TerminalErrorToast": {
             "title": "終端機問題",
             "errorTitle": "終端機錯誤",
@@ -7188,7 +7223,8 @@
             "floatingTerminalNewActivity": "{{label}}，有新活動",
             "4fba7dc1e7": "餘額 {{value0}}",
             "4025a6f62f": "無限制",
-            "a95969101f": "額度：{{value0}}",
+            "a95969101f_one": "額度：{{value0}}",
+            "a95969101f_other": "額度：{{value0}}",
             "codexSignInSuccess": "已登入 Codex",
             "codexSignInError": "Codex 登入失敗。請再試一次。",
             "cursorUsageMenu": "Cursor 用量",
@@ -7434,7 +7470,8 @@
             "473d45cd0f": "餘額 {{value0}}",
             "f21b2ba897": "額度",
             "56c0d70577": "無限制",
-            "87b5bda4d3": "可用額度 {{value0}}",
+            "87b5bda4d3_one": "可用額度 {{value0}}",
+            "87b5bda4d3_other": "可用額度 {{value0}}",
             "minimax": {
               "expired": {
                 "label": "登入已過期",
@@ -9865,13 +9902,9 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "選擇要強制刪除的本機分支。未選擇的分支保留在其存放庫中。",
           "38c947f7c5": "選擇全部",
-          "9602129d38": "已選擇 {{value0}} 個，共 {{value1}} 個",
-          "ee39e872d5": "可能尚未合併",
           "676db406fd": "無法取得分支頂端提交",
-          "285e1e4882": "取消",
-          "keptReason": "Git 保留了這些分支，因為它們可能包含尚未合併的提交。"
+          "285e1e4882": "取消"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "跳到頂部"
@@ -21383,7 +21416,8 @@
           "partialFailureOfHosts_one": "{{count}} 台主機中有 {{failed}} 台無法載入"
         },
         "automationTargetAvailability": {
-          "hostMismatch": "儲存的執行主機與此專案設定不再相符。"
+          "hostMismatch": "儲存的執行主機與此專案設定不再相符。",
+          "projectSetupNotReady": "所選自動化主機上的專案設定目前為 {{setupState}}。"
         },
         "launchSettings": {
           "needsFreshSession": "代理程式啟動設定要求每次執行都使用新工作階段。"
@@ -22500,7 +22534,8 @@
         "reconnectTimeout": "伺服器未以更新後的版本重新連線。",
         "serverPolicyBlocked": "此伺服器管理員的原則不允許這次更新。",
         "policyBlocked": "你目前的更新原則不允許這項伺服器更新。",
-        "versionMismatch": "下載的伺服器更新在安裝前已變更。請再次檢查後再重試。"
+        "versionMismatch": "下載的伺服器更新在安裝前已變更。請再次檢查後再重試。",
+        "runtimeChanged": "此伺服器自上次檢查以來已重新啟動。請再次檢查後再重試。"
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "工作區未連線到遠端 Orca 主機。",
@@ -24604,6 +24639,11 @@
         "stopName": "停止 {{name}} · {{title}}",
         "stopping": "正在停止…",
         "clear": "清除",
+        "endedNoDetails": "無失敗詳情。",
+        "endedSavingNoChat": "正在儲存，請稍後再試。",
+        "endedFinishedNoChat": "執行已結束，無聊天記錄。",
+        "showMore": "顯示更多",
+        "showLess": "收起",
         "stop": "停止",
         "coordinator": "等待協調者",
         "starting": "啟動中",
@@ -33916,7 +33956,15 @@
       "newPrompt": "新提示詞：「{{prompt}}」",
       "unknownProject": "未知專案",
       "automationNewWorkspaces": "自動化 {{id}}：依 {{schedule}} 執行，每次在 {{project}} 的新工作區中執行。",
-      "automationInWorkspace": "自動化 {{id}}：在 {{project}} / {{workspace}} 中依 {{schedule}} 執行。"
+      "automationInWorkspace": "自動化 {{id}}：在 {{project}} / {{workspace}} 中依 {{schedule}} 執行。",
+      "field": {
+        "name": "名稱",
+        "prompt": "提示詞",
+        "schedule": "排程",
+        "timezone": "時區",
+        "enabled": "啟用狀態"
+      },
+      "fieldListSeparator": "、"
     },
     "catalog": {
       "managedByTeam": "由你的團隊管理",
@@ -34292,7 +34340,9 @@
     "cliOnHost": "{{host}} 上的 {{cli}}",
     "openInstructions": "開啟更新說明",
     "open": "開啟",
-    "updateInstructions": "更新說明："
+    "updateInstructions": "更新說明：",
+    "waiting": "正在等待團隊政策",
+    "managed": "由團隊管理"
   },
   "backgroundWorkerPaused": {
     "title": "部分背景工作在反覆當機後已暫停",

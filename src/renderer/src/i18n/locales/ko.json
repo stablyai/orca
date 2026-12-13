@@ -525,6 +525,14 @@
       },
       "sessionHost": {
         "sshDetail": "이 SSH 호스트의 페이지는 이 컴퓨터에서 열립니다."
+      },
+      "search": {
+        "hosted": "호스팅",
+        "render": "렌더링",
+        "stream": "스트림",
+        "streaming": "스트리밍",
+        "egress": "송신",
+        "traffic": "트래픽"
       }
     },
     "agents": {
@@ -6202,7 +6210,8 @@
             "floatingTerminalNewActivity": "{{label}}, 새 활동",
             "4fba7dc1e7": "잔액 {{value0}}",
             "4025a6f62f": "무제한",
-            "a95969101f": "크레딧 {{value0}}",
+            "a95969101f_one": "크레딧 {{value0}}",
+            "a95969101f_other": "크레딧 {{value0}}",
             "codexSignInSuccess": "Codex에 로그인했습니다",
             "codexSignInError": "Codex 로그인에 실패했습니다. 다시 시도해 주세요.",
             "cursorUsageMenu": "Cursor 사용량",
@@ -6421,7 +6430,8 @@
             "473d45cd0f": "잔액 {{value0}}",
             "f21b2ba897": "크레딧",
             "56c0d70577": "무제한",
-            "87b5bda4d3": "크레딧 {{value0}} 사용 가능",
+            "87b5bda4d3_one": "크레딧 {{value0}} 사용 가능",
+            "87b5bda4d3_other": "크레딧 {{value0}} 사용 가능",
             "minimax": {
               "expired": {
                 "label": "로그인이 만료되었습니다",
@@ -8890,13 +8900,9 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "강제 삭제하려는 로컬 브랜치를 선택하세요. 선택되지 않은 브랜치는 저장소에 유지됩니다.",
           "38c947f7c5": "모두 선택",
-          "9602129d38": "{{value1}} 중 {{value0}}이(가) 선택됨",
-          "ee39e872d5": "병합되지 않을 수 있음",
           "676db406fd": "헤드를 사용할 수 없음",
-          "285e1e4882": "취소",
-          "keptReason": "병합되지 않은 커밋이 포함되어 있을 수 있어 Git이 이를 유지했습니다."
+          "285e1e4882": "취소"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "맨 위로 이동"
@@ -21517,7 +21523,8 @@
         "reconnectTimeout": "서버가 업데이트된 버전으로 다시 연결되지 않았습니다.",
         "serverPolicyBlocked": "이 서버의 관리자가 설정한 정책에서 이 업데이트를 허용하지 않습니다.",
         "policyBlocked": "현재 업데이트 정책에서 이 서버 업데이트를 허용하지 않습니다.",
-        "versionMismatch": "다운로드한 서버 업데이트가 설치 전에 변경되었습니다. 다시 시도하기 전에 다시 확인하세요."
+        "versionMismatch": "다운로드한 서버 업데이트가 설치 전에 변경되었습니다. 다시 시도하기 전에 다시 확인하세요.",
+        "runtimeChanged": "확인한 이후 이 서버가 다시 시작되었습니다. 다시 시도하기 전에 다시 확인하세요."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "워크스페이스가 원격 Orca 호스트에 연결되어 있지 않습니다.",
@@ -23674,6 +23681,11 @@
         "stopName": "{{name}} · {{title}} 중지",
         "stopping": "중지 중…",
         "clear": "지우기",
+        "endedNoDetails": "실패 세부 정보가 없습니다.",
+        "endedSavingNoChat": "저장 중입니다. 잠시 후 다시 시도하세요.",
+        "endedFinishedNoChat": "종료됨. 열 수 있는 채팅 없음.",
+        "showMore": "더 보기",
+        "showLess": "간략히 보기",
         "stop": "중지",
         "coordinator": "코디네이터 대기 중",
         "starting": "시작 중",
@@ -34291,7 +34303,9 @@
     "cliOnHost": "{{host}}의 {{cli}}",
     "openInstructions": "업데이트 안내 열기",
     "open": "열기",
-    "updateInstructions": "업데이트 안내:"
+    "updateInstructions": "업데이트 안내:",
+    "waiting": "팀 정책을 기다리는 중",
+    "managed": "팀에서 관리함"
   },
   "backgroundWorkerPaused": {
     "title": "반복해서 중단된 일부 백그라운드 작업을 일시 중지했습니다",

@@ -20,7 +20,10 @@ const {
   runProcess: vi.fn()
 }))
 
-vi.mock('@orca/process-host', () => ({ runProcess }))
+vi.mock('@orca/process-host', () => ({
+  runProcess,
+  spawnProcess: () => ({ pid: 123, once: vi.fn() })
+}))
 vi.mock('./agent-cli-own-install', () => ({ findOwnAgentCli }))
 vi.mock('../agent-launch/preflight/agent-cli-version-probe', () => ({ readAgentCliVersion }))
 // The launcher file stays put while the version behind it changes.
@@ -61,7 +64,8 @@ beforeEach(() => {
   readAgentCliVersion.mockImplementation(async ({ program }: { program: string }) => ({
     version: onDisk.get(program) ?? null
   }))
-  runProcess.mockImplementation(async () => {
+  runProcess.mockImplementation(async (spec) => {
+    spec.launch(spec)
     update()
     return { code: 0, stdout: '', stderr: '', timedOut: false }
   })
@@ -266,6 +270,7 @@ function unattended() {
     cli: cliAt(found),
     targetVersion: '2.0.0',
     signal: new AbortController().signal,
+    valid: () => true,
     onStart: vi.fn(),
     admit: async () => true
   }
@@ -378,3 +383,20 @@ it.each(['busy', 'opt-out', 'admitted'])(
     expect(runProcess).toHaveBeenCalledOnce()
   }
 )
+
+it('checks authority inside launch before starting or expiring launch scopes', async () => {
+  found = '/native/revoked'
+  onDisk = new Map([[found, '1.0.0']])
+  let valid = true
+  const auto = { ...unattended(), valid: () => valid }
+  runProcess.mockImplementationOnce(async (spec) => {
+    valid = false
+    spec.launch(spec)
+  })
+  expect(await runAgentCliUpdate('claude', {}, auto)).toMatchObject({
+    ok: false,
+    output: 'Update deferred'
+  })
+  expect(auto.onStart).not.toHaveBeenCalled()
+  expect(expire).not.toHaveBeenCalled()
+})

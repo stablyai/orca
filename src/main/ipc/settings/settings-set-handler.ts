@@ -1,3 +1,7 @@
+import {
+  getActiveAgentCliPolicy,
+  captureAgentCliPolicy
+} from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { nativeTheme, type IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -53,7 +57,17 @@ export async function handleSettingsSet(
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
   delete sanitizedArgs.automaticAccountSwitchFloors
   delete sanitizedArgs.automaticAccountSwitchHistory
-  if ('agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs) {
+  const changesCli =
+    'agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs
+  const fence = captureAgentCliPolicy()
+  const allowCliWrite = () =>
+    fence === captureAgentCliPolicy() && getActiveAgentCliPolicy() === 'member'
+  const managedError = 'Agent CLI updates are managed by your team'
+  let refused = false
+  if (changesCli) {
+    if (!allowCliWrite()) {
+      throw new Error(managedError)
+    }
     Object.assign(
       sanitizedArgs,
       agentCliUpdateSettingsForMode(resolveAgentCliUpdateMode(sanitizedArgs))
@@ -134,9 +148,6 @@ export async function handleSettingsSet(
       args.mobilePairingCustomAddresses
     )
   }
-  if (args.theme) {
-    nativeTheme.themeSource = args.theme
-  }
   if (sanitizedArgs.browserPasswordsFillRequiresReauth === false) {
     const { confirmBrowserPasswordOwner } =
       await import('../../browser-passwords/browser-password-reauth')
@@ -153,6 +164,14 @@ export async function handleSettingsSet(
   const before = store.getSettings()
   const updateOptions = {
     notifyListeners: true,
+    ...(changesCli
+      ? {
+          shouldUpdate: () => {
+            refused = !allowCliWrite()
+            return !refused
+          }
+        }
+      : {}),
     originWebContentsId: event.sender.id
   }
   const result =
@@ -161,6 +180,12 @@ export async function handleSettingsSet(
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
       ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
       : store.updateSettings(sanitizedArgs, updateOptions)
+  if (refused) {
+    throw new Error(managedError)
+  }
+  if (args.theme) {
+    nativeTheme.themeSource = store.getSettings().theme
+  }
   // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.
   await applySettingsUpdateSideEffects({
     store,

@@ -2905,6 +2905,7 @@
       "failedPolicy": "Dieses Update ist durch deine Update-Richtlinie nicht erlaubt.",
       "failedServerPolicy": "Die Richtlinie des Administrators dieses Servers lässt dieses Update nicht zu.",
       "failedVersionMismatch": "Das heruntergeladene Update hat sich vor der Installation geändert. Prüfe erneut, bevor du es noch einmal versuchst.",
+      "failedRuntimeChanged": "Orca wurde seit der letzten Prüfung neu gestartet. Prüfe erneut, bevor du es noch einmal versuchst.",
       "failedGone": "Der Computer bietet dieses Update nicht mehr an.",
       "failedDownload": "Der Download wurde unterbrochen.",
       "failedTimeout": "Der Computer antwortet nicht mehr auf Anfragen zum Update.",
@@ -4697,8 +4698,12 @@
       "troubleshooting": "Fehlerbehebung",
       "voice": "Spracheingabe"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Agentensitzungen im Chat öffnen"
+    "defaultAgentView": {
+      "title": "Standardansicht für Agenten",
+      "chat": "Chat-UI",
+      "tui": "TUI",
+      "chatDescription": "Nachrichten und Code formatiert lesen.",
+      "tuiDescription": "Agenten im Terminal steuern."
     },
     "menuScreen": {
       "privacyPolicy": "Datenschutzerklärung",

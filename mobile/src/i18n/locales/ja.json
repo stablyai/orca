@@ -2901,6 +2901,7 @@
       "failedPolicy": "この更新は更新ポリシーで許可されていません。",
       "failedServerPolicy": "このサーバーの管理者が設定したポリシーにより、この更新は許可されていません。",
       "failedVersionMismatch": "ダウンロードした更新がインストール前に変更されました。再試行する前にもう一度確認してください。",
+      "failedRuntimeChanged": "確認後に Orca が再起動しました。再試行する前にもう一度確認してください。",
       "failedGone": "コンピュータはこのアップデートを提供しなくなりました。",
       "failedDownload": "ダウンロードが中断されました。",
       "failedTimeout": "更新について、コンピュータからの応答がなくなりました。",
@@ -4693,8 +4694,12 @@
       "troubleshooting": "トラブルシューティング",
       "voice": "音声"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Agent セッションをチャットで開く"
+    "defaultAgentView": {
+      "title": "Agent の既定の表示",
+      "chat": "チャット UI",
+      "tui": "TUI",
+      "chatDescription": "整形されたメッセージやコードを読む。",
+      "tuiDescription": "ターミナルで Agent を操作する。"
     },
     "menuScreen": {
       "privacyPolicy": "プライバシーポリシー",

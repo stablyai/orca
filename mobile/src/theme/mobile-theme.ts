@@ -76,6 +76,7 @@ const darkColors = {
   statusAmberText: '#eab308',
   // Desktop's --agent-working and its emerald done dot; light steps each down to 3:1 or better on white.
   agentWorking: '#eab308',
+  agentWorkingTrack: 'rgba(234, 179, 8, 0.25)',
   agentDone: '#10b981',
   // Desktop's --agent-question: something waits on the owner (an item that needs you).
   agentQuestion: '#f97316',
@@ -179,6 +180,7 @@ const lightColors: MobilePalette = {
   statusAmber: '#ca8a04',
   statusAmberText: '#a16207',
   agentWorking: '#a16207',
+  agentWorkingTrack: 'rgba(161, 98, 7, 0.25)',
   agentDone: '#147638',
   agentQuestion: '#ea580c',
   agentQuestionText: '#c2410c',
@@ -304,6 +306,7 @@ export const type = {
   /** Done takes fontWeight 600. */
   navAction: { fontSize: 16, lineHeight: 20, fontWeight: '400' },
   sectionHeader: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
+  sectionHeaderProminent: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
   rowTitle: { fontSize: 15, lineHeight: 20 },
   rowSubtitle: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
   rowValue: { fontSize: 15, lineHeight: 20, fontWeight: '400' },

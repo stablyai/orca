@@ -1,5 +1,6 @@
 // Direct 1:1 appId -> botId router, Who-can-ask authorization, 1/hr notice cap, and card callbacks.
-import { botMemberSource, type Bot } from '../../shared/bot-types'
+import { localSenderRole } from '../external-conversations/local-connector-admission'
+import type { Bot } from '../../shared/bot-types'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkString } from './lark-http-transport'
 import { extractLarkMessageText, parseLarkConversationExternalId } from './lark-message-text'
@@ -214,13 +215,7 @@ export class LarkRouter {
     bot: Bot,
     openId: string
   ): 'owner' | 'member' | null {
-    if (app.ownerOpenId && openId === app.ownerOpenId) {
-      return 'owner'
-    }
-    const allowed = bot.members.some(
-      (m) => botMemberSource(m) === 'lark' && m.id === openId && m.workspaceId === app.appId
-    )
-    return allowed ? 'member' : null
+    return localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, openId)
   }
 
   private async tryManualOwnerPairing(

@@ -13,17 +13,17 @@ import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-di
 import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
 import {
   PREVIEW_MAX_SCALE,
-  chatMetaType,
   chatRowType,
   TRANSCRIPT_GLYPH_SLOT,
-  TRANSCRIPT_TEXT_INDENT
+  TRANSCRIPT_TEXT_INDENT,
+  TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 
-const CHEVRON_SIZE = 13
 /** A row's glyph, centred in the transcript's icon column. */
 export const EVENT_GLYPH_SIZE = 16
 const ICON = EVENT_GLYPH_SIZE
+const BADGE_SPINNER_SIZE = 7
 
 export type MobileNativeChatEventBadge = WorkerActivityBadge | 'running' | 'failed'
 
@@ -43,9 +43,9 @@ export function MobileNativeChatEventIcon({
       {badge ? (
         <View style={styles.badge} testID={`event-badge-${badge}`} aria-hidden>
           {badge === 'running' || badge === 'working' ? (
-            <WorkingRing color={colors.agentWorking} style={styles.spinner} />
+            <WorkingRing size={BADGE_SPINNER_SIZE} />
           ) : badge === 'idle' ? (
-            <View style={[styles.spinner, styles.idle]} />
+            <View style={styles.idle} />
           ) : badge === 'coordinator' ? (
             <MessageCircleQuestion size={8} color={colors.textMuted} strokeWidth={2} />
           ) : (
@@ -129,7 +129,11 @@ export function MobileNativeChatEventRow({
       pointerEvents="none"
       style={[styles.icon, subtitle ? styles.trailing : line, open && styles.chevronOpen]}
     >
-      <ChevronRight size={CHEVRON_SIZE * fontScale} color={colors.textMuted} strokeWidth={2} />
+      <ChevronRight
+        size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+        color={colors.textMuted}
+        strokeWidth={2}
+      />
     </View>
   ) : null
   return (
@@ -179,7 +183,7 @@ export function MobileNativeChatEventRow({
         {subtitle ? chevron : null}
         {subtitle || after ? null : <View pointerEvents="none" style={styles.spacer} />}
         {time ? (
-          <Text pointerEvents="none" style={[styles.time, chatMetaType(fontScale)]}>
+          <Text pointerEvents="none" style={[styles.time, type]}>
             {time.short}
           </Text>
         ) : null}
@@ -265,8 +269,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     backgroundColor: colors.chatCanvas
   },
-  spinner: { width: 7, height: 7, borderRadius: radii.pill, borderWidth: 1.5 },
-  idle: { borderColor: colors.textMuted },
+  idle: {
+    width: BADGE_SPINNER_SIZE,
+    height: BADGE_SPINNER_SIZE,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    borderColor: colors.textMuted
+  },
   failed: {
     width: 8,
     height: 8,

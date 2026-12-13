@@ -525,6 +525,14 @@
       },
       "sessionHost": {
         "sshDetail": "此 SSH 主机的页面会在这台电脑上打开"
+      },
+      "search": {
+        "hosted": "托管",
+        "render": "渲染",
+        "stream": "流式传输",
+        "streaming": "串流",
+        "egress": "出口",
+        "traffic": "流量"
       }
     },
     "agents": {
@@ -6210,7 +6218,8 @@
             "rateLimitResetsAvailable_other": "可重置速率限制 {{count}} 次",
             "staleCodexSessions_other": "{{count}} 个 Codex 会话仍在使用旧账户",
             "4025a6f62f": "无限制",
-            "a95969101f": "{{value0}} 积分",
+            "a95969101f_one": "{{value0}} 积分",
+            "a95969101f_other": "{{value0}} 积分",
             "windowWeeks": "{{value0}} 周",
             "signedOutAccounts": "已退出登录",
             "addAnotherAccount": "添加其他账户…",
@@ -6473,7 +6482,8 @@
             "473d45cd0f": "余额 {{value0}}",
             "f21b2ba897": "积分",
             "56c0d70577": "无限制",
-            "87b5bda4d3": "可用积分 {{value0}}",
+            "87b5bda4d3_one": "可用积分 {{value0}}",
+            "87b5bda4d3_other": "可用积分 {{value0}}",
             "rateLimitResetsAvailable_one": "可重置 {{count}} 次",
             "remoteOwnerManagedByDesktop": "{{server}} 的账户由其主机桌面端管理。"
           },
@@ -8885,13 +8895,9 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "选择要强制删除的本地分支，未选择的分支保留在其存储库中",
           "38c947f7c5": "选择全部",
-          "9602129d38": "已选择 {{value1}} 中的 {{value0}}",
-          "ee39e872d5": "可能会取消合并",
           "676db406fd": "头不可用",
-          "285e1e4882": "取消",
-          "keptReason": "这些分支可能包含尚未合并的提交，因此 Git 保留了它们。"
+          "285e1e4882": "取消"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "跳转到顶部"
@@ -21517,7 +21523,8 @@
         "reconnectTimeout": "服务器未以更新后的版本重新连接",
         "serverPolicyBlocked": "此服务器的管理员策略不允许此次更新。",
         "policyBlocked": "你当前的更新策略不允许此次服务器更新。",
-        "versionMismatch": "下载的服务器更新在安装前发生了变化。请重新检查后再重试。"
+        "versionMismatch": "下载的服务器更新在安装前发生了变化。请重新检查后再重试。",
+        "runtimeChanged": "此服务器自上次检查以来已重启。请重新检查后再重试。"
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "工作区未连接到远程 Orca 主机",
@@ -23192,6 +23199,11 @@
         "stopName": "停止 {{name}} · {{title}}",
         "stopping": "正在停止…",
         "clear": "清除",
+        "endedNoDetails": "无失败详情。",
+        "endedSavingNoChat": "正在保存，请稍后再试。",
+        "endedFinishedNoChat": "运行已结束，无聊天记录。",
+        "showMore": "展开更多",
+        "showLess": "收起",
         "stop": "停止",
         "coordinator": "等待协调者",
         "starting": "正在启动",
@@ -34283,7 +34295,9 @@
     "cliOnHost": "{{host}} 上的 {{cli}}",
     "openInstructions": "打开更新说明",
     "open": "打开",
-    "updateInstructions": "更新说明："
+    "updateInstructions": "更新说明：",
+    "waiting": "正在等待团队策略",
+    "managed": "由团队管理"
   },
   "backgroundWorkerPaused": {
     "title": "部分后台任务因反复崩溃已暂停",

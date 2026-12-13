@@ -1504,7 +1504,11 @@
         "title": "Passwords",
         "description": "Saved logins for Orca’s browser: add, import, edit and delete them.",
         "httpSuffix": " · http",
-        "importFromBrowser": "From another browser…"
+        "importFromBrowser": "From another browser…",
+        "csvTooLarge": "The file is too large to import.",
+        "csvMalformed": "The CSV file is not valid.",
+        "csvMissingColumns": "The CSV file is missing required columns. It needs URL, username and password columns.",
+        "csvTooManyRows": "The CSV file has too many rows."
       },
       "memorySaver": {
         "unviewedForLabel": "Unviewed for",
@@ -1522,6 +1526,14 @@
       },
       "sessionHost": {
         "sshDetail": "Pages for this SSH host open on this computer."
+      },
+      "search": {
+        "hosted": "hosted",
+        "render": "render",
+        "stream": "stream",
+        "streaming": "streaming",
+        "egress": "egress",
+        "traffic": "traffic"
       }
     },
     "agents": {
@@ -1777,7 +1789,18 @@
       "claudeWorkspace": "Claude workspace",
       "connectSshToInspect": "Connect this SSH repo to inspect or add MCP configs.",
       "workspacePathUnavailable": "This workspace path is not available from this host.",
-      "workspacePathMissing": "This workspace path is not available on disk."
+      "workspacePathMissing": "This workspace path is not available on disk.",
+      "errors": {
+        "configTooLarge": "MCP config exceeds the inspection size limit.",
+        "collectionTooLarge": "MCP server collection exceeds the inspection limits.",
+        "entryNotObject": "Server entry must be an object.",
+        "commandTooLong": "Command exceeds the MCP inspection field limit.",
+        "urlTooLong": "URL exceeds the MCP inspection field limit.",
+        "envTooLarge": "Environment exceeds the MCP inspection field limits.",
+        "missingCommandOrUrl": "Missing command or URL.",
+        "missingUrl": "Missing URL.",
+        "missingCommand": "Missing command."
+      }
     },
     "general": {
       "openInMenu": {
@@ -3466,7 +3489,8 @@
       },
       "preloadApi": {
         "attachFileAgain": "Attach the file again.",
-        "attachmentOverLimit": "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit"
+        "attachmentOverLimit": "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit",
+        "cliManagedOnServer": "CLI registration is managed on the Orca server, not in the web browser."
       }
     },
     "store": {
@@ -4318,7 +4342,11 @@
           "wslHomeUnresolved": "Unable to resolve the WSL home directory.",
           "wslInteropUnavailable": "WSL Windows interop is unavailable; Orca cannot launch the Windows CLI from WSL.",
           "wslRegistrationUnavailable": "WSL CLI registration is unavailable.",
-          "wslWindowsOnly": "WSL CLI registration is only available on Windows."
+          "wslWindowsOnly": "WSL CLI registration is only available on Windows.",
+          "appImagePayloadStale": "{{commandPath}} does not point to the current Orca AppImage payload.",
+          "wslDistroRemoved": "{{distro}} is no longer an installed WSL distro, so nothing is registered in it.",
+          "wslNotResponding": "WSL ({{distro}}) did not respond in time. It may still be starting; refresh to try again.",
+          "wslNotRespondingRetry": "WSL ({{distro}}) did not respond in time. It may still be starting; try again."
         }
       },
       "ephemeralVm": {
@@ -4484,7 +4512,11 @@
       },
       "editor": {
         "fileOperations": {
-          "ownerChanged": "Couldn't verify which host owns this file. Reopen the file after the connection settles."
+          "ownerChanged": "Couldn't verify which host owns this file. Reopen the file after the connection settles.",
+          "retargetReasonCollision": "collision",
+          "retargetReasonStale": "stale",
+          "retargetOpenEditorsFailed": "Could not retarget open editors for the move ({{reason}}).",
+          "retargetOpenEditorsRollbackFailed": "{{base}} The on-disk move could not be undone and the file may remain at the new path: {{error}}"
         }
       },
       "workspacePorts": {
@@ -4893,7 +4925,9 @@
         "authorOpenedThisIssue": "<author/> opened this issue",
         "middotUpdatedRelativeTime": "· updated {{time}}",
         "resolvedThreadBy": "Resolved thread by {{author}}",
-        "resolvedCommentBy": "Resolved comment by {{author}}"
+        "resolvedCommentBy": "Resolved comment by {{author}}",
+        "unableToIdentifyItem": "Unable to identify this GitHub item. Open it again from Tasks.",
+        "unableToLoadDetails": "Unable to load details for this GitHub item."
       },
       "GitLabItemDialog": {
         "65e784c1f1": "Reopen",
@@ -6833,7 +6867,8 @@
             "targetDisconnected": "Paste cancelled: terminal disconnected before paste completed."
           },
           "startFailedWithReason": "The terminal could not start: {{reason}}",
-          "unknownStartError": "unknown error"
+          "unknownStartError": "unknown error",
+          "sshConnectFailedDetail": "SSH connection failed: {{message}}"
         }
       },
       "tab": {
@@ -7218,7 +7253,8 @@
             "floatingTerminalNewActivity": "{{label}}, new activity",
             "4fba7dc1e7": "{{value0}} bal",
             "4025a6f62f": "Unlimited",
-            "a95969101f": "{{value0}} credits",
+            "a95969101f_one": "{{value0}} credit",
+            "a95969101f_other": "{{value0}} credits",
             "codexSignInSuccess": "Signed in to Codex",
             "codexSignInError": "Codex sign-in failed. Please try again.",
             "cursorUsageMenu": "Cursor Usage",
@@ -7460,7 +7496,8 @@
             "473d45cd0f": "Balance {{value0}}",
             "f21b2ba897": "Credits",
             "56c0d70577": "Unlimited",
-            "87b5bda4d3": "{{value0}} credits available",
+            "87b5bda4d3_one": "{{value0}} credit available",
+            "87b5bda4d3_other": "{{value0}} credits available",
             "minimax": {
               "expired": {
                 "label": "Sign-in expired",
@@ -9891,13 +9928,14 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "Select the local branches you want to force delete. Unselected branches stay in their repositories.",
           "38c947f7c5": "Select all",
-          "9602129d38": "{{value0}} of {{value1}} selected",
-          "ee39e872d5": "May be unmerged",
           "676db406fd": "Head unavailable",
           "285e1e4882": "Cancel",
-          "keptReason": "Git kept these because they may contain unmerged commits."
+          "deleteUnmergedBranchTitle": "Delete unmerged branch",
+          "deleteUnmergedBranchesTitle": "Delete unmerged branches",
+          "unmergedCommitsLost": "Unmerged commits will be lost.",
+          "selectedCount": "{{value0}} selected",
+          "deleteCount": "Delete {{value0}}"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "Jump to top"
@@ -21409,7 +21447,8 @@
           "partialFailureOfHosts_other": "{{failed}} of {{count}} hosts could not be loaded"
         },
         "automationTargetAvailability": {
-          "hostMismatch": "The saved run host no longer matches this project setup."
+          "hostMismatch": "The saved run host no longer matches this project setup.",
+          "projectSetupNotReady": "Project setup on the selected automation host is {{setupState}}."
         },
         "launchSettings": {
           "needsFreshSession": "Agent launch settings require a fresh session for every run."
@@ -24822,6 +24861,11 @@
         "stopName": "Stop {{name}} · {{title}}",
         "stopping": "Stopping…",
         "clear": "Clear",
+        "endedNoDetails": "No failure details available.",
+        "endedSavingNoChat": "Still saving. Try again soon.",
+        "endedFinishedNoChat": "Run ended; no chat available.",
+        "showMore": "Show more",
+        "showLess": "Show less",
         "stop": "Stop",
         "coordinator": "Waiting on coordinator",
         "starting": "Starting",
@@ -30543,7 +30587,12 @@
       "needsSlack": "Add {{name}} to Slack first to pick people from your workspace.",
       "outsiders": "Everyone else in {{workspace}} gets a private note to ask you.",
       "removePerson": "Remove {{name}}",
+      "onlyMe": "Only me",
+      "removeAll": "Remove all",
+      "removeAllPrompt_one": "Remove all {{count}}?",
+      "removeAllPrompt_other": "Remove all {{count}}?",
       "showMore": "Show {{count}} more",
+      "showLess": "Show less",
       "selectedHeading": "Selected",
       "canAsk": "Can ask",
       "selected": "{{count}} selected",
@@ -30564,7 +30613,8 @@
       "fullWorkspace": "Nobody was added: {{names}} would go past the {{count}} people this workspace can have.",
       "hostAccount": "{{host}}’s account",
       "caption": "Who can ask",
-      "addPeople": "Add people"
+      "addPeople": "Add people",
+      "removeAllPrompt": "Remove all {{count}}?"
     },
     "deepLink": {
       "missing": "That conversation isn't open on this computer.",
@@ -33983,7 +34033,79 @@
         "expired": "This sign-in expired. Start again in Orca."
       }
     },
-    "sideChats": "Side chats"
+    "sideChats": "Side chats",
+    "imessage": {
+      "description": "Chat through iMessage on a Mac.",
+      "name": "iMessage",
+      "settings": "Open Settings",
+      "disk": "Full Disk Access",
+      "diskHint": "This grants broad file access. Orca opens the Messages database read-only.",
+      "automation": "Messages Automation",
+      "send": "Let Orca ask Messages to send replies.",
+      "allow": "Allow Messages",
+      "restartHint": "If you already allowed Orca, restart it to apply the change.",
+      "restart": "Restart Orca",
+      "unsure": "Open Messages and sign in with a verified iMessage email address.",
+      "pick": "Choose an iMessage address",
+      "owner": "Your iMessage address",
+      "risk": "Automation may put this account at risk. Allowed messages can reach your model provider.",
+      "details": "Permissions and limits",
+      "limits": "Full Disk Access covers other files too. Messages Automation can send as you. Orca keeps the chat transcript and tracks message IDs for seven days. Only text in one direct conversation is supported.",
+      "done": "{{name}} is in iMessage",
+      "title": "Connect iMessage",
+      "access": "Allow Messages access",
+      "personal": "Your Apple Account",
+      "selfHint": "Message yourself. Replies from your address start with [{{name}}].",
+      "separate": "Separate Apple Account",
+      "separateHint": "{{name}} replies from its own address. Needs another Mac user or Mac.",
+      "host": "for {{name}} on {{host}}",
+      "mac": "this Mac",
+      "closed": "Open Messages on this Mac, then return to Orca.",
+      "signIn": "Sign in to Messages as {{name}} on {{host}}.",
+      "local": "Finish on {{host}}.",
+      "inUse": "Already connected on this Mac.",
+      "missing": "Send yourself a message at {{login}} in Messages, then try again.",
+      "claim": "Text this code from {{owner}} to {{login}} in Messages within five minutes.",
+      "copy": "Copy code",
+      "expired": "This code is no longer valid.",
+      "ready": "Message {{login}} from {{owner}}.",
+      "try": "Message yourself at {{login}}. Try “How did the build go?”",
+      "awake": "Keep {{host}} awake with this login active.",
+      "error": "Could not verify Messages on this Mac. Open Messages and try again.",
+      "disconnect": "Disconnect",
+      "finish": "Done",
+      "close": "Close",
+      "continue": "Continue",
+      "retry": "Try again",
+      "connect": "Connect",
+      "paused": "Paused",
+      "problemAccount": "Messages is using a different account.",
+      "problemChat": "The Messages chat no longer matches.",
+      "problemDatabase": "The Messages database changed.",
+      "problemNotReady": "Messages isn’t ready yet.",
+      "pauseHint": "{{name}} won’t answer messages sent while paused.",
+      "resume": "Resume",
+      "needsPermission": "Needs permission",
+      "permissionHint": "{{name}} needs access to Messages on {{host}} to read and reply.",
+      "grant": "Allow access",
+      "uncertain": "A reply may not have been delivered. Check Messages before resuming.",
+      "signedOut": "Signed out",
+      "open": "Open Messages",
+      "remove": "Remove iMessage…",
+      "removeTitle": "Remove iMessage?",
+      "removeHint": "{{name}} will stop reading and replying on {{host}}. Your messages stay in Messages.",
+      "removeConfirm": "Remove",
+      "actionError": "Could not update iMessage. Try again.",
+      "openIn": "Open in Messages",
+      "pause": "Pause",
+      "message": "Message {{name}} at",
+      "messageSelf": "Message yourself at",
+      "address": "<code>{{address}}</code>",
+      "copyAddress": "Copy address",
+      "prefix": "Replies start with <code>[{{name}}]</code>.",
+      "loginActive": "Keep {{host}} awake and {{name}}’s Mac login active.",
+      "listens": "Listens while {{host}} is awake."
+    }
   },
   "plugins": {
     "blockedByTeam": "Blocked by your team.",
@@ -34015,7 +34137,15 @@
       "newPrompt": "New prompt: “{{prompt}}”",
       "unknownProject": "an unknown project",
       "automationNewWorkspaces": "Automation {{id}}: a new workspace of {{project}} each run, on {{schedule}}.",
-      "automationInWorkspace": "Automation {{id}}: in {{project}} / {{workspace}}, on {{schedule}}."
+      "automationInWorkspace": "Automation {{id}}: in {{project}} / {{workspace}}, on {{schedule}}.",
+      "field": {
+        "name": "name",
+        "prompt": "prompt",
+        "schedule": "schedule",
+        "timezone": "timezone",
+        "enabled": "enabled"
+      },
+      "fieldListSeparator": ", "
     },
     "catalog": {
       "managedByTeam": "Managed by your team",
@@ -34355,7 +34485,9 @@
     "modelSectionRequires": "Requires {{product}} {{version}}+",
     "modelSectionSwitchTarget": "Switch to {{target}}",
     "modelSectionChannelLag": "Requires {{product}} {{version}}+ (channel v{{latest}})",
-    "retry": "Retry"
+    "retry": "Retry",
+    "waiting": "Waiting for team policy",
+    "managed": "Managed by your team"
   },
   "backgroundWorkerPaused": {
     "title": "Some background work paused after crashing repeatedly",

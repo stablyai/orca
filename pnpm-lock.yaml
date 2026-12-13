@@ -219,6 +219,7 @@ patchedDependencies:
   electron-updater@6.8.12: 71299912afac87369f2d235ebbb80634e197578e99b24f6566f30e2d44ff7c45
   i18next-cli@1.74.2: 2ee32eef742615cd133e1a6940f027deb3723a8430bb7953bba3a6769b0aac47
   lint-staged@16.4.0: b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d
+  marked@17.0.6: 9758c95fa4f1279066cd64484e81668d79021b6d18fdec15703ea82e109d266d
   monaco-editor@0.55.1: 3c6398e9fdb7857b798c8706317ea00b6b4fd7a948f7dcca6e19a7802da619dc
   node-pty@1.1.0: a5d433185680c215bb202e9778b140b8ff7a8d55d1a156cb075ca74db7989f73
   pdfjs-dist@6.3.289: 424fde648e16c965ce45c55bdda49ecb3a4aa992c856900714c841c3f13f8415
@@ -533,7 +534,7 @@ importers:
         version: 0.577.0(@types/react@19.2.18)(react@19.2.9)
       marked:
         specifier: ^17.0.1
-        version: 17.0.6
+        version: 17.0.6(patch_hash=9758c95fa4f1279066cd64484e81668d79021b6d18fdec15703ea82e109d266d)
       mime-types:
         specifier: 3.0.2
         version: 3.0.2
@@ -10593,7 +10594,7 @@ snapshots:
     dependencies:
       '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
-      marked: 17.0.6
+      marked: 17.0.6(patch_hash=9758c95fa4f1279066cd64484e81668d79021b6d18fdec15703ea82e109d266d)
 
   '@tiptap/pm@3.31.3':
     dependencies:
@@ -12704,7 +12705,7 @@ snapshots:
 
   marked@14.0.0: {}
 
-  marked@17.0.6: {}
+  marked@17.0.6(patch_hash=9758c95fa4f1279066cd64484e81668d79021b6d18fdec15703ea82e109d266d): {}
 
   matcher@3.0.0:
     dependencies:

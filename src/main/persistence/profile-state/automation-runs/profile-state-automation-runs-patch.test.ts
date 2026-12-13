@@ -773,6 +773,9 @@ describe('automation runs keyed row patches', () => {
       (patches) => expect(patches.flatMap((p) => p.appends.map((u) => u.id))).toEqual([createdId])
     )
 
+    const beforeUpdate = store.getAutomationRunsSnapshot()
+    expect(store.getAutomationRunsSnapshot()).toBe(beforeUpdate)
+
     // 2. updateAutomationRun -> update
     await expectTrackedPatch(
       'updateAutomationRun',
@@ -786,6 +789,11 @@ describe('automation runs keyed row patches', () => {
       },
       (patches) => expect(patches.flatMap((p) => p.updates.map((u) => u.id))).toEqual([createdId])
     )
+
+    const afterUpdate = store.getAutomationRunsSnapshot()
+    expect(afterUpdate).toHaveLength(beforeUpdate.length)
+    expect(afterUpdate).not.toBe(beforeUpdate)
+    expect(afterUpdate.find((run) => run.id === createdId)?.status).toBe('skipped_unavailable')
 
     // 3. recordRepeatedAutomationSkip (occurrence folding) -> update
     await expectTrackedPatch(

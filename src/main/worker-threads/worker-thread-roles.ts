@@ -1,6 +1,7 @@
 /** Thread names: crash reports and native samples show these instead of "WorkerThread". */
 export type WorkerThreadRole =
   | 'orca-agent-identity'
+  | 'orca-imessage'
   | 'orca-bots-db'
   | 'orca-child-process-spawner'
   | 'orca-claude-profile-setup'

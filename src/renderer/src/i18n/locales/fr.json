@@ -1147,6 +1147,14 @@
       },
       "sessionHost": {
         "sshDetail": "Les pages de cet hôte SSH s’ouvrent sur cet ordinateur."
+      },
+      "search": {
+        "hosted": "hébergé",
+        "render": "rendu",
+        "stream": "flux",
+        "streaming": "diffusé",
+        "egress": "sortie",
+        "traffic": "trafic"
       }
     },
     "agents": {
@@ -6940,7 +6948,9 @@
             "useResetTooltip_one": "Utilise 1 réinitialisation sur {{count}}",
             "useResetTooltip_other": "Utilise 1 réinitialisation sur {{count}}",
             "4025a6f62f": "Illimité",
-            "a95969101f": "{{value0}} crédits",
+            "a95969101f_one": "{{value0}} crédit",
+            "a95969101f_many": "{{value0}} crédits",
+            "a95969101f_other": "{{value0}} crédits",
             "rateLimitResetsUnsupportedAntigravity_one": "{{count}} réinitialisation disponible · à réclamer dans Antigravity",
             "rateLimitResetsUnsupportedAntigravity_other": "{{count}} réinitialisations disponibles · à réclamer dans Antigravity",
             "resetClaudeLimitTitle": "Réinitialiser la limite Claude ?",
@@ -7208,7 +7218,9 @@
             "473d45cd0f": "Solde {{value0}}",
             "f21b2ba897": "Crédits",
             "56c0d70577": "Illimité",
-            "87b5bda4d3": "{{value0}} crédits disponibles",
+            "87b5bda4d3_one": "{{value0}} crédit disponible",
+            "87b5bda4d3_many": "{{value0}} crédits disponibles",
+            "87b5bda4d3_other": "{{value0}} crédits disponibles",
             "remoteOwnerManagedByDesktop": "Les comptes pour {{server}} sont gérés par son ordinateur hôte."
           },
           "SshTargetStatusRow": {
@@ -9675,13 +9687,9 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "Sélectionnez les branches locales à supprimer de force. Les branches non sélectionnées restent dans leurs dépôts.",
           "38c947f7c5": "Tout sélectionner",
-          "9602129d38": "{{value0}} sur {{value1}} sélectionnées",
-          "ee39e872d5": "Possiblement non fusionnée",
           "676db406fd": "Head indisponible",
-          "285e1e4882": "Annuler",
-          "keptReason": "Git a conservé ces branches, car elles peuvent contenir des commits non fusionnés."
+          "285e1e4882": "Annuler"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "Remonter en haut"
@@ -22467,7 +22475,8 @@
         "reconnectTimeout": "Le serveur ne s'est pas reconnecté avec la version mise à jour.",
         "serverPolicyBlocked": "La stratégie définie par l’administrateur de ce serveur n’autorise pas cette mise à jour.",
         "policyBlocked": "Cette mise à jour du serveur n’est pas autorisée par votre politique de mise à jour actuelle.",
-        "versionMismatch": "La mise à jour du serveur téléchargée a changé avant l’installation. Vérifiez à nouveau avant de réessayer."
+        "versionMismatch": "La mise à jour du serveur téléchargée a changé avant l’installation. Vérifiez à nouveau avant de réessayer.",
+        "runtimeChanged": "Ce serveur a redémarré depuis la dernière vérification. Vérifiez à nouveau avant de réessayer."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "L'espace de travail n'est pas connecté à un hôte Orca distant.",
@@ -24560,6 +24569,11 @@
         "stopName": "Arrêter {{name}} · {{title}}",
         "stopping": "Arrêt en cours…",
         "clear": "Effacer",
+        "endedNoDetails": "Aucun détail d'erreur.",
+        "endedSavingNoChat": "Enregistrement. Réessayez vite.",
+        "endedFinishedNoChat": "Terminé ; aucun chat.",
+        "showMore": "Afficher plus",
+        "showLess": "Afficher moins",
         "stop": "Arrêter",
         "coordinator": "En attente du coordinateur",
         "starting": "Démarrage",
@@ -34865,7 +34879,9 @@
     "cliOnHost": "{{cli}} sur {{host}}",
     "openInstructions": "Ouvrir les instructions de mise à jour",
     "open": "Ouvrir",
-    "updateInstructions": "Instructions de mise à jour :"
+    "updateInstructions": "Instructions de mise à jour :",
+    "waiting": "En attente de la politique de l’équipe",
+    "managed": "Géré par votre équipe"
   },
   "backgroundWorkerPaused": {
     "title": "Certaines tâches d'arrière-plan sont en pause après des plantages répétés",

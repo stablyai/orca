@@ -194,6 +194,27 @@ export function botGroupReplyDraft(
   return bot ? `@${bot.name} ${draft}` : draft
 }
 
+/** A quoted reply to `botId`'s message: an explicit mention wins, an unaddressed draft gets the
+ *  member's name as `botGroupReplyDraft` would put it, and a member that left the room leaves the
+ *  draft to the room's default. `null` when that name would reach someone else ("@Sage" before
+ *  "Bot, …" names "Sage Bot"). */
+export function botGroupQuotedReplyDraft(
+  botId: string,
+  draft: string,
+  group: Room,
+  bots: readonly Named[]
+): string | null {
+  const audience = botGroupDraftAudience(draft, group, bots)
+  if (audience === 'invalid' || audience.addressed) {
+    return draft
+  }
+  const addressed = botGroupReplyDraft(botId, draft, group, bots)
+  if (addressed === draft) {
+    return draft
+  }
+  return botGroupSingleRecipient(addressed, group, bots) === botId ? addressed : null
+}
+
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown
  *  `@word` past the leading list stays plain text. */
 export function botGroupAudience(text: string, group: Room, bots: readonly Named[]): string[] {

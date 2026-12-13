@@ -2371,6 +2371,14 @@
       },
       "sessionHost": {
         "sshDetail": "As páginas deste host SSH abrem neste computador."
+      },
+      "search": {
+        "hosted": "hospedado",
+        "render": "renderizar",
+        "stream": "transmissão",
+        "streaming": "transmitido",
+        "egress": "saída",
+        "traffic": "tráfego"
       }
     },
     "chat": {
@@ -4380,7 +4388,8 @@
         "reconnectTimeout": "O servidor não se reconectou na versão atualizada.",
         "serverPolicyBlocked": "A política do administrador deste servidor não permite esta atualização.",
         "policyBlocked": "Esta atualização do servidor não é permitida pela sua política de atualização atual.",
-        "versionMismatch": "A atualização do servidor que foi baixada mudou antes da instalação. Verifique novamente antes de tentar outra vez."
+        "versionMismatch": "A atualização do servidor que foi baixada mudou antes da instalação. Verifique novamente antes de tentar outra vez.",
+        "runtimeChanged": "Este servidor foi reiniciado desde a última verificação. Verifique novamente antes de tentar outra vez."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "O espaço de trabalho não está conectado a um host Orca remoto.",
@@ -6004,7 +6013,10 @@
             "codexSignInError": "Falha no login do Codex. Tente novamente.",
             "4fba7dc1e7": "Saldo {{value0}}",
             "4025a6f62f": "Ilimitado",
-            "a95969101f": "{{value0}} créditos",
+            "a95969101f_zero": "{{value0}} créditos",
+            "a95969101f_one": "{{value0}} crédito",
+            "a95969101f_many": "{{value0}} créditos",
+            "a95969101f_other": "{{value0}} créditos",
             "cursorUsageMenu": "Uso do Cursor",
             "hiddenUsageProviders": "Também: {{value0}}",
             "zcodeUsageMenu": "Uso do ZCode",
@@ -6261,7 +6273,10 @@
             "473d45cd0f": "Saldo {{value0}}",
             "f21b2ba897": "Créditos",
             "56c0d70577": "Ilimitado",
-            "87b5bda4d3": "{{value0}} créditos disponíveis",
+            "87b5bda4d3_zero": "{{value0}} créditos disponíveis",
+            "87b5bda4d3_one": "{{value0}} crédito disponível",
+            "87b5bda4d3_many": "{{value0}} créditos disponíveis",
+            "87b5bda4d3_other": "{{value0}} créditos disponíveis",
             "usage": {
               "noSubscription": {
                 "label": "Sem assinatura"
@@ -15541,13 +15556,9 @@
           "otherClientsAria": "Ocultar espaços de trabalho criados por outros clientes Orca em servidores remotos compartilhados"
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "Selecione as branches locais que você quer forçar a exclusão. As branches não selecionadas permanecem em seus repositórios.",
           "38c947f7c5": "Selecionar todas",
-          "9602129d38": "{{value0}} de {{value1}} selecionada(s)",
-          "ee39e872d5": "Pode estar não mesclada",
           "676db406fd": "Head indisponível",
-          "285e1e4882": "Cancelar",
-          "keptReason": "O Git manteve estas branches porque elas podem conter commits ainda não mesclados."
+          "285e1e4882": "Cancelar"
         },
         "local": {
           "base": {
@@ -25888,6 +25899,11 @@
         "stopName": "Parar {{name}} · {{title}}",
         "stopping": "Parando…",
         "clear": "Limpar",
+        "endedNoDetails": "Sem detalhes da falha.",
+        "endedSavingNoChat": "Salvando. Tente em instantes.",
+        "endedFinishedNoChat": "Encerrado; sem chat disponível.",
+        "showMore": "Mostrar mais",
+        "showLess": "Mostrar menos",
         "stop": "Parar",
         "coordinator": "Aguardando o coordenador",
         "starting": "Iniciando",
@@ -34865,7 +34881,9 @@
     "cliOnHost": "{{cli}} em {{host}}",
     "openInstructions": "Abrir instruções de atualização",
     "open": "Abrir",
-    "updateInstructions": "Instruções de atualização:"
+    "updateInstructions": "Instruções de atualização:",
+    "waiting": "Aguardando a política da equipe",
+    "managed": "Gerenciado pela sua equipe"
   },
   "backgroundWorkerPaused": {
     "title": "Alguns trabalhos em segundo plano foram pausados após falhas repetidas",

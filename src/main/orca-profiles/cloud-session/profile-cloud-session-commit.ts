@@ -120,7 +120,7 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
   })
   let list: OrcaProfileListState
   try {
-    list = linkOrcaProfileToCloud(profileId, exchange.cloud, userDataPath)
+    list = linkOrcaProfileToCloud(profileId, exchange.cloud, userDataPath, exchange.capabilities)
   } catch (error) {
     const published = readPublishedList(profileId, userDataPath, exchange.cloud)
     if (!published) {

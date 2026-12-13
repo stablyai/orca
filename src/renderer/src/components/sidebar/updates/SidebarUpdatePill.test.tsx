@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AgentCliAutoUpdateOptInCard } from '@/components/agent-cli-update/AgentCliAutoUpdateOptInCard'
 import {
   AGENT_CLI_UPDATE_CARD_INTERVAL_MS,
   writeAgentCliUpdateCardMemory
@@ -63,7 +64,12 @@ function chk(
     updateUserInitiatedCycle: false,
     agentCliUpdates: hosts
   }
-  expect(model.selectHasSidebarUpdatePill(st, null, { isWeb: web, mem, now: 1e6 })).toBe(!!exp)
+  expect(
+    model.selectHasSidebarUpdatePill(!!model.classifyAppKind(s, dis, false, web), hosts, null, {
+      mem,
+      now: 1e6
+    })
+  ).toBe(!!exp)
   expect(
     model.deriveSidebarUpdatePillView(st, groups, null, mem, { now: 1e6, isWeb: web })
   ).toEqual(exp ? expect.objectContaining(exp) : null)
@@ -72,6 +78,7 @@ function chk(
 describe('SidebarUpdatePill', () => {
   afterEach(() => {
     vi.useRealTimers()
+    vi.unstubAllGlobals()
     cleanup()
     window.localStorage.clear()
     useAppStore.setState(init, true)
@@ -245,9 +252,41 @@ describe('SidebarUpdatePill', () => {
     window.localStorage.clear()
     model.resetPillMemoryCache()
     setSt({ updateStatus: IDLE, agentCliUpdates: H([X]) })
-    expect(model.selectHasSidebarUpdatePill(useAppStore.getState())).toBe(true)
-    writeAgentCliUpdateCardMemory({ closedAt: Date.now(), seen: ['\ncodex\n2'] })
-    expect(model.selectHasSidebarUpdatePill(useAppStore.getState())).toBe(false)
+    expect(model.selectHasSidebarUpdatePill(false, useAppStore.getState().agentCliUpdates)).toBe(
+      true
+    )
+    act(() => writeAgentCliUpdateCardMemory({ closedAt: Date.now(), seen: ['\ncodex\n2'] }))
+    expect(model.selectHasSidebarUpdatePill(false, useAppStore.getState().agentCliUpdates)).toBe(
+      false
+    )
+  })
+
+  it('hides the pill on an invitation claim and wakes it without a CLI map change', async () => {
+    const hosts = H([C, X])
+    setSt({ updateStatus: IDLE, agentCliUpdates: hosts })
+    const { container } = render(<SidebarUpdatePillGate />)
+    await screen.findByText('2 CLI updates')
+
+    vi.useFakeTimers()
+    vi.setSystemTime(200_000_000)
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const claimPrompt = async () => ({ claimed: true })
+    vi.stubGlobal('api', { ...window.api, agentCliAutoUpdate: { claimPrompt } })
+    render(
+      <AgentCliAutoUpdateOptInCard
+        offerKey={'\nclaude\n2'}
+        onClaim={() => {}}
+        onFinish={() => {}}
+      />
+    )
+    await act(() => Promise.resolve())
+    expect(screen.getByText('Auto-update agent CLIs?')).toBeTruthy()
+    expect(container.querySelector('[data-sidebar-update-pill]')).toBeNull()
+    act(() => void vi.advanceTimersByTime(AGENT_CLI_UPDATE_CARD_INTERVAL_MS - 1))
+    expect(container.querySelector('[data-sidebar-update-pill]')).toBeNull()
+    act(() => void vi.advanceTimersByTime(1))
+    expect(screen.getByText('2 CLI updates')).toBeTruthy()
+    expect(useAppStore.getState().agentCliUpdates).toBe(hosts)
   })
 
   it('refreshes mounted pill on cooldown expiry and Later alongside required Orca update', async () => {

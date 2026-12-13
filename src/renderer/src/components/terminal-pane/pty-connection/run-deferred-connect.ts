@@ -59,6 +59,7 @@ import {
 } from './output/reattach-live-data-deferral'
 import { bindParkRevealSnapshotVerdictActions } from './output-restore/park-reveal-snapshot-verdict'
 import { bindRemoteProgramRedraw } from './geometry/remote-program-redraw'
+import type { TerminalPaneErrorOptions } from '../errors/terminal-error-display'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
 // Preserve WebGL hook registration before deferred connection setup.
@@ -201,7 +202,7 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
       )
     }
 
-    session.reportError = (message: string): void => {
+    session.reportError = (message: string, options?: TerminalPaneErrorOptions): void => {
       // Drop async connect errors after disposal so teardown cannot race a user-facing toast.
       if (session.disposed) {
         return
@@ -210,7 +211,7 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
         // Removal fences, including overlapping parent/child roots, are expected teardown; never flash their raw spawn/reattach errors.
         return
       }
-      session.deps.onPtyErrorRef?.current?.(session.pane.id, message)
+      session.deps.onPtyErrorRef?.current?.(session.pane.id, message, options)
     }
     session.codexBackfillErrorDetector =
       session.paneStartup?.launchAgent === 'codex' || session.tab?.launchAgent === 'codex'

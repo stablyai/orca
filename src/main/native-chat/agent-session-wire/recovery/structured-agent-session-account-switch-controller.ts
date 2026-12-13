@@ -65,14 +65,16 @@ export function createAccountSwitchController(
     }
     const pendingAtStart = verdicts.snapshotPending()
     const cuts = new Map<AutomaticSwitchProvider, AutomaticAccountSwitchCut[]>()
-    let acquireCommit: { provider: AutomaticSwitchProvider; signal: AbortSignal } | undefined
+    let acquireCommit:
+      | { id: string; provider: AutomaticSwitchProvider; signal?: AbortSignal }
+      | undefined
     const isCurrent = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
       const live = record ? store.getRecord(id) : null
       return (
         record !== undefined &&
         active() &&
         !verdicts.cancelling(id, cut) &&
-        (acquireCommit?.provider !== record.provider || !acquireCommit.signal.aborted) &&
+        (acquireCommit?.provider !== record.provider || !acquireCommit.signal?.aborted) &&
         live !== null &&
         live.provider === record.provider &&
         live.location.executionHostId === record.location.executionHostId &&
@@ -94,6 +96,11 @@ export function createAccountSwitchController(
         live.options?.model === record.options?.model &&
         isUsageLimitChatOpen(store, id) &&
         !cancelsCut(live.usageLimitContinueCancel, cut) &&
+        !auto?.isSupersededRun?.(
+          id,
+          cut.turnEndedAt,
+          acquireCommit?.id === id ? 'refresh' : undefined
+        ) &&
         !auto?.isWorkspaceAsleep(live.location.workspaceId, live.location.executionHostId)
       )
     }
@@ -147,7 +154,7 @@ export function createAccountSwitchController(
               const guard = adapter.holdsAcquire
                 ? context.acquireAborts.begin(trigger.id)
                 : undefined
-              acquireCommit = guard ? { provider, signal: guard.signal } : undefined
+              acquireCommit = { id: trigger.id, provider, signal: guard?.signal }
               try {
                 const read = await (context.sessions.has(trigger.id)
                   ? readLoadedCut(trigger.id)

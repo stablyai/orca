@@ -1508,6 +1508,14 @@
       },
       "sessionHost": {
         "sshDetail": "Bu SSH sunucusunun sayfaları bu bilgisayarda açılır."
+      },
+      "search": {
+        "hosted": "barındırılan",
+        "render": "render",
+        "stream": "akış",
+        "streaming": "yayın",
+        "egress": "çıkış",
+        "traffic": "trafik"
       }
     },
     "agents": {
@@ -7187,7 +7195,8 @@
             "floatingTerminalNewActivity": "{{label}}, yeni etkinlik",
             "4fba7dc1e7": "{{value0}} bakiye",
             "4025a6f62f": "Sınırsız",
-            "a95969101f": "{{value0}} kredi",
+            "a95969101f_one": "{{value0}} kredi",
+            "a95969101f_other": "{{value0}} kredi",
             "codexSignInSuccess": "Codex'te oturum açıldı",
             "codexSignInError": "Codex'te oturum açılamadı. Lütfen tekrar deneyin.",
             "cursorUsageMenu": "Cursor Kullanımı",
@@ -7434,7 +7443,8 @@
             "473d45cd0f": "Bakiye {{value0}}",
             "f21b2ba897": "Krediler",
             "56c0d70577": "Sınırsız",
-            "87b5bda4d3": "{{value0}} kullanılabilir kredi",
+            "87b5bda4d3_one": "{{value0}} kullanılabilir kredi",
+            "87b5bda4d3_other": "{{value0}} kullanılabilir kredi",
             "minimax": {
               "expired": {
                 "label": "Oturum açma süresi doldu",
@@ -9860,13 +9870,9 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "Zorla silmek istediğiniz yerel branch'leri seçin. Seçilmeyen branch'ler repolarında kalır.",
           "38c947f7c5": "Tümünü seç",
-          "9602129d38": "{{value1}} öğeden {{value0}} tanesi seçildi",
-          "ee39e872d5": "Merge edilmemiş olabilir",
           "676db406fd": "HEAD kullanılamıyor",
-          "285e1e4882": "İptal",
-          "keptReason": "Git bunları merge edilmemiş commit'ler içerebilecekleri için tuttu."
+          "285e1e4882": "İptal"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "Başa git"
@@ -22500,7 +22506,8 @@
         "reconnectTimeout": "Sunucu, güncellenmiş sürümde yeniden bağlanmadı.",
         "serverPolicyBlocked": "Bu sunucunun yönetici ilkesi bu güncellemeye izin vermiyor.",
         "policyBlocked": "Bu sunucu güncellemesine mevcut güncelleme ilkeniz izin vermiyor.",
-        "versionMismatch": "İndirilen sunucu güncellemesi kurulumdan önce değişti. Yeniden denemeden önce tekrar kontrol edin."
+        "versionMismatch": "İndirilen sunucu güncellemesi kurulumdan önce değişti. Yeniden denemeden önce tekrar kontrol edin.",
+        "runtimeChanged": "Bu sunucu son kontrolden bu yana yeniden başlatıldı. Yeniden denemeden önce tekrar kontrol edin."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "Çalışma alanı uzak bir Orca sunucusuna bağlı değil.",
@@ -24629,6 +24636,11 @@
         "stopName": "Durdur: {{name}} · {{title}}",
         "stopping": "Durduruluyor…",
         "clear": "Temizle",
+        "endedNoDetails": "Hata ayrıntısı yok.",
+        "endedSavingNoChat": "Kaydediliyor. Az sonra deneyin.",
+        "endedFinishedNoChat": "Bitti; kullanılabilir sohbet yok.",
+        "showMore": "Daha fazla göster",
+        "showLess": "Daha az göster",
         "stop": "Durdur",
         "coordinator": "Koordinatör bekleniyor",
         "starting": "Başlatılıyor",
@@ -34307,7 +34319,9 @@
     "cliOnHost": "{{host}} üzerindeki {{cli}}",
     "openInstructions": "Güncelleme talimatlarını aç",
     "open": "Aç",
-    "updateInstructions": "Güncelleme talimatları:"
+    "updateInstructions": "Güncelleme talimatları:",
+    "waiting": "Ekip politikası bekleniyor",
+    "managed": "Ekibiniz tarafından yönetiliyor"
   },
   "wslDriveProject": {
     "label": "Git",

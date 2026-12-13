@@ -525,6 +525,14 @@
       },
       "sessionHost": {
         "sshDetail": "この SSH ホストのページはこのコンピュータで開きます。"
+      },
+      "search": {
+        "hosted": "ホスト",
+        "render": "レンダリング",
+        "stream": "ストリーム",
+        "streaming": "ストリーミング",
+        "egress": "送信元",
+        "traffic": "トラフィック"
       }
     },
     "agents": {
@@ -6201,7 +6209,8 @@
             "floatingTerminalNewActivity": "{{label}}、新規アクティビティ",
             "4fba7dc1e7": "残高 {{value0}}",
             "4025a6f62f": "無制限",
-            "a95969101f": "{{value0}} クレジット",
+            "a95969101f_one": "{{value0}} クレジット",
+            "a95969101f_other": "{{value0}} クレジット",
             "codexSignInSuccess": "Codex にサインインしました",
             "codexSignInError": "Codex のサインインに失敗しました。もう一度お試しください。",
             "cursorUsageMenu": "Cursor の使用状況",
@@ -6421,7 +6430,8 @@
             "473d45cd0f": "残高 {{value0}}",
             "f21b2ba897": "クレジット",
             "56c0d70577": "無制限",
-            "87b5bda4d3": "利用可能 {{value0}} クレジット",
+            "87b5bda4d3_one": "利用可能 {{value0}} クレジット",
+            "87b5bda4d3_other": "利用可能 {{value0}} クレジット",
             "minimax": {
               "expired": {
                 "label": "サインインの有効期限が切れました",
@@ -8890,13 +8900,9 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "強制的に削除するローカルブランチを選択します。選択されていないブランチはリポジトリに残ります。",
           "38c947f7c5": "すべて選択",
-          "9602129d38": "{{value0}}/{{value1}} が選択されました",
-          "ee39e872d5": "統合されていない可能性があります",
           "676db406fd": "ヘッドが使用不可",
-          "285e1e4882": "キャンセル",
-          "keptReason": "未マージのコミットが含まれている可能性があるため、Git により保持されています。"
+          "285e1e4882": "キャンセル"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "先頭へジャンプ"
@@ -21517,7 +21523,8 @@
         "reconnectTimeout": "サーバーは、更新後のバージョンで再接続しませんでした。",
         "serverPolicyBlocked": "このサーバーの管理者が設定したポリシーにより、この更新は許可されていません。",
         "policyBlocked": "このサーバーの更新は、現在の更新ポリシーで許可されていません。",
-        "versionMismatch": "ダウンロードしたサーバーの更新がインストール前に変更されました。再試行する前にもう一度確認してください。"
+        "versionMismatch": "ダウンロードしたサーバーの更新がインストール前に変更されました。再試行する前にもう一度確認してください。",
+        "runtimeChanged": "確認後にこのサーバーが再起動されました。再試行する前にもう一度確認してください。"
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "このワークスペースは、リモートの Orca ホストに接続されていません。",
@@ -23383,6 +23390,11 @@
         "stopName": "{{name}} · {{title}} を停止",
         "stopping": "停止中…",
         "clear": "クリア",
+        "endedNoDetails": "エラーの詳細がありません。",
+        "endedSavingNoChat": "保存中です。少し後でお試しください。",
+        "endedFinishedNoChat": "終了済み。チャットはありません。",
+        "showMore": "もっと見る",
+        "showLess": "折りたたむ",
         "stop": "停止",
         "coordinator": "コーディネーターの応答待ち",
         "starting": "起動中",
@@ -34283,7 +34295,9 @@
     "cliOnHost": "{{host}} の {{cli}}",
     "openInstructions": "更新手順を開く",
     "open": "開く",
-    "updateInstructions": "更新手順："
+    "updateInstructions": "更新手順：",
+    "waiting": "チームポリシーを待機中",
+    "managed": "チームが管理しています"
   },
   "backgroundWorkerPaused": {
     "title": "クラッシュが繰り返されたため、一部のバックグラウンド処理を一時停止しました",

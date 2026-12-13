@@ -2905,6 +2905,7 @@
       "failedPolicy": "Güncelleme politikanız bu güncellemeye izin vermiyor.",
       "failedServerPolicy": "Bu sunucunun yönetici ilkesi bu güncellemeye izin vermiyor.",
       "failedVersionMismatch": "İndirilen güncelleme, yüklenmeden önce değişti. Yeniden denemeden önce tekrar kontrol edin.",
+      "failedRuntimeChanged": "Orca son kontrolden bu yana yeniden başlatıldı. Yeniden denemeden önce tekrar kontrol edin.",
       "failedGone": "Bilgisayar artık bu güncellemeyi sunmuyor.",
       "failedDownload": "İndirme kesintiye uğradı.",
       "failedTimeout": "Bilgisayar güncellemeyle ilgili yanıt vermeyi bıraktı.",
@@ -4697,8 +4698,12 @@
       "chat": "Sohbet",
       "updateAvailable": "Güncelleme mevcut"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Ajan oturumlarını sohbette aç"
+    "defaultAgentView": {
+      "title": "Varsayılan ajan görünümü",
+      "chat": "Sohbet",
+      "tui": "TUI",
+      "chatDescription": "Biçimli mesajları ve kodu okuyun.",
+      "tuiDescription": "Ajanı terminalden yönetin."
     },
     "menuScreen": {
       "privacyPolicy": "Gizlilik politikası",

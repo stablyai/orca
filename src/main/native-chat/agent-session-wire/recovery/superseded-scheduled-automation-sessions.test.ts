@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   scheduledReplacementTimes,
   createSupersededRunCheck,
@@ -62,35 +62,43 @@ describe('scheduledReplacementTimes', () => {
 })
 
 describe('createSupersededRunCheck', () => {
-  it('reads the run history at most once per window and reads false while it is unreadable', () => {
-    let at = 1_000
-    let reads = 0
-    let runs: ScheduledAutomationRunSummary[] | undefined
-    const isSuperseded = createSupersededRunCheck(
-      () => {
-        reads += 1
-        return runs
-      },
-      5_000,
-      () => at
-    )
-    expect(isSuperseded('s1', 150)).toBe(false)
-    runs = [
+  it('scans unchanged history only once across ten-second sweeps', () => {
+    const runs = [
       run({ automationId: 'a1', createdAt: 100, chatSessionId: 's1' }),
       run({ automationId: 'a1', createdAt: 200, chatSessionId: 's2' })
     ]
-    // An unreadable history is not kept: the next call reads again.
-    expect(isSuperseded('s1', 150)).toBe(true)
-    expect(isSuperseded('s1', 201)).toBe(false)
-    expect(isSuperseded('s1', undefined)).toBe(false)
-    expect(isSuperseded('s2', 150)).toBe(false)
-    expect(reads).toBe(2)
-    runs = []
-    at += 4_999
-    expect(isSuperseded('s1', 150)).toBe(true)
-    expect(reads).toBe(2)
-    at += 1
+    const scans = vi.spyOn(runs, Symbol.iterator)
+    vi.useFakeTimers()
+    try {
+      const isSuperseded = createSupersededRunCheck(() => runs)
+      expect(isSuperseded('s1', 150)).toBe(true)
+      vi.advanceTimersByTime(10_000)
+      expect(isSuperseded('s1', 201)).toBe(false)
+      expect(isSuperseded('s2', 150)).toBe(false)
+      expect(scans).toHaveBeenCalledTimes(1)
+
+      expect(isSuperseded('s1', 150, 'refresh')).toBe(true)
+      expect(isSuperseded('s1', 150)).toBe(true)
+      expect(scans).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sees same-length changes immediately and ignores unavailable history', () => {
+    let runs: ScheduledAutomationRunSummary[] | undefined
+    const isSuperseded = createSupersededRunCheck(() => runs)
     expect(isSuperseded('s1', 150)).toBe(false)
-    expect(reads).toBe(3)
+    const first = run({ automationId: 'a1', createdAt: 100, chatSessionId: 's1' })
+    const next = run({ automationId: 'a1', createdAt: 200, chatSessionId: 's2' })
+    runs = [first, { ...next, status: 'dispatched' }]
+    expect(isSuperseded('s1', 150)).toBe(false)
+    runs = [first, next]
+    expect(isSuperseded('s1', 150)).toBe(true)
+    expect(isSuperseded('s1', undefined)).toBe(false)
+    runs = undefined
+    expect(isSuperseded('s1', 150)).toBe(false)
+    runs = [first, { ...next, chatSessionId: 's1' }]
+    expect(isSuperseded('s1', 150)).toBe(false)
   })
 })

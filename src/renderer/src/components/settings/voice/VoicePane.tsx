@@ -276,7 +276,7 @@ export function VoicePane({
       : suggestedModel?.id
 
   return (
-    <div ref={handlePaneRef} className="flex flex-col gap-8">
+    <div ref={handlePaneRef} className="flex flex-col gap-10">
       <VoiceDictationSettings
         voiceSettings={voiceSettings}
         catalogLoaded={loadedCatalog !== null}

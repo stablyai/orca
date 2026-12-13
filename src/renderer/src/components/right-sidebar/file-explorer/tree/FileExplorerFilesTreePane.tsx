@@ -154,7 +154,7 @@ export function FileExplorerFilesTreePane({
         !wslHostsTurnedOff &&
         !wslHostStopped && (
           <div className="px-2 py-1 text-xs text-muted-foreground" role="status">
-            {showTree && <p>{treeError}</p>}
+            {showTree && <p className="wrap-anywhere">{treeError}</p>}
             <Button
               variant="ghost"
               size="xs"

@@ -16,7 +16,8 @@ import {
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
   TURN_LINE_HEIGHT,
-  turnLineHit
+  turnLineHit,
+  TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -69,7 +70,7 @@ export function MobileNativeChatLiveLine({
   if (resolved.source === 'compacting') {
     return (
       <View style={[styles.body, underTurnBarStyle]}>
-        <MobileNativeChatDivider label={label} state="running" />
+        <MobileNativeChatDivider label={label} fontScale={fontScale} state="running" />
       </View>
     )
   }
@@ -101,7 +102,11 @@ export function MobileNativeChatLiveLine({
             </Text>
             {reasoning ? (
               <View style={open ? styles.caretOpen : undefined}>
-                <ChevronRight size={16 * fontScale} color={colors.textMuted} strokeWidth={2} />
+                <ChevronRight
+                  size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+                  color={colors.textMuted}
+                  strokeWidth={2}
+                />
               </View>
             ) : null}
           </>

@@ -1508,6 +1508,14 @@
       },
       "sessionHost": {
         "sshDetail": "Seiten für diesen SSH-Host werden auf diesem Computer geöffnet."
+      },
+      "search": {
+        "hosted": "gehostet",
+        "render": "rendern",
+        "stream": "Stream",
+        "streaming": "gestreamt",
+        "egress": "Ausgang",
+        "traffic": "Datenverkehr"
       }
     },
     "agents": {
@@ -7199,7 +7207,8 @@
             "staleCodexSessions_other": "{{count}} Codex-Sitzungen verwenden noch das alte Konto.",
             "confirmHostReset": "Für {{account}} auf {{host}} wird ein Credit zum Zurücksetzen des Codex-Ratenlimits verbraucht. Das aktuelle Nutzungslimit wird sofort zurückgesetzt.",
             "4025a6f62f": "Unbegrenzt",
-            "a95969101f": "{{value0}} Credits",
+            "a95969101f_one": "{{value0}} Credit",
+            "a95969101f_other": "{{value0}} Credits",
             "signedOutAccounts": "Abgemeldet",
             "addAnotherAccount": "Weiteres Konto hinzufügen…",
             "windowWeeks": "{{value0}} Wo.",
@@ -7470,7 +7479,8 @@
             "473d45cd0f": "Guthaben {{value0}}",
             "f21b2ba897": "Credits",
             "56c0d70577": "Unbegrenzt",
-            "87b5bda4d3": "{{value0}} Credits verfügbar",
+            "87b5bda4d3_one": "{{value0}} Credit verfügbar",
+            "87b5bda4d3_other": "{{value0}} Credits verfügbar",
             "deepseek": {
               "expired": {
                 "apiKey": "Der DeepSeek-API-Schlüssel wurde abgelehnt. In den Einstellungen ersetzen."
@@ -9862,13 +9872,9 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "Lokale Branches auswählen, deren Löschung erzwungen werden soll. Nicht ausgewählte Branches bleiben in ihren Repositorys.",
           "38c947f7c5": "Alle auswählen",
-          "9602129d38": "{{value0}} von {{value1}} ausgewählt",
-          "ee39e872d5": "Möglicherweise nicht gemergt",
           "676db406fd": "HEAD nicht verfügbar",
-          "285e1e4882": "Abbrechen",
-          "keptReason": "Git hat diese behalten, da sie möglicherweise nicht gemergte Commits enthalten."
+          "285e1e4882": "Abbrechen"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "Nach oben springen"
@@ -22497,7 +22503,8 @@
         "reconnectTimeout": "Der Server hat sich nicht mit der aktualisierten Version wieder verbunden.",
         "serverPolicyBlocked": "Die Richtlinie des Administrators dieses Servers lässt dieses Update nicht zu.",
         "policyBlocked": "Dieses Server-Update ist nach deiner aktuellen Update-Richtlinie nicht erlaubt.",
-        "versionMismatch": "Das heruntergeladene Server-Update hat sich vor der Installation geändert. Prüfe erneut, bevor du es noch einmal versuchst."
+        "versionMismatch": "Das heruntergeladene Server-Update hat sich vor der Installation geändert. Prüfe erneut, bevor du es noch einmal versuchst.",
+        "runtimeChanged": "Dieser Server wurde seit der letzten Prüfung neu gestartet. Prüfe erneut, bevor du es noch einmal versuchst."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "Der Arbeitsbereich ist nicht mit einem entfernten Orca-Host verbunden.",
@@ -24602,6 +24609,11 @@
         "stopName": "{{name}} · {{title}} stoppen",
         "stopping": "Wird gestoppt…",
         "clear": "Entfernen",
+        "endedNoDetails": "Keine Fehlerdetails verfügbar.",
+        "endedSavingNoChat": "Speichert noch. Gleich erneut.",
+        "endedFinishedNoChat": "Lauf beendet; kein Chat da.",
+        "showMore": "Mehr anzeigen",
+        "showLess": "Weniger anzeigen",
         "stop": "Stoppen",
         "coordinator": "Wartet auf den Koordinator",
         "starting": "Wird gestartet",
@@ -34280,7 +34292,9 @@
     "cliOnHost": "{{cli}} auf {{host}}",
     "openInstructions": "Update-Anleitung öffnen",
     "open": "Öffnen",
-    "updateInstructions": "Update-Anleitung:"
+    "updateInstructions": "Update-Anleitung:",
+    "waiting": "Warten auf Teamrichtlinie",
+    "managed": "Von deinem Team verwaltet"
   },
   "backgroundWorkerPaused": {
     "title": "Einige Hintergrundarbeiten wurden nach wiederholten Abstürzen pausiert",

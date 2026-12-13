@@ -1,0 +1,137 @@
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { connect, recoverPending, type Reader } from './chat-db-reader'
+import {
+  isAccessPause,
+  WAIT_FOR_ACCESS,
+  DELIVERY_UNKNOWN,
+  connectionKey,
+  disconnect
+} from './imessage-state'
+import { requireIMessageHost } from './imessage-switch'
+import { readProblem, retryRead } from './imessage-retry'
+import type { Command, Result } from './imessage-transport'
+import { attemptReply, digest, readSelfChat, type Send } from './selfchat-engine'
+
+export function lockLogin(profile: string, home?: string): DatabaseSync {
+  requireIMessageHost()
+  const dir = join(profile, 'imessage')
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  const lock = new DatabaseSync(join(dir, 'login.lock'))
+  try {
+    // Profiles keep their own state but must exclude other profiles on the same login too.
+    if (home) {
+      const shared = join(home, 'Library', 'Caches', 'orca-imessage')
+      mkdirSync(shared, { recursive: true, mode: 0o700 })
+      lock.prepare('ATTACH DATABASE ? AS login').run(join(shared, 'login.lock'))
+    }
+    lock.exec('BEGIN IMMEDIATE')
+    return lock
+  } catch {
+    lock.close()
+    throw new Error('IMESSAGE_LOCKED')
+  }
+}
+
+export function workerCommands(state: DatabaseSync, path: string, send: Send, now = Date.now) {
+  let reader: Reader | undefined
+  return async (command: Command): Promise<Result> => {
+    requireIMessageHost()
+    if (command.kind === 'open' || command.kind === 'resume') {
+      if (command.kind === 'resume') {
+        const current = reader
+        if (!current || current.connection.generation !== command.generation) {
+          throw new Error('IMESSAGE_CONNECTION_CHANGED')
+        }
+        try {
+          retryRead(() => connect(state, path, current.target, now(), current.connection))
+        } catch (error) {
+          return { outcome: readProblem(error) ?? 'database' }
+        }
+      } else if (command.setup) {
+        if (!command.setup.botId) {
+          throw new Error('IMESSAGE_INVALID_TARGET')
+        }
+        retryRead(() => connect(state, path, command.setup!, now()))
+      }
+      const binding = state.prepare('SELECT * FROM binding JOIN checkpoint USING(generation)').get()
+      if (!binding) {
+        return {}
+      }
+      const { generation, bot, owner, account, chat, dedicated } = binding
+      if (
+        typeof generation !== 'string' ||
+        typeof bot !== 'string' ||
+        typeof owner !== 'string' ||
+        typeof account !== 'string' ||
+        typeof chat !== 'string'
+      ) {
+        throw new Error('IMESSAGE_INVALID_BINDING')
+      }
+      const target = {
+        address: owner,
+        accountId: account,
+        chatGuid: chat,
+        botId: bot,
+        ...(typeof dedicated === 'string' ? { dedicatedAccount: dedicated } : {})
+      }
+      const connection = { source: 'imessage' as const, generation }
+      connectionKey(state, connection, target)
+      reader = {
+        state,
+        path,
+        target,
+        connection,
+        firstScan: command.kind === 'open' && !!command.setup
+      }
+      return {
+        binding: {
+          generation,
+          botId: bot,
+          owner,
+          dedicated: dedicated !== null,
+          address: target.dedicatedAccount ?? owner,
+          accountId: account,
+          deliveryUnknown: binding.paused === DELIVERY_UNKNOWN,
+          pause: binding.paused === 0 ? null : isAccessPause(binding.paused) ? 'access' : 'manual'
+        }
+      }
+    }
+    const current = reader
+    if (!current || current.connection.generation !== command.generation) {
+      throw new Error('IMESSAGE_CONNECTION_CHANGED')
+    }
+    switch (command.kind) {
+      case 'pause':
+        state
+          .prepare('UPDATE checkpoint SET paused=? WHERE generation=?')
+          .run(command.automatic ? WAIT_FOR_ACCESS : 1, command.generation)
+        return {}
+      case 'scan': {
+        try {
+          retryRead(() => readSelfChat(current, now(), command.signature))
+          current.firstScan = false
+          return { rows: retryRead(() => recoverPending(current, now(), digest)) }
+        } catch (error) {
+          const outcome = readProblem(error)
+          if (outcome) {
+            return { outcome }
+          }
+          throw error
+        }
+      }
+      case 'ack':
+        state.prepare('DELETE FROM pending WHERE key=?').run(command.key)
+        return {}
+      case 'reply':
+        return {
+          outcome: await attemptReply(current, command.reply, send, now(), Number.MAX_SAFE_INTEGER)
+        }
+      case 'disconnect':
+        disconnect(state, current.connection, current.target)
+        reader = undefined
+        return {}
+    }
+  }
+}

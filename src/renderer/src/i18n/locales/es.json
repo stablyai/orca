@@ -528,6 +528,14 @@
       },
       "sessionHost": {
         "sshDetail": "Las páginas de este host SSH se abren en este equipo."
+      },
+      "search": {
+        "hosted": "alojado",
+        "render": "renderizar",
+        "stream": "transmisión",
+        "streaming": "transmitido",
+        "egress": "salida",
+        "traffic": "tráfico"
       }
     },
     "agents": {
@@ -6319,7 +6327,9 @@
             "staleCodexSessions_many": "{{count}} sesiones de Codex siguen en la cuenta anterior.",
             "confirmHostReset": "Se usará un crédito de reinicio del límite de solicitudes de Codex para {{account}} en {{host}} y se reiniciará de inmediato su límite de uso actual.",
             "4025a6f62f": "Ilimitado",
-            "a95969101f": "{{value0}} créditos",
+            "a95969101f_one": "{{value0}} crédito",
+            "a95969101f_many": "{{value0}} créditos",
+            "a95969101f_other": "{{value0}} créditos",
             "signedOutAccounts": "Sesión cerrada",
             "addAnotherAccount": "Agregar otra cuenta…",
             "windowWeeks": "{{value0}} sem",
@@ -6587,7 +6597,9 @@
             "473d45cd0f": "Saldo {{value0}}",
             "f21b2ba897": "Créditos",
             "56c0d70577": "Ilimitado",
-            "87b5bda4d3": "{{value0}} créditos disponibles",
+            "87b5bda4d3_one": "{{value0}} crédito disponible",
+            "87b5bda4d3_many": "{{value0}} créditos disponibles",
+            "87b5bda4d3_other": "{{value0}} créditos disponibles",
             "deepseek": {
               "expired": {
                 "apiKey": "La clave API de DeepSeek fue rechazada. Reemplázala en Configuración."
@@ -9093,13 +9105,9 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "Seleccione las sucursales locales que desea forzar la eliminación. Las sucursales no seleccionadas permanecen en sus repositorios.",
           "38c947f7c5": "Seleccionar todo",
-          "9602129d38": "{{value0}} de {{value1}} seleccionado",
-          "ee39e872d5": "Puede estar desfusionado",
           "676db406fd": "Cabeza no disponible",
-          "285e1e4882": "Cancelar",
-          "keptReason": "Git las conservó porque pueden contener commits sin fusionar."
+          "285e1e4882": "Cancelar"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "Saltar hacia arriba"
@@ -21848,7 +21856,8 @@
         "reconnectTimeout": "El servidor no se volvió a conectar en la versión actualizada.",
         "serverPolicyBlocked": "La política del administrador de este servidor no permite esta actualización.",
         "policyBlocked": "Tu política de actualizaciones actual no permite esta actualización del servidor.",
-        "versionMismatch": "La actualización del servidor descargada cambió antes de la instalación. Compruébalo de nuevo antes de reintentarlo."
+        "versionMismatch": "La actualización del servidor descargada cambió antes de la instalación. Compruébalo de nuevo antes de reintentarlo.",
+        "runtimeChanged": "Este servidor se reinició desde que se comprobó. Compruébalo de nuevo antes de reintentarlo."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "El espacio de trabajo no está conectado a un host Orca remoto.",
@@ -23941,6 +23950,11 @@
         "stopName": "Detener {{name}} · {{title}}",
         "stopping": "Deteniendo…",
         "clear": "Borrar",
+        "endedNoDetails": "No hay detalles del error.",
+        "endedSavingNoChat": "Aún guardando. Reintenta pronto.",
+        "endedFinishedNoChat": "Ejecución fin; sin chat.",
+        "showMore": "Mostrar más",
+        "showLess": "Mostrar menos",
         "stop": "Detener",
         "coordinator": "Esperando al coordinador",
         "starting": "Iniciando",
@@ -34865,7 +34879,9 @@
     "cliOnHost": "{{cli}} en {{host}}",
     "openInstructions": "Abrir instrucciones de actualización",
     "open": "Abrir",
-    "updateInstructions": "Instrucciones de actualización:"
+    "updateInstructions": "Instrucciones de actualización:",
+    "waiting": "Esperando la política del equipo",
+    "managed": "Gestionado por tu equipo"
   },
   "backgroundWorkerPaused": {
     "title": "Parte del trabajo en segundo plano se pausó tras fallar repetidamente",

@@ -7,6 +7,7 @@ import { AgentCliUpdateCheckSetting } from './AgentsPane'
 
 const initial = useAppStore.getState()
 afterEach(() => {
+  vi.useRealTimers()
   cleanup()
   vi.unstubAllGlobals()
   useAppStore.setState(initial, true)
@@ -27,14 +28,16 @@ it('defaults to reminders and saves the compatible mode pair', async () => {
   fireEvent.click(screen.getByRole('radio', { name: 'Off' }))
   expect(save).toHaveBeenCalledWith({ agentCliUpdateMode: 'off', checkAgentCliUpdates: false })
 })
-it('only writes the legacy switch on paired web', () => {
+it('keeps the paired host reminder switch editable without a policy', () => {
   vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
   const save = show()
   expect(screen.queryByRole('radio', { name: 'Auto-update' })).toBeNull()
+  expect(screen.getByRole('radio', { name: 'Update reminder', checked: true })).toBeTruthy()
   fireEvent.click(screen.getByRole('radio', { name: 'Off' }))
   expect(save).toHaveBeenCalledWith({ checkAgentCliUpdates: false })
 })
-it('explains a team lock on automatic updates', () => {
+it.each([undefined, 'auto'] as const)('locks every team segment for %s', (agentCliUpdateMode) => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 10000 })
   useAppStore.setState({
     orcaProfileAuthStatus: {
       activeProfileId: 'a',
@@ -43,15 +46,24 @@ it('explains a team lock on automatic updates', () => {
       state: 'connected' as const,
       cloud: { cloudProfileId: 'a', userId: 'a', email: 'person@example.com', linkedAt: 0 },
       capabilities: {
-        refreshedAt: 0,
+        refreshedAt: 1,
+        receivedAt: 10000,
+        refreshedAtSource: 'server',
         flags: { team_settings: true },
-        teamPolicy: { orgIds: ['a'], updateDelayDays: 2 }
+        teamPolicy: { orgIds: ['a'], agentCliUpdateMode, updateDelayDays: 2 }
       }
     }
   })
-  show()
-  expect(screen.getByText('Your team manages updates')).toBeTruthy()
-  expect(screen.getByRole('radio', { name: 'Auto-update' }).getAttribute('aria-disabled')).toBe(
-    'true'
-  )
+  const save = show()
+  expect(
+    screen.getByText(agentCliUpdateMode ? 'Managed by your team' : 'Waiting for team policy')
+  ).toBeTruthy()
+  expect(
+    screen.getByRole('radio', { name: agentCliUpdateMode ? 'Auto-update' : 'Off', checked: true })
+  ).toBeTruthy()
+  for (const radio of screen.getAllByRole('radio')) {
+    expect(radio.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(radio)
+  }
+  expect(save).not.toHaveBeenCalled()
 })

@@ -2976,6 +2976,7 @@
       "failedPolicy": "Tu política de actualizaciones no permite esta actualización.",
       "failedServerPolicy": "La política del administrador de este servidor no permite esta actualización.",
       "failedVersionMismatch": "La actualización descargada cambió antes de instalarse. Vuelve a comprobar antes de reintentar.",
+      "failedRuntimeChanged": "Orca se reinició desde que se comprobó. Vuelve a comprobar antes de reintentar.",
       "failedGone": "El equipo ya no ofrece esta actualización.",
       "failedDownload": "Se interrumpió la descarga.",
       "failedTimeout": "El equipo dejó de responder sobre la actualización.",
@@ -4824,8 +4825,12 @@
       "troubleshooting": "Solución de problemas",
       "voice": "Voz"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Abrir sesiones de agentes en el chat"
+    "defaultAgentView": {
+      "title": "Vista predeterminada del agente",
+      "chat": "Chat",
+      "tui": "TUI",
+      "chatDescription": "Lee mensajes y código con formato.",
+      "tuiDescription": "Controla al agente desde la terminal."
     },
     "menuScreen": {
       "privacyPolicy": "Política de privacidad",

@@ -56,7 +56,7 @@ export function BotsSettingsPane({
     />
   )
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <div>
         {enableRow}
         {enabled && sharingOffered ? (

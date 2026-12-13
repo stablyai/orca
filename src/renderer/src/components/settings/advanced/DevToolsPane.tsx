@@ -282,7 +282,7 @@ export function DevToolsPane(): React.JSX.Element {
   ]
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup
         title={t(
           'auto.components.settings.DevToolsPane.notificationPlayground',
