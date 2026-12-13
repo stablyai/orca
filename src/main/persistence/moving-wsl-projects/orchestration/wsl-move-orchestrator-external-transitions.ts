@@ -17,9 +17,11 @@ import {
   withWslMoveNewDistroProjects
 } from './wsl-move-orchestrator-new-distro-projects'
 import {
+  WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
   WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS,
   withWslMoveOrchestratorState
 } from './wsl-move-orchestrator-transitions'
+import { wslMoveNeedsAttention } from './wsl-move-orchestrator-notice'
 import {
   wslMoveOrchestratorAnsweredState,
   wslMoveOrchestratorAnswerOf
@@ -181,8 +183,8 @@ export function applyWslMoveUserAction(
   }
   // Only the notice: it outlives every state, a move under way included.
   if (action === 'notice-seen') {
-    const { autoMoveNotice: _seen, ...seen } = record
-    return record.autoMoveNotice ? { ...seen, updatedAt: now } : record
+    const { notice: _seen, ...seen } = record
+    return record.notice ? { ...seen, updatedAt: now } : record
   }
   if (record.state.kind === 'moving') {
     return record
@@ -280,6 +282,26 @@ export function applyWslMoveHostRemovalSettled(
   return keepingAnswer(record, { kind: 'parked', reason: 'declined', cause: 'removed' }, now)
 }
 
+/**
+ * An older build's backoff that already spent today's total of attempts (it counted per build,
+ * up to more) is exhausted now: nothing re-arms it, and the user is told.
+ */
+function withOlderBackoffExhausted(
+  record: WslMoveOrchestratorRecord,
+  now: number
+): WslMoveOrchestratorRecord {
+  if (record.state.kind !== 'backoff' || record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS) {
+    return record
+  }
+  const parked = withWslMoveOrchestratorState(
+    record,
+    { kind: 'parked', reason: 'attempts-exhausted' },
+    now
+  )
+  const notice = record.userAsked ? null : wslMoveNeedsAttention(record, parked)
+  return notice ? { ...parked, notice } : parked
+}
+
 /** A record read at startup, made true to what survived the last process. */
 export function settleWslMoveOrchestratorRecord(
   record: WslMoveOrchestratorRecord,
@@ -297,7 +319,7 @@ export function settleWslMoveOrchestratorRecord(
     ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
     : restored
       ? applyWslMoveReleasedByUser(record, now, 'released-here')
-      : record
+      : withOlderBackoffExhausted(record, now)
   // Whatever stopped waiting (or an ask a week old) carries no ask or held automations on.
   return withWslMoveUserAskLapsed(withUserAskSettled(settled), now)
 }

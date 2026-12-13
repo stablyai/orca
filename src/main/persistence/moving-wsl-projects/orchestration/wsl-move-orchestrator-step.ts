@@ -32,7 +32,8 @@ import {
 import type {
   WslMoveFinishedMove,
   WslMoveHostReadiness,
-  WslMoveOrchestratorPorts
+  WslMoveOrchestratorPorts,
+  WslMovePresence
 } from './wsl-move-orchestrator-ports'
 import {
   applyWslMoveOutcome,
@@ -51,6 +52,8 @@ export type WslMoveOrchestratorStepContext = {
   current: () => WslMoveOrchestratorRecord | undefined
   /** The user's Move from `distro-replaced`: the old moves are released before the preview. */
   newHost?: boolean
+  /** A timer step re-checking a move that waited for the user to step away (no host may be up). */
+  awayRecheck?: boolean
   /**
    * Stores the record and returns the one now stored. `retakeSettled`: the start already turned on
    * the re-take's automations it moves, so those it drops stay off.
@@ -100,14 +103,11 @@ async function settle<T extends WslMovePreview | WslMoveResult>(
   }
 }
 
-/** Ms between checks while Orca's own move waits for the user to step away. */
-export const WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS = 5 * 60_000
-
 /**
- * `away`: Orca's own move was due but the user is at the computer; nothing was touched or spent,
- * and the caller checks again later.
+ * `away`: Orca's own move was due but the user is at the computer (why); nothing was touched or
+ * spent, and the caller checks again later.
  */
-export type WslMoveOrchestratorStepEnd = 'away' | undefined
+export type WslMoveOrchestratorStepEnd = { away: Exclude<WslMovePresence, 'away'> } | undefined
 
 export async function runWslMoveOrchestratorStep(
   context: WslMoveOrchestratorStepContext,
@@ -126,13 +126,13 @@ export async function runWslMoveOrchestratorStep(
   const apply = (
     record: WslMoveOrchestratorRecord,
     cause: WslMovePreview | WslMoveResult,
-    fromStart = false
+    paused = false
   ): WslMoveOrchestratorRecord =>
     applyWslMoveOutcome(record, classifyWslMoveOutcome(cause), {
       now: now(),
       appVersion: ports.appVersion,
       trigger,
-      fromStart
+      paused
     })
   let record = context.record
   // Before anything that could connect, add or move: even the user's Retry waits for the Remove.
@@ -217,17 +217,20 @@ export async function runWslMoveOrchestratorStep(
     return
   }
   // A1: only an explicit user action may wake a distro; every other step needs it running.
-  // A timer step never connects either: connecting can hold a running distro up.
-  if (trigger === 'timer' && !ports.isHostReady(distro)) {
+  // A timer step never connects either (connecting can hold a running distro up), except the
+  // re-check of a move that waited for the user: its distro may have no host up yet.
+  const awayRecheck = trigger === 'timer' && context.awayRecheck === true
+  if (trigger === 'timer' && !awayRecheck && !ports.isHostReady(distro)) {
     return
   }
   // Orca's own move sleeps the user's terminals: never while they are at the computer. Before the
-  // host is touched or an attempt is spent; the caller checks again while the host stays ready.
+  // host is touched or an attempt is spent; the caller checks again later.
   const own = trigger !== 'user' && !record.userAsked
-  if (own && !ports.userAway()) {
-    return 'away'
+  const present = own ? userPresent(ports) : undefined
+  if (present) {
+    return present
   }
-  if (trigger !== 'user' && trigger !== 'timer') {
+  if (trigger !== 'user' && (trigger !== 'timer' || (awayRecheck && !ports.isHostReady(distro)))) {
     const seen = record
     const readiness = await ports
       .prepareHost(distro, () => !changedUnder(seen))
@@ -241,8 +244,9 @@ export async function runWslMoveOrchestratorStep(
     return
   }
   // The user came back during the preview: it changed nothing, so it is simply dropped.
-  if (own && preview.outcome === 'ready' && !ports.userAway()) {
-    return 'away'
+  const back = own && preview.outcome === 'ready' ? userPresent(ports) : undefined
+  if (back) {
+    return back
   }
   const waiting = record
   const previewed = apply(record, preview)
@@ -271,12 +275,12 @@ export async function runWslMoveOrchestratorStep(
     : undefined
   // The port asks this just before the driver claims the run: a kill switch that landed during
   // the preview or the pane wait still stops Orca's own move there, and so does the user's return.
-  let cameBack = false
+  let cameBack: WslMoveOrchestratorStepEnd
   const stillWanted = (): boolean => {
     if (changedUnder(started) || (initiator === 'auto' && !ports.autoMovesBridgeProjects())) {
       return false
     }
-    cameBack = initiator === 'auto' && !ports.userAway()
+    cameBack = initiator === 'auto' ? userPresent(ports) : undefined
     return !cameBack
   }
   const result = await settle(() =>
@@ -288,17 +292,25 @@ export async function runWslMoveOrchestratorStep(
     if (current?.state.kind === 'moving') {
       commit(withWslMoveOrchestratorState(current, waiting.state, now()))
     }
-    return 'away'
+    return cameBack
   }
   // A record changed by something that left the move running takes the result too: a step never
   // leaves `moving` behind. One the user moved on (Not now, a Remove) keeps their choice.
   const base = changedUnder(record) ? context.current() : record
   if (base?.state.kind === 'moving') {
-    const next = apply(base, result, true)
+    const next = apply(base, result, 'paused' in result && result.paused === true)
     const { retakeAutomations: _turnedOn, ...settled } = next
     commit(prepared ? settled : next, result, prepared)
   }
   return undefined
+}
+
+/** Why Orca's own move waits, or nothing when the user is away and it may go ahead. */
+function userPresent(
+  ports: Pick<WslMoveOrchestratorPorts, 'presence'>
+): WslMoveOrchestratorStepEnd {
+  const presence = ports.presence()
+  return presence === 'away' ? undefined : { away: presence }
 }
 
 const FAILURES: Record<string, WslMoveNewHostFailure> = {

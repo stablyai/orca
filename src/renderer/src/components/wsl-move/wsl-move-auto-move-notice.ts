@@ -1,48 +1,92 @@
 /**
- * Orca's own move (Stage 2) runs while the user is away and reloads the window when it commits, so
- * a passing toast would be missed. Its notice stays until the user dismisses it, across reloads and
- * restarts: main keeps the record's `autoMoveNotice` until the window reports it seen.
+ * What Orca's own moves (Stage 2) did while the user was away: what moved, or that one stopped for
+ * good and needs them. The move reloads the window when it commits and runs while nobody watches,
+ * so a passing toast would be missed: the notice stays until dismissed, across reloads and
+ * restarts, because main keeps it on the record until the window reports it seen.
  */
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type {
+  WslMoveOrchestratorNotice,
+  WslMoveOrchestratorRecord
+} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
+import { wslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
 
-const NOTICE_ID = 'wsl-move-auto-moved:'
-
-export function isWslAutoMoveUnseen(record: WslMoveOrchestratorRecord): boolean {
-  return record.autoMoveNotice !== undefined && !record.autoMoveNotice.pending
-}
+const NOTICE_ID = 'wsl-move-auto-notice:'
+/** The notices this window shows, by toast id, so one main cleared is taken down too. */
+const shown = new Set<string>()
 
 function seen(distro: string): void {
   void window.api.wslMove.orchestratorUserAction({ distro, action: 'notice-seen' })
 }
 
-/** Shows (once per distro, deduplicated by id) the notice of every move Orca made on its own. */
-export function showWslAutoMoveNotices(records: Iterable<WslMoveOrchestratorRecord>): void {
-  for (const record of records) {
-    if (!isWslAutoMoveUnseen(record)) {
-      continue
-    }
-    const { distro } = record
-    toast(
-      translate(
+function noticeText(record: WslMoveOrchestratorRecord, notice: WslMoveOrchestratorNotice) {
+  const { distro } = record
+  if (notice.kind === 'moved') {
+    return {
+      title: translate(
         'wslMove.orchestrator.autoMovedNotice',
         'Orca moved your {{distro}} projects to its WSL host while you were away.',
         { distro }
       ),
-      {
-        id: `${NOTICE_ID}${distro.toLowerCase()}`,
-        description: translate(
-          'wslMove.orchestrator.autoMovedNoticeDetail',
-          'They open from the host now. The sidebar lists them under Moved to WSL hosts.'
-        ),
-        duration: Infinity,
-        action: {
-          label: translate('wslMove.orchestrator.autoMovedNoticeOk', 'OK'),
-          onClick: () => seen(distro)
-        },
-        onDismiss: () => seen(distro)
-      }
-    )
+      description: translate(
+        'wslMove.orchestrator.autoMovedNoticeDetail',
+        'They open from the host now. The sidebar lists them under Moved to WSL hosts.'
+      )
+    }
+  }
+  const { state } = record
+  const line =
+    state.kind === 'parked' && state.reason === notice.reason
+      ? wslMoveOrchestratorLine(record)
+      : null
+  return {
+    title: translate(
+      'wslMove.orchestrator.autoStoppedNotice',
+      'Orca stopped moving your {{distro}} projects on its own.',
+      { distro }
+    ),
+    description:
+      line?.text ??
+      translate(
+        'wslMove.orchestrator.autoStoppedNoticeDetail',
+        'Check the {{distro}} host in Settings, then choose Check again.',
+        { distro }
+      )
+  }
+}
+
+/** Shows each record's notice once (by id), and takes down any main no longer holds. */
+export function showWslAutoMoveNotices(records: Iterable<WslMoveOrchestratorRecord>): void {
+  const current = new Set<string>()
+  for (const record of records) {
+    const notice = wslMoveVisibleNotice(record)
+    if (!notice) {
+      continue
+    }
+    const { distro } = record
+    const id = `${NOTICE_ID}${distro.toLowerCase()}`
+    current.add(id)
+    const { title, description } = noticeText(record, notice)
+    toast(title, {
+      id,
+      description,
+      duration: Infinity,
+      action: {
+        label: translate('wslMove.orchestrator.autoMovedNoticeOk', 'OK'),
+        onClick: () => seen(distro)
+      },
+      onDismiss: () => seen(distro)
+    })
+  }
+  for (const id of shown) {
+    if (!current.has(id)) {
+      toast.dismiss(id)
+    }
+  }
+  shown.clear()
+  for (const id of current) {
+    shown.add(id)
   }
 }

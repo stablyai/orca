@@ -72,13 +72,12 @@ export function withWslMoveUserListEdits(
   next: WslMoveOrchestratorRecord,
   seen?: WslMoveOrchestratorRecord
 ): WslMoveOrchestratorRecord {
-  const notice = next.autoMoveNotice
   const dismissed =
-    notice !== undefined &&
+    next.notice !== undefined &&
     current !== undefined &&
-    !current.autoMoveNotice &&
-    seen?.autoMoveNotice?.migrationId === notice.migrationId
-  const kept = dismissed ? withoutAutoMoveNotice(next) : next
+    !current.notice &&
+    JSON.stringify(seen?.notice) === JSON.stringify(next.notice)
+  const kept = dismissed ? withoutNotice(next) : next
   if (!current?.newDistroProjects) {
     return kept
   }
@@ -86,8 +85,8 @@ export function withWslMoveUserListEdits(
   return withWslMoveNewDistroProjects(marked, kept.newDistroProjects?.projects ?? [])
 }
 
-function withoutAutoMoveNotice(record: WslMoveOrchestratorRecord): WslMoveOrchestratorRecord {
-  const { autoMoveNotice: _dismissed, ...rest } = record
+function withoutNotice(record: WslMoveOrchestratorRecord): WslMoveOrchestratorRecord {
+  const { notice: _dismissed, ...rest } = record
   return rest
 }
 
@@ -96,9 +95,9 @@ export function withWslMoveAutoMoveNoticeConfirmed(
   record: WslMoveOrchestratorRecord,
   finishedMigrationId: string | undefined
 ): WslMoveOrchestratorRecord {
-  const notice = record.autoMoveNotice
-  return notice?.pending && notice.migrationId === finishedMigrationId
-    ? { ...record, autoMoveNotice: { migrationId: notice.migrationId } }
+  const { notice } = record
+  return notice?.kind === 'moved' && notice.pending && notice.migrationId === finishedMigrationId
+    ? { ...record, notice: { kind: 'moved', migrationId: notice.migrationId } }
     : record
 }
 

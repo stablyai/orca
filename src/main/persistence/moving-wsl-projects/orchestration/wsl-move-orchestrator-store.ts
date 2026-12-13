@@ -54,7 +54,8 @@ const stateSchema = lazyZodSchema(() =>
       kind: z.literal('backoff'),
       nextAttemptAt: z.number(),
       reason: z.string(),
-      waits: z.number().int().nonnegative().optional()
+      waits: z.number().int().nonnegative().optional(),
+      retries: z.number().int().nonnegative().optional().catch(undefined)
     }),
     z.object({
       kind: z.literal('parked'),
@@ -122,8 +123,18 @@ const recordSchema = lazyZodSchema(() =>
       .optional()
       .catch(undefined),
     retakeAutomations: z.array(z.string()).max(1_000).optional().catch(undefined),
-    autoMoveNotice: z
-      .object({ migrationId: z.string(), pending: z.literal(true).optional() })
+    notice: z
+      .discriminatedUnion('kind', [
+        z.object({
+          kind: z.literal('moved'),
+          migrationId: z.string(),
+          pending: z.literal(true).optional()
+        }),
+        z.object({
+          kind: z.literal('needs-attention'),
+          reason: z.enum(['attempts-exhausted', 'path-conflict'])
+        })
+      ])
       .optional()
       .catch(undefined),
     newDistroProjects: z

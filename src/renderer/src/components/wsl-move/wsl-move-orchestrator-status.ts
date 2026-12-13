@@ -9,7 +9,8 @@ import { translate } from '@/i18n/i18n'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorParkedToast } from './wsl-move-orchestrator-copy'
 import { refreshWslMoveHostCatalogs } from './wsl-move-host-catalog-refresh'
-import { isWslAutoMoveUnseen, showWslAutoMoveNotices } from './wsl-move-auto-move-notice'
+import { showWslAutoMoveNotices } from './wsl-move-auto-move-notice'
+import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
 
 /** `choicesLoaded`: main read the saved choices, so a missing record means none, not one unread. */
 type StatusState = { records: Record<string, WslMoveOrchestratorRecord>; choicesLoaded: boolean }
@@ -50,8 +51,11 @@ function announce(
     if (record.state.kind === before) {
       continue
     }
-    // Orca's own move has a notice that stays until dismissed instead.
-    if (record.state.kind === 'done' && !isWslAutoMoveUnseen(record)) {
+    // Orca's own moves have a notice that stays until dismissed instead.
+    if (wslMoveVisibleNotice(record)) {
+      continue
+    }
+    if (record.state.kind === 'done') {
       toast.success(
         translate('wslMove.orchestrator.doneToast', 'Projects moved to the {{distro}} host', {
           distro: record.distro

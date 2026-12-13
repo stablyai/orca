@@ -58,7 +58,8 @@ export type WslMoveOrchestratorState =
   /** The move may have reached the host; it resumes when the host answers. */
   | { kind: 'waiting-for-host'; migrationId: string }
   /** `waits`: uncounted checks so far (an earlier move still settling), for their cap. */
-  | { kind: 'backoff'; nextAttemptAt: number; reason: string; waits?: number }
+  /** `retries`: failures that paused nothing, which back off on their own and never park. */
+  | { kind: 'backoff'; nextAttemptAt: number; reason: string; waits?: number; retries?: number }
   | {
       kind: 'parked'
       reason: WslMoveOrchestratorParkReason
@@ -133,12 +134,17 @@ export type WslMoveOrchestratorRecord = {
    */
   retakeAutomations?: string[]
   /**
-   * Orca's own move (Stage 2) committed: the window says what moved until the user dismisses it,
-   * whatever state the distro reaches since. `pending`: the move may have reached the host, so
-   * the notice waits until its journal shows it committed.
+   * What Orca's own moves (Stage 2) did while the user was away, shown until they dismiss it,
+   * whatever state the distro reaches since.
    */
-  autoMoveNotice?: { migrationId: string; pending?: true }
+  notice?: WslMoveOrchestratorNotice
 }
+
+export type WslMoveOrchestratorNotice =
+  /** It moved the distro's projects. `pending`: it may have reached the host; shown once committed. */
+  | { kind: 'moved'; migrationId: string; pending?: true }
+  /** It stopped for good and needs the user. */
+  | { kind: 'needs-attention'; reason: 'attempts-exhausted' | 'path-conflict' }
 
 /** One moved project a replaced distro's host could not re-take. */
 export type WslMoveNewDistroProject = {

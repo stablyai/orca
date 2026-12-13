@@ -10,30 +10,23 @@ import type {
   WslMoveOrchestratorTrigger
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { parkedMayStart, withNewBuildRetrySpent } from './wsl-move-orchestrator-park'
+import {
+  failedAttempt,
+  WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS,
+  WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
+  WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS
+} from './wsl-move-orchestrator-failures'
+import { withWslMoveOwnMoveNotice } from './wsl-move-orchestrator-notice'
 import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
 
-/**
- * Delay after failed automatic attempt n; the attempt after the last delay parks if it fails.
- * Every attempt sleeps the user's terminals, so the count is in total, never per build.
- */
-export const WSL_MOVE_ORCHESTRATOR_BACKOFF_MS = [30 * 60_000, 6 * 60 * 60_000] as const
-export const WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS = WSL_MOVE_ORCHESTRATOR_BACKOFF_MS.length + 1
-export const WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS = 7 * 24 * 60 * 60_000
-/** Timer re-checks of a deferred move; after the last, it waits for a wake or the user. */
-export const WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS = [60_000, 5 * 60_000, 30 * 60_000] as const
-/** Waiting that is not a failed attempt, retried without costing one. */
-export const WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS = 5 * 60_000
-/**
- * Uncounted checks before the distro parks as stuck: a day of the app running at 5-minute
- * spacing. Counted, not timed, so days with the app closed never park a distro on launch.
- */
-export const WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT =
-  (24 * 60 * 60_000) / WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS
-/**
- * Refusals that say nothing about this move: the window could not be asked for its panes, or an
- * earlier move of the distro is still finishing (desktop rewrite, retention, recovery).
- */
-const UNCOUNTED_FAILURES = new Set(['wsl_move_window_unavailable', 'wsl_move_already_in_flight'])
+export {
+  WSL_MOVE_ORCHESTRATOR_BACKOFF_MS,
+  WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS,
+  WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
+  WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS,
+  WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS,
+  WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT
+} from './wsl-move-orchestrator-failures'
 
 export function newWslMoveOrchestratorRecord(
   distro: string,
@@ -117,20 +110,11 @@ export function withWslMoveOrchestratorState(
   changes: Partial<
     Pick<
       WslMoveOrchestratorRecord,
-      'attempts' | 'appVersion' | 'answer' | 'userAsked' | 'userAskedAt' | 'autoMoveNotice'
+      'attempts' | 'appVersion' | 'answer' | 'userAsked' | 'userAskedAt' | 'notice'
     >
   > = {}
 ): WslMoveOrchestratorRecord {
   return withUserAskSettled({ ...record, ...changes, state, updatedAt: now })
-}
-
-/** Orca's own move tells the user what moved; the user's own move needs no notice. */
-function ownMoveNotice(
-  record: WslMoveOrchestratorRecord,
-  context: { trigger: WslMoveOrchestratorTrigger },
-  notice: NonNullable<WslMoveOrchestratorRecord['autoMoveNotice']>
-): Pick<WslMoveOrchestratorRecord, 'autoMoveNotice'> {
-  return context.trigger !== 'user' && !record.userAsked ? { autoMoveNotice: notice } : {}
 }
 
 /** A done distro whose wait (if any) is over; unchanged when it was not waiting. */
@@ -142,79 +126,17 @@ function settledDone(record: WslMoveOrchestratorRecord, now: number): WslMoveOrc
   return withWslMoveOrchestratorState(record, { kind: 'done', migrationId: state.migrationId }, now)
 }
 
-/** Waiting costs no attempt, but it is re-checked and capped, so a stuck move cannot hide. */
-function uncountedWait(
-  record: WslMoveOrchestratorRecord,
-  reason: string,
-  now: number
-): WslMoveOrchestratorRecord {
-  const { state } = record
-  const waits =
-    ((state.kind === 'backoff' || state.kind === 'done') && state.waits !== undefined
-      ? state.waits
-      : 0) + 1
-  if (waits >= WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT) {
-    return withWslMoveOrchestratorState(record, { kind: 'parked', reason: 'stuck' }, now)
-  }
-  const nextAt = now + WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS
-  // A finished distro stays done; new projects behind its settling move are re-checked.
-  return withWslMoveOrchestratorState(
-    record,
-    state.kind === 'done'
-      ? { kind: 'done', migrationId: state.migrationId, nextCheckAt: nextAt, waits }
-      : { kind: 'backoff', nextAttemptAt: nextAt, reason, waits },
-    now
-  )
-}
-
-function failedAttempt(
-  record: WslMoveOrchestratorRecord,
-  reason: string,
-  now: number,
-  appVersion: string
-): WslMoveOrchestratorRecord {
-  if (UNCOUNTED_FAILURES.has(reason)) {
-    return uncountedWait(record, reason, now)
-  }
-  // In total: a new build does not start a fresh count (only a success or the user's Retry does).
-  const attempts = record.attempts + 1
-  const counted = { attempts, appVersion }
-  // One retry, then the host waits for a newer build: from a backoff, or after a new version.
-  const updateStillRequired =
-    reason === 'wsl_move_host_update_required' &&
-    ((record.state.kind === 'backoff' && record.state.reason === reason) ||
-      (record.state.kind === 'parked' && record.state.reason === 'host-update-required'))
-  if (updateStillRequired) {
-    return withWslMoveOrchestratorState(
-      record,
-      { kind: 'parked', reason: 'host-update-required' },
-      now,
-      counted
-    )
-  }
-  if (attempts >= WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS) {
-    return withWslMoveOrchestratorState(
-      record,
-      { kind: 'parked', reason: 'attempts-exhausted' },
-      now,
-      counted
-    )
-  }
-  const delay = WSL_MOVE_ORCHESTRATOR_BACKOFF_MS[attempts - 1]
-  return withWslMoveOrchestratorState(
-    record,
-    { kind: 'backoff', nextAttemptAt: now + delay, reason },
-    now,
-    counted
-  )
-}
-
 /**
  * The record after a preview or move result. `start` marks the move running; the caller runs it
  * and applies its result next.
  */
 export const applyWslMoveOutcome: typeof outcomeRecord = (record, outcome, context) =>
-  withNewBuildRetrySpent(record, outcomeRecord(record, outcome, context), context.appVersion)
+  withWslMoveOwnMoveNotice(
+    record,
+    withNewBuildRetrySpent(record, outcomeRecord(record, outcome, context), context.appVersion),
+    outcome,
+    context
+  )
 
 function outcomeRecord(
   record: WslMoveOrchestratorRecord,
@@ -223,8 +145,8 @@ function outcomeRecord(
     now: number
     appVersion: string
     trigger: WslMoveOrchestratorTrigger
-    /** The move's own result, after its pause: an export refusal then slept terminals. */
-    fromStart?: boolean
+    /** The move's own result, and it paused the user's terminals: only that spends an attempt. */
+    paused?: boolean
   }
 ): WslMoveOrchestratorRecord {
   const { now, appVersion } = context
@@ -254,7 +176,7 @@ function outcomeRecord(
       )
     }
     case 'transient':
-      return failedAttempt(record, outcome.reason, now, appVersion)
+      return failedAttempt(record, outcome.reason, now, appVersion, context.paused === true)
     case 'parked':
       return outcome.reason === 'not-now'
         ? withWslMoveOrchestratorState(
@@ -273,7 +195,7 @@ function outcomeRecord(
             },
             now,
             // Refused after the move slept the user's terminals: an attempt, counted in total.
-            context.fromStart && outcome.reason === 'export-incomplete'
+            context.paused && outcome.reason === 'export-incomplete'
               ? { attempts: record.attempts + 1, appVersion }
               : {}
           )
@@ -281,19 +203,14 @@ function outcomeRecord(
       return withWslMoveOrchestratorState(
         record,
         { kind: 'waiting-for-host', migrationId: outcome.migrationId },
-        now,
-        ownMoveNotice(record, context, { migrationId: outcome.migrationId, pending: true })
+        now
       )
     case 'done':
       return withWslMoveOrchestratorState(
         record,
         { kind: 'done', migrationId: outcome.migrationId },
         now,
-        {
-          attempts: 0,
-          appVersion,
-          ...ownMoveNotice(record, context, { migrationId: outcome.migrationId })
-        }
+        { attempts: 0, appVersion }
       )
   }
 }

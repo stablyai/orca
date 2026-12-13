@@ -58,7 +58,8 @@ import {
   requestSleptPanes
 } from './wsl-move-orchestrator-slept-panes'
 import { wslHostRemovalPending } from './wsl-move-host-connect'
-import { isWslMoveUserAway } from './wsl-move-user-away'
+import { wslMoveUserPresence } from './wsl-move-user-away'
+import { runWslMoveNotingPause } from './wsl-move-orchestrator-paused-start'
 import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import {
   currentWslMoveOrchestrator,
@@ -166,7 +167,7 @@ function createOrchestrator(
       (await getWslHostService()?.recordForEnvironment(defaultWslOrcadEnvironmentId(distro))) !=
       null,
     isHostReady,
-    userAway: isWslMoveUserAway,
+    presence: wslMoveUserPresence,
     preview: async (distro, userAsked) =>
       previewWslMove(
         driverDeps(),
@@ -180,8 +181,10 @@ function createOrchestrator(
         return { outcome: 'refused', code: 'wsl_move_cancelled' }
       }
       await prepare?.()
-      return runTrackedWslMove(driverDeps(), initiator, (deps) =>
-        moveProjectsToWslHost(deps, { distro, sleptPanes, ...fromPreview })
+      return runWslMoveNotingPause(driverDeps(), (deps) =>
+        runTrackedWslMove(deps, initiator, (tracked) =>
+          moveProjectsToWslHost(tracked, { distro, sleptPanes, ...fromPreview })
+        )
       )
     },
     finishedMove: (distro) => finishedWslMove(userDataPath, distro),
@@ -200,8 +203,8 @@ function createOrchestrator(
       timer.unref?.()
       return () => clearTimeout(timer)
     },
-    track: (trigger, record, cause) =>
-      trackWslMoveOrchestrator(wslMoveOrchestratorEventProps(trigger, record, cause)),
+    track: (trigger, record, cause, event) =>
+      trackWslMoveOrchestrator(wslMoveOrchestratorEventProps(trigger, record, cause, event)),
     publish,
     runAsUserAct: runAsWslUserAct
   })

@@ -1,10 +1,11 @@
 // Stage 2's own move sleeps the user's terminals, so it runs only when they are away.
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('electron', () => ({ powerMonitor: { getSystemIdleTime: () => 0 } }))
+vi.mock('electron', () => ({ powerMonitor: { getSystemIdleTime: () => 0, on: () => {} } }))
 vi.mock('../ui', () => ({ getTrustedUIRendererWindow: () => null }))
 
-const { WSL_MOVE_AUTO_IDLE_SECONDS, wslMoveUserAwayFrom } = await import('./wsl-move-user-away')
+const { WSL_MOVE_AUTO_IDLE_SECONDS, WSL_MOVE_RESUME_GRACE_MS, wslMovePresenceFrom } =
+  await import('./wsl-move-user-away')
 
 const window = (state: { minimized?: boolean; visible?: boolean; destroyed?: boolean } = {}) => ({
   isDestroyed: () => state.destroyed === true,
@@ -14,24 +15,29 @@ const window = (state: { minimized?: boolean; visible?: boolean; destroyed?: boo
 
 describe('whether the user is away', () => {
   it('is away once idle for the threshold, even with the window in front', () => {
-    expect(wslMoveUserAwayFrom(() => WSL_MOVE_AUTO_IDLE_SECONDS - 1, window())).toBe(false)
-    expect(wslMoveUserAwayFrom(() => WSL_MOVE_AUTO_IDLE_SECONDS, window())).toBe(true)
-    expect(wslMoveUserAwayFrom(() => WSL_MOVE_AUTO_IDLE_SECONDS * 6, window())).toBe(true)
+    expect(wslMovePresenceFrom(() => WSL_MOVE_AUTO_IDLE_SECONDS - 1, window(), null)).toBe('active')
+    expect(wslMovePresenceFrom(() => WSL_MOVE_AUTO_IDLE_SECONDS, window(), null)).toBe('away')
   })
 
   it('is away while the window is minimized, hidden, destroyed or missing', () => {
-    expect(wslMoveUserAwayFrom(() => 0, window({ minimized: true }))).toBe(true)
-    expect(wslMoveUserAwayFrom(() => 0, window({ visible: false }))).toBe(true)
-    expect(wslMoveUserAwayFrom(() => 0, window({ destroyed: true }))).toBe(true)
-    expect(wslMoveUserAwayFrom(() => 0, null)).toBe(true)
+    expect(wslMovePresenceFrom(() => 0, window({ minimized: true }), null)).toBe('away')
+    expect(wslMovePresenceFrom(() => 0, window({ visible: false }), null)).toBe('away')
+    expect(wslMovePresenceFrom(() => 0, window({ destroyed: true }), null)).toBe('away')
+    expect(wslMovePresenceFrom(() => 0, null, null)).toBe('away')
   })
 
   it('reads an idle time the OS cannot give as present', () => {
     const throws = () => {
       throw new Error('unsupported')
     }
-    expect(wslMoveUserAwayFrom(throws, window())).toBe(false)
-    expect(wslMoveUserAwayFrom(() => Number.NaN, window())).toBe(false)
-    expect(wslMoveUserAwayFrom(() => 0, window())).toBe(false)
+    expect(wslMovePresenceFrom(throws, window(), null)).toBe('idle-unreadable')
+    expect(wslMovePresenceFrom(() => Number.NaN, window(), null)).toBe('idle-unreadable')
+    expect(wslMovePresenceFrom(() => 0, window(), null)).toBe('active')
+  })
+
+  it('distrusts an idle time that may still count the sleep the computer just woke from', () => {
+    const slept = () => 8 * 60 * 60
+    expect(wslMovePresenceFrom(slept, window(), 1_000)).toBe('resumed')
+    expect(wslMovePresenceFrom(slept, window(), WSL_MOVE_RESUME_GRACE_MS)).toBe('away')
   })
 })
