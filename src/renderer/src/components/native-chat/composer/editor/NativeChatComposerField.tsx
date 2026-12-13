@@ -1,15 +1,12 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { notifyNativeChatComposerState } from '../focus/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
-import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
-import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { useAppStore } from '@/store/index'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
-import { useNativeChatPlanMode } from '../controls/NativeChatComposerPlanChip'
-import { handleNativeChatPlanModeShortcut } from './native-chat-plan-mode-shortcut'
+import { useNativeChatComposerKeyboard } from './use-native-chat-composer-keyboard'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
 import { NativeChatReplyStrip } from '../reply/NativeChatReplyStrip'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
@@ -21,10 +18,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 import { imeComposedSegment } from '@/lib/text-input/ime/ime-composed-segment'
-import {
-  acceptNativeChatPromptSuggestion,
-  insertNativeChatPromptSuggestion
-} from './native-chat-prompt-suggestion-accept'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
 
@@ -129,65 +122,29 @@ export function NativeChatComposerField({
     onDraftChange(value, input)
   })
   const editorSelect = useLatestHandler(onTextareaSelect)
-  // An open picker takes Tab first; another mode's hint outranks the suggestion.
-  const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
-  const placeholderSuggestion =
-    !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
-      ? suggestion
-      : undefined
-  // A disabled box already dims to half, so its hint keeps the faint tone.
-  const showsIdleHint =
-    idleHint != null &&
-    !disabled &&
-    !launchPrompt &&
-    !editSession &&
-    !goalMode?.active &&
-    placeholderHint == null &&
-    suggestion == null
-  // Stable so the memoized option pickers keep their identity.
-  const focusComposer = useCallback(() => textareaRef.current?.focus(), [textareaRef])
-  const planMode = useNativeChatPlanMode({
-    surface: sessionOptionsSurface,
-    snapshot: sessionOptionsSnapshot,
-    focusComposer
-  })
-  const keybindings = useAppStore((state) => state.keybindings)
-  const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (imeEnterGesture.ownsKeyDown(event)) {
-      return
-    }
-    const canTogglePlan =
-      agent === 'codex' &&
-      !launchPrompt &&
-      !editSession &&
-      !goalMode?.active &&
-      !disabled &&
-      autocomplete.mode === 'none' &&
-      !imeEnterGesture.isComposing()
-    if (
-      canTogglePlan &&
-      planMode?.canToggle &&
-      handleNativeChatPlanModeShortcut(event, planMode.toggle, getShortcutPlatform(), keybindings)
-    ) {
-      return
-    }
-    if (
-      !acceptNativeChatPromptSuggestion(
-        event,
-        placeholderSuggestion,
-        textareaRef.current,
-        imeEnterGesture.isComposing
-      )
-    ) {
-      onKeyDown(event)
-    }
-  })
-  const acceptSuggestion = useLatestHandler(() => {
-    insertNativeChatPromptSuggestion(
-      placeholderSuggestion,
-      textareaRef.current,
-      imeEnterGesture.isComposing
-    )
+  const {
+    editorKeyDownCapture,
+    acceptSuggestion,
+    focusComposer,
+    planMode,
+    placeholderSuggestion,
+    showsIdleHint,
+    suggestion
+  } = useNativeChatComposerKeyboard({
+    agent,
+    autocomplete,
+    disabled,
+    editSession,
+    goalMode,
+    idleHint,
+    imeEnterGesture,
+    launchPrompt,
+    onKeyDown,
+    placeholderHint,
+    promptSuggestion,
+    sessionOptionsSnapshot,
+    sessionOptionsSurface,
+    textareaRef
   })
   const editorBlur = useLatestHandler(() => {
     const compositionWasActive = imeEnterGesture.isComposing()
