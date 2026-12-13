@@ -19,6 +19,8 @@ import {
 } from './plugin-workspace-projection'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
+import { pluginStatusBarMenuCommandIds } from '../../../../shared/plugins/contributions/plugin-status-bar-menu'
+import { PluginHostCallError } from './plugin-host-call-scope'
 
 export type PluginRuntimeDelegate = {
   resolveActiveWorktreeContext(): Promise<{
@@ -64,6 +66,8 @@ export function bindPluginHostServices(input: {
   editorTypography?: PluginEditorTypographySource | null
   /** Ids of the calling plugin's `contributes.statusBarItems`, and its install's revision. */
   declaredStatusBarItemIds?: readonly string[]
+  /** Ids of the calling plugin's `contributes.commands`, which a status bar menu row may run. */
+  declaredCommandIds?: readonly string[]
   statusBarRevision?: string
 }): PluginHostServices {
   const declared = new Map((input.declaredSettings ?? []).map((setting) => [setting.key, setting]))
@@ -75,7 +79,12 @@ export function bindPluginHostServices(input: {
     confirm: input.desktop?.confirm ?? null,
     panels: input.panels ?? null,
     statusBar: input.statusBar
-      ? statusBarServices(input.statusBar, input.declaredStatusBarItemIds, input.statusBarRevision)
+      ? statusBarServices(
+          input.statusBar,
+          input.declaredStatusBarItemIds,
+          input.declaredCommandIds,
+          input.statusBarRevision
+        )
       : null,
     runtimeRpc: delegate.callRuntime ?? null,
     renderer: input.renderer ?? null,
@@ -148,13 +157,22 @@ export function bindPluginHostServices(input: {
 function statusBarServices(
   state: PluginStatusBarState,
   declaredIds: readonly string[] = [],
+  commandIds: readonly string[] = [],
   revision = ''
 ): NonNullable<PluginHostServices['statusBar']> {
   const declared = new Set(declaredIds)
+  const commands = new Set(commandIds)
   return {
     update: (pluginKey, itemId, patch) => {
       if (!declared.has(itemId)) {
         return false
+      }
+      const unknown = pluginStatusBarMenuCommandIds(patch.menu).find((id) => !commands.has(id))
+      if (unknown !== undefined) {
+        throw new PluginHostCallError(
+          'invalid_params',
+          `menu: no contributes.commands entry is named ${unknown}`
+        )
       }
       state.update(pluginKey, revision, itemId, patch)
       return true

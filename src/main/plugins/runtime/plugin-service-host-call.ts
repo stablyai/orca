@@ -138,6 +138,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
             declaredStatusBarItemIds: plugin?.manifest.contributes.statusBarItems.map(
               (item) => item.id
             ),
+            declaredCommandIds: plugin?.manifest.contributes.commands.map((command) => command.id),
             statusBarRevision: plugin ? pluginStatusBarRevision(plugin) : undefined
           })
         : null,

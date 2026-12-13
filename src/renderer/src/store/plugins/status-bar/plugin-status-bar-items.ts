@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import type { PluginStatusBarItemAlignment } from '../../../../../shared/plugins/contributions/plugin-status-bar-item-contribution'
 import type { PluginStatusBarOverrides } from '../../../../../shared/plugins/contributions/plugin-status-bar-state'
+import type { PluginStatusBarMenuEntry } from '../../../../../shared/plugins/contributions/plugin-status-bar-menu'
 import type { PluginDeclarativeTone } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
 import {
   fromPlugin,
@@ -14,6 +15,20 @@ import {
 } from '../catalog/plugin-contribution-catalog'
 import type { Translate } from '../../../i18n/use-translate'
 
+export type ActivePluginStatusBarMenuEntry =
+  | { kind: 'separator'; key: string }
+  | {
+      kind: 'row'
+      key: string
+      label: string
+      detail?: string
+      icon?: string
+      tone: PluginDeclarativeTone
+      disabled: boolean
+      /** Null: a note, or a command the plugin no longer contributes. */
+      command: ActivePluginCommand | null
+    }
+
 /** A status bar item of an enabled plugin, with its worker's changes applied. */
 export type ActivePluginStatusBarItem = {
   key: string
@@ -24,6 +39,9 @@ export type ActivePluginStatusBarItem = {
   tone: PluginDeclarativeTone
   tooltip: string
   command: ActivePluginCommand | null
+  /** Rows of the menu a press opens instead of running `command`; empty: no menu. */
+  menu: ActivePluginStatusBarMenuEntry[]
+  menuTitle?: string
 }
 
 /** Mirrors main's snapshot of `statusBar.update` changes. */
@@ -45,6 +63,29 @@ function watchPluginStatusBar(): void {
     .then((overrides) => usePluginStatusBarStore.setState({ overrides }))
     // Why ignored: an older host has no runtime changes; items keep their manifest values.
     .catch(() => undefined)
+}
+
+function resolveMenu(
+  plugin: PluginHostListEntry,
+  entries: readonly PluginStatusBarMenuEntry[] | undefined,
+  pluginNames: ReadonlyMap<string, string>
+): ActivePluginStatusBarMenuEntry[] {
+  return (entries ?? []).map((entry, index) => {
+    if (!('id' in entry)) {
+      return { kind: 'separator', key: `separator-${index}` }
+    }
+    const command = plugin.commands.find((candidate) => candidate.id === entry.command)
+    return {
+      kind: 'row',
+      key: entry.id,
+      label: entry.label,
+      ...(entry.detail ? { detail: entry.detail } : {}),
+      ...(entry.icon ? { icon: entry.icon } : {}),
+      tone: entry.tone ?? 'neutral',
+      disabled: entry.disabled === true,
+      command: command ? fromPlugin(plugin, command, pluginNames) : null
+    }
+  })
 }
 
 export function collectPluginStatusBarItems(
@@ -71,7 +112,9 @@ export function collectPluginStatusBarItems(
           alignment: declared.alignment ?? 'right',
           tone: item.tone ?? 'neutral',
           tooltip: item.tooltip || pluginName,
-          command: command ? fromPlugin(plugin, command, pluginNames) : null
+          command: command ? fromPlugin(plugin, command, pluginNames) : null,
+          menu: resolveMenu(plugin, item.menu, pluginNames),
+          ...(item.menuTitle ? { menuTitle: item.menuTitle } : {})
         }
       ]
     })

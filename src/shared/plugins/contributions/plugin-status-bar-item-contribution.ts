@@ -5,6 +5,7 @@ import { pluginCommandIdSchema, pluginIdSchema } from '../manifest/plugin-manife
 import { pluginFieldDoc } from '../manifest/plugin-schema-field-docs'
 import { PLUGIN_DECLARATIVE_TONES } from '../declarative/plugin-declarative-prop-schemas'
 import { PLUGIN_PANEL_ICONS } from './plugin-panel-contribution'
+import { pluginStatusBarMenuSchema, pluginStatusBarMenuTitleSchema } from './plugin-status-bar-menu'
 
 /** First release that reads `contributes.statusBarItems` and `statusBar.update`. */
 export const PLUGIN_STATUS_BAR_SINCE = '1.4.248'
@@ -80,7 +81,14 @@ export type PluginStatusBarItemContribution = z.infer<typeof pluginStatusBarItem
 export const pluginStatusBarItemPatchSchema = lazyZodSchema(() =>
   z.strictObject({
     ...pluginStatusBarItemDisplayFields,
-    visible: z.boolean().optional()
+    visible: z.boolean().optional(),
+    menu: pluginStatusBarMenuSchema.optional().meta({
+      description:
+        'Rows of a menu that opens when the item is pressed instead of running its `command`; each row runs a command of this plugin. An empty list removes the menu. Host API 1.11.'
+    }),
+    menuTitle: pluginStatusBarMenuTitleSchema
+      .optional()
+      .meta({ description: 'Heading shown above the menu rows. Host API 1.11.' })
   })
 )
 export type PluginStatusBarItemPatch = z.infer<typeof pluginStatusBarItemPatchSchema>

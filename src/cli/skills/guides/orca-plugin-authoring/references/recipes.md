@@ -69,7 +69,11 @@ runs `command`, one of the plugin's own `contributes.commands`. Items sit on the
 `"alignment": "left"` (`engines.orca` `>=1.4.300`) to put one at the left edge, before the usage
 meters. From a worker, change it with
 `orca.host.call('statusBar.update', { id, text, tone, tooltip, visible })`; fields you leave out
-keep their value and `visible: false` hides it. Bind a key to the same command with
+keep their value and `visible: false` hides it. To open a menu when the item is pressed, pass
+`menu: [{ id, label, detail?, icon?, tone?, command?, disabled? }, { separator: true }]` (up to 16
+entries, host API 1.11, `engines.orca` `>=1.4.309`) and optionally `menuTitle`; each row runs a command
+from `contributes.commands`, a row without `command` is a note, and `menu: []` restores the item's
+own `command`. Bind a key to the same command with
 `contributes.keybindings` (`{ "command", "key": "Mod+Shift+K" }`).
 `ORCA plugin shot <plugin-key> --status-bar` saves a PNG of the status bar with the item drawn.
 

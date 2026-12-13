@@ -22,6 +22,7 @@ import {
   type ActivePluginStatusBarItem
 } from '@/store/plugins/status-bar/plugin-status-bar-items'
 import type { PluginStatusBarItemAlignment } from '../../../../../shared/plugins/contributions/plugin-status-bar-item-contribution'
+import { PluginStatusBarMenu } from './PluginStatusBarMenu'
 import { attachSidewaysWheel } from '../../tab-bar/strip/tab-strip-scroll-metrics'
 
 const ITEM_CLASS =
@@ -58,31 +59,45 @@ function PluginStatusBarItem({
       {item.text !== undefined ? <span className="text-[11px]">{item.text}</span> : null}
     </>
   )
+  if (item.menu.length) {
+    return (
+      <PluginStatusBarMenu item={item} tooltip={item.tooltip}>
+        <button
+          type="button"
+          className={ITEM_CLASS}
+          data-tone={item.tone}
+          data-pressable="true"
+          aria-label={item.text ? `${item.text}, ${item.tooltip}` : item.tooltip}
+        >
+          {content}
+        </button>
+      </PluginStatusBarMenu>
+    )
+  }
+  const trigger = item.command ? (
+    <button
+      type="button"
+      className={ITEM_CLASS}
+      data-tone={item.tone}
+      data-pressable={unavailable ? 'false' : 'true'}
+      aria-disabled={unavailable ? true : undefined}
+      aria-label={item.text ? `${item.text}, ${tooltip}` : tooltip}
+      onClick={() => {
+        if (!unavailable) {
+          runItemCommand(item)
+        }
+      }}
+    >
+      {content}
+    </button>
+  ) : (
+    <span className={ITEM_CLASS} data-tone={item.tone} aria-label={item.tooltip}>
+      {content}
+    </span>
+  )
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        {item.command ? (
-          <button
-            type="button"
-            className={ITEM_CLASS}
-            data-tone={item.tone}
-            data-pressable={unavailable ? 'false' : 'true'}
-            aria-disabled={unavailable ? true : undefined}
-            aria-label={item.text ? `${item.text}, ${tooltip}` : tooltip}
-            onClick={() => {
-              if (!unavailable) {
-                runItemCommand(item)
-              }
-            }}
-          >
-            {content}
-          </button>
-        ) : (
-          <span className={ITEM_CLASS} data-tone={item.tone} aria-label={item.tooltip}>
-            {content}
-          </span>
-        )}
-      </TooltipTrigger>
+      <TooltipTrigger asChild>{trigger}</TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         {tooltip}
       </TooltipContent>
