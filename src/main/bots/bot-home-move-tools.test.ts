@@ -26,25 +26,28 @@ async function fixture() {
   return { root, home }
 }
 
-it('rebases equivalent dot path spellings while preserving symlink parent traversal', async () => {
-  const { root, home } = await fixture()
-  await mkdir(join(root, 'external', 'child'), { recursive: true })
-  await symlink(join(root, 'external', 'child'), join(home, 'alias'), 'dir')
-  const command = `${root}//./a/tool`
-  await writeFile(join(home, 'tool'), 'fixture')
-  await writeFile(
-    botToolsPath(home),
-    JSON.stringify({
-      servers: [{ name: 'local', command, args: [`${home}/alias/../external-tool`] }]
-    })
-  )
-  const moved = join(root, 'after')
-  await rename(home, moved)
-  await rebaseMovedBotTools(moved, home, moved)
-  const server = JSON.parse(await readFile(botToolsPath(moved), 'utf8')).servers[0]
-  expect(await readFile(server.command, 'utf8')).toBe('fixture')
-  expect(server.args).toEqual([`${moved}/alias/../external-tool`])
-})
+it.skipIf(process.platform === 'win32')(
+  'rebases equivalent dot path spellings while preserving symlink parent traversal',
+  async () => {
+    const { root, home } = await fixture()
+    await mkdir(join(root, 'external', 'child'), { recursive: true })
+    await symlink(join(root, 'external', 'child'), join(home, 'alias'), 'dir')
+    const command = `${root}//./a/tool`
+    await writeFile(join(home, 'tool'), 'fixture')
+    await writeFile(
+      botToolsPath(home),
+      JSON.stringify({
+        servers: [{ name: 'local', command, args: [`${home}/alias/../external-tool`] }]
+      })
+    )
+    const moved = join(root, 'after')
+    await rename(home, moved)
+    await rebaseMovedBotTools(moved, home, moved)
+    const server = JSON.parse(await readFile(botToolsPath(moved), 'utf8')).servers[0]
+    expect(await readFile(server.command, 'utf8')).toBe('fixture')
+    expect(server.args).toEqual([`${moved}/alias/../external-tool`])
+  }
+)
 
 it('refuses prospective tools that exceed saved schema limits before changing the file or folder', async () => {
   const { root, home } = await fixture()
@@ -79,5 +82,49 @@ it('preserves extra command fields on HTTP tools', async () => {
   await writeFile(botToolsPath(home), text)
   await assertMovableToolsPath(home, join(root, 'after'))
   await rebaseMovedBotTools(home, home, join(root, 'after'))
+  expect(await readFile(botToolsPath(home), 'utf8')).toBe(text)
+})
+
+it('rebases physical and registered tool paths through a linked root and rollback', async () => {
+  const { root, home } = await fixture()
+  const linked = join(root, 'linked')
+  await symlink(root, linked, process.platform === 'win32' ? 'junction' : 'dir')
+  const registered = join(linked, 'a')
+  const destination = join(linked, 'after')
+  const physicalDestination = join(root, 'after')
+  const text = JSON.stringify({
+    servers: [
+      {
+        name: 'local',
+        command: join(home, 'tool'),
+        args: [join(registered, 'data'), join(root, 'a-other', 'keep')]
+      }
+    ]
+  })
+  await writeFile(join(home, 'tool'), 'fixture')
+  await writeFile(botToolsPath(home), text)
+  await assertMovableToolsPath(registered, destination)
+  await rename(registered, destination)
+  await rebaseMovedBotTools(destination, registered, destination)
+  const moved = JSON.parse(await readFile(botToolsPath(destination), 'utf8')).servers[0]
+  expect(moved.command).toBe(join(physicalDestination, 'tool'))
+  expect(moved.args).toEqual([join(destination, 'data'), join(root, 'a-other', 'keep')])
+  expect(await readFile(moved.command, 'utf8')).toBe('fixture')
+  await rebaseMovedBotTools(destination, registered, destination)
+  await rename(destination, registered)
+  await rebaseMovedBotTools(registered, destination, registered)
+  expect(JSON.parse(await readFile(botToolsPath(registered), 'utf8'))).toEqual(JSON.parse(text))
+})
+
+it('preflights the physical source spelling before the linked home moves', async () => {
+  const { root, home } = await fixture()
+  const linked = join(root, 'linked')
+  await symlink(root, linked, process.platform === 'win32' ? 'junction' : 'dir')
+  const command = join(home, 'x'.repeat(1024 - home.length - 1))
+  const text = JSON.stringify({ servers: [{ name: 'local', command, args: [] }] })
+  await writeFile(botToolsPath(home), text)
+  await expect(assertMovableToolsPath(join(linked, 'a'), join(linked, 'longer'))).rejects.toThrow(
+    'tools'
+  )
   expect(await readFile(botToolsPath(home), 'utf8')).toBe(text)
 })

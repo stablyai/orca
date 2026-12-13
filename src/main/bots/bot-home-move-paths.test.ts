@@ -168,3 +168,19 @@ it('recovers per-skill artifacts without removing unrelated files or external li
     'keeper.orca-home-move-11111111-1111-4111-8111-111111111111'
   )
 })
+
+it('allows normal skill sync to prune a legacy link whose skill was already deleted', async () => {
+  const { home, root } = await fixture()
+  await mkdir(join(home, 'skills'))
+  await mkdir(join(home, '.agents', 'skills'), { recursive: true })
+  await writeFile(join(home, '.agents', 'skills', 'owner.txt'), 'preserve')
+  await symlink(
+    join(home, 'skills', 'deleted'),
+    join(home, '.agents', 'skills', 'deleted'),
+    linkType
+  )
+  const moved = join(root, 'after')
+  await rename(home, moved)
+  await expect(rebaseMovedBotOwnSkills(moved, home)).resolves.toBeUndefined()
+  expect(await readdir(join(moved, '.agents', 'skills'))).toEqual(['owner.txt'])
+})

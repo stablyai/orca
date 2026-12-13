@@ -1,5 +1,5 @@
 import { readFile, realpath, lstat } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
+import { basename, dirname, join, posix, win32 } from 'node:path'
 import { BotToolServerSchema } from '../../shared/bot-tools'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { stageCredentialFile } from '../credentials/credential-file-io'
@@ -50,7 +50,32 @@ async function localToolsFile(home: string): Promise<string | null> {
   }
 }
 
-function rebasedTools(text: string, from: string, to: string, platform: NodeJS.Platform): string {
+type HomePaths = readonly { from: string; to: string }[]
+
+async function homePaths(
+  home: string,
+  from: string,
+  to: string,
+  platform: NodeJS.Platform
+): Promise<HomePaths> {
+  const paths = [{ from, to }]
+  if (platform === process.platform) {
+    const parent = dirname(await realpath(home))
+    paths.push({ from: join(parent, basename(from)), to: join(parent, basename(to)) })
+  }
+  return paths
+}
+
+function rebasedTools(text: string, homes: HomePaths, platform: NodeJS.Platform): string {
+  const move = (value: string) => {
+    for (const { from, to } of homes) {
+      const moved = movedPath(value, from, to, platform)
+      if (moved !== value) {
+        return moved
+      }
+    }
+    return value
+  }
   let json: unknown
   try {
     json = JSON.parse(text)
@@ -66,11 +91,11 @@ function rebasedTools(text: string, from: string, to: string, platform: NodeJS.P
       throw new Error('Repair the saved tools file before moving this bot home.')
     }
     if ('command' in parsed.data) {
-      server.command = movedPath(server.command, from, to, platform)
-      server.args = server.args.map((arg: string) => movedPath(arg, from, to, platform))
+      server.command = move(server.command)
+      server.args = server.args.map((arg: string) => move(arg))
       for (const [key, value] of Object.entries(server.env ?? {})) {
         if (typeof value === 'string') {
-          server.env[key] = movedPath(value, from, to, platform)
+          server.env[key] = move(value)
         }
       }
     }
@@ -89,7 +114,11 @@ function rebasedTools(text: string, from: string, to: string, platform: NodeJS.P
 export async function assertMovableToolsPath(home: string, destination?: string): Promise<void> {
   const text = await localToolsFile(home)
   if (text !== null) {
-    rebasedTools(text, home, destination ?? home, process.platform)
+    rebasedTools(
+      text,
+      await homePaths(home, home, destination ?? home, process.platform),
+      process.platform
+    )
   }
 }
 
@@ -104,7 +133,7 @@ export async function rebaseMovedBotTools(
   if (text === null) {
     return
   }
-  const updated = rebasedTools(text, from, to, platform)
+  const updated = rebasedTools(text, await homePaths(home, from, to, platform), platform)
   if (JSON.stringify(JSON.parse(text)) !== JSON.stringify(JSON.parse(updated))) {
     await stageCredentialFile(botToolsPath(home), updated, {
       durable: true,

@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
+import * as localRename from '../filesystem/destination-serialized-local-rename'
 import * as durableStorage from '../../shared/secure-storage/secure-file-async-write'
 import { _resetSecretStoreForTests } from '../../shared/secure-storage/secret-store'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -402,27 +403,39 @@ it('clears a fresh journal when unreadable tools prevent a move back to a retire
   expect(await readBotHomeMoveJournal(host.root)).toBeNull()
 })
 
-it('keeps recovery available when the new credential copy is visible but its sync failed', async () => {
-  const host = await fixture()
-  const input = { botId: host.bot.id, folder: 'after' }
-  const sync = durableStorage.bestEffortFsyncDirectory
-  const fault = vi
-    .spyOn(durableStorage, 'bestEffortFsyncDirectory')
-    .mockImplementation(async (dir) => {
-      if (dir === join(testState.dir, 'sealed-tools')) {
-        throw new Error('destination sync failed')
-      }
-      await sync(dir)
-    })
-  try {
-    await expect(moveBotHome(host, input)).rejects.toThrow('destination sync failed')
-  } finally {
-    fault.mockRestore()
+it.each(['retry', 'rollback'])(
+  'can %s after publishing credentials when sync fails',
+  async (action) => {
+    const host = await fixture()
+    const input = { botId: host.bot.id, folder: 'after' }
+    const sync = durableStorage.bestEffortFsyncDirectory
+    const fault = vi
+      .spyOn(durableStorage, 'bestEffortFsyncDirectory')
+      .mockImplementation(async (dir) => {
+        if (dir === join(testState.dir, 'sealed-tools')) {
+          throw new Error('destination sync failed')
+        }
+        await sync(dir)
+      })
+    try {
+      await expect(moveBotHome(host, input)).rejects.toThrow('destination sync failed')
+    } finally {
+      fault.mockRestore()
+    }
+    expect(await readBotHomeMoveJournal(host.root)).toMatchObject({ phase: 'prepared' })
+    if (action === 'rollback') {
+      const after = join(host.root, 'after')
+      mkdirSync(after)
+      writeFileSync(join(after, 'owner'), 'unrelated')
+      await moveBotHome(host, { botId: host.bot.id, rollback: true })
+      expect(readFileSync(join(after, 'owner'), 'utf8')).toBe('unrelated')
+      expect(() => readBotToolCredential(after, 'keeper')).toThrow('This bot home moved')
+    } else {
+      await moveBotHome(host, input)
+    }
+    expect(await readBotHomeMoveJournal(host.root)).toBeNull()
   }
-  expect(await readBotHomeMoveJournal(host.root)).toMatchObject({ phase: 'prepared' })
-  await moveBotHome(host, input)
-  expect(await readBotHomeMoveJournal(host.root)).toBeNull()
-})
+)
 
 it('rolls back just the staged tool copy when an unrelated folder wins the rename race', async () => {
   const host = await fixture()
@@ -469,3 +482,88 @@ it('refuses oversized rebased commands before publishing a credential copy', asy
   expect(await readBotHomeMoveJournal(host.root)).toBeNull()
   expect(() => readFileSync(botToolCredentialsPath(join(host.root, folder)))).toThrow(/ENOENT/)
 })
+
+it('preserves a zero-byte destination credential file and refuses to stage a move', async () => {
+  const host = await fixture()
+  mkdirSync(join(testState.dir, 'sealed-tools'), { recursive: true })
+  const destination = botToolCredentialsPath(join(host.root, 'after'))
+  writeFileSync(destination, '')
+  await expect(moveBotHome(host, { botId: host.bot.id, folder: 'after' })).rejects.toThrow()
+  expect(readFileSync(destination, 'utf8')).toBe('')
+  expect(await readBotHomeMoveJournal(host.root)).toBeNull()
+})
+
+it('removes only its own initial journal when publication succeeds but directory sync fails', async () => {
+  const host = await fixture()
+  const fault = vi
+    .spyOn(durableStorage, 'bestEffortFsyncDirectory')
+    .mockRejectedValueOnce(new Error('initial sync failed'))
+  try {
+    await expect(moveBotHome(host, { botId: host.bot.id, folder: 'after' })).rejects.toThrow(
+      'initial sync failed'
+    )
+  } finally {
+    fault.mockRestore()
+  }
+  expect(await readBotHomeMoveJournal(host.root)).toBeNull()
+  await moveBotHome(host, { botId: host.bot.id, folder: 'alternate' })
+})
+
+it.each(['current', 'legacy'])(
+  'repairs tools and skills after interrupted reverse rename with a %s journal',
+  async (version) => {
+    const host = await fixture()
+    const after = join(host.root, 'after')
+    const rollback = { botId: host.bot.id, rollback: true }
+    await prepareBotToolCredentialsMove(host.home, after)
+    renameSync(host.home, after)
+    writeToolsFile(after, {})
+    writeFileSync(
+      botToolsPath(after),
+      JSON.stringify({ servers: [{ name: 'local', command: join(after, 'tool'), args: [] }] })
+    )
+    const link = join(after, '.agents', 'skills')
+    rmSync(link)
+    symlinkSync(join(after, 'skills'), link, process.platform === 'win32' ? 'junction' : 'dir')
+    writeFileSync(
+      botHomeMoveJournalPath(host.root),
+      JSON.stringify({
+        version: 1,
+        botId: host.bot.id,
+        workspaceId: folderWorkspaceKey(host.bot.folderWorkspaceId),
+        from: 'before',
+        to: 'after',
+        phase: 'renamed',
+        rollback: false
+      })
+    )
+    const rename = localRename.renameLocalPathSerializedByDestination
+    const fault = vi
+      .spyOn(localRename, 'renameLocalPathSerializedByDestination')
+      .mockImplementationOnce(async (from, to) => {
+        await rename(from, to)
+        throw new Error('interrupted reverse rename')
+      })
+    try {
+      await expect(moveBotHome(host, rollback)).rejects.toThrow('interrupted reverse rename')
+    } finally {
+      fault.mockRestore()
+    }
+    const interrupted = await readBotHomeMoveJournal(host.root)
+    expect(interrupted).toMatchObject({ phase: 'renamed', rollback: true })
+    if (version === 'legacy') {
+      writeFileSync(
+        botHomeMoveJournalPath(host.root),
+        JSON.stringify({ ...interrupted, phase: 'credentials' })
+      )
+    }
+    await moveBotHome(host, rollback)
+    expect((await readBotToolsSnapshot(host.home)).servers[0]).toMatchObject({
+      command: join(host.home, 'tool')
+    })
+    expect(realpathSync(join(host.home, '.agents', 'skills'))).toBe(
+      realpathSync(join(host.home, 'skills'))
+    )
+    expect(await readBotHomeMoveJournal(host.root)).toBeNull()
+  }
+)

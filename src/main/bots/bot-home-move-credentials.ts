@@ -102,7 +102,7 @@ export async function prepareBotToolCredentialsMove(
   const destination = await readHomeCredentials(to)
   const entries = opened(from, original)
   let publish = true
-  if (destination && retiredBotToolHome(destination) === null) {
+  if (destination !== null && retiredBotToolHome(destination) === null) {
     const existing = opened(to, destination)
     if (!recover || !matchesCopy(entries, existing, true)) {
       throw new Error('The saved tools changed during the move; recovery needs review.')
@@ -147,7 +147,7 @@ export async function prepareBotToolCredentialsMove(
       if ((await readHomeCredentials(to)) !== prepared) {
         throw new Error('The saved tools changed during the move; recovery needs review.')
       }
-      await (destination
+      await (destination !== null
         ? write(to, destination, prepared)
         : rm(botToolCredentialsPath(to), { force: true }))
     }

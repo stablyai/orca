@@ -142,11 +142,6 @@ export async function moveBotHome(
         phase: 'prepared',
         rollback: false
       }
-      await stageCredentialFile(journalPath, `${JSON.stringify(move)}\n`, {
-        durable: true,
-        createDirectory: true,
-        requirePrivateWindowsFile: true
-      })
     }
     if (
       move.workspaceId !== folderWorkspaceKey(current.folderWorkspaceId) ||
@@ -157,7 +152,8 @@ export async function moveBotHome(
     if (input.folder !== undefined && input.folder !== move.to) {
       throw new Error('Finish or roll back the interrupted move first.')
     }
-    if (input.rollback) {
+    const legacyRollback = move.rollback && move.phase === 'credentials'
+    if (input.rollback && !move.rollback) {
       move = { ...move, rollback: true }
       await stageCredentialFile(journalPath, `${JSON.stringify(move)}\n`, {
         durable: true,
@@ -166,9 +162,19 @@ export async function moveBotHome(
       })
     }
     let release: BotHomeMoveRelease | undefined
-    let recoveryRequired = !createdMove
+    let removeFreshJournal = false
     let registrationChanged = false
     try {
+      if (createdMove) {
+        await stageCredentialFile(journalPath, `${JSON.stringify(move)}\n`, {
+          durable: true,
+          createDirectory: true,
+          requirePrivateWindowsFile: true,
+          onPublished: () => {
+            removeFreshJournal = true
+          }
+        })
+      }
       release = await host.quiesce(
         current,
         [join(root, move.from), join(root, move.to)],
@@ -185,12 +191,14 @@ export async function moveBotHome(
           // home or touch a foreign directory when only the tool copy needs undoing.
           const beforeRename =
             operation.rollback &&
-            operation.phase === 'credentials' &&
+            (operation.phase === 'credentials' || operation.phase === 'prepared') &&
             fromExists &&
             current.folder === operation.from &&
             resolve(workspace.folderPath) === resolve(root, operation.from)
           const toExists = await ownedHome(root, operation.to, bot.id, beforeRename)
-          if (beforeRename && !toExists) {
+          // Older rollback journals could say 'credentials' after the reverse rename.
+          // Ambiguous retries must replay path repairs before clearing the journal.
+          if (beforeRename && !toExists && !legacyRollback) {
             const staged = await prepareBotToolCredentialsRollback(
               join(root, operation.from),
               join(root, operation.to),
@@ -214,11 +222,13 @@ export async function moveBotHome(
           let credentials: { commit(): Promise<void> } | undefined
           const credentialsAlreadyMoved = await botToolCredentialsHomeMoved(otherPath, goalPath)
           if (operation.rollback) {
-            credentials = await prepareBotToolCredentialsRollback(goalPath, otherPath)
+            credentials = await prepareBotToolCredentialsRollback(goalPath, otherPath, {
+              stagedOnly: beforeRename
+            })
           } else if (!credentialsAlreadyMoved) {
             credentials = await prepareBotToolCredentialsMove(otherPath, goalPath, true, () => {
               // A rename attempt can leave a visible copy even when the write rejects.
-              recoveryRequired = true
+              removeFreshJournal = false
             })
           }
           const savePhase = async (phase: BotHomeMoveJournal['phase']) => {
@@ -229,12 +239,16 @@ export async function moveBotHome(
               requirePrivateWindowsFile: true
             })
           }
-          recoveryRequired = true
-          await savePhase('credentials')
+          removeFreshJournal = false
+          // Preserve evidence of the forward rename before attempting its inverse.
+          // A retry must still repair paths if the reverse rename is interrupted.
+          await savePhase(operation.rollback || !needsRename ? 'renamed' : 'credentials')
           if (needsRename) {
             await renameLocalPathSerializedByDestination(otherPath, goalPath)
           }
-          await savePhase('renamed')
+          if (operation.phase !== 'renamed') {
+            await savePhase('renamed')
+          }
           await rebaseMovedBotTools(goalPath, otherPath, goalPath)
           await rebaseMovedBotOwnSkills(goalPath, otherPath)
           const next = { ...requireStoredBot(store, bot.id), folder: goal, updatedAt: Date.now() }
@@ -262,7 +276,7 @@ export async function moveBotHome(
           )
         }
       }
-      if (!recoveryRequired) {
+      if (removeFreshJournal) {
         await unlink(journalPath)
       }
       throw error

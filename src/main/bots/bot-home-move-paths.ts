@@ -7,6 +7,7 @@ import { linkBotOwnSkills } from './bot-own-skills'
 import { linksTo } from './bot-own-skills-dir-link'
 import { recoverMovedSkillLinks } from './bot-home-move-skill-links'
 import { sameSkillPath } from './bot-skill-copy-tree'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 export { assertMovableToolsPath, rebaseMovedBotTools } from './bot-home-move-tools'
 
@@ -91,6 +92,12 @@ export async function rebaseMovedBotOwnSkills(home: string, previous: string): P
       }
     }
   }
+  const required: typeof repaired = []
+  for (const repair of repaired) {
+    if (!(await lstat(repair.target).then(() => false, isDefinitiveAbsence))) {
+      required.push(repair)
+    }
+  }
   await linkBotOwnSkills(home)
   for (const folder of Object.values(BOT_AGENT_SKILLS_FOLDERS)) {
     const dir = join(realHome, folder)
@@ -110,7 +117,7 @@ export async function rebaseMovedBotOwnSkills(home: string, previous: string): P
       ])
     }
   }
-  for (const { link, target } of repaired) {
+  for (const { link, target } of required) {
     if (
       !(await linksTo(link, target, process.platform)) &&
       !sameSkillPath(await realpath(link).catch(() => null), target, process.platform)
