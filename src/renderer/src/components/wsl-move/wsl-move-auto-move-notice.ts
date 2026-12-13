@@ -156,7 +156,7 @@ export function showWslAutoMoveNotices(
     if (!notice) {
       continue
     }
-    if (notice.kind === 'moved') {
+    if (notice.kind !== 'needs-attention') {
       for (const { id } of notice.skipped ?? []) {
         if (nameOf(id) === undefined) {
           unnamed.add(id)
