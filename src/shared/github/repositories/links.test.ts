@@ -4,7 +4,7 @@ import { parseGitHubIssueOrPRLink } from './links'
 describe('parseGitHubIssueOrPRLink', () => {
   it.each([
     ['github.com/acme/app/pull/12', 'pr', 'github.com'],
-    ['www.github.com/acme/app/issues/12/', 'issue', 'www.github.com'],
+    ['www.github.com/acme/app/issues/12/', 'issue', 'github.com'],
     ['https://github.com/acme/app/pull/12', 'pr', 'github.com']
   ])('reads %s', (input, type, host) => {
     expect(parseGitHubIssueOrPRLink(input)).toEqual({

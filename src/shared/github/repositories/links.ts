@@ -91,7 +91,11 @@ export function parseGitHubIssueOrPRLink(input: string): GitHubIssueOrPRLink | n
 
   return {
     // URL identity must preserve GHES server and non-default port; hostname would redirect API calls to 443.
-    slug: { owner: match[1], repo: match[2], host: url.host },
+    slug: {
+      owner: match[1],
+      repo: match[2],
+      host: url.host === 'www.github.com' ? 'github.com' : url.host
+    },
     type: match[3].toLowerCase() === 'pull' ? 'pr' : 'issue',
     number
   }
