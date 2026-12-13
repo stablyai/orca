@@ -22,7 +22,8 @@ export function getOptionalImageFormatFlag(
   name: string
 ): 'png' | 'jpeg' | undefined {
   // Why: browser screenshots used to take any value, so keep `jpg` and uppercase spellings working.
-  const format = getOptionalStringFlag(flags, name)?.toLowerCase()
+  // An empty value must fail instead of falling back to png.
+  const format = getOptionalStringFlagAllowingEmpty(flags, name)?.toLowerCase()
   if (format === undefined || format === 'png' || format === 'jpeg') {
     return format
   }
