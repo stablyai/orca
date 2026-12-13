@@ -11489,7 +11489,8 @@
             "error": "Host-Verbindung erfordert Aufmerksamkeit",
             "provisioning": "VM wird noch bereitgestellt",
             "suspended": "Reaktiviere diese VM, um Projekte einzurichten",
-            "waking": "VM wird aufgeweckt"
+            "waking": "VM wird aufgeweckt",
+            "asleepWsl": "Dieser WSL-Host schläft. Wecke ihn auf, um Projekte einzurichten."
           }
         },
         "RepositorySourceControlAiActionRows": {
@@ -29369,7 +29370,8 @@
       "setupFailed": "Einrichtung fehlgeschlagen",
       "provisioning": "Wird bereitgestellt",
       "suspended": "Angehalten",
-      "waking": "Wird aufgeweckt"
+      "waking": "Wird aufgeweckt",
+      "asleep": "Im Ruhezustand"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Ungültiger Kopplungscode. Eine URL im Format orca://pair?... oder reine Kopplungsdaten erwartet.",
@@ -32159,7 +32161,8 @@
       "howToAsk": "So fragst du",
       "titleSeparator": " · ",
       "removeFrom": "Aus {{place}} entfernen…",
-      "actions": "Aktionen für {{name}}"
+      "actions": "Aktionen für {{name}}",
+      "reconnecting": "Verbindung wird wiederhergestellt…"
     },
     "webhooks": {
       "hookCount": "{{count}} Hooks",
@@ -33772,7 +33775,11 @@
         "connectBotTitle": "{{name}} mit {{service}} verbinden",
         "scanLead": "Mit der {{service}}-App scannen oder im Browser öffnen.",
         "waitingShort": "Warten auf Scan…",
-        "copyLink": "Link kopieren"
+        "copyLink": "Link kopieren",
+        "getNewCode": "Neuen Code anfordern",
+        "linkExpired": "Link abgelaufen.",
+        "waitingCountdown": "Warten auf Scan · läuft in {{time}} ab",
+        "updateCredentialsTitle": "{{service}}-Zugangsdaten aktualisieren"
       },
       "service": {
         "feishu": "Feishu",
@@ -33793,7 +33800,10 @@
         "connect": "Verbinden",
         "copyPairingCode": "Kopplungsnachricht kopieren",
         "appIdPlaceholder": "cli_…",
-        "pairingPrompt": "Sende diese Nachricht als Direktnachricht an {{name}} in {{service}}, damit Orca weiß, dass dir die App gehört."
+        "pairingPrompt": "Sende diese Nachricht als Direktnachricht an {{name}} in {{service}}, damit Orca weiß, dass dir die App gehört.",
+        "updateStorageNote": "Auf {{host}} gespeichert. Wird niemals an Orca Cloud gesendet.",
+        "saveAndReconnect": "Speichern & neu verbinden",
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong> und füge dann das neue <strong>App Secret</strong> unten ein. Um eine andere App zu verwenden, entferne diesen Connector und richte ihn erneut ein."
       },
       "manualFinish": {
         "title": "In {{service}} abschließen",
@@ -33818,7 +33828,9 @@
       "error": {
         "generic": "Verbindung zu {{service}} fehlgeschlagen. Versuche es erneut oder richte es manuell ein.",
         "invalidCredentials": "Diese Zugangsdaten wurden von {{service}} nicht akzeptiert. Prüfe App ID, App Secret und Region.",
-        "denied": "Anmeldung in {{service}} abgebrochen. Scanne erneut oder richte es manuell ein."
+        "denied": "Anmeldung in {{service}} abgebrochen. Scanne erneut oder richte es manuell ein.",
+        "qrDenied": "Anmeldung in {{service}} abgebrochen.",
+        "qrGeneric": "Verbindung zu {{service}} fehlgeschlagen."
       },
       "whoCanAsk": {
         "searchIn": "Personen in {{org}} suchen",
@@ -33847,7 +33859,10 @@
         "checkFailed": "Genehmigungsstatus für {{service}} konnte nicht geprüft werden.",
         "diagnosticsFailed": "{{service}}-Diagnosedaten konnten nicht exportiert werden.",
         "diagnosticsCopyFailed": "Diagnosedaten konnten nicht in die Zwischenablage kopiert werden",
-        "removeFailed": "{{service}} konnte nicht entfernt werden. Erneut versuchen."
+        "removeFailed": "{{service}} konnte nicht entfernt werden. Erneut versuchen.",
+        "updateCredentials": "Zugangsdaten aktualisieren",
+        "failedDetail": "{{service}} hat die gespeicherten Zugangsdaten abgelehnt. Die App wurde möglicherweise gelöscht oder ihr App Secret wurde geändert.",
+        "disconnectedRetrying": "Getrennt, neuer Versuch"
       }
     },
     "toolOauth": {
@@ -34547,7 +34562,12 @@
   "hosts": {
     "relayedWsl": {
       "label": "{{distro}} auf {{machine}}",
-      "needsUpdate": "Aktualisiere Orca auf {{distro}}, um dessen Projekte hier zu öffnen"
+      "needsUpdate": "Aktualisiere Orca auf {{distro}}, um dessen Projekte hier zu öffnen",
+      "asleep": "Im Ruhezustand auf {{machine}}",
+      "asleepShort": "Im Ruhezustand",
+      "wake": "Aufwecken",
+      "wakeFailed": "{{distro}} auf {{machine}} konnte nicht aufgeweckt werden. Prüfe es in Orca auf {{machine}}.",
+      "stopped": "Gestoppt. Starte es in Orca auf {{machine}}"
     }
   },
   "shell": {
@@ -34633,5 +34653,13 @@
       "updateFromHostComputer": "Aktualisiere diesen WSL-Host über Orca auf dem Computer, auf dem er läuft.",
       "machineCantReach": "{{machine}} kann diesen WSL-Host derzeit nicht erreichen. Falls er gestoppt ist, starte ihn in Orca auf {{machine}} und versuche es erneut."
     }
+  },
+  "installedBundleReplaced": {
+    "title": "Orca wurde auf der Festplatte aktualisiert",
+    "message": "Orca wurde auf diesem Computer aktualisiert, während es lief.",
+    "detailWithVersions": "Version {{installedVersion}} ist jetzt installiert, aber dieses Fenster führt noch {{runningVersion}} aus. Bis Orca neu gestartet wird, lassen sich manche Bereiche und Dateien möglicherweise nicht öffnen.",
+    "detail": "Die installierten Dateien stimmen nicht mehr mit dem Build überein, den dieses Fenster ausführt. Bis Orca neu gestartet wird, lassen sich manche Bereiche und Dateien möglicherweise nicht öffnen.",
+    "restart": "Orca neu starten",
+    "later": "Später"
   }
 }

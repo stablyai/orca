@@ -11970,7 +11970,8 @@
             "error": "Подключение к хосту требует внимания",
             "provisioning": "ВМ всё ещё подготавливается",
             "suspended": "Возобновите эту ВМ, чтобы настроить проекты",
-            "waking": "ВМ пробуждается"
+            "waking": "ВМ пробуждается",
+            "asleepWsl": "Этот WSL-хост спит. Разбудите его, чтобы настроить проекты."
           }
         },
         "RepositorySourceControlAiActionRows": {
@@ -30180,7 +30181,8 @@
       "setupFailed": "Не удалось настроить",
       "provisioning": "Подготовка",
       "suspended": "Приостановлено",
-      "waking": "Пробуждение"
+      "waking": "Пробуждение",
+      "asleep": "Спит"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Неверный код сопряжения. Ожидается URL вида orca://pair?... или данные сопряжения без ссылки.",
@@ -33498,7 +33500,8 @@
       "howToAsk": "Как обратиться",
       "titleSeparator": " · ",
       "removeFrom": "Удалить из {{place}}…",
-      "actions": "Действия: {{name}}"
+      "actions": "Действия: {{name}}",
+      "reconnecting": "Повторное подключение…"
     },
     "settingsView": {
       "project": "Проект",
@@ -34929,7 +34932,11 @@
         "connectBotTitle": "Подключить {{name}} к {{service}}",
         "scanLead": "Отсканируйте в приложении {{service}} или откройте в браузере.",
         "waitingShort": "Ожидание сканирования…",
-        "copyLink": "Скопировать ссылку"
+        "copyLink": "Скопировать ссылку",
+        "getNewCode": "Получить новый код",
+        "linkExpired": "Срок действия ссылки истёк.",
+        "waitingCountdown": "Ожидание сканирования · истекает через {{time}}",
+        "updateCredentialsTitle": "Обновить учётные данные {{service}}"
       },
       "service": {
         "feishu": "Feishu",
@@ -34950,7 +34957,10 @@
         "connect": "Подключить",
         "copyPairingCode": "Скопировать сообщение сопряжения",
         "appIdPlaceholder": "cli_…",
-        "pairingPrompt": "Отправьте это сообщение в личный чат с {{name}} в {{service}}, чтобы Orca подтвердила, что приложение принадлежит вам."
+        "pairingPrompt": "Отправьте это сообщение в личный чат с {{name}} в {{service}}, чтобы Orca подтвердила, что приложение принадлежит вам.",
+        "updateStorageNote": "Хранится на сервере {{host}} и никогда не отправляется в Orca Cloud.",
+        "saveAndReconnect": "Сохранить и переподключить",
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong>, затем вставьте новый <strong>App Secret</strong> ниже. Чтобы использовать другое приложение, удалите этот коннектор и настройте его заново."
       },
       "manualFinish": {
         "title": "Завершите настройку в {{service}}",
@@ -34975,7 +34985,9 @@
       "error": {
         "generic": "Не удалось подключиться к {{service}}. Повторите попытку или настройте вручную.",
         "invalidCredentials": "{{service}} отклонил эти учётные данные. Проверьте App ID, App Secret и регион.",
-        "denied": "Вход в {{service}} был отменён. Отсканируйте QR-код ещё раз или настройте вручную."
+        "denied": "Вход в {{service}} был отменён. Отсканируйте QR-код ещё раз или настройте вручную.",
+        "qrDenied": "Вход в {{service}} был отменён.",
+        "qrGeneric": "Не удалось подключиться к {{service}}."
       },
       "whoCanAsk": {
         "searchIn": "Поиск пользователей в {{org}}",
@@ -35004,7 +35016,10 @@
         "checkFailed": "Не удалось проверить статус одобрения {{service}}.",
         "diagnosticsFailed": "Не удалось экспортировать диагностику {{service}}.",
         "diagnosticsCopyFailed": "Не удалось скопировать диагностику в буфер обмена",
-        "removeFailed": "Не удалось удалить {{service}}. Повторите попытку."
+        "removeFailed": "Не удалось удалить {{service}}. Повторите попытку.",
+        "updateCredentials": "Обновить учётные данные",
+        "failedDetail": "{{service}} отклонил сохранённые учётные данные. Возможно, приложение было удалено или его App Secret изменился.",
+        "disconnectedRetrying": "Отключено, повторная попытка"
       }
     },
     "toolOauth": {
@@ -35754,7 +35769,12 @@
   "hosts": {
     "relayedWsl": {
       "label": "{{distro}} на {{machine}}",
-      "needsUpdate": "Обновите Orca в {{distro}}, чтобы открывать здесь проекты этого дистрибутива"
+      "needsUpdate": "Обновите Orca в {{distro}}, чтобы открывать здесь проекты этого дистрибутива",
+      "asleep": "Спит на {{machine}}",
+      "asleepShort": "Спит",
+      "wake": "Разбудить",
+      "wakeFailed": "Не удалось разбудить {{distro}} на {{machine}}. Проверьте его в Orca на {{machine}}.",
+      "stopped": "Остановлен. Запустите его в Orca на {{machine}}"
     }
   },
   "shell": {
@@ -35840,5 +35860,13 @@
       "updateFromHostComputer": "Обновите этот хост WSL из Orca на компьютере, где он работает.",
       "machineCantReach": "{{machine}} сейчас не может связаться с этим хостом WSL. Если он остановлен, запустите его в Orca на {{machine}}, затем попробуйте снова."
     }
+  },
+  "installedBundleReplaced": {
+    "title": "Orca был обновлён на диске",
+    "message": "Orca был обновлён на этом компьютере во время работы.",
+    "detailWithVersions": "Сейчас установлена версия {{installedVersion}}, но это окно всё ещё работает на {{runningVersion}}. Пока Orca не перезапустится, некоторые панели и файлы могут не открываться.",
+    "detail": "Установленные файлы больше не совпадают со сборкой, запущенной в этом окне. Пока Orca не перезапустится, некоторые панели и файлы могут не открываться.",
+    "restart": "Перезапустить Orca",
+    "later": "Позже"
   }
 }

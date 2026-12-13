@@ -9256,7 +9256,9 @@
         "off": "꺼짐",
         "suggested": "추천 · {{when}}",
         "memoryIndex": "공유된 메모와 함께 포함되는 메모리 색인",
-        "flagIn": "{{where}}에 {{flag}}"
+        "flagIn": "{{where}}에 {{flag}}",
+        "files_one": "파일 {{count}}개",
+        "files_other": "파일 {{count}}개"
       },
       "lines": "{{count}}줄",
       "backToSharing": "공유로 돌아가기",

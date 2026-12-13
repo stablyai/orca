@@ -8786,7 +8786,9 @@
         "off": "关闭",
         "suggested": "建议 · {{when}}",
         "memoryIndex": "它的记忆索引，包含分享的笔记",
-        "flagIn": "{{where}} 中：{{flag}}"
+        "flagIn": "{{where}} 中：{{flag}}",
+        "files_one": "{{count}} 个文件",
+        "files_other": "{{count}} 个文件"
       },
       "lines": "{{count}} 行",
       "backToSharing": "返回分享",

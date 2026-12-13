@@ -8722,7 +8722,9 @@
         "off": "オフ",
         "suggested": "提案 · {{when}}",
         "memoryIndex": "メモリーのインデックス（共有メモを含む）",
-        "flagIn": "{{flag}}: {{where}}"
+        "flagIn": "{{flag}}: {{where}}",
+        "files_one": "{{count}} 個のファイル",
+        "files_other": "{{count}} 個のファイル"
       },
       "lines": "{{count}} 行",
       "backToSharing": "共有に戻る",
