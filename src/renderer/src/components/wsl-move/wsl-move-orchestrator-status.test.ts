@@ -162,6 +162,52 @@ describe('followWslMoveOrchestratorStatus', () => {
     }
     expect(mocks.toast).toHaveBeenCalledTimes(drawn)
     stop()
+  })
+
+  it('stops asking for a name the loaded repo lists no longer have', async () => {
+    let push: (list: WslMoveOrchestratorRecord[]) => void = () => {}
+    vi.stubGlobal('api', {
+      wslMove: {
+        listOrchestrator: async () => null,
+        onOrchestratorStatus: (listener: (list: WslMoveOrchestratorRecord[]) => void) => {
+          push = listener
+          return () => {}
+        }
+      }
+    })
+    mocks.toast.mockReset()
+    catalogs.repos = []
+    const stop = followWslMoveOrchestratorStatus()
+    push([
+      {
+        distro: 'Ubuntu',
+        state: { kind: 'done', migrationId: 'm1' },
+        attempts: 0,
+        appVersion: '1.0.0',
+        updatedAt: 1,
+        notice: {
+          kind: 'moved',
+          migrationId: 'm1',
+          skipped: [{ id: 'removed', reason: 'host-path-conflict' }]
+        }
+      }
+    ])
+    // The lists load without the repo (removed since): one redraw, then no more.
+    const change = (repos: typeof catalogs.repos): void => {
+      const previous = { ...catalogs }
+      catalogs.repos = repos
+      for (const listener of appListeners) {
+        listener(catalogs, previous)
+      }
+    }
+    change([{ id: 'other', displayName: 'other' }])
+    const drawn = mocks.toast.mock.calls.length
+    change([
+      { id: 'other', displayName: 'other' },
+      { id: 'more', displayName: 'more' }
+    ])
+    expect(mocks.toast).toHaveBeenCalledTimes(drawn)
+    stop()
     expect(appListeners.size).toBe(0)
   })
 })

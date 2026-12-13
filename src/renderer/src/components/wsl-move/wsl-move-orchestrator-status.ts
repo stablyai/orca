@@ -80,6 +80,8 @@ function announce(
 export function followWslMoveOrchestratorStatus(): () => void {
   let live = true
   let loaded = false
+  // The repo lists loaded since the notices last changed: a name still missing won't come.
+  let namesSettled = false
   const stop = window.api.wslMove.onOrchestratorStatus((list, choicesLoaded) => {
     if (!live) {
       return
@@ -92,6 +94,7 @@ export function followWslMoveOrchestratorStatus(): () => void {
     }
     loaded = true
     useWslMoveOrchestratorStatus.setState({ records: next, choicesLoaded })
+    namesSettled = false
     showWslAutoMoveNotices(list, repoName)
   })
   void window.api.wslMove.listOrchestrator().then((list) => {
@@ -103,13 +106,21 @@ export function followWslMoveOrchestratorStatus(): () => void {
       showWslAutoMoveNotices(list, repoName)
     }
   })
-  // After the move's reload the repo lists load after the notice: name them once they do.
+  // After the move's reload the repo lists load after the notice: name them once they do. A name
+  // still missing from a loaded list is a repo since removed; the notices stop asking for it.
   const stopNames = useAppStore.subscribe((state, previous) => {
-    if (live && loaded && state.repos !== previous.repos && wslAutoMoveNoticesMissNames()) {
+    if (
+      live &&
+      loaded &&
+      !namesSettled &&
+      state.repos !== previous.repos &&
+      wslAutoMoveNoticesMissNames()
+    ) {
       showWslAutoMoveNotices(
         Object.values(useWslMoveOrchestratorStatus.getState().records),
         repoName
       )
+      namesSettled = state.repos.length > 0
     }
   })
   return () => {
