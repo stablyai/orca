@@ -106,7 +106,9 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
     const formerChild = makeWorktree('former-child', { botOwner: formerOwner })
     const branch = makeWorktree('branch')
     const released = makeWorktree('released-lane', { botOwner: formerOwner })
-    const foreign = makeWorktree('foreign', { botOwner: { ...formerOwner, released: false } })
+    const foreign = makeWorktree('foreign', {
+      botOwner: { installationId: INST, botId: ORION_ID, how: 'created' }
+    })
     const children = new Map([
       [getFolderWorkspaceHostIdentity(home), [formerChild]],
       [getWorktreeHostIdentity(project), [branch, foreign]],
