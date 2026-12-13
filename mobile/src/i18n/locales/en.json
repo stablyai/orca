@@ -9881,6 +9881,9 @@
     "googleClientFileNotOAuth": "This isn't a Google OAuth client file. {{steps}}",
     "googleClientFileNoSecret": "This Desktop app client file has no client secret. Google includes it only in the file you download right after creating a client. {{steps}}",
     "googleClientFileDamaged": "This Desktop app client file is damaged. {{steps}}",
-    "googleReadinessUnreachable": "Couldn't reach Google."
+    "googleReadinessUnreachable": "Couldn't reach Google.",
+    "claudeUnrenderableContent": "Claude sent content Orca cannot display yet",
+    "commandNotStarted": "The command has not started yet.",
+    "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it."
   }
 }

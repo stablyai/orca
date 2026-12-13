@@ -7,6 +7,7 @@ import { TIDY_UP_OFF_NOTE_COPY } from '../../../../../../src/shared/bots/bot-loo
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
 import { nativeChatOrcaStopSay } from './native-chat-orca-stop-copy'
 import { nativeChatRestartNoteText } from './native-chat-restart-note-copy'
+import { hostCopyStatusRowText } from '../../host-copy-text'
 import { nativeChatUsageLimitText } from './native-chat-usage-limit-copy'
 import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -89,5 +90,5 @@ export function noticeLineText(
       : undefined
   return failure && surface
     ? agentSessionFailureSentence(failure, surface, context, mobileAgentSessionFailureSay(t))
-    : (nativeChatRestartNoteText(notice.text, t) ?? notice.text)
+    : (nativeChatRestartNoteText(notice.text, t) ?? hostCopyStatusRowText(notice, t) ?? notice.text)
 }
