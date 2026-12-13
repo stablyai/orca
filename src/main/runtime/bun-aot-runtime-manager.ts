@@ -121,10 +121,8 @@ export class BunAotRuntimeManager {
   }
 
   async getStatus(): Promise<BunAotRuntimeStatus> {
-    if (!this.current.supported) {
-      return this.current
-    }
     if (
+      !this.current.supported ||
       this.current.state === 'downloading' ||
       this.current.state === 'stalled' ||
       this.current.state === 'verifying'
@@ -133,6 +131,9 @@ export class BunAotRuntimeManager {
     }
     const installPath = bunAotRuntimeInstallPath(this.userDataPath, this.appVersion)
     const exists = await fileExists(installPath)
+    if (!exists && this.current.state === 'error') {
+      return this.current
+    }
     return this.publish({
       state: exists ? 'ready' : 'not-installed',
       binaryPath: exists ? installPath : null,
