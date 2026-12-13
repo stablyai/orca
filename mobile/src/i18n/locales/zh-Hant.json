@@ -8962,7 +8962,9 @@
         "off": "關閉",
         "suggested": "建議 · {{when}}",
         "memoryIndex": "它的記憶索引，包含分享的筆記",
-        "flagIn": "{{where}} 中：{{flag}}"
+        "flagIn": "{{where}} 中：{{flag}}",
+        "files_one": "{{count}} 個檔案",
+        "files_other": "{{count}} 個檔案"
       },
       "lines": "{{count}} 行",
       "backToSharing": "返回分享",

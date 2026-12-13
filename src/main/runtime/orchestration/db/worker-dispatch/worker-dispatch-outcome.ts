@@ -13,19 +13,37 @@ export function retainWorkerLaunchObservation(
   dispatchId: string,
   observation: unknown
 ): void {
-  this.db.exec('BEGIN IMMEDIATE')
+  updateWorkerObservation(this, dispatchId, (json) =>
+    mergeWorkerLaunchObservation(json, observation)
+  )
+}
+
+export function updateWorkerObservation(
+  db: OrchestrationDb,
+  dispatchId: string,
+  merge: (json: string) => string
+): void {
+  const worker = db.getWorkerDispatch(dispatchId)
+  if (!worker) {
+    return
+  }
+  const options = merge(worker.start_options)
+  if (options === worker.start_options) {
+    return
+  }
+  db.db.exec('BEGIN IMMEDIATE')
   try {
-    const worker = this.getWorkerDispatch(dispatchId)
-    const options = worker && mergeWorkerLaunchObservation(worker.start_options, observation)
-    if (worker && options !== undefined && options !== worker.start_options) {
-      this.db
-        .prepare('UPDATE worker_dispatches SET start_options = ? WHERE dispatch_id = ?')
-        .run(options, dispatchId)
-      this.workerDockSources?.changedDispatch(dispatchId)
+    const result = db.db
+      .prepare(
+        'UPDATE worker_dispatches SET start_options = ? WHERE dispatch_id = ? AND start_options = ?'
+      )
+      .run(options, dispatchId, worker.start_options)
+    if (result.changes) {
+      db.workerDockSources?.changedDispatch(dispatchId)
     }
-    this.db.exec('COMMIT')
+    db.db.exec('COMMIT')
   } catch (error) {
-    this.db.exec('ROLLBACK')
+    db.db.exec('ROLLBACK')
     throw error
   }
 }
