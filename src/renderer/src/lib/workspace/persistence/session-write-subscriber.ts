@@ -58,6 +58,10 @@ export type SessionWriteSubscriberDeps = {
   isWriteHeld?: () => boolean
   waitForWriteHold?: () => Promise<void>
   debounceMs?: number
+  interactionQuietMs?: number
+  maxWaitMs?: number
+  getLastInteractionAt?: () => number | null
+  now?: () => number
 }
 
 // Expose the real subscriber for mutation-gate tests; unrelated status/usage/title ticks can otherwise silently breach timer budgets.
@@ -70,7 +74,11 @@ export function createSessionWriteSubscriber({
   onReady,
   isWriteHeld,
   waitForWriteHold,
-  debounceMs = 150
+  debounceMs = 150,
+  interactionQuietMs,
+  maxWaitMs,
+  getLastInteractionAt,
+  now
 }: SessionWriteSubscriberDeps): () => void {
   let hydrating = false
   // Every store update fires this subscriber; gate unrelated ticks before debounce/payload work (formerly 70–110ms). Durable tab projections retain identity for display-only frames but refresh on real session changes; null permits the first write.
@@ -258,6 +266,10 @@ export function createSessionWriteSubscriber({
     isWriteHeld,
     waitForWriteHold,
     debounceMs,
+    interactionQuietMs,
+    maxWaitMs,
+    getLastInteractionAt,
+    now,
     evaluateState: evaluateSessionState
   })
 

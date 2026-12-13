@@ -54,9 +54,12 @@ import {
 import { suppressCancelledStructuredSessionTabs } from '../native-chat/tab-retirement/structured-agent-session-tab-retirement'
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '../native-chat/local-sessions/local-structured-session-owner'
 import { closeStructuredAgentSession } from '../native-chat/requests/structured-agent-session-close'
-import { useAppStore } from '../../store'
 import { framesDrawWorkspace } from '../workspace-layout/frames/workspace-layout-frame-drawn-workspaces'
-import { drawnChatLabelChanges, type DrawnChatLabel } from './frame-drawn-chat-tabs'
+import {
+  applyHostDrawnChatLabels,
+  drawnChatLabelChanges,
+  type DrawnChatLabel
+} from './frame-drawn-chat-tabs'
 
 /** The host saying it no longer publishes this worktree at all, rather than publishing an empty one. */
 function isWorktreeRetraction(
@@ -116,9 +119,7 @@ export function applyStructuredSessionTabSnapshots(
     snapshots.map(({ worktree }) => worktree)
   )
   settleStructuredSessionMirror()
-  if (drawnChatLabels.length > 0) {
-    useAppStore.getState().setTabLabels(drawnChatLabels)
-  }
+  applyHostDrawnChatLabels(drawnChatLabels)
   markStructuredAgentSessionLaunchesPublished(LOCAL_EXECUTION_HOST_ID, acceptedAgentSessions)
   if (options.authoritative) {
     startStructuredAgentLaunchCancellationCleanup(LOCAL_EXECUTION_HOST_ID, (sessionId) =>

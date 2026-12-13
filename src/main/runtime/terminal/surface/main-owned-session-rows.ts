@@ -42,17 +42,23 @@ export class MainOwnedSessionRows {
   private allSeeded = false
   private readonly browserWorktrees = new Set<string>()
   private externalCursor: unknown = undefined
+  private deferredCandidates: Set<string> | null = null
 
   constructor(
     private readonly index: TerminalSurfaceIndex,
     private readonly host: MainTerminalSurfacesHost
   ) {}
 
+  hasDeferredWork(): boolean {
+    return (this.deferredCandidates?.size ?? 0) > 0
+  }
+
   /** Main's rows for its workspaces (all, or those named): its layout under the winning client
    *  view, stamped in the held publication's epoch with the next version. `changedOnly`: skip a
    *  workspace whose inputs and held rows are what its rows were last made from.
+   *  `budgetMs`: optional time slice for bulk background changedOnly refreshes; remaining work stays queued.
    *  Returns true when any held snapshot changed. */
-  refresh(only?: Iterable<string>, changedOnly = false): boolean {
+  refresh(only?: Iterable<string>, changedOnly = false, budgetMs?: number): boolean {
     let anyChanged = false
     const surfaces = this.index.surfaces()
     const held = this.host.heldRows()
@@ -109,17 +115,45 @@ export class MainOwnedSessionRows {
     if (!targetOnly && !canIncremental) {
       recordLayoutFallback('session_rows.full_refresh')
     }
-    const candidates: Iterable<string> =
+    const baseCandidates: Iterable<string> =
       targetOnly ??
       (canIncremental
         ? externalDirty.size === 0 && this.browserWorktrees.size === 0
           ? incrementalWorktrees
           : new Set([...incrementalWorktrees, ...externalDirty, ...this.browserWorktrees])
         : surfaces.worktreeIds)
-    for (const worktreeId of candidates) {
+    const carried = !targetOnly ? this.deferredCandidates : null
+    if (!targetOnly) {
+      this.deferredCandidates = null
+    }
+    const candidates: Iterable<string> =
+      carried && carried.size > 0 && canIncremental
+        ? new Set([...carried, ...baseCandidates])
+        : baseCandidates
+    const canSlice = !targetOnly && changedOnly && budgetMs !== undefined
+    const sliceStart = canSlice ? performance.now() : 0
+    let processed = 0
+    const iter = candidates[Symbol.iterator]()
+    for (let step = iter.next(); !step.done; step = iter.next()) {
+      const worktreeId = step.value
+      if (
+        canSlice &&
+        processed > 0 &&
+        (processed & 15) === 0 &&
+        performance.now() - sliceStart >= budgetMs
+      ) {
+        const rest = new Set<string>([worktreeId])
+        for (let nextStep = iter.next(); !nextStep.done; nextStep = iter.next()) {
+          rest.add(nextStep.value)
+        }
+        this.deferredCandidates = rest
+        return anyChanged
+      }
       if (!surfaces.worktreeIds.has(worktreeId)) {
         continue
       }
+      processed += 1
+      this.deferredCandidates?.delete(worktreeId)
       const report = this.host.viewOf(worktreeId)
       const previous = held.get(worktreeId)
       const instanceId = this.host.worktreeInstanceId(worktreeId)

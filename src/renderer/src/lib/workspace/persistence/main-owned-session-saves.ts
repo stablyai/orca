@@ -3,7 +3,6 @@
 
 import {
   LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
@@ -20,7 +19,6 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { PartitionSaveIndex } from './partition-save-index'
 import { buildWindowViewRecordFromCopy } from './window-view-record-from-copy'
 import {
   buildKeyedLayoutSlice,
@@ -31,133 +29,33 @@ import {
   verifyPrunedWindowViewOracle,
   verifyWindowViewRecordOracle
 } from './main-owned-session-view-dedup'
+import {
+  clearWindowLayoutCopyUnsettled,
+  emptiedViewHosts,
+  forgetWindowLayoutCopies,
+  hasWindowLayoutCopy,
+  mainOwnsLayoutOf,
+  markWindowLayoutCopyUnsettled,
+  partitionIndexFor,
+  partitionSaveIndices,
+  seededInitialViewHosts,
+  seedWindowLayoutCopy,
+  settleWindowLayoutCopies,
+  syncHostDrawnChatLabelsInWindowLayoutCopy,
+  unsettledViewHosts,
+  windowCopyWith,
+  windowLayoutCopies
+} from './window-layout-copy-state'
 
-/** Whether this partition's saves go without layout fields: main-owned layouts, except a paired server's partition. */
-export function mainOwnsLayoutOf(hostId: ExecutionHostId | undefined): boolean {
-  // COMPAT(paired-legacy-mirror): older servers without layout.remoteClient.v1 still write layout fields to runtime:*.
-  return parseExecutionHostId(hostId ?? null)?.kind !== 'runtime'
-}
-
-/**
- * Per partition, the window's own last-built value of each layout field. Saves send only changed fields, so the view
- * record is read from this copy: the first save after a mount builds every field.
- */
-const windowLayoutCopies = new Map<ExecutionHostId, WorkspaceSessionPatch>()
-const partitionSaveIndices = new Map<ExecutionHostId, PartitionSaveIndex>()
-// Hosts whose last save failed/skipped (needs whole view) or whose copy lost an emptied field (needs one view).
-const unsettledViewHosts = new Set<ExecutionHostId>()
-const emptiedViewHosts = new Set<ExecutionHostId>()
-// Hosts seeded from `session:get` before their first post-hydration save (absent workspaces must not clear main's views).
-const seededInitialViewHosts = new Set<ExecutionHostId>()
-
-export function hasWindowLayoutCopy(hostId: ExecutionHostId): boolean {
-  return windowLayoutCopies.has(hostId)
-}
-
-/** Seed a main-owned partition's baseline layout copy from `session:get` so the initial save sends only changed view facts. */
-export function seedWindowLayoutCopy(
-  hostId: ExecutionHostId,
-  session: WorkspaceSessionState
-): void {
-  if (!mainOwnsLayoutOf(hostId)) {
-    return
-  }
-  const layout = Object.fromEntries(
-    Object.entries(session).filter(([field]) => isLayoutSessionField(field))
-  )
-  windowLayoutCopies.set(hostId, layout)
-  partitionSaveIndices.get(hostId)?.markDirty()
-  unsettledViewHosts.delete(hostId)
-  emptiedViewHosts.delete(hostId)
-  seededInitialViewHosts.add(hostId)
-}
-
-export function markWindowLayoutCopyUnsettled(hostId: ExecutionHostId): void {
-  unsettledViewHosts.add(hostId)
-  seededInitialViewHosts.delete(hostId)
-}
-
-export function clearWindowLayoutCopyUnsettled(hostId: ExecutionHostId, isWholeView = true): void {
-  emptiedViewHosts.delete(hostId)
-  seededInitialViewHosts.delete(hostId)
-  if (isWholeView) {
-    unsettledViewHosts.delete(hostId)
-  }
-}
-
-function partitionIndexFor(hostId: ExecutionHostId): PartitionSaveIndex {
-  let index = partitionSaveIndices.get(hostId)
-  if (!index) {
-    index = new PartitionSaveIndex()
-    partitionSaveIndices.set(hostId, index)
-  }
-  return index
-}
-
-/** A remount starts from whole fields again. */
-export function forgetWindowLayoutCopies(): void {
-  windowLayoutCopies.clear()
-  partitionSaveIndices.clear()
-  unsettledViewHosts.clear()
-  emptiedViewHosts.clear()
-  seededInitialViewHosts.clear()
-}
-
-/**
- * Before a patch's slices are saved: a layout field the patch carries that a partition's slice lacks has no entry
- * for that partition any more (its last tab, file or page went), so its copy drops the field. `hostIds`: the
- * partitions this window still writes; the others' copies go.
- */
-export function settleWindowLayoutCopies(
-  patch: WorkspaceSessionPatch,
-  slices: Readonly<Record<string, WorkspaceSessionPatch | undefined>>,
-  hostIds: ReadonlySet<ExecutionHostId>
-): void {
-  const fields = Object.keys(patch).filter((field) => isLayoutSessionField(field))
-  for (const [hostId, copy] of windowLayoutCopies) {
-    if (!hostIds.has(hostId)) {
-      windowLayoutCopies.delete(hostId)
-      partitionSaveIndices.delete(hostId)
-      unsettledViewHosts.delete(hostId)
-      emptiedViewHosts.delete(hostId)
-      seededInitialViewHosts.delete(hostId)
-      continue
-    }
-    const slice = slices[hostId]
-    const emptied = fields.filter(
-      (field) => Object.hasOwn(copy, field) && !(slice && Object.hasOwn(slice, field))
-    )
-    if (emptied.length > 0) {
-      windowLayoutCopies.set(
-        hostId,
-        Object.fromEntries(Object.entries(copy).filter(([field]) => !emptied.includes(field)))
-      )
-      partitionSaveIndices.get(hostId)?.markDirty()
-      emptiedViewHosts.add(hostId)
-    }
-  }
-}
-
-/**
- * The window's copy of the partition with this save's layout fields; the save's own fields win. `whole`: the save is
- * the whole partition (session:set, shutdown staging), so it replaces the copy: a field it lacks is empty now.
- */
-function windowCopyWith(
-  hostId: ExecutionHostId,
-  slice: WorkspaceSessionPatch,
-  whole = false
-): {
-  previous: WorkspaceSessionPatch | undefined
-  copy: WorkspaceSessionPatch
-  window: WorkspaceSessionState
-} {
-  const layout = Object.fromEntries(
-    Object.entries(slice).filter(([field]) => isLayoutSessionField(field))
-  )
-  const previous = windowLayoutCopies.get(hostId)
-  const copy = whole ? layout : { ...previous, ...layout }
-  windowLayoutCopies.set(hostId, copy)
-  return { previous, copy, window: { ...getDefaultWorkspaceSession(), ...copy, ...slice } }
+export {
+  clearWindowLayoutCopyUnsettled,
+  forgetWindowLayoutCopies,
+  hasWindowLayoutCopy,
+  mainOwnsLayoutOf,
+  markWindowLayoutCopyUnsettled,
+  seedWindowLayoutCopy,
+  settleWindowLayoutCopies,
+  syncHostDrawnChatLabelsInWindowLayoutCopy
 }
 
 /** A full snapshot (session:set, shutdown staging) without layout fields, with every workspace's view. */

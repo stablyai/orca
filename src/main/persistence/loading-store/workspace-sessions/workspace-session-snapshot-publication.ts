@@ -67,7 +67,19 @@ export function setLocalWorkspaceSession(
   session = pruneWorkspaceSessionBrowserHistory(afterFirstPrune)
 
   // Recover bindings from stale pre-spawn snapshots without reviving proven closes.
-  const normalized = normalizeWorkspaceSessionPaneIdentities(session, prior?.terminalLayoutsByTabId)
+  const sshLeases = context.runtime.state.sshRemotePtyLeases ?? []
+  const leaseTabIds =
+    sshLeases.length > 0
+      ? new Set(sshLeases.flatMap((lease) => (lease.tabId ? [lease.tabId] : [])))
+      : undefined
+  const normalized = normalizeWorkspaceSessionPaneIdentities(
+    session,
+    prior?.terminalLayoutsByTabId,
+    {
+      skipUnchangedNormalized: true,
+      remapTabIds: leaseTabIds
+    }
+  )
   for (const entry of normalized.migrationUnsupportedEntries) {
     setMigrationUnsupportedPty(entry)
   }
@@ -125,7 +137,7 @@ export function setLocalWorkspaceSession(
     )
   }
   // Apply group ordering after prior steps finish rebasing stored rows.
-  session = orderTerminalRowsByTabGroups(session, rewrites?.worktreeIds)
+  session = orderTerminalRowsByTabGroups(session, rewrites?.worktreeIds, prior)
   // Pane normalization rewrites only the layouts of the tabs it names.
   const saveScope =
     uiRemapped || remappedLeases.changed || pruned

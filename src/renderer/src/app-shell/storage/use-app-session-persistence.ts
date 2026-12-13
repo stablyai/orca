@@ -1,4 +1,10 @@
 import { forgetWindowLayoutCopies } from '../../lib/workspace/persistence/main-owned-session-saves'
+import {
+  getLastSessionWriteInteractionAt,
+  resetSessionWriteInteraction,
+  SESSION_WRITE_INTERACTION_QUIET_MS,
+  SESSION_WRITE_MAX_WAIT_MS
+} from '../../lib/workspace/persistence/session-write-interaction'
 import { useEffect } from 'react'
 import { useAppStore } from '../../store/index'
 import { subscribeWorkspaceSessionHostWrites } from '../../lib/workspace/persistence/workspace-session-host-write-subscriber'
@@ -50,6 +56,7 @@ export function useAppSessionPersistence(): void {
     windowAcknowledgedSessionEntries.forget()
 
     forgetWindowLayoutCopies()
+    resetSessionWriteInteraction()
 
     let flushPendingSessionWrite: () => Promise<void> = () => Promise.resolve()
     let resumeAfterHold: () => void = () => {}
@@ -71,6 +78,9 @@ export function useAppSessionPersistence(): void {
       store: useAppStore,
       api: window.api.session,
       acknowledged: windowAcknowledgedSessionEntries,
+      interactionQuietMs: SESSION_WRITE_INTERACTION_QUIET_MS,
+      maxWaitMs: SESSION_WRITE_MAX_WAIT_MS,
+      getLastInteractionAt: getLastSessionWriteInteractionAt,
       isWriteHeld: moveInRehydrator.isWriteHeld,
       waitForWriteHold: moveInRehydrator.waitForWriteHold,
       onPersistError: (error) => console.warn('[session] Session patch failed:', error),

@@ -8,7 +8,9 @@ import {
 } from './workspace-session-keyed-scopes'
 import {
   diffAcknowledgedEntries,
-  seedAcknowledgedHostBaseline
+  patchUnifiedTabsWithHostDrawnChatLabels,
+  seedAcknowledgedHostBaseline,
+  type DrawnChatLabelPatch
 } from './workspace-session-acknowledged-entries-diff'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
@@ -292,6 +294,23 @@ export class AcknowledgedWorkspaceSessionEntries {
     this.byHost.set(hostId, seedAcknowledgedHostBaseline(session))
     this.unsettled.delete(hostId)
     this.unsettle()
+  }
+
+  /** Mirror host-computed `agent-session` chat labels into the baseline so startup label reconciliation does not echo them back. */
+  acknowledgeDrawnChatLabels(
+    hostId: ExecutionHostId,
+    labels: readonly DrawnChatLabelPatch[]
+  ): void {
+    const host = this.byHost.get(hostId)
+    const raw = host?.get('unifiedTabs')
+    if (!host || !isWorkspaceSessionRecord(raw)) {
+      return
+    }
+    const next = patchUnifiedTabsWithHostDrawnChatLabels(raw, labels, this.owned.has(raw))
+    if (next && next !== raw) {
+      this.owned.add(next)
+      host.set('unifiedTabs', next)
+    }
   }
 
   /** Last value acknowledged by main for a single host partition field (used by write-parity oracle). */

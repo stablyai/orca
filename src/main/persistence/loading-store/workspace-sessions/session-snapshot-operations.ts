@@ -244,7 +244,7 @@ export class SessionSnapshotOperations {
     previous?: WorkspaceSessionState
   ): void {
     if (topologyChanged) {
-      session = orderTerminalRowsByTabGroups(session, rewrites?.worktreeIds)
+      session = orderTerminalRowsByTabGroups(session, rewrites?.worktreeIds, previous)
     }
     const scope = withStoreRewrites(written, rewrites)
     const { runtime, scheduling } = this[sessionSnapshotOperationsContext]
