@@ -39,12 +39,17 @@ async function readSession(args: NativeChatReadSessionArgs) {
   const { agent, sessionId } = args
   const limit = args.limit && args.limit > 0 ? Math.floor(args.limit) : DESKTOP_READ_WINDOW
   const wake = args.wakeWslDistro === true
-  const { transcriptPath, waking } = openNativeChatTranscript(sessionId, args.transcriptPath, wake)
+  const { transcriptPath, waking, wslDistro } = openNativeChatTranscript(
+    sessionId,
+    args.transcriptPath,
+    wake
+  )
   await waking
   return readNativeChatTranscriptTail({
     agent,
     sessionId,
     transcriptPath,
+    ...(wslDistro ? { wslDistro } : {}),
     limit,
     beforeOffset: isTranscriptCursor(args.beforeOffset) ? args.beforeOffset : undefined,
     sourceOrder: true
@@ -208,6 +213,7 @@ async function handleSubscribe(event: IpcMainEvent, args: NativeChatSubscribeArg
     agent,
     sessionId,
     transcriptPath: opened.transcriptPath,
+    ...(opened.wslDistro ? { wslDistro: opened.wslDistro } : {}),
     initialLimit: limit,
     sourceOrder: true,
     // Legacy clients ignore pending but still stop spinning on the empty snapshot.

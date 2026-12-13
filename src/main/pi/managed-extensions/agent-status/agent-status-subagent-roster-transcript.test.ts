@@ -118,18 +118,61 @@ it('omits unsafe, relative, or non-jsonl sessionFile paths while still publishin
     status: 'started',
     sessionFile: '/tmp/omp/bad\0.jsonl'
   })
+  harness.emitPiEvent('task:subagent:lifecycle', {
+    id: 'win-traversal',
+    status: 'started',
+    sessionFile: 'C:\\tmp\\..\\secret.jsonl'
+  })
+  harness.emitPiEvent('task:subagent:lifecycle', {
+    id: 'posix-backslash',
+    status: 'started',
+    sessionFile: '/tmp/team\\..\\cache/child.jsonl'
+  })
 
   await vi.waitFor(() =>
     expect(latestPostedSubagents(harness)?.map((row) => row.id)).toEqual([
       'traversal',
       'relative',
       'wrong-ext',
-      'nul-byte'
+      'nul-byte',
+      'win-traversal',
+      'posix-backslash'
     ])
   )
   for (const row of latestPostedSubagents(harness) ?? []) {
-    expect(row).not.toHaveProperty('transcriptPath')
+    if (row.id === 'posix-backslash') {
+      expect(row.transcriptPath).toBe('/tmp/team\\..\\cache/child.jsonl')
+    } else {
+      expect(row).not.toHaveProperty('transcriptPath')
+    }
   }
+})
+
+it('reserves byte budget for all active base rows before attaching earlier transcriptPaths', async () => {
+  const harness = createAgentStatusExtensionHarness({ kind: 'omp' })
+  const longPath = `/tmp/${'a'.repeat(940)}/task-long-first.jsonl`
+
+  await harness.callHook('agent_start')
+  harness.emitPiEvent('task:subagent:lifecycle', {
+    id: 'task-long-first',
+    status: 'started',
+    sessionFile: longPath
+  })
+  harness.emitPiEvent('task:subagent:lifecycle', {
+    id: 'task-second',
+    status: 'started',
+    sessionFile: '/tmp/omp/task-second.jsonl'
+  })
+  await harness.callHook('before_agent_start', { prompt: 'p'.repeat(499_300) })
+
+  await vi.waitFor(() =>
+    expect(latestPostedSubagents(harness)?.map((row) => row.id)).toEqual([
+      'task-long-first',
+      'task-second'
+    ])
+  )
+  expect(latestPostedSubagents(harness)?.[0]).not.toHaveProperty('transcriptPath')
+  expect(latestPostedSubagents(harness)?.[1]?.transcriptPath).toBe('/tmp/omp/task-second.jsonl')
 })
 
 it('drops oversized transcriptPath under the hook byte budget before dropping active child rows', async () => {

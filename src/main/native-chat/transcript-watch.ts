@@ -7,6 +7,7 @@ import {
   toHostReadableTranscriptPath,
   type WslTranscriptResolutionSnapshot
 } from './transcript-discovery/host-readable-transcript-path'
+import { parseSubagentTranscriptSessionId } from '../../shared/agent-session/subagents/pi-family-subagent-transcript'
 import { resolveSessionFilePath } from './session-file-resolver'
 import { installCompressedTranscriptWatcher } from './transcript-watching/compressed-transcript-watcher'
 import { installTranscriptWatcher } from './transcript-watching/transcript-watch-engine'
@@ -121,6 +122,11 @@ function subscribeViaResolvePoll(
     args.onInitialSnapshot([], false, 0, error.message)
   }
 
+  const subagentWslDistro =
+    parseSubagentTranscriptSessionId(args.sessionId) && args.wslDistro?.trim()
+      ? args.wslDistro.trim()
+      : null
+
   function fallbackResolveIntervalMs(now: number): number {
     return now - subscribedAt < SLOW_RESOLVE_AFTER_MS
       ? FALLBACK_RESOLVE_POLL_MS
@@ -186,7 +192,18 @@ function subscribeViaResolvePoll(
       if (!result && exactPathNeedsWslResolution) {
         hostReadableExactPath = null
       }
-      if (!result && fallbackDue && !exactPathNeedsWslResolution) {
+      const allowSubagentWslParentFallback =
+        subagentWslDistro !== null &&
+        Boolean(
+          wslSnapshot?.runningDistros.some(
+            (distro) => distro.toLowerCase() === subagentWslDistro.toLowerCase()
+          )
+        )
+      if (
+        !result &&
+        fallbackDue &&
+        (!exactPathNeedsWslResolution || allowSubagentWslParentFallback)
+      ) {
         lastFallbackResolveAt = now
         result = await attemptInstall(args, decode, resolveController.signal)
       }

@@ -8,7 +8,7 @@ import { encodeSubagentTranscriptSessionId } from '../../../shared/agent-session
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 import { resolveSessionFilePath } from '../session-file-resolver'
-import { openNativeChatTranscript } from './native-chat-open-wake'
+import { nativeChatTranscriptDistro, openNativeChatTranscript } from './native-chat-open-wake'
 import { toSshTranscriptPath } from '../transcript-filesystem/ssh-transcript-path'
 import { readNativeChatTranscript } from '../transcript-reader'
 import { readNativeChatTranscriptTail } from '../transcript-tail-reader'
@@ -524,5 +524,98 @@ describe('pi-family subagent transcript resolution and decoding', () => {
       `${JSON.stringify({ type: 'session', version: 3, id: 'noisy-agent', cwd: '/workspace/orca' })}\n`
     )
     expect(await resolveSessionFilePath('pi', encodedId, { piSessionsDir })).toBe(newestRunFile)
+
+    // With 161 empty run dirs exhausting the run scan, reserved probes still reach flat and direct fallbacks.
+    await rm(newestRunFile)
+    const flatFallback = join(stemDir, 'noisy-agent.jsonl')
+    await writeFile(
+      flatFallback,
+      `${JSON.stringify({ type: 'session', version: 3, id: 'noisy-agent', cwd: '/workspace/orca' })}\n`
+    )
+    expect(await resolveSessionFilePath('pi', encodedId, { piSessionsDir })).toBe(flatFallback)
+
+    const directFallback = join(stemDir, 'noisy-agent', 'session.jsonl')
+    await writeFile(
+      directFallback,
+      `${JSON.stringify({ type: 'session', version: 3, id: 'noisy-agent', cwd: '/workspace/orca' })}\n`
+    )
+    expect(await resolveSessionFilePath('pi', encodedId, { piSessionsDir })).toBe(directFallback)
+  })
+
+  it('treats a directory hint ending in .jsonl as a miss and falls back to the parent stem', async () => {
+    const ompSessionsDir = await makeTempDir()
+    const parentId = '99999999-9999-4999-8999-999999999999'
+    const parentStem = `2026-04-01T12-30-00-000Z_${parentId}`
+    const dirHint = join(ompSessionsDir, 'not-a-file.jsonl')
+    const childFile = join(ompSessionsDir, parentStem, 'FixP4.jsonl')
+    await mkdir(dirHint, { recursive: true })
+    await mkdir(join(ompSessionsDir, parentStem), { recursive: true })
+    await writeFile(
+      join(ompSessionsDir, `${parentStem}.jsonl`),
+      `${JSON.stringify({ type: 'session', version: 3, id: parentId, cwd: '/workspace/orca' })}\n`
+    )
+    await writeFile(
+      childFile,
+      `${JSON.stringify({ type: 'session', version: 3, id: 'child-1', cwd: '/workspace/orca' })}\n`
+    )
+
+    const encodedId = encodeSubagentTranscriptSessionId(parentId, 'FixP4')
+    expect(
+      await resolveSessionFilePath('omp', encodedId, { transcriptPath: dirHint, ompSessionsDir })
+    ).toBe(childFile)
+  })
+
+  it('forwards attested WSL distro for subagent opens and never wakes WSL for SSH subagent routes', () => {
+    const parentId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const encodedId = encodeSubagentTranscriptSessionId(parentId, 'FixP4')
+    const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    try {
+      const wslRow = makeStatusRow({
+        connectionId: wslHookRelayConnectionId('Ubuntu'),
+        agentType: 'pi',
+        providerSession: {
+          key: 'session_id',
+          id: parentId,
+          transcriptPath: '/home/dev/.pi/agent/sessions/parent.jsonl'
+        }
+      })
+      const sshRow = makeStatusRow({
+        connectionId: 'ssh:prod-box',
+        agentType: 'pi',
+        providerSession: {
+          key: 'session_id',
+          id: parentId,
+          transcriptPath: '/srv/pi/parent.jsonl'
+        }
+      })
+
+      // SSH path must not wake an unrelated WSL relay row sharing parentId.
+      expect(
+        nativeChatTranscriptDistro(
+          [wslRow, sshRow],
+          parentId,
+          toSshTranscriptPath('ssh:prod-box', '/srv/pi/parent/FixP4.jsonl')
+        )
+      ).toBeNull()
+
+      const rowsSpy = vi.spyOn(agentHookServer, 'getProviderSessionSourceRowsForSessionId')
+      rowsSpy.mockReturnValue([wslRow, sshRow])
+      expect(openNativeChatTranscript(encodedId, '/srv/pi/parent/FixP4.jsonl', true)).toEqual({
+        transcriptPath: toSshTranscriptPath('ssh:prod-box', '/srv/pi/parent/FixP4.jsonl'),
+        waking: null
+      })
+
+      // WSL subagent open without wake still carries wslDistro for desktop read/subscribe fallback.
+      rowsSpy.mockReturnValue([wslRow])
+      expect(
+        openNativeChatTranscript(encodedId, '/home/dev/.pi/agent/sessions/stale.jsonl', false)
+      ).toEqual({
+        transcriptPath: '/home/dev/.pi/agent/sessions/stale.jsonl',
+        wslDistro: 'Ubuntu',
+        waking: null
+      })
+    } finally {
+      platformSpy.mockRestore()
+    }
   })
 })

@@ -9,13 +9,12 @@ import {
   normalizeSubagentTranscriptPath
 } from '../../../shared/agent-session/subagents/pi-family-subagent-transcript'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
-import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import type { ResolveSessionFileOptions } from '../session-file-resolver'
 import {
   nativeChatTranscriptPathOnExecutionHost,
   parseSshTranscriptPath
 } from '../transcript-filesystem/ssh-transcript-path'
-import { readTranscriptSlice } from '../transcript-filesystem/wsl-transcript-fs-access'
+import { wslGatedStat } from '../transcript-filesystem/wsl-transcript-fs-access'
 import {
   wslTranscriptFsRefusal,
   type WslTranscriptFsError
@@ -25,12 +24,12 @@ import {
   toHostReadableTranscriptPath
 } from './host-readable-transcript-path'
 import {
-  consumeSubagentProbe,
   createSubagentStemScope,
   existingContainedChildFile,
   joinUnderStem,
   probeSubagentTranscriptFs,
   readContainedSubagentDir,
+  readPiSessionHeaderId,
   type SubagentFsProbeBudget,
   type SubagentStemScope
 } from './subagent-stem-containment'
@@ -38,7 +37,6 @@ import {
 const RUN_DIR_PATTERN = /^run-(\d+)$/
 const MAX_SCANNED_AGENT_DIRS = 64
 const MAX_PI_FS_PROBES = 128
-const SESSION_HEADER_READ_BYTES = 64 * 1024
 
 function throwIfUnavailable(unavailable: WslTranscriptFsError | undefined): null {
   if (unavailable) {
@@ -87,7 +85,13 @@ export async function resolvePiFamilySubagentSessionFile(
       wslDistro: attestedWslDistro
     }).catch(onRefusal)
     if (direct) {
-      return direct
+      const stats = await probeSubagentTranscriptFs(
+        () => wslGatedStat(direct, 'exact', signal),
+        signal
+      ).catch(onRefusal)
+      if (stats?.isFile()) {
+        return direct
+      }
     }
     if (unavailable) {
       throw unavailable
@@ -164,10 +168,21 @@ async function resolvePiSubagentInStemDir(
   }
   const directDir = joinUnderStem(scope.stemDir, subagentId)
   const directEntries = await readContainedSubagentDir(scope, directDir, signal, budget)
-  const directHit = directEntries
-    ? ((await findNewestRunTranscript(scope, directDir, directEntries, budget, signal)) ??
-      (await existingContainedChildFile(scope, directDir, 'session.jsonl', signal, budget)))
-    : null
+  let directHit: string | null = null
+  if (directEntries) {
+    // Keep 2 probes for the direct session.jsonl and flat <stem>/<id>.jsonl fallbacks.
+    const reserved = Math.min(2, budget.remainingProbes)
+    budget.remainingProbes -= reserved
+    directHit = await findNewestRunTranscript(scope, directDir, directEntries, budget, signal)
+    budget.remainingProbes += reserved
+    directHit ??= await existingContainedChildFile(
+      scope,
+      directDir,
+      'session.jsonl',
+      signal,
+      budget
+    )
+  }
   if (directHit) {
     return directHit
   }
@@ -266,28 +281,4 @@ function sortedRunDirectories(entries: readonly Dirent[]): string[] {
     })
     .sort((left, right) => right.runNumber - left.runNumber)
     .map((run) => run.name)
-}
-
-async function readPiSessionHeaderId(
-  filePath: string,
-  budget: SubagentFsProbeBudget,
-  signal?: AbortSignal
-): Promise<string | null> {
-  if (!consumeSubagentProbe(budget)) {
-    return null
-  }
-  const head = await probeSubagentTranscriptFs(
-    () => readTranscriptSlice(filePath, 0, SESSION_HEADER_READ_BYTES, 'exact', signal),
-    signal
-  )
-  const text = head?.toString('utf8') ?? ''
-  const newlineIndex = text.indexOf('\n')
-  if (newlineIndex === -1) {
-    return null
-  }
-  const rawLine = text.slice(0, newlineIndex)
-  const record = parseJsonObject(rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine)
-  return record?.type === 'session' && typeof record.id === 'string' && record.id.length > 0
-    ? record.id
-    : null
 }

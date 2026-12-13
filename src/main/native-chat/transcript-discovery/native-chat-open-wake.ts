@@ -13,7 +13,10 @@ import { wslGatedAccess } from '../transcript-filesystem/wsl-transcript-fs-acces
 import { WSL_TRANSCRIPT_RUNNING_LEASE_MS } from '../transcript-filesystem/wsl-transcript-running-admission'
 import { parseSubagentTranscriptSessionId } from '../../../shared/agent-session/subagents/pi-family-subagent-transcript'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
-import { nativeChatTranscriptPathOnExecutionHost } from '../transcript-filesystem/ssh-transcript-path'
+import {
+  nativeChatTranscriptPathOnExecutionHost,
+  parseSshTranscriptPath
+} from '../transcript-filesystem/ssh-transcript-path'
 
 type HookRow = Pick<AgentStatusIpcPayload, 'connectionId' | 'providerSession'> &
   Partial<Pick<AgentStatusIpcPayload, 'subagents'>>
@@ -24,6 +27,9 @@ export function nativeChatTranscriptDistro(
   sessionId: string,
   transcriptPath: string | undefined
 ): string | null {
+  if (transcriptPath && parseSshTranscriptPath(transcriptPath)) {
+    return null
+  }
   const fromPath = transcriptPath ? wslDistroForPath(transcriptPath) : null
   if (fromPath || process.platform !== 'win32') {
     return fromPath
@@ -32,6 +38,25 @@ export function nativeChatTranscriptDistro(
     (row) => row.providerSession?.id === sessionId && isWslHookRelayConnectionId(row.connectionId)
   )?.connectionId
   return relay ? relay.slice(WSL_HOOK_RELAY_CONNECTION_PREFIX.length) || null : null
+}
+
+/** Attested WSL distro for a subagent session from its path or matching parent WSL relay row. */
+export function nativeChatSubagentWslDistro(
+  statusRows: readonly HookRow[],
+  sessionId: string,
+  transcriptPath: string | undefined
+): string | undefined {
+  const subagent = parseSubagentTranscriptSessionId(sessionId)
+  if (!subagent) {
+    return undefined
+  }
+  const lookupPath =
+    transcriptPath ??
+    statusRows.find(
+      (row) =>
+        row.providerSession?.id === subagent.parentSessionId && row.providerSession.transcriptPath
+    )?.providerSession?.transcriptPath
+  return nativeChatTranscriptDistro(statusRows, subagent.parentSessionId, lookupPath) ?? undefined
 }
 
 /**
@@ -62,7 +87,7 @@ export function openNativeChatTranscript(
   sessionId: string,
   requestedPath: string | undefined,
   wake: boolean
-): { transcriptPath: string | undefined; waking: Promise<void> | null } {
+): { transcriptPath: string | undefined; waking: Promise<void> | null; wslDistro?: string } {
   const subagent = parseSubagentTranscriptSessionId(sessionId)
   const lookupSessionId = subagent ? subagent.parentSessionId : sessionId
   const statusRows = agentHookServer.getProviderSessionSourceRowsForSessionId(lookupSessionId)
@@ -71,16 +96,18 @@ export function openNativeChatTranscript(
     sessionId,
     requestedPath
   )
+  const wslDistro = subagent
+    ? nativeChatSubagentWslDistro(statusRows, sessionId, transcriptPath)
+    : undefined
   if (!wake) {
-    return { transcriptPath, waking: null }
+    return { transcriptPath, ...(wslDistro ? { wslDistro } : {}), waking: null }
   }
-  const wakePath =
-    transcriptPath ??
-    (subagent
-      ? statusRows.find(
-          (row) => row.providerSession?.id === lookupSessionId && row.providerSession.transcriptPath
-        )?.providerSession?.transcriptPath
-      : undefined)
-  const distro = nativeChatTranscriptDistro(statusRows, lookupSessionId, wakePath)
-  return { transcriptPath, waking: distro ? wakeNativeChatTranscriptDistro(distro) : null }
+  const distro = subagent
+    ? (wslDistro ?? null)
+    : nativeChatTranscriptDistro(statusRows, sessionId, transcriptPath)
+  return {
+    transcriptPath,
+    ...(wslDistro ? { wslDistro } : {}),
+    waking: distro ? wakeNativeChatTranscriptDistro(distro) : null
+  }
 }

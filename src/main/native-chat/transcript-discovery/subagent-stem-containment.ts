@@ -3,9 +3,11 @@ import { realpath } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
 import { isWindowsTranscriptPath } from '../../../shared/agent-session/subagents/pi-family-subagent-transcript'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { isPathAbsentError } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { parseSshTranscriptPath } from '../transcript-filesystem/ssh-transcript-path'
 import {
+  readTranscriptSlice,
   wslGatedLstat,
   wslGatedReaddir,
   wslGatedStat
@@ -210,4 +212,30 @@ export async function readContainedSubagentDir(
     }
   }
   return probeSubagentTranscriptFs(() => wslGatedReaddir(dirPath, 'exact', signal), signal)
+}
+
+const SESSION_HEADER_READ_BYTES = 64 * 1024
+
+export async function readPiSessionHeaderId(
+  filePath: string,
+  budget: SubagentFsProbeBudget,
+  signal?: AbortSignal
+): Promise<string | null> {
+  if (!consumeSubagentProbe(budget)) {
+    return null
+  }
+  const head = await probeSubagentTranscriptFs(
+    () => readTranscriptSlice(filePath, 0, SESSION_HEADER_READ_BYTES, 'exact', signal),
+    signal
+  )
+  const text = head?.toString('utf8') ?? ''
+  const newlineIndex = text.indexOf('\n')
+  if (newlineIndex === -1) {
+    return null
+  }
+  const rawLine = text.slice(0, newlineIndex)
+  const record = parseJsonObject(rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine)
+  return record?.type === 'session' && typeof record.id === 'string' && record.id.length > 0
+    ? record.id
+    : null
 }

@@ -16,6 +16,7 @@ import type {
   SubscribeNativeChatTranscriptArgs
 } from '../../../../native-chat/transcript-watching/transcript-watch-contract'
 import { nativeChatTranscriptPathOnExecutionHost } from '../../../../native-chat/transcript-filesystem/ssh-transcript-path'
+import { nativeChatSubagentWslDistro } from '../../../../native-chat/transcript-discovery/native-chat-open-wake'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
 import { sanitizeNativeChatRpcBlock } from './native-chat-rpc-block-sanitize'
 import {
@@ -84,15 +85,19 @@ export const NATIVE_CHAT_METHODS = [
     handler: async (params, { runtime, clientKind, signal }) => {
       const limit = params.limit ?? MOBILE_NATIVE_CHAT_DEFAULT_WINDOW
       const agent = resolveNativeChatTranscriptAgent(params.agent)
+      const statusRows = runtime.getAgentProviderSessionRows()
+      const transcriptPath = nativeChatTranscriptPathOnExecutionHost(
+        statusRows,
+        params.sessionId,
+        params.transcriptPath
+      )
+      const wslDistro = nativeChatSubagentWslDistro(statusRows, params.sessionId, transcriptPath)
       const result = await readNativeChatTranscriptTail(
         {
           agent: params.agent,
           sessionId: params.sessionId,
-          transcriptPath: nativeChatTranscriptPathOnExecutionHost(
-            runtime.getAgentProviderSessionRows(),
-            params.sessionId,
-            params.transcriptPath
-          ),
+          transcriptPath,
+          ...(wslDistro ? { wslDistro } : {}),
           limit,
           beforeOffset: params.beforeOffset,
           sourceOrder: params.capabilities?.transcriptSourceOrder === 1
@@ -168,14 +173,18 @@ export const NATIVE_CHAT_METHODS = [
       if (closed) {
         return
       }
+      const statusRows = runtime.getAgentProviderSessionRows()
+      const transcriptPath = nativeChatTranscriptPathOnExecutionHost(
+        statusRows,
+        params.sessionId,
+        params.transcriptPath
+      )
+      const wslDistro = nativeChatSubagentWslDistro(statusRows, params.sessionId, transcriptPath)
       const subscribeArgs: SubscribeNativeChatTranscriptArgs = {
         agent: params.agent,
         sessionId: params.sessionId,
-        transcriptPath: nativeChatTranscriptPathOnExecutionHost(
-          runtime.getAgentProviderSessionRows(),
-          params.sessionId,
-          params.transcriptPath
-        ),
+        transcriptPath,
+        ...(wslDistro ? { wslDistro } : {}),
         initialLimit: limit,
         sourceOrder,
         onInitialSnapshot: (messages, hasMore, beforeOffset, error, lifecycle) => {
