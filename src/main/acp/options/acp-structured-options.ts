@@ -314,15 +314,16 @@ export class AcpStructuredOptions {
   reportedPermissionMode(
     values: Readonly<Partial<Record<string, string>>> | undefined
   ): string | null {
+    const requested = this.applied.get('permissionMode')
     if (!values) {
-      return this.applied.get('permissionMode') ?? null
+      return requested ?? null
     }
     const current =
       this.select(this.permissionCategory())?.currentValue ??
       this.idSelect(this.dialect.permissionConfig?.defaultId)?.currentValue
-    return current
-      ? (Object.entries(values).find(([, value]) => value === current)?.[0] ?? null)
-      : null
+    // Two Orca modes share a native value (Doubao accept-edits/auto): trust the confirmed pick.
+    const mode = current && Object.entries(values).find(([, value]) => value === current)?.[0]
+    return mode ? (requested && values[requested] === current ? requested : mode) : null
   }
 
   // Match the mode category rather than assuming an agent's config ID.

@@ -18,6 +18,20 @@ const signIn = (
 const psBareLookup = (name: string) =>
   `& ($(if ($c = Get-Command '${name}' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1) { $c } else { Get-Command '${name}' -CommandType ExternalScript -ErrorAction Stop | Select-Object -First 1 })).Source`
 
+describe('remote sign-in uses a terminal-rendered login', () => {
+  it('drops Doubao QR image flag so a remote user can scan the terminal QR', () => {
+    expect(agentSessionSignInCommand('doubao', { remote: false, shell: 'posix' })).toBe(
+      "doubao login '--qr=png'"
+    )
+    expect(agentSessionSignInCommand('doubao', { remote: true, shell: 'posix' })).toBe(
+      'doubao login'
+    )
+    expect(agentSessionSignInDisplayCommand('doubao', { remote: true, shell: 'posix' })).toBe(
+      'doubao login'
+    )
+  })
+})
+
 describe('sign-in honors the Command setting', () => {
   it('keeps the stock bare line without a usable override or when naming only the stock CLI', () => {
     expect(signIn('codex', undefined, 'posix')).toBe('codex login')

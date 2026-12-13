@@ -139,8 +139,12 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand: 'curl -fsSL https://qoder.com.cn/install | bash',
     windowsInstallScript: 'https://qoder.com.cn/install.ps1'
   },
-  // Doubao prints a temporary QR image path for first-time sign-in.
-  { agent: 'doubao', loginCommand: ['doubao', 'login', '--qr=png'] },
+  // Remote hosts cannot show Doubao's --qr=png image path; plain login draws a QR in the terminal.
+  {
+    agent: 'doubao',
+    loginCommand: ['doubao', 'login', '--qr=png'],
+    remoteLoginCommand: ['doubao', 'login']
+  },
   // An `agy` login signs in only chats on agy's own home (`system`); Orca's homes keep their own.
   {
     agent: 'antigravity',

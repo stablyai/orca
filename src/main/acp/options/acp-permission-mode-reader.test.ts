@@ -30,6 +30,25 @@ describe('reportedPermissionMode', () => {
     expect(options.reportedPermissionMode(DOUBAO_MODES)).toBe('full-access')
   })
 
+  it('preserves a confirmed choice whose native value has more than one alias', () => {
+    const options = new AcpStructuredOptions(DOUBAO_ACP_DIALECT)
+    options.adoptSession({
+      configOptions: [
+        {
+          id: '_permissions',
+          name: 'Permissions',
+          type: 'select',
+          currentValue: 'ask_risky',
+          options: [{ value: 'ask_risky', name: 'Ask on risky' }]
+        }
+      ]
+    })
+    options.applied.set('permissionMode', 'auto')
+    expect(options.reportedPermissionMode(DOUBAO_MODES)).toBe('auto')
+    options.applied.delete('permissionMode')
+    expect(options.reportedPermissionMode(DOUBAO_MODES)).toBe('accept-edits')
+  })
+
   it('still reads a category-based selector', () => {
     const options = new AcpStructuredOptions({
       permissionConfig: { category: 'permissions', defaultId: 'allow_all' }
