@@ -1,4 +1,5 @@
 import { runWithFinally } from '@/lib/run-with-finally'
+import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { useEffect, useRef, useState } from 'react'
 import { useFloatingWorkspaceShortcutLabel } from '@/lib/keyboard/with-shortcut-hint'
 import { useAppStore } from '../../../store/index'
@@ -92,6 +93,14 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   useEffect(() => {
     void ensureDetectedAgents()
   }, [ensureDetectedAgents])
+  useEffect(() => {
+    if (!menuOpen) {
+      return
+    }
+    const closeMenu = (): void => setMenuOpen(false)
+    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
+    return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
+  }, [menuOpen])
 
   const hostScope = getUsageOwnerHostScope(remoteOwner)
   const { handleRefreshProvider, isProviderRefreshing: isProviderRefreshInFlight } =

@@ -21,8 +21,7 @@ export function collectActiveProviderStates(
   isProviderActive: (provider: ActiveRateLimitProvider) => boolean,
   claudeOAuthEnabled: boolean
 ): ActiveProviderState[] {
-  // CodeBuddy rides the lane kicked from fetchAll, so a missing reading must not force full plans.
-  const byProvider: Partial<Record<ActiveRateLimitProvider, ProviderRateLimits | null>> = {
+  const byProvider: Record<ActiveRateLimitProvider, ProviderRateLimits | null> = {
     claude: state.claude,
     codex: state.codex,
     gemini: state.gemini,
@@ -35,7 +34,8 @@ export function collectActiveProviderStates(
     copilot: state.copilot,
     zcode: state.zcode,
     muse: state.muse,
-    deepseek: state.deepseek
+    deepseek: state.deepseek,
+    codebuddy: state.codebuddy
   }
   return Object.entries(byProvider)
     .filter(([provider]) => isProviderActive(provider as ActiveRateLimitProvider))

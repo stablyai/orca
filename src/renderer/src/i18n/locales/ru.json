@@ -8138,7 +8138,8 @@
               }
             },
             "remoteOwnerManagedByDesktop": "Учётными записями для {{server}} управляет основное настольное приложение.",
-            "codebuddy.refreshLabel": "Запустите CodeBuddy для обновления"
+            "codebuddy.refreshLabel": "Запустите CodeBuddy для обновления",
+            "codebuddy.signinExpiredLabel": "Срок входа истёк"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH-сервер"

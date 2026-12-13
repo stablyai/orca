@@ -7485,7 +7485,8 @@
             "87b5bda4d3_many": "{{value0}} crédits disponibles",
             "87b5bda4d3_other": "{{value0}} crédits disponibles",
             "remoteOwnerManagedByDesktop": "Les comptes pour {{server}} sont gérés par son ordinateur hôte.",
-            "codebuddy.refreshLabel": "Lancez CodeBuddy pour actualiser"
+            "codebuddy.refreshLabel": "Lancez CodeBuddy pour actualiser",
+            "codebuddy.signinExpiredLabel": "Connexion expirée"
           },
           "SshTargetStatusRow": {
             "sshHost": "Hôte SSH"

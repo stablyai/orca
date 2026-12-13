@@ -60,6 +60,12 @@ function firstString(value: Record<string, unknown>, key: string): string | null
   return null
 }
 
+/** Control characters break HTTP header validation and leak the Authorization value into the thrown message. */
+function hasControlChars(value: string): boolean {
+  // oxlint-disable-next-line no-control-regex -- rejecting control characters is the point.
+  return /[\u0000-\u001f\u007f]/.test(value)
+}
+
 function msTimestamp(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
@@ -87,6 +93,9 @@ export function parseCodebuddyCredentials(raw: string): CodebuddyCredentials | n
   const accessToken = firstString(auth as Record<string, unknown>, 'accessToken')
   const uid = firstString(account as Record<string, unknown>, 'uid')
   if (!accessToken || !uid) {
+    return null
+  }
+  if (hasControlChars(accessToken) || hasControlChars(uid)) {
     return null
   }
   return {

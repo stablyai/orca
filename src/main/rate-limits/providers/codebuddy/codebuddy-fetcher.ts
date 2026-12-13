@@ -1,5 +1,4 @@
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
-import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { getMainHttpClient } from '../../../network/http-client'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
@@ -53,12 +52,11 @@ async function postMeter(
     body: '',
     signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS)
   })
-  if (!res.ok) {
-    await cancelUnreadResponseBody(res)
-    return { status: res.status, ok: false, payload: null }
-  }
   try {
-    return { status: res.status, ok: true, payload: await res.json() }
+    // Business rejections ride non-200 statuses (a personal account gets 400 + code 10001),
+    // so the body must be readable either way; a body we cannot parse stays null.
+    const payload = (await res.json().catch(() => null)) as unknown
+    return { status: res.status, ok: res.ok, payload }
   } finally {
     void res.body?.cancel().catch(() => {})
   }
@@ -66,6 +64,30 @@ async function postMeter(
 
 function isUnauthorized(status: number): boolean {
   return status === 401 || status === 403
+}
+
+/**
+ * Thrown messages can echo request material (undici prints the full Authorization value when a
+ * header fails validation), so secrets and control characters never reach published state.
+ */
+function sanitizedRequestFailure(err: unknown, secrets: string[]): string {
+  let message = err instanceof Error ? err.message : ''
+  for (const secret of secrets) {
+    if (secret) {
+      message = message.split(secret).join('[removed]')
+    }
+  }
+  // oxlint-disable-next-line no-control-regex -- stripping control characters is the point.
+  message = message
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .trim()
+    .slice(0, 200)
+  return message || 'CodeBuddy usage request failed'
+}
+
+/** The enterprise meter naming the empty enterprise id is the backend's proof this is a personal account. */
+function provesPersonalAccount(rejection: { code: number; message: string }): boolean {
+  return rejection.code === 10001 || /uid or enterpriseid is empty/i.test(rejection.message)
 }
 
 /** Never renews or rewrites the CLI's login; an expired token surfaces as a re-login state instead. */
@@ -156,25 +178,46 @@ export async function fetchCodebuddyRateLimits(options?: {
         authProvenance: 'host'
       })
     }
-    if (!enterprise.ok) {
-      // A free account with no packages: the enterprise meter rejects it, and zero is the honest balance.
+    // Business rejections arrive on non-200 statuses (a personal account gets 400 + code 10001),
+    // so classify the envelope before judging the HTTP status.
+    const enterpriseEnvelope = parseCodebuddyEnvelope(enterprise.payload)
+    if (enterpriseEnvelope.kind === 'rejected' && provesPersonalAccount(enterpriseEnvelope)) {
+      // Zero is the honest balance only when the backend proves there is no enterprise pool.
       return mapCodebuddyPersonalReading(credits, { authProvenance: 'host' })
     }
-    const enterpriseEnvelope = parseCodebuddyEnvelope(enterprise.payload)
-    if (enterpriseEnvelope.kind === 'ok') {
-      return mapCodebuddyEnterpriseReading(parseCodebuddyEnterpriseUsage(enterpriseEnvelope.data), {
-        authProvenance: 'host'
-      })
+    if (!enterprise.ok) {
+      // A meter outage (500/429/404) must never masquerade as an exhausted balance.
+      return codebuddyReading(
+        'error',
+        `CodeBuddy usage request failed (HTTP ${enterprise.status})`,
+        {
+          authProvenance: 'host'
+        }
+      )
     }
-    return mapCodebuddyPersonalReading(credits, { authProvenance: 'host' })
-  } catch (err) {
+    if (enterpriseEnvelope.kind === 'ok') {
+      const enterpriseCredits = parseCodebuddyEnterpriseUsage(enterpriseEnvelope.data)
+      if (!enterpriseCredits) {
+        return codebuddyReading('error', 'CodeBuddy did not report enterprise usage fields', {
+          failureKind: 'parse',
+          authProvenance: 'host'
+        })
+      }
+      return mapCodebuddyEnterpriseReading(enterpriseCredits, { authProvenance: 'host' })
+    }
     return codebuddyReading(
       'error',
-      err instanceof Error ? err.message : 'CodeBuddy usage request failed',
-      {
-        failureKind: classifyThrownUsageRequestError(err),
-        authProvenance: 'host'
-      }
+      enterpriseEnvelope.kind === 'rejected'
+        ? enterpriseEnvelope.message
+        : 'CodeBuddy usage response was not valid JSON',
+      enterpriseEnvelope.kind === 'rejected'
+        ? { authProvenance: 'host' }
+        : { failureKind: 'parse', authProvenance: 'host' }
     )
+  } catch (err) {
+    return codebuddyReading('error', sanitizedRequestFailure(err, [accessToken, uid]), {
+      failureKind: classifyThrownUsageRequestError(err),
+      authProvenance: 'host'
+    })
   }
 }

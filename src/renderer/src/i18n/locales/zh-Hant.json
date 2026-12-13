@@ -7784,7 +7784,8 @@
             },
             "rateLimitResetsAvailable_one": "可重設速率限制 {{count}} 次",
             "remoteOwnerManagedByDesktop": "{{server}} 的帳戶由其主機桌面版管理。",
-            "codebuddy.refreshLabel": "執行 CodeBuddy 以重新整理"
+            "codebuddy.refreshLabel": "執行 CodeBuddy 以重新整理",
+            "codebuddy.signinExpiredLabel": "登入已過期"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH 主機"
