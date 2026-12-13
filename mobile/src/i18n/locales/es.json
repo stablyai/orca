@@ -486,7 +486,6 @@
       "moreActions": "Más acciones"
     },
     "messageActionsSheet": {
-      "editAndResend": "Editar y reenviar",
       "copyAndStartNewChat": "Copiar y crear un chat",
       "clipboardRejected": "El portapapeles rechazó el texto.",
       "copyFailed": "No se pudo copiar",

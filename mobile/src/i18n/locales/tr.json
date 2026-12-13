@@ -478,7 +478,6 @@
       "moreActions": "Diğer işlemler"
     },
     "messageActionsSheet": {
-      "editAndResend": "Düzenle ve tekrar gönder",
       "copyAndStartNewChat": "Kopyala, yeni sohbet aç",
       "clipboardRejected": "Metin panoya kopyalanamadı.",
       "copyFailed": "Kopyalanamadı",

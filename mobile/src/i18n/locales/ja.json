@@ -478,7 +478,6 @@
       "moreActions": "その他の操作"
     },
     "messageActionsSheet": {
-      "editAndResend": "編集して再送信",
       "copyAndStartNewChat": "コピーして新規チャット",
       "clipboardRejected": "クリップボードがテキストを受け付けませんでした。",
       "copyFailed": "コピーに失敗しました",
