@@ -1,5 +1,6 @@
 import {
   AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
   AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY,
   AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY
 } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
@@ -24,36 +25,52 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 export type HostSubscribeCapabilities = {
   textAppend: AgentSessionTextAppendCapabilities | null
   promptSuggestions: boolean
+  subscribeInstallsHost: boolean
 }
 
-// Read alongside the hold so the first subscribe open knows which capabilities the host accepts.
-export async function hostSubscribeCapabilities(
-  client: RpcClient
-): Promise<HostSubscribeCapabilities> {
-  let status = readRuntimeStatusProbe(client)
-  const shell =
-    status === undefined ? hostStatusSchema.safeParse(client.getShellHostStatus?.()) : null
-  if (shell?.success) {
-    status = shell.data
-  } else if (status === undefined) {
-    const reply = await readHostStatusReply(client, {
-      timeoutMs: 15_000,
-      failWhenDisconnected: true
-    }).catch(() => null)
-    const landed = reply ? decodeHostStatusReply(reply) : null
-    if (landed) {
-      recordRuntimeStatusProbe(client, landed.status)
-    }
-    status = landed?.status
-  }
-  const advertised = status?.capabilities ?? []
+function decodeSubscribeCapabilities(advertised: readonly string[]): HostSubscribeCapabilities {
   return {
     textAppend: agentSessionTextAppendRequest({
       textAppend: advertised.includes(AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY),
       toolOutputAppend: advertised.includes(AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY)
     }),
-    promptSuggestions: advertised.includes(AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY)
+    promptSuggestions: advertised.includes(AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY),
+    subscribeInstallsHost: advertised.includes(
+      AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY
+    )
   }
+}
+
+export function cachedHostSubscribeCapabilities(
+  client: RpcClient
+): HostSubscribeCapabilities | null {
+  let status = readRuntimeStatusProbe(client)
+  const shell =
+    status === undefined ? hostStatusSchema.safeParse(client.getShellHostStatus?.()) : null
+  if (shell?.success) {
+    status = shell.data
+  }
+  // A recorded null probe means the probe already failed; keep empty caps instead of re-probing.
+  return status === undefined ? null : decodeSubscribeCapabilities(status?.capabilities ?? [])
+}
+
+// Read alongside or before subscribe so the first open knows which capabilities the host accepts.
+export async function hostSubscribeCapabilities(
+  client: RpcClient
+): Promise<HostSubscribeCapabilities> {
+  const cached = cachedHostSubscribeCapabilities(client)
+  if (cached) {
+    return cached
+  }
+  const reply = await readHostStatusReply(client, {
+    timeoutMs: 15_000,
+    failWhenDisconnected: true
+  }).catch(() => null)
+  const landed = reply ? decodeHostStatusReply(reply) : null
+  if (landed) {
+    recordRuntimeStatusProbe(client, landed.status)
+  }
+  return decodeSubscribeCapabilities(landed?.status?.capabilities ?? [])
 }
 
 export type PromptSuggestionNegotiation = {

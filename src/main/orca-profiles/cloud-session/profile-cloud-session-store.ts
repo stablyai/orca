@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { getSecretStore } from '../../../shared/secure-storage/secret-store'
 import {
   OrcaCloudSessionStorageRefusedError,
@@ -205,17 +207,24 @@ export function readOrcaCloudSession(
     }
     return result
   } catch (error) {
+    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
     if (isUnreadableError(error)) {
       return {
         status: 'unreadable',
         persistence: 'none',
-        error: 'Cannot read the saved Orca account session: the read failed.'
+        error: translate(
+          'orcaProfiles.session.errors.readFailed',
+          'Cannot read the saved Orca account session: the read failed.'
+        )
       }
     }
     return {
       status: 'decrypt-failed',
       persistence: 'none',
-      error: 'Could not decrypt saved Orca account session.'
+      error: translate(
+        'orcaProfiles.session.errors.decryptFailed',
+        'Could not decrypt saved Orca account session.'
+      )
     }
   }
 }

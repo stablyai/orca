@@ -35,6 +35,7 @@ import {
   getOptionalRepoKind,
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { findProjectSetups, resolveProjectIdSelector } from './project-selector'
@@ -127,11 +128,12 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
   },
   'project setup-existing-folder': async ({ flags, client, cwd, json }) => {
     const rawPath = getRequiredStringFlag(flags, 'path')
+    const kind = getOptionalRepoKind(flags)
     const hostId = await getRequiredHostId(flags, client)
     const args: ProjectHostSetupExistingFolderArgs = {
       hostId,
       path: resolveSetupPathArgument(rawPath, cwd, client, hostId, 'Remote project setup'),
-      kind: getOptionalRepoKind(flags),
+      kind,
       displayName: getOptionalStringFlag(flags, 'display-name'),
       // Last, so a bad local flag fails before the name lookup reaches the server.
       projectId: await resolveProjectIdSelector(client, getRequiredStringFlag(flags, 'project'))
@@ -167,6 +169,7 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
   },
   'project setup-create': async ({ flags, client, cwd, json }) => {
     const path = getOptionalStringFlag(flags, 'path')
+    const kind = getOptionalRepoKind(flags)
     // Resolve SSH targets to reject nonexistent hosts; runtime metadata may precede provisioning.
     const hostId = await getResolvedHostId(flags, client)
     const args: ProjectHostSetupCreateArgs = {
@@ -176,7 +179,7 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
         path === undefined
           ? undefined
           : resolveSetupPathArgument(path, cwd, client, hostId, 'Project setup create'),
-      kind: getOptionalRepoKind(flags),
+      kind,
       displayName: getOptionalStringFlag(flags, 'display-name'),
       worktreeBasePath: getOptionalStringFlag(flags, 'worktree-base-path'),
       gitUsername: getOptionalStringFlag(flags, 'git-username'),
@@ -192,8 +195,10 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatProjectHostSetupCreateResult)
   },
   'project setup-update': async ({ flags, client, cwd, json }) => {
-    const path = getOptionalStringFlag(flags, 'path')
+    // An explicitly empty --path must fail: the update would report success while keeping the old path.
+    const path = getPresentStringFlag(flags, 'path')
     const setupId = getRequiredStringFlag(flags, 'setup')
+    const kind = getOptionalRepoKind(flags)
     const hostId = await getOptionalSetupHostId(flags, client)
     const args: ProjectHostSetupUpdateArgs = {
       setupId,
@@ -212,7 +217,7 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
               ),
         worktreeBasePath: getOptionalStringFlagAllowingEmpty(flags, 'worktree-base-path'),
         gitUsername: getOptionalStringFlagAllowingEmpty(flags, 'git-username'),
-        kind: getOptionalRepoKind(flags),
+        kind,
         setupState: getOptionalSetupState(flags),
         setupMethod: getOptionalSetupMethod(flags)
       }

@@ -1,4 +1,5 @@
 // Reads active vs finished Runs bound to a bot side chat and unbinds finished ones cleanly.
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { Automation } from '../../shared/automations/automation-definition'
 import {
   formatOrcaSessionAddress,
@@ -33,9 +34,9 @@ const strCol = (row: unknown, key: string) => {
   return typeof v === 'string' ? v : null
 }
 
-const clip = (s: string | null | undefined, max = 80) => {
+export const clipTitle = (s: string | null | undefined, max = 80) => {
   const t = s?.replace(/\s+/g, ' ').trim()
-  return !t ? null : t.length > max ? `${t.slice(0, max - 1)}…` : t
+  return !t ? null : t.length > max ? `${sliceAtCodeUnitLimit(t, max - 1)}…` : t
 }
 
 export function unbindFinishedRuns(
@@ -146,7 +147,7 @@ export function readSideChatRuns(
     .prepare(wSql)
     .all(aj, aj, LIMIT)
     .flatMap((row) =>
-      strCol(row, 'id') ? [{ id: strCol(row, 'id')!, title: clip(strCol(row, 'title')) }] : []
+      strCol(row, 'id') ? [{ id: strCol(row, 'id')!, title: clipTitle(strCol(row, 'title')) }] : []
     )
   return { runIds, finished, workers }
 }

@@ -23,6 +23,7 @@ import {
 import { orchestrationDbFile } from '../../../runtime/orchestration/db/orchestration-db-file'
 import type { WslMoveBrowserCookieCopyDependencies } from '../desktop-state/wsl-move-browser-cookie-copy'
 
+import { runAsWslBridgeMove } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 /**
  * Resolves once interrupted moves are reset or finished; the core's startup waits on it, bounded.
  * The browser sessions live in main, so the caller supplies the cookie copy's access to them.
@@ -53,17 +54,19 @@ export function startWslMoveStartup(
   const ready = runWslMoveStartupRewrite(
     { userDataPath },
     {
-      recover: async () => {
-        await recoverInterruptedWslMoves(userDataPath, undefined, (distro, distroGuid) =>
-          isWslDistroRegistered(distro, distroGuid)
-        )
-        sweepOrphanedWslMoveSleptSpools(userDataPath)
-        settleInterruptedWslMoveUndos(userDataPath)
-        // Best-effort: a copy left on here only skips its runs, as before this catch-up existed.
-        await disableLocalAutomationsOfEarlierWslMoves(userDataPath, store).catch((error) => {
-          console.warn('[wsl-move] Could not turn off moved automations here:', error)
+      // Resetting a move puts the project back as it was, which may read it while offline.
+      recover: () =>
+        runAsWslBridgeMove(async () => {
+          await recoverInterruptedWslMoves(userDataPath, undefined, (distro, distroGuid) =>
+            isWslDistroRegistered(distro, distroGuid)
+          )
+          sweepOrphanedWslMoveSleptSpools(userDataPath)
+          settleInterruptedWslMoveUndos(userDataPath)
+          // Best-effort: a copy left on here only skips its runs, as before this catch-up existed.
+          await disableLocalAutomationsOfEarlierWslMoves(userDataPath, store).catch((error) => {
+            console.warn('[wsl-move] Could not turn off moved automations here:', error)
+          })
         })
-      }
     }
   )
   // Re-marks retained rows a downgrade stripped; never awaited, since nothing it writes gates a read.

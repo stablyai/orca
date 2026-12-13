@@ -38,7 +38,7 @@ export function useBotNow(bot: Bot | null): BotNowView {
   const waitingChats = useMemo(() => botWaitingChats(chats), [chats])
   const entries = useBotConnectorEntries(bot)
   const connectors = useMemo(() => entries.filter((entry) => entry.needsOwner), [entries])
-  const requests = useAccessRequests()
+  const requests = useAccessRequests(bot !== null)
   const botId = bot?.id ?? null
   const hostId = bot?.hostId ?? null
   const accessRequests = useMemo(

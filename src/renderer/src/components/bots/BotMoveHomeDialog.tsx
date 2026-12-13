@@ -1,4 +1,4 @@
-import { useId, type ComponentProps } from 'react'
+import { useEffect, useId, useRef, type ComponentProps } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   DialogContent,
@@ -41,6 +41,12 @@ export function BotMoveHomeDialog({
 }) {
   const t = useTranslate()
   const id = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!busy && !move) {
+      inputRef.current?.focus()
+    }
+  }, [busy, move])
   return (
     <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
       <DialogHeader>
@@ -100,6 +106,7 @@ export function BotMoveHomeDialog({
         <div className="space-y-2">
           <Label htmlFor={id}>{t('bots.moveHome.folder', 'New folder name')}</Label>
           <Input
+            ref={inputRef}
             id={id}
             autoFocus
             value={move?.to ?? folder}

@@ -16,6 +16,25 @@ export type PhoneWake = 'never' | 'status' | 'call'
 // Longer than the 5 min idle timeout, so a phone's status probes cannot keep a host awake.
 const PHONE_STATUS_WAKE_INTERVAL_MS = 15 * 60_000
 
+// Opened by a client on its own to follow a host, never because a person asked: like no method
+// at all, they never wake an idle-stopped host (E9). A person's next call does. A client reopens
+// its host-wide feeds the moment their host stops (QA: a status feed relaunched it every time).
+const FOLLOWING_STREAMS: ReadonlySet<string> = new Set([
+  'runtime.clientEvents.subscribe',
+  'agentSession.subscribeStatus',
+  'agentSession.subscribeTurnCompletions'
+])
+
+/** What a relayed request opening `method` may do to an idle-stopped host. `background`: its
+ *  client tagged it a poll (a catalog load, a status sync), so nobody asked for it (E9). */
+export function phoneWakeFor(method: string | undefined, background = false): PhoneWake {
+  // No method (a grant resync) is nobody asking, so it never wakes.
+  if (method === undefined || background || FOLLOWING_STREAMS.has(method)) {
+    return 'never'
+  }
+  return method === 'status.get' ? 'status' : 'call'
+}
+
 /** What a paired phone may know of a host: `stopped` only once a stop was confirmed. */
 export type WslHostPhoneReach = 'hidden' | 'ready' | 'stopped' | 'unavailable'
 
@@ -86,17 +105,17 @@ export class WslHostPhoneGate {
       // A phone's own call proves someone is there: its next screen's status read may wake again.
       this.statusWakes.delete(environmentId)
     }
-    if (
-      isWslHostIdleStopped(environmentId) &&
-      this.mayWake(environmentId, wake) &&
-      (await this.host.wakeIdleStopped?.(environmentId))
-    ) {
-      // Only a wake that worked uses up the status read's allowance.
-      if (wake === 'status') {
-        this.statusWakes.set(environmentId, Date.now())
+    if (isWslHostIdleStopped(environmentId)) {
+      if (this.mayWake(environmentId, wake) && (await this.host.wakeIdleStopped?.(environmentId))) {
+        // Only a wake that worked uses up the status read's allowance.
+        if (wake === 'status') {
+          this.statusWakes.set(environmentId, Date.now())
+        }
+        this.confirmedStops.delete(environmentId)
+        return
       }
-      this.confirmedStops.delete(environmentId)
-      return
+      // Asleep on purpose: no probe either, as a dial runs wsl.exe in a distro meant to stop.
+      throw wslHostPhoneRefusal('unavailable', record.distro)
     }
     const before = this.statusOf(environmentId)
     // Why: no bridge in this process means nothing answers, so skip the running-list read.

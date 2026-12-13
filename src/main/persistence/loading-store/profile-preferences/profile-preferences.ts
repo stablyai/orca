@@ -2,9 +2,6 @@ import { normalizeFeatureTipIds } from '../../../../shared/feature-education/fea
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
 import type { StatusBarItem } from '../../../../shared/ui-chrome/ui-chrome-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { retireAtRestCommandSettings } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
-import { createAgentModelCatalogSettingsExpiry } from '../../../native-chat/agent-model-catalog/agent-model-catalog-account-expiry'
-import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import type { OnboardingChecklistState } from '../../../../shared/onboarding/onboarding-state-types'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { getDefaultOnboardingState } from '../../../../shared/onboarding/onboarding-defaults'
@@ -14,10 +11,7 @@ import {
   parseChatUiLaunchTipAudience,
   type ChatUiLaunchTipVariant
 } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
-import {
-  updateSettings as updateSettingsOperation,
-  type SettingsMutationOperations
-} from '../../applying-settings/settings-update'
+import { updateSettings as updateSettingsOperation } from '../../applying-settings/settings-update'
 import { getPersistedUI } from '../../applying-settings/ui-state-read'
 import { updatePersistedUI, type UIUpdateOperations } from '../../applying-settings/ui-state-update'
 import {
@@ -29,6 +23,11 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import { persistGithubCache } from '../github-cache/github-cache-persistence'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { scheduleSave } from '../profile-writing/write-scheduling'
+import {
+  chatHistorySwitches,
+  createSettingsFlushRollback,
+  type ChatHistoryWrites
+} from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 
 type ProfilePreferencesRuntime = Pick<
@@ -56,13 +55,18 @@ const profilePreferencesContext = Symbol('ProfilePreferences')
 type ProfilePreferencesContext = {
   runtime: ProfilePreferencesRuntime
   scheduling: WriteSchedulingOperations
+  chatHistoryWrites: ChatHistoryWrites
 }
 
 export class ProfilePreferences {
   readonly [profilePreferencesContext]: ProfilePreferencesContext
 
   constructor(runtime: ProfilePreferencesRuntime, scheduling: WriteSchedulingOperations) {
-    this[profilePreferencesContext] = { runtime, scheduling }
+    this[profilePreferencesContext] = {
+      runtime,
+      scheduling,
+      chatHistoryWrites: { deleteOrcaChatsWithWorkspace: 0, deleteAgentTranscriptsWithWorkspace: 0 }
+    }
   }
 
   getSettings(): GlobalSettings {
@@ -93,17 +97,43 @@ export class ProfilePreferences {
     updates: Partial<GlobalSettings>,
     options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
   ): GlobalSettings {
-    return updateSettingsOperation(getSettingsMutationOperations(this), updates, options)
+    const { runtime, scheduling, chatHistoryWrites } = this[profilePreferencesContext]
+    return updateSettingsOperation(
+      {
+        state: runtime.state,
+        bumpLocalWorktreeScanGeneration,
+        removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
+        scheduleSave: () => {
+          for (const key of chatHistorySwitches) {
+            if (key in updates || 'deleteChatHistoryWithWorkspace' in updates) {
+              chatHistoryWrites[key] += 1
+            }
+          }
+          scheduleSave(scheduling, ['settings'])
+        },
+        notifySettingsChanged: (changed, originWebContentsId) =>
+          notifySettingsChanged(this, changed, originWebContentsId)
+      },
+      updates,
+      options
+    )
   }
 
   async updateSettingsAndFlush(
     updates: Partial<GlobalSettings>,
-    options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
+    options: {
+      notifyListeners?: boolean
+      originWebContentsId?: number
+      shouldUpdate?: (current: GlobalSettings) => boolean
+    } = {}
   ): Promise<GlobalSettings> {
-    const { runtime } = this[profilePreferencesContext]
+    const { runtime, chatHistoryWrites } = this[profilePreferencesContext]
     let changedUpdates: Partial<GlobalSettings> = {}
     await runtime.runDurableMutation(() => {
       const previous = runtime.state.settings
+      if (options.shouldUpdate && !options.shouldUpdate(previous)) {
+        return { value: undefined, persist: false }
+      }
       const next = this.updateSettings(updates)
       const previousEntries = new Map(Object.entries(previous))
       const updateKeys = new Set(Object.keys(updates))
@@ -112,38 +142,25 @@ export class ProfilePreferences {
           ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
         )
       )
-      return {
-        value: undefined,
-        rollback: () => {
-          const currentEntries = new Map(Object.entries(runtime.state.settings))
-          const nextEntries = new Map(Object.entries(next))
-          const restoredUpdates: Record<string, unknown> = Object.fromEntries(
-            Object.entries(previous).filter(
-              ([key]) =>
-                updateKeys.has(key) && Object.is(currentEntries.get(key), nextEntries.get(key))
-            )
-          )
-          const restoredSettings = { ...runtime.state.settings, ...restoredUpdates }
-          for (const key of updateKeys) {
-            if (
-              !previousEntries.has(key) &&
-              Object.is(currentEntries.get(key), nextEntries.get(key))
-            ) {
-              Reflect.deleteProperty(restoredSettings, key)
-              restoredUpdates[key] = undefined
-            }
-          }
-          createAgentModelCatalogSettingsExpiry(agentModelCatalogStore, runtime.state.settings)(
-            restoredUpdates,
-            restoredSettings
-          )
-          runtime.state.settings = restoredSettings
-          retireAtRestCommandSettings(updateKeys)
-        }
-      }
+      const rollback = createSettingsFlushRollback(
+        runtime,
+        chatHistoryWrites,
+        previous,
+        next,
+        updates
+      )
+      return { value: undefined, rollback }
     })
     if (options.notifyListeners && Object.keys(changedUpdates).length > 0) {
-      notifySettingsChanged(this, changedUpdates, options.originWebContentsId)
+      const currentEntries = new Map(Object.entries(runtime.state.settings))
+      const liveUpdates = Object.fromEntries(
+        Object.entries(changedUpdates).filter(([key, value]) =>
+          Object.is(currentEntries.get(key), value)
+        )
+      )
+      if (Object.keys(liveUpdates).length > 0) {
+        notifySettingsChanged(this, liveUpdates, options.originWebContentsId)
+      }
     }
     return this.getSettings()
   }
@@ -260,20 +277,6 @@ export function notifyUIChanged(owner: ProfilePreferences): void {
     } catch (error) {
       console.error('[preferences] UI change listener failed:', error)
     }
-  }
-}
-
-export function getSettingsMutationOperations(
-  owner: ProfilePreferences
-): SettingsMutationOperations {
-  return {
-    state: owner[profilePreferencesContext].runtime.state,
-    bumpLocalWorktreeScanGeneration,
-    removeRetainedBlob: (slot) =>
-      owner[profilePreferencesContext].runtime.protectedSecrets.removeRetainedBlob(slot),
-    scheduleSave: () => scheduleSave(owner[profilePreferencesContext].scheduling, ['settings']),
-    notifySettingsChanged: (updates, originWebContentsId) =>
-      notifySettingsChanged(owner, updates, originWebContentsId)
   }
 }
 

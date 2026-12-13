@@ -26,6 +26,14 @@ export function digestAntigravityText(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex')
 }
 
+const LEADING_SLASH_COMMANDS = /^(?:\/\S+\s+)+(?=\S)/
+
+/** agy records a prompt's leading slash commands as `/a /b rest`, dropping the composer's extra whitespace. */
+export function agyRecordedSlashCommandPrompt(text: string): string | null {
+  const rewritten = text.replace(LEADING_SLASH_COMMANDS, (lead) => lead.replace(/\s+/g, ' '))
+  return rewritten === text ? null : rewritten
+}
+
 /**
  * Matches an exact normalized prompt or one prefixed with Orca ride-along paragraphs (`\n\n`),
  * such as saved chat history, provider handoff, stopped-history carry, automation notes, or bot context.

@@ -3,6 +3,7 @@
  * preview and, when it is clear, the move. Every wait re-reads the record, so a choice the user
  * made meanwhile (a release, Not now) wins over the step's stale view.
  */
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
 import type {
   WslMovePreview,
@@ -232,8 +233,12 @@ export async function runWslMoveOrchestratorStep(
         prepared = true
       }
     : undefined
+  // The port asks this just before the driver claims the run: a kill switch that landed during
+  // the preview or the pane wait still stops Orca's own move there.
+  const stillWanted = (): boolean =>
+    !changedUnder(started) && (initiator === 'user' || ports.autoMovesBridgeProjects())
   const result = await settle(() =>
-    ports.start(distro, () => !changedUnder(started), fromPreview, initiator, prepare)
+    ports.start(distro, stillWanted, fromPreview, initiator, prepare)
   )
   // A record changed by something that left the move running takes the result too: a step never
   // leaves `moving` behind. One the user moved on (Not now, a Remove) keeps their choice.
@@ -258,8 +263,8 @@ function newHostRefusal(
   if (release.kind === 'unreachable') {
     return { unreachable: true }
   }
-  // Truncated: a connect error can carry a long remote detail.
+  // Truncated: a connect error can carry a long remote detail, cut between code points.
   const detail = release.kind === 'connect-failed' ? release.message : release.detail
   const failed = release.kind === 'failed' ? FAILURES[release.detail] : undefined
-  return failed ? { failed } : { error: detail.slice(0, 2_000) }
+  return failed ? { failed } : { error: sliceAtCodeUnitLimit(detail, 2_000) }
 }

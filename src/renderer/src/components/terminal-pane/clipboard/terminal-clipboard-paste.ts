@@ -116,8 +116,7 @@ export async function pasteTerminalClipboard({
     }
     const result = await pasteText(filePath, {
       // Generated image paths must bypass the Ctrl+C stale-text path.
-      forceBracketedPaste: true,
-      recoverImagePasteWebglAtlas: true
+      forceBracketedPaste: true
     })
     if (result !== true) {
       return { status: 'skipped', reason: 'image-paste-rejected' }

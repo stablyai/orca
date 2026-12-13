@@ -14,6 +14,29 @@ export function automaticSwitchMovedToSentence(accountLabel: string): string {
   return `${MOVED_TO_PREFIX}${accountLabel}.`
 }
 
+export type AutomaticSwitchMove = { from?: string; to: string }
+
+const ONWARD_MOVED = /^(.+) isn't signed in\. Switched to (.+)\.$/
+
+/** The move an Orca automatic-switch note reports; its notes on why a chat stayed are not moves. */
+export function readAutomaticSwitchMove(
+  itemId: string | undefined,
+  text: string
+): AutomaticSwitchMove | null {
+  const identity = itemId === undefined ? null : parseAgentJournalItemKey(itemId)
+  if (
+    identity?.provider !== 'orca' ||
+    !identity.clientMessageId.startsWith(AUTOMATIC_SWITCH_NOTE_PREFIX)
+  ) {
+    return null
+  }
+  if (text.startsWith(MOVED_TO_PREFIX) && text.endsWith('.')) {
+    return { to: text.slice(MOVED_TO_PREFIX.length, -1) }
+  }
+  const onward = ONWARD_MOVED.exec(text)
+  return onward ? { from: onward[1], to: onward[2] } : null
+}
+
 /** Turn item IDs whose usage-limit failure was folded into a "Moved to <account>." note. */
 export function automaticSwitchMovedTurnItemIds(
   items: readonly AgentJournalRenderItem[]

@@ -136,11 +136,7 @@
     },
     {
       "files": ["**/*.{js,cjs,mjs,jsx,ts,tsx,mts,cts}"],
-      "excludeFiles": [
-        "**/*.{test,spec}.{js,cjs,mjs,jsx,ts,tsx,mts,cts}",
-        "**/__tests__/**",
-        "src/renderer/src/runtime/browser/creation/testing/web-runtime-browser-creation-placement-test-rig.ts"
-      ],
+      "excludeFiles": ["**/*.{test,spec}.{js,cjs,mjs,jsx,ts,tsx,mts,cts}", "**/__tests__/**"],
       "rules": {
         "no-restricted-imports": [
           "error",

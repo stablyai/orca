@@ -35,7 +35,8 @@ export type CodexAppServerConnection = {
     options?: { timeoutMs?: number | null; onReply?: (result?: unknown) => void }
   ) => Promise<unknown>
   notify: (method: string, params?: Record<string, unknown>) => void
-  respond: (id: number | string, result: unknown) => void
+  /** False when the reply was not handed to the child: it is gone or its input is closed. */
+  respond: (id: number | string, result: unknown) => boolean
   respondWithError: (id: number | string, code: number, message: string) => void
   /** Stops provider stdout at a record boundary while a durable sink drains. */
   pauseReading?: () => void

@@ -2,6 +2,7 @@ import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tas
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { View, Text, Pressable, ActivityIndicator } from 'react-native'
 import { openExternalLink } from '../../platform/external-links/external-link'
+import { localizeGitHubTargetError } from '../../source-control/review/github-operations/github-target-invocation'
 import { ExternalLink, Copy, Plus, RefreshCw, X, GitBranch } from 'lucide-react-native'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { TaskProviderLogo } from '../../components/icons/TaskProviderLogo'
@@ -133,7 +134,9 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
                     </Text>
                   </View>
                 ) : projectIssueTypesError ? (
-                  <Text style={styles.detailError}>{projectIssueTypesError}</Text>
+                  <Text style={styles.detailError}>
+                    {localizeGitHubTargetError(projectIssueTypesError, t) ?? projectIssueTypesError}
+                  </Text>
                 ) : projectIssueTypes.length === 0 ? (
                   <Text style={styles.detailMuted}>
                     {t(
