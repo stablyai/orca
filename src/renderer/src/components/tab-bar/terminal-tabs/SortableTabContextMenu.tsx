@@ -84,7 +84,7 @@ export function SortableTabContextMenu({
 }: SortableTabContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const [moveOpen, setMoveOpen] = useState(false)
-  const moveOffer = useNativeChatMoveOffer(tab.worktreeId, unifiedTabId, nativeChat)
+  const moveOffer = useNativeChatMoveOffer(tab.worktreeId, unifiedTabId, nativeChat, open)
   const keybindings = useAppStoreKey('keybindings')
   const splitRightShortcut = formatShortcutLabel('terminal.splitRight', keybindings)
   const splitDownShortcut = formatShortcutLabel('terminal.splitDown', keybindings)

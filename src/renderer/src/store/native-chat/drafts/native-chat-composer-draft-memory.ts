@@ -134,6 +134,7 @@ export const load: LoadBookkeeping = {
   appendSequence: 0,
   editedBeforeLoad: new Set(),
   appendsBeforeLoad: new Map(),
+  reownsBeforeLoad: new Map(),
   deletionsBeforeLoad: []
 }
 
@@ -201,6 +202,7 @@ export function clearDraftMemoryForTests(): void {
   load.appendSequence = 0
   load.editedBeforeLoad.clear()
   load.appendsBeforeLoad.clear()
+  load.reownsBeforeLoad.clear()
   load.deletionsBeforeLoad.length = 0
 }
 

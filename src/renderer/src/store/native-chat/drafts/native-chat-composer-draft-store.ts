@@ -38,6 +38,7 @@ import {
 import { nativeChatPastedTextToken } from './native-chat-pasted-text-reference'
 import { isNativeChatDocumentPickedSkill } from './native-chat-prompt-skill-offset'
 import {
+  sameDraftOwner,
   sameNativeChatComposerDraftDocument,
   sameNativeChatComposerDraftImages,
   samePastedTextFiles
@@ -221,12 +222,12 @@ export function reownNativeChatComposerDraft(
   owner: NativeChatComposerDraftOwner
 ): void {
   scopeKey = currentDraftScope(scopeKey)
+  if (!load.hydrated) {
+    // The saved draft isn't in memory yet: the load applies the new owner when it lands.
+    load.reownsBeforeLoad.set(scopeKey, owner)
+  }
   const current = records.get(scopeKey)
-  if (
-    !current ||
-    (current.owner?.workspaceId === owner.workspaceId &&
-      current.owner.executionHostId === owner.executionHostId)
-  ) {
+  if (!current || sameDraftOwner(current.owner, owner)) {
     return
   }
   installNativeChatDraftRecord(scopeKey, { ...current, owner })

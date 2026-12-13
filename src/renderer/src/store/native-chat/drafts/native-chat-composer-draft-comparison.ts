@@ -3,7 +3,8 @@ import type { JSONContent } from '@tiptap/react'
 import { promptTextContent, slicePromptDocument } from './native-chat-prompt-document-text'
 import type {
   NativeChatComposerDraft,
-  NativeChatComposerDraftImage
+  NativeChatComposerDraftImage,
+  NativeChatComposerDraftOwner
 } from './native-chat-composer-draft-storage'
 
 export function samePastedTextFiles(
@@ -18,6 +19,13 @@ export function samePastedTextFiles(
     keys.length === Object.keys(right ?? {}).length &&
     keys.every((key) => right && Object.hasOwn(right, key) && left?.[key] === right[key])
   )
+}
+
+export function sameDraftOwner(
+  a: NativeChatComposerDraftOwner | undefined,
+  b: NativeChatComposerDraftOwner
+): boolean {
+  return a?.workspaceId === b.workspaceId && a.executionHostId === b.executionHostId
 }
 
 /** Compare document values so adopting an equal editor copy cannot create a new unsaved change. */
