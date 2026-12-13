@@ -137,7 +137,9 @@ function createDock(): BrowserWindow {
   window.setAlwaysOnTop(true, 'floating')
   // Without visibleOnFullScreen: that option turns Orca into an accessory app on macOS, which drops
   // its Dock tile and its place in Cmd+Tab. The dock follows Spaces but not full-screen apps.
-  window.setVisibleOnAllWorkspaces(true)
+  // skipTransformProcessType: left false, Electron re-shows the macOS Dock and schedules Orca's own
+  // activation a moment later, which would take focus from whatever app the owner moved to.
+  window.setVisibleOnAllWorkspaces(true, { skipTransformProcessType: true })
   if (!RESIZES_ON_HOVER) {
     // Clicks pass through until the pointer is on the card; `forward` still lets the card see it come.
     window.setIgnoreMouseEvents(true, { forward: true })
