@@ -49,6 +49,8 @@ export type Automation = {
   name: string
   prompt: string
   precheck: AutomationPrecheck | null
+  /** A standalone shell step. The scheduler runs it without creating an agent session. */
+  command?: AutomationPrecheck
   agentId: TuiAgent
   surface?: 'chat' | 'terminal'
   launchSetup?: AutomationLaunchSetup
@@ -110,6 +112,8 @@ export type AutomationCreateInput = {
   name: string
   prompt: string
   precheck?: AutomationPrecheck | null
+  /** A standalone shell step. The scheduler runs it without creating an agent session. */
+  command?: AutomationPrecheck
   agentId: TuiAgent
   launchSetupPatch?: AutomationLaunchSetupPatch
   /** Empty or whitespace means no extras. */

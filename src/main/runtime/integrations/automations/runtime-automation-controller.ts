@@ -164,7 +164,7 @@ export class RuntimeAutomationController {
           creationKey: input.creationKey,
           name: input.name,
           prompt: input.prompt,
-          precheck: input.precheck,
+          ...(input.command ? { command: input.command } : { precheck: input.precheck }),
           agentId: bot ? botAutomationAgent(botTarget, bot) : input.agentId,
           extraAgentArgs: input.extraAgentArgs,
           launchSetupPatch: input.launchSetupPatch,

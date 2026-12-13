@@ -107,7 +107,9 @@ export const AutomationCreate = lazyZodSchema(() =>
     .object({
       creationKey: OptionalString,
       name: requiredString('Missing automation name'),
-      prompt: requiredString('Missing automation prompt'),
+      // An empty prompt also makes older hosts reject a command instead of starting an agent.
+      prompt: z.string({ message: 'Missing automation prompt' }),
+      command: AutomationPrecheck.transform((step) => step ?? undefined),
       precheck: AutomationPrecheck,
       agentId: TuiAgent,
       extraAgentArgs: ExtraAgentArgs,
@@ -139,6 +141,13 @@ export const AutomationCreate = lazyZodSchema(() =>
       waitInCallerChat: z.literal(true).optional()
     })
     .superRefine(refuseUnknownNamedZone)
+    .refine(
+      (input) => (input.command ? input.prompt === '' && !input.precheck : input.prompt.length > 0),
+      {
+        message: 'Supply exactly one automation prompt or command',
+        path: ['prompt']
+      }
+    )
 )
 
 export const AutomationUpdateFields = lazyZodSchema(() =>

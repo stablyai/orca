@@ -1,3 +1,4 @@
+import { assertAutomationCommand } from '../../../shared/automations/launch/automation-command'
 import { automationCreateIdentity } from './automation-create-identity'
 import { getRepoSshConnectionId } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -116,6 +117,7 @@ export function createAutomation(
     ...automationCreateIdentity(input),
     name: input.name.trim() || 'Untitled automation',
     prompt: input.prompt,
+    ...(input.command ? { command: input.command } : {}),
     precheck: normalizeAutomationPrecheck(input.precheck),
     agentId: input.agentId,
     ...(setup.surface ? { surface: setup.surface } : {}),
@@ -150,6 +152,7 @@ export function createAutomation(
     updatedAt: now
   }
   applyAutomationSetupTrust(automation, input)
+  assertAutomationCommand(automation)
   assertAutomationExtraAgentArgs(automation)
   settleAutomationTriggers(automation)
   operations.state.automations = [...(operations.state.automations ?? []), automation]

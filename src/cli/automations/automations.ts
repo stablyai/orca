@@ -1,10 +1,10 @@
+import { readCommandFlag } from './automation-command-flag'
 import type {
   Automation,
   AutomationCreateInput,
   AutomationUpdateInput
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import type { WorkspaceRunContext } from '../../shared/work-items/task-source-context'
 import type { AutomationDestination } from '../../shared/automations/ownership/automation-owner-precondition'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
@@ -36,8 +36,7 @@ import {
   readAutomationRunsPage
 } from './automation-runs-paging'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
-import { getExplicitTarget } from './automation-target-flags'
+import { getExplicitTarget, resolveDefaultTarget } from './automation-target-flags'
 import {
   getBaseBranchFlag,
   getEnabledFlag,
@@ -87,25 +86,6 @@ type AutomationUpdateParams = AutomationUpdateInput & {
   workspace?: string
 }
 
-async function resolveDefaultTarget(
-  flags: Map<string, string | boolean>,
-  cwd: string,
-  client: Parameters<CommandHandler>[0]['client']
-): Promise<{ repo?: string; workspace?: string; runContext?: WorkspaceRunContext }> {
-  const target = await getExplicitTarget(flags, cwd, client)
-  if (target.repo || target.workspace || client.isRemote) {
-    return target
-  }
-  try {
-    return { workspace: await resolveCurrentWorktreeSelector(cwd, client, 'workspace') }
-  } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'selector_ambiguous') {
-      throw error
-    }
-    return {}
-  }
-}
-
 // Read the authoritative owner for fencing; older hosts omit it and impose no precondition.
 async function resolveAutomationMutationState(
   client: Parameters<CommandHandler>[0]['client'],
@@ -129,6 +109,12 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     printAutomationResult(result, json, formatAutomationShow)
   },
   'automations create': async ({ flags, client, cwd, json }) => {
+    const command = readCommandFlag(flags)
+    if (command && flags.has('bot')) {
+      flags = new Map(flags)
+      flags.set('runs-in', 'new')
+      flags.set('results-to', 'none')
+    }
     const setupDecision = getAutomationSetupFlag(flags)
     const on = getEventTriggersFlag(flags)
     const once = getOnceFlags(flags)
@@ -138,11 +124,17 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', "--item goes with --bot: a bot's own item")
     }
     if (bot) {
-      const saved = await createBotAutomation(client, flags, bot, schedule, on, once)
+      const saved = await createBotAutomation(client, flags, bot, schedule, on, once, command)
       printSavedAutomation(saved, json, on)
       return
     }
     const target = await resolveDefaultTarget(flags, cwd, client)
+    if (command && !target.workspace) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--command needs an existing workspace or --bot'
+      )
+    }
     const sourceContext = getSourceContextFlag(flags)
     const workspaceMode =
       getWorkspaceModeFlag(flags) ?? (target.workspace ? 'existing' : 'new_per_run')
@@ -150,9 +142,11 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     // Built before the destination read so a contradictory flag still fails without a runtime call.
     const create = {
       name: getRequiredStringFlag(flags, 'name'),
-      prompt: getPromptFlag(flags),
+      prompt: command ? '' : getPromptFlag(flags),
+      ...(command ? { command } : {}),
       precheck: getPrecheckFlag(flags),
-      agentId: getProviderFlag(flags),
+      // The persisted launch metadata requires an agent ID. A command never reads it for dispatch.
+      agentId: command ? 'codex' : getProviderFlag(flags),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
       ...(setupDecision !== undefined ? { setupDecision } : {}),
       ...(target.runContext ? { runContext: target.runContext } : {}),

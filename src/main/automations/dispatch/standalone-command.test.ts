@@ -1,0 +1,70 @@
+import { tmpdir } from 'node:os'
+import { expect, it } from 'vitest'
+import type { Automation } from '../../../shared/automations/automation-definition'
+import { AutomationCreate } from '../../../shared/rpc-contract/automations/automation-params'
+import { runStandaloneCommand } from './standalone-command'
+
+const task: Automation = {
+  id: 'check',
+  name: 'Check',
+  prompt: '',
+  precheck: null,
+  command: { command: 'echo ready', timeoutSeconds: 10 },
+  agentId: 'codex',
+  projectId: 'local',
+  executionTargetType: 'local',
+  executionTargetId: 'local',
+  schedulerOwner: 'local_host_service',
+  workspaceMode: 'existing',
+  workspaceId: 'checkout',
+  baseBranch: null,
+  reuseSession: false,
+  timezone: 'UTC',
+  rrule: '0 8 * * *',
+  dtstart: 1,
+  enabled: true,
+  nextRunAt: 1,
+  missedRunPolicy: 'run_once_within_grace',
+  missedRunGraceMinutes: 30,
+  createdAt: 1,
+  updatedAt: 1
+}
+
+it('rejects mixed or stripped command payloads instead of changing the kind of run', () => {
+  const saved = AutomationCreate.parse({ ...task, workspace: 'checkout' })
+  expect(saved.command).toEqual(task.command)
+  expect(AutomationCreate.safeParse({ ...task, command: undefined }).success).toBe(false)
+  expect(AutomationCreate.safeParse({ ...task, prompt: 'also launch an agent' }).success).toBe(
+    false
+  )
+  expect(AutomationCreate.safeParse({ ...task, precheck: task.command }).success).toBe(false)
+})
+
+it('preserves the exit code and output of the command on scheduled and manual runs', async () => {
+  const ok = await runStandaloneCommand(task, { id: 's', trigger: 'scheduled' }, tmpdir())
+  expect(ok).toMatchObject({ status: 'completed', precheckResult: { exitCode: 0 } })
+  expect(ok.outputSnapshot?.content.trim()).toBe('ready')
+  const fail = await runStandaloneCommand(
+    { ...task, command: { command: 'exit 7', timeoutSeconds: 10 } },
+    { id: 'm', trigger: 'manual' },
+    tmpdir()
+  )
+  expect(fail).toMatchObject({ status: 'dispatch_failed', precheckResult: { exitCode: 7 } })
+})
+
+it('never runs an incompatible or remote command in the local shell', async () => {
+  for (const change of [
+    { executionTargetType: 'ssh' },
+    { workspaceMode: 'new_per_run' },
+    { reuseSession: true },
+    { prompt: 'agent' }
+  ] as const) {
+    const result = await runStandaloneCommand(
+      { ...task, ...change },
+      { id: 's', trigger: 'scheduled' },
+      tmpdir()
+    )
+    expect(result.status).toBe('dispatch_failed')
+    expect(result.precheckResult).toBeUndefined()
+  }
+})

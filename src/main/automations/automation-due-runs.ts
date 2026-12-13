@@ -183,7 +183,7 @@ export async function runOnceDue(
       return null
     }
     const target = ctx.resolveTarget(automation)
-    const refusal = await ctx.describeRefusal(target)
+    const refusal = await ctx.describeRefusal(target, automation)
     const scheduledFor = retry.kind === 'retry' ? retry.scheduledFor : dueAt
     const trigger = retry.kind === 'retry' ? retry.trigger : 'scheduled'
     const event = retry.kind === 'retry' ? retry.event : undefined
