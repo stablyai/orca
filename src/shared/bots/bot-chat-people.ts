@@ -2,7 +2,8 @@
 import type { Bot } from '../bot-types'
 import type { BotItem } from './bot-items'
 import type { BotChatPerson, BotChatTreeChat, BotChatWhose } from './bot-chat-tree'
-import { botSharePersonName } from './bot-home-of'
+import { botSharePersonName } from './bot-home-names'
+
 import { botShareUsable } from './bot-team-shares'
 
 /** A teammate as the owner's lists name them: the one name lookup for whose chat or item it is. */

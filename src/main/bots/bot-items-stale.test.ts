@@ -3,10 +3,11 @@ import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import {
   botItemHasLiveWake,
   botItemHasOpenWork,
-  isBotItemStale,
   type BotItemLinkView,
   type BotItemPullRequest
 } from '../../shared/bots/bot-items'
+import { isBotItemStale } from '../../shared/bots/bot-item-staleness'
+
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import { NOTHING_LIVE_KEY, botActiveWorkSection } from './bot-active-work'
 import { readBotActiveWork } from './bot-active-work-read'

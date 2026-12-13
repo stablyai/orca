@@ -13,7 +13,8 @@ import {
   type Bot,
   type BotItemsStale
 } from '../../../../../shared/bot-types'
-import { BOT_ITEM_DEFAULT_STALE_DAYS } from '../../../../../shared/bots/bot-items'
+import { BOT_ITEM_DEFAULT_STALE_DAYS } from '../../../../../shared/bots/bot-item-staleness'
+
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 

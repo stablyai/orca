@@ -11,11 +11,9 @@ import {
   BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY
 } from '../../../../src/shared/bot-runtime-capabilities'
 import { botItemAttachmentTarget } from '../../../../src/shared/agent-session/agent-session-attachments'
-import {
-  isBotItemLive,
-  isBotItemSnoozed,
-  type BotItem
-} from '../../../../src/shared/bots/bot-items'
+import { isBotItemLive, type BotItem } from '../../../../src/shared/bots/bot-items'
+import { isBotItemSnoozed } from '../../../../src/shared/bots/bot-item-staleness'
+
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import { isBotItemReplyingTo } from '../../../../src/shared/bots/bot-item-replying'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'

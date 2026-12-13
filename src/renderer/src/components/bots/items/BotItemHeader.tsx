@@ -16,11 +16,12 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   botItemPickerStatuses,
   formatBotItemNumber,
-  isBotItemSnoozed,
   isOpenBotItemStatus,
   type BotItem,
   type BotItemStatus
 } from '../../../../../shared/bots/bot-items'
+import { isBotItemSnoozed } from '../../../../../shared/bots/bot-item-staleness'
+
 import { BotItemLinkChips } from './BotItemLinkChips'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'

@@ -14,7 +14,9 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { isBotItemSnoozed, type BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/bot-items'
+import { isBotItemSnoozed } from '../../../../../shared/bots/bot-item-staleness'
+
 import {
   botItemSnoozePresetName,
   botItemSnoozePresets

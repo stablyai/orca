@@ -5,7 +5,8 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import type { Bot } from '../../../../shared/bot-types'
-import { botAccountDisplayName } from '../../../../shared/bots/bot-home-of'
+import { botAccountDisplayName } from '../../../../shared/bots/bot-home-names'
+
 import {
   botPeoplePicker,
   sameBotPersonPick,

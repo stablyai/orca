@@ -10,12 +10,12 @@ import { botItemEventAssignee } from '../../shared/bots/bot-item-schema'
 import {
   botItemCommentImages,
   BOT_ITEM_STATUSES,
-  isBotItemSnoozed,
   type BotItem,
   type BotItemEvent,
   type BotItemLinkView,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
+import { isBotItemSnoozed } from '../../shared/bots/bot-item-staleness'
 
 export type BotItemWriteView = {
   item: BotItem

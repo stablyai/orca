@@ -9,7 +9,9 @@ import type {
   BotItemPullRequest,
   BotItemWorkerState
 } from './bot-items'
-import { botItemLinksOnePerChain, botItemPrRefOfUrl, botItemPrUrl } from './bot-items'
+import { botItemLinksOnePerChain } from './bot-items'
+import { botItemPrRefOfUrl, botItemPrUrl } from './bot-item-pr-ref'
+
 import {
   botItemFileName,
   botItemGitHubRefOfUrl,

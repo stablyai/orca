@@ -11,14 +11,16 @@ import {
 } from '../../shared/bots/bot-chat-tree-model'
 import type { Bot } from '../../shared/bot-types'
 import {
-  BOT_OWNER_FALLBACK_NAME,
   botHomePlaceholderAccount,
   botHomePlaceholderId,
-  botSharePersonName,
-  personHomeName,
   sameBotHome,
   type BotHomeOf
 } from '../../shared/bots/bot-home-of'
+import {
+  BOT_OWNER_FALLBACK_NAME,
+  botSharePersonName,
+  personHomeName
+} from '../../shared/bots/bot-home-names'
 
 export type BotChatTreeViewer = {
   bot: Pick<Bot, 'shares'>

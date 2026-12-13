@@ -1,7 +1,8 @@
 // A linked thing's short name, as an item's Links rows and chat lines show it: a GitHub PR or issue as
 // #n (its repo only when it isn't the item's), a Linear issue as its key, a URL as its host, a file as
 // its name, a worker as its task title.
-import { botItemPrRefOfUrl, parseBotItemPrRef, type BotItemLinkView } from './bot-items'
+import type { BotItemLinkView } from './bot-items'
+import { botItemPrRefOfUrl, parseBotItemPrRef } from './bot-item-pr-ref'
 
 const GITHUB_PATH = /^\/([\w.-]+\/[\w.-]+)\/(pull|issues)\/(\d+)/
 const LINEAR_PATH = /^\/[^/]+\/issue\/([A-Za-z0-9]+-\d+)/

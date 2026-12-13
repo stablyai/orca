@@ -1,6 +1,5 @@
 // A bot's one feed, built by its host at read time from its sessions, its automations and the workers they started.
 import type { AgentDotState } from '../agent-dot-state'
-import { agentRowDotState } from '../agent-row-dot-state'
 import { getToneForAutomationRunStatus } from '../automation-last-run'
 import { getAutomationRunLastRunAt } from '../automations/history/automation-run'
 import type {
@@ -15,12 +14,12 @@ import type { ExternalConversationLink } from '../connectors/external-conversati
 import { externalConversationTitle } from '../external-conversation-title'
 import { botAutomationRows, type BotAutomationRow } from './bot-automation-rows'
 import {
-  botWorkerTool,
   clipActivityTitle,
   recordedWorkerRow,
   recordedWorkersByDispatch,
   workerRowIsRunning
 } from './bot-activity-recorded-workers'
+import { automationRunDot, isLive, sessionDot, workerRow } from './bot-activity-worker-row'
 import { handedAgentRows, type BotHandedAgentObservation } from './bot-activity-handed-agents'
 import type { BotUpNext } from './bot-look-around'
 import { pendingWaits, waitDueAt } from '../automation-once'
@@ -152,69 +151,7 @@ function sessionOrigin(
     : { kind: 'session', label: session.label }
 }
 
-function workerRow(
-  worker: BotWorkerObservation,
-  origin: BotActivityOrigin,
-  recorded: OrchestrationSessionWorker | null
-): BotWorkerRow {
-  const { orchestration, entry } = worker
-  if (recorded) {
-    const row = recordedWorkerRow(recorded, origin, worker.paneKey)
-    // The record has no tool; the pane's own status does.
-    return { ...row, ...botWorkerTool(entry, row.dot) }
-  }
-  const dot: AgentDotState =
-    orchestration.dispatchStatus === 'completed'
-      ? 'done'
-      : orchestration.dispatchStatus === 'failed' ||
-          orchestration.dispatchStatus === 'circuit_broken'
-        ? 'failed'
-        : entry
-          ? agentRowDotState(entry.state, entry.workingMode)
-          : 'working'
-  return {
-    kind: 'worker',
-    key: `worker:${orchestration.dispatchId}`,
-    dispatchId: orchestration.dispatchId,
-    title: clipActivityTitle(
-      orchestration.taskTitle || orchestration.displayName || entry?.prompt || ''
-    ),
-    dot,
-    origin,
-    paneKey: worker.paneKey,
-    workspaceId: worker.worktreeId,
-    at: entry?.stateStartedAt ?? 0,
-    worker: null,
-    ...botWorkerTool(entry, dot)
-  }
-}
-
 const byNewest = (a: { at: number }, b: { at: number }): number => b.at - a.at
-
-function sessionDot(entry: BotActivityStatus | null): AgentDotState | null {
-  return entry ? agentRowDotState(entry.state, entry.workingMode) : null
-}
-
-/** The dot a run's own status draws, for a run row without a chat status to show. */
-export function automationRunDot(status: AutomationRunStatus): AgentDotState {
-  switch (getToneForAutomationRunStatus(status)) {
-    case 'running':
-      return 'working'
-    case 'succeeded':
-      return 'done'
-    case 'failed':
-      return 'failed'
-    case 'skipped':
-    case 'never':
-    case 'unknown':
-      return 'idle'
-  }
-}
-
-/** Still going, or waiting on someone: everything else is finished. */
-function isLive(dot: AgentDotState): boolean {
-  return dot === 'working' || dot === 'monitoring' || dot === 'blocked' || dot === 'waiting'
-}
 
 export function buildBotActivity(input: BotActivityInput): BotActivity {
   const automationById = new Map(input.automations.map((automation) => [automation.id, automation]))

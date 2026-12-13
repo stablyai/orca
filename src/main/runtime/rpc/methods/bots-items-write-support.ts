@@ -2,12 +2,9 @@
 // item it answers with.
 import { botOfAddress, parseBotAddress } from '../../../../shared/bot-roster'
 import type { Bot } from '../../../../shared/bot-types'
-import {
-  botItemEventId,
-  botItemPrRefOfUrl,
-  parseBotItemPrRef,
-  type BotItem
-} from '../../../../shared/bots/bot-items'
+import { botItemEventId, type BotItem } from '../../../../shared/bots/bot-items'
+import { botItemPrRefOfUrl, parseBotItemPrRef } from '../../../../shared/bots/bot-item-pr-ref'
+
 import {
   terminalItemLinkRefusal,
   terminalWorkerTargetOfRef

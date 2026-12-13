@@ -1,6 +1,7 @@
 // The host's side of Activity's mark prunes (`bots.items.owner.mark` `prune`): a device names items whose marks it
 // thinks no longer decide anything, and the host drops only what its own items say no longer does.
-import { isBotItemSnoozed } from '../../../../shared/bots/bot-items'
+import { isBotItemSnoozed } from '../../../../shared/bots/bot-item-staleness'
+
 import {
   prunedBotItemActivityMark,
   type BotItemActivityMark

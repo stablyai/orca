@@ -2,7 +2,8 @@
 // Soul and memory, Access and Notifications, then Delete. Each group is one list; a page is one row here.
 import { Fragment, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { BOT_ITEM_DEFAULT_STALE_DAYS } from '../../../src/shared/bots/bot-items'
+import { BOT_ITEM_DEFAULT_STALE_DAYS } from '../../../src/shared/bots/bot-item-staleness'
+
 import {
   BOT_ITEMS_STALE_CHOICES,
   type BotItemsStale,

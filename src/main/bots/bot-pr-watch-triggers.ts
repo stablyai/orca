@@ -4,7 +4,8 @@ import type { Automation } from '../../shared/automations/automation-definition'
 import { hasAutomationSchedule } from '../../shared/automation-event-triggers'
 import { GITHUB2_EVENT_KINDS } from '../../shared/automation-github-triggers'
 import type { Bot } from '../../shared/bot-types'
-import { parseGitHubPrRefOrLink } from '../../shared/bots/bot-items'
+import { parseGitHubPrRefOrLink } from '../../shared/bots/bot-item-pr-ref'
+
 import {
   CONNECTOR_CLIENT_LIMITS,
   type ConnectorTrigger

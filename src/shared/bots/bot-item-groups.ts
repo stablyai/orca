@@ -3,16 +3,13 @@
 // soonest back first.
 import type { BotItemsStale } from '../bot-types'
 import { shownRowCount } from '../list-overflow'
+import { parseBotItemEventId, type BotItem } from './bot-items'
 import {
   BOT_ITEM_DEFAULT_STALE_DAYS,
   botItemActivityAt,
   isBotItemSnoozed,
-  isBotItemStale,
-  parseBotItemEventId,
-  type BotItem
-} from './bot-items'
-
-/** Rows a group shows before "Show N more". */
+  isBotItemStale
+} from './bot-item-staleness' /** Rows a group shows before "Show N more". */
 export const BOT_ITEM_GROUP_ROWS = 5
 
 /** The desktop's Show more step: first the rest of the loaded rows, then a loaded page's worth. */

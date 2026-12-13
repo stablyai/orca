@@ -14,7 +14,8 @@ import {
   createBotItemPendingCommentsHook
 } from '../../../../src/shared/bots/bot-item-pending-comments'
 import type { Bot } from '../../../../src/shared/bot-types'
-import { botSharePersonName } from '../../../../src/shared/bots/bot-home-of'
+import { botSharePersonName } from '../../../../src/shared/bots/bot-home-names'
+
 import type { BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import { rereadBotItemViews } from '../../../../src/shared/bots/bot-item-view-rereads'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'

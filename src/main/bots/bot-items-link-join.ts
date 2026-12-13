@@ -8,14 +8,14 @@ import {
 } from '../../shared/automation-event-triggers'
 import { waitRunsAt } from '../../shared/automation-once'
 import type { AutomationLabelTrigger } from '../../shared/automations/automation-wait-label'
-import {
-  botItemPrRefOfUrl,
-  botItemPrUrl,
-  type BotItemIssue,
-  type BotItemLinkView,
-  type BotItemPullRequest,
-  type BotItemWorkerState
+import type {
+  BotItemIssue,
+  BotItemLinkView,
+  BotItemPullRequest,
+  BotItemWorkerState
 } from '../../shared/bots/bot-items'
+import { botItemPrRefOfUrl, botItemPrUrl } from '../../shared/bots/bot-item-pr-ref'
+
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { IssueInfo, PRInfo } from '../../shared/github/pull-requests/pull-request-types'
 import type { BotItemLinkRecord } from './bot-items-schema'

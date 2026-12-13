@@ -13,7 +13,9 @@ import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions
 import { NativeChatResumeInCliButton } from './NativeChatResumeInCliButton'
 import { useBotForChatTab } from '../../../bots/bot-workspace'
 import { BotHomeBanner } from '../../../bots/home-chat/BotHomeBanner'
-import { botHomeOfSession, botSharePersonName } from '../../../../../../shared/bots/bot-home-of'
+import { botHomeOfSession } from '../../../../../../shared/bots/bot-home-of'
+import { botSharePersonName } from '../../../../../../shared/bots/bot-home-names'
+
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { isHostedBotChatTab } from '../../../../../../shared/bots/bot-home-tab'

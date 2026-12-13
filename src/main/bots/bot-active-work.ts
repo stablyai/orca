@@ -2,14 +2,14 @@
 // items in progress or waiting on something else, and finished work whose PR is still open. Built
 // from Items and the work record each time and never stored, so a closed item or a merged PR drops
 // out on its own. An In progress item nothing runs for gets a note to start it or say why it waits.
+import { type BotItem, botItemHasLiveWake } from '../../shared/bots/bot-items'
 import {
   BOT_ITEM_DEFAULT_STALE_DAYS,
-  type BotItem,
   botItemActivityAt,
-  botItemHasLiveWake,
   botItemStaleAgeDays,
   isBotItemSnoozed
-} from '../../shared/bots/bot-items'
+} from '../../shared/bots/bot-item-staleness'
+
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotAgent } from '../../shared/bot-types'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'

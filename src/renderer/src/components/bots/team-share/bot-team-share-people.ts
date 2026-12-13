@@ -1,6 +1,7 @@
 // What the Share dialog draws: the Orca people the agent is shared with, and what the Add field found.
 // Slack and GitHub people are Who can ask's, not the Share dialog's.
-import { botAccountDisplayName } from '../../../../../shared/bots/bot-home-of'
+import { botAccountDisplayName } from '../../../../../shared/bots/bot-home-names'
+
 import {
   BotShareEmailSchema,
   normalizeShareEmail,

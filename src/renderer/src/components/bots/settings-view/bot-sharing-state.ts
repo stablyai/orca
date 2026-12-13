@@ -1,6 +1,7 @@
 // Whether an agent is shared, read from both kinds of sharing: teammates who use it, and its copy link.
 import type { BotShare } from '../../../../../shared/bots/bot-team-shares'
-import { botAccountDisplayName } from '../../../../../shared/bots/bot-home-of'
+import { botAccountDisplayName } from '../../../../../shared/bots/bot-home-names'
+
 import type { BotShareLink } from '../sharing/use-bot-share-link'
 
 export type BotSharingState = {

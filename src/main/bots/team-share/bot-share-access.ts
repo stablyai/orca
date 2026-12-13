@@ -2,12 +2,9 @@
 // teammate reads the shared bot without the list of whom else it is shared with.
 import type { Bot, BotDiscordLink, BotLinearLink, BotSlackLink } from '../../../shared/bot-types'
 import { botShareUsable, type BotShare } from '../../../shared/bots/bot-team-shares'
-import {
-  botAccountDisplayName,
-  botHome,
-  botHomeStartedAt,
-  type BotHomeOf
-} from '../../../shared/bots/bot-home-of'
+import { botHome, botHomeStartedAt, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import { botAccountDisplayName } from '../../../shared/bots/bot-home-names'
+
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,

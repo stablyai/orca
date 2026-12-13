@@ -31,11 +31,9 @@ import {
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { useBotForChatTab } from '../../bots/bot-workspace'
 import { isBotHomeTab, isBotSideChatTab } from '../../../../../shared/bots/bot-home-tab'
-import {
-  botHomeOfSession,
-  botSharePersonName,
-  isOwnBotHome
-} from '../../../../../shared/bots/bot-home-of'
+import { botHomeOfSession, isOwnBotHome } from '../../../../../shared/bots/bot-home-of'
+import { botSharePersonName } from '../../../../../shared/bots/bot-home-names'
+
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'

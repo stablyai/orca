@@ -3,7 +3,8 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botSharePersonName } from '../../../../../shared/bots/bot-home-of'
+import { botSharePersonName } from '../../../../../shared/bots/bot-home-names'
+
 import {
   BOTS_ITEM_COMMENT_PLAIN_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,

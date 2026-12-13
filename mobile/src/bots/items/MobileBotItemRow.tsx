@@ -5,11 +5,12 @@ import { useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { Circle, CircleCheck, CircleHelp, X } from 'lucide-react-native'
 import {
-  botItemActivityAt,
   formatBotItemNumber,
   isBotItemLive,
   type BotItem
 } from '../../../../src/shared/bots/bot-items'
+import { botItemActivityAt } from '../../../../src/shared/bots/bot-item-staleness'
+
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import { botItemQuestionLine } from '../../../../src/shared/bots/bot-item-ask'
 import { stripSentImagePromptMarkers } from '../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'

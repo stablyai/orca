@@ -5,11 +5,9 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import {
-  BOT_HOME_NAME,
-  BOT_TEAMMATE_FALLBACK_NAME,
-  ownerHomeName
-} from '../../../shared/bots/bot-home-of'
+import { BOT_HOME_NAME, BOT_TEAMMATE_FALLBACK_NAME } from '../../../shared/bots/bot-home-of'
+import { ownerHomeName } from '../../../shared/bots/bot-home-names'
+
 import { HOME_CHAT_TITLE } from '../../../shared/bots/bot-chat-tree-model'
 import { NO_HOME_CHAT_ID } from '../../../shared/bots/bot-chat-tree-homes'
 import { sessionTabPaneKey } from '../../../shared/remote-runtime/session-graph/session-tab-pane-key'

@@ -1,12 +1,9 @@
 // A Home Chat bears its person's Home name exactly while a pointer names it; a Home a new one
 // replaced gives the name up and becomes an ordinary chat of the agent's.
 import type { Bot } from '../../shared/bot-types'
-import {
-  BOT_HOME_NAME,
-  botHomes,
-  legacyTeammateHomeNames,
-  type BotHomeOf
-} from '../../shared/bots/bot-home-of'
+import { BOT_HOME_NAME, botHomes, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import { legacyTeammateHomeNames } from '../../shared/bots/bot-home-names'
+
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'

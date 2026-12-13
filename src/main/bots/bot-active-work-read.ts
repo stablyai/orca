@@ -1,11 +1,12 @@
 // Reads a bot's live work for any of its turns: open items and the work record, cached for a few
 // seconds per bot, since the work record checks each worker it lists.
+import type { BotItem } from '../../shared/bots/bot-items'
 import {
   BOT_ITEM_DAY_MS,
   BOT_ITEM_DEFAULT_STALE_DAYS,
-  isBotItemStale,
-  type BotItem
-} from '../../shared/bots/bot-items'
+  isBotItemStale
+} from '../../shared/bots/bot-item-staleness'
+
 import { botItemStaleDays } from '../../shared/bots/bot-item-groups'
 import type { BotAgent } from '../../shared/bot-types'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'

@@ -1,11 +1,8 @@
 // Guards bot item closes against dropping open PRs, live workers, or active waits.
 import { z } from 'zod'
-import {
-  botItemPrUrl,
-  parseBotItemPrRef,
-  type BotItemLinkView,
-  type BotItemPullRequest
-} from '../../shared/bots/bot-items'
+import type { BotItemLinkView, BotItemPullRequest } from '../../shared/bots/bot-items'
+import { botItemPrUrl, parseBotItemPrRef } from '../../shared/bots/bot-item-pr-ref'
+
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   botItemOpenWork,

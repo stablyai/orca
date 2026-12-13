@@ -13,12 +13,11 @@ import {
 import {
   automationActsFor,
   botHome,
-  botHomeName,
   botHomeAgent,
-  botSharePersonName,
   withBotHome,
   withUnrecordedBotHomeAgents
 } from './bot-home-of'
+import { botHomeName, botSharePersonName } from './bot-home-names'
 
 let next = 0
 const mint = () => ({ shareId: `share-${++next}`, addedAt: 1 })

@@ -22,7 +22,9 @@ import {
   type TabTeammate,
   type TeammateTabListKey
 } from '../../../bots/team-share/teammate-rules'
-import { BOT_HOME_NAME, ownerHomeName } from '../../../../shared/bots/bot-home-of'
+import { BOT_HOME_NAME } from '../../../../shared/bots/bot-home-of'
+import { ownerHomeName } from '../../../../shared/bots/bot-home-names'
+
 import { hostOwnerName } from '../../../bots/team-share/bot-share-scoped-view'
 import { botHomeSessionId } from '../chat/bot-home-snapshot'
 import {

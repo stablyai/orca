@@ -15,11 +15,9 @@ import { botHostTakes } from '@/components/bots/bot-host-capability'
 import { BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
-import {
-  botItemEventId,
-  isBotItemSnoozed,
-  type BotItem
-} from '../../../../../shared/bots/bot-items'
+import { botItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
+import { isBotItemSnoozed } from '../../../../../shared/bots/bot-item-staleness'
+
 import {
   botItemMarkKeysByBot,
   type BotItemActivityMark
