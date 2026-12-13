@@ -17,6 +17,7 @@ import { recordUpdaterLifecycle } from '../../updater/updater-lifecycle-diagnost
 import { stopTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
 import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
 import { mainProcessState as state } from '../main-process-state'
+import { clearExpectedRendererReload } from '../main-window/main-window-lifecycle-flags'
 import { isDevParentShutdownRequested } from '../configure-process'
 import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
@@ -25,6 +26,14 @@ import { stopQuitService } from './quit-service-stop'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
+
+export function abortMainProcessQuit(): void {
+  state.isQuitting = false
+  clearExpectedRendererReload()
+  appWindowList.resumeAfterQuitAborted()
+  state.core.runtime?.windowOwnership?.resumeAfterQuitAborted()
+  state.store?.resumeAfterQuitAborted?.()
+}
 
 function installBeforeQuitHandler(): void {
   app.on('before-quit', (event: Event) => {

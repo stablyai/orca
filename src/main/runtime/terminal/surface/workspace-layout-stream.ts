@@ -201,7 +201,8 @@ export class WorkspaceLayoutStream {
   ): Promise<T & { frameSeq: number }> {
     // Wait for pending writes before answering the layout request.
     const result = await afterRequestWrites(request)
-    this.flush()
+    // Explicit layout RPCs during a quit prompt (e.g. Save & Close) must still deliver their answering frame.
+    this.flush({ forceDuringQuit: true })
     if (this.projecting && !this.recheckAll && !this.isSuppressedForQuit()) {
       notifyLayoutStreamState(
         this.shown,
@@ -262,8 +263,8 @@ export class WorkspaceLayoutStream {
     }
   }
 
-  private flush(): void {
-    if (this.isSuppressedForQuit()) {
+  private flush(options?: { forceDuringQuit?: boolean }): void {
+    if (this.isSuppressedForQuit() && options?.forceDuringQuit !== true) {
       return
     }
     const { dirty, touched, liveRefs } = this

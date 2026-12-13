@@ -64,7 +64,7 @@ function splitSession(): WorkspaceSessionState {
   return session
 }
 
-function harness() {
+function harness(options?: { isQuitting?: () => boolean }) {
   let session = splitSession()
   const titles = new Map<string, string>()
   let written: ((host: typeof HOST | null, workspaces?: ReadonlySet<string>) => void) | null = null
@@ -79,7 +79,8 @@ function harness() {
       onWorkspaceSessionOperationEnded: () => () => {}
     }),
     homeHostId: () => HOST,
-    liveTitle: (ptyId) => titles.get(ptyId) ?? null
+    liveTitle: (ptyId) => titles.get(ptyId) ?? null,
+    isQuitting: options?.isQuitting
   })
   const shares = new Map<string, WorkspaceShare>()
   const open = (windowKey: string) => {
@@ -100,6 +101,16 @@ function harness() {
     open,
     stream,
     flush,
+    notifyWritten: () => written!(HOST, new Set([WS])),
+    setSession: (edit: () => void) => {
+      session = structuredClone(session)
+      edit()
+      written!(HOST, new Set([WS]))
+    },
+    setTitleOnly: (n: number, text: string) => {
+      titles.set(`pty-${n}`, text)
+      stream.markLiveTitlesDirty(`pty-${n}`)
+    },
     title: async (n: number, text: string) => {
       titles.set(`pty-${n}`, text)
       stream.markLiveTitlesDirty(`pty-${n}`)
@@ -600,5 +611,44 @@ describe('window layout subscriptions drawing part of a workspace', () => {
     h.shares.set('tab-window', { kind: 'groups', groupIds: new Set(['gB', 'gC']) })
     await h.title(4, 'moved')
     expectParts(observer, windows, h.shares)
+  })
+
+  it('delivers explicit replyAfterCommit frames during quit while keeping background updates suppressed', async () => {
+    let quitting = false
+    const h = harness({ isQuitting: () => quitting })
+    h.shares.set('popout', { kind: 'all' })
+    const popout = h.open('popout')
+    expect(popout.events).toEqual([])
+
+    quitting = true
+    // Background live-title updates remain suppressed while quitting.
+    h.setTitleOnly(1, 'suppressed-during-quit')
+    await Promise.resolve()
+    expect(popout.events).toEqual([])
+
+    // Explicit layout RPCs (e.g. closing an editor tab after Save in a Quit prompt) still flush their answering frame.
+    const reply = await h.stream.replyAfterCommit(async () => {
+      h.setSession(() => {
+        h.session.tabGroups![WS]![0]!.tabOrder = ['t1']
+        h.session.unifiedTabs![WS] = h.session.unifiedTabs![WS]!.filter((tab) => tab.id !== 't2')
+        h.session.tabsByWorktree[WS] = h.session.tabsByWorktree[WS]!.filter(
+          (tab) => tab.id !== 't2'
+        )
+      })
+      return { ok: true }
+    }, 'popout')
+    expect(reply.ok).toBe(true)
+    expect(reply.frameSeq).toBe(1)
+    expect(popout.events).toHaveLength(1)
+    expect(replay(popout)!.tabs.map((tab) => tab.id)).toEqual(['t1', 't3'])
+
+    // Background updates queued during quit flush once quit is aborted.
+    h.setTitleOnly(1, 'after-cancel')
+    await Promise.resolve()
+    expect(popout.events).toHaveLength(1)
+
+    quitting = false
+    h.stream.resumeAfterQuitAborted()
+    expect(popout.events).toHaveLength(2)
   })
 })
