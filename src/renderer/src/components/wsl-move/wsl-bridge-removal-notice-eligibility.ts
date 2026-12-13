@@ -100,7 +100,8 @@ export function wslBridgeRemovalNotices(
       continue
     }
     const key = wslBridgeRemovalNoticeKey(distroKey, cohort)
-    const projects = dismissed.has(key) ? 0 : wslBridgeProjectCount(input, distro)
+    // Every bridge project is stranded by the removal, even one the move would refuse.
+    const projects = dismissed.has(key) ? 0 : wslBridgeProjectCount(input, distro, new Set())
     if (projects > 0) {
       notices.push({ distro, key, projects, cohort })
     }
