@@ -53,6 +53,8 @@ export class RemoteRuntimeCompatGate {
     signal?: AbortSignal
     envelope?: RuntimeOrchestrationEnvelope
     requestSelection?: RuntimeRequestSelection
+    /** `orca status` on a relayed WSL host: a probe that never wakes it. */
+    relayedStatusProbe?: boolean
   }): Promise<RuntimeRpcResponse<TResult>> {
     // A recipe VM's server is gone while the VM sleeps; only the desktop that owns it can wake it.
     if (
@@ -118,60 +120,53 @@ export class RemoteRuntimeCompatGate {
     const selection = args.requestSelection
     const statusOnly = args.method === 'status.get' && !selection
     const call = { method: args.method, params: args.params, envelope: args.envelope }
-    if (statusOnly || (this.relayedHostStatus && !selection)) {
-      const sent = await this.sendVetted<TResult>(args, connection, route, name, call)
-      if (statusOnly && sent.ok) {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a status.get reply is the host's RuntimeStatus.
-        this.noteRelayedHostStatus(sent.result as RuntimeStatus)
-      }
-      return sent
+    if (this.relayedHostStatus && !selection && !statusOnly) {
+      return await this.sendVetted<TResult>(args, connection, route, name, call)
     }
-    let hostStatus = await this.readRelayedHostStatus(args, connection, route, name)
-    if (!hostStatus) {
+    const read = () => this.readRelayedHostStatus<TResult>(args, connection, route, name)
+    let status = await read()
+    if (isHostUnreachable(status)) {
+      if (args.relayedStatusProbe) {
+        return relayedProbeRefusal(status, name)
+      }
       // The relay judges a link by the request that opens it: a status read is a probe it lets
-      // wake a host Orca stopped idle only rarely, while a person's call always may. This call is
-      // the person's, so it opens the link itself; the host's status is read on the next call.
-      if (!selection) {
-        return await this.sendVetted<TResult>(args, connection, route, name, call)
-      }
-      // A selection needs the host's status before its call: a person's read wakes it first.
+      // wake a host Orca stopped idle only rarely, while a person's call always may. This command
+      // is a person's, so a cheap read wakes the host, and its status is read again.
       await this.sendVetted(args, connection, route, name, { method: RELAYED_WAKE_METHOD })
-      hostStatus = await this.readRelayedHostStatus(args, connection, route, name)
-      if (!hostStatus) {
-        throw new RuntimeClientError(
-          'remote_runtime_unavailable',
-          `${name} can’t reach this WSL host right now. If it’s stopped, start it in Orca on ${name}, then try again.`
-        )
-      }
+      status = await read()
     }
-    const status = hostStatus
+    if (statusOnly || status.ok === false) {
+      if (status.ok === false && !statusOnly) {
+        throw new RuntimeRpcFailureError(status)
+      }
+      return status
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a status.get reply is the host's RuntimeStatus.
+    const hostStatus = status.result as RuntimeStatus
     return await this.sendVetted<TResult>(args, connection, route, name, {
       ...call,
       selection: selection && {
         ...selection,
-        paramsForStatus: () => selection.paramsForStatus(status)
+        paramsForStatus: () => selection.paramsForStatus(hostStatus)
       }
     })
   }
 
-  /** The WSL host's own status; null when its machine can't reach it now (stopped or idle). */
-  private async readRelayedHostStatus(
+  /** The WSL host's own status read, noted for compat once it answers. */
+  private async readRelayedHostStatus<TResult>(
     args: Parameters<RemoteRuntimeCompatGate['send']>[0],
     connection: PairedRuntimeConnection,
     route: RelayedWslRoute,
     name: string
-  ): Promise<RuntimeStatus | null> {
-    const response = await this.sendVetted<RuntimeStatus>(args, connection, route, name, {
+  ): Promise<RuntimeRpcResponse<TResult>> {
+    const response = await this.sendVetted<TResult>(args, connection, route, name, {
       method: 'status.get'
     })
-    if (response.ok === false) {
-      if (response.error.code === 'remote_runtime_unavailable') {
-        return null
-      }
-      throw new RuntimeRpcFailureError(response)
+    if (response.ok) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a status.get reply is the host's RuntimeStatus.
+      this.noteRelayedHostStatus(response.result as RuntimeStatus)
     }
-    this.noteRelayedHostStatus(response.result)
-    return response.result
+    return response
   }
 
   private noteRelayedHostStatus(status: RuntimeStatus): void {
@@ -230,8 +225,26 @@ export class RemoteRuntimeCompatGate {
   }
 }
 
-// A person's cheap read, sent only to wake a relayed host before a call that needs its status.
-const RELAYED_WAKE_METHOD = 'repo.list'
+// A person's read, sent only to wake a relayed host: the cheapest workspace read, one in-memory
+// value with no params, that the relay admits and opens a link as a call.
+const RELAYED_WAKE_METHOD = 'ui.getJiraQuickFilters'
+
+/** Its machine can't reach the WSL host now: stopped, or stopped idle by its Orca. */
+function isHostUnreachable(response: RuntimeRpcResponse<unknown>): boolean {
+  return response.ok === false && response.error.code === 'remote_runtime_unavailable'
+}
+
+/** `orca status` reads without waking, so it says the host may only be idle. */
+function relayedProbeRefusal<TResult>(
+  response: RuntimeRpcResponse<TResult>,
+  machineName: string
+): RuntimeRpcResponse<TResult> {
+  if (response.ok) {
+    return response
+  }
+  const message = `${machineName} can’t reach this WSL host right now: it is idle or stopped. A command that names it wakes an idle host; start a stopped one in Orca on ${machineName}.`
+  return { ...response, error: { ...response.error, message } }
+}
 
 function assertRuntimeCompatible(status: RuntimeStatus): void {
   const verdict = evaluateRuntimeCompat({

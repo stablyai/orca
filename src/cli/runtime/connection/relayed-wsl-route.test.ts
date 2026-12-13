@@ -206,10 +206,10 @@ describe('a call under a relayed WSL host selector', () => {
   it('wakes an unreachable host with a person’s read before a call that selects from its status', async () => {
     let asleep = true
     nextReply.value = (method) => {
-      if (method !== 'status.get' && method !== 'repo.list') {
+      if (method !== 'status.get' && method !== 'ui.getJiraQuickFilters') {
         return null
       }
-      if (method === 'repo.list') {
+      if (method === 'ui.getJiraQuickFilters') {
         asleep = false
         return null
       }
@@ -226,7 +226,7 @@ describe('a call under a relayed WSL host selector', () => {
     await client().call('worktree.create', undefined, { requestSelection: selection })
     expect(sent.map((call) => [call.method, call.params])).toEqual([
       ['status.get', undefined],
-      ['repo.list', undefined],
+      ['ui.getJiraQuickFilters', undefined],
       ['status.get', undefined],
       ['worktree.create', { selected: true }]
     ])

@@ -184,7 +184,8 @@ export class RuntimeClient {
           timeoutMs: effectiveTimeoutMs,
           signal: options?.signal,
           envelope,
-          requestSelection: options?.requestSelection
+          requestSelection: options?.requestSelection,
+          relayedStatusProbe: options?.relayedStatusProbe === true
         })
       } catch (error) {
         throw recover(error, null)
@@ -220,7 +221,9 @@ export class RuntimeClient {
 
   async getCliStatus(): Promise<RuntimeRpcSuccess<CliStatusResult>> {
     if (this.remoteSelected) {
-      const response = await this.call<RuntimeStatus>('status.get')
+      const response = await this.call<RuntimeStatus>('status.get', undefined, {
+        relayedStatusProbe: true
+      })
       ;(await this.getRemoteCompat()).noteVerifiedStatus(response.result)
       const graphState = response.result.graphStatus
       return {
