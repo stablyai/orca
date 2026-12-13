@@ -2,6 +2,7 @@ import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from '
 import {
   Blocks,
   BookOpen,
+  Bot,
   CalendarClock,
   Files,
   Layers,
@@ -24,6 +25,7 @@ import {
   selectRevealCurrentShown
 } from './app-rail-list-state'
 import { ActivityRailButton } from './ActivityRailButton'
+import { AppRailDestinationButton } from './AppRailDestinationButton'
 import { RevealCurrentRailButton } from './RevealCurrentRailButton'
 import { WorkspaceBoardRailButton } from './WorkspaceBoardRailButton'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
@@ -241,6 +243,8 @@ export function AppRail({
         return t('auto.components.sidebar.SidebarNav.artifacts', 'Artifacts')
       case 'skills':
         return t('auto.components.sidebar.SidebarNav.skills', 'Skills')
+      case 'bots':
+        return t('components.botView.title', 'Bots')
       case 'plugins':
         return t('auto.components.settings.PluginsSettingsSection.title', 'Plugins')
       case 'mobile':
@@ -263,6 +267,8 @@ export function AppRail({
         return <Files {...props} />
       case 'skills':
         return <BookOpen {...props} />
+      case 'bots':
+        return <Bot {...props} />
       case 'plugins':
         return <Blocks {...props} />
       case 'mobile':
@@ -383,16 +389,15 @@ export function AppRail({
             />
           ) : null}
           {railDestinations.map((id) => (
-            <RailItem key={id} tooltip={destinationLabel(id)}>
-              <AppRailButton
-                itemId={id}
-                icon={destinationIcon(id, APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH)}
-                label={destinationLabel(id)}
-                active={destinationActive(id)}
-                tabStop={tabStopItem === id}
-                onClick={() => activateRailDestination(id)}
-              />
-            </RailItem>
+            <AppRailDestinationButton
+              key={id}
+              id={id}
+              label={destinationLabel(id)}
+              icon={destinationIcon(id, APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH)}
+              active={destinationActive(id)}
+              tabStop={tabStopItem === id}
+              onClick={() => activateRailDestination(id)}
+            />
           ))}
           {partition.more ? (
             <AppRailMoreMenu

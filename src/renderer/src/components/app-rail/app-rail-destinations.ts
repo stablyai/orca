@@ -3,6 +3,7 @@ import { useAppStore } from '@/store/index'
 import {
   shouldShowArtifactsButton,
   shouldShowAutomationsButton,
+  shouldShowBotsButton,
   shouldShowMobileButton,
   shouldShowSkillsButton
 } from '@/components/sidebar/chrome/SidebarNav'
@@ -21,6 +22,7 @@ const DESTINATION_VISIBLE: Record<
   automations: shouldShowAutomationsButton,
   artifacts: shouldShowArtifactsButton,
   skills: shouldShowSkillsButton,
+  bots: shouldShowBotsButton,
   plugins: shouldShowPluginsRailPage,
   mobile: shouldShowMobileButton
 }
@@ -32,6 +34,7 @@ const DESTINATION_SETTING: Record<
   | 'showAutomationsButton'
   | 'showArtifactsButton'
   | 'showSkillsButton'
+  | 'showBotsButton'
   | 'showPluginsButton'
   | 'showMobileButton'
 > = {
@@ -39,6 +42,7 @@ const DESTINATION_SETTING: Record<
   automations: 'showAutomationsButton',
   artifacts: 'showArtifactsButton',
   skills: 'showSkillsButton',
+  bots: 'showBotsButton',
   plugins: 'showPluginsButton',
   mobile: 'showMobileButton'
 }
@@ -53,6 +57,7 @@ const DESTINATION_OPEN: Record<AppRailDestinationId, (state: AppState) => void> 
   automations: (state) => state.openAutomationsPage(),
   artifacts: (state) => state.openArtifactsPage(),
   skills: (state) => state.openSkillsPage(),
+  bots: (state) => state.openBotsPage(),
   plugins: (state) => state.openPluginsPage(),
   mobile: (state) => state.openMobilePage()
 }

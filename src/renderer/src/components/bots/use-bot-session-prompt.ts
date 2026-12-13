@@ -10,9 +10,12 @@ import {
   type StructuredPromptItem
 } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 
 export type BotSessionPrompt = {
   prompt: StructuredPromptItem | null
+  /** The chat's journal as read, for a surface that shows what it last said and did. */
+  items: readonly AgentJournalRenderItem[]
   respond: (item: StructuredPromptItem, response: AgentSessionPromptResponse) => Promise<unknown>
   holds: (item: StructuredPromptItem) => boolean
 }
@@ -45,5 +48,10 @@ export function useBotSessionPrompt(bot: BotOnHost, sessionId: string): BotSessi
     currentRequests: read.state.currentRequests,
     actionablePromptIds: read.state.actionablePromptIds
   })
-  return { prompt: prompt ?? null, respond: hold.respond, holds: hold.holds }
+  return {
+    prompt: prompt ?? null,
+    items: read.state.items,
+    respond: hold.respond,
+    holds: hold.holds
+  }
 }
