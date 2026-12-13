@@ -176,7 +176,7 @@ export class AgentAwakeService {
     return this.statusLease.countEligible()
   }
 
-  /** Recently active, non-monitoring local/WSL agents for repo maintenance (silent panes age out after 10m). */
+  /** Recently active, non-monitoring local/WSL agents for repo maintenance (silent panes age out after 60m). */
   getMaintenanceActiveWorktreeIds(): readonly (string | undefined)[] {
     return [
       ...this.statusLease.listActiveMaintenanceWorktreeIds(),
