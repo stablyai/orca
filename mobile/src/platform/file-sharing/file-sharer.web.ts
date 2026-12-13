@@ -6,7 +6,11 @@ import {
   useNativeVerbs
 } from '../../mobile-web-shell/bridge/native-capabilities/use-native-verbs'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
-import { FileShareRefusedError, type FileSharer } from './file-sharer-contract'
+import {
+  FileShareRefusedError,
+  type DeviceFileSaver,
+  type FileSharer
+} from './file-sharer-contract'
 
 // Older shells lack the verb, so callers get null and offer no Share.
 export function useFileSharer(): FileSharer | null {
@@ -50,4 +54,24 @@ export function useFileSharer(): FileSharer | null {
       }
     }
   }, [verbs, executionHost])
+}
+
+export function useDeviceFileSaver(): DeviceFileSaver | null {
+  const verbs = useNativeVerbs()
+  const server = parseExecutionHostId(useWorkspaceExecutionHost())
+  const executionHost = server?.kind === 'runtime' ? server.id : undefined
+  return useMemo(
+    () =>
+      verbs.canSaveFiles
+        ? {
+            size: async (file) => (await verbs.fileSave('stat', { ...file, executionHost })).size,
+            save: async (file) =>
+              (await verbs.fileSave('open', { ...file, executionHost })).saved === true,
+            cancel: () => {
+              void verbs.cancelFileSave().catch(() => {})
+            }
+          }
+        : null,
+    [verbs, executionHost]
+  )
 }

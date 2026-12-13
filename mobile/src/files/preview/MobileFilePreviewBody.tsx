@@ -72,7 +72,12 @@ export function MobileFilePreviewBody({
     return <MobileOfflineState onReconnect={options.onRetry} />
   }
   if (preview.status === 'error') {
-    return <MobileLoadErrorState error={preview.message} onRetry={options.onRetry} />
+    return (
+      <MobileLoadErrorState
+        error={preview.message}
+        onRetry={preview.unavailable ? null : options.onRetry}
+      />
+    )
   }
   if (preview.status === 'empty') {
     return options.editable ? (

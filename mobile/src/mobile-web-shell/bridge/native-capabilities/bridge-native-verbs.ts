@@ -1,3 +1,8 @@
+import {
+  fileSaveParamsSchema,
+  fileSaveResultSchema,
+  isSafeBridgeRelativePath
+} from './bridge-file-save'
 import * as z from 'zod'
 import { isChatAttachmentStorePath } from '../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import {
@@ -60,6 +65,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.pdf.view',
   'native.document.view',
   'native.file.share',
+  'native.file.save',
   'native.image.act',
   BRIDGE_SPEECH_VERB,
   BRIDGE_STORE_VERB,
@@ -74,12 +80,15 @@ export type BridgeNativeVerb = (typeof BRIDGE_NATIVE_VERB_NAMES)[number]
 // Served by downloading a workspace file for a system viewer or sheet.
 export type BridgeHostFileVerb = Extract<
   BridgeNativeVerb,
-  'native.pdf.view' | 'native.document.view' | 'native.file.share'
+  'native.pdf.view' | 'native.document.view' | 'native.file.share' | 'native.file.save'
 >
 
 export function isBridgeHostFileVerb(verb: BridgeNativeVerb): verb is BridgeHostFileVerb {
   return (
-    verb === 'native.pdf.view' || verb === 'native.document.view' || verb === 'native.file.share'
+    verb === 'native.pdf.view' ||
+    verb === 'native.document.view' ||
+    verb === 'native.file.share' ||
+    verb === 'native.file.save'
   )
 }
 
@@ -139,21 +148,6 @@ export const pdfViewResultSchema = z.strictObject({})
 type OpenParams<T> = T extends { action: 'open' } ? Omit<T, 'action'> : never
 
 export type BridgePdfOpenParams = OpenParams<z.infer<typeof pdfViewParamsSchema>>
-
-function isSafeBridgeRelativePath(relativePath: string): boolean {
-  if (
-    !relativePath ||
-    relativePath.includes('\0') ||
-    relativePath.startsWith('/') ||
-    /^[a-zA-Z]:[\\/]/.test(relativePath)
-  ) {
-    return false
-  }
-  return relativePath
-    .replace(/\\/g, '/')
-    .split('/')
-    .every((part) => part !== '' && part !== '.' && part !== '..')
-}
 
 // As native.pdf.view, for Office files. A separate verb, so a shell that only opens PDFs never advertises it and the page asks for an update.
 export const documentViewParamsSchema = z.union([
@@ -263,6 +257,7 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     result: fileShareResultSchema,
     desktop: true
   },
+  'native.file.save': { params: fileSaveParamsSchema, result: fileSaveResultSchema, desktop: true },
   'native.image.act': {
     params: imageParamsSchema,
     result: imageResultSchema

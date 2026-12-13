@@ -4,6 +4,7 @@ import UIKit
 
 public class OrcaMobileWebShellModule: Module {
   private var pdfPreview: MobileWebShellPdfPreview?
+  private var fileExport: MobileWebShellFileExport?
   private weak var activePreviewController: QLPreviewController?
   private var memoryWarningObserver: NSObjectProtocol?
 
@@ -80,6 +81,25 @@ public class OrcaMobileWebShellModule: Module {
     AsyncFunction("saveImageToPhotos") { (url: URL, _: String, promise: Promise) in
       saveImageToPhotoLibrary(url: url, promise: promise)
     }
+
+    AsyncFunction("exportFile") { (url: URL, promise: Promise) in
+      guard
+        let presenter = self.appContext?.utilities?.currentViewController(),
+        presenter.presentedViewController == nil,
+        self.fileExport == nil
+      else {
+        throw DocumentPreviewBusyException()
+      }
+      let delegate = MobileWebShellFileExport { [weak self] saved in
+        self?.fileExport = nil
+        promise.resolve(saved)
+      }
+      self.fileExport = delegate
+      let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+      picker.delegate = delegate
+      picker.presentationController?.delegate = delegate
+      presenter.present(picker, animated: true)
+    }.runOnQueue(.main)
 
     View(OrcaMobileWebShellView.self) {
       Events("onLoadState", "onBridgeMessage", "onExternalNavigation", "onBackEdgeSwipe")
