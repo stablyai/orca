@@ -12,6 +12,14 @@ import type { ExternalConversationLink } from '../../shared/connectors/external-
 import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
 import { slackPlaceOf, slackThreadUrl } from '../../shared/connectors/slack-mirror-state'
 
+// Turned off by default until origin-thread matching, deduplication, title linking, and Slack
+// answering are reworked.
+export const BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED = false
+
+export function botItemQuestionOriginEnabled(deps: { enabled?: boolean }): boolean {
+  return deps.enabled ?? BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
+}
+
 const MAX_QUESTION_LINE_CHARS = 140
 const MAX_BUTTON_CHOICES = Math.min(BOT_ITEM_ASK_LIMITS.options, CONNECTOR_REPLY_MAX_CHOICES)
 // `post-${postId}` must fit connector ref messageId's 128-char cap.

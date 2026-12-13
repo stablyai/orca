@@ -221,7 +221,7 @@ export function GHEditSection({
         </PopoverTrigger>
         <PopoverContent className="popover-scroll-content scrollbar-sleek w-52 p-1" align="start">
           {repoLabels.error ? (
-            <div className="px-2 py-3 text-center text-[12px] text-destructive">
+            <div className="px-2 py-3 text-center text-[12px] text-destructive wrap-anywhere">
               {repoLabels.error}
             </div>
           ) : (
@@ -292,7 +292,7 @@ export function GHEditSection({
         </PopoverTrigger>
         <PopoverContent className="popover-scroll-content scrollbar-sleek w-52 p-1" align="start">
           {repoAssignees.error ? (
-            <div className="px-2 py-3 text-center text-[12px] text-destructive">
+            <div className="px-2 py-3 text-center text-[12px] text-destructive wrap-anywhere">
               {repoAssignees.error}
             </div>
           ) : (

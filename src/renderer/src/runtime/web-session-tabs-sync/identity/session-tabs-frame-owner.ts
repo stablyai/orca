@@ -5,19 +5,19 @@ import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktr
 const SKIP_LOG_INTERVAL_MS = 60_000
 const lastSkipLogAt = new Map<string, number>()
 
-/** Whether this client positively knows another runtime owns the frame's worktree.
+/** The other runtime this client positively knows owns the frame's worktree; null otherwise.
  *  A paired machine republishes the WSL host workspaces its own window mirrors, without their
  *  terminals; applied per worktree, that partial copy would erase the owner's rows. Read fresh
  *  per frame, so a workspace that moves hosts takes its new owner's first frame. */
-export function isSessionTabsFrameFromNonOwner(
+export function sessionTabsFrameOtherOwner(
   state: WorktreeRuntimeOwnerState,
   environmentId: string,
   worktreeId: string,
   now = Date.now()
-): boolean {
+): string | null {
   const owner = parseRoutableExecutionHostId(getKnownExecutionHostIdForWorktree(state, worktreeId))
   if (owner?.kind !== 'runtime' || owner.environmentId === environmentId) {
-    return false
+    return null
   }
   const key = `${environmentId}\u0000${worktreeId}`
   const last = lastSkipLogAt.get(key)
@@ -27,7 +27,7 @@ export function isSessionTabsFrameFromNonOwner(
       `[web-session-tabs-sync] skipped host ${environmentId}'s frame for ${worktreeId}: owned by ${owner.environmentId}`
     )
   }
-  return true
+  return owner.environmentId
 }
 
 export function resetSessionTabsFrameOwnerLogForTests(): void {

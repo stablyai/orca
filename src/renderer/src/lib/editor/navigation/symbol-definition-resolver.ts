@@ -2,7 +2,7 @@ import type {
   SearchOptions,
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
-import { findNamedReexportAtCursor } from './barrel-reexport-resolver'
+import { findNamedReexportAtCursor } from './ecmascript-module-exports'
 import {
   buildRipgrepExcludePattern,
   createTimedLruCache,
@@ -21,11 +21,7 @@ import {
   type TreeSitterGrammarId
 } from './language-grammar-registry'
 import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
-import {
-  findDefaultExportInText,
-  findDefinitionsInText,
-  scanSameFileDefinitions
-} from './navigation-worker-client'
+import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
 export type SymbolDefinitionTarget = {
@@ -50,10 +46,6 @@ export type DefinitionSearchHost = {
     grammarId: TreeSitterGrammarId,
     sourceText: string,
     symbolName: string
-  ) => Promise<SymbolDefinitionSite[]>
-  findDefaultExport?: (
-    grammarId: TreeSitterGrammarId,
-    sourceText: string
   ) => Promise<SymbolDefinitionSite[]>
 }
 
@@ -121,7 +113,6 @@ export async function resolveSymbolDefinitions(
   }
 
   const findDefs = host.findDefinitions ?? findDefinitionsInText
-  const findDefault = host.findDefaultExport ?? findDefaultExportInText
   const allowAliasImports = grammar.family === 'ecmascript'
   const cacheScopeKey = `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}`
   const hasWorktree = Boolean(request.worktreePath)
@@ -209,8 +200,7 @@ export async function resolveSymbolDefinitions(
       cacheScopeKey,
       signal: request.signal,
       host,
-      findDefs,
-      findDefault
+      findDefs
     })
     if (request.signal?.aborted) {
       return []

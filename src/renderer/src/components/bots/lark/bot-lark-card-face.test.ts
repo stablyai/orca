@@ -13,7 +13,7 @@ const APP: BotLarkApp = {
 }
 
 describe('larkCardFace', () => {
-  it('distinguishes connected, pending-admin, disconnected, and pairing-needed states', () => {
+  it('distinguishes connected, reconnecting, pending-admin, failed, disconnected, and pairing-needed states', () => {
     expect(
       larkCardFace(APP, {
         status: 'ready',
@@ -29,6 +29,39 @@ describe('larkCardFace', () => {
         }
       })
     ).toMatchObject({ kind: 'connected', status: null, description: 'installed by Maya Lin' })
+
+    // Initial first-connect handshake must not flash Reconnecting…
+    expect(
+      larkCardFace(APP, {
+        status: 'ready',
+        lark: {
+          apps: [
+            {
+              ...APP,
+              botId: 'bot-scout',
+              wsState: 'connecting',
+              groupMsgStatus: 'active'
+            }
+          ]
+        }
+      })
+    ).toMatchObject({ kind: 'connected', status: null })
+
+    expect(
+      larkCardFace(APP, {
+        status: 'ready',
+        lark: {
+          apps: [
+            {
+              ...APP,
+              botId: 'bot-scout',
+              wsState: 'reconnecting',
+              groupMsgStatus: 'active'
+            }
+          ]
+        }
+      })
+    ).toMatchObject({ kind: 'reconnecting', status: { label: 'Reconnecting…', tone: 'neutral' } })
 
     expect(
       larkCardFace(APP, {
@@ -57,13 +90,55 @@ describe('larkCardFace', () => {
             {
               ...APP,
               botId: 'bot-scout',
-              wsState: 'disconnected',
+              wsState: 'failed',
+              wsFailureReason: 'auth_error',
+              groupMsgStatus: 'pending_admin'
+            }
+          ]
+        }
+      })
+    ).toMatchObject({ kind: 'auth-error', status: { label: 'Disconnected', tone: 'attention' } })
+
+    expect(
+      larkCardFace(APP, {
+        status: 'ready',
+        lark: {
+          apps: [
+            {
+              ...APP,
+              botId: 'bot-scout',
+              wsState: 'failed',
+              wsFailureReason: 'other',
               groupMsgStatus: 'active'
             }
           ]
         }
       })
-    ).toMatchObject({ kind: 'disconnected', status: { tone: 'attention' } })
+    ).toMatchObject({
+      kind: 'failed-retrying',
+      status: { label: 'Disconnected, retrying', tone: 'neutral' }
+    })
+
+    // An offline unpaired Lark app still shows Disconnected over the pair code.
+    expect(
+      larkCardFace(
+        { ...APP, ownerOpenId: undefined },
+        {
+          status: 'ready',
+          lark: {
+            apps: [
+              {
+                ...APP,
+                ownerOpenId: undefined,
+                botId: 'bot-scout',
+                wsState: 'disconnected',
+                pairingCode: '482913'
+              }
+            ]
+          }
+        }
+      )
+    ).toMatchObject({ kind: 'disconnected', status: { label: 'Disconnected', tone: 'attention' } })
 
     expect(
       larkCardFace(

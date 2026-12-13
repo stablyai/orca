@@ -22,6 +22,10 @@ import {
   automaticUpdateSettingsForMode,
   normalizeAutomaticUpdateMode
 } from '../../../shared/updater/automatic-update-mode'
+import {
+  agentCliUpdateSettingsForMode,
+  resolveAgentCliUpdateMode
+} from '../../../shared/updater/agent-cli-update-mode'
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
@@ -30,7 +34,7 @@ import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
 export async function handleSettingsSet(
   store: Store,
   agentAwakeService: AgentAwakeService | undefined,
-  event: IpcMainInvokeEvent,
+  event: { sender: Pick<IpcMainInvokeEvent['sender'], 'id'> },
   args: Partial<GlobalSettings>
 ): Promise<{
   sanitizedArgs: Partial<GlobalSettings>
@@ -49,6 +53,12 @@ export async function handleSettingsSet(
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
   delete sanitizedArgs.automaticAccountSwitchFloors
   delete sanitizedArgs.automaticAccountSwitchHistory
+  if ('agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs) {
+    Object.assign(
+      sanitizedArgs,
+      agentCliUpdateSettingsForMode(resolveAgentCliUpdateMode(sanitizedArgs))
+    )
+  }
   if ('automaticUpdateMode' in sanitizedArgs) {
     Object.assign(
       sanitizedArgs,
@@ -146,6 +156,7 @@ export async function handleSettingsSet(
     originWebContentsId: event.sender.id
   }
   const result =
+    'agentCliUpdateMode' in sanitizedArgs ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
       ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)

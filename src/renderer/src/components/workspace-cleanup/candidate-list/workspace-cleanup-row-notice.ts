@@ -67,6 +67,9 @@ function getLocalFileParts(candidate: WorkspaceCleanupCandidate, t: Translate): 
         : getUncommittedChangesLabel(t)
     )
   }
+  if (blockers.includes('dirty-editor-buffer')) {
+    parts.push(getWorkspaceCleanupBlockerLabel('dirty-editor-buffer'))
+  }
   if (blockers.includes('ignored-files')) {
     parts.push(formatWorkspaceCleanupIgnoredFilesLabel(git.atRiskLocalFiles, t))
   }

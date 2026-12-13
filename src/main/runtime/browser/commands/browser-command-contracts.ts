@@ -31,6 +31,12 @@ export type ResolvedBrowserPageWebContents = {
   webContents: Electron.WebContents
 }
 
+type BrowserWorkspace = { id: string; hostId?: ExecutionHostId }
+export type ReadBrowserWorkspace = () =>
+  | BrowserWorkspace
+  | undefined
+  | Promise<BrowserWorkspace | undefined>
+
 export type RuntimeBrowserCommandHost = {
   getRuntimeId(): string
   getAgentBrowserBridge(): AgentBrowserBridge | null
@@ -53,7 +59,7 @@ export type RuntimeBrowserCommandHost = {
   getBrowserHostLeaseRegistry(): BrowserHostLeaseRegistry
   getBrowserHostRequestRegistry(): BrowserHostRequestRegistry
   /** True when the workspace is shared with teammates so agent tabs must stream from the host. */
-  isSharedBrowserWorkspace?(worktreeId: string): boolean | Promise<boolean>
+  isSharedBrowserWorkspace?(readWorkspace: ReadBrowserWorkspace): Promise<boolean>
   /** The name a paired desktop registered with, for errors that must say which one. */
   getPairedDeviceName?(pairedDeviceId: string): string | null
   getRuntimeBrowserPageRegistry(): RuntimeBrowserPageRegistry

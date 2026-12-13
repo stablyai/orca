@@ -11,6 +11,7 @@ import { pressedStyle } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { MobileSyntaxSegments } from '../../code-presentation/MobileSyntaxSegments'
 import {
+  chatActionIcon,
   MobileSourceCopyButton,
   paddedIconButton
 } from '../../code-presentation/MobileSourceCopyButton'
@@ -91,7 +92,10 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
               onPress={() => setWrapped(!wrapped)}
             >
               <View style={[styles.codeWrapButton, wrapped && styles.codeWrapButtonOn]}>
-                <TextWrap size={16} color={wrapped ? colors.textPrimary : colors.textMuted} />
+                <TextWrap
+                  {...chatActionIcon}
+                  color={wrapped ? colors.textPrimary : colors.textMuted}
+                />
               </View>
             </Pressable>
           ) : null}

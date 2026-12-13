@@ -65,4 +65,40 @@ describe('telegramCardFace', () => {
     expect(auth.kind).toBe('auth-error')
     expect(auth.status?.tone).toBe('attention')
   })
+
+  it('shows Reconnecting… when retrying after connect without flashing during initial connect', () => {
+    const connecting = telegramCardFace(LINK, {
+      status: 'ready',
+      telegram: { bots: [{ ...LIVE_BASE, pollState: 'connecting' }] }
+    })
+    expect(connecting.kind).toBe('connected')
+    expect(connecting.status).toBeNull()
+
+    const reconnecting = telegramCardFace(LINK, {
+      status: 'ready',
+      telegram: { bots: [{ ...LIVE_BASE, pollState: 'reconnecting' }] }
+    })
+    expect(reconnecting.kind).toBe('reconnecting')
+    expect(reconnecting.status).toEqual({ label: 'Reconnecting…', tone: 'neutral' })
+
+    // An unpaired bot keeps "Waiting for the pair code" / "Finish setup" on top even during a blip.
+    const unclaimedBlip = telegramCardFace(
+      { ...LINK, ownerTelegramUserId: undefined, ownerName: undefined },
+      {
+        status: 'ready',
+        telegram: {
+          bots: [
+            {
+              ...LIVE_BASE,
+              ownerTelegramUserId: undefined,
+              ownerName: undefined,
+              pollState: 'reconnecting'
+            }
+          ]
+        }
+      }
+    )
+    expect(unclaimedBlip.kind).toBe('unclaimed')
+    expect(unclaimedBlip.status?.label).toBe('Waiting for the pair code')
+  })
 })

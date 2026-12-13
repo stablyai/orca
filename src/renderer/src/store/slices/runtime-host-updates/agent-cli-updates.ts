@@ -1,4 +1,6 @@
 import type { StateCreator } from 'zustand'
+import { resolveAgentCliUpdateMode } from '../../../../../shared/updater/agent-cli-update-mode'
+import { createAgentCliAutoUpdateFollower } from './follow-agent-cli-auto-update'
 import type { AppState } from '../../types'
 import { runtimeStatusSubscriptionsFor } from '../runtime-status/views/runtime-status-subscriptions'
 import {
@@ -23,6 +25,7 @@ import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-se
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import {
+  agentCliUpdateHostKey,
   agentCliCheckScopeKey,
   applyAgentCliCheckAnswer,
   FULL_CHECK_SCOPE,
@@ -41,14 +44,7 @@ export type CheckAgentCliUpdatesOnOpenOptions = {
   refreshModelList?: boolean
 }
 
-/** '' is this computer; otherwise the paired server's environment id. */
-export function agentCliUpdateHostKey(target: RuntimeClientTarget): string {
-  return target.kind === 'local' ? '' : target.environmentId
-}
-
-export function agentCliUpdateHostTarget(key: string): RuntimeClientTarget {
-  return key === '' ? { kind: 'local' } : { kind: 'environment', environmentId: key }
-}
+export { agentCliUpdateHostKey, agentCliUpdateHostTarget } from './agent-cli-update-check-scope'
 
 const EMPTY_HOST: AgentCliUpdateHost = { updates: [], runs: {} }
 const LOCAL_TARGET = { kind: 'local' } as const
@@ -64,7 +60,8 @@ const rechecking = new Set<string>()
 export type AgentCliUpdatesSlice = {
   agentCliUpdates: ReadonlyMap<string, AgentCliUpdateHost>
   /** Asks the host which of the user's own CLIs are behind; the host caches its answer. */
-  checkAgentCliUpdates: (target: RuntimeClientTarget) => Promise<void>
+  checkAgentCliUpdates: (target: RuntimeClientTarget, onFresh?: () => void) => Promise<void>
+  followAgentCliAutoUpdate: () => () => void
   /** Checks again now, after any answer already on its way, e.g. once an update finished on the host. */
   recheckAgentCliUpdates: (target: RuntimeClientTarget) => void
   /** Checks as `checkAgentCliUpdates` does, but past a much shorter interval, when the user opens the list. */
@@ -85,10 +82,11 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   get,
   store
 ) => {
+  const disabled = () => resolveAgentCliUpdateMode(get().settings) === 'off'
   const writeHost = (key: string, write: (host: AgentCliUpdateHost) => AgentCliUpdateHost) =>
     set((state) => {
       // A run result from a removed host must not list it again.
-      if (state.removedRuntimeEnvironmentIds.has(key)) {
+      if (state.removedRuntimeEnvironmentIds.has(key) || disabled()) {
         return state
       }
       const next = new Map(state.agentCliUpdates)
@@ -178,9 +176,10 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   const checkPastInterval = (
     target: RuntimeClientTarget,
     interval: number,
-    options?: CheckAgentCliUpdatesOnOpenOptions
+    options?: CheckAgentCliUpdatesOnOpenOptions,
+    onFresh?: () => void
   ): Promise<void> => {
-    if (get().settings?.checkAgentCliUpdates === false) {
+    if (disabled()) {
       return Promise.resolve()
     }
     const key = agentCliUpdateHostKey(target)
@@ -233,6 +232,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
               applyAgentCliCheckAnswer(fresh, updates, lags, atLatest, eligible, sentAt)
             )
           }
+          onFresh?.()
         })
         .catch((error: unknown) => {
           // Still asked (so rechecks apply), but a failure must not hold off the next ask for the interval.
@@ -254,7 +254,10 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   return {
     agentCliUpdates: new Map(),
 
-    checkAgentCliUpdates: (target) => checkPastInterval(target, CHECK_INTERVAL_MS),
+    checkAgentCliUpdates: (target, onFresh) =>
+      checkPastInterval(target, CHECK_INTERVAL_MS, undefined, onFresh),
+
+    followAgentCliAutoUpdate: createAgentCliAutoUpdateFollower(writeRun, settleRun),
 
     checkAgentCliUpdatesOnOpen: (target, options) =>
       checkPastInterval(target, OPEN_CHECK_INTERVAL_MS, options),
