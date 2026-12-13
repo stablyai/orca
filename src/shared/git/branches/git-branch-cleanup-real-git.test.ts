@@ -53,6 +53,25 @@ describe('branch cleanup with real Git', () => {
       endSubprocessStdin(child.stdin, options?.stdin ?? '')
     })
 
+  it('preserves a branch when the target patch differs only by a space in a string literal', async () => {
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await writeFile(join(remote, 'base'), 'name = "A B"\n')
+    await git(remote, ['commit', '-qam', 'feature name'])
+    await git(remote, ['checkout', '-q', 'main'])
+    await writeFile(join(remote, 'base'), 'name = "AB"\n')
+    await git(remote, ['commit', '-qam', 'main name'])
+    await commit(remote, 'main-only')
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGit,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(false)
+  })
+
   it('proves a squash of new and edited files after main adds a sibling', async () => {
     await mkdir(join(remote, 'dir'))
     await commit(remote, 'dir/edited')

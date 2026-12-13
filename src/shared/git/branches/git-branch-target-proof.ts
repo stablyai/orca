@@ -6,7 +6,7 @@ import {
   readBranchTreeChanges
 } from './git-branch-tree-proof'
 
-const SQUASH_PATCH_SCAN_LIMIT = 200
+const PATCH_SCAN_LIMIT = 200
 
 export async function readOptionalGitStdout(
   runGit: GitBranchCleanupExec,
@@ -107,11 +107,11 @@ async function listSquashCandidateCommits(
     '--name-only',
     '--no-renames',
     '--ancestry-path',
-    `--max-count=${SQUASH_PATCH_SCAN_LIMIT + 1}`,
+    `--max-count=${PATCH_SCAN_LIMIT + 1}`,
     `${mergeBase}..${targetOid}`
   ])
   const entries = listing?.split('\0').filter((entry) => entry.trim()) ?? []
-  if (entries.length === 0 || entries.length > SQUASH_PATCH_SCAN_LIMIT) {
+  if (entries.length === 0 || entries.length > PATCH_SCAN_LIMIT) {
     return null
   }
   const branchFiles = sortedFileSet(branchChangedFiles.split(/\r?\n/))
@@ -228,5 +228,26 @@ export async function branchLandsInTarget(
       capabilities
     )
   }
-  return branchOnlyCommitsArePatchEquivalent(runGit, targetOid, branchOid)
+  if (
+    !(await branchOnlyCommitsArePatchEquivalent(runGit, targetOid, branchOid)) ||
+    !capabilities.isKnownSupported('merge-tree-write-tree')
+  ) {
+    return false
+  }
+
+  // Git cherry ignores whitespace even in strings. Verify the tree at the latest matching target commit.
+  const targetPatches = await readOptionalGitStdout(runGit, [
+    'rev-list',
+    '--left-only',
+    '--cherry-mark',
+    '--no-merges',
+    '--topo-order',
+    `--max-count=${PATCH_SCAN_LIMIT}`,
+    `${targetOid}...${branchOid}`
+  ])
+  const candidate = targetPatches?.match(/^=([0-9a-f]{40}|[0-9a-f]{64})$/m)?.[1]
+  if (!candidate || candidate === targetOid) {
+    return false
+  }
+  return branchMergesWithoutTreeChanges(runGit, candidate, branchOid, capabilities)
 }
