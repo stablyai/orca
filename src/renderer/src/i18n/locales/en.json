@@ -1804,7 +1804,8 @@
       },
       "folder": {
         "oneFolder": "One folder",
-        "perProject": "Folder per project"
+        "perProject": "Folder per project",
+        "remoteManagedNote": "This server uses its own workspace directory."
       },
       "search": {
         "keywords": {

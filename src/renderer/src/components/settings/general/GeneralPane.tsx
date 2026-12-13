@@ -178,7 +178,7 @@ function GeneralRootSettings({
               <SettingsNavigationRow
                 icon={<Folder className="size-4" />}
                 title={getGeneralSubPageTitle('folder', t)}
-                path={settings.workspaceDir}
+                path={hostScope.target.kind === 'environment' ? undefined : settings.workspaceDir}
                 value={
                   nestWorkspaces.setting.state !== 'ready'
                     ? undefined

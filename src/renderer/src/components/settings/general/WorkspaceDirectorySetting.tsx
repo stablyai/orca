@@ -25,17 +25,21 @@ import {
   type HostSettingScope
 } from '../workspaces/directory/host-scoped-setting-scope'
 import { useTranslate } from '@/i18n/use-translate'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 
 type WorkspaceDirectorySettingProps = {
+  hostScope?: SettingsHostScope
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
 }
 
 export function WorkspaceDirectorySetting({
+  hostScope,
   settings,
   updateSettings
 }: WorkspaceDirectorySettingProps): React.JSX.Element {
   const t = useTranslate()
+  const isRemoteHostScope = hostScope?.target.kind === 'environment'
   const { hostOptions } = useSidebarHostScopeOptions()
   const [scope, setScope] = useState<HostSettingScope>(CLIENT_DEFAULT_SCOPE)
   const inputId = useId()
@@ -93,6 +97,9 @@ export function WorkspaceDirectorySetting({
   }
 
   const commitDraftValue = (): void => {
+    if (isRemoteHostScope) {
+      return
+    }
     // Show the value main will save, so a padded re-save of the saved path writes nothing.
     const next = normalizeWorkspaceDirInput(draftValueRef.current, isWindowsUserAgent())
     setDraft(next)
@@ -128,6 +135,9 @@ export function WorkspaceDirectorySetting({
   }
 
   const handleBrowse = async (): Promise<void> => {
+    if (isRemoteHostScope) {
+      return
+    }
     try {
       const path = await window.api.shell.pickDirectory({})
       if (path) {
@@ -142,7 +152,8 @@ export function WorkspaceDirectorySetting({
   }
 
   // Match sidebar multi-host gating; local-only users need no scope picker.
-  const showScopePicker = hostOptions.some((host) => host.id !== LOCAL_EXECUTION_HOST_ID)
+  const showScopePicker =
+    !isRemoteHostScope && hostOptions.some((host) => host.id !== LOCAL_EXECUTION_HOST_ID)
 
   return (
     <SearchableSetting
@@ -188,7 +199,8 @@ export function WorkspaceDirectorySetting({
       <div className="flex gap-2">
         <Input
           id={inputId}
-          value={draftValue}
+          value={isRemoteHostScope ? '' : draftValue}
+          disabled={isRemoteHostScope}
           onChange={(e) => {
             setDraft(e.target.value)
           }}
@@ -215,6 +227,7 @@ export function WorkspaceDirectorySetting({
         <Button
           variant="outline"
           size="sm"
+          disabled={isRemoteHostScope}
           onPointerDown={() => {
             skipNextBlurCommitRef.current = true
           }}
@@ -225,7 +238,14 @@ export function WorkspaceDirectorySetting({
           {t('auto.components.settings.GeneralWorkspaceSettingsSection.5567191a6e', 'Browse')}
         </Button>
       </div>
-      {editingHost && (
+      {isRemoteHostScope ? (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'settings.general.folder.remoteManagedNote',
+            'This server uses its own workspace directory.'
+          )}
+        </p>
+      ) : editingHost ? (
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
             {hasOverride
@@ -251,9 +271,8 @@ export function WorkspaceDirectorySetting({
             </Button>
           )}
         </div>
-      )}
-      {/* Describe only the client-default resolver; host creation semantics differ. */}
-      {!editingHost && (
+      ) : (
+        /* Describe only the client-default resolver; host creation semantics differ. */
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.WorkspaceDirectorySetting.6f7a8b9cad',
