@@ -1573,7 +1573,7 @@
       "browse": "設定を一覧表示",
       "skip": "設定内容に移動",
       "accounts": {
-        "description": "Claude、Codex、Antigravity、OpenCode Go、MiniMax、Grok のアカウント切り替えと使用量の設定（任意）。"
+        "description": "Claude、Codex、Gemini、Antigravity、OpenCode Go、MiniMax、Grok のアカウント切り替えと使用量の設定（任意）。"
       }
     },
     "mcpServers": {
@@ -12657,7 +12657,7 @@
             "githubAccountKeyword": "GitHub アカウント",
             "ghAccount": "gh アカウント",
             "login": "ログイン",
-            "token": "token",
+            "token": "トークン",
             "externalWorktrees": "外部ワークツリー",
             "externalWorktreesDescription": "このプロジェクトで Orca 外のワークツリーを表示するかどうかを上書きします。",
             "copy": "コピー",
@@ -15950,8 +15950,8 @@
             "5acbcedc1a": "{{value0}} を作成",
             "aaf1451654": "ドラフト {{value0}} を作成する",
             "26511c22b4": "作成中…",
-            "d7ae61269b": "コミット先のブランチ",
-            "48a003c1b1": "ステージ済みの変更",
+            "d7ae61269b": "コミット済み",
+            "48a003c1b1": "ステージ済み",
             "d4ef4bafc5": "変更点",
             "9339382454": "すべてのステージを解除する",
             "24d2598eff": "すべてのステージ",
@@ -18377,7 +18377,7 @@
           "21783df79f": "ファイルツリーを折りたたむ",
           "481e63ca52": "ファイル",
           "resizeFileTree": "ファイルツリーのサイズを変更",
-          "39b6b9e4e4": "コミット先のブランチ"
+          "39b6b9e4e4": "コミット済み"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "ノートをクリア",

@@ -1435,7 +1435,7 @@
       "browse": "Explorar ajustes",
       "skip": "Saltar al contenido de los ajustes",
       "accounts": {
-        "description": "Cambio de cuenta y configuración de uso opcionales para Claude, Codex, Antigravity, OpenCode Go, MiniMax y Grok."
+        "description": "Cambio de cuenta y configuración de uso opcionales para Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax y Grok."
       }
     },
     "general": {
@@ -16195,8 +16195,8 @@
             "5acbcedc1a": "Crear {{value0}}",
             "aaf1451654": "Crear borrador {{value0}}",
             "26511c22b4": "Creando...",
-            "d7ae61269b": "Commits en la rama",
-            "48a003c1b1": "Cambios preparados",
+            "d7ae61269b": "Confirmados",
+            "48a003c1b1": "Preparados",
             "d4ef4bafc5": "Cambios",
             "9339382454": "Quitar todo del stage",
             "24d2598eff": "Agregar todo al stage",
@@ -18656,7 +18656,7 @@
           "21783df79f": "Contraer árbol de archivos",
           "481e63ca52": "Archivos",
           "resizeFileTree": "Cambiar el tamaño del árbol de archivos",
-          "39b6b9e4e4": "Commits en la rama"
+          "39b6b9e4e4": "Confirmados"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "Borrar notas",

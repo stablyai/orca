@@ -40,6 +40,8 @@ export type UploadNativeChatImagesDeps<S = MobileImageSource> = {
   readonly canContinue?: () => boolean
   readonly client: MobileClipboardImageRpcSender
   readonly getConnectionId: () => Promise<string | null>
+  /** Holds an upload a network switch interrupted until the connection is back, so the rest of the pick still lands. */
+  readonly waitForReconnect?: () => Promise<boolean>
   readonly pickImages: (
     source: S
   ) =>
@@ -74,6 +76,7 @@ export async function uploadMobileNativeChatImages<S>(
     client,
     canContinue,
     getConnectionId,
+    waitForReconnect,
     pickImages,
     onUploadStart,
     fitImage,
@@ -141,7 +144,8 @@ export async function uploadMobileNativeChatImages<S>(
           throw new MobileImageCountError()
         }
         const path = await saveMobileClipboardImageAsTempFile(client, image.base64, {
-          connectionId
+          connectionId,
+          waitForReconnect
         })
         if (canContinue?.() === false) {
           return uploaded
