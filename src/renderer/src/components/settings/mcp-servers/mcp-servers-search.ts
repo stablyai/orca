@@ -4,7 +4,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { searchKeywordTranslator } from '../search/settings-search-keywords'
 
 export function getMcpServersPaneSearchEntries(t: Translate = translate): SettingsSearchEntry[] {
-  const keyword = searchKeywordTranslator(t)
+  const translateSearchKeyword = searchKeywordTranslator(t)
   return [
     {
       title: t('settings.mcpServers.title', 'MCP servers'),
@@ -13,10 +13,10 @@ export function getMcpServersPaneSearchEntries(t: Translate = translate): Settin
         'Servers your agents can use. Changes apply to new sessions.'
       ),
       keywords: [
-        ...keyword('settings.mcpServers.search.mcp', 'mcp'),
-        ...keyword('settings.mcpServers.search.protocol', 'model context protocol'),
-        ...keyword('settings.mcpServers.search.tools', 'tools'),
-        ...keyword('settings.mcpServers.search.servers', 'servers')
+        ...translateSearchKeyword('settings.mcpServers.search.mcp', 'mcp'),
+        ...translateSearchKeyword('settings.mcpServers.search.protocol', 'model context protocol'),
+        ...translateSearchKeyword('settings.mcpServers.search.tools', 'tools'),
+        ...translateSearchKeyword('settings.mcpServers.search.servers', 'servers')
       ]
     }
   ]

@@ -12,6 +12,63 @@ export function isClientHostedBrowserSourcePage(browserPageId: string): boolean 
   return handle ? isClientHostedBrowserPageHandle(handle) : false
 }
 
+/** Creates a paired-server tab beside a client-hosted page and resolves with its materialized page id. */
+export async function createClientHostedTabBesideBrowserPage(args: {
+  sourcePageId: string
+  worktreeId?: string
+  url: string
+  activate: boolean
+  placementPreference?: 'auto' | 'client'
+  onOpened?: (pageId: string) => void
+}): Promise<{ browserPageId: string; worktreeId: string }> {
+  const store = useAppStore.getState()
+  const sourcePage = findPage(store.browserPagesByWorkspace, args.sourcePageId)
+  const handle = store.remoteBrowserPageHandlesByPageId?.[args.sourcePageId]
+  const worktreeId = args.worktreeId ?? sourcePage?.worktreeId
+  const environmentId =
+    handle?.environmentId?.trim() || sourcePage?.browserRuntimeEnvironmentId?.trim() || null
+  if (
+    !worktreeId ||
+    !environmentId ||
+    (args.placementPreference === 'client' && (!handle || !isClientHostedBrowserPageHandle(handle)))
+  ) {
+    throw new Error('The source remote browser tab is no longer open on this device.')
+  }
+  const sourceTab = sourcePage
+    ? findWorkspace(store.browserTabsByWorktree, sourcePage.workspaceId)
+    : null
+  // A snapshot-backed handle is authoritative: omitting browserProfileId means Default, never a stale workspace profile.
+  const hasSnapshotHandle = Boolean(handle && !handle.staged && !handle.restoredFromSession)
+  const profileId = hasSnapshotHandle
+    ? handle?.browserProfileId
+    : (handle?.browserProfileId ?? sourceTab?.sessionProfileId)
+  const sourceUnifiedTab = resolveBrowserSourceUnifiedTab(store, args.sourcePageId, worktreeId)
+  let materializedPageId: string | null = null
+  const created = await createWebRuntimeSessionBrowserTabOnHost(
+    {
+      worktreeId,
+      url: args.url,
+      ...(profileId ? { profileId } : {}),
+      ...(args.placementPreference ? { placementPreference: args.placementPreference } : {}),
+      ...(sourceUnifiedTab ? { clientAfterTabId: sourceUnifiedTab.id } : {}),
+      onMaterialized: (pageId) => {
+        materializedPageId = pageId
+        args.onOpened?.(pageId)
+      },
+      focusOnCreate: args.activate,
+      selectWorktree: false,
+      stagedTitle: redactKagiSessionToken(args.url),
+      stagedFocusAddressBar: false,
+      failureLogMode: 'operation-only'
+    },
+    environmentId
+  )
+  if (!created || !materializedPageId) {
+    throw new Error('Could not open the browser tab on this device.')
+  }
+  return { browserPageId: materializedPageId, worktreeId }
+}
+
 export function openClientHostedUrlBesideBrowserPage(args: {
   sourcePageId: string
   worktreeId: string
@@ -29,29 +86,9 @@ export function openClientHostedUrlBesideBrowserPage(args: {
     openUrlInTabBesideBrowserPage(args)
     return
   }
-  const sourceTab = sourcePage
-    ? findWorkspace(store.browserTabsByWorktree, sourcePage.workspaceId)
-    : null
-  // The host's page snapshot proves the opener's profile; mirrored workspace metadata may not carry it.
-  const profileId = handle?.browserProfileId ?? sourceTab?.sessionProfileId
-  const sourceUnifiedTab = resolveBrowserSourceUnifiedTab(store, args.sourcePageId, args.worktreeId)
   // Why not createBrowserTab: that lands in the streamed pane, which a headless runtime cannot show.
   // Omit placementPreference so preparation uses the same auto choice as the new-tab button.
-  void createWebRuntimeSessionBrowserTabOnHost(
-    {
-      worktreeId: args.worktreeId,
-      url: args.url,
-      ...(profileId ? { profileId } : {}),
-      ...(sourceUnifiedTab ? { clientAfterTabId: sourceUnifiedTab.id } : {}),
-      ...(args.onOpened ? { onMaterialized: args.onOpened } : {}),
-      focusOnCreate: args.activate,
-      selectWorktree: false,
-      stagedTitle: redactKagiSessionToken(args.url),
-      stagedFocusAddressBar: false,
-      failureLogMode: 'operation-only'
-    },
-    environmentId
-  ).catch(showClientCreationActionError)
+  void createClientHostedTabBesideBrowserPage(args).catch(showClientCreationActionError)
 }
 
 /** Local pages keep createBrowserTab. Client-hosted pages on a paired server follow the new-tab route. */

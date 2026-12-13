@@ -1,5 +1,5 @@
 import {
-  agentLaunchRecoveryMessage,
+  withheldHostRecoveryMessage,
   notifyAgentLaunchFailure
 } from '@/lib/agent-session/launch/failure/agent-launch-failure'
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
@@ -33,7 +33,7 @@ export function refuseUnavailableAgentTabLaunch(
     args.focusIntent?.cancel()
     return { refused: { delivered: false, failureNotified: true } }
   }
-  const recovery = agentLaunchRecoveryMessage(unavailable.recovery)
+  const recovery = withheldHostRecoveryMessage(unavailable)
   return refuseAgentTabLaunch(
     args,
     recovery,

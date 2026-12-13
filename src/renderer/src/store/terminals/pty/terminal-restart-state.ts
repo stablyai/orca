@@ -18,6 +18,7 @@ export function createTerminalRestartActions(
   | 'isPtyShutdownPending'
   | 'suppressPtyExit'
   | 'queuePaneAccountRestarts'
+  | 'discardPendingPaneAccountRestarts'
   | 'consumePendingPaneAccountRestart'
   | 'markCodexRestartNotices'
   | 'clearCodexRestartNotice'
@@ -53,7 +54,7 @@ export function createTerminalRestartActions(
           ...s.pendingPaneAccountRestarts,
           ...Object.fromEntries(ptyIds.map((ptyId) => [ptyId, agent] as const))
         }
-        if (agent === 'claude') {
+        if (agent !== 'codex') {
           return { pendingPaneAccountRestarts }
         }
         // Restart request answers the prompt immediately; unmounted tabs wait for mount and must not show an inert restart button.
@@ -70,6 +71,17 @@ export function createTerminalRestartActions(
           pendingPaneAccountRestarts,
           codexRestartNoticeByPtyId: nextCodexRestartNoticeByPtyId
         }
+      })
+    },
+    discardPendingPaneAccountRestarts: (agent, keepPtyIds) => {
+      set((s) => {
+        const entries = Object.entries(s.pendingPaneAccountRestarts)
+        const kept = entries.filter(
+          ([ptyId, queuedAgent]) => queuedAgent !== agent || keepPtyIds?.has(ptyId)
+        )
+        return kept.length === entries.length
+          ? s
+          : { pendingPaneAccountRestarts: Object.fromEntries(kept) }
       })
     },
     consumePendingPaneAccountRestart: (ptyId) => {

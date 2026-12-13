@@ -16,7 +16,6 @@ import {
   getActiveSidebarWorkspaceId
 } from '../../../../shared/workspace/identity/workspace-scope'
 import {
-  BOT_ACTIVE_WORKSPACE_LINE_LIMIT,
   capBotWorkspaceLines,
   countLiveBotWorkspaces
 } from '../../../../shared/bots/bot-sidebar-workspaces'
@@ -24,18 +23,25 @@ import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-
 import { BotRow } from './BotRow'
 import { BotSidebarChats } from './BotSidebarChats'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
+import type { BotLineLive } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { useBotStatusWorkers } from '@/lib/bot-own-work'
 import { useBotWorkspaceOrder } from './use-bot-workspace-order'
 import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
-import { useBotWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
+import {
+  useBotLineLive,
+  useBotWorkerWorkspaces,
+  useLiveWorkspaceStatuses
+} from './use-bot-worker-statuses'
 import { observeBotActiveLine } from './bot-auto-unfold-memory'
 import { setBotSidebarChildren } from './bot-sidebar-child-presence'
 import { useBotSidebarPaging } from './bot-sidebar-paging'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useBotsRevealSettle } from './bots-sidebar-reveal-context'
+import { appStoreActions } from '@/store/actions'
 
 // The bot row's status lane and gap, so a line's status glyph lands under the bot's avatar.
 export const BOT_WORKSPACE_LINE_INDENT = 19
@@ -54,25 +60,77 @@ export type BotSidebarEntryDrag = {
   onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
 }
 
+type SleepingStateInput = Parameters<typeof selectIsSleepingWorktree>[0]
+
+function createSleepingIdsSelector(
+  hideSleeping: boolean,
+  ordered: readonly Worktree[],
+  activeLine: Worktree | undefined
+): (s: SleepingStateInput) => string {
+  let prevUnified: unknown
+  let prevSleptAt: unknown
+  let prevTabs: unknown
+  let prevPtys: unknown
+  let prevBrowser: unknown
+  let prevStatus: unknown
+  let prevEpoch: number | undefined
+  let cached = ''
+  return (s: SleepingStateInput): string => {
+    if (!hideSleeping) {
+      return ''
+    }
+    if (
+      s.unifiedTabsByWorktree === prevUnified &&
+      s.structuredChatSleptAtByPaneKey === prevSleptAt &&
+      s.tabsByWorktree === prevTabs &&
+      s.ptyIdsByTabId === prevPtys &&
+      s.browserTabsByWorktree === prevBrowser &&
+      s.agentStatusEpoch === prevEpoch &&
+      s.agentStatusByPaneKey === prevStatus
+    ) {
+      return cached
+    }
+    prevUnified = s.unifiedTabsByWorktree
+    prevSleptAt = s.structuredChatSleptAtByPaneKey
+    prevTabs = s.tabsByWorktree
+    prevPtys = s.ptyIdsByTabId
+    prevBrowser = s.browserTabsByWorktree
+    prevStatus = s.agentStatusByPaneKey
+    prevEpoch = s.agentStatusEpoch
+    let result = ''
+    for (const worktree of ordered) {
+      if (worktree !== activeLine && selectIsSleepingWorktree(s, worktree.id)) {
+        result = result ? `${result}\n${worktree.id}` : worktree.id
+      }
+    }
+    cached = result
+    return cached
+  }
+}
+
 export function BotSidebarEntry({
   bot,
   home,
   isActive,
   onOpen,
-  drag
+  drag,
+  beginRename = false,
+  onBeginRenameConsumed
 }: {
   bot: Bot
   home: FolderWorkspace
   isActive: boolean
   onOpen: () => void
   drag?: BotSidebarEntryDrag
+  beginRename?: boolean
+  onBeginRenameConsumed?: () => void
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
   const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
   const groupKey = getLineageGroupKey(folderWorkspaceKey(home.id))
   const folded = useAppStore((s) => s.collapsedGroups.has(groupKey))
-  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   // Full-page Tasks/Activity views have no open workspace line, as in AttachedWorktreeCards.
   const activeWorktreeId = useAppStore((s) =>
@@ -81,7 +139,7 @@ export function BotSidebarEntry({
       : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
   )
   const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
-  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(home)
+  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(bot, home)
   const ordered = useBotWorkspaceOrder(childWorktrees)
   // The open workspace's line, or the line it is nested under, so that line stays listed too.
   const activeLine = useMemo(() => {
@@ -95,15 +153,12 @@ export function BotSidebarEntry({
       : undefined
   }, [ordered, lineageChildrenByParentIdentity, activeWorktreeId, activeHostId])
   const hideSleeping = useAppStore((s) => s.botSidebarView.hideSleepingWorkers)
-  // Joined ids keep the selector's result stable between unrelated store writes.
-  const sleepingIds = useAppStore((s) =>
-    hideSleeping
-      ? ordered
-          .filter((worktree) => worktree !== activeLine && selectIsSleepingWorktree(s, worktree.id))
-          .map((worktree) => worktree.id)
-          .join('\n')
-      : ''
+  // Memoize against the sleep-state slices so unrelated store writes return in O(1) without allocating.
+  const selectSleepingIds = useMemo(
+    () => createSleepingIdsSelector(hideSleeping, ordered, activeLine),
+    [hideSleeping, ordered, activeLine]
   )
+  const sleepingIds = useAppStore(selectSleepingIds)
   const workspaces = useMemo(() => {
     if (!sleepingIds) {
       return ordered
@@ -111,12 +166,18 @@ export function BotSidebarEntry({
     const sleeping = new Set(sleepingIds.split('\n'))
     return ordered.filter((worktree) => !sleeping.has(worktree.id))
   }, [ordered, sleepingIds])
-  const workspaceIds = useMemo(() => workspaces.map((worktree) => worktree.id), [workspaces])
+  // The fold lists every worker; its counts are the viewer's own work alone.
+  const statusWorkspaces = useBotStatusWorkers(bot, workspaces)
+  const workspaceIds = useMemo(
+    () => statusWorkspaces.map((worktree) => worktree.id),
+    [statusWorkspaces]
+  )
   const entryKey = botSidebarEntryKey(bot)
   useEffect(() => {
     setBotSidebarChildren(entryKey, { workspaces: workspaces.length > 0, available: !offline })
   }, [entryKey, workspaces.length, offline])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
+  const lineLive = useBotLineLive(statuses)
   const activeLineId = activeLine?.id ?? null
   // Its project lists the line too while Hide bot workspaces is off, so only unfold when the bot is its sole listing.
   const listedOnlyHere = useAppStore((s) => s.hideBotCreatedWorkspaces !== false)
@@ -140,6 +201,8 @@ export function BotSidebarEntry({
         isActive={isActive}
         onOpen={onOpen}
         dragHandle={drag !== undefined && !offline}
+        beginRename={beginRename}
+        onBeginRenameConsumed={onBeginRenameConsumed}
         // A down host's bot is its row alone, so it has nothing to fold.
         fold={
           offline
@@ -147,7 +210,7 @@ export function BotSidebarEntry({
             : {
                 folded,
                 total: workspaces.length,
-                counts: countLiveBotWorkspaces(statuses),
+                counts: countLiveBotWorkspaces(statuses.values()),
                 onToggle: () => toggleCollapsedGroup(groupKey)
               }
         }
@@ -157,7 +220,7 @@ export function BotSidebarEntry({
         <div
           className={cn(
             // Nested workspace rows' spacing, so a selected row's highlight clears its neighbours.
-            'flex flex-col gap-1 transition-opacity duration-200',
+            'flex flex-col gap-1 pt-1 pb-2 transition-opacity duration-200 empty:hidden',
             bot.paused && 'opacity-60'
           )}
           style={{
@@ -172,6 +235,7 @@ export function BotSidebarEntry({
             allWorkspaces={ordered}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
             activeLine={activeLine}
+            lineLive={lineLive}
             onFoldBot={() => toggleCollapsedGroup(groupKey)}
             onOpen={onOpen}
           />
@@ -189,6 +253,7 @@ function BotSidebarList({
   allWorkspaces,
   lineageChildrenByParentIdentity,
   activeLine,
+  lineLive,
   onFoldBot,
   onOpen
 }: {
@@ -198,6 +263,7 @@ function BotSidebarList({
   allWorkspaces: readonly Worktree[]
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   activeLine: Worktree | undefined
+  lineLive: BotLineLive
   onFoldBot: () => void
   onOpen: () => void
 }): React.JSX.Element | null {
@@ -231,6 +297,7 @@ function BotSidebarList({
         allWorkspaces={allWorkspaces}
         lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
         activeLine={activeLine}
+        lineLive={lineLive}
         steps={chatSteps}
         onStep={setChatSteps}
         showOlder={showOlderChats}
@@ -242,8 +309,8 @@ function BotSidebarList({
   if (workspaces.length === 0) {
     return null
   }
-  const shown = showAllWorkspaces ? workspaces : capBotWorkspaceLines(workspaces, activeLine)
-  const hidden = workspaces.length - shown.length
+  const capped = capBotWorkspaceLines(workspaces, activeLine)
+  const shown = showAllWorkspaces ? workspaces : capped.visible
   return (
     <>
       {/* Names the lines as workspaces, so they don't read as the bot's chat threads; clicking folds them. */}
@@ -268,7 +335,7 @@ function BotSidebarList({
         lineOwnerHostId={bot.hostId}
         onOpen={onOpen}
       />
-      {workspaces.length > BOT_ACTIVE_WORKSPACE_LINE_LIMIT ? (
+      {capped.hiddenCount > 0 ? (
         <Button
           type="button"
           variant="ghost"
@@ -280,7 +347,7 @@ function BotSidebarList({
             {showAllWorkspaces
               ? t('bots.workspaces.showFewer', 'Show fewer')
               : t('bots.workspaces.showMore', 'Show {{count}} more', {
-                  count: hidden
+                  count: capped.hiddenCount
                 })}
           </span>
         </Button>

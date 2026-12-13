@@ -119,11 +119,14 @@ export function applyOpenFileToState(
       ? insertSplitGroup(s, worktreeId, linkPlacement.split, splitGroup)
       : undefined
   // Why: resolve the target group up-front so preview replacement is scoped to it (group B open must not evict group A's preview).
-  const requestedGroupId =
-    splitGroup?.id ??
-    (linkPlacement?.kind === 'group' ? linkPlacement.groupId : options?.targetGroupId)
+  // The split group lives only in splitState until this update lands, so it bypasses the live-group check.
   const targetGroupId =
-    resolveEditorOpenTargetGroupId(s, placementId, requestedGroupId) ?? undefined
+    splitGroup?.id ??
+    resolveEditorOpenTargetGroupId(
+      s,
+      placementId,
+      linkPlacement?.kind === 'group' ? linkPlacement.groupId : options?.targetGroupId
+    )
   scratch.editorItemTargetGroupId = targetGroupId
   const activeResult =
     options?.selection === 'none' ? {} : buildEditorActiveResult(s, placementId, id)

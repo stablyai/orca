@@ -9,9 +9,15 @@ import { readAgentJournalTurn } from '../../lifecycle/records/agent-session-turn
 import { agentSessionHasOlderTranscript } from '../../conversation-context/agent-session-context-clear'
 
 export function trimStructuredAgentSessionHistory(
-  state: StructuredAgentSessionState
+  state: StructuredAgentSessionState,
+  /** Fewer own rows to keep than the retention cap, for a transcript no reader shows. */
+  ownLimit = MAX_RETAINED_OWN_ITEMS
 ): StructuredAgentSessionState {
-  const items = trimRetainedItems(state.items, MAX_RETAINED_OWN_ITEMS, MAX_RETAINED_ITEMS)
+  const items = trimRetainedItems(
+    state.items,
+    Math.min(ownLimit, MAX_RETAINED_OWN_ITEMS),
+    Math.min(4 * ownLimit, MAX_RETAINED_ITEMS)
+  )
   if (
     items === state.items &&
     state.retainedOwnItemLimit === MAX_RETAINED_OWN_ITEMS &&

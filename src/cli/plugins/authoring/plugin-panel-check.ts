@@ -8,6 +8,8 @@ import { pathInsidePluginRoot } from '../../../shared/plugins/artifacts/plugin-r
 import type { PluginDeclarativeNode } from '../../../shared/plugins/declarative/plugin-declarative-catalog'
 import { parsePluginDeclarativeTree } from '../../../shared/plugins/declarative/plugin-declarative-tree'
 import { parsePluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { PLUGIN_PANEL_CHECK_SCRIPT } from './plugin-panel-check-script'
 import { selectPluginTestNode } from './plugin-test-node'
 import { pluginTestingFiles } from './plugin-test-runner'
@@ -126,7 +128,7 @@ async function checkTargets(
   panelId?: string
 ): Promise<{ panels: CheckTarget[]; main: { path: string; url: string } | null }> {
   const parsed = parsePluginManifest(
-    JSON.parse(await readFile(join(dir, 'orca-plugin.json'), 'utf8'))
+    parseJsonWithoutByteOrderMark(await readFile(join(dir, 'orca-plugin.json'), 'utf8'))
   )
   if (!parsed.ok) {
     return { panels: [], main: null }
@@ -207,7 +209,7 @@ export async function readPluginCheckScenarioNames(
   )
   if (!listed.success || !listed.data[0]) {
     throw new Error(
-      `could not read ${fixture}: ${(result.stderr || result.stdout).trim().slice(0, 500)}`
+      `could not read ${fixture}: ${sliceAtCodeUnitLimit((result.stderr || result.stdout).trim(), 500)}`
     )
   }
   const [only] = listed.data

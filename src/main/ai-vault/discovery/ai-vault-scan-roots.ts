@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { ANTIGRAVITY_HISTORY_ROOTS } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { claudeProfileHistoryDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -9,25 +10,20 @@ import {
 } from '../../wsl/discovery/wsl-home-unless-stopped'
 import { filterPathsToRunningWslDistrosAsync } from '../../wsl/filesystem/wsl-running-path-filter'
 import type { AiVaultScanOptions } from '../session-scanner-types'
+import { getManagedDataAccountService } from '../../managed-data-accounts/service'
 import { managedOpenCodeAccountDataDirs } from '../../opencode/accounts/opencode-managed-account-data-dirs'
 import { antigravityChatBrainDir } from '../../antigravity/antigravity-chat-home'
+import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-host-database'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { defaultDevinCliDirectory } from '../scanners/devin/session-scanner-devin-sources'
 import { prepareOpenCodeWslReaders } from '../scanners/opencode/reader-transport/opencode-wsl-runtime-preparation'
+import { getAiVaultSessionSources } from './ai-vault-session-sources-registry'
 
-// Configure sources through the runtime service; headless serve never runs window-only IPC registration.
-export type AiVaultSessionSources = {
-  getAdditionalCodexHomePaths?: () => readonly string[]
-}
-
-let sources: AiVaultSessionSources = {}
-
-export function configureAiVaultSessionSources(next: AiVaultSessionSources): void {
-  sources = next
-}
-
-export function resetAiVaultSessionSourcesForTests(): void {
-  sources = {}
-}
+export {
+  configureAiVaultSessionSources,
+  resetAiVaultSessionSourcesForTests,
+  type AiVaultSessionSources
+} from './ai-vault-session-sources-registry'
 
 type LocalAiVaultScanRoots = Required<
   Pick<AiVaultScanOptions, 'additionalCodexSessionsDirs' | 'wslHomeDirs'>
@@ -38,7 +34,10 @@ type LocalAiVaultScanRoots = Required<
     | 'wslOpenCodeReaders'
     | 'claudeProfileProjectsDirs'
     | 'opencodeAccountDataDirs'
+    | 'devinAccountCliDirs'
     | 'antigravityChatBrainDir'
+    | 'orcaJournalDbPath'
+    | 'folderWorkspacePathsById'
   >
 
 /** Resolve fresh WSL roots for both listing and indexing; distros can start or stop between scans. */
@@ -46,8 +45,21 @@ export async function localAiVaultScanRoots(): Promise<LocalAiVaultScanRoots> {
   return (await resolveLocalAiVaultScanRoots()).roots
 }
 
+/** Search always indexes Antigravity IDE/Hub roots too, so prepare WSL summary readers for all of them. */
+export async function localSessionSearchScanRoots(): Promise<LocalAiVaultScanRoots> {
+  return (
+    await resolveLocalAiVaultScanRoots({
+      includeAntigravitySummaryReaders: true,
+      includeAntigravityIdeSessions: true
+    })
+  ).roots
+}
+
 /** `wslConfirmed` is false when no confirmed running list was read: WSL rows are then unknown, not gone. */
-export async function resolveLocalAiVaultScanRoots(): Promise<{
+export async function resolveLocalAiVaultScanRoots(options?: {
+  includeAntigravitySummaryReaders?: boolean
+  includeAntigravityIdeSessions?: boolean
+}): Promise<{
   roots: LocalAiVaultScanRoots
   wslConfirmed: boolean
 }> {
@@ -58,6 +70,16 @@ export async function resolveLocalAiVaultScanRoots(): Promise<{
     }).catch(() => configuredAdditionalCodexHomePaths().filter((home) => !isWslUncPath(home))),
     scanWslHomeDirs()
   ])
+  const devinAccountCliDirs = managedDevinCliDirectories()
+  const antigravityOrigins =
+    options?.includeAntigravitySummaryReaders === true
+      ? options.includeAntigravityIdeSessions === true
+        ? ANTIGRAVITY_HISTORY_ROOTS
+        : (['antigravity-cli'] as const)
+      : ([] as const)
+  const wslAntigravitySummaryDbs = wsl.homes.flatMap((home) =>
+    antigravityOrigins.map((origin) => join(home, '.gemini', origin, 'conversation_summaries.db'))
+  )
   return {
     wslConfirmed: wsl.confirmed,
     roots: {
@@ -68,18 +90,39 @@ export async function resolveLocalAiVaultScanRoots(): Promise<{
       // Scanner workers have no account router; supply profile roots from this process.
       claudeProfileProjectsDirs: claudeProfileHistoryDirs('projects'),
       opencodeAccountDataDirs: managedOpenCodeAccountDataDirs(),
+      devinAccountCliDirs,
       // The chat host's state root, as structured-session-account-home resolves it.
       antigravityChatBrainDir: antigravityChatBrainDir(getProfileUserDataPath()),
-      wslOpenCodeReaders: await prepareOpenCodeWslReaders(wsl.homes),
+      orcaJournalDbPath: journalDomainDatabasePath(getProfileUserDataPath()),
+      ...(getAiVaultSessionSources().getFolderWorkspacePathsById
+        ? { folderWorkspacePathsById: getAiVaultSessionSources().getFolderWorkspacePathsById!() }
+        : {}),
+      wslOpenCodeReaders: await prepareOpenCodeWslReaders(wsl.homes, [
+        ...[defaultDevinCliDirectory(), ...devinAccountCliDirs].map((dir) =>
+          join(dir, 'sessions.db')
+        ),
+        ...wslAntigravitySummaryDbs
+      ]),
       // Runtime-addressed callers restamp host-local results at the RPC edge instead of rescanning.
       executionHostId: LOCAL_EXECUTION_HOST_ID
     }
   }
 }
 
+function managedDevinCliDirectories(): string[] {
+  try {
+    return getManagedDataAccountService()
+      .transcriptEnvironments('devin')
+      .map((env) => join(env.XDG_DATA_HOME, 'devin', 'cli'))
+  } catch (error) {
+    console.warn('[ai-vault] Could not read Devin managed accounts:', error)
+    return []
+  }
+}
+
 /** Resume validation must use the same extra Codex homes that discovery lists. */
 export function configuredAdditionalCodexHomePaths(): readonly string[] {
-  return sources.getAdditionalCodexHomePaths?.() ?? []
+  return getAiVaultSessionSources().getAdditionalCodexHomePaths?.() ?? []
 }
 
 /** Trust cached absence of any distro; otherwise a confirmed running list (E9). */

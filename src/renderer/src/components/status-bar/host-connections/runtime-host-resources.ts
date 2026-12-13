@@ -11,7 +11,7 @@ import type {
 import type { RuntimeHostResourceSample } from '../resources/workspace-attribution/resource-usage-merge-types'
 
 export type RuntimeHostResourceResult =
-  | { status: 'sampled'; worktrees: WorktreeMemory[] }
+  | { status: 'sampled'; worktrees: WorktreeMemory[]; unattributedTerminalCount?: number }
   // An unanswered server is unverifiable, not idle.
   | { status: 'unreachable' }
   | { status: 'update-required' }
@@ -64,7 +64,13 @@ export async function readRuntimeHostResources(
       return null
     }
     const worktrees = parseSnapshotWorktrees(reply)
-    return worktrees ? { status: 'sampled', worktrees } : { status: 'update-required' }
+    if (!worktrees) {
+      return { status: 'update-required' }
+    }
+    const unattributedTerminalCount = parseUnattributedTerminalCount(reply)
+    return unattributedTerminalCount > 0
+      ? { status: 'sampled', worktrees, unattributedTerminalCount }
+      : { status: 'sampled', worktrees }
   } catch (error) {
     return hasErrorCode(error, 'method_not_found')
       ? { status: 'update-required' }
@@ -82,7 +88,10 @@ export function toRuntimeHostResourceSamples(
       samples.push({
         hostId: toRuntimeExecutionHostId(environmentId),
         hostLabel: hostLabel(environmentId),
-        worktrees: result.worktrees
+        worktrees: result.worktrees,
+        ...(result.unattributedTerminalCount && result.unattributedTerminalCount > 0
+          ? { unattributedTerminalCount: result.unattributedTerminalCount }
+          : {})
       })
     }
   }
@@ -140,6 +149,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function parseUnattributedTerminalCount(value: unknown): number {
+  if (!isRecord(value)) {
+    return 0
+  }
+  const count = finiteNumber(value.unattributedTerminalCount)
+  return count !== null && count > 0 ? Math.floor(count) : 0
 }
 
 // Independently updated servers may send mixed shapes; keep valid rows and reject malformed data.

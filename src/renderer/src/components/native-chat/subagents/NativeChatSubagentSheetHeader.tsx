@@ -10,11 +10,19 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatSubagentTokens } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
-import { normalizeSubagentState } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
-import { subagentRoleLabel } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
+import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
+import {
+  normalizeSubagentState,
+  subagentWorkStartedAt
+} from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import {
+  subagentEntryRunsOn,
+  subagentRoleLabel
+} from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
 import type { NativeChatSubagentEntry } from '../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatSubagentRow } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
+import { sayNativeChatSessionOptionTranslated as sayOption } from '../session/options/controls/native-chat-session-option-labels-text'
+import { NativeChatSubagentChip } from './NativeChatSubagentChip'
 import { SubagentElapsed } from './NativeChatSubagentRun'
 import { NativeChatSubagentStatusIcon } from './NativeChatSubagentStatusIcon'
 import {
@@ -58,6 +66,7 @@ export function NativeChatSubagentSheetHeader({
   const entry = entries.get(agentId)
   const state = entry ? normalizeSubagentState(entry.state) : null
   const role = subagentRoleLabel(entry?.agentType)
+  const runsOn = entry ? subagentEntryRunsOn(entry, sayOption) : null
   const { waiting } = controls
   const counting = state === 'working'
   return (
@@ -134,9 +143,9 @@ export function NativeChatSubagentSheetHeader({
               </DropdownMenuContent>
             </DropdownMenu>
             {role ? (
-              <span className="min-w-0 shrink truncate rounded-full border border-border px-1.5 font-sans text-3xs text-chat-foreground-faint @max-[421px]/subagent-sheet:hidden">
+              <NativeChatSubagentChip className="@max-[421px]/subagent-sheet:hidden">
                 {role}
-              </span>
+              </NativeChatSubagentChip>
             ) : null}
             {waiting === agentId ? (
               <span className="shrink-0 rounded-full bg-status-warning px-1.5 text-3xs leading-4 font-medium whitespace-nowrap text-black">
@@ -158,18 +167,21 @@ export function NativeChatSubagentSheetHeader({
               >
                 {' · '}
                 <SubagentElapsed
-                  startedAt={entry.startedAt}
+                  startedAt={subagentWorkStartedAt(entry) ?? entry.startedAt}
                   settledAt={entry.settledAt ?? null}
                   counting={counting}
                 />
               </span>
+            ) : null}
+            {runsOn ? (
+              <span className="@max-[421px]/subagent-sheet:hidden">{` · ${runsOn}`}</span>
             ) : null}
             {typeof entry?.tokens === 'number' ? (
               <span
                 aria-hidden={counting || undefined}
                 className="@max-[24rem]/subagent-sheet:hidden"
               >
-                {` · ${say('tokens', { value0: formatSubagentTokens(entry.tokens) })}`}
+                {` · ${say('tokens', { value0: formatContextTokenCount(entry.tokens) })}`}
               </span>
             ) : null}
           </div>

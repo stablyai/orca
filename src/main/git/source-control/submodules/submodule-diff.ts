@@ -1,12 +1,19 @@
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { buildDiffResult } from '../diffs/diff-result'
-import { type BlobConversion, blobConversion, readGitBlobAtOidPath } from '../diffs/git-blob-read'
+import {
+  type BlobConversion,
+  blobConversion,
+  type GitBlobReadResult,
+  readGitBlobAtOidPath,
+  type GitDiffReadOptions
+} from '../diffs/git-blob-read'
 import { resolveSubmoduleWorktreePath } from './submodule-paths'
 import {
   readGitlinkOidFromIndex,
   readGitlinkOidFromTree,
-  readWorkingSubmoduleHead
+  readWorkingSubmoduleHead,
+  subprojectCommitText
 } from './submodule-gitlink-oid'
 
 /** Feed gitlink OIDs to the text differ as Subproject commit lines. */
@@ -34,8 +41,8 @@ export async function buildSubmodulePointerDiff(
     rightOid = await readWorkingSubmoduleHead(submoduleWorktreePath, options)
   }
   return buildDiffResult(
-    leftOid ? `Subproject commit ${leftOid}\n` : '',
-    rightOid ? `Subproject commit ${rightOid}\n` : '',
+    leftOid ? subprojectCommitText(leftOid) : '',
+    rightOid ? subprojectCommitText(rightOid) : '',
     false,
     false,
     submodulePath
@@ -48,7 +55,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
   innerPath: string,
   fromOid: string,
   toOid: string,
-  options: GitRuntimeOptions,
+  options: GitDiffReadOptions,
   mode: BlobConversion['mode']
 ): Promise<GitDiffResult> {
   const conversion = blobConversion(submoduleWorktreePath, innerPath, options, mode)
@@ -57,6 +64,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
   let originalIsBinary = false
   let modifiedIsBinary = false
   let tooLarge = false
+  let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
   try {
     const left = await readGitBlobAtOidPath(
       submoduleWorktreePath,
@@ -77,8 +85,9 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     modifiedContent = right.content
     modifiedIsBinary = right.isBinary
     tooLarge = left.tooLarge === true || right.tooLarge === true
+    modifiedUtf8DiskSignature = right.utf8DiskSignature
   } catch {}
-  return buildDiffResult(
+  const result = buildDiffResult(
     originalContent,
     modifiedContent,
     originalIsBinary,
@@ -86,4 +95,9 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     innerPath,
     tooLarge
   )
+  if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
+    result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
+    result.modifiedFromCommit = true
+  }
+  return result
 }

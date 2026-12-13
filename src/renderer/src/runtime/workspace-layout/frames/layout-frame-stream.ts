@@ -18,6 +18,8 @@ import { framesDrawWorkspace } from './workspace-layout-frame-drawn-workspaces'
 export type LayoutFrameSource = {
   target: RuntimeClientTarget
   draws: (state: AppState) => (key: string) => boolean
+  /** Which workspaces are this source's, drawn or not; defaults to `draws`. */
+  owns?: (state: AppState) => (key: string) => boolean
   /** Tabs this window draws that the source's frames never carry: every build keeps them as drawn. */
   heldTabs?: HeldDrawnTabs
   /** Frames under this window's ids; the local stream's already are. */

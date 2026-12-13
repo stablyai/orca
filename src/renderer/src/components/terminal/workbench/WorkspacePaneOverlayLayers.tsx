@@ -1,10 +1,24 @@
+import { Suspense } from 'react'
+import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { useAppStore } from '@/store'
+import { useClientHostedBrowserRows } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
+import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
 import TerminalPaneOverlayLayer from '../../terminal-pane/mounting/TerminalPaneOverlayLayer'
-import { RetainedBrowserPaneOverlayLayer } from '../../browser-pane/assemble-chrome/BrowserPaneOverlayLayer'
-import EmulatorPaneOverlayLayer from '../../emulator-pane/EmulatorPaneOverlayLayer'
-import StructuredAgentSessionPaneOverlayLayer from '../../native-chat/pane/routing/StructuredAgentSessionPaneOverlayLayer'
 import AiVaultSessionDropLayer from '../../tab-group/drag/AiVaultSessionDropLayer'
 import type { HiddenTerminalPrewarm } from '../../terminal-pane/controller/terminal-pane-types'
+
+const LazyRetainedBrowserPaneOverlayLayer = lazy(() =>
+  import('../../browser-pane/assemble-chrome/BrowserPaneOverlayLayer').then((module) => ({
+    default: module.RetainedBrowserPaneOverlayLayer
+  }))
+)
+const LazyEmulatorPaneOverlayLayer = lazy(
+  () => import('../../emulator-pane/EmulatorPaneOverlayLayer')
+)
+const LazyStructuredAgentSessionPaneOverlayLayer = lazy(
+  () => import('../../native-chat/pane/routing/StructuredAgentSessionPaneOverlayLayer')
+)
 
 /** Share retained pane hosts across group-tree hosts so retention, parking and browser paint have one lifecycle owner. */
 export function WorkspacePaneOverlayLayers({
@@ -21,7 +35,8 @@ export function WorkspacePaneOverlayLayers({
   mountRetainedBrowserOverlay,
   mountEmulatorOverlay,
   surfaceReleased = false,
-  ownsNativeChatToggleShortcut = true
+  ownsNativeChatToggleShortcut = true,
+  useWindowChatSurface = false
 }: {
   worktreeId: string
   worktreePath: string
@@ -39,7 +54,25 @@ export function WorkspacePaneOverlayLayers({
   surfaceReleased?: boolean
   /** Floating overlays leave the toggle chord to the active workspace; duplicate listeners would both toggle. */
   ownsNativeChatToggleShortcut?: boolean
+  /** Main window workspaces delegate structured chat surfaces to the window-level NativeChatSurfaceHost. */
+  useWindowChatSurface?: boolean
 }): React.JSX.Element {
+  const hasBrowserTabs = useAppStore(
+    (state) => (state.browserTabsByWorktree[worktreeId]?.length ?? 0) > 0
+  )
+  const hasClientHostedBrowserRows = useClientHostedBrowserRows(worktreeId).length > 0
+  const hasEmulatorTabs = useAppStore(
+    (state) =>
+      state.unifiedTabsByWorktree[worktreeId]?.some((tab) => tab.contentType === 'simulator') ??
+      false
+  )
+  const hasStructuredOrRoomTabs = useAppStore(
+    (state) =>
+      state.unifiedTabsByWorktree[worktreeId]?.some(
+        (tab) => isStructuredTab(tab) || tab.contentType === 'room'
+      ) ?? false
+  )
+
   return (
     <>
       <TerminalPaneOverlayLayer
@@ -55,19 +88,30 @@ export function WorkspacePaneOverlayLayers({
         activationDeferredMountTabIds={activationDeferredMountTabIds}
         ownsNativeChatToggleShortcut={ownsNativeChatToggleShortcut}
       />
-      <RetainedBrowserPaneOverlayLayer
-        worktreeId={worktreeId}
-        isWorktreeActive={isVisible}
-        mountEligible={mountRetainedBrowserOverlay}
-      />
-      {mountEmulatorOverlay ? (
-        <EmulatorPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isVisible} />
+      {hasBrowserTabs || hasClientHostedBrowserRows ? (
+        <Suspense fallback={null}>
+          <LazyRetainedBrowserPaneOverlayLayer
+            worktreeId={worktreeId}
+            isWorktreeActive={isVisible}
+            mountEligible={mountRetainedBrowserOverlay}
+          />
+        </Suspense>
+      ) : null}
+      {mountEmulatorOverlay && hasEmulatorTabs ? (
+        <Suspense fallback={null}>
+          <LazyEmulatorPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isVisible} />
+        </Suspense>
       ) : null}
       {/* Chat retention bounds itself; its reader position lives only in the mounted view. */}
-      <StructuredAgentSessionPaneOverlayLayer
-        worktreeId={worktreeId}
-        isWorktreeActive={isVisible}
-      />
+      {hasStructuredOrRoomTabs ? (
+        <Suspense fallback={null}>
+          <LazyStructuredAgentSessionPaneOverlayLayer
+            worktreeId={worktreeId}
+            isWorktreeActive={isVisible}
+            useWindowChatSurface={useWindowChatSurface}
+          />
+        </Suspense>
+      ) : null}
       {surfaceReleased ? null : (
         <AiVaultSessionDropLayer worktreeId={worktreeId} enabled={isVisible} />
       )}

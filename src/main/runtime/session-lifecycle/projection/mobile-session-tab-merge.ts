@@ -246,3 +246,21 @@ function chatInsertIndex(
   const previous = priorOrder.slice(0, priorIndex).findLast((id) => order.includes(id))
   return previous === undefined ? 0 : order.indexOf(previous) + 1
 }
+
+/** Drops the host's unplaced-append mark from chats a client has now placed. */
+export function clearAppendToGroup(
+  tabs: RuntimeMobileSessionSnapshotTab[],
+  listPlacedTabIds: () => ReadonlySet<string>
+): RuntimeMobileSessionSnapshotTab[] {
+  if (!tabs.some((tab) => tab.type === 'agent-session' && tab.appendToGroup)) {
+    return tabs
+  }
+  const placedTabIds = listPlacedTabIds()
+  return tabs.map((tab) => {
+    if (tab.type !== 'agent-session' || !tab.appendToGroup || !placedTabIds.has(tab.id)) {
+      return tab
+    }
+    const { appendToGroup: _placed, ...placed } = tab
+    return placed
+  })
+}

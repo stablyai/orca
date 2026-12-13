@@ -10,11 +10,19 @@ export type StructuredAgentListedSelection = (
   listed: readonly Pick<AgentSessionModelOption, 'id' | 'efforts'>[]
 ) => Record<string, string> | null
 
+export type StructuredAgentSwitchedEffort = (
+  recorded: string,
+  row: Pick<AgentSessionModelOption, 'efforts' | 'effortsKnown' | 'levelVariants'>
+) => string | undefined
+
 export type StructuredAgentDefinition = AgentSessionStoredAgent & {
   capabilities: AgentSessionCapabilities
   /** Every start gives the agent its session's current standing instructions, a reopened
    *  conversation included; otherwise a reopened one keeps those it began with. */
   instructionsEachStart: boolean
+  /** Whether the agent starts its own turn on background exit: `guaranteed` skips Orca wakes;
+   *  `fallback` lets the agent wake itself first and wakes via Orca only if no turn starts. */
+  wakesOnBackgroundExit?: 'guaranteed' | 'fallback'
   /** Absent means Orca never supplies this agent’s managed runtime. */
   managedRuntime?: () => boolean
   /** Whether a chat pinned to `home` runs a program the host has rather than the managed runtime. */
@@ -29,6 +37,10 @@ export type StructuredAgentDefinition = AgentSessionStoredAgent & {
     effortDefaultsToModel: boolean
     /** Saved options as the chat's listing names them; null when it names them as saved. */
     listedSelection?: StructuredAgentListedSelection
+    /** The model a resume cursor names; cold resume restores it. */
+    recordedModel?: (cursor: string | undefined) => string | undefined
+    /** The level a chat runs once it leaves the recorded model for another listed row. */
+    switchedEffort?: StructuredAgentSwitchedEffort
   }
 }
 

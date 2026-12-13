@@ -11,12 +11,12 @@ import type {
 import type { MainHttpClient } from '../network/http-client'
 import { RevisionedState, type RevisionClock } from '../runtime/events/revisioned-state'
 import {
-  reclaimRuntimeReleases,
   resolveInstalledRuntimeRelease,
   runtimeReleaseMayBePublished,
   type ManagedRuntime
 } from './managed-runtime-release'
 import { installFailureText, installRuntimeRelease } from './managed-runtime-release-install'
+import { reclaimRuntimeReleases } from './managed-runtime-release-reclaim'
 import { ManagedRuntimeAutoUpdater, type AutomaticRunFlags } from './managed-runtime-auto-updater'
 
 const DEADLINE_MS = 45 * 60_000
@@ -44,12 +44,11 @@ type Run = { id: string; controller: AbortController; committed: boolean } & Aut
 
 let releasesRevision = 0
 /** Rises whenever an install or removal settles, so answers that read Orca's copies retire. */
-export function managedRuntimeReleasesRevision(): number {
-  return releasesRevision
-}
+export const managedRuntimeReleasesRevision = (): number => releasesRevision
 
-const releaseChangeListeners = new Set<() => void>()
-export function onManagedRuntimeReleasesChanged(listener: () => void): () => void {
+type ReleaseChangeListener = (agent: string, releaseChanged: boolean) => void
+const releaseChangeListeners = new Set<ReleaseChangeListener>()
+export function onManagedRuntimeReleasesChanged(listener: ReleaseChangeListener): () => void {
   releaseChangeListeners.add(listener)
   return () => releaseChangeListeners.delete(listener)
 }
@@ -251,7 +250,8 @@ export class ManagedRuntimeInstallation {
         // Reread the disk now so onRelease learns the outcome even when no client is watching.
         void this.status(false).catch(() => {})
         releasesRevision += 1
-        releaseChangeListeners.forEach((listener) => listener())
+        const releaseChanged = patch.phase === 'succeeded' || operation.kind === 'remove'
+        releaseChangeListeners.forEach((listener) => listener(this.agent, releaseChanged))
       }
     }
   }

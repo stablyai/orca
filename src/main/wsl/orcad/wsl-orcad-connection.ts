@@ -7,13 +7,13 @@ import {
   assertWslDistroMayStart,
   isQuietConnectFailure,
   WslOrcadConnectionSupersededError,
-  WslOrcadLaunchDeferredError
+  WslOrcadLaunchDeferredError,
+  joinUnlessRefused
 } from './wsl-orcad-connection-errors'
 import type { WslHostUpdateIntent } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import type { StartedPortForward } from '../../ssh/port-forwarding/ssh-port-forward-provider'
 import {
   wslConnectFailedStatus,
@@ -22,15 +22,15 @@ import {
 } from './wsl-orcad-connection-status'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { defaultWslOrcadEnvironmentId, deployAndLaunchWslOrcad } from './wsl-orcad-deploy'
-import type { WslOrcadDeployOptions, WslOrcadLaunch } from './wsl-orcad-launch-contract'
-import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
+import type { WslOrcadLaunch } from './wsl-orcad-launch-contract'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 import { resolveWslOrcadPairing } from './wsl-orcad-pairing-identity'
+import * as pairing from './wsl-orcad-connect-pairing'
 import { trackWslOrcadHostEnvironment } from './wsl-orcad-host-environments'
 import { listenWslOrcadStdioBridgeOnPreferredPort } from './wsl-orcad-stdio-bridge'
 import { wslConnectDeploySpawns } from './wsl-orcad-connect-stop-fence'
 
-export type WslOrcadConnectOptions = Pick<WslOrcadDeployOptions, 'pastUncountedTerminals'> & {
+export type WslOrcadConnectOptions = pairing.WslConnectPairingOptions & {
   environmentId?: string
   label?: string
   /** Rebinds a port a persisted pairing offer already names; 0 or absent picks a free one. */
@@ -71,8 +71,8 @@ export class WslOrcadConnectionManager {
     const key = wslDistroHolderKey(name)
     const pending = this.inFlight.get(key)
     if (pending) {
-      if (!options.intent && (!pending.noBoot || options.requireRunning)) {
-        return pending.promise
+      if (pairing.joinsPendingConnect(options) && (!pending.noBoot || options.requireRunning)) {
+        return joinUnlessRefused(pending.promise, options, () => this.ensure(distro, options))
       }
       // Update/Force needs its own deploy, and a connect that may boot can't ride on one that may
       // not (it would refuse a stopped distro the user asked for); run after it instead.
@@ -193,15 +193,16 @@ export class WslOrcadConnectionManager {
     const environmentId = options.environmentId ?? defaultWslOrcadEnvironmentId(distro)
     const label = options.label ?? distro
     const target = { kind: 'wsl', id: environmentId, distro, label } as const
-    const transport = (this.dependencies.createTransport ?? defaultTransport)(target)
+    const transport =
+      this.dependencies.createTransport?.(target) ?? createWslOrcadHostTransport({ target })
     const spawns = wslConnectDeploySpawns(distro, transport, this.dependencies, options)
     // Relaunch stopped orcad on each connect so distro restarts recover.
     const launch = await (this.dependencies.deployAndLaunch ?? deployAndLaunchWslOrcad)(distro, {
       environmentId,
       label,
       intent: options.intent,
-      pastUncountedTerminals: options.pastUncountedTerminals,
-      pairedOffer: await this.enrolledOffer(key, environmentId),
+      pastLiveTerminals: options.pastLiveTerminals,
+      pairedOffer: options.freshPairing ? null : await this.enrolledOffer(key, environmentId),
       signal: options.signal,
       // Only a connect that showed "Connecting" says what it waits for and which step it is on.
       ...wslAddProgressReporter((pending) => {
@@ -218,13 +219,12 @@ export class WslOrcadConnectionManager {
       throw new WslOrcadConnectionSupersededError(distro)
     }
     const current = this.active.get(key)
-    const persisted = (await this.dependencies.getPairingOffer?.(environmentId)) ?? null
-    const paired = persisted ?? (await this.enrolledOffer(key, environmentId))
-    // Repair only persisted enrollment; an in-progress Add has no stored record to repair.
-    const recovery =
-      persisted && this.dependencies.pairingRecovery
-        ? { ...this.dependencies.pairingRecovery, environmentId }
-        : undefined
+    const enrolled = () => this.enrolledOffer(key, environmentId)
+    const { paired, recovery, verifyIdentity } = await pairing.wslConnectPairing(
+      this.dependencies,
+      options,
+      { environmentId, distro, enrolled }
+    )
     if (
       current &&
       current.connection.remotePort === launch.port &&
@@ -234,7 +234,7 @@ export class WslOrcadConnectionManager {
         launch,
         current.connection.localPort,
         paired,
-        this.dependencies.verifyIdentity,
+        verifyIdentity,
         recovery
       ).catch(async (error: unknown) => {
         // Retire the rejected bridge or publishing its stale token would overwrite pairing repaired by the gate.
@@ -281,7 +281,7 @@ export class WslOrcadConnectionManager {
         launch,
         forward.entry.localPort,
         paired,
-        this.dependencies.verifyIdentity,
+        verifyIdentity,
         recovery
       )
       if (this.generation(key) !== generation) {
@@ -296,6 +296,8 @@ export class WslOrcadConnectionManager {
           remotePort: launch.port,
           fullVersion: launch.fullVersion,
           pid: launch.pid,
+          linuxUser: launch.linuxUser,
+          defaultLinuxUser: launch.defaultLinuxUser,
           pairingOffer,
           deferredUpdate: launch.deferredUpdate ?? null,
           close: () => this.closeEntry(key, entry)
@@ -342,8 +344,4 @@ export class WslOrcadConnectionManager {
       await this.close(key)
     }
   }
-}
-
-function defaultTransport(target: WslOrcadHostTarget): OrcadHostTransport {
-  return createWslOrcadHostTransport({ target })
 }

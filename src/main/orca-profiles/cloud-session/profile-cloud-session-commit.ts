@@ -2,6 +2,8 @@ import type {
   OrcaProfileCloudSummary,
   OrcaProfileListState
 } from '../../../shared/orca-profiles/orca-profiles'
+import { hasAllowedOrgMembership } from '../../../shared/orca-profiles/orca-managed-auth-gate'
+import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import { revokeOrcaCloudSession } from '../cloud-auth/profile-cloud-client'
 import {
@@ -81,6 +83,27 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
   ) {
     return { status: 'cancelled' }
   }
+  const managedState = getManagedPolicyState()
+  if (managedState.status === 'invalid') {
+    return {
+      status: 'refused',
+      error: `This device has an invalid organization policy (${managedState.error}). Contact your IT administrator.`
+    }
+  }
+  if (
+    managedState.status === 'active' &&
+    !hasAllowedOrgMembership(
+      exchange.organizations,
+      exchange.cloud.activeOrgId,
+      managedState.policy.allowedOrgIds
+    )
+  ) {
+    return {
+      status: 'refused',
+      error:
+        'This device is managed by your organization. Sign in with an account belonging to an approved organization.'
+    }
+  }
   const previousCloud = profileCloud(profileId, userDataPath)
   const refusal = guards.mayCommit?.({
     profileId,
@@ -97,7 +120,7 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
   })
   let list: OrcaProfileListState
   try {
-    list = linkOrcaProfileToCloud(profileId, exchange.cloud, userDataPath)
+    list = linkOrcaProfileToCloud(profileId, exchange.cloud, userDataPath, exchange.capabilities)
   } catch (error) {
     const published = readPublishedList(profileId, userDataPath, exchange.cloud)
     if (!published) {

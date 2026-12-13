@@ -1,3 +1,4 @@
+import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalRenderItem,
@@ -5,6 +6,9 @@ import type {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   connectorReplyStampsOf,
+  nonLiveSubmissionMessageIds,
+  startedSubmissionMessageIds,
+  supersededEmptyConversations,
   type ConnectorReplyStamp
 } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import type { AgentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
@@ -20,11 +24,13 @@ import {
   readEndedChatTurnOpener
 } from './external-conversation-turn-opener'
 import { journalTurnAnsweredMessages } from '../../shared/agent-session/journal/journal-turn-answered-messages'
+import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
 
 // A chat's ended turn, read from its journal as of the turn's end.
 
 export type EndedChatTurn = {
   opener?: AgentJournalRenderItem | null
+  originOpener?: AgentJournalRenderItem | null
   lastAssistantMessage?: string
   /** Why the turn failed, as the chat's typed failure says, when it did. */
   failure?: AgentSessionFailureFact
@@ -33,6 +39,9 @@ export type EndedChatTurn = {
   /** The turn row's journal key, the connector deliveries it answered, and the root prose written
    *  inside it (design item 125), and whether a tool call inside it may have acted. */
   turnItemId?: string
+  turnStartedAt?: number
+  /** The turn's row says Orca cancelled it only to take a newer message. */
+  steered?: true
   stamps?: ConnectorReplyStamp[]
   turnProse?: string
   /** A bot's answer in it: its prose after its last tool call (structuredAgentSessionTurnReply). */
@@ -40,6 +49,16 @@ export type EndedChatTurn = {
   turnToolsRan?: boolean
   /** The turn answered a message besides its opener (a steer, a joined bot request): no one asker. */
   turnAnsweredOthers?: boolean
+  turnHasLocalSteer?: true
+  /** A paired device Orca can't place as the owner typed a message the turn answered (its opener,
+   *  or a steer the provider took into it): the turn is never the owner's. */
+  typedByAnother?: true
+  /** Conversations with a live follow-up handed into this turn or a later turn already open. */
+  supersededEmpty?: ReadonlySet<string>
+  /** Submission/card message ids in this window that are rejected or closed and will not run. */
+  nonLiveMessageIds?: ReadonlySet<string>
+  /** Submission/card message ids in this window whose request has already begun to run. */
+  startedMessageIds?: ReadonlySet<string>
 }
 
 export async function endedTurn(
@@ -74,6 +93,11 @@ export async function endedTurn(
   }
   const items = journal.items.filter((item) => item.sequence <= cursor.sequence)
   const opener = await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, turnId)
+  const originId = readAgentJournalTurn(endedChatTurnRow(items, turnId)?.body)?.originTurnItemId
+  const originOpener = originId
+    ? ((await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, originId)) ??
+      (await turnOpenerOf(chat, sessionId, originId)))
+    : undefined
   const lastAssistantMessage = latestStructuredAgentSessionAssistantMessage(items)
   const failure = latestStructuredAgentSessionFailure(items, journal.submissions)
   return {
@@ -81,7 +105,8 @@ export async function endedTurn(
     ...(failure ? { failure } : {}),
     latestOpener: latestTurnOpener(items),
     ...(opener === undefined ? {} : { opener }),
-    ...outboxTurn(items, journal.submissions, opener, turnId)
+    ...(originOpener === undefined ? {} : { originOpener }),
+    ...outboxTurn(items, journal, opener, turnId)
   }
 }
 
@@ -92,7 +117,7 @@ export async function endedTurnAttribution(
   sessionId: string,
   turnId: string,
   cursor?: AgentJournalCursor
-): Promise<Pick<EndedChatTurn, 'opener' | 'stamps'>> {
+): Promise<Pick<EndedChatTurn, 'opener' | 'stamps' | 'typedByAnother'>> {
   const read = cursor
     ? await chat
         .journalReads(sessionId)
@@ -107,33 +132,80 @@ export async function endedTurnAttribution(
   ) {
     return {}
   }
-  return { opener: read.opener, stamps: read.stamps }
+  return {
+    opener: read.opener,
+    stamps: read.stamps,
+    ...(read.messages?.some(typedOnAnotherDevice) ? { typedByAnother: true as const } : {})
+  }
 }
 
 /** What the reply outbox reads of the turn: its row's journal key, the deliveries it answered, and
  *  the prose written inside it. */
 function outboxTurn(
   items: readonly AgentJournalRenderItem[],
-  submissions: AgentJournalSnapshot['submissions'],
+  fullJournal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
   opener: AgentJournalRenderItem | null | undefined,
   turnId: string
 ): Pick<
   EndedChatTurn,
-  'turnItemId' | 'stamps' | 'turnProse' | 'turnBotProse' | 'turnToolsRan' | 'turnAnsweredOthers'
+  | 'turnItemId'
+  | 'turnStartedAt'
+  | 'steered'
+  | 'stamps'
+  | 'turnProse'
+  | 'turnBotProse'
+  | 'turnToolsRan'
+  | 'turnAnsweredOthers'
+  | 'turnHasLocalSteer'
+  | 'typedByAnother'
+  | 'supersededEmpty'
+  | 'nonLiveMessageIds'
+  | 'startedMessageIds'
 > {
-  const turnItemId = endedChatTurnRow(items, turnId)?.itemId
+  const row = endedChatTurnRow(items, turnId)
+  const turnItemId = row?.itemId
   if (!turnItemId) {
     return {}
   }
+  const lifecycle = readAgentJournalTurn(row.body)
   const { prose, botProse, toolsRan } = structuredAgentSessionTurnReply(items, turnItemId)
-  const answered = journalTurnAnsweredMessages({ items, submissions }, opener, turnItemId)
+  const answered = journalTurnAnsweredMessages(
+    { items, submissions: fullJournal.submissions },
+    opener,
+    turnItemId
+  )
+  const emptyCandidate = !prose.trim() || !botProse.trim()
+  const supersededEmpty = emptyCandidate
+    ? supersededEmptyConversations(fullJournal, turnItemId, opener?.itemId)
+    : undefined
+  const nonLiveMessageIds = emptyCandidate
+    ? nonLiveSubmissionMessageIds(fullJournal.submissions)
+    : undefined
+  const startedMessageIds = emptyCandidate ? startedSubmissionMessageIds(fullJournal) : undefined
+  const hasLocalSteer = answered.some(
+    ({ itemId, body }) =>
+      itemId !== opener?.itemId &&
+      body.kind === 'message' &&
+      body.role === 'user' &&
+      body.origin !== 'connector' &&
+      !body.connectorDelivery &&
+      !body.connectorConversation &&
+      !body.connectorClaim?.origin.length
+  )
   return {
     turnItemId,
+    ...(lifecycle?.startedAt !== undefined ? { turnStartedAt: lifecycle.startedAt } : {}),
+    ...(lifecycle?.steered ? { steered: true as const } : {}),
     stamps: connectorReplyStampsOf(opener, answered),
     turnProse: prose,
     turnBotProse: botProse,
     turnToolsRan: toolsRan,
-    turnAnsweredOthers: answered.length > 1
+    turnAnsweredOthers: answered.length > 1,
+    ...(hasLocalSteer ? { turnHasLocalSteer: true as const } : {}),
+    ...(answered.some(typedOnAnotherDevice) ? { typedByAnother: true as const } : {}),
+    ...(supersededEmpty && supersededEmpty.size > 0 ? { supersededEmpty } : {}),
+    ...(nonLiveMessageIds && nonLiveMessageIds.size > 0 ? { nonLiveMessageIds } : {}),
+    ...(startedMessageIds && startedMessageIds.size > 0 ? { startedMessageIds } : {})
   }
 }
 
@@ -143,16 +215,9 @@ export async function turnOpenerOf(
   sessionId: string,
   turnId: string
 ): Promise<AgentJournalRenderItem | null | undefined> {
-  const reads = await chat.journalReads(sessionId).catch(() => null)
-  const window = await reads
-    ?.operationWindow({
-      turnIds: [turnId],
-      itemIds: [turnId],
-      anchorsOnly: true,
-      withoutToolOutput: true
-    })
+  const read = await chat
+    .journalReads(sessionId)
+    .then((reads) => reads.turnAttribution(turnId, Number.MAX_SAFE_INTEGER))
     .catch(() => null)
-  return reads && window
-    ? readEndedChatTurnOpener(async () => reads, window.snapshot.items, turnId)
-    : undefined
+  return read ? read.opener : undefined
 }

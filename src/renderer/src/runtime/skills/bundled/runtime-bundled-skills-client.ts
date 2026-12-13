@@ -1,7 +1,8 @@
 import type {
   BundledSkillInstallResult,
   BundledSkillPlan,
-  BundledSkillPlanRequest
+  BundledSkillPlanRequest,
+  LocalBundledSkillPlanRequest
 } from '../../../../../shared/skills/bundled/bundled-skill-plan'
 import {
   BUNDLED_ORCA_SKILL_AUTO_UPDATE_CAPABILITY,
@@ -38,6 +39,17 @@ export type BundledSkillPlanResult =
 
 export type BundledSkillUnsupportedReason = 'update-server' | 'connect-host'
 
+function localPlanRequest(
+  target: Extract<BundledSkillTarget, { kind: 'local' }>,
+  request: BundledSkillPlanRequest
+): LocalBundledSkillPlanRequest {
+  return {
+    ...request,
+    ...(target.agent ? { agent: target.agent } : {}),
+    ...(target.includeAgent ? { includeAgent: target.includeAgent } : {})
+  }
+}
+
 /** Plans on the host that runs the agents; a paired host plans its own disk, never this one's. */
 export async function planBundledSkillsOnTarget(
   target: BundledSkillTarget,
@@ -47,10 +59,7 @@ export async function planBundledSkillsOnTarget(
     return { kind: 'unsupported', reason: 'connect-host' }
   }
   if (target.kind !== 'environment') {
-    const plan = await window.api.skills.bundledPlan({
-      ...request,
-      ...(target.agent ? { agent: target.agent } : {})
-    })
+    const plan = await window.api.skills.bundledPlan(localPlanRequest(target, request))
     return { kind: 'plan', plan }
   }
   if (
@@ -83,7 +92,7 @@ export async function executeBundledSkillsOnTarget(
   if (target.kind !== 'environment') {
     return window.api.skills.bundledExecute({
       planDigest,
-      request: { ...request, ...(target.agent ? { agent: target.agent } : {}) }
+      request: localPlanRequest(target, request)
     })
   }
   if (!(await supportsSelectedNames(target.environmentId, request.names))) {

@@ -1,6 +1,6 @@
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { memo } from 'react'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import type {
   AiVaultScope,

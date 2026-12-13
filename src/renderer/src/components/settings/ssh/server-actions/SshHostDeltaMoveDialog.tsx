@@ -145,7 +145,7 @@ export function SshHostDeltaMoveDialog({
         ) : error ? null : (
           <Loader2 className="size-4 animate-spin text-muted-foreground" />
         )}
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {error ? <p className="text-sm text-destructive wrap-anywhere">{error}</p> : null}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose} disabled={running}>
             {t('auto.components.settings.deltaMove.cancel', 'Cancel')}

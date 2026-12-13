@@ -42,7 +42,13 @@ function formatTruncation(truncated: SessionSearchResults['truncated']): string[
     ...(truncated.freshness
       ? ['freshness wait timed out; these results come from the index as it stood']
       : []),
-    ...(truncated.snippets > 0 ? [`${truncated.snippets} snippets were shortened`] : [])
+    ...(truncated.snippets > 0
+      ? [
+          truncated.snippets === 1
+            ? '1 snippet was shortened'
+            : `${truncated.snippets} snippets were shortened`
+        ]
+      : [])
   ]
 }
 

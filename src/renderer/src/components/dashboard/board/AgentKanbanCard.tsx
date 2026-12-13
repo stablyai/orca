@@ -277,10 +277,10 @@ export const AgentKanbanCard = memo(
               onClick={() => onToggleSubagents(card.paneKey)}
               className="flex items-center gap-1 text-[10.5px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
+              {formatSubagentCount(card.subagents.length, t)}
               <ChevronRight
                 className={cn('size-3 transition-transform', subagentsOpen && 'rotate-90')}
               />
-              {formatSubagentCount(card.subagents.length, t)}
             </button>
             {subagentsOpen ? (
               <div className="ml-1 flex flex-col gap-1 border-l border-border pl-2">

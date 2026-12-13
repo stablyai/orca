@@ -1,3 +1,5 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeTerminalListResult,
@@ -41,6 +43,7 @@ type RuntimeTerminalListDependencies = {
     pty: RuntimePtyWorktreeRecord,
     worktrees: Map<string, ResolvedWorktree>
   ): RuntimeTerminalSummary
+  alternateScreenGridPreview(ptyId: string | null, preview: string): string
   getSnapshots(): ReadonlyMap<string, RuntimeMobileSessionTabsSnapshot>
   getTabTitle(tabId: string): string | null
   getTopologyRevision(worktreeId: string): number
@@ -71,8 +74,15 @@ export class RuntimeTerminalList {
       handles?: readonly string[]
       requireFreshPtyLiveness?: boolean
       includeVisualLayouts?: boolean
+      /** Whether the caller lists the terminals filed under a workspace: the host's own by default; a
+       *  teammate's own in their agent's Home, for them. */
+      takes?: (filedIn: string) => boolean
+      alternateScreenGridPreviews?: boolean
     }
   ): Promise<RuntimeTerminalListResult> {
+    const takes = opts.takes ?? ((filedIn: string) => windowOwns(filedIn))
+    const inTarget = (filedIn: string, targetId: string | null) =>
+      takes(filedIn) && (!targetId || physicalWorkspaceOf(filedIn) === targetId)
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
     }
@@ -130,7 +140,7 @@ export class RuntimeTerminalList {
     const leafPtyIds = new Set<string>()
     if (graphEpoch !== null) {
       for (const leaf of this.deps.getLeaves()) {
-        if (targetId && leaf.worktreeId !== targetId) {
+        if (!inTarget(leaf.worktreeId, targetId)) {
           continue
         }
         if (opts.requireFreshPtyLiveness && (!leaf.ptyId || !refreshedPtyIds?.has(leaf.ptyId))) {
@@ -151,7 +161,7 @@ export class RuntimeTerminalList {
       }
       if (!opts.requireFreshPtyLiveness) {
         for (const leaf of this.deps.unmountedSleptAgents(targetId ?? undefined, opts.handles)) {
-          if (!targetId || leaf.worktreeId === targetId) {
+          if (inTarget(leaf.worktreeId, targetId)) {
             terminals.push(this.deps.buildLeafSummary(leaf, worktreesById, provenLivePtyIds))
           }
         }
@@ -164,7 +174,7 @@ export class RuntimeTerminalList {
       if (opts.requireFreshPtyLiveness && !refreshedPtyIds?.has(pty.ptyId)) {
         continue
       }
-      if (targetId && pty.worktreeId !== targetId) {
+      if (!inTarget(pty.worktreeId, targetId)) {
         continue
       }
       terminals.push(this.deps.buildPtySummary(pty, worktreesById))
@@ -173,7 +183,14 @@ export class RuntimeTerminalList {
     const matching = requestedHandles
       ? terminals.filter((terminal) => requestedHandles.has(terminal.handle))
       : terminals
-    const listed = matching.slice(0, limit)
+    // Grid reads cost per pane, so only the returned rows of a preview-wanting list pay them.
+    const returned = matching.slice(0, limit)
+    const listed = opts.alternateScreenGridPreviews
+      ? returned.map((terminal) => ({
+          ...terminal,
+          preview: this.deps.alternateScreenGridPreview(terminal.ptyId, terminal.preview)
+        }))
+      : returned
     const snapshots = this.deps.getSnapshots()
     const visualLayouts =
       opts.includeVisualLayouts === false
@@ -181,11 +198,9 @@ export class RuntimeTerminalList {
         : buildRuntimeTerminalVisualLayouts({
             terminals: listed,
             worktreesById,
-            snapshots: targetId
-              ? [snapshots.get(targetId)].filter(
-                  (snapshot): snapshot is RuntimeMobileSessionTabsSnapshot => snapshot !== undefined
-                )
-              : snapshots.values(),
+            snapshots: [...snapshots.values()].filter((snapshot) =>
+              inTarget(snapshot.worktree, targetId)
+            ),
             getTabTitle: (tabId) => this.deps.getTabTitle(tabId)
           })
     return {

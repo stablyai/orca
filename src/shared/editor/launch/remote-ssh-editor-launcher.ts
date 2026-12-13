@@ -1,5 +1,6 @@
 const VSCODE_LAUNCHER_NAMES = new Set(['code', 'code-insiders', 'code - insiders'])
 const WINDOWS_ABSOLUTE_PATH = /^(?:[a-z]:[\\/]|\\\\)/i
+const ZED_MAC_BUNDLE_CLI = /\/Zed[^/]*\.app\/Contents\/MacOS\/cli$/
 
 /** `vscode-remote` editors take `--remote ssh-remote+<authority>`; Zed takes an `ssh://` URL. */
 export type RemoteSshEditorKind = 'vscode-remote' | 'zed'
@@ -28,8 +29,12 @@ export function getRemoteSshEditorKind(executable: string): RemoteSshEditorKind 
   if (VSCODE_LAUNCHER_NAMES.has(name) || name === 'cursor') {
     return 'vscode-remote'
   }
-  // Arch and Fedora package the Zed CLI as zeditor.
-  return name === 'zed' || name === 'zeditor' ? 'zed' : null
+  // Arch and Fedora package the Zed CLI as zeditor; macOS bundles it as Zed*.app/Contents/MacOS/cli.
+  return name === 'zed' ||
+    name === 'zeditor' ||
+    ZED_MAC_BUNDLE_CLI.test(stripMatchingQuotes(executable))
+    ? 'zed'
+    : null
 }
 
 export function isRemoteSshEditorCommand(command: string | undefined): boolean {

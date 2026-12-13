@@ -15,7 +15,10 @@ import {
   getDesktopReportingOrgIds,
   getOrcaCloudTeamCapabilities
 } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LinkedAccountsSettings } from './LinkedAccountsSettings'
 import { OrcaConsoleRow } from './OrcaConsoleRow'
+import { appStoreActions } from '@/store/actions'
 
 export function accountStatusCopy(
   state: 'local' | 'unconfigured' | 'connected' | 'reconnect-required' | undefined,
@@ -98,7 +101,7 @@ export function OrcaAccountHeader({
             </Badge>
           ) : null}
         </div>
-        <p className="truncate text-xs text-muted-foreground">{line}</p>
+        <p className="text-xs text-muted-foreground wrap-anywhere">{line}</p>
       </div>
       {children}
     </div>
@@ -109,7 +112,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
   const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
-  const signOut = useAppStore((state) => state.signOutCurrentOrcaProfile)
+  const signOut = appStoreActions.signOutCurrentOrcaProfile
   const [signOutOpen, setSignOutOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const connected = authStatus?.state === 'connected'
@@ -169,6 +172,15 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
           {connected ? null : <OrcaSignInWaitNotice className="basis-full" />}
         </OrcaAccountHeader>
 
+        {authStatus?.managedGate?.managed && (
+          <p className="text-settings-detail text-muted-foreground">
+            {t(
+              'auto.components.settings.orcaAccount.mdmManaged',
+              'Sign-in is required on this device by your organization.'
+            )}
+          </p>
+        )}
+
         {policy && (
           <div className="flex items-center gap-1 text-settings-detail text-muted-foreground">
             <p>
@@ -220,6 +232,9 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
           </div>
         )}
         {isOrcaCloudConsoleAvailable(authStatus) ? <OrcaConsoleRow /> : null}
+        {connected ? (
+          <LinkedAccountsSettings hostId={LOCAL_EXECUTION_HOST_ID} hostName={null} />
+        ) : null}
 
         <div className="space-y-4 border-t border-border/60 pt-5">
           <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">

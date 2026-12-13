@@ -2,6 +2,10 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { parse as parseDomain } from 'tldts'
 import { classifySchemeLessLocalDevAddress } from '../../../../../shared/browser/navigation/browser-url'
+import {
+  IPV4_PATTERN,
+  isPrivateIpv4
+} from '../../../../../shared/browser/navigation/http-default-local-host'
 
 const HOST_FILE_EXTENSIONS = new Set([
   'css',
@@ -18,8 +22,6 @@ const HOST_FILE_EXTENSIONS = new Set([
   'yml'
 ])
 
-const IPV4_PATTERN =
-  /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
 const DOMAIN_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i
 const HTTP_SCHEME_PATTERN = /^https?:\/\//i
 const BRACKETED_IPV6_ATTEMPT_PATTERN = /^\[[0-9a-f:]+\](?::[^/?#]*)?(?:[/?#].*)?$/i
@@ -93,23 +95,6 @@ function splitHostCandidate(
     return null
   }
   return { host, port }
-}
-
-// Prefer HTTP for private development addresses; public IPs need HTTPS because HSTS cannot protect them.
-function isPrivateIpv4(host: string): boolean {
-  if (!IPV4_PATTERN.test(host)) {
-    return false
-  }
-  const [first = 0, second = 0] = host.split('.').map(Number)
-  return (
-    first === 0 ||
-    first === 10 ||
-    first === 127 ||
-    (first === 100 && second >= 64 && second <= 127) || // CGNAT, incl. Tailscale
-    (first === 172 && second >= 16 && second <= 31) ||
-    (first === 169 && second === 254) ||
-    (first === 192 && second === 168)
-  )
 }
 
 function hasSourceExtensionBeforeColon(query: string): boolean {

@@ -1,5 +1,8 @@
 import type { BrowserClientInitializationOwner } from '../../client-hosts/commands/browser-client-host-command-state'
-import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+import {
+  normalizeBrowserNavigationUrl,
+  redactKagiSessionToken
+} from '../../../../shared/browser/navigation/browser-url'
 import type {
   BrowserClientHostedPageInventory,
   BrowserClientHostCommandEvent
@@ -10,6 +13,11 @@ import type {
   BrowserClientPageLifecycleRegistry
 } from '../lifecycle/browser-client-page-retained-state'
 import { updateBrowserClientPageInventoryCurrentUrl } from '../lifecycle/browser-client-page-inventory'
+import {
+  createFreedPageFromDeferred,
+  validateFreedNavigationUrl,
+  type FreedPage
+} from '../lifecycle/browser-client-page-freed-record'
 import { assertBrowserClientPageCommandNotAborted } from './browser-client-page-command-admission'
 import { BrowserClientPageCommandError } from './browser-client-page-command-failure'
 
@@ -27,18 +35,25 @@ export type PageInitialization = {
   controller?: AbortController
   creation?: Promise<void>
   page?: BrowserClientRetainedPage
+  deferredCreateEvent?: BrowserClientHostCommandEvent
+  deferredInventory?: BrowserClientHostedPageInventory
   failedCleanup?: () => Promise<void>
   cleaned?: boolean
 }
 
 export class BrowserClientPageInitializations {
   private readonly operations = new Map<string, PageInitialization>()
+  readonly deferredPages = new Map<string, BrowserClientHostedPageInventory>()
 
   constructor(
     private readonly pages: Map<string, BrowserClientRetainedPage>,
     private readonly failedPages: Map<string, BrowserClientHostedPageInventory>,
     private readonly routeWebContents: BrowserClientPageLifecycleRegistry,
-    private readonly cleanupPage: (page: BrowserClientRetainedPage) => Promise<void>
+    private readonly cleanupPage: (page: BrowserClientRetainedPage) => Promise<void>,
+    private readonly deferredHooks?: {
+      assertAvailable(): void
+      admitDeferredPage(browserPageId: string, entry: FreedPage): void
+    }
   ) {}
 
   has(browserPageId: string): boolean {
@@ -124,6 +139,12 @@ export class BrowserClientPageInitializations {
       release: () => {
         // A failed cleanup stays owned: inventory still lists the page, and only its exact close can retry it.
         if (this.operations.get(browserPageId) === initializer && !initializer.failedCleanup) {
+          if (
+            initializer.deferredInventory &&
+            this.deferredPages.get(browserPageId) === initializer.deferredInventory
+          ) {
+            this.deferredPages.delete(browserPageId)
+          }
           this.operations.delete(browserPageId)
         }
       }
@@ -161,7 +182,6 @@ export class BrowserClientPageInitializations {
 
   async initialize(event: BrowserClientHostCommandEvent, signal: AbortSignal): Promise<string> {
     const initializer = this.operations.get(event.browserPageId)
-    const page = this.pages.get(event.browserPageId)
     const controller = initializer?.controller
     const bootstrap = initializer?.event
     if (
@@ -169,17 +189,41 @@ export class BrowserClientPageInitializations {
       bootstrap?.command.type !== 'createPage' ||
       !initializer ||
       !controller ||
-      !page ||
-      initializer.page !== page ||
       !sameBrowserClientPageAuthority(initializer.identity, event) ||
       event.commandSequence !== bootstrap.commandSequence + 1 ||
       normalizeBrowserNavigationUrl(event.command.url) !==
-        normalizeBrowserNavigationUrl(bootstrap.command.initialUrl ?? '') ||
-      !this.routeWebContents.initializeGuest
+        normalizeBrowserNavigationUrl(bootstrap.command.initialUrl ?? '')
     ) {
       throw new BrowserClientPageCommandError('browser_client_page_initialization_stale')
     }
     const combined = AbortSignal.any([signal, controller.signal])
+    if (initializer.deferredCreateEvent && initializer.deferredInventory) {
+      try {
+        assertBrowserClientPageCommandNotAborted(combined)
+        this.deferredHooks?.assertAvailable()
+        const safeUrl = validateFreedNavigationUrl(event.command.url)
+        if (this.operations.get(event.browserPageId) !== initializer) {
+          throw new BrowserClientPageCommandError('browser_client_page_initialization_stale')
+        }
+        const entry = createFreedPageFromDeferred(
+          initializer.deferredCreateEvent,
+          initializer.deferredInventory,
+          safeUrl
+        )
+        this.deferredHooks?.admitDeferredPage(event.browserPageId, entry)
+        this.deferredPages.delete(event.browserPageId)
+        this.operations.delete(event.browserPageId)
+        return safeUrl
+      } catch (error) {
+        initializer.controller?.abort()
+        await this.cleanupInitializer(initializer)
+        throw error
+      }
+    }
+    const page = this.pages.get(event.browserPageId)
+    if (!page || initializer.page !== page || !this.routeWebContents.initializeGuest) {
+      throw new BrowserClientPageCommandError('browser_client_page_initialization_stale')
+    }
     try {
       const url = await this.routeWebContents.initializeGuest(
         page.lifecycleClaim,
@@ -199,7 +243,7 @@ export class BrowserClientPageInitializations {
         state: 'active'
       })
       this.operations.delete(event.browserPageId)
-      return url
+      return redactKagiSessionToken(url)
     } catch (error) {
       initializer.controller?.abort()
       await this.cleanupInitializer(initializer)
@@ -212,6 +256,12 @@ export class BrowserClientPageInitializations {
     if (initializer.failedCleanup) {
       await initializer.failedCleanup()
       initializer.failedCleanup = undefined
+    }
+    if (
+      initializer.deferredInventory &&
+      this.deferredPages.get(initializer.identity.browserPageId) === initializer.deferredInventory
+    ) {
+      this.deferredPages.delete(initializer.identity.browserPageId)
     }
     const page = initializer.page
     if (page) {
@@ -230,6 +280,8 @@ export class BrowserClientPageInitializations {
     initializer.controller = undefined
     initializer.creation = undefined
     initializer.page = undefined
+    initializer.deferredCreateEvent = undefined
+    initializer.deferredInventory = undefined
   }
 
   async close(event: BrowserClientHostCommandEvent, signal: AbortSignal): Promise<void> {
@@ -256,6 +308,7 @@ export class BrowserClientPageInitializations {
         failures.push(error)
       }
     }
+    this.deferredPages.clear()
     if (failures.length) {
       throw new AggregateError(failures, 'Browser client initializers cleanup failed')
     }

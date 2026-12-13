@@ -1,4 +1,5 @@
 import type { JournalOutlineCache } from './journal-domain-outline'
+import type { JournalBotAsk } from '../../../shared/bots/bot-ask-row'
 import type { JournalMailAttempt, JournalMailObservation } from './journal-mail-observation'
 import type { JournalRequestFailureRead } from './journal-request-failure'
 import type { JournalRewindCut, JournalRewindSelection } from './journal-domain-rewind-cut'
@@ -38,6 +39,12 @@ import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import type { JournalSqlQueueRead, JournalSqlQueueReadResult } from './journal-sql-queued-messages'
 import type { JournalSqlItemRead, JournalSqlItemReadResult } from './journal-sql-item-reads'
 import type {
+  JournalFindRowsRead,
+  JournalFindRowsResult,
+  JournalFindTextsRead,
+  JournalFindTextsResult
+} from './journal-find-reads'
+import type {
   JournalAcpHistory,
   JournalAcpHistoryItems,
   JournalAcpHistoryItemsRead,
@@ -49,6 +56,8 @@ import type {
 export type JournalSqlPointRead = {
   sessionId: string
   operation:
+    | JournalFindRowsRead
+    | JournalFindTextsRead
     | { kind: 'mail-observation'; attempt: JournalMailAttempt }
     | {
         kind: 'fork-boundary'
@@ -61,8 +70,14 @@ export type JournalSqlPointRead = {
     | { kind: 'rewind-target'; itemId: string }
     | { kind: 'rewind-cut'; target: JournalRewindSelection }
     | { kind: 'history-source-items'; clientMessageIds: readonly string[] }
+    | { kind: 'bot-asks'; limit: number }
     | { kind: 'provider-turn-in-namespace'; namespace: string; sinceFence?: number }
     | { kind: 'saved-item-ids'; itemIds: readonly string[] }
+    | {
+        kind: 'turn-answers-conversation'
+        turnId: string
+        conversation: { source: string; externalId: string }
+      }
     | JournalAcpHistoryRead
     | JournalAcpHistoryItemsRead
     | JournalAcpHistoryRowsRead
@@ -72,6 +87,8 @@ export type JournalSqlPointRead = {
     | { kind: 'status-indicators'; input: JournalStatusIndicatorRead }
     | { kind: 'status-state'; currentFence?: number | null }
     | { kind: 'usage-limit-cut' }
+    | { kind: 'usage-limit-sweep-cut' }
+    | { kind: 'usage-limit-cut-bounded'; maxRows: number }
     | { kind: 'orca-stop-cut' }
     | { kind: 'input-read'; operation: JournalInputRead }
     | { kind: 'metadata' }
@@ -97,6 +114,8 @@ export type JournalSqlPointRead = {
 }
 
 export type JournalSqlPointReadResult =
+  | JournalFindRowsResult
+  | JournalFindTextsResult
   | { kind: 'mail-observation'; observation: JournalMailObservation }
   | { kind: 'rewind-cut'; cut: JournalRewindCut | null }
   | { kind: 'fork-boundary'; boundary: JournalForkBoundary }
@@ -109,8 +128,10 @@ export type JournalSqlPointReadResult =
   | JournalRequestFailureResult
   | { kind: 'rewind-target'; target: JournalRewindTarget }
   | { kind: 'history-source-items'; items: AgentJournalRenderItem[] }
+  | { kind: 'bot-asks'; asks: JournalBotAsk[] }
   | { kind: 'provider-turn-in-namespace'; present: boolean }
   | { kind: 'saved-item-ids'; itemIds: string[] }
+  | { kind: 'turn-answers-conversation'; answered: boolean }
   | { kind: 'acp-history'; history: JournalAcpHistory }
   | ({ kind: 'acp-history-items' } & JournalAcpHistoryItems)
   | { kind: 'acp-history-rows'; rows: JournalAcpHistoryRow[] }
@@ -120,6 +141,8 @@ export type JournalSqlPointReadResult =
   | { kind: 'status-indicators'; indicators: JournalStatusIndicators }
   | { kind: 'status-state'; status: JournalStatusState }
   | { kind: 'usage-limit-cut'; cut: HostUsageLimitCut | null }
+  | { kind: 'usage-limit-sweep-cut'; cut: HostUsageLimitCut | null }
+  | { kind: 'usage-limit-cut-bounded'; bounded: boolean; cut: HostUsageLimitCut | null }
   | { kind: 'orca-stop-cut'; cut: NativeChatOrcaStopCut | null }
   | { kind: 'input-read'; result: JournalInputReadResult }
   | {
@@ -129,6 +152,7 @@ export type JournalSqlPointReadResult =
       oldestSequence: number
       highestFence: number
       queueRevision: string
+      queueWaitingCount: number
       lastActivityAt: number
       historyOrigin: JournalReducerState['historyOrigin']
     }

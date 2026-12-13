@@ -110,11 +110,15 @@ export function DiffSectionBody({
   }, [diffWordWrap])
   useEffect(() => {
     const models = diffEditorRef.current?.getModel()
-    applyModelLanguage([models?.original, models?.modified], language)
-  }, [language])
+    applyModelLanguage([models?.original, models?.modified], language, section.path)
+  }, [language, section.path])
   const handleEditorMount: DiffOnMount = (diffEditor, monaco) => {
     diffEditorRef.current = diffEditor
-    applyModelLanguage([diffEditor.getModel()?.original, diffEditor.getModel()?.modified], language)
+    applyModelLanguage(
+      [diffEditor.getModel()?.original, diffEditor.getModel()?.modified],
+      language,
+      section.path
+    )
     const cleanupHorizontalWheelScroll = installDiffEditorHorizontalWheelScroll(diffEditor)
     const cleanupCursorReveal = installCombinedDiffCursorReveal(diffEditor)
     diffEditor.getModifiedEditor().onDidDispose(() => {
@@ -255,6 +259,7 @@ export function DiffSectionBody({
           original={section.originalContent}
           modified={section.modifiedContent}
           theme={monacoTheme}
+          loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
           onMount={handleEditorMount}
           // The React wrapper may dispose models before widgets; retain them through teardown and dispose unattached models next tick.
           originalModelPath={`${modelPathBase}:original`}

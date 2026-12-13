@@ -1,4 +1,3 @@
-import { ORCA_ORCHESTRATION_WAIT_COMMAND } from '../../../shared/cli/orca-cli-invocations'
 import type {
   AgentChildWorkKind,
   AgentChildWorkOperation,
@@ -24,6 +23,8 @@ export type EndedClaudeTask = {
   run: string | undefined
   outcome: AgentChildWorkOutcome
   task?: DecodedClaudeTask
+  /** What the ending said, restated if a wake that guessed past it expires. */
+  reported?: { lastMessage?: string; totalTokens?: number }
 }
 
 export type DecodedClaudeTask = {
@@ -35,8 +36,13 @@ export type DecodedClaudeTask = {
   description?: string
   toolUseId?: string
   parentTaskId?: string
-  /** Runs `orca orchestration check --wait`: waiting on worker agents, so agent work. */
-  awaitsAgents?: true
+  /** Canonical `orca orchestration` wait or worker-start command, when known from its tool call. */
+  orchestrationCommand?: string
+  /** A foreground command still live after the call that waited on it ended: maybe running, maybe
+   *  its ending was lost. A later live frame from the provider clears it. */
+  uncertain?: true
+  /** The tool call that started it has had its result: a foreground command must have ended by then. */
+  answered?: true
 }
 
 export function claudeChildWorkObservation(
@@ -48,10 +54,10 @@ export function claudeChildWorkObservation(
 ): AgentChildWorkLiveObservation {
   const operation: AgentChildWorkOperation | undefined = facts.toolName
     ? { toolName: facts.toolName, basis: 'reported', observedAt }
-    : task.awaitsAgents
+    : task.orchestrationCommand
       ? {
           toolName: 'Bash',
-          input: ORCA_ORCHESTRATION_WAIT_COMMAND,
+          input: task.orchestrationCommand,
           basis: 'reported',
           observedAt
         }
@@ -65,7 +71,13 @@ export function claudeChildWorkObservation(
     ...(task.parentTaskId ? { ownerId: task.parentTaskId } : {}),
     kind: task.kind,
     residency: task.backgrounded ? 'background' : 'foreground',
-    state: waiting ? 'waiting' : task.running || task.kind !== 'monitor' ? 'working' : 'monitoring',
+    state: waiting
+      ? 'waiting'
+      : task.uncertain
+        ? 'unverifiable'
+        : task.running || task.kind !== 'monitor'
+          ? 'working'
+          : 'monitoring',
     ...(task.name ? { name: task.name, agentType: task.name } : {}),
     ...(task.description ? { description: task.description } : {}),
     ...(facts.totalTokens !== undefined ? { totalTokens: facts.totalTokens } : {}),
@@ -211,11 +223,13 @@ export function drainClaudeChildWork(
   }
   // Recheck cards and answer state so waits end when a card closes or its answer starts.
   session.childWork.observeWaiting(claudeWaitingChildIds(session))
-  return [
-    ...withClaudeChildWorkOwners(
-      session.childWork.drain(observedAt),
-      session.translator?.childToolOwner
-    ),
-    ...(message ? claudeChildOperation(message, session.translator?.childActivity, observedAt) : [])
-  ]
+  const drained = withClaudeChildWorkOwners(
+    session.childWork.drain(observedAt),
+    session.translator?.childToolOwner
+  )
+  const operation = message
+    ? claudeChildOperation(message, session.translator?.childActivity, observedAt)
+    : []
+  // Runs per streamed frame, which almost always has neither.
+  return operation.length === 0 ? drained : [...drained, ...operation]
 }

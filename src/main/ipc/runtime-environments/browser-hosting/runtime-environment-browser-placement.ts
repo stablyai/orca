@@ -1,12 +1,14 @@
-import type { BrowserClientHostPlacementPreference } from '../../../../shared/browser/client-hosting/browser-client-host-placement'
+import type {
+  BrowserClientHostPlacementPreference,
+  BrowserPageCreationPlacement
+} from '../../../../shared/browser/client-hosting/browser-client-host-placement'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import {
-  closePairedRuntimeBrowserClientHostEnvironment,
-  startPairedRuntimeBrowserClientHost
-} from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
+import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { prepareBrowserClientHostPlacement } from '../../../browser/client-hosts/lifecycle/browser-client-host-placement-preparation'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
+
+const RELAYED_WSL_HOST_PLACEMENT = Object.freeze({ kind: 'server' as const })
 
 export async function prepareRuntimeEnvironmentBrowserPlacement(
   userDataPath: string,
@@ -17,9 +19,16 @@ export async function prepareRuntimeEnvironmentBrowserPlacement(
     enabled: boolean
     requireStatus?: boolean
   }
-) {
+): Promise<BrowserPageCreationPlacement> {
+  // A paired machine's WSL host isn't in this client's store, and this desktop can't lease its pages:
+  // the machine itself hosts them when the create reaches it through its relay.
+  if (parseRelayedWslHostEnvironmentId(args.selector)) {
+    return RELAYED_WSL_HOST_PLACEMENT
+  }
   const initialEnvironment = await resolveEnvironment(userDataPath, args.selector)
   requireConnected(initialEnvironment.id)
+  const { closePairedRuntimeBrowserClientHostEnvironment, startPairedRuntimeBrowserClientHost } =
+    await import('../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
   const placement = await prepareBrowserClientHostPlacement({
     selector: initialEnvironment.id,
     expectedPairingRevision: args.expectedPairingRevision,

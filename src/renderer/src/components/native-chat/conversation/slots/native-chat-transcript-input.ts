@@ -32,6 +32,8 @@ export type NativeChatTranscriptSlotsInput = {
   lifecycleWorking: boolean
   /** Only where `/btw` listens: find the newest response that offers Fork. */
   forkOffer?: NativeChatSideChatForkOffer
+  /** Whether a pure usage-limit notice row still renders in the transcript (e.g. Antigravity sign-in recovery). */
+  usageLimitNoticeDraws?: (message: NativeChatMessage) => boolean
   /** Subagents no roster row in this transcript names, each drawn as a head at its first row. */
   subagentHeads?: readonly NativeChatSubagentHead[]
   /** The chat's own workers, which tell back-to-back worker rows about one Dispatch. */
@@ -40,4 +42,14 @@ export type NativeChatTranscriptSlotsInput = {
   leavingTurnKeys?: ReadonlySet<string>
   /** The open reasoning block the live activity line discloses: its row takes no slot meanwhile. */
   liveReasoningId?: string | null
+  /** Agent rows here are a bot's answers, whose quiet marker never draws. */
+  botAnswers?: boolean
+  /** A bot's own chat: item bookkeeping leaves it, asks draw as Needs you cards, and background
+   *  updates fold (`nativeChatBotChatFolds`). */
+  botChat?: boolean
+  unfoldBotUpdates?: boolean
+  /** A subagent's sheet: read-only history whose replies draw no action row. */
+  inSubagentSheet?: boolean
+  foldedRequestMail?: ReadonlySet<string>
+  timedRows?: readonly { key: string; at: number }[]
 }

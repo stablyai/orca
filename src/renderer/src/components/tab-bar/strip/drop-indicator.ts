@@ -1,37 +1,28 @@
 export type DropIndicator = 'left' | 'right' | null
 
-// Use a visible blue insertion cue above tab borders without changing layout.
+// Center the 2px blue insertion bar in the inter-pill gap (offset from the 1px border's padding box).
 export function getDropIndicatorClasses(dropIndicator: DropIndicator): string {
   if (dropIndicator === 'left') {
-    return "before:absolute before:inset-y-0 before:left-0 before:w-[2px] before:bg-blue-500 before:z-10 before:content-['']"
+    return "before:absolute before:inset-y-0 before:left-[calc(-1*(var(--tab-strip-gap)/2_+_2px))] before:w-[2px] before:rounded-full before:bg-blue-500 before:z-20 before:content-['']"
   }
   if (dropIndicator === 'right') {
-    return "after:absolute after:inset-y-0 after:right-0 after:w-[2px] after:bg-blue-500 after:z-10 after:content-['']"
+    return "after:absolute after:inset-y-0 after:right-[calc(-1*(var(--tab-strip-gap)/2_+_2px))] after:w-[2px] after:rounded-full after:bg-blue-500 after:z-20 after:content-['']"
   }
   return ''
 }
 
-// Keep the foreground marker above selection/unread layers; zero horizontal inset avoids scrollWidth jitter at the strip’s end.
-// Why the tab-group variant: with split groups only the focused group's active tab is accented, else every group reads as focused.
-export const ACTIVE_TAB_INDICATOR_CLASSES =
-  'pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-tab-active-indicator z-20 group-data-[single-tab]/tab-strip:hidden group-data-[unfocused-split-group]/tab-group:hidden'
-
+// Keep pills no-drag so the gaps above and below them inside the header strip remain window-draggable.
 export function getTabRootStateClasses(isActive: boolean): string {
+  const focusClasses =
+    'focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]!'
   return isActive
-    ? 'bg-tab-active text-tab-active-foreground'
-    : 'bg-tab-inactive text-tab-inactive-foreground hover:text-tab-active-foreground'
+    ? `[-webkit-app-region:no-drag] rounded-md border border-transparent bg-pill-active-bg text-tab-active-foreground [[data-unfocused-split-group]_&]:bg-pill-active-bg-unfocused-group [[data-unfocused-split-group]_&]:text-pill-active-fg-unfocused-group forced-colors:border-[Highlight] forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight] ${focusClasses}`
+    : `[-webkit-app-region:no-drag] rounded-md border border-transparent bg-pill-bg text-tab-inactive-foreground hover:bg-pill-hover-bg hover:text-tab-active-foreground ${focusClasses}`
 }
 
-export function getTabStripBorderClasses(
-  hasTabsToRight: boolean,
-  options?: { includeTopBorder?: boolean }
-): string {
-  const includeTopBorder = options?.includeTopBorder ?? true
-  return [
-    includeTopBorder ? 'border-t' : '',
-    'border-r border-border',
-    hasTabsToRight ? '' : 'border-r-transparent'
-  ]
-    .filter(Boolean)
-    .join(' ')
-}
+/**
+ * An inactive tab's close button: hidden at rest (keeping its layout slot so activating or hovering never shifts tabs),
+ * shown on tab hover or keyboard focus. While hidden, pointer presses pass through to select the tab.
+ */
+export const INACTIVE_TAB_CLOSE_BUTTON_CLASSES =
+  'pointer-events-none opacity-0 text-muted-foreground group-hover:pointer-events-auto group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:bg-muted focus-visible:text-foreground'

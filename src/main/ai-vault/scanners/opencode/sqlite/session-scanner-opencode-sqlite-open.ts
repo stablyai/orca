@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
 import {
   aiVaultAgentLabel,
+  type AiVaultAgent,
   type AiVaultScanIssue
 } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
@@ -56,7 +57,7 @@ export function readOpenCodeDatabase<T>(args: {
 export function openCodeDatabaseScanIssue(
   dbPath: string,
   error: unknown,
-  agent: 'opencode' | 'zcode' | 'hermes' = 'opencode'
+  agent: AiVaultAgent = 'opencode'
 ): AiVaultScanIssue {
   const name = basename(dbPath)
   const label = aiVaultAgentLabel(agent)

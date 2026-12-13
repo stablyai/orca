@@ -175,7 +175,7 @@ function logLargeSend(path: string, role: string, shape: WorkerMessageShape): vo
     role,
     threadId,
     ...shape,
-    heapUsedMB: Math.round(getHeapStatistics().used_heap_size / 2 ** 20)
+    heapUsedMB: UNDER_BUN ? 0 : Math.round(getHeapStatistics().used_heap_size / 2 ** 20)
   })
 }
 

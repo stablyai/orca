@@ -23,28 +23,33 @@ function weightsRenderAlike(fontFamily: string, first: number, second: number): 
   const canvas = document.createElement('canvas')
   canvas.width = 640
   canvas.height = 48
-  const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (!context) {
-    return false
-  }
-  const rasterize = (weight: number): Uint8ClampedArray | null => {
-    context.clearRect(0, 0, canvas.width, canvas.height)
-    context.font = '1px serif'
-    const rejected = context.font
-    context.font = `${weight} 32px ${fontFamily}`
-    // An unparsable family leaves the sentinel font, which would compare equal and hide the notice.
-    if (context.font === rejected) {
-      return null
+  try {
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    if (!context) {
+      return false
     }
-    context.fillText(PROBE_TEXT, 0, 36)
-    return context.getImageData(0, 0, canvas.width, canvas.height).data
+    const rasterize = (weight: number): Uint8ClampedArray | null => {
+      context.clearRect(0, 0, canvas.width, canvas.height)
+      context.font = '1px serif'
+      const rejected = context.font
+      context.font = `${weight} 32px ${fontFamily}`
+      // An unparsable family leaves the sentinel font, which would compare equal and hide the notice.
+      if (context.font === rejected) {
+        return null
+      }
+      context.fillText(PROBE_TEXT, 0, 36)
+      return context.getImageData(0, 0, canvas.width, canvas.height).data
+    }
+    const firstPixels = rasterize(first)
+    const secondPixels = rasterize(second)
+    if (!firstPixels || !secondPixels) {
+      return false
+    }
+    return firstPixels.every((value, index) => value === secondPixels[index])
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
   }
-  const firstPixels = rasterize(first)
-  const secondPixels = rasterize(second)
-  if (!firstPixels || !secondPixels) {
-    return false
-  }
-  return firstPixels.every((value, index) => value === secondPixels[index])
 }
 
 function finishNotice(): void {

@@ -1,18 +1,21 @@
 import { MobileMarkdownPreviewImage } from './MobileMarkdownPreviewImage'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
+import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
 import { ScrollView } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { MOBILE_MARKDOWN_DOCUMENT_SCALE } from '../../components/markdown/mobile-markdown-styles'
 import {
   MobileFilePreviewSourceText,
   MobileFilePreviewTruncatedNote
 } from '../preview/MobileFilePreviewSourceText'
-import type { MarkdownPreviewMode } from './MobileMarkdownPreviewModeBar'
-import { filePreviewStyles as styles } from '../preview/mobile-file-preview-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import type { MobilePreviewMode } from '../preview/documents/MobilePreviewSourceTabs'
+import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
+import { spacing } from '../../theme/mobile-theme'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 type Props = {
-  mode: MarkdownPreviewMode
+  mode: MobilePreviewMode
   relativePath: string
   content: string
   truncated: boolean
@@ -34,9 +37,16 @@ export function MobileFileMarkdownPreview({
   worktreeId,
   onOpenFile
 }: Props) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(filePreviewStylesSheet)
+  const insets = useSafeAreaInsets()
   return mode === 'preview' ? (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.markdownContent}>
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={[
+        styles.markdownContent,
+        { paddingBottom: insets.bottom + spacing.xl }
+      ]}
+    >
       {truncated ? <MobileFilePreviewTruncatedNote byteLength={byteLength} /> : null}
       <MobileMarkdown
         content={content}
@@ -44,16 +54,24 @@ export function MobileFileMarkdownPreview({
         onOpenFile={onOpenFile}
         renderImage={
           worktreeId
-            ? (href, alt) => (
-                <MobileMarkdownPreviewImage
-                  key={`${worktreeId}:${relativePath}:${href}`}
-                  client={client ?? null}
-                  worktreeId={worktreeId}
-                  documentPath={relativePath}
-                  href={href}
-                  alt={alt}
-                />
-              )
+            ? (href, alt) => {
+                if (!/^https?:\/\//i.test(href)) {
+                  const kind = classifyMobileArtifact(href.split(/[?#]/, 1)[0] ?? '')
+                  if (kind !== 'image' && kind !== 'vector') {
+                    return null
+                  }
+                }
+                return (
+                  <MobileMarkdownPreviewImage
+                    key={`${worktreeId}:${relativePath}:${href}`}
+                    client={client ?? null}
+                    worktreeId={worktreeId}
+                    documentPath={relativePath}
+                    href={href}
+                    alt={alt}
+                  />
+                )
+              }
             : undefined
         }
       />

@@ -18,6 +18,7 @@ export const uiStateAndMenuCommandsApi = {
   get: () => ipcRenderer.invoke('ui:get'),
   set: (args) => ipcRenderer.invoke('ui:set', args),
   setWithAck: (args) => ipcRenderer.invoke('ui:set', args),
+  patchActivityMarks: (patch, live) => ipcRenderer.invoke('ui:patchActivityMarks', patch, live),
   recordFeatureInteraction: (id) => ipcRenderer.invoke('ui:recordFeatureInteraction', id),
   onStateChanged: (callback: (ui: PersistedUIState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, ui: PersistedUIState): void => callback(ui)
@@ -29,6 +30,14 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('ui:openSettings', listener)
     return () => ipcRenderer.removeListener('ui:openSettings', listener)
   },
+  onOpenMobilePairing: (callback: (payload: { environmentId?: string }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: { environmentId?: string }) =>
+      callback(payload ?? {})
+    ipcRenderer.on('ui:openMobilePairing', listener)
+    return () => ipcRenderer.removeListener('ui:openMobilePairing', listener)
+  },
+  consumePendingOpenMobilePairing: (): Promise<{ environmentId?: string } | null> =>
+    ipcRenderer.invoke('ui:consumePendingOpenMobilePairing'),
   consumePendingOpenSettings: (): Promise<boolean> =>
     ipcRenderer.invoke('ui:consumePendingOpenSettings'),
   onQuitAndStopAllSessions: (callback: () => void): (() => void) => {
@@ -89,8 +98,13 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('ui:toggleLeftSidebar', listener)
     return () => ipcRenderer.removeListener('ui:toggleLeftSidebar', listener)
   },
-  onToggleRightSidebar: (callback: () => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent) => callback()
+  onToggleRightSidebar: (
+    callback: (options?: { preferBrowserAddressBar?: boolean }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      options?: { preferBrowserAddressBar?: boolean }
+    ) => callback(options)
     ipcRenderer.on('ui:toggleRightSidebar', listener)
     return () => ipcRenderer.removeListener('ui:toggleRightSidebar', listener)
   },

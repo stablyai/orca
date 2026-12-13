@@ -9,6 +9,7 @@ import {
   automationLaunchWorkspace
 } from './automation-launch-surface'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { useManageProjectsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { filterEnabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -169,6 +170,7 @@ export function AutomationEditorDialog({
     editBaseline !== null &&
     (editBaseline.hostKey !== hostKey || editBaseline.draftKey !== automationDraftKey(draft))
   const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => isDirty)
+  const handleManageProjects = useManageProjectsSettingsAction(isDirty)
   const markUserEdit = (): void => {
     setEditBaseline((current) => current ?? { draftKey: automationDraftKey(draft), hostKey })
   }
@@ -276,6 +278,7 @@ export function AutomationEditorDialog({
             bots={bots}
             isEditing={isEditing}
             onClose={() => onOpenChange(false)}
+            onManageProjects={handleManageProjects}
           />
         </div>
 

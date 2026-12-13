@@ -1,5 +1,6 @@
 /** terminal-stream-id renumbers result/header ids; none carries no id (one phone screencast at a time).
- * Refuse phone-binary-frames because the relay cannot forward their input. */
+ * phone-binary-frames: a phone's input has no route, so it is refused; a paired desktop/web client's
+ * runs on a binary channel the relay routes (relayed-binary-lanes.ts). */
 export type RelayedStreamCarrier = 'terminal-stream-id' | 'none' | 'phone-binary-frames'
 
 export const RELAYED_STREAM_CARRIERS: ReadonlyMap<string, RelayedStreamCarrier> = new Map([

@@ -1,5 +1,6 @@
 // Shared by the bot mail tests: two bots on one host, their sessions and journals, and a send as one
 // of their chats. Each test file mocks the modules below with these factories.
+import type { BotHomeOf } from '../../../../../../shared/bots/bot-home-of'
 import type { BotConversationActsFor } from '../../../../orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { vi, type Mock } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -10,6 +11,12 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { makeTestBot } from '../../../../../bots/bot.test-fixture'
+import type { BotItemsStore } from '../../../../../bots/bot-items-store'
+import {
+  BOT_ITEMS_OPS,
+  callBotItemsOp,
+  type BotItemsRemote
+} from '../../../../../bots/bot-items-ops'
 import type * as RecipientRouting from './recipient-routing'
 
 export const RANGER_THREAD = '11111111-1111-4111-8111-111111111111'
@@ -24,8 +31,9 @@ export const sessionsOf: Record<string, string[]> = {
   docs: [DOCS_CHAT, DOCS_THREAD, DOCS_REQUEST]
 }
 export const journals: Record<string, AgentJournalRenderItem[]> = {}
-export const withChat: Mock<(botId: string, work: (sessionId: string) => unknown) => unknown> =
-  vi.fn()
+export const withChat: Mock<
+  (botId: string, of: BotHomeOf, work: (sessionId: string) => unknown) => unknown
+> = vi.fn()
 export const startBotSession: Mock<() => Promise<string>> = vi.fn(async () => DOCS_REQUEST)
 export const closeBotSession: Mock<(sessionId: string) => Promise<unknown>> = vi.fn(async () => ({
   stopped: true
@@ -170,9 +178,7 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
   failureHeldChats.clear()
   cards.length = 0
   withChat.mockReset()
-  withChat.mockImplementation((_botId: string, work: (sessionId: string) => unknown) =>
-    work(DOCS_CHAT)
-  )
+  withChat.mockImplementation((_botId, _of, work) => work(DOCS_CHAT))
   for (const key of Object.keys(journals)) {
     delete journals[key]
   }
@@ -199,4 +205,13 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
     publishTab,
     conversationTurn: seam.conversationTurn
   }
+}
+
+/** `items` answered as the DB worker answers it: one async call per op. */
+export function memoryBotItemsRemote(items: BotItemsStore): BotItemsRemote {
+  const remote = Object.fromEntries(
+    BOT_ITEMS_OPS.map((op) => [op, async (...args: unknown[]) => callBotItemsOp(items, op, args)])
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one async wrapper per op of the real store, as the DB worker answers them.
+  return remote as unknown as BotItemsRemote
 }

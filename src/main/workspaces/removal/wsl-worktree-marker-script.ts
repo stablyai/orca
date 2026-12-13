@@ -100,7 +100,9 @@ export function buildWslMarkerLastScript(
     'if [ "$orca_cur_root" != "$orca_root_meta" ]; then exit 4; fi;',
     'if ! LC_ALL=C rmdir -- "$orca_target"; then',
     'if LC_ALL=C stat -c \'%F\' -- "$orca_target/.git" >/dev/null 2>&1; then exit 4; fi;',
-    `if [ -n "$(LC_ALL=C ls -A -- "$orca_target" 2>/dev/null)" ]; then exit ${requireMarker ? '4' : '5'}; fi;`,
+    'orca_after_root=$(LC_ALL=C stat -c \'%F#%d:%i\' -- "$orca_target" 2>/dev/null || true);',
+    'if [ -n "$orca_after_root" ] && [ "$orca_after_root" != "$orca_root_meta" ]; then exit 4; fi;',
+    'if [ -n "$(LC_ALL=C ls -A -- "$orca_target" 2>/dev/null)" ]; then exit 5; fi;',
     'exit 1;',
     'fi'
   ]

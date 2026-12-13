@@ -40,7 +40,14 @@ export function publishSyntheticExit(
   if (evidence instanceof PtyRetirementWithoutProof) {
     deps.runtime?.markPtyLivenessUnverifiable?.(ptyId, evidence.unverifiableReason)
   }
-  deps.runtime?.onPtyExit(ptyId, code, incarnationId)
+  if (
+    evidence instanceof PtyExitProof &&
+    (evidence.source === 'exit-observed' || evidence.source === 'absent')
+  ) {
+    deps.runtime?.onPtyExit(ptyId, code, incarnationId, { hostExitConfirmed: true })
+  } else {
+    deps.runtime?.onPtyExit(ptyId, code, incarnationId)
+  }
   deps.rememberSyntheticKillExit(ptyId, incarnationId)
   deps.sendPtyExitToRenderer({ id: ptyId, code, ...(incarnationId ? { incarnationId } : {}) })
 }

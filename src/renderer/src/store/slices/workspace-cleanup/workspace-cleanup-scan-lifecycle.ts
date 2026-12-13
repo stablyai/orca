@@ -30,6 +30,7 @@ import {
   cancelWorkspaceCleanupHostScan,
   scanWorkspaceCleanupHosts
 } from './workspace-cleanup-host-scan'
+import { getWorkspaceCleanupFleetSignature } from './workspace-cleanup-scan-freshness'
 
 type SetState = (
   partial: Partial<AppState> | ((state: AppState) => Partial<AppState>),
@@ -83,6 +84,8 @@ export async function scanWorkspaceCleanup(
     cancelWorkspaceCleanupHostScan,
     (key) => getWorkspaceCleanupScanKeyMode(key) === (scanArgs.includeAllWorkspaces === true)
   )
+  // Capture topology at scan start so mid-scan workspace/repo/host changes invalidate reuse.
+  const startFleetSignature = getWorkspaceCleanupFleetSignature(get())
   set({
     workspaceCleanupLoading: true,
     workspaceCleanupProgress: null,
@@ -115,6 +118,10 @@ export async function scanWorkspaceCleanup(
           }
           return {
             workspaceCleanupScan: result,
+            workspaceCleanupScanRevision: state.workspaceCleanupScanRevision + 1,
+            workspaceCleanupScanSettledAt: Date.now(),
+            workspaceCleanupScanFleetSignature: startFleetSignature,
+            workspaceCleanupGitAttempted: null,
             workspaceCleanupProgress: {
               scanId: state.workspaceCleanupProgress?.scanId ?? scanArgs.scanId,
               scannedAt: result.scannedAt,
@@ -139,7 +146,12 @@ export async function scanWorkspaceCleanup(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     if (isLatestWorkspaceCleanupScan(scanToken)) {
-      set({ workspaceCleanupError: message, workspaceCleanupLoading: false })
+      set({
+        workspaceCleanupError: message,
+        workspaceCleanupLoading: false,
+        workspaceCleanupScanSettledAt: null,
+        workspaceCleanupScanFleetSignature: null
+      })
     }
     throw error
   } finally {

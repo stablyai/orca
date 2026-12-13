@@ -1,4 +1,4 @@
-import { useCallback, useImperativeHandle, useMemo, useRef } from 'react'
+import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { hasAskAnswer } from '../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { nativeChatScrollsToLatestOnSend } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -58,25 +58,44 @@ export type NativeChatMessageListHandle = {
   readerAtEnd: () => boolean
   /** Bring a find match into view, clear of the find bar; the reader stops following the latest. */
   revealFindMatch: (match: Range, bar: DOMRectReadOnly | null) => void
+  /** Scroll a loaded message's row into the drawn window, for Find to pick its match there. */
+  revealFindRow: (messageId: string, onFailed?: () => void) => void
   /** What the row drawing this message copies from its Copy button; null when none draws it. */
   messageCopyText: (messageId: string) => string | null
 }
 
-/** This pane's own transcript; an unmounted pane's reveal reaches nothing. */
+/** This pane's own transcript; an unmounted pane's reveal reaches nothing, a hidden one's waits until shown. */
 export function useNativeChatRevealLatest(): {
   messageListRef: React.RefObject<NativeChatMessageListHandle | null>
   revealLatest: () => void
   captureRevealLatest: () => () => void
 } {
   const messageListRef = useRef<NativeChatMessageListHandle>(null)
+  const pendingRevealRef = useRef<{ readerWasAtEnd?: boolean } | null>(null)
   const reveal = useCallback((readerWasAtEnd?: boolean) => {
+    const messageList = messageListRef.current
+    if (!messageList) {
+      pendingRevealRef.current = { readerWasAtEnd }
+      return
+    }
     try {
-      messageListRef.current?.revealLatest(readerWasAtEnd)
+      messageList.revealLatest(readerWasAtEnd)
     } catch (error) {
       // Navigation never stops the send that asked for it.
       console.error('Could not reveal the submitted chat content', error)
     }
   }, [])
+  // Why: a chat hidden by Activity detaches its transcript, so a send it accepts meanwhile reveals once shown.
+  useLayoutEffect(() => {
+    const pending = pendingRevealRef.current
+    pendingRevealRef.current = null
+    if (pending) {
+      reveal(pending.readerWasAtEnd)
+    }
+    return () => {
+      pendingRevealRef.current = null
+    }
+  }, [reveal])
   const revealLatest = useCallback(() => reveal(), [reveal])
   // A reveal that waits for the host reads the reader at the press, before the send's echo moves the end.
   const captureRevealLatest = useCallback(() => {
@@ -91,21 +110,28 @@ export function useNativeChatMessageListHandle(
   ref: React.Ref<NativeChatMessageListHandle> | undefined,
   {
     readerAtEnd,
-    beginNavigation,
+    navigation,
     scrollToBottom,
     onSent,
     revealFindMatch,
     slots
   }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch'> & {
-    beginNavigation: () => void
+    /** `returnToLive` is set while an older window shows: a send goes back to the live tail. */
+    navigation: {
+      beginNavigation: () => void
+      revealItem: NativeChatMessageListHandle['revealFindRow']
+      returnToLive?: () => void
+    }
     scrollToBottom: (reason: 'send') => void
     /** The reader answered, whether or not the view moves. */
     onSent: () => void
     slots: readonly NativeChatTranscriptSlot[]
   }
 ): void {
+  const { beginNavigation, revealItem, returnToLive } = navigation
   const revealLatest = useCallback(
     (readerWasAtEnd = readerAtEnd()) => {
+      returnToLive?.()
       onSent()
       if (!nativeChatScrollsToLatestOnSend(useAppStore.getState().settings) && !readerWasAtEnd) {
         return
@@ -113,7 +139,7 @@ export function useNativeChatMessageListHandle(
       beginNavigation()
       scrollToBottom('send')
     },
-    [beginNavigation, onSent, readerAtEnd, scrollToBottom]
+    [beginNavigation, onSent, readerAtEnd, returnToLive, scrollToBottom]
   )
   useImperativeHandle(
     ref,
@@ -121,8 +147,9 @@ export function useNativeChatMessageListHandle(
       revealLatest,
       readerAtEnd,
       revealFindMatch,
+      revealFindRow: revealItem,
       messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId)
     }),
-    [readerAtEnd, revealLatest, revealFindMatch, slots]
+    [readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]
   )
 }

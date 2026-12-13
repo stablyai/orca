@@ -3,6 +3,7 @@ import type { StructuredAgentSessionState } from '../../../../../../../shared/ag
 import type { AgentSessionHistoryPage } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { NativeChatOlderPageResult } from '../../../viewport/history/native-chat-pagination'
+import type { CommandDetailAuthority } from '../../../../../../../shared/agent-session/view/live-read/command-detail-authority'
 
 export type StructuredAgentSessionReadSnapshot = {
   state: StructuredAgentSessionState
@@ -14,6 +15,11 @@ export type StructuredAgentSessionReadSnapshot = {
   /** False from lost contact/read stop until state catches up to the host’s present. */
   current: boolean
 }
+
+export type StructuredAgentSessionLoadOlder = (bound?: {
+  fromSequence: number
+  generation: number
+}) => Promise<NativeChatOlderPageResult>
 
 export type StructuredAgentSessionReadOwner = {
   trackSend: (id: string) => {
@@ -31,11 +37,13 @@ export type StructuredAgentSessionReadOwner = {
   resync?: () => void
   dispose: () => void
   getSnapshot: () => StructuredAgentSessionReadSnapshot
-  loadOlder: () => Promise<NativeChatOlderPageResult>
+  loadOlder: StructuredAgentSessionLoadOlder
   retainHistory: () => () => void
   trimHistory: () => void
   subscribe: (listener: () => void) => () => void
   subscribeCommandsChanged: (listener: () => void) => () => void
+  /** This reader's exact-command credit; openings are created only from it. */
+  commandDetails?: Pick<CommandDetailAuthority, 'open' | 'inspect'>
 }
 
 export type StructuredAgentSessionAdmission = {

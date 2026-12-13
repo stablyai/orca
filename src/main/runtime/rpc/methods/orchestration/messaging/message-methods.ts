@@ -2,6 +2,7 @@ import { ORCHESTRATION_REPLY_METHOD } from './reply-method'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { inspectedRunAccess, taskCreateAccess, taskUpdateAccess } from '../access/run-access-rules'
 import type { TaskStatus } from '../../../../orchestration/db/orchestration-records'
+import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
 import { abbreviateOrchestrationTasks } from '../../../../../../shared/orchestration/orchestration-task-summary'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -18,6 +19,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.inbox',
     permission: 'workspace',
+    share: 'not-shared',
     params: InboxParams,
     access: { kind: 'reads', targets: { terminal: 'party', run: 'run' }, collection: true },
     handler: (params, { runtime }) => {
@@ -39,7 +41,9 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
           )
         : db.getInbox(params.limit, params.run)
       return {
-        messages: messages.map(({ answer_sender_snapshot: _answer, ...message }) => message),
+        messages: messages.map(
+          ({ answer_sender_snapshot: _answer, reply_to: _replyTo, ...message }) => message
+        ),
         count: messages.length
       }
     }
@@ -48,6 +52,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.taskCreate',
     permission: 'workspace',
+    share: 'not-shared',
     params: TaskCreateParams,
     access: {
       kind: 'writes',
@@ -91,6 +96,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.taskList',
     permission: 'workspace',
+    share: 'not-shared',
     params: TaskListParams,
     access: {
       kind: 'reads',
@@ -126,16 +132,39 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.taskUpdate',
     permission: 'workspace',
+    share: 'not-shared',
     params: TaskUpdateParams,
     access: {
       kind: 'writes',
       caller: 'callerTerminalHandle',
+      callerPane: 'senderPaneKey',
       targets: { id: 'task', run: 'run' },
       rule: taskUpdateAccess
     },
-    handler: (params, { runtime }) => {
+    handler: (params, { runtime, recordMutationReceipt }, grant) => {
       const db = runtime.getOrchestrationDb()
-      const task = db.updateTaskStatus(params.id, params.status, params.result)
+      if (grant.kind === 'note') {
+        const updated = db.recordWorkerProgress({
+          dispatchId: grant.dispatch.id,
+          note: params.note!
+        })
+        const task = db.getTask(updated.task_id)
+        if (!task) {
+          throw new Error(`Task not found: ${updated.task_id}`)
+        }
+        const receipt = {
+          task,
+          dispatchId: updated.id,
+          progressNote: updated.progress_note ?? params.note!,
+          progressUpdatedAt:
+            exposeUtcTimestamp(updated.progress_updated_at) ??
+            updated.progress_updated_at ??
+            undefined
+        }
+        recordMutationReceipt?.(receipt)
+        return receipt
+      }
+      const task = db.updateTaskStatus(params.id!, params.status!, params.result)
       if (!task) {
         throw new Error(`Task not found: ${params.id}`)
       }

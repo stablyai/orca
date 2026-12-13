@@ -1,28 +1,41 @@
 // Google's own client file format, read and written only on the host that keeps the client: what an
 // admin downloads (a "Desktop app" client), and what `orca google client export` hands a teammate.
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   GOOGLE_CLIENT_FILE_MAX_BYTES,
   GOOGLE_CREDENTIALS_PAGE,
   type GoogleClientConfig
 } from '../../shared/google/google-client-config'
 
-const DESKTOP_CLIENT_STEPS = `In Google Cloud Console, open Credentials (${GOOGLE_CREDENTIALS_PAGE}), choose Create credentials › OAuth client ID › Desktop app, then download its file.`
+const DESKTOP_CLIENT_STEPS = `In Google Cloud Console, open Credentials (${GOOGLE_CREDENTIALS_PAGE}), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the "OAuth client created" dialog.`
 
-const InstalledClient = z.object({
-  client_id: z
-    .string()
-    .trim()
-    .regex(/^[\w.-]+\.apps\.googleusercontent\.com$/, 'bad client id'),
-  client_secret: z.string().trim().min(1).max(512),
-  project_id: z.string().trim().min(1).max(256).optional()
-})
+const NO_SECRET = `This Desktop app client file has no client secret. Google includes it only in the file you download right after creating a client. ${DESKTOP_CLIENT_STEPS}`
+
+const InstalledClient = lazyZodSchema(() =>
+  z.object({
+    client_id: z
+      .string()
+      .trim()
+      .regex(/^[\w.-]+\.apps\.googleusercontent\.com$/, 'bad client id'),
+    client_secret: z.string().trim().min(1).max(512),
+    project_id: z.string().trim().min(1).max(256).optional()
+  })
+)
 
 export type ParsedGoogleClient =
   | { ok: true; clientId: string; clientSecret: string; projectId?: string }
   | { ok: false; message: string }
 
 const refuse = (message: string): ParsedGoogleClient => ({ ok: false, message })
+
+function lacksClientSecret(installed: unknown): boolean {
+  if (typeof installed !== 'object' || installed === null) {
+    return false
+  }
+  const secret = 'client_secret' in installed ? installed.client_secret : undefined
+  return secret === undefined || (typeof secret === 'string' && secret.trim() === '')
+}
 
 /** Reads a client file downloaded from Google, saying what it is instead when it's the wrong kind. */
 export function parseGoogleClientFile(text: string): ParsedGoogleClient {
@@ -58,7 +71,9 @@ export function parseGoogleClientFile(text: string): ParsedGoogleClient {
   const installed = InstalledClient.safeParse(json.installed)
   if (!installed.success) {
     return refuse(
-      `This Desktop app client file is missing its client id or secret. Download it again. ${DESKTOP_CLIENT_STEPS}`
+      lacksClientSecret(json.installed)
+        ? NO_SECRET
+        : `This Desktop app client file is damaged. ${DESKTOP_CLIENT_STEPS}`
     )
   }
   const { client_id: clientId, client_secret: clientSecret, project_id: projectId } = installed.data

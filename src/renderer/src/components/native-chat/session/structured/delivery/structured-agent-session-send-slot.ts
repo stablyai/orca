@@ -1,21 +1,39 @@
-import type { AgentJournalSkillRef } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type {
+  AgentJournalSkillRef,
+  AgentJournalSubmission
+} from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionWriteFailure } from '../../../../../../../shared/agent-session/failures/agent-session-write-failure'
+import type { StructuredAgentSessionFirstMessage } from '../../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { createStructuredAgentSessionOperationId } from '../../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import {
   structuredAgentSessionSendBody,
-  type StructuredAgentSessionAttachment
+  type StructuredAgentSessionAttachment,
+  type StructuredAgentSessionTargetSelection
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { StructuredAgentSessionSendOutcome } from './structured-agent-session-send-runtime'
+import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type {
+  StructuredAgentSessionSendOutcome,
+  StructuredAgentSessionSendSettlement,
+  StructuredAgentSessionSent
+} from './structured-agent-session-send-runtime'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
-  structuredAgentSessionSendOut,
+  structuredAgentSessionSendsHeld,
   type StructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
 
+export type StructuredAgentSessionAttachmentPreparationControls = {
+  onProgress?: () => void
+  signal?: AbortSignal
+}
+
 export type StructuredAgentSessionAttachmentPreparation = (
   input: { text: string; attachments?: readonly StructuredAgentSessionAttachment[] },
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  controls?: StructuredAgentSessionAttachmentPreparationControls
 ) => Promise<{ text: string; attachments?: readonly StructuredAgentSessionAttachment[] }>
 
 export type StructuredAgentSessionSendInput = {
@@ -28,6 +46,8 @@ export type StructuredAgentSessionSendInput = {
   /** The composer's model and effort for the turn it starts, read once at the send. */
   selection?: Readonly<Record<string, string>>
   options?: Readonly<Record<string, string>>
+  optionsAgent?: string
+  targetSelection?: StructuredAgentSessionTargetSelection
   /** The caller keeps the text if it comes back, instead of the chat's composer. */
   callerKeepsText?: true
   usageLimitContinuationOfTurnItemId?: string
@@ -36,6 +56,12 @@ export type StructuredAgentSessionSendInput = {
   /** Made while the chat read Stopping: drawn after that turn until the host records it. */
   sentWhileStopping?: true
   onCreated?: (clientMessageId: string) => void
+  /** Read when the message comes back to the chat's composer: the reply custody its send took the
+   *  reply under, or null if it took none. Its reply strip returns only while nothing has decided
+   *  the chat's reply since; otherwise the words keep their quote. */
+  replyCustody?: () => number | null
+  /** Initial upload wait state when the send queues behind staged uploads. */
+  uploadState?: 'uploading' | 'failed'
   now?: number
 }
 
@@ -46,17 +72,48 @@ export type StructuredAgentSessionSendRequest = Pick<
   | 'skills'
   | 'onCreated'
   | 'prepareAttachments'
+  | 'replyCustody'
+  | 'targetSelection'
 > & {
   onSettled?: (outcome: StructuredAgentSessionSendOutcome) => void
   /** Do the other thing than the follow-up setting: Cmd/Ctrl+Enter, or the phone's hold menu. */
   alternate?: true
 }
 
-/** Reserve the chat’s single unanswered-send slot; return null while occupied. */
+export type StructuredAgentSessionReservedSend = {
+  clientMessageId: string
+  fail: (notice: string) => void
+  outcome: Promise<StructuredAgentSessionSendOutcome>
+  settlement: Promise<StructuredAgentSessionSendSettlement>
+  /** Older creates wait for acquisition; their send budget still begins at send. */
+  legacy: () => void
+  active: () => boolean
+  prepare: (
+    input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
+  ) => boolean
+  /** Sends it once the chat exists; null when the reservation was released or dropped meanwhile. */
+  send: (target: RuntimeClientTarget) => StructuredAgentSessionSent | null
+  /** The same message, owned by create instead of a later send request. */
+  create: (target: RuntimeClientTarget) => StructuredAgentSessionCreateSend | null
+  release: () => void
+}
+
+export type StructuredAgentSessionCreateSend = StructuredAgentSessionSent & {
+  message: StructuredAgentSessionFirstMessage
+  issue: () => boolean
+  settle: (
+    result:
+      | { kind: 'recorded'; submission: AgentJournalSubmission; cursor?: AgentJournalCursor }
+      | { kind: 'refused'; failure?: AgentSessionWriteFailure }
+      | { kind: 'unconfirmed' }
+  ) => void
+}
+
+/** Reserve a send slot unless a session hold (such as /clear) blocks sends. */
 export function takeStructuredAgentSessionSendSlot(
   input: StructuredAgentSessionSendInput
 ): StructuredAgentSessionPendingSend | null {
-  if (structuredAgentSessionSendOut(input.sessionId)) {
+  if (structuredAgentSessionSendsHeld(input.sessionId)) {
     return null
   }
   const attachments = input.attachments ?? []
@@ -69,14 +126,18 @@ export function takeStructuredAgentSessionSendSlot(
     ...(input.delivery ? { delivery: input.delivery } : {}),
     ...(input.options ? { options: { ...input.options } } : {}),
     ...(input.selection !== undefined ? { selection: { ...input.selection } } : {}),
+    ...(input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),
+    ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
     ...(input.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: input.usageLimitContinuationOfTurnItemId }
       : {}),
     ...(input.callerKeepsText ? { callerKeepsText: true as const } : {}),
+    ...(input.replyCustody ? { replyCustody: input.replyCustody } : {}),
     ...(input.sentWhileStopping ? { sentWhileStopping: true as const } : {}),
     ...(attachments.some((attachment) => attachment.connectionId)
       ? { imageConnectionIds: attachments.map((attachment) => attachment.connectionId ?? null) }
       : {}),
+    ...(input.uploadState ? { uploadState: input.uploadState } : {}),
     phase: 'sending',
     issued: false
   }

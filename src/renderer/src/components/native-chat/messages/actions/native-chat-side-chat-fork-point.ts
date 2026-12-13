@@ -15,7 +15,7 @@ export type NativeChatSideChatForkOffer = {
 
 /** The rule each response row's Fork uses. */
 export function nativeChatSlotOffersFork(
-  slot: NativeChatMessageSlot,
+  slot: Pick<NativeChatMessageSlot, 'message' | 'turnKey' | 'activeTurnIsWorking'>,
   offer: NativeChatSideChatForkOffer
 ): boolean {
   return nativeChatRowOffersFork(
@@ -30,7 +30,7 @@ export function nativeChatSlotOffersFork(
 }
 
 export function nativeChatSideChatForkPoint(
-  newestOffered: NativeChatMessageSlot | undefined,
+  newestOffered: Pick<NativeChatMessageSlot, 'message'> | undefined,
   working: boolean
 ): NativeChatSideChatForkPoint {
   if (newestOffered) {

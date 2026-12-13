@@ -6,6 +6,11 @@ import type { Worktree as HostWorktree } from '../../../src/shared/worktree/type
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { isWorktreeActive } from '../worktree/workspace-list/workspace-row-filtering'
 import {
+  botOthersWorkScope,
+  botStatusWorkers,
+  type BotOthersWork
+} from '../../../src/shared/bots/bot-others-work'
+import {
   getWorktreeDotStatus,
   getWorktreeStatus
 } from '../worktree/workspace-list/workspace-list-ordering'
@@ -83,14 +88,19 @@ function resolveHostBotLineage(
  *  its worker lines (Home). */
 export function hostBotWorkerCounts(
   homeRow: Worktree,
-  lineage: HostBotLineage
+  lineage: HostBotLineage,
+  /** Other people's work (`botStatusWorkers`), which its status leaves out. */
+  others?: BotOthersWork
 ): BotWorkspaceLiveCounts {
+  const agentHostId = lineage.hostOf(homeRow)
   const { childWorktrees } = getFolderWorkspaceChildWorktrees(
-    composeWorktreeHostIdentity(lineage.hostOf(homeRow), homeRow.worktreeId),
+    composeWorktreeHostIdentity(agentHostId, homeRow.worktreeId),
     lineage.childrenByParentIdentity
   )
+  const place = (worker: HostWorktree) => ({ id: worker.id, hostId: worker.hostId })
+  const scope = botOthersWorkScope(others)
   return countLiveBotWorkspaces(
-    childWorktrees.flatMap((worker) => {
+    botStatusWorkers(childWorktrees, place, agentHostId, scope).flatMap((worker) => {
       const row = lineage.rowByIdentity.get(getWorktreeHostIdentity(worker))
       return row ? [getWorktreeDotStatus(row)] : []
     })
@@ -107,9 +117,13 @@ export function hostBotWorkerLines(args: {
   lineage: HostBotLineage
   drawRow: (row: Worktree) => WorkspaceListItem
   paused: boolean
+  /** Other people's work (`botStatusWorkers`), which its status leaves out. */
+  others?: BotOthersWork
 }): {
-  /** The bot's own workers, which its fold counts. */
+  /** The bot's own workers, which its fold lists. */
   workers: Worktree[]
+  /** Those its status counts: the reader's own work alone. */
+  statusWorkers: readonly Worktree[]
   /** Every line, shown or not, which the project list leaves out. */
   allLines: WorkspaceListItem[]
   lines: WorkspaceListItem[]
@@ -175,8 +189,15 @@ export function hostBotWorkerLines(args: {
       isWorktreeActive(root) ||
       lines.some((line) => line.row.isActive)
   )
+  const workers = byRoot.flatMap(({ root }) => root ?? [])
   return {
-    workers: byRoot.flatMap(({ root }) => root ?? []),
+    workers,
+    statusWorkers: botStatusWorkers(
+      workers,
+      (worker) => ({ id: worker.worktreeId, hostId: hostOf(worker) }),
+      hostOf(args.homeRow),
+      botOthersWorkScope(args.others)
+    ),
     allLines: byRoot.flatMap(({ lines }) => lines),
     lines: shown.flatMap(({ lines }) => lines),
     branches: shown.flatMap(({ root, lines }) => (root ? [{ id: root.worktreeId, lines }] : []))

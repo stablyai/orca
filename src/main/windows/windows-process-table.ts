@@ -1,14 +1,17 @@
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import type { WindowsJobObjectApi } from './windows-job-object'
-import { createProcessTableSnapshotReader } from '../../shared/process-observation/tables/process-table-snapshot-reader'
+import { installSiblingRequire } from '../../shared/runtime/install-sibling-require'
+import {
+  createProcessTableSnapshotReader,
+  readProcessSnapshot
+} from '../../shared/process-observation/tables/process-snapshot-cache'
 import { ORCAD_WINDOWS_PROCESS_TREE_FILENAME } from '../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { reportWindowsCommandLineRecoveryHealth } from './windows-command-line-recovery-health'
 import { readWindowsProcessRowsWithCim } from './windows-process-table-cim-scan'
 import { WindowsProcessTableTimeoutError } from './windows-process-table-timeout-error'
 import { projectIdentityRows, toIdentityRow } from './windows-process-identity-rows'
 
-/** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times through limited query handles; Memory stays off. See docs/reference/windows-process-enumeration.md. */
+/** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times, which the addon reads from its process snapshot without opening any process; Memory stays off. See docs/reference/windows-process-enumeration.md. */
 
 /** PID/parent/name identity, with native creation time when available. */
 export type WindowsProcessIdentityRow = {
@@ -45,10 +48,11 @@ type WindowsProcessTreeModule = Partial<WindowsJobObjectApi> & {
   /** Compiled addon capabilities; patched JS enums may sit above an older prebuilt binary. */
   supportedProcessDataFlags?: number
   getProcessCreationTime?: (pid: number) => number | undefined
+  getSnapshotProcessCreationTime?: (pid: number) => number | undefined
   getAllProcesses: (callback: (processes: NativeProcessSnapshot) => void, flags?: number) => void
 }
 
-const requireFromMain = createRequire(__filename)
+const requireFromMain = installSiblingRequire(__filename)
 
 /** `resolve` is optional so a test can inject a bare function for the require alone. */
 type NativeRequire = ((specifier: string) => unknown) & {
@@ -61,6 +65,7 @@ let requireNative: NativeRequire = requireFromMain
 /** Bare relay addon has no queue; nativeReadGate must serialize it to prevent concurrent native snapshots. The npm wrapper adds its own coalescing queue. */
 type WindowsProcessTreeAddon = {
   getProcessCreationTime?: (pid: number) => number | undefined
+  getSnapshotProcessCreationTime?: (pid: number) => number | undefined
   getProcessList: (callback: (processes: NativeProcessSnapshot) => void, flags: number) => void
   supportedProcessDataFlags?: number
 }
@@ -166,7 +171,7 @@ type ProcessRowProjection<Row> = {
   cimFallback?: () => Promise<Row[]>
 }
 
-/** Request creation time via limited query handles when supported; identity omits command lines and never reads process memory. */
+/** Request creation time from the snapshot when supported; identity omits command lines and never reads process memory. */
 const IDENTITY_PROJECTION: ProcessRowProjection<WindowsProcessIdentityRow> = {
   flags: (native) => native.ProcessDataFlag.None | (native.ProcessDataFlag.CreationTime ?? 0),
   fromNative: toIdentityRow
@@ -272,40 +277,37 @@ const detailedReader = createProcessTableSnapshotReader<WindowsProcessRow[]>({
 })
 
 /** Without a binding, project identity from the shared CIM scan and strip command lines to preserve the row contract. */
-async function readIdentityRows(fresh: boolean): Promise<WindowsProcessIdentityRow[]> {
-  // Reuse a cached or in-flight detailed scan (a foreground lookup's): it already holds identity.
+async function readIdentityRows(
+  fresh: boolean,
+  afterMs?: number,
+  signal?: AbortSignal
+): Promise<WindowsProcessIdentityRow[]> {
   const detailed =
     moduleLoader() === null
-      ? fresh
-        ? detailedReader.getFreshSnapshot()
-        : detailedReader.getSnapshot()
+      ? readProcessSnapshot(detailedReader, fresh, afterMs, signal)
       : fresh
         ? null
         : detailedReader.peekSnapshot()
-  if (!detailed) {
-    return fresh ? identityReader.getFreshSnapshot() : identityReader.getSnapshot()
-  }
-  return projectIdentityRows(await detailed)
+  return detailed
+    ? projectIdentityRows(await detailed)
+    : readProcessSnapshot(identityReader, fresh, afterMs, signal)
 }
 
 /** Cached command-line snapshot, refreshed on the shared TTL. */
-export function readWindowsProcessTable(): Promise<WindowsProcessRow[]> {
-  return detailedReader.getSnapshot()
-}
+export const readWindowsProcessTable = detailedReader.getSnapshot
 
 /** Fresh teardown evidence must start after this call; cached rows may predate exit. */
-export function readWindowsProcessTableFresh(): Promise<WindowsProcessRow[]> {
-  return detailedReader.getFreshSnapshot()
-}
+export const readWindowsProcessTableFresh = detailedReader.getFreshSnapshot
 
 /** Cached identity; prefer it when no command line is needed. */
-export function readWindowsProcessIdentityTable(): Promise<WindowsProcessIdentityRow[]> {
-  return readIdentityRows(false)
-}
+export const readWindowsProcessIdentityTable = () => readIdentityRows(false)
 
 /** The identity snapshot, from a scan that starts after this call. */
-export function readWindowsProcessIdentityTableFresh(): Promise<WindowsProcessIdentityRow[]> {
-  return readIdentityRows(true)
+export function readWindowsProcessIdentityTableFresh(
+  afterMs?: number,
+  signal?: AbortSignal
+): Promise<WindowsProcessIdentityRow[]> {
+  return readIdentityRows(true, afterMs, signal)
 }
 
 /** Whether the native table can be read at all on this host. */
@@ -329,6 +331,21 @@ export function readWindowsProcessCreationTime(pid: number): number | null {
   }
   try {
     const value = moduleLoader()?.getProcessCreationTime?.(pid)
+    return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
+  } catch {
+    return null
+  }
+}
+
+/** Same identity, falling back to one system snapshot when the PID's owner (a service, an elevated process) denies the open. */
+export function readWindowsProcessCreationTimeAnyOwner(pid: number): number | null {
+  if (process.platform !== 'win32' || !Number.isSafeInteger(pid) || pid <= 0 || pid > 0xffffffff) {
+    return null
+  }
+  try {
+    const native = moduleLoader()
+    const value =
+      native?.getProcessCreationTime?.(pid) ?? native?.getSnapshotProcessCreationTime?.(pid)
     return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
   } catch {
     return null

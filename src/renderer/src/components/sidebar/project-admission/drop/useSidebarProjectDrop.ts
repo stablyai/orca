@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { useShallow } from '@/store/shallow'
 import { hasNativeFileDragTypes } from '../../../../../../shared/file-import/native-file-drop'
 import {
   createOsFileDropSequence,
@@ -23,11 +24,14 @@ import { listWslHostWindowsPathAccess } from '@/lib/files/os-open/windows-path-a
 import { addOnThisComputerLabel } from '@/lib/workspace/creation/wsl-host-windows-drive-refusal-toast'
 import type { AppState } from '@/store/types'
 import { resolveWslMappedDrivePath } from '../host-selection/wsl-mapped-drive-path'
+import { runWithFinally } from '@/lib/run-with-finally'
+import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { appStoreActions } from '@/store/actions'
 
 function getWslDropHosts(state: Pick<AppState, 'runtimeEnvironments' | 'settings'>) {
   return listWslHostWindowsPathAccess(
     state.runtimeEnvironments,
-    state.settings?.experimentalWslHosts === true
+    isWslHostsSettingOn(state.settings)
   )
 }
 
@@ -103,19 +107,28 @@ export function useSidebarProjectDrop(): {
   affordance: ReturnType<typeof getSidebarProjectDropAffordance>
 } {
   const t = useTranslate()
-  const openModal = useAppStore((s) => s.openModal)
-  const settings = useAppStore((s) => s.settings)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const openModal = appStoreActions.openModal
+  const { focusedRuntimeId, runtimeEnvironments, wslHostsEnabled } = useAppStore(
+    useShallow((s) => {
+      const focusedRuntimeId = getFocusedDropRuntimeId(s.settings)
+      const wslHostsEnabled = isWslHostsSettingOn(s.settings)
+      return {
+        focusedRuntimeId,
+        wslHostsEnabled,
+        runtimeEnvironments: focusedRuntimeId && wslHostsEnabled ? s.runtimeEnvironments : null
+      }
+    })
+  )
+  const wslDropHosts = useMemo(
+    () =>
+      runtimeEnvironments ? listWslHostWindowsPathAccess(runtimeEnvironments, wslHostsEnabled) : [],
+    [runtimeEnvironments, wslHostsEnabled]
+  )
+  const remoteRuntimeActive = isSidebarProjectDropRefusedByFocus(focusedRuntimeId, wslDropHosts)
   const [isDragOver, setIsDragOver] = useState(false)
   const [isHandlingDrop, setIsHandlingDrop] = useState(false)
   const handlingDropRef = useRef(false)
   const dragDepthRef = useRef(0)
-  const wslDropHosts = useMemo(
-    () => getWslDropHosts({ runtimeEnvironments, settings }),
-    [runtimeEnvironments, settings]
-  )
-  const focusedRuntimeId = getFocusedDropRuntimeId(settings)
-  const remoteRuntimeActive = isSidebarProjectDropRefusedByFocus(focusedRuntimeId, wslDropHosts)
   const mountedRef = useMountedRef()
 
   const clearDragState = useCallback(() => {
@@ -153,51 +166,56 @@ export function useSidebarProjectDrop(): {
       }
       handlingDropRef.current = true
       setIsHandlingDrop(true)
-      try {
-        const route = await routeDroppedPath(pathResolution.path)
-        if (!mountedRef.current || refuseSidebarProjectDrop(route)) {
-          return
-        }
-        const stat = await window.api.fs.stat({
-          filePath: pathResolution.path,
-          access: userNamedFileAccess()
-        })
-        if (!mountedRef.current) {
-          return
-        }
-        if (!stat.isDirectory) {
-          toast.error(
-            translate(
-              'auto.components.sidebar.useSidebarProjectDrop.451a4638db',
-              'Drop a folder to add it as a project.'
-            )
-          )
-          return
-        }
-        openModal(
-          'add-repo',
-          route.kind === 'wsl-host'
-            ? { droppedHostPath: { hostId: route.hostId, path: route.linuxPath } }
-            : { droppedLocalPath: route.kind === 'local' ? route.path : pathResolution.path }
-        )
-      } catch (error) {
-        if (mountedRef.current) {
-          toast.error(
-            translate(
-              'auto.components.sidebar.useSidebarProjectDrop.f34a286c0d',
-              'Could not add dropped folder.'
-            ),
-            {
-              description: error instanceof Error ? error.message : String(error)
+      await runWithFinally(
+        async () => {
+          try {
+            const route = await routeDroppedPath(pathResolution.path)
+            if (!mountedRef.current || refuseSidebarProjectDrop(route)) {
+              return
             }
-          )
+            const stat = await window.api.fs.stat({
+              filePath: pathResolution.path,
+              access: userNamedFileAccess()
+            })
+            if (!mountedRef.current) {
+              return
+            }
+            if (!stat.isDirectory) {
+              toast.error(
+                translate(
+                  'auto.components.sidebar.useSidebarProjectDrop.451a4638db',
+                  'Drop a folder to add it as a project.'
+                )
+              )
+              return
+            }
+            openModal(
+              'add-repo',
+              route.kind === 'wsl-host'
+                ? { droppedHostPath: { hostId: route.hostId, path: route.linuxPath } }
+                : { droppedLocalPath: route.kind === 'local' ? route.path : pathResolution.path }
+            )
+          } catch (error) {
+            if (mountedRef.current) {
+              toast.error(
+                translate(
+                  'auto.components.sidebar.useSidebarProjectDrop.f34a286c0d',
+                  'Could not add dropped folder.'
+                ),
+                {
+                  description: error instanceof Error ? error.message : String(error)
+                }
+              )
+            }
+          }
+        },
+        () => {
+          handlingDropRef.current = false
+          if (mountedRef.current) {
+            setIsHandlingDrop(false)
+          }
         }
-      } finally {
-        handlingDropRef.current = false
-        if (mountedRef.current) {
-          setIsHandlingDrop(false)
-        }
-      }
+      )
     },
     [mountedRef, openModal]
   )

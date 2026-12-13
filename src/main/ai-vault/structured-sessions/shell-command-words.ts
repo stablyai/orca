@@ -111,18 +111,34 @@ const LAUNCHERS = new Set([
   'wsl',
   'wsl.exe'
 ])
+const WSL_VALUE_FLAGS = new Set([
+  '-d',
+  '--distribution',
+  '--distribution-id',
+  '-u',
+  '--user',
+  '--cd',
+  '--shell-type'
+])
 // Launcher options that take the next word: `env -u CODEX_HOME codex` runs codex.
 const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['env', ENV_VALUE_FLAGS],
-  ['sudo', new Set(['-u', '-g', '--user', '--group'])]
+  ['sudo', new Set(['-u', '-g', '--user', '--group'])],
+  ['wsl', WSL_VALUE_FLAGS],
+  ['wsl.exe', WSL_VALUE_FLAGS]
 ])
 
 /** Skip environment assignments and known launchers to find the program; return -1 if absent. */
 export function commandProgramIndex(words: readonly string[]): number {
   let launcher = ''
+  let launcherIndex = -1
   for (let index = 0; index < words.length; index += 1) {
     const word = words[index]!
     if (ASSIGNMENT.test(word)) {
+      continue
+    }
+    // `wsl ~ ...` names the start directory, which wsl only accepts as its first argument.
+    if (word === '~' && index === launcherIndex + 1 && launcher.startsWith('wsl')) {
       continue
     }
     if (launcher && word.startsWith('-')) {
@@ -138,6 +154,7 @@ export function commandProgramIndex(words: readonly string[]): number {
       return index
     }
     launcher = name
+    launcherIndex = index
   }
   return -1
 }

@@ -19,3 +19,11 @@ export function omitUndefinedValues<TValue extends Record<string, unknown>>(valu
     Object.entries(value).filter(([, entry]) => entry !== undefined)
   ) as TValue
 }
+
+/** A client from a reverted build may still send groupByHost; drop it so strict ui.set keeps the rest. */
+export function dropRetiredUiUpdateKeys(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || !('groupByHost' in value)) {
+    return value
+  }
+  return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'groupByHost'))
+}

@@ -8,6 +8,10 @@ import {
   recordCrashBreadcrumb
 } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { startSpan } from '../../observability/tracer'
+import {
+  AGENT_FINISH_DROPPED_BREADCRUMB,
+  isExpectedAgentFinishDropCause
+} from '../../../shared/agent-status/contracts/agent-finish-drop-breadcrumb'
 import { TERMINAL_WEBGL_DIAGNOSTIC_BREADCRUMB } from '../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
 
 function sanitizeRendererBreadcrumbData(value: unknown): CrashReportBreadcrumbData | undefined {
@@ -54,6 +58,7 @@ const COALESCED_RENDERER_BREADCRUMB_NAMES = new Set([
   PARK_VERDICT_CHURN_BREADCRUMB,
   REACT_COMMIT_CASCADE_BREADCRUMB,
   REPLAY_GUARD_WEDGED_BREADCRUMB,
+  AGENT_FINISH_DROPPED_BREADCRUMB,
   TERMINAL_WEBGL_DIAGNOSTIC_BREADCRUMB
 ])
 const RENDERER_BREADCRUMB_COALESCE_MS = 30_000
@@ -77,6 +82,10 @@ function rendererBreadcrumbCoalesceKey(
   if (name === PARK_VERDICT_CHURN_BREADCRUMB) {
     return `${name}:${String(data?.trigger ?? '')}`
   }
+  // Coalesce high-frequency expected finish-drop notices per cause; leave rare anomaly causes uncoalesced.
+  if (name === AGENT_FINISH_DROPPED_BREADCRUMB) {
+    return isExpectedAgentFinishDropCause(data?.cause) ? `${name}:${data.cause}` : undefined
+  }
   // Preserve independent surfaces, drivers and driverless cascades instead of last-write collapse.
   if (name === REACT_COMMIT_CASCADE_BREADCRUMB) {
     return `${name}:${String(data?.rendererSurface ?? '')}:${String(data?.driverFrame ?? '')}`
@@ -84,6 +93,9 @@ function rendererBreadcrumbCoalesceKey(
   // Preserve distinct GPU failures and atlas-reset triggers while coalescing each storm.
   if (name === TERMINAL_WEBGL_DIAGNOSTIC_BREADCRUMB) {
     const kind = String(data?.kind ?? '')
+    if (kind === 'webgl-atlas-poisoned') {
+      return `${name}:${kind}:${String(data?.reason ?? '')}:${String(data?.outcome ?? '')}`
+    }
     const reason = kind === 'webgl-atlas-reset' ? data?.reason : undefined
     return reason ? `${name}:${kind}:${String(reason)}` : `${name}:${kind}`
   }

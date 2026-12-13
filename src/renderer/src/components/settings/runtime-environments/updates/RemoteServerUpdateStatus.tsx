@@ -1,9 +1,10 @@
 import type React from 'react'
-import { AlertCircle, CheckCircle2, Download, Loader2, ServerOff, Wrench } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Download, Info, Loader2, ServerOff, Wrench } from 'lucide-react'
 import type {
   RemoteServerUpdateEntry,
   RemoteServerUpdatePhase
-} from '@/runtime/hosts/updates/remote-server-update-coordinator'
+} from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { isRemoteServerCurrentButOlderThanClient } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import { Badge } from '@/components/ui/badge'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -31,6 +32,7 @@ export function getRemoteServerUpdatePhaseLabel(
         'Checking update…'
       )
     case 'downloading':
+    case 'downloaded':
       return t('auto.components.settings.RemoteServerUpdateStatus.downloading', 'Downloading…')
     case 'restarting':
       return t('auto.components.settings.RemoteServerUpdateStatus.restarting', 'Restarting…')
@@ -41,6 +43,16 @@ export function getRemoteServerUpdatePhaseLabel(
   }
 }
 
+/** The row's status text; a server at rest that is behind this app is never called "Up to date". */
+export function getRemoteServerUpdateEntryLabel(
+  entry: RemoteServerUpdateEntry,
+  t: Translate = translate
+): string {
+  return isRemoteServerCurrentButOlderThanClient(entry)
+    ? t('auto.components.settings.RemoteServerUpdateStatus.olderThanClient', 'Older than this app')
+    : getRemoteServerUpdatePhaseLabel(entry.phase, t)
+}
+
 function phaseIcon(phase: RemoteServerUpdatePhase): React.JSX.Element {
   switch (phase) {
     case 'checking':
@@ -49,6 +61,7 @@ function phaseIcon(phase: RemoteServerUpdatePhase): React.JSX.Element {
     case 'restarting':
       return <Loader2 className="animate-spin" />
     case 'downloading':
+    case 'downloaded':
       return <Download />
     case 'current':
     case 'updated':
@@ -81,8 +94,8 @@ export function RemoteServerUpdateStatus({
       variant={entry.phase === 'failed' ? 'destructive' : 'outline'}
       className={compact ? 'px-1.5 text-[11px]' : undefined}
     >
-      {phaseIcon(entry.phase)}
-      {getRemoteServerUpdatePhaseLabel(entry.phase, t)}
+      {isRemoteServerCurrentButOlderThanClient(entry) ? <Info /> : phaseIcon(entry.phase)}
+      {getRemoteServerUpdateEntryLabel(entry, t)}
       {progress}
     </Badge>
   )
@@ -94,20 +107,58 @@ export function getRemoteServerManualUpdateHelp(
 ): string {
   if (entry.managedOverSsh) {
     return t(
-      'auto.components.settings.RemoteServerUpdateStatus.managedOverSshHelp',
-      'This desktop updates this server over SSH. Use Update on its row in Remote Orca Servers.'
+      'auto.components.settings.RemoteServerUpdateStatus.managedOverSshRowMenuHelp',
+      'This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu.'
     )
   }
-  if (entry.support?.reason === 'manual-service-update-required') {
+  // Name why remote updates are off, then what to do instead.
+  const support = entry.support
+  const headless = support?.installMode === 'unsupported-headless-serve'
+  if (support?.reason === 'updater-unavailable') {
+    // Mostly orcad, which has no updater; a headless desktop server reports it only before its updater starts.
+    return headless
+      ? t(
+          'auto.components.settings.RemoteServerUpdateStatus.nodeServerHelp',
+          'Remote updates are off: this server runs Orca without its built-in updater, as Orca’s Node server (orcad) does. Install the newer Orca release on the server, then restart orca serve.'
+        )
+      : t(
+          'auto.components.settings.RemoteServerUpdateStatus.updaterNotStartedHelp',
+          'Remote updates are off: Orca on this server has not started its updater. Restart Orca there and check again, or update it on the server.'
+        )
+  }
+  if (support?.reason === 'manual-service-update-required') {
+    return headless
+      ? t(
+          'auto.components.settings.RemoteServerUpdateStatus.headlessServeHelp',
+          'Remote updates are off: this server runs orca serve without an update supervisor, so it cannot restart itself into a new version. Update Orca on the server, then restart its service.'
+        )
+      : t(
+          'auto.components.settings.RemoteServerUpdateStatus.systemPackageHelp',
+          'Remote updates are off: Orca on this server was installed by a system package or another installer that has to update it. Update it the way it was installed, for example with apt or dnf for a .deb or .rpm.'
+        )
+  }
+  if (support?.reason === 'pinned-update-unsupported') {
     return t(
-      'auto.components.settings.RemoteServerUpdateStatus.serviceManagerHelp',
-      'Update Orca on the server host — through its system package manager if it was installed from a .deb or .rpm, otherwise through the service manager that starts it.'
+      'auto.components.settings.RemoteServerUpdateStatus.pinnedUpdateUnsupportedHelp',
+      'Remote updates are off: this server is too old to enforce your team’s update policy. Update Orca on the server manually once to enable automatic updates.'
     )
   }
-  if (entry.support?.reason === 'unpackaged-build') {
+  if (support?.reason === 'updates-disabled-by-policy') {
     return t(
-      'auto.components.settings.RemoteServerUpdateStatus.unpackedHelp',
-      'Development builds must be updated from their source checkout.'
+      'auto.components.settings.RemoteServerUpdateStatus.updatesDisabledByPolicyHelp',
+      'Remote updates are off: your team disabled Orca updates.'
+    )
+  }
+  if (support?.reason === 'disabled-by-host-policy') {
+    return t(
+      'auto.components.settings.RemoteServerUpdateStatus.disabledByHostPolicyHelp',
+      'Remote updates are off: this server’s administrator turned off Orca updates.'
+    )
+  }
+  if (support?.reason === 'unpackaged-build') {
+    return t(
+      'auto.components.settings.RemoteServerUpdateStatus.devBuildHelp',
+      'Remote updates are off: this server runs a development build. Update it from its source checkout.'
     )
   }
   return t(

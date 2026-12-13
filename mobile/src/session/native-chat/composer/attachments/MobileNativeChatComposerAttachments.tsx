@@ -1,6 +1,7 @@
 import { isRenderableImageUri } from '../../visual/mobile-native-chat-image-preview'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import type { SupportedUiLocale } from '../../../../../../src/shared/i18n/ui-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import {
   ActivityIndicator,
   Image,
@@ -11,19 +12,17 @@ import {
   View
 } from 'react-native'
 import { FileText, Image as ImageIcon, X } from 'lucide-react-native'
-import {
-  colors,
-  concentricRadius,
-  radii,
-  spacing,
-  pressedStyle
-} from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { concentricRadius, radii, spacing, pressedStyle } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { formatPreviewByteLength } from '../../../../files/preview/mobile-file-preview-response'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
+import { MobileNativeChatRowOverlaysContext } from '../../transcript/message-actions/mobile-native-chat-row-overlays'
+import { useContext, useState } from 'react'
+import { MobileImageViewer } from '../../../../files/media/presentation/MobileImageViewer'
+import { MobileImageViewerActions } from '../../visual/MobileImageViewerActions'
 import { chatTextAttachmentName } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 
 const THUMB_SIZE = 58
@@ -32,15 +31,20 @@ const ITEM_RADIUS = concentricRadius(radii.floating, 12)
 
 function composerFileMeta(
   file: Pick<PendingNativeChatFile, 'name' | 'mime' | 'byteLength'>,
-  t: Translate
+  t: Translate,
+  locale: SupportedUiLocale
 ) {
   const extension = /\.([a-z0-9]{1,8})$/i.exec(file.name)?.[1]
   const subtype = /^[^/]+\/([a-z0-9]{1,8})$/i.exec(file.mime)?.[1]
   const type = (extension ?? subtype ?? t('chat.composerAttachments.file', 'File')).toUpperCase()
   return t('chat.composerAttachments.fileMeta', '{{type}} · {{size}}', {
     type,
-    size: formatPreviewByteLength(file.byteLength)
+    size: formatPreviewByteLength(file.byteLength, t, locale)
   })
+}
+
+function imageLabel(path: string, t: Translate): string {
+  return path.split(/[\\/]/).at(-1) || t('chat.composerAttachments.attachedImage', 'Attached image')
 }
 
 export function MobileNativeChatComposerAttachments({
@@ -58,121 +62,165 @@ export function MobileNativeChatComposerAttachments({
   /** Each image shows its number, the N of the [Image #N] the words name it by. */
   numbered?: boolean
 }): React.JSX.Element | null {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const locale = useMobileUiLocale()
   const onOpenFile = useMobileNativeChatOpenFile()
+  const { openImage } = useContext(MobileNativeChatRowOverlaysContext)
+  const [localPreviewId, setLocalPreviewId] = useState<string | null>(null)
+  const localPreviewImage =
+    !openImage && localPreviewId !== null
+      ? (images.find(
+          (image) => image.id === localPreviewId && isRenderableImageUri(image.previewUri)
+        ) ?? null)
+      : null
+  if (localPreviewId !== null && localPreviewImage === null) {
+    setLocalPreviewId(null)
+  }
   if (images.length === 0 && files.length === 0) {
     return null
   }
+  const openPreview = (image: PendingNativeChatImage, label: string): void => {
+    if (openImage) {
+      openImage({ uri: image.previewUri, label })
+    } else {
+      setLocalPreviewId(image.id)
+    }
+  }
   const pastedText = t('chat.textAttachmentPreview.pastedText', 'Pasted text')
   return (
-    <ScrollView
-      horizontal
-      keyboardShouldPersistTaps="always"
-      showsHorizontalScrollIndicator={false}
-      style={styles.strip}
-      contentContainerStyle={styles.stripContent}
-    >
-      {images.map((image, index) => (
-        <View key={image.id} style={styles.thumb}>
-          {isRenderableImageUri(image.previewUri) ? (
-            <Image
-              source={{ uri: image.previewUri }}
-              style={styles.thumbImage}
-              resizeMode="cover"
-            />
-          ) : (
-            <View
-              style={styles.fileIcon}
-              accessible
-              accessibilityLabel={
-                image.path.split(/[\\/]/).at(-1) ||
-                t('chat.composerAttachments.attachedImage', 'Attached image')
-              }
-            >
-              <ImageIcon size={17} color={colors.textSecondary} strokeWidth={2} />
-            </View>
-          )}
-          {image.path ? null : (
-            <View
-              style={styles.uploading}
-              accessibilityLabel={t('chat.composerAttachments.uploadingImage', 'Uploading image')}
-            >
-              <ActivityIndicator size="small" color={colors.onAccent} />
-            </View>
-          )}
-          {numbered ? (
-            <View style={styles.number}>
-              <Text style={styles.numberText}>{index + 1}</Text>
-            </View>
-          ) : null}
-          {onRemoveImage ? (
-            <RemoveBadge
-              label={t('chat.composerAttachments.removeImage', 'Remove image')}
-              onPress={() => onRemoveImage(image.id)}
-            />
-          ) : null}
-        </View>
-      ))}
-      {files.map((file) => (
-        <View key={file.id} style={styles.fileCard}>
-          <View style={styles.fileIcon}>
-            <FileText size={17} color={colors.textSecondary} strokeWidth={2} />
-          </View>
-          <Pressable
-            style={styles.fileText}
-            disabled={!file.path || !onOpenFile}
-            accessibilityRole="button"
-            onPress={() => file.path && onOpenFile?.(file.path)}
-          >
-            <Text style={styles.fileName} numberOfLines={1}>
-              {chatTextAttachmentName(file.name, pastedText)}
-            </Text>
-            <Text style={styles.fileMeta} numberOfLines={1}>
-              {composerFileMeta(file, t)}
-            </Text>
-          </Pressable>
-          {file.path === null ? (
-            <View
-              style={styles.uploading}
-              accessibilityLabel={t(
-                'chat.composerAttachments.uploadingFile',
-                'Uploading {{name}}',
-                { name: chatTextAttachmentName(file.name, pastedText) }
+    <>
+      <ScrollView
+        horizontal
+        keyboardShouldPersistTaps="always"
+        showsHorizontalScrollIndicator={false}
+        style={styles.strip}
+        contentContainerStyle={styles.stripContent}
+      >
+        {images.map((image, index) => {
+          const label = imageLabel(image.path, t)
+          return (
+            <View key={image.id} style={styles.thumb}>
+              {isRenderableImageUri(image.previewUri) ? (
+                <Pressable
+                  style={({ pressed }) => [styles.thumbButton, pressed && pressedStyle]}
+                  accessibilityRole="button"
+                  accessibilityLabel={label}
+                  accessibilityHint={t(
+                    'chat.nativeChatProse.openImageHint',
+                    'Opens the image full size'
+                  )}
+                  onPress={() => openPreview(image, label)}
+                >
+                  <Image
+                    source={{ uri: image.previewUri }}
+                    style={styles.thumbImage}
+                    resizeMode="cover"
+                  />
+                </Pressable>
+              ) : (
+                <View style={styles.thumbFallback} accessible accessibilityLabel={label}>
+                  <ImageIcon size={17} color={colors.textSecondary} strokeWidth={2} />
+                </View>
               )}
-            >
-              <ActivityIndicator size="small" color={colors.onAccent} />
+              {image.path ? null : (
+                <View
+                  style={styles.uploading}
+                  pointerEvents="none"
+                  accessibilityLabel={t(
+                    'chat.composerAttachments.uploadingImage',
+                    'Uploading image'
+                  )}
+                >
+                  <ActivityIndicator size="small" color={colors.onAccent} />
+                </View>
+              )}
+              {numbered ? (
+                <View style={styles.number} pointerEvents="none">
+                  <Text style={styles.numberText}>{index + 1}</Text>
+                </View>
+              ) : null}
+              {onRemoveImage ? (
+                <RemoveBadge
+                  label={t('chat.composerAttachments.removeImage', 'Remove image')}
+                  onPress={() => onRemoveImage(image.id)}
+                />
+              ) : null}
             </View>
-          ) : null}
-          {onRemoveFile ? (
-            <RemoveBadge
-              label={t('chat.composerAttachments.removeFile', 'Remove {{name}}', {
-                name: chatTextAttachmentName(file.name, pastedText)
-              })}
-              onPress={() => onRemoveFile(file.id)}
-            />
-          ) : null}
-        </View>
-      ))}
-    </ScrollView>
+          )
+        })}
+        {files.map((file) => (
+          <View key={file.id} style={styles.fileCard}>
+            <View style={styles.fileIcon}>
+              <FileText size={17} color={colors.textSecondary} strokeWidth={2} />
+            </View>
+            <Pressable
+              style={styles.fileText}
+              disabled={!file.path || !onOpenFile}
+              accessibilityRole="button"
+              onPress={() => file.path && onOpenFile?.(file.path)}
+            >
+              <Text style={styles.fileName} numberOfLines={1}>
+                {chatTextAttachmentName(file.name, pastedText)}
+              </Text>
+              <Text style={styles.fileMeta} numberOfLines={1}>
+                {composerFileMeta(file, t, locale)}
+              </Text>
+            </Pressable>
+            {file.path === null ? (
+              <View
+                style={styles.uploading}
+                accessibilityLabel={t(
+                  'chat.composerAttachments.uploadingFile',
+                  'Uploading {{name}}',
+                  { name: chatTextAttachmentName(file.name, pastedText) }
+                )}
+              >
+                <ActivityIndicator size="small" color={colors.onAccent} />
+              </View>
+            ) : null}
+            {onRemoveFile ? (
+              <RemoveBadge
+                label={t('chat.composerAttachments.removeFile', 'Remove {{name}}', {
+                  name: chatTextAttachmentName(file.name, pastedText)
+                })}
+                onPress={() => onRemoveFile(file.id)}
+              />
+            ) : null}
+          </View>
+        ))}
+      </ScrollView>
+      {localPreviewImage ? (
+        <MobileImageViewer
+          uri={localPreviewImage.previewUri}
+          label={imageLabel(localPreviewImage.path, t)}
+          actions={MobileImageViewerActions}
+          onClose={() => setLocalPreviewId(null)}
+        />
+      ) : null}
+    </>
   )
 }
 
 function RemoveBadge({ label, onPress }: { label: string; onPress: () => void }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
+      accessibilityRole="button"
       accessibilityLabel={label}
       style={({ pressed }) => [styles.remove, pressed && pressedStyle]}
       onPress={onPress}
-      hitSlop={8}
+      // A 44 pt target around the 20 pt badge.
+      hitSlop={12}
     >
       <X size={11} color={colors.textPrimary} strokeWidth={3} />
     </Pressable>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   strip: {
     flexGrow: 0,
     marginBottom: 10
@@ -190,10 +238,23 @@ const styles = themedStyleSheet(() => ({
     borderRadius: ITEM_RADIUS,
     backgroundColor: colors.composerControl
   },
+  thumbButton: {
+    width: THUMB_SIZE,
+    height: THUMB_SIZE,
+    borderRadius: ITEM_RADIUS,
+    overflow: 'hidden'
+  },
   thumbImage: {
     width: '100%',
     height: '100%',
     borderRadius: ITEM_RADIUS
+  },
+  thumbFallback: {
+    width: THUMB_SIZE,
+    height: THUMB_SIZE,
+    borderRadius: ITEM_RADIUS,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   fileCard: {
     height: THUMB_SIZE,

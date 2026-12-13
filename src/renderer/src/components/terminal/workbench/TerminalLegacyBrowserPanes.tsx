@@ -1,5 +1,9 @@
-import BrowserPane from '../../browser-pane/assemble-chrome/browser-workspace-pane'
+import { Suspense } from 'react'
+import { useAppStore } from '../../../store/index'
+import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { TerminalController } from './use-terminal-controller'
+
+const BrowserPane = lazy(() => import('../../browser-pane/assemble-chrome/browser-workspace-pane'))
 
 export function TerminalLegacyBrowserPanes({
   controller
@@ -10,10 +14,12 @@ export function TerminalLegacyBrowserPanes({
     activeBrowserTabId,
     activeTabType,
     activeView,
-    browserTabsByWorktree,
     renderedActiveWorktreeId,
     workspaceSurfaces
   } = controller
+  const activeWorktreeBrowserTabs = useAppStore((state) =>
+    renderedActiveWorktreeId ? state.browserTabsByWorktree[renderedActiveWorktreeId] : undefined
+  )
   return (
     <div
       className={`relative flex-1 min-h-0 overflow-hidden ${
@@ -21,9 +27,9 @@ export function TerminalLegacyBrowserPanes({
       }`}
     >
       {workspaceSurfaces.map((workspace) => {
-        const browserTabs = browserTabsByWorktree[workspace.id] ?? []
         const isVisibleWorktree =
           activeView === 'terminal' && workspace.id === renderedActiveWorktreeId
+        const browserTabs = isVisibleWorktree ? (activeWorktreeBrowserTabs ?? []) : []
         if (browserTabs.length === 0) {
           return null
         }
@@ -46,7 +52,9 @@ export function TerminalLegacyBrowserPanes({
                   }`}
                 >
                   {isBrowserActive ? (
-                    <BrowserPane browserTab={browserTab} isActive={isBrowserActive} />
+                    <Suspense fallback={null}>
+                      <BrowserPane browserTab={browserTab} isActive={isBrowserActive} />
+                    </Suspense>
                   ) : null}
                 </div>
               )

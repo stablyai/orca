@@ -38,6 +38,7 @@ export function bindRun(
   // Why: the mailboxes this call actually changed; a call that changed none notifies no one.
   const changed = new Set<string>()
   let movedLegacyMail = false
+  let coordinatorBound = false
   const runMailbox = `run:${params.runId}`
   this.db.exec('BEGIN IMMEDIATE')
   try {
@@ -200,6 +201,10 @@ export function bindRun(
           params.runId
         )
       changed.add(runMailbox)
+      coordinatorBound =
+        coordinator.terminalHandle !== null ||
+        coordinator.paneKey !== null ||
+        coordinator.orcaSessionId !== null
       this.fenceUnacknowledgedMailboxDeliveries(`run:${params.runId}`)
       const previous = runCoordinatorKey(run)
       if (
@@ -216,6 +221,7 @@ export function bindRun(
     } else if (runCoordinatorKey(run).orcaSessionId !== coordinator.orcaSessionId) {
       // Same consumer: backfill the session id omitted by an older writer.
       changed.add(runMailbox)
+      coordinatorBound = coordinator.orcaSessionId !== null
       this.db
         .prepare(
           `UPDATE runs SET coordinator_orca_session_id = ?,
@@ -236,6 +242,9 @@ export function bindRun(
     this.crewChanges.notify(
       Object.assign(new Set(['topology'] as const), { trafficAddresses: changed })
     )
+  }
+  if (coordinatorBound) {
+    this.runCoordinatorBoundListener?.(params.runId)
   }
   return this.getRun(params.runId)
 }

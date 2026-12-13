@@ -1,3 +1,18 @@
+import { Lock } from 'lucide-react'
+import { useState } from 'react'
+import { toast } from 'sonner'
+import { appStoreActions } from '@/store/actions'
+import {
+  getOrcaCloudTeamCapabilities,
+  managesUpdates
+} from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import {
+  agentCliUpdateSettingsForMode,
+  effectiveAgentCliUpdateMode,
+  agentCliPolicy,
+  type AgentCliUpdateMode
+} from '../../../../../shared/updater/agent-cli-update-mode'
+import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { useAppStore } from '@/store/index'
 import {
   getClaudeSubagentNavigationTitle,
@@ -19,7 +34,16 @@ import {
   getAgentStatusHooksDescription,
   getAgentStatusHooksTitle
 } from './behavior/agent-status-hooks-copy'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import {
+  getAgentCliUpdateCheckDescription,
+  getAgentCliUpdateCheckSearchKeywords,
+  getAgentCliUpdateCheckTitle
+} from './behavior/agent-cli-update-check-copy'
+import {
+  SettingsRow,
+  SettingsSegmentedControl,
+  SettingsSwitchRow
+} from '../form-controls/SettingsFormControls'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { AgentLaunchSettingsSection } from './launch/AgentLaunchSettingsSection'
 import {
@@ -91,6 +115,7 @@ export function AgentsPane({
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
         <AgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
+        <AgentCliUpdateCheckSetting settings={settings} />
         <SettingsSwitchRow
           label={getClaudeSubagentNavigationTitle(t)}
           description={getClaudeSubagentNavigationDescription(t)}
@@ -136,6 +161,82 @@ function AgentStatusHooksSetting({ settings, updateSettings }: AgentSettingProps
       onChange={() => updateSettings({ agentStatusHooksEnabled: !enabled })}
       ariaLabel={getAgentStatusHooksTitle(t)}
     />
+  )
+}
+
+export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps, 'settings'>) {
+  const t = useTranslate()
+  const [saving, setSaving] = useState(false)
+  const paired = isPairedWebClientWindow()
+  const policy = useAppStore((s) => agentCliPolicy(s.orcaProfileAuthStatus))
+  const veto = useAppStore((s) =>
+    managesUpdates(getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy)
+  )
+  const locked = policy !== 'member'
+  const title = getAgentCliUpdateCheckTitle(t)
+  const mode = effectiveAgentCliUpdateMode(settings, policy)
+  const description = locked ? (
+    <span className="inline-flex items-center gap-1">
+      <Lock aria-hidden className="size-3" />
+      {policy === 'pending'
+        ? t('agentCliUpdate.waiting', 'Waiting for team policy')
+        : t('agentCliUpdate.managed', 'Managed by your team')}
+    </span>
+  ) : veto ? (
+    t('agentCliUpdate.policy', 'Your team manages updates')
+  ) : mode === 'off' ? (
+    t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
+  ) : mode === 'auto' && !paired ? (
+    getAgentCliUpdateCheckDescription(t)
+  ) : (
+    t('agentCliUpdate.remindHelp', 'Show a reminder when updates are available')
+  )
+  const labels = {
+    off: t('settings.automaticUpdates.modeOff', 'Off'),
+    remind: t('agentCliUpdate.remind', 'Update reminder'),
+    auto: t('agentCliUpdate.auto', 'Auto-update')
+  }
+  const modes: AgentCliUpdateMode[] =
+    paired && !locked ? ['off', 'remind'] : ['off', 'remind', 'auto']
+  const select = async (next: AgentCliUpdateMode) => {
+    if (locked || agentCliPolicy(useAppStore.getState().orcaProfileAuthStatus) !== 'member') {
+      return
+    }
+    setSaving(true)
+    try {
+      await appStoreActions.updateSettingsOrThrow(
+        paired ? { checkAgentCliUpdates: next !== 'off' } : agentCliUpdateSettingsForMode(next)
+      )
+    } catch {
+      toast.error(t('settings.automaticUpdates.saveFailed', 'Could not save automatic updates.'))
+    }
+    setSaving(false)
+  }
+  return (
+    <SearchableSetting
+      title={title}
+      description={getAgentCliUpdateCheckDescription(t)}
+      keywords={getAgentCliUpdateCheckSearchKeywords()}
+    >
+      <SettingsRow
+        label={title}
+        description={description}
+        control={
+          <SettingsSegmentedControl<AgentCliUpdateMode>
+            size="sm"
+            wrap
+            ariaLabel={title}
+            value={paired && !locked && mode === 'auto' ? 'remind' : mode}
+            onChange={select}
+            options={modes.map((value) => ({
+              value,
+              label: labels[value],
+              disabled: locked || saving || (value === 'auto' && veto)
+            }))}
+          />
+        }
+      />
+    </SearchableSetting>
   )
 }
 

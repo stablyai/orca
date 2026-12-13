@@ -16,13 +16,14 @@ import { useAppStore } from '@/store/index'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
-import { getTaskPresetQuery } from '../../../../../shared/work-items/task-preset-query'
+import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-github-search'
 import {
   normalizeVisibleTaskProviders,
   restoreAvailableDefaultTaskProvider,
   resolveVisibleTaskProvider
 } from '../../../../../shared/work-items/task-providers'
 import { localPreflightContextKey } from '../../../runtime/hosts/preflight/local-preflight-context-key'
+import { appStoreActions } from '@/store/actions'
 
 function HideTaskSidebarMenu({ onHide }: { onHide: () => void }): React.JSX.Element {
   const t = useTranslate()
@@ -59,8 +60,8 @@ function TaskProviderShortcut({
 
 export function SidebarTaskNavButton(): React.JSX.Element | null {
   const t = useTranslate()
-  const openTaskPage = useAppStore((s) => s.openTaskPage)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const openTaskPage = appStoreActions.openTaskPage
+  const updateSettings = appStoreActions.updateSettings
   const activeView = useAppStore((s) => s.activeView)
   const repos = useAppStore((s) => s.repos)
   const repoMap = useRepoMap()
@@ -70,16 +71,18 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
   const preflightStatus = useAppStore((s) => s.preflightStatus)
   const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
   const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
   )
   const linearStatus = useAppStore((s) => s.linearStatus)
   const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
-  const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
-  const prefetchWorkItems = useAppStore((s) => s.prefetchWorkItems)
+  const checkLinearConnection = appStoreActions.checkLinearConnection
+  const prefetchWorkItems = appStoreActions.prefetchWorkItems
   const activeRepoId = useAppStore((s) => s.activeRepoId)
-  const defaultTaskViewPreset = useAppStore((s) => s.settings?.defaultTaskViewPreset ?? 'all')
+  const landingTaskQuery = useAppStore((s) =>
+    getGitHubLandingQuery(s.taskResumeState, s.settings?.defaultTaskViewPreset)
+  )
   const preferredVisibleTaskProviders = React.useMemo(
     () => normalizeVisibleTaskProviders(rawVisibleTaskProviders),
     [rawVisibleTaskProviders]
@@ -131,21 +134,9 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
     const activeGitRepo = activeRepo && isGitRepoKind(activeRepo) ? activeRepo : null
     const firstGitRepo = activeGitRepo ?? repos.find((r) => isGitRepoKind(r))
     if (firstGitRepo?.path) {
-      prefetchWorkItems(
-        firstGitRepo.id,
-        firstGitRepo.path,
-        PER_REPO_FETCH_LIMIT,
-        getTaskPresetQuery(defaultTaskViewPreset)
-      )
+      prefetchWorkItems(firstGitRepo.id, firstGitRepo.path, PER_REPO_FETCH_LIMIT, landingTaskQuery)
     }
-  }, [
-    activeRepoId,
-    defaultTaskViewPreset,
-    prefetchWorkItems,
-    repoMap,
-    repos,
-    resolvedDefaultTaskSource
-  ])
+  }, [activeRepoId, landingTaskQuery, prefetchWorkItems, repoMap, repos, resolvedDefaultTaskSource])
 
   const hideTasksButton = React.useCallback(() => {
     void updateSettings({ showTasksButton: false })

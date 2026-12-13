@@ -18,9 +18,13 @@ import { isLocalHookConnectionId } from '../../../../../shared/agent-hook-listen
 import type { DispatchContextRow } from '../orchestration-records'
 import type { WorkerTerminalResourceRow } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../orchestration-db'
-import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
+import {
+  DISPATCH_CONTEXT_COLUMN_LIST,
+  WORKER_TERMINAL_RESOURCE_COLUMN_LIST
+} from '../row-column-lists'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { OrchestrationError } from '../../orchestration-error'
 
 /** The conversation a closed terminal worker reopens in, as the resume path takes it. */
 export type WorkerResumeSession = {
@@ -42,6 +46,20 @@ export function getFollowUpDispatch(
       `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts WHERE follow_up_of_dispatch_id = ?`
     )
     .get(dispatchId) as DispatchContextRow | undefined
+}
+
+export function assertWorkerFollowUpUnclaimed(
+  db: Pick<OrchestrationDb, 'db'>,
+  dispatchId: string
+): void {
+  const claimed = getFollowUpDispatch(db, dispatchId)
+  if (claimed) {
+    throw new OrchestrationError(
+      'follow_up_claimed',
+      `Dispatch ${dispatchId} already continues as Dispatch ${claimed.id}.`,
+      { followUpDispatchId: claimed.id }
+    )
+  }
 }
 
 /** Whether a report's task id names a Task from earlier in its Dispatch's follow-up chain, which a
@@ -277,10 +295,10 @@ export function findHeldWorkerResourceForPane(
   db: OrchestrationDb,
   paneKey: string
 ): WorkerTerminalResourceRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table is exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
   return db.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST}, process_boot_id FROM worker_terminal_resources
         WHERE pane_key = ? AND ownership_state != 'released' ORDER BY updated_at DESC LIMIT 1`
     )
     .get(paneKey) as WorkerTerminalResourceRow | undefined

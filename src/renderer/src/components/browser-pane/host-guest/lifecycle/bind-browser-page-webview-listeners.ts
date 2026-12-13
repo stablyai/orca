@@ -1,3 +1,7 @@
+import {
+  takeKagiPrivateInitialNavigation,
+  discardKagiPrivateInitialNavigation
+} from '@/lib/kagi-private-initial-navigation'
 import { useAppStore } from '@/store/index'
 import {
   browserGuestPreservesRequestedDocument,
@@ -11,6 +15,8 @@ import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser
 import { parkBrowserPageViewport } from '../viewport/browser-page-viewport'
 import { subscribeBrowserSystemResume } from '../recovery/browser-system-resume'
 import {
+  BROWSER_GUEST_DISCARDED,
+  BROWSER_GUEST_LOST_DURING_DISCARD,
   isBrowserPageRendererRecoveryPending,
   moveFocusToRendererBeforeWebviewDetach
 } from '../webview-registry'
@@ -154,6 +160,13 @@ export function bindBrowserPageWebviewListeners({
   webview.addEventListener('dom-ready', handleDomReady)
   webview.addEventListener('render-process-gone', guestRecovery.recoverRenderer)
   webview.addEventListener('destroyed', handleGuestDestroyed)
+  webview.addEventListener(BROWSER_GUEST_LOST_DURING_DISCARD, guestRecovery.recoverRenderer)
+  const restoreVisibleDiscard = (): void => {
+    if (isPaintableRef.current) {
+      setGuestRecoveryGeneration((generation) => generation + 1)
+    }
+  }
+  webview.addEventListener(BROWSER_GUEST_DISCARDED, restoreVisibleDiscard)
   webview.addEventListener('focus', dismissAddressBarSuggestions)
   webview.addEventListener('did-start-navigation', handleDidStartNavigation)
   webview.addEventListener('did-redirect-navigation', handleDidRedirectNavigation)
@@ -225,12 +238,17 @@ export function bindBrowserPageWebviewListeners({
     // Why: set src only after listeners attach so a fast localhost failure isn't missed.
     const initialUrl =
       normalizeBrowserGuestSrc(initialBrowserUrlRef.current) ?? ORCA_BROWSER_BLANK_URL
+    const navigationUrl = takeKagiPrivateInitialNavigation(
+      browserTabId,
+      browserTabUrlRef.current,
+      initialUrl
+    )
     lastKnownWebviewUrlRef.current = initialUrl
     webview.dataset.orcaAttachPending = 'true'
     startBrowserPageDeferredAttach({
       webview,
       browserTabId,
-      initialUrl,
+      initialUrl: navigationUrl,
       lastKnownWebviewUrlRef,
       onFailed: () => guestRecovery.recoverRenderer()
     })
@@ -248,11 +266,18 @@ export function bindBrowserPageWebviewListeners({
   return () => {
     webview.removeEventListener('did-finish-load', attachedNavigationReady)
     webview.removeEventListener('did-fail-load', attachedNavigationReady)
+    // A parked page still waiting to attach opens its latest address when main answers; keep the
+    // private request it queued for that. Close and purge discard it, and it expires on its own.
+    if (!isBrowserPageAttachWaiting(webview)) {
+      discardKagiPrivateInitialNavigation(browserTabId)
+    }
     unsubscribeMetadata()
     webview.removeEventListener('did-attach', handleDidAttach)
     webview.removeEventListener('dom-ready', handleDomReady)
     webview.removeEventListener('render-process-gone', guestRecovery.recoverRenderer)
     webview.removeEventListener('destroyed', handleGuestDestroyed)
+    webview.removeEventListener(BROWSER_GUEST_LOST_DURING_DISCARD, guestRecovery.recoverRenderer)
+    webview.removeEventListener(BROWSER_GUEST_DISCARDED, restoreVisibleDiscard)
     webview.removeEventListener('focus', dismissAddressBarSuggestions)
     webview.removeEventListener('did-start-navigation', handleDidStartNavigation)
     webview.removeEventListener('did-redirect-navigation', handleDidRedirectNavigation)

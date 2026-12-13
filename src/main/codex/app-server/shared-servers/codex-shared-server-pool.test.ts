@@ -4,7 +4,6 @@ import {
   codexConnectionOpener,
   opensSharedCodexServer
 } from '../../structured/acquisition/codex-structured-connection-opener'
-import { spawnCodexAppServerConnection } from '../codex-app-server-connection'
 import { chat, fakeCodex, launch, startThread } from './codex-shared-server-pool-fixture'
 import { field } from './codex-shared-server-frames'
 import {
@@ -306,9 +305,11 @@ describe('shared Codex app-servers', () => {
     const connA = await pool.open(launch(), chat().handlers, { sessionId: 'a', skillRoots: [] })
     await pool.open(launch(), chat().handlers, { sessionId: 'b', skillRoots: [] })
     const threadA = await startThread(connA)
-    await expect(
-      connA.request('turn/start', { threadId: threadA, timesOut: true })
-    ).rejects.toThrow()
+    const timedOut = connA
+      .request('turn/start', { threadId: threadA, hang: true })
+      .catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await timedOut).toBeInstanceOf(Error)
     const firstClose = connA.close()
     await vi.advanceTimersByTimeAsync(20_000)
     await expect(firstClose).resolves.toBe(false)
@@ -525,18 +526,22 @@ describe('shared Codex app-servers', () => {
   })
 
   it('never shares a server with the switch off, for a custom Codex command, or on Windows', () => {
-    const opener = codexConnectionOpener({ sharedServers: () => true }, 's', {
-      customCommand: true
-    })
-    expect(opener).toBe(spawnCodexAppServerConnection)
+    const sharingOn = { sharedServers: () => true }
+    // On macOS and Linux the chat's own server is relayed on purpose; it is never a shared one.
+    for (const platform of ['linux', 'darwin', 'win32'] as const) {
+      const opener = codexConnectionOpener(sharingOn, 's', { customCommand: true }, {}, platform)
+      expect(opensSharedCodexServer(opener)).toBe(false)
+    }
     // Windows can't attribute a process to one chat, so a shared server's Stop couldn't prove it.
     const pool = () => ({ open: () => Promise.reject(new Error('shared')) })
-    expect(codexConnectionOpener({ sharedServers: () => true }, 's', {}, {}, 'win32', pool)).toBe(
-      spawnCodexAppServerConnection
-    )
-    expect(codexConnectionOpener({ sharedServers: () => false }, 's', {}, {}, 'linux')).toBe(
-      spawnCodexAppServerConnection
-    )
+    expect(
+      opensSharedCodexServer(codexConnectionOpener(sharingOn, 's', {}, {}, 'win32', pool))
+    ).toBe(false)
+    expect(
+      opensSharedCodexServer(
+        codexConnectionOpener({ sharedServers: () => false }, 's', {}, {}, 'linux')
+      )
+    ).toBe(false)
   })
 
   it("marks a shared opener, so a chat's recovery never signals the server it shares", () => {

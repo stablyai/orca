@@ -1,0 +1,92 @@
+diff --git a/out/AppImageUpdater.js b/out/AppImageUpdater.js
+index 452e93f..ae536ad 100644
+--- a/out/AppImageUpdater.js
++++ b/out/AppImageUpdater.js
+@@ -77,8 +77,6 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
+         if (!path.isAbsolute(appImageFile) || appImageFile.includes("\0")) {
+             throw (0, builder_util_runtime_1.newError)(`APPIMAGE env is not a valid absolute path: "${appImageFile}"`, "ERR_UPDATER_OLD_FILE_NOT_FOUND");
+         }
+-        // https://stackoverflow.com/a/1712051/1910191
+-        (0, fs_1.unlinkSync)(appImageFile);
+         let destination;
+         const existingBaseName = path.basename(appImageFile);
+         const installerPath = this.installerPath;
+@@ -95,8 +93,29 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
+         else {
+             destination = path.join(path.dirname(appImageFile), path.basename(installerPath));
+         }
+-        (0, child_process_1.execFileSync)("mv", ["-f", installerPath, destination]);
++        // Orca: replace destination atomically via same-dir rename(2) instead of unlink+mv so inotify
++        // watchers (AppImageLauncher / appimaged) do not see IN_DELETE and remove the .desktop entry (#22540).
++        const stagedPath = path.join(path.dirname(destination), `.${path.basename(destination)}.update-${process.pid}`);
++        try {
++            (0, child_process_1.execFileSync)("mv", ["-f", installerPath, stagedPath]);
++            (0, fs_1.renameSync)(stagedPath, destination);
++        }
++        catch (error) {
++            try {
++                (0, fs_1.unlinkSync)(stagedPath);
++            }
++            catch {
++                // ignore cleanup errors if staging failed before creating stagedPath
++            }
++            throw error;
++        }
+         if (destination !== appImageFile) {
++            try {
++                (0, fs_1.unlinkSync)(appImageFile);
++            }
++            catch {
++                // ignore if the old versioned AppImage was already removed
++            }
+             this.emit("appimage-filename-updated", destination);
+         }
+         const env = {
+@@ -104,8 +123,34 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
+             APPIMAGE_SILENT_INSTALL: "true",
+         };
+         if (options.isForceRunAfter) {
++            // Orca: keep the launch data root (stablyai/orca#53161); Chromium reads only the --user-data-dir=PATH form.
++            const userDataDir = require("electron").app.commandLine.getSwitchValue("user-data-dir");
++            const relaunchArgs = userDataDir ? [`--user-data-dir=${userDataDir}`] : [];
++            // Orca: wait for Linux to reparent the launcher when the old Electron process exits,
++            // so the replacement cannot lose the single-instance lock during quit cleanup.
++            // The ~30 s cap (300 x 0.1 s) must stay above Orca's UPDATE_INSTALL_EXIT_TIMEOUT_MS exit watchdog.
++            const waitForOldProcess = [
++                "remaining=300",
++                "while :; do",
++                "  [ -r /proc/self/stat ] || break",
++                "  IFS= read -r stat < /proc/self/stat || break",
++                "  stat=${stat##*) }",
++                "  stat=${stat#* }",
++                '  [ "${stat%% *}" = "$1" ] || break',
++                '  [ "$remaining" -gt 0 ] || break',
++                "  if sleep 0.1 2>/dev/null; then",
++                "    remaining=$((remaining - 1))",
++                "  elif sleep 1 2>/dev/null; then",
++                "    remaining=$((remaining - 10))",
++                "  else",
++                "    break",
++                "  fi",
++                "done",
++                "shift",
++                'exec "$@"',
++            ].join("\n");
+             // eslint-disable-next-line @typescript-eslint/no-floating-promises
+-            this.spawnLog(destination, [], env);
++            this.spawnLog("/bin/sh", ["-c", waitForOldProcess, "orca-appimage-update", String(process.pid), destination, ...relaunchArgs], env);
+         }
+         else {
+             env.APPIMAGE_EXIT_AFTER_INSTALL = "true";
+diff --git a/out/windowsExecutableCodeSignatureVerifier.js b/out/windowsExecutableCodeSignatureVerifier.js
+index c9a579e..f1eefdb 100644
+--- a/out/windowsExecutableCodeSignatureVerifier.js
++++ b/out/windowsExecutableCodeSignatureVerifier.js
+@@ -16,6 +16,7 @@ function preparePowerShellExec(command, timeout) {
+     const options = {
+         shell: true,
+         timeout,
++        windowsHide: true,
+     };
+     return [executable, args, options];
+ }

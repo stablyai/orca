@@ -1,5 +1,9 @@
+import { realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import {
+  observeResolvedFilePath,
+  observeResolvedFilePathError
+} from '../../../filesystem/file-content-observation'
 import { applyCodexDaemonOverride } from '../shared-server/codex-daemon-socket-path-guard'
 import { normalizeDeprecatedCodexHookFeatureFlag } from '../toml/config-toml-deprecated-hook-flag'
 import { stripRuntimeOwnedTomlSections } from '../toml/config-toml-runtime-owned-sections'
@@ -7,46 +11,59 @@ import {
   rebaseBundledMarketplaceSources,
   rewriteRelativePathConfigValues
 } from './codex-config-path-reference-rewrite'
+import type { ResolvedCodexHome } from '../../trust/identity/codex-trust-identity'
+import type { CodexConfigMirrorHomes } from './codex-config-mirror-merge'
 
 // How ~/.codex/config.toml is prepared before the managed mirror merges it.
 
-export function resolveCodexConfigMirrorSourceDirectory(
-  systemHomePath: string,
-  systemConfigDir?: string
-): string {
-  return (
-    systemConfigDir ??
-    parseWslUncPath(systemHomePath)?.linuxPath ??
-    dirname(join(systemHomePath, 'config.toml'))
-  )
+// Resolved once per pass so the merge itself stays pure string work.
+export function resolveCodexConfigMirrorHomes(homes: {
+  systemHomePath: string
+  runtimeHomePath: string
+}): CodexConfigMirrorHomes {
+  return {
+    system: resolveCodexHomeRealPath(dirname(join(homes.systemHomePath, 'config.toml'))),
+    runtime: resolveCodexHomeRealPath(homes.runtimeHomePath)
+  }
+}
+
+function resolveCodexHomeRealPath(path: string): ResolvedCodexHome {
+  try {
+    return {
+      path,
+      realPath: observeResolvedFilePath('marketplace-home', path, realpathSync.native(path))
+    }
+  } catch (error) {
+    observeResolvedFilePathError('marketplace-home', path, error)
+    return { path, realPath: observeResolvedFilePath('marketplace-home', path, path) }
+  }
 }
 
 export function prepareSystemConfigForRuntimeMirror(
   config: string,
-  systemConfigDir: string,
-  runtimeHomePath?: string
+  systemHome: ResolvedCodexHome,
+  resourceLinkHome?: ResolvedCodexHome
 ): string {
   const prepared = rewriteRelativePathConfigValues(
     normalizeDeprecatedCodexHookFeatureFlag(config),
-    systemConfigDir
+    systemHome.path
   )
-  // WSL guest homes do not receive host resource links.
-  return runtimeHomePath && !parseWslUncPath(runtimeHomePath)
-    ? rebaseBundledMarketplaceSources(prepared, systemConfigDir, runtimeHomePath)
+  // WSL guest homes (passed without a runtime home) do not receive host resource links.
+  return resourceLinkHome
+    ? rebaseBundledMarketplaceSources(prepared, systemHome, resourceLinkHome)
     : prepared
 }
 
 // Install re-keys user-hook trust; plugin/project trust carries unchanged.
-// WSL systemConfigDir must name the Linux-side config directory.
 export function prepareSystemConfigForFreshRuntimeMirror(
   config: string,
-  systemConfigDir: string,
-  runtimeHomePath?: string
+  systemHome: ResolvedCodexHome,
+  resourceLinkHome?: ResolvedCodexHome
 ): string {
   return stripRuntimeOwnedTomlSections(
-    prepareSystemConfigForRuntimeMirror(config, systemConfigDir, runtimeHomePath),
+    prepareSystemConfigForRuntimeMirror(config, systemHome, resourceLinkHome),
     new Set(),
-    { systemHomeDir: systemConfigDir, runtimeHookTrustKeys: new Set() }
+    { systemHome, runtimeHookTrustKeys: new Set() }
   )
 }
 

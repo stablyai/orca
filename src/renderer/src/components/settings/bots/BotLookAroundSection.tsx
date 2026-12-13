@@ -57,7 +57,12 @@ function lastLookedText(state: UpNextState | undefined, count: number): string {
   return [
     formatAutomationDateTime(state.lastLookedAt),
     translate('settings.bots.lookAround.took', 'took {{value}} min', { value: minutes }),
-    translate('settings.bots.lookAround.suggestions', '{{value}} suggestions', { value: count })
+    translate('settings.bots.lookAround.suggestions', '{{count}} suggestions', {
+      count,
+      // Plugin packs written before the plural keys still fall back to the old `{{value}}` copy.
+      value: count,
+      defaultValue_one: '{{count}} suggestion'
+    })
   ].join(' · ')
 }
 

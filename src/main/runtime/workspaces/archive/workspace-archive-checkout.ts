@@ -9,8 +9,11 @@ import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-lis
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { addSparseWorktree } from '../../../git/worktrees/creation/worktree-sparse-add'
-import { localBranchExists } from '../../../git/worktrees/removal/worktree-removal'
-import { pruneGitWorktrees } from '../../../git/worktrees/removal/worktree-prune-guard'
+import {
+  localBranchExists,
+  removeMissingWorktreeRegistration
+} from '../../../git/worktrees/removal/worktree-removal'
+import { staleExistingWorktreeGuidance } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import {
   gitExecOptions,
   normalizeLocalBranchRef
@@ -22,9 +25,13 @@ import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-i
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import { resolveWorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
+import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { findPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
+import {
+  isLocalRuntimeWorktreePathMissing,
+  runtimePathExists
+} from '../catalog/runtime-worktree-filesystem'
 import type {
   RemoveManagedWorktreeOptions,
   RuntimeWorktreeRemovalTarget
@@ -47,10 +54,16 @@ export async function resolveArchivableCheckout(
   if (findPendingWorktreeRemovalConflict(repo.path, { worktreePath: target.path })) {
     throw new Error('This workspace is already being deleted.')
   }
-  const registered = (
-    await listWorktreesStrict(repo.path, getLocalProjectWorktreeGitOptions(store, repo))
-  ).find((worktree) => areWorktreePathsEqual(worktree.path, target.path))
-  if (!registered || registered.isMainWorktree || !(await runtimePathExists(target.path))) {
+  const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
+  const registered = (await listWorktreesStrict(repo.path, gitOptions)).find((worktree) =>
+    areWorktreePathsEqual(worktree.path, target.path)
+  )
+  if (
+    !registered ||
+    registered.isMainWorktree ||
+    !(await runtimePathExists(target.path)) ||
+    (await readCheckoutMarkerState(registered.path, gitOptions)).kind !== 'file'
+  ) {
     throw new Error('Only a linked Git worktree that is still on disk can be archived.')
   }
   if (!normalizeLocalBranchRef(registered.branch)) {
@@ -103,11 +116,22 @@ export function archiveMarkStep(
 export async function unmarkArchiveIfCheckoutRemains(
   store: RuntimeStore,
   target: RuntimeWorktreeRemovalTarget,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  options?: { checkoutKnownPresent?: boolean }
 ): Promise<void> {
-  const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
   const mark = readWorktreeMetaForHost(store, target.id, hostId)?.archivedCheckout
-  if (owner.kind !== 'resolved' || !mark) {
+  if (!mark) {
+    return
+  }
+  if (options?.checkoutKnownPresent) {
+    store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId }), {
+      isArchived: mark.wasArchived === true,
+      archivedCheckout: undefined
+    })
+    return
+  }
+  const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
+  if (owner.kind !== 'resolved') {
     return
   }
   const registered = await listWorktreesStrict(
@@ -133,11 +157,15 @@ export async function recreateArchivedCheckout(
   const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   let registered = await listWorktreesStrict(repo.path, gitOptions)
   let atPath = registered.find((worktree) => areWorktreePathsEqual(worktree.path, path))
-  if (atPath && (atPath.prunable || !(await runtimePathExists(path)))) {
-    // A registration whose folder is gone would block `worktree add`; Git drops it on prune.
-    await pruneGitWorktrees({ cwd: repo.path, ...gitOptions })
-    registered = await listWorktreesStrict(repo.path, gitOptions)
-    atPath = registered.find((worktree) => areWorktreePathsEqual(worktree.path, path))
+  if (atPath) {
+    if (await isLocalRuntimeWorktreePathMissing(atPath.path, gitOptions)) {
+      // A registration whose folder is gone would block `worktree add`; unregister only this path.
+      await removeMissingWorktreeRegistration(repo.path, atPath.path, gitOptions)
+      registered = await listWorktreesStrict(repo.path, gitOptions)
+      atPath = registered.find((worktree) => areWorktreePathsEqual(worktree.path, path))
+    } else if (atPath.prunable) {
+      throw new Error(staleExistingWorktreeGuidance(atPath.path))
+    }
   }
   if (atPath) {
     if (normalizeLocalBranchRef(atPath.branch) !== branch) {

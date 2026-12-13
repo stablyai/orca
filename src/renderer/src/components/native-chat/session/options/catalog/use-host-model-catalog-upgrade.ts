@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MutableRefObject
+} from 'react'
 import {
   readAgentSessionUnavailable,
   type AgentSessionUnavailable
@@ -11,8 +18,13 @@ import {
   type StructuredAgentSessionOptionState
 } from '../../../../../../../shared/agent-session/options/structured-agent-session-options'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useAppStore } from '@/store/index'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { recordHostModelCatalogSnapshot } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
+import {
+  readAntigravityChatCatalogVersion,
+  subscribeAntigravityChatSignIns
+} from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
 import {
   structuredAgentSessionHostKey,
   useStructuredAgentSessionHostCapabilityState
@@ -24,6 +36,8 @@ import {
 } from '../../../../../../../shared/agent-session/options/model-catalog/host-model-listing-waits'
 import { usesModelSpecificAcpEfforts } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+
+const subscribeToNothing = (): (() => void) => () => {}
 
 /** Warm visible chats from the host catalog and share one listing wait per chat. Recheck held unavailability on agent changes, focus and turn edges. */
 export function useHostModelCatalogUpgrade(args: {
@@ -79,11 +93,42 @@ export function useHostModelCatalogUpgrade(args: {
     recordsNewChat.current = newLaunch && args.hasTurn !== true
   }, [args.receiveCatalog, newLaunch, args.hasTurn])
   const waitKey = `${structuredAgentSessionHostKey(target)}\u0000${agent}\u0000${sessionId}`
+  // Re-read Antigravity's catalog and drop stale signed-out verdicts on sign-in or auth changes across threads.
+  const antigravityCatalogVersion = useSyncExternalStore(
+    agent === 'antigravity' && enabled ? subscribeAntigravityChatSignIns : subscribeToNothing,
+    () => (agent === 'antigravity' ? readAntigravityChatCatalogVersion(target) : 0),
+    () => 0
+  )
+  // Re-read Claude/Codex catalogs on active account switch, removal, or re-sign-in so chats at rest clear immediately.
+  const managedAccountKey = useAppStore((s) => {
+    const settings = enabled && target.kind === 'local' ? s.settings : null
+    if (!settings || (agent !== 'claude' && agent !== 'codex')) {
+      return ''
+    }
+    const id =
+      agent === 'claude'
+        ? (settings.activeClaudeManagedAccountIdsByRuntime?.host ??
+          settings.activeClaudeManagedAccountId ??
+          null)
+        : (settings.activeCodexManagedAccountIdsByRuntime?.host ??
+          settings.activeCodexManagedAccountId ??
+          null)
+    const accounts =
+      agent === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts
+    const active = id ? accounts?.find((entry) => entry.id === id) : undefined
+    return `${id ?? ''}:${active?.lastAuthenticatedAt ?? ''}`
+  })
+  const catalogVersion = `${antigravityCatalogVersion}\u0000${managedAccountKey}`
   const [verdict, setVerdict] = useState<{
     key: string
     unavailable: AgentSessionUnavailable | null
+    catalogVersion: string
   } | null>(null)
-  const unavailable = verdict?.key === waitKey ? verdict.unavailable : null
+  const unavailable =
+    verdict?.key === waitKey &&
+    !(verdict.unavailable?.reason === 'notSignedIn' && verdict.catalogVersion !== catalogVersion)
+      ? verdict.unavailable
+      : null
   const [rereads, setRereads] = useState(0)
   const recheck = useCallback(() => setRereads((count) => count + 1), [])
   // Rechecking a refused Command spawns a login shell, so focus and turn edges leave it to picker opens.
@@ -138,12 +183,20 @@ export function useHostModelCatalogUpgrade(args: {
       }
       const next = readAgentSessionUnavailable(catalog?.unavailable)
       setVerdict((current) => {
-        const shown = current?.key === waitKey ? current.unavailable : null
+        const shown =
+          current?.key === waitKey &&
+          !(
+            current.unavailable?.reason === 'notSignedIn' &&
+            current.catalogVersion !== catalogVersion
+          )
+            ? current.unavailable
+            : null
         // Retain existing reasons during listing but never newly show stale ones; the shared wait’s reply decides.
-        return JSON.stringify(shown) === JSON.stringify(next) ||
+        return (JSON.stringify(shown) === JSON.stringify(next) &&
+          current?.catalogVersion === catalogVersion) ||
           (catalog?.listingInProgress === true && next !== null)
           ? current
-          : { key: waitKey, unavailable: next }
+          : { key: waitKey, unavailable: next, catalogVersion }
       })
       // A new chat's answer is the account's a new chat pins, so the next chat starts from it.
       if (catalog && records) {
@@ -209,6 +262,7 @@ export function useHostModelCatalogUpgrade(args: {
   }, [
     activeOptionRecordRef,
     agent,
+    catalogVersion,
     enabled,
     fence,
     newLaunch,

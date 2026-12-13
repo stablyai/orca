@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
+import { redactBrowserMetadata } from '../../../shared/browser/browser-metadata-redaction'
+import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
 import { BrowserWindow } from 'electron'
 import '../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
@@ -16,7 +19,13 @@ import {
 } from '../extensions/profile-sessions/browser-extension-page-start'
 import type { ServeBrowserPageState } from '../../runtime/browser/headless/serve-browser-tab-layout'
 import { followPublicationLeasesWithFrameRate } from './offscreen-page-frame-rate'
-import { mustKeepOffscreenPage, OffscreenPageIdleClock } from './offscreen-page-idle-freeing'
+import {
+  abortAllOffscreenUnloadProbes,
+  abortOffscreenUnloadProbe,
+  OffscreenPageIdleClock,
+  probeOffscreenPageIdleFree,
+  type OffscreenFreedPage
+} from './offscreen-page-idle-freeing'
 import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from '../../window/web-contents-listener-budget'
 import { loadOffscreenPageUrl } from './offscreen-page-load'
 
@@ -28,15 +37,14 @@ const DEFAULT_VIEWPORT_HEIGHT = 800
 const OWNER_RETIREMENT_CONCURRENCY = 4
 const requestedUrlByWindow = new WeakMap<BrowserWindow, string>()
 
-type FreedPage = { worktreeId: string; entries: Electron.NavigationEntry[]; index: number }
-
 export class OffscreenBrowserBackend implements BrowserBackend {
   private readonly windowsByPageId = new Map<string, BrowserWindow>()
   // Reject creates once shutdown starts so pages cannot escape destroyAll's ownership snapshot.
   private shutdownStarted = false
   private readonly pendingOwnerRetirements = new Set<Promise<void>>()
   // A freed page's back/forward list, so waking it under the same id feels like it never left.
-  private readonly freedPages = new Map<string, FreedPage>()
+  private readonly freedPages = new Map<string, OffscreenFreedPage>()
+  private readonly unloadProbes = new Map<string, AbortController>()
   private readonly idleClock: OffscreenPageIdleClock
 
   constructor(
@@ -90,7 +98,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
         ...ORCA_BROWSER_GUEST_WEB_PREFERENCES,
         partition,
         // Reports typed form input, so Memory Saver keeps these pages as it keeps desktop ones.
-        preload: join(__dirname, 'browser-offscreen-page-preload.js'),
+        preload: join(resolveMainBundleDir(__dirname), 'browser-offscreen-page-preload.js'),
         // A hidden window on a headless display has no surface to draw into, so captures came back blank.
         offscreen: true,
         sandbox: true,
@@ -146,12 +154,14 @@ export class OffscreenBrowserBackend implements BrowserBackend {
         if (this.windowsByPageId.get(browserPageId) !== win) {
           return
         }
-        onPageNavigated({
-          worktreeId,
-          pageId: browserPageId,
-          url: win.webContents.getURL(),
-          title: win.webContents.getTitle()
-        })
+        onPageNavigated(
+          redactBrowserMetadata({
+            worktreeId,
+            pageId: browserPageId,
+            url: win.webContents.getURL(),
+            title: win.webContents.getTitle()
+          })
+        )
       }
       // Persist at navigation milestones, avoiding writes for every dynamic title update.
       win.webContents.on('did-navigate-in-page', report)
@@ -181,12 +191,18 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     const loaded = extensionsReady
       ? loadPageWhenReady(win.webContents, extensionsReady, load)
       : load()
-    void loaded.catch((error) => {
-      console.warn(
-        '[offscreen-browser] page load failed:',
-        error instanceof Error ? error.message : String(error)
-      )
-    })
+    void loaded
+      .catch((error) => {
+        console.warn(
+          '[offscreen-browser] page load failed:',
+          error instanceof Error ? error.message : String(error)
+        )
+      })
+      .finally(() => {
+        // Only a first load still held for extensions needs the submitted address; once it
+        // settles, keep no bearer token in main for the life of the window.
+        requestedUrlByWindow.set(win, redactKagiSessionToken(params.url))
+      })
 
     return { browserPageId }
   }
@@ -205,6 +221,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     // A page still holding its first load for extensions has no URL yet.
     const url = win.webContents.getURL() || (requestedUrlByWindow.get(win) ?? '')
     // Hand the id over in one synchronous step so no command finds the page missing in between.
+    abortOffscreenUnloadProbe(this.unloadProbes, browserPageId)
     this.windowsByPageId.delete(browserPageId)
     this.idleClock.untrack(browserPageId)
     this.browserManager.unregisterGuest(browserPageId, 'guest-destroyed')
@@ -246,40 +263,30 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     win: BrowserWindow,
     onIdle: () => void
   ): void {
-    if (this.windowsByPageId.get(browserPageId) !== win || win.isDestroyed()) {
-      return
-    }
-    const isSaved = this.options.isPageSaved
-    if (
-      !isSaved?.({ browserPageId, worktreeId }) ||
-      mustKeepOffscreenPage(browserPageId, win.webContents, {
-        browserManager: this.browserManager,
-        bridge: this.options.getAgentBrowserBridge?.() ?? null
-      })
-    ) {
-      this.idleClock.restart(browserPageId, win.webContents, onIdle)
-      return
-    }
-    // Tabs closed while freed never come back through this backend; drop their history here.
-    for (const [pageId, page] of this.freedPages) {
-      if (!isSaved({ browserPageId: pageId, worktreeId: page.worktreeId })) {
-        this.freedPages.delete(pageId)
-      }
-    }
-    const history = win.webContents.navigationHistory
-    this.freedPages.set(browserPageId, {
+    probeOffscreenPageIdleFree({
+      browserPageId,
       worktreeId,
-      entries: history.getAllEntries(),
-      index: history.getActiveIndex()
+      win,
+      onIdle,
+      isCurrent: () => !this.shutdownStarted && this.windowsByPageId.get(browserPageId) === win,
+      isEnabled: () => (this.options.idleFreeMs?.() ?? 0) > 0,
+      isSaved: this.options.isPageSaved,
+      browserManager: this.browserManager,
+      bridge: this.options.getAgentBrowserBridge?.() ?? null,
+      freedPages: this.freedPages,
+      unloadProbes: this.unloadProbes,
+      idleClock: this.idleClock,
+      releasePage: (pageId) => {
+        void this.releasePage(pageId, 'guest-destroyed')
+      }
     })
-    // Downloads outlive the page, as they do when its renderer dies.
-    void this.releasePage(browserPageId, 'guest-destroyed')
   }
 
   private async releasePage(
     browserPageId: string,
     reason: 'page-closed' | 'guest-destroyed'
   ): Promise<void> {
+    abortOffscreenUnloadProbe(this.unloadProbes, browserPageId)
     const win = this.windowsByPageId.get(browserPageId)
     this.windowsByPageId.delete(browserPageId)
     this.idleClock.untrack(browserPageId)
@@ -314,6 +321,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
 
   async destroyAll(): Promise<void> {
     this.shutdownStarted = true
+    abortAllOffscreenUnloadProbes(this.unloadProbes)
     const pageIds = [...this.windowsByPageId.keys()]
     await mapSettledWithConcurrency(pageIds, OWNER_RETIREMENT_CONCURRENCY, (pageId) =>
       this.closeTab(pageId)

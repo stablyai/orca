@@ -9,6 +9,7 @@ import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { getAccountsMiniMaxRowKeywords } from '../accounts-minimax-search'
 import { UnsealedCredentialNotice } from '../../../provider-accounts/UnsealedCredentialNotice'
 import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { MiniMaxCredentialsModel } from './use-minimax-credentials'
@@ -150,7 +151,7 @@ export function MiniMaxCredentials({
           'auto.components.settings.AccountsPane.33bba5ad83',
           'Paste your MiniMax session cookie for local rate-limit fetching.'
         )}
-        keywords={['minimax', 'cookie', 'session', 'rate limit', 'status bar']}
+        keywords={getAccountsMiniMaxRowKeywords().cookie}
         className="space-y-2 py-3"
       >
         <div className="flex items-center justify-between gap-2">
@@ -275,7 +276,7 @@ export function MiniMaxCredentials({
                 { host: host.label }
               )
         }
-        keywords={['minimax', 'api', 'key', 'cn', 'china', 'bearer', 'rate limit']}
+        keywords={getAccountsMiniMaxRowKeywords().apiKey}
         className="space-y-2 py-3"
       >
         <div className="flex items-center justify-between gap-2">

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
 import { onOnboardingReopened } from '../../components/onboarding/show-onboarding-event'
 import { shouldShowOnboarding } from '../../components/onboarding/should-show-onboarding'
 import {
@@ -17,6 +16,7 @@ import { useAppStore } from '../../store/index'
 import { isWebClientLocation } from '../platform/web-client-location'
 import { useBotsEnabled, useHasBot } from '../../lib/bot-catalog'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
+import { appStoreActions } from '@/store/actions'
 
 export type OnboardingGate = ReturnType<typeof useOnboardingAndFeatureTips>
 
@@ -36,16 +36,16 @@ export function useOnboardingAndFeatureTips() {
   const featureInteractions = useAppStore((s) => s.featureInteractions)
   const chatUiLaunchTipVariant = useAppStore((s) => s.chatUiLaunchTipVariant)
   const contextualToursAutoEligible = useAppStore((s) => s.contextualToursAutoEligible)
-  const hasBot = useHasBot(useBotsEnabled() && !isWebClientLocation())
-  const actions = useAppStore(
-    useShallow((s) => ({
-      openModal: s.openModal,
-      markFeatureTipsSeen: s.markFeatureTipsSeen,
-      setChatUiLaunchTipVariant: s.setChatUiLaunchTipVariant,
-      setContextualToursAutoEligible: s.setContextualToursAutoEligible,
-      setContextualToursOnboardingVisible: s.setContextualToursOnboardingVisible
-    }))
-  )
+  const botsEnabled = useBotsEnabled()
+  const needsBotTipCheck =
+    botsEnabled &&
+    !isWebClientLocation() &&
+    persistedUIReady &&
+    onboardingLoaded &&
+    !shouldShowOnboarding(onboarding) &&
+    !featureTipsSeenIds.includes('bots-teammate')
+  const hasBot = useHasBot(needsBotTipCheck)
+  const actions = appStoreActions
 
   const applyStartupOnboardingState = useCallback((state: OnboardingState): void => {
     setOnboarding(state)
@@ -133,7 +133,8 @@ export function useOnboardingAndFeatureTips() {
       promptedThisSession: promptedThisSessionRef.current,
       settings,
       suppressedByOnboardingThisSession: suppressedByOnboardingThisSessionRef.current,
-      webClient: isWebClientLocation()
+      webClient: isWebClientLocation(),
+      botsEnabled
     })
 
     if (featureTipsDecision.kind === 'suppress-for-onboarding') {
@@ -177,6 +178,7 @@ export function useOnboardingAndFeatureTips() {
   }, [
     activeModal,
     actions,
+    botsEnabled,
     chatUiLaunchTipVariant,
     featureTipCliInstalled,
     featureInteractions,

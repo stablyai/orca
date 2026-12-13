@@ -1,12 +1,25 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import {
+  effectiveAgentCliUpdateMode,
+  agentCliPolicy
+} from '../../../../shared/updater/agent-cli-update-mode'
+import type { AppState } from '@/store/types'
 import { Suspense, type JSX } from 'react'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
-import { AgentCliUpdateCard } from '../../components/agent-cli-update/AgentCliUpdateCard'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { CodexSharedSettingsNoticeCard } from '../../components/terminal-pane/provider-notices/codex-settings/CodexSharedSettingsNoticeCard'
 import { NotificationCardStack } from '../../components/notifications/NotificationCardStack'
 import { StarNagCard } from '../../components/star-nag/StarNagCard'
 import { WorkspaceCleanupRunCard } from '../../components/workspace-cleanup/removal/run/WorkspaceCleanupRunCard'
+import { isWorkspaceSidebarVisible } from '../../components/app-rail/app-rail-layout'
 import { OverlayBoundary } from './app-root-surface-boundaries'
+import { useAppStore } from '../../store/index'
+
+const AgentCliUpdateCard = lazy(() =>
+  import('../../components/agent-cli-update/AgentCliUpdateCard').then((module) => ({
+    default: module.AgentCliUpdateCard
+  }))
+)
 
 const ChatUiHereCornerCard = lazy(() =>
   import('../../components/feature-tips/ChatUiHereCornerCard').then((module) => ({
@@ -24,8 +37,31 @@ const UnexpectedSignoutCard = lazy(() =>
   }))
 )
 
-// Temporarily disabled while fixing a bug where the card can stay stuck open.
-const AGENT_CLI_UPDATE_CARD_ENABLED = false
+// The CLI invitation is independent of the app updater's sidebar pill.
+function agentCliCardGate({ agentCliUpdates, settings, orcaProfileAuthStatus }: AppState) {
+  if (!agentCliUpdates.size) {
+    return null
+  }
+  const policy = agentCliPolicy(orcaProfileAuthStatus)
+  const mode = effectiveAgentCliUpdateMode(settings, policy)
+  if (mode === 'off') {
+    return null
+  }
+  const local = agentCliUpdates.get('')
+  if (
+    local &&
+    settings &&
+    settings.agentCliUpdateMode === undefined &&
+    policy === 'member' &&
+    mode === 'remind' &&
+    !local.runs.claude &&
+    !isPairedWebClientWindow() &&
+    window.api?.agentCliAutoUpdate
+  ) {
+    return settings.agentCliAutoUpdatePromptSeen ? 'seen' : 'invite'
+  }
+  return 'standard'
+}
 
 /** The bottom-right notification stack and every card that shares it. */
 export function AppNotificationCards({
@@ -39,6 +75,13 @@ export function AppNotificationCards({
   chatUiHereCornerCardOpen: boolean
   onChatUiHereCornerCardClose: () => void
 }): JSX.Element {
+  // Keep the lazy card chunk unloaded until a host has CLI update state.
+  const cliCard = useAppStore(agentCliCardGate)
+  const suppressStandardCliToast = useAppStore(
+    (s) => s.statusBarVisible || isWorkspaceSidebarVisible(activeView, s.sidebarOpen, s.settings)
+  )
+  const mountCliCard = cliCard !== null && (!suppressStandardCliToast || cliCard !== 'standard')
+
   return (
     <NotificationCardStack>
       {chatUiHereCornerCardOpen ? (
@@ -48,10 +91,12 @@ export function AppNotificationCards({
           </OverlayBoundary>
         </Suspense>
       ) : null}
-      {AGENT_CLI_UPDATE_CARD_ENABLED ? (
-        <OverlayBoundary boundaryId="overlay.agent-cli-update-card" resetKey={activeView}>
-          <AgentCliUpdateCard />
-        </OverlayBoundary>
+      {mountCliCard && cliCard ? (
+        <Suspense fallback={null}>
+          <OverlayBoundary boundaryId="overlay.agent-cli-update-card" resetKey={activeView}>
+            <AgentCliUpdateCard gate={cliCard} inviteOnly={suppressStandardCliToast} />
+          </OverlayBoundary>
+        </Suspense>
       ) : null}
       {shouldMountUpdateCard ? (
         <Suspense fallback={null}>

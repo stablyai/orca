@@ -13,6 +13,8 @@ export type ServerEntry = {
   contactGeneration: number
   /** Null until a fetch under this pairing answered. */
   rows: MobileRelayServerWorktreeRow[] | null
+  /** performance.now() when the fetch behind rows was sent; null with them. */
+  rowsSentAt: number | null
   /** The rows are the server's answer since it last came into contact; else unverifiable. */
   confirmed: boolean
   /** Its repos and project groups as last fetched under this pairing; null until one answered. */
@@ -37,6 +39,7 @@ export function newPairedServerEntry(
     inContact: false,
     contactGeneration: 0,
     rows: null,
+    rowsSentAt: null,
     confirmed: false,
     catalog: null,
     catalogStale: true,

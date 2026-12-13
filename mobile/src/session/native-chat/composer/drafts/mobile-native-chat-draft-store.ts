@@ -161,6 +161,10 @@ export function editMobileNativeChatDraft(draftKey: string, update: SetStateActi
   writeDraft(draftKey, update, true)
 }
 
+export function readMobileNativeChatDraftText(draftKey: string): string {
+  return drafts.get(draftKey)?.text ?? ''
+}
+
 export function readMobileNativeChatDraftEditGeneration(draftKey: string): number {
   return drafts.get(draftKey)?.editGeneration ?? 0
 }
@@ -310,6 +314,11 @@ setMobileNativeChatDraftSource({
 
 export function useMobileNativeChatDraft(draftKey: string | null): string {
   const read = (): string => (draftKey ? (drafts.get(draftKey)?.text ?? '') : '')
+  return useSyncExternalStore(subscribe, read, read)
+}
+
+export function useMobileNativeChatDraftHasText(draftKey: string | null): boolean {
+  const read = (): boolean => (draftKey ? /\S/.test(drafts.get(draftKey)?.text ?? '') : false)
   return useSyncExternalStore(subscribe, read, read)
 }
 

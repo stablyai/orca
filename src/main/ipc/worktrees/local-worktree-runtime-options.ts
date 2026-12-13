@@ -1,16 +1,11 @@
-import { resolve } from 'node:path'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
   getLocalProjectWorktreeGitOptions,
   type LocalProjectWorktreeGitOptions
 } from '../../workspaces/execution-host/project-runtime-git-options'
 import { splitWorktreeId } from '../../../shared/worktree/id'
+import { comparableLocalPath } from './paths/comparable-local-path'
 import type { Repo } from '../../../shared/repository/repo-types'
-
-function comparableLocalPath(value: string): string {
-  const normalized = resolve(value)
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
-}
 
 function getCandidateLocalWorktreePaths(
   worktreePath: string,
@@ -24,12 +19,17 @@ function collectRepoIdsWithRegisteredWorktreeMeta(
   candidatePaths: Set<string>
 ): Set<string> {
   const worktreeMeta =
-    typeof store.getAllWorktreeMeta === 'function' ? store.getAllWorktreeMeta() : {}
+    typeof store.getAllWorktreeMeta === 'function' ? store.getAllWorktreeMeta() : undefined
   const repoIds = new Set<string>()
-  for (const worktreeId of Object.keys(worktreeMeta)) {
-    const parsed = splitWorktreeId(worktreeId)
-    if (parsed && candidatePaths.has(comparableLocalPath(parsed.worktreePath))) {
-      repoIds.add(parsed.repoId)
+  if (worktreeMeta) {
+    for (const worktreeId in worktreeMeta) {
+      if (!Object.hasOwn(worktreeMeta, worktreeId)) {
+        continue
+      }
+      const parsed = splitWorktreeId(worktreeId)
+      if (parsed && candidatePaths.has(comparableLocalPath(parsed.worktreePath))) {
+        repoIds.add(parsed.repoId)
+      }
     }
   }
   return repoIds

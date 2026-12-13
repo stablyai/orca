@@ -77,7 +77,7 @@ export async function readAgentProcess(pid: number): Promise<AgentProcessObserva
   } catch {
     return { verdict: 'unverifiable' }
   }
-  // Windows hooks capture no comparable process identity yet.
+  // Windows identities are read by the host's own reader (readHostAgentProcess in main).
   return { verdict: 'unverifiable' }
 }
 

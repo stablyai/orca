@@ -61,8 +61,9 @@ export function CommentReplyForm({
       if (!mountedRef.current) {
         return
       }
-      if (ok) {
-        setBody('')
+      // Keep the form open when it holds text typed after the send.
+      if (ok && textareaRef.current?.value === body) {
+        onCancel()
       }
     } catch (error) {
       if (mountedRef.current) {
@@ -77,7 +78,7 @@ export function CommentReplyForm({
         setSubmitting(false)
       }
     }
-  }, [body, images.pendingRef, mountedRef, onSubmit, submitting])
+  }, [body, images.pendingRef, mountedRef, onCancel, onSubmit, submitting])
   const canSubmitReply = hasBoundedCommentBodyText(body)
 
   return (

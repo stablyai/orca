@@ -2,6 +2,7 @@ import { notifyRuntimeListeners } from '../runtime/events/runtime-listener-deliv
 import type { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { Readable, Writable } from 'node:stream'
 import type { EventEmitter } from 'node:events'
+import { constants } from 'node:os'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 
 export type ProviderChild = Pick<
@@ -30,6 +31,8 @@ export type ProviderChild = Pick<
     readonly leaderExited?: boolean
     /** Lost outcome or retirement revokes unvalidated numeric signals without proving exit. */
     readonly numericIdentityRetired?: boolean
+    /** Detaches an inherited output pipe so surviving descendants never get EPIPE or retain this child. */
+    detachInheritedStream?: (stream: 'stdout' | 'stderr') => void
   }
 
 /** The native owner process: a direct child, or one whose launch completes asynchronously. */
@@ -60,3 +63,21 @@ export function notifyProviderChild(child: EventEmitter, event: string, ...args:
 
 /** Late transport errors must not retain a launch's closure scope. */
 export function ignoreProviderTransportError(): void {}
+
+/** Keeps an inherited child output pipe open, unref'd, and draining without owner listeners so
+ *  surviving descendants neither hit EPIPE nor block on a full pipe buffer. */
+export function detachInheritedReadable(stream: Readable): void {
+  stream.off('error', ignoreProviderTransportError)
+  stream.on('error', ignoreProviderTransportError)
+  if ('unref' in stream && typeof stream.unref === 'function') {
+    stream.unref()
+  }
+  if (!stream.destroyed && !stream.readableEnded) {
+    stream.resume()
+  }
+}
+
+/** A signal name as an exit reports it (a relay's arrives as a plain string). */
+export function isProviderExitSignal(name: string | null): name is NodeJS.Signals {
+  return name !== null && Object.hasOwn(constants.signals, name)
+}

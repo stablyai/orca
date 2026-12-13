@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest'
+import { buildAgentStartupPlan } from '../../../shared/agent-launch/startup/tui-agent-startup'
+import { parseResumeInvocations } from './history-row-ownership-lookup'
+
+const targets = (command: string) =>
+  parseResumeInvocations(command).map(({ provider, target }) => ({ provider, target }))
+
+describe('parseResumeInvocations at the `--` terminator', () => {
+  it.each([
+    ['codex', 'resume'],
+    ['claude', '--continue'],
+    ['grok', '-c'],
+    ['devin', '--resume']
+  ] as const)('reads an Orca-launched %s prompt %s as the prompt', (agent, prompt) => {
+    for (const shell of ['posix', 'powershell', 'cmd'] as const) {
+      const plan = buildAgentStartupPlan({
+        agent,
+        prompt,
+        cmdOverrides: {},
+        platform: shell === 'posix' ? 'linux' : 'win32',
+        shell
+      })
+      if (!plan) {
+        throw new Error(`no startup plan for ${agent} on ${shell}`)
+      }
+      expect(targets(plan.launchCommand)).toEqual([])
+    }
+  })
+
+  it('keeps a targeted resume when the prompt after `--` names a target-less flag', () => {
+    expect(targets('claude --resume sess-1 -- -c')).toEqual([
+      { provider: 'claude', target: 'sess-1' }
+    ])
+  })
+
+  it('reads a `--` that a required-value option consumes as that value', () => {
+    expect(targets('claude --append-system-prompt -- --resume sess-1')).toEqual([
+      { provider: 'claude', target: 'sess-1' }
+    ])
+  })
+})
+
+describe('parseResumeInvocations for qwen-code', () => {
+  const uuid = '0b6f3c1e-2d4a-4f8b-9c7e-1a2b3c4d5e6f'
+
+  it.each([
+    [`qwen --resume ${uuid}`, [{ provider: 'qwen-code', target: uuid }]],
+    [`qwen -r ${uuid}`, [{ provider: 'qwen-code', target: uuid }]],
+    [`qwen --resume=${uuid}`, [{ provider: 'qwen-code', target: uuid }]],
+    ['qwen --continue', [{ provider: 'qwen-code', target: null }]],
+    ['qwen -c', [{ provider: 'qwen-code', target: null }]],
+    ['qwen --resume "release notes"', [{ provider: 'qwen-code', target: null }]],
+    [`qwen -r ${uuid} --fork-session`, []],
+    ['qwen --acp', []]
+  ])('reads `%s`', (command, expected) => {
+    expect(targets(command)).toEqual(expected)
+  })
+})
+
+describe('parseResumeInvocations for Claude and CodeBuddy --fork-session and --session-id', () => {
+  it('treats --fork-session without --session-id as a new conversation', () => {
+    expect(targets('claude --resume sess-1 --fork-session')).toEqual([])
+    expect(targets('claude --continue --fork-session')).toEqual([])
+    expect(targets('claude --fork-session --resume sess-1')).toEqual([])
+  })
+
+  it('targets --session-id instead of the resumed source when forking', () => {
+    expect(targets('claude --resume sess-1 --fork-session --session-id sess-2')).toEqual([
+      { provider: 'claude', target: 'sess-2' }
+    ])
+    expect(targets('claude --resume sess-1 --fork-session --session-id=sess-2')).toEqual([
+      { provider: 'claude', target: 'sess-2' }
+    ])
+    expect(targets('claude --continue --fork-session --session-id sess-2')).toEqual([
+      { provider: 'claude', target: 'sess-2' }
+    ])
+    expect(targets('codebuddy --resume sess-1 --fork-session --session-id sess-2')).toEqual([
+      { provider: 'codebuddy', target: 'sess-2' }
+    ])
+  })
+
+  it('treats a CodeBuddy fork without a --resume ID as a new conversation', () => {
+    expect(targets('codebuddy --continue --fork-session --session-id=sess-2')).toEqual([])
+    expect(targets('codebuddy --session-id sess-2 --fork-session')).toEqual([])
+  })
+
+  it('targets standalone --session-id invocations', () => {
+    expect(targets('claude --session-id sess-2')).toEqual([
+      { provider: 'claude', target: 'sess-2' }
+    ])
+    expect(targets('codebuddy --session-id sess-2')).toEqual([
+      { provider: 'codebuddy', target: 'sess-2' }
+    ])
+    expect(targets('codebuddy -r sess-1 --session-id sess-2')).toEqual([
+      { provider: 'codebuddy', target: 'sess-2' }
+    ])
+  })
+})
