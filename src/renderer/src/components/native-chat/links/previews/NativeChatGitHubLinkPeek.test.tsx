@@ -5,8 +5,8 @@ import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/
 import type * as Preview from './native-chat-github-link-preview'
 import { NativeChatGitHubPeekBody } from './NativeChatGitHubLinkPeek'
 
-const mockState = vi.hoisted(() => ({
-  item: null as GitHubWorkItem | null
+const mockState = vi.hoisted((): { item: GitHubWorkItem | null } => ({
+  item: null
 }))
 
 vi.mock('./native-chat-github-link-preview', async (importOriginal) => {
