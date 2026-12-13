@@ -20,7 +20,7 @@ import {
 import { hasAntigravityWindowsCredential } from './native-windows-credentials'
 import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import { AGY_UNIFIED_KEYCHAIN_TARGET, AGY_UNIFIED_SESSION_FLAG } from './agy-unified-session'
+import { AGY_UNIFIED_KEYCHAIN_TARGET, hasAgyUnifiedSessionFlag } from './agy-unified-session'
 
 /** `locked`: the keyring can't be read without unlocking it, or Orca can't tell, so asking agy
  *  could prompt. `keyring-tool-missing`: Linux Secret Service is unlocked, `secret-tool` is absent,
@@ -137,10 +137,7 @@ async function readPresence(
       return macPresence === 'timeout' ? 'locked' : macPresence
     }
     // A legacy token file wins over the unified login, as it does where Orca stages agy's login.
-    if (
-      (await exists(join(homePath, '.gemini', 'antigravity-cli', AGY_UNIFIED_SESSION_FLAG))) &&
-      !(await exists(tokenPath))
-    ) {
+    if ((await hasAgyUnifiedSessionFlag(homePath)) && !(await exists(tokenPath))) {
       const unified = await readAntigravityMacOSCredentialPresence(AGY_UNIFIED_KEYCHAIN_TARGET, {
         signal
       })

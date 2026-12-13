@@ -132,6 +132,34 @@ it('reports a login held only in the unified keychain item as present and unifie
   }
 })
 
+it('recognizes the unified login from the session flag in the Gemini home', async () => {
+  await rm(join(own, AGY_UNIFIED_SESSION_FLAG))
+  const sessionFlag = join(home, '.gemini', 'antigravity-unified-session')
+  await writeFile(sessionFlag, '')
+
+  expect(
+    await Promise.all([
+      agyKeychainUnifiedLogin(home, clean),
+      agyCredentialPresenceWithSlot(home, { env: clean })
+    ])
+  ).toEqual(['active', { presence: 'present', unified: true }])
+  await sync()
+  expect((await flag())?.isFile()).toBe(true)
+
+  await writeFile(join(own, 'antigravity-oauth-token'), '{"access_token":"selected"}')
+  expect(await agyKeychainUnifiedLogin(home, clean)).toBe('inactive')
+  expect(await agyCredentialPresenceWithSlot(home, { env: clean })).toEqual({
+    presence: 'present',
+    unified: false
+  })
+  await sync()
+  expect(await flag()).toBeNull()
+
+  await rm(join(own, 'antigravity-oauth-token'))
+  await rm(sessionFlag)
+  expect(await agyKeychainUnifiedLogin(home, clean)).toBe('inactive')
+})
+
 it('writes the flag as a regular empty file, never through what already sits at its path', async () => {
   const path = join(folder, AGY_UNIFIED_SESSION_FLAG)
   const target = join(home, 'elsewhere')

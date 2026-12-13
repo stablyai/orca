@@ -1,6 +1,5 @@
-// `agy login` keeps a second, "unified" Google login beside the one `agy acp --login` writes: on
-// macOS under its own keychain account. agy reads it only where a 0-byte session flag sits in the
-// app data folder it runs with, so every folder Orca runs agy in needs the flag too.
+// `agy login` keeps a separate Google login in the macOS keychain. Its session flag can live in
+// the Gemini home or the app-data folder; Orca stages the app-data flag for isolated launches.
 
 import { lstat, open, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -23,6 +22,15 @@ const exists = (path: string): Promise<boolean> =>
     () => false
   )
 
+/** `agy login` may keep its session flag in the Gemini home instead of the app-data folder. */
+export async function hasAgyUnifiedSessionFlag(userHome: string): Promise<boolean> {
+  const home = join(userHome, '.gemini')
+  return (
+    (await exists(join(home, 'antigravity-cli', AGY_UNIFIED_SESSION_FLAG))) ||
+    (await exists(join(home, 'antigravity-unified-session')))
+  )
+}
+
 /** Where agy keeps its login in the macOS keychain: not a file-store launch, nor agy's hour on its
  *  token file after a keyring timeout. */
 export async function isAgyMacKeychainHost(
@@ -40,7 +48,7 @@ async function readUnifiedLogin(userHome: string): Promise<'active' | 'inactive'
   const own = join(userHome, '.gemini', 'antigravity-cli')
   // A legacy login wins, as selecting a saved account writes one: its token file or keychain item.
   if (
-    !(await exists(join(own, AGY_UNIFIED_SESSION_FLAG))) ||
+    !(await hasAgyUnifiedSessionFlag(userHome)) ||
     (await exists(join(own, 'antigravity-oauth-token')))
   ) {
     return 'inactive'
