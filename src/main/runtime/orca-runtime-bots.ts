@@ -5,8 +5,9 @@ import type { Bot } from '../../shared/bot-types'
 import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/contracts/agent-status-types'
 import type { BotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-github-installations'
-import type { TelegramHostService } from '../telegram/telegram-host-service'
-import type { LarkHostService } from '../lark/lark-host-service'
+import type { InstalledTelegramHost, TelegramHostService } from '../telegram/telegram-host-install'
+import type { IMessageHost } from '../imessage/imessage-host'
+import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
@@ -62,10 +63,11 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track'> | null = null
   /** Local Telegram host lifecycle manager; lazily initialized once configured or setup starts. */
   telegramHost: TelegramHostService | null = null
-  /** Lazily boots telegramHost on demand when setup or a bot action runs. */
-  ensureTelegramHost: (() => Promise<TelegramHostService | null>) | null = null
-  /** Local Feishu/Lark host lifecycle manager; dark until the cloud allowlist flag is on. */
+  telegramHostLifecycle: Omit<InstalledTelegramHost, 'stop'> | null = null
+  /** Local Feishu/Lark host lifecycle manager; lazily initialized once a bot has a Lark app or setup starts. */
   larkHost: LarkHostService | null = null
+  larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
+  imessageHost: IMessageHost | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
   private lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
@@ -125,22 +127,20 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
         ? profileAccountUserId(this.servedOrcaProfileId, getProfileUserDataPath())
         : null,
     forgetBot: async (botId) => {
-      void this.botSharePicks()
-        .then((picks) => picks.forget(botId))
-        .catch(() => undefined)
+      const pendingPicks = this.botSharePicks()
+      void pendingPicks.then((picks) => picks.forget(botId)).catch(() => undefined)
       this.lookAround.forget(botId)
       this.unsettledBotSessions.forget(botId)
       void this.botWork.forgetBot(botId)
       await this.botItems.forgetBot(botId)
       this.bots.memory.removed(botId)
-      void hostSalvageStore()
-        .forget(botId)
-        .catch(() => undefined)
+      const salvage = hostSalvageStore()
+      void salvage.forget(botId).catch(() => undefined)
       await this.forgetSharedBot(botId)
       void (
         this.telegramHost
           ? this.telegramHost.forgetBot(botId)
-          : this.ensureTelegramHost?.().then((host) => host?.forgetBot(botId))
+          : this.telegramHostLifecycle?.startIfConfigured().then((h) => h?.forgetBot(botId))
       )?.catch(() => undefined)
       void this.larkHost?.forgetBot(botId).catch(() => undefined)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)

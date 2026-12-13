@@ -134,6 +134,8 @@ export type BrowserApi = {
   setViewportOverride: (args: {
     browserPageId: string
     override: BrowserViewportOverride | null
+    /** A load's reapply keeps an agent's viewport; anything else is the user's pick and drops it. */
+    reapplyOnLoad?: boolean
   }) => Promise<boolean>
   getPageSiteDisplay: (args: { browserPageId: string }) => Promise<BrowserPageSiteDisplay | null>
   /** Site zoom is scoped to the browser profile. */

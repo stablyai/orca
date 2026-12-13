@@ -2,6 +2,7 @@ import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import {
   botHome,
+  botHomes,
   withBotHome,
   withUnrecordedBotHomeAgents,
   type BotHomeOf,
@@ -81,7 +82,7 @@ export async function saveBotHomeChange(
   store: BotStore,
   botId: string,
   of: BotHomeOf,
-  pointer: BotHomePointer,
+  { followedMode, ...pointer }: BotHomeSave,
   agent?: BotAgent
 ): Promise<{ previous: Bot; next: Bot }> {
   const bot = requireStoredBot(store, botId)
@@ -93,9 +94,15 @@ export async function saveBotHomeChange(
     ? botOnSetup(withUnrecordedBotHomeAgents(base, base.agent), { agent })
     : base
   const now = Date.now()
+  const placed = { ...updatedBot, ...withBotHome(updatedBot, of, pointer, now) }
   const next: Bot = {
-    ...updatedBot,
-    ...withBotHome(updatedBot, of, pointer, now),
+    ...placed,
+    homePermissionFollowed: homesFollowed(
+      placed,
+      placed.permissionMode || previousHome === pointer.sessionId
+        ? undefined
+        : { entries: { [pointer.sessionId]: followedMode ?? null } }
+    ),
     updatedAt: now
   }
   if (home?.known) {
@@ -122,6 +129,68 @@ export async function saveBotHomeChange(
   return { previous: bot, next }
 }
 
+type BotHomeFollowEntry = NonNullable<Bot['homePermissionFollowed']>[string]
+
+/** A Home pointer to save, with the entry a Default bot's new Home starts with. */
+export type BotHomeSave = BotHomePointer & { followedMode?: BotHomeFollowEntry }
+
+/** Per-Home entry changes (null removes one); `replace` starts from none. */
+export type BotHomeFollowChanges = {
+  replace?: true
+  entries: Record<string, BotHomeFollowEntry | null>
+}
+
+/** The bot's per-Home follow entries after `changes`, kept to its current Homes. */
+export function homesFollowed(
+  bot: Bot,
+  changes?: BotHomeFollowChanges
+): Bot['homePermissionFollowed'] {
+  const entries = changes?.replace ? {} : { ...bot.homePermissionFollowed }
+  for (const [sessionId, entry] of Object.entries(changes?.entries ?? {})) {
+    // Only a reset to Default undoes a pick; a pass's change comes from an older read.
+    if (!changes?.replace && entries[sessionId] === 'picked') {
+      continue
+    }
+    if (entry) {
+      entries[sessionId] = entry
+    } else {
+      delete entries[sessionId]
+    }
+  }
+  const homes = new Set(botHomes(bot).map((home) => home.sessionId))
+  const kept = Object.entries(entries).filter(([sessionId]) => homes.has(sessionId))
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined
+}
+
+/** Applies each bot's follow-entry changes in one save, under the controller's write order. */
+export function saveHomePermissionFollowed(
+  deps: {
+    getStore: () => RuntimeStore | null
+    notifyBotsWritten: (catalogChanged: boolean) => void
+  },
+  changesByBot: ReadonlyMap<string, BotHomeFollowChanges>
+): void {
+  const store = requireBotStore(deps.getStore())
+  const pending = new Map(changesByBot)
+  const changed: Bot[] = []
+  const now = Date.now()
+  for (const bot of store.getBots()) {
+    const changes = pending.get(bot.id)
+    if (!changes) {
+      continue
+    }
+    pending.delete(bot.id)
+    const next = homesFollowed(bot, changes)
+    if (JSON.stringify(next) !== JSON.stringify(bot.homePermissionFollowed)) {
+      changed.push({ ...bot, homePermissionFollowed: next, updatedAt: now })
+    }
+  }
+  if (changed.length > 0) {
+    store.saveBot(...changed)
+    deps.notifyBotsWritten(false)
+  }
+}
+
 export function requireStoredBot(store: BotStore, botId: string, includePending = false): Bot {
   const bots = (includePending && store.getBotsIncludingPending?.()) || store.getBots()
   const bot = bots.find((entry) => entry.id === botId)
@@ -129,4 +198,19 @@ export function requireStoredBot(store: BotStore, botId: string, includePending 
     throw new Error('bot_not_found')
   }
   return bot
+}
+
+export function findBotDeleteWorkspace(
+  store: BotStore,
+  bot: Bot,
+  folderPath: string,
+  includePending: boolean
+) {
+  const workspaces = store.getFolderWorkspaces()
+  return (
+    workspaces.find((entry) => entry.id === bot.folderWorkspaceId) ??
+    (includePending && bot.folderWorkspaceId === bot.id
+      ? workspaces.find((entry) => !entry.connectionId && entry.folderPath === folderPath)
+      : undefined)
+  )
 }

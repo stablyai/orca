@@ -105,6 +105,19 @@ describe('Settings project grouping', () => {
     expect(new Set(getSettingsProjectNameSuffixes(repeatedFolders).values()).size).toBe(4)
   })
 
+  it('uses the Settings host scope as fallback when no checkout was picked, while keeping explicit picks authoritative', () => {
+    const [project] = buildSettingsProjectList([local, server])
+    expect(
+      getSettingsProjectHostRepo(project, [local, server], undefined, undefined, 'runtime:server')
+    ).toBe(server)
+    expect(
+      getSettingsProjectHostRepo(project, [local, server], 'local', undefined, 'runtime:server')
+    ).toBe(local)
+    expect(
+      getSettingsProjectHostRepo(project, [local, server], undefined, undefined, 'runtime:missing')
+    ).toBe(local)
+  })
+
   it('keys checkout groups by host identity', () => {
     const { setups } = projectHostSetupProjectionFromRepos([local, clone, ssh, server])
     const [localSetup, cloneSetup, sshSetup] = setups

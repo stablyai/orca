@@ -35,7 +35,7 @@ describe('the bridge offline gate at launch', () => {
   it('defaults off: no cached policy, or one without the field', async () => {
     await configureWslHostsGateFromDisk(userDataPath, STABLE)
     expect(wslBridgeOffline()).toBe(false)
-    cache({ autoMoveStage2: true })
+    cache({ autoMoveStage2Hardened: true })
     await configureWslHostsGateFromDisk(userDataPath, STABLE)
     expect(wslBridgeOffline()).toBe(false)
   })

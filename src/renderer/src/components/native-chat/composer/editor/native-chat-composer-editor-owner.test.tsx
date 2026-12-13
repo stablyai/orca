@@ -284,3 +284,60 @@ describe('queued edit draft disposal lifecycle', () => {
     expect(staleInput.value).toBe('queued message')
   })
 })
+
+describe('props that change during an IME composition', () => {
+  const SUGGESTION = 'Issueとして出しておいて'
+  type Look = { placeholder: string; className?: string }
+
+  function setupEmptyComposer() {
+    const props = {
+      inputRef: createRef<NativeChatComposerInput>(),
+      disabled: false,
+      scopeKey: 'scope',
+      initialValue: '',
+      onChange: vi.fn(),
+      onSelect: vi.fn()
+    }
+    const show = (look: Look) => (
+      <NativeChatComposerEditorOwner>
+        <NativeChatPromptEditor {...props} {...look} />
+      </NativeChatComposerEditorOwner>
+    )
+    const view = render(show({ placeholder: SUGGESTION }))
+    return {
+      editor: mountedEditor(view.container),
+      restyle: (look: Look) => view.rerender(show(look))
+    }
+  }
+
+  // The draft is no longer empty, so the suggestion gives way to the plain hint, or to a room's
+  // paler hint, which also changes the box's class.
+  it.each<Look>([{ placeholder: 'Message' }, { placeholder: 'Ask anything', className: 'hint' }])(
+    'keeps the caret after the first IME commit when the reply suggestion leaves (#66451): %o',
+    (look) => {
+      const { editor, restyle } = setupEmptyComposer()
+      const pm = editor.view
+      pm.focus()
+      pm.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+      // ProseMirror has read the converted clause, which the IME keeps selected.
+      act(() => pm.dispatch(pm.state.tr.insertText('最初に')))
+      act(() => pm.dispatch(pm.state.tr.setSelection(TextSelection.create(pm.state.doc, 1, 4))))
+      restyle(look)
+
+      // The commit collapses the caret; browsers deliver selectionchange as a later task.
+      const holdSelectionChange = (event: Event): void => event.stopImmediatePropagation()
+      document.addEventListener('selectionchange', holdSelectionChange, true)
+      document.getSelection()!.collapse(pm.dom.querySelector('p')!.firstChild!, 3)
+      pm.dom.dispatchEvent(new CompositionEvent('compositionend', { data: '最初に' }))
+      document.removeEventListener('selectionchange', holdSelectionChange, true)
+      act(() => {
+        document.dispatchEvent(new Event('selectionchange'))
+      })
+
+      expect(document.getSelection()!.isCollapsed).toBe(true)
+      expect(pm.state.selection.empty).toBe(true)
+      expect(pm.state.selection.head).toBe(4)
+      expect(pm.dom.getAttribute('aria-label')).toBe(look.placeholder)
+    }
+  )
+})

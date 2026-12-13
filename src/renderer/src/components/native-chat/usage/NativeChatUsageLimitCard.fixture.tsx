@@ -270,8 +270,7 @@ const ANTIGRAVITY_FIXTURE_AUTH = {
     method: 'oauth-personal' as const,
     googleSignIn: { personal: true, business: false },
     apiKey: { available: true, source: 'saved' as const },
-    adc: { available: false, project: null },
-    liveChats: 0
+    adc: { available: false, project: null }
   }
 }
 

@@ -19,6 +19,7 @@ import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
 import { AppWorkspaceShell } from './app-shell/AppWorkspaceShell'
 import { WindowControls } from './app-shell/chrome/WindowControls'
+import { TitleBarOverlaySync } from './app-shell/chrome/TitleBarOverlaySync'
 import {
   MAC_TRAFFIC_LIGHTS_WIDTH,
   WINDOW_CONTROLS_HEIGHT,
@@ -54,8 +55,9 @@ import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-au
 import { ManagedSignInGate } from './components/orca-profiles/ManagedSignInGate'
 import { useAppStore } from './store'
 
-// Only the macOS desktop app has a Dock badge.
-const showsDockBadge = isMac && !isWebClientLocation()
+// Local browser pages and the Space window have no event source on paired web clients.
+const desktop = !isWebClientLocation()
+const showsDockBadge = isMac && desktop
 
 function AppGlobalKeybindings({
   layout,
@@ -65,6 +67,11 @@ function AppGlobalKeybindings({
   floatingWorkspace: FloatingWorkspacePanelState
 }): null {
   useGlobalKeybindings({ layout, floatingWorkspace })
+  return null
+}
+
+function PersistedUIWriter(): null {
+  usePersistedUIWriter()
   return null
 }
 
@@ -108,7 +115,6 @@ function App(): React.JSX.Element {
   useAppStartupHydration(onboardingGate.applyStartupOnboardingState)
   useAppSessionPersistence()
   useRuntimeGraphSync()
-  usePersistedUIWriter()
   useDocumentAppearance()
   useWindowVisibilityEffects()
   // App owns active-selection removal; the Space window only mirrors selection.
@@ -141,27 +147,31 @@ function App(): React.JSX.Element {
       data-linux-tiling-window-mode={tilingWindowMode || undefined}
       style={layoutStyle}
     >
+      <PersistedUIWriter />
       <TooltipProvider>
         {managedAuthBlocked ? (
           <ManagedSignInGate />
         ) : (
           <>
             <ConfirmationDialogProvider>
-              <BrowserPagePrompts />
+              {desktop && <BrowserPagePrompts />}
               <AddToChatPointMenuHost />
               <LinkRoutingPreferenceDialogProvider>
                 <AppBackgroundServices />
                 {showsDockBadge && (
                   <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
                 )}
-                <SpaceWindowStatePublisher />
+                {desktop && <SpaceWindowStatePublisher />}
                 <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                {nativeControls.active && (
+                  <TitleBarOverlaySync layout={layout} nativeControls={nativeControls} />
+                )}
                 <AppRootSurfaces
                   floatingWorkspace={floatingWorkspace}
                   onboardingGate={onboardingGate}
                 />
-                <BrowserWebAuthnAccountDialog />
-                <BrowserExtensionInstallDialog />
+                {desktop && <BrowserWebAuthnAccountDialog />}
+                {desktop && <BrowserExtensionInstallDialog />}
               </LinkRoutingPreferenceDialogProvider>
             </ConfirmationDialogProvider>
             <PlainSshTerminalPanels />

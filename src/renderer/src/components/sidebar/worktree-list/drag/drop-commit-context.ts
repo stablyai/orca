@@ -18,6 +18,7 @@ export type WorktreeStatusDropAtIndexArgs = {
   status: WorkspaceStatus
   dropIndex: number
   groups: readonly WorktreeDragGroup[]
+  sourceGroupKey?: string
   draggedCopies?: DraggedWorktreeCopies
 }
 

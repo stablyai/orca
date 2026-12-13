@@ -5,7 +5,11 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { botGroupSingleRecipient } from '../../../../shared/bots/bot-group-mentions'
+import {
+  botGroupQuotedReplyDraft,
+  botGroupSingleRecipient
+} from '../../../../shared/bots/bot-group-mentions'
+import { useNativeChatReplyTarget } from '../native-chat/composer/reply/native-chat-reply-target'
 import type { NativeChatComposerRoom } from '../native-chat/composer/native-chat-composer-types'
 import { subscribeToNativeChatComposerDraft } from '../native-chat/drafts/native-chat-composer-draft-store'
 import { readNativeChatDraftCache } from '../native-chat/drafts/native-chat-draft-views'
@@ -22,23 +26,37 @@ export function useBotGroupComposerRoom(
   room: NativeChatComposerRoom | undefined
   mentionNames: string[]
   recipientId: string | null
+  localBots: readonly Bot[]
 } {
   const t = useTranslate()
   const subscribeDraft = useCallback(
     (listener: () => void) => subscribeToNativeChatComposerDraft(draftScope, listener),
     [draftScope]
   )
-  // Model and permission controls belong to one bot, so they show only while exactly one would answer.
-  const recipientId = useSyncExternalStore(subscribeDraft, () =>
-    group ? botGroupSingleRecipient(readNativeChatDraftCache(draftScope), group, bots) : null
-  )
-  // This computer's members, then bots on paired computers as the room saved them.
-  const memberBots = useMemo(
-    () => [
-      ...bots.filter(
+  const replyBotId = useNativeChatReplyTarget(draftScope)?.groupBotId
+  const localBots = useMemo(
+    () =>
+      bots.filter(
         (bot) =>
           bot.hostId === group?.hostId && group.members.some((member) => member.botId === bot.id)
       ),
+    [bots, group]
+  )
+  // A quoted reply is addressed as it is sent, so Cancel takes the address with it.
+  const sentDraft = useCallback(
+    (draft: string): string | null =>
+      group && replyBotId ? botGroupQuotedReplyDraft(replyBotId, draft, group, localBots) : draft,
+    [group, localBots, replyBotId]
+  )
+  // Model and permission controls belong to one bot, so they show only while exactly one would answer.
+  const recipientId = useSyncExternalStore(subscribeDraft, () => {
+    const draft = sentDraft(readNativeChatDraftCache(draftScope))
+    return group && draft !== null ? botGroupSingleRecipient(draft, group, localBots) : null
+  })
+  // This computer's members, then bots on paired computers as the room saved them.
+  const memberBots = useMemo(
+    () => [
+      ...localBots,
       ...(group?.remoteMembers ?? []).map((member) => ({
         id: member.botId,
         hostId: `runtime:${member.environmentId}` as const,
@@ -48,7 +66,7 @@ export function useBotGroupComposerRoom(
         avatarOutfit: member.avatarOutfit
       }))
     ],
-    [bots, group]
+    [localBots, group]
   )
   // Keyed by the names so transcript markdown keeps its extension across transcript polls.
   const namesKey = memberBots.map((bot) => bot.name).join('\n')
@@ -58,7 +76,12 @@ export function useBotGroupComposerRoom(
     () =>
       group && {
         replies: (draft) => (
-          <BotGroupReplyPicker group={group} draft={draft} onChange={changeGroup} />
+          <BotGroupReplyPicker
+            group={group}
+            bots={localBots}
+            draft={sentDraft(draft)}
+            onChange={changeGroup}
+          />
         ),
         mentions: [
           ...memberBots.map((bot) => ({
@@ -73,7 +96,7 @@ export function useBotGroupComposerRoom(
         ],
         placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot')
       },
-    [changeGroup, group, memberBots, t]
+    [changeGroup, group, localBots, memberBots, sentDraft, t]
   )
-  return { room, mentionNames, recipientId }
+  return { room, mentionNames, recipientId, localBots }
 }
