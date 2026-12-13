@@ -267,7 +267,7 @@ function scenarioStore(kind: ScenarioKind): Partial<AppState> {
   }
 }
 
-function selectResourceTab(index: 1 | 2): void {
+function selectResourceTab(index: 1 | 2 | 3): void {
   document
     .querySelector<HTMLButtonElement>(
       `[data-slot="popover-content"] [role="tab"]:nth-child(${index})`
@@ -317,7 +317,9 @@ function popoverScenario(
       (async (frame) => {
         await openResourcePopover(frame, width)
         // The last-used tab is remembered across popovers, so pick one explicitly.
-        selectResourceTab(kind === 'ptys' ? 2 : 1)
+        selectResourceTab(
+          kind === 'ptys' ? 2 : kind === 'spaceScanned' || kind === 'spaceFailed' ? 3 : 1
+        )
       })
   })
 }
@@ -344,7 +346,7 @@ export const menuOpen380 = popoverScenario('normal', 380, async (frame) => {
 })
 export const spaceFailed320 = popoverScenario('spaceFailed', 320, async (frame) => {
   await openResourcePopover(frame, 320)
-  selectResourceTab(1)
+  selectResourceTab(3)
   await new Promise(requestAnimationFrame)
   const status = [
     ...document.querySelectorAll<HTMLElement>('[data-slot="popover-content"] span')
