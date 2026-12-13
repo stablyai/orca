@@ -108,3 +108,23 @@ it('refuses malformed or unlisted aliases and retains prior addresses only for a
     expect(receivingAddresses(login, value, previous)).toEqual([])
   }
 })
+
+it('drops aliases when a second account is connected', async () => {
+  const h = await harness('phone', undefined, { aliases })
+  const { accountId, address } = h.reader.target
+  const set = h.writer.prepare('UPDATE message SET account=?,destination_caller_id=? WHERE ROWID=?')
+  set.run(`P:${phone}`, phone, h.add('before', 0))
+  await h.poll()
+  expect(h.turns).toEqual(['before'])
+  h.scriptOutput(
+    JSON.stringify({ permission: 0, aliases }),
+    JSON.stringify([
+      [accountId, address],
+      ['other-id', 'other@example.test']
+    ])
+  )
+  h.advance(60000)
+  set.run(`P:${phone}`, phone, h.add('ambiguous', 0))
+  await h.poll()
+  expect(h.turns).toEqual(['before'])
+})
