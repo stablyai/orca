@@ -7099,7 +7099,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "İptal",
             "67c4ecda49": "Bu terminali zorla kapatır. Bölmedeki kaydedilmemiş tüm çalışmalar kaybolur. Bu işlem geri alınamaz.",
-            "92924a14e3": "Çalışma alanlarını temizle",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Ad",
             "e7cf14ec78": "Terminal oturumları kullanılamıyor. Liste güncel olmayabilir.",
@@ -28665,8 +28664,6 @@
     "stale": "Güncel değil",
     "restartLocalMenu": "Yerel arka plan hizmetini yeniden başlat…",
     "noWorkspacesRunning": "Hiçbir çalışma alanı veya ajan çalışmıyor",
-    "terminalsWithNoTab_one": "Sekmesi olmayan {{count}} terminal",
-    "terminalsWithNoTab_other": "Sekmesi olmayan {{count}} terminal",
     "endTerminalsWithNoTab_one": "Sekmesi olmayan {{count}} terminali sonlandır",
     "endTerminalsWithNoTab_other": "Sekmesi olmayan {{count}} terminali sonlandır",
     "killAllSessionsMenu": "Tüm oturumları sonlandır…"

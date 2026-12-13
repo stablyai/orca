@@ -7125,7 +7125,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "Cancel",
             "67c4ecda49": "Force-quits this terminal. Any unsaved work in the pane is lost. This can't be undone.",
-            "92924a14e3": "Clean up workspaces",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Name",
             "e7cf14ec78": "Terminal sessions unavailable. The list may be stale.",
@@ -28938,8 +28937,6 @@
     "stale": "Stale",
     "restartLocalMenu": "Restart local daemon…",
     "noWorkspacesRunning": "No workspaces or agents running",
-    "terminalsWithNoTab_one": "{{count}} terminal with no tab",
-    "terminalsWithNoTab_other": "{{count}} terminals with no tab",
     "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
     "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
     "killAllSessionsMenu": "Kill all sessions…",
@@ -28949,7 +28946,18 @@
     "unmeasuredTerminals": "Unmeasured terminals",
     "sharedWithTeammates": "Shared with teammates",
     "teammateTerminal": "Terminal",
-    "killTeammateTerminal": "Force-quits {{name}}'s terminal. Any unsaved work in the pane is lost. This can't be undone."
+    "killTeammateTerminal": "Force-quits {{name}}'s terminal. Any unsaved work in the pane is lost. This can't be undone.",
+    "cleanup": {
+      "tab": "Cleanup",
+      "orphanCount_one": "{{count}} orphan terminal",
+      "orphanCount_other": "{{count}} orphan terminals",
+      "orphanTitle": "Orphan terminals",
+      "orphanActiveSub": "Running with no open tab",
+      "orphanEmptySub": "No orphan terminals",
+      "workspacesTitle": "Workspaces",
+      "workspacesSub": "Remove merged or stale worktrees",
+      "cleanUpAction": "Clean up"
+    }
   },
   "browserExtensions": {
     "permission": {

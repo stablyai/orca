@@ -12,9 +12,6 @@ const CLEANUP_CARD_CLS =
 const CLEANUP_ICON_BOX_CLS =
   'flex size-7 shrink-0 items-center justify-center rounded-md bg-foreground/[0.06] text-foreground dark:bg-foreground/[0.09]'
 
-const WARNING_PILL_CLS =
-  'border border-status-warning-border bg-status-warning/15 text-status-warning-text hover:bg-status-warning/25 hover:text-status-warning-text dark:bg-status-warning/20 dark:hover:bg-status-warning/30'
-
 export function OrphanTerminalsBanner({
   orphanCount,
   endingOrphans,
@@ -44,9 +41,8 @@ export function OrphanTerminalsBanner({
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <Button
-            variant="ghost"
+            variant="destructive-chip"
             size="xs"
-            className={cn('h-[22px] text-2xs', WARNING_PILL_CLS)}
             disabled={endingOrphans}
             onClick={() => void onEndOrphans()}
             aria-label={t(
@@ -67,12 +63,7 @@ export function OrphanTerminalsBanner({
               t('resourceManager.pty.endAll', 'End all')
             )}
           </Button>
-          <Button
-            variant="secondary-pill"
-            size="xs"
-            className="h-[22px] text-2xs"
-            onClick={onOpenCleanup}
-          >
+          <Button variant="secondary-pill" size="xs" onClick={onOpenCleanup}>
             {t('resourceManager.cleanup.tab', 'Cleanup')}
             <ChevronRight className="size-3" aria-hidden />
           </Button>
@@ -147,9 +138,8 @@ export function ResourceUsageCleanupPanel({
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <Button
-            variant={hasOrphans ? 'ghost' : 'secondary-pill'}
+            variant={hasOrphans ? 'destructive-chip' : 'secondary-pill'}
             size="xs"
-            className={cn('h-[22px] text-2xs', hasOrphans && WARNING_PILL_CLS)}
             disabled={!hasOrphans || endingOrphans}
             onClick={() => void onEndOrphans()}
             aria-label={
@@ -192,12 +182,7 @@ export function ResourceUsageCleanupPanel({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <Button
-            variant="secondary-pill"
-            size="xs"
-            className="h-[22px] text-2xs"
-            onClick={onOpenWorkspaceCleanup}
-          >
+          <Button variant="secondary-pill" size="xs" onClick={onOpenWorkspaceCleanup}>
             {t('resourceManager.cleanup.cleanUpAction', 'Clean up')}
             <ChevronRight className="size-3" aria-hidden />
           </Button>

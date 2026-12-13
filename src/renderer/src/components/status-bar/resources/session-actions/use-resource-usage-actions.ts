@@ -239,19 +239,20 @@ export function useResourceUsageActions({
     endingOrphansRef.current = true
     setEndingOrphans(true)
     setActionError(null)
-    try {
-      const results = await Promise.allSettled(orphans.map((s) => window.api.pty.kill(s.id)))
-      removeSessions(orphans.filter((_session, index) => results[index]?.status === 'fulfilled'))
-      if (mountedRef.current && results.some((result) => result.status === 'rejected')) {
-        setActionError(killFailedMessage())
-      }
-      void refreshSessions()
-    } finally {
-      endingOrphansRef.current = false
-      if (mountedRef.current) {
-        setEndingOrphans(false)
-      }
-    }
+    await Promise.allSettled(orphans.map((s) => window.api.pty.kill(s.id)))
+      .then((results) => {
+        removeSessions(orphans.filter((_session, index) => results[index]?.status === 'fulfilled'))
+        if (mountedRef.current && results.some((result) => result.status === 'rejected')) {
+          setActionError(killFailedMessage())
+        }
+        void refreshSessions()
+      })
+      .finally(() => {
+        endingOrphansRef.current = false
+        if (mountedRef.current) {
+          setEndingOrphans(false)
+        }
+      })
   }, [
     mountedRef,
     sessions,

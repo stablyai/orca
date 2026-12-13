@@ -70,7 +70,7 @@ const ORPHAN_SESSIONS: PtyListedSession[] = [
 ]
 
 const SCANNED_SPACE: WorkspaceSpaceAnalysis = {
-  scannedAt: Date.now() - 60_000,
+  scannedAt: 1_700_000_000_000,
   totalSizeBytes: 10 * 1024 ** 3,
   reclaimableBytes: 4 * 1024 ** 3,
   worktreeCount: 6,
@@ -203,7 +203,7 @@ it('renders Cleanup panel cards with zero/active orphan states, actionError, and
 
   expect(screen.getByText('Orphan terminals')).toBeTruthy()
   expect(screen.getByText('No orphan terminals')).toBeTruthy()
-  expect((screen.getByRole('button', { name: 'End all' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.getByRole('button', { name: 'End all' }).hasAttribute('disabled')).toBe(true)
 
   fireEvent.click(screen.getByRole('button', { name: 'Clean up' }))
   expect(onOpenWorkspaceCleanup).toHaveBeenCalledTimes(1)

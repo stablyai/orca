@@ -6821,7 +6821,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "Annuler",
             "67c4ecda49": "Force la fermeture de ce terminal. Tout travail non enregistré dans le volet est perdu. Action irréversible.",
-            "92924a14e3": "Nettoyer les espaces de travail",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Nom",
             "e7cf14ec78": "Sessions de terminal indisponibles. La liste est peut-être obsolète.",
@@ -28447,9 +28446,6 @@
     "stale": "Obsolète",
     "restartLocalMenu": "Redémarrer le démon local…",
     "noWorkspacesRunning": "Aucun espace de travail ni agent en cours d’exécution",
-    "terminalsWithNoTab_one": "{{count}} terminal sans onglet",
-    "terminalsWithNoTab_other": "{{count}} terminaux sans onglet",
-    "terminalsWithNoTab_many": "{{count}} terminaux sans onglet",
     "endTerminalsWithNoTab_one": "Arrêter {{count}} terminal sans onglet",
     "endTerminalsWithNoTab_other": "Arrêter {{count}} terminaux sans onglet",
     "endTerminalsWithNoTab_many": "Arrêter {{count}} terminaux sans onglet",

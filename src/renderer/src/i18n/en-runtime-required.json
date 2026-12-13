@@ -3301,6 +3301,10 @@
     }
   },
   "resourceManager": {
+    "cleanup": {
+      "orphanCount_one": "{{count}} orphan terminal",
+      "orphanCount_other": "{{count}} orphan terminals"
+    },
     "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
     "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
     "pty": {
@@ -3314,9 +3318,7 @@
       "endRefusedCount_other": "Could not end {{count}} terminals."
     },
     "terminalsNotMeasured_one": "{{count}} terminal not measured",
-    "terminalsNotMeasured_other": "{{count}} terminals not measured",
-    "terminalsWithNoTab_one": "{{count}} terminal with no tab",
-    "terminalsWithNoTab_other": "{{count}} terminals with no tab"
+    "terminalsNotMeasured_other": "{{count}} terminals not measured"
   },
   "runtime": {
     "remoteServerPairingErrors": {

@@ -7099,7 +7099,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "Abbrechen",
             "67c4ecda49": "Erzwingt das Beenden dieses Terminals. Alle ungespeicherten Änderungen im Bereich gehen verloren. Dies kann nicht rückgängig gemacht werden.",
-            "92924a14e3": "Arbeitsbereiche bereinigen",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Name",
             "e7cf14ec78": "Terminal-Sitzungen sind nicht verfügbar. Die Liste ist möglicherweise veraltet.",
@@ -28908,8 +28907,6 @@
     "stale": "Veraltet",
     "restartLocalMenu": "Lokalen Daemon neu starten…",
     "noWorkspacesRunning": "Keine Arbeitsbereiche oder Agenten aktiv",
-    "terminalsWithNoTab_one": "{{count}} Terminal ohne Tab",
-    "terminalsWithNoTab_other": "{{count}} Terminals ohne Tab",
     "endTerminalsWithNoTab_one": "{{count}} Terminal ohne Tab beenden",
     "endTerminalsWithNoTab_other": "{{count}} Terminals ohne Tab beenden",
     "killAllSessionsMenu": "Alle Sitzungen beenden…"

@@ -6101,7 +6101,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "キャンセル",
             "67c4ecda49": "このターミナルを強制終了します。ペイン内の保存されていない作業はすべて失われます。これを元に戻すことはできません。",
-            "92924a14e3": "ワークスペースをクリーンアップ",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "名前",
             "e7cf14ec78": "ターミナルセッションは利用できません。リストは古い可能性があります。",
@@ -28600,11 +28599,9 @@
     "moreActions": "その他の操作",
     "stale": "古い情報",
     "restartLocalMenu": "ローカルデーモンを再起動…",
-    "terminalsWithNoTab_other": "タブのないターミナル {{count}} 件",
     "endTerminalsWithNoTab_other": "タブのないターミナル {{count}} 件を終了",
     "killAllSessionsMenu": "すべてのセッションを強制終了…",
     "noWorkspacesRunning": "実行中のワークスペースや Agent はありません",
-    "terminalsWithNoTab_one": "タブのないターミナル {{count}} 個",
     "endTerminalsWithNoTab_one": "タブのない {{count}} 個のターミナルを終了",
     "terminalsNotMeasured_one": "未計測のターミナル {{count}} 個"
   },

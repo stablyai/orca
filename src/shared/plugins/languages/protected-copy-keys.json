@@ -1972,6 +1972,7 @@
     "rendererRecovery.stalledMessage",
     "rendererRecovery.title",
     "rendererRecovery.tryAgain",
+    "resourceManager.cleanup.tab",
     "resourceManager.killTeammateTerminal",
     "resourceManager.pty.endAll",
     "resourceManager.pty.endAllConfirmTitle",

@@ -6202,7 +6202,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "Cancelar",
             "67c4ecda49": "Fuerza el cierre de este terminal. Cualquier trabajo sin guardar en el panel se perderá. Esto no se puede deshacer.",
-            "92924a14e3": "Limpiar espacios de trabajo",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Nombre",
             "e7cf14ec78": "Sesiones de terminal no disponibles. La lista puede estar obsoleta.",
@@ -28447,9 +28446,6 @@
     "stale": "Desactualizado",
     "restartLocalMenu": "Reiniciar daemon local…",
     "noWorkspacesRunning": "No hay espacios de trabajo ni agentes en ejecución",
-    "terminalsWithNoTab_one": "{{count}} terminal sin pestaña",
-    "terminalsWithNoTab_other": "{{count}} terminales sin pestaña",
-    "terminalsWithNoTab_many": "{{count}} terminales sin pestaña",
     "endTerminalsWithNoTab_one": "Finalizar {{count}} terminal sin pestaña",
     "endTerminalsWithNoTab_other": "Finalizar {{count}} terminales sin pestaña",
     "endTerminalsWithNoTab_many": "Finalizar {{count}} terminales sin pestaña",

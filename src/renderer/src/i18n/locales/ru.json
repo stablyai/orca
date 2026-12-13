@@ -7351,7 +7351,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "Отмена",
             "67c4ecda49": "Принудительно завершает этот терминал. Все несохранённые данные панели будут потеряны. Это действие нельзя отменить.",
-            "92924a14e3": "Очистить рабочие пространства",
             "298f4be7f2": "ЦП",
             "2aa2de6cb9": "Название",
             "e7cf14ec78": "Сессии терминалов недоступны. Список может быть устаревшим.",
@@ -29714,12 +29713,8 @@
     "noWorkspacesRunning": "Нет активных рабочих пространств и агентов",
     "restartLocalMenu": "Перезапустить локальную службу…",
     "stale": "Устаревшие",
-    "terminalsWithNoTab_one": "Терминалов без вкладок: {{count}}",
-    "terminalsWithNoTab_other": "Терминалов без вкладок: {{count}}",
     "endTerminalsWithNoTab_few": "Завершить терминалы без вкладок ({{count}})",
-    "endTerminalsWithNoTab_many": "Завершить терминалы без вкладок ({{count}})",
-    "terminalsWithNoTab_few": "Терминалов без вкладок: {{count}}",
-    "terminalsWithNoTab_many": "Терминалов без вкладок: {{count}}"
+    "endTerminalsWithNoTab_many": "Завершить терминалы без вкладок ({{count}})"
   },
   "browserExtensions": {
     "install": {

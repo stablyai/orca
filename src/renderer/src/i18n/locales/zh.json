@@ -6101,7 +6101,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "取消",
             "67c4ecda49": "强制退出该终端，窗格中所有未保存的工作都会丢失，这无法撤销",
-            "92924a14e3": "清理工作区",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "名称",
             "e7cf14ec78": "终端会话不可用，该列表可能已过时",
@@ -28601,10 +28600,8 @@
     "stale": "已过时",
     "restartLocalMenu": "重启本地守护进程…",
     "noWorkspacesRunning": "没有正在运行的工作区或智能体",
-    "terminalsWithNoTab_other": "{{count}} 个无标签页的终端",
     "endTerminalsWithNoTab_other": "结束 {{count}} 个无标签页的终端",
     "killAllSessionsMenu": "终止所有会话…",
-    "terminalsWithNoTab_one": "{{count}} 个无标签页的终端",
     "endTerminalsWithNoTab_one": "结束 {{count}} 个无标签页的终端",
     "terminalsNotMeasured_one": "{{count}} 个未测量的终端"
   },

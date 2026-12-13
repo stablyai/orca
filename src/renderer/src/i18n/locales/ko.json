@@ -6101,7 +6101,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "취소",
             "67c4ecda49": "이 터미널을 강제 종료합니다. 창에서 저장하지 않은 작업은 모두 손실됩니다. 이 작업은 취소할 수 없습니다.",
-            "92924a14e3": "워크스페이스 정리",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "이름",
             "e7cf14ec78": "터미널 세션을 사용할 수 없습니다. 목록이 오래되었을 수 있습니다.",
@@ -28602,10 +28601,8 @@
     "stale": "오래됨",
     "restartLocalMenu": "로컬 데몬 다시 시작…",
     "noWorkspacesRunning": "실행 중인 워크스페이스 또는 에이전트 없음",
-    "terminalsWithNoTab_other": "탭 없는 터미널 {{count}}개",
     "endTerminalsWithNoTab_other": "탭 없는 터미널 {{count}}개 종료",
     "killAllSessionsMenu": "모든 세션 강제 종료…",
-    "terminalsWithNoTab_one": "탭 없는 터미널 {{count}}개",
     "endTerminalsWithNoTab_one": "탭 없는 터미널 {{count}}개 종료"
   },
   "workspaceSpace": {

@@ -5913,7 +5913,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "Cancelar",
             "67c4ecda49": "Força o encerramento deste terminal. Qualquer trabalho não salvo no painel é perdido. Isso não pode ser desfeito.",
-            "92924a14e3": "Limpar espaços de trabalho",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Nome",
             "e7cf14ec78": "Sessões de terminal indisponíveis. A lista pode estar desatualizada.",
@@ -29188,9 +29187,6 @@
     "stale": "Desatualizado",
     "restartLocalMenu": "Reiniciar daemon local…",
     "noWorkspacesRunning": "Nenhum espaço de trabalho ou agente em execução",
-    "terminalsWithNoTab_one": "{{count}} terminal sem aba",
-    "terminalsWithNoTab_other": "{{count}} terminais sem aba",
-    "terminalsWithNoTab_many": "{{count}} terminais sem aba",
     "endTerminalsWithNoTab_one": "Encerrar {{count}} terminal sem aba",
     "endTerminalsWithNoTab_other": "Encerrar {{count}} terminais sem aba",
     "endTerminalsWithNoTab_many": "Encerrar {{count}} terminais sem aba",

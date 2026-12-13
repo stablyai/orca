@@ -7099,7 +7099,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "取消",
             "67c4ecda49": "強制結束此終端機。窗格中所有未儲存的工作都會遺失。這無法復原。",
-            "92924a14e3": "清理工作區",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "名稱",
             "e7cf14ec78": "終端機工作階段不可用。該清單可能已過時。",
@@ -28664,10 +28663,8 @@
     "stale": "已過時",
     "restartLocalMenu": "重新啟動本機常駐程式…",
     "noWorkspacesRunning": "沒有執行中的工作區或代理程式",
-    "terminalsWithNoTab_other": "{{count}} 個沒有分頁的終端機",
     "endTerminalsWithNoTab_other": "結束 {{count}} 個沒有分頁的終端機",
     "killAllSessionsMenu": "強制結束所有工作階段…",
-    "terminalsWithNoTab_one": "{{count}} 個沒有分頁的終端機",
     "endTerminalsWithNoTab_one": "結束 {{count}} 個沒有分頁的終端機",
     "terminalsNotMeasured_one": "{{count}} 個終端機未測量"
   },

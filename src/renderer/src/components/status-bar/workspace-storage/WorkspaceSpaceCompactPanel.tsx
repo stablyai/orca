@@ -153,7 +153,6 @@ export function WorkspaceSpaceCompactPanel({
         <Button
           variant="secondary-pill"
           size="xs"
-          className="h-[22px] text-2xs"
           onClick={isScanning ? cancelScan : scan}
           disabled={progress?.state === 'cancelling'}
         >
@@ -173,7 +172,6 @@ export function WorkspaceSpaceCompactPanel({
         <Button
           variant={analysis && !isScanning ? 'default' : 'secondary-pill'}
           size="xs"
-          className="h-[22px] text-2xs"
           onClick={onOpenFullPage}
         >
           {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.6a5dc3c61a', 'Review')}
