@@ -35,6 +35,16 @@ export const ORCA_VM_RECIPE_ID_RULE =
 
 // Bound work requested by one repository file.
 const MAX_SHARED_DIRECTORIES = 100
+const MAX_MEMBER_CONCURRENCY = 16
+
+function normalizeMemberConcurrency(value: unknown): number | undefined {
+  return typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= MAX_MEMBER_CONCURRENCY
+    ? value
+    : undefined
+}
 
 /** Normalize safe repo-relative paths. Reject internal ./ rather than collapsing it: Git reports the collapsed path,
  * so stored comparisons would miss and symlinks would appear permanently untracked. */
@@ -236,6 +246,7 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
     ? normalizeSharedDirectories(worktreeRecord.sharedDirectories)
     : []
   const worktreeInclude = worktreeRecord ? normalizeSharedDirectories(worktreeRecord.include) : []
+  const memberConcurrency = normalizeMemberConcurrency(worktreeRecord?.memberConcurrency)
 
   if (
     !setup &&
@@ -250,7 +261,8 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
     environmentRecipes.length === 0 &&
     environmentRecipeDiagnostics.length === 0 &&
     sharedDirectories.length === 0 &&
-    worktreeInclude.length === 0
+    worktreeInclude.length === 0 &&
+    memberConcurrency === undefined
   ) {
     return null
   }
@@ -269,11 +281,12 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
     ...(secrets.length > 0 ? { secrets } : {}),
     ...(environmentRecipes.length > 0 ? { environmentRecipes } : {}),
     ...(environmentRecipeDiagnostics.length > 0 ? { environmentRecipeDiagnostics } : {}),
-    ...(sharedDirectories.length > 0 || worktreeInclude.length > 0
+    ...(sharedDirectories.length > 0 || worktreeInclude.length > 0 || memberConcurrency
       ? {
           worktree: {
             ...(sharedDirectories.length > 0 ? { sharedDirectories } : {}),
-            ...(worktreeInclude.length > 0 ? { include: worktreeInclude } : {})
+            ...(worktreeInclude.length > 0 ? { include: worktreeInclude } : {}),
+            ...(memberConcurrency ? { memberConcurrency } : {})
           }
         }
       : {})
