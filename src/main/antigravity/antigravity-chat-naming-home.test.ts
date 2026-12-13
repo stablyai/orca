@@ -36,7 +36,8 @@ async function nameChat(
   presence: 'present' | 'locked',
   agySettings?: unknown,
   /** A folder in the home no one can delete from, as one a scanner holds open. */
-  heldFolder?: string
+  heldFolder?: string,
+  inheritedEnv: NodeJS.ProcessEnv = {}
 ) {
   vi.mocked(agyCredentialPresence).mockResolvedValue(presence)
   const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-agy-naming-data-'))
@@ -57,6 +58,8 @@ async function nameChat(
     dataDirectory,
     textTaskLaunch: {
       resolveEnvironment: async () => ({ HOME: user, USERPROFILE: user, PATH: '' }),
+      // Never the test process's own environment: a sign-in selector there would decline the run.
+      inheritedEnv,
       resolveCommand: () => join(user, 'bin', 'agy'),
       resolveCommandSettings: () => ({ antigravityChatAuth: { method: 'oauth-personal' } }),
       dataDirectory
@@ -204,6 +207,15 @@ describe('Antigravity chat naming', () => {
     expect((await readdir(outside)).sort()).toEqual(['keep', run(1)])
   })
 
+  it("starts no agy when Orca inherited one of agy's own sign-in selectors", async () => {
+    const { title, children } = await nameChat('present', undefined, undefined, {
+      AGY_ADC_AUTH: '1'
+    })
+
+    expect(title).toBeNull()
+    expect(children).toHaveLength(0)
+  })
+
   it("starts no agy for a chat on agy's home that agy's own settings sign in differently", async () => {
     const { title, children } = await nameChat('present', { auth: { type: 'oauth-business' } })
 
@@ -227,6 +239,7 @@ describe('Antigravity chat naming', () => {
       dataDirectory,
       textTaskLaunch: {
         resolveEnvironment: async () => ({ HOME: user, USERPROFILE: user, PATH: '' }),
+        inheritedEnv: {},
         resolveCommand: () => join(user, 'bin', 'agy'),
         resolveCommandSettings: () => ({ antigravityChatAuth: { method: 'oauth-personal' } }),
         dataDirectory

@@ -1,5 +1,6 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
-import { botMemberSource, type Bot } from '../../shared/bot-types'
+import { localSenderRole } from '../external-conversations/local-connector-admission'
+import type { Bot } from '../../shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
   addressesOther,
@@ -270,17 +271,7 @@ export class TelegramRouter {
   }
 
   private authorize(botRef: TelegramBotRef, bot: Bot, senderId: string) {
-    if (botRef.ownerUserId && senderId === botRef.ownerUserId) {
-      return 'owner' as const
-    }
-    // A grant is one Telegram bot's: one with no link id applies to none.
-    const ok = bot.members.some(
-      (m) =>
-        botMemberSource(m) === 'telegram' &&
-        m.id === senderId &&
-        m.workspaceId === botRef.telegramBotId
-    )
-    return ok ? ('member' as const) : null
+    return localSenderRole(bot, 'telegram', botRef.telegramBotId, botRef.ownerUserId, senderId)
   }
 
   private maybeUnauth(
@@ -300,6 +291,7 @@ export class TelegramRouter {
       kind: 'notice',
       botRef,
       chatId: msg.chat.id,
+      chatType: msg.chat.type,
       messageThreadId: threadId,
       replyToMessageId: msg.message_id,
       text: `Only the owner or invited people can ask ${bot.name}.`

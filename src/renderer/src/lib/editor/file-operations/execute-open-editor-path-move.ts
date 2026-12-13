@@ -21,8 +21,21 @@ import {
 import { documentFolderAccess } from '@/lib/files/access/local-file-access'
 import { contentRekeyOutcome } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { translate } from '@/i18n/i18n'
+import type { RekeyOpenFilesResult } from '@/store/slices/editor/types/open-file-path-rekey'
 
 let moveOperationCounter = 0
+
+function formatRekeyFailureReason(
+  reason: Extract<RekeyOpenFilesResult, { ok: false }>['reason']
+): string {
+  switch (reason) {
+    case 'collision':
+      return translate('auto.lib.editor.fileOperations.retargetReasonCollision', 'collision')
+    case 'stale':
+      return translate('auto.lib.editor.fileOperations.retargetReasonStale', 'stale')
+  }
+}
 
 /** Quiesce saves, suppress source events, rename disk, rekey sessions atomically and verify destination echoes. Failed rename leaves store state untouched and releases suppression. */
 export async function executeOpenEditorPathMove(args: {
@@ -118,12 +131,22 @@ export async function executeOpenEditorPathMove(args: {
       } catch (err) {
         rollbackError = err
       }
-      const base = `Could not retarget open editors for the move (${rekeyResult.reason}).`
+      const base = translate(
+        'auto.lib.editor.fileOperations.retargetOpenEditorsFailed',
+        'Could not retarget open editors for the move ({{reason}}).',
+        { reason: formatRekeyFailureReason(rekeyResult.reason) }
+      )
       throw new Error(
         rollbackError
-          ? `${base} The on-disk move could not be undone and the file may remain at the new path: ${
-              rollbackError instanceof Error ? rollbackError.message : String(rollbackError)
-            }`
+          ? translate(
+              'auto.lib.editor.fileOperations.retargetOpenEditorsRollbackFailed',
+              '{{base}} The on-disk move could not be undone and the file may remain at the new path: {{error}}',
+              {
+                base,
+                error:
+                  rollbackError instanceof Error ? rollbackError.message : String(rollbackError)
+              }
+            )
           : base
       )
     }

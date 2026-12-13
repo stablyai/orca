@@ -8,6 +8,7 @@ import {
   type ComposerCodeLanguageRequest
 } from './native-chat-composer-markdown'
 import { NativeChatCodeLanguagePicker } from './NativeChatCodeLanguagePicker'
+import { isNativeChatComposerEditorDisposed } from '../native-chat-composer-editor-owner'
 
 /** Applies the Markdown setting to the composer's editor and renders its code language picker. */
 export function useNativeChatComposerMarkdown(editor: Editor | null): React.JSX.Element {
@@ -17,7 +18,7 @@ export function useNativeChatComposerMarkdown(editor: Editor | null): React.JSX.
   // A request belongs to the editor it was opened in.
   useLayoutEffect(() => setRequest(null), [editor])
   useLayoutEffect(() => {
-    if (editor) {
+    if (editor && !isNativeChatComposerEditorDisposed(editor)) {
       configureComposerMarkdown(editor, { enabled, colorScheme, onPickLanguage: setRequest })
     }
   }, [editor, enabled, colorScheme])
@@ -26,7 +27,7 @@ export function useNativeChatComposerMarkdown(editor: Editor | null): React.JSX.
       request={request}
       onClose={() => setRequest(null)}
       onPick={(language) => {
-        if (editor && request) {
+        if (editor && request && !isNativeChatComposerEditorDisposed(editor)) {
           setComposerCodeLanguage(editor, request, language)
           editor.commands.focus()
         }

@@ -107,15 +107,14 @@ export function useSavedSourceControlActionStart() {
                 projection.preferredSurface ? agent : undefined
               )
           const plan = buildSourceControlAgentDeliveryPlan({
-            settings,
             agentLaunchPreferences,
             selectedAgent: agent,
             commandInput: projection.commandInput,
             agentArgs: appliesArgs ? projection.agentArgs : undefined,
             detectedAgents,
             connectionUnavailable: args.connectionId === undefined,
-            launchPlatform: args.launchPlatform,
-            isRemote: typeof args.connectionId === 'string'
+            worktreeId,
+            launchPlatform: args.launchPlatform
           })
           if (plan.status === 'error') {
             toast.error(plan.error)

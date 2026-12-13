@@ -203,7 +203,7 @@ export function AddWslHostFormPanel({
           </p>
         ) : null}
         {error ? (
-          <p role="alert" className="text-xs text-destructive">
+          <p role="alert" className="text-xs text-destructive wrap-anywhere">
             {error}
           </p>
         ) : null}

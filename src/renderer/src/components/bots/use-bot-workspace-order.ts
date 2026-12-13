@@ -25,6 +25,7 @@ export function useBotWorkspaceOrder(worktrees: readonly Worktree[]): Worktree[]
       sortBy: 'smart',
       latched: latchedRef.current,
       repoMap: getIndexedRepoMap(state.repos),
+      // oxlint-disable-next-line react/purity -- smart-sort intentionally snapshots wall time on each recompute.
       now: Date.now(),
       sources: botSmartSortSources(state)
     })

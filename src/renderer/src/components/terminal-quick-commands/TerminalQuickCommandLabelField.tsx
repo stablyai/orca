@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react'
+import { useId, type Dispatch, type SetStateAction } from 'react'
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -14,15 +14,17 @@ export function TerminalQuickCommandLabelField({
   setDraft
 }: TerminalQuickCommandLabelFieldProps): React.JSX.Element {
   const t = useTranslate()
+  const inputId = useId()
   return (
     <div className="space-y-2">
-      <Label>
+      <Label htmlFor={inputId}>
         {t(
           'auto.components.terminal.quick.commands.TerminalQuickCommandLabelField.db17f1e41e',
           'Label'
         )}
       </Label>
       <Input
+        id={inputId}
         value={label}
         onChange={(event) => setDraft((current) => ({ ...current, label: event.target.value }))}
         placeholder={t(

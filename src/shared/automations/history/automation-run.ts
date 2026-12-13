@@ -123,6 +123,10 @@ export type AutomationPrecheckResult = {
   completedAt: number
 }
 
+export type AutomationRunStarter = {
+  sessionId: string
+}
+
 export type AutomationRun = {
   id: string
   automationId: string
@@ -170,6 +174,8 @@ export type AutomationRun = {
   event?: AutomationRunEvent
   /** Who did the event that started it, kept as it was when later events fold in; never whom it acts for. */
   triggeredBy?: AutomationTriggeredBy
+  /** The chat that manually started this run, notified once if it blocks or goes quiet. */
+  startedBy?: AutomationRunStarter
   /** Keys of the earlier events folded into it, oldest first, so a resend of any is known. */
   eventKeys?: readonly string[]
   /** Its event was a message the bot answered: the bot's conversation turn ran it, in that chat. */

@@ -1,12 +1,59 @@
 // Agents that cannot load Orca's visuals skill learn of it from their standing instructions.
 
+import type { ReadOnlySessionMode } from '../../bots/bot-look-around-policy'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import {
+  LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
+  NATIVE_CHAT_SCRATCH_DIR_ENV,
   nativeChatVisualsSection,
+  withNativeChatVisualsEnv,
   type NativeChatVisualsLaunch
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { acpLaunchInstructions, type AcpInstructionsLaunch } from './acp-instructions'
+
+/** Whether a launch may prepare inline visuals; guards read-only/tool-free in depth beside composition. */
+export function canLoadAcpVisuals(
+  spec: AcpLaunchSpec,
+  basis: { readOnly: ReadOnlySessionMode | null; toolFree: boolean }
+): boolean {
+  return (
+    !basis.readOnly && !basis.toolFree && (Boolean(spec.skillRoots) || visualsByInstructions(spec))
+  )
+}
+
+export type AcpVisualsLaunchFields = AcpInstructionsLaunchFields & {
+  /** Per-chat directories granted to the session (such as the inline visuals scratch folder). */
+  additionalDirectories?: readonly string[]
+}
+
+/** Bundles instruction/visual launch fields, per-chat CLI `--add-dir` paths, and visuals env hooks. */
+export function acpVisualsLaunch(
+  spec: Pick<AcpLaunchSpec, 'sharedServer'>,
+  instructions: AcpInstructionsLaunch | null,
+  visuals: NativeChatVisualsLaunch | null
+): {
+  cliDirs?: readonly string[]
+  fields: AcpVisualsLaunchFields
+  applyEnv: (env: Record<string, string>) => Record<string, string>
+  envToDelete: readonly string[]
+} {
+  const dirs = visuals ? [visuals.folder] : undefined
+  return {
+    // Shared servers serve multiple chats, so per-chat folders travel per session over ACP.
+    ...(!spec.sharedServer && dirs ? { cliDirs: dirs } : {}),
+    fields: {
+      ...acpInstructionsLaunchFields(instructions),
+      ...(dirs ? { additionalDirectories: dirs } : {})
+    },
+    applyEnv: (env) => withNativeChatVisualsEnv(env, visuals),
+    // An inherited scratch directory belongs to a different chat.
+    envToDelete: [
+      ...(visuals ? [] : [NATIVE_CHAT_SCRATCH_DIR_ENV]),
+      LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
+    ]
+  }
+}
 
 /** Whether the visuals skill may reach this agent through its standing instructions. */
 export function visualsByInstructions(spec: AcpLaunchSpec): boolean {

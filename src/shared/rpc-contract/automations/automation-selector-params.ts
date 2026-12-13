@@ -209,6 +209,14 @@ export const AutomationId = lazyZodSchema(() =>
   })
 )
 
+export const AutomationRunNow = lazyZodSchema(() =>
+  z.object({
+    id: requiredString('Missing automation id'),
+    expectedOwner: ExpectedOwner,
+    callerSessionId: OptionalString
+  })
+)
+
 export const AutomationRunCancel = lazyZodSchema(() =>
   z.object({
     automationId: requiredString('Missing automation id'),
