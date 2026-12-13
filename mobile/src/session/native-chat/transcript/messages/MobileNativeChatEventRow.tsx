@@ -13,6 +13,7 @@ import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-di
 import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
 import {
   PREVIEW_MAX_SCALE,
+  chatMetaType,
   chatRowType,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
@@ -183,7 +184,7 @@ export function MobileNativeChatEventRow({
         {subtitle ? chevron : null}
         {subtitle || after ? null : <View pointerEvents="none" style={styles.spacer} />}
         {time ? (
-          <Text pointerEvents="none" style={[styles.time, type]}>
+          <Text pointerEvents="none" style={[styles.time, chatMetaType(fontScale)]}>
             {time.short}
           </Text>
         ) : null}
