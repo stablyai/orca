@@ -33,7 +33,11 @@ export function hostManualUpdateSteps(
       'This server’s administrator policy does not allow this update.'
     )
   }
-  if (support.reason === 'updater-unavailable' || support.reason === 'pinned-update-unsupported') {
+  if (
+    support.reason === 'pinned-update-unsupported' ||
+    (support.reason === 'updater-unavailable' &&
+      support.installMode === 'unsupported-headless-serve')
+  ) {
     return t(
       'host.edit.updateStepsServerOld',
       'Update {{server}} once by hand to get the Update button here.',
