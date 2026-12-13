@@ -139,16 +139,14 @@ function openSocket(url: string, deadline: number | undefined): Promise<WebSocke
       resolve(socket)
     })
     // Kept for the socket's life: an unhandled late error would crash orcad; `close` follows it.
-    socket.on('error', (error) => {
+    socket.on('error', () => {
       if (settled) {
         return
       }
       settled = true
       clearTimeout(timer)
       socket.terminate()
-      reject(
-        new BrowserError('browser_error', `Browser DevTools connection failed: ${error.message}`)
-      )
+      reject(new BrowserError('browser_error', 'Browser DevTools connection failed.'))
     })
     socket.once('close', () => {
       if (settled) {
