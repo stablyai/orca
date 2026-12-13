@@ -229,7 +229,7 @@ function repoEvidenceReuse(args: {
         keys && entry && (!localUnchanged || entry.keys.review !== keys.review)
       )
       if (!budget.admit(worktree.id, urgent)) {
-        if (!localUnchanged || !entry) {
+        if (!localUnchanged || !entry || entry.keys.review !== keys?.review) {
           backlog.count += 1
           if (saved) {
             // A changed row stays urgent next pass; one whose keys were unreadable is compared then, not re-read.

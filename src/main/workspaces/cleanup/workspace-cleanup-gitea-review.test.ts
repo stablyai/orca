@@ -151,8 +151,8 @@ async function setup(bot: boolean) {
     throw new Error(`Unexpected provider resource: ${path}`)
   })
   const rules = { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } }
-  const collect = async (reuse?: WorkspaceCleanupGitEvidenceReuse) => {
-    const pass = reuse?.beginPass({ reuse: true, now })
+  const collect = async (reuse?: WorkspaceCleanupGitEvidenceReuse, readBudget?: number) => {
+    const pass = reuse?.beginPass({ reuse: true, now, readBudget })
     const workspaces = await collectWorkspaceCleanupWorkspaces({
       store,
       runtime,
@@ -309,6 +309,30 @@ it('keeps secondary reviews and unavailable provider reads even after a merged r
   const unavailable = await s.collect(reuse)
   expect(unavailable.input.blockers).toContain('open-pr')
   expect(unavailable.input.git.merge?.mergedReview).toBeUndefined()
+  expect(existsSync(s.worktreePath)).toBe(true)
+  expect(git(s.repoPath, ['rev-parse', 'refs/heads/feature'])).toBe(s.head)
+})
+
+it('defers cached merge evidence when the provider read disappears after the Git budget is exhausted', async () => {
+  const s = await setup(false)
+  const reuse = new WorkspaceCleanupGitEvidenceReuse()
+  const merged = await s.collect(reuse)
+  expect(merged.input.git.merge?.mergedReview).toEqual({
+    provider: 'gitea',
+    number: 99,
+    containsHead: true,
+    headOid: s.head
+  })
+  const unchanged = await s.collect(reuse, 0)
+  expect(unchanged.input.git.merge?.mergedReview?.containsHead).toBe(true)
+
+  s.failProvider()
+  const unavailable = await s.collect(reuse, 0)
+  expect(unavailable.input.git.merge?.mergedReview).toBeUndefined()
+  expect(unavailable.input.git.checkedAt).toBeNull()
+  expect(unavailable.input.blockers).toContain('open-pr')
+  expect(reuse.hasBacklog()).toBe(true)
+  expect(evaluateWorkspaceCleanup(unavailable.input, unavailable.policy, s.now).action).toBe('keep')
   expect(existsSync(s.worktreePath)).toBe(true)
   expect(git(s.repoPath, ['rev-parse', 'refs/heads/feature'])).toBe(s.head)
 })
