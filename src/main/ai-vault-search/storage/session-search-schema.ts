@@ -151,6 +151,14 @@ const FILES_REPAIR_SQL =
     'kiro_cli_prompt_title_files_version',
     `sessions.agent = 'kiro' AND sessions.title LIKE 'Kiro %'`
   ) +
+  // Claude transcripts indexed with the synthetic "No response requested." reply after an interrupt.
+  sessionFilesRepairSql(
+    'claude_synthetic_reply_files_version',
+    `sessions.agent = 'claude' AND sessions.id IN (
+    SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
+    WHERE messages_fts MATCH 'assistant_text: ^"No response requested."'
+  )`
+  ) +
   // One-shot text task runs indexed before search skipped them; the reread drops them. Match the
   // first user message, not the title: agents such as OpenCode store a generated title.
   sessionFilesRepairSql(
