@@ -20,6 +20,7 @@ export type MobileSegment<Value extends string> = {
   label: string
   /** A longer spoken name where the short label leans on its surroundings. */
   accessibilityLabel?: string
+  leading?: ReactNode
   /** Drawn after the label, e.g. a count with its dot. */
   trailing?: ReactNode
   /** Drawn before the label, e.g. a provider logo; an empty label leaves just the icon. */
@@ -131,8 +132,9 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
           pressed && !active && styles.segmentPressed
         ]}
       >
-        {segment.trailing || segment.icon ? (
+        {segment.leading || segment.trailing || segment.icon ? (
           <View style={styles.segmentRow}>
+            {segment.leading}
             {segment.icon ? (
               <View style={!active && styles.segmentIconInactive}>{segment.icon}</View>
             ) : null}

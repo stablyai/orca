@@ -1,4 +1,5 @@
 // Strict allowlisted diagnostics export for Telegram: zero tokens, chat IDs, usernames, or message bodies.
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { TelegramPollState } from '../../shared/connector-bot-telegram-contract'
 import { redactTelegramTokenFromText } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
@@ -37,11 +38,13 @@ function sanitizeShortText(raw: string | undefined): string | undefined {
   if (!raw) {
     return undefined
   }
-  return redactTelegramTokenFromText(raw)
-    .replace(/\b\d{5,15}:[A-Za-z0-9_-]{20,}\b/g, '[REDACTED]')
-    .replace(/@[a-zA-Z0-9_]{3,}/g, '@<redacted>')
-    .replace(/-?\d{6,}/g, '<id>')
-    .slice(0, 120)
+  return sliceAtCodeUnitLimit(
+    redactTelegramTokenFromText(raw)
+      .replace(/\b\d{5,15}:[A-Za-z0-9_-]{20,}\b/g, '[REDACTED]')
+      .replace(/@[a-zA-Z0-9_]{3,}/g, '@<redacted>')
+      .replace(/-?\d{6,}/g, '<id>'),
+    120
+  )
 }
 
 export function buildTelegramDiagnosticsBundle(params: {
