@@ -27,7 +27,9 @@ export function MobileMediaPlayback({
   const mediaRef = useRef<HTMLMediaElement>(null)
   const detachRef = useRef<(() => void) | null>(null)
   const fallbackRef = useRef(onStreamFallback)
-  fallbackRef.current = onStreamFallback
+  useEffect(() => {
+    fallbackRef.current = onStreamFallback
+  }, [onStreamFallback])
   const [failure, setFailure] = useState('')
   const isAudio = mimeType.startsWith('audio/')
   // A 1ms media fragment nudges mobile WebViews to paint the first video frame before Play is tapped.
