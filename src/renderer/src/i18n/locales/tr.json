@@ -7195,7 +7195,8 @@
             "floatingTerminalNewActivity": "{{label}}, yeni etkinlik",
             "4fba7dc1e7": "{{value0}} bakiye",
             "4025a6f62f": "Sınırsız",
-            "a95969101f": "{{value0}} kredi",
+            "a95969101f_one": "{{value0}} kredi",
+            "a95969101f_other": "{{value0}} kredi",
             "codexSignInSuccess": "Codex'te oturum açıldı",
             "codexSignInError": "Codex'te oturum açılamadı. Lütfen tekrar deneyin.",
             "cursorUsageMenu": "Cursor Kullanımı",
@@ -7442,7 +7443,8 @@
             "473d45cd0f": "Bakiye {{value0}}",
             "f21b2ba897": "Krediler",
             "56c0d70577": "Sınırsız",
-            "87b5bda4d3": "{{value0}} kullanılabilir kredi",
+            "87b5bda4d3_one": "{{value0}} kullanılabilir kredi",
+            "87b5bda4d3_other": "{{value0}} kullanılabilir kredi",
             "minimax": {
               "expired": {
                 "label": "Oturum açma süresi doldu",

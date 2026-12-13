@@ -16,7 +16,9 @@ export function formatCompactExtraUsage(
     return balance.unlimited
       ? t('auto.components.status.bar.StatusBar.4025a6f62f', 'Unlimited')
       : t('auto.components.status.bar.StatusBar.a95969101f', '{{value0}} credits', {
-          value0: formatCreditCount(balance.balance)
+          count: Math.round(balance.balance),
+          value0: formatCreditCount(balance.balance),
+          defaultValue_one: '{{value0}} credit'
         })
   }
   return balance.balance === null

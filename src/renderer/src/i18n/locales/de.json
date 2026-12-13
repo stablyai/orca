@@ -7207,7 +7207,8 @@
             "staleCodexSessions_other": "{{count}} Codex-Sitzungen verwenden noch das alte Konto.",
             "confirmHostReset": "Für {{account}} auf {{host}} wird ein Credit zum Zurücksetzen des Codex-Ratenlimits verbraucht. Das aktuelle Nutzungslimit wird sofort zurückgesetzt.",
             "4025a6f62f": "Unbegrenzt",
-            "a95969101f": "{{value0}} Credits",
+            "a95969101f_one": "{{value0}} Credit",
+            "a95969101f_other": "{{value0}} Credits",
             "signedOutAccounts": "Abgemeldet",
             "addAnotherAccount": "Weiteres Konto hinzufügen…",
             "windowWeeks": "{{value0}} Wo.",
@@ -7478,7 +7479,8 @@
             "473d45cd0f": "Guthaben {{value0}}",
             "f21b2ba897": "Credits",
             "56c0d70577": "Unbegrenzt",
-            "87b5bda4d3": "{{value0}} Credits verfügbar",
+            "87b5bda4d3_one": "{{value0}} Credit verfügbar",
+            "87b5bda4d3_other": "{{value0}} Credits verfügbar",
             "deepseek": {
               "expired": {
                 "apiKey": "Der DeepSeek-API-Schlüssel wurde abgelehnt. In den Einstellungen ersetzen."

@@ -44,7 +44,9 @@ function renderUncappedBalanceLine(balance: ExtraUsageBalance, t: Translate = tr
       return t('auto.components.status.bar.tooltip.56c0d70577', 'Unlimited')
     }
     return t('auto.components.status.bar.tooltip.87b5bda4d3', '{{value0}} credits available', {
-      value0: formatCreditCount(balance.balance)
+      count: Math.round(balance.balance),
+      value0: formatCreditCount(balance.balance),
+      defaultValue_one: '{{value0}} credit available'
     })
   }
   if (balance.balance === null) {

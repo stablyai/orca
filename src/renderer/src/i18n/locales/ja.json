@@ -6209,7 +6209,7 @@
             "floatingTerminalNewActivity": "{{label}}、新規アクティビティ",
             "4fba7dc1e7": "残高 {{value0}}",
             "4025a6f62f": "無制限",
-            "a95969101f": "{{value0}} クレジット",
+            "a95969101f_other": "{{value0}} クレジット",
             "codexSignInSuccess": "Codex にサインインしました",
             "codexSignInError": "Codex のサインインに失敗しました。もう一度お試しください。",
             "cursorUsageMenu": "Cursor の使用状況",
@@ -6429,7 +6429,7 @@
             "473d45cd0f": "残高 {{value0}}",
             "f21b2ba897": "クレジット",
             "56c0d70577": "無制限",
-            "87b5bda4d3": "利用可能 {{value0}} クレジット",
+            "87b5bda4d3_other": "利用可能 {{value0}} クレジット",
             "minimax": {
               "expired": {
                 "label": "サインインの有効期限が切れました",

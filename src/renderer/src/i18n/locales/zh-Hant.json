@@ -7196,7 +7196,7 @@
             "floatingTerminalNewActivity": "{{label}}，有新活動",
             "4fba7dc1e7": "餘額 {{value0}}",
             "4025a6f62f": "無限制",
-            "a95969101f": "額度：{{value0}}",
+            "a95969101f_other": "額度：{{value0}}",
             "codexSignInSuccess": "已登入 Codex",
             "codexSignInError": "Codex 登入失敗。請再試一次。",
             "cursorUsageMenu": "Cursor 用量",
@@ -7442,7 +7442,7 @@
             "473d45cd0f": "餘額 {{value0}}",
             "f21b2ba897": "額度",
             "56c0d70577": "無限制",
-            "87b5bda4d3": "可用額度 {{value0}}",
+            "87b5bda4d3_other": "可用額度 {{value0}}",
             "minimax": {
               "expired": {
                 "label": "登入已過期",
