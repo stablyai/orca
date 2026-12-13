@@ -12,7 +12,9 @@ import {
   readAgentCliVersion,
   type AgentCliVersionInput
 } from '../../agent-launch/preflight/agent-cli-version-probe'
+import { fileStatSignature } from '../../filesystem/file-stat-signature'
 import type { StructuredAgentCommand } from '../../native-chat/agent-launch/structured-agent-command-resolution'
+import { onAgentsRefreshedOnHost } from '../../preflight/agents-refreshed-on-host'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { structuredAgentEnvironmentIdentity } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import type { AcpLaunchSpec } from './acp-launch-contract'
@@ -20,18 +22,20 @@ import type { AcpLaunchSpec } from './acp-launch-contract'
 // The newest answers; a launch environment that differs every time must not grow this without end.
 const VERSION_REFUSALS_KEPT = 32
 const versionRefusals = new Map<string, Promise<boolean>>()
+// What a file runs on (the Node beside it, say) is in no key, so a refresh asks every file again.
+onAgentsRefreshedOnHost(() => versionRefusals.clear())
 
 /** Whether the file at `program` exits non-zero on `--version`; run once per file and environment, its answer shared by later and concurrent asks. */
 async function refusesVersion(input: Omit<AgentCliVersionInput, 'operation'>): Promise<boolean> {
-  const file = await stat(input.program).catch(() => null)
+  const file = await stat(input.program, { bigint: true }).catch(() => null)
   if (!file) {
     return false
   }
   // Why the environment: it decides what the program finds (PATH) and how its runtime starts (NODE_OPTIONS).
   const key = JSON.stringify([
     input.program,
-    file.mtimeMs,
-    file.size,
+    // Inode and change time included: a replacement can keep its size and modification time.
+    fileStatSignature(file),
     input.cwd,
     input.prefixArgs ?? [],
     structuredAgentEnvironmentIdentity(input.env ?? process.env)
