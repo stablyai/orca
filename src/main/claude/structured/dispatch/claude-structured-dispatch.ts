@@ -201,6 +201,7 @@ export async function dispatchClaudeTurn(
     }
     const waiter = replay.waiter
     if (waiter.echoUuid && !waiter.settledUuid) {
+      appContext?.delivered()
       return { state: 'admitted' }
     }
     if (waiter.settledUuid) {
