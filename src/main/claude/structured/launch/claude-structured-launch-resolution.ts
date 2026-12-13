@@ -247,19 +247,16 @@ export function claudeStructuredLaunchPart(
       })
     }
     // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
-    const offered = refused.mcpConfig ? tools.beside(tools.hostNames).tools : tools
-    // The host list's servers the launch account's own Claude config doesn't already name.
-    const deliveredHere = await deliverHostMcpServers(
-      record.sessionId,
-      'Claude Code',
-      offered,
-      () => claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
-    )
-    const { tools: delivered, mcpServersDelivery } = await claudeLaunchServersFor(
-      deliveredHere,
+    // Chosen first, so a server left out for an unknown CLI isn't recorded as delivered.
+    const { tools: sendable, mcpServersDelivery } = await claudeLaunchServersFor(
+      refused.mcpConfig ? tools.beside(tools.hostNames).tools : tools,
       flags.mcpServersDelivery,
       async (flag, ...budget) =>
         deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown'
+    )
+    // The host list's servers the launch account's own Claude config doesn't already name.
+    const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', sendable, () =>
+      claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
     void forgetClaudeNeedsAuth(launchHome, delivered.hostNames)
     return {

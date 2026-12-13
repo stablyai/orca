@@ -11,7 +11,11 @@ import type { BotToolsCli } from './bot-tools-home'
 
 const state = vi.hoisted(() => {
   const launches: ClaudeStreamJsonLaunch[] = []
-  return { key: Promise.resolve('/usr/bin/claude\n1\n/bot'), launches }
+  return {
+    key: Promise.resolve('/usr/bin/claude\n1\n/bot'),
+    launches,
+    statusAnswers: false
+  }
 })
 
 vi.mock('../claude/cli-capabilities/claude-cli-flag-support', async (importOriginal) => {
@@ -36,7 +40,10 @@ vi.mock('../claude/claude-stream-json-connection', () => ({
     )
     return {
       initializationResult: () => Promise.reject(tooOld),
-      mcpServerStatus: () => Promise.reject(new Error('Query closed before response received')),
+      mcpServerStatus: () =>
+        state.statusAnswers
+          ? Promise.resolve([])
+          : Promise.reject(new Error('Query closed before response received')),
       close: async () => true
     }
   }
@@ -75,6 +82,7 @@ async function docsTools(): Promise<SessionMcpTools> {
 
 beforeEach(() => {
   state.launches = []
+  state.statusAnswers = false
 })
 
 it('sends the next check its servers on argv after a CLI could not read them from initialize', async () => {
@@ -161,3 +169,13 @@ it("names a bot's relay key in env only for a CLI known to take servers on argv"
   })
   expect(state.launches[1]?.env?.ORCA_BOT_TOOLS_TOKEN).toBe('relay-key-for-test')
 })
+
+it('reports the tools left out for an unknown CLI at once, without waiting for them', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a binary lookup that finds nothing answers null.
+  state.key = Promise.resolve(null) as unknown as Promise<string>
+  state.statusAnswers = true
+  const started = Date.now()
+  const problems = await claudeBotToolProblems(cli, await botTools())
+  expect(Date.now() - started).toBeLessThan(3_000)
+  expect(problems.get('calendar')).toMatchObject({ kind: 'failed' })
+}, 5_000)

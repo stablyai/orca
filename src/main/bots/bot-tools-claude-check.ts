@@ -20,6 +20,10 @@ import {
   learnClaudeMcpServersDeliveryRefusal
 } from '../claude/structured/launch/claude-structured-launch-flags'
 
+/** Why a relayed tool was left out of the check: Claude Code's version couldn't be read. */
+const NOT_SENT_UNKNOWN_VERSION =
+  "Not checked: Orca couldn't read Claude Code's version, so tools that go through Orca's relay aren't given to it."
+
 /** Why the bot's tools are off when its owner's organization refuses --mcp-config. */
 const REFUSED_BY_MANAGED_SETTINGS =
   "Off: your organization's Claude Code managed settings refuse MCP servers."
@@ -29,7 +33,6 @@ export async function claudeBotToolProblems(
   launchTools: SessionMcpTools,
   signal?: AbortSignal
 ): Promise<Map<string, BotToolProblem>> {
-  const servers = launchTools.servers
   const cliLaunch = {
     command: cli.command,
     prefixArgs: cli.prefixArgs,
@@ -42,6 +45,11 @@ export async function claudeBotToolProblems(
     launchTools,
     await claudeMcpServersDelivery(check),
     check
+  )
+  // Only the servers Claude was given are waited for; any left out are reported at once.
+  const servers = tools.servers
+  const omitted = launchTools.servers.filter(
+    (server) => !servers.some((sent) => sent.name === server.name)
   )
   const launch: ClaudeStreamJsonLaunch = {
     pathToClaudeCodeExecutable: cli.command,
@@ -111,6 +119,9 @@ export async function claudeBotToolProblems(
   }
   if (!closed) {
     throw new Error('Claude Code tool check is still closing. Try again once it stops.')
+  }
+  for (const server of omitted) {
+    problems.set(server.name, { kind: 'failed', detail: NOT_SENT_UNKNOWN_VERSION })
   }
   return problems
 }
