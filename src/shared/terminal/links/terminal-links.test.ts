@@ -350,7 +350,9 @@ describe('terminal path helpers', () => {
   it.each([
     ['  File "src/a.ml", line 12, characters 5-10:', 8, 'src/a.ml', 12, 6],
     ['File "./src/a.v", line 3, characters 0-4:', 6, './src/a.v', 3, 1],
-    ['File "src/a.ml", line 12, characters 5x:', 8, 'src/a.ml', 12, null]
+    ['File "src/a.ml", line 12, characters 5x:', 8, 'src/a.ml', 12, null],
+    ['File "bin/main.ml", lines 5-7, characters 2-10:', 8, 'bin/main.ml', 5, 3],
+    ['File "bin/main.ml", lines 5-7:', 8, 'bin/main.ml', 5, null]
   ])(
     'reads the column OCaml, Reason and Coq print after the line in %s',
     (lineText, hoverColumn, pathText, line, column) => {
@@ -457,6 +459,16 @@ describe('terminal path helpers', () => {
     ['src/main.js (3:7)', 2, 'src/main.js', 3, 8],
     ['[plugin babel] src/a.js (12:5): Unexpected token', 15, 'src/a.js', 12, 6],
     ['/home/u/src/a.js (12:0)', 3, '/home/u/src/a.js', 12, 1],
+    // MSBuild's diagnostic origin may span a range; the link opens at its start.
+    ['C:\\src\\Program.cs(12-14): warning CS0168: unused', 4, 'C:\\src\\Program.cs', 12, null],
+    ['/home/u/src/Program.cs(12-14): warning CS0168', 3, '/home/u/src/Program.cs', 12, null],
+    ['C:\\src\\Program.cs(12-14,5): error CS1002', 4, 'C:\\src\\Program.cs', 12, 5],
+    ['/home/u/src/Program.cs(12-14,5): error CS1002', 3, '/home/u/src/Program.cs', 12, 5],
+    ['C:\\src\\Program.cs(12,5-9): error CS1002', 4, 'C:\\src\\Program.cs', 12, 5],
+    ['/home/u/src/Program.cs(12,5-9): error CS1002', 3, '/home/u/src/Program.cs', 12, 5],
+    ['C:\\src\\Program.cs(12,5,12,9): error CS0103', 4, 'C:\\src\\Program.cs', 12, 5],
+    ['/home/u/src/Program.cs(12,5,12,9): error CS0103', 3, '/home/u/src/Program.cs', 12, 5],
+    ['see math.ts(12,5,12,9) for details', 5, 'math.ts', null, null],
     ['see a.js (12:x)', 5, 'a.js', null, null]
   ])(
     'reads the line and column MSVC, dotnet, VB, Bicep, Nim, FreePascal, GHC and Rollup print after %s',

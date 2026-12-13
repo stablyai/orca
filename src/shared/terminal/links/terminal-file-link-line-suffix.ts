@@ -4,9 +4,10 @@ import type { ParsedTerminalFileLink } from './terminal-links'
 
 // Python `File "path", line 42`; PyYAML `in "path", line 12, column 5`; Ansible `in 'path': line 12, column 5`;
 // OCaml/Reason/Coq `..., characters 5-10` (counted from 0); Gradle `Build file 'path' line: 6`; others `"path":12:4`.
+// OCaml prints a location that spans lines as `lines 5-7`, which opens at its first line.
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
 const QUOTED_LINE_SUFFIX_REGEX =
-  /["'](?:(?:, line | line: |: line )(\d+)(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
+  /["'](?:(?:, lines? | line: |: line )(\d+)(?:-\d+)?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
 const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 
@@ -93,12 +94,12 @@ function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): Parsed
   }
 }
 
-// MSVC, MSBuild and dotnet build print `path(line,col):`; VB and Bicep `path(line,col) : error`; Nim
-// `path(line, col) Error:`, FreePascal `path(line,col) Error:`, and GHC a multi-line span as
-// `path:(line,col)-(line,col)`. The path scanner may keep `(line` (it stops before `,` or `)`), so read
-// from the paren and require the `):`, `) :`, `) Severity:` or `)-(line,col)` these tools always print.
-const PAREN_LINE_SWALLOWED_REGEX = /\(\d+$/
-const PAREN_LINE_SUFFIX_REGEX = /:?\((\d+)(?:, ?(\d+))?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\))/y
+// MSBuild/MSVC/dotnet print `path(l):`, `path(l,c):`, and MSBuild ranges `(l-L)`, `(l,c-C)`, `(l-L,c)` or
+// `(l,c,L,C)`, opened at their start; VB/Bicep `) :`, Nim/FreePascal `) Error:`, GHC `:(l,c)-(l,c)`. The path
+// scanner may keep `(line` or `(line-line`, so read from the paren and require the anchor these tools print.
+const PAREN_LINE_SWALLOWED_REGEX = /\(\d+(?:-\d+)?$/
+const PAREN_LINE_SUFFIX_REGEX =
+  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\))/y
 
 function withEnclosedLineSuffix(
   link: ParsedTerminalFileLink,
