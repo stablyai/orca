@@ -8,6 +8,7 @@ import {
   matchFloatingWorkspacePanelOwnedAction,
   matchFloatingWorkspacePanelShortcut
 } from '@/components/floating-terminal/shortcuts/floating-workspace-shortcut-policy'
+import { requestFloatingTerminalMaximizeToggle } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
 import { isFloatingWorkspaceTerminalInputTarget } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
@@ -31,15 +32,13 @@ import type {
 import { floatingTerminalCreateActions } from '../workspace/use-floating-terminal-create-actions'
 import type { TabContentType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
-import type { FloatingTerminalPanelMaximize } from '../geometry/use-floating-terminal-panel-maximize'
 
-type FloatingTerminalPanelShortcutsInput = Pick<FloatingTerminalPanelLocalState, 'panelRef'> &
-  FloatingTerminalPanelMaximize & {
-    activeTabId: string | null
-    activeTabContentType: TabContentType | null
-    open: boolean
-    onOpenChange: (open: boolean) => void
-  }
+type FloatingTerminalPanelShortcutsInput = Pick<FloatingTerminalPanelLocalState, 'panelRef'> & {
+  activeTabId: string | null
+  activeTabContentType: TabContentType | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
 
 const closeFocusedFloatingTab = (): boolean =>
   dispatchWorkspaceTabCommand({ type: 'close', worktreeId: FLOATING_TERMINAL_WORKTREE_ID })
@@ -48,7 +47,6 @@ export function useFloatingTerminalPanelShortcuts({
   activeTabId,
   activeTabContentType,
   panelRef,
-  toggleMaximized,
   open,
   onOpenChange
 }: FloatingTerminalPanelShortcutsInput) {
@@ -171,13 +169,14 @@ export function useFloatingTerminalPanelShortcuts({
       }
       consume()
       if (resolution.action === 'floatingWorkspace.maximize') {
-        runBuiltInOrReplacement('floatingWorkspace.maximize', toggleMaximized)
+        // By event, not closure: a replacement can fail after the panel's state has changed.
+        runBuiltInOrReplacement('floatingWorkspace.maximize', requestFloatingTerminalMaximizeToggle)
       } else {
         onOpenChange(false)
       }
       return 'handled'
     },
-    [activeTabId, onOpenChange, toggleMaximized]
+    [activeTabId, onOpenChange]
   )
 
   const handleFloatingPanelShortcutAction = useCallback(
