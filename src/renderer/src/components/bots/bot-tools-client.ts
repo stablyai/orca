@@ -32,6 +32,7 @@ import {
   connecting,
   failures,
   hostAttempts,
+  newestStart,
   outcomes,
   resetBotToolSignInState,
   started,
@@ -122,6 +123,7 @@ export async function connectBotTool(
   const key = startedKey(bot, name)
   cliLoopbacks.cancel(key)
   begin(key)
+  const start = newestStart.get(key)
   // The web client has no Orca browser and signs in by pasting; a desktop opens a server bot's
   // page in that server's own session, or in the regular browser with paste.
   if (owned && isPairedWebClientWindow()) {
@@ -151,8 +153,12 @@ export async function connectBotTool(
       }
       throw error
     })
-    .finally(() => connecting.delete(key))
-  if (!('authorizationUrl' in answer)) {
+    .finally(() => {
+      if (newestStart.get(key) === start) {
+        connecting.delete(key)
+      }
+    })
+  if (newestStart.get(key) !== start || !('authorizationUrl' in answer)) {
     return null
   }
   if (answer.authorizationUrl) {
@@ -175,6 +181,10 @@ export async function connectBotTool(
           ),
         clear
       )
+      if (newestStart.get(key) !== start) {
+        loopback?.cancel()
+        return null
+      }
       if (loopback) {
         cliLoopbacks.set(key, loopback)
         changed()

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
 import {
+  cancelGoogleSignIn,
   connectGoogle,
   finishGoogleSignInWithAddress,
   GoogleSignInFailedError,
@@ -326,4 +327,53 @@ it('does not open desktop oauthLoopback for local Google sign-in', async () => {
   ).toEqual(account)
   expect(ways).toEqual(['browser'])
   expect(oauthLoopback.open).not.toHaveBeenCalled()
+})
+
+it('does not publish a prompt or open the browser when cancelled while arming remote loopback', async () => {
+  const target = { kind: 'environment', environmentId: 'server' } as const
+  const authorizeUrl = 'https://accounts.google.com/o/oauth2/v2/auth?state=s-cancel-arm'
+  const redirectUri = 'http://127.0.0.1:45126/google/callback'
+  const openUrl = vi.fn()
+  const armGate = Promise.withResolvers<boolean>()
+  const oauthLoopback = {
+    open: vi.fn().mockResolvedValue({ listenerId: 'L-cancel-arm', port: 45126 }),
+    arm: vi.fn().mockReturnValue(armGate.promise),
+    wait: vi.fn(),
+    finish: vi.fn().mockResolvedValue(undefined),
+    cancel: vi.fn().mockResolvedValue(undefined)
+  }
+  vi.stubGlobal('api', { shell: { openUrl }, oauthLoopback })
+  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method) => {
+    switch (method) {
+      case 'google.signIn.start':
+        return {
+          flowId: 'flow-cancel-arm',
+          revision: 1,
+          phase: 'waiting',
+          prompt: {
+            authorizeUrl,
+            redirectUri,
+            expiresAt: 1_700_000_000_000,
+            browserOpened: false
+          }
+        }
+      case 'google.signIn.cancel':
+      case 'google.status':
+        return {}
+      default:
+        throw new Error(`Unexpected method ${method}`)
+    }
+  })
+
+  const onPrompt = vi.fn()
+  const signIn = connectGoogle(target, { services: ['gmail'] }, onPrompt)
+  await vi.waitFor(() => expect(oauthLoopback.arm).toHaveBeenCalledTimes(1))
+
+  cancelGoogleSignIn()
+  armGate.resolve(true)
+
+  await expect(signIn).rejects.toThrow()
+  expect(onPrompt).not.toHaveBeenCalled()
+  expect(openUrl).not.toHaveBeenCalled()
+  expect(oauthLoopback.cancel).toHaveBeenCalledWith({ listenerId: 'L-cancel-arm' })
 })

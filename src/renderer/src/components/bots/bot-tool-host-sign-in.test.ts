@@ -426,3 +426,69 @@ it('does not open desktop oauthLoopback for local agent-CLI tool sign-in', async
   expect(await connectBotTool(localBot, 'vercel', false, 'regular')).toBe(cliAuthUrl)
   expect(oauthLoopback.open).not.toHaveBeenCalled()
 })
+
+it('cancels a stale remote agent-CLI loopback instead of replacing a newer start catcher', async () => {
+  const urlA =
+    'https://mcp.example.test/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A43212%2Fcallback&state=state-a'
+  const urlB =
+    'https://mcp.example.test/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A43213%2Fcallback&state=state-b'
+  const callbackB = 'http://127.0.0.1:43213/callback?code=code-b&state=state-b'
+  const openA = Promise.withResolvers<{ listenerId: string; port: number }>()
+  const waitB = Promise.withResolvers<unknown>()
+  const oauthLoopback = {
+    open: vi.fn().mockImplementation((req: { port: number }) => {
+      if (req.port === 43212) {
+        return openA.promise
+      }
+      return Promise.resolve({ listenerId: 'L-b', port: 43213 })
+    }),
+    arm: vi.fn(),
+    wait: vi.fn().mockImplementation((req: { listenerId: string }) => {
+      if (req.listenerId === 'L-b') {
+        return waitB.promise
+      }
+      return new Promise(() => {})
+    }),
+    finish: vi.fn().mockResolvedValue(undefined),
+    cancel: vi.fn().mockResolvedValue(undefined)
+  }
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { shell: { openUrl }, oauthLoopback }
+  })
+  rpc.mockImplementation(async (_bot, method) => {
+    if (method === 'bots.tools.connect') {
+      return rpc.mock.calls.length === 1 ? { authorizationUrl: urlA } : { authorizationUrl: urlB }
+    }
+    return {}
+  })
+
+  const startA = connectBotTool(remoteBot, 'vercel', false, 'regular')
+  await vi.waitFor(() => expect(oauthLoopback.open).toHaveBeenCalledTimes(1))
+
+  const startB = connectBotTool(remoteBot, 'vercel', false, 'regular')
+  expect(await startB).toBe(urlB)
+
+  openA.resolve({ listenerId: 'L-a', port: 43212 })
+  expect(await startA).toBeNull()
+
+  expect(oauthLoopback.cancel).toHaveBeenCalledWith({ listenerId: 'L-a' })
+  expect(oauthLoopback.cancel).not.toHaveBeenCalledWith({ listenerId: 'L-b' })
+  expect(openConnectorPageIn).toHaveBeenCalledTimes(1)
+  expect(openConnectorPageIn).toHaveBeenCalledWith(
+    'regular',
+    remoteBot,
+    urlB,
+    expect.any(AbortSignal),
+    expect.objectContaining({ onOpenedInOrca: expect.any(Function) })
+  )
+
+  waitB.resolve({ status: 'received', query: '?code=code-b&state=state-b', callbackUrl: callbackB })
+  await vi.waitFor(() => {
+    expect(rpc).toHaveBeenCalledWith(remoteBot, 'bots.tools.finishSignIn', {
+      botId: remoteBot.id,
+      name: 'vercel',
+      address: callbackB
+    })
+  })
+})

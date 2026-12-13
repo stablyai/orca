@@ -168,10 +168,8 @@ export async function importGoogleApp(
   return client
 }
 
-export async function exportGoogleApp(target: RuntimeClientTarget): Promise<string> {
-  const { file } = await callRuntimeRpc<{ file: string }>(target, 'google.client.export', {})
-  return file
-}
+export const exportGoogleApp = async (target: RuntimeClientTarget): Promise<string> =>
+  (await callRuntimeRpc<{ file: string }>(target, 'google.client.export', {})).file
 
 /** Share with teammates: the team's app as a file, saved where the person picks. */
 export async function saveGoogleAppForTeammates(
@@ -206,9 +204,7 @@ export async function disconnectGoogle(
 }
 
 /** Google sign-in and "Open in my browser": the person's default browser, where their accounts are. */
-export function openInMyBrowser(url: string): void {
-  void window.api.shell.openUrl(url)
-}
+export const openInMyBrowser = (url: string): void => void window.api.shell.openUrl(url)
 
 const SIGN_IN_WAIT_MS = 60_000
 
@@ -314,14 +310,16 @@ export async function connectGoogle(
     const relayed = await loopback?.arm(prompt, finishGoogleSignInWithAddress, () =>
       run.cancelled ? undefined : onPrompt(prompt, 'paste')
     )
+    if (run.cancelled) {
+      throw new Error(googleSignInRunError('cancelled'))
+    }
     const way: GoogleSignInWay =
       (target.kind === 'local' && !isPairedWebClientWindow()) || relayed ? 'browser' : 'paste'
     onPrompt(prompt, way)
     if (way === 'paste' || !prompt.browserOpened) {
       openInMyBrowser(prompt.authorizeUrl)
     }
-    const settled = untilSettled(run, waiting)
-    return await (loopback ? loopback.settleWith(settled) : settled)
+    return await (loopback?.settleWith(untilSettled(run, waiting)) ?? untilSettled(run, waiting))
   } finally {
     loopback?.cancel()
     if (running === run) {
