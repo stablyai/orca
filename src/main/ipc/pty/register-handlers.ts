@@ -61,7 +61,9 @@ import {
   resolveCodexResumeLaunch,
   stripSequencedStartupResumeArgv
 } from './host-env/codex-resume'
-import { preparePackagedLinuxTerminalCli } from '../../cli/launchers/prepare-packaged-linux-terminal-cli'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { ensureLinuxTerminalOrcaCliShimDir } from '../../cli/launchers/linux-terminal-orca-cli-shim'
+import { refreshPtyIpcWindowOptions } from './refresh-window-options'
 import { bindTerminalPaneStatusLifecycle } from './pane/terminal-pane-status-lifecycle'
 
 export type InstallPtyIpcArgs = {
@@ -80,23 +82,18 @@ let installedPtySession: PtyIpcSession | null = null
 /** Process-lifetime PTY IPC installation; re-entrant calls preserve holders and other windows. */
 export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
   if (installedPtySession) {
-    if (args.options) {
-      installedPtySession.options = {
-        ...installedPtySession.options,
-        ...(args.options.isRecoveryReloadInFlight
-          ? { isRecoveryReloadInFlight: args.options.isRecoveryReloadInFlight }
-          : {}),
-        ...(args.options.systemPrefersDark
-          ? { systemPrefersDark: args.options.systemPrefersDark }
-          : {})
-      }
-    }
+    refreshPtyIpcWindowOptions(installedPtySession, args.options)
     return installedPtySession
   }
 
   const { runtime, getSelectedCodexHomePath, getSettings, prepareClaudeAuth, store, options } = args
 
-  preparePackagedLinuxTerminalCli()
+  if (process.platform === 'linux') {
+    const appEnvironment = getAppEnvironment()
+    if (appEnvironment.isPackaged()) {
+      ensureLinuxTerminalOrcaCliShimDir({ userDataPath: appEnvironment.getPath('userData') })
+    }
+  }
   const ipcMain = getPtyIpc()
   const { getLocalPtyStartupPromise, getLocalPtyProviderStartupPromise } =
     createLocalPtyStartupPromises(options)
