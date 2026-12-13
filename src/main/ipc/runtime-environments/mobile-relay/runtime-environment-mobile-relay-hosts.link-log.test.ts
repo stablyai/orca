@@ -5,12 +5,26 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => ({ idle: new Set<string>() }))
 const mocks = vi.hoisted(() => ({
   // A person's call wakes an idle-stopped host while it prepares; a poll leaves it asleep.
-  prepare: vi.fn(async (_path: string, id: string, preparation: { background?: boolean }) => {
-    if (!preparation.background) {
-      state.idle.delete(id)
+  prepare: vi.fn(
+    async (
+      _path: string,
+      id: string,
+      preparation: { background?: boolean }
+    ): Promise<{
+      environment: { id: string; pairingRevision: number }
+      before: { id: string }
+      wokenPairingRevision: number | null
+    }> => {
+      if (!preparation.background) {
+        state.idle.delete(id)
+      }
+      return {
+        environment: { id, pairingRevision: 1 },
+        before: { id },
+        wokenPairingRevision: null
+      }
     }
-    return { environment: { id }, before: { id }, wokenPairingRevision: null }
-  })
+  )
 }))
 
 vi.mock('../managed-orcad/runtime-environment-managed-tunnel', () => ({
@@ -73,4 +87,30 @@ it('logs nothing for a lookup that opens no link', async () => {
   await hosts.resolve('wsl:Ubuntu').catch(() => null)
 
   expect(linkLogs()).toEqual([])
+})
+
+it('logs a call that woke a VM host by re-pairing it', async () => {
+  // The VM's wake re-paired it: the prepared entry carries the revision the wake produced.
+  mocks.prepare.mockResolvedValueOnce({
+    environment: { id: 'vm:dev', pairingRevision: 7 },
+    before: { id: 'vm:dev' },
+    wokenPairingRevision: 7
+  })
+  const hosts = createRuntimeEnvironmentMobileRelayHosts()
+
+  await hosts.resolve('vm:dev', 'terminal.create', undefined, false).catch(() => null)
+
+  expect(linkLogs()).toEqual([
+    { host: 'vm:dev', method: 'terminal.create', background: false, wokeHost: true }
+  ])
+})
+
+it('keeps only a name’s worth of an overlong method', async () => {
+  const hosts = createRuntimeEnvironmentMobileRelayHosts()
+
+  await hosts.resolve('wsl:Ubuntu', 'x'.repeat(10_000), undefined, true).catch(() => null)
+
+  expect(linkLogs()).toEqual([
+    { host: 'wsl:Ubuntu', method: `${'x'.repeat(80)}…`, background: true, wokeHost: false }
+  ])
 })
