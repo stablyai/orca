@@ -269,7 +269,7 @@ function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
   if (/class/.test(parentType)) {
     return 'class'
   }
-  if (/struct|record/.test(parentType)) {
+  if (/(?:^|_)struct|record/.test(parentType)) {
     return 'struct'
   }
   if (/enum/.test(parentType)) {

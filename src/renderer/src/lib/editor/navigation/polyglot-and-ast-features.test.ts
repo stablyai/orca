@@ -506,4 +506,31 @@ describe('Co-worker review regression invariants', () => {
     expect(kinds.get('top_helper')).toBe('function')
     expect(kinds.get('inner_helper')).toBe('function')
   })
+
+  it('classifies Java and C# constructors as method, not struct', async () => {
+    const javaSrc = [
+      'public class Repo {',
+      '  public Repo(String name) {}',
+      '  public String getName() { return null; }',
+      '  record Point(int x, int y) {}',
+      '}',
+      ''
+    ].join('\n')
+    const javaKinds = (await findAllDefinitionsInText('java', javaSrc)).map(
+      (s) => `${s.name}:${s.kind}`
+    )
+    expect(javaKinds).toEqual(['Repo:class', 'Repo:method', 'getName:method', 'Point:struct'])
+
+    const csSrc = [
+      'public class Store {',
+      '  public Store() {}',
+      '  public struct Slot {}',
+      '}',
+      ''
+    ].join('\n')
+    const csKinds = (await findAllDefinitionsInText('csharp', csSrc)).map(
+      (s) => `${s.name}:${s.kind}`
+    )
+    expect(csKinds).toEqual(['Store:class', 'Store:method', 'Slot:struct'])
+  })
 })
