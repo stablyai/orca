@@ -44,6 +44,7 @@ const providerSchema = lazyZodSchema(() =>
 const configSchema = lazyZodSchema(() =>
   z.looseObject({
     defaultModel: optional(z.string()),
+    defaultModelVariant: optional(z.string()),
     provider: optional(z.record(z.string(), providerSchema)),
     custom_provider: optional(z.record(z.string(), providerSchema))
   })
@@ -225,25 +226,30 @@ function customModels(config: McodeConfig | null): McodeModel[] {
   })
 }
 
-/** The row mcode runs first: the one `defaultModel` names, else the first of `model_order` it serves, else its
- *  shipped default, else the first listed. */
+/** The row mcode runs first: the one `defaultModel` names, with its `defaultModelVariant`, else the first of
+ *  `model_order` it serves, else its shipped default, else the first listed. */
 function defaultRowId(
   config: McodeConfig | null,
   rows: readonly AgentSessionModelOption[]
 ): string | undefined {
   const official = (modelId: string) => `${OFFICIAL_PROVIDER}/${modelId}`
-  const reference = (config?.defaultModel ?? '').split('#')[0]!.trim()
+  const named = (config?.defaultModel ?? '').trim()
+  // mcode reads a variant from its own key: a `#variant` inside `defaultModel`, or a bare model id, names none.
+  const valid = named.includes('/') && !named.includes('#')
   // A default naming a migrated legacy copy runs the official model of that name.
   const legacy = Object.entries(config?.custom_provider ?? {}).find(
     ([key, provider]) =>
-      reference.startsWith(`${CUSTOM_PROVIDER_PREFIX}${key}/`) && isOfficialAlias(key, provider)
+      named.startsWith(`${CUSTOM_PROVIDER_PREFIX}${key}/`) && isOfficialAlias(key, provider)
   )
-  const named = legacy ? official(reference.slice(reference.indexOf('/') + 1)) : reference
-  return (
+  const row = (reference: string) =>
     rows.find(
       (row) =>
-        row.id === named || (named !== '' && !named.includes('/') && row.id.endsWith(`/${named}`))
-    )?.id ??
+        row.id === (legacy ? official(reference.slice(reference.indexOf('/') + 1)) : reference)
+    )?.id
+  const variant = config?.defaultModelVariant?.trim()
+  return (
+    (valid && variant ? row(`${named}#${variant}`) : undefined) ??
+    (valid ? row(named) : undefined) ??
     config?.provider?.[OFFICIAL_PROVIDER]?.model_order
       ?.map(official)
       .find((id) => rows.some((row) => row.id === id)) ??
@@ -290,10 +296,14 @@ export function mcodeConfigFile(env: NodeJS.ProcessEnv): string {
   return join(resolveMcodeDataDir(env), 'config.yaml')
 }
 
-/** The models `config.yaml` names, read only; a file that cannot be read lists what mcode ships. */
+/** The models `config.yaml` names, read only; a file that could not be read lists what mcode ships. The rows come
+ *  from the bytes the launch stamp hashed, so the ones cached under that stamp are that file's. */
 export async function readMcodeModelCatalog(
   input: AcpModelConfigInput
 ): Promise<AgentSessionModelOption[]> {
-  const content = await readFile(mcodeConfigFile(input.env), 'utf8').catch(() => null)
+  const file = mcodeConfigFile(input.env)
+  const content = input.configFiles
+    ? (input.configFiles.get(file)?.toString('utf8') ?? null)
+    : await readFile(file, 'utf8').catch(() => null)
   return mcodeConfigModelCatalog(parseMcodeConfig(content))
 }

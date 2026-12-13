@@ -72,15 +72,17 @@ it('lists the shipped models on mcode own default when config.yaml is absent or 
   }
 })
 
+const defaults = (config: string) =>
+  mcodeConfigModelCatalog(parseMcodeConfig(config))
+    .filter((row) => row.isDefault)
+    .map((row) => row.id)
+
 it('flags as default the model mcode runs first', () => {
-  const defaults = (config: string) =>
-    mcodeConfigModelCatalog(parseMcodeConfig(config))
-      .filter((row) => row.isDefault)
-      .map((row) => row.id)
   // A default naming mcode's migrated legacy copy selects the official model.
   expect(
     defaults(`
-defaultModel: custom_provider:minimax-legacy/MiniMax-M3#thinking
+defaultModel: custom_provider:minimax-legacy/MiniMax-M3
+defaultModelVariant: thinking
 custom_provider:
   minimax-legacy:
     options: { baseURL: 'https://agent.minimax.io/anthropic' }
@@ -95,6 +97,21 @@ provider:
     model_order: [MiniMax-M2.7, MiniMax-M3, MiniMax-M4, MiniMax-M3.1-Flash]
 `)
   ).toEqual([M3])
+})
+
+it("reads a default's variant from mcode's own key, not from inside the default model", () => {
+  const config = (head: string) => `
+${head}
+custom_provider:
+  gateway:
+    models:
+      foo: { variants: { slow: {}, fast: {} } }
+`
+  expect(
+    defaults(config('defaultModel: custom_provider:gateway/foo\ndefaultModelVariant: slow'))
+  ).toEqual(['custom_provider:gateway/foo#slow'])
+  // mcode selects none for a `#variant` inside `defaultModel`; the shipped default stands.
+  expect(defaults(config('defaultModel: custom_provider:gateway/foo#slow'))).toEqual([FLASH])
 })
 
 // `mcode acp` 0.8.4: the `session/new` list for the shipped models.
@@ -163,8 +180,14 @@ it("lists from the account's config.yaml with no session and no handshake", asyn
       { model: 'custom_provider:gateway/big-model' },
       [M4, FLASH, M3, 'custom_provider:gateway/big-model']
     ])
-    // The next listing reads the edited file.
+    // The rows belong to the bytes the launch stamp hashed, not to an edit made after it.
+    if (!probe.resolve) {
+      throw new Error('the probe cannot be stamped apart from its listing')
+    }
+    const stamped = await probe.resolve({ variable: 'MINIMAX_DATA_DIR', path: home }, root)
     await writeFile(config, 'defaultModel: minimax/MiniMax-M3\n')
+    expect((await stamped.run()).configured).toEqual({ model: 'custom_provider:gateway/big-model' })
+    // The next listing reads the edited file.
     expect((await probe({ variable: 'MINIMAX_DATA_DIR', path: home })).configured).toEqual({
       model: M3
     })

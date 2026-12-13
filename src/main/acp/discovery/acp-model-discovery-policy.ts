@@ -2,6 +2,10 @@ import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/a
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentModelCatalogProgress } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
+import {
+  readAgentCliVersion,
+  type AgentCliVersionReader
+} from '../../agent-launch/preflight/agent-cli-version-probe'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
 
 export type AcpModelConfigInput = {
@@ -196,6 +200,13 @@ export type AcpModelListing = Exclude<AcpModelDiscovery, { kind: 'unavailable' }
 /** Whether `acpModelListingForRelease` needs the installed version. */
 export function acpListingDependsOnRelease(discovery: AcpModelDiscovery): boolean {
   return discovery.kind === 'command' && discovery.supportsVersion !== undefined
+}
+
+/** The version reader a listing runs first. A config listing reads a file, so a hung version check ends on the
+ *  reader's own timeout; the others wait as before. */
+export function acpListingVersionReader(discovery: AcpModelDiscovery): AgentCliVersionReader {
+  return (input) =>
+    readAgentCliVersion({ ...input, timeoutMs: discovery.kind === 'config' ? undefined : null })
 }
 
 /** How the installed release lists; null when only its chats can. */

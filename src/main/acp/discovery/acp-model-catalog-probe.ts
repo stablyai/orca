@@ -1,7 +1,4 @@
-import {
-  readAgentCliVersion,
-  type AgentCliVersionReader
-} from '../../agent-launch/preflight/agent-cli-version-probe'
+import type { AgentCliVersionReader } from '../../agent-launch/preflight/agent-cli-version-probe'
 import { observeAcpForkSupport } from '../capabilities/acp-fork-support'
 import {
   assertStructuredAgentResolutionCurrent,
@@ -118,7 +115,7 @@ export function createAcpModelCatalogProbe(
           spec,
           { command, prefixArgs, cwd, env, operation },
           discoveryPolicy.acpListingDependsOnRelease(discovery),
-          deps.probeVersion ?? ((input) => readAgentCliVersion({ ...input, timeoutMs: null }))
+          deps.probeVersion ?? discoveryPolicy.acpListingVersionReader(discovery)
         )
         assertStructuredAgentResolutionCurrent(operation)
         const listing = discoveryPolicy.requireAcpModelListingForRelease(
