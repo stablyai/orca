@@ -1,5 +1,6 @@
 import type { RuntimePairingReach } from '../../../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { RuntimeProjectAccess } from '../../../../../../shared/remote-runtime/pairing/runtime-project-access'
 
 export const RUNTIME_PAIRING_LOOPBACK_ADDRESS = '127.0.0.1'
 
@@ -59,7 +60,10 @@ export const runtimePairingLinkCache: {
   selectedAddress: string
   customAddress: string
   intent: RuntimePairingIntent
+  /** The picker's choice, kept with the link so a reopened page never shows one beside another's access. */
+  projectAccess: RuntimeProjectAccess
   generatedAddress: string | null
+  generatedProjectAccess: RuntimeProjectAccess | null
   runtimePairingUrl: string | null
   webClientUrl: string | null
   runtimePairingDeviceId: string | null
@@ -69,7 +73,9 @@ export const runtimePairingLinkCache: {
   selectedAddress: '',
   customAddress: '',
   intent: 'another',
+  projectAccess: { kind: 'all' },
   generatedAddress: null,
+  generatedProjectAccess: null,
   runtimePairingUrl: null,
   webClientUrl: null,
   runtimePairingDeviceId: null,
@@ -83,11 +89,13 @@ export function clearGeneratedRuntimePairingLink(): void {
   runtimePairingLinkCache.runtimePairingDeviceId = null
   runtimePairingLinkCache.grantStatus = 'unknown'
   runtimePairingLinkCache.generatedAddress = null
+  runtimePairingLinkCache.generatedProjectAccess = null
   runtimePairingLinkCache.expiresAt = null
 }
 
 export function cacheGeneratedRuntimePairingLink(args: {
   address: string
+  projectAccess: RuntimeProjectAccess
   pairingUrl: string
   webClientUrl: string | null
   deviceId: string
@@ -98,6 +106,7 @@ export function cacheGeneratedRuntimePairingLink(args: {
   runtimePairingLinkCache.runtimePairingDeviceId = args.deviceId
   runtimePairingLinkCache.grantStatus = 'unknown'
   runtimePairingLinkCache.generatedAddress = args.address
+  runtimePairingLinkCache.generatedProjectAccess = args.projectAccess
   runtimePairingLinkCache.expiresAt = args.expiresAt
 }
 

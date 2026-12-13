@@ -6,10 +6,14 @@ import { DeviceRegistryWriter } from './device-registry-disk-merge'
 import { isPairedMobileDevice, type DeviceEntry, type TokenDeviceEntry } from './device-entry'
 import { hasPlaintextTokens, matchesDeviceToken } from './device-token-hash'
 import { usesLegacyE2EE } from './device-sighting'
+import { effectiveProjectAccess } from './device-project-access'
+import { restrictedRepoIds } from '../../../../../shared/remote-runtime/pairing/runtime-project-access'
 
 export type PairedDevicesChange = {
   /** True when only paired mobile display names changed; skips browser-row and relay-roster rebuilds. */
   labelOnly: boolean
+  /** Rows still listed whose projects changed, by any writer; their sockets must reconnect. */
+  projectAccessChangedIds?: readonly string[]
 }
 
 const STALE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
@@ -34,6 +38,7 @@ export class DeviceRegistryStore {
   private onPairedDevicesChanged: ((change: PairedDevicesChange) => void) | null = null
   private pairedDevicesStructuralKey = ''
   private pairedDevicesLabelsKey = ''
+  private projectAccessKeys = new Map<string, string>()
 
   constructor(userDataPath: string) {
     this.registryPath = join(userDataPath, DEVICE_REGISTRY_FILENAME)
@@ -154,6 +159,7 @@ export class DeviceRegistryStore {
     }
     this.pairedDevicesStructuralKey = pairedDevicesStructuralKeyOf(this.devices)
     this.pairedDevicesLabelsKey = pairedDevicesLabelsKeyOf(this.devices)
+    this.projectAccessKeys = projectAccessKeysOf(this.devices)
   }
 
   // Persist before memory swap so failed writes cannot diverge authorization state.
@@ -181,7 +187,11 @@ export class DeviceRegistryStore {
   /** Writes `devices` merged over the file as it is now; memory takes the result. */
   protected save(
     devices: readonly DeviceEntry[],
-    options: { durable?: boolean } = {},
+    options: {
+      durable?: boolean
+      accessEdits?: ReadonlySet<string>
+      accept?: (merged: readonly DeviceEntry[]) => boolean
+    } = {},
     before: readonly DeviceEntry[] = this.devices
   ): DeviceEntry[] {
     this.assertReadable()
@@ -207,13 +217,21 @@ export class DeviceRegistryStore {
     const labelsKey = pairedDevicesLabelsKeyOf(devices)
     const structuralChanged = structuralKey !== this.pairedDevicesStructuralKey
     const labelsChanged = labelsKey !== this.pairedDevicesLabelsKey
-    if (!structuralChanged && !labelsChanged) {
+    const accessKeys = projectAccessKeysOf(devices)
+    const projectAccessChangedIds = [...accessKeys]
+      .filter(([deviceId, key]) => (this.projectAccessKeys.get(deviceId) ?? key) !== key)
+      .map(([deviceId]) => deviceId)
+    this.projectAccessKeys = accessKeys
+    if (!structuralChanged && !labelsChanged && projectAccessChangedIds.length === 0) {
       return
     }
     this.pairedDevicesStructuralKey = structuralKey
     this.pairedDevicesLabelsKey = labelsKey
     try {
-      this.onPairedDevicesChanged?.({ labelOnly: !structuralChanged })
+      this.onPairedDevicesChanged?.({
+        labelOnly: !structuralChanged && projectAccessChangedIds.length === 0,
+        ...(projectAccessChangedIds.length > 0 ? { projectAccessChangedIds } : {})
+      })
     } catch (error) {
       // The change already landed; a failing listener must not stop callers from taking it.
       console.error('[runtime] Paired device change listener failed:', error)
@@ -231,6 +249,15 @@ function pairedDevicesStructuralKeyOf(devices: readonly DeviceEntry[]): string {
           ? device.deviceId
           : [device.deviceId, usesLegacyE2EE(device), device.bearerRetired === true]
       )
+  )
+}
+
+function projectAccessKeysOf(devices: readonly DeviceEntry[]): Map<string, string> {
+  return new Map(
+    devices.map((device) => {
+      const repoIds = restrictedRepoIds(effectiveProjectAccess(device, devices))
+      return [device.deviceId, repoIds === null ? '*' : JSON.stringify([...repoIds].sort())]
+    })
   )
 }
 

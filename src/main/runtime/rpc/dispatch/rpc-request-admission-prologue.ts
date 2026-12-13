@@ -1,3 +1,4 @@
+import { PROJECT_SCOPE_DENIAL } from '../../../../shared/remote-runtime/pairing/project-scoped-method-names'
 import type {
   RpcEnvelopeMeta,
   RpcMethod,
@@ -18,8 +19,10 @@ import { parseRpcRequestParams } from './dispatcher-request-parsing'
 import {
   denyRpcMethodForCaller,
   OWNER_RPC_CALLER_SCOPE,
+  projectScopeOf,
   type RpcCallerScope
 } from '../callers/rpc-caller-scope'
+import { admitProjectScopedCall } from './project-scoped-call-admission'
 import {
   needsOrchestrationCallerResolution,
   resolveOrchestrationSessionCaller,
@@ -115,6 +118,20 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       )
     }
     const admitted = { method, request, caller, params: parsedParams.value }
+    const projects = projectScopeOf(callerScope)
+    if (projects) {
+      // Resolved against the host's records and pinned before the handler runs; see project-scoped-call-admission.ts.
+      return admitProjectScopedCall(runtime, projects, admitted, {
+        connectionId: options?.connectionId,
+        executionHost: request.executionHost
+      }).then(
+        (answer) =>
+          'refusal' in answer
+            ? reject(errorResponse(request.id, meta, 'forbidden', PROJECT_SCOPE_DENIAL))
+            : answer,
+        (error) => reject(mapDispatcherError(request, meta, error))
+      )
+    }
     if (callerScope.kind !== 'bot-share') {
       return admitted
     }

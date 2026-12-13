@@ -1,3 +1,4 @@
+import { isProjectScopeRefusal } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useAppStore } from '../../../store/index'
 
@@ -56,6 +57,8 @@ export async function hydrateDirectSshInitialState(
       Array.from({ length: Math.min(HYDRATION_FANOUT, targets.length) }, drainTargets)
     )
   } catch (error) {
-    console.warn('[direct-ssh] failed to hydrate SSH targets:', error)
+    if (!isProjectScopeRefusal(error)) {
+      console.warn('[direct-ssh] failed to hydrate SSH targets:', error)
+    }
   }
 }

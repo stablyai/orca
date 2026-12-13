@@ -18,7 +18,7 @@ import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resoluti
 import { launchTargetGitSelector } from './catalog/launch-target-git-selector'
 import { RuntimeWorkspacePortOperations } from './ports/runtime-workspace-port-operations'
 import { resolveKeyedFolderWorkspaceSelection } from './catalog/workspace-selector-candidates'
-const DEFAULT_WORKTREE_LIST_LIMIT = 200
+export const DEFAULT_WORKTREE_LIST_LIMIT = 200
 export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspacePortOperations {
   protected abstract resolveFolderWorkspaceSelector(
     selector: string,

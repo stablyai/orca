@@ -1,4 +1,8 @@
 import {
+  FULL_RUNTIME_PROJECT_ACCESS,
+  type RuntimeProjectAccess
+} from '../../../../shared/remote-runtime/pairing/runtime-project-access'
+import {
   isTestRelayRuntimeDevice,
   runtimeRelayPairingTestSwitchOn
 } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
@@ -258,6 +262,8 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     createdByDeviceId?: string
     // Pre-allocated id for automatic Relay offers whose invite mints before persisting to orca-devices.json.
     deviceId?: string
+    // Runtime links only: the projects it reaches; absent means full access.
+    projectAccess?: RuntimeProjectAccess
   }):
     | PairingOfferUnavailable
     | {
@@ -285,7 +291,11 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         {
           offerTtlMs: args.offerTtlMs,
           createdByDeviceId: args.createdByDeviceId,
-          ...(args.deviceId ? { deviceId: args.deviceId } : {})
+          ...(args.deviceId ? { deviceId: args.deviceId } : {}),
+          // Why: a new link with no recorded choice would read as one from before project sharing.
+          ...(scope === 'runtime'
+            ? { projectAccess: args.projectAccess ?? FULL_RUNTIME_PROJECT_ACCESS }
+            : {})
         }
       ] as const
       device = args.rotate

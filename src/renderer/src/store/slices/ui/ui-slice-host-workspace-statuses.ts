@@ -1,3 +1,4 @@
+import { isProjectScopeRefusal } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { normalizeWorkspaceStatuses } from '../../../../../shared/workspace/status/workspace-statuses'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
@@ -55,8 +56,22 @@ export function createHostWorkspaceStatusActions(
           hostWorkspaceStatuses: { ...s.hostWorkspaceStatuses, [environmentId]: statuses }
         }))
       } catch (err) {
-        // An unreachable host keeps its last columns.
-        console.warn(`Skipped workspace statuses for runtime environment ${environmentId}:`, err)
+        // An unreachable host keeps its last columns; a limited connection has none to read.
+        if (!isProjectScopeRefusal(err)) {
+          console.warn(`Skipped workspace statuses for runtime environment ${environmentId}:`, err)
+          return
+        }
+        // A link narrowed to selected projects must drop the columns its full access loaded.
+        if (
+          hostStatusRequests.get(environmentId) === request &&
+          environmentId in get().hostWorkspaceStatuses
+        ) {
+          set((s) => {
+            const next = { ...s.hostWorkspaceStatuses }
+            delete next[environmentId]
+            return { hostWorkspaceStatuses: next }
+          })
+        }
       }
     },
     clearHostWorkspaceStatuses: (environmentIds) => {

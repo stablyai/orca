@@ -5,10 +5,15 @@ import type { RuntimeAccessGrant } from '../../shared/remote-runtime/host-catalo
 import type { MobilePairingConnectionMode } from '../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { RuntimePairingReach } from '../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import {
+  parseRuntimeProjectAccess,
+  type RuntimeProjectAccess
+} from '../../shared/remote-runtime/pairing/runtime-project-access'
+import {
   isPairedMobileDevice,
   isSupersededMobileTokenRow,
   type DeviceEntry
 } from '../runtime/rpc/server/pairing/device-entry'
+import { effectiveProjectAccess } from '../runtime/rpc/server/pairing/device-project-access'
 import {
   requestMobilePairingOffer,
   requestRuntimePairingOffer
@@ -37,6 +42,12 @@ import {
   type WindowsMobileFirewallEnvironment
 } from '../runtime/rpc/server/pairing/network/windows-mobile-firewall'
 
+function projectAccessOfGrant(
+  access: RuntimeProjectAccess | undefined
+): Pick<RuntimeAccessGrant, 'projectAccess'> {
+  return access ? { projectAccess: access } : {}
+}
+
 function toRuntimeAccessGrant(
   device: DeviceEntry,
   devices: readonly DeviceEntry[]
@@ -47,6 +58,7 @@ function toRuntimeAccessGrant(
     createdAt: device.pairedAt,
     lastSeenAt: device.lastSeenAt > 0 ? device.lastSeenAt : null,
     usesLegacyEncryption: usesLegacyE2EE(device),
+    ...projectAccessOfGrant(effectiveProjectAccess(device, devices)),
     ...(usesOlderPairingMethod(device, devices) ? { olderPairingMethod: true as const } : {})
   }
 }
@@ -131,14 +143,24 @@ export function registerMobileHandlers(
 
   ipc.handle(
     'mobile:getRuntimePairingUrl',
-    async (_event, args?: { address?: string; rotate?: boolean; reach?: RuntimePairingReach }) => {
+    async (
+      _event,
+      args?: {
+        address?: string
+        rotate?: boolean
+        reach?: RuntimePairingReach
+        projectAccess?: unknown
+      }
+    ) => {
+      const projectAccess = parseRuntimeProjectAccess(args?.projectAccess)
       const direct = await requestRuntimePairingOffer(
         rpcServer,
         {
           address: args?.address,
           rotate: args?.rotate,
           reach: args?.reach,
-          offerTtlMs: RUNTIME_PAIRING_OFFER_TTL_MS
+          offerTtlMs: RUNTIME_PAIRING_OFFER_TTL_MS,
+          ...(projectAccess ? { projectAccess } : {})
         },
         getDefaultRouteInterfaceNames
       )
@@ -228,6 +250,20 @@ export function registerMobileHandlers(
     }
     return { revoked }
   })
+
+  ipc.handle(
+    'mobile:updateRuntimeAccess',
+    (_event, args: { deviceId: string; projectAccess: unknown }) => {
+      const projectAccess = parseRuntimeProjectAccess(args?.projectAccess)
+      if (typeof args?.deviceId !== 'string' || !projectAccess) {
+        return { updated: false }
+      }
+      const outcome = rpcServer.updateRuntimeProjectAccess(args.deviceId, projectAccess)
+      return outcome === 'limited-by-creator'
+        ? { updated: false, limitedByCreator: true as const }
+        : { updated: outcome === 'changed' }
+    }
+  )
 
   ipc.handle('mobile:getWindowsFirewallStatus', (_event, args?: { address?: string }) => {
     const port = getWebSocketPort(rpcServer.getWebSocketEndpoint())

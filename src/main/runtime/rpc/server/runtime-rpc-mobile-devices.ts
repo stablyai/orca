@@ -23,6 +23,9 @@ import type {
   PairingRevokeDeviceResult
 } from '../../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
+import type { RuntimeProjectAccess } from '../../../../shared/remote-runtime/pairing/runtime-project-access'
+import type { ProjectAccessOutcome } from './pairing/device-registry-project-access'
+import { applyRuntimeProjectAccess } from './pairing/runtime-project-access-update'
 import { droppedDelegatedPhones, mayMintDelegatedDevices } from './pairing/delegated-mobile-devices'
 import { hostsRuntimeChildren } from './pairing/wsl-orcad-runtime-children'
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
@@ -82,6 +85,10 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
 
   /** Every removal counts, a cascade or a disk edit too, so relayed servers drop that phone. */
   protected override announcePairedDevicesChanged(change?: PairedDevicesChange): void {
+    // Streams admitted under the old projects end; the clients reconnect under the new ones.
+    change?.projectAccessChangedIds?.forEach((id) =>
+      this.mobileSocketWiring?.terminateDeviceConnections(id)
+    )
     if (!change?.labelOnly) {
       this.queueRelayPhonesChanged()
     }
@@ -102,6 +109,10 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   revokeRuntimeAccess(deviceId: string): boolean {
     const device = this.deviceRegistry?.getDevice(deviceId)
     return device?.scope === 'runtime' && this.revokeDevicesNow([device])
+  }
+
+  updateRuntimeProjectAccess(deviceId: string, access: RuntimeProjectAccess): ProjectAccessOutcome {
+    return applyRuntimeProjectAccess(this.deviceRegistry, deviceId, access)
   }
 
   private revokeDevicesNow(roots: readonly DeviceEntry[]): boolean {

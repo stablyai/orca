@@ -9,7 +9,7 @@ import {
   promoteExchangedTicket
 } from './pairing-ticket-exchange'
 import { planIdleEphemeralPrune } from './ephemeral-device-rows'
-import { DeviceRegistrySightings } from './device-registry-sightings'
+import { DeviceRegistryProjectAccess } from './device-registry-project-access'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
@@ -41,7 +41,7 @@ import {
 } from './device-entry'
 import type { MobilePushRegistration } from '../../../../../shared/notifications/mobile-push-contract'
 
-export class DeviceRegistry extends DeviceRegistrySightings {
+export class DeviceRegistry extends DeviceRegistryProjectAccess {
   addDevice(
     name: string,
     scope: DeviceScope = 'mobile',
@@ -88,7 +88,8 @@ export class DeviceRegistry extends DeviceRegistrySightings {
       scope,
       options.offerTtlMs,
       grants,
-      options.createdByDeviceId
+      options.createdByDeviceId,
+      options.projectAccess
     )
     if (existing) {
       // Widen advertised reach, never narrow it and break an off-host link already handed out.
@@ -102,8 +103,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
       scope,
       this.seenDeviceIds,
       validGrants(grants, scope) ?? [],
-      options.offerTtlMs,
-      options.createdByDeviceId,
+      options,
       (device) => this.sessionTokens.has(device.deviceId) || device.token !== undefined
     )
     return this.createAndPersistDevice(retained, name, scope, pairingReach, grants, options)
@@ -182,14 +182,16 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     scope: DeviceScope = 'mobile',
     offerTtlMs?: number,
     grants: readonly RuntimeDeviceGrant[] = [],
-    createdByDeviceId?: string
+    createdByDeviceId?: string,
+    projectAccess?: PendingOfferOptions['projectAccess']
   ): TokenDeviceEntry | null {
     this.adoptExternalEdits({ fresh: true })
     return reusablePairingOffer(
       this.pendingOffersWithSessionTokens(this.listPendingDevices(scope)),
       validGrants(grants, scope) ?? [],
       offerTtlMs,
-      createdByDeviceId
+      createdByDeviceId,
+      projectAccess
     )
   }
 

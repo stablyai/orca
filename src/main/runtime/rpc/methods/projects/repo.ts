@@ -1,5 +1,7 @@
 import { REPO_CLONE_CANCEL_METHODS } from './repo-clone-cancel-methods'
 import { notShared, defineMethod } from '../../core'
+import { projectScopeOf } from '../../callers/rpc-caller-scope'
+import { reposInCallerReach } from './repo-list-reach'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
 import { projectCatalogIcons } from '../../workspace-client-views/deferred-catalog-icons'
@@ -50,23 +52,23 @@ export const REPO_METHODS = [
       context.runtime.enrichMissingRepoGitRemoteIdentities?.()
       // Kept before the snapshot id is taken, so a workspace teammate's id is of their own reply.
       const listed = (await teammateWorkspaceLists(context))?.set.repoIds
-      const repos = context.runtime
-        .listVisibleRepos()
-        .filter((repo) => !listed || listed.has(repo.id))
-        .map((repo) => projectRepoVisibilityForClient(repo, context))
-      // A workspace teammate can list scoped repos but cannot read the project catalog.
-      const { rows, ...icons } = projectCatalogIcons(repos, !listed && params.deferInlineIcons)
+      const shared = projectScopeOf(context.callerScope)?.repoIds
+      const { repos, iconIds } = reposInCallerReach(
+        context.runtime.listVisibleRepos(),
+        context.runtime.repoIconDataUrls.idsByRepo(),
+        listed,
+        shared
+      )
+      // Teammates and scoped pairings can list repos but cannot read the project catalog.
+      const { rows, ...icons } = projectCatalogIcons(
+        repos.map((repo) => projectRepoVisibilityForClient(repo, context)),
+        !listed && !shared && params.deferInlineIcons
+      )
       const reply = {
         repos: rows,
         ...icons,
         // Image icons' ids for sidebarInputs.repoIcons: a phone draws no https image itself.
-        repoIconIds: listed
-          ? Object.fromEntries(
-              Object.entries(context.runtime.repoIconDataUrls.idsByRepo()).filter(([repoId]) =>
-                listed.has(repoId)
-              )
-            )
-          : context.runtime.repoIconDataUrls.idsByRepo()
+        repoIconIds: iconIds
       }
       return resolveReplySnapshot(reply, params.afterSnapshotId)
     }

@@ -3,6 +3,7 @@ import type { DesktopPairingNotification } from '../../../shared/remote-runtime/
 import type { MobileRelayStatusDetail } from '../../../shared/remote-runtime/relay/mobile-relay-status'
 import type { MobilePairingConnectionMode } from '../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { RuntimePairingReach } from '../../../shared/remote-runtime/pairing/runtime-pairing-reach'
+import type { RuntimeProjectAccess } from '../../../shared/remote-runtime/pairing/runtime-project-access'
 import type { MobileRelayMintFailure } from '../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 import type { PreloadApi } from '../../api-types'
 
@@ -47,6 +48,7 @@ export const mobileApi = {
     rotate?: boolean
     // Gate host-wide exposure on the chosen reach: a loopback address may front an SSH tunnel.
     reach?: RuntimePairingReach
+    projectAccess?: RuntimeProjectAccess
   }): Promise<
     | { available: false; reason?: 'network_exposure_failed'; guidance?: string }
     | {
@@ -77,6 +79,12 @@ export const mobileApi = {
 
   revokeRuntimeAccess: (args: { deviceId: string }): Promise<{ revoked: boolean }> =>
     ipcRenderer.invoke('mobile:revokeRuntimeAccess', args),
+
+  updateRuntimeAccess: (args: {
+    deviceId: string
+    projectAccess: RuntimeProjectAccess
+  }): Promise<{ updated: boolean; limitedByCreator?: true }> =>
+    ipcRenderer.invoke('mobile:updateRuntimeAccess', args),
 
   getRelayStatus: (): Promise<MobileRelayStatusDetail> =>
     ipcRenderer.invoke('mobile:getRelayStatus'),

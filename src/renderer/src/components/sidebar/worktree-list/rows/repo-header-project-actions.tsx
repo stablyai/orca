@@ -19,6 +19,7 @@ import {
   handleRepoHeaderActionPointerDown,
   stopRepoHeaderKeyboardToggle
 } from './header-event-guards'
+import { useProjectScopedRepo } from '@/runtime/rpc/compatibility/use-project-scoped-host'
 
 const LazyRepoHeaderProjectActionsMenuContent = lazyWithRetry(
   () =>
@@ -115,17 +116,22 @@ export const RepoHeaderCreateWorkspaceButton = React.memo(function RepoHeaderCre
   pinHost?: boolean
   hostLocalized?: boolean
   onCreateForRepo: RepoHeaderProjectActions['onCreateForRepo']
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   // Memoized: subscribe so a language change still repaints its labels.
   useTranslation()
   const sshGate = useRepoSshGate(repo)
+  const sharedProjectsOnly = useProjectScopedRepo(repo)
   const createState = getRepoHeaderCreateState({ repo, label, sshGate }, t)
   const fallbackLabel = t(
     'auto.components.sidebar.WorktreeList.bb85cd86ba',
     'Create workspace for {{value0}}',
     { value0: label }
   )
+  // A connection limited to shared projects can't create workspaces.
+  if (sharedProjectsOnly) {
+    return null
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>

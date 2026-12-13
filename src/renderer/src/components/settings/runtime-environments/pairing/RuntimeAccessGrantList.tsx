@@ -6,6 +6,9 @@ import { cn } from '@/lib/class-names'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { LegacyEncryptionNotice } from '../../legacy-encryption-notice'
+import type { ShareableProject } from './RuntimeProjectAccessPicker'
+import type { RuntimeProjectAccess } from '../../../../../../shared/remote-runtime/pairing/runtime-project-access'
+import { RuntimeProjectAccessDialog } from './RuntimeProjectAccessDialog'
 
 function formatAccessTimestamp(timestamp: number, intlLocale: string = getIntlLocale()): string {
   return new Intl.DateTimeFormat(intlLocale, {
@@ -29,6 +32,41 @@ function grantDisplayName(
         )
       })
     : grant.name
+}
+
+// Links name no person: Orca has no identity for who opened one, only the link itself.
+function grantAccessSummary(
+  grant: RuntimeAccessGrant,
+  projects: readonly ShareableProject[],
+  t: Translate
+): string {
+  const access = grant.projectAccess
+  if (access === undefined) {
+    return t(
+      'auto.components.settings.RuntimeAccessGrantList.legacyFullAccess',
+      'Full access · created before project sharing'
+    )
+  }
+  if (access.kind === 'all') {
+    return t('auto.components.settings.RuntimeAccessGrantList.fullAccess', 'Full access')
+  }
+  const names = projects
+    .filter((project) => access.repoIds.includes(project.id))
+    .map((project) => project.displayName)
+  const shown = names.slice(0, 2).join(', ')
+  const more = access.repoIds.length - Math.min(names.length, 2)
+  if (access.repoIds.length === 0) {
+    return t('auto.components.settings.RuntimeAccessGrantList.noProjects', 'No projects')
+  }
+  return more > 0
+    ? t(
+        'auto.components.settings.RuntimeAccessGrantList.someProjectsMore',
+        'Projects: {{names}} +{{more}}',
+        { names: shown || '—', more }
+      )
+    : t('auto.components.settings.RuntimeAccessGrantList.someProjects', 'Projects: {{names}}', {
+        names: shown
+      })
 }
 
 type ScrollEdges = { above: boolean; below: boolean }
@@ -103,6 +141,8 @@ type RuntimeAccessGrantListProps = {
   currentGrantId: string | null
   isLoading: boolean
   revokingGrantId: string | null
+  projects: readonly ShareableProject[]
+  onAccessSaved: (deviceId: string, projectAccess: RuntimeProjectAccess | null) => void
   onRevoke: (grant: RuntimeAccessGrant) => void
 }
 
@@ -112,10 +152,13 @@ export function RuntimeAccessGrantList({
   currentGrantId,
   isLoading,
   revokingGrantId,
+  projects,
+  onAccessSaved,
   onRevoke
 }: RuntimeAccessGrantListProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const [editingGrant, setEditingGrant] = useState<RuntimeAccessGrant | null>(null)
   return (
     <div className={className}>
       <div className="mb-2 flex items-center justify-between gap-3">
@@ -172,6 +215,9 @@ export function RuntimeAccessGrantList({
                           'Not used yet'
                         )}
                   </div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    {grantAccessSummary(grant, projects, t)}
+                  </div>
                   {grant.usesLegacyEncryption ? (
                     <LegacyEncryptionNotice
                       message={t(
@@ -188,26 +234,52 @@ export function RuntimeAccessGrantList({
                     </div>
                   ) : null}
                 </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => onRevoke(grant)}
-                  disabled={isRevoking}
-                  aria-label={t(
-                    'auto.components.settings.RuntimeAccessGrantList.6f6d5188ed',
-                    'Revoke {{value0}}',
-                    { value0: grantDisplayName(grant, t, intlLocale) }
-                  )}
-                >
-                  {isRevoking ? <Loader2 className="animate-spin" /> : null}
-                  {t('auto.components.settings.RuntimeAccessGrantList.revoke', 'Revoke')}
-                </Button>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => setEditingGrant(grant)}
+                    disabled={isRevoking}
+                    aria-label={t(
+                      'auto.components.settings.RuntimeAccessGrantList.editAccessFor',
+                      'Edit access for {{value0}}',
+                      { value0: grantDisplayName(grant, t, intlLocale) }
+                    )}
+                  >
+                    {t('auto.components.settings.RuntimeAccessGrantList.editAccess', 'Edit access')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => onRevoke(grant)}
+                    disabled={isRevoking}
+                    aria-label={t(
+                      'auto.components.settings.RuntimeAccessGrantList.6f6d5188ed',
+                      'Revoke {{value0}}',
+                      { value0: grantDisplayName(grant, t, intlLocale) }
+                    )}
+                  >
+                    {isRevoking ? <Loader2 className="animate-spin" /> : null}
+                    {t('auto.components.settings.RuntimeAccessGrantList.revoke', 'Revoke')}
+                  </Button>
+                </div>
               </div>
             )
           })}
         </ActiveLinksScroller>
       )}
+      {editingGrant ? (
+        <RuntimeProjectAccessDialog
+          key={editingGrant.deviceId}
+          grant={editingGrant}
+          grantName={grantDisplayName(editingGrant, t, intlLocale)}
+          projects={projects}
+          onClose={() => setEditingGrant(null)}
+          onSaved={(projectAccess) => onAccessSaved(editingGrant.deviceId, projectAccess)}
+        />
+      ) : null}
       {grants.length > 0 ? (
         <p className="text-muted-foreground mt-3 text-xs">
           {t(
