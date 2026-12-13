@@ -22,8 +22,8 @@ export function trackMultiRepoProjectChanged(
   beforeCount: number,
   afterCount: number
 ): void {
-  const addedCount = afterCount - beforeCount
-  if (afterCount < 2 || addedCount <= 0) {
+  const addedCount = Math.max(0, afterCount - beforeCount)
+  if (afterCount < 2 || (action === 'members_added' && addedCount <= 0)) {
     return
   }
   track('multi_repo_project_changed', {

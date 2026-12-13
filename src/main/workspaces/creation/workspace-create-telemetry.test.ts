@@ -306,10 +306,11 @@ describe('workspace create and multi-repo telemetry emission', () => {
     trackMultiRepoProjectChanged('members_added', 3, 2)
     trackMultiRepoProjectChanged('members_added', 0, 1)
 
-    // Single-repo -> multi-repo via Settings, then adding another member, plus group upgrade.
+    // Single-repo -> multi-repo via Settings, then adding another member, plus group upgrades.
     trackMultiRepoProjectChanged('members_added', 1, 2)
     trackMultiRepoProjectChanged('members_added', 2, 4)
     trackMultiRepoProjectChanged('group_upgraded', 0, 3)
+    trackMultiRepoProjectChanged('group_upgraded', 3, 3)
 
     const events = (fakeInstances[0]?.captured ?? []).filter(
       (m) => m.event === 'multi_repo_project_changed'
@@ -332,6 +333,12 @@ describe('workspace create and multi-repo telemetry emission', () => {
         member_count_bucket: '2-3',
         added_count_bucket: '2-3',
         was_multi_repo: false
+      }),
+      expect.objectContaining({
+        action: 'group_upgraded',
+        member_count_bucket: '2-3',
+        added_count_bucket: '0',
+        was_multi_repo: true
       })
     ])
 
