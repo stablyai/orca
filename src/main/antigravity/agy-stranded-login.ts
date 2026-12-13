@@ -15,12 +15,18 @@ import {
   readAntigravityCredentialFile
 } from './native-file-credentials'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
-import { readAntigravityMacOSCredentialPresence } from './native-macos-credentials'
-import { AGY_UNIFIED_SESSION_FLAG, agyKeychainUnifiedLogin } from './agy-unified-session'
+import {
+  macosCredentialTargetForSlot,
+  readAntigravityMacOSCredentialPresence
+} from './native-macos-credentials'
+import {
+  ANTIGRAVITY_UNIFIED_SESSION_FILE,
+  resolveActiveAntigravitySlot
+} from './native-credential-slot'
 
 const TOKEN_FILE = 'antigravity-oauth-token'
-/** Left where Orca starts agy with no login file. A login beside one is agy's own fallback write;
- *  one without is a copy Orca made, whenever it made it. */
+/** Left where Orca starts agy on its legacy login with no login file. A login beside one is agy's
+ *  own fallback write, to recover; one without is never recovered, whoever wrote it. */
 export const AGY_NO_LOGIN_MARKER = `${TOKEN_FILE}.orca-empty`
 const STAT_BATCH = 64
 
@@ -54,7 +60,8 @@ export async function markAgyLoginAbsent(folder: string): Promise<void> {
   )
 }
 
-/** For a login Orca is about to copy into `folder`. */
+/** For a `folder` whose later login isn't to be recovered: a copy Orca is about to make, or what
+ *  agy on its unified login strands there. */
 export async function unmarkAgyLoginAbsent(folder: string): Promise<void> {
   if (process.platform === 'darwin') {
     await rm(marker(folder), { force: true, maxRetries: 3 })
@@ -82,7 +89,7 @@ async function strandedLogins(folders: readonly string[]): Promise<string[]> {
     // Not where agy ran on its unified login: what a fallback of that one writes isn't known.
     return writtenAt !== null &&
       (await mtimeMs(marker(folder))) !== null &&
-      (await mtimeMs(join(folder, AGY_UNIFIED_SESSION_FLAG))) === null
+      (await mtimeMs(join(folder, ANTIGRAVITY_UNIFIED_SESSION_FILE))) === null
       ? { folder, writtenAt }
       : null
   })
@@ -120,15 +127,19 @@ function claimed(folders: readonly string[]): Promise<string[]> {
 // Folders whose marker a publish holds claimed and may yet put back.
 const claiming = new Set<string>()
 
-/** Whether agy has a login in the keychain that every chat reads: its item, or the unified one
- *  `agy login` keeps, which a published token file would override. */
+/** Whether agy has a login in the keychain that every chat reads: the item of the slot its
+ *  unified session flag selects. */
 async function agyKeychainLogin(userHome: string): Promise<KeychainItem> {
-  const item = await readAntigravityMacOSCredentialPresence()
-  if (item !== 'absent') {
-    return item === 'timeout' ? 'locked' : item
+  const slot = await resolveActiveAntigravitySlot({ userHome, keyringBypassed: false })
+  if (slot === 'unreadable') {
+    return 'locked'
   }
-  const unified = await agyKeychainUnifiedLogin(userHome, process.env)
-  return unified === 'active' ? 'present' : unified === 'unknown' ? 'locked' : 'absent'
+  const item = await readAntigravityMacOSCredentialPresence(macosCredentialTargetForSlot(slot))
+  if (item === 'timeout' || item === 'locked') {
+    return 'locked'
+  }
+  // agy on its unified login never reads a legacy one, so there is none to recover.
+  return slot === 'unified' ? 'present' : item
 }
 
 const agyLoginFile = (userHome: string): string =>

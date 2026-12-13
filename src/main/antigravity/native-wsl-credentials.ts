@@ -4,29 +4,37 @@ import { readWslDistroRunningState } from '../wsl/discovery/wsl-background-distr
 import { runWslProcess, type WslSpec } from '../wsl/execution/wsl-runner'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import { markPublishedError } from './native-file-credential-stage'
+import { antigravityCredentialSlotOf } from './native-credential-slot'
 import type { AntigravityCredentialBackend } from './native-account-service'
 
 const CONFLICT =
   'The native Antigravity credential changed during selection; refresh before retrying.'
 const CONFLICT_EXIT = 3
 
-// agy inside WSL always uses its file store (it detects WSL like isAntigravityFileStorageHost).
-const FILE = '"$HOME/.gemini/antigravity-cli/antigravity-oauth-token"'
+// agy inside WSL always uses its file store (it detects WSL like isAntigravityFileStorageHost) and
+// reads the unified login only while its session flag exists. Scripts run without the guest
+// profile, so they pick the live file `$f` by the flag alone.
+const ACTIVE = `
+cli="$HOME/.gemini/antigravity-cli"
+flag="$cli/antigravity-oauth-token-unified-session"
+if [ -e "$flag" ]; then f="$cli/antigravity-oauth-token-unified"; else f="$cli/antigravity-oauth-token"; fi
+`
 
 // Why: a guest killed between moving the login aside and linking the new one leaves no live
 // login; put the aside copy back first. Stale temp files from killed runs are dropped too.
 const HEAL = `
-for d in "\${f%/*}"/.antigravity-oauth-token.displaced.*; do
+b=\${f##*/}
+for d in "\${f%/*}"/."$b".displaced.*; do
   [ -f "$d" ] && [ ! -L "$d" ] || continue
   if [ ! -e "$f" ] && [ ! -L "$f" ] && [ -s "$d" ]; then ln -T -- "$d" "$f" 2>/dev/null || continue; fi
   rm -f -- "$d"
 done
-find "\${f%/*}" -maxdepth 1 -type f -name '.antigravity-oauth-token.?*' ! -name '*.displaced.*' -mmin +1 -exec rm -f -- {} + 2>/dev/null || true
+find "\${f%/*}" -maxdepth 1 -type f -name ".$b.?*" ! -name '*.displaced.*' -mmin +1 -exec rm -f -- {} + 2>/dev/null || true
 `
 
 // Same safety bar as the host file reader: a private regular file no larger than 64 KiB.
 const READ_SCRIPT = `
-f=${FILE}
+${ACTIVE}
 ${HEAL}
 if [ -L "$f" ]; then echo unsafe; exit 0; fi
 if [ ! -e "$f" ]; then echo missing; exit 0; fi
@@ -38,11 +46,12 @@ encoded=$(base64 < "$f") || { echo unsafe; exit 0; }
 printf 'present:%s\\n' "$encoded" | tr -d '\\n'
 `
 
-// Why: agy does not honor locks, so the hash check must cover the file the publish replaces.
-// $1 is the sha256 of the login the switch read (- when none existed); $2 is the new login's.
+// Why: agy does not honor locks, so the hash check must cover the live login: within a slot the
+// file the publish replaces, across slots the one the flag move retires. $1 is the sha256 of the login the switch read (- when none existed); $2 is the new login's;
+// $3 is the slot (legacy or unified) the new login belongs to.
 const WRITE_SCRIPT = `
 set -eu
-f=${FILE}
+${ACTIVE}
 digest() { sha256sum < "$1" | cut -d ' ' -f 1; }
 ${HEAL}
 current=-
@@ -54,7 +63,22 @@ fi
 umask 077
 dir=$(dirname -- "$f")
 mkdir -p -- "$dir"
-tmp=$(mktemp "$dir/.antigravity-oauth-token.XXXXXX")
+if [ "$3" = unified ]; then dst="$cli/antigravity-oauth-token-unified"; else dst="$cli/antigravity-oauth-token"; fi
+if [ "$dst" != "$f" ]; then
+  # Why: agy reads only the flagged slot, so its file is replaced outright and the flag publishes it;
+  # -T fails on a directory there instead of moving the login inside it.
+  tmp=$(mktemp "$dir/.\${dst##*/}.XXXXXX")
+  trap 'rm -f -- "$tmp"' EXIT
+  trap 'exit 130' HUP INT TERM
+  cat > "$tmp"
+  [ "$(digest "$tmp")" = "$2" ] || exit 1
+  chmod 600 "$tmp"
+  mv -fT -- "$tmp" "$dst"
+  rm -f -- "$flag"
+  if [ "$3" = unified ]; then : > "$flag"; fi
+  exit 0
+fi
+tmp=$(mktemp "$dir/.$b.XXXXXX")
 displaced=
 moved=
 published=
@@ -72,7 +96,7 @@ fi
 # Why: probes hard-link support, so a filesystem without it fails before the live file moves.
 ln -T -- "$tmp" "$tmp.link"
 rm -f -- "$tmp.link"
-displaced=$(mktemp "$dir/.antigravity-oauth-token.displaced.XXXXXX")
+displaced=$(mktemp "$dir/.$b.displaced.XXXXXX")
 mv -f -- "$f" "$displaced" || exit ${CONFLICT_EXIT}
 moved=1
 # Why: hash the file actually moved aside, and link so a login agy wrote meanwhile is never overwritten.
@@ -140,11 +164,11 @@ export function createAntigravityWslCredentialBackend(
   return {
     read,
     async write(contents, expected) {
-      parseAntigravityNativeCredential(contents)
+      const slot = antigravityCredentialSlotOf(parseAntigravityNativeCredential(contents))
       const sha256 = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex')
       const result = await guest({
         script: WRITE_SCRIPT,
-        args: [expected === null ? '-' : sha256(expected), sha256(contents)],
+        args: [expected === null ? '-' : sha256(expected), sha256(contents), slot],
         input: contents
       })
       if (result.code === CONFLICT_EXIT && !result.timedOut) {

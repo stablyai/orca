@@ -27923,7 +27923,6 @@
       "loginNow": "agy's login right now",
       "signedInUnread": "agy is signed in",
       "unreadDetail": "Show the account to see which one. macOS may ask you to allow keychain access.",
-      "unifiedLoginDetail": "Run agy login in a terminal to change accounts.",
       "showAccount": "Show account",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · v{{latest}} available",

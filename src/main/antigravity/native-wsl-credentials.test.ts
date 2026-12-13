@@ -143,6 +143,42 @@ describe.skipIf(process.platform !== 'linux')('antigravity WSL credential write'
     expect(await guest.files()).toEqual(['antigravity-oauth-token'])
   })
 
+  it('moves a unified login into its own slot and publishes it by the session flag', async () => {
+    const guest = await guestHome(OLD)
+    const unified = JSON.stringify({ ...JSON.parse(NEW), unified: true })
+
+    await expect(guest.backend.write(unified, NEW)).rejects.toThrow(/changed during selection/)
+    expect(await guest.files()).toEqual(['antigravity-oauth-token'])
+
+    // A directory in the target slot's place never takes the login nor gets the flag.
+    const slotDir = join(guest.dir, 'antigravity-oauth-token-unified')
+    await mkdir(slotDir)
+    await expect(guest.backend.write(unified, OLD)).rejects.toThrow(/could not update/)
+    expect(await readdir(slotDir)).toEqual([])
+    expect((await guest.files()).sort()).toEqual([
+      'antigravity-oauth-token',
+      'antigravity-oauth-token-unified'
+    ])
+    expect((await guest.backend.read())?.contents).toBe(OLD)
+    await rm(slotDir, { recursive: true })
+
+    await guest.backend.write(unified, OLD)
+    expect((await guest.files()).sort()).toEqual([
+      'antigravity-oauth-token',
+      'antigravity-oauth-token-unified',
+      'antigravity-oauth-token-unified-session'
+    ])
+    expect(await readFile(guest.live, 'utf8')).toBe(OLD)
+    expect((await guest.backend.read())?.contents).toBe(unified)
+
+    await guest.backend.write(NEW, unified)
+    expect((await guest.files()).sort()).toEqual([
+      'antigravity-oauth-token',
+      'antigravity-oauth-token-unified'
+    ])
+    expect((await guest.backend.read())?.contents).toBe(NEW)
+  })
+
   it('never brings back the old login after publishing', async () => {
     // agy signs out right after the publish, before the switch cleans up its aside copy.
     const guest = await guestHome(OLD, {

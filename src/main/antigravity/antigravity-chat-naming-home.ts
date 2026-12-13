@@ -83,7 +83,7 @@ export async function admitsAntigravityNaming(
   if (await exists(antigravityKeyringFallbackMarker(user))) {
     return false
   }
-  const presence = await agyCredentialPresence(user)
+  const presence = await agyCredentialPresence(user, { env: launch.env })
   const google = method === 'oauth-personal' || method === 'oauth-business'
   return presence === 'present' || (presence === 'absent' && !google)
 }

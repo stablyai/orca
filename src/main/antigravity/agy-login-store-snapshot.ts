@@ -3,16 +3,27 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { getAntigravityWindowsHome } from './native-windows-credentials'
-import { readAntigravityMacOSCredentialRevision } from './native-macos-credentials'
 import {
+  macosCredentialTargetForSlot,
+  readAntigravityMacOSCredentialRevision
+} from './native-macos-credentials'
+import {
+  antigravityUsesFileStoreAsync,
   forcesAntigravityFileStore,
   readAntigravityCredentialFile
 } from './native-file-credentials'
 import { waitForAntigravityCredentialSwitchSettlement } from './native-file-credential-switch-wait'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
+import {
+  ANTIGRAVITY_LOGIN_FILES,
+  antigravityTokenFileForSlot,
+  resolveActiveAntigravitySlot
+} from './native-credential-slot'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
+import { maskAgyKeyringSlotFile } from './agy-unified-flag-watch'
 import {
   noteAgyDirectLoginChanged,
+  noteAgyDirectLoginSignedOut,
   observeAgyDirectLoginGrant,
   type DirectLoginChangeOptions
 } from './agy-direct-login-revision'
@@ -23,7 +34,12 @@ import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent
 
 const UNSETTLED_MS = 1000
 
-export type AgyLoginStore = { dir: string; file: string; keychain: boolean }
+export type AgyLoginStore = {
+  dir: string
+  files: readonly string[]
+  keychain: boolean
+  home: string
+}
 export type AgyLoginStoreSnapshot = {
   contents: string
   /** Verified grant identity when readable and signed in, else `null`. */
@@ -34,10 +50,15 @@ export type AgyLoginStoreSnapshot = {
   /** True while a POSIX credential switch holds the token file aside past the settle wait. */
   pending?: boolean
 }
+const loggedOut = (contents: string, readable: boolean): AgyLoginStoreSnapshot =>
+  Object.freeze({ contents, grantId: null, readable, uncertain: false })
+const UNREADABLE = loggedOut('unreadable', false)
+const NO_LOGIN = loggedOut('none', true)
 
-/** Where agy keeps its login: its token file everywhere, and on macOS the login keychain, whose
- *  database is rewritten when agy stores a new login. The Linux keyring and Windows Credential
- *  Manager have no file to watch, so those hosts re-read on Refresh, a sign-in or a reopen. */
+/** Where agy keeps its login: its token files (and their unified session flag) everywhere, and on
+ *  macOS the login keychain, whose database is rewritten when agy stores a new login. The Linux
+ *  keyring and Windows Credential Manager have no file to watch, so those hosts re-read on Refresh,
+ *  a sign-in, a reopen, or a move of the desktop unified session flag. */
 export function agyLoginHome(): string {
   return process.platform === 'win32'
     ? getAntigravityWindowsHome(process.env)
@@ -45,28 +66,34 @@ export function agyLoginHome(): string {
 }
 
 export function agyLoginStores(home: string): AgyLoginStore[] {
-  const stores = [
+  const stores: AgyLoginStore[] = [
     {
       dir: join(home, '.gemini', 'antigravity-cli'),
-      file: 'antigravity-oauth-token',
-      keychain: false
+      files: ANTIGRAVITY_LOGIN_FILES,
+      keychain: false,
+      home
     }
   ]
   // On an SSH or WSL host agy keeps its login in the file only.
   if (process.platform === 'darwin' && !forcesAntigravityFileStore(process.env)) {
     stores.push({
       dir: join(home, 'Library', 'Keychains'),
-      file: 'login.keychain-db',
-      keychain: true
+      files: ['login.keychain-db'],
+      keychain: true,
+      home
     })
   }
   return stores
 }
 
+/** Whether agy keeps off the keyring here, which puts its unified session flag beside its token
+ *  files instead of in `~/.gemini`. */
+export const agyKeyringBypassed = (): Promise<boolean> => antigravityUsesFileStoreAsync(process.env)
+
 /** Stable grant identity for file-store credentials: stays unchanged across OAuth access-token
  *  refreshes (which keep the refresh token even when Go drops `id_token`), and changes on sign-in
  *  or account switch. Kept process-local only. */
-function fileStoreGrantId(raw: string): string | null {
+function fileStoreGrantId(raw: string, slot: string): string | null {
   try {
     const credential = parseAntigravityNativeCredential(raw)
     const identity = credential.refreshToken
@@ -74,13 +101,14 @@ function fileStoreGrantId(raw: string): string | null {
       : credential.identity?.subject
         ? JSON.stringify([credential.authMethod, 'subject', credential.identity.subject])
         : credential.contents
-    return `file:${createHash('sha256').update(identity).digest('hex')}`
+    return `file:${slot}:${createHash('sha256').update(identity).digest('hex')}`
   } catch {
     return null
   }
 }
 
-/** Reads one watched store without ever raising a keychain access dialog:
+/** Reads the slot agy's unified session flag selects in one watched store without ever raising a
+ *  keychain access dialog. A readable login is keyed by its slot; `none` and `unreadable` are not.
  *  - macOS keychain: reads attributes only; `contents` tracks all attributes (for Settings expiry
  *    refreshes) while `grantId` uses item creation time (`cdat`), which stays stable across in-place
  *    OAuth token refreshes (`mdat`-only updates) and changes when agy recreates the item on sign-in.
@@ -90,76 +118,67 @@ export async function readAgyLoginStoreSnapshot(
   store: AgyLoginStore,
   options?: { signal?: AbortSignal }
 ): Promise<AgyLoginStoreSnapshot> {
+  const slot = await resolveActiveAntigravitySlot({
+    userHome: store.home,
+    keyringBypassed: await agyKeyringBypassed()
+  })
+  if (slot === 'unreadable') {
+    return UNREADABLE
+  }
   if (store.keychain) {
-    const revision = await readAntigravityMacOSCredentialRevision().catch(() => undefined)
-    if (revision === undefined) {
-      return { contents: 'unreadable', grantId: null, readable: false, uncertain: false }
-    }
-    if (revision === null) {
-      return { contents: 'none', grantId: null, readable: true, uncertain: false }
-    }
-    if (!revision.createdAt) {
-      return {
-        contents: revision.fingerprint,
-        grantId: null,
-        readable: false,
-        uncertain: !revision.settled && revision.stableFrom - Date.now() <= UNSETTLED_MS
-      }
+    const revision = await readAntigravityMacOSCredentialRevision(
+      macosCredentialTargetForSlot(slot)
+    ).catch(() => undefined)
+    if (!revision) {
+      return revision === null ? NO_LOGIN : UNREADABLE
     }
     return {
-      contents: revision.fingerprint,
-      grantId: `keychain:${revision.createdAt}`,
-      readable: true,
+      contents: `${slot}:${revision.fingerprint}`,
+      grantId: revision.createdAt ? `keychain:${revision.createdAt}` : null,
+      readable: Boolean(revision.createdAt),
       // Only within agy's write second: an item whose time can't be read, or that is dated
       // ahead of this clock, would otherwise never settle.
       uncertain: !revision.settled && revision.stableFrom - Date.now() <= UNSETTLED_MS
     }
   }
-  const path = join(store.dir, store.file)
+  const path = join(store.dir, antigravityTokenFileForSlot(slot))
   const readLive = async (): Promise<AgyLoginStoreSnapshot | null> => {
     const file = await stat(path).catch(() => null)
     if (!file) {
       return null
     }
-    const contents = `${file.ino}:${file.size}:${file.mtimeMs}`
+    const contents = `${slot}:${file.ino}:${file.size}:${file.mtimeMs}`
     let raw: string | null
     try {
       raw = await readAntigravityCredentialFile(path)
     } catch {
-      return { contents: 'unreadable', grantId: null, readable: false, uncertain: false }
+      return UNREADABLE
     }
     if (raw === null) {
       return null
     }
-    const grantId = fileStoreGrantId(raw)
-    return grantId === null
-      ? { contents: 'unreadable', grantId: null, readable: false, uncertain: false }
-      : { contents, grantId, readable: true, uncertain: false }
+    const grantId = fileStoreGrantId(raw, slot)
+    return grantId === null ? UNREADABLE : { contents, grantId, readable: true, uncertain: false }
   }
   const initial = await readLive()
   if (initial || process.platform === 'win32') {
-    return initial ?? { contents: 'none', grantId: null, readable: true, uncertain: false }
+    return initial ?? NO_LOGIN
   }
   const settlement = await waitForAntigravityCredentialSwitchSettlement(path, options?.signal)
   if (settlement === 'aborted' || settlement === 'conflict') {
-    return { contents: 'unreadable', grantId: null, readable: false, uncertain: false }
+    return UNREADABLE
   }
   if (settlement === 'pending') {
-    return {
-      contents: 'unreadable',
-      grantId: null,
-      readable: false,
-      uncertain: false,
-      pending: true
-    }
+    return { ...UNREADABLE, pending: true }
   }
-  return (await readLive()) ?? { contents: 'none', grantId: null, readable: true, uncertain: false }
+  return (await readLive()) ?? NO_LOGIN
 }
 
 /** Resolves the effective store snapshot for direct-login attribution from `snapshots`: on macOS
  *  keychain hosts, the keychain takes precedence over the fallback token file whenever present or
  *  unreadable (matching `agyCredentialPresence`), so writes to an inactive fallback file never
- *  release holds. */
+ *  release holds; nor does a fallback file behind a desktop keyring item the flag watch found holding
+ *  a login or couldn't read. */
 export function resolveEffectiveDirectLoginSnapshot(
   stores: readonly AgyLoginStore[],
   snapshots: ReadonlyMap<string, AgyLoginStoreSnapshot>
@@ -177,7 +196,7 @@ export function resolveEffectiveDirectLoginSnapshot(
     }
   }
   const fileStore = stores.find((store) => !store.keychain)
-  return fileStore ? snapshots.get(fileStore.dir) : undefined
+  return maskAgyKeyringSlotFile(fileStore && snapshots.get(fileStore.dir))
 }
 
 /** Reads all host login stores once and returns their snapshots plus the effective store snapshot. */
@@ -235,7 +254,7 @@ export async function reconcileAgyDirectLoginFromDisk(
   }
 }
 
-/** Reconciles direct-login state after Orca's own in-app `agy acp --login` completes (after any
+/** Reconciles direct-login state after Orca's own in-app `agy login` completes (after any
  *  saved-account update). Skips when a saved account is selected, avoids double-bumping with the
  *  watcher, and falls back to a single bump on platforms without a readable host store (Windows
  *  Credential Manager, Linux desktop keyring). */
@@ -290,23 +309,33 @@ function invalidateDirectLoginCaches(hasCredential: boolean): void {
   })
 }
 
+/** What the slot a moved desktop flag selects holds: `disk` when the watched stores show it,
+ *  else the keyring item's own `present`, `absent` or `unreadable`. */
+export type AgyFlagSlotLogin = 'disk' | 'present' | 'absent' | 'unreadable'
+
 /** Refreshes cached Antigravity sign-in, model catalog, and direct-login state after a store change. */
 export async function publishAgyLoginStoreChange(
   effective: AgyLoginStoreSnapshot | undefined,
   isCurrent: () => boolean,
-  options?: { notifySignedOut?: boolean }
+  options?: { notifySignedOut?: boolean; slotLogin?: AgyFlagSlotLogin }
 ): Promise<boolean> {
   const wasSignedOut = lastAntigravityAgySignedOut()
+  const slotLogin = options?.slotLogin
   let directLoginChanged = false
-  if (effective?.readable) {
+  if (slotLogin !== 'unreadable' && (effective?.readable || slotLogin === 'present')) {
     const selected =
       AGY_HOST_SELECTION.current() ?? (await AGY_HOST_SELECTION.atLaunch().catch(() => ''))
     if (!isCurrent()) {
       return false
     }
-    if (selected === '') {
-      directLoginChanged = observeAgyDirectLoginGrant(effective.grantId, {}, () =>
-        invalidateDirectLoginCaches(effective.grantId !== null)
+    const grantId = effective?.grantId ?? null
+    if (selected === '' && slotLogin === 'absent') {
+      noteAgyDirectLoginSignedOut(() => invalidateDirectLoginCaches(false))
+    } else if (selected === '') {
+      // A keyring login no store shows counts once, with no grant, as later reads see none either.
+      const force = slotLogin === 'present'
+      directLoginChanged = observeAgyDirectLoginGrant(grantId, { force }, () =>
+        invalidateDirectLoginCaches(force || grantId !== null)
       )
     }
   }
@@ -316,6 +345,7 @@ export async function publishAgyLoginStoreChange(
     !directLoginChanged &&
     wasSignedOut &&
     options?.notifySignedOut !== false &&
+    slotLogin !== 'unreadable' &&
     hasStoredCredential
   ) {
     noteAgyLoginChanged()
