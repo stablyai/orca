@@ -1,3 +1,5 @@
+import { crossesAgentModelRoute } from '../../../../shared/agent-launch/model-routes/agent-model-routes'
+import { agentModelRouteSettings } from '../../../agent-launch/model-routes/agent-model-route-store'
 import {
   IN_PROCESS_OPTIONS_READER,
   type StructuredAgentSessionOptionsReader
@@ -96,6 +98,24 @@ export async function recordStructuredAgentSessionOptionIntent(
         'agent_session_operation_invalid',
         { reason: 'optionRejected' },
         `${record?.provider ?? 'This session'} has no session option named ${input.key}`
+      )
+    }
+  }
+  if (
+    input.key === 'model' &&
+    crossesAgentModelRoute(
+      agentModelRouteSettings(),
+      record.provider,
+      record.options?.model,
+      input.value
+    )
+  ) {
+    return {
+      ok: false,
+      refusal: refuse(
+        'agent_session_operation_invalid',
+        { reason: 'optionRejected' },
+        'This model runs on another server than this chat. Start a new chat to use it.'
       )
     }
   }

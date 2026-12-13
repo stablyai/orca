@@ -1,3 +1,4 @@
+import { withRoutedModelsInCatalog } from '../../../native-chat/agent-model-catalog/agent-model-catalog-routed-models'
 import type { AgentModelCatalogRunningAccountDeps } from '../../../native-chat/agent-model-catalog/agent-model-catalog-running-account'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
@@ -98,25 +99,27 @@ export async function modelCatalogHostDeps(input: {
     import('../records/agent-session-record-launch-directory')
   ])
   return {
-    modelCatalog: createAgentModelCatalogService({
-      store: agentModelCatalogStore,
-      getConversation: (id) => input.store.getConversation(id) ?? undefined,
-      getRecord: (id) => input.store.getRecord(id) ?? undefined,
-      drivesRecord: (record) => agentDrivesSession(input.agents, record),
-      resolveAccountHome: deps.resolveAgentAccountHome,
-      ...structuredAgentModelCatalogAccountReads(input.host),
-      recordWorkspacePath: async (record) =>
-        agentSessionPinnedLaunchDirectory(record) ??
-        (await deps.resolveWorkspacePath(record.location.workspaceId).catch(() => null)),
-      agentReadsProjectModelConfig,
-      workspaceMayOverrideDefaultModel,
-      hasChatRecords: (agent) =>
-        input.store.listConversations().some((record) => record.provider === agent),
-      ...registeredModelCatalogDiscovery(input.registrations, {
-        deps,
-        environment: input.environment
+    modelCatalog: withRoutedModelsInCatalog(
+      createAgentModelCatalogService({
+        store: agentModelCatalogStore,
+        getConversation: (id) => input.store.getConversation(id) ?? undefined,
+        getRecord: (id) => input.store.getRecord(id) ?? undefined,
+        drivesRecord: (record) => agentDrivesSession(input.agents, record),
+        resolveAccountHome: deps.resolveAgentAccountHome,
+        ...structuredAgentModelCatalogAccountReads(input.host),
+        recordWorkspacePath: async (record) =>
+          agentSessionPinnedLaunchDirectory(record) ??
+          (await deps.resolveWorkspacePath(record.location.workspaceId).catch(() => null)),
+        agentReadsProjectModelConfig,
+        workspaceMayOverrideDefaultModel,
+        hasChatRecords: (agent) =>
+          input.store.listConversations().some((record) => record.provider === agent),
+        ...registeredModelCatalogDiscovery(input.registrations, {
+          deps,
+          environment: input.environment
+        })
       })
-    })
+    )
   }
 }
 

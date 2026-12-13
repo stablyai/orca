@@ -9,6 +9,7 @@ import {
   normalizeTuiAgentArgsRecord,
   normalizeTuiAgentEnvRecord
 } from '../../agent-launch/choices/tui-agent-launch-defaults'
+import { normalizeAgentModelRouteSources } from '../../agent-launch/model-routes/agent-model-routes'
 import { MACHINE_NAME_MAX_LENGTH } from '../../remote-runtime/host-metadata/machine-name'
 import { normalizePRBotAuthorOverrides } from '../../source-control/review-comments/pr-bot-author-overrides'
 import { normalizeNewTabMenuLayout } from '../../new-tab-menu/new-tab-menu-layout'
@@ -138,6 +139,10 @@ export const SettingsUpdate = lazyZodSchema(() =>
       agentDefaultEnv: z
         .unknown()
         .transform((value) => normalizeTuiAgentEnvRecord(value))
+        .optional(),
+      agentModelRouteSources: z
+        .unknown()
+        .transform((value) => normalizeAgentModelRouteSources(value))
         .optional(),
       defaultTaskSource: TaskProviderParam.optional(),
       visibleTaskProviders: z.array(TaskProviderParam).optional(),

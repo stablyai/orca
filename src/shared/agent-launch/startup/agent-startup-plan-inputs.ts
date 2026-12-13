@@ -1,3 +1,4 @@
+import { launchModelFromArgs, withAgentModelRouteCommand } from '../model-routes/agent-model-routes'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../catalog/tui-agent'
@@ -20,6 +21,7 @@ export type AgentStartupSettings = Partial<
     | 'agentPermissionDefault'
     | 'agentPermissionOverrides'
     | 'terminalWindowsShell'
+    | 'agentModelRoutes'
   >
 >
 
@@ -55,7 +57,15 @@ export function resolveAgentStartupPlanInputs(args: {
   suppressStartupUpdatePrompt?: boolean
 }): AgentStartupPlanInputs {
   const { agent, platform, isRemote, sessionOptions } = args
-  const settings = agentLaunchPermissionSettings(agent, args.settings, sessionOptions)
+  const routedModel =
+    typeof sessionOptions?.model === 'string'
+      ? sessionOptions.model
+      : launchModelFromArgs(args.agentArgs ?? args.settings.agentDefaultArgs?.[agent])
+  const settings = agentLaunchPermissionSettings(
+    agent,
+    withAgentModelRouteCommand(args.settings, agent, routedModel),
+    sessionOptions
+  )
   const shell =
     args.shell ??
     resolveLocalWindowsAgentStartupShell({

@@ -1,3 +1,4 @@
+import { routedSessionCommandSettings } from '../../../shared/agent-launch/model-routes/agent-model-routes'
 import {
   antigravityChatAuthEnvironment,
   launchAntigravityChatAuth
@@ -142,7 +143,7 @@ export function acpStructuredLaunchPart(
       chat: identity.sessionId,
       resolveEnvironment: basis.baseEnvironment,
       resolveLaunchEnv: () => basis.launchEnv(),
-      resolveCommandSettings: basis.commandSettings,
+      resolveCommandSettings: routedSessionCommandSettings(basis),
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: basis.launchDirectory,
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
