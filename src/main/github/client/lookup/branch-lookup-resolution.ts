@@ -165,6 +165,7 @@ export async function resolvePRForBranchOutcome(input: {
     const branchLookup = await lookupPRByBranchName({
       ...implicitLookupOptions,
       headRepo,
+      headRepoInferred: true,
       branchName
     })
     data = branchLookup.data
@@ -196,6 +197,7 @@ export async function resolvePRForBranchOutcome(input: {
       const headLookup = await lookupPRByBranchName({
         ...implicitLookupOptions,
         headRepo: head.headRepo,
+        headRepoInferred: false,
         branchName: head.branch.branchName
       })
       data = headLookup.data
