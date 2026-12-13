@@ -109,14 +109,15 @@ export const nativeChatPromptPills = [
   NativeChatPromptPillKeys
 ]
 
-/** Replaces text offsets `from`..`to` with a picked mention's token and a space; a bot's token
- *  becomes its pill. Its own undo step, as a picked skill is: undo gives back the typed `@query`. */
+/** Replaces text offsets `from`..`to` with `lead`, a picked mention's token and a space; a bot's
+ *  token becomes its pill. Its own undo step, as a picked skill is: undo gives back the typed `@query`. */
 export function insertPromptMention(
   editor: Editor,
   from: number,
   to: number,
   token: string,
-  agent?: OrchestrationAgentReference
+  agent?: OrchestrationAgentReference,
+  lead = ''
 ): void {
   // Mid-IME the composition owns the field: editing under it garbles the composed text. The
   // composer drops a pick made then, as it always has (its own write also defers to the IME).
@@ -125,9 +126,10 @@ export function insertPromptMention(
   }
   const { doc } = editor.state
   const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }
-  const [line] = promptTextContent(`${token} `).content ?? []
+  const [line] = promptTextContent(`${lead}${token} `).content ?? []
   const content = agent
     ? [
+        ...(lead ? [{ type: 'text', text: lead }] : []),
         {
           type: 'nativeChatAgentReference',
           attrs: {
