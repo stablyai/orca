@@ -1,3 +1,4 @@
+import type { Positions } from './imessage-diagnostics'
 import type { SelfChat } from './imessage-state'
 import type { SelfRow } from './chat-db-reader'
 import type { Reply, attemptReply } from './selfchat-engine'
@@ -29,9 +30,11 @@ export type Command =
   | { kind: 'reply'; generation: string; reply: Reply }
   | { kind: 'pause'; generation: string; automatic: boolean }
   | { kind: 'resume'; generation: string }
+  | { kind: 'positions'; generation: string }
   | { kind: 'disconnect'; generation: string }
 
 export type Result = {
+  positions?: Positions
   evidence?: Evidence
   binding?: Binding
   rows?: SelfRow[]

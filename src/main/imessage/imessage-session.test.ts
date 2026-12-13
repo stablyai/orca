@@ -10,6 +10,8 @@ import {
   start as openJournal
 } from '../external-conversations/connector-reply-matrix.test-fixture'
 import { sendSelfChat } from './messages-sender'
+import { createIMessageSetup } from './imessage-setup'
+import { probeMessages } from './imessage-probe'
 import { messagesAccounts } from './imessage-permissions'
 import { fixture, start } from './self-chat.test-fixture'
 import { disconnect } from './imessage-state'
@@ -17,11 +19,26 @@ import { workerCommands } from './imessage-worker'
 import { createIMessageSession, openMessages } from './imessage-session'
 
 vi.mock('./imessage-switch', () => ({ requireIMessageHost: () => {} }))
+const checks = vi.hoisted((): string[] => [])
 const scripts = vi.hoisted((): string[] => [])
 const launches = vi.hoisted((): string[][] => [])
 vi.mock('@orca/process-host', () => ({
-  runProcess: async ({ program, args }: { program: string; args: string[] }) => {
+  runProcess: async ({
+    program,
+    args,
+    input
+  }: {
+    program: string
+    args: string[]
+    input?: string
+  }) => {
     if (program === '/usr/bin/osascript') {
+      if (checks.length) {
+        return { code: 0, timedOut: false, stdout: checks.shift(), stderr: '' }
+      }
+      if (input && !scripts.length) {
+        return { code: 0, timedOut: false, stdout: '', stderr: '' }
+      }
       const stderr = scripts.shift() ?? ''
       return {
         code: stderr ? 1 : null,
@@ -46,7 +63,7 @@ async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
       "UPDATE chat SET chat_identifier='owner@example.test',guid='dedicated'; UPDATE handle SET id='owner@example.test' WHERE ROWID=1"
     )
   }
-  const setup = dedicated
+  const expected = dedicated
     ? {
         ...target,
         address: 'owner@example.test',
@@ -66,22 +83,67 @@ async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
       reader.state,
       reader.path,
       async (recipient, text) => {
-        if (scripts.length) {
-          return sendSelfChat(recipient, text)
+        const refusal = await sendSelfChat(recipient, text)
+        if (!refusal) {
+          replies.push(text)
         }
-        replies.push(text)
+        return refusal
       },
       () => now
     )
   let call = commands()
+  let opened: Awaited<ReturnType<typeof call>> | undefined
+  const setupFlow = createIMessageSetup({
+    now: () => now,
+    probe: async (command) => probeMessages(reader.path, command, now),
+    accounts: async () => ({
+      automation: 'allowed',
+      accounts: [{ id: target.accountId, address: target.address }]
+    }),
+    open: async (setup) => {
+      expect(setup).toEqual(expected)
+      opened = await call({ kind: 'open', setup })
+    }
+  })
+  const connect = { action: 'connect' as const, botId, login: target.address }
+  async function connectThroughSetup() {
+    expect(await setupFlow({ ...connect, login: 'other@example.test' })).toMatchObject({
+      step: 'access'
+    })
+    if (!dedicated) {
+      expect(await setupFlow(connect)).toEqual({ step: 'connected' })
+      return
+    }
+    const result = await setupFlow({ ...connect, owner: expected.address })
+    if (result.step !== 'claim') {
+      throw new Error('missing claim')
+    }
+    const poll = { action: 'poll' as const, botId, token: result.token }
+    const stranger = add(result.code, 0)
+    writer.prepare('UPDATE message SET handle_id=2 WHERE ROWID=?').run(stranger)
+    expect(await setupFlow(poll)).toEqual({ step: 'waiting' })
+    expect((await call({ kind: 'open' })).binding).toBeUndefined()
+    add(result.code, 0)
+    expect(await setupFlow(poll)).toEqual({ step: 'connected' })
+    expect(await setupFlow(poll)).toEqual({ step: 'expired' })
+  }
+  let useScriptedCheck = false
+
   async function load(first = false) {
-    const { binding } = await call({ kind: 'open', setup: first ? setup : undefined })
+    if (first) {
+      await connectThroughSetup()
+    }
+    const { binding } = first && opened ? opened : await call({ kind: 'open' })
     if (!binding) {
       throw new Error('not connected')
     }
     return createIMessageSession(binding, {
       accounts: async (allow) => {
         await beforeCheck?.()
+        if (useScriptedCheck) {
+          useScriptedCheck = false
+          return messagesAccounts(allow)
+        }
         return {
           automation: allow && access.automation === 'ask' ? 'allowed' : access.automation,
           accounts: access.signedIn ? [{ id: target.accountId, address: target.address }] : []
@@ -150,6 +212,17 @@ async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
   }
   return {
     manage,
+    async diagnostics() {
+      const result = await manage('diagnostics')
+      if (!result || !('json' in result)) {
+        throw new Error('missing export')
+      }
+      return result.json
+    },
+    scriptAccounts(records: string[][]) {
+      checks.push('0', JSON.stringify(records))
+      useScriptedCheck = true
+    },
     state,
     add,
     access,
@@ -400,7 +473,7 @@ it('recovers an owed answer after sign-out without any card action', async () =>
   await h.poll()
   expect(h.replies).toEqual([])
   h.access.signedIn = true
-  h.advance(60000)
+  h.advance(120000)
   await h.poll()
   await h.poll()
   expect(h.replies).toEqual(['[Scout] Done'])
@@ -463,4 +536,174 @@ it('keeps the first connect cutoff when scanning the overlap a second time', asy
   await h.poll()
   await h.poll()
   expect(h.turns).toEqual(['recent'])
+})
+
+it.each([false, true])(
+  'full connector lifecycle from verified setup through removal, separate=%s',
+  async (dedicated) => {
+    const h = await harness(dedicated)
+    const prefix = dedicated ? '' : '[Scout] '
+    h.add('too old at first scan', 0, start)
+    h.add('first question', 0, start + 61000)
+    h.advance(180000)
+    await h.poll()
+    expect(h.turns).toEqual(['first question'])
+    await h.complete()
+    await h.poll()
+    h.add(`${prefix}Done`, 1, start + 180000)
+    if (!dedicated) {
+      h.add(`${prefix}Done`, 0, start + 180000)
+    }
+    await h.poll()
+    await h.poll()
+    expect(h.replies).toEqual([`${prefix}Done`])
+    await h.manage('pause')
+    h.add('while paused', 0, start + 180000)
+    await h.poll()
+    await h.manage('resume')
+    h.access.signedIn = false
+    h.add('expired', 0, start + 180000)
+    await h.poll()
+    expect(h.state().status).toBe('signed-out')
+    h.add('recover me', 0, start + 181000)
+    h.advance(3601000)
+    h.access.signedIn = true
+    await h.poll()
+    expect(h.turns).toEqual(['first question', 'recover me'])
+    await h.complete(2)
+    await h.poll()
+    await h.poll()
+    expect(h.replies).toEqual([`${prefix}Done`, `${prefix}Answer 2`])
+    h.writer.exec(
+      'DELETE FROM chat_message_join WHERE message_id=(SELECT max(ROWID) FROM message); DELETE FROM message WHERE ROWID=(SELECT max(ROWID) FROM message)'
+    )
+    await h.poll()
+    h.advance(3000)
+    h.add('after deletion', 0, start + 3784000)
+    await h.poll()
+    await h.complete(3)
+    await h.poll()
+    await h.poll()
+    expect(h.turns).toEqual(['first question', 'recover me', 'after deletion'])
+    expect(h.replies).toEqual([`${prefix}Done`, `${prefix}Answer 2`, `${prefix}Answer 3`])
+    expect(h.conversations).toHaveLength(1)
+    const json = await h.diagnostics()
+    expect(JSON.parse(json)).toMatchObject({
+      mode: dedicated ? 'separate-account' : 'self-chat',
+      state: 'connected',
+      lastErrorKind: 'signed-out'
+    })
+    expect(json).not.toMatch(
+      /@|first question|recover me|after deletion|Answer 2|example-account|MacBook/
+    )
+    await h.manage('remove')
+    h.add('removed', 0, start + 3784000)
+    await h.poll()
+    expect(h.turns).toHaveLength(3)
+    expect((await h.restore()).binding).toBeUndefined()
+  }
+)
+
+it.each([
+  ['(-1743)', 'permission'],
+  ['(1001)', 'paused']
+])(
+  'holds the notice and increases the recheck delay until delivery after %s',
+  async (error, status) => {
+    const h = await harness()
+    await h.poll()
+    h.add('question', 0)
+    await h.poll()
+    await h.complete()
+    h.access.automation = 'closed'
+    for (const interval of [60000, 120000, 240000, 300000, 300000]) {
+      scripts.push(error, error, error)
+      await h.poll()
+      if (interval !== 60000) {
+        expect(h.state().status).toBe(status)
+      }
+      h.advance(2000)
+      await h.poll()
+      if (interval !== 60000) {
+        expect(h.state().status).toBe(status)
+      }
+      h.advance(4000)
+      await h.poll()
+      expect(h.state().status).toBe(status)
+      expect(JSON.parse(await h.diagnostics()).retry).toMatchObject({
+        checkIntervalMs: interval,
+        nextCheckInMs: interval,
+        awaitingSend: true
+      })
+      h.advance(interval - 1)
+      await h.poll()
+      expect(h.replies).toEqual([])
+      h.advance(1)
+    }
+    await h.poll()
+    await h.poll()
+    expect(h.replies).toEqual(['[Scout] Done'])
+    expect(h.state().status).toBe('connected')
+    expect(JSON.parse(await h.diagnostics()).retry.checkIntervalMs).toBe(60000)
+  }
+)
+
+it.each([
+  [['other', 'other@example.test'], 'account'],
+  [['opaque', 'iMessage'], 'not-ready']
+] as const)(
+  'distinguishes an account mismatch from an unverified account during an idle check: %s',
+  async (record, problem) => {
+    const h = await harness()
+    await h.poll()
+    h.scriptAccounts([[...record]])
+    h.advance(60000)
+    await h.poll()
+    expect(h.state()).toMatchObject({ status: 'paused', problem })
+  }
+)
+
+it.each(['chat', 'database'])(
+  'classifies a %s change between scan and send without exposing private data',
+  async (reason) => {
+    let change: (() => void) | undefined
+    const h = await harness(false, async () => {
+      change?.()
+    })
+    h.add('secret text +15550123456', 0)
+    await h.poll()
+    await h.complete()
+    change = () =>
+      h.writer.exec(
+        reason === 'chat'
+          ? "UPDATE chat SET chat_identifier='other@example.test'"
+          : 'DELETE FROM message WHERE ROWID=2'
+      )
+    await h.poll()
+    expect(h.replies).toEqual([])
+    const json = await h.diagnostics()
+    expect(JSON.parse(json)).toMatchObject({
+      mode: 'self-chat',
+      positions: { baseline: 1, cursor: 2, pending: 0 },
+      lastErrorKind: reason,
+      retry: { nextSendInMs: 2000, consecutiveSendFailures: 1 }
+    })
+    expect(json).not.toMatch(
+      /@|secret text|15550123456|scout|example-account|MacBook|Done|iMessage;|chat.db/i
+    )
+  }
+)
+
+it('does not treat closing Messages as proof that Automation was granted', async () => {
+  const h = await harness()
+  h.access.automation = 'denied'
+  await h.poll()
+  h.access.automation = 'closed'
+  h.advance(60000)
+  await h.poll()
+  expect(h.state().status).toBe('permission')
+  h.access.automation = 'allowed'
+  h.advance(120000)
+  await h.poll()
+  expect(h.state().status).toBe('connected')
 })
