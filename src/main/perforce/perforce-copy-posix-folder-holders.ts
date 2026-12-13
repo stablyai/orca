@@ -1,4 +1,4 @@
-import { readdir, readlink, realpath, stat } from 'node:fs/promises'
+import { readdir, readlink, realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
@@ -37,11 +37,22 @@ async function macCwdHolders(prefixes: readonly string[]): Promise<number[]> {
     maxOutputBytes: LSOF_MAX_OUTPUT_BYTES,
     killOnOutputLimit: true
   })
-  // lsof exits 1 on any per-process error it hides with -w; only no answer at all is a failed scan.
-  if (result.timedOut || result.outputTruncated || (result.code !== 0 && !result.stdout)) {
-    throw new Error(
-      `lsof ${result.timedOut ? 'timed out' : result.outputTruncated ? 'printed too much' : `exited with code ${result.code}`}`
-    )
+  // Under -w lsof exits 1 silently for a process the kernel hides, but prints a fatal error; a signal cut it short.
+  const onlyHiddenWarnings = result.code === 1 && !result.stderr.trim()
+  if (
+    result.timedOut ||
+    result.outputTruncated ||
+    !result.stdout ||
+    (result.code !== 0 && !onlyHiddenWarnings)
+  ) {
+    const why = result.timedOut
+      ? 'timed out'
+      : result.outputTruncated
+        ? 'printed too much'
+        : result.signal
+          ? `stopped by ${result.signal}`
+          : `exited with code ${result.code}${result.stderr.trim() ? `: ${result.stderr.trim()}` : ''}`
+    throw new Error(`lsof ${why}`)
   }
   return parseLsofCwdHolders(result.stdout, prefixes)
 }
@@ -51,22 +62,15 @@ const errorCode = (error: unknown): string | undefined =>
     ? error.code
     : undefined
 
-/** The process's working folder, or null when it has exited or belongs to another user. */
+/** The process's working folder, or null when it has exited or the kernel will not show it. */
 async function linuxCwd(pid: string): Promise<string | null> {
   try {
     return await readlink(`/proc/${pid}/cwd`)
   } catch (error) {
     const code = errorCode(error)
-    if (code === 'ENOENT' || code === 'ESRCH') {
-      return null
-    }
-    // Why: another user's process (every root one) is unreadable and Orca could not end it either;
-    // one of the user's own that cannot be read may hold the copy, so removal must not go ahead.
-    const owner = await stat(`/proc/${pid}`).then(
-      (stats) => stats.uid,
-      (statError: unknown) => (errorCode(statError) === 'ENOENT' ? null : undefined)
-    )
-    if (owner === null || (owner !== undefined && owner !== process.getuid?.())) {
+    // Why EACCES/EPERM pass: the kernel hides a cwd from readers it ranks below the process (other users, setuid
+    // programs, even the user's own systemd --user); a shell or agent started in a copy stays readable.
+    if (code === 'ENOENT' || code === 'ESRCH' || code === 'EACCES' || code === 'EPERM') {
       return null
     }
     throw new Error(`could not read the working folder of process ${pid} (${code})`)
