@@ -7,7 +7,8 @@ import {
 
 function makeScrollTarget(
   measurements: { start: number; end: number; size: number }[],
-  scrollOffset: number
+  scrollOffset: number,
+  viewportHeight = 300
 ): { virtualizer: VaultRowScrollTarget; calls: string[] } {
   const calls: string[] = []
   return {
@@ -16,6 +17,7 @@ function makeScrollTarget(
       options: { scrollPaddingStart: 32 },
       measurementsCache: measurements,
       scrollOffset,
+      scrollRect: { height: viewportHeight },
       scrollToIndex: (index, options) => {
         calls.push(`index:${index}:${options?.align ?? 'auto'}`)
       }
@@ -65,6 +67,37 @@ describe('scrollVaultRowIntoView', () => {
 
     expect(virtualizer.options.scrollPaddingStart).toBe(32)
     expect(calls).toEqual(['index:1:start'])
+  })
+
+  it('aligns to start when end alignment would pin a taller intervening host header over the target', () => {
+    const measurements = [
+      { start: 0, end: 32, size: 32 },
+      { start: 32, end: 64, size: 32 },
+      { start: 64, end: 162, size: 98 },
+      { start: 162, end: 230, size: 68 },
+      { start: 230, end: 262, size: 32 },
+      { start: 262, end: 360, size: 98 }
+    ]
+
+    const narrow = makeScrollTarget(measurements, 12, 150)
+    scrollVaultRowIntoView({
+      virtualizer: narrow.virtualizer,
+      stickyHeaderIndexes: [0, 1, 3, 4],
+      activeStickyHeaderIndex: 0,
+      index: 5
+    })
+    expect(narrow.virtualizer.options.scrollPaddingStart).toBe(32)
+    expect(narrow.calls).toEqual(['index:5:start'])
+
+    const tall = makeScrollTarget(measurements, 12, 300)
+    scrollVaultRowIntoView({
+      virtualizer: tall.virtualizer,
+      stickyHeaderIndexes: [0, 1, 3, 4],
+      activeStickyHeaderIndex: 0,
+      index: 5
+    })
+    expect(tall.virtualizer.options.scrollPaddingStart).toBe(32)
+    expect(tall.calls).toEqual(['index:5:auto'])
   })
 })
 

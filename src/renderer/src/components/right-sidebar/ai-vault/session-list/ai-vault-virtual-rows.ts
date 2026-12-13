@@ -76,6 +76,7 @@ export type VaultRowScrollTarget = {
   options: { scrollPaddingStart: number }
   measurementsCache: readonly { start: number; end: number; size: number }[]
   scrollOffset: number | null
+  scrollRect: { height: number } | null
   scrollToIndex: (index: number, options?: { align?: 'auto' | 'start' | 'end' }) => void
 }
 
@@ -98,6 +99,21 @@ export function syncVaultStickyScrollPadding(
   )
 }
 
+function stickyHeaderAtOffset(
+  measurements: readonly { start: number }[],
+  stickyHeaderIndexes: readonly number[],
+  offset: number
+): number | null {
+  for (let i = stickyHeaderIndexes.length - 1; i >= 0; i--) {
+    const headerIndex = stickyHeaderIndexes[i]
+    const measurement = measurements[headerIndex]
+    if (measurement && measurement.start <= offset) {
+      return headerIndex
+    }
+  }
+  return null
+}
+
 /** Sync scrollPaddingStart to the row's measured sticky header and delegate to scrollToIndex. */
 export function scrollVaultRowIntoView(args: {
   virtualizer: VaultRowScrollTarget
@@ -118,11 +134,24 @@ export function scrollVaultRowIntoView(args: {
   virtualizer.options.scrollPaddingStart = ownerHeaderHeight
   const item = virtualizer.measurementsCache[index]
   const scrollOffset = virtualizer.scrollOffset ?? 0
-  const align =
-    item &&
-    pinnedHeaderHeight > ownerHeaderHeight &&
-    item.start <= scrollOffset + pinnedHeaderHeight
-      ? 'start'
-      : 'auto'
+  const viewportHeight = virtualizer.scrollRect?.height ?? 0
+  let align: 'auto' | 'start' = 'auto'
+  if (item) {
+    if (viewportHeight > 0 && item.end >= scrollOffset + viewportHeight) {
+      const endOffset = Math.max(0, item.end - viewportHeight)
+      const destHeaderHeight = getVaultStickyHeaderPadding(
+        virtualizer.measurementsCache,
+        stickyHeaderAtOffset(virtualizer.measurementsCache, stickyHeaderIndexes, endOffset)
+      )
+      if (item.start < endOffset + destHeaderHeight) {
+        align = 'start'
+      }
+    } else if (
+      pinnedHeaderHeight > ownerHeaderHeight &&
+      item.start <= scrollOffset + pinnedHeaderHeight
+    ) {
+      align = 'start'
+    }
+  }
   virtualizer.scrollToIndex(index, { align })
 }
