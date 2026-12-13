@@ -8,6 +8,7 @@ const envQueues = new Map<
   { active: number; waiting: { id: string; start: () => void; cancel: () => void }[] }
 >()
 export const restoredDraftPaths = new Map<string, Set<string>>()
+export const restoredHeldPaths = new Map<string, Set<string>>()
 const stagedPathCounts = new Map<string, number>()
 
 export const adjustTrackedPath = (paths: Set<string>, p: string, add: boolean): void => {
@@ -78,23 +79,63 @@ export function abortStagedUploadRequests(
   }
 }
 
-const pickImages = (
-  images: readonly { path: string; connectionId?: string | null }[] | undefined,
-  ok: (p: string) => boolean
-) => [
+type StagedInput = {
+  text: string
+  attachments?: readonly { path: string; connectionId?: string | null }[]
+}
+
+const pickImages = (images: StagedInput['attachments'], ok: (p: string) => boolean) => [
   ...new Set(
     (images ?? []).flatMap((i) => (i.path && !i.connectionId && ok(i.path) ? [i.path] : []))
   )
 ]
 
+const isEligibleRestoredPath = (p: string): boolean =>
+  isAbsoluteChatPath(p) && !isAgentSessionAttachmentStorePath(p)
+
 export function noteRestoredNativeChatDraft(scope: string, draft?: NativeChatComposerDraft): void {
-  const list = pickImages(
-    draft?.images,
-    (p) => isAbsoluteChatPath(p) && !isAgentSessionAttachmentStorePath(p)
-  )
+  const list = pickImages(draft?.images, isEligibleRestoredPath)
   void (list.length
     ? restoredDraftPaths.set(scope, new Set(list))
     : restoredDraftPaths.delete(scope))
+}
+
+export function noteRestoredNativeChatHeldImages(
+  scope: string,
+  images?: StagedInput['attachments']
+): void {
+  const list = pickImages(images, isEligibleRestoredPath)
+  void (list.length ? restoredHeldPaths.set(scope, new Set(list)) : restoredHeldPaths.delete(scope))
+}
+
+export function addRestoredNativeChatDraftImages(scope: string, paths: readonly string[]): void {
+  const list = [...new Set(paths.filter((p) => p && isEligibleRestoredPath(p)))]
+  if (!list.length) {
+    return
+  }
+  const dest = restoredDraftPaths.get(scope) ?? new Set<string>()
+  list.forEach((p) => dest.add(p))
+  restoredDraftPaths.set(scope, dest)
+}
+
+export const hasRestoredNativeChatDraftPaths = (scope: string): boolean =>
+  (restoredDraftPaths.get(scope)?.size ?? 0) > 0 || (restoredHeldPaths.get(scope)?.size ?? 0) > 0
+
+export function moveRestoredNativeChatPaths(from: string, to: string): void {
+  for (const map of [restoredDraftPaths, restoredHeldPaths]) {
+    const restored = map.get(from)
+    if (restored) {
+      const dest = map.get(to) ?? new Set<string>()
+      restored.forEach((p) => dest.add(p))
+      map.set(to, dest)
+      map.delete(from)
+    }
+  }
+}
+
+export function clearRestoredNativeChatPaths(scope: string): void {
+  restoredDraftPaths.delete(scope)
+  restoredHeldPaths.delete(scope)
 }
 
 const norm = (p: string): string => {
@@ -105,30 +146,41 @@ const norm = (p: string): string => {
 /** Existing regular client files from a restored remote draft, excluding host store and remote worktree. */
 export async function resolveRestoredRemoteClientFiles(
   scope: string,
-  input: { text: string; attachments?: readonly { path: string; connectionId?: string | null }[] },
+  input: StagedInput,
   alreadyStaged: ReadonlySet<string>,
   worktreeId?: string
 ): Promise<string[]> {
-  const restored = restoredDraftPaths.get(scope)
+  const restoredDraft = restoredDraftPaths.get(scope)
+  const restoredHeld = restoredHeldPaths.get(scope)
   const stat = typeof window === 'undefined' ? undefined : window.api?.fs?.stat
-  if (!restored?.size || !stat) {
+  if ((!restoredDraft?.size && !restoredHeld?.size) || !stat) {
     return []
   }
-  const [{ userNamedFileAccess }, { useAppStore }, { selectWorktreesByRepo }] = await Promise.all([
-    import('@/lib/files/access/local-file-access'),
-    import('@/store/index'),
-    import('@/store/workspaces/catalog/workspace-record-fields')
-  ])
-  const root = worktreeId
-    ? Object.values(selectWorktreesByRepo(useAppStore.getState()))
-        .flat()
-        .find((w) => w.id === worktreeId)?.path
-    : undefined
-  const dir = root ? norm(root) : ''
-  const candidates = pickImages(
+  let candidates = pickImages(
     input.attachments,
-    (p) => restored.has(p) && !alreadyStaged.has(p) && !(dir && `${norm(p)}/`.startsWith(`${dir}/`))
+    (p) => Boolean(restoredDraft?.has(p) || restoredHeld?.has(p)) && !alreadyStaged.has(p)
   )
+  if (!candidates.length) {
+    return []
+  }
+  const { userNamedFileAccess } = await import('@/lib/files/access/local-file-access')
+  let dir = ''
+  if (worktreeId) {
+    const [{ useAppStore }, { selectWorktreesByRepo }] = await Promise.all([
+      import('@/store/index'),
+      import('@/store/workspaces/catalog/workspace-record-fields')
+    ])
+    const root = Object.values(selectWorktreesByRepo(useAppStore.getState()))
+      .flat()
+      .find((w) => w.id === worktreeId)?.path
+    dir = root ? norm(root) : ''
+    if (dir) {
+      candidates = candidates.filter((p) => !`${norm(p)}/`.startsWith(`${dir}/`))
+      if (!candidates.length) {
+        return []
+      }
+    }
+  }
   return (
     await Promise.all(
       candidates.map((filePath) =>

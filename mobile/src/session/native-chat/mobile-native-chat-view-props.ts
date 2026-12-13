@@ -1,3 +1,4 @@
+import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
 import type { MobileSessionItemNavigation } from '../mobile-session-item-target'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatMessage } from '../../../../src/shared/native-chat/native-chat-types'
@@ -30,6 +31,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     // Keep raw messages to distinguish loading from a loaded transcript filtered to empty.
     itemNavigation?: MobileSessionItemNavigation | null
     /** Workers' open prompts for a coordinator chat; shown above the chat's own prompt. */
+    workerDock?: readonly WorkerDockEntry[]
     workerApprovals?: MobileWorkerApprovals
     messages: NativeChatMessage[]
     folded: NativeChatMessage[]

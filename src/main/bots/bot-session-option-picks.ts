@@ -28,13 +28,13 @@ export async function keepSessionPicksOnBot(
   if (bot.agent !== mutation.agent) {
     return true
   }
-  if (sameLaunch(botLaunchWithPicks(bot.launch, mutation.picks), bot.launch)) {
+  if (sameLaunch(botLaunchWithPicks(bot.agent, bot.launch, mutation.picks), bot.launch)) {
     return true
   }
   await bots
     .update(bot.id, (current) =>
       current.agent === mutation.agent
-        ? { launch: botLaunchWithPicks(current.launch, mutation.picks) ?? null }
+        ? { launch: botLaunchWithPicks(current.agent, current.launch, mutation.picks) ?? null }
         : {}
     )
     .catch((error: unknown) => {

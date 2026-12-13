@@ -12,7 +12,13 @@ import { columnLetters, columnNumber, quotedTab, splitA1 } from '../../shared/go
 import { TOOL_OUTPUT_MAX_CHARS } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { requireDriveId } from './google-drive-files'
-import { requireUniqueUpsertKeys, type UpsertKey } from './google-sheets-upsert-keys'
+import { pickTab } from './google-sheets-tab'
+import {
+  normalizeUpsertInputKey,
+  requireUniqueUpsertKeys,
+  sameUpsertKey,
+  type UpsertKey
+} from './google-sheets-upsert-keys'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 // Room under the output cap for Orca's own lines around the table.
@@ -28,6 +34,7 @@ const SpreadsheetSchema = z.object({
     .array(
       z.object({
         properties: z.object({
+          sheetId: z.number().optional(),
           title: z.string(),
           gridProperties: z
             .object({ rowCount: z.number().optional(), columnCount: z.number().optional() })
@@ -51,7 +58,7 @@ export async function getSpreadsheet(api: GoogleApi, ref: string): Promise<Sprea
   const url = new URL(`${SHEETS}/${encodeURIComponent(id)}`)
   url.searchParams.set(
     'fields',
-    'spreadsheetId,spreadsheetUrl,properties.title,sheets.properties(title,gridProperties(rowCount,columnCount))'
+    'spreadsheetId,spreadsheetUrl,properties.title,sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))'
   )
   const sheet = await api.find('sheets', url.toString(), parseGoogleJson(SpreadsheetSchema))
   if (!sheet) {
@@ -66,25 +73,6 @@ const tabsOf = (sheet: Spreadsheet): SheetsTab[] =>
     rows: properties.gridProperties?.rowCount ?? 0,
     columns: properties.gridProperties?.columnCount ?? 0
   }))
-
-/** The tab asked for, matched as written or ignoring case; the first tab when none is named. */
-function pickTab(sheet: Spreadsheet, wanted: string | undefined): string {
-  const titles = sheet.sheets.map((entry) => entry.properties.title)
-  if (!wanted) {
-    const first = titles[0]
-    if (first === undefined) {
-      throw new GoogleToolError('This spreadsheet has no tabs.')
-    }
-    return first
-  }
-  const found =
-    titles.find((title) => title === wanted) ??
-    titles.find((title) => title.toLowerCase() === wanted.toLowerCase())
-  if (found === undefined) {
-    throw new GoogleToolError(`No tab "${wanted}". Its tabs: ${titles.join(', ')}.`)
-  }
-  return found
-}
 
 const valuesUrl = (id: string, range: string, suffix = '') =>
   new URL(`${SHEETS}/${encodeURIComponent(id)}/values/${encodeURIComponent(range)}${suffix}`)
@@ -117,7 +105,7 @@ export async function readSheet(
   args: { ref: string; tab?: string; range?: string }
 ): Promise<SheetsReadView> {
   const sheet = await getSpreadsheet(api, args.ref)
-  const tab = pickTab(sheet, args.tab)
+  const tab = pickTab(sheet, args)
   const answer = await api.get(
     'sheets',
     valuesUrl(
@@ -186,24 +174,27 @@ export async function readAllTabs(
  *  leading dot, and an optional exponent — e.g. 1, -2.5, +.5, 1., -1e3, -2.E-4. */
 const NUMERIC_LITERAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
 
-/** How an upsert key compares: a number with a number, text with text, never across. */
+/** The key a stored cell holds: a number cell is a number as well as its text. */
 function storedUpsertKey(cell: Cell | undefined): UpsertKey {
   if (typeof cell === 'number') {
-    return { signature: `n:${cell}`, label: String(cell) }
+    return { number: cell, text: String(cell), label: String(cell) }
   }
   const text = asText(cell).trim()
-  return { signature: `t:${text}`, label: text }
+  return { text, label: text }
 }
 
-/** The key an input cell will read back as: USER_ENTERED stores a numeric literal as a number. */
+/** The key an input cell will read back as: USER_ENTERED stores a numeric literal as a number,
+ *  unless a leading apostrophe forces text. */
 function inputUpsertKey(cell: Cell | undefined): UpsertKey {
   if (typeof cell === 'number') {
-    return { signature: `n:${cell}`, label: String(cell) }
+    return { number: cell, text: String(cell), label: String(cell) }
   }
-  const text = asText(cell).trim()
-  return NUMERIC_LITERAL.test(text)
-    ? { signature: `n:${Number(text)}`, label: text }
-    : { signature: `t:${text}`, label: text }
+  const raw = asText(cell)
+  const text = normalizeUpsertInputKey(raw)
+  if (raw.startsWith("'") || !NUMERIC_LITERAL.test(text)) {
+    return { text, label: text }
+  }
+  return { number: Number(text), text, label: text }
 }
 
 /** Text that would start a formula stays text (a leading apostrophe), unless formulas are wanted. */
@@ -226,7 +217,7 @@ export async function writeSheet(
   args: ValuesWrite & { range: string }
 ): Promise<SheetsWriteView> {
   const sheet = await getSpreadsheet(api, args.ref)
-  const range = `${quotedTab(pickTab(sheet, args.tab))}!${args.range}`
+  const range = `${quotedTab(pickTab(sheet, args))}!${args.range}`
   const url = valuesUrl(sheet.spreadsheetId, range)
   url.searchParams.set('valueInputOption', 'USER_ENTERED')
   const values = cellsForInput(args.values, args.formulas === true)
@@ -255,7 +246,7 @@ async function appendRows(api: GoogleApi, sheet: Spreadsheet, tab: string, value
 export async function appendSheet(api: GoogleApi, args: ValuesWrite): Promise<SheetsWriteView> {
   const sheet = await getSpreadsheet(api, args.ref)
   const values = cellsForInput(args.values, args.formulas === true)
-  const range = await appendRows(api, sheet, pickTab(sheet, args.tab), values)
+  const range = await appendRows(api, sheet, pickTab(sheet, args), values)
   return written(api, sheet, `Added ${values.length} row${values.length === 1 ? '' : 's'}`, [range])
 }
 
@@ -265,7 +256,7 @@ export async function upsertSheet(
   args: ValuesWrite & { key: string }
 ): Promise<SheetsWriteView> {
   const sheet = await getSpreadsheet(api, args.ref)
-  const tab = pickTab(sheet, args.tab)
+  const tab = pickTab(sheet, args)
   // Unformatted: the key is matched against the value Sheets stored, so a number cell reads as a
   // number and a text cell as its exact text, not as the display a person sees.
   const currentUrl = valuesUrl(sheet.spreadsheetId, quotedTab(tab))
@@ -287,7 +278,7 @@ export async function upsertSheet(
   const additions: Cell[][] = []
   for (const [rowIndex, row] of rows.entries()) {
     const key = keys[rowIndex]!
-    const at = stored.findIndex((line) => line !== null && line.signature === key.signature)
+    const at = stored.findIndex((line) => line !== null && sameUpsertKey(line, key))
     if (at === -1) {
       additions.push(cellsForInput([row], formulas)[0]!)
       continue

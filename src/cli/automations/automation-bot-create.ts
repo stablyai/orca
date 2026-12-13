@@ -17,12 +17,15 @@ import type { HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
+  getPromptFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { findBot } from '../bots/bot'
 import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
-import { getEnabledFlag, getPromptFlag } from './automation-handler-flags'
+import { getEnabledFlag } from './automation-handler-flags'
 import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
@@ -58,7 +61,8 @@ const NOT_WITH_BOT_REFUSALS: Record<string, string> = {
 export function getBotAgentSetupEdit(
   flags: Map<string, string | boolean>
 ): BotAgentSetupEdit | undefined {
-  const agent = getOptionalStringFlag(flags, 'agent')
+  // An empty --agent must fail: a dropped override silently runs the automation on the bot's own agent.
+  const agent = getPresentStringFlag(flags, 'agent')
   const model = getOptionalStringFlag(flags, 'model')
   const effort = getOptionalStringFlag(flags, 'effort')
   if (agent === undefined && model === undefined && effort === undefined) {
@@ -165,7 +169,7 @@ export async function getBotTargetFlags(
   schedule: { dtstart: number },
   once?: AutomationOnce
 ): Promise<{ bot: Bot; target: AutomationBotTarget } | null> {
-  const selector = getOptionalStringFlag(flags, 'bot')
+  const selector = getPresentStringFlag(flags, 'bot')
   const agentEdit = getBotAgentSetupEdit(flags)
   if (!selector) {
     // Only a bot's automations start on events.
@@ -198,9 +202,12 @@ export async function getBotTargetFlags(
   if (conflict) {
     throw new RuntimeClientError('invalid_argument', `--${conflict} cannot be used with --bot`)
   }
-  const runsInChoice = parseRunsIn(getOptionalStringFlag(flags, 'runs-in'), once ? 'chat' : 'new')
+  const runsInChoice = parseRunsIn(
+    getOptionalStringFlagAllowingEmpty(flags, 'runs-in'),
+    once ? 'chat' : 'new'
+  )
   const { runsIn } = runsInChoice
-  const asked = parseResultsTo(getOptionalStringFlag(flags, 'results-to'))
+  const asked = parseResultsTo(getOptionalStringFlagAllowingEmpty(flags, 'results-to'))
   // Listing first also refuses a host without bots, which would drop the bot and target cwd.
   const bot = await findBot(client, selector)
   if (asked === 'thread' && !bot.threadReplies) {

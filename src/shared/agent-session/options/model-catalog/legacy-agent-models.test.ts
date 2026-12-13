@@ -64,6 +64,33 @@ describe('modelPickerSections', () => {
     ])
   })
 
+  it('never folds a Codex model newer than the oldest one it keeps', () => {
+    // Codex's own model/list order; new launches carry no configured default.
+    const listed = [
+      'gpt-6.2-sol',
+      'gpt-6.2-astra',
+      'gpt-6.1-terra',
+      'gpt-6.1-sol',
+      'gpt-6-astra',
+      'gpt-6-sol',
+      'gpt-6-luna',
+      'gpt-5.6-luna'
+    ].map((id) => ({ id }))
+    const sections = modelPickerSections({ agent: 'codex', models: listed, expanded: true })
+    expect(sections.rows.map((row) => row.id)).toEqual([
+      'gpt-6.2-sol',
+      'gpt-6.2-astra',
+      'gpt-6.1-terra',
+      'gpt-6.1-sol',
+      'gpt-6-luna'
+    ])
+    expect(sections.legacy?.rows.map((row) => row.id)).toEqual([
+      'gpt-6-astra',
+      'gpt-6-sol',
+      'gpt-5.6-luna'
+    ])
+  })
+
   it('agrees between raw agent classification and pre-classified picker choices', () => {
     const raw = modelPickerSections({
       agent: 'codex',
@@ -112,12 +139,12 @@ describe('modelPickerSections', () => {
   it('produces the same searched order across modelPickerSections, native chat snapshot, and launch/switcher search', () => {
     const interleaved = [
       { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol', isDefault: true, efforts: [] },
-      { id: 'gpt-6.1-sol', label: 'GPT-6.1-Sol', isDefault: false, efforts: [] },
+      { id: 'gpt-6-sol', label: 'GPT-6-Sol', isDefault: false, efforts: [] },
       { id: 'gpt-6-luna', label: 'GPT-6-Luna', isDefault: false, efforts: [] },
       { id: 'gpt-5.6-sol', label: 'GPT-5.6-Sol', isDefault: false, efforts: [] }
     ]
-    const expectedOrder = ['gpt-6.2-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-5.6-sol']
-    const selectedLegacy = 'gpt-6.1-sol'
+    const expectedOrder = ['gpt-6.2-sol', 'gpt-6-luna', 'gpt-6-sol', 'gpt-5.6-sol']
+    const selectedLegacy = 'gpt-6-sol'
 
     // 1. Direct modelPickerSections (launch settings, mobile bot page, single-agent setup)
     const direct = modelPickerSections({
@@ -128,7 +155,7 @@ describe('modelPickerSections', () => {
     })
     expect(direct.rows.map((row) => row.id)).toEqual(expectedOrder)
     expect(direct.rows.filter((row) => row.legacy).map((row) => row.id)).toEqual([
-      'gpt-6.1-sol',
+      'gpt-6-sol',
       'gpt-5.6-sol'
     ])
 
@@ -164,7 +191,7 @@ describe('modelPickerSections', () => {
     })
     expect(chatSections.rows.map((row) => row.value)).toEqual(expectedOrder)
     expect(chatSections.rows.filter((row) => row.legacy).map((row) => row.value)).toEqual([
-      'gpt-6.1-sol',
+      'gpt-6-sol',
       'gpt-5.6-sol'
     ])
     // Browsing with a selected legacy model keeps it in legacy (never hidden, never promoted above current).
@@ -176,7 +203,7 @@ describe('modelPickerSections', () => {
     expect(chatBrowsing.rows.map((row) => row.value)).toEqual(['gpt-6.2-sol', 'gpt-6-luna'])
     expect(chatBrowsing.legacy?.rows.map((row) => ({ id: row.value, legacy: row.legacy }))).toEqual(
       [
-        { id: 'gpt-6.1-sol', legacy: true },
+        { id: 'gpt-6-sol', legacy: true },
         { id: 'gpt-5.6-sol', legacy: true }
       ]
     )
@@ -196,7 +223,7 @@ describe('modelPickerSections', () => {
     const pickerMatches = searchAgentPickerModels([entry], 'gpt')
     expect(pickerMatches.map((setup) => setup.model.id)).toEqual(expectedOrder)
     expect(pickerMatches.filter((setup) => setup.model.isLegacy).map((s) => s.model.id)).toEqual([
-      'gpt-6.1-sol',
+      'gpt-6-sol',
       'gpt-5.6-sol'
     ])
     const omniboxMatches = searchAgentPickerSetups([entry], 'gpt')
@@ -217,7 +244,7 @@ describe('modelPickerSections', () => {
         fetchedAt: 1,
         models: [
           { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol', isDefault: true, efforts: [] },
-          { id: 'gpt-6.1-sol', label: 'GPT-6.1-Sol', isDefault: false, efforts: [] },
+          { id: 'gpt-6-sol', label: 'GPT-6-Sol', isDefault: false, efforts: [] },
           { id: 'gpt-6-luna', label: 'GPT-6-Luna', isDefault: false, efforts: [] }
         ]
       },
@@ -237,7 +264,7 @@ describe('modelPickerSections', () => {
     expect(results.map((setup) => `${setup.entry.agent}:${setup.model.id}`)).toEqual([
       'codex:gpt-6.2-sol',
       'codex:gpt-6-luna',
-      'codex:gpt-6.1-sol',
+      'codex:gpt-6-sol',
       'cursor:gpt-5.3-codex'
     ])
   })

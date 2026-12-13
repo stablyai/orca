@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { readAgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
 import { createClaudeTranscriptItemReader } from './claude-transcript-item-reader'
+import { parseJournalHistoryMutations } from '../../native-chat/agent-session-journal/writing/journal-writer-step'
 
 const SESSION = 'orca-chat'
 const PROVIDER = '5b0c3a52-8f43-4d0e-9f7e-2f0a3c1d6e41'
@@ -65,7 +66,10 @@ it('reads a limit row caught up after its reset against when it was written', as
     await items.loadRow(row, PROVIDER)
     await plan.restore(row)
   }
-  const mutations = (await plan.finish())?.flatMap((entry) => entry.mutations) ?? []
+  const mutations =
+    (await plan.finish())?.flatMap((entry) =>
+      parseJournalHistoryMutations(entry.serializedMutations)
+    ) ?? []
   plan.dispose()
   const limits = mutations.flatMap((row) => {
     const fact =

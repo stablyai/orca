@@ -4,6 +4,7 @@ import { AgentWorkingSpinner } from './AgentWorkingSpinner'
 import { AgentStateDot } from './AgentStateDot'
 import { AgentProgressRing } from './AgentProgressRing'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { handlePulseAnimationStart } from '@/components/ui/shared-animation-clock'
 import { WorkerDockGlyph } from '@/components/native-chat/tools/tasks/dock/WorkerDockGlyph'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 
@@ -32,13 +33,17 @@ const ROWS: [string, string, React.ReactNode][] = [
   ['I', 'NativeChatEventRow badge · 7px', <AgentWorkingSpinner key="i" size={7} />],
   [
     'J',
-    'Agent mark-stack badge · pulsing dot size-1.5',
-    <span key="j" className="block size-1.5 rounded-full bg-agent-working animate-pulse" />
+    'Agent mark-stack badge · static dot size-1.5',
+    <span key="j" className="block size-1.5 rounded-full bg-agent-working" />
   ],
   [
     'K',
     'Lineage toggle (child worktree) · pulsing dot',
-    <span key="k" className="block size-1.5 rounded-full bg-agent-working animate-pulse" />
+    <span
+      key="k"
+      onAnimationStart={handlePulseAnimationStart}
+      className="block size-1.5 rounded-full bg-agent-working agent-working-pulse"
+    />
   ],
   ['L', 'WorkerDock chip · 3x3 dot wave', <WorkerDockGlyph key="l" glyph="running" chip />],
   [

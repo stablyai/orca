@@ -1,6 +1,7 @@
 import { RelayHttpError } from '../director/relay-http-client'
 import { RelayHostProofClockSkewError } from '../control-channel/relay-host-proof'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { chromiumNetError } from '../../../network/chromium-net-error'
 import type { RelayControlRecovery } from './relay-coordinated-broker'
 
 // Lowercase reason tokens must form valid relay_<reason> mint-failure codes.
@@ -37,12 +38,6 @@ const TIMEOUT_ERROR_CODES = new Set(['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT'])
 const RELAY_CONTROL_MESSAGE = /^relay_(control_[a-z0-9_]{1,60})$/
 // The desktop's director calls go through Chromium, which reports `net::ERR_*` messages, not codes.
 const CHROMIUM_TIMEOUT_ERRORS = new Set(['net::ERR_CONNECTION_TIMED_OUT', 'net::ERR_TIMED_OUT'])
-
-function chromiumNetError(error: unknown): string | null {
-  return error instanceof Error && /^net::ERR_[A-Z0-9_]+$/.test(error.message)
-    ? error.message
-    : null
-}
 
 function errorCode(error: unknown): string | null {
   return typeof error === 'object' &&

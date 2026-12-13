@@ -17,6 +17,22 @@ describe('parseIpynb kernel language', () => {
     }
   )
 
+  it('maps the bash kernel and a VS Code shellscript cell to Monaco shell', () => {
+    const bash = parseIpynb(notebookWith({ language_info: { name: 'bash' } }))
+    expect(bash.language).toBe('shell')
+    expect(bash.cells[0].language).toBe('shell')
+    const python = parseIpynb(
+      JSON.stringify({
+        metadata: { language_info: { name: 'python' } },
+        cells: [
+          { cell_type: 'code', source: 'ls', metadata: { vscode: { languageId: 'shellscript' } } },
+          { cell_type: 'code', source: 'x = 1', metadata: { vscode: { languageId: 'python' } } }
+        ]
+      })
+    )
+    expect(python.cells.map((cell) => cell.language)).toEqual(['shell', 'python'])
+  })
+
   it.each(['python', 'c', 'c++17x', 'gnu++17'])(
     'leaves the %s kernel language unchanged',
     (language) => {

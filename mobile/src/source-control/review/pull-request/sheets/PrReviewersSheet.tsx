@@ -14,6 +14,7 @@ import {
   verdictDisplayLabel
 } from '../../../../transport/connection/connection-health'
 import { useReviewerPeople } from './use-reviewer-people'
+import { filterReviewerCandidates } from './reviewer-candidate-search'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { MobileSearchField } from '../../../../components/controls/MobileSearchField'
@@ -73,6 +74,7 @@ export function PrReviewersSheet({
   const searching = query.trim().length > 0
   // Candidates belong to this open request's repository; closing or a PR departure ends their visit at once.
   const people = useReviewerPeople({
+    provider: readyPrData(tab)?.provider ?? tab.provider,
     hostId: tab.hostId,
     client,
     worktreeId,
@@ -120,15 +122,7 @@ export function PrReviewersSheet({
     if (!users) {
       return []
     }
-    const q = query.trim().toLowerCase()
-    const author = details?.item.author?.toLowerCase()
-    return users
-      .filter((user) => user.login.toLowerCase() !== author)
-      .filter(
-        (user) =>
-          user.login.toLowerCase().includes(q) || (user.name ?? '').toLowerCase().includes(q)
-      )
-      .slice(0, 20)
+    return filterReviewerCandidates(users, query, details?.item.author)
   }, [details, users, query])
 
   return (

@@ -20,17 +20,39 @@ export const paddedIconButton = {
   justifyContent: 'center'
 } as const
 
+export const CHAT_ACTION_GLYPH = 16
+export const CHAT_ACTION_GAP = spacing.lg
+export const chatActionIcon = {
+  size: CHAT_ACTION_GLYPH,
+  strokeWidth: 1.5,
+  absoluteStrokeWidth: true
+} as const
+const targetOutset = (44 - CHAT_ACTION_GLYPH) / 2
+/** A message action: 44 pt tall and one pitch wide, laid out at its glyph so neighbours never overlap. */
+export const chatActionButton = {
+  paddingVertical: targetOutset,
+  marginVertical: -targetOutset,
+  paddingHorizontal: CHAT_ACTION_GAP / 2,
+  marginHorizontal: -CHAT_ACTION_GAP / 2
+} as const
+/** The row's first and last actions reach outward for the rest of their 44 pt. */
+export const chatActionStart = { paddingLeft: targetOutset, marginLeft: -targetOutset } as const
+export const chatActionEnd = { paddingRight: targetOutset, marginRight: -targetOutset } as const
+
 export function MobileSourceCopyButton({
   text,
   accessibilityLabel,
   partial = false,
-  padded = false
+  padded = false,
+  chatAction = false
 }: {
   text: string
   accessibilityLabel: string
   partial?: boolean
-  /** A 16 pt glyph in a 32 pt box with a 44 pt target, for the chat's reply and code actions. */
+  /** A 16 pt glyph in a 32 pt box with a 44 pt target, for a code block's actions. */
   padded?: boolean
+  /** The first action under a chat message. */
+  chatAction?: boolean
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -126,11 +148,13 @@ export function MobileSourceCopyButton({
   return (
     <Pressable
       style={({ pressed }) =>
-        padded
-          ? [paddedIconButton, pressed && pressedStyle]
-          : [styles.button, partial && styles.partial, pressed && styles.pressed]
+        chatAction
+          ? [chatActionButton, chatActionStart, pressed && pressedStyle]
+          : padded
+            ? [paddedIconButton, pressed && pressedStyle]
+            : [styles.button, partial && styles.partial, pressed && styles.pressed]
       }
-      hitSlop={padded ? undefined : 10}
+      hitSlop={padded || chatAction ? undefined : 10}
       accessibilityRole="button"
       accessibilityLabel={failed ? failureLabel : accessibilityLabel}
       accessibilityLiveRegion={failed ? 'polite' : undefined}
@@ -140,7 +164,7 @@ export function MobileSourceCopyButton({
       disabled={text.length === 0}
       onPress={() => void copy()}
     >
-      <Icon size={padded ? 16 : 14} color={iconColor} />
+      <Icon {...(chatAction || padded ? chatActionIcon : { size: 14 })} color={iconColor} />
       {partial ? <Text style={styles.label}>{label}</Text> : null}
     </Pressable>
   )

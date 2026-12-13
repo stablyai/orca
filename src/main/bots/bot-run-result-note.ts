@@ -99,6 +99,19 @@ export function runtimeReplyInThread(
   turnFor: ConnectorTurnFor
 ) => Promise<ConnectorResult<{ notices?: string[] }>> | null {
   return (conversation, replyId, text, turnFor) => {
+    if (conversation.source === 'telegram') {
+      const host = runtime.telegramHost
+      if (!host) {
+        return null
+      }
+      return host
+        .deliverScheduledReply(conversation.externalId, text)
+        .then((delivered) =>
+          delivered
+            ? { ok: true, value: {} }
+            : { ok: false, status: 503, error: 'telegram_delivery_failed', retryAfterMs: null }
+        )
+    }
     const cloud = cloudConversation(conversation)
     return cloud
       ? (runtime

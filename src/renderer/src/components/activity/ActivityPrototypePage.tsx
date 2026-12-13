@@ -28,6 +28,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { appStoreActions } from '@/store/actions'
 
 export default function ActivityPrototypePage(): React.JSX.Element {
   const [query, setQuery] = useState('')
@@ -36,13 +37,13 @@ export default function ActivityPrototypePage(): React.JSX.Element {
   const autoAcknowledgedTurnRef = useRef<string | null>(null)
   // Share persisted read-filter preference with the sidebar agent list.
   const readFilter = useAppStore((s) => s.agentsReadFilter)
-  const setReadFilter = useAppStore((s) => s.setAgentsReadFilter)
+  const setReadFilter = appStoreActions.setAgentsReadFilter
   const groupBy = useAppStore((s) => s.agentsGroupBy)
-  const setGroupBy = useAppStore((s) => s.setAgentsGroupBy)
+  const setGroupBy = appStoreActions.setAgentsGroupBy
   const compactMode = useAppStore((s) => s.agentsCompactMode)
-  const setCompactMode = useAppStore((s) => s.setAgentsCompactMode)
+  const setCompactMode = appStoreActions.setAgentsCompactMode
   const showChildAgents = useAppStore((s) => s.agentsShowChildAgents)
-  const setShowChildAgents = useAppStore((s) => s.setAgentsShowChildAgents)
+  const setShowChildAgents = appStoreActions.setAgentsShowChildAgents
   const [selectedPaneKey, setSelectedPaneKey] = useState<string | null>(null)
   const [displayedPaneKey, setDisplayedPaneKey] = useState<string | null>(null)
   const [activePortalSlotId, setActivePortalSlotId] =

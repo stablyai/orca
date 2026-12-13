@@ -76,8 +76,20 @@ export function toGitGlobPathspecs(glob: string, exclude?: boolean): string[] {
   return expandSearchGlob(glob).map((pattern) => `${magic}${pattern}`)
 }
 
+// Why: `./src` names the top-level `src`; rg reads globs as gitignore lines, where that is `/src` and `./src` matches nothing.
+function rootDotSlashGlob(glob: string): string {
+  const negation = glob.startsWith('!') ? '!' : ''
+  const rest = glob.slice(negation.length)
+  const rooted = rest.replace(/^(?:\.\/+)+/, '')
+  return rooted === rest || !rooted ? glob : `${negation}/${rooted}`
+}
+
+export function toRgExcludeGlobs(excludePattern: string): string[] {
+  return splitSearchGlobPatterns(excludePattern, 'rg').map((pat) => `!${rootDotSlashGlob(pat)}`)
+}
+
 export function toRgIncludeGlobs(includePattern: string): string[] {
-  const patterns = splitSearchGlobPatterns(includePattern, 'rg')
+  const patterns = splitSearchGlobPatterns(includePattern, 'rg').map(rootDotSlashGlob)
   const globs = patterns.flatMap((pat) => (pat.startsWith('!') ? [pat] : expandSearchGlob(pat)))
   // Why: an include that expands to nothing (e.g. `/`) must match nothing, not drop the filter, even beside a negation.
   if (patterns.some((pat) => !pat.startsWith('!')) && globs.every((glob) => glob.startsWith('!'))) {

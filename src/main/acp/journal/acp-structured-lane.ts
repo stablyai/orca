@@ -54,6 +54,8 @@ export type AcpStructuredLaneDeps = {
   childStops?: () => AcpChildStops
   /** An agent-started turn ended (quiet, Stop or a send): its messages stream no more. */
   onAgentTurnEnded?: () => void
+  /** An unprompted agent turn settled a session-loss notice. */
+  onSessionLost?: (error: Error) => void
 }
 
 export class AcpStructuredLane {
@@ -65,6 +67,7 @@ export class AcpStructuredLane {
   readonly backpressure = new AcpLaneBackpressure()
   readonly agentTurn = new AcpAgentTurnQuiet(this, () => this.deps.now?.() ?? Date.now())
   readonly agentTurnEnded = (): void => this.deps.onAgentTurnEnded?.()
+  readonly sessionLost = (error: Error): void => this.deps.onSessionLost?.(error)
   private readonly children = new AcpLiveChildWork(
     () => this.deps.childStops?.(),
     (taskId) => this.translator.backgroundTasks.hidesFromChildWork(taskId)

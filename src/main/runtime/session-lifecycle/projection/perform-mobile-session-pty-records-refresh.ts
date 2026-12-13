@@ -201,7 +201,9 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
           automatic,
           targetsHost,
           targetGroupId,
-          ...(automatic ? {} : { wslUserAct: true as const })
+          ...(automatic ? {} : { wslUserAct: true as const }),
+          // Only a user's open carries the client's saved conversation (#9827).
+          ...(!automatic && opts.resumeHint ? { resumeHint: opts.resumeHint } : {})
         }
         let startupCwdFallback: RuntimeMobileSessionTabActivationResult['startupCwdFallback']
         try {

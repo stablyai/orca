@@ -57,6 +57,8 @@ export type HostListSectionsInputs = {
   capBots: boolean
   /** Incremented by pull-to-refresh so failed repo icons retry immediately. */
   refreshGeneration?: number
+  /** True while a kept-mounted embedded sidebar is collapsed off-screen. */
+  hidden?: boolean
 }
 
 // What the list builders read beyond the screen's inputs: the rows the Bots sections take, and this phone's highlight.
@@ -155,7 +157,8 @@ function useFeedHostListSections({
   state,
   botListedIdentities,
   lastVisited,
-  refreshGeneration
+  refreshGeneration,
+  hidden = false
 }: BaseListInputs): HostListSections {
   const collapsedGroups = useCollapsedGroups(state)
   const domains = feed?.kind === 'ready' ? feed.domains : null
@@ -234,7 +237,7 @@ function useFeedHostListSections({
   )
 
   const iconIds = useMemo(() => [...new Set(domains?.repoIcons.values() ?? [])], [domains])
-  const iconDataUrls = useHostRepoIconDataUrls(client, iconIds, refreshGeneration)
+  const iconDataUrls = useHostRepoIconDataUrls(client, iconIds, refreshGeneration, !hidden)
   const repoById = useHostFeedRepoMap(
     served?.repos ?? state.desktopRepos,
     state.desktopRepos,
@@ -279,7 +282,8 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
     search: state.search,
     showPaused: showPausedFor === state.search,
     lastVisited,
-    lineageStores
+    lineageStores,
+    paused: inputs.hidden
   })
   const shownAll = useHostBotsShownAll(inputs.hostId)
   const { search } = state

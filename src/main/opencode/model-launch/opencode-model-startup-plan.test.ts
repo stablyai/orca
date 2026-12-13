@@ -4,7 +4,8 @@ import { getOpenCodeCliCapabilities } from '../../../shared/agent-launch/startup
 import { resolveAgentStartupPlanInputs } from '../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import {
   OPENCODE_MODEL_NOT_FOUND_REFUSAL,
-  OPENCODE_MODEL_VERSION_REFUSAL
+  OPENCODE_MODEL_VERSION_REFUSAL,
+  OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../shared/agent-launch/choices/agent-launch-model-preferences'
 
 const LOGIN_SHELL_BIN = '/login-shell/bin'
@@ -131,6 +132,16 @@ describe('resolveOpenCodeModelLaunchRoute', () => {
     expect(probeOpenCodeCliVersion).toHaveBeenCalledWith(
       expect.objectContaining({ executablePath: `${LOGIN_SHELL_BIN}/opencode` })
     )
+  })
+
+  it('asks for version output when the installed CLI reports no recognizable version', async () => {
+    process.env.PATH = LOGIN_SHELL_BIN
+    probeOpenCodeCliVersion.mockResolvedValue(getOpenCodeCliCapabilities('development build'))
+
+    await expect(resolveOpenCodeModelLaunchRoute(options)).rejects.toMatchObject({
+      code: 'capability_unsupported',
+      message: OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
+    })
   })
 
   it('still refuses an unsupported OpenCode version', async () => {

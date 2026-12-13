@@ -53,10 +53,9 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
     device: DeviceEntry,
     authenticatedSocket: AuthenticatedMobileSocket | undefined
   ): RpcContext['pairedDesktopMobileOffers'] {
-    // Only a top-level runtime-paired desktop (never a phone, browser tab, or relayed child).
-    const transport = authenticatedSocket?.transport
-    const browser = transport?.transport === 'direct' && transport.hasUpgradeOrigin === true
-    if (browser || !mayMintDelegatedDevices(device)) {
+    // A top-level runtime pairing, a browser's included: the phone's scope is narrower than the
+    // caller's and goes when the caller is revoked. Never a phone, session-only key or relayed child.
+    if (!mayMintDelegatedDevices(device)) {
       return undefined
     }
     const originClientInstanceId = authenticatedSocket

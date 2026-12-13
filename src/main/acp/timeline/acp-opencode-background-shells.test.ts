@@ -189,6 +189,64 @@ describe('OpenCode background shell tasks', () => {
     ).toMatchObject([{ taskId: 'sh_1', state: 'unverifiable', summary: 'ok' }])
   })
 
+  it('removes only shells acknowledged as stopped without waiting for a reactive wake', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    launchShell(h, 20, 'call_a', 'sh_a')
+    launchShell(h, 30, 'call_b', 'sh_b')
+
+    h.apply(h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 50), 50)
+
+    h.translator.openPrompt('msg-2', 60)
+    const cancel = { sessionUpdate: 'tool_call_update', toolCallId: 'cancel_1' }
+    h.update(
+      { ...cancel, sessionUpdate: 'tool_call', name: 'cancel', title: 'cancel', status: 'pending' },
+      70
+    )
+    h.update(
+      {
+        ...cancel,
+        status: 'in_progress',
+        rawInput: { ids: ['sh_a', 'sh_b', 'sh_a', 'sh_unknown'] }
+      },
+      80
+    )
+    const text = 'Cancelled sh_a.\nNo running background work with id sh_b.\nCancelled sh_unknown.'
+    const receipt = {
+      ...cancel,
+      status: 'completed',
+      content: [{ type: 'content', content: { type: 'text', text } }]
+    }
+    const cancelled = h.taskBlocks(receipt, 90)
+
+    h.update(shellUpdate('call_a', { shellID: 'sh_a', status: 'running' }), 110)
+    h.update(
+      shellUpdate('call_b', { shellID: 'sh_b', status: 'running', interrupted: true }, 'failed'),
+      120
+    )
+    h.apply(h.translator.promptResult('msg-2', { stopReason: 'end_turn' }, 130), 130)
+
+    expect(cancelled).toMatchObject([{ taskId: 'sh_a', state: 'idle', parentToolUseId: 'call_a' }])
+    expect(h.childWork.restated(140).map((e) => e.child.handle.id)).toEqual(['acp-task:sh_b'])
+  })
+
+  it('settles nothing when a cancel ID spans lines', () => {
+    const text =
+      'No running background work with id bad\nCancelled sh_a.\nNo running background work with id sh_a.'
+    const receipt = {
+      toolCallId: 'cancel_1',
+      status: 'completed' as const,
+      content: [{ type: 'content' as const, content: { type: 'text' as const, text } }]
+    }
+    const tool = {
+      kind: 'tool-call' as const,
+      name: 'cancel',
+      input: { ids: ['bad\nCancelled sh_a', 'sh_a'] },
+      state: 'completed' as const
+    }
+    expect(opencodeToolBackgroundTasks(receipt, tool)).toEqual([])
+  })
+
   it('keeps wake-confirmed and newly launched shells alive across wake end and settles on cancelled wake', () => {
     const h = createHarness()
     h.translator.openPrompt('msg-1', 10)

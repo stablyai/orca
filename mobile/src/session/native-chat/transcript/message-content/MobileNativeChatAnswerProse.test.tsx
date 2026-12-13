@@ -18,7 +18,8 @@ vi.mock('../../../../i18n/use-mobile-translation', () => ({
 }))
 vi.mock('../messages/mobile-native-chat-message-styles', () => ({
   stylesSheet: { resolve: () => ({}) },
-  scaledType: () => ({})
+  scaledType: () => ({}),
+  chatMetaType: () => ({})
 }))
 vi.mock('./MobileNativeChatPacedProse', () => ({
   MobileNativeChatPacedProse: ({ blocks }: { blocks: NativeChatBlock[] }) =>

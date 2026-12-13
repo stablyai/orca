@@ -12,10 +12,11 @@ import { MarkdownLinkHandlerContext } from '../../../../components/markdown/link
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { chatRowType } from './mobile-native-chat-message-styles'
 import {
+  EVENT_GLYPH_SIZE,
   MobileNativeChatEventName,
-  MobileNativeChatEventRow,
-  mobileNativeChatEventRowType
+  MobileNativeChatEventRow
 } from './MobileNativeChatEventRow'
 
 /** "CI failing on orca#3 at 8d5f74b": a status row per finished CI result, without the desktop's Hide
@@ -45,7 +46,7 @@ export function MobileNativeChatPullRequestEventLine({
   const pullRequestName = event ? `${event.repo}#${event.number}` : ''
   return (
     <MobileNativeChatEventRow
-      icon={<GitPullRequest size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<GitPullRequest size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
       badge={failing ? 'failed' : null}
       label={event ? `${lead} ${pullRequestName}` : block.text}
       timestamp={block.ciResultAt ?? timestamp}
@@ -53,7 +54,7 @@ export function MobileNativeChatPullRequestEventLine({
       // Only the lead and PR name cut short, so the commit link always stays reachable.
       action={
         event ? (
-          <Text style={[styles.at, mobileNativeChatEventRowType(fontScale)]}>
+          <Text style={[styles.at, chatRowType(fontScale)]}>
             {t('chat.ciResultLine.at', 'at')}{' '}
             <Text
               accessibilityRole="link"

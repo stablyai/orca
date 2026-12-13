@@ -3,10 +3,10 @@
 // checker starts again from now and fires nothing old.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
 import { mailboxAddress, splitAddresses } from '../../shared/google/email-address-list'
 import { parseGoogleJson, type GoogleApi } from './google-api-client'
 import { header, MessageSchema, sentAt, type Message } from './google-gmail-message'
-import { inBatches } from './google-gmail-read'
 import { htmlToText } from './google-html-text'
 
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
@@ -102,7 +102,7 @@ export async function gmailChangesSince(api: GoogleApi, historyId: string): Prom
     (entry) => !entry.labelIds.some((label) => IGNORED_LABELS.has(label))
   )
   const kept = wanted.slice(-MAX_NEW_MAIL_PER_CHECK)
-  const read = await inBatches(kept, MESSAGE_READS_AT_ONCE, async ({ id }) => {
+  const read = await mapWithConcurrencyUntilFailure(kept, MESSAGE_READS_AT_ONCE, async ({ id }) => {
     const url = new URL(`${GMAIL}/messages/${id}`)
     url.searchParams.set('format', 'metadata')
     for (const name of ['From', 'To', 'Cc', 'Subject', 'Authentication-Results']) {

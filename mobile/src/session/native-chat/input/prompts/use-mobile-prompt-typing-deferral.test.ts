@@ -21,7 +21,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
 }))
 vi.mock('../../../../platform/accessibility/use-reduced-motion', () => ({
-  useReducedMotionEnabled: () => reducedMotionState.enabled
+  useReduceMotion: () => reducedMotionState.enabled
 }))
 vi.mock('../../../../components/sheets/ActionSheetModal', () => ({
   ActionSheetModal: 'ActionSheetModal'

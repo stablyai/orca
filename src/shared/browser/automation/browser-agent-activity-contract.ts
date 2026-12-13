@@ -1,4 +1,5 @@
-// Main owns which pages an agent drives and where it is about to act; renderers only draw it.
+// Main owns which pages an agent drives, where it is about to act and the viewport it set; renderers only draw them.
+import type { BrowserViewportOverride } from '../workspaces/browser-workspace-types'
 
 export const BROWSER_AGENT_ACTIVITY_CHANNEL = 'browser:agentActivity'
 export const BROWSER_AGENT_CURSOR_CHANNEL = 'browser:agentCursor'
@@ -32,9 +33,8 @@ export type BrowserAgentCursorEvent = BrowserAgentPointerPoint & {
   awaitsArrival: boolean
 }
 
-/** An agent set the page's viewport; the pane sizes its page box to it, as a preset does. */
+/** The page's agent-set viewport as main holds it, or null; the pane sizes its box to it. */
 export type BrowserAgentViewportEvent = {
   browserPageId: string
-  width: number
-  height: number
+  override: BrowserViewportOverride | null
 }

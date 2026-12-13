@@ -153,13 +153,19 @@ function getProjectJoin(db: Database.Database): string {
     : 'LEFT JOIN (SELECT NULL AS id, NULL AS worktree) p ON 1 = 0'
 }
 
+// json_valid guard: json_extract raises on malformed JSON, which would fail the whole scan.
+function jsonExtractIfValid(column: string, path: string): string {
+  return `CASE WHEN json_valid(${column}) THEN json_extract(${column}, '${path}') END`
+}
+
 function getAssistantSessionMessageCount(db: Database.Database): number {
   if (!tableExists(db, 'session_message')) {
     return 0
   }
+  const hasInputTokens = `${jsonExtractIfValid('data', '$.tokens.input')} IS NOT NULL`
   const assistantPredicate = columnExists(db, 'session_message', 'type')
-    ? "type = 'assistant' AND json_extract(data, '$.tokens.input') IS NOT NULL"
-    : "json_extract(data, '$.tokens.input') IS NOT NULL"
+    ? `type = 'assistant' AND ${hasInputTokens}`
+    : hasInputTokens
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQLite aggregate rows are validated by the typed count field below.
   const row = db
     .prepare(`SELECT COUNT(*) AS count FROM session_message WHERE ${assistantPredicate}`)
@@ -194,8 +200,7 @@ function getLatestAssistantModelExpression(db: Database.Database): string {
   if (!tableExists(db, 'session_message') || !columnExists(db, 'session_message', 'type')) {
     return 'NULL'
   }
-  // json_valid guard: json_extract raises on malformed JSON, which would fail the whole scan.
-  const model = "CASE WHEN json_valid(sm.data) THEN json_extract(sm.data, '$.model') END"
+  const model = jsonExtractIfValid('sm.data', '$.model')
   // Correlated on purpose: OpenCode indexes (session_id, time_created, id), so each session stops
   // at its newest usable row, and COALESCE skips sessions that already name a model. A join over
   // every assistant row would parse every message blob on each scan.
@@ -264,7 +269,7 @@ export function selectUsageRows(db: Database.Database): OpenCodeUsageRow[] {
   if (getAssistantSessionMessageCount(db) > 0) {
     const assistantPredicate = columnExists(db, 'session_message', 'type')
       ? "sm.type = 'assistant'"
-      : "json_extract(sm.data, '$.tokens.input') IS NOT NULL"
+      : `${jsonExtractIfValid('sm.data', '$.tokens.input')} IS NOT NULL`
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT aliases match OpenCodeUsageRow across supported schemas.
     return db
       .prepare(
@@ -291,7 +296,7 @@ export function selectUsageRows(db: Database.Database): OpenCodeUsageRow[] {
        FROM message m
        JOIN ${sessionSource} s ON s.id = m.session_id
        ${projectJoin}
-       WHERE json_extract(m.data, '$.role') = 'assistant'
+       WHERE ${jsonExtractIfValid('m.data', '$.role')} = 'assistant'
        ORDER BY m.time_created, m.id`
     )
     .all() as OpenCodeUsageRow[]

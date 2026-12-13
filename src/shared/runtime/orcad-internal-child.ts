@@ -9,6 +9,8 @@ export const ORCA_INTERNAL_CHILD_NAMES = [
   'session-scanner-service-entry',
   'computer-sidecar',
   'backend-entry',
+  'utility-worker-host-entry',
+  'plugin-host-entry',
   'run-script',
   'stdio-bridge',
   'read-readiness-pid',
@@ -34,7 +36,13 @@ const ENTRY_FILENAME_TO_CHILD_NAME: Readonly<Record<string, OrcaInternalChildNam
   'session-scanner-service-entry.ts': 'session-scanner-service-entry',
   'computer-sidecar.js': 'computer-sidecar',
   'computer-sidecar.cjs': 'computer-sidecar',
-  'computer-sidecar.ts': 'computer-sidecar'
+  'computer-sidecar.ts': 'computer-sidecar',
+  'utility-worker-host-entry.js': 'utility-worker-host-entry',
+  'utility-worker-host-entry.cjs': 'utility-worker-host-entry',
+  'utility-worker-host-entry.ts': 'utility-worker-host-entry',
+  'plugin-host-entry.js': 'plugin-host-entry',
+  'plugin-host-entry.cjs': 'plugin-host-entry',
+  'plugin-host-entry.ts': 'plugin-host-entry'
 }
 
 export function isOrcaInternalChildName(value: string): value is OrcaInternalChildName {

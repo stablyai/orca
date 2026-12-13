@@ -4,7 +4,9 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileGitBranchCompareReply as MobileGitBranchCompareResult } from '../../branches/git-compare-reply-schema'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import { resolveMobileBranchCompareBaseRef } from '../../branches/mobile-branch-base-ref'
-import { fetchGithubRepoSlug } from '../github-operations/github-pr-rpc'
+import { detectMobileHostedReviewProvider } from './mobile-gitlab-mr-rpc'
+import { isSupportedPrPanelProvider } from './mobile-gitlab-mr-adapter'
+import type { HostedReviewProvider } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import {
   branchContextCompareRead,
   branchContextStatusRead
@@ -14,7 +16,9 @@ export type MobilePrBranchContext = {
   branch: string | null
   headSha: string | null
   status: MobileGitStatusResult | null
+  provider: HostedReviewProvider | null
   isGithubRepo: boolean
+  isSupportedRepo: boolean
   repoLoaded: boolean
   loaded: boolean
 }
@@ -43,7 +47,9 @@ export function useMobilePrBranchContext(input: {
     branch: null,
     headSha: null,
     status: null,
+    provider: null,
     isGithubRepo: false,
+    isSupportedRepo: false,
     repoLoaded: false,
     loaded: false
   })
@@ -57,7 +63,9 @@ export function useMobilePrBranchContext(input: {
         branch: null,
         headSha: null,
         status: null,
+        provider: null,
         isGithubRepo: false,
+        isSupportedRepo: false,
         repoLoaded: false,
         loaded: !includeBranchIdentity
       })
@@ -67,7 +75,9 @@ export function useMobilePrBranchContext(input: {
       branch: null,
       headSha: null,
       status: null,
+      provider: null,
       isGithubRepo: false,
+      isSupportedRepo: false,
       repoLoaded: false,
       loaded: !includeBranchIdentity
     })
@@ -77,7 +87,9 @@ export function useMobilePrBranchContext(input: {
         if (!cancelled) {
           setContext((prev) => ({
             ...prev,
+            provider: next.provider,
             isGithubRepo: next.isGithubRepo,
+            isSupportedRepo: next.isSupportedRepo,
             repoLoaded: true
           }))
         }
@@ -87,7 +99,9 @@ export function useMobilePrBranchContext(input: {
         if (!cancelled) {
           setContext((prev) => ({
             ...prev,
+            provider: null,
             isGithubRepo: false,
+            isSupportedRepo: false,
             repoLoaded: true
           }))
         }
@@ -143,9 +157,14 @@ export async function loadMobilePrBranchContext(
 export async function loadMobilePrRepoContext(
   client: RpcClient,
   worktreeId: string
-): Promise<Pick<MobilePrBranchContext, 'isGithubRepo'>> {
-  const slugOutcome = await fetchGithubRepoSlug(client, worktreeId)
-  return { isGithubRepo: slugOutcome.ok && slugOutcome.result !== null }
+): Promise<Pick<MobilePrBranchContext, 'provider' | 'isGithubRepo' | 'isSupportedRepo'>> {
+  const outcome = await detectMobileHostedReviewProvider(client, worktreeId)
+  const provider = outcome.ok ? outcome.result : null
+  return {
+    provider,
+    isGithubRepo: provider === 'github',
+    isSupportedRepo: isSupportedPrPanelProvider(provider)
+  }
 }
 
 export async function loadMobilePrBranchIdentity(

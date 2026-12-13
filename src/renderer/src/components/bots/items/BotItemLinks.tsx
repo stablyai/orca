@@ -1,6 +1,6 @@
 // An item's links, one row layout for all: workers as the Chats tab draws them, then PRs and issues with
-// live state, other links, files. Every link opens on click or Enter: web links as the workspace card's
-// linked PR does (the link setting's popover or browser), files in Orca's editor, only from the bot's folder.
+// live state, other links, files. Every link opens on click or Enter: web links and files both use the
+// link setting's popover or direct open, with files confined to the bot's folder.
 import {
   Check,
   CircleCheck,
@@ -17,7 +17,10 @@ import { cn } from '@/lib/class-names'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { HoverScrollText } from '@/components/hover-scroll-text'
 import { getReviewStateIcon } from '@/components/github/review-state-presentation'
-import { useNativeChatLinkClick } from '@/components/native-chat/links/actions/native-chat-link-click-context'
+import {
+  useNativeChatLinkActionRequest,
+  useNativeChatLinkClick
+} from '@/components/native-chat/links/actions/native-chat-link-click-context'
 import { NativeChatLinkPeek } from '@/components/native-chat/links/previews/NativeChatLinkPeek'
 import { hasGitHubLinkPeek } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
 import { NativeChatLinkPeekContext } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
@@ -42,7 +45,7 @@ import {
   type BotItemGitHubRow,
   type BotItemLinkRow
 } from '../../../../../shared/bots/bot-item-link-rows'
-import { openBotItemFile, type BotItemFileContext } from './bot-item-file-open'
+import { handleBotItemFileLinkClick, type BotItemFileContext } from './bot-item-file-open'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
 import { itemAutomationLabel, useItemAutomation } from './ItemAutomationChip'
 import {
@@ -141,7 +144,7 @@ export function useLinearTitle(identifier: string | null): string | null {
   )
 }
 
-/** The item view's link handler: the workspace card's popover and destinations, from the bot's folder. A
+/** The item view's link handler: the workspace card's popover and destinations. A
  *  click it leaves alone (a plain click when the setting opens nothing) goes to the system browser, as the
  *  workspace card's link falls through to its anchor. */
 export function useOpenWeb(): (url: string, event: MouseEvent<HTMLElement>) => void {
@@ -154,6 +157,17 @@ export function useOpenWeb(): (url: string, event: MouseEvent<HTMLElement>) => v
     onLinkClick(event, url)
     if (!event.defaultPrevented) {
       openAppHttpLink(url, { event, destination: 'system' })
+    }
+  }
+}
+
+export function useOpenBotItemFile(
+  fileContext: BotItemFileContext | undefined
+): (path: string, event: MouseEvent<HTMLElement>) => void {
+  const linkActionHost = useNativeChatLinkActionRequest()
+  return (path, event) => {
+    if (fileContext) {
+      handleBotItemFileLinkClick(path, fileContext, event, linkActionHost)
     }
   }
 }
@@ -295,6 +309,25 @@ function WebRow({ row }: { row: Extract<BotItemLinkRow, { kind: 'web' }> }): Rea
   )
 }
 
+function FileRow({
+  row,
+  fileContext
+}: {
+  row: Extract<BotItemLinkRow, { kind: 'file' }>
+  fileContext: BotItemFileContext | undefined
+}): React.JSX.Element {
+  const openFile = useOpenBotItemFile(fileContext)
+  return (
+    <LinkRow
+      icon={<FileText className="size-3.5 text-muted-foreground" />}
+      title={<HoverScrollText>{row.name}</HoverScrollText>}
+      tip={row.path}
+      disabled={!fileContext}
+      onClick={(event) => openFile(row.path, event)}
+    />
+  )
+}
+
 function Row({
   bot,
   chat,
@@ -327,19 +360,7 @@ function Row({
     case 'web':
       return <WebRow row={row} />
     case 'file':
-      return (
-        <LinkRow
-          icon={<FileText className="size-3.5 text-muted-foreground" />}
-          title={<HoverScrollText>{row.name}</HoverScrollText>}
-          tip={row.path}
-          disabled={!fileContext}
-          onClick={() => {
-            if (fileContext) {
-              void openBotItemFile(row.path, fileContext)
-            }
-          }}
-        />
-      )
+      return <FileRow row={row} fileContext={fileContext} />
     case 'automation':
       return <AutomationRow bot={bot} row={row} />
   }
@@ -408,7 +429,7 @@ export function BotItemLinkRowList({
   )
 }
 
-/** Files open only inside the bot's own folder. */
-export function useBotItemFileContext(bot: Bot): BotItemFileContext | undefined {
-  return useBotGroupFileContexts(noFolders, bot, '').get(bot.id)
+/** Files open only inside the bot's own folder; editor opens place beside sourceTabId when given. */
+export function useBotItemFileContext(bot: Bot, sourceTabId = '') {
+  return useBotGroupFileContexts(noFolders, bot, sourceTabId).get(bot.id)
 }

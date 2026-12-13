@@ -72,13 +72,13 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
   }
 
   /** Trust-gates host previews without changing WSL routing or durable account state. */
-  resolveCodexManagedAccountHomeForInactiveFetch(
+  async resolveCodexManagedAccountHomeForInactiveFetch(
     account: CodexManagedAccount
-  ): { kind: 'ready'; homePath: string } | { kind: 'skip' } {
+  ): Promise<{ kind: 'ready'; homePath: string } | { kind: 'skip' }> {
     if (account.managedHomeRuntime === 'wsl' || this.getWslManagedHomePath(account)) {
       return { kind: 'ready', homePath: account.managedHomePath }
     }
-    const resolved = this.resolveSelfContainedManagedHome(account)
+    const resolved = await this.resolveSelfContainedManagedHomeAsync(account)
     return resolved.kind === 'owned'
       ? { kind: 'ready', homePath: resolved.homePath }
       : { kind: 'skip' }
@@ -241,16 +241,23 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
   }
 
   // A skipped poll needs a distinct result: null routes the fetcher to system default (#STA-4422).
-  prepareForRateLimitFetch(
+  async prepareForRateLimitFetch(
     target?: CodexAccountSelectionTarget,
     pinnedWslDistro?: string
-  ): CodexRateLimitHomeResolution {
+  ): Promise<CodexRateLimitHomeResolution> {
     if (target?.runtime === 'wsl') {
       return this.getPreparedWslRateLimitHome(target, pinnedWslDistro)
     }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
-      const resolved = this.resolveSelfContainedManagedHome(selfContainedAccount)
+      const resolved = await this.resolveSelfContainedManagedHomeAsync(selfContainedAccount)
+      const current = this.getSelfContainedManagedHostAccount()
+      if (
+        current?.id !== selfContainedAccount.id ||
+        current.managedHomePath !== selfContainedAccount.managedHomePath
+      ) {
+        return { kind: 'skip' }
+      }
       if (resolved.kind === 'owned') {
         // Quota probes read account auth in place; resource synchronization belongs to launch prep.
         return {

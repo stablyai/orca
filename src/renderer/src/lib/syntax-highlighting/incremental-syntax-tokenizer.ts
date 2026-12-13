@@ -45,11 +45,17 @@ export function createIncrementalSyntaxTokenizer(
     const deadline = performance.now() + budgetMs
     // Why: markdown ends a fence still being written with a newline, so the last line can grow.
     const lastBreak = code.lastIndexOf('\n', code.length - 2) + 1
-    while (completed.length < lastBreak) {
+    let completedLength = completed.length
+    let nextLines: SyntaxLine[] | null = null
+    while (completedLength < lastBreak) {
       if (performance.now() >= deadline) {
-        return { lines, highlightedLength: completed.length, degraded }
+        if (nextLines !== null) {
+          lines = nextLines
+          completed = code.slice(0, completedLength)
+        }
+        return { lines, highlightedLength: completedLength, degraded }
       }
-      const from = completed.length
+      const from = completedLength
       let end = from
       for (let count = 0; count < BATCH_LINES && end < lastBreak; count += 1) {
         const next = code.indexOf('\n', end) + 1
@@ -62,15 +68,18 @@ export function createIncrementalSyntaxTokenizer(
       state = tokenized.state
       degraded ||= tokenized.outcome !== 'ok'
       let start = from
-      const batch = tokenized.lines.map((tokens) => {
+      nextLines ??= lines.slice()
+      for (const tokens of tokenized.lines) {
         const lineEnd = tokens.reduce((offset, token) => offset + token.content.length, start)
         const ending = code.startsWith('\r\n', lineEnd) ? '\r\n' : '\n'
-        const line = { start, tokens, ending }
+        nextLines.push({ start, tokens, ending })
         start = lineEnd + ending.length
-        return line
-      })
-      lines = [...lines, ...batch]
-      completed = code.slice(0, end)
+      }
+      completedLength = end
+    }
+    if (nextLines !== null) {
+      lines = nextLines
+      completed = code.slice(0, completedLength)
     }
     const last = code.slice(completed.length)
     if (!last) {

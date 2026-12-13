@@ -1,3 +1,4 @@
+import { AgentCliAutoUpdateOptInCard } from './AgentCliAutoUpdateOptInCard'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { agentCliManualUpdate } from '../../../../shared/agent-launch/installation/agent-cli-update'
@@ -33,7 +34,13 @@ const EXIT_MS = 150
 type RunSession = { targets: readonly RunTarget[]; shownKeys: readonly string[] }
 
 /** Bottom-right toast offering the user's own agent CLI updates, then following the run it starts. */
-export function AgentCliUpdateCard(): React.JSX.Element | null {
+export function AgentCliUpdateCard({
+  gate,
+  inviteOnly = false
+}: {
+  gate?: 'standard' | 'invite' | 'seen'
+  inviteOnly?: boolean
+}): React.JSX.Element | null {
   const groups = useAgentCliUpdateGroups()
   const prefersReducedMotion = usePrefersReducedMotion()
   const rows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
@@ -116,10 +123,41 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
     return () => window.clearTimeout(timer)
   }, [view, close, sessionShownKeys])
 
+  const [skipped, setSkipped] = useState<string | null>(null)
+  const [claiming, setClaiming] = useState<string | null>(null)
+  const local =
+    (gate === 'invite' || (gate === 'seen' && claiming)) &&
+    offerRows.find((row) => row.hostKey === '' && row.agent === 'claude' && row.update?.runnable)
+  const candidate = local ? agentCliUpdateOfferKey(local) : null
+  const finishInvite = useCallback(() => {
+    setSkipped(candidate)
+    setClaiming(null)
+    setMemory(readAgentCliUpdateCardMemory())
+    setClock(Date.now())
+  }, [candidate])
   if (!visible) {
     return null
   }
 
+  if (
+    view === 'offer' &&
+    candidate &&
+    (gate === 'invite' || claiming === candidate) &&
+    candidate !== skipped &&
+    !memory.seen.includes(candidate)
+  ) {
+    return (
+      <AgentCliAutoUpdateOptInCard
+        key={candidate}
+        offerKey={candidate}
+        onClaim={setClaiming}
+        onFinish={finishInvite}
+      />
+    )
+  }
+  if (inviteOnly) {
+    return null
+  }
   const startable = offerRows.filter(agentCliUpdateStartable)
   const hostLabels = new Map(groups.map((group) => [group.hostKey, group.label]))
   const startAll = (): void => {
