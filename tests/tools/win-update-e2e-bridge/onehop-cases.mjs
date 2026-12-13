@@ -149,9 +149,7 @@ export async function runOneHopCases({
 
         const state = readOneHopStateFile(userDataDir)
         assert(
-          state?.bridgeVersion === bridgeBuild.version &&
-            state?.attempts === 1 &&
-            state?.lastOutcome === 'installing',
+          state?.bridgeVersion === bridgeBuild.version && state?.attempts === 1,
           `Unexpected one-hop state after single-restart success: ${JSON.stringify(state)}`
         )
         const appLogs = extractUpdaterLogs(readAppLogsFromUserData(userDataDir))
@@ -204,8 +202,8 @@ export async function runOneHopCases({
 
         const state = readOneHopStateFile(userDataDir)
         assert(
-          state?.attempts === 1 && state?.lastOutcome === 'offline-or-unavailable',
-          `Expected offline-or-unavailable state, got ${JSON.stringify(state)}`
+          state?.bridgeVersion === bridgeBuild.version && state?.attempts === 1,
+          `Expected loop-guard state after offline fail-open, got ${JSON.stringify(state)}`
         )
         assert(
           readInstalledOriginVersion(installDir) === startBuild.version,
@@ -285,8 +283,8 @@ export async function runOneHopCases({
 
         const state = readOneHopStateFile(userDataDir)
         assert(
-          state?.attempts === 1 && state?.lastOutcome === 'download-failed',
-          `Expected download-failed state after bad signature, got ${JSON.stringify(state)}`
+          state?.bridgeVersion === bridgeBuild.version && state?.attempts === 1,
+          `Expected loop-guard state after bad signature, got ${JSON.stringify(state)}`
         )
         const stagedExes = listPendingUpdaterFiles().filter((f) => f.toLowerCase().endsWith('.exe'))
         assert(
@@ -345,8 +343,8 @@ export async function runOneHopCases({
 
         const state = readOneHopStateFile(userDataDir)
         assert(
-          state?.attempts === 1 && state?.lastOutcome === 'user-closed',
-          `Expected user-closed state, got ${JSON.stringify(state)}`
+          state?.bridgeVersion === bridgeBuild.version && state?.attempts === 1,
+          `Expected loop-guard state after user-closed window, got ${JSON.stringify(state)}`
         )
         return { closeResult, landedVersion: runtime.status.appVersion, oneHopState: state }
       }
@@ -397,8 +395,8 @@ export async function runOneHopCases({
 
         const state = readOneHopStateFile(userDataDir)
         assert(
-          state?.attempts === 1 && state?.lastOutcome === 'timeout',
-          `Expected timeout state, got ${JSON.stringify(state)}`
+          state?.bridgeVersion === bridgeBuild.version && state?.attempts === 1,
+          `Expected loop-guard state after download timeout, got ${JSON.stringify(state)}`
         )
         assert(elapsedMs >= 110_000, `Timeout fired unexpectedly early (${elapsedMs}ms)`)
         return { elapsedMs, landedVersion: runtime.status.appVersion, oneHopState: state }
@@ -447,18 +445,7 @@ export async function runOneHopCases({
         const statePath = path.join(userDataDir, ONEHOP_STATE_FILE)
         writeFileSync(
           statePath,
-          `${JSON.stringify(
-            {
-              version: 1,
-              bridgeVersion: bridgeBuild.version,
-              fromVersion: startBuild.version,
-              attempts: 1,
-              lastAttemptAt: Date.now(),
-              lastOutcome: 'install-failed'
-            },
-            null,
-            2
-          )}\n`,
+          `${JSON.stringify({ bridgeVersion: bridgeBuild.version, attempts: 1 }, null, 2)}\n`,
           'utf8'
         )
 
