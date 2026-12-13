@@ -8,6 +8,7 @@ import {
 } from '../worktree/catalog/home-worktree-info'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { isWorktreeActive } from '../worktree/workspace-list/workspace-row-filtering'
+import { bestServerCopies } from '../worktree/execution-hosts/server-copy'
 
 /**
  * Relayed hosts that are up and announce row changes: the desktop's own WSL hosts, plus its other paired
@@ -36,44 +37,19 @@ export type HomeWslHostPick = { desktopHostId: string; host: MobileRelayHost }
 /**
  * Each relayed host once, through the first live desktop in Home's order that lists it; a WSL host
  * through its own desktop, even when another desktop pairs it, since only that desktop counts it.
- * Copies of one store share an installation id: they are apart only when both name a different
- * running process, so a host from a desktop that names none is never listed beside another copy.
+ * Copies of one store are told apart as Bots tells them (`bestServerCopies`).
  */
 export function pickHomeWslHosts(
   hostIds: readonly string[],
   reads: Readonly<Record<string, readonly MobileRelayHost[] | undefined>>
 ): HomeWslHostPick[] {
-  const pickedByInstallation = new Map<string, number[]>()
-  const picks: HomeWslHostPick[] = []
-  for (const desktopHostId of hostIds) {
-    for (const host of reads[desktopHostId] ?? []) {
-      const installation = host.installationId
-      const picked =
-        installation === undefined ? [] : (pickedByInstallation.get(installation) ?? [])
-      const [at, alsoAt] = picked.filter((index) => sameProcess(picks[index]?.host, host))
-      if (at === undefined) {
-        if (installation !== undefined) {
-          pickedByInstallation.set(installation, [...picked, picks.length])
-        }
-        picks.push({ desktopHostId, host })
-      } else if (
-        alsoAt === undefined &&
-        host.wsl !== undefined &&
-        picks[at]?.host.wsl === undefined
-      ) {
-        // Only a host matching one pick takes its place: one matching two could be either copy.
-        picks[at] = { desktopHostId, host }
-      }
-    }
-  }
-  return picks
-}
-
-function sameProcess(picked: MobileRelayHost | undefined, host: MobileRelayHost): boolean {
-  return (
-    picked?.runtimeId === undefined ||
-    host.runtimeId === undefined ||
-    picked.runtimeId === host.runtimeId
+  const listed = hostIds.flatMap((desktopHostId) =>
+    (reads[desktopHostId] ?? []).map((host) => ({ desktopHostId, host }))
+  )
+  return bestServerCopies(
+    listed,
+    (pick) => pick.host,
+    (a, b) => a.host.wsl !== undefined && b.host.wsl === undefined
   )
 }
 

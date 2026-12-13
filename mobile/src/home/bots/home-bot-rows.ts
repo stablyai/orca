@@ -2,7 +2,6 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { BotGroup } from '../../../../src/shared/bots/bot-group'
 import type { BotComputerAnswer } from '../../bots/bot-link-host-reads'
-import type { PhoneBot } from '../../bots/host-bots-operations'
 import { botHomeWorktreeId, hostBotsKey } from '../../bots/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { pairedNewBotComputers, type NewBotComputer } from '../../bots/new-bot-computers'
@@ -12,6 +11,7 @@ import {
   bestHomeRoutes,
   foldComputerRead,
   keptComputerEntries,
+  newestCopyGroups,
   type HomeComputerEntry
 } from './home-computer-record'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -167,24 +167,15 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     (entry) =>
       entry.executionHost === LOCAL_EXECUTION_HOST_ID || !switchedOff.has(entry.pairedHostId)
   )
-  const freshGroupsByInstall = new Map<
-    string,
-    { groups: readonly BotGroup[]; bots: readonly PhoneBot[]; readAt: number }
-  >()
-  for (const entry of eligible) {
-    const fresh = entry.mode === 'live' ? freshGroupsOf.get(entry.key) : undefined
-    if (entry.installationId && fresh !== undefined) {
-      const existing = freshGroupsByInstall.get(entry.installationId)
-      if (!existing || entry.readAt > existing.readAt) {
-        freshGroupsByInstall.set(entry.installationId, {
-          groups: fresh,
-          bots: entry.answer.kind === 'bots' ? entry.answer.bots : [],
-          readAt: entry.readAt
-        })
-      }
+  const freshCopyGroups = newestCopyGroups(eligible, freshGroupsOf)
+  const entries = bestHomeRoutes(eligible)
+  // Copies of one store listed together keep their own routes' rows apart: their bots share ids.
+  const relayedPerInstall = new Map<string, number>()
+  for (const { executionHost, installationId: id } of entries) {
+    if (executionHost !== LOCAL_EXECUTION_HOST_ID && id) {
+      relayedPerInstall.set(id, (relayedPerInstall.get(id) ?? 0) + 1)
     }
   }
-  const entries = bestHomeRoutes(eligible)
   const homesByHost = new Map<string, Map<string, HomeAgentEntry[]>>()
   const homesOf = (pairedHostId: string) => {
     let homes = homesByHost.get(pairedHostId)
@@ -231,17 +222,14 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     }
     listable = true
     const place: Place = {
-      placeKey: placeKey(entry),
+      placeKey: placeKey(entry, (relayedPerInstall.get(entry.installationId ?? '') ?? 0) > 1),
       computerKey: entry.key,
       pairedHostId,
       executionHost: entry.executionHost,
       hostLabel
     }
     const ownFreshGroups = freshGroupsOf.get(entry.key)
-    const newestInstallGroups =
-      entry.mode === 'live' && entry.installationId
-        ? freshGroupsByInstall.get(entry.installationId)
-        : undefined
+    const newestInstallGroups = entry.mode === 'live' ? freshCopyGroups(entry) : undefined
     const useNewestInstall =
       newestInstallGroups !== undefined &&
       (ownFreshGroups === undefined || newestInstallGroups.readAt > entry.readAt)
