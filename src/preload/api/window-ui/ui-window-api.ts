@@ -1,4 +1,5 @@
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
+import type { BotSidebarFolderState } from '../../../shared/bots/bot-sidebar-folders'
 import type { ClipboardImageThumbnail } from '../../../shared/clipboard/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../../shared/clipboard/clipboard-text'
 import type {
@@ -66,6 +67,7 @@ export type UiWindowApi = {
         }
       | string
   ) => Promise<{ ok: boolean; reason?: string }>
+  saveBotSidebarFolders: (folders: BotSidebarFolderState) => Promise<BotSidebarFolderState>
   getZoomLevel: () => number
   setZoomLevel: (level: number) => void
   /** True when the window was created with Electron's native Window Controls Overlay. */

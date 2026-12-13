@@ -11,6 +11,7 @@ import {
 } from '../clipboard/web-clipboard-paste-content'
 import { normalizeFeatureInteractions } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
+import { normalizeBotSidebarFolderState } from '../../../../../shared/bots/bot-sidebar-folders'
 import { omitPairingLocalUiFields } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PairedUiState } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import {
@@ -120,6 +121,11 @@ export function createWebUiApi(): WebUiApi {
       } catch {
         // Why: unpaired/offline web clients still need local UI persistence.
       }
+    },
+    saveBotSidebarFolders: async (folders) => {
+      const botSidebarFolders = normalizeBotSidebarFolderState(folders)
+      persistLocalUpdates({ botSidebarFolders })
+      return botSidebarFolders
     },
     /** Rejects failed or stripped host updates so the diff writer cannot acknowledge preferences the host never received. */
     setWithAck: async (updates) => {

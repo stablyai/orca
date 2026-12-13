@@ -10,6 +10,7 @@ vi.mock('../../runtime/client/web-runtime-calls', async (importOriginal) => ({
 }))
 
 import { createWebUiApi } from './web-ui-api'
+import type { BotSidebarFolderState } from '../../../../../shared/bots/bot-sidebar-folders'
 
 afterEach(() => {
   callRuntimeResult.mockReset()
@@ -26,6 +27,27 @@ it("keeps a paired browser's UI zoom in the browser", async () => {
 
   await ui.get()
   expect(ui.getZoomLevel()).toBe(2)
+})
+
+it('persists bot folders offline and preserves them when hydrating from a paired host', async () => {
+  const folders: BotSidebarFolderState = {
+    folders: [{ id: 'folder-1', name: 'Research', parentId: null }],
+    placements: { 'bot-1': 'folder-1' }
+  }
+  callRuntimeResult.mockRejectedValue(new Error('Host offline'))
+  await createWebUiApi().saveBotSidebarFolders(folders)
+  await expect(createWebUiApi().get()).resolves.toMatchObject({ botSidebarFolders: folders })
+
+  callRuntimeResult.mockResolvedValue({
+    ui: {
+      botSidebarFolders: { folders: [], placements: {} },
+      editorFontZoomLevel: 2
+    }
+  })
+  await expect(createWebUiApi().get()).resolves.toMatchObject({
+    botSidebarFolders: folders,
+    editorFontZoomLevel: 2
+  })
 })
 
 it("reports a paired browser tab's focus changes as window activity", async () => {
