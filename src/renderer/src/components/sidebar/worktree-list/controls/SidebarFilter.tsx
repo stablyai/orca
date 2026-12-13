@@ -5,6 +5,7 @@ import {
   FolderPlus,
   GitBranch,
   GitCommitHorizontal,
+  GitMerge,
   ListFilter,
   Moon,
   Server,
@@ -65,6 +66,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
   const hideAutomationGeneratedWorkspaces = useAppStore((s) => s.hideAutomationGeneratedWorkspaces)
   const hideCliCreatedWorkspaces = useAppStore((s) => s.hideCliCreatedWorkspaces)
   const hideDetachedHeadWorkspaces = useAppStore((s) => s.hideDetachedHeadWorkspaces)
+  const hideMergedWorkspaces = useAppStore((s) => s.hideMergedWorkspaces)
   const alwaysShowDefaultBranchWorkspace = useAppStore((s) => s.alwaysShowDefaultBranchWorkspace)
   const filterRepoIds = useAppStore((s) => s.filterRepoIds)
   const allRepos = useAppStore((s) => s.repos)
@@ -74,6 +76,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
     setHideAutomationGeneratedWorkspaces,
     setHideCliCreatedWorkspaces,
     setHideDetachedHeadWorkspaces,
+    setHideMergedWorkspaces,
     setAlwaysShowDefaultBranchWorkspace,
     setFilterRepoIds,
     addRepo
@@ -198,6 +201,12 @@ const SidebarFilter = React.memo(function SidebarFilter({
             onChange={setAlwaysShowDefaultBranchWorkspace}
           />
         )}
+        <FilterToggleRow
+          icon={<GitMerge className="size-3.5" />}
+          label={t('auto.components.sidebar.SidebarFilter.merged', 'Hide merged')}
+          checked={hideMergedWorkspaces}
+          onChange={setHideMergedWorkspaces}
+        />
         <FilterToggleRow
           icon={<GitBranch className="size-3.5" />}
           label={t('auto.components.sidebar.SidebarFilter.e5cb32a898', 'Hide default branch')}

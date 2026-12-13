@@ -35,6 +35,10 @@ import {
   getPairedDeviceIdsByEnvironment,
   isWorkspaceOwnedBySomeoneElse
 } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
+import {
+  isMergedReviewFact,
+  readWorkspaceReviewFact
+} from '../../../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import { createSleepingSweepHiddenCheck } from './sleeping-sweep-visibility'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
@@ -88,6 +92,11 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
     const pairedDeviceIds = getPairedDeviceIdsByEnvironment(state.runtimeEnvironments, statuses)
     if (isWorkspaceOwnedBySomeoneElse(worktree, pairedDeviceIds)) {
       state.setHideWorkspacesFromOtherDevices(false)
+    }
+  },
+  hideMergedWorkspaces: ({ state, worktree, repo }) => {
+    if (isMergedReviewFact(readWorkspaceReviewFact(worktree, repo, state.prCache))) {
+      state.setHideMergedWorkspaces(false)
     }
   },
   hideSleepingWorkspaces: ({ state, worktree }) => {

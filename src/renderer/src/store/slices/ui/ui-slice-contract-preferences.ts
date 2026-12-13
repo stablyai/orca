@@ -85,6 +85,8 @@ export type UISlicePreferences = {
   addActivityMarkSeed: (key: string) => void
   hideDetachedHeadWorkspaces: boolean
   setHideDetachedHeadWorkspaces: (v: boolean) => void
+  hideMergedWorkspaces: boolean
+  setHideMergedWorkspaces: (v: boolean) => void
   hideWorkspacesFromOtherDevices: boolean
   setHideWorkspacesFromOtherDevices: (v: boolean) => void
   alwaysShowDefaultBranchWorkspace: boolean

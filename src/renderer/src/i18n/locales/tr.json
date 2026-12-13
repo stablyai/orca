@@ -9078,6 +9078,7 @@
           "automationCreated": "Otomasyonla oluşturulanları gizle",
           "cliCreated": "CLI ile oluşturulanları gizle",
           "detachedHead": "Detached HEAD durumundakileri gizle",
+          "merged": "Birleştirilenleri gizle",
           "keepDefaultBranch": "Varsayılan branch hariç",
           "keepDefaultBranchAria": "Uyuyan çalışma alanlarını gizlerken varsayılan branch'i görünür tut"
         },
@@ -9144,6 +9145,7 @@
           "automationCreated": "Otomasyonla oluşturulanları gizle",
           "cliCreated": "CLI ile oluşturulanları gizle",
           "detachedHead": "Detached HEAD durumundakileri gizle",
+          "merged": "Birleştirilenleri gizle",
           "keepDefaultBranch": "Varsayılan branch hariç",
           "keepDefaultBranchAria": "Uyuyan çalışma alanlarını gizlerken varsayılan branch'i görünür tut",
           "otherClients": "Diğer istemcilerin çalışma alanlarını gizle",

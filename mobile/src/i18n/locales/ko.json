@@ -3175,6 +3175,7 @@
       "showCliWorkspaces": "CLI",
       "showOtherDevicesWorkspaces": "다른 기기",
       "showNoBranch": "브랜치 없음",
+      "showMerged": "병합됨",
       "cardLayout": "카드 레이아웃",
       "exceptDefaultBranch": "기본 브랜치는 제외",
       "groupBy": "그룹화 기준",

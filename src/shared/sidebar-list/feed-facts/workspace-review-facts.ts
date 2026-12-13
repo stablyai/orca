@@ -81,6 +81,11 @@ export function prGroupOfReviewFact(fact: WorkspaceReviewFact | null | undefined
   return fact ? getPRGroupKeyForState(fact.reviewState) : 'in-progress'
 }
 
+/** "Hide merged" hides exactly the PR lane's Done rows. */
+export function isMergedReviewFact(fact: WorkspaceReviewFact | null | undefined): boolean {
+  return prGroupOfReviewFact(fact) === 'done'
+}
+
 /** PR lane for a worktree.ps row, whose uncached linked PR carries no review fact. */
 export function prGroupOfPsLinkedPR(linkedPR: { state: string } | null | undefined): PRGroupKey {
   return linkedPR && linkedPR.state !== UNCACHED_LINKED_PR_STATE
