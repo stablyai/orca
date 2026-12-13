@@ -18,6 +18,8 @@ import {
   readAntigravityLinuxCredential
 } from './native-linux-credentials'
 import { hasAntigravityWindowsCredential } from './native-windows-credentials'
+import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
+import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { AGY_UNIFIED_KEYCHAIN_TARGET, AGY_UNIFIED_SESSION_FLAG } from './agy-unified-session'
 
 /** `locked`: the keyring can't be read without unlocking it, or Orca can't tell, so asking agy
@@ -32,6 +34,18 @@ export type AgyCredentialPresenceOptions = {
   /** Require a confirmed stored credential; report `keyring-tool-missing` when Linux `secret-tool` is missing and no token file exists. */
   requireConfirmedCredentials?: boolean
   signal?: AbortSignal
+}
+
+// False where Orca's data folder can't be resolved.
+const strandedLoginPublished = async (
+  homePath: string,
+  keychainItem: 'absent' | 'present'
+): Promise<boolean> => {
+  try {
+    return await publishStrandedAgyLoginFromSlots(getProfileUserDataPath(), homePath, keychainItem)
+  } catch {
+    return false
+  }
 }
 
 const exists = (path: string): Promise<boolean> =>
@@ -115,6 +129,11 @@ async function readPresence(
     const macPresence = await readAntigravityMacOSCredentialPresence(undefined, { signal })
     // When the keychain item exists in a locked keychain, agy checks it before the file store and would prompt.
     if (macPresence !== 'absent') {
+      // With the item there, a login agy left in a slot is not the only copy and mustn't come
+      // back after a sign-out. Not waited for: it changes nothing about this answer.
+      if (macPresence === 'present') {
+        void strandedLoginPublished(homePath, 'present')
+      }
       return macPresence === 'timeout' ? 'locked' : macPresence
     }
     // A legacy token file wins over the unified login, as it does where Orca stages agy's login.
@@ -127,10 +146,26 @@ async function readPresence(
       })
       if (unified !== 'absent') {
         slot.unified = unified === 'present'
+        // As with the legacy item: agy has a login every chat reads.
+        if (slot.unified) {
+          void strandedLoginPublished(homePath, 'present')
+        }
         return slot.unified ? 'present' : 'locked'
       }
     }
-    return tokenFile()
+    const file = await tokenFile()
+    if (file !== 'absent') {
+      // As with a keychain item: agy has a login every chat reads.
+      if (file === 'present') {
+        void strandedLoginPublished(homePath, 'present')
+      }
+      return file
+    }
+    // A chat's agy may have moved the login into its slot and deleted the keychain item. Read
+    // again after: a check at the same moment may have been the one to publish it.
+    return (await strandedLoginPublished(homePath, 'absent')) || (await exists(tokenPath))
+      ? 'present'
+      : 'absent'
   }
   if (process.platform === 'win32') {
     const found = await hasAntigravityWindowsCredential().then(
