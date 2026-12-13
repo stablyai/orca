@@ -15,10 +15,9 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 /** Prefer the bot's own host. The desktop can supply candidates only for the same account. */
 export async function setupTeams(
   bot: Bot,
-  named: string | undefined,
   signal?: AbortSignal
 ): Promise<{ teamIds: string[]; sharedAccountId?: string }> {
-  const teamIds = named ? [named] : otherSlackTeams(readHostBots(bot.hostId), bot)
+  const teamIds = otherSlackTeams(readHostBots(bot.hostId), bot)
   if (teamIds.length || bot.hostId === LOCAL_EXECUTION_HOST_ID) {
     return { teamIds }
   }
