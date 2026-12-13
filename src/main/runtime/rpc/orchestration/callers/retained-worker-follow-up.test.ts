@@ -613,6 +613,31 @@ describe('follow-up custody for retained worker chats', () => {
     )
   })
 
+  it('does not reopen a released worker over another start in its workspace', async () => {
+    const release = h.db.requestWorkerTerminalRelease(owner.id)
+    if (release.disposition !== 'requested') {
+      throw new Error('Expected a release request')
+    }
+    h.db.settleWorkerTerminalRelease(release.resource.id)
+    const { dispatch } = h.db.createStartingWorkerDispatch({
+      taskSpec: 'New occupant',
+      taskRunId: runId,
+      creator: { kind: 'session', orcaSessionId: SESSION_X },
+      maxDepth: 3,
+      startOptions: { resolvedWorktreeId: WORKSPACE_X },
+      runtimeEpoch: h.runtime.getRuntimeId()
+    })
+    const tasks = () => h.db.db.prepare('SELECT id FROM tasks ORDER BY id').all()
+    const before = tasks()
+    expect(await send()).toMatchObject({
+      ok: false,
+      error: { code: 'worker_workspace_busy', data: { effectsApplied: false } }
+    })
+    expect(tasks()).toEqual(before)
+    h.db.failWorkerStart(dispatch.id, 'accepted', 'Start cancelled')
+    expect(resultOf(await send())).toMatchObject({ delivery: 'reopened', followUpOf: owner.id })
+  })
+
   it('refuses a matching explicit start even before that start attaches authority', async () => {
     const { dispatch } = h.db.createStartingWorkerDispatch({
       taskSpec: 'Competing explicit start',

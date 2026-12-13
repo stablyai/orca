@@ -14,14 +14,12 @@ import { getProvenRemoteDispatchCreator } from '../remote-owned/remote-placement
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { taskNotFoundError } from '../../coordinator/dispatch/task-dispatch-refusal'
 import { claimTaskForStart } from '../tasks/task-start-claim'
-import {
-  assertWorkerFollowUpUnclaimed,
-  takeFollowUpMail
-} from '../dispatch-context/worker-follow-up-lineage'
+import { takeFollowUpMail } from '../dispatch-context/worker-follow-up-lineage'
 import {
   requireRetainedWorkerTerminal,
   type RetainedWorkerAuthority
 } from '../worker-terminal/worker-terminal-transfer'
+import { assertWorkerFollowUpAvailable } from './worker-follow-up-workspace'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
 
 export function createStartingWorkerDispatch(
@@ -62,6 +60,7 @@ export function createStartingWorkerDispatch(
     requiredCreatorDispatchId?: string
     /** The settled Dispatch whose worker this follow-up continues; only one follow-up claims it. */
     followUpOf?: string
+    restartWorkspace?: { worktreeId: string; ownerId: string }
     retainedChat?: { authority: RetainedWorkerAuthority; worktreeId: string; effects: unknown[] }
     /** Another mutation's pending receipt (a send's follow-up), told what this start accepted. */
     acceptedBy?: { callerFingerprint: string; requestId: string }
@@ -78,7 +77,7 @@ export function createStartingWorkerDispatch(
   this.db.exec('BEGIN IMMEDIATE')
   try {
     if (params.followUpOf) {
-      assertWorkerFollowUpUnclaimed(this, params.followUpOf)
+      assertWorkerFollowUpAvailable(this, params.followUpOf, params.restartWorkspace)
     }
     const retained = params.retainedChat
     if (retained) {

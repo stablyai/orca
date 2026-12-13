@@ -134,6 +134,10 @@ export function createLocalWorkerStartDispatch(
     runtimeEpoch: runtime.getRuntimeId(),
     mutationReceipt: orchestrationMutation,
     followUpOf: followUp?.of,
+    restartWorkspace:
+      followUp && resolvedWorktreeId && !params.terminal && !retained
+        ? { worktreeId: resolvedWorktreeId, ownerId: followUp.custodian ?? followUp.of }
+        : undefined,
     retainedChat: retained
       ? {
           authority: retained.authority,
