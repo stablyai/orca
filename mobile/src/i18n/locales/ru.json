@@ -7192,7 +7192,9 @@
       "memoryFiles_one": "{{count}} файл",
       "memoryFiles_few": "{{count}} файла",
       "memoryFiles_many": "{{count}} файлов",
-      "memoryFiles_other": "{{count}} файла"
+      "memoryFiles_other": "{{count}} файла",
+      "tidyEveryDayLine": "Ежедневно после {{time}}",
+      "tidyEveryWeekLine": "Каждые 7 дней после {{time}}"
     },
     "newHomeChat": {
       "action": "Новый главный чат",
@@ -7797,7 +7799,16 @@
       "undoAll": "Отменить эту уборку",
       "summaryTitle": "Последняя уборка",
       "undoStale": "С тех пор прошла более новая уборка. Проверьте её перед отменой.",
-      "undoNoteShort": "Возвращает MEMORY.md к состоянию до этой уборки."
+      "undoNoteShort": "Возвращает MEMORY.md к состоянию до этой уборки.",
+      "everyDay": "Каждый день",
+      "everySevenDays": "Каждые 7 дней",
+      "everyDayAfter": "Ежедневно после {{time}}",
+      "everySevenDaysAfter": "Каждые 7 дней после {{time}}",
+      "usesComputerClock": "По часам компьютера.",
+      "onLabel": "Приводить память в порядок",
+      "schedule": "Расписание",
+      "repeat": "Повторять",
+      "runAfter": "Запускать после"
     },
     "items": {
       "filter": {
