@@ -27534,7 +27534,6 @@
   },
   "accounts": {
     "directory": {
-      "scope": "For new sessions",
       "selected": "Current accounts",
       "keep": "Running sessions stay on the previous account.",
       "restart": "Eligible sessions restart on the new account, interrupting any work in progress.",

@@ -64,29 +64,23 @@ export function AccountProvider({
   const visible = !query || (matches ?? match())
   const listed = !setup || directory.all || open
   const panelId = `${id}-details`
-  const summary = usageOnly
-    ? t('accounts.directory.usageOnly', 'Usage only')
-    : open && !query && id === 'accounts-codex'
-      ? t('accounts.directory.scope', 'For new sessions')
-      : current
+  const summary = usageOnly ? t('accounts.directory.usageOnly', 'Usage only') : current
   const header = (
-    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-x-3 gap-y-1 @min-[596px]/providers:grid-cols-[minmax(8rem,1fr)_minmax(0,1fr)_12rem_6.25rem]">
-      <span className="col-span-2 col-start-1 row-start-1 mr-24 flex min-w-0 flex-col gap-0.5 @min-[596px]/providers:col-span-1 @min-[596px]/providers:mr-0">
+    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-x-3 gap-y-1 @min-[596px]/providers:grid-cols-[minmax(10rem,1fr)_minmax(0,1fr)_12rem_6.25rem]">
+      <span className="col-span-2 col-start-1 row-start-1 mr-6 flex min-h-10 min-w-0 items-center gap-2 @max-[596px]/providers:group-has-[[data-provider-actions]_button]/provider:mr-15 @max-[596px]/providers:group-has-[[data-provider-actions]_button~button]/provider:mr-24 @min-[596px]/providers:col-span-1 @min-[596px]/providers:mr-0">
         <span className="min-w-0 font-semibold text-settings-heading [overflow-wrap:anywhere]">
           {title}
         </span>
         {count !== undefined && (
-          <span className="ml-6 inline-flex items-center gap-1 text-xs font-normal text-muted-foreground tabular-nums">
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground tabular-nums">
             <UsersRound className="size-3" aria-hidden="true" />
             {count}
           </span>
         )}
       </span>
-      {summary && (
+      {!open && summary && (
         <span className="col-start-1 row-start-2 min-w-0 @max-[340px]/providers:col-span-2 truncate text-settings-detail font-normal @min-[596px]/providers:col-start-2 @min-[596px]/providers:row-start-1">
-          <span
-            className={usageOnly || open ? 'text-muted-foreground' : 'font-medium text-foreground'}
-          >
+          <span className={usageOnly ? 'text-muted-foreground' : 'font-medium text-foreground'}>
             {summary}
           </span>
         </span>
@@ -117,7 +111,7 @@ export function AccountProvider({
       <Collapse open={listed} keepMounted className="-mx-5">
         <div className="px-5">
           <div className="border-t border-border">
-            <div className="relative">
+            <div className="group/provider relative">
               {searching ? (
                 <h3 className="flex min-h-14 items-center gap-2 py-2">{header}</h3>
               ) : (
@@ -131,7 +125,10 @@ export function AccountProvider({
                   </CollapsibleTrigger>
                 </div>
               )}
-              <div className="absolute right-8 top-3 flex items-center gap-1 empty:hidden @min-[596px]/providers:top-1/2 @min-[596px]/providers:-translate-y-1/2">
+              <div
+                data-provider-actions
+                className="absolute right-8 top-3 flex items-center gap-1 empty:hidden @min-[596px]/providers:top-1/2 @min-[596px]/providers:-translate-y-1/2"
+              >
                 {headerAction}
                 {directory.controls(id)}
               </div>
