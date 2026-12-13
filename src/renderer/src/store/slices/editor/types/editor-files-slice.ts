@@ -134,8 +134,10 @@ export type EditorFilesSlice = {
       targetGroupId?: string
       sourceFileId?: string
       placementWorkspaceId?: string
+      /** A link's captured intent: placed beside its source like an editor link open; refused opens nothing. */
+      linkIntent?: EditorOpenLinkIntent | null
     }
-  ) => void
+  ) => boolean
   makePreviewFilePermanent: (fileId: string, tabId?: string) => void
   pinFile: (fileId: string, tabId?: string) => void
   /**
@@ -204,7 +206,12 @@ export type EditorFilesSlice = {
     alternate?: CombinedDiffAlternate,
     areaFilter?: string,
     entriesSnapshot?: GitStatusEntry[],
-    options?: EditorOpenTargetOptions
+    options?: EditorOpenTargetOptions & {
+      /** Only uncommitted changes, in their own tab ("Uncommitted Changes"). */
+      uncommittedOnly?: boolean
+      /** Uncommitted + branch; falls back to uncommittedOnly when branch compare is not ready. */
+      wholeScope?: boolean
+    }
   ) => void
   openConflictFile: (
     worktreeId: string,

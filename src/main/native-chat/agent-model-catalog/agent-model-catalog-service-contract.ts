@@ -47,6 +47,9 @@ export type AgentModelCatalogService = {
   retireContext: (workspaceId?: string) => void
   peek: (sessionId: string, verifiedOnly?: boolean) => AgentModelCatalogEntry | null
   read: (params: AgentModelCatalogReadParams) => Promise<AgentSessionModelCatalogResult>
+  /** Starts or joins the refresh a read needs and answers once it checked its inputs; waits at
+   *  most AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS, then reports a still-unchecked refresh as listing. */
+  demandAndRead: (params: AgentModelCatalogReadParams) => Promise<AgentSessionModelCatalogResult>
   /** Saves a session's listing and newly learned menus so the next chat starts warm. */
   recordLiveListing: (
     sessionId: string,
@@ -82,6 +85,8 @@ export type AgentModelCatalogReadParams = {
   waitForListing?: boolean
   /** Answer only from the saved entry and held reason; start, join or re-check no listing. */
   savedOnly?: boolean
+  /** A user's Refresh: the catalog this read resolves to lists again first. */
+  relist?: true
   verifiedOnly?: boolean
   legacy?: boolean
   /** Old options readers need account-default presentation, never launch or admission proof. */

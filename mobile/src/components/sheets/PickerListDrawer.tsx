@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FlatList, StyleSheet, Text, View } from 'react-native'
+import { Plus } from 'lucide-react-native'
 
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors, radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { radii, spacing, type } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import { BOTTOM_DRAWER_HIDE_DURATION_MS } from '../bottom-drawer/bottom-drawer-constants'
 import { MobileSearchField } from '../controls/MobileSearchField'
-import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../list/ListGroup'
+import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListGroup, ListRow } from '../list/ListGroup'
 import { SheetHeader } from '../nav-bar/SheetHeader'
 import { PICKER_SEARCH_MIN_ITEMS, filterPickerItems } from './picker-list-search'
 
 type PickerListItem = { id: string; label: string; detail?: string }
+
+// Shows ~5 rows above the fold while keeping the search field anchored above the keyboard.
+const COMPACT_SEARCH_LIST_HEIGHT = 336
 
 type Props<T extends PickerListItem> = {
   visible: boolean
@@ -22,7 +26,9 @@ type Props<T extends PickerListItem> = {
   onSelect: (item: T) => void
   onClose: () => void
   renderIcon?: (item: T) => ReactNode
-  /** Shows a search field once the list is long enough to need one. */
+  /** One accent row in its own group under the list, such as "Add project…"; it stays in view however long the list. */
+  action?: { label: string; onPress: () => void }
+  /** Shows a search field and compact scrollable viewport once the list reaches PICKER_SEARCH_MIN_ITEMS. */
   searchPlaceholder?: string
 }
 
@@ -34,16 +40,19 @@ export function PickerListDrawer<T extends PickerListItem>({
   onSelect,
   onClose,
   renderIcon,
+  action,
   searchPlaceholder
 }: Props<T>) {
   const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
+  const colors = useMobileColors()
   const [closing, setClosing] = useState(false)
   const [query, setQuery] = useState('')
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const drawerVisible = visible && !closing
   const wantsSearch = searchPlaceholder !== undefined && items.length >= PICKER_SEARCH_MIN_ITEMS
-  // Why: settled as the sheet opens, so a list that loads in later does not resize it or add a field under the user.
+  // Upgrade to searchable if late-arriving items cross the threshold while open, but never drop an open search input.
   const [searchable, setSearchable] = useState(wantsSearch)
   const [wasVisible, setWasVisible] = useState(visible)
   if (visible !== wasVisible) {
@@ -52,10 +61,14 @@ export function PickerListDrawer<T extends PickerListItem>({
       setSearchable(wantsSearch)
       setQuery('')
     }
+  } else if (visible && !searchable && wantsSearch) {
+    setSearchable(true)
   }
+
+  const hasQuery = searchable && query.trim().length > 0
   const shownItems = useMemo(
-    () => (searchable ? filterPickerItems(items, query) : items),
-    [items, query, searchable]
+    () => (hasQuery ? filterPickerItems(items, query) : items),
+    [hasQuery, items, query]
   )
 
   useEffect(() => {
@@ -90,117 +103,138 @@ export function PickerListDrawer<T extends PickerListItem>({
     [onClose, onSelect]
   )
 
+  const closeThenAct = useCallback((act: () => void) => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current)
+    }
+    setClosing(true)
+    closeTimerRef.current = setTimeout(() => {
+      closeTimerRef.current = null
+      act()
+    }, BOTTOM_DRAWER_HIDE_DURATION_MS)
+  }, [])
+
   return (
     <BottomDrawer
       visible={drawerVisible}
       onClose={finishClose}
       dragContentToDismiss={false}
       contentScrollable={false}
-      // Why: a fixed-height sheet keeps the field above the keyboard while the list shrinks as you type.
-      fillAvailable={searchable}
     >
-      <View style={searchable ? styles.fillRoot : styles.flowRoot}>
-        <View style={styles.header}>
-          <SheetHeader title={title} />
+      <View style={styles.header}>
+        <SheetHeader title={title} />
+      </View>
+      {searchable && searchPlaceholder !== undefined ? (
+        <View style={styles.search}>
+          <MobileSearchField
+            value={query}
+            onChangeText={setQuery}
+            placeholder={searchPlaceholder}
+          />
         </View>
-        {searchable && searchPlaceholder !== undefined ? (
-          <View style={styles.search}>
-            <MobileSearchField
-              value={query}
-              onChangeText={setQuery}
-              placeholder={searchPlaceholder}
-            />
-          </View>
-        ) : null}
-        <FlatList
-          data={shownItems}
-          extraData={colorScheme}
-          keyExtractor={(item) => item.id}
-          style={[
-            styles.group,
-            searchable ? styles.groupFill : styles.groupBounded,
-            searchable && shownItems.length === 0 && styles.groupEmpty
-          ]}
-          contentContainerStyle={shownItems.length === 0 ? styles.emptyContent : undefined}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode={searchable ? 'on-drag' : undefined}
-          nestedScrollEnabled
-          ItemSeparatorComponent={renderIcon ? PickerIconSeparator : PickerSeparator}
-          ListEmptyComponent={
-            searchable ? (
+      ) : null}
+      <FlatList
+        data={shownItems}
+        extraData={colorScheme}
+        keyExtractor={(item) => item.id}
+        style={searchable ? styles.listCompactSearch : styles.listDefault}
+        contentContainerStyle={shownItems.length === 0 ? styles.emptyContent : undefined}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={searchable ? 'on-drag' : undefined}
+        nestedScrollEnabled
+        ListEmptyComponent={
+          hasQuery ? (
+            <View style={styles.emptyCard}>
               <Text style={styles.noMatches} accessibilityLiveRegion="polite">
                 {t('components.pickerListDrawer.noMatches', 'No matches')}
               </Text>
-            ) : undefined
-          }
-          renderItem={({ item }) => (
-            <ListRow
-              title={item.label}
-              subtitle={item.detail || undefined}
-              leading={renderIcon ? (renderIcon(item) ?? null) : undefined}
-              selected={item.id === selectedId}
-              onPress={() => closeThenSelect(item)}
-            />
-          )}
-        />
-      </View>
+            </View>
+          ) : undefined
+        }
+        renderItem={({ item, index }) => {
+          const isFirst = index === 0
+          const isLast = index === shownItems.length - 1
+          return (
+            <View style={[styles.rowCard, isFirst && styles.rowFirst, isLast && styles.rowLast]}>
+              {!isFirst ? (
+                <View style={[styles.separator, renderIcon && styles.separatorIcon]} />
+              ) : null}
+              <ListRow
+                title={item.label}
+                subtitle={item.detail || undefined}
+                leading={renderIcon ? (renderIcon(item) ?? null) : undefined}
+                selected={item.id === selectedId}
+                onPress={() => closeThenSelect(item)}
+              />
+            </View>
+          )
+        }}
+      />
+      {action ? (
+        <ListGroup style={styles.action} separatorInset={LIST_LEADING_INSET}>
+          <ListRow
+            key="action"
+            title={action.label}
+            accent
+            leading={<Plus size={18} color={colors.accentBlue} strokeWidth={2.2} />}
+            onPress={() => closeThenAct(action.onPress)}
+          />
+        </ListGroup>
+      ) : null}
     </BottomDrawer>
   )
 }
 
-function PickerSeparator() {
-  useMobileColorScheme()
-  return <View style={styles.separator} />
-}
-
-function PickerIconSeparator() {
-  useMobileColorScheme()
-  return <View style={[styles.separator, styles.separatorIcon]} />
-}
-
-const styles = themedStyleSheet(() => ({
-  fillRoot: {
-    flex: 1,
-    minHeight: 0
-  },
-  // Lets the list shrink to the sheet's cap as it did before the wrapper existed.
-  flowRoot: {
-    flexShrink: 1,
-    minHeight: 0
-  },
+const stylesSheet = themedStyleSheet((colors) => ({
   header: {
-    marginTop: -spacing.xs
+    marginTop: -spacing.xs,
+    flexShrink: 0
   },
   search: {
-    marginBottom: spacing.sm
+    marginBottom: spacing.md,
+    flexShrink: 0
   },
-  group: {
-    backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
-    overflow: 'hidden'
-  },
-  groupBounded: {
+  listDefault: {
     maxHeight: 460,
-    flexGrow: 0
-  },
-  // The sheet's height is fixed by fillRoot; the list only takes the rows it has.
-  groupFill: {
     flexGrow: 0,
     flexShrink: 1,
     minHeight: 0
   },
-  groupEmpty: {
-    backgroundColor: 'transparent'
+  listCompactSearch: {
+    height: COMPACT_SEARCH_LIST_HEIGHT,
+    flexGrow: 0,
+    flexShrink: 1,
+    minHeight: 0
+  },
+  rowCard: {
+    backgroundColor: colors.sheetGroup,
+    overflow: 'hidden'
+  },
+  rowFirst: {
+    borderTopLeftRadius: radii.surface,
+    borderTopRightRadius: radii.surface
+  },
+  rowLast: {
+    borderBottomLeftRadius: radii.surface,
+    borderBottomRightRadius: radii.surface
+  },
+  action: {
+    marginTop: spacing.md,
+    flexShrink: 0
   },
   emptyContent: {
     minHeight: spacing.xl
   },
-  noMatches: {
+  emptyCard: {
+    backgroundColor: colors.sheetGroup,
+    borderRadius: radii.surface,
+    paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.lg,
-    paddingHorizontal: spacing.xl,
-    textAlign: 'center',
-    color: colors.textSecondary,
-    fontSize: 13
+    alignItems: 'center'
+  },
+  noMatches: {
+    ...type.rowSubtitle,
+    color: colors.textMuted
   },
   separator: {
     height: StyleSheet.hairlineWidth,

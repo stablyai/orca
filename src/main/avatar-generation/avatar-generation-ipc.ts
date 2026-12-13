@@ -1,17 +1,16 @@
 // Window-only: generate avatar options with a local image-capable agent. Desktop only, so no
 // paired client or runtime RPC reaches this; the picked image saves through the normal upload.
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   AVATAR_IMAGE_AGENTS,
   MAX_AVATAR_DESCRIPTION_CHARS,
   type AvatarGenerationCapability,
   type AvatarGenerationResult
 } from '../../shared/avatar-generation/avatar-generation-contract'
-import {
-  avatarGenerationPrompt,
-  describesRealPerson
-} from '../../shared/avatar-generation/avatar-generation-prompt'
+import { avatarGenerationPrompt } from '../../shared/avatar-generation/avatar-generation-prompt'
 import {
   prepareLocalCommitMessageAgentEnv,
   type CommitMessageAgentEnvironmentResolvers
@@ -23,55 +22,80 @@ import {
 import { abortWhenOwnerDocumentEnds } from './avatar-run-owner-lifetime'
 import { runAvatarImageAgent } from './avatar-image-agent-run'
 
-const GenerateArgs = z.object({
-  requestId: z.string().min(1).max(128),
-  description: z.string().trim().min(1).max(MAX_AVATAR_DESCRIPTION_CHARS),
-  agent: z.enum(AVATAR_IMAGE_AGENTS)
-})
-const CancelArgs = z.object({ requestId: z.string().min(1).max(128) })
+const GenerateArgs = lazyZodSchema(() =>
+  z.object({
+    requestId: z.string().min(1).max(128),
+    description: z.string().trim().min(1).max(MAX_AVATAR_DESCRIPTION_CHARS),
+    agent: z.enum(AVATAR_IMAGE_AGENTS)
+  })
+)
+const CancelArgs = lazyZodSchema(() => z.object({ requestId: z.string().min(1).max(128) }))
 
 // Sign-in can change while the picker is open, so a probe is reused only briefly.
 const CAPABILITY_TTL_MS = 30_000
+// Reopening the picker after signing in can re-probe sooner than the full TTL, without probing on every generate.
+const SIGNED_OUT_REFRESH_MIN_MS = 2_000
 
 export function registerAvatarGenerationHandlers(
-  agentEnvironment: () => CommitMessageAgentEnvironmentResolvers | undefined
+  agentEnvironment: () => CommitMessageAgentEnvironmentResolvers | undefined,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   const runs = new Map<string, AbortController>()
-  let cached: { at: number; value: Promise<AvatarGenerationCapability> } | null = null
+  let cached: {
+    at: number
+    value: Promise<AvatarGenerationCapability>
+    hasSignedOut: boolean
+  } | null = null
 
   // Never fall back to the default account when the selected one fails to prepare.
   const envFor: AvatarAgentEnv = async (agent) => {
     const prepared = await prepareLocalCommitMessageAgentEnv(agent, agentEnvironment())
     return prepared.ok ? prepared.env : null
   }
-  const capability = (): Promise<AvatarGenerationCapability> => {
-    if (!cached || Date.now() - cached.at > CAPABILITY_TTL_MS) {
-      cached = { at: Date.now(), value: probeAvatarGenerationCapability(envFor) }
-      // A failed probe must not stick for the whole TTL.
-      cached.value.catch(() => {
-        cached = null
-      })
+  const capability = (allowSignedOutRefresh = false): Promise<AvatarGenerationCapability> => {
+    const age = cached ? Date.now() - cached.at : Infinity
+    if (
+      !cached ||
+      age > CAPABILITY_TTL_MS ||
+      (allowSignedOutRefresh && cached.hasSignedOut && age > SIGNED_OUT_REFRESH_MIN_MS)
+    ) {
+      const value = probeAvatarGenerationCapability(envFor)
+      const entry = { at: Date.now(), value, hasSignedOut: false }
+      cached = entry
+      // A failed probe must not stick for the whole TTL; remember signed-out status for picker reopen refreshes.
+      void value.then(
+        (found) => {
+          if (cached === entry) {
+            entry.hasSignedOut = found.agents.some((item) => item.status === 'signed-out')
+          }
+        },
+        () => {
+          if (cached === entry) {
+            cached = null
+          }
+        }
+      )
+      return value
     }
     return cached.value
   }
 
-  ipcMain.removeHandler('avatarGeneration:capability')
-  ipcMain.handle('avatarGeneration:capability', () =>
-    capability().catch((error: unknown) => {
+  if (ipc === ipcMain) {
+    ipcMain.removeHandler('avatarGeneration:capability')
+    ipcMain.removeHandler('avatarGeneration:generate')
+    ipcMain.removeHandler('avatarGeneration:cancel')
+  }
+  ipc.handle('avatarGeneration:capability', () =>
+    capability(true).catch((error: unknown) => {
       console.error('[avatar-generation] Capability probe failed:', error)
       return { agents: [] } satisfies AvatarGenerationCapability
     })
   )
 
-  ipcMain.removeHandler('avatarGeneration:generate')
-  ipcMain.handle(
+  ipc.handle(
     'avatarGeneration:generate',
     async (event, raw: unknown): Promise<AvatarGenerationResult> => {
       const { requestId, description, agent } = GenerateArgs.parse(raw)
-      // The renderer checks too; this keeps any other caller from skipping it.
-      if (describesRealPerson(description)) {
-        return { ok: false, error: 'real-person' }
-      }
       // Registered before any await, so a cancel during the probe still lands.
       runs.get(requestId)?.abort()
       const controller = new AbortController()
@@ -127,8 +151,7 @@ export function registerAvatarGenerationHandlers(
     }
   )
 
-  ipcMain.removeHandler('avatarGeneration:cancel')
-  ipcMain.handle('avatarGeneration:cancel', (_event, raw: unknown): void => {
+  ipc.handle('avatarGeneration:cancel', (_event, raw: unknown): void => {
     const { requestId } = CancelArgs.parse(raw)
     runs.get(requestId)?.abort()
   })

@@ -87,10 +87,9 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
         this.providerModeTrackersByPtyId.set(ptyId, modeTracker)
         effectiveAlternateScreen = modeTracker.isAlternateScreen
       }
-      const providerOffset = this.providerSequenceOffsetByPtyId.get(ptyId) ?? 0
       const reconciledSnapshot = this.preferTrackedLastTitle(ptyId, {
         ...snapshot,
-        seq: providerOffset + snapshot.seq,
+        seq: this.translateProviderSnapshotSequence(ptyId, { value: snapshot.seq }),
         ...(effectiveAlternateScreen !== undefined
           ? { alternateScreen: effectiveAlternateScreen }
           : {})
@@ -216,11 +215,15 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
       terminalReadLimit(limit, DEFAULT_TERMINAL_READ_LIMIT) +
       (this.getTerminalSize(ptyId)?.rows ?? 0)
     const state = this.readWholeScreenModel(ptyId)
-    if (!state) {
-      return this.readProviderTerminalTailLines(ptyId, rowLimit, {
+    // A zero-scrollback mirror (daemon owns scrollback) can only prove the visible screen; tails need the provider.
+    if (!state || (state.providerOwnsScrollback && !providerSnapshot.visibleScreenOnly)) {
+      const providerProjection = await this.readProviderTerminalTailLines(ptyId, rowLimit, {
         timeoutMs: VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS,
         ...providerSnapshot
       })
+      if (!state || providerProjection.lines.length > 0) {
+        return providerProjection
+      }
     }
     const generation = this.getPtyLifecycleGeneration(ptyId)
     await state.writeChain

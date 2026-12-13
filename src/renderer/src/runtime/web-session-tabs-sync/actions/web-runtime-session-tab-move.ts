@@ -23,13 +23,11 @@ import {
 export async function moveWebRuntimeSessionTab(
   args: RuntimeMobileSessionTabMove & {
     worktreeId: string
-    environmentId?: string | null
+    /** The tab's owning runtime; a move never routes by the focused host. */
+    environmentId: string | null
   }
 ): Promise<boolean> {
-  const environmentId =
-    args.environmentId?.trim() ??
-    useAppStore.getState().settings?.activeRuntimeEnvironmentId?.trim() ??
-    null
+  const environmentId = args.environmentId?.trim() || null
   if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
     return false
   }
@@ -156,7 +154,7 @@ async function hostDropResolvers(
     // No server-known tab in the target group: the desktop id, unknown to the server, as before.
     targetGroupId
   const resolveHostBackedTabId = (tabId: string): string | null =>
-    resolveHostSessionTabIdForWebSessionTab(state, { environmentId, worktreeId, tabId }) ??
+    resolveHostSessionTabIdForWebSessionTab({ environmentId, worktreeId, tabId }) ??
     (isWebTerminalSurfaceTabId(tabId) ? toHostSessionTabId(tabId) : null)
   return { targetGroup, targetHostGroupId, resolveHostBackedTabId }
 }

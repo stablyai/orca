@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppState, type AppStateStatus } from 'react-native'
 import { currentAppStateStatus } from '../platform/app-state-status'
+import { useRouteShown } from '../navigation/route-shown'
 
 const appStateListeners = new Set<() => void>()
 // Read on first subscribe, so importing this module never touches AppState.
@@ -38,7 +39,9 @@ export function useAppActive(): boolean {
 // A list-level caller's single tick drives every visible relative-time label.
 export function useNow(intervalMs = 30_000, enabled = true): number {
   const appActive = useAppActive()
-  const running = appActive && enabled
+  // A screen covered by another stops its clock and catches up when it shows again.
+  const shown = useRouteShown()
+  const running = appActive && enabled && shown
   const [now, setNow] = useState(() => Date.now())
   const wasRunningRef = useRef(running)
 
@@ -101,7 +104,14 @@ export function useSharedNow(intervalMs = 30_000): number {
 
 const readNow = (now: number): number => now
 
-export function useSharedNowSnapshot<T>(intervalMs: number, select: (now: number) => T): T {
+// A disabled caller reads the clock's last time without keeping its timer running.
+const subscribeWhileDisabled = (): (() => void) => () => {}
+
+export function useSharedNowSnapshot<T>(
+  intervalMs: number,
+  select: (now: number) => T,
+  enabled = true
+): T {
   const clock = sharedClock(intervalMs)
   const subscribe = useCallback(
     (listener: () => void) => {
@@ -136,5 +146,6 @@ export function useSharedNowSnapshot<T>(intervalMs: number, select: (now: number
     [clock, intervalMs]
   )
   const read = useCallback(() => select(clock.now), [clock, select])
-  return useSyncExternalStore(subscribe, read, read)
+  const shown = useRouteShown()
+  return useSyncExternalStore(enabled && shown ? subscribe : subscribeWhileDisabled, read, read)
 }

@@ -20,8 +20,20 @@ import type { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-fil
 import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../session-graph/session-graph-authority'
 import type { RuntimeWorkspaceCatalog } from '../../workspaces/catalog/workspace-catalog'
 import type { RuntimeWorkspaceSelectors } from '../../workspaces/workspace-selectors'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { rowlessWslMovedProjectForWorkspace } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  assertPersistedAgentSessionStoreWritable,
+  commitWorkspaceSessionRekeys,
+  peekActiveAgentSessionRecordStore,
+  reconcileMigratedFolderSessionsAtStartup
+} from './migrated-folder-workspace-rekey'
 import type { NotificationAttentionAcknowledgement } from '../../../../shared/notifications/notification-settings-types'
+
+function workspaceIdOfSelector(selector: string): string {
+  return selector.startsWith('id:') ? selector.slice('id:'.length) : selector
+}
 
 export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStructuredSessionAccountHome {
   protected abstract resolveFolderWorkspaceSelector(
@@ -36,6 +48,10 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     ...args: Parameters<RuntimeWorkspaceSelectors['buildResolvedWorktreeFromId']>
   ): ReturnType<RuntimeWorkspaceSelectors['buildResolvedWorktreeFromId']>
 
+  protected abstract buildResolvedWorktreeForHost(
+    ...args: Parameters<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
+  ): ReturnType<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
+
   protected abstract selectReposBySelector(
     ...args: Parameters<RuntimeWorkspaceSelectors['selectReposBySelector']>
   ): ReturnType<RuntimeWorkspaceSelectors['selectReposBySelector']>
@@ -43,6 +59,8 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
   protected abstract listRepoWorktreesForResolution(
     ...args: Parameters<RuntimeWorkspaceCatalog['listRepoWorktreesForResolution']>
   ): ReturnType<RuntimeWorkspaceCatalog['listRepoWorktreesForResolution']>
+
+  protected abstract hasPersistedStructuredAgentSessionStore(): boolean
 
   prepareStructuredAgentSessionRevealWorkspace(location: AgentSessionExecutionLocation) {
     return prepareStructuredWorkspaceAuthority(this.requireStore(), location, (repo) =>
@@ -67,9 +85,105 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     return (await this.openAgentSessionRecordStore()).listWorkspaceSessions(location)
   }
 
-  protected async resolveStructuredAgentSessionLocation(worktreeSelector: string) {
-    const target = await this.resolveRuntimeFileTarget(worktreeSelector)
+  assertAgentSessionStoreWritable(): Promise<void> {
+    return assertPersistedAgentSessionStoreWritable(
+      () => this.hasPersistedStructuredAgentSessionStore(),
+      () => this.openAgentSessionRecordStore()
+    )
+  }
+
+  migrateClientSessionTabSelections(worktreeIds: readonly (readonly [string, string])[]): void {
+    this.clientSessionTabSelections.migrateWorktrees(worktreeIds)
+  }
+
+  reconcileMigratedFolderWorkspaceSessions(): Promise<void> {
+    return this.store
+      ? reconcileMigratedFolderSessionsAtStartup(this.store, (pairs) =>
+          this.rekeyMigratedWorkspaceSessions(pairs)
+        )
+      : Promise.resolve()
+  }
+
+  async rekeyMigratedWorkspaceSessions(
+    worktreeIds: readonly (readonly [string, string])[]
+  ): Promise<{ incomplete: boolean }> {
+    if (worktreeIds.length === 0) {
+      return { incomplete: false }
+    }
+    this.clientSessionTabSelections.migrateWorktrees(worktreeIds)
+    const opened = peekActiveAgentSessionRecordStore()
+    if (!opened && !this.hasPersistedStructuredAgentSessionStore()) {
+      return { incomplete: false }
+    }
+    return commitWorkspaceSessionRekeys(
+      opened ?? (await this.openAgentSessionRecordStore()),
+      worktreeIds,
+      (toWorkspaceId) => {
+        const worktree =
+          this.buildResolvedWorktreeForHost(toWorkspaceId, LOCAL_EXECUTION_HOST_ID) ??
+          this.buildResolvedWorktreeFromId(toWorkspaceId)
+        return worktree
+          ? this.structuredAgentSessionLocationForTarget(
+              this.runtimeFileTargetForWorktree(worktree)
+            )
+          : null
+      }
+    )
+  }
+
+  protected async resolveStructuredAgentSessionLocation(
+    worktreeSelector: string
+  ): Promise<AgentSessionExecutionLocation> {
+    let target: Awaited<ReturnType<RuntimeWorkspaceFileTargets['resolveRuntimeFileTarget']>>
+    try {
+      target = await this.resolveRuntimeFileTarget(worktreeSelector)
+    } catch (error) {
+      // Only what no row resolves: a host twin's same-id workspace keeps resolving to its host.
+      const moved = this.rowlessMovedSessionLocation(worktreeSelector)
+      if (moved) {
+        return moved
+      }
+      throw error
+    }
     return this.structuredAgentSessionLocationForTarget(target)
+  }
+
+  /** Whether a selector names a moved project's workspace whose retained row is gone. */
+  isRowlessWslMovedWorkspace(selector: string): boolean {
+    return rowlessWslMovedProjectForWorkspace(this.store, workspaceIdOfSelector(selector)) !== null
+  }
+
+  /** A moved chat's location once its retained row is gone, derived as that row derived it. */
+  private rowlessMovedSessionLocation(selector: string): AgentSessionExecutionLocation | null {
+    const workspaceId = workspaceIdOfSelector(selector)
+    const project = rowlessWslMovedProjectForWorkspace(this.store, workspaceId)
+    // A folder key carries no path, so any row of that id (the host's twin) owns the selector.
+    const twin =
+      project?.kind === 'folder' &&
+      (this.store?.getFolderWorkspaces?.() ?? []).some((row) => row.id === project.id)
+    if (!project || twin) {
+      return null
+    }
+    const { id, displayName, path } = project
+    const worktreePath = splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
+    return this.structuredAgentSessionLocationOf(
+      project.kind === 'folder'
+        ? {
+            repo: null,
+            executionHostId: LOCAL_EXECUTION_HOST_ID,
+            workspaceId,
+            workspacePath: path,
+            folderWorkspace: true
+          }
+        : {
+            // The retained row as the record keeps it: a local repo at its pre-move path.
+            repo: { id, displayName, path, badgeColor: '', addedAt: 0 },
+            executionHostId: LOCAL_EXECUTION_HOST_ID,
+            workspaceId,
+            workspacePath: worktreePath ?? path,
+            folderWorkspace: false
+          }
+    )
   }
 
   protected structuredAgentSessionLocationForTarget(
@@ -79,16 +193,44 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     if (routing.kind === 'ambiguous') {
       throw new Error('worktree_execution_host_unresolved')
     }
-    const repo = routing.kind === 'resolved' ? routing.repo : null
     const folderScope = parseWorkspaceKey(target.worktree.id)
     // The floating workspace is a plain directory with no repo git options, which is exactly what
     // `folder` denotes here — it describes how Orca manages the place, not whether git is in it.
     const folderWorkspace =
       folderScope?.type === 'folder' || isFloatingWorkspaceId(target.worktree.id)
+    return this.structuredAgentSessionLocationOf({
+      repo: routing.kind === 'resolved' ? routing.repo : null,
+      executionHostId: target.executionHostId,
+      workspaceId: target.worktree.id,
+      workspacePath: target.worktree.path,
+      folderWorkspace
+    })
+  }
+
+  /** Where a workspace created in this repo will run its chats, before that workspace exists:
+   *  the repo's host, distro and kind are all the location reads. */
+  protected structuredAgentSessionLocationForRepo(repo: Repo) {
+    return this.structuredAgentSessionLocationOf({
+      repo,
+      executionHostId: getRepoExecutionHostId(repo),
+      workspaceId: '',
+      workspacePath: repo.path,
+      folderWorkspace: false
+    })
+  }
+
+  private structuredAgentSessionLocationOf(place: {
+    repo: Repo | null
+    executionHostId: AgentSessionExecutionLocation['executionHostId']
+    workspaceId: string
+    workspacePath: string
+    folderWorkspace: boolean
+  }): AgentSessionExecutionLocation {
+    const { repo, folderWorkspace } = place
     // WSL routing describes *this* machine; no remote or runtime host may inherit
     // it. Both branches key on executionHostId: the target no longer carries a
     // connectionId, which used to spell remote, unresolved and local alike.
-    const isLocalHost = target.executionHostId === LOCAL_EXECUTION_HOST_ID
+    const isLocalHost = place.executionHostId === LOCAL_EXECUTION_HOST_ID
     const configuredWslDistro =
       repo && isLocalHost
         ? (getLocalProjectWorktreeGitOptions(this.requireStore(), repo).wslDistro ?? null)
@@ -98,12 +240,12 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     const wslDistro =
       configuredWslDistro ??
       (folderWorkspace && isLocalHost
-        ? (parseWslUncPath(target.worktree.path)?.distro ?? null)
+        ? (parseWslUncPath(place.workspacePath)?.distro ?? null)
         : null)
     return {
-      executionHostId: target.executionHostId,
+      executionHostId: place.executionHostId,
       wslDistro,
-      workspaceId: target.worktree.id,
+      workspaceId: place.workspaceId,
       workspaceKind: folderWorkspace ? ('folder' as const) : ('git-worktree' as const)
     }
   }

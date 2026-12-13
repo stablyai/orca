@@ -9,7 +9,7 @@ import {
 } from '../../providers/foreground/windows/cached-agent-revalidation'
 import {
   isWindowsPtyJobReadable,
-  readWindowsPtyJobProcessIds
+  readWindowsPtyJobProcessIdsAsync
 } from '../../providers/foreground/windows/pty-job-membership'
 
 import {
@@ -142,15 +142,19 @@ export function createPtyForegroundProcessTracker(args: {
         ? { anchorProcessId: anchor.pid, anchorProcessName: anchor.processName }
         : {})
     })
-      .then<string | void>(({ processName, available, anchorPidForeign, ...found }) => {
+      .then<string | void>(async ({ processName, available, anchorPidForeign, ...found }) => {
         if (args.isDead() || !available) {
           return
         }
         if (!shouldCachePtyForeground(processName, staticName)) {
           if (process.platform === 'win32' && fallbackIsShell && cachedAgentForeground !== null) {
             // Job membership avoids attaching to the console or forking a helper.
+            const jobProcessIds = await readWindowsPtyJobProcessIdsAsync(proc)
+            if (args.isDead() || cachedAgentForeground === null) {
+              return
+            }
             const verdict = judgeCachedAgentJobEvidence({
-              jobProcessIds: readWindowsPtyJobProcessIds(proc),
+              jobProcessIds,
               jobSupported: isWindowsPtyJobReadable(),
               shellPid: ptyShellProcessId(proc) ?? proc.pid,
               anchorProcessId: cachedAgentForeground.pid,
@@ -160,27 +164,19 @@ export function createPtyForegroundProcessTracker(args: {
             if (verdict === 'unavailable') {
               return
             }
-            if (verdict === 'unsupported') {
-              // Without job support, use the available scan that found no agent.
-              retireStaleForegroundIdentity()
-              return
-            }
             if (verdict === 'confirmed' || verdict === 'recheck') {
               if (anchorPidForeign === true) {
                 retireStaleForegroundIdentity()
-                return
+              } else {
+                // Keep an anchored identity while its PID remains in the job and no foreign identity was found.
+                cachedAgentForeground = { ...cachedAgentForeground, refreshedAt: Date.now() }
               }
-              // Keep an anchored identity while its PID remains in the job and no foreign identity was found.
-              cachedAgentForeground = { ...cachedAgentForeground, refreshedAt: Date.now() }
               return
             }
-            if (verdict === 'exited' || verdict === 'anchor-exited') {
-              // Retire only after an available scan found no agent.
-              retireStaleForegroundIdentity()
-              return
-            }
-            // Unanchored job members may be detached leftovers; bound the cached identity’s age.
-            retireStaleForegroundIdentity({ onlyWhenAged: true })
+            retireStaleForegroundIdentity({
+              onlyWhenAged:
+                verdict !== 'unsupported' && verdict !== 'exited' && verdict !== 'anchor-exited'
+            })
             return
           }
           retireStaleForegroundIdentity()

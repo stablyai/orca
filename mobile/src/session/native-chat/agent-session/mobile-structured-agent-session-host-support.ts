@@ -1,3 +1,4 @@
+import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../../src/shared/mcp-servers/mcp-servers'
 import {
   AGENT_SESSION_COMMANDS_ON_REQUEST_CAPABILITY,
   AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY,
@@ -14,6 +15,7 @@ import {
   AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_COMMANDS_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY,
+  AGENT_SESSION_QUEUE_BATCH_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_REORDER_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_IMAGE_EDIT_RUNTIME_CAPABILITY,
@@ -22,8 +24,10 @@ import {
   AGENT_SESSION_MCP_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY,
+  AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_CANCEL_RUNTIME_CAPABILITY,
   AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY
 } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/view/agent-session-attention-capabilities'
@@ -38,10 +42,18 @@ import {
   AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY,
   AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY
 } from '../../../../../src/shared/agent-session/options/permissions/agent-session-permission-modes-capability'
-import { SKILL_DISCOVER_WORKSPACE_CAPABILITY } from '../../../../../src/shared/skills/capabilities/skill-install-capability'
+import {
+  SKILL_DISCOVER_COMPACT_CAPABILITY,
+  SKILL_DISCOVER_WORKSPACE_CAPABILITY
+} from '../../../../../src/shared/skills/capabilities/skill-install-capability'
 import { AGENT_SESSION_PHONE_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/lifecycle/stopping/agent-session-continue-interrupted-capability'
+import { PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
 
 export type StructuredAgentSessionHostSupport = {
+  /** A shared agent's host takes every send with no fence, as the desktop sends them, so a chat
+   *  opened while the host is away needs no read first (the phone holds the send). Hosts admit sends
+   *  without checking the fence (`admitAgentSessionMutation`); only hosts older than sharing did. */
+  sendsWithoutFence?: boolean
   commandsOnRequest?: boolean
   coherentModelCatalog?: boolean
   modelEffortDiscovery?: boolean
@@ -49,6 +61,7 @@ export type StructuredAgentSessionHostSupport = {
   questionAnswers: boolean
   // Older hosts send mid-turn messages immediately instead of queueing drafts.
   queuedMessages: boolean
+  queueBatch?: boolean
   // Older hosts refuse /compact while working instead of queueing it.
   queuedCommands: boolean
   /** Absent on older hosts: queued Edit uses the legacy composer copy there. */
@@ -67,6 +80,8 @@ export type StructuredAgentSessionHostSupport = {
   sendSkills?: boolean
   /** Older hosts need the workspace folder to scan skills, which the phone does not know. */
   discoverWorkspaceSkills?: boolean
+  /** The host filters skills by agent and supports compact snapshot revalidation. */
+  discoverCompactSkills?: boolean
   /** A Stop naming no turn stops what the chat has in flight; an older host needs the turn. */
   conversationStop: boolean
   /** The host applies each chat's permission mode; 1.4.225–1.4.226 do without advertising it. */
@@ -86,6 +101,8 @@ export type StructuredAgentSessionHostSupport = {
   phoneAccountUsage?: boolean
   /** Older hosts advertise rewind but refuse it from a phone. */
   phoneRewind?: boolean
+  /** The host snapshots workspace files per turn and accepts `restoreFiles` on rewind. */
+  rewindFiles?: boolean
   /** The host continues a usage-limited chat at its reset and publishes that on the status feed. */
   usageLimitAutoContinue: boolean
   /** The host takes "Don't continue" from a phone. */
@@ -94,6 +111,12 @@ export type StructuredAgentSessionHostSupport = {
   sendUsageLimitContinuation: boolean
   /** The host saves Skip on an async question card for every device. */
   skipAsyncQuestions?: boolean
+  /** The host keeps its own MCP server list, which its chats' `/mcp` tray links to. */
+  mcpServers?: boolean
+  /** The host takes a phone's switch between its saved Antigravity accounts. */
+  phoneProviderAccountSwitch?: boolean
+  /** agentSession.subscribe installs the structured host itself; skip legacy hold/release RTT. */
+  subscribeInstallsHost?: boolean
 }
 
 export function structuredAgentSessionHostSupport(
@@ -106,6 +129,7 @@ export function structuredAgentSessionHostSupport(
     promptCancel: capabilities.includes(AGENT_SESSION_PROMPT_CANCEL_RUNTIME_CAPABILITY),
     questionAnswers: capabilities.includes(AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY),
     queuedMessages: capabilities.includes(AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY),
+    queueBatch: capabilities.includes(AGENT_SESSION_QUEUE_BATCH_RUNTIME_CAPABILITY),
     queuedCommands: capabilities.includes(AGENT_SESSION_QUEUED_COMMANDS_RUNTIME_CAPABILITY),
     queuedMessageEdit: capabilities.includes(AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY),
     queuedMessageSkillsEdit: capabilities.includes(
@@ -123,6 +147,7 @@ export function structuredAgentSessionHostSupport(
     sendOptions: capabilities.includes(AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY),
     sendSkills: capabilities.includes(AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY),
     discoverWorkspaceSkills: capabilities.includes(SKILL_DISCOVER_WORKSPACE_CAPABILITY),
+    discoverCompactSkills: capabilities.includes(SKILL_DISCOVER_COMPACT_CAPABILITY),
     conversationStop: capabilities.includes(AGENT_SESSION_CONVERSATION_STOP_RUNTIME_CAPABILITY),
     permissionOwn: capabilities.includes(AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY),
     permissionModes: capabilities.includes(AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY),
@@ -136,6 +161,7 @@ export function structuredAgentSessionHostSupport(
     mcp: capabilities.includes(AGENT_SESSION_MCP_RUNTIME_CAPABILITY),
     phoneAccountUsage: capabilities.includes(AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY),
     phoneRewind: capabilities.includes(AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY),
+    rewindFiles: capabilities.includes(AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY),
     usageLimitAutoContinue: capabilities.includes(
       AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY
     ),
@@ -145,6 +171,15 @@ export function structuredAgentSessionHostSupport(
     sendUsageLimitContinuation: capabilities.includes(
       AGENT_SESSION_SEND_USAGE_LIMIT_CONTINUATION_RUNTIME_CAPABILITY
     ),
-    skipAsyncQuestions: capabilities.includes(AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY)
+    skipAsyncQuestions: capabilities.includes(
+      AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY
+    ),
+    mcpServers: capabilities.includes(MCP_SERVERS_RUNTIME_CAPABILITY),
+    phoneProviderAccountSwitch: capabilities.includes(
+      PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
+    ),
+    subscribeInstallsHost: capabilities.includes(
+      AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY
+    )
   }
 }

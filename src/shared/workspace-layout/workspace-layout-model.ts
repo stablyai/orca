@@ -67,7 +67,7 @@ export type LayoutEditorFile = Omit<
 /** A browser tab minus the live page state its host view reports. */
 export type LayoutBrowserTab = Pick<
   BrowserWorkspace,
-  'id' | 'label' | 'sessionProfileId' | 'sessionPartition' | 'pageIds' | 'createdAt'
+  'id' | 'label' | 'sessionProfileId' | 'sessionPartition' | 'pageIds' | 'createdAt' | 'clientHost'
 >
 
 /** A sleeping agent record minus what its pane key and workspace already say. */

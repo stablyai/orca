@@ -7,10 +7,13 @@ import {
   parseExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { enrichRepoGitUsernames } from '../../workspaces/catalog/repo-git-username-enrichment'
-import { enrichMissingRepoGitRemoteIdentities } from '../../workspaces/catalog/repo-git-remote-identity-enrichment'
+import {
+  scheduleMissingRepoGitRemoteIdentityEnrichment,
+  scheduleRepoGitUsernameEnrichment
+} from '../../workspaces/catalog/lazy-repo-git-enrichment'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
+import { refreshProjectsWhenRetiredNoticeQueued } from './wsl-retired-notice-projects-refresh'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
 import { ProjectUpdateIpcArgs, parseProjectGroupIpcArgs } from './repo-ipc-arg-schemas'
 import {
@@ -22,7 +25,9 @@ import {
   assertWslMoveReposWritable,
   isWslMoveSourceHost
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { listWslMovedProjects } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-projects'
+import { listAndRecordWslMovedProjects } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-projects'
+import { withoutRemovedWslMovedProjects } from '../wsl/wsl-move-new-host-wiring'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   forgetHostRepoCatalogRepo,
   listHostRepoCatalogSnapshots
@@ -38,18 +43,26 @@ export function registerRepoCatalogHandlers(
 ): void {
   // Enrichment deduplicates by callback identity; per-call closures accumulate broadcasts during slow sweeps.
   const broadcastReposChanged = (): void => notifyReposChanged(mainWindow)
+  // Paired and mobile clients and watchers too, not only this window.
+  refreshProjectsWhenRetiredNoticeQueued(store, broadcastReposChanged)
 
   ipcMain.handle('repos:list', () => {
-    enrichMissingRepoGitRemoteIdentities(store, { onChanged: broadcastReposChanged })
+    scheduleMissingRepoGitRemoteIdentityEnrichment(store, { onChanged: broadcastReposChanged })
     // Git/gh username discovery must not block synchronous listing; completion triggers a refresh (#7225).
-    enrichRepoGitUsernames(store, { onChanged: broadcastReposChanged })
+    scheduleRepoGitUsernameEnrichment(store, { onChanged: broadcastReposChanged })
     return visibleRepos(store)
   })
 
   // The local rows `repos:list` hides once their WSL host owns them; read-only, for their chats.
-  ipcMain.handle('repos:listWslMoved', () =>
-    listWslMovedProjects(store.getRepos(), store.getFolderWorkspaces())
-  )
+  // Startup hydration calls this first, so it also records them for when those rows are gone.
+  ipcMain.handle('repos:listWslMoved', async () => {
+    const userDataPath = getAppEnvironment().getPath('userData')
+    const moved = await listAndRecordWslMovedProjects(userDataPath, () => ({
+      repos: store.getRepos(),
+      folderWorkspaces: store.getFolderWorkspaces()
+    }))
+    return withoutRemovedWslMovedProjects(moved, userDataPath)
+  })
 
   // Desktop-only reads (environment registry and saved state): never wakes a stopped distro.
   ipcMain.handle('repos:listHostCatalogSnapshots', async () =>
@@ -62,7 +75,7 @@ export function registerRepoCatalogHandlers(
   )
 
   ipcMain.handle('projects:list', () => {
-    enrichMissingRepoGitRemoteIdentities(store, { onChanged: broadcastReposChanged })
+    scheduleMissingRepoGitRemoteIdentityEnrichment(store, { onChanged: broadcastReposChanged })
     return store.getProjects()
   })
 
@@ -74,11 +87,15 @@ export function registerRepoCatalogHandlers(
     )
     const project = store.getProjects().find((entry) => entry.id === args.projectId)
     assertWslMoveReposWritable(store, project?.sourceRepoIds ?? [])
-    return store.updateProject(args.projectId, args.updates)
+    const updated = store.updateProject(args.projectId, args.updates)
+    if (updated) {
+      notifyReposChanged(mainWindow)
+    }
+    return updated
   })
 
   ipcMain.handle('projectHostSetups:list', () => {
-    enrichMissingRepoGitRemoteIdentities(store, { onChanged: broadcastReposChanged })
+    scheduleMissingRepoGitRemoteIdentityEnrichment(store, { onChanged: broadcastReposChanged })
     return visibleProjectHostSetups(store)
   })
 

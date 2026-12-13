@@ -21,26 +21,54 @@ export function foldComputerRead(
   pairedHostId: string,
   kept: KeptComputerBots | undefined,
   read: HomeComputerBots
-): { answers: KeptComputerAnswer[]; entries: HomeComputerEntry[]; groups: readonly BotGroup[] } {
+): {
+  answers: KeptComputerAnswer[]
+  entries: HomeComputerEntry[]
+  groupsByKey: Record<string, readonly BotGroup[]>
+} {
   const inventoryKey = hostBotsKey(pairedHostId, 'relay-inventory')
   const inventoryFailed = read.answers.some((entry) => entry.key === inventoryKey)
   const keptByKey = new Map((kept?.answers ?? []).map((entry) => [entry.key, entry]))
   const answers: KeptComputerAnswer[] = []
   const entries: HomeComputerEntry[] = []
+  const groupsByKey: Record<string, readonly BotGroup[]> = {}
   const seen = new Set<string>()
+  const keepGroups = (key: string, sameInstall: boolean): void => {
+    const fresh = read.groupsByKey[key]
+    if (fresh !== undefined) {
+      groupsByKey[key] = fresh
+    } else if (sameInstall && kept?.groupsByKey[key] !== undefined) {
+      groupsByKey[key] = kept.groupsByKey[key]
+    }
+  }
   for (const entry of read.answers) {
     if (entry.key === inventoryKey) {
       continue
     }
     seen.add(entry.key)
     const last = keptByKey.get(entry.key)
+    // On a live read require exact installationId match; on a failed read keep cached data unless an explicit different id was reported.
+    const sameInstall = !last || last.installationId === entry.installationId
+    const canRetainOnFailure =
+      last !== undefined &&
+      (entry.installationId === undefined || last.installationId === entry.installationId)
     if (succeeded(entry)) {
       const fresh = { ...entry, readAt: read.readAt }
       answers.push(fresh)
       entries.push({ ...fresh, mode: 'live' })
-    } else if (last) {
-      answers.push(last)
-      entries.push({ ...last, mode: entry.answer.kind === 'unreachable' ? 'offline' : 'pending' })
+      if (entry.answer.kind === 'bots') {
+        keepGroups(entry.key, sameInstall)
+      }
+    } else if (canRetainOnFailure) {
+      const retained = entry.serverLabel ? { ...last, serverLabel: entry.serverLabel } : last
+      answers.push(retained)
+      entries.push({
+        ...retained,
+        mode: entry.answer.kind === 'unreachable' ? 'offline' : 'pending'
+      })
+      if (last.answer.kind === 'bots' && kept?.groupsByKey[last.key] !== undefined) {
+        groupsByKey[last.key] = kept.groupsByKey[last.key]
+      }
     } else {
       // Nothing to keep: the entry still says this computer can't be reached or read.
       entries.push({ ...entry, readAt: read.readAt, mode: 'live' })
@@ -51,10 +79,13 @@ export function foldComputerRead(
       if (!seen.has(last.key) && last.executionHost !== LOCAL_EXECUTION_HOST_ID) {
         answers.push(last)
         entries.push({ ...last, mode: 'pending' })
+        if (last.answer.kind === 'bots' && kept?.groupsByKey[last.key] !== undefined) {
+          groupsByKey[last.key] = kept.groupsByKey[last.key]
+        }
       }
     }
   }
-  return { answers, entries, groups: read.groups ?? kept?.groups ?? [] }
+  return { answers, entries, groupsByKey }
 }
 
 /** A computer with no fresh read: its kept answers, as they were or dimmed. */

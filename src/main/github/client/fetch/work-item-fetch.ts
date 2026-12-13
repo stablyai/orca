@@ -67,7 +67,7 @@ export async function fetchIssueWorkItem(
     if ('pull_request' in item) {
       return null
     }
-    return mapIssueWorkItem(item)
+    return mapIssueWorkItem(item, ownerRepo)
   }
 
   if (connectionId) {
@@ -179,6 +179,9 @@ export async function fetchPullRequestWorkItem(
           mergeQueueRequired: mergeMetadata.mergeQueueRequired,
           ...(mergeMetadata.autoMergeAllowed !== null
             ? { autoMergeAllowed: mergeMetadata.autoMergeAllowed }
+            : {}),
+          ...(mergeMetadata.viewerCanMerge !== null
+            ? { viewerCanMerge: mergeMetadata.viewerCanMerge }
             : {}),
           ...(mergeMethodSettings ? { mergeMethodSettings } : {})
         }

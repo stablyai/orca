@@ -3,7 +3,7 @@ import { CommandItem } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 
-/** Row that expands the folded legacy models in place, below itself. */
+/** Row that expands the folded legacy models in place, above itself. */
 export function AgentPickerLegacyModelsToggle({
   total,
   expanded,
@@ -30,7 +30,9 @@ export function AgentPickerLegacyModelsToggle({
       aria-expanded={expanded}
       onSelect={onToggle}
     >
-      {t('agentPicker.moreModelsWithCount', 'More models ({{total}})', { total })}
+      {expanded
+        ? t('agentPicker.fewerModels', 'Fewer models')
+        : t('agentPicker.moreModelsWithCount', 'More models ({{total}})', { total })}
       <ChevronRight
         className={cn(
           'ml-auto size-3.5 text-muted-foreground transition-transform',

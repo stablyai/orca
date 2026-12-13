@@ -1,4 +1,5 @@
 import { GitHubBodyImageUrlsContext } from './comment-markdown-github-image-urls'
+import type { MarkdownFadeHold } from './comment-markdown-word-fade'
 import React from 'react'
 import {
   CommentMarkdownMermaidContext,
@@ -7,14 +8,14 @@ import {
 import type { Components, Options as MarkdownOptions } from 'react-markdown'
 import {
   commentMarkdownSanitizeSchema,
-  commentMarkdownAllowedTagNames,
-  commentMarkdownUrlTransform
-} from './comment-markdown-sanitize'
+  commentMarkdownAllowedTagNames
+} from '../../../../shared/markdown/comment-markdown-sanitize-schema'
+import { commentMarkdownUrlTransform } from './comment-markdown-sanitize'
 import {
   commentMarkdownRemarkPlugins as remarkPlugins,
   doubleTildeStrikethrough
-} from './comment-markdown-remark-plugins'
-import { remarkChatMath } from './chat-markdown-math'
+} from '../../../../shared/markdown/comment-markdown-remark-plugins'
+import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
 import { copyChatMathSelection } from './chat-markdown-math-selection'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { type Options as SanitizeSchema } from 'rehype-sanitize'
@@ -30,8 +31,14 @@ import {
   type FileLinkExists
 } from '../../../../shared/native-chat/file-access/native-chat-file-link-tree'
 import { CommentMarkdownBlockLineContext } from './comment-markdown-code-renderers'
-import { htmlRendersAsText, remarkUnknownHtmlAsText } from './comment-markdown-unknown-html-as-text'
+import { MARKDOWN_CLOSING_FENCE, remarkMarkdownClosingFence } from './comment-markdown-code-fence'
+import { htmlRendersAsText } from '../../../../shared/markdown/comment-markdown-unknown-html-as-text'
+import {
+  commentMarkdownRehypePlugins,
+  unknownHtmlAsTextRemarkPlugins
+} from '../../../../shared/markdown/chat-markdown-pipeline'
 import { CommentMarkdownWords } from './CommentMarkdownWords'
+import { rehypeTaskCheckboxGap } from './markdown-text-direction'
 import {
   MemoizedMarkdown,
   useMarkdownBlocks,
@@ -54,27 +61,22 @@ const commentMarkdownFileUriUrlTransform: UrlTransform = (value, key, node) => {
 }
 
 function remarkNativeChatFileLinks(
-  exists: FileLinkExists
+  exists: FileLinkExists,
+  windowsHost: boolean
 ): () => (tree: Parameters<typeof linkNativeChatFilePaths>[0]) => void {
-  return () => (tree) => linkNativeChatFilePaths(tree, exists)
+  return () => (tree) => linkNativeChatFilePaths(tree, exists, windowsHost)
 }
 
 export function remarkGitHubReferences(
-  defaultRepo: GitHubRepoReference
+  defaultRepo: GitHubRepoReference | null
 ): () => (tree: Parameters<typeof linkGitHubReferences>[0]) => void {
   return () => (tree) => linkGitHubReferences(tree, defaultRepo)
 }
 
-// Escape HTML before remark-breaks so newlines inside it still break.
-const unknownHtmlAsTextRemarkPlugins = [
-  remarkUnknownHtmlAsText(commentMarkdownAllowedTagNames),
-  ...remarkPlugins
-]
 const unknownHtmlRendersAsText = (html: string): boolean =>
   htmlRendersAsText(html, commentMarkdownAllowedTagNames)
 
-// GitHub comments use raw HTML; parse it then sanitize before rendering.
-const rehypePlugins: MarkdownPlugins = [rehypeRaw, [rehypeSanitize, commentMarkdownSanitizeSchema]]
+const rehypePlugins: MarkdownPlugins = [...commentMarkdownRehypePlugins, rehypeTaskCheckboxGap]
 
 /** Keep extensions stable per surface; new objects rebuild components and remount their contents. */
 export type CommentMarkdownExtension = {
@@ -85,14 +87,24 @@ export type CommentMarkdownExtension = {
   components: Components
 }
 
-function extensionRehypePlugins(extension: CommentMarkdownExtension): MarkdownPlugins {
+function extensionRehypePlugins(
+  extension: CommentMarkdownExtension | undefined,
+  trackCodeFences: boolean
+): MarkdownPlugins {
   const attributes: NonNullable<SanitizeSchema['attributes']> = {
     ...commentMarkdownSanitizeSchema.attributes
   }
-  for (const [tagName, names] of Object.entries(extension.sanitizeAttributes)) {
+  for (const [tagName, names] of Object.entries(extension?.sanitizeAttributes ?? {})) {
     attributes[tagName] = [...(attributes[tagName] ?? []), ...names]
   }
-  return [rehypeRaw, [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }]]
+  if (trackCodeFences) {
+    attributes.code = [...(attributes.code ?? []), MARKDOWN_CLOSING_FENCE]
+  }
+  return [
+    rehypeRaw,
+    [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }],
+    rehypeTaskCheckboxGap
+  ]
 }
 
 type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
@@ -101,10 +113,13 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   math?: boolean
   variant?: 'compact' | 'document'
   githubRepo?: GitHubRepoReference | null
+  linkQualifiedGitHubReferences?: boolean
   onLinkClick?: CommentMarkdownLinkClickHandler
   allowFileUriLinks?: boolean
   /** Turns detected file paths into links, keeping only those this confirms exist. */
   fileLinkExists?: FileLinkExists
+  /** Detected file paths are read as Windows paths; POSIX when unset. */
+  fileLinkWindowsHost?: boolean
   expandImages?: boolean
   renderCodeBlock?: DocumentCodeBlockRenderer
   renderMermaid?: boolean
@@ -113,8 +128,11 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
    *  append re-renders only the last block, and close markup its end leaves open.
    *  The block-by-block render stays on once seen. */
   growing?: boolean
-  /** Give each word its own `data-word` element, for a stylesheet to animate as words arrive. */
-  fadeWords?: boolean
+  /** Content offset where arriving words start; words from it on get their own `data-word`
+   *  element, for a stylesheet to fade in. */
+  fadeFrom?: number
+  /** Selected fading words, whose groups keep their word elements while the window moves past. */
+  fadeHold?: MarkdownFadeHold
   extension?: CommentMarkdownExtension
   /** Show raw HTML that sanitize would strip as literal text instead of dropping its tags. */
   unknownHtmlAsText?: boolean
@@ -134,15 +152,18 @@ const CommentMarkdown = React.memo(
       className,
       variant = 'compact',
       githubRepo,
+      linkQualifiedGitHubReferences,
       onLinkClick,
       allowFileUriLinks = false,
       fileLinkExists,
+      fileLinkWindowsHost = false,
       expandImages = false,
       renderCodeBlock,
       renderMermaid = true,
       keepMermaidSourceWhilePending = false,
       growing = false,
-      fadeWords = false,
+      fadeFrom,
+      fadeHold,
       extension,
       onCopy,
       unknownHtmlAsText = false,
@@ -165,13 +186,30 @@ const CommentMarkdown = React.memo(
       () => (extension ? { ...baseComponents, ...extension.components } : baseComponents),
       [baseComponents, extension]
     )
-    const fadingComponents = React.useMemo(
-      () => ({ ...components, span: CommentMarkdownWords }),
-      [components]
-    )
+    const fadingComponents = React.useMemo<Components>(() => {
+      const Span = components.span
+      if (Span === undefined || typeof Span === 'string') {
+        return { ...components, span: CommentMarkdownWords }
+      }
+      return {
+        ...components,
+        // Fade draws only its own word groups; an extension's span renderer draws every other span.
+        span: function FadingSpan(props) {
+          return typeof props.node?.properties.dataFadeFrom === 'number' ? (
+            CommentMarkdownWords(props)
+          ) : (
+            <Span {...props} />
+          )
+        }
+      }
+    }, [components])
+    const trackCodeFences = renderCodeBlock !== undefined && variant === 'document'
     const activeRehypePlugins = React.useMemo<MarkdownPlugins>(
-      () => (extension ? extensionRehypePlugins(extension) : rehypePlugins),
-      [extension]
+      () =>
+        extension || trackCodeFences
+          ? extensionRehypePlugins(extension, trackCodeFences)
+          : rehypePlugins,
+      [extension, trackCodeFences]
     )
     const activeRemarkPlugins = React.useMemo(() => {
       const htmlPlugins = unknownHtmlAsText ? unknownHtmlAsTextRemarkPlugins : remarkPlugins
@@ -179,12 +217,25 @@ const CommentMarkdown = React.memo(
         ? htmlPlugins
         : [...htmlPlugins, doubleTildeStrikethrough]
       const plugins = fileLinkExists
-        ? [...basePlugins, remarkNativeChatFileLinks(fileLinkExists)]
+        ? [...basePlugins, remarkNativeChatFileLinks(fileLinkExists, fileLinkWindowsHost)]
         : basePlugins
       const withMath: RemarkPlugins = math ? [...plugins, remarkChatMath] : plugins
-      const withExtension = extension ? [...withMath, ...extension.remarkPlugins] : withMath
-      return githubRepo ? [...withExtension, remarkGitHubReferences(githubRepo)] : withExtension
-    }, [extension, fileLinkExists, githubRepo, math, singleTildeStrikethrough, unknownHtmlAsText])
+      const withFences = trackCodeFences ? [...withMath, remarkMarkdownClosingFence] : withMath
+      const withExtension = extension ? [...withFences, ...extension.remarkPlugins] : withFences
+      return githubRepo || linkQualifiedGitHubReferences
+        ? [...withExtension, remarkGitHubReferences(githubRepo ?? null)]
+        : withExtension
+    }, [
+      extension,
+      fileLinkExists,
+      fileLinkWindowsHost,
+      githubRepo,
+      linkQualifiedGitHubReferences,
+      math,
+      trackCodeFences,
+      singleTildeStrikethrough,
+      unknownHtmlAsText
+    ])
     const blocks = useMarkdownBlocks(
       content,
       growing,
@@ -193,11 +244,13 @@ const CommentMarkdown = React.memo(
       extension,
       unknownHtmlAsText ? unknownHtmlRendersAsText : undefined
     )
-    const [hadWordFade, setHadWordFade] = React.useState(fadeWords)
-    if (fadeWords && !hadWordFade) {
+    // Once a reply fades, every block keeps the word renderer (plain where nothing fades), so a
+    // block leaving the window keeps its nodes and a reader's selection in it, math included.
+    const [hadWordFade, setHadWordFade] = React.useState(fadeFrom !== undefined)
+    if (fadeFrom !== undefined && !hadWordFade) {
       setHadWordFade(true)
     }
-    const wrapsWords = fadeWords || hadWordFade
+    const blockComponents = hadWordFade || fadeFrom !== undefined ? fadingComponents : components
 
     return (
       <GitHubBodyImageUrlsContext.Provider value={bodyImageUrls}>
@@ -219,30 +272,52 @@ const CommentMarkdown = React.memo(
               }}
               {...rest}
             >
-              {blocks.map((block, index) => (
-                <CommentMarkdownBlockLineContext.Provider key={block.start} value={block.line}>
-                  <MemoizedMarkdown
-                    block={block.tree ? block : undefined}
-                    remarkPlugins={activeRemarkPlugins}
-                    rehypePlugins={activeRehypePlugins}
-                    math={math}
-                    fadeWords={wrapsWords}
-                    components={wrapsWords ? fadingComponents : components}
-                    urlTransform={
-                      allowFileUriLinks
-                        ? commentMarkdownFileUriUrlTransform
-                        : commentMarkdownUrlTransform
-                    }
-                  >
-                    {growing && index === blocks.length - 1 && !block.literalMath
-                      ? remend(markdownBlockContent(block), {
-                          linkMode: 'text-only',
-                          ...(math ? { katex: false, inlineKatex: false } : {})
-                        })
-                      : markdownBlockContent(block)}
-                  </MemoizedMarkdown>
-                </CommentMarkdownBlockLineContext.Provider>
-              ))}
+              {blocks.map((block, index) => {
+                // Only blocks reaching into the fade window or a held selection fade; earlier ones
+                // stay memoized and plain.
+                const blockEnd = block.start + block.text.length
+                const held =
+                  fadeHold !== undefined && fadeHold.from < blockEnd && fadeHold.to > block.start
+                // A held block the window has passed keeps one value, so its memo holds.
+                const blockFadeFrom =
+                  fadeFrom !== undefined && (fadeFrom < blockEnd || held)
+                    ? Math.min(block.text.length, Math.max(0, fadeFrom - block.start))
+                    : undefined
+                const authored = markdownBlockContent(block)
+                return (
+                  <CommentMarkdownBlockLineContext.Provider key={block.start} value={block.line}>
+                    <MemoizedMarkdown
+                      block={block.tree ? block : undefined}
+                      remarkPlugins={activeRemarkPlugins}
+                      rehypePlugins={activeRehypePlugins}
+                      math={math}
+                      fadeFrom={blockFadeFrom}
+                      fadeSettled={!held && index < blocks.length - 1}
+                      fadeBase={block.start}
+                      authoredCodeFenceSource={trackCodeFences ? block.text : undefined}
+                      {...(held
+                        ? {
+                            fadeHoldFrom: fadeHold.from - block.start,
+                            fadeHoldTo: fadeHold.to - block.start
+                          }
+                        : {})}
+                      components={blockComponents}
+                      urlTransform={
+                        allowFileUriLinks
+                          ? commentMarkdownFileUriUrlTransform
+                          : commentMarkdownUrlTransform
+                      }
+                    >
+                      {growing && index === blocks.length - 1 && !block.literalMath
+                        ? remend(authored, {
+                            linkMode: 'text-only',
+                            ...(math ? { katex: false, inlineKatex: false } : {})
+                          })
+                        : authored}
+                    </MemoizedMarkdown>
+                  </CommentMarkdownBlockLineContext.Provider>
+                )
+              })}
             </div>
           </CommentMarkdownMermaidSourceContext.Provider>
         </CommentMarkdownMermaidContext.Provider>

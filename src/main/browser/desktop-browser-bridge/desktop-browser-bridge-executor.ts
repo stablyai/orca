@@ -12,8 +12,9 @@ import {
 import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
 import type { RpcResponse } from '../../runtime/rpc/core'
 import { BrowserError } from '../browser-error'
+import { assertTeamAllowsBrowserUse } from '../browser-team-policy'
 import { runInRemoteCliBrowserScope } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
-import { parseCdpKeyEvent } from '../cdp/input/cdp-keyboard-us-layout'
+import { isPasteChord } from '../cdp/input/browser-paste-chord'
 import type { DesktopBrowserBridgeHostChannel } from './desktop-browser-bridge-connection'
 import type { DesktopBrowserBridgeHostFiles } from './desktop-browser-bridge-host-files'
 
@@ -42,6 +43,8 @@ export type DesktopBrowserBridgeExecutorDeps = {
     workspaceId: string | null
     page: string | null
   }): Promise<string | null>
+  /** Maps a copied workspace tab id to its `browserPageId` before scope verification. */
+  resolvePageAlias?(page: string): string | Promise<string>
   worktreeIdForPage(browserPageId: string): string | null
   /** Host-driven workspaces lose programmatic clipboard reads. */
   markWorkspaceDriven(workspaceId: string): void
@@ -84,6 +87,7 @@ export async function executeDesktopBrowserBridgeRequest(
     urlOrigin: urlOrigin(request.params.url)
   }
   try {
+    assertTeamAllowsBrowserUse()
     const { params, workspaceId, page } = await scopeRequest(request, deps)
     audit.urlOrigin = urlOrigin(params.url)
     audit.workspaceId = workspaceId
@@ -210,7 +214,11 @@ async function scopeRequest(
   ) {
     throw outOfScope()
   }
-  const page = typeof params.page === 'string' && params.page.length > 0 ? params.page : null
+  const rawPage = typeof params.page === 'string' && params.page.length > 0 ? params.page : null
+  const page = rawPage ? ((await deps.resolvePageAlias?.(rawPage)) ?? rawPage) : null
+  if (page && page !== rawPage) {
+    params.page = page
+  }
   if (!requestedWorkspaceId && !page) {
     throw new BridgeRefusal(
       DESKTOP_BROWSER_BRIDGE_SCOPE_CODE,
@@ -220,9 +228,9 @@ async function scopeRequest(
   const workspaceId = await deps.resolveWorkspace({ workspaceId: requestedWorkspaceId, page })
   const mountedWorkspaceId = page ? deps.worktreeIdForPage(page) : null
   if (!workspaceId || (mountedWorkspaceId && mountedWorkspaceId !== workspaceId)) {
-    // Do not reveal whether a forbidden page exists.
-    throw page
-      ? new BridgeRefusal('browser_tab_not_found', `Browser page ${page} was not found`)
+    // Do not reveal whether a forbidden page exists (nor leak an alias's resolved page id).
+    throw rawPage
+      ? new BridgeRefusal('browser_tab_not_found', `Browser page ${rawPage} was not found`)
       : outOfScope()
   }
   params.worktree = `id:${workspaceId}`
@@ -246,35 +254,6 @@ function webNavigationUrl(value: unknown, optional: boolean): string | undefined
   }
   const protocol = new URL(normalized).protocol
   return protocol === 'http:' || protocol === 'https:' ? normalized : null
-}
-
-const CTRL_OR_META = 2 | 4
-const SHIFT = 8
-const PASTE_MODIFIER_NAMES = new Set(['control', 'ctrl', 'meta', 'cmd', 'command', 'super', 'win'])
-
-// Match the actual key event, including aliases.
-function isPasteChord(value: unknown): boolean {
-  if (typeof value !== 'string') {
-    return false
-  }
-  const event = parseCdpKeyEvent(value)
-  if (event) {
-    return (
-      (event.code === 'KeyV' && (event.modifiers & CTRL_OR_META) !== 0) ||
-      (event.code === 'Insert' && (event.modifiers & SHIFT) !== 0)
-    )
-  }
-  // Unparsed spellings reach the raw driver; check their paste aliases too.
-  const parts = value
-    .toLowerCase()
-    .split('+')
-    .map((part) => part.trim())
-  const key = parts.at(-1)
-  const modifiers = parts.slice(0, -1)
-  return (
-    (key === 'v' && modifiers.some((modifier) => PASTE_MODIFIER_NAMES.has(modifier))) ||
-    ((key === 'insert' || key === 'ins') && modifiers.includes('shift'))
-  )
 }
 
 function outOfScope(): BridgeRefusal {

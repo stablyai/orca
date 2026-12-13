@@ -1,3 +1,5 @@
+import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 import {
   formatAgentFieldsText,
   renderOrchestrationArgv,
@@ -29,6 +31,8 @@ export type WorkerStartAgentReceipt = WorkerStartReceipt & {
   forQuestion?: { question: string; linked: boolean; why?: string }
   /** Started without `--for` by a caller holding an unanswered question. */
   openQuestion?: string
+  /** Terminals in use on the worker's computer, sent only near its cap. */
+  terminals?: string
 }
 
 // A hook-capable agent that has not shown its turn yet is usually slow, not dead; a resend duplicates the task.
@@ -71,6 +75,7 @@ type WorkerStartFields = {
   linkedItem?: WorkerStartReceipt['linkedItem']
   questionNotLinked?: string
   reminder?: string
+  terminals?: string
   next?: string
 }
 
@@ -99,7 +104,9 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         workspace: findEffectId(value.effects, 'worktree'),
         failedStage: value.failedStage,
         lastError: unobserved ? undefined : value.lastError,
-        warning: value.lastError ? undefined : value.warning,
+        warning: value.warning
+          ? toSafeDisplayLine(stripAnsiEscapeSequences(value.warning)) || undefined
+          : undefined,
         // Its terminal is the live worker, and abandon or a screen read would invite a retry.
         residualResources:
           value.state !== 'ready' && !unobserved && residual.length ? residual : undefined,
@@ -114,6 +121,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
             ? `${value.forQuestion.question}: ${value.forQuestion.why ?? 'not linked'}`
             : undefined,
         reminder: value.openQuestion,
+        terminals: value.terminals,
         next: unobserved
           ? `Task typed in but the worker hasn't been seen starting; don't resend or abandon it. End your turn; Orca wakes you when it reports. If nothing arrives, run ${renderOrchestrationArgv(['orca', 'orchestration', 'worker-show', '--dispatch', value.dispatchId])}.`
           : value.recovery

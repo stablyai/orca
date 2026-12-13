@@ -79,6 +79,14 @@ export class RemoteRuntimeSubscriptionOutbound {
     socket.once('close', () => this.releaseSocketMemory())
   }
 
+  releaseOrRetainSocketMemory(socket: WebSocket | null): void {
+    if (socket) {
+      this.retainSocketMemoryUntilClose(socket)
+    } else if (!this.hasRetainedCloseSource) {
+      this.releaseSocketMemory()
+    }
+  }
+
   private ensureSocketMemory(socket: WebSocket): boolean {
     const memoryBudget = this.options.memoryBudget
     if (!memoryBudget || this.socketMemory) {

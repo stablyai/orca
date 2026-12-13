@@ -124,11 +124,22 @@ describe('attaching work to another agent’s item', () => {
     expect(store.get(uid)).toMatchObject({ status: 'needs_you', title: 'Ship it', doneMeans: null })
   })
 
-  it('still lets the owner link anyone’s worker, and its own worker start moves Needs you on', () => {
+  it('still lets the owner link anyone’s worker, moving unquestioned Needs you on while keeping an open ask', () => {
     const { store, uid } = itemNeedingYou()
     store.link(uid, [{ kind: 'dispatch', ref: 'ctx_helper' }], OWNER)
+    expect(store.get(uid)?.status).toBe('working')
+
+    store.set(
+      uid,
+      {
+        status: 'needs_you',
+        ask: { questions: [{ prompt: 'Ship now?', options: [{ label: 'Yes' }] }] }
+      },
+      OWNER
+    )
+    store.link(uid, [{ kind: 'dispatch', ref: 'ctx_helper_2' }], OWNER)
     expect(store.get(uid)?.status).toBe('needs_you')
     store.linkStartedWorker(uid, 'ctx_owner', OWNER)
-    expect(store.get(uid)?.status).toBe('working')
+    expect(store.get(uid)?.status).toBe('needs_you')
   })
 })

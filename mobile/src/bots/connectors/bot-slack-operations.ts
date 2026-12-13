@@ -3,15 +3,35 @@ import * as z from 'zod'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
   ConnectorBotSlackAppResponse,
+  ConnectorBotSlackPostAsResponse,
   ConnectorBotSlackStateResponse,
-  ConnectorSlackGrantResponse
+  ConnectorSlackGrantResponse,
+  sanitizeSlackRefusalDetail
 } from '../../../../src/shared/connector-bot-slack-contract'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
-const hostRefusal = z.looseObject({ ok: z.literal(false), error: z.string() })
+// `detail`: Slack's own reason for a refusal, from a host that sends it (capped and redacted).
+const hostRefusal = z
+  .looseObject({
+    ok: z.literal(false),
+    error: z.string(),
+    detail: z.string().optional().catch(undefined)
+  })
+  .transform((reply): { ok: false; error: string; detail?: string; [key: string]: unknown } => {
+    const detail =
+      reply.error === 'slack_refused' ? sanitizeSlackRefusalDetail(reply.detail) : undefined
+    if (detail !== undefined) {
+      return { ...reply, detail }
+    }
+    if (!('detail' in reply)) {
+      return reply
+    }
+    const { detail: _ignored, ...rest } = reply
+    return rest
+  })
 
 export const slackStateRead = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -30,7 +50,11 @@ export const slackStateRead = bindDeferredRpcOperation(
 )
 
 function slackWrite<
-  Method extends 'bots.slack.saveGrant' | 'bots.slack.setUpApp' | 'bots.slack.remove',
+  Method extends
+    | 'bots.slack.saveGrant'
+    | 'bots.slack.setUpApp'
+    | 'bots.slack.remove'
+    | 'bots.slack.setPostAs',
   Value extends z.ZodType
 >(method: Method, value: Value) {
   return bindDeferredRpcOperation(
@@ -51,12 +75,17 @@ export const slackSaveGrant = slackWrite('bots.slack.saveGrant', ConnectorSlackG
 export const slackSetUpApp = slackWrite('bots.slack.setUpApp', ConnectorBotSlackAppResponse)
 // The host's success carries no value, which JSON drops.
 export const slackRemove = slackWrite('bots.slack.remove', z.unknown().optional())
+// A cancel answers nothing; a change answers the install link its installer approves.
+export const slackSetPostAs = slackWrite(
+  'bots.slack.setPostAs',
+  ConnectorBotSlackPostAsResponse.optional()
+)
 
 /** One Slack write: the host's answer, or its error code; a host that can't be reached says so. */
 export async function slackCall<Answer extends { ok: true } | { ok: false; error: string }>(
   send: () => Promise<RpcResponse>,
   interpret: (reply: RpcResponse) => Answer
-): Promise<Answer | { ok: false; error: string }> {
+): Promise<Answer | { ok: false; error: string; detail?: string }> {
   try {
     return interpret(await send())
   } catch (error) {

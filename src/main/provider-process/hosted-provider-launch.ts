@@ -14,6 +14,7 @@ import type { DaemonEndpointIdentity } from '../daemon/protocol/daemon-hello-pro
 import { inspectMacProcessCodeIdentity } from '../daemon/executable-host/macos/daemon-mac-code-identity'
 import type { DirectoryEnumerationOutcome } from '../daemon/permissions/directory-enumeration-probe'
 import { sameDaemonIdentity } from '../daemon/transport/client/daemon-client-hello-handshake'
+import { launchProviderOwnerOnWorker } from './worker-provider-owner-launch'
 
 export type HostedCwdReporter = (verdict: {
   cwd: string
@@ -121,8 +122,12 @@ const HOSTED_START_BUDGET_MS = PROVIDER_BOOTSTRAP_DEADLINE_MS - OWNERSHIP_PROOF_
 
 async function connectedHost(route: ProviderHostRoute): Promise<DaemonClient | null> {
   try {
-    // A host still starting must not hold a chat past its bootstrap deadline; launch here instead.
-    const client = await withTimeout(route.getClient(), 1_000, null)
+    // Allow cold lazy relay startup to finish while staying well within the bootstrap budget.
+    const client = await withTimeout(
+      route.getClient(),
+      Math.min(5_000, Math.max(1_000, HOSTED_START_BUDGET_MS)),
+      null
+    )
     if (!client) {
       return null
     }
@@ -167,10 +172,19 @@ export async function launchProviderOwner(
   owner: DeferredProviderOwner,
   spec: ProviderSpawnSpec,
   route: ProviderHostRoute,
-  spawnHere: () => ChildProcess
+  spawnHere: () => ChildProcess,
+  allowWorkerFallback = false
 ): Promise<void> {
   const deadline = performance.now() + HOSTED_START_BUDGET_MS
   const remainingMs = (): number => Math.max(0, deadline - performance.now())
+  const launchFallback = (): void => {
+    if (allowWorkerFallback) {
+      // Reserve at least 1s for the off-main worker fallback even if the daemon burned its budget.
+      void launchProviderOwnerOnWorker(owner, spec, spawnHere, Math.max(remainingMs(), 1_000))
+    } else {
+      launchHere(owner, spawnHere)
+    }
+  }
   // Checks still running past the budget must not report a verdict the direct launch has outlived.
   const abandoned = (): boolean => owner.canceled || remainingMs() === 0
   // Connecting, signature and folder checks share the budget, so a slow host can't spend it all.
@@ -190,7 +204,7 @@ export async function launchProviderOwner(
     return
   }
   if (!client || !isCurrentHostedIdentity(client, identity)) {
-    launchHere(owner, spawnHere)
+    launchFallback()
     return
   }
   const listener = new ProviderOwnerListener()
@@ -241,7 +255,7 @@ export async function launchProviderOwner(
     if (attached || owner.canceled) {
       owner.fail(error instanceof Error ? error : new Error('Provider could not start'))
     } else {
-      launchHere(owner, spawnHere)
+      launchFallback()
     }
   }
 }

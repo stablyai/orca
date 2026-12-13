@@ -16,9 +16,11 @@ import {
   workspaceRouteParams
 } from '../navigation/workspace-execution-host'
 import type { MobileSessionPresentationModel } from './use-mobile-session-presentation'
+import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 
 export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentationModel) {
   const t = useMobileTranslation()
+  const hostUpdate = useHostUpdateToast()
   const executionHost = useWorkspaceExecutionHost()
   const {
     hostId,
@@ -93,7 +95,8 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     setSessionContentRowWidth((prev) => (prev === width ? prev : width))
   }, [])
 
-  const handlePanelTap = (tapped: Exclude<ActivePanel, null>) => {
+  // `params` say where a pushed panel opens; a docked one is told by its own state.
+  const handlePanelTap = (tapped: Exclude<ActivePanel, null>, params?: Record<string, string>) => {
     const action = resolvePanelAction({ canDock: canDockPanel, tapped, current: activePanel })
     if (action.kind === 'dock') {
       setActivePanel(action.next)
@@ -107,6 +110,7 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
         worktreeId,
         name: worktreeName || '',
         ...descriptor.params,
+        ...params,
         ...workspaceRouteParams(executionHost)
       }
     })
@@ -140,10 +144,7 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     }
     showToast(
       quickCommandsSupported === false
-        ? t(
-            'session.tabStrip.quickCommandsUpdateRequired',
-            'Desktop update required for quick commands'
-          )
+        ? hostUpdate
         : t(
             'session.tabStrip.checkingCapabilities',
             'Checking desktop capabilities — try again in a moment'

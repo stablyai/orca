@@ -1,6 +1,7 @@
 // A mascot as a bot shows it: its SVG on the bot's tile color (on a dark color, with the light rim) and wearing
-// its outfit. The SVGs ship with the page, so a new color is built in the same render; an outfit's art is read
-// the first time it is worn, and the picture shows the mascot without it until then.
+// its outfit. Mascot SVGs are fetched on demand from their asset URLs only when recoloring or redrawing a face,
+// keeping the ~250 KB raw SVG set out of the initial renderer boot bundle.
+import { useSyncExternalStore } from 'react'
 import { BOT_MASCOT_IDS, type BotMascotId } from '../../../../shared/bot-avatar'
 import {
   DEFAULT_BOT_AVATAR_COLOR,
@@ -9,18 +10,85 @@ import {
 import { BOT_AVATAR_OUTFITS, type BotAvatarOutfit } from '../../../../shared/bots/bot-avatar-outfit'
 import { BOT_MASCOT_URLS } from './bot-mascots'
 import {
+  getBotOutfitSheetUrl,
   useBotOutfitLargeArt,
   useBotOutfitLayers,
   type BotOutfitLargeArt,
   type BotOutfitLayer,
-  type BotOutfitLayers
+  type BotOutfitLayers,
+  type BotOutfitSprite
 } from './bot-outfit-art'
 
-const MASCOT_SVGS = import.meta.glob<string>('../../../../shared/bot-mascots/*.svg', {
-  query: '?raw',
-  import: 'default',
-  eager: true
-})
+type MascotSvgEntry = {
+  value: string | undefined
+  pending: Promise<string | null> | null
+  listeners: Set<() => void>
+  subscribe: (listener: () => void) => () => void
+  getSnapshot: () => string | undefined
+}
+
+const mascotSvgEntries = new Map<BotMascotId, MascotSvgEntry>()
+
+function mascotSvgEntry(id: BotMascotId): MascotSvgEntry {
+  let entry = mascotSvgEntries.get(id)
+  if (!entry) {
+    const listeners = new Set<() => void>()
+    const created: MascotSvgEntry = {
+      value: undefined,
+      pending: null,
+      listeners,
+      subscribe: (listener) => {
+        listeners.add(listener)
+        if (created.value === undefined) {
+          void loadRawMascotSvg(id)
+        }
+        return () => {
+          listeners.delete(listener)
+        }
+      },
+      getSnapshot: () => created.value
+    }
+    entry = created
+    mascotSvgEntries.set(id, entry)
+  }
+  return entry
+}
+
+function loadRawMascotSvg(id: BotMascotId): Promise<string | null> {
+  const entry = mascotSvgEntry(id)
+  if (entry.value !== undefined) {
+    return Promise.resolve(entry.value)
+  }
+  if (!entry.pending) {
+    const url = BOT_MASCOT_URLS[id]
+    entry.pending = fetch(url)
+      .then((res) => (res.ok ? res.text() : null))
+      .catch(() => null)
+      .then((svg) => {
+        entry.pending = null
+        if (svg) {
+          entry.value = svg
+          for (const listener of entry.listeners) {
+            listener()
+          }
+        }
+        return svg
+      })
+  }
+  return entry.pending
+}
+
+const NOOP_SUBSCRIBE = () => () => {}
+const NO_SVG = () => undefined
+
+function useRawMascotSvg(id: BotMascotId | null, needed: boolean): string | undefined {
+  const entry = id && needed ? mascotSvgEntry(id) : null
+  return useSyncExternalStore(
+    entry ? entry.subscribe : NOOP_SUBSCRIBE,
+    entry ? entry.getSnapshot : NO_SVG,
+    NO_SVG
+  )
+}
 
 /** The SVG drawn on `color`; the mascots read their background and rim from these defaults. */
 export function recolorMascotSvg(svg: string, color: string): string {
@@ -54,23 +122,36 @@ export function faceMascotSvg(svg: string, outfit: BotOutfitLayer): string {
     : trimmed
 }
 
-function artSrc(art: string): string {
-  return `data:image/webp;base64,${art}`
+/** The mascot's SVG on `color` (null: its own sky blue), with the face `outfit` redraws, if any. */
+export async function readBotMascotSvg(
+  id: BotMascotId,
+  color: string | null,
+  outfit?: BotOutfitLayer
+): Promise<string | null> {
+  const svg = await loadRawMascotSvg(id)
+  if (!svg) {
+    return null
+  }
+  const tiled = color ? recolorMascotSvg(svg, color) : svg
+  return outfit ? faceMascotSvg(tiled, outfit) : tiled
 }
 
 /** Which bake of an outfit's art a picture draws: small for a sidebar row or chat (up to about 48 px),
  *  large for the picker and other big pictures. */
 export type BotPictureSize = 'small' | 'large'
 
-/** An outfit's art as its own image over the picture, at x, y, width, height of the 128 px tile. */
-export type BotOutfitArt = { src: string; at: readonly [number, number, number, number] }
+/** An outfit's art as its own sprite slice over the picture, at x, y, width, height of the 128 px tile. */
+export type BotOutfitArt = {
+  sprite: BotOutfitSprite
+  at: readonly [number, number, number, number]
+}
 
 /** A mascot's picture in two layers, so a new tile color redraws only the mascot, never the outfit's art. */
 export type BotMascotLook = { src: string; outfit: BotOutfitArt | null }
 
 /** A picker tile's layers: the mascot's bitmap on the tile color (`face`, the bitmap of the mascot the
  *  outfit redraws, the eyes looking down), then the outfit's art over it. */
-export type BotMascotTileLook = { face: string | null; outfit: BotOutfitArt | null }
+export type BotMascotTileLook = { face: BotOutfitSprite | null; outfit: BotOutfitArt | null }
 
 // Bounded, since dragging the custom color makes a new one per step; an evicted entry is rebuilt on its next read.
 const MAX_CACHED = 300
@@ -101,18 +182,21 @@ function svgSrc(svg: string): string {
 // Each picture is built once per mascot, color and outfit, inside the cache miss.
 function pictureSrc(
   id: BotMascotId,
+  rawSvg: string | undefined,
   color: string | null,
   key: string,
   build: (svg: string) => string
 ): string {
-  return cached(pictures, `${id}|${color ?? ''}|${key}`, () => {
-    const svg = MASCOT_SVGS[`../../../../shared/bot-mascots/${id}.svg`]
-    return svg ? svgSrc(build(color ? recolorMascotSvg(svg, color) : svg)) : BOT_MASCOT_URLS[id]
-  })
+  if (!rawSvg) {
+    return BOT_MASCOT_URLS[id]
+  }
+  return cached(pictures, `${id}|${color ?? ''}|${key}`, () =>
+    svgSrc(build(color ? recolorMascotSvg(rawSvg, color) : rawSvg))
+  )
 }
 
-function plainSrc(id: BotMascotId, color: string | null): string {
-  return color ? pictureSrc(id, color, '', (svg) => svg) : BOT_MASCOT_URLS[id]
+function plainSrc(id: BotMascotId, rawSvg: string | undefined, color: string | null): string {
+  return color ? pictureSrc(id, rawSvg, color, '', (svg) => svg) : BOT_MASCOT_URLS[id]
 }
 
 // What `id` wears at `size`. A large picture wears nothing until its large art has arrived, so it never
@@ -124,11 +208,11 @@ function wornLayer(
   largeArt: BotOutfitLargeArt | null | undefined,
   size: BotPictureSize
 ): BotOutfitLayer | undefined {
-  const layer = outfit && layers ? layers[id] : undefined
-  return size === 'large' && !largeArt?.[id] ? undefined : layer
+  const layer = outfit && layers ? layers.layers[id] : undefined
+  return size === 'large' && !largeArt?.layers[id] ? undefined : layer
 }
 
-const faces = new Map<string, string>()
+const faces = new Map<string, BotOutfitSprite>()
 
 // No mascot SVG is built here, so dragging the color builds none and the picker draws no SVG blur.
 function tileLook(
@@ -139,19 +223,27 @@ function tileLook(
   size: BotPictureSize
 ): BotMascotTileLook {
   const layer = wornLayer(id, outfit, layers, largeArt, size)
-  if (!layer) {
+  const sheet = outfit ? getBotOutfitSheetUrl(outfit, size) : undefined
+  if (!layer || !layers || !sheet) {
     return { face: null, outfit: null }
   }
-  const large = size === 'large' ? largeArt?.[id] : undefined
+  const large = size === 'large' ? largeArt?.layers[id] : undefined
+  const sheetSize = size === 'large' && largeArt ? largeArt.sheet : layers.sheet
+  const rect = large ? large.rect : layer.rect
   const image = cached(
     arts,
     `${id}|${outfit}|${size}`,
-    () => ({ src: artSrc(large ? large.art : layer.art), at: layer.at }),
+    () => ({ sprite: { sheet, sheetSize, rect }, at: layer.at }),
     MAX_OUTFIT_ART
   )
-  const faceArt = large ? large.faceArt : layer.faceArt
-  const face = faceArt
-    ? cached(faces, `${id}|${outfit}|${size}`, () => artSrc(faceArt), MAX_OUTFIT_ART)
+  const faceRect = large ? large.faceRect : layer.faceRect
+  const face = faceRect
+    ? cached(
+        faces,
+        `${id}|${outfit}|${size}`,
+        () => ({ sheet, sheetSize, rect: faceRect }),
+        MAX_OUTFIT_ART
+      )
     : null
   return { face, outfit: image }
 }
@@ -184,13 +276,14 @@ export function useBotMascotLayers(
   const layers = useBotOutfitLayers(worn)
   const largeArt = useBotOutfitLargeArt(worn, size === 'large')
   const tile = tileColor(color)
+  const layer = id ? wornLayer(id, worn, layers, largeArt, size) : undefined
+  const rawSvg = useRawMascotSvg(id, Boolean(tile || layer?.face))
   if (!id) {
     return null
   }
-  const layer = wornLayer(id, worn, layers, largeArt, size)
   const src = layer?.face
-    ? pictureSrc(id, tile, `${worn}|faced`, (svg) => faceMascotSvg(svg, layer))
-    : plainSrc(id, tile)
+    ? pictureSrc(id, rawSvg, tile, `${worn}|faced`, (svg) => faceMascotSvg(svg, layer))
+    : plainSrc(id, rawSvg, tile)
   return { src, outfit: tileLook(id, worn, layers, largeArt, size).outfit }
 }
 
@@ -203,7 +296,7 @@ export function useBotMascotLook(
 ): BotMascotLook {
   return (
     useBotMascotLayers(id, color, outfit, size) ?? {
-      src: plainSrc(id, tileColor(color)),
+      src: BOT_MASCOT_URLS[id],
       outfit: null
     }
   )

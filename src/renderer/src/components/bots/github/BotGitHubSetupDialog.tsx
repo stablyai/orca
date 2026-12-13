@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { ExternalLink, Loader2, Lock } from 'lucide-react'
+import { Loader2, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { Button } from '@/components/ui/button'
@@ -17,9 +17,11 @@ import {
 } from '@/lib/bot-github-install-record'
 import { readBots, updateBot } from '@/lib/bot-catalog'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
-import { cancelConnectorConnect, useResumeAfterConnect } from '@/lib/connector-connect-state'
-import { botGitHubSetupStep } from './github-setup-step'
+import { cancelConnectorConnect } from '@/lib/connector-connect-state'
+import { useResumeAfterConnect } from '@/lib/use-resume-after-connect'
+import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import { BotHostSignInButton } from '../BotHostSignInButton'
+import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 import { useBotHostLabel } from '../use-bot-host-label'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -29,32 +31,25 @@ import {
 import { signedOutHere } from '../bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { botErrorMessage } from '../bot-presentation'
-import { BotWhoCanAskList } from '../BotWhoCanAskList'
 import {
   OrcaCloudSignInDialogBody,
   OrcaCloudSignInGate,
   orcaCloudSignInReason
 } from '../orca-cloud-sign-in'
-import {
-  ConnectWaiting,
-  ConnectorSetupHeader,
-  SignedInAs,
-  connectorSetupFor
-} from '../connector-connect-parts'
+import { ConnectWaiting, ConnectorSetupHeader, connectorSetupFor } from '../connector-connect-parts'
 import { useConfirmConnectorSignOut } from '../connector-sign-out-confirm'
-import { botGitHubErrorMessage, gitHubPushesAs } from './bot-github-copy'
+import { botGitHubErrorMessage, gitHubInstallMessage, gitHubPushesAs } from './bot-github-copy'
 import { GitHubTryItPreview } from './GitHubTryItPreview'
-import { useGitHubWhoCanAsk } from './use-github-who-can-ask'
+import { GitHubLinkedPeople } from './GitHubLinkedPeople'
+import { GitHubSetupCorner, GitHubSignedInLine } from './github-setup-header'
+import { botGitHubSetupStep } from './github-setup-step'
 import {
   GitHubFinishInBrowser,
+  GitHubInstallBrowserPicker,
   GitHubInstalledRepositories,
+  useGitHubInstallDismiss,
   useGitHubInstallTrip
 } from './github-install-trip'
-
-/** Once linked and installed, the owner picks who may ask the bot on GitHub. */
-function LinkedPeople({ bot }: { bot: Bot }): React.JSX.Element {
-  return <BotWhoCanAskList bot={bot} service={useGitHubWhoCanAsk(bot.hostId, true)} />
-}
 
 const GITHUB = { id: 'github', Icon: GitHubIcon } as const
 
@@ -62,13 +57,13 @@ function BotGitHubSetupFlow({
   bot,
   record,
   title,
-  onClose
+  onSignInStart
 }: {
   bot: Bot
   record: GitHubInstallRecord
   /** The dialog's title while setting up; done says the bot is on GitHub. */
   title: string
-  onClose: () => void
+  onSignInStart: (attempt: Promise<void>) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const view = useBotGitHub(bot.hostId)
@@ -84,8 +79,7 @@ function BotGitHubSetupFlow({
     }
   })
   const connect = signIn.connect
-  const githubAwait = useGitHubAwait(bot.hostId)
-  const awaiting = githubAwait === 'checking'
+  const awaiting = useGitHubAwait(bot.hostId) === 'checking'
   const [saving, setSaving] = useState(false)
   // A bot already on GitHub is done, unless a fresh sign-in needs its identity shown first.
   const on = record.turnedOn || (bot.github !== null && connect.status === 'idle')
@@ -114,9 +108,9 @@ function BotGitHubSetupFlow({
     }
   }
 
-  const closeButton = (
-    <Button variant="ghost" onClick={onClose}>
-      {t('bots.github.setup.close', 'Close')}
+  const cancelButton = (
+    <Button variant="outline" onClick={closeGitHubInstall}>
+      {t('bots.github.setup.cancel', 'Cancel')}
     </Button>
   )
   const intlLocale = useIntlLocale()
@@ -124,7 +118,7 @@ function BotGitHubSetupFlow({
   // Only the login shown, on a cloud that links several; an older one unlinks its one link.
   const userId = view.status === 'ready' && view.github.accounts ? logins[0]?.userId : undefined
   const signedIn = (login: string): React.JSX.Element => (
-    <SignedInAs
+    <GitHubSignedInLine
       who={
         logins.length > 1
           ? new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
@@ -132,6 +126,7 @@ function BotGitHubSetupFlow({
             )
           : `@${login}`
       }
+      // Several linked logins are each the owner, so none is "not you".
       onNotYou={
         logins.length > 1
           ? null
@@ -169,8 +164,13 @@ function BotGitHubSetupFlow({
       <OrcaCloudSignInDialogBody
         title={title}
         reason={orcaCloudSignInReason('github')}
-        onCancel={onClose}
+        onCancel={closeGitHubInstall}
         onSignedIn={() => refreshBotGitHub(bot.hostId)}
+        onSignInStart={onSignInStart}
+        // A trip to GitHub still followed keeps its Minimize; otherwise Cancel is the way out.
+        corner={
+          record.waiting ? <GitHubSetupCorner minimize onEnd={closeGitHubInstall} /> : undefined
+        }
       />
     )
   }
@@ -188,6 +188,20 @@ function BotGitHubSetupFlow({
       intro={connectorSetupFor(bot, hostName)}
       line={signedInStep ? signedIn(step.login) : undefined}
       done={step.kind === 'done'}
+      bare
+      corner={
+        <GitHubSetupCorner
+          minimize={
+            step.kind === 'connect' ||
+            step.kind === 'waiting' ||
+            step.kind === 'install' ||
+            // Still following a trip to GitHub (Orca's browser or the system one): × must not drop it.
+            record.waiting ||
+            awaiting
+          }
+          onEnd={closeGitHubInstall}
+        />
+      }
     />
   )
   const body = ((): React.JSX.Element => {
@@ -206,9 +220,15 @@ function BotGitHubSetupFlow({
               {botGitHubErrorMessage(step.code, hostName)}
             </p>
             <DialogFooter>
-              {closeButton}
+              {step.code === 'github_off' ? (
+                <Button variant="outline" onClick={closeGitHubInstall}>
+                  {t('bots.github.setup.close', 'Close')}
+                </Button>
+              ) : (
+                cancelButton
+              )}
               {step.code === BOT_SLACK_DESKTOP_ERRORS.signedOut ? (
-                <BotHostSignInButton bot={bot} onClose={onClose} />
+                <BotHostSignInButton bot={bot} onClose={closeGitHubInstall} />
               ) : step.code === 'github_off' ? null : (
                 <Button onClick={() => void refreshBotGitHub(bot.hostId)}>
                   {t('bots.github.setup.retry', 'Try again')}
@@ -240,11 +260,19 @@ function BotGitHubSetupFlow({
               </p>
             ) : null}
             <DialogFooter>
-              {closeButton}
-              <Button autoFocus onClick={() => void signIn.start({ bot })}>
-                {t('bots.github.connect.button', 'Connect GitHub')}
-                <ExternalLink />
-              </Button>
+              {cancelButton}
+              <ConnectorPageBrowserPicker
+                bot={bot}
+                service="GitHub"
+                label={t('bots.github.connect.button', 'Connect GitHub')}
+                choices={connectorBrowserChoices('loopback', {
+                  hostId: bot.hostId,
+                  pairedFallback: true
+                })}
+                onChoose={(destination) => void signIn.start({ bot, destination })}
+                disabled={connect.status === 'waiting'}
+                className="w-auto"
+              />
             </DialogFooter>
           </div>
         )
@@ -258,17 +286,7 @@ function BotGitHubSetupFlow({
       case 'install':
         return (
           <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              {step.requested
-                ? t(
-                    'bots.github.connect.requested',
-                    'An owner of the organization has been asked to approve the Orca app.'
-                  )
-                : t(
-                    'bots.github.connect.notInstalled',
-                    'The Orca app is not on any of your repositories yet.'
-                  )}
-            </p>
+            <p className="text-sm text-muted-foreground">{gitHubInstallMessage(step)}</p>
             {trip.inSystemBrowser ? (
               <GitHubFinishInBrowser trip={trip} url={step.installUrl} />
             ) : awaiting ? (
@@ -281,14 +299,13 @@ function BotGitHubSetupFlow({
               </p>
             ) : null}
             <DialogFooter>
-              {closeButton}
-              <Button
-                variant={step.requested ? 'outline' : 'default'}
-                onClick={() => trip.open(step.installUrl, [])}
-              >
-                {t('bots.github.setup.install', 'Install the Orca app')}
-                <ExternalLink />
-              </Button>
+              {cancelButton}
+              <GitHubInstallBrowserPicker
+                trip={trip}
+                url={step.installUrl}
+                before={[]}
+                label={t('bots.github.setup.installApp', 'Install app')}
+              />
             </DialogFooter>
           </div>
         )
@@ -296,13 +313,13 @@ function BotGitHubSetupFlow({
         return (
           <div className="space-y-4">
             {installed(step)}
-            <div>
-              <LinkedPeople bot={bot} />
-            </div>
+            <section>
+              <GitHubLinkedPeople bot={bot} />
+            </section>
             <DialogFooter>
-              {closeButton}
-              <Button autoFocus disabled={saving} onClick={() => void turnOn()}>
-                {t('bots.github.connect.turnOn', 'Turn on {{name}}', { name: bot.name })}
+              {cancelButton}
+              <Button disabled={saving} onClick={() => void turnOn()}>
+                {t('bots.github.setup.add', 'Add')}
               </Button>
             </DialogFooter>
           </div>
@@ -327,9 +344,7 @@ function BotGitHubSetupFlow({
                   {t('bots.github.setup.retry', 'Try again')}
                 </Button>
               ) : null}
-              <Button autoFocus onClick={onClose}>
-                {t('bots.github.setup.finish', 'Done')}
-              </Button>
+              <Button onClick={closeGitHubInstall}>{t('bots.github.setup.finish', 'Done')}</Button>
             </DialogFooter>
           </div>
         )
@@ -354,29 +369,44 @@ export function BotGitHubSetupDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const open = record.surface === 'dialog'
+  const { dismiss, ...orcaSignIn } = useGitHubInstallDismiss(record)
   const title = record.wasOn
     ? t('bots.github.setup.titleOn', '{{name}} in GitHub', { name: bot.name })
-    : t('bots.github.setup.title', 'Add {{name}} to GitHub', { name: bot.name })
+    : t('bots.github.setup.addTitle', 'Add {{name}}', { name: bot.name })
   return (
-    // The corner button, Escape and a click outside minimize; Close, Done and the pill's ✕ end setup.
-    <Dialog open={open} onOpenChange={(next) => (next ? undefined : minimizeGitHubInstall())}>
+    <Dialog open={open} onOpenChange={(next) => (next ? undefined : dismiss())}>
       {/* It ends on who signed in and who gets access: a trust decision. */}
-      <DialogContent surface="security" closeButtonVariant="minimize" className="sm:max-w-lg">
+      <DialogContent
+        surface="security"
+        size="form"
+        showCloseButton={false}
+        className="sm:max-w-[440px]"
+        // Focus lands on the dialog, not a button, so a mouse-opened dialog shows no focus ring.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          if (event.currentTarget instanceof HTMLElement) {
+            event.currentTarget.focus()
+          }
+        }}
+      >
         {open ? (
-          <OrcaCloudSignInGate
-            hostId={bot.hostId}
-            title={title}
-            reason={orcaCloudSignInReason('github')}
-            onCancel={closeGitHubInstall}
-            resume={() => refreshBotGitHub(bot.hostId)}
-          >
-            <BotGitHubSetupFlow
-              bot={bot}
-              record={record}
+          <div className="flex min-w-0 flex-col gap-4">
+            <OrcaCloudSignInGate
+              {...orcaSignIn}
+              hostId={bot.hostId}
               title={title}
-              onClose={closeGitHubInstall}
-            />
-          </OrcaCloudSignInGate>
+              reason={orcaCloudSignInReason('github')}
+              onCancel={closeGitHubInstall}
+              resume={() => refreshBotGitHub(bot.hostId)}
+              corner={
+                record.waiting ? (
+                  <GitHubSetupCorner minimize onEnd={closeGitHubInstall} />
+                ) : undefined
+              }
+            >
+              <BotGitHubSetupFlow bot={bot} record={record} title={title} {...orcaSignIn} />
+            </OrcaCloudSignInGate>
+          </div>
         ) : null}
       </DialogContent>
     </Dialog>

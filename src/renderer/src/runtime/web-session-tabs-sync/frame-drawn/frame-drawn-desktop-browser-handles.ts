@@ -7,7 +7,7 @@ import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from '../sta
 import { writableWebSessionTabsRecord } from '../snapshots/state-equality-core'
 import { isReadyBrowserTab } from '../tab-projection/terminal-surfaces'
 
-/** Client-hosted pages never enter server layout. Adopt only their staged handles from session.tabs as landing proof; frames retain tab ownership (L282). */
+/** Frames own client-hosted tabs; session.tabs gives their pages the placement: a staged handle's landing, or a handle for a page the frame drew without one (L282). */
 export function adoptFrameDrawnClientHostedBrowserHandles(
   state: WebSessionTabsSyncState,
   snapshot: RuntimeMobileSessionTabsResult,
@@ -23,13 +23,12 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
     if (!isReadyBrowserTab(tab) || tab.placement?.kind !== 'client') {
       continue
     }
-    const existing = findBrowserWorkspaceForRemotePage(
-      state,
-      worktreeId,
-      environmentId,
-      tab.browserPageId
-    )
-    if (!existing || handles[existing.page.id]?.staged !== true) {
+    // A frame names its page by the server's id, so a page it drew has no handle to match by.
+    const pageId =
+      findBrowserWorkspaceForRemotePage(state, worktreeId, environmentId, tab.browserPageId)?.page
+        .id ?? framePageId(state, worktreeId, tab.browserPageId)
+    const handle = pageId ? handles[pageId] : undefined
+    if (!pageId || (handle && handle.staged !== true)) {
       continue
     }
     if (handles === state.remoteBrowserPageHandlesByPageId) {
@@ -39,9 +38,9 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
         batchContext
       )
     }
-    annotateBrowserPageHandles(handles, [existing.page.id])
-    handles[existing.page.id] = {
-      ...handles[existing.page.id],
+    annotateBrowserPageHandles(handles, [pageId])
+    handles[pageId] = {
+      ...handle,
       staged: undefined,
       environmentId,
       remotePageId: tab.browserPageId,
@@ -56,4 +55,16 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
   return handles === state.remoteBrowserPageHandlesByPageId
     ? {}
     : { remoteBrowserPageHandlesByPageId: handles }
+}
+
+function framePageId(
+  state: WebSessionTabsSyncState,
+  worktreeId: string,
+  pageId: string
+): string | null {
+  return (state.browserTabsByWorktree[worktreeId] ?? []).some((workspace) =>
+    (state.browserPagesByWorkspace[workspace.id] ?? []).some((page) => page.id === pageId)
+  )
+    ? pageId
+    : null
 }

@@ -4,9 +4,8 @@ import { useWorktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AppState } from '@/store/types'
-import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
+import type { ChecksPanelHostTarget } from '@/lib/source-control/review/pull-request-tab'
 import { selectReviewRepositoryForWorkspace } from '@/store/slices/hosted-review/workspace-review-repository'
-import { useChecksPanelTerminalWorktree } from '../refresh/use-checks-panel-terminal-worktree'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { readDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -31,37 +30,31 @@ import {
   type ChecksPanelGitStatusSnapshot
 } from '../refresh/checks-panel-git-status-snapshot'
 import type { ChecksAgentComposerState, HostedReviewCreationSnapshot } from './panel-state-types'
+import { appStoreActions } from '@/store/actions'
 
-export function useChecksPanelControllerState() {
-  // The sidebar remains mounted while closed; stop hidden checks/comments/cwd polling.
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
-  const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
-  const isPanelVisible = rightSidebarOpen && rightSidebarTab === 'checks'
+const EMPTY_CHECKS: PRCheckDetail[] = []
+const EMPTY_COMMENTS: PRComment[] = []
 
-  // Follow terminal cwd across worktrees/stacks, falling back to sidebar selection.
-  const defaultActiveWorktree = useActiveWorktree()
-  const { worktree: activeWorktree } = useChecksPanelTerminalWorktree({
-    defaultActiveWorktree,
-    isPanelVisible
-  })
-  const activeWorktreeId = activeWorktree?.id ?? null
+export type { ChecksPanelHostTarget }
+
+export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
+  const { rightSidebarOpen, rightSidebarTab, isPanelVisible, activeWorktree, activeWorktreeId } =
+    target
   const repo = useAppStore((s) => selectReviewRepositoryForWorkspace(s, activeWorktree))
   const activeConnectionId = activeWorktreeId
     ? (getConnectionId(activeWorktreeId) ?? repo?.connectionId ?? null)
     : null
   const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
-  const updateRepo = useAppStore((s) => s.updateRepo)
-  const fetchPRForBranch = useAppStore((s) => s.fetchPRForBranch)
-  const fetchHostedReviewForBranch = useAppStore((s) => s.fetchHostedReviewForBranch)
-  const expireGitHubPRRefreshState = useAppStore((s) => s.expireGitHubPRRefreshState)
-  const getHostedReviewCreationEligibility = useAppStore(
-    (s) => s.getHostedReviewCreationEligibility
-  )
-  const createHostedReview = useAppStore((s) => s.createHostedReview)
-  const createStackedHostedReview = useAppStore((s) => s.createStackedHostedReview)
-  const enqueueGitHubPRRefresh = useAppStore((s) => s.enqueueGitHubPRRefresh)
+  const updateSettings = appStoreActions.updateSettings
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
+  const updateRepo = appStoreActions.updateRepo
+  const fetchPRForBranch = appStoreActions.fetchPRForBranch
+  const fetchHostedReviewForBranch = appStoreActions.fetchHostedReviewForBranch
+  const expireGitHubPRRefreshState = appStoreActions.expireGitHubPRRefreshState
+  const getHostedReviewCreationEligibility = appStoreActions.getHostedReviewCreationEligibility
+  const createHostedReview = appStoreActions.createHostedReview
+  const createStackedHostedReview = appStoreActions.createStackedHostedReview
+  const enqueueGitHubPRRefresh = appStoreActions.enqueueGitHubPRRefresh
   const conflictOperation = useAppStore((s) =>
     activeWorktreeId ? (s.gitConflictOperationByWorktree[activeWorktreeId] ?? 'unknown') : 'unknown'
   )
@@ -72,33 +65,34 @@ export function useChecksPanelControllerState() {
     activeWorktreeId ? s.remoteStatusesByWorktree[activeWorktreeId] : undefined
   )
   const isRemoteOperationActive = useAppStore((s) => s.isRemoteOperationActive)
-  const pushBranch = useAppStore((s) => s.pushBranch)
-  const syncBranch = useAppStore((s) => s.syncBranch)
-  const fetchUpstreamStatus = useAppStore((s) => s.fetchUpstreamStatus)
-  const setRightSidebarOpen = useAppStore((s) => s.setRightSidebarOpen)
-  const setRightSidebarTab = useAppStore((s) => s.setRightSidebarTab)
-  const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
-  const updateWorktreeGitIdentity = useAppStore((s) => s.updateWorktreeGitIdentity)
-  const openModal = useAppStore((s) => s.openModal)
+  const pushBranch = appStoreActions.pushBranch
+  const syncBranch = appStoreActions.syncBranch
+  const fetchUpstreamStatus = appStoreActions.fetchUpstreamStatus
+  const setRightSidebarOpen = appStoreActions.setRightSidebarOpen
+  const setRightSidebarTab = appStoreActions.setRightSidebarTab
+  const updateWorktreeMeta = appStoreActions.updateWorktreeMeta
+  const updateWorktreeGitIdentity = appStoreActions.updateWorktreeGitIdentity
+  const openModal = appStoreActions.openModal
 
-  const fetchPRChecks = useAppStore((s) => s.fetchPRChecks)
-  const fetchPRCheckDetails = useAppStore((s) => s.fetchPRCheckDetails)
-  const fetchPRComments = useAppStore((s) => s.fetchPRComments)
-  const addPRConversationComment = useAppStore((s) => s.addPRConversationComment)
-  const addPRReviewCommentReply = useAppStore((s) => s.addPRReviewCommentReply)
-  const setPRCommentReaction = useAppStore((s) => s.setPRCommentReaction)
-  const resolveReviewThread = useAppStore((s) => s.resolveReviewThread)
+  const fetchPRChecks = appStoreActions.fetchPRChecks
+  const fetchPRCheckDetails = appStoreActions.fetchPRCheckDetails
+  const fetchPRComments = appStoreActions.readPRComments
+  const addPRConversationComment = appStoreActions.addPRConversationComment
+  const addPRReviewCommentReply = appStoreActions.addPRReviewCommentReply
+  const setPRCommentReaction = appStoreActions.setPRCommentReaction
+  const resolveReviewThread = appStoreActions.resolveReviewThread
   const detectedAgentIds = useAppStore((s) =>
     activeWorktreeId ? readDetectedAgentsForWorktree(s, activeWorktreeId) : s.detectedAgentIds
   )
 
-  const [checks, setChecksState] = useState<PRCheckDetail[]>([])
+  const [checksState, setChecksState] = useState<PRCheckDetail[] | null>(null)
+  const checks = checksState ?? EMPTY_CHECKS
   // The GitLab parent pipeline from the same reply as its jobs; every other checks write clears it.
   const [gitLabPipelineCheck, setGitLabPipelineCheck] = useState<PRCheckDetail | null>(null)
   // Distinguish failed reads from No checks configured.
   const [checksError, setChecksError] = useState<string | null>(null)
   const setChecks = useCallback(
-    (next: SetStateAction<PRCheckDetail[]>, pipelineCheck: PRCheckDetail | null = null) => {
+    (next: PRCheckDetail[] | null, pipelineCheck: PRCheckDetail | null = null) => {
       setChecksError(null)
       setChecksState(next)
       setGitLabPipelineCheck(pipelineCheck)
@@ -106,11 +100,22 @@ export function useChecksPanelControllerState() {
     []
   )
   const [checksLoading, setChecksLoading] = useState(false)
-  const [comments, setCommentsState] = useState<PRComment[]>([])
-  const [commentsError, setCommentsError] = useState<string | null>(null)
-  const setComments = useCallback((next: SetStateAction<PRComment[]>) => {
-    setCommentsError(null)
-    setCommentsState(next)
+  const [{ data: commentsState, error: commentsError }, setCommentsRead] = useState<{
+    data: PRComment[] | null | undefined
+    error: string | null
+  }>({ data: undefined, error: null })
+  const comments = commentsState ?? EMPTY_COMMENTS
+  const setCommentsError = useCallback((error: string | null) => {
+    setCommentsRead((current) => (current.error === error ? current : { ...current, error }))
+  }, [])
+  const setComments = useCallback((next: SetStateAction<PRComment[]> | null | undefined) => {
+    setCommentsRead((current) => {
+      if (typeof next !== 'function') {
+        return { data: next, error: null }
+      }
+      const data = next(current.data ?? EMPTY_COMMENTS)
+      return current.data == null && data.length === 0 ? current : { data, error: null }
+    })
   }, [])
   const [commentsLoading, setCommentsLoading] = useState(false)
   const commentsRef = useRef<PRComment[]>([])
@@ -179,11 +184,10 @@ export function useChecksPanelControllerState() {
   const conflictSummaryRefreshKeyRef = useRef<string | null>(null)
   commentsRef.current = comments
   const prGenerationRecords = useAppStore((s) => s.pullRequestGenerationRecords)
-  const allocatePullRequestGenerationRequestId = useAppStore(
-    (s) => s.allocatePullRequestGenerationRequestId
-  )
-  const setPullRequestGenerationRecord = useAppStore((s) => s.setPullRequestGenerationRecord)
-  const updatePullRequestGenerationRecord = useAppStore((s) => s.updatePullRequestGenerationRecord)
+  const allocatePullRequestGenerationRequestId =
+    appStoreActions.allocatePullRequestGenerationRequestId
+  const setPullRequestGenerationRecord = appStoreActions.setPullRequestGenerationRecord
+  const updatePullRequestGenerationRecord = appStoreActions.updatePullRequestGenerationRecord
 
   const saveLaunchActionDefault = useCallback(
     async (
@@ -304,6 +308,7 @@ export function useChecksPanelControllerState() {
     resolveReviewThread,
     detectedAgentIds,
     checks,
+    checksLoaded: checksState !== null,
     gitLabPipelineCheck,
     setChecks,
     checksLoading,
@@ -311,6 +316,8 @@ export function useChecksPanelControllerState() {
     checksError,
     setChecksError,
     comments,
+    commentsLoaded: commentsState != null,
+    commentsUnavailable: commentsState === null,
     setComments,
     commentsError,
     setCommentsError,
