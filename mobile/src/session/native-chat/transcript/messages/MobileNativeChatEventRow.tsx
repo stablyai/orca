@@ -31,10 +31,12 @@ export type MobileNativeChatEventBadge = WorkerActivityBadge | 'running' | 'fail
 /** The row's mark with its state in a badge at the bottom right: a spinner while it runs, a red ✕ when it failed. */
 export function MobileNativeChatEventIcon({
   children,
-  badge
+  badge,
+  staticWorkingBadge = false
 }: {
   children: ReactNode
   badge?: MobileNativeChatEventBadge | null
+  staticWorkingBadge?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -44,7 +46,11 @@ export function MobileNativeChatEventIcon({
       {badge ? (
         <View style={styles.badge} testID={`event-badge-${badge}`} aria-hidden>
           {badge === 'running' || badge === 'working' ? (
-            <WorkingRing size={BADGE_SPINNER_SIZE} />
+            staticWorkingBadge ? (
+              <View style={styles.workingDot} />
+            ) : (
+              <WorkingRing size={BADGE_SPINNER_SIZE} />
+            )
           ) : badge === 'idle' ? (
             <View style={styles.idle} />
           ) : badge === 'coordinator' ? (
@@ -68,6 +74,7 @@ export function MobileNativeChatEventIcon({
 export function MobileNativeChatEventRow({
   icon,
   badge,
+  staticWorkingBadge = false,
   children,
   preview,
   label,
@@ -84,6 +91,8 @@ export function MobileNativeChatEventRow({
   icon: ReactNode
   /** Its state on the mark; VoiceOver hears it with the row's words. */
   badge?: MobileNativeChatEventBadge | null
+  /** Render a static amber dot instead of a spinner for running/working badges. */
+  staticWorkingBadge?: boolean
   /** The row's words: the name in primary text, the rest muted; given whether its details are open. */
   children: ReactNode | ((open: boolean) => ReactNode)
   /** Muted words after the chevron, cut first; large text moves them into the details; given whether the details are open. */
@@ -159,7 +168,9 @@ export function MobileNativeChatEventRow({
           accessibilityLabel={!toggles && state ? state : undefined}
           style={[styles.icon, styles.glyphSlot, line]}
         >
-          <MobileNativeChatEventIcon badge={badge}>{icon}</MobileNativeChatEventIcon>
+          <MobileNativeChatEventIcon badge={badge} staticWorkingBadge={staticWorkingBadge}>
+            {icon}
+          </MobileNativeChatEventIcon>
         </View>
         {/* box-none keeps a subtitle's own buttons tappable over the row's button. */}
         <View pointerEvents="box-none" style={subtitle ? styles.stack : styles.wordsBox}>
@@ -276,6 +287,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     borderWidth: 1.5,
     borderColor: colors.textMuted
+  },
+  workingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.agentWorking
   },
   failed: {
     width: 8,
