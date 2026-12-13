@@ -61,7 +61,9 @@ it('summarizes bounded real journal prose and rejects changed or unavailable sou
     const source = await readHomeSummarySource('home', reads)
     expect(source.truncated).toBe(true)
     expect(source.messages.at(-1)?.text).toBe('Next: review PR 42.')
-    expect(homeSummaryPrompt(source)).not.toContain('Older discussion 1:')
+    expect(homeSummaryPrompt(source)).toContain('Older discussion 1:')
+    expect(homeSummaryPrompt(source)).not.toContain('Older discussion 150:')
+    expect(Buffer.byteLength(JSON.stringify(source.messages), 'utf8')).toBeLessThanOrEqual(40000)
     await expect(
       readHomeSummarySource('home', {
         ...reads,

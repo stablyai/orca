@@ -38,7 +38,6 @@ it('publishes validated snapshots without overwriting edits or changing the memo
     expect(before).toContain(`memory/home-context-${first}.md`)
     expect(before).toContain('Preserve the release checklist.')
     expect(before).toContain('- Home context snapshot: Keep this owner note.')
-    expect(text).toContain('partial recent excerpt')
     await save(first)
     expect(await readFile(join(folder, 'MEMORY.md'), 'utf8')).toBe(before)
     await expect(save(second, false)).rejects.toThrow('changed')

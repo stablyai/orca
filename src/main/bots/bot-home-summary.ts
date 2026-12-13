@@ -106,7 +106,7 @@ export function homeSummaryPrompt(source: HomeSummarySource): string {
     'Preserve unresolved goals, verified decisions, constraints, blockers and next steps. Distinguish external reports from verified facts. Do not invent completed work or new tasks. Omit credentials.',
     'Return only a JSON object with overview (up to 1000 characters), openWork, decisions, risks, nextSteps (each an array of up to 6 strings of up to 500 characters). Total reply at most 6000 characters. Use the conversation’s language.',
     source.truncated
-      ? 'Coverage is partial: only a bounded recent excerpt is provided. Earlier context, tools, attachments and reasoning are not included; never claim completeness.'
+      ? 'Coverage is partial: a bounded excerpt may include the opening request and recent messages. Omitted history, tools, attachments and reasoning are unavailable; never claim completeness.'
       : 'Only available conversation prose is provided. Tools, attachments and reasoning are not included; never claim completeness.',
     JSON.stringify(source.messages)
   ].join('\n\n')
@@ -124,7 +124,7 @@ export function homeSummaryText(reply: string, source: HomeSummarySource): strin
       '# Home context snapshot',
       `Captured ${new Date(source.capturedAt).toISOString()} from Home ${source.sessionId}.`,
       `Journal ${source.cursor.epoch}:${source.cursor.sequence}.`,
-      `Coverage: ${source.truncated ? 'partial recent excerpt' : 'available prose'}; excludes tool output, attachments and reasoning. This generated historical summary may be incomplete or inaccurate. The old chat remains authoritative; capture does not confirm rotation.`,
+      `Coverage: ${source.truncated ? 'partial conversation excerpt' : 'available prose'}; excludes tool output, attachments and reasoning. This generated historical summary may be incomplete or inaccurate. The old chat remains authoritative; capture does not confirm rotation.`,
       '',
       data.overview,
       ...(['openWork', 'decisions', 'risks', 'nextSteps'] as const).flatMap((key) => [
