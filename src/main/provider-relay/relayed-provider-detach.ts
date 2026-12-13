@@ -2,6 +2,9 @@ import { DaemonConnectionLostError } from '../daemon/protocol/daemon-errors'
 import type { ProviderRelayDetachPolicy } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 
+/** A detach policy, or a function read once nothing more is read. */
+export type RelayedDetachPolicy = ProviderRelayDetachPolicy | (() => ProviderRelayDetachPolicy)
+
 /**
  * Sends `relayDetach` for a child that already unbound locally, retrying once on the same live,
  * unbound, non-quit connection so transient RPC failures don't leave a lingering self-attachment
@@ -10,7 +13,7 @@ import type { ProviderRelayChannel } from './provider-relay-channel'
 export async function sendRelayedProviderDetach(
   current: boolean,
   options: { channel: ProviderRelayChannel; relayId: string; quitting?: () => boolean },
-  policy: ProviderRelayDetachPolicy | (() => ProviderRelayDetachPolicy),
+  policy: RelayedDetachPolicy,
   onSettled: () => void
 ): Promise<void> {
   try {

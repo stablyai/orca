@@ -6,6 +6,7 @@ import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../terminal/repla
 import { clampUtf8TextTail, isUtf8ByteLengthWithinLimit } from '../text/utf8-byte-limits'
 import { parseExecutionHostId } from '../execution-host/execution-host'
 import { ownRetainedString } from '../text/own-retained-string'
+import { dropEscapeSplitByTailCut } from '../terminal/protocol/escape/terminal-tail-cut-escape'
 
 export type RepoConnection = Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
 
@@ -52,9 +53,9 @@ export function capTerminalScrollbackSessionBuffer(buffer: string): string {
   if (isUtf8ByteLengthWithinLimit(buffer, TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT)) {
     return buffer
   }
-  return ownRetainedString(
-    clampUtf8TextTail(buffer, TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT).text
-  )
+  const tail = clampUtf8TextTail(buffer, TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT).text
+  const beforeCut = buffer.slice(0, buffer.length - tail.length)
+  return ownRetainedString(dropEscapeSplitByTailCut(beforeCut, tail))
 }
 
 type TerminalLayout = WorkspaceSessionState['terminalLayoutsByTabId'][string]

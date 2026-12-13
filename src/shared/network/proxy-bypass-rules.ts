@@ -93,6 +93,10 @@ function matchesBypassRule(
 }
 
 function matchesHostGlob(host: string, pattern: string): boolean {
+  // The common leading wildcard is a literal suffix. Regex dots cannot span line breaks.
+  if (pattern.startsWith('*') && !pattern.includes('*', 1) && !/[\r\n\u2028\u2029]/.test(host)) {
+    return host.endsWith(pattern.slice(1))
+  }
   const source = pattern
     .split('*')
     .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))

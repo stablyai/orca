@@ -111,6 +111,10 @@ export function readClientAskOutcome(
   if (declined) {
     return reading('dropped', declined.body)
   }
+  const unpaired = replies.find((reply) => reply.id === `${messageId}_unpaired`)
+  if (unpaired) {
+    return reading('unanswered', unpaired.body)
+  }
   // The newest answer: a result can follow the acceptance.
   const answer = question
     ? replies.findLast((reply) => isBotAnswer(reply, messageId))
@@ -119,6 +123,6 @@ export function readClientAskOutcome(
     return reading('answered', answer.body)
   }
   return question && question.awaiting !== 1
-    ? reading('dropped', replies.at(-1)?.body)
+    ? reading('unanswered', replies.at(-1)?.body)
     : reading(null)
 }

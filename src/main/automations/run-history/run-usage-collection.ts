@@ -10,13 +10,16 @@ import { AutomationRunNotFoundError } from '../../persistence/scheduling-automat
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { AutomationRunWriter } from './run-writer'
 
-/** The run's chat record names Claude's session id, which the usage index keys exactly (#55925). */
-function resolveRunProviderSessionId(run: AutomationRun): string | null {
+/** The run's chat record names the provider's session id, which the usage index keys exactly (#55925). */
+function resolveRunProviderSessionId(
+  run: AutomationRun,
+  provider: 'claude' | 'codex'
+): string | null {
   if (run.sessionKind !== 'chat' || !run.chatSessionId) {
     return null
   }
   const record = readAgentSessionRecordStore()?.getRecord(run.chatSessionId)
-  if (record?.provider !== 'claude') {
+  if (record?.provider !== provider) {
     return null
   }
   return agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId ?? null
@@ -101,7 +104,7 @@ export async function collectAutomationRunUsage({
       .getAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
-        providerSessionId: resolveRunProviderSessionId(run),
+        providerSessionId: resolveRunProviderSessionId(run, 'claude'),
         startedAt: run.startedAt,
         completedAt: collectedAt
       })
@@ -117,6 +120,7 @@ export async function collectAutomationRunUsage({
       .getAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
+        providerSessionId: resolveRunProviderSessionId(run, 'codex'),
         startedAt: run.startedAt,
         completedAt: collectedAt
       })

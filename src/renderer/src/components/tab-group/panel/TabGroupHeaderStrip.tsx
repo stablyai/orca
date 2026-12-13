@@ -23,6 +23,10 @@ type TabGroupHeaderStripProps = {
   worktreeId: string
   isFocused: boolean
   hasSplitGroups: boolean
+  isTopEdge?: boolean
+  isShellTopStrip?: boolean
+  /** Overrides the right titlebar reserve for hosts that draw their own window chrome. */
+  reservedRightWidth?: number
   reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
@@ -39,6 +43,9 @@ export function TabGroupHeaderStrip({
   worktreeId,
   isFocused,
   hasSplitGroups,
+  isTopEdge = true,
+  isShellTopStrip = false,
+  reservedRightWidth,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
   hoveredTabInsertion
@@ -81,8 +88,9 @@ export function TabGroupHeaderStrip({
 
   return (
     <div
-      className="flex h-(--app-header-height) shrink-0 items-stretch"
+      className={`flex shrink-0 items-stretch border-b border-sidebar-border ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
       data-tab-group-strip-id={groupId}
+      data-shell-top-strip={isShellTopStrip ? '' : undefined}
       data-worktree-id={worktreeId}
       onPointerDownCapture={holdTabStripPointerGesture}
     >
@@ -101,7 +109,7 @@ export function TabGroupHeaderStrip({
         data-terminal-focus-release-surface="true"
       >
         {/* Why: the tab-strip container excludes reserved spacers, so width rules see only shared room. */}
-        <div className="@container/tab-strip group/tab-strip-row flex min-w-0 flex-1 items-stretch">
+        <div className="@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center">
           <div className="min-w-10 flex-1 h-full">
             <TabBar
               tabs={terminalTabs}
@@ -221,8 +229,13 @@ export function TabGroupHeaderStrip({
             onCloseGroup={commands.closeGroup}
           />
         </div>
-        {/* Why: this no-drag spacer keeps right-sidebar controls clickable. */}
-        {reserveRightTitlebarSpace ? (
+        {/* Why: this no-drag spacer keeps right-sidebar or host window controls clickable. */}
+        {reservedRightWidth !== undefined ? (
+          <div
+            className="shrink-0"
+            style={{ ...RIGHT_TITLEBAR_SPACER_STYLE, width: reservedRightWidth }}
+          />
+        ) : reserveRightTitlebarSpace ? (
           <div className="shrink-0" style={RIGHT_TITLEBAR_SPACER_STYLE} />
         ) : null}
       </div>

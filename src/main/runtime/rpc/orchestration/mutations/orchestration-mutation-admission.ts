@@ -22,14 +22,14 @@ export async function openMutationReceiptAccess(
       'Invalid orchestrationRequestId for `agent.send`: expected a UUID.'
     )
   }
-  const existingDb = runtime.getExistingOrchestrationDb()
+  const existingDb = runtime.getExistingOrchestrationDbForReceipts()
   if (!existingDb && requireExisting) {
     throw retryNotReplayable(requestId, 'receipt_absent')
   }
   if (!existingDb && method === 'agent.send') {
     await refuseUnsupportedFreshAgentSend(runtime, params)
   }
-  const db = existingDb ?? runtime.getOrchestrationDb()
+  const db = existingDb ?? runtime.getOrchestrationDbForReceipts()
   const callerFingerprint =
     callerFingerprintOverride ??
     (requireExisting

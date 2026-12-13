@@ -9,7 +9,8 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { useBotComputerLabel } from './use-bot-host-label'
+import { hasWslHostRuntimeEnvironment } from '@/runtime/hosts/runtime-environment-catalog-index'
+import { selectBotComputerLabel } from './use-bot-host-label'
 
 export function botSignInWhereText(
   input: {
@@ -55,21 +56,16 @@ export function useBotSignInWhere(
   owed: boolean
 ): string | null {
   const t = useTranslate()
-  const hostLabel = useBotComputerLabel(hostId)
-  const hasWslHost = useAppStore((s) =>
-    s.runtimeEnvironments.some((environment) => environment.orcadDeployment?.kind === 'wsl')
+  const onThisComputer = hostId === LOCAL_EXECUTION_HOST_ID && !isPairedWebClientWindow()
+  const wslApplies = owed && onThisComputer && isWindowsDesktopClient()
+  // Why gated: setup screens stay mounted while this line can't show, and each selector reruns on
+  // every store write; ungated, both read the host catalog for nothing.
+  const hostLabel = useAppStore((s) => (owed ? selectBotComputerLabel(s, hostId) : null))
+  const hasWslHost = useAppStore(
+    (s) => wslApplies && hasWslHostRuntimeEnvironment(s.runtimeEnvironments)
   )
   if (!owed) {
     return null
   }
-  const onThisComputer = hostId === LOCAL_EXECUTION_HOST_ID && !isPairedWebClientWindow()
-  return botSignInWhereText(
-    {
-      agent,
-      hostLabel,
-      onThisComputer,
-      windowsWithWslHost: onThisComputer && isWindowsDesktopClient() && hasWslHost
-    },
-    t
-  )
+  return botSignInWhereText({ agent, hostLabel, onThisComputer, windowsWithWslHost: hasWslHost }, t)
 }

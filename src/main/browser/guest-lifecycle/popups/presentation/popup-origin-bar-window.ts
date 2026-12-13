@@ -237,7 +237,7 @@ export function openPopupWithOriginBar(
   renderOrigin()
 
   if (options.loadInitialUrl && !options.webContents) {
-    void contentWebContents.loadURL(initialUrl).catch(() => {})
+    void contentWebContents.loadURL(initialUrl, options.initialLoadOptions).catch(() => {})
   }
 
   const closedListeners: (() => void)[] = []

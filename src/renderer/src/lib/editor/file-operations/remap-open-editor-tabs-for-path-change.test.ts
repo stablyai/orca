@@ -49,6 +49,37 @@ describe('remapOpenEditorTabsForPathChange', () => {
 
   afterEach(() => main.close())
 
+  it('leaves a staged diff on its index path while the unstaged diff follows the moved file', async () => {
+    const state = useAppStore.getState()
+    state.openDiff('wt-1', '/repo/src/index.ts', 'src/index.ts', 'typescript', true, {
+      preview: false
+    })
+    state.openDiff('wt-1', '/repo/src/index.ts', 'src/index.ts', 'typescript', false, {
+      preview: false
+    })
+    const staged = useAppStore.getState().openFiles.find((file) => file.diffSource === 'staged')!
+
+    await remap({
+      fromPath: '/repo/src/index.ts',
+      toPath: '/repo/src/renamed.ts',
+      worktreePath: '/repo',
+      worktreeId: 'wt-1',
+      owner: localMoveOwner('wt-1')
+    })
+
+    const { openFiles } = useAppStore.getState()
+    // Explorer moves only the working file; the index still holds the staged change at its old path.
+    expect(openFiles.find((file) => file.diffSource === 'staged')).toMatchObject({
+      id: staged.id,
+      filePath: '/repo/src/index.ts',
+      relativePath: 'src/index.ts'
+    })
+    expect(openFiles.find((file) => file.diffSource === 'unstaged')).toMatchObject({
+      filePath: '/repo/src/renamed.ts',
+      relativePath: 'src/renamed.ts'
+    })
+  })
+
   it('moves only the renaming host’s editor of a same-id twin, with its draft and preview', async () => {
     const state = useAppStore.getState()
     const worktreeId = 'wt-1'

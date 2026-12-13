@@ -10,6 +10,7 @@ type CodexConfiguredLaunchDefaults = {
   personality?: string
   serviceTier?: string
   authCredentialStore?: string
+  usesLocalModelCatalog?: true
 }
 
 function configuredText(value: unknown): string | null {
@@ -48,10 +49,13 @@ export async function readCodexConfiguredLaunchDefaults(
       'cli_auth_credentials_store' in config
         ? configuredText(config.cli_auth_credentials_store)
         : null
+    const modelCatalogJson =
+      'model_catalog_json' in config ? configuredText(config.model_catalog_json) : null
     return {
       ...(personality ? { personality } : {}),
       ...(serviceTier ? { serviceTier } : {}),
       ...(authCredentialStore ? { authCredentialStore } : {}),
+      ...(modelCatalogJson ? { usesLocalModelCatalog: true as const } : {}),
       model: 'model' in config ? configuredText(config.model) : null,
       effort:
         'model_reasoning_effort' in config ? configuredText(config.model_reasoning_effort) : null

@@ -47,3 +47,56 @@ it('invalidates the catalog stamp when the runnable CLI behind a same-named dire
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it('resolves relative configFiles and credentialFiles against input.cwd', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-catalog-rel-files-'))
+  try {
+    const command = join(root, process.platform === 'win32' ? 'agent.cmd' : 'agent')
+    const workspace = join(root, 'workspace')
+    const configPath = join(workspace, 'config', 'settings.json')
+    const credPath = join(workspace, 'creds', 'token.json')
+    await mkdir(join(workspace, 'config'), { recursive: true })
+    await mkdir(join(workspace, 'creds'), { recursive: true })
+    await writeFile(command, '', { mode: 0o755 })
+    await writeFile(configPath, '{"v":1}')
+    await writeFile(credPath, '{"token":"a"}')
+
+    const relativeStamp = await agentModelCatalogInputStamp({
+      command,
+      cwd: workspace,
+      env: {},
+      configFiles: ['./config/settings.json'],
+      credentialFiles: ['./creds/token.json']
+    })
+    const absoluteStamp = await agentModelCatalogInputStamp({
+      command,
+      cwd: workspace,
+      env: {},
+      configFiles: [configPath],
+      credentialFiles: [credPath]
+    })
+    expect(relativeStamp).toBe(absoluteStamp)
+
+    await writeFile(configPath, '{"v":2}')
+    const afterConfigEdit = await agentModelCatalogInputStamp({
+      command,
+      cwd: workspace,
+      env: {},
+      configFiles: ['./config/settings.json'],
+      credentialFiles: ['./creds/token.json']
+    })
+    expect(afterConfigEdit).not.toBe(relativeStamp)
+
+    await writeFile(credPath, '{"token":"b-updated"}')
+    const afterCredEdit = await agentModelCatalogInputStamp({
+      command,
+      cwd: workspace,
+      env: {},
+      configFiles: ['./config/settings.json'],
+      credentialFiles: ['./creds/token.json']
+    })
+    expect(afterCredEdit).not.toBe(afterConfigEdit)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

@@ -1,4 +1,5 @@
 import type * as Monaco from 'monaco-editor'
+import { withArkTsFences } from './arkts-markdown-fences'
 import {
   buildMarkdownHeadingSections,
   type MarkdownHeadingSection
@@ -34,18 +35,19 @@ function toDocumentSymbol(
   }
 }
 
-/** VS Code's markdown editing: TextMate colors, no bracket-pair colors, and a heading outline for sticky scroll. */
+/** VS Code's markdown editing: @pierre/highlights colors, no bracket-pair colors, and a heading outline for sticky scroll. */
 export function registerMarkdownLanguage(monaco: MonacoModule): void {
   // Why: Monaco merges configurations per field, so this keeps the built-in markdown config and drops only bracket colors.
   monaco.languages.setLanguageConfiguration(MARKDOWN_LANGUAGE_ID, { colorizedBracketPairs: [] })
 
   monaco.languages.registerTokensProviderFactory(MARKDOWN_LANGUAGE_ID, {
-    // Monaco caches this result, so a TextMate load failure falls back to the built-in Monarch tokenizer.
+    // Monaco caches this result, so a highlighter load failure falls back to the built-in Monarch tokenizer.
     create: () =>
-      import('./markdown-textmate-tokens')
+      import('./markdown-pierre-tokens')
         .then(({ createMarkdownTokensProvider }) => createMarkdownTokensProvider(monaco))
+        .then(withArkTsFences)
         .catch(async (error: unknown) => {
-          console.warn('[markdown] TextMate highlighting failed to load; using Monarch', error)
+          console.warn('[markdown] @pierre/highlights failed to load; using Monarch', error)
           const { language } =
             await import('monaco-editor/esm/vs/basic-languages/markdown/markdown.js')
           return language

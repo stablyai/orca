@@ -13,6 +13,7 @@ export function SlackWaitingStep({
   hostName,
   link,
   copied,
+  openAction,
   onCopy,
   onClose,
   onInstallAgain
@@ -21,6 +22,7 @@ export function SlackWaitingStep({
   hostName: string | null
   link: SlackInstallLink | null
   copied: boolean
+  openAction?: React.ReactNode
   onCopy: () => Promise<void>
   onClose: () => void
   onInstallAgain: () => void
@@ -58,6 +60,7 @@ export function SlackWaitingStep({
           )}
         </p>
       )}
+      {openAction}
       <DialogFooter>
         <Button variant="ghost" onClick={onClose}>
           {t('bots.slack.setup.close', 'Close')}

@@ -10,7 +10,6 @@ import { useImmediateMutation } from '@/hooks/useImmediateMutation'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
 import { trackAgentDefaultSurfaceChanged } from '../../../feature-tips/feature-tip-telemetry'
 import {
   ChatSurfacePreview,
@@ -34,6 +33,7 @@ import {
   showKeptSurfaceNotice,
   type KeptSurfaceWriter
 } from './kept-surface-notice'
+import { appStoreActions } from '@/store/actions'
 
 /** Settings-owned notice: only while mounted, and dismissed when Settings unmounts. */
 function useKeptSurfaceNotice(): (surface: AgentDefaultSurface, writer: KeptSurfaceWriter) => void {
@@ -132,7 +132,7 @@ export function AgentDefaultSurfaceSection({
   const t = useTranslate()
   const name = useId()
   const notify = useKeptSurfaceNotice()
-  const updateSettings = useAppStore((s) => s.updateSettingsOrThrow)
+  const updateSettings = appStoreActions.updateSettingsOrThrow
   const mutation = useImmediateMutation()
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const hostSurface = useHostSetting({

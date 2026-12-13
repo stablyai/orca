@@ -3,7 +3,6 @@
 // shared agent's Home has more than one list; everywhere else a worker's tab is the host's.
 import type { Bot } from '../../../shared/bot-types'
 import { botShareUsable } from '../../../shared/bots/bot-team-shares'
-import { soleTeammateOfActsFor } from '../../../shared/bots/bot-acts-for'
 import { botHomeKey, botHomeOpenable, type BotHomeOf } from '../../../shared/bots/bot-home-of'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { DispatchContextRow } from '../../runtime/orchestration/db/orchestration-records'
@@ -23,6 +22,7 @@ import {
   type NewChatTabPerson,
   type TabTeammate
 } from './teammate-rules'
+import { chatWorkPerson } from './work-person'
 
 /** The Home of a shared agent (one with a teammate's usable share) a workspace is, if any. */
 export function sharedHomeAgent(worktreeId: string, bots: readonly Bot[]): Bot | undefined {
@@ -46,9 +46,9 @@ export function workerTabPerson(
 
 /** Whose work a chat is (a `starter_person` value), and whom its tab is for. A worker's is its Run's
  *  starter, its tab theirs in the Home it works in. Any other chat's (a worker's whose Run is gone
- *  too) is its creation stamp: in an agent's Home, whose Home it falls under; else the one teammate it
- *  acts for, shared still or not (a removed one's work and Home tab are no one's, never the owner's);
- *  else the owner's. */
+ *  too) is its creation stamp: in an agent's Home, whose Home it falls under; else the teammate
+ *  whose chat it is (`chatWorkPerson`), shared still or not (a removed one's work and Home tab are
+ *  no one's, never the owner's); else the owner's. */
 export function chatPersonOf(
   sources: BotConversationActsForSources,
   bots: readonly Bot[],
@@ -73,16 +73,14 @@ export function chatPersonOf(
   if (of !== 'owner') {
     return { starter: botHomeKey(of), tab }
   }
-  const recorded = readBotConversationActsFor(sources, createChatOrcaSessionIdResolver()(sessionId))
-  const teammate = recorded ? soleTeammateOfActsFor(recorded.actsFor) : null
-  if (!teammate) {
+  const person = chatWorkPerson(
+    readBotConversationActsFor(sources, createChatOrcaSessionIdResolver()(sessionId))
+  )
+  if (person === 'owner') {
     return { starter: 'owner', tab }
   }
   // Theirs though their share is gone: no one's in the Home, never the owner's.
-  return {
-    starter: botHomeKey({ accountId: teammate }),
-    tab: home && listed === undefined ? 'no-one' : tab
-  }
+  return { starter: botHomeKey(person), tab: home && listed === undefined ? 'no-one' : tab }
 }
 
 /** Whom a chat's tab is for (`chatPersonOf`): a worker's, its Run's starter's list in the Home; any
