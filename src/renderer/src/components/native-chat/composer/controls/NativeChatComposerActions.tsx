@@ -12,7 +12,10 @@ import type {
   SessionOptionDescriptor,
   SessionOptionsSurface
 } from '../../../../../../shared/native-chat/input/native-chat-session-options'
-import { NativeChatComposerPlanChip, type useNativeChatPlanMode } from './NativeChatComposerPlanChip'
+import {
+  NativeChatComposerPlanChip,
+  type useNativeChatPlanMode
+} from './NativeChatComposerPlanChip'
 import {
   NativeChatComposerToolbar,
   type NativeChatComposerControl
