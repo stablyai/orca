@@ -217,10 +217,7 @@ export function BotAccessDetails({
   return (
     <div className="mt-2.5">
       <Collapsible open={reachOpen} onOpenChange={setReachOpen}>
-        <CollapsibleTrigger
-          variant="row"
-          className="py-1.5 text-xs font-medium text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
-        >
+        <CollapsibleTrigger variant="row">
           {copy(t, 'reachHeading', { name: bot.name })}
           <ChevronDown
             className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"

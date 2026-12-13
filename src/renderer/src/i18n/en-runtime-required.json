@@ -1969,7 +1969,7 @@
       }
     },
     "whoCanAsk": {
-      "removeAllPrompt_one": "Remove {{count}} person?",
+      "removeAllPrompt_one": "Remove all {{count}}?",
       "removeAllPrompt_other": "Remove all {{count}}?"
     },
     "workspaces": {

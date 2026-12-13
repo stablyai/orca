@@ -300,8 +300,7 @@ export function BotWhoCanAskList({
             <span className="inline-flex items-center gap-1">
               <Button
                 size="xs"
-                variant="outline"
-                className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                variant="destructive"
                 disabled={saving}
                 onClick={() => {
                   setConfirmOnlyMe(false)

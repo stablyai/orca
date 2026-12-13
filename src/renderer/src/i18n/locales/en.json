@@ -30545,7 +30545,7 @@
       "removePerson": "Remove {{name}}",
       "onlyMe": "Only me",
       "removeAll": "Remove all",
-      "removeAllPrompt_one": "Remove {{count}} person?",
+      "removeAllPrompt_one": "Remove all {{count}}?",
       "removeAllPrompt_other": "Remove all {{count}}?",
       "showMore": "Show {{count}} more",
       "showLess": "Show less",
