@@ -84,7 +84,7 @@ export function selectRuntimeAwareSshConnectionGeneration(
 }
 
 export function selectRuntimeAwareSshTargetLabel(
-  state: RuntimeAwareSshReadState,
+  state: Pick<AppState, 'sshTargetLabels' | 'removedSshTargetLabels' | 'sshStateByEnvironment'>,
   environmentId: string | null,
   targetId: string
 ): string {

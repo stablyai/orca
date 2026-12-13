@@ -12,6 +12,7 @@ import { ButtonGroup } from '../../../ui/button-group'
 import { Label } from '../../../ui/label'
 import { ClaudeIcon } from '../../../status-bar/accounts/provider-icons'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { getAccountsClaudeSearchEntries } from '../accounts-claude-search'
 import { ClaudeOAuthUsageSetting } from './claude-oauth-usage-setting'
 import { RunningSessionSwitchSetting } from '../running-session-switch-setting'
 import { claudeAccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
@@ -124,7 +125,7 @@ export function renderClaudeAccountsSection(
             'accounts.claude.profileSwitching',
             'Switching applies to the next Claude you start in any tab.'
           )}
-          keywords={['claude', 'account', 'rate limit', 'status bar', 'quota']}
+          keywords={getAccountsClaudeSearchEntries()[0]?.keywords}
           className="space-y-3 py-3"
         >
           <div className="flex items-center justify-between gap-3">

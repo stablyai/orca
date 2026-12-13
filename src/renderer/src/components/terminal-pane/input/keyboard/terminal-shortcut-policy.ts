@@ -14,6 +14,7 @@ import {
   TERMINAL_WINDOWS_CMD_CTRL_BACKSPACE_INPUT
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 import type { WindowsShiftEnterEncoding } from './terminal-windows-shift-enter'
+import type { CtrlDeleteEncoding } from './terminal-ctrl-delete'
 import {
   resolveTerminalOptionShortcutAction,
   type MacOptionAsAlt
@@ -98,7 +99,9 @@ export function resolveTerminalShortcutAction(
   // Why: vim/nano treat ESC d as Escape + d, so a non-agent full-screen app keeps xterm's CSI 3;3~.
   isActivePaneNonAgentFullScreen?: () => boolean,
   // Why: cmd.exe echoes \x17 literally and expects \x08 (ConPTY Ctrl+VK_BACK) for Ctrl+Backspace (#40325).
-  isWindowsCmdPromptPane?: () => boolean
+  isWindowsCmdPromptPane?: () => boolean,
+  // Why: lazy so the pane's agent lookup runs only on Ctrl+Delete.
+  getActivePaneCtrlDeleteEncoding?: () => CtrlDeleteEncoding | null
 ): TerminalShortcutAction | null {
   const platform: NodeJS.Platform = isMac ? 'darwin' : isWindows ? 'win32' : 'linux'
   const matchOptions: KeybindingMatchOptions = { context: 'terminal', terminalShortcutPolicy }
@@ -323,6 +326,25 @@ export function resolveTerminalShortcutAction(
     }
     // Why: stock zsh and older readline don't bind xterm's \e[1;5D/C, so translate Ctrl+←/→ to \eb/\ef for word-nav; !isMac since Mac reserves Ctrl+Arrow.
     return { type: 'sendInput', data: event.key === 'ArrowLeft' ? '\x1bb' : '\x1bf' }
+  }
+
+  if (
+    !isMac &&
+    !event.metaKey &&
+    event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key === 'Delete' &&
+    event.code?.startsWith('Numpad') !== true
+  ) {
+    if (
+      // Why: Windows PTY hosts (local ConPTY or remote/SSH) run PSReadLine, which binds Ctrl+Delete itself; \ed arrives as Alt+D.
+      isWindowsTerminalHost() ||
+      getActivePaneCtrlDeleteEncoding?.() !== 'esc-d'
+    ) {
+      return null
+    }
+    return { type: 'sendInput', data: '\x1bd' }
   }
 
   const optionAction = resolveTerminalOptionShortcutAction(event, {

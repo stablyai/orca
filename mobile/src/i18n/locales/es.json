@@ -2976,6 +2976,7 @@
       "failedPolicy": "Tu política de actualizaciones no permite esta actualización.",
       "failedServerPolicy": "La política del administrador de este servidor no permite esta actualización.",
       "failedVersionMismatch": "La actualización descargada cambió antes de instalarse. Vuelve a comprobar antes de reintentar.",
+      "failedRuntimeChanged": "Orca se reinició desde que se comprobó. Vuelve a comprobar antes de reintentar.",
       "failedGone": "El equipo ya no ofrece esta actualización.",
       "failedDownload": "Se interrumpió la descarga.",
       "failedTimeout": "El equipo dejó de responder sobre la actualización.",
@@ -4133,6 +4134,7 @@
     },
     "queuedMessageCardRow": {
       "images_many": "{{count}} imágenes",
+      "automation": "Automatización",
       "images_one": "{{count}} imagen",
       "images_other": "{{count}} imágenes",
       "moreActions": "Más acciones",
@@ -6752,7 +6754,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Sin uso desde {{server}}",
-            "remoteOwnerNotConfigured": "No configurado en {{server}}",
+            "remoteOwnerNotConfigured": "No configurado",
             "claudeUnknownOnHost": "El uso de Claude no está disponible desde {{server}}. Puede que no haya una sesión iniciada allí o que use facturación por clave de API.",
             "remoteOwnerSignInSavedHere": "Su inicio de sesión solo está guardado en este equipo.",
             "f8b8dbed85": "Uso no disponible",
@@ -7065,8 +7067,6 @@
       "folder": "Carpeta",
       "copyPath": "Copiar ruta",
       "pathCopied": "Ruta copiada",
-      "tidyNightLine": "Cada noche después de las 3:00",
-      "tidyWeekLine": "Una vez por semana, después de las 3:00",
       "withAccess": "{{service}}: {{people}} con acceso",
       "requests_one": "{{count}} solicitud",
       "requests_other": "{{count}} solicitudes",
@@ -7684,12 +7684,8 @@
       "nowFailed": "No se pudo iniciar una limpieza. Inténtalo de nuevo.",
       "undoSuperseded": "La memoria cambió desde esta limpieza, así que se dejó como está.",
       "undoFailed": "No se pudo deshacer la limpieza.",
-      "everyNight": "Cada noche",
-      "everyWeek": "Una vez por semana",
       "title": "Mantenimiento de la memoria",
-      "on": "Limpiar la memoria por la noche",
       "turnedOff": "Se desactivó tras fallar 10 limpiezas seguidas.",
-      "every": "Frecuencia",
       "lastTidied": "Última limpieza",
       "never": "Aún no",
       "tidying": "Limpiando…",
@@ -7715,7 +7711,6 @@
       "summaryTitle": "Última limpieza",
       "undoStale": "Desde entonces se ejecutó una limpieza más reciente. Revísala antes de deshacer.",
       "backToTidyUp": "Volver a Mantenimiento de la memoria",
-      "footerShort": "Solo cambia los archivos de memoria. Usa tu plan del agente.",
       "undoNoteShort": "Devuelve MEMORY.md a como estaba antes de esta limpieza."
     },
     "items": {
@@ -8914,7 +8909,10 @@
         "off": "Desactivada",
         "suggested": "Sugerida · {{when}}",
         "memoryIndex": "Su índice de memoria, con las notas compartidas",
-        "flagIn": "{{flag}} en {{where}}"
+        "flagIn": "{{flag}} en {{where}}",
+        "files_one": "{{count}} archivo",
+        "files_many": "{{count}} archivos",
+        "files_other": "{{count}} archivos"
       },
       "lines": "{{count}} líneas",
       "backToSharing": "Volver a Uso compartido",

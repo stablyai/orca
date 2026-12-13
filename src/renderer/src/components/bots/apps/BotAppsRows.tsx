@@ -8,6 +8,7 @@ import {
   botTelegramBots,
   type Bot
 } from '../../../../../shared/bot-types'
+import type { LocalConnectorHostFailureReason } from '../../../../../shared/connectors/local-connector-host-contract'
 import type { BotConnector } from '../bot-connectors'
 import { RemovedGitHubOrgs } from '../github/RemovedGitHubOrgs'
 import { BotAppBrandLogo } from './BotAppBrandLogo'
@@ -21,7 +22,11 @@ import {
 
 /** A direct app as the dialog lists it, under the name it shows, and whether the bot has it. */
 export type DirectRow = { name: string; added: boolean } & (
-  | { app: Extract<BotDirectApp, { route: 'connector' }>; connector: BotConnector }
+  | {
+      app: Extract<BotDirectApp, { route: 'connector' }>
+      connector: BotConnector
+      startupError?: LocalConnectorHostFailureReason
+    }
   | {
       app: Extract<BotDirectApp, { route: 'mcp' }>
       /** The site or host it was added at, when not the default. */
@@ -118,12 +123,13 @@ export function DirectAppRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const connector = 'connector' in row ? row.connector : null
+  const startupError = 'startupError' in row ? row.startupError : undefined
   // A bot on Slack, Linear or GitHub can join another workspace or org; Google is once per bot.
   // Telegram stops at the bots a record keeps, as the host refuses another.
   const full =
     connector?.id === 'telegram' && botTelegramBots(bot).length >= BOT_MAX_CONNECTOR_WORKSPACES
   const another =
-    row.added && connector && connector.id !== 'google' && !full
+    row.added && connector && connector.id !== 'google' && !full && !startupError
       ? connector.id === 'github'
         ? {
             label: t('bots.connectors.addOrg', 'Add org'),
@@ -134,13 +140,14 @@ export function DirectAppRow({
             aria: t('bots.connectors.addAnotherWorkspace', 'Add another workspace')
           }
       : null
+  const startupTag = startupError ? t('bots.apps.startupFailedTag', 'Failed') : undefined
   return (
     <>
       <BotAppRow
         logo={<BotAppBrandLogo app={'connector' in row ? row.connector : row.app} size="catalog" />}
         added={row.added}
         name={row.name}
-        tag={'tag' in row ? row.tag : undefined}
+        tag={'tag' in row ? row.tag : startupTag}
         line={directAppLine(row.app)}
         action={
           row.added ? (
