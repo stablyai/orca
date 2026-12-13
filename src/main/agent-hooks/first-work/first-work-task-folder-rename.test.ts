@@ -9,6 +9,11 @@ import {
   type FirstWorkBranchRenameDeps
 } from './first-work-branch-rename'
 import { materializeCompanionMembersForWorktree } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
+import {
+  renameCurrentBranch,
+  resolveUniqueBranchName,
+  type GitExec
+} from '../../git/worktrees/checkout/branch-rename'
 
 // Only the text-generation service is replaced; rename admission, Git, locks and persistence are real.
 vi.mock('../../text-generation/commit-message-text-generation', () => ({
@@ -113,24 +118,68 @@ async function fixture(reuseCompanionBranch = false) {
   return { sources, folder, run, heads, manifestPath, readMembers: () => members }
 }
 
-it('renames every member to one available name and updates both task-folder records', async () => {
+it.each([
+  { collision: 'add-test-file', packed: false },
+  { collision: 'add-test-file/child', packed: false },
+  { collision: 'add-test-file/child', packed: true }
+])(
+  'renames every member around $collision (packed: $packed) and saves one name',
+  async ({ collision, packed }) => {
+    const f = await fixture()
+    git(f.sources[1], 'branch', collision)
+    if (packed) {
+      git(f.sources[1], 'pack-refs', '--all', '--prune')
+    }
+    await f.run()
+    expect(f.heads()).toEqual(['add-test-file-2', 'add-test-file-2'])
+    expect(f.readMembers().map((member) => member.branch)).toEqual([
+      'add-test-file-2',
+      'add-test-file-2'
+    ])
+    const manifest = JSON.parse(await readFile(f.manifestPath, 'utf8'))
+    expect(manifest.branchName).toBe('add-test-file-2')
+    expect(manifest.members.map((member: { branch: string }) => member.branch)).toEqual([
+      'add-test-file-2',
+      'add-test-file-2'
+    ])
+    expect(git(f.sources[1], 'show-ref', '--verify', `refs/heads/${collision}`)).toContain(
+      `refs/heads/${collision}`
+    )
+  }
+)
+
+it('rejects a name below an existing companion branch', async () => {
   const f = await fixture()
-  git(f.sources[1], 'branch', 'add-test-file')
-  await f.run()
-  expect(f.heads()).toEqual(['add-test-file-2', 'add-test-file-2'])
-  expect(f.readMembers().map((member) => member.branch)).toEqual([
-    'add-test-file-2',
-    'add-test-file-2'
-  ])
-  const manifest = JSON.parse(await readFile(f.manifestPath, 'utf8'))
-  expect(manifest.branchName).toBe('add-test-file-2')
-  expect(manifest.members.map((member: { branch: string }) => member.branch)).toEqual([
-    'add-test-file-2',
-    'add-test-file-2'
-  ])
-  expect(git(f.sources[1], 'show-ref', '--verify', 'refs/heads/add-test-file')).toContain(
-    'refs/heads/add-test-file'
-  )
+  git(f.sources[1], 'branch', 'team')
+  const runs: GitExec[] = f.folder.members.map((member) => async (args) => ({
+    stdout: git(member.checkoutPath, ...args),
+    stderr: ''
+  }))
+  expect(
+    await resolveUniqueBranchName(
+      runs[0],
+      'add-test-file',
+      (leaf) => `team/${leaf}`,
+      'gar',
+      2,
+      runs.slice(1)
+    )
+  ).toBeNull()
+})
+
+it.each([
+  { current: 'gar', target: 'gar/add-test-file' },
+  { current: 'add-test-file/gar', target: 'add-test-file' }
+])('can rename $current to $target within its own namespace', async ({ current, target }) => {
+  const f = await fixture()
+  const cwd = f.folder.members[0].checkoutPath
+  if (current !== 'gar') {
+    git(cwd, 'branch', '-m', current)
+  }
+  const exec: GitExec = async (args) => ({ stdout: git(cwd, ...args), stderr: '' })
+  expect(await resolveUniqueBranchName(exec, target, (leaf) => leaf, current, 2)).toBe(target)
+  await renameCurrentBranch(exec, target)
+  expect(git(cwd, 'branch', '--show-current')).toBe(target)
 })
 
 it.each(['published', 'reused'])(
