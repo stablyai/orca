@@ -1,5 +1,9 @@
 // Telemetry must never fail a terminal spawn, so every error stops here.
 
+import {
+  RUST_NATIVE_DAEMON_LAUNCH_DETAILS,
+  type RustNativeDaemonLaunchDetail
+} from '../../../shared/telemetry/schemas/rust-native-daemon-launch-details'
 import type { RustPtyHostLaunchStatus } from '../../pty/rust-pty-host/pty-backend'
 import { trackRustNativeDaemonLaunch } from '../../telemetry/rust-native-daemon-telemetry'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
@@ -18,7 +22,22 @@ const MAX_TRACKED_INCARNATIONS = 64
 // Keyed by launch nonce so each daemon incarnation reports each host launch attempt once.
 const observedAttemptByNonce = new Map<string, number>()
 
-function isValidStatus(raw: unknown): raw is RustPtyHostLaunchStatus {
+function parseDetail(raw: unknown): RustNativeDaemonLaunchDetail | undefined {
+  if (typeof raw !== 'string') {
+    return undefined
+  }
+  for (const allowed of RUST_NATIVE_DAEMON_LAUNCH_DETAILS) {
+    if (allowed === raw) {
+      return allowed
+    }
+  }
+  // Forward-compatible: future daemon detail enum members degrade to 'other' rather than dropping the event.
+  return 'other'
+}
+
+function isValidStatus(raw: unknown): raw is Omit<RustPtyHostLaunchStatus, 'detail'> & {
+  detail?: unknown
+} {
   if (!raw || typeof raw !== 'object') {
     return false
   }
@@ -47,12 +66,14 @@ export function observeDaemonRustPtyHostLaunch(
     if (status.attemptId <= previousAttemptId) {
       return
     }
+    const detail = parseDetail(status.detail)
     // Record only a delivered event so a pre-init spawn can still report on a later attach/spawn.
     if (
       trackRustNativeDaemonLaunch({
         daemon: 'terminal_host',
         outcome: status.outcome,
-        reason: status.reason
+        reason: status.reason,
+        ...(detail ? { detail } : {})
       })
     ) {
       observedAttemptByNonce.set(identity.launchNonce, status.attemptId)

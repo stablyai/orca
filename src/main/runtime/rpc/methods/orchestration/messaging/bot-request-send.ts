@@ -142,6 +142,11 @@ async function admitBotRequestMail(
   }
   const namesOtherChat = toOtherChat(receiving, acting.sessionId)
   const { bot: target, purpose } = check(namesOtherChat)
+  // Lets the asking worker's turn stop wait for the bot's answer.
+  const senderDispatchId =
+    purpose === 'question' && !args.pairedSender && !args.pairedDevice
+      ? acting.dispatchId
+      : undefined
   const groupScope = isBotGroupMemberSession(acting.sessionId)
     ? await runtimeBotGroups(runtime).peerScope(acting.sessionId, target.id, acting.turn)
     : null
@@ -212,15 +217,13 @@ async function admitBotRequestMail(
     return blockedReceipt(blocked).receipt
   }
   // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
-  const passedId =
+  const questionLinked =
     record.fromBotId !== null &&
     record.fromBotId === record.toBotId &&
     record.purpose === 'handoff' &&
-    record.answersRequest &&
+    record.answersRequest !== undefined &&
     db.getBotRequest(record.answersRequest)?.purpose === 'question'
-      ? record.answersRequest
-      : undefined
-  const payload = botRequestPayload(record, messageId, args.from, args.images, passedId)
+  const payload = botRequestPayload(record, messageId, args.from, args.images, questionLinked)
   const request = {
     ...key,
     fromBotId: record.fromBotId,
@@ -257,6 +260,7 @@ async function admitBotRequestMail(
       threadId: params.threadId,
       payload,
       orcaAuthored: 'bot-request' as const,
+      senderDispatchId,
       senderPaneKey: args.senderPaneKey,
       answerSenderSnapshot: args.senderSnapshot
     }
@@ -271,7 +275,10 @@ async function admitBotRequestMail(
     card.write({ messageId: message.id })
     const sent = recordReceiptForPostCommitNudge(
       args.recordMutationReceipt,
-      { message: exposeMessage(message), next: heldChatSentNext(record, held) },
+      {
+        message: exposeMessage(message),
+        next: heldChatSentNext(record, held, questionLinked)
+      },
       () => runtime.notifyMessageArrived(message.to_handle, message.type)
     )
     if (args.held) {

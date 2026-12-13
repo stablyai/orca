@@ -3,7 +3,6 @@ import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import {
   getRuntimeServerConnectionState,
   type RuntimeHostDetails
@@ -19,6 +18,7 @@ import {
   sessionSearchStatusMessage
 } from '../../session-search/session-search-status'
 import { useSessionSearchStatus } from '../../session-search/use-session-search-status'
+import { appStoreActions } from '@/store/actions'
 
 export function SessionHistoryServerRow({
   environment,
@@ -39,8 +39,8 @@ export function SessionHistoryServerRow({
   const intlLocale = useIntlLocale()
   const hostId = toRuntimeExecutionHostId(environment.id)
   const mounted = useMountedRef()
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const [tooOldOnSet, setTooOldOnSet] = useState(false)
   const [busy, setBusy] = useState(false)
   const connectionState = getRuntimeServerConnectionState(details)

@@ -17,7 +17,7 @@ import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import { reconcileCheckDetailsReadingCache } from '@/components/editor/check-details/reading/check-details-reading-cache'
 import {
   findCheckRequestTabId,
-  findCheckRunDetailsOwner,
+  captureCheckRunReload,
   getCheckRunDetailsOwnerScope,
   isSameCheckRunDetailsOwner,
   resolveCheckRunDetailsOwnership
@@ -225,12 +225,11 @@ export function createCheckRunDetailsActions(
     },
 
     reloadOpenCheckRunDetailsTab: async (fileId) => {
-      const state = get()
-      const file = state.openFiles.find((candidate) => candidate.id === fileId)
-      const checkRunDetails = file?.checkRunDetails
-      if (!file || file.mode !== 'check-details' || !checkRunDetails) {
+      const target = captureCheckRunReload(get(), fileId)
+      if (!target) {
         return
       }
+      const { checkRunDetails, owner } = target
       const { contextKey, check } = checkRunDetails
       const requestId = createCheckRunDetailsRequestId()
       const patch = (next: CheckRunDetailsTabPatch): void => {
@@ -246,7 +245,6 @@ export function createCheckRunDetailsActions(
           requestId
         })
       }
-      const owner = findCheckRunDetailsOwner(state, file)
       const worktree = owner?.worktree
       const repo = owner?.repo
       if (!repo?.path) {

@@ -81,6 +81,58 @@ describe('parseExternalPaletteToml', () => {
     expect(normalizeTerminalCustomThemes([parsed])).toEqual([parsed])
   })
 
+  it('maps the color0..color15 keys of an older Omarchy colors.toml to the ANSI palette', () => {
+    const parsed = parseExternalPaletteToml(`
+accent = "#7aa2f7"
+cursor = "#c0caf5"
+foreground = "#a9b1d6"
+background = "#1a1b26"
+selection_foreground = "#c0caf5"
+selection_background = "#7aa2f7"
+
+color0 = "#32344a"
+color1 = "#f7768e"
+color2 = "#9ece6a"
+color3 = "#e0af68"
+color4 = "#7aa2f8"
+color5 = "#ad8ee6"
+color6 = "#449dab"
+color7 = "#787c99"
+color8 = "#444b6a"
+color9 = "#ff7a93"
+color10 = "#b9f27c"
+color11 = "#ff9e64"
+color12 = "#7da6ff"
+color13 = "#bb9af7"
+color14 = "#0db9d7"
+color15 = "#acb0d0"
+`)
+
+    expect(parsed?.terminal).toEqual({
+      background: '#1a1b26',
+      foreground: '#a9b1d6',
+      selectionBackground: '#7aa2f7',
+      selectionForeground: '#c0caf5',
+      cursor: '#c0caf5',
+      black: '#32344a',
+      red: '#f7768e',
+      green: '#9ece6a',
+      yellow: '#e0af68',
+      blue: '#7aa2f8',
+      magenta: '#ad8ee6',
+      cyan: '#449dab',
+      white: '#787c99',
+      brightBlack: '#444b6a',
+      brightRed: '#ff7a93',
+      brightGreen: '#b9f27c',
+      brightYellow: '#ff9e64',
+      brightBlue: '#7da6ff',
+      brightMagenta: '#bb9af7',
+      brightCyan: '#0db9d7',
+      brightWhite: '#acb0d0'
+    })
+  })
+
   it('supports generic theme.toml keys, single quotes, custom name, and mode inference', () => {
     const lightToml = `
       # Generic Linux palette (e.g. Stylix / matugen)

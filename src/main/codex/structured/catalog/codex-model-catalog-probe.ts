@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { join, resolve as resolvePath } from 'node:path'
 import {
   getSystemCodexHomePath,
@@ -31,6 +32,8 @@ import {
 } from './codex-models-cache-freshness'
 import { codexProjectConfigIsolationArgs } from './codex-project-config-isolation'
 import { applyCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
+import { readCodexTopLevelString } from '../../configuration/toml/config-toml-top-level-string'
+import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
 import {
   resolveCodexStructuredInvocation,
   type CodexStructuredInvocationDeps
@@ -126,6 +129,13 @@ export function createCodexModelCatalogProbe(
         cwd: listIn ?? process.cwd(),
         env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
         configFiles: [join(sourceHome, 'config.toml')],
+        // Codex resolves the catalog file against config.toml's folder and reads it at launch.
+        // Its `~` is $HOME on POSIX but the profile folder on Windows, where HOME is ignored.
+        referencedFileFor: (bytes) => {
+          const path = readCodexTopLevelString(bytes.toString('utf8'), 'model_catalog_json')
+          const home = process.platform === 'win32' ? homedir() : (environment?.HOME ?? homedir())
+          return path ? resolvePath(sourceHome, expandLeadingHomePath(path, home)) : undefined
+        },
         credentialFiles: [...new Set([sourceHome, accountHomePath])].map((home) =>
           join(home, 'auth.json')
         )

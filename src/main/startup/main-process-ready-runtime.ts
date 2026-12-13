@@ -3,6 +3,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-
 import { app, nativeTheme, shell, webContents } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
+import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import { setAgentBrowserBridgeRef } from '../ipc/browser/browser'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
@@ -41,6 +42,7 @@ import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-
 import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
+import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
 
 function liveBrowserGuest(browserPageId: string): Electron.WebContents | null {
   const id = browserManager.getGuestWebContentsId(browserPageId)
@@ -145,6 +147,23 @@ function startThemeAndSpeech(store: Store, fallbackMs: number): void {
   nativeTheme.themeSource = store.getSettings().theme ?? 'system'
 }
 
+function getMaintenanceActiveWorktreeIds(): readonly (string | undefined)[] {
+  const awake = state.agentAwakeService
+  const active = [...(awake?.getMaintenanceActiveWorktreeIds() ?? [])]
+  // When keep-awake is Off/On on Windows, the WSL watcher is stopped; treat a ready WSL host as active so idle-only maintenance never races unobserved WSL agents on shared drives.
+  if (
+    process.platform === 'win32' &&
+    awake?.getStatus().mode !== 'auto' &&
+    (getWslHostService()
+      ?.getStatuses()
+      .some((host) => host.state === 'ready') ??
+      false)
+  ) {
+    active.push(undefined)
+  }
+  return active
+}
+
 function desktopCoreNative(store: Store): DesktopCoreNative {
   return {
     isQuitting: () => state.isQuitting,
@@ -153,7 +172,8 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     servedOrcaProfileId: () => state.activeOrcaProfile?.profile.id,
     openExternal: (url) => shell.openExternal(url),
     startObservers: () => initializeMainProcessObservers(store),
-    getWorkingAgentCount: () => state.agentAwakeService?.getWorkingAgentCount() ?? 0,
+    getWorkingAgentCount: () => getMaintenanceActiveWorktreeIds().length,
+    getMaintenanceActiveWorktreeIds,
     startUsageBackend,
     desktopHost: createElectronRuntimeDesktopHostPorts({
       getDesktopWindowStatus,
@@ -256,7 +276,7 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     store.getSettings().telemetry?.installId ?? null
   )
   // Renderers fork from zygotes that exist already, so this must land before the first window.
-  if (process.platform === 'linux') {
+  if (process.platform === 'linux' && (await shouldLoadRealtimeSchedulingGuard())) {
     const { refuseRealtimeSchedulingUnderZeroRtTime } =
       await import('./linux-runtime/linux-realtime-scheduling-guard')
     await refuseRealtimeSchedulingUnderZeroRtTime()
