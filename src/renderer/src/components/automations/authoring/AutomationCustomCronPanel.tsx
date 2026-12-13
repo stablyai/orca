@@ -91,16 +91,16 @@ export function AutomationCustomCronPanel({
   )
   const cronFieldValues = getCronFieldValues(draft.customSchedule)
   const cronFieldLabels = getAutomationCronFieldLabels(t)
+  const cronLabel = t(
+    'auto.components.automations.AutomationCustomCronPanel.3e3b2c369f',
+    'Cron expression'
+  )
 
   return (
     <div className="grid gap-3">
-      <Field
-        label={t(
-          'auto.components.automations.AutomationCustomCronPanel.3e3b2c369f',
-          'Cron expression'
-        )}
-      >
+      <Field label={cronLabel}>
         <Input
+          aria-label={cronLabel}
           value={draft.customSchedule}
           placeholder="0 9 * * 1-5"
           spellCheck={false}

@@ -1,3 +1,4 @@
+import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -7,7 +8,7 @@ import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import { CURSOR_MODELS_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
+import { formatCursorUsageBucketLabel } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
@@ -42,12 +43,7 @@ import { formatPoolCardLabel } from './usage-pool-label'
 import { formatResetsInCaption } from './usage-reset-caption'
 import { UsageBar, UsageValue } from './usage-meter'
 
-export function formatCursorUsageBucketLabel(name: string, t: Translate = translate): string {
-  if (name === CURSOR_MODELS_BUCKET_NAME) {
-    return t('statusBar.usage.cursorModelsPool', 'Cursor Models')
-  }
-  return name
-}
+export { formatCursorUsageBucketLabel }
 
 export function formatTimeAgo(ts: number, t: Translate = translate): string {
   const diff = Date.now() - ts
@@ -270,7 +266,8 @@ export function ProviderPanel({
           </div>
         )}
         <div className={mutedClass}>
-          {formatRateLimitUserFacingError(p.error, t) ||
+          {antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)?.detail ||
+            formatRateLimitUserFacingError(p.error, t) ||
             t('auto.components.status.bar.tooltip.1292d4f2ee', 'Unavailable')}
         </div>
       </div>

@@ -2,6 +2,7 @@ import type {
   SearchOptions,
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
+import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
 import { mapWithBoundedConcurrency } from './definition-candidate-ranking'
 import { GRAMMAR_SPECS, resolveGrammarForFile } from './language-grammar-registry'
 import { findAllDefinitionsInText } from './navigation-worker-client'
@@ -119,7 +120,8 @@ export async function searchWorkspaceSymbols(
 
   const rankedFiles = searchResult.files
     .map((file) => {
-      const normalizedRel = file.relativePath.replace(/\\/g, '/').replace(/^\/+/, '')
+      // Why: on POSIX a backslash is a file-name character, so only Windows roots split on it.
+      const normalizedRel = normalizeRelativePath(file.relativePath, request.worktreePath)
       const grammar = resolveGrammarForFile(normalizedRel)
       if (!grammar) {
         return null
