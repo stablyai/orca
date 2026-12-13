@@ -19,12 +19,13 @@ import type { QueuedMessageOwed } from './queued-messages/queued-message-consume
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import type { JournalSqlAcceptedInputs } from './journal-sql-accepted-inputs'
 import type { JournalMailCustody } from './journal-writer-host-facts'
+import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 
 export type JournalDomainSubmissionTarget = { sessionId: string; epoch: string }
 
 export type JournalDomainSubmissionFacts = {
   identity: AgentSessionJournalIdentity
-  reopenFloor?: AgentJournalCursor | null
+  reopenFloor?: JournalReopenFloor | null
   owed?: QueuedMessageOwed
   mail?: JournalMailCustody
 }

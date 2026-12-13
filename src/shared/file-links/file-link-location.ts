@@ -22,10 +22,13 @@ export function parseLineColumn(
   return { line, column: line === null ? null : parsePosition(columnDigits) }
 }
 
-/** Parses `#L10`, `#L10C5`, or a `#L10-L20` / `#L10-20` / `#L10C5-L20C2` range (opened at its first line). */
+/** The text after `#` in `#L10`, `#L10C5`, or a `#L10-L20` / `#L10-20` / `#L10C5-L20C2` range; captures the first line and column. */
+export const LINE_HASH_FRAGMENT_SOURCE = String.raw`[Ll](\d+)(?:[Cc](\d+))?(?:-[Ll]?\d+(?:[Cc]\d+)?)?`
+const LINE_HASH_FRAGMENT_REGEX = new RegExp(`^#?${LINE_HASH_FRAGMENT_SOURCE}$`)
+
+/** Parses a line hash fragment, with or without its `#`, opening a range at its first line. */
 export function parseLineHashFragment(hash: string): LineHashLocation | null {
-  const trimmed = hash.startsWith('#') ? hash.slice(1) : hash
-  const match = /^L(\d+)(?:C(\d+))?(?:-L?\d+(?:C\d+)?)?$/i.exec(trimmed)
+  const match = LINE_HASH_FRAGMENT_REGEX.exec(hash)
   if (!match) {
     return null
   }

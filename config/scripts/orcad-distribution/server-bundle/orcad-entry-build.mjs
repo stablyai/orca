@@ -45,6 +45,8 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
   codexHistoryDiskUsage:
     'src/main/codex/history/disk-usage/codex-history-disk-usage-worker-entry.ts',
   codexAccountCopies: 'src/main/codex/history/shared-store/codex-account-copies-worker-entry.ts',
+  githubCacheWriter:
+    'src/main/persistence/loading-store/github-cache/github-cache-writer-worker-entry.ts',
   codexRolloutHistoryReferences:
     'src/main/codex/history/cleanup/codex-rollout-history-references-worker-entry.ts',
   codexProjectTrust: 'src/main/codex/trust/project-trust/codex-project-trust-worker-entry.ts',
@@ -54,7 +56,9 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
     'src/main/workspaces/space-analysis/workspace-space-scan-worker-entry.ts',
   sttWorker: 'src/main/speech/stt-worker.ts',
   computerSidecar: 'src/main/computer/computer-sidecar.ts',
-  googlePdfText: 'src/main/google/google-pdf-text-worker-entry.ts'
+  googlePdfText: 'src/main/google/google-pdf-text-worker-entry.ts',
+  cookieSourceSites:
+    'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts'
 }
 
 /** Each child ships flat beside orcad.js under its source basename; the runtime resolvers look there. */
@@ -76,6 +80,8 @@ export const ORCAD_COMMONJS_MODULE_OPTIONS = {
   define: {
     'import.meta.url': '__orcadModuleUrl',
     'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
+    // Slot-only natives (the registry binding) fail closed instead of searching parent node_modules.
+    'process.env.ORCA_ORCAD_SLOT_BUNDLE': JSON.stringify('1'),
     // Define every dark switch explicitly so shipped orcad builds fold ORCA_LAYOUT_OWNER_IS_MAIN to false.
     ...darkBuildDefines()
   },

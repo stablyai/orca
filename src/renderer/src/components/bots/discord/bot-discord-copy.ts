@@ -21,7 +21,7 @@ export function botDiscordErrorMessage(code: string, hostName: string | null): s
     case 'discord_capacity_reached':
       return translate(
         'bots.discord.errors.capacityReached',
-        'New Discord server installs are temporarily paused while verification completes.'
+        'Discord beta is at capacity right now. We’ll let you know when more spots open.'
       )
     case 'not_linked':
       return translate(

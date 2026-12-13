@@ -7,8 +7,8 @@ import type {
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
-import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
+import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
 import {
   structuredAgentSessionChildHasOpenWork,
   type StructuredAgentSessionChildWorkReads
@@ -19,6 +19,7 @@ import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { childHasResetLaunchOptions } from '../options/structured-agent-session-launch-reset'
 
 type OutgrownChildReading = Pick<
   StructuredAgentSessionHostSession,
@@ -53,7 +54,6 @@ async function launchedWithOtherPermissionMode(
   )
 }
 
-/** Orca mail notices are not the user's turn: they keep the running process and its choices. */
 function picksNewLaunchModel(
   body: AgentJournalMessageItem | null,
   next: AgentJournalSubmission | undefined,
@@ -62,11 +62,7 @@ function picksNewLaunchModel(
   if (!next || !requiresModelTransitionRestart) {
     return false
   }
-  return (
-    body !== null &&
-    body.from?.orchestration?.message !== 'mail-notice' &&
-    requiresModelTransitionRestart(next)
-  )
+  return body !== null && requiresModelTransitionRestart(next)
 }
 
 /** Loop-free while a start launches under the account `current` reads; a read that throws is no
@@ -140,7 +136,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     if (!(await launchedUnderOtherAccount(child, deps.launchAccountHome, deps.launchAccountKey))) {
       return
     }
-    const unchanged = unchangedSince(session, child)
+    const unchanged = unchangedStructuredAgentSessionChild(session, child)
     const work = await accountSwitch.currentWorkOnce()
     // Uncertain or owed (a lead's wake-up for a finished background task included): keep it.
     // Child work and held sends change without a journal row, so the stop asks again at the end.
@@ -169,29 +165,32 @@ export async function retireOutgrownStructuredAgentSessionChild(
         ? 'usage-limit'
         : picksNewLaunchModel(facts.nextMessage, deps.next, deps.requiresModelTransitionRestart)
           ? 'model'
-          : (await launchedWithOtherPermissionMode(
-                session.child,
-                deps.launchPermission,
-                deps.permissionRequiresAcquisition
-              ))
-            ? 'permission-mode'
-            : (await launchedUnderOtherAccount(
+          : childHasResetLaunchOptions(child)
+            ? 'options-reset'
+            : (await launchedWithOtherPermissionMode(
                   session.child,
-                  deps.launchAccountHome,
-                  deps.launchAccountKey
+                  deps.launchPermission,
+                  deps.permissionRequiresAcquisition
                 ))
-              ? 'account'
-              : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
-                ? 'tools'
-                : null
+              ? 'permission-mode'
+              : (await launchedUnderOtherAccount(
+                    session.child,
+                    deps.launchAccountHome,
+                    deps.launchAccountKey
+                  ))
+                ? 'account'
+                : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
+                  ? 'tools'
+                  : null
   if (reason === null) {
     return
   }
-  const unchanged = unchangedSince(session, child)
+  const unchanged = unchangedStructuredAgentSessionChild(session, child)
   const work = await deps.work.currentWork()
+  const spentAccount = reason === 'usage-limit' || reason === 'signed-out'
   const owes = () =>
     structuredAgentSessionChildHasOpenWork(deps.work, work) ||
-    owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork())
+    (!spentAccount && owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
   if (owes()) {
     return
   }
@@ -199,23 +198,6 @@ export async function retireOutgrownStructuredAgentSessionChild(
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
   // A wake-up or provider write after the work read is new work the stop must not cut.
   await stopOutgrown(sessionId, deps, () => unchanged() && !owes())
-}
-
-/** True while nothing was written and the generation and child stayed as they were at the call. */
-function unchangedSince(
-  session: OutgrownChildReading,
-  child: NonNullable<OutgrownChildReading['child']>
-): () => boolean {
-  const { journal } = session
-  const cursor = journal.cursor()
-  const physical = journal.physicalCursor()
-  const revision = session.operationalRevision
-  return () =>
-    session.child === child &&
-    !child.close &&
-    sameJournalCursor(cursor, journal.cursor()) &&
-    sameJournalCursor(physical, journal.physicalCursor()) &&
-    revision === session.operationalRevision
 }
 
 function stopOutgrown(

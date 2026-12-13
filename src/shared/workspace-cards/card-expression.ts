@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import {
   CardExpressionError,
   tokenizeCardExpression,
@@ -245,7 +246,7 @@ class Parser {
 /** Compiles once; evaluation is pure, allocation-light and never throws on missing facts. */
 export function compileCardExpression(source: string): CompiledCardExpression {
   if (source.length > CARD_EXPRESSION_LIMITS.maxLength) {
-    throw new CardExpressionError('Expression too long', source.slice(0, 40))
+    throw new CardExpressionError('Expression too long', sliceAtCodeUnitLimit(source, 40))
   }
   const parser = new Parser(tokenizeCardExpression(source), source)
   const evaluate = parser.parse()

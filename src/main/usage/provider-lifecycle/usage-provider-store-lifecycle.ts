@@ -36,7 +36,7 @@ export abstract class UsageProviderStoreLifecycle<
   private readonly inlineCache = new UsageInlineCachePreservation()
 
   constructor(
-    private readonly host: UsageStoreHost,
+    protected readonly host: UsageStoreHost,
     private readonly config: UsageProviderStoreLifecycleConfig<SourceKey, State, DataPresenceKey>
   ) {
     this.writer = new UsageCacheSnapshotWriter(config.logTag, config.resolveCacheFile)

@@ -3,6 +3,10 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import {
+  buildStatusBarUsageSettings,
+  getVisibleUsageProvider
+} from '../composition/status-bar-provider-visibility'
 
 const mocks = vi.hoisted(() => {
   const state: {
@@ -631,5 +635,141 @@ describe('WSL host owner usage', () => {
     })
     expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(3)
     expect(result.current.rateLimits.antigravity?.session?.usedPercent).toBe(12)
+  })
+
+  it('isolates WSL Copilot lane from Claude/Codex, preserves setup visibility, gates policy, and bounds retries', async () => {
+    vi.useFakeTimers()
+    const copilotLocal = createEmptyRateLimitState({
+      copilot: provider('copilot', 20),
+      copilotAuthConfigured: true
+    })
+    const unavailable = (
+      failureKind: 'missing-credentials' | 'usage-unavailable' | 'unknown',
+      account?: { id: string; email: null }
+    ): ProviderRateLimits => ({
+      ...provider('copilot', 0),
+      session: null,
+      status: 'unavailable',
+      usageMetadata: { source: 'cli', failureKind, ...(account ? { account } : {}) }
+    })
+
+    // Unconfigured locally: never probes WSL for Copilot.
+    mocks.distro = 'Fedora-NoCopilot'
+    const unconfigured = renderHook(() => useOwnerUsageRateLimits(createEmptyRateLimitState()))
+    expect(mocks.readUsageForRuntimeTarget).toHaveBeenCalledWith(
+      { runtime: 'wsl', wslDistro: 'Fedora-NoCopilot' },
+      ['claude', 'codex']
+    )
+    expect(unconfigured.result.current.rateLimits.copilot).toBeNull()
+    unconfigured.unmount()
+
+    // Slow Copilot never blocks Claude publish or queued forced reread; confirmed sign-in keeps status bar visible.
+    mocks.distro = 'Void-CopilotQueue'
+    const claudeAuto = Promise.withResolvers<unknown>()
+    const copilotAuto = Promise.withResolvers<unknown>()
+    const claudeForced = Promise.withResolvers<unknown>()
+    let forcedClaudeStarted = false
+    mocks.readUsageForRuntimeTarget
+      .mockReset()
+      .mockImplementation((_t: unknown, providers: string[], explicit?: boolean) =>
+        providers.includes('copilot')
+          ? copilotAuto.promise
+          : explicit
+            ? ((forcedClaudeStarted = true), claudeForced.promise)
+            : claudeAuto.promise
+      )
+    const queued = renderHook(() => useOwnerUsageRateLimits(copilotLocal))
+    let refreshAll: Promise<void> | undefined
+    await act(async () => {
+      refreshAll = queued.result.current.refreshRemote?.()
+    })
+    await act(async () =>
+      claudeAuto.resolve({ claude: { accountId: null, reading: provider('claude', 66) } })
+    )
+    expect(queued.result.current.rateLimits.claude?.session?.usedPercent).toBe(66)
+    expect(forcedClaudeStarted).toBe(true)
+    await act(async () => {
+      claudeForced.resolve({ claude: { accountId: null, reading: provider('claude', 88) } })
+      copilotAuto.resolve({
+        copilot: {
+          accountId: null,
+          reading: unavailable('usage-unavailable', { id: 'wsl-dev', email: null })
+        }
+      })
+      await refreshAll
+    })
+    expect(queued.result.current.rateLimits.copilotAuthConfigured).toBe(true)
+    const usageSettings = buildStatusBarUsageSettings({
+      rateLimits: queued.result.current.rateLimits,
+      settings: null,
+      remoteOwned: true,
+      isWslOwner: true,
+      detectedAgentIds: null
+    })
+    expect(
+      getVisibleUsageProvider('copilot', queued.result.current.rateLimits.copilot, usageSettings)
+    ).not.toBeNull()
+    queued.unmount()
+
+    // Policy gating, 30m stable-unavailable cooldown, 90s null TTL, and transient gh ok-preservation + 3m backoff.
+    mocks.distro = 'Arch-CopilotPolicy'
+    mocks.settings = { disabledTuiAgents: ['copilot'] }
+    mocks.statusBarItems = ['claude', 'codex']
+    mocks.readUsageForRuntimeTarget
+      .mockReset()
+      .mockImplementation((_t: unknown, providers: string[]) =>
+        Promise.resolve(
+          providers.includes('copilot')
+            ? { copilot: { accountId: null, reading: unavailable('missing-credentials') } }
+            : {}
+        )
+      )
+    const copilotCalls = () =>
+      mocks.readUsageForRuntimeTarget.mock.calls.filter(
+        ([, p]) => Array.isArray(p) && p.includes('copilot')
+      ).length
+    const toggled = renderHook(({ state }) => useOwnerUsageRateLimits(state), {
+      initialProps: { state: copilotLocal }
+    })
+    await act(async () => {})
+    expect(copilotCalls()).toBe(0)
+
+    mocks.statusBarItems = ['claude', 'codex', 'copilot']
+    toggled.rerender({ state: copilotLocal })
+    await act(async () => {})
+    expect(copilotCalls()).toBe(1)
+    expect(toggled.result.current.rateLimits.copilotAuthConfigured).toBe(false)
+    expect(toggled.result.current.rateLimits.copilot?.usageMetadata?.ownerNotSetUp?.kind).toBe(
+      'not-configured'
+    )
+    for (let i = 0; i < 6; i += 1) {
+      await act(() => vi.advanceTimersByTimeAsync(120_000))
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'))
+        toggled.rerender({ state: { ...copilotLocal } })
+      })
+    }
+    expect(copilotCalls()).toBe(1)
+
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({
+      copilot: { accountId: null, reading: null }
+    })
+    await act(async () => toggled.result.current.refreshRemote?.(undefined, 'copilot'))
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({
+      copilot: { accountId: null, reading: provider('copilot', 55) }
+    })
+    await act(() => vi.advanceTimersByTimeAsync(95_000))
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    expect(toggled.result.current.rateLimits.copilot?.session?.usedPercent).toBe(55)
+
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({
+      copilot: { accountId: null, reading: unavailable('unknown') }
+    })
+    await act(() => vi.advanceTimersByTimeAsync(95_000))
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    expect(toggled.result.current.rateLimits.copilot?.session?.usedPercent).toBe(55)
+    await act(() => vi.advanceTimersByTimeAsync(185_000))
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    expect(copilotCalls()).toBe(5)
   })
 })

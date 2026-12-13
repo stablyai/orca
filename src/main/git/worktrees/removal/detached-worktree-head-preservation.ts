@@ -34,6 +34,28 @@ export async function readDetachedHeadBeforeRemoval(
   }
 }
 
+/** Teardown may commit on a detached HEAD: expect that HEAD only while it holds the listed commit. */
+export async function includeCommitsSinceListing<T extends { head: string }>(
+  repoPath: string,
+  listed: T | null,
+  head: string,
+  options: RemoveWorktreeOptions
+): Promise<T | null> {
+  if (!listed || !head || head === listed.head) {
+    return listed
+  }
+  try {
+    await gitExecFileAsync(
+      ['merge-base', '--is-ancestor', listed.head, head],
+      gitExecOptions(repoPath, options)
+    )
+  } catch {
+    // Reset or rewritten since the listing, or Git cannot tell: the removal still refuses.
+    return listed
+  }
+  return { ...listed, head }
+}
+
 /** A detached checkout has no branch to keep, so park commits no ref holds on a new one. Run after removal so the checkout's own HEAD no longer counts. */
 export async function preserveDetachedHeadAfterWorktreeRemoval(
   repoPath: string,
@@ -48,7 +70,7 @@ export async function preserveDetachedHeadAfterWorktreeRemoval(
   const folder = sanitizeBranchSlug(getRuntimePathBasename(worktreePath)).slice(0, 40)
   const baseName = `detached-${folder.replace(/-+$/, '') || 'workspace'}-${head.slice(0, 7)}`
   const branchName = await resolveUniqueBranchName(
-    (args) => gitExecFileAsync(args, execOptions),
+    [(args) => gitExecFileAsync(args, execOptions)],
     baseName,
     (leaf) => leaf,
     ''

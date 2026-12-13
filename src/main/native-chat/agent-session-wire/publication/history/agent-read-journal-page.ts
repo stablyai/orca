@@ -9,7 +9,10 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import type { AgentStatusState } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { readAgentJournalTurnOutcome } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { SqlAgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { LiveTextRead } from '../../journal-ingress/structured-agent-session-event-sink'
+import { withSubscriberLiveText } from '../subscribers/agent-session-subscriber-live-text'
 import { readAgentSessionHistoryFrame } from './agent-session-history-page'
+import { CLIENT_HISTORY_READER } from './agent-session-item-wire-form'
 import {
   HISTORY_PAGE_CONTENT_BUDGET_BYTES,
   oversizedHistoryItem
@@ -26,7 +29,8 @@ export type AgentReadJournalPage = {
 export async function readAgentJournalPage(
   journal: SqlAgentSessionJournal,
   request: { sessionId: string; limit: number },
-  waiting: (itemId: string) => boolean
+  waiting: (itemId: string) => boolean,
+  readLive: LiveTextRead
 ): Promise<AgentReadJournalPage> {
   const frame = await readAgentSessionHistoryFrame(
     journal,
@@ -38,7 +42,20 @@ export async function readAgentJournalPage(
     { scope: 'own-agent', acceptedUnopened: true }
   )
   const { page } = frame.result
-  const shown = pageEntries(page.items, page.hasOlder, request.limit, waiting)
+  const cursor = page.liveCursor ?? page.window.nextCursor
+  // Keep the snapshot's placements; only its own epoch can supply newer in-memory text.
+  // pageEntries bounds the entries it shows, so live growth skips the subscriber page's room.
+  const items =
+    cursor.epoch === journal.cursor().epoch
+      ? withSubscriberLiveText(
+          page.items,
+          (itemIds) => readLive({ appends: true, shown: true, takes: (id) => itemIds().has(id) }),
+          CLIENT_HISTORY_READER.form,
+          undefined,
+          null
+        )
+      : page.items
+  const shown = pageEntries(items, page.hasOlder, request.limit, waiting)
   const state = journalTurnState(
     page.latestTurn,
     frame.acceptedUnopened === true,

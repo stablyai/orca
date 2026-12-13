@@ -11,6 +11,10 @@ import {
   resolveLocalRequestPath
 } from '../access/local-file-access-resolution'
 import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
+import {
+  FileWriteRefusedError,
+  type LocalFileRenameResult
+} from '../../../../shared/file-write/file-write-disk-precondition'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { resolveLocalDroppedPathsForAgent } from './dropped-path-resolution'
 import type { SshMutationExpectation } from '../../../../shared/remote-runtime/ssh/ssh-types'
@@ -36,6 +40,7 @@ import {
 import { streamExternalFileToRuntime } from '../../runtime-transfers/runtime-upload-file-stream'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
 import { sweepAbandonedRuntimeUploadTempPath } from '../../runtime-transfers/runtime-upload-temp-sweep'
+import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 
@@ -94,7 +99,7 @@ export function registerFilesystemMutationHandlers(
         connectionId?: string
         access?: LocalFileAccess
       } & SshMutationExpectation
-    ): Promise<void> => {
+    ): Promise<LocalFileRenameResult> => {
       assertSshMutationExpectation(
         args.connectionId,
         args.expectedSshTargetId,
@@ -111,7 +116,14 @@ export function registerFilesystemMutationHandlers(
         args.access,
         store
       )
-      await renameLocalPathSerializedByDestination(from, to)
+      try {
+        await renameLocalPathSerializedByDestination(from, to)
+      } catch (error) {
+        if (error instanceof FileWriteRefusedError) {
+          return { ok: false, message: error.message }
+        }
+        throw error
+      }
     }
   )
 
@@ -224,7 +236,9 @@ export function registerFilesystemMutationHandlers(
       try {
         request = {
           ...args,
-          environmentId: (await resolveEnvironment(userDataPath, args.environmentId)).id
+          environmentId: parseRelayedWslHostEnvironmentId(args.environmentId)
+            ? args.environmentId
+            : (await resolveEnvironment(userDataPath, args.environmentId)).id
         }
         lifetime.signal.throwIfAborted()
         return await streamExternalFileToRuntime({
