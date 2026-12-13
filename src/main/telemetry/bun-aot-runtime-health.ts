@@ -33,7 +33,8 @@ async function readRssMb(pid: number): Promise<number | undefined> {
 
 /**
  * Times one helper from spawn to ready for `bun_aot_runtime_health`. Call this right after the
- * spawn and `markReady` when the helper reports ready. No event when telemetry is off.
+ * spawn and `markReady` when the helper reports ready. No event when telemetry is off. A declined
+ * event does not consume the once-per-session slot.
  */
 export function startHelperHealthProbe(
   childRole: HelperRole,
@@ -52,12 +53,16 @@ export function startHelperHealthProbe(
       reported.add(key)
       const readyMs = Math.round(performance.now() - startedAt)
       void (pid === undefined ? Promise.resolve(undefined) : readRssMb(pid)).then((rssMb) => {
-        track('bun_aot_runtime_health', {
+        const accepted = track('bun_aot_runtime_health', {
           runtime_mode: runtimeMode,
           child_role: childRole,
           ready_ms: readyMs,
           ...(rssMb === undefined ? {} : { rss_mb: rssMb })
         })
+        // Consent can turn off during the RSS read; a rejection must not block a later restart.
+        if (!accepted) {
+          reported.delete(key)
+        }
       })
     }
   }
