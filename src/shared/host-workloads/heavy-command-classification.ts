@@ -54,9 +54,18 @@ function scriptKind(script: string): HeavyCommandKind | null {
     return 'build'
   }
   if (
-    ['tc', 'typecheck', 'type-check', 'check', 'verify', 'tsc', 'vue-tsc', 'svelte-check'].includes(
-      name
-    )
+    [
+      'tc',
+      'pyright',
+      'basedpyright',
+      'typecheck',
+      'type-check',
+      'check',
+      'verify',
+      'tsc',
+      'vue-tsc',
+      'svelte-check'
+    ].includes(name)
   ) {
     return 'typecheck'
   }
@@ -189,6 +198,13 @@ export function classifyHeavyCommand(
     ].includes(name)
   ) {
     return 'test'
+  }
+  if (
+    name === 'pyright' ||
+    name === 'basedpyright' ||
+    /(?:^|[\\/])(?:based)?pyright[\\/]index\.js$/.test(program)
+  ) {
+    return args.includes('--watch') || args.includes('-w') ? null : 'typecheck'
   }
   if (['tsc', 'tsc.js', 'vue-tsc', 'svelte-check'].includes(name)) {
     return 'typecheck'

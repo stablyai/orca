@@ -3,6 +3,18 @@ import { classifyHeavyCommand } from './heavy-command-classification'
 import { heavyCommandChildLimits } from './heavy-command-child-limits'
 import { defaultHeavyCommandPolicy } from './heavy-command-policy'
 
+it('admits one-shot Pyright checks without holding a slot for a language server or watcher', () => {
+  expect([
+    classifyHeavyCommand('uv', ['run', 'pyright', '--project', 'project.json']),
+    classifyHeavyCommand('python3', ['-m', 'pyright']),
+    classifyHeavyCommand('node.exe', ['C:\\repo\\node_modules\\pyright\\index.js']),
+    classifyHeavyCommand('npm', ['exec', '--', 'basedpyright']),
+    classifyHeavyCommand('pyright-langserver', ['--stdio']),
+    classifyHeavyCommand('pyright', ['--watch']),
+    classifyHeavyCommand('node', ['other/index.js'])
+  ]).toEqual(['typecheck', 'typecheck', 'typecheck', 'typecheck', null, null, null])
+})
+
 it('classifies nested runner argv without treating option values as commands', () => {
   expect([
     classifyHeavyCommand('pnpm', ['--filter', 'docs', 'test']),

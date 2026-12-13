@@ -193,7 +193,7 @@ fn run_heavy_command_alias(launcher: &Path) {
             let value = arg.to_string_lossy().replace('\\', "/");
             [
                 "vitest", "jest", "/tsc", "pnpm.cjs", "npm-cli.js", "npx-cli.js", "eslint",
-                "oxlint", "webpack", "rollup", "next",
+                "oxlint", "webpack", "rollup", "next", "pyright",
             ]
             .iter()
             .any(|part| value.contains(part))
@@ -201,7 +201,10 @@ fn run_heavy_command_alias(launcher: &Path) {
     let light_python = (stem == "python" || stem == "python3")
         && !args.iter().any(|arg| {
             let value = arg.to_string_lossy();
-            value.contains("pytest") || value.contains("unittest") || value.contains("pip")
+            value.contains("pytest")
+                || value.contains("unittest")
+                || value.contains("pip")
+                || value.contains("pyright")
         });
     let batch = real
         .extension()

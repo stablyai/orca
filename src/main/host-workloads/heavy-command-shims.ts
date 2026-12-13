@@ -17,6 +17,8 @@ const COMMANDS = [
   'python',
   'python3',
   'pytest',
+  'pyright',
+  'basedpyright',
   'pnpm',
   'npm',
   'npx',
@@ -50,9 +52,9 @@ export function posixHeavyCommandShim(command: string, cli: string, fallback: st
   const direct = 'exec "$program" "$@"'
   let fast = ''
   if (command === 'node') {
-    fast = `heavy=\nfor arg do\n  case "$arg" in *vitest*|*jest*|*/tsc|*/tsc.js|*pnpm.cjs|*npm-cli.js|*npx-cli.js|*eslint*|*oxlint*|*webpack*|*rollup*|*next*) heavy=1; break ;; esac\ndone\n[ -n "$heavy" ] || ${direct}\n`
+    fast = `heavy=\nfor arg do\n  case "$arg" in *pyright*|*vitest*|*jest*|*/tsc|*/tsc.js|*pnpm.cjs|*npm-cli.js|*npx-cli.js|*eslint*|*oxlint*|*webpack*|*rollup*|*next*) heavy=1; break ;; esac\ndone\n[ -n "$heavy" ] || ${direct}\n`
   } else if (command === 'python' || command === 'python3') {
-    fast = `case "$*" in *pytest*|*unittest*|*pip*) ;; *) ${direct} ;; esac\n`
+    fast = `case "$*" in *pyright*|*pytest*|*unittest*|*pip*) ;; *) ${direct} ;; esac\n`
   }
   return `#!/bin/sh
 search_path=
@@ -95,7 +97,7 @@ async function shimDirectory(cli: string, path: string): Promise<string> {
   }
   const launcher = await lstat(cli)
   const identity = createHash('sha256')
-    .update(JSON.stringify([3, cli, launcher.size, launcher.mtimeMs, resolved]))
+    .update(JSON.stringify([4, cli, launcher.size, launcher.mtimeMs, resolved]))
     .digest('hex')
     .slice(0, 24)
   const parent = join(heavyCommandPaths().directory, 'heavy-command-shims')
