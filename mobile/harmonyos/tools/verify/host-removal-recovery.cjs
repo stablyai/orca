@@ -1355,6 +1355,52 @@ test('a late relay credential writer cannot overwrite credentials from a newer p
   assert.equal((await host.getRelayCredential({}, meta.id)).token, 'F'.repeat(43))
 })
 
+test('a rotation whose cell cannot be stored leaves the credential it was rotating from, beside its cell', async () => {
+  const { host, meta, relay, protocol, advance, failHostFlush } = hostStorage()
+  const startedAt = advance()
+  const pendingToken = 'N'.repeat(43)
+  const pending = {
+    token: 'P'.repeat(43),
+    hash: protocol.relayCredentialHash('P'.repeat(43)),
+    version: 3,
+    expiresAt: startedAt + 86400000,
+    pendingToken,
+    pendingHash: protocol.relayCredentialHash(pendingToken),
+    pendingReqId: 'rotate-1'
+  }
+  await host.saveHost({}, { ...meta, relay }, 'device-token', pending, startedAt)
+  const rotated = {
+    token: pendingToken,
+    hash: pending.pendingHash,
+    version: 4,
+    expiresAt: startedAt + 30 * 86400000
+  }
+  const nextCell = {
+    ...relay,
+    cellUrl: 'https://next.example',
+    assignmentEpoch: relay.assignmentEpoch + 1
+  }
+  const fence = {
+    deviceToken: 'device-token',
+    hash: pending.hash,
+    version: pending.version,
+    pendingReqId: pending.pendingReqId
+  }
+
+  // The credential is written; the cell it belongs to cannot be.
+  failHostFlush()
+  await assert.rejects(
+    host.updateRelayCredential({}, meta.id, rotated, nextCell, fence),
+    /preference flush failed/
+  )
+
+  // Stored as it was: a rotation in progress, which the next bookkeeping finishes.
+  const stored = await host.getRelayCredential({}, meta.id)
+  assert.equal(stored.token, pending.token)
+  assert.equal(stored.pendingReqId, 'rotate-1')
+  assert.equal((await host.listHosts({}))[0].relay.cellUrl, relay.cellUrl)
+})
+
 test('a running supervisor dials the durable relay credential instead of an obsolete in-memory token', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const now = 1800000000000

@@ -376,14 +376,17 @@ export function updateRelayCredential(context: common.Context, hostId: string, c
     let hosts = await readHostList(context);
     let host = hosts.find((item: HostMeta): boolean => item.id === hostId);
     if (!host) { throw new Error('Relay host was removed'); }
+    let previous: RelayCredential | null = null;
     if (fence) {
       if (await getDeviceToken(context, hostId) !== fence.deviceToken) { throw new Error('Relay owner was superseded'); }
       let held = await getRelayCredential(context, hostId);
+      previous = held;
       if (!held || held.hash !== fence.hash || held.version !== fence.version || held.pendingReqId !== fence.pendingReqId) {
         if (held && held.hash === credential.hash && held.version === credential.version && !held.pendingReqId) { return; }
         throw new Error('Relay credential revision was superseded');
       }
     }
+    if (!fence) { previous = await getRelayCredential(context, hostId); }
     readRelayCredential(credential);
     let resolved: RelayEndpoint | undefined = undefined;
     if (endpoint) {
@@ -394,7 +397,17 @@ export function updateRelayCredential(context: common.Context, hostId: string, c
       }
     }
     await putRelayCredential(hostId, credential);
-    if (resolved) { host.relay = resolved; await writeHostList(context, hosts); }
+    if (resolved) {
+      host.relay = resolved;
+      try { await writeHostList(context, hosts); }
+      catch (e) {
+        // The credential and its cell are two stores, not one write. What was there goes back, so a rotation
+        // that fails here is one the next bookkeeping finishes, not a finished credential beside an old cell.
+        let restore = previous ? putRelayCredential(hostId, previous) : removeRelayCredential(hostId);
+        await restore.catch((): void => {});
+        throw e as Error;
+      }
+    }
   });
 }
 
