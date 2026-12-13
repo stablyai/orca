@@ -133,9 +133,24 @@ export function mailRoot(
   return operationRoot(groups, groupId, member, mail.id, operationId)
 }
 
+/** A room reply keeps the original request's target, even when it wakes the asker. */
+export function settlesAsk(
+  groups: BotGroupRuntime,
+  member: BotGroupMember,
+  root: BotGroupPeerScope,
+  mail: MessageRow
+): boolean {
+  return (
+    root.sourceSessionId === member.sessionId &&
+    (root.targetSessionId !== member.sessionId ||
+      mail.type === 'worker_done' ||
+      peerAskTurn(groups, mail) !== null)
+  )
+}
+
 /** The room turn whose cross-machine ask a mail answers: its reply, or the unpair notice on its
  *  thread. Such mail follows the turn that asked. */
-export function peerAskTurn(
+function peerAskTurn(
   groups: BotGroupRuntime,
   mail: Pick<MessageRow, 'thread_id' | 'reply_to'>
 ): string | null {
