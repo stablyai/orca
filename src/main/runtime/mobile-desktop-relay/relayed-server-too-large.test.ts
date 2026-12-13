@@ -14,7 +14,10 @@ import type {
 } from './mobile-desktop-relay-hosts'
 import { MobileRelayHostCatalog, RELAYED_ROWS_REUSE_MS } from './mobile-relay-host-catalog'
 import { describeRelayHost, relayHostFence } from './mobile-relay-host-descriptions'
-import { OnDemandServerWorktreeRows } from './on-demand-server-worktree-rows'
+import {
+  OnDemandServerWorktreeRows,
+  TOO_LARGE_RETRY_COOLDOWN_MS
+} from './on-demand-server-worktree-rows'
 
 type WatchCallbacks = Parameters<MobileDesktopRelayHosts['watchChanges']>[2]
 type Answer = 'rows' | 'too-large' | 'invalid-frame' | 'malformed-frame'
@@ -211,6 +214,7 @@ describe('a relayed server too large for one reply', () => {
     server.answer('rows')
     await server.noticeRead()
     expect(server.call).toHaveBeenCalledTimes(2)
+    vi.advanceTimersByTime(TOO_LARGE_RETRY_COOLDOWN_MS)
     expect((await server.noticeRead({ retryTooLarge: true })).worktrees).toHaveLength(1)
     expect(server.call).toHaveBeenCalledTimes(3)
     // Fitting again clears the mark, so later notices read as usual.
@@ -225,6 +229,18 @@ describe('a relayed server too large for one reply', () => {
     await server.noticeRead()
     expect(server.call).toHaveBeenCalledTimes(2)
     expect(await server.retryNow()).toEqual({ worktrees: null, tooLarge: true })
+    expect(server.call).toHaveBeenCalledTimes(3)
+  })
+
+  it('reads a marked server once per cooldown however often a phone retries', async () => {
+    const server = relayedServer('too-large')
+    await server.noticeRead()
+    for (let retry = 0; retry < 10; retry += 1) {
+      expect(await server.retryNow()).toEqual({ worktrees: null, tooLarge: true })
+    }
+    expect(server.call).toHaveBeenCalledTimes(2)
+    vi.advanceTimersByTime(TOO_LARGE_RETRY_COOLDOWN_MS)
+    await server.retryNow()
     expect(server.call).toHaveBeenCalledTimes(3)
   })
 
