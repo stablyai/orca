@@ -254,11 +254,11 @@ export type PluginDeclarativeProps<T extends PluginDeclarativeComponentName> = z
 >
 export type PluginDeclarativeTone = (typeof PLUGIN_DECLARATIVE_TONES)[number]
 
-/** A component this Orca does not know (a newer catalog, or a typo): drawn as a neutral placeholder. */
+/** Unknown components and invalid required props degrade without hiding the rest of the panel. */
 export type PluginDeclarativeUnsupportedNode = {
   type: 'Unsupported'
   key?: string
-  props: { name: string }
+  props: { name: string; reason?: string }
   children: []
 }
 
