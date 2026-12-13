@@ -9,8 +9,6 @@ import {
   WorkingRing
 } from '../agents/presentation/AgentStateDot'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { radii } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
 import type { SuggestionSource } from '../../../src/shared/bots/bot-look-around'
@@ -20,15 +18,13 @@ type LeadingChat = Pick<BotChatTreeChat, 'origin' | 'live'>
 
 /** The chat's icon always, its state on the icon's corner (as the desktop sidebar's badge). */
 export function ChatBadgedIcon({ chat }: { chat: LeadingChat }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const badgeSize = chat.live === 'needs-you' ? AGENT_STATE_DOT_SIZE : WORKING_BADGE_SIZE
   const size = isSource(chat.origin) ? SOURCE_SIZE : LUCIDE_SIZE
   return (
     <View style={{ width: size, height: size }}>
       <ChatIcon chat={chat} badgeSize={chat.live === 'idle' ? undefined : badgeSize} />
       {chat.live === 'replying' ? (
-        <WorkingRing color={colors.agentWorking} style={styles.badgeRing} />
+        <WorkingRing size={WORKING_BADGE_SIZE} style={badgePosition} />
       ) : chat.live === 'needs-you' ? (
         <View style={badgePosition}>
           <AgentQuestionIcon size={badgeSize} />
@@ -138,13 +134,3 @@ export function useMobileBotChatLabel(chat: LeadingChat, title: string): string 
         : null
   return [title, kind === title ? null : kind, state].filter(Boolean).join(', ')
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  badgeRing: {
-    ...badgePosition,
-    width: WORKING_BADGE_SIZE,
-    height: WORKING_BADGE_SIZE,
-    borderRadius: radii.pill,
-    borderWidth: 2
-  }
-}))

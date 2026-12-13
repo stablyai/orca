@@ -33,31 +33,18 @@ export function useLocalAgentCliUpdateCheck(): void {
       clearAgentCliUpdates()
       return
     }
-    let active = true
-    function evaluate() {
-      if (active && document.visibilityState !== 'hidden') {
-        void window.api?.agentCliAutoUpdate
-          ?.evaluate()
-          .catch((error) => console.warn('[agent-cli-update] Evaluation failed', error))
-      }
-    }
     let stopInterval: (() => void) | null = null
     const timer = window.setTimeout(() => {
       stopInterval = installWindowVisibilityInterval({
         run: () => {
-          if (auto) {
-            void checkAgentCliUpdates(LOCAL_TARGET, evaluate)
-          } else {
-            void checkAgentCliUpdates(LOCAL_TARGET)
-          }
+          void checkAgentCliUpdates(LOCAL_TARGET)
         },
         intervalMs: PERIODIC_CHECK_INTERVAL_MS
       })
     }, STARTUP_CHECK_DELAY_MS)
     return () => {
-      active = false
       window.clearTimeout(timer)
       stopInterval?.()
     }
-  }, [checkAgentCliUpdates, clearAgentCliUpdates, enabled, settingsLoaded, auto])
+  }, [checkAgentCliUpdates, clearAgentCliUpdates, enabled, settingsLoaded])
 }
