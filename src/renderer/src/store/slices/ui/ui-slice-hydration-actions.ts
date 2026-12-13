@@ -265,10 +265,12 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           }
         }
         if (s.rightSidebarOpenBeforeBots !== null) {
-          // A bot page keeps its own panel; the workspace choice waits until bots are left.
+          // A bot page keeps its own panel and tab; the workspace choices wait until bots are left.
           Object.assign(hydrated, {
             rightSidebarOpen: s.rightSidebarOpen,
-            rightSidebarOpenBeforeBots: hydrated.rightSidebarOpen
+            rightSidebarOpenBeforeBots: hydrated.rightSidebarOpen,
+            rightSidebarTab: s.rightSidebarTab,
+            rightSidebarTabBeforeBots: hydrated.rightSidebarTab
           })
         }
         if (!web && previousBaseline) {

@@ -13,6 +13,11 @@ export type AgentCliUpdateCardMemory = {
 
 const NO_MEMORY: AgentCliUpdateCardMemory = { closedAt: 0, seen: [] }
 const listeners = new Set<(memory: AgentCliUpdateCardMemory) => void>()
+let memoryWriteRev = 0
+
+export function agentCliUpdateCardMemoryRev(): number {
+  return memoryWriteRev
+}
 
 /** One CLI release on one host. */
 export function agentCliUpdateOfferKey(row: AgentCliUpdateRow): string | null {
@@ -42,6 +47,7 @@ export function readAgentCliUpdateCardMemory(): AgentCliUpdateCardMemory {
 }
 
 export function writeAgentCliUpdateCardMemory(memory: AgentCliUpdateCardMemory): void {
+  memoryWriteRev += 1
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memory))
   } catch {

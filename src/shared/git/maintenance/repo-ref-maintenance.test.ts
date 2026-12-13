@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  PACK_INDEX_MAINTENANCE_COOLDOWN_MS,
   PACK_INDEX_MAINTENANCE_FAILURE_COOLDOWN_MS,
   PACK_REPACK_COOLDOWN_MS,
   PACK_REPACK_FAILURE_COOLDOWN_MS
@@ -474,6 +475,73 @@ describe('RepoRefMaintenance pack-index admission', () => {
     await vi.advanceTimersByTimeAsync(PACK_INDEX_MAINTENANCE_FAILURE_COOLDOWN_MS)
     await maintenance.whenAttemptSettled()
     expect(midxCalls).toBe(3)
+
+    maintenance.dispose()
+  })
+
+  it.each(['idle', 'active'])('cools severe checks while %s', async (activity) => {
+    tempDir = mkdtempSync(join(tmpdir(), 'orca-ref-maint-'))
+    writeFileSync(join(tempDir, 'ref-a'), '0000000000000000000000000000000000000000\n')
+    let repoAgentBusy = true
+    let hardBusy = false
+    let severeReady = false
+    const calls: string[] = []
+
+    const maintenance = new RepoRefMaintenance({
+      now: () => Date.now(),
+      isBusy: () => hardBusy,
+      isPackIndexBusy: () => hardBusy,
+      quietPeriodMs: 1_000,
+      looseRefThreshold: 1
+    })
+
+    const refsDir = tempDir
+    maintenance.arm({
+      key: 'local::/repo/.git',
+      resolveRefsDirectory: async () => refsDir,
+      isAgentBusy: () => repoAgentBusy,
+      repackPacks: async () => {
+        calls.push('repack-normal')
+        return 'repacked' as const
+      },
+      repackSeverePacks: async () => {
+        calls.push(severeReady ? 'repack-severe-run' : 'repack-severe-skip')
+        return severeReady ? ('repacked' as const) : ('below_severe_threshold' as const)
+      },
+      maintainPackIndex: async () => {
+        calls.push('midx')
+        return 'written' as const
+      },
+      packRefs: async () => {
+        calls.push('pack-refs')
+      }
+    })
+
+    // Hard busy (battery/quit/worktree op): nothing runs, not even severe repack.
+    hardBusy = true
+    await vi.advanceTimersByTimeAsync(1_000)
+    await maintenance.whenAttemptSettled()
+    expect(calls).toEqual([])
+
+    // Moderate fragmentation still permits MIDX.
+    hardBusy = false
+    await vi.advanceTimersByTimeAsync(2_000)
+    await maintenance.whenAttemptSettled()
+    expect(calls).toEqual(['repack-severe-skip', 'midx'])
+
+    severeReady = true
+    await vi.advanceTimersByTimeAsync(4_000)
+    await maintenance.whenAttemptSettled()
+    expect(calls).toEqual(['repack-severe-skip', 'midx'])
+
+    repoAgentBusy = activity === 'active'
+    await vi.advanceTimersByTimeAsync(repoAgentBusy ? PACK_INDEX_MAINTENANCE_COOLDOWN_MS : 8_000)
+    await maintenance.whenAttemptSettled()
+    expect(calls).toEqual([
+      'repack-severe-skip',
+      'midx',
+      ...(repoAgentBusy ? ['repack-severe-run'] : ['repack-normal', 'pack-refs'])
+    ])
 
     maintenance.dispose()
   })

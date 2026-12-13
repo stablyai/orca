@@ -1,3 +1,6 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { resolveAgentCliUpdateMode } from '../../../../shared/updater/agent-cli-update-mode'
+import type { AppState } from '@/store/types'
 import { Suspense, type JSX } from 'react'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -6,6 +9,7 @@ import { NotificationCardStack } from '../../components/notifications/Notificati
 import { StarNagCard } from '../../components/star-nag/StarNagCard'
 import { WorkspaceCleanupRunCard } from '../../components/workspace-cleanup/removal/run/WorkspaceCleanupRunCard'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { isWorkspaceSidebarVisible } from '../../components/app-rail/app-rail-layout'
 import { OverlayBoundary } from './app-root-surface-boundaries'
 import { useAppStore } from '../../store/index'
 
@@ -31,6 +35,26 @@ const UnexpectedSignoutCard = lazy(() =>
   }))
 )
 
+// The CLI invitation is independent of the app updater's sidebar pill.
+function agentCliCardGate({ agentCliUpdates, settings }: AppState) {
+  if (!agentCliUpdates.size) {
+    return null
+  }
+  const local = agentCliUpdates.get('')
+  if (
+    local &&
+    settings &&
+    settings.agentCliUpdateMode === undefined &&
+    resolveAgentCliUpdateMode(settings) === 'remind' &&
+    !local.runs.claude &&
+    !isPairedWebClientWindow() &&
+    window.api?.agentCliAutoUpdate
+  ) {
+    return settings.agentCliAutoUpdatePromptSeen ? 'seen' : 'invite'
+  }
+  return 'standard'
+}
+
 /** The bottom-right notification stack and every card that shares it. */
 export function AppNotificationCards({
   activeView,
@@ -45,7 +69,11 @@ export function AppNotificationCards({
 }): JSX.Element {
   const mainWindow = isMainWindow()
   // Keep the lazy card chunk unloaded until the main window has CLI update state.
-  const hasAgentCliUpdates = useAppStore((s) => mainWindow && s.agentCliUpdates.size > 0)
+  const cliCard = useAppStore((s) => (mainWindow ? agentCliCardGate(s) : null))
+  const suppressStandardCliToast = useAppStore(
+    (s) => s.statusBarVisible || isWorkspaceSidebarVisible(activeView, s.sidebarOpen, s.settings)
+  )
+  const mountCliCard = cliCard !== null && (!suppressStandardCliToast || cliCard !== 'standard')
 
   return (
     <NotificationCardStack>
@@ -56,10 +84,10 @@ export function AppNotificationCards({
           </OverlayBoundary>
         </Suspense>
       ) : null}
-      {hasAgentCliUpdates ? (
+      {mountCliCard && cliCard ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.agent-cli-update-card" resetKey={activeView}>
-            <AgentCliUpdateCard />
+            <AgentCliUpdateCard gate={cliCard} inviteOnly={suppressStandardCliToast} />
           </OverlayBoundary>
         </Suspense>
       ) : null}

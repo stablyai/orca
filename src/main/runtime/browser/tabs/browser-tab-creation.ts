@@ -155,7 +155,7 @@ export class RuntimeBrowserTabCreation {
       // Shared workspaces and multi-desktop hosts stay on the server browser so every member sees them.
       if (
         opensOnPairedDesktop(this.host, params, caller, Boolean(offscreen)) &&
-        !(offscreen && (await hasSharedBrowserAudience(this.host, worktreeId, caller?.signal)))
+        !(offscreen && (await hasSharedBrowserAudience(this.host, () => worktree, caller?.signal)))
       ) {
         return createBrowserPageOnPairedHost(
           this.host,

@@ -1,11 +1,16 @@
 import { recordLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
-import { tabOrderAnchor } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+import {
+  pinnedRunEnd,
+  tabOrderAnchor
+} from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../types'
 
 export type RecentlyClosedTabPosition = {
   tabBarIndex?: number
   groupId?: string
   groupIndex?: number
+  isPinned?: boolean
 }
 
 /** Share worktree position index across bulk closes; per-tab order/group rescans make close-all cubic. */
@@ -92,7 +97,8 @@ export function createRecentlyClosedTabPositionIndex(
         !group || (groupOrderMatchesTabBarByGroupId.get(group.id) ?? true)
       return {
         ...(tabBarIndex >= 0 && groupOrderMatchesTabBar ? { tabBarIndex } : {}),
-        ...(group && groupIndex >= 0 ? { groupId: group.id, groupIndex } : {})
+        ...(group && groupIndex >= 0 ? { groupId: group.id, groupIndex } : {}),
+        ...(unifiedTab?.isPinned ? { isPinned: true } : {})
       }
     }
   }
@@ -127,6 +133,7 @@ type RestoreState = Pick<
   | 'unifiedTabsByWorktree'
   | 'setTabBarOrder'
   | 'reorderUnifiedTabs'
+  | 'pinTab'
 > &
   Parameters<typeof recordLayoutApply>[0]
 
@@ -139,10 +146,48 @@ export function restoreRecentlyClosedTabPosition(
   if (!position) {
     return
   }
+  // A closed split's tab came back in another group; find it there, still pinned.
+  const groupId = (getState().groupsByWorktree?.[worktreeId] ?? []).some(
+    (group) => group.id === position.groupId
+  )
+    ? position.groupId
+    : undefined
+  if (position.isPinned) {
+    pinReopenedTab(getState, worktreeId, entityId, groupId)
+  }
   restoreHere(getState, worktreeId, entityId, position)
   // Main moves the reopened tab to where the window shows it, wherever that came from.
+  recordReopenedTabPosition(getState(), worktreeId, entityId, { ...position, groupId })
+}
 
-  recordReopenedTabPosition(getState(), worktreeId, entityId, position.groupId)
+function findReopenedTab(
+  state: Pick<AppState, 'unifiedTabsByWorktree'>,
+  worktreeId: string,
+  entityId: string,
+  groupId: string | undefined
+) {
+  return (state.unifiedTabsByWorktree?.[worktreeId] ?? []).find(
+    (candidate) =>
+      candidate.entityId === entityId && (groupId === undefined || candidate.groupId === groupId)
+  )
+}
+
+/** Pins before the move: pinning sends a tab to the end of the pinned run, the move then puts it at its index. */
+function pinReopenedTab(
+  getState: () => RestoreState,
+  worktreeId: string,
+  entityId: string,
+  groupId: string | undefined
+): void {
+  const state = getState()
+  const tab = findReopenedTab(state, worktreeId, entityId, groupId)
+  if (tab && !tab.isPinned) {
+    state.pinTab(tab.id, {
+      recordInteraction: false,
+      // Why: recordReopenedTabPosition pins main's copy in the same move.
+      layoutOwnerHandled: true
+    })
+  }
 }
 
 function restoreHere(
@@ -160,11 +205,7 @@ function restoreHere(
   if (position?.groupIndex === undefined) {
     return
   }
-  const unifiedTab = (getState().unifiedTabsByWorktree?.[worktreeId] ?? []).find(
-    (candidate) =>
-      candidate.entityId === entityId &&
-      (position.groupId === undefined || candidate.groupId === position.groupId)
-  )
+  const unifiedTab = findReopenedTab(getState(), worktreeId, entityId, position.groupId)
   if (!unifiedTab) {
     return
   }
@@ -175,10 +216,11 @@ function restoreHere(
     return
   }
   if (typeof getState().reorderUnifiedTabs === 'function') {
+    const tabs = getState().unifiedTabsByWorktree?.[worktreeId] ?? []
     getState().reorderUnifiedTabs(
       group.id,
       insertTabAtRecentlyClosedPosition(group.tabOrder, unifiedTab.id, {
-        tabBarIndex: position.groupIndex
+        tabBarIndex: indexInPinRun(group.tabOrder, tabs, unifiedTab, position.groupIndex)
       }),
       {
         recordInteraction: false,
@@ -189,16 +231,27 @@ function restoreHere(
   }
 }
 
+/** Pins can change between close and reopen; keep the saved index inside the tab's own run. */
+function indexInPinRun(
+  order: readonly string[],
+  tabs: readonly Pick<Tab, 'id' | 'isPinned'>[],
+  tab: Pick<Tab, 'id' | 'isPinned'>,
+  index: number
+): number {
+  const runEnd = pinnedRunEnd(
+    order.filter((id) => id !== tab.id),
+    new Map(tabs.map((candidate) => [candidate.id, candidate]))
+  )
+  return tab.isPinned ? Math.min(index, runEnd) : Math.max(index, runEnd)
+}
+
 function recordReopenedTabPosition(
   state: RestoreState,
   worktreeId: string,
   entityId: string,
-  groupId: string | undefined
+  { groupId, isPinned }: RecentlyClosedTabPosition
 ): void {
-  const tab = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
-    (candidate) =>
-      candidate.entityId === entityId && (groupId === undefined || candidate.groupId === groupId)
-  )
+  const tab = findReopenedTab(state, worktreeId, entityId, groupId)
   const group = tab
     ? (state.groupsByWorktree[worktreeId] ?? []).find((candidate) => candidate.id === tab.groupId)
     : undefined
@@ -209,7 +262,8 @@ function recordReopenedTabPosition(
       tabId: tab.id,
       toGroupId: group.id,
       index,
-      afterTabId: tabOrderAnchor(group.tabOrder, index)
+      afterTabId: tabOrderAnchor(group.tabOrder, index),
+      ...(isPinned ? { isPinned: true } : {})
     })
   }
 }

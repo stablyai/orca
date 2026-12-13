@@ -1,3 +1,4 @@
+import { registerAgentCliAutoUpdate } from '../settings/agent-cli-auto-update'
 import { app } from 'electron'
 import { registerAppHandlers } from '../app'
 import { registerBunAotRuntimeHandlers } from '../bun-aot-runtime'
@@ -133,6 +134,7 @@ export async function registerCoreHandlers(
     registerStatsHandlers(stats)
     registerNotificationHandlers(store, runtime)
     registerSettingsHandlers(store, agentAwakeService)
+    registerAgentCliAutoUpdate(store, runtime)
     registerLazySkillsHandlers(store, runtime)
     registerLazySkillDeleteIpcHandlers(store, runtime)
     if (automations) {

@@ -3,18 +3,18 @@
 import type { ReactNode } from 'react'
 import {
   botTidyUp,
+  formatTidyUpTime,
   TIDY_UP_EVERY_CHOICES,
+  tidyUpTimeChoices,
   type BotTidyUp,
   type BotTidyUpView,
   type TidyUpEvery
 } from '../../../src/shared/bots/bot-tidy-up'
+import { useAutomationSheet } from '../automations/AutomationSheets'
+import { PickerRow } from '../automations/BotAutomationWhenRows'
 import { ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import {
-  ChoiceRows,
-  DrillRow,
-  SwitchRow
-} from '../host-screen/workspace-options/workspace-option-rows'
+import { DrillRow, SwitchRow } from '../host-screen/workspace-options/workspace-option-rows'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
@@ -22,13 +22,30 @@ import { lookedWhen } from './bot-up-next-copy'
 import type { SheetBot } from './bot-sheet-operations'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 
-export type TidyUpPage = 'every' | 'summary'
+export type TidyUpPage = 'schedule' | 'summary'
 type Run = NonNullable<BotTidyUpView['last']>
 
 function everyLabel(t: ReturnType<typeof useMobileTranslation>, every: TidyUpEvery): string {
   return every === 'night'
-    ? t('bots.tidyUp.everyNight', 'Each night')
-    : t('bots.tidyUp.everyWeek', 'Once a week')
+    ? t('bots.tidyUp.everyDay', 'Every day')
+    : t('bots.tidyUp.everySevenDays', 'Every 7 days')
+}
+
+function formatTime(at: string, intlLocale: string): string {
+  return formatTidyUpTime(at, (date, options) =>
+    new Intl.DateTimeFormat(intlLocale, options).format(date)
+  )
+}
+
+function scheduleSummary(
+  t: ReturnType<typeof useMobileTranslation>,
+  setting: BotTidyUp,
+  intlLocale: string
+): string {
+  const time = formatTime(setting.at, intlLocale)
+  return setting.every === 'night'
+    ? t('bots.tidyUp.everyDayAfter', 'Every day after {{time}}', { time })
+    : t('bots.tidyUp.everySevenDaysAfter', 'Every 7 days after {{time}}', { time })
 }
 
 export function MobileTidyUpSection(props: {
@@ -46,10 +63,12 @@ export function MobileTidyUpSection(props: {
   return (
     <SettingsSection
       first
-      footer={t('bots.tidyUp.footerShort', 'Changes memory files only. Uses your agent plan.')}
+      footer={
+        setting.on ? t('bots.tidyUp.usesComputerClock', 'Uses the computer’s clock.') : undefined
+      }
     >
       <SwitchRow
-        label={t('bots.tidyUp.on', 'Tidy memory overnight')}
+        label={t('bots.tidyUp.onLabel', 'Tidy memory')}
         detail={
           props.view?.turnedOff
             ? t('bots.tidyUp.turnedOff', 'Turned off after 10 tidy-ups in a row failed.')
@@ -62,11 +81,11 @@ export function MobileTidyUpSection(props: {
       {setting.on
         ? [
             <DrillRow
-              key="every"
-              label={t('bots.tidyUp.every', 'How often')}
-              value={everyLabel(t, setting.every)}
+              key="schedule"
+              label={t('bots.tidyUp.schedule', 'Schedule')}
+              value={scheduleSummary(t, setting, intlLocale)}
               disabled={props.disabled}
-              onPress={() => props.onOpen('every')}
+              onPress={() => props.onOpen('schedule')}
             />,
             <ListRow
               key="last"
@@ -173,31 +192,35 @@ function Summary(props: { run: Run; busy: boolean; onUndo: (rowId: string) => vo
   )
 }
 
-/** How often, or the last run's changes, drilled into from Memory upkeep. */
+/** Schedule (Repeat and Run after), or the last run's changes, drilled into from Memory upkeep. */
 export function MobileTidyUpPage(props: {
   page: TidyUpPage
   bot: SheetBot
   view: BotTidyUpView | null
   busy: boolean
+  supportsTime: boolean
   save: (change: Partial<BotTidyUp>) => void
   onUndo: (rowId: string) => void
   onBack: () => void
-  /** Offline: How often and Undo are off. */
+  /** Offline: Schedule and Undo are off. */
   disabled: boolean
   banner: ReactNode
 }) {
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const sheet = useAutomationSheet()
   useBackClaim(() => {
     props.onBack()
     return true
   })
+  const setting = botTidyUp(props.bot)
   const run = props.view?.last ?? null
   return (
     <>
       <SheetHeader
         title={
-          props.page === 'every'
-            ? t('bots.tidyUp.every', 'How often')
+          props.page === 'schedule'
+            ? t('bots.tidyUp.schedule', 'Schedule')
             : t('bots.tidyUp.summaryTitle', 'Last tidy-up')
         }
         onBack={{
@@ -206,16 +229,37 @@ export function MobileTidyUpPage(props: {
         }}
       />
       {props.banner}
-      {props.page === 'every' ? (
-        <ChoiceRows
-          choices={TIDY_UP_EVERY_CHOICES.map((id) => ({ id, label: everyLabel(t, id) }))}
-          selected={botTidyUp(props.bot).every}
-          disabled={props.disabled}
-          onSelect={(every) => {
-            props.save({ every })
-            props.onBack()
-          }}
-        />
+      {props.page === 'schedule' ? (
+        <>
+          <SettingsSection
+            first
+            footer={t('bots.tidyUp.usesComputerClock', 'Uses the computer’s clock.')}
+          >
+            <PickerRow
+              label={t('bots.tidyUp.repeat', 'Repeat')}
+              value={setting.every}
+              options={TIDY_UP_EVERY_CHOICES.map((value) => ({
+                value,
+                label: everyLabel(t, value)
+              }))}
+              present={sheet.present}
+              disabled={props.disabled}
+              onSelect={(every) => props.save({ every })}
+            />
+            <PickerRow
+              label={t('bots.tidyUp.runAfter', 'Run after')}
+              value={setting.at}
+              options={tidyUpTimeChoices(setting.at).map((value) => ({
+                value,
+                label: formatTime(value, intlLocale)
+              }))}
+              present={sheet.present}
+              disabled={props.disabled || !props.supportsTime}
+              onSelect={(at) => props.save({ at })}
+            />
+          </SettingsSection>
+          {sheet.host}
+        </>
       ) : run ? (
         <Summary run={run} busy={props.busy || props.disabled} onUndo={props.onUndo} />
       ) : null}

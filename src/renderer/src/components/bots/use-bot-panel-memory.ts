@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useBotForWorkspace } from './bot-workspace'
+import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
 
 import { useResetOtherBotConnectorPage } from './bot-connector-page'
 
@@ -34,8 +35,13 @@ function rememberClosed(botId: string, closed: boolean): void {
   } catch {}
 }
 
-/** What the panel showed at one commit: the bot page (if any), open or closed, and the sidebar's last route request. */
-export type BotPanelFrame = { botId: string | null; open: boolean; routeRequestId: number }
+/** What the panel showed at one commit: the bot page (if any), open or closed, its tab, and the sidebar's last route request. */
+export type BotPanelFrame = {
+  botId: string | null
+  open: boolean
+  tab: ActiveRightSidebarTab
+  routeRequestId: number
+}
 
 export type BotPanelStep = {
   /** Open or close the panel. */
@@ -77,29 +83,62 @@ export function botPanelStep(
     : { beforeBots }
 }
 
+export type BotTabStep = {
+  /** Put this tab back. */
+  tab?: ActiveRightSidebarTab
+  /** The workspace tab a bot page's tabs stand in for; null outside bots. */
+  tabBeforeBots: ActiveRightSidebarTab | null
+}
+
+/** A bot page's tabs never become the workspace tab: leaving bots puts back the tab from before, unless the navigation routed the sidebar. */
+export function botTabStep(
+  previous: BotPanelFrame,
+  current: BotPanelFrame,
+  tabBeforeBots: ActiveRightSidebarTab | null
+): BotTabStep {
+  if (!current.botId) {
+    const requested = current.routeRequestId !== previous.routeRequestId
+    return requested || tabBeforeBots === null || tabBeforeBots === current.tab
+      ? { tabBeforeBots: null }
+      : { tab: tabBeforeBots, tabBeforeBots: null }
+  }
+  return { tabBeforeBots: tabBeforeBots ?? previous.tab }
+}
+
 export function useBotPanelMemory(): void {
   const bot = useBotForWorkspace(useAppStore((s) => s.activeWorktreeId))
   useResetOtherBotConnectorPage(bot)
   // Popped-out single-tab windows own their right sidebar per window without bot-panel auto-open.
   const botId = isTabWindow() ? null : (bot?.id ?? null)
   const open = useAppStore((s) => s.rightSidebarOpen)
+  const tab = useAppStore((s) => s.rightSidebarTab)
   const routeRequestId = useAppStore((s) => s.rightSidebarRouteRequestId)
-  const last = useRef<BotPanelFrame>({ botId: null, open, routeRequestId })
+  const last = useRef<BotPanelFrame>({ botId: null, open, tab, routeRequestId })
 
   // Why an effect: the panel follows navigation, which arrives from many places outside this hook.
   useEffect(() => {
-    const current = { botId, open, routeRequestId }
-    const beforeBots = useAppStore.getState().rightSidebarOpenBeforeBots
+    const current = { botId, open, tab, routeRequestId }
+    const { rightSidebarOpenBeforeBots: beforeBots, rightSidebarTabBeforeBots: tabBeforeBots } =
+      useAppStore.getState()
     const step = botPanelStep(last.current, current, beforeBots, readClosed())
+    const tabStep = botTabStep(last.current, current, tabBeforeBots)
     last.current = current
     if (step.remember) {
       rememberClosed(step.remember.botId, step.remember.closed)
     }
-    if (step.open !== undefined || step.beforeBots !== beforeBots) {
+    if (
+      step.open !== undefined ||
+      step.beforeBots !== beforeBots ||
+      tabStep.tab !== undefined ||
+      tabStep.tabBeforeBots !== tabBeforeBots
+    ) {
+      // Why not setRightSidebarTab: a restore is no route request, so folder tab memory keeps its say.
       useAppStore.setState({
         rightSidebarOpenBeforeBots: step.beforeBots,
-        ...(step.open !== undefined && { rightSidebarOpen: step.open })
+        rightSidebarTabBeforeBots: tabStep.tabBeforeBots,
+        ...(step.open !== undefined && { rightSidebarOpen: step.open }),
+        ...(tabStep.tab !== undefined && { rightSidebarTab: tabStep.tab })
       })
     }
-  }, [botId, open, routeRequestId])
+  }, [botId, open, tab, routeRequestId])
 }

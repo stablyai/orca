@@ -653,6 +653,9 @@ import {
   GmailSendParams
 } from './google-write-params'
 import {
+  AgentCliAutoPlanParams,
+  AgentCliAutoResultParams,
+  AgentCliAutoRunParams,
   AgentCliUpdateCheckParams,
   AgentCliUpdateRunParams
 } from './host-management/agent-cli-update-params'
@@ -1339,6 +1342,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentActivity.marks': AgentActivityMarksParams,
   'agentActivity.orchestration': AgentActivityOrchestrationParams,
   'agentActivity.setRead': AgentActivitySetReadParams,
+  'agentCliUpdate.autoPlan': AgentCliAutoPlanParams,
+  'agentCliUpdate.autoResult': AgentCliAutoResultParams,
+  'agentCliUpdate.autoRun': AgentCliAutoRunParams,
   'agentCliUpdate.check': AgentCliUpdateCheckParams,
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentCliUpdate.subscribe': null,

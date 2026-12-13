@@ -23,12 +23,14 @@ function setup() {
   const publish = store.getState().setRuntimeEnvironments
   store.setState({ setRuntimeEnvironments: () => {} })
   const response = createCompatibleRuntimeStatusResponse()
+  let hostRuntimeId = response.result.runtimeId
   const call = vi.fn().mockRejectedValue(new Error('Fixture download unavailable'))
   const list = vi.fn().mockResolvedValue([publicRuntimeEnvironment({ id: HOST })])
   const getStatus = vi.fn(async () => ({
     ...response,
     result: {
       ...response.result,
+      runtimeId: hostRuntimeId,
       appVersion: '1.4.270',
       capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY],
       remoteUpdateSupport: SUPPORT
@@ -45,7 +47,19 @@ function setup() {
       updater: { getVersion }
     }
   })
-  return { store, state: store.getState, publish, call, list, getStatus, getVersion }
+  const setHostRuntimeId = (next: string) => {
+    hostRuntimeId = next
+  }
+  return {
+    store,
+    state: store.getState,
+    publish,
+    call,
+    list,
+    getStatus,
+    getVersion,
+    setHostRuntimeId
+  }
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -383,4 +397,38 @@ it('keeps a queued server’s row and result when a list reverts its pairing whi
       error: 'Fixture download unavailable'
     })
   }
+})
+
+it('binds desktop updater mutations to expectedEnvironmentRuntimeId with zero pre-check getStatus and clears failure on re-check', async () => {
+  const { state, call, setHostRuntimeId } = setup()
+  const check = await state().refreshRemoteServerUpdates()
+  const checkedRuntimeId = state().remoteServerUpdates.get(HOST)?.runtimeId
+  expect(checkedRuntimeId).toBeTruthy()
+  call.mockResolvedValueOnce({
+    ok: false,
+    error: {
+      code: 'runtime_environment_changed',
+      message: 'Runtime environment identity changed; refresh and try again'
+    }
+  })
+
+  await state().startRemoteServerUpdates([HOST], check)
+  expect(call).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      method: 'updater.check',
+      expectedEnvironmentRuntimeId: checkedRuntimeId
+    })
+  )
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'failed',
+    error: 'This server restarted since it was checked. Check again before retrying.'
+  })
+
+  setHostRuntimeId('runtime-restarted')
+  await state().refreshRemoteServerUpdates()
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'available',
+    runtimeId: 'runtime-restarted',
+    error: null
+  })
 })

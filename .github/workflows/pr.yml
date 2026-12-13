@@ -37,6 +37,7 @@ jobs:
       reused_run_id: ${{ steps.readiness.outputs.run_id }}
       # A proven success masks required work only; advisory routing still uses the full diff.
       mobile_dependencies: ${{ steps.filter.outputs.mobile_dependencies }}
+      windows_titlebar: ${{ steps.filter.outputs.windows_titlebar }}
       mobile_web_app: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile_web_app }}
       static_analysis: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.static_analysis }}
       typecheck: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.typecheck }}
@@ -131,6 +132,12 @@ jobs:
           CHANGED="$(git diff --name-only --no-renames --diff-filter=ACDMR "$DIFF_BASE" HEAD)"
           echo "Changed paths:"
           printf '%s\n' "$CHANGED"
+          if grep -Eq \
+            -e '^src/(main/window/|preload/api/window-ui/|shared/app-lifecycle/windows/)' \
+            -e '^src/renderer/src/(App\.tsx|app-shell/(chrome/|appearance/|AppWorkspaceShell\.tsx)|assets/main\.css|components/tab-bar/)' \
+            -e '^(tests/windows-titlebar/|\.github/actions/check-windows-titlebar/|\.github/workflows/(pr|release-javascript)\.yml)' <<< "$CHANGED"; then
+            echo 'windows_titlebar=true' >> "$GITHUB_OUTPUT"
+          fi
           SCOPE_ARGS=()
           if git diff --quiet --no-renames --diff-filter=ACDRTUXB "$DIFF_BASE" HEAD; then
             SCOPE_ARGS=(--daemon-init-test-support)
@@ -346,6 +353,9 @@ jobs:
       - name: Verify macOS entitlements
         if: needs.code_paths.outputs.static_analysis == 'true'
         run: node config/scripts/desktop-distribution/macos/verify-macos-entitlements.mjs
+
+      - uses: ./.github/actions/check-windows-titlebar
+        if: needs.code_paths.outputs.windows_titlebar == 'true'
 
       - wait: process-host-imports
 

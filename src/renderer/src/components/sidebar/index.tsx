@@ -24,6 +24,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { setSidebarLiveWidth } from './chrome/sidebar-live-width'
 import SetupScriptPromptCard from './setup-script-prompts/SetupScriptPromptCard'
+import { SidebarUpdatePillGate } from './updates/SidebarUpdatePillGate'
 import WorktreeList from './worktree-list/listing/WorktreeList'
 import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
 import HiddenProjectsSection from './hidden-projects/HiddenProjectsSection'
@@ -47,7 +48,7 @@ import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import { SidebarSectionDragOverlay, sidebarSectionDragModifiers } from './SidebarSectionDragOverlay'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
-import { useBotsEnabled } from '@/lib/bot-catalog'
+import { selectSidebarBotsShown } from './worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { StartupWorktreeRefreshStatus } from './worktree-list/listing/StartupWorktreeRefreshStatus'
 import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
@@ -94,7 +95,6 @@ function Sidebar({
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
   const setSidebarWidth = appStoreActions.setSidebarWidth
   const repoCount = useAppStore((s) => s.repos.length)
-  const botsEnabled = useBotsEnabled()
   const startupWorktreeRefreshCompleted = useAppStore((s) => s.startupWorktreeRefreshCompleted)
   const settings = useAppStore((s) => s.settings)
   const projectScoped = isProjectWindow()
@@ -207,7 +207,8 @@ function Sidebar({
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } })
   )
-  const botsShown = !setScoped && sidebarBody !== 'agents' && botsEnabled
+  // One reading with the workspace shortcut, which must know a Projects fold applies before Bots mounts.
+  const botsShown = useAppStore((s) => !setScoped && selectSidebarBotsShown(s))
   // Projects folds only when Bots is shown, so turning bots off always brings the list back.
   const projectsCollapsed = useAppStore(
     (s) => botsShown && s.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
@@ -372,10 +373,11 @@ function Sidebar({
                 <SidebarSectionDragOverlay sidebarStyle={leftSidebarStyle} />
               </DndContext>
 
-              {/* Popped-out windows omit setup prompts and the bottom settings/footer bar. */}
+              {/* Popped-out windows omit setup prompts, update pills, and the bottom settings/footer bar. */}
               {setScoped ? null : (
                 <div className="relative mt-auto shrink-0">
                   <SetupScriptPromptCard />
+                  <SidebarUpdatePillGate />
 
                   <SidebarToolbar
                     workspaceBoardAvailable={workspaceBoardAvailable}

@@ -148,6 +148,23 @@ function startThemeAndSpeech(store: Store, fallbackMs: number): void {
   nativeTheme.themeSource = store.getSettings().theme ?? 'system'
 }
 
+function getMaintenanceActiveWorktreeIds(): readonly (string | undefined)[] {
+  const awake = state.agentAwakeService
+  const active = [...(awake?.getMaintenanceActiveWorktreeIds() ?? [])]
+  // When keep-awake is Off/On on Windows, the WSL watcher is stopped; treat a ready WSL host as active so idle-only maintenance never races unobserved WSL agents on shared drives.
+  if (
+    process.platform === 'win32' &&
+    awake?.getStatus().mode !== 'auto' &&
+    (getWslHostService()
+      ?.getStatuses()
+      .some((host) => host.state === 'ready') ??
+      false)
+  ) {
+    active.push(undefined)
+  }
+  return active
+}
+
 function desktopCoreNative(store: Store): DesktopCoreNative {
   return {
     isQuitting: () => state.isQuitting,
@@ -156,19 +173,8 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     servedOrcaProfileId: () => state.activeOrcaProfile?.profile.id,
     openExternal: (url) => shell.openExternal(url),
     startObservers: () => initializeMainProcessObservers(store),
-    getWorkingAgentCount: () => {
-      const awake = state.agentAwakeService
-      const count = awake?.getMaintenanceWorkingAgentCount() ?? 0
-      if (count > 0 || process.platform !== 'win32' || awake?.getStatus().mode === 'auto') {
-        return count
-      }
-      // When keep-awake is Off/On, the WSL watcher is stopped; treat a ready WSL host as active so idle-only maintenance never races unobserved WSL agents on shared drives.
-      return (getWslHostService()
-        ?.getStatuses()
-        .some((host) => host.state === 'ready') ?? false)
-        ? 1
-        : 0
-    },
+    getWorkingAgentCount: () => getMaintenanceActiveWorktreeIds().length,
+    getMaintenanceActiveWorktreeIds,
     startUsageBackend,
     desktopHost: createElectronRuntimeDesktopHostPorts({
       getDesktopWindowStatus,

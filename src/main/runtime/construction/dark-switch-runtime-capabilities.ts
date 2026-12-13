@@ -1,3 +1,5 @@
+import { IMESSAGE_HOST_CAPABILITY } from '../../../shared/connector-imessage-contract'
+import { imessageConnectorOn } from '../../imessage/imessage-switch'
 import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import {
@@ -15,6 +17,9 @@ export function darkSwitchRuntimeCapabilities(): RuntimeCapability[] {
     LAYOUT_EMPTY_GROUPS_CAPABILITY,
     LAYOUT_REMOTE_CLIENT_CAPABILITY
   ]
+  if (imessageConnectorOn()) {
+    capabilities.push(IMESSAGE_HOST_CAPABILITY)
+  }
   // Switch point: e2e simulates older unread hosts without retaining an old binary.
   if (ORCA_SIDEBAR_INPUTS_IS_MAIN && process.env.ORCA_E2E_OLDER_UNREAD_HOST !== '1') {
     capabilities.push(WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY)

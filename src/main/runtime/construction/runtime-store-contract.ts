@@ -144,6 +144,9 @@ export type RuntimeStore = {
   getMobileClientTabSelections?: Store['getMobileClientTabSelections']
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
   getSettings(): {
+    agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
+    checkAgentCliUpdates?: boolean
+    agentCliAutoUpdatePromptSeen?: boolean
     telemetry?: GlobalSettings['telemetry']
     browserClientHostedRemoteEnabled?: GlobalSettings['browserClientHostedRemoteEnabled']
     autoRenameBranchFromWork?: GlobalSettings['autoRenameBranchFromWork']

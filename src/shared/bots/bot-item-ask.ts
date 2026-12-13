@@ -67,18 +67,21 @@ export const BotItemAskSchema = lazyZodSchema(() =>
 
 export type BotItemAsk = z.infer<typeof BotItemAskSchema>
 
-// Older builds pair answers by the head this writes, so it keeps the `**`/`__` pass and the single
-// `*`/`_` pass from before #63060.
+// Older builds pair answers by the head this writes, so it keeps the link pass, the `**`/`__` pass and
+// the single `*`/`_` pass from before #63060.
 const HEAD_SINGLE_EMPHASIS = /(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?=[^\w*]|$)/g
 
-function headEmphasis(line: string): string {
-  return line.replace(/(\*\*|__)(.+?)\1/g, '$2').replace(HEAD_SINGLE_EMPHASIS, '$1$2')
+function headInline(line: string): string {
+  return line
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__)(.+?)\1/g, '$2')
+    .replace(HEAD_SINGLE_EMPHASIS, '$1$2')
 }
 
 /** A question's first line with words, as plain words, for a one-line row and as the head of its
  *  "Question → answer" lines, so a question the agent wrote in Markdown reads cleanly there. */
 export function botItemQuestionLine(text: string): string {
-  return firstMarkdownPlainLine(text, { emphasis: headEmphasis })
+  return firstMarkdownPlainLine(text, { inline: headInline })
 }
 
 /** Every way a question's first line has been written in "Question → answer" lines: this build's, then
@@ -86,12 +89,7 @@ export function botItemQuestionLine(text: string): string {
  *  and older phones and servers still hold. */
 export function botItemQuestionLeads(text: string): string[] {
   const first = text.split('\n').find((line) => line.trim().length > 0) ?? ''
-  const legacy = first
-    .trim()
-    .replace(/^(#{1,6}|>|[-*+]|\d+[.)])\s+/, '')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/(\*\*|__)(.+?)\1/g, '$2')
-    .replace(HEAD_SINGLE_EMPHASIS, '$1$2')
+  const legacy = headInline(first.trim().replace(/^(#{1,6}|>|[-*+]|\d+[.)])\s+/, ''))
     .replace(/`([^`]*)`/g, '$1')
     .trim()
   const line = botItemQuestionLine(text)

@@ -134,3 +134,6 @@ jobs:
         if: steps.source.outputs.supported == 'true' && !inputs.dev_build && hashFiles('.github/actions/check-mobile-web-session/action.yml') != ''
         env:
           ORCA_SKIP_WEBKIT_INSTALL: '1'
+
+      - uses: ./.github/actions/check-windows-titlebar
+        if: steps.source.outputs.supported == 'true' && !inputs.dev_build && hashFiles('.github/actions/check-windows-titlebar/action.yml') != ''

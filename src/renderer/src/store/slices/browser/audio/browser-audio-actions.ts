@@ -1,6 +1,7 @@
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
 import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import { setRemoteBrowserPageAudioMuted } from '../hosts/browser-remote-audio-mute'
+import { isBrowserPagePlacedOnThisDesktop } from '../hosts/browser-host-state'
 
 const remoteMuteGenerationByTabId = new Map<string, symbol>()
 
@@ -57,7 +58,7 @@ export function createBrowserAudioActions(
       }
       for (const page of state.browserPagesByWorkspace[tabId] ?? []) {
         const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-        if (handle && handle.placement?.kind !== 'client') {
+        if (handle && !isBrowserPagePlacedOnThisDesktop(handle)) {
           // The host's next row confirms the change.
           pending += 1
           void setRemoteBrowserPageAudioMuted(page.worktreeId, handle, muted, isCurrent)

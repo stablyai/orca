@@ -89,3 +89,20 @@ export function teamDisablesUpdatesFor(
   }
   return !teamRequiresMinimumUpdateFor(policy, currentVersion)
 }
+
+export function managesUpdates(
+  policy:
+    | Pick<
+        OrcaCloudTeamPolicy,
+        'updateChannel' | 'updateDelayDays' | 'minimumVersion' | 'disableUpdates' | 'forceUpdates'
+      >
+    | undefined
+): boolean {
+  return (
+    policy?.updateChannel !== undefined ||
+    policy?.updateDelayDays !== undefined ||
+    policy?.minimumVersion !== undefined ||
+    policy?.disableUpdates === true ||
+    policy?.forceUpdates === true
+  )
+}

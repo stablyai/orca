@@ -128,12 +128,10 @@ function reopenOwnBrowserTab(worktreeId: string, tab: RuntimeReopenedClientBrows
         () => useAppStore.getState().setUnifiedTabColor(entry.id, color)
       )
     }
-    if (tab.isPinned) {
-      latest.pinTab(entry.id)
-    }
     restoreRecentlyClosedTabPosition(useAppStore.getState, worktreeId, created.id, {
       ...(tab.groupId ? { groupId: tab.groupId } : {}),
-      ...(tab.index !== undefined ? { groupIndex: tab.index } : {})
+      ...(tab.index !== undefined ? { groupIndex: tab.index } : {}),
+      ...(tab.isPinned ? { isPinned: true } : {})
     })
   })
 }

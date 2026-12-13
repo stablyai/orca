@@ -118,7 +118,20 @@ describe('orcad shared-workspace and isolated-profile agent browser tab placemen
     )
 
     // Older sidecar: orcad does NOT advertise screencast and still refuses --profile without --headless.
-    const runtime = makeWorkspaceRuntime({ getBots: () => [bot] })
+    // A worker workspace stamped to the shared bot, not its Home: resolved by one owner lookup.
+    let sharedWorkspace = true
+    const runtime = makeWorkspaceRuntime({
+      getBots: () => [bot],
+      getRepos: () => [],
+      getFolderWorkspace: (id: string) =>
+        id === 'shared-ws' && sharedWorkspace
+          ? {
+              id,
+              isArchived: false,
+              botOwner: { installationId: 'install-1', botId: bot.id, how: 'created' }
+            }
+          : undefined
+    })
     expect(runtime.getStatus().capabilities).not.toContain(BROWSER_SCREENCAST_RUNTIME_CAPABILITY)
     await expect(
       runtime.browserTabCreate({
@@ -159,17 +172,6 @@ describe('orcad shared-workspace and isolated-profile agent browser tab placemen
     })
 
     // Shared workspace routes directly to the streamable server browser without asking the owner desktop.
-    let sharedWorkspace = true
-    vi.spyOn(runtime, 'readAgentWorkspaceSet').mockImplementation(async () =>
-      sharedWorkspace
-        ? {
-            homeKey: folderWorkspaceKey('shared-home'),
-            keys: new Set([WORKSPACE.id]),
-            repoIds: new Set(),
-            groupIds: new Set()
-          }
-        : null
-    )
 
     const createdShared = await runtime.browserTabCreate({
       url: 'http://localhost:3000/dashboard',

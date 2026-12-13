@@ -2,13 +2,58 @@ import { RefMaintenanceInterrupted } from '../../../../shared/git/maintenance/re
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { acquireGitCatFileBatchPoolSuspension } from '../../source-control/diffs/git-cat-file-batch-pool'
 import { PACK_INDEX_TIMEOUT_MS, probeRepoPackIndexDirectory } from './repo-pack-index-state'
-import { buildGeometricMaintenanceArgs } from './repo-pack-repack-guards'
+import {
+  REPACK_CONFIG_PROBE_REGEXP,
+  buildGeometricMaintenanceArgs,
+  parseRepackConfigGuards,
+  parseRepackConfigWithOrigins,
+  withoutLegacyGitConfigEnv,
+  type RepackConfigGuards
+} from './repo-pack-repack-guards'
 import {
   awaitBoundedProcessTermination,
   isRepackStoreSafeToWrite,
   markRepoPackRepackActive,
   type RepackStoreSnapshot
 } from './repo-pack-repack-store'
+
+export async function probeRepackConfigAndOrigins(args: {
+  repoPath: string
+  pinnedGitDir: string
+  env: NodeJS.ProcessEnv
+  signal: AbortSignal
+}): Promise<{ guards: RepackConfigGuards; originConfigPaths: string[] }> {
+  let configOutput = ''
+  let originConfigPaths: string[] = []
+  try {
+    const { stdout } = await gitExecFileAsync(
+      [
+        '--git-dir',
+        args.pinnedGitDir,
+        'config',
+        '--show-origin',
+        '--get-regexp',
+        '-z',
+        REPACK_CONFIG_PROBE_REGEXP
+      ],
+      {
+        cwd: args.repoPath,
+        hostGit: true,
+        env: withoutLegacyGitConfigEnv(args.env),
+        admissionTier: 'background',
+        signal: args.signal
+      }
+    )
+    const parsed = parseRepackConfigWithOrigins(stdout, args.repoPath)
+    configOutput = parsed.configOutput
+    originConfigPaths = parsed.originConfigPaths
+  } catch (error) {
+    if (!(typeof error === 'object' && error !== null && 'code' in error && error.code === 1)) {
+      throw error
+    }
+  }
+  return { guards: parseRepackConfigGuards(configOutput), originConfigPaths }
+}
 
 export type AdmittedGeometricRepackArgs = {
   repoPath: string

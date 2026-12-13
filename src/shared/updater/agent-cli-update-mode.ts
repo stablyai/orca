@@ -19,3 +19,9 @@ export function resolveAgentCliUpdateMode(
 export function agentCliUpdateSettingsForMode(mode: AgentCliUpdateMode) {
   return { agentCliUpdateMode: mode, checkAgentCliUpdates: mode !== 'off' }
 }
+
+export type AgentCliAutoUpdateState = { agent: 'claude' } & (
+  | { status: 'idle' }
+  | { status: 'running' | 'succeeded'; targetVersion: string }
+  | { status: 'failed'; targetVersion: string; detail: string }
+)

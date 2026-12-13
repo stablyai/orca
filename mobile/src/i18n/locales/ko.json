@@ -2982,8 +2982,8 @@
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "\"{{name}}\" ({{branch}})을(를) 삭제하시겠습니까?",
-      "deleteDestroysEnvironment": "Orca가 이 작업 트리용으로 만든 환경 \"{{environment}}\"도 커밋되지 않은 작업과 실행 중인 터미널과 함께 삭제됩니다.",
-      "deleteKeepsEnvironment": "Orca가 이 작업 트리용으로 만든 환경 \"{{environment}}\"은(는) 계속 실행됩니다. 레시피에 삭제 단계가 없습니다.",
+      "deleteDestroysEnvironment": "Orca가 이 워크스페이스용으로 만든 환경 \"{{environment}}\"도 커밋되지 않은 작업과 실행 중인 터미널과 함께 삭제됩니다.",
+      "deleteKeepsEnvironment": "Orca가 이 워크스페이스용으로 만든 환경 \"{{environment}}\"은(는) 계속 실행됩니다. 레시피에 삭제 단계가 없습니다.",
       "pin": "고정",
       "removeHost": "호스트 제거",
       "removeHostMessage": "\"{{name}}\"을(를) 제거하시겠습니까? 나중에 다시 페어링할 수 있습니다.",
@@ -3112,7 +3112,7 @@
       "removeHostFailed": "호스트를 제거할 수 없습니다. 다시 시도하세요."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "보관 스크립트를 신뢰하도록 설정하지 못했습니다."
+      "trustArchiveScriptFailed": "아카이브 스크립트를 신뢰하도록 설정하지 못했습니다."
     }
   },
   "navigation": {
@@ -6590,7 +6590,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "{{server}}에서 사용량 없음",
-            "remoteOwnerNotConfigured": "{{server}}에 구성되지 않음",
+            "remoteOwnerNotConfigured": "구성되지 않음",
             "claudeUnknownOnHost": "{{server}}에서 Claude 사용량을 가져올 수 없습니다. 그곳에서 로그인하지 않았거나 API 키 결제를 사용 중일 수 있습니다.",
             "remoteOwnerSignInSavedHere": "로그인 정보는 이 컴퓨터에만 저장되어 있습니다.",
             "f8b8dbed85": "사용량을 확인할 수 없음",
@@ -7376,8 +7376,6 @@
       "folder": "폴더",
       "copyPath": "경로 복사",
       "pathCopied": "경로 복사됨",
-      "tidyNightLine": "매일 밤 오전 3시 이후",
-      "tidyWeekLine": "일주일에 한 번, 오전 3시 이후",
       "withAccess": "{{service}}: 접근 가능한 사람 {{people}}명",
       "requests_one": "요청 {{count}}개",
       "requests_other": "요청 {{count}}개",
@@ -7993,12 +7991,8 @@
       "nowFailed": "정리를 시작하지 못했습니다. 다시 시도하세요.",
       "undoSuperseded": "이 정리 이후 메모리가 바뀌어 그대로 두었습니다.",
       "undoFailed": "정리를 실행 취소하지 못했습니다.",
-      "everyNight": "매일 밤",
-      "everyWeek": "일주일에 한 번",
       "title": "메모리 관리",
-      "on": "밤사이 메모리 정리",
       "turnedOff": "정리가 10회 연속 실패해 꺼졌습니다.",
-      "every": "빈도",
       "lastTidied": "마지막 정리",
       "never": "아직 없음",
       "tidying": "정리 중…",
@@ -8016,7 +8010,6 @@
       "summaryTitle": "마지막 정리",
       "undoStale": "그 뒤로 더 새로운 정리가 실행되었습니다. 실행 취소하기 전에 검토하세요.",
       "backToTidyUp": "메모리 관리로 돌아가기",
-      "footerShort": "메모리 파일만 변경합니다. 에이전트 요금제 사용량이 듭니다.",
       "undoNoteShort": "MEMORY.md를 이 정리 전 상태로 되돌립니다.",
       "merged_one": "중복된 {{count}}줄 병합됨",
       "filed_one": "{{count}}줄을 memory/{{topic}}.md에 정리함",
@@ -9256,7 +9249,9 @@
         "off": "꺼짐",
         "suggested": "추천 · {{when}}",
         "memoryIndex": "공유된 메모와 함께 포함되는 메모리 색인",
-        "flagIn": "{{where}}에 {{flag}}"
+        "flagIn": "{{where}}에 {{flag}}",
+        "files_one": "파일 {{count}}개",
+        "files_other": "파일 {{count}}개"
       },
       "lines": "{{count}}줄",
       "backToSharing": "공유로 돌아가기",

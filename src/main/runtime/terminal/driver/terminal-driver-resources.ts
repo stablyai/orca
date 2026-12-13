@@ -34,7 +34,6 @@ import { RuntimeEdgeCommandController } from '../../construction/runtime-edge-co
 import { getBrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry-instance'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { isSharedBotWorkspace } from '../../browser/client-pages/server-agent-tab-placement'
-import type { AgentWorkspaceSet } from '../../workspaces/process-listing/agent-workspace-set'
 import { getBrowserHostRequestRegistry } from '../../browser-host/leases/browser-host-request-registry'
 
 import { RuntimeBrowserDriverController } from '../../browser/driver/runtime-browser-driver-controller'
@@ -74,7 +73,6 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   declare cleanupSubscription: RuntimeServiceCommandSurface['cleanupSubscription']
 
   protected abstract resolveBrowserWorkspace(selector: string): Promise<ResolvedWorktree>
-  abstract readAgentWorkspaceSet(botId: string): Promise<AgentWorkspaceSet | null>
   protected abstract resolveBrowserNetworkExecutionHostForWorktree(worktree?: {
     id: string
     repoId?: string
@@ -211,12 +209,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
         resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveBrowserWorkspace(selector),
       getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(this),
       getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(this),
-      isSharedBrowserWorkspace: (worktreeId) =>
-        isSharedBotWorkspace(
-          this.store?.getBots?.() ?? [],
-          (botId) => this.readAgentWorkspaceSet(botId),
-          worktreeId
-        ),
+      isSharedBrowserWorkspace: (readWorkspace) => isSharedBotWorkspace(this.store, readWorkspace),
       getPairedDeviceName: (pairedDeviceId) => this.getPairedDeviceNameFn(pairedDeviceId),
       getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(this),
       resolveBrowserNetworkExecutionHost: (worktree) =>

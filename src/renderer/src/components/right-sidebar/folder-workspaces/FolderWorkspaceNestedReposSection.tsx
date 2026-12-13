@@ -89,7 +89,7 @@ export function FolderWorkspaceNestedReposSection({
             {!isCollapsed ? (
               <div className="border-t border-border px-3 py-2">
                 {repo.error ? (
-                  <p className="text-2xs text-destructive">{repo.error}</p>
+                  <p className="text-2xs text-destructive wrap-anywhere">{repo.error}</p>
                 ) : repo.changes.length === 0 ? (
                   <p className="text-2xs text-muted-foreground">
                     {t('sourceControl.multiRepo.clean', 'Working tree clean')}

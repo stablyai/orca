@@ -6918,7 +6918,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Нет данных об использовании с {{server}}",
-            "remoteOwnerNotConfigured": "Не настроено на {{server}}",
+            "remoteOwnerNotConfigured": "Не настроено",
             "claudeUnknownOnHost": "Данные об использовании Claude недоступны с {{server}}. Возможно, там не выполнен вход или используется оплата по API-ключу.",
             "remoteOwnerSignInSavedHere": "Данные входа сохранены только на этом компьютере.",
             "f8b8dbed85": "Данные об использовании недоступны",
@@ -7143,8 +7143,6 @@
       "folder": "Папка",
       "copyPath": "Копировать путь",
       "pathCopied": "Путь скопирован",
-      "tidyNightLine": "Каждую ночь после 3:00",
-      "tidyWeekLine": "Раз в неделю, после 3:00",
       "withAccess": "{{service}}: доступ у {{people}}",
       "requests_one": "{{count}} запрос",
       "requests_other": "Запросов: {{count}}",
@@ -7766,11 +7764,7 @@
       "nowFailed": "Не удалось начать уборку. Повторите попытку.",
       "undoSuperseded": "Память изменилась после этой уборки, поэтому её оставили как есть.",
       "undoFailed": "Не удалось отменить уборку.",
-      "everyNight": "Каждую ночь",
-      "everyWeek": "Раз в неделю",
-      "on": "Наводить порядок в памяти по ночам",
       "turnedOff": "Выключено после 10 неудачных уборок подряд.",
-      "every": "Как часто",
       "lastTidied": "Последняя уборка",
       "tidying": "Наводим порядок…",
       "now": "Навести порядок сейчас",
@@ -7798,7 +7792,6 @@
       "undoAll": "Отменить эту уборку",
       "summaryTitle": "Последняя уборка",
       "undoStale": "С тех пор прошла более новая уборка. Проверьте её перед отменой.",
-      "footerShort": "Меняет только файлы памяти. Расходует лимит вашего тарифа агента.",
       "undoNoteShort": "Возвращает MEMORY.md к состоянию до этой уборки."
     },
     "items": {
@@ -8850,7 +8843,11 @@
         "flagLine": "{{flag}}, строка {{line}}",
         "suggested": "Предложено · {{when}}",
         "memoryIndex": "Его индекс памяти с общими заметками",
-        "flagIn": "{{flag}} в {{where}}"
+        "flagIn": "{{flag}} в {{where}}",
+        "files_one": "{{count}} файл",
+        "files_few": "{{count}} файла",
+        "files_many": "{{count}} файлов",
+        "files_other": "{{count}} файла"
       },
       "notShared": "Нет общего доступа",
       "loadingLinks": "Загрузка общих ссылок…",
