@@ -27,6 +27,7 @@ import { useNativeChatAssembledMessages } from '../assembly/use-native-chat-asse
 import { createNativeChatReadRetryTimer } from './native-chat-read-retry-timer'
 import { openNativeChatTranscriptStream } from './native-chat-stream-teardown'
 import { takeNativeChatOpenWake } from '../../../pane/routing/native-chat-open-wake'
+import { useNativeChatBridgeWindow } from './use-native-chat-bridge-window'
 import {
   EMPTY_NATIVE_CHAT_MESSAGES as EMPTY_MESSAGES,
   formatNativeChatSourceKey,
@@ -55,7 +56,8 @@ export function useNativeChatLiveSession(
   const [olderHistoryGeneration, setOlderHistoryGeneration] = useState(0)
   const [transcriptSnapshot, setTranscriptSnapshot] = useState(0)
   const [transcriptLifecycle, transcriptLifecycleControl] = useNativeChatTranscriptLifecycle()
-  const limitRef = useRef(NATIVE_CHAT_INITIAL_LIMIT)
+  const sourceKey = formatNativeChatSourceKey(args)
+  const { limitRef, syncSource, resetWindow } = useNativeChatBridgeWindow(sourceKey)
 
   // Separate live appends from snapshots so pagination cannot lose in-flight content.
   const [appended, setAppended] = useState<NativeChatMessage[]>([])
@@ -83,19 +85,13 @@ export function useNativeChatLiveSession(
   const latestTransport = useRef(transport)
   latestTransport.current = transport
   const transcriptEpochRef = useRef(0)
-  const sourceKey = formatNativeChatSourceKey(args)
-  const retainedSourceKeyRef = useRef(sourceKey)
 
   useEffect(() => {
     // Agent/path/owner rebinds may retain sessionId; invalidate every prior pagination generation.
     transcriptEpochRef.current += 1
     setOlderHistoryGeneration(transcriptEpochRef.current)
     setLoadingEarlier(false)
-    const sourceChanged = retainedSourceKeyRef.current !== sourceKey
-    retainedSourceKeyRef.current = sourceKey
-    if (sourceChanged) {
-      limitRef.current = NATIVE_CHAT_INITIAL_LIMIT
-    }
+    const sourceChanged = syncSource()
     // A suspended pane keeps its committed transcript until its source changes.
     if (!enabled && !sourceChanged) {
       return () => undefined
@@ -218,7 +214,17 @@ export function useNativeChatLiveSession(
       retryTimer.cancel()
       closeStream()
     }
-  }, [agent, enabled, sessionId, sourceKey, transcriptPath, transport, transcriptLifecycleControl])
+  }, [
+    agent,
+    enabled,
+    limitRef,
+    sessionId,
+    sourceKey,
+    syncSource,
+    transcriptPath,
+    transport,
+    transcriptLifecycleControl
+  ])
 
   const loadEarlier = useNativeChatOlderHistory({
     agent,
@@ -248,7 +254,7 @@ export function useNativeChatLiveSession(
     ) {
       return
     }
-    limitRef.current = NATIVE_CHAT_INITIAL_LIMIT
+    resetWindow()
     // Retire pagination without closing the independently owned live stream.
     transcriptEpochRef.current += 1
     setOlderHistoryGeneration(transcriptEpochRef.current)
@@ -270,7 +276,7 @@ export function useNativeChatLiveSession(
     ) {
       setHasMore(true)
     }
-  }, [read, sessionId, transport])
+  }, [read, resetWindow, sessionId, transport])
 
   // Keep status-only hook updates from rerunning the assembler.
   const baseMessages = read.phase === 'ready' ? read.messages : EMPTY_MESSAGES
