@@ -5,6 +5,7 @@ import {
   refuseUnclassified,
   type AgentSessionWireRefusal
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../shared/agent-session/failures/agent-session-write-notice-copy'
 import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
@@ -16,6 +17,10 @@ import {
   filterSupportedSwitchOptions,
   providerDisplayName
 } from '../operations/structured-agent-session-provider-handoff'
+import {
+  sessionProviderSwitchOwedWorkBlock,
+  type ProviderSwitchOwedWorkBlock
+} from '../operations/structured-agent-session-provider-switch-commit'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import {
@@ -67,14 +72,9 @@ export async function queuedSendWaits(
   )
 }
 
-/** Why a manual Send of a pick can't go: a caller that can't use the picked agent, or a returned
- *  card the queue won't pick up after the running turn. */
-export function queuedSendPickRefusal(
+function callerReadsAgentRefusal(
   caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>,
-  record: AgentSessionRecord | null,
-  row: QueuedMessageRow,
-  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
-  hasOpenDispatch: StructuredAgentSessionMutationContext['deps']['hasOpenDispatch']
+  row: QueuedMessageRow
 ): AgentSessionWireRefusal | null {
   const agent = row.targetSelection?.agent
   if (agent && caller.readsAgent?.(agent) === false) {
@@ -84,21 +84,72 @@ export function queuedSendPickRefusal(
       `This device can't use ${label}. Send this message from a device that can.`
     )
   }
-  const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
-  if (busy && row.state === 'returned') {
-    return refuseUnclassified(
-      'agent_session_operation_invalid',
-      'Send this message again once the current turn ends.'
-    )
-  }
-  // A pending switch could block delivery of the work it is waiting for.
-  return !busy && record && hasOpenDispatch?.(record)
+  return null
+}
+
+function owedSwitchWorkRefusal(block: ProviderSwitchOwedWorkBlock): AgentSessionWireRefusal {
+  return block === 'workerTaskOpen'
     ? refuse(
         'agent_session_operation_invalid',
         { reason: 'workerTaskOpen' },
-        'This chat still has an open worker task. Try again after that task ends.'
+        `${AGENT_SESSION_WRITE_NOTICE_COPY.workerTaskOpen} ${AGENT_SESSION_WRITE_NOTICE_COPY.waitForWorkerTask}`
+      )
+    : refuse(
+        'agent_session_operation_invalid',
+        { reason: 'backgroundTasksRunning' },
+        `${AGENT_SESSION_WRITE_NOTICE_COPY.backgroundTasksRunning} ${AGENT_SESSION_WRITE_NOTICE_COPY.waitForBackgroundTasks}`
+      )
+}
+
+/** Why a manual Send of a pick can't go: unsupported device, open worker task, running turn on a
+ *  returned card, or background child work still owed on the outgoing agent. */
+export async function queuedSendPickRefusal(
+  context: StructuredAgentSessionMutationContext,
+  caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>,
+  sessionId: string,
+  row: QueuedMessageRow,
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
+): Promise<AgentSessionWireRefusal | null> {
+  const deviceRefusal = callerReadsAgentRefusal(caller, row)
+  if (deviceRefusal) {
+    return deviceRefusal
+  }
+  const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
+  // Check open worker tasks even while busy so manual Send never interrupts a turn for a blocked switch.
+  const block = await sessionProviderSwitchOwedWorkBlock(
+    context,
+    sessionId,
+    context.sessions.get(sessionId),
+    { skipChildWork: busy }
+  )
+  if (block) {
+    return owedSwitchWorkRefusal(block)
+  }
+  return row.state === 'returned' && busy
+    ? refuseUnclassified(
+        'agent_session_operation_invalid',
+        'Send this message again once the current turn ends.'
       )
     : null
+}
+
+/** Guard Send all when Run 0 switches agents so handover never strands a pending submission. */
+export async function queuedSendAllPickRefusal(
+  context: StructuredAgentSessionMutationContext,
+  caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>,
+  sessionId: string,
+  firstRow: QueuedMessageRow
+): Promise<AgentSessionWireRefusal | null> {
+  const deviceRefusal = callerReadsAgentRefusal(caller, firstRow)
+  if (deviceRefusal) {
+    return deviceRefusal
+  }
+  const block = await sessionProviderSwitchOwedWorkBlock(
+    context,
+    sessionId,
+    context.sessions.get(sessionId)
+  )
+  return block ? owedSwitchWorkRefusal(block) : null
 }
 
 /** A manual Send's options: a pick's own, filtered for its agent, when Send switches to it;
