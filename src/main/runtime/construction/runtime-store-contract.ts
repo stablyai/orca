@@ -146,6 +146,7 @@ export type RuntimeStore = {
     nativeChatAutoName?: GlobalSettings['nativeChatAutoName']
     antigravityChatNaming?: GlobalSettings['antigravityChatNaming']
     nativeChatResumeWorkOnRestart?: GlobalSettings['nativeChatResumeWorkOnRestart']
+    terminalResumeAgentsOnRestore?: GlobalSettings['terminalResumeAgentsOnRestore']
     notifications?: GlobalSettings['notifications']
     claudeManagedAccounts?: GlobalSettings['claudeManagedAccounts']
     activeClaudeManagedAccountId?: GlobalSettings['activeClaudeManagedAccountId']

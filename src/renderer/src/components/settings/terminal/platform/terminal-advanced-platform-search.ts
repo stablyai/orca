@@ -18,6 +18,47 @@ export function getTerminalLimitSearchKeywords(t?: Translate): string[] {
   ]
 }
 
+export function getResumeAgentsOnRestoreSearchKeywords(t?: Translate): string[] {
+  return [
+    ...translateSearchKeyword(
+      'auto.components.settings.terminal.search.f66a7cf715',
+      'terminal',
+      undefined,
+      t
+    ),
+    ...translateSearchKeyword(
+      'settings.terminal.resumeAgentsOnRestore.search.agent',
+      'agent',
+      undefined,
+      t
+    ),
+    ...translateSearchKeyword(
+      'settings.terminal.resumeAgentsOnRestore.search.resume',
+      'resume',
+      undefined,
+      t
+    ),
+    ...translateSearchKeyword(
+      'settings.terminal.resumeAgentsOnRestore.search.restore',
+      'restore',
+      undefined,
+      t
+    ),
+    ...translateSearchKeyword(
+      'settings.terminal.resumeAgentsOnRestore.search.session',
+      'session',
+      undefined,
+      t
+    ),
+    ...translateSearchKeyword(
+      'settings.terminal.resumeAgentsOnRestore.search.restart',
+      'restart',
+      undefined,
+      t
+    )
+  ]
+}
+
 export const getTerminalAdvancedSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('settings.terminal.limit.label', 'Maximum running terminals'),
@@ -26,6 +67,17 @@ export const getTerminalAdvancedSearchEntries = createLocalizedCatalog(() => [
       'Limits your running terminals across projects on this host.'
     ),
     keywords: getTerminalLimitSearchKeywords()
+  },
+  {
+    title: translate(
+      'settings.terminal.resumeAgentsOnRestore.label',
+      'Resume agents when terminals restore'
+    ),
+    description: translate(
+      'settings.terminal.resumeAgentsOnRestore.description',
+      'When Orca reopens a terminal that was running an agent, resume that session. Off opens a plain shell instead; sleeping workspaces still wake their agents.'
+    ),
+    keywords: getResumeAgentsOnRestoreSearchKeywords()
   },
   {
     title: translate('auto.components.settings.terminal.search.edd38f8bb8', 'Scrollback rows'),
