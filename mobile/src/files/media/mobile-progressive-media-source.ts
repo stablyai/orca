@@ -126,6 +126,7 @@ export async function prepareProgressiveMp4Stream(args: {
               const evicted = await sbUtils.appendWithQuotaEviction({
                 sb: sourceBuffer,
                 segments,
+                video: movie.video,
                 bytes,
                 media,
                 signal: lifecycle.signal,
@@ -171,7 +172,8 @@ export async function prepareProgressiveMp4Stream(args: {
           segments,
           sb,
           media.currentTime,
-          lastAppendedSegIndex
+          lastAppendedSegIndex,
+          movie.video
         )
         if (targetIndex !== nextSegIndex) {
           fetchAbort.abort()
@@ -242,6 +244,7 @@ export async function prepareProgressiveMp4Stream(args: {
               await sbUtils.appendWithQuotaEviction({
                 sb,
                 segments,
+                video: movie.video,
                 bytes,
                 media,
                 signal: lifecycle.signal,
