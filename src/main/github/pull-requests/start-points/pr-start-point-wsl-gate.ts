@@ -2,6 +2,7 @@ import { wslDistroStoppedMessage } from '../../../../shared/remote-runtime/wsl-h
 import type { ReviewStartPointFailure } from '../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
 import {
   guardWslUncPathAccess,
+  WslBridgeOfflineError,
   WslDistroStoppedError,
   WslDistroUnverifiableError
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -26,7 +27,8 @@ export async function resolvePrStartPointUnlessWslStopped<T>(
       // Uncoded: the English text is the refusal contract, and the push-target ensure only logs it.
       return { error: wslDistroStoppedMessage(error.distro, false) }
     }
-    if (error instanceof WslDistroUnverifiableError) {
+    // Offline (slice 10) keeps its own coded text: no "start it" for a distro nothing waits on.
+    if (error instanceof WslDistroUnverifiableError || error instanceof WslBridgeOfflineError) {
       return { error: error.message }
     }
     throw error

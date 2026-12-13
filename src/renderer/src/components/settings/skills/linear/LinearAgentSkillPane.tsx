@@ -31,6 +31,7 @@ import { SkillUsageExamplesSection } from '../../../skills/examples/SkillUsageEx
 import { LINEAR_INTEGRATION_SECTION_ID } from '../../../integrations/task-trackers/task-provider-integration-section-ids'
 import { useLinearAgentSkillSetup } from '../../../../hooks/skills/installation/use-linear-agent-skill-setup'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 const LINEAR_EXAMPLE_ICONS: Record<string, LucideIcon> = {
   'read-ticket': BookOpen,
@@ -46,13 +47,13 @@ function resolveLinearExampleIcon(example: SkillUsageExample): LucideIcon {
 
 export function LinearAgentSkillPane(): React.JSX.Element {
   const t = useTranslate()
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const settings = useAppStore((state) => state.settings)
   const linearStatusChecked = useAppStore((state) => state.linearStatusChecked)
   const linearStatusContextKey = useAppStore((state) => state.linearStatusContextKey)
   const linearConnected = useLinearProviderConnected()
-  const checkLinearConnection = useAppStore((state) => state.checkLinearConnection)
+  const checkLinearConnection = appStoreActions.checkLinearConnection
   const [linearKeyDialogOpen, setLinearKeyDialogOpen] = useState(false)
   const skillSetup = useLinearAgentSkillSetup()
 

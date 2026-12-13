@@ -3,10 +3,14 @@ import { RuntimeCommandCodeCompletion } from './terminal-command-code-completion
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
 import {
+  OSC7_PREFIX,
   extractLastOsc7Uri,
-  extractOscScanTail
+  extractOscScanTail,
+  osc7ScanTailMayContinue
 } from '../../../daemon/emulation/osc7-uri-extraction'
+import { createTrailingMarkerPrefixFinder } from '../../../../shared/terminal/output/trailing-marker-prefix'
 import { parseFileUriPathParts } from '../../../daemon/emulation/osc7-file-uri'
+import { extractUncShareHost } from '../../../../shared/file-access/unc-host'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import type { ProcessedAgentStatusChunk } from '../../../../shared/agent-status/transport/agent-status-osc'
@@ -20,8 +24,10 @@ import { lapsedProgramStatusChildHold } from '../../../../shared/program-status/
 // Why: programs report only changes, so a long `working` renews its row inside AGENT_STATUS_STALE_AFTER_MS.
 const PROGRAM_STATUS_LEASE_RENEWAL_MS = 10 * 60 * 1000
 // Why: the last renewal tick before the row would decay settles an unrefreshed child hold.
+// A Pi hook row still listing live children outranks this settle (see programStatusHookYieldEndsAt).
 const PROGRAM_STATUS_CHILD_HOLD_LAPSE_MS =
   AGENT_STATUS_STALE_AFTER_MS - PROGRAM_STATUS_LEASE_RENEWAL_MS
+const findOsc7PrefixCarry = createTrailingMarkerPrefixFinder(OSC7_PREFIX)
 
 export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector extends RuntimeCommandCodeCompletion {
   /** Each live OSC 7501 program's latest row payload; renewed while its PTY keeps a live facet. */
@@ -35,8 +41,18 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
     ptyId: string,
     data: string
   ): { path: string; hostname: string } | null {
-    const previousTail = this.osc7ScanTailByPtyId.get(ptyId)
-    if (!previousTail && !data.includes('\x1b]7;')) {
+    let previousTail = this.osc7ScanTailByPtyId.get(ptyId)
+    if (previousTail && !osc7ScanTailMayContinue(previousTail, data)) {
+      // A dead introducer fragment holds no report; drop it so this chunk keeps the fast path.
+      this.osc7ScanTailByPtyId.delete(ptyId)
+      previousTail = undefined
+    }
+    if (!previousTail && !data.includes(OSC7_PREFIX)) {
+      // Carry a split introducer so the next chunk can complete the report.
+      const prefixFragment = findOsc7PrefixCarry(data)
+      if (prefixFragment) {
+        this.osc7ScanTailByPtyId.set(ptyId, prefixFragment)
+      }
       return null
     }
     const input = `${previousTail ?? ''}${data}`
@@ -49,13 +65,17 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
     const uri = extractLastOsc7Uri(input)
     const pty = this.ptysById.get(ptyId)
     const pathFlavor = this.pathFlavorForPty(pty)
+    const worktreePath = pty?.worktreeId
+      ? splitWorktreeIdForFilesystem(pty.worktreeId)?.worktreePath
+      : undefined
     return uri
       ? parseFileUriPathParts(uri, {
           pathFlavor,
           remotePosixAuthority: !!pty?.connectionId && pathFlavor !== 'win32',
           wslDistro: pty?.connectionId
             ? undefined
-            : (this.wslDistroByPtyId.get(ptyId) ?? pty?.wslDistro ?? undefined)
+            : (this.wslDistroByPtyId.get(ptyId) ?? pty?.wslDistro ?? undefined),
+          uncHost: worktreePath ? extractUncShareHost(worktreePath) : undefined
         })
       : null
   }
@@ -94,7 +114,8 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
     chunk: Pick<ProcessedAgentStatusChunk, 'payloads'> & Partial<ProcessedAgentStatusChunk>,
     provenance?:
       | { origin: 'process'; yieldsToHookSince: number }
-      | { renewsProgramStatusLease: true },
+      | { renewsProgramStatusLease: true }
+      | { lapsesProgramStatusChildHold: true },
     /** False for rows projected from the screen: they are not the agent's own prompt state. */
     recordsPromptLifecycle = true
   ): void {
@@ -202,10 +223,11 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
           PROGRAM_STATUS_CHILD_HOLD_LAPSE_MS
         )
         if (lapsed) {
-          this.emitTerminalAgentStatusEvents(ptyId, {
-            payloads: [lapsed],
-            programStatusPayloads: new Set([lapsed])
-          })
+          this.emitTerminalAgentStatusEvents(
+            ptyId,
+            { payloads: [lapsed], programStatusPayloads: new Set([lapsed]) },
+            { lapsesProgramStatusChildHold: true }
+          )
         }
         continue
       }

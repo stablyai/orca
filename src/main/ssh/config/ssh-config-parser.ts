@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { expandSshConfigIncludes } from './ssh-config-include-expander'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
-import { splitOpenSshArguments } from './ssh-config-arguments'
+import { parseSshConfigDirective, splitOpenSshArguments } from './ssh-config-arguments'
 import { sshHostGlobRegExp } from './ssh-host-glob'
 
 export type SshConfigHost = {
@@ -29,12 +29,7 @@ export function parseSshConfig(content: string): SshConfigHost[] {
   let current: SshConfigHost[] = []
 
   for (const rawLine of content.split('\n')) {
-    const line = rawLine.trim()
-    if (!line || line.startsWith('#')) {
-      continue
-    }
-
-    const directive = parseConfigDirective(line)
+    const directive = parseSshConfigDirective(rawLine)
     if (!directive) {
       continue
     }
@@ -168,11 +163,7 @@ export function parseSshConfigAliasClaims(content: string): SshConfigAliasClaims
   let hasMatchBlock = false
 
   for (const rawLine of content.split('\n')) {
-    const line = rawLine.trim()
-    if (!line || line.startsWith('#')) {
-      continue
-    }
-    const directive = parseConfigDirective(line)
+    const directive = parseSshConfigDirective(rawLine)
     if (!directive) {
       continue
     }
@@ -189,18 +180,6 @@ export function parseSshConfigAliasClaims(content: string): SshConfigAliasClaims
   }
 
   return { hostPatternGroups, hasMatchBlock }
-}
-
-function parseConfigDirective(line: string): { key: string; rawValue: string } | null {
-  const match = line.match(/^([^=\s]+)(?:\s*=\s*|\s+)(.*)$/)
-  if (!match) {
-    return null
-  }
-
-  return {
-    key: match[1].toLowerCase(),
-    rawValue: match[2].trim()
-  }
 }
 
 // ssh_config(5): HostName accepts only %% and %h (the alias given to ssh, which ssh lowercases); ssh rejects any other token.

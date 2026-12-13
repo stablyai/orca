@@ -20,7 +20,9 @@ const FAILED_CONCLUSIONS = new Set([
   'error',
   'startup_failure',
   'timed_out',
-  'cancelled'
+  'cancelled',
+  // GitHub marks a run stale after it sat incomplete too long; it never finishes, so it must be rerun.
+  'stale'
 ])
 
 /** The single provider-neutral verdict for one check; every check surface must route through it. */
@@ -45,6 +47,14 @@ export function classifyCheckOutcome(check: CheckOutcomeInput): CheckOutcome {
     return 'pending'
   }
   return 'neutral'
+}
+
+/** Precedence resolveProviderCheckState applies: a check ranked at or below another never changes the state. */
+export const CHECK_OUTCOME_RANK: Record<CheckOutcome, number> = {
+  neutral: 0,
+  passed: 1,
+  pending: 2,
+  failed: 3
 }
 
 /** Rolls up counted outcomes; passing checks win over neutral ones so one neutral cannot demote a green PR. */

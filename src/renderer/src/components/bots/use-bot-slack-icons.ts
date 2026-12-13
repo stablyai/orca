@@ -62,6 +62,10 @@ let lastListed: readonly Bot[] | null = null
 const seenHosts = new Map<ExecutionHostId, readonly Bot[]>()
 const seen = new Map<string, string>()
 
+function hasSyncedConnector(bot: Pick<Bot, 'slack' | 'github' | 'discordServers'>): boolean {
+  return Boolean(bot.slack || bot.github || bot.discordServers?.length)
+}
+
 // A bot record by its save time, picture fields and links: plain fields, so a list rebuilt around a deleted
 // bot costs one string per moved bot, with no look worked out.
 function recordSeen(bot: Bot): string {
@@ -70,7 +74,7 @@ function recordSeen(bot: Bot): string {
     bot.avatar,
     bot.avatarColor,
     bot.avatarOutfit,
-    Boolean(bot.slack || bot.github)
+    hasSyncedConnector(bot)
   ].join('|')
 }
 
@@ -174,7 +178,8 @@ export function publishBotSlackIcon(bot: Bot): void {
   const look = botSlackIconLook(bot)
   // An outfit from a newer Orca is left to a window that can draw it.
   const drawable = !bot.avatarOutfit || wornBotOutfit(bot.avatarOutfit) !== null
-  if (!look || !drawable || !(bot.slack || bot.github)) {
+  // A shared agent's icon is its owner's window's to draw.
+  if (!look || !drawable || !hasSyncedConnector(bot) || bot.shareViewer) {
     return
   }
   const key = botRefKey(bot)

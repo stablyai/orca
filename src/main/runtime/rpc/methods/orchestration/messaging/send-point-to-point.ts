@@ -9,7 +9,10 @@ import {
   isFederatedRelaySender,
   reconcileLifecycleMessage
 } from '../../../../orchestration/workers/lifecycle/lifecycle-reconciliation'
-import { bindCoordinatorMutationPayload } from '../../../../orchestration/workers/reports/dispatch-message-binding'
+import {
+  bindCoordinatorMutationPayload,
+  workerReportSettings
+} from '../../../../orchestration/workers/reports/dispatch-message-binding'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { parseMessageTaskId, withMessageTaskId } from './message-payload'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
@@ -24,7 +27,7 @@ import {
   workerReportRefusal,
   type WorkerReportRefusal
 } from '../../../../orchestration/workers/reports/worker-report-admission'
-import { interruptRunningChatWorkerTurnAndNudge } from './worker-turn-interrupt'
+import { interruptWorkerTurnAndNudge } from './worker-turn-interrupt'
 import {
   prepareSentSessionRequest,
   type CapturedSentSessionRequest
@@ -50,19 +53,14 @@ export function sendPointToPointMessage(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   markWorkerDoneMutationEffectFree: (() => void) | undefined
+  /** A waiting `check --wait` takes this mail, read before it was stored. */
+  takenByWaiter: boolean
   sentSessionRequest: CapturedSentSessionRequest | null
   mutationReceiptKey: SentSessionRequestReceiptKey | undefined
   withSendWarnings: SendReceipt
 }): { receipt: unknown; finishPublication?: (receipt: unknown) => Promise<unknown> } {
+  const { params, runtime, db, from, to, dispatchId, messageRunId, senderPaneKey } = args
   const {
-    params,
-    runtime,
-    db,
-    from,
-    to,
-    dispatchId,
-    messageRunId,
-    senderPaneKey,
     legacyCoordinatorRunId,
     resolveProcessIncarnation,
     revalidateLegacyCoordinator,
@@ -78,7 +76,7 @@ export function sendPointToPointMessage(args: {
     ? resolveProcessIncarnation()
     : undefined
   const commitMessage = (): {
-    receipt: unknown
+    receipt: object
     nudge: () => void
     notificationId?: string
     finishPublication?: (receipt: unknown) => Promise<unknown>
@@ -110,12 +108,14 @@ export function sendPointToPointMessage(args: {
         ? { ...sent, warnings: [...(sent.warnings ?? []), staleTaskWarning] }
         : sent
     }
-    // The chat the sender addressed, before routing rewrote `to` to its Run or Dispatch mailbox.
-    const addressedSession = parseOrcaSessionAddress(params.to)
+    const senderDispatchId =
+      dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined
+    const deliveryRun = messageRunId ?? legacyCoordinatorRunId
     const msg = db.insertMessage({
       from,
       to,
-      ...(addressedSession ? { addressedSession } : {}),
+      // Keep the chat the sender addressed before routing to the Run or Dispatch mailbox.
+      addressedSession: parseOrcaSessionAddress(params.to) ?? undefined,
       subject: params.subject,
       body: params.body,
       type: messageType,
@@ -125,14 +125,10 @@ export function sendPointToPointMessage(args: {
         ? bindCoordinatorMutationPayload(messageType, payload, dispatch.id)
         : payload,
       senderPaneKey,
-      senderDispatchId:
-        dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined,
+      senderDispatchId,
+      workerSettings: workerReportSettings(db, messageType, senderDispatchId),
       runId: messageRunId,
-      deliveryContract: legacyWorkerDeliveryContract(
-        runtime,
-        messageRunId ?? legacyCoordinatorRunId,
-        to
-      )
+      deliveryContract: legacyWorkerDeliveryContract(runtime, deliveryRun, to)
     })
     if (isDispatchMutationMessageType(msg.type)) {
       const taskId = parseMessageTaskId(payload)
@@ -227,10 +223,21 @@ export function sendPointToPointMessage(args: {
       ? db.commitWorkerDoneMessageMutation(commitMessage)
       : commitMessage()
   if (params.interrupt) {
-    interruptRunningChatWorkerTurnAndNudge(db, to, committed.nudge, committed.notificationId)
-  } else {
-    committed.nudge()
+    // The Stop binds to the Dispatch the sender named; routing may have moved the mail elsewhere.
+    const interrupt = interruptWorkerTurnAndNudge(
+      db,
+      to,
+      committed.nudge,
+      (nudge) =>
+        runtime.interruptTerminalWorkerAndNudge(
+          { addressed: params.to ?? to, mailbox: to, takenByWaiter: args.takenByWaiter },
+          nudge
+        ),
+      committed.notificationId
+    )
+    return { ...committed, receipt: { ...committed.receipt, interrupt } }
   }
+  committed.nudge()
   return committed
 }
 

@@ -6,7 +6,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../shared/worktree/id'
 import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   areTaskSourceContextsEqual,
@@ -73,7 +73,7 @@ export function gcStaleWorktreeMeta(state: PersistedState): number {
     if ((meta?.hostId && meta.hostId !== LOCAL_EXECUTION_HOST_ID) || meta?.archivedCheckout) {
       continue
     }
-    if (!isAbsolute(worktreePath) || isWslUncPath(worktreePath)) {
+    if (!isAbsolute(worktreePath) || isWslBackedPath(worktreePath)) {
       continue
     }
     // Windows cannot probe Linux-spelled WSL paths with existsSync.

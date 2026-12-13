@@ -2,7 +2,10 @@ import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '../../../../shared/br
 import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { BrowserHostPageInitializations } from '../client-pages/browser-host-page-initialization'
 import { BrowserHostPageReconciliationOrchestrator } from '../reconciliation/browser-host-page-reconciliation-orchestration'
-import { BROWSER_HOST_WEBVIEW_CAPABILITY } from './browser-host-capability-selection'
+import {
+  activeBrowserDesktopDeviceIds,
+  BROWSER_HOST_WEBVIEW_CAPABILITY
+} from './browser-host-capability-selection'
 import { BrowserHostLeaseReconnectController } from './browser-host-lease-reconnect'
 import type { BrowserHostLeaseRegistry } from './browser-host-lease-registry'
 import type { BrowserHostLeaseIdentity, BrowserHostLeaseState } from './browser-host-lease-records'
@@ -12,10 +15,18 @@ import type { BrowserHostFenceReason } from './browser-host-lease-fence'
 import type { BrowserHostTunnelRegistry } from './browser-host-tunnel-registry'
 
 const activePairedPageHostsByRegistry = new WeakMap<object, ReadonlySet<string>>()
+const leasesByRegistry = new WeakMap<object, ReadonlyMap<string, BrowserHostLeaseState>>()
+
+/** Active or reconnecting owner desktop devices for a real lease registry. */
+export function activeBrowserDesktopDeviceIdsForRegistry(registry: object): Set<string> {
+  const leases = leasesByRegistry.get(registry)
+  return leases ? activeBrowserDesktopDeviceIds(leases) : new Set()
+}
 
 function isCapablePairedPageHost(state: BrowserHostLeaseState): boolean {
   return (
     state.status === 'active' &&
+    !state.lease.teammate &&
     state.lease.hostCapabilities.includes(BROWSER_HOST_WEBVIEW_CAPABILITY) &&
     state.lease.hostCapabilities.includes(BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY)
   )
@@ -39,7 +50,7 @@ export function createBrowserHostLeaseControllers(
   dependencies: {
     leases: Map<string, BrowserHostLeaseState>
     tunnels: BrowserHostTunnelRegistry
-    initializationChanged?: (workspaceId: string) => void
+    initializationChanged?: (page: { browserPageId: string; workspaceId: string }) => void
     reconnectGraceMs?: number
     fence(state: BrowserHostLeaseState, reason: BrowserHostFenceReason): void
   }
@@ -62,6 +73,7 @@ export function createBrowserHostLeaseControllers(
   )
   const activePairedPageHosts = new Set<string>()
   activePairedPageHostsByRegistry.set(registry, activePairedPageHosts)
+  leasesByRegistry.set(registry, dependencies.leases)
   const reconciliations = new BrowserHostPageReconciliationOrchestrator(registry, placements)
   const fenceReconciliation = (state: BrowserHostLeaseState): void => {
     if (dependencies.leases.get(state.lease.browserHostClientId) === state) {

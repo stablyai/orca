@@ -96,6 +96,18 @@ function sourceBounds(node: Nodes): { sourceLine: number | null; sourceEndLine: 
   }
 }
 
+/** The preview's tree before math and code expansion: raw HTML parsed, sanitized, headings slugged. */
+export function normalizeMarkdownPreviewTree(
+  transformed: MarkdownRoot,
+  containsHtml = hasHtml(transformed)
+): Root {
+  return unified()
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(containsHtml ? [rehypeRaw] : [])
+    .use(MARKDOWN_REHYPE_NORMALIZATION_PLUGINS)
+    .runSync(transformed)
+}
+
 export function parseMarkdownPreviewDocument(content: string): {
   tree: Root
   document: MarkdownPreviewDocument
@@ -110,11 +122,7 @@ export function parseMarkdownPreviewDocument(content: string): {
   if (!isMarkdownRoot(transformed)) {
     throw new Error('Invalid preview document.')
   }
-  const tree = unified()
-    .use(remarkRehype, { allowDangerousHtml: true })
-    .use(containsHtml ? [rehypeRaw] : [])
-    .use(MARKDOWN_REHYPE_NORMALIZATION_PLUGINS)
-    .runSync(transformed)
+  const tree = normalizeMarkdownPreviewTree(transformed, containsHtml)
   assertDocumentBudget(tree)
   tree.children = tree.children.filter(
     (node) => node.type !== 'text' || node.value.trim().length > 0
@@ -181,7 +189,7 @@ export function renderMarkdownPreviewBlock(
   return { index, tree: expanded, oversized }
 }
 
-function isMarkdownRoot(node: { type: string }): node is MarkdownRoot {
+export function isMarkdownRoot(node: { type: string }): node is MarkdownRoot {
   return node.type === 'root' && 'children' in node && Array.isArray(node.children)
 }
 

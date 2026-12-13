@@ -171,13 +171,23 @@ function keptRow(db: SyncDatabase, uid: string): SqliteRow | undefined {
 }
 
 /** The kept ask while no event since it can change it, else paired from all the item's events and kept for
- *  the next open when `store` (outside any write). */
+ *  the next open (immediately when `deferTo` is null, or queued onto `deferTo` for a post-commit keep). */
 export function waitingAskOf(
   db: SyncDatabase,
   uid: string,
   keeps: boolean,
-  store: boolean
+  deferTo: PendingWaitingAsk[] | null
 ): number | null {
+  const save = (paired: PairedWaitingAsk): void => {
+    if (!keeps) {
+      return
+    }
+    if (deferTo === null) {
+      quietly(db, () => keepWaitingAsk(db, uid, paired))
+    } else {
+      deferTo.push({ uid, paired })
+    }
+  }
   const kept = keeps ? keptRow(db, uid) : undefined
   if (kept) {
     const ask = optionalInteger(kept, 'ask') ?? 0
@@ -188,17 +198,31 @@ export function waitingAskOf(
     const changes = new Set(
       since.map((event) => waitingAskChange(event.kind, event.actor, event.data))
     )
-    if (
-      since.length <= CHECKED_EVENTS &&
-      !changes.has('asks') &&
-      (ask === 0 || !changes.has('answers'))
-    ) {
-      return ask === 0 ? null : ask
+    if (!changes.has('asks') && (ask === 0 || !changes.has('answers'))) {
+      if (since.length <= CHECKED_EVENTS) {
+        return ask === 0 ? null : ask
+      }
+      const tip = since.at(-1)?.id ?? 0
+      const row = db.prepare('SELECT last_event_id FROM items WHERE uid = ?').get(uid)
+      if (tip > 0 && row !== undefined && tip === optionalInteger(row, 'last_event_id')) {
+        const advanced: PairedWaitingAsk = { ask: ask === 0 ? null : ask, at: tip }
+        save(advanced)
+        return advanced.ask
+      }
     }
   }
   const paired = pairWaitingAsk(db, uid)
-  if (keeps && store) {
+  save(paired)
+  return paired.ask
+}
+
+export type PendingWaitingAsk = { uid: string; paired: PairedWaitingAsk }
+
+export function keepWaitingAsksQuietly(
+  db: SyncDatabase,
+  entries: readonly PendingWaitingAsk[]
+): void {
+  for (const { uid, paired } of entries) {
     quietly(db, () => keepWaitingAsk(db, uid, paired))
   }
-  return paired.ask
 }

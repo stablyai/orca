@@ -1,3 +1,4 @@
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import { BrowserError } from '../../../browser/browser-error'
 import {
   sameRuntimeBrowserPlacement,
@@ -6,6 +7,7 @@ import {
 import { closeRuntimeBrowserClientPage } from './runtime-browser-client-page-creation'
 import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
+import { resolveBrowserPageReference } from '../tabs/browser-page-alias'
 
 // Engine-free Node hosts also close client-hosted pages.
 export type BrowserClientPageCloseHost = Pick<
@@ -14,8 +16,11 @@ export type BrowserClientPageCloseHost = Pick<
   | 'getBrowserHostLeaseRegistry'
   | 'retireRuntimeOwnedBrowserSessionTab'
   | 'notifyHeadlessBrowserSessionTabsChanged'
+  | 'notifyBrowserPageList'
   | 'resolveBrowserWorkspace'
->
+  | 'readBrowserTabBar'
+> &
+  Partial<Pick<RuntimeBrowserCommandHost, 'getAgentBrowserBridge' | 'resolveWorkspaceSelector'>>
 
 type PageCloseParams = { page?: string; worktree?: string }
 
@@ -54,7 +59,7 @@ export async function retireRuntimeBrowserClientPage(
   if (host.retireRuntimeOwnedBrowserSessionTab) {
     host.retireRuntimeOwnedBrowserSessionTab(clientPage.workspaceId, clientPage.browserPageId)
   } else {
-    host.notifyHeadlessBrowserSessionTabsChanged?.(clientPage.workspaceId)
+    host.notifyBrowserPageList(clientPage)
   }
   return { closed: true }
 }
@@ -68,18 +73,34 @@ type LogicalTabQueries = {
 export async function resolveClientPageToClose(
   host: Pick<
     BrowserClientPageCloseHost,
-    'getRuntimeBrowserPageRegistry' | 'resolveBrowserWorkspace'
+    | 'getRuntimeBrowserPageRegistry'
+    | 'resolveBrowserWorkspace'
+    | 'readBrowserTabBar'
+    | 'getAgentBrowserBridge'
+    | 'resolveWorkspaceSelector'
   >,
   queries: LogicalTabQueries,
   params: PageCloseParams & { index?: number }
 ): Promise<RuntimeBrowserClientPage | undefined> {
   const pages = host.getRuntimeBrowserPageRegistry()
   if (params.page) {
-    const page = pages.getPage(params.page)
+    const resolvedPage =
+      (await resolveBrowserPageReference(
+        {
+          getAgentBrowserBridge: () => host.getAgentBrowserBridge?.() ?? null,
+          getRuntimeBrowserPageRegistry: () => pages,
+          readBrowserTabBar: host.readBrowserTabBar,
+          resolveWorkspaceSelector: host.resolveWorkspaceSelector ?? host.resolveBrowserWorkspace
+        },
+        params.page,
+        params.worktree
+      )) ?? params.page
+    const page = pages.getPage(resolvedPage)
     if (
       page &&
       params.worktree &&
-      (await host.resolveBrowserWorkspace(params.worktree)).id !== page.workspaceId
+      (await host.resolveBrowserWorkspace(params.worktree)).id !==
+        toWireWorkspaceId(page.workspaceId)
     ) {
       throw new BrowserError(
         'browser_tab_not_found',
@@ -91,7 +112,7 @@ export async function resolveClientPageToClose(
   const workspaceId = params.worktree
     ? (await host.resolveBrowserWorkspace(params.worktree)).id
     : undefined
-  if (pages.listPages(workspaceId).length === 0) {
+  if (pages.pagesOf(workspaceId).length === 0) {
     return undefined
   }
   const tab =
@@ -105,15 +126,28 @@ export async function closeRegisteredBrowserClientPage(
   host: BrowserClientPageCloseHost,
   params: PageCloseParams
 ): Promise<{ closed: true } | null> {
-  const clientPage = params.page
-    ? host.getRuntimeBrowserPageRegistry().getPage(params.page)
+  const resolvedPage = params.page
+    ? ((await resolveBrowserPageReference(
+        {
+          getAgentBrowserBridge: () => host.getAgentBrowserBridge?.() ?? null,
+          getRuntimeBrowserPageRegistry: () => host.getRuntimeBrowserPageRegistry(),
+          readBrowserTabBar: host.readBrowserTabBar,
+          resolveWorkspaceSelector: host.resolveWorkspaceSelector ?? host.resolveBrowserWorkspace
+        },
+        params.page,
+        params.worktree
+      )) ?? params.page)
+    : undefined
+  const clientPage = resolvedPage
+    ? host.getRuntimeBrowserPageRegistry().getPage(resolvedPage)
     : undefined
   if (!clientPage) {
     return null
   }
   if (
     params.worktree &&
-    (await host.resolveBrowserWorkspace(params.worktree)).id !== clientPage.workspaceId
+    (await host.resolveBrowserWorkspace(params.worktree)).id !==
+      toWireWorkspaceId(clientPage.workspaceId)
   ) {
     throw new BrowserError(
       'browser_tab_not_found',

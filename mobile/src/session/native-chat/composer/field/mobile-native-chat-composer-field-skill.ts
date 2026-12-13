@@ -9,11 +9,15 @@ export type MobileNativeChatComposerFieldProps = Omit<
   value: string
   skillToken: string | null
   onKeyboardSubmit?: () => void
+  /** Accepts an active ghost prompt suggestion from a hardware keyboard (Tab / ArrowRight). */
+  onAcceptSuggestion?: () => void
   /** The page's DOM paste event; native fields have none. */
   onWebPaste?: (event: ClipboardEvent) => void
   // Dictation heard so far, shown between the draft's halves without becoming part of its value.
   dictationPreview?: { before: string; text: string; after: string } | null
   ref?: RefObject<TextInputInstance | null>
+  /** Raises the empty field's floor to fit a multi-line ghost suggestion without clipping. */
+  minHeight?: number
   /** Lowers the field's height cap (never raises it, on either platform); it scrolls past it. */
   maxHeight?: number
 }

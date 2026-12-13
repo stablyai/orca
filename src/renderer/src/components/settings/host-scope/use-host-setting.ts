@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import {
+  getRuntimeEnvironmentRevision,
+  onRuntimeEnvironmentRevisionsPublished
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -45,8 +49,14 @@ export function useServerSettingValue<T>(args: {
   retry: () => void
 } {
   const { environmentId, read, updateFailedMessage } = args
+  const pairingRevision = useSyncExternalStore(
+    onRuntimeEnvironmentRevisionsPublished,
+    () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined),
+    () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined)
+  )
+  const ownerKey = environmentId ? `${environmentId}@${pairingRevision ?? ''}` : null
   const [remote, setRemote] = useState<{
-    environmentId: string
+    ownerKey: string
     confirmed: HostSetting<T>
     optimistic?: T
   } | null>(null)
@@ -65,12 +75,14 @@ export function useServerSettingValue<T>(args: {
   // A slower reply to an earlier write, or one from the previous host, must not undo a later state.
   const generation = useRef(0)
   // The failed write whose re-read the effect owes.
-  const owedReread = useRef<{ environmentId: string; written: number } | null>(null)
+  const owedReread = useRef<{ ownerKey: string; written: number } | null>(null)
+  // Only the explicit retry forces afterPending so later host switches still share one settings.get.
+  const owedRetry = useRef<string | null>(null)
   const settle = useCallback(
     (owner: string, settings: HostSettingsReply): void => {
       const value = read(settings)
       setRemote({
-        environmentId: owner,
+        ownerKey: owner,
         confirmed: value === undefined ? { state: 'unsupported' } : { state: 'ready', value }
       })
     },
@@ -78,27 +90,31 @@ export function useServerSettingValue<T>(args: {
   )
   const failRead = useCallback((owner: string): void => {
     setRemote((prev) => ({
-      environmentId: owner,
+      ownerKey: owner,
       confirmed:
-        prev?.environmentId === owner && prev.confirmed.state === 'ready'
+        prev?.ownerKey === owner && prev.confirmed.state === 'ready'
           ? prev.confirmed
           : { state: 'error' }
     }))
   }, [])
   const retry = useCallback(() => {
-    if (!environmentId) {
+    if (!ownerKey) {
       return
     }
     setRemote((prev) =>
-      prev?.environmentId === environmentId && prev.confirmed.state === 'error' ? null : prev
+      prev?.ownerKey === ownerKey && prev.confirmed.state === 'error' ? null : prev
     )
+    owedRetry.current = ownerKey
     setAttempt((count) => count + 1)
-  }, [environmentId])
+  }, [ownerKey])
 
   useEffect(() => {
     const owed = owedReread.current
     owedReread.current = null
-    const rereading = owed !== null && owed.environmentId === environmentId
+    const rereading = owed !== null && owed.ownerKey === ownerKey
+    const retryPending = owedRetry.current
+    owedRetry.current = null
+    const retrying = retryPending !== null && retryPending === ownerKey
     // A later edit took over the failed write: its own reply settles the value.
     if (rereading && owed.written !== generation.current) {
       return
@@ -106,22 +122,22 @@ export function useServerSettingValue<T>(args: {
     // The re-read stands in for its failed write, so a later edit still outranks it.
     // Bumped for this computer too: a failed write for the host just left must not re-read it.
     const loaded = rereading ? owed.written : ++generation.current
-    if (!environmentId) {
+    if (!environmentId || !ownerKey) {
       return
     }
     let current = true
     // A read already under way may predate the failed write, so its re-read waits for a newer answer.
-    const read = readHostSettings(environmentId, attempt > 0 || rereading)
+    const read = readHostSettings(environmentId, retrying || rereading)
     void read.result.then(
       (result) => {
         if (current && loaded === generation.current) {
-          settle(environmentId, result.settings)
+          settle(ownerKey, result.settings)
         }
       },
       (error: unknown) => {
         if (current && loaded === generation.current) {
           console.error('Failed to load host settings:', error)
-          failRead(environmentId)
+          failRead(ownerKey)
         }
       }
     )
@@ -129,9 +145,9 @@ export function useServerSettingValue<T>(args: {
       current = false
       read.release()
     }
-  }, [environmentId, settle, failRead, attempt, rereads, regainedContact])
+  }, [environmentId, ownerKey, settle, failRead, attempt, rereads, regainedContact])
 
-  const selected = remote?.environmentId === environmentId ? remote : null
+  const selected = remote?.ownerKey === ownerKey ? remote : null
   return {
     setting:
       selected?.optimistic !== undefined
@@ -139,14 +155,14 @@ export function useServerSettingValue<T>(args: {
         : (selected?.confirmed ?? { state: 'loading' }),
     retry,
     update: async (updates, shown, onFailure) => {
-      if (!environmentId) {
+      if (!environmentId || !ownerKey) {
         return
       }
       const written = ++generation.current
       if (shown !== undefined) {
         setRemote((prev) => ({
-          environmentId,
-          confirmed: prev?.environmentId === environmentId ? prev.confirmed : { state: 'loading' },
+          ownerKey,
+          confirmed: prev?.ownerKey === ownerKey ? prev.confirmed : { state: 'loading' },
           optimistic: shown
         }))
       }
@@ -155,10 +171,13 @@ export function useServerSettingValue<T>(args: {
           { kind: 'environment', environmentId },
           'settings.update',
           updates,
-          { timeoutMs: HOST_SETTINGS_TIMEOUT_MS }
+          {
+            timeoutMs: HOST_SETTINGS_TIMEOUT_MS,
+            expectedEnvironmentPairingRevision: pairingRevision
+          }
         )
         if (written === generation.current) {
-          settle(environmentId, result.settings)
+          settle(ownerKey, result.settings)
         }
       } catch (error) {
         // Text rows write per keystroke; one toast per host.
@@ -170,7 +189,7 @@ export function useServerSettingValue<T>(args: {
         // Put back what the host really has, unless a later edit or another host took over.
         // The effect does the read, so closing Settings or switching host starts none.
         if (written === generation.current) {
-          owedReread.current = { environmentId, written }
+          owedReread.current = { ownerKey, written }
           setRereads((count) => count + 1)
         }
       }

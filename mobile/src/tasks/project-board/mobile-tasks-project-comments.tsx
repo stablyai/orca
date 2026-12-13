@@ -168,7 +168,7 @@ export function renderMobileTasksProjectComments(model: ConnectionPresentationMo
                   />
                 ) : (
                   <>
-                    <MobileMarkdown content={comment.body} />
+                    <MobileMarkdown content={comment.body} autoLoadRemoteImages />
                     {renderCommentReactions(styles, comment)}
                     {SHOW_MOBILE_COMMENT_THREAD_TOOLS ? (
                       <>

@@ -1,7 +1,10 @@
 import { useMemo } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
-import { BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import {
+  BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY,
+  BROWSER_SITE_FIT_WIDTH_RUNTIME_CAPABILITY
+} from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import type { BrowserPageSiteDisplay } from '../../../../../shared/browser/site-settings/browser-site-display'
 import type { BrowserPageSiteDisplaySource } from '../assemble-chrome/toolbar/browser-page-site-display-source'
 import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
@@ -29,12 +32,20 @@ export function useRemoteBrowserPageSiteDisplaySource({
     runtimeEnvironmentId,
     BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY
   )
+  const fitWidthSupported = useRuntimeEnvironmentCapability(
+    runtimeEnvironmentId,
+    BROWSER_SITE_FIT_WIDTH_RUNTIME_CAPABILITY
+  )
   return useMemo(() => {
     if (!supported || !streaming) {
       return null
     }
     const call = async (
-      method: 'browser.siteDisplay' | 'browser.zoom' | 'browser.setSiteColorScheme',
+      method:
+        | 'browser.siteDisplay'
+        | 'browser.zoom'
+        | 'browser.setSiteColorScheme'
+        | 'browser.setSiteFitWidth',
       params: Record<string, unknown> = {}
     ): Promise<BrowserPageSiteDisplay | null> => {
       const target = runtimeTarget()
@@ -57,7 +68,10 @@ export function useRemoteBrowserPageSiteDisplaySource({
         onZoomed()
         return display
       },
-      setColorScheme: (colorScheme) => call('browser.setSiteColorScheme', { colorScheme })
+      setColorScheme: (colorScheme) => call('browser.setSiteColorScheme', { colorScheme }),
+      setFitWidth: fitWidthSupported
+        ? (fitWidth) => call('browser.setSiteFitWidth', { fitWidth })
+        : undefined
     }
-  }, [lifecycle, onZoomed, runtimeTarget, runtimeWorktree, streaming, supported])
+  }, [fitWidthSupported, lifecycle, onZoomed, runtimeTarget, runtimeWorktree, streaming, supported])
 }

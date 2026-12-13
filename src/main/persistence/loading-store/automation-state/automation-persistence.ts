@@ -314,8 +314,8 @@ export function getAutomationRunOperations(owner: AutomationPersistence): Automa
   return {
     storageAuthority: runtime.storageAuthority,
     state: runtime.state,
-    flush: () => {
-      markAutomationDomains(owner)
+    flush: (options) => {
+      markAutomationDomains(owner, options?.touchedAutomations !== false)
       flushBarriers.flushTracked()
     },
     recordAutomationRunsDelta: (delta, prev, next) =>
@@ -325,12 +325,12 @@ export function getAutomationRunOperations(owner: AutomationPersistence): Automa
   }
 }
 
-function markAutomationDomains(owner: AutomationPersistence): void {
-  const dirtyDomains = owner[automationPersistenceContext].runtime.dirtyProfileStateDomains
-  if (dirtyDomains !== null) {
-    dirtyDomains.add('automations')
-    dirtyDomains.add('automationRuns')
+function markAutomationDomains(owner: AutomationPersistence, touchedAutomations = true): void {
+  const dirty = owner[automationPersistenceContext].runtime.dirtyProfileStateDomains
+  if (touchedAutomations) {
+    dirty?.add('automations')
   }
+  dirty?.add('automationRuns')
 }
 
 function markAutomationDefinitionDomain(owner: AutomationPersistence): void {

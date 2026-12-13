@@ -17,6 +17,7 @@ import {
   isSettledWrite,
   type WriteSettlement
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function isMainWindowPtyIpcEvent(
   event: IpcMainEvent | IpcMainInvokeEvent,
@@ -59,7 +60,8 @@ export function createPtyWriteInput(deps: {
       !mainWindow ||
       mainWindow.isDestroyed() ||
       (typeof mainWindow.webContents.isDestroyed === 'function' &&
-        mainWindow.webContents.isDestroyed())
+        mainWindow.webContents.isDestroyed()) ||
+      !windowHearsPty(id)
     ) {
       return
     }
@@ -239,7 +241,11 @@ export function createPtyWriteInput(deps: {
         args.inputKind === 'driving' &&
         ptyOwnership.get(args.id) === LOCAL_EXECUTION_HOST_ID
       ) {
-        runtime?.observeClaudeTerminalEvidence?.(args.id, { kind: 'input', data: args.data })
+        runtime?.observeClaudeTerminalEvidence?.(args.id, {
+          kind: 'input',
+          data: args.data,
+          fromUser: true
+        })
       }
       return accepted
     }

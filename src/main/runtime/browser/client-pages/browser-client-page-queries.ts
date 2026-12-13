@@ -1,3 +1,4 @@
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import { BrowserError } from '../../../browser/browser-error'
 import type {
@@ -7,6 +8,10 @@ import type {
   BrowserTabSwitchResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { publishSwitchedBrowserSessionTab } from '../tabs/browser-tab-create-publication'
+import {
+  resolveBrowserPageIdFromTabBar,
+  type BrowserTabBarEntry
+} from '../tabs/browser-tab-listing'
 import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 
@@ -20,6 +25,8 @@ export type BrowserClientPageQueryHost = Pick<
   | 'getRuntimeBrowserPageRegistry'
   | 'markHeadlessBrowserSessionTabActive'
   | 'notifyHeadlessBrowserSessionTabsChanged'
+  | 'notifyBrowserPageList'
+  | 'readBrowserTabBar'
 >
 
 export type BrowserEngineTabs = {
@@ -41,23 +48,74 @@ export class BrowserClientPageQueries {
     private readonly engine: BrowserEngineTabs | null
   ) {}
 
+  /** A teammate's own list's rows (`withOwnTabList`): its client pages alone, no engine tab. */
+  async browserOwnListTabs(list: string): Promise<BrowserTabListResult> {
+    const pages = this.host.getRuntimeBrowserPageRegistry().pagesOf(list)
+    return {
+      tabs: pages.map((page, index) => ({
+        ...clientPageTabRow(page, this.profileFor(page.browserProfileId)),
+        index
+      }))
+    }
+  }
+
   async browserTabList(params: { worktree?: string }): Promise<BrowserTabListResult> {
-    const workspaceId = params.worktree
-      ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
-      : undefined
-    const pages = this.host.getRuntimeBrowserPageRegistry().listPages(workspaceId)
+    return this.tabsOf({ worktree: params.worktree })
+  }
+
+  /** The tabs of one list: a named page's own, else the host's (what `tab list` shows). */
+  private async tabsOf(params: {
+    worktree?: string
+    workspaceId?: string
+    page?: string
+    tabBar?: readonly BrowserTabBarEntry[]
+  }): Promise<BrowserTabListResult> {
+    const workspaceId =
+      params.workspaceId ??
+      (params.worktree ? (await this.host.resolveBrowserWorkspace(params.worktree)).id : undefined)
+    const registry = this.host.getRuntimeBrowserPageRegistry()
+    const named = params.page ? registry.getPage(params.page) : undefined
+    const pages = registry.pagesNamed(named, workspaceId)
     const clientPageActive = pages.some((page) => page.active)
     const engineTabs = this.engine
-      ? (await this.engine.list(params)).tabs.map((tab) => ({
+      ? (await this.engine.list({ worktree: params.worktree })).tabs.map((tab) => ({
           ...tab,
           active: clientPageActive ? false : tab.active
         }))
       : []
+    const barTabIds = tabBarUnifiedIds(
+      params.tabBar ?? this.host.readBrowserTabBar?.(workspaceId) ?? []
+    )
     const tabs = [
       ...engineTabs,
-      ...pages.map((page) => clientPageTabRow(page, this.profileFor(page.browserProfileId)))
+      ...pages.map((page) =>
+        clientPageTabRow(
+          page,
+          this.profileFor(page.browserProfileId),
+          barTabIds.get(page.browserPageId)
+        )
+      )
     ]
     return { tabs: tabs.map((tab, index) => ({ ...tab, index })) }
+  }
+
+  /** Resolve a copied tab/workspace alias once and return the tab bar read when it can be reused. */
+  private resolvePageAliasWithTabBar(
+    page: string,
+    workspaceId: string | undefined
+  ): { resolvedPage: string; tabBar?: readonly BrowserTabBarEntry[] } {
+    const bridge = this.host.getAgentBrowserBridge()
+    if (
+      bridge?.getRegisteredPageWebContentsId(page, workspaceId) !== undefined ||
+      this.host.getRuntimeBrowserPageRegistry().getPage(page) !== undefined
+    ) {
+      return { resolvedPage: page }
+    }
+    const tabBar = this.host.readBrowserTabBar?.(workspaceId) ?? []
+    return {
+      resolvedPage: tabBar.length ? resolveBrowserPageIdFromTabBar(tabBar, page) : page,
+      tabBar
+    }
   }
 
   async browserTabCurrent(params: { worktree?: string }): Promise<BrowserTabShowResult> {
@@ -78,11 +136,30 @@ export class BrowserClientPageQueries {
   }
 
   async browserTabShow(params: { page: string; worktree?: string }): Promise<BrowserTabShowResult> {
-    const page = this.host.getRuntimeBrowserPageRegistry().getPage(params.page)
-    const worktree = params.worktree ?? (page ? `id:${page.workspaceId}` : undefined)
-    const listedTabs = (await this.browserTabList({ worktree })).tabs
+    const explicitWorkspaceId = params.worktree
+      ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
+      : undefined
+    const { resolvedPage, tabBar } = this.resolvePageAliasWithTabBar(
+      params.page,
+      explicitWorkspaceId
+    )
+    const page = this.host.getRuntimeBrowserPageRegistry().getPage(resolvedPage)
+    const workspaceId =
+      explicitWorkspaceId ?? (page ? toWireWorkspaceId(page.workspaceId) : undefined)
+    const worktree = params.worktree ?? (workspaceId ? `id:${workspaceId}` : undefined)
+    const listedTabs = (
+      await this.tabsOf({
+        worktree,
+        workspaceId,
+        page: resolvedPage,
+        tabBar:
+          tabBar && (explicitWorkspaceId === undefined || explicitWorkspaceId === workspaceId)
+            ? tabBar
+            : undefined
+      })
+    ).tabs
     const tab =
-      listedTabs.find((candidate) => candidate.browserPageId === params.page) ??
+      listedTabs.find((candidate) => candidate.browserPageId === resolvedPage) ??
       listedTabs.find((candidate) => candidate.unifiedTabId === params.page)
     if (!tab) {
       throw new BrowserError('browser_tab_not_found', `Browser page ${params.page} was not found`)
@@ -96,11 +173,23 @@ export class BrowserClientPageQueries {
     worktree?: string
     focus?: boolean
   }): Promise<BrowserTabSwitchResult> {
-    const listed = await this.browserTabList({ worktree: params.worktree })
-    const byPageId = params.page
-      ? listed.tabs.findIndex((tab) => tab.browserPageId === params.page)
+    const workspaceId = params.worktree
+      ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
+      : undefined
+    const resolved = params.page
+      ? this.resolvePageAliasWithTabBar(params.page, workspaceId)
+      : undefined
+    const resolvedPage = resolved?.resolvedPage
+    const listed = await this.tabsOf({
+      worktree: params.worktree,
+      workspaceId,
+      page: resolvedPage,
+      tabBar: resolved?.tabBar
+    })
+    const byPageId = resolvedPage
+      ? listed.tabs.findIndex((tab) => tab.browserPageId === resolvedPage)
       : -1
-    const switched = params.page
+    const switched = resolvedPage
       ? byPageId >= 0
         ? byPageId
         : listed.tabs.findIndex((tab) => tab.unifiedTabId === params.page)
@@ -138,19 +227,31 @@ export class BrowserClientPageQueries {
   }
 }
 
+function tabBarUnifiedIds(entries: readonly BrowserTabBarEntry[]): Map<string, string> {
+  const ids = new Map<string, string>()
+  for (const entry of entries) {
+    if (entry.unifiedTabId) {
+      ids.set(entry.browserPageId, entry.unifiedTabId)
+    }
+  }
+  return ids
+}
+
 function clientPageTabRow(
   page: RuntimeBrowserClientPage,
-  profile: BrowserProfileLabel
+  profile: BrowserProfileLabel,
+  unifiedTabId?: string
 ): BrowserTabInfo {
   return {
     browserPageId: page.browserPageId,
+    ...(unifiedTabId ? { unifiedTabId } : {}),
     index: 0,
     url: page.url,
     title: page.title,
     active: page.active,
     loadError: null,
     certificateFailure: null,
-    worktreeId: page.workspaceId,
+    worktreeId: toWireWorkspaceId(page.workspaceId),
     profileId: profile.id,
     profileLabel: profile.label
   }
@@ -170,7 +271,7 @@ export async function yieldClientPageSelection(
     return
   }
   pages.deactivateGlobal()
-  for (const workspaceId of new Set(pages.listPages().map((page) => page.workspaceId))) {
+  for (const workspaceId of new Set(pages.pagesOf().map((page) => page.workspaceId))) {
     pages.yieldSelection(workspaceId)
   }
 }

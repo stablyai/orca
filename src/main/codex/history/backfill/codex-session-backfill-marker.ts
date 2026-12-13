@@ -38,9 +38,10 @@ export function captureCodexSessionBackfillMarkerGeneration(): number {
 /** Certified history may still need bounded scans for pending dates. */
 export function readCodexSessionBackfillBaseline(
   markerPath: string,
-  systemSessionsRoot: string
+  systemSessionsRoot: string,
+  requireReadable = false
 ): CodexSessionBackfillBaseline | null {
-  const record = readMarkerRecord(markerPath)
+  const record = readMarkerRecord(markerPath, requireReadable)
   if (!record || !matchesTargetRoot(record, systemSessionsRoot)) {
     return null
   }
@@ -231,9 +232,24 @@ type CodexSessionBackfillMarkerRecord = {
   baselineScannedFiles: number | undefined
 }
 
-function readMarkerRecord(markerPath: string): CodexSessionBackfillMarkerRecord | null {
+function readMarkerRecord(
+  markerPath: string,
+  requireReadable = false
+): CodexSessionBackfillMarkerRecord | null {
+  let text: string
   try {
-    const parsed: unknown = JSON.parse(readFileSync(markerPath, 'utf-8'))
+    text = readFileSync(markerPath, 'utf-8')
+  } catch (error) {
+    if (
+      requireReadable &&
+      !(error instanceof Error && 'code' in error && error.code === 'ENOENT')
+    ) {
+      throw error
+    }
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(text)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return null
     }

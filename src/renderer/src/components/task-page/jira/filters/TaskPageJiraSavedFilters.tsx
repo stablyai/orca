@@ -8,6 +8,7 @@ import {
   type JiraSavedFilter
 } from '../../../../../../shared/jira/jira-saved-filters'
 import { useTranslate } from '@/i18n/use-translate'
+import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import {
   Command,
   CommandInput,
@@ -138,7 +139,7 @@ export function TaskPageJiraSavedFilters({
               </Button>
             </div>
           ) : null}
-          <Command>
+          <Command filter={composedCommandFilter}>
             <CommandInput placeholder={t('jira.savedFilters.find', 'Find a saved filter')} />
             <CommandList className="max-h-72">
               {filters.length > 0 ? (

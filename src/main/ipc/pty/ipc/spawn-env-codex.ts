@@ -1,5 +1,6 @@
 import { isNativeWindowsLocalPtySpawn } from '../../../runtime/terminal/output/terminal-model-query-authority'
 import { resolvePtySpawnHostEnv } from '../host-env/spawn-host-env'
+import { droppedCodexResumeAgentCommand } from '../host-env/codex-resume'
 import type { PtyIpcSpawnState } from './spawn-state'
 
 export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promise<void> {
@@ -36,7 +37,9 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
   if (hostEnv.codexResumeLaunch.droppedResumeArgv && ctx.effectiveLaunchConfig) {
     ctx.effectiveLaunchConfig = {
       ...ctx.effectiveLaunchConfig,
-      agentCommand: hostEnv.launchCommand ?? ctx.effectiveLaunchConfig.agentCommand
+      agentCommand:
+        droppedCodexResumeAgentCommand(hostEnv.codexResumeLaunch) ??
+        ctx.effectiveLaunchConfig.agentCommand
     }
   }
   ctx.launchCommand = hostEnv.launchCommand

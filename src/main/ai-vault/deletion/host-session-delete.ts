@@ -112,7 +112,8 @@ export async function deleteHostAiVaultSessionsPermanently(
   shouldDelete: (target: {
     agent: AiVaultAgent
     filePath: string
-  }) => Promise<boolean> = async () => true
+  }) => Promise<boolean> = async () => true,
+  signal?: AbortSignal
 ): Promise<{ deleted: number; failed: number; freedBytes: number }> {
   const wslHomeDirs = await getAiVaultWslHomeDirs()
   const deletedPaths: string[] = []
@@ -121,26 +122,34 @@ export async function deleteHostAiVaultSessionsPermanently(
   let freedBytes = 0
   // Measured per validated removal, so companion folders count and a refused removal doesn't.
   const removeAndMeasure: AiVaultSessionPathRemover = async (removal) => {
+    signal?.throwIfAborted()
     const sizeBytes = await measurePathBytes(removal.path)
+    signal?.throwIfAborted()
     await removeAiVaultSessionPathPermanently(removal)
     freedBytes += sizeBytes
   }
-  for (const target of targets) {
-    if (!(await shouldDelete(target))) {
-      continue
+  try {
+    for (const target of targets) {
+      if (signal?.aborted) {
+        break
+      }
+      if (!(await shouldDelete(target))) {
+        continue
+      }
+      const result = await deleteAiVaultSessionFile(
+        { ...target, executionHostId: LOCAL_EXECUTION_HOST_ID, wslHomeDirs },
+        removeAndMeasure
+      )
+      if (result.outcome === 'deleted') {
+        deleted += 1
+        deletedPaths.push(...deletedCachePaths(target.agent, target.filePath))
+      } else {
+        failed += 1
+      }
     }
-    const result = await deleteAiVaultSessionFile(
-      { ...target, executionHostId: LOCAL_EXECUTION_HOST_ID, wslHomeDirs },
-      removeAndMeasure
-    )
-    if (result.outcome === 'deleted') {
-      deleted += 1
-      deletedPaths.push(...deletedCachePaths(target.agent, target.filePath))
-    } else {
-      failed += 1
-    }
+  } finally {
+    await invalidateDeletedAiVaultSessionPaths(deletedPaths)
   }
-  await invalidateDeletedAiVaultSessionPaths(deletedPaths)
   return { deleted, failed, freedBytes }
 }
 

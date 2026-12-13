@@ -179,6 +179,8 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
         'Re-pairing is not available in the browser. Pair this browser with the server again.'
       )
     }),
+    // Teammate views from a paired device are the desktop's only.
+    bindTeammateView: async () => {},
     resolve: async ({ selector }) =>
       redactStoredWebRuntimeEnvironment(resolveEnvironment(selector)),
     remove: async ({ selector }) => {
@@ -211,6 +213,8 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
     getStatus: getWebRuntimeStatus,
     prepareBrowserClientHostPlacement: async () => ({ kind: 'server' }),
     call: callWebRuntimeEnvironment,
+    // Explicit undefined keeps the web fallback proxy from claiming a browser can forward ports.
+    portForwards: undefined,
     ...createWebRuntimeSubscriptionApiControl(pendingSubscriptions),
     subscribe: createWebRuntimeEnvironmentSubscriber(pendingSubscriptions)
   }

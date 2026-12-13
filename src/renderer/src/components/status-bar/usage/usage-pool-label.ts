@@ -21,6 +21,7 @@ import {
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { WEEKLY_WINDOW_MINUTES } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { USAGE_WARNING_PERCENT } from './usage-health-tone'
+import { validResetAt } from './usage-reset-caption'
 
 function formatShortPoolWindowName(bucket: RateLimitBucket, t: Translate = translate): string {
   return formatPoolWindowName(bucket, (minutes) =>
@@ -28,6 +29,13 @@ function formatShortPoolWindowName(bucket: RateLimitBucket, t: Translate = trans
       ? t('auto.components.status.bar.StatusBar.5c938d39ac', 'wk')
       : formatWindowLabel(minutes)
   )
+}
+
+export function formatSummaryPoolGroupLabel(
+  p: ProviderRateLimits,
+  window: RateLimitWindow
+): string | null {
+  return isGroupedUsagePool(window) ? formatPoolGroupLabel(window.group, p.buckets ?? []) : null
 }
 
 export function formatPoolRosterLabel(
@@ -50,15 +58,14 @@ export function formatPoolCardLabel(
   )
 }
 
-export function formatPoolWindowLabel(
-  bucket: RateLimitBucket,
-  now?: number,
-  t?: Translate
-): string {
+export function formatPoolWindowLabel(bucket: RateLimitBucket, t: Translate, now?: number): string {
   const label = formatShortPoolWindowName(bucket, t)
   // Show the reset once the pool turns yellow, by consumption whatever the % display.
-  if (clampUsedPercent(bucket.usedPercent) >= USAGE_WARNING_PERCENT && bucket.resetsAt != null) {
-    const countdown = formatRateLimitWindowChipLabel(bucket, now)
+  if (
+    clampUsedPercent(bucket.usedPercent) >= USAGE_WARNING_PERCENT &&
+    validResetAt(bucket.resetsAt) != null
+  ) {
+    const countdown = formatRateLimitWindowChipLabel(bucket, now, t)
     return label ? `${label} (${countdown})` : countdown
   }
   return label
@@ -68,19 +75,19 @@ export function formatPoolShortLabel(
   bucket: RateLimitBucket,
   context: PoolGroupLabelContext,
   now?: number,
-  t?: Translate
+  t: Translate = translate
 ): string {
   if (!bucket.group) {
     return bucket.name
   }
-  return `${formatPoolGroupLabel(bucket.group, context)} ${formatPoolWindowLabel(bucket, now, t)}`.trim()
+  return `${formatPoolGroupLabel(bucket.group, context)} ${formatPoolWindowLabel(bucket, t, now)}`.trim()
 }
 
 export function formatStatusBarSectionLabel(
   p: ProviderRateLimits,
   section: { label: string; window: RateLimitWindow },
   now?: number,
-  t?: Translate,
+  t: Translate = translate,
   poolLabels?: PoolGroupLabelIndex
 ): string {
   return isGroupedUsagePool(section.window)

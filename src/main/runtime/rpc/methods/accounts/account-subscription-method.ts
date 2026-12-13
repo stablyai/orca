@@ -1,5 +1,5 @@
 import { defineStreamingMethod } from '../../core'
-import type { AccountsSnapshot } from '../../../agent-session/environment/runtime-account-controller'
+import type { AccountsSnapshot } from '../../../agent-session/environment/runtime-account-services'
 import type { RuntimeAccountsStreamSnapshot } from '../../../agent-session/environment/runtime-account-snapshot'
 import {
   ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY,
@@ -15,6 +15,7 @@ let accountsSubscriptionSeq = 0
 export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
   name: 'accounts.subscribe',
   permission: 'workspace',
+  share: 'not-shared',
   params: null,
   handler: async (_params, { runtime, connectionId, signal, caller, clientCapabilities }, emit) => {
     if (signal?.aborted) {

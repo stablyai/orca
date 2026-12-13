@@ -8,6 +8,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
@@ -103,7 +104,7 @@ export function projectWorkspaceSurfaces(
 /** What a workspace's surfaces read, as identities: the workspace and its terminal tabs' pane views and row facts. */
 function inputsOf(
   partition: LoadedWorkspaceLayoutRead,
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   workspace: WorkspaceLayout,
   generatedTitlesEnabled: boolean
 ): unknown[] {
@@ -127,7 +128,7 @@ export class WorkspaceSurfaceCache {
 
   /** The workspace's surfaces: the cached object while its inputs are the same, or its projection is unchanged. */
   private surfacesOf(
-    hostId: ExecutionHostId,
+    hostId: WorkspaceSessionPartitionId,
     partition: LoadedWorkspaceLayoutRead,
     key: string,
     workspace: WorkspaceLayout,
@@ -147,7 +148,7 @@ export class WorkspaceSurfaceCache {
 
   /** Recompute one workspace's share from the cache without scanning the partition. */
   updateOne(
-    hostId: ExecutionHostId,
+    hostId: WorkspaceSessionPartitionId,
     partition: LoadedWorkspaceLayoutRead,
     key: string,
     workspace: WorkspaceLayout,
@@ -164,9 +165,9 @@ export class WorkspaceSurfaceCache {
   /** Each owned workspace's share in partition order; null when only the whole projection is exact
    *  (a server partition's spilled local tabs, or a tab id two workspaces hold). */
   shares(
-    hostIds: readonly ExecutionHostId[],
+    hostIds: readonly WorkspaceSessionPartitionId[],
     loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
-    routes: ReadonlyMap<string, ExecutionHostId | null>,
+    routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>,
     generatedTitlesEnabled: boolean
   ): WorkspaceSurfaces[] | null {
     return this.sharesWithIndex(hostIds, loaded, routes, generatedTitlesEnabled)?.shares ?? null
@@ -174,9 +175,9 @@ export class WorkspaceSurfaceCache {
 
   /** Same as `shares`, plus workspace-key slot and tab-id ownership indexes for incremental updates. */
   sharesWithIndex(
-    hostIds: readonly ExecutionHostId[],
+    hostIds: readonly WorkspaceSessionPartitionId[],
     loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
-    routes: ReadonlyMap<string, ExecutionHostId | null>,
+    routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>,
     generatedTitlesEnabled: boolean
   ): {
     shares: WorkspaceSurfaces[]
@@ -248,8 +249,8 @@ export function assembleWorkspaceSurfaces(shares: readonly WorkspaceSurfaces[]):
 }
 
 export function sameRoutes(
-  left: ReadonlyMap<string, ExecutionHostId | null>,
-  right: ReadonlyMap<string, ExecutionHostId | null>
+  left: ReadonlyMap<string, WorkspaceSessionPartitionId | null>,
+  right: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
 ): boolean {
   if (left.size !== right.size) {
     return false

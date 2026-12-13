@@ -2,6 +2,8 @@ import {
   createGitBashConsoleCapacityDetector,
   type GitBashConsoleCapacityDetector
 } from '../../../../../../shared/terminal/pty/lifecycle/git-bash-console-capacity'
+import type { WslDistroNotFoundDetector } from '../../../../../../shared/terminal/pty/lifecycle/wsl-distro-not-found-output'
+import { createPaneWslDistroNotFoundDetector } from '../lifecycle/pane-wsl-distro-not-found'
 import type { PtyPaneStartup } from './pty-pane-startup'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
@@ -42,6 +44,7 @@ export function installTerminalLaunchInputAttempt(session: ConnectPanePtySession
   type ProcessExitState = {
     startup: PtyPaneStartup
     detector: GitBashConsoleCapacityDetector
+    wslDistroNotFound: WslDistroNotFoundDetector | undefined
     inputAttempt: TerminalLaunchInputAttemptOwner
   }
   session.pendingLaunchInputAttempt =
@@ -51,6 +54,7 @@ export function installTerminalLaunchInputAttempt(session: ConnectPanePtySession
     return {
       startup,
       detector: createGitBashConsoleCapacityDetector(),
+      wslDistroNotFound: createPaneWslDistroNotFoundDetector(session.projectRuntime),
       inputAttempt: session.pendingLaunchInputAttempt
     }
   }

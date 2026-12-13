@@ -1,6 +1,5 @@
 import {
   DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -18,8 +17,10 @@ import { WorktreeStatusMenuItems } from '../../workspace-status/presentation/Wor
 import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/WorktreeWslHostStartMenuItem'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
-import { WslMovedWorkspaceUseHereMenuItem } from '@/components/wsl-move/WslMovedUseHereMenuItem'
-import { WslMoveFolderWorkspaceMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
+import {
+  WslMoveFolderWorkspaceMenuItem,
+  WslMoveProjectMenuItem
+} from '@/components/wsl-move/WslMoveProjectMenuItem'
 import { WorktreeContextMenuDeleteItems } from './WorktreeContextMenuDeleteItems'
 import {
   WorktreeCopySubMenu,
@@ -32,13 +33,19 @@ import {
   shouldShowWorktreeContextMenuDeleteShortcut,
   useWorktreeContextMenuDeleteShortcut
 } from './use-worktree-context-menu-delete-shortcut'
+import { AgentRowAwareMenuContent } from './AgentRowMenuItems'
+import type { AgentRowMenuTarget } from './agent-row-menu-target'
 
 export function WorktreeContextMenuPopup({
   model,
-  openedFromAgentRow
+  openedFromAgentRow,
+  agentRow,
+  openedFromKeyboard
 }: {
   model: WorktreeContextMenuModel
   openedFromAgentRow: boolean
+  agentRow: AgentRowMenuTarget | null
+  openedFromKeyboard: boolean
 }): React.JSX.Element {
   const {
     batchDeleteWorktrees,
@@ -112,7 +119,11 @@ export function WorktreeContextMenuPopup({
             style={{ left: menuPoint.x, top: menuPoint.y }}
           />
         </DropdownMenuTrigger>
-        <DropdownMenuContent
+        <AgentRowAwareMenuContent
+          agentRow={agentRow}
+          worktreeId={worktree.id}
+          openedFromKeyboard={openedFromKeyboard}
+          onClose={() => setMenuOpenState(false)}
           className={cn('min-w-52', contentClassName)}
           sideOffset={0}
           align="start"
@@ -207,8 +218,10 @@ export function WorktreeContextMenuPopup({
               <WorktreeProjectGroupSubMenu model={model} />
               {folderWorkspaceId ? (
                 <WslMoveFolderWorkspaceMenuItem folderWorkspaceId={folderWorkspaceId} />
+              ) : repo ? (
+                // Why: the repo header's menu shows only when grouped by project (#53572).
+                <WslMoveProjectMenuItem repo={repo} />
               ) : null}
-              <WslMovedWorkspaceUseHereMenuItem worktree={worktree} />
             </>
           )}
           {isMultiContext && hasAnyContextLineage ? (
@@ -226,7 +239,7 @@ export function WorktreeContextMenuPopup({
               <WorktreeDeveloperMenu worktreeId={worktree.id} disabled={isDeleting} />
             </>
           ) : null}
-        </DropdownMenuContent>
+        </AgentRowAwareMenuContent>
       </DropdownMenu>
       <WorktreeContextMenuOverlays model={model} />
     </>

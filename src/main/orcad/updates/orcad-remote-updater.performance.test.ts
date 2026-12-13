@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type * as NodeFs from 'node:fs'
+import type * as NodeFsPromises from 'node:fs/promises'
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +9,7 @@ import type * as NodeZlib from 'node:zlib'
 import { create as createTar } from 'tar'
 import { describe, expect, it, vi } from 'vitest'
 import { streamAndHashDownload } from './orcad-release-stream'
+import { createOrcadRemoteUpdaterController } from './orcad-remote-updater'
 import { extractVerifiedOrcadTar } from './orcad-release-tar'
 
 const compressedReads: number[] = []
@@ -29,6 +31,31 @@ vi.mock('node:fs', async (importOriginal) => {
       stopArchiveRead?.(String(path), stream)
       return stream
     }
+  }
+})
+
+const fileCalls = vi.hoisted(() => ({ count: 0 }))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFsPromises>()
+  const counted =
+    <A extends unknown[], R>(call: (...args: A) => R) =>
+    (...args: A): R => {
+      fileCalls.count += 1
+      return call(...args)
+    }
+  // Every file call the updater and its launch gate can make.
+  return {
+    ...actual,
+    access: counted(actual.access),
+    mkdir: counted(actual.mkdir),
+    open: counted(actual.open),
+    readFile: counted(actual.readFile),
+    readdir: counted(actual.readdir),
+    realpath: counted(actual.realpath),
+    rename: counted(actual.rename),
+    rm: counted(actual.rm),
+    stat: counted(actual.stat),
+    writeFile: counted(actual.writeFile)
   }
 })
 
@@ -136,5 +163,31 @@ describe('orcad remote updater performance contracts', () => {
     expect(maxDrainListeners).toBe(1)
     expect(backpressured.listenerCount('error')).toBe(0)
     expect(backpressured.listenerCount('drain')).toBe(0)
+  })
+
+  // Guards the #53574 perf finding: status is polled by every paired client and must stay in memory.
+  it('answers a thousand status polls without one file call or request', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orcad-status-poll-'))
+    const requests = vi.fn()
+    vi.stubGlobal('fetch', requests)
+    try {
+      const updater = await createOrcadRemoteUpdaterController({
+        arch: 'x64',
+        userDataPath: root,
+        installRoot: join(root, 'orcad'),
+        getShutdownTrigger: () => null
+      })
+      fileCalls.count = 0
+
+      for (let poll = 0; poll < 1_000; poll += 1) {
+        updater.getSnapshot('runtime')
+      }
+
+      expect(fileCalls.count).toBe(0)
+      expect(requests.mock.calls).toEqual([])
+    } finally {
+      vi.unstubAllGlobals()
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })

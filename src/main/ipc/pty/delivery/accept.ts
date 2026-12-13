@@ -8,8 +8,9 @@ import {
   visibleRendererPtys,
   activeRendererPtys
 } from './visibility-state'
-import { PTY_BATCH_INTERVAL_MS } from './constants'
+import { INTERACTIVE_REDRAW_MAX_CHARS, PTY_BATCH_INTERVAL_MS } from './constants'
 import { appendPendingPtyData, makeDroppedOutputPayload, toDroppedOutputSentinel } from './pending'
+import { pendingPtyDataLength, pendingPtyDataText } from './pending-pty-chunks'
 import {
   sendModelRestoreNeededMarker,
   sendPtyDataToRenderer,
@@ -23,6 +24,7 @@ import { invalidateHiddenRendererPtyTail } from './hidden-transition'
 import { advancePtyEscapeBoundary, escapeBoundaryFields } from './pty-escape-boundary'
 import type { PtyIpcSession } from '../session'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function rendererPtyIsKnownHidden(id: string): boolean {
   return rendererVisibilityKnownPtys.has(id) && !visibleRendererPtys.has(id)
@@ -57,7 +59,7 @@ function asDropSentinel(session: PtyIpcSession, pending: PendingPtyData): Pendin
   if (pending.droppedOutput === true) {
     return pending
   }
-  session.pendingDroppedChars += pending.data.length
+  session.pendingDroppedChars += pendingPtyDataLength(pending)
   return toDroppedOutputSentinel(pending)
 }
 
@@ -98,7 +100,7 @@ export function acceptPtyDataForRenderer(
     session.clearDispatcherReadyWatchdog()
     return
   }
-  if (session.rendererExitingPtyIds.has(payload.id)) {
+  if (session.rendererExitingPtyIds.has(payload.id) || !windowHearsPty(payload.id)) {
     return
   }
   const settings = session.getSettings?.()
@@ -162,13 +164,15 @@ export function acceptPtyDataForRenderer(
   const nextData =
     pending.droppedOutput === true
       ? makeDroppedOutputPayload(payload.id, pending).data
-      : pending.data
+      : pendingPtyDataLength(pending) > INTERACTIVE_REDRAW_MAX_CHARS
+        ? null
+        : pendingPtyDataText(pending)
   const isInteractiveOutput = shouldSendInteractiveOutputNow(
     payload.id,
     nextData,
     performance.now()
   )
-  if (isInteractiveOutput && session.rendererPtyDispatcherReady) {
+  if (isInteractiveOutput && nextData !== null && session.rendererPtyDispatcherReady) {
     if (!session.canSendPtyDataToRenderer(payload.id, { interactive: true })) {
       session.setPendingPtyData(payload.id, pending)
       if (shouldEmitPendingCapRestoreMarker) {

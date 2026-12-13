@@ -7,6 +7,8 @@ import {
 } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
 import { TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-capabilities'
 import { TUI_AGENT_DISPLAY_NAMES as MOBILE_TUI_AGENT_LABELS } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
+import { translate } from '../../i18n/mobile-i18n'
 
 // Reuse the pure desktop command logic; renderer-only labels and native truncation stay here.
 
@@ -45,7 +47,11 @@ export function buildMobileQuickCommandLaunch(
         options: {
           initialPrompt: command.command,
           enter: false,
-          successToast: `${command.label.trim() || 'Quick command'} inserted`
+          successToast: translate('session.quickCommandLaunch.inserted', '{{label}} inserted', {
+            label:
+              command.label.trim() ||
+              translate('session.quickCommandLaunch.defaultLabel', 'Quick command')
+          })
         }
       }
     : {
@@ -74,5 +80,5 @@ export function getQuickCommandDisplayPreview(command: TerminalQuickCommand): st
     return preview
   }
   // Bound native row layout for long prompts while preserving full bodies for search, editing and launch.
-  return `${preview.slice(0, MAX_QUICK_COMMAND_DISPLAY_PREVIEW_LENGTH - 1)}…`
+  return `${sliceAtCodeUnitLimit(preview, MAX_QUICK_COMMAND_DISPLAY_PREVIEW_LENGTH - 1)}…`
 }

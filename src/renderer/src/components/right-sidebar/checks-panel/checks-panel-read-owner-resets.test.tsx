@@ -393,6 +393,25 @@ describe('manual refresh lookups', () => {
     expect(fetchGitLabDetails).not.toHaveBeenCalled()
   })
 
+  it("reads the review at the active worktree's head, as polling does", async () => {
+    const fetchHostedReviewForBranch = vi.fn(async () => null)
+    const model = testDouble<ChecksPanelManualRefreshInput>({
+      ...setters(),
+      repo,
+      branch: 'feature',
+      activeWorktree: { head: 'worktree-head' },
+      activeGitLabReview: null,
+      fetchGitLabDetails: vi.fn(async () => {}),
+      fetchHostedReviewForBranch
+    })
+    await refreshChecksPanelHostedReview(model, 'gitlab', () => true)
+    expect(fetchHostedReviewForBranch).toHaveBeenCalledWith(
+      repo.path,
+      'feature',
+      expect.objectContaining({ currentHeadOid: 'worktree-head', userRefresh: true })
+    )
+  })
+
   function gitLabReview(
     number: number,
     headSha: string

@@ -14,7 +14,7 @@ import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import { maxTimestamp } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { inferWorktreeIdFromPtyId } from '../../workspaces/catalog/runtime-worktree-path-identity'
+import { filedWorkspaceOf } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { mainDecidesLeafLiveness, withoutPaneClaim } from '../surface/main-terminal-surfaces'
 import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
@@ -23,7 +23,7 @@ import {
   SURFACE_CLAIM_WITHOUT_STANDING
 } from '../surface/pty-recorded-surface-topology'
 import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
-import { followExportedPaneKeys, hasConnectedExportedPaneKey } from './exported-pane-key-follow'
+import { followExportedPaneKeys } from './exported-pane-key-follow'
 
 export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceRepoScanRefresh {
   /** Switch-on, a pane main owns is no proof its terminal runs: its record decides (L80). */
@@ -80,6 +80,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
       state = withoutPaneClaim(state)
     }
+    worktreeId = filedWorkspaceOf(ptyId, worktreeId) ?? worktreeId
     let pty = this.ptysById.get(ptyId)
     const previousTitle = pty?.title
     if (!pty) {
@@ -273,11 +274,12 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
 
   /** Moves agent status keyed by a re-homed terminal's exported pane key to the pane it is in. */
   protected followExportedPaneKeys(): void {
-    if (!hasConnectedExportedPaneKey(this.ptysById.values())) {
-      return
-    }
-    const paneOf = this.captureTerminalPaneReader()
-    followExportedPaneKeys(this.ptysById.values(), (pty) => paneOf(pty).paneKey)
+    let paneOf: ReturnType<OrcaRuntimeWithRecordPtyWorktree['captureTerminalPaneReader']> | null =
+      null
+    followExportedPaneKeys(this.ptysById.values(), (pty) => {
+      paneOf ??= this.captureTerminalPaneReader()
+      return paneOf(pty).paneKey
+    })
   }
 
   protected makeRuntimePaneKey(
@@ -309,16 +311,15 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
   }
 
   /** Main saw this process start, so no later reattach of it this run hides a command start. */
-  vouchSpawnedTerminal(ptyId: string): void {
+  vouchSpawnedTerminal = (ptyId: string): void =>
     vouchTerminalSpawn(this.getOrCreatePtyWorktreeRecord(ptyId))
-  }
 
   protected getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null {
     const existing = this.ptysById.get(ptyId)
     if (existing) {
       return existing
     }
-    const inferredWorktreeId = inferWorktreeIdFromPtyId(ptyId)
+    const inferredWorktreeId = filedWorkspaceOf(ptyId)
     if (!inferredWorktreeId) {
       return null
     }

@@ -32,14 +32,13 @@ const reconnecting: BotHostOutage = {
 }
 const offline: BotHostOutage = { kind: 'offline', environmentId: 'build-box', reconnectable: true }
 
-function show(step: BotSlackSetupStep, outage: BotHostOutage | null = null, paired = false) {
+function show(step: BotSlackSetupStep, outage: BotHostOutage | null = null) {
   const problem = slackSetupProblem(step, outage)
   if (!problem) {
     throw new Error(`no problem for ${JSON.stringify(step)}`)
   }
   const onNewLink = vi.fn()
   const onReplaceToken = vi.fn()
-  const onOpenNewLink = vi.fn()
   act(() =>
     root.render(
       <SlackSetupProblemStep
@@ -48,7 +47,6 @@ function show(step: BotSlackSetupStep, outage: BotHostOutage | null = null, pair
         hostName="build-box"
         onClose={() => {}}
         onNewLink={onNewLink}
-        onOpenNewLink={paired ? onOpenNewLink : undefined}
         onReplaceToken={onReplaceToken}
       />
     )
@@ -69,7 +67,6 @@ function show(step: BotSlackSetupStep, outage: BotHostOutage | null = null, pair
     panel,
     click,
     onNewLink,
-    onOpenNewLink,
     onReplaceToken
   }
 }
@@ -104,14 +101,6 @@ describe('Connect Slack error states', () => {
     expect(view.details?.getAttribute('aria-expanded')).toBe('false')
     view.click('Get a new link')
     expect(view.onNewLink).toHaveBeenCalledWith('T1')
-  })
-
-  it('opens a new link on the bot’s computer from the expired step', () => {
-    const view = show({ kind: 'expired', teamId: 'T1' }, null, true)
-    expect(view.buttons).toEqual(['Details', 'Close', 'Get a new link', 'Open Slack on build-box'])
-    view.click('Open Slack on build-box')
-    expect(view.onOpenNewLink).toHaveBeenCalledWith('T1')
-    expect(view.onNewLink).not.toHaveBeenCalled()
   })
 
   it('sends a rejected token to the token step for its workspace, not Try again', () => {

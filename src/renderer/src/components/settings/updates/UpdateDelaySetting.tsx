@@ -14,6 +14,7 @@ import {
   UPDATE_DELAY_DAY_OPTIONS
 } from '../../../../../shared/updater/update-delay'
 import { getUpdateDelayDescription, getUpdateDelayTitle } from './update-delay-copy'
+import { appStoreActions } from '@/store/actions'
 
 // Intl formatter caches key on option identity, so this must be a module constant.
 const DAY_UNIT_FORMAT: Intl.NumberFormatOptions = {
@@ -41,14 +42,16 @@ function canRecheckAfterDelayChange(status: UpdateStatus): boolean {
   )
 }
 
-export function UpdateDelaySetting(): React.JSX.Element {
+export function UpdateDelaySetting({
+  forceVisible = false
+}: { forceVisible?: boolean } = {}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const delayDays = useAppStore((s) => normalizeUpdateDelayDays(s.settings?.updateDelayDays))
   const teamDelayDays = useAppStore(
     (s) => getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy?.updateDelayDays
   )
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const updateStatus = useAppStore((s) => s.updateStatus)
   const labelId = useId()
   const descriptionId = useId()
@@ -84,6 +87,7 @@ export function UpdateDelaySetting(): React.JSX.Element {
         'security',
         'supply chain'
       ]}
+      forceVisible={forceVisible}
     >
       <SettingsRow
         label={title}

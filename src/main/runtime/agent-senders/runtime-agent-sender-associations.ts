@@ -17,10 +17,12 @@ import {
 import { readAgentSenderSessions } from './agent-sender-chat-sessions'
 import { AgentSenderRefreshGate } from './agent-sender-refresh-gate'
 import {
+  agentSenderTabListsByPane,
   buildChatSenderKey,
   buildTerminalSenderKey,
   buildTerminalSenderScope,
-  stripDispatchActorRows
+  stripDispatchActorRows,
+  withdrawPublishedDispatchActors
 } from './agent-sender-terminal-scope'
 import {
   AgentSenderWorkerHistory,
@@ -72,7 +74,12 @@ export class RuntimeAgentSenderAssociations {
   }
   private chatKey: unknown[] = []
   private chats: AgentSenderAssociation[] = []
-  readonly publisher = new AgentSenderPublisher((id) => this.deps.hasPublishedScope?.(id) ?? false)
+  /** Each terminal row's tab list, by pane, for the rows whose list is not where they run. */
+  private tabListByPane = new Map<string, string>()
+  readonly publisher = new AgentSenderPublisher(
+    (id) => this.deps.hasPublishedScope?.(id) ?? false,
+    (row) => this.tabListByPane.get(row.paneKey) ?? row.worktreeId
+  )
   constructor(private readonly deps: Dependencies) {}
 
   private publicationTail: Promise<void> = Promise.resolve()
@@ -140,15 +147,7 @@ export class RuntimeAgentSenderAssociations {
         ...this.terminal,
         associations: stripDispatchActorRows(this.terminal.associations)
       }
-      const current = this.publisher.current()
-      if (current.associations.some((row) => row.dispatchActor === true)) {
-        // Unread custody cannot prove any worker, including historical aliases; a relevant change retries.
-        this.publisher.publish({
-          ...current,
-          associations: stripDispatchActorRows(current.associations),
-          attachments: [...current.attachments]
-        })
-      }
+      withdrawPublishedDispatchActors(this.publisher)
       console.warn('[runtime] Sender identity publication failed', error)
     }
     return worktreeId ? this.publisher.scope(worktreeId) : this.publisher.current()
@@ -324,6 +323,7 @@ export class RuntimeAgentSenderAssociations {
     }
     this.terminalKey = key
     this.failedKey = []
+    this.tabListByPane = agentSenderTabListsByPane(panes.values())
     this.terminal = buildTerminalSenderScope(panes, read)
   }
 }

@@ -1,4 +1,4 @@
-import { pbkdf2Sync } from 'node:crypto'
+import { hkdfSync, pbkdf2Sync } from 'node:crypto'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { readChromiumLocalStateDpapiKey } from '../../../windows-dpapi/chromium-local-state-key'
@@ -10,11 +10,14 @@ import {
   type DetectedBrowser
 } from './browser-cookie-source-profiles'
 import type { EncryptionKeyResult } from './chromium-encryption-key-contract'
-import type { LinuxCookieKeyFailure } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { readLinuxBrowserSecrets } from './linux-browser-secrets'
 
 const PBKDF2_ITERATIONS = 1003
 const PBKDF2_KEY_LENGTH = 16
 const PBKDF2_SALT = 'saltysalt'
+// Chromium's SecretPortalKeyProvider derives the v12 key from the portal secret with these.
+const PORTAL_HKDF_SALT = 'fdo_portal_secret_salt'
+const PORTAL_HKDF_INFO = 'HKDF-SHA-256 AES-256-GCM'
 
 // Why async: macOS can hold `security` open on a keychain prompt; main must stay responsive meanwhile.
 async function runKeychainCommand(
@@ -40,10 +43,17 @@ export async function getEncryptionKey(
     return getMacEncryptionKey(keychainService, keychainAccount)
   }
   if (process.platform === 'linux') {
-    const application = CHROMIUM_BROWSERS.find(
-      (b) => b.family === browser?.family
-    )?.linuxKeyringApplication
-    return getLinuxEncryptionKey(keychainService, keychainAccount, application)
+    const browserDef = CHROMIUM_BROWSERS.find((b) => b.family === browser?.family)
+    const applications = browserDef?.linuxKeyringApplications ?? [
+      browserDef?.linuxKeyringApplication ?? keychainAccount.toLowerCase().replaceAll(' ', '')
+    ]
+    return getLinuxEncryptionKey(
+      keychainService,
+      keychainAccount,
+      applications,
+      browserDef?.linuxKwalletEntry,
+      browserDef?.linuxPortalAppIds
+    )
   }
   if (process.platform === 'win32' && browser) {
     return getWindowsEncryptionKey(browser)
@@ -75,48 +85,45 @@ export async function getMacEncryptionKey(
 export async function getLinuxEncryptionKey(
   keychainService: string,
   keychainAccount: string,
-  application = keychainAccount.toLowerCase().replaceAll(' ', '')
-): Promise<EncryptionKeyResult | null> {
-  // Linux v10 uses "peanuts"; v11 requires OS key storage, and CBC cannot authenticate a wrong key.
-  const v10Key = pbkdf2Sync('peanuts', PBKDF2_SALT, 1, PBKDF2_KEY_LENGTH, 'sha1')
-
-  let keyringPassword = ''
-  let keyringFailure: LinuxCookieKeyFailure = 'key-unavailable'
-  for (const args of [
-    ['lookup', 'service', keychainService, 'account', keychainAccount],
-    ['lookup', 'application', application]
-  ]) {
-    try {
-      keyringPassword = await runKeychainCommand('secret-tool', args, 5_000)
-      break
-    } catch (error) {
-      if (typeof error === 'object' && error !== null) {
-        if ('code' in error && error.code === 'ENOENT') {
-          keyringFailure = 'secret-tool-missing'
-        } else if (
-          keyringFailure !== 'secret-tool-missing' &&
-          'stderr' in error &&
-          typeof error.stderr === 'string' &&
-          /dismissed|cancel|denied|locked/i.test(error.stderr)
-        ) {
-          keyringFailure = 'keyring-locked'
-        }
-      }
-    }
+  applications: readonly string[],
+  kwalletEntry?: { service: string; folder: string },
+  portalAppIds: readonly string[] = []
+): Promise<EncryptionKeyResult> {
+  // Linux v10 uses "peanuts"; v11 needs the Safe Storage password; v12 needs the desktop portal secret.
+  const deriveCbcKey = (password: string | Buffer) =>
+    pbkdf2Sync(password, PBKDF2_SALT, 1, PBKDF2_KEY_LENGTH, 'sha1')
+  const emptyPasswordKey = deriveCbcKey('')
+  const secrets = await readLinuxBrowserSecrets({
+    keychainService,
+    keychainAccount,
+    applications,
+    kwalletEntry,
+    portalAppIds
+  })
+  const portalKeys = secrets.portalSecrets.map((secret) =>
+    Buffer.from(hkdfSync('sha256', secret, PORTAL_HKDF_SALT, PORTAL_HKDF_INFO, 32))
+  )
+  if (!secrets.password) {
+    diag('  Linux cookie encryption key unavailable — v11 cookies need the empty-password key')
   }
-
-  if (!keyringPassword) {
-    diag('  Linux cookie encryption key unavailable — v11 cookies cannot be decrypted')
-    return {
-      mode: 'aes-128-cbc',
-      keysByVersion: { v10: v10Key },
-      keyringUnavailable: true,
-      keyringFailure
-    }
+  return {
+    mode: 'aes-128-cbc',
+    keysByVersion: {
+      v10: deriveCbcKey('peanuts'),
+      ...(secrets.password ? { v11: deriveCbcKey(secrets.password) } : {})
+    },
+    // Chromium wrote these when its keyring returned an empty password.
+    hostVerifiedKeysByVersion: { v10: emptyPasswordKey, v11: emptyPasswordKey },
+    ...(portalKeys.length > 0
+      ? { portalKeys }
+      : { portalKeyFailure: secrets.portalFailure ?? 'key-unavailable' }),
+    ...(secrets.password
+      ? {}
+      : {
+          keyringUnavailable: true,
+          keyringFailure: secrets.failure ?? 'key-unavailable'
+        })
   }
-
-  const v11Key = pbkdf2Sync(keyringPassword, PBKDF2_SALT, 1, PBKDF2_KEY_LENGTH, 'sha1')
-  return { mode: 'aes-128-cbc', keysByVersion: { v10: v10Key, v11: v11Key } }
 }
 
 export async function getWindowsEncryptionKey(
@@ -126,7 +133,7 @@ export async function getWindowsEncryptionKey(
   if (!browserDef) {
     return null
   }
-  const root = browserRootPath(browserDef)
+  const root = await browserRootPath(browserDef)
   if (!root) {
     return null
   }
@@ -139,7 +146,7 @@ export async function getWindowsEncryptionKey(
 
     const key = await unprotectWindowsDpapiCurrentUser(localStateKey.wrappedKey)
     if (!key) {
-      diag('  Windows DPAPI key extraction failed: PowerShell exited non-zero')
+      diag('  Windows DPAPI key extraction failed: DPAPI refused the key blob')
       return null
     }
 

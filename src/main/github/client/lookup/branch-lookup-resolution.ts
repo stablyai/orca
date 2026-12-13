@@ -4,6 +4,7 @@ import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/g
 import { mergedPRHeadMembership } from '../../pull-requests/refresh/merged-pr-head-membership'
 import type { MergedPRHeadRelationship } from '../../pull-requests/refresh/merged-pr-commit-membership'
 import { resolveGitHubApiRepositoryCandidates } from '../../repositories/github-api-repository'
+import { hasNoResolvableLocalGitRemotes } from '../../repositories/local-git-remote-availability'
 import { exactRepositoryCandidates, linkedPRUrlRepository } from '../pull-request-lookup-candidates'
 import {
   ownerRepoFromPullRequestUrl,
@@ -71,14 +72,17 @@ export async function resolvePRForBranchOutcome(input: {
   )
   const reads = { checkPageLimit: options.checkPageLimit, userRefresh: options.userRefresh }
   // Without local cwd, unresolved connection-backed lookups could follow ambient GH_REPO/GH_HOST.
-  if (connectionId && candidates.length === 0) {
+  if (
+    candidates.length === 0 &&
+    (connectionId ||
+      (await hasNoResolvableLocalGitRemotes(repoPath, connectionId, localGitOptions)))
+  ) {
     return { kind: 'no-pr', fetchedAt: Date.now() }
   }
   let data: PullRequestLookupData | null = null
   let dataRepo: OwnerRepo | null = null
   let dataHeadRepo: OwnerRepo | null = headRepo
   let trackedRepositoryUnresolved = false
-  let configuredPushPRBase: OwnerRepo | null = null
   let pendingBranchLookupError: unknown
   let hasPendingBranchLookupError = false
   let currentHeadOidForMergedImplicit: string | null | undefined
@@ -202,37 +206,32 @@ export async function resolvePRForBranchOutcome(input: {
       }
       if (data) {
         dataHeadRepo = head.headRepo
-        if (head.configuredPush) {
-          configuredPushPRBase = dataRepo
-        }
       }
     }
   }
   let mergedBranchLookupNumber: number | null = null
+  // PR numbers are per repository, so a remembered number is re-read only where it was just hidden.
+  let hiddenFallbackRepo: OwnerRepo | null = null
   if (await hideMergedImplicitPR(data, dataRepo)) {
     mergedBranchLookupNumber = data?.number ?? null
+    hiddenFallbackRepo = mergedBranchLookupNumber === fallbackPRNumber ? dataRepo : null
     data = null
     dataRepo = null
     dataHeadRepo = headRepo
   }
-  // Only a configured-push match from this read can scope a remembered number to a proven base.
-  const mergedPushFallbackRepo =
-    trackedRepositoryUnresolved && mergedBranchLookupNumber === fallbackPRNumber
-      ? configuredPushPRBase
-      : null
   if (
     !data &&
     typeof linkedPRNumber !== 'number' &&
     typeof fallbackPRNumber === 'number' &&
-    (!trackedRepositoryUnresolved || mergedPushFallbackRepo)
+    (!trackedRepositoryUnresolved || hiddenFallbackRepo)
   ) {
     usedExactNumberLookup = true
     const fallbackLookup = await lookupPRByNumber({
       ...implicitLookupOptions,
-      candidates: mergedPushFallbackRepo ? [mergedPushFallbackRepo] : candidates,
+      candidates: hiddenFallbackRepo ? [hiddenFallbackRepo] : candidates,
       number: fallbackPRNumber
     })
-    if (!mergedPushFallbackRepo || fallbackLookup.data?.number === fallbackPRNumber) {
+    if (!hiddenFallbackRepo || fallbackLookup.data?.number === fallbackPRNumber) {
       data = fallbackLookup.data
       dataRepo = fallbackLookup.dataRepo
     }

@@ -35,14 +35,22 @@ async function run(
   program: 'gdbus' | 'secret-tool',
   args: string[],
   input?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  beforeSpawn?: () => void
 ) {
+  let env: NodeJS.ProcessEnv
+  try {
+    env = await secretServiceProcessEnvironment()
+  } catch {
+    throw new Error('The Antigravity Linux keyring could not be accessed.')
+  }
+  beforeSpawn?.()
   try {
     return await runProcess({
       program,
       args,
       input,
-      env: await secretServiceProcessEnvironment(),
+      env,
       timeoutMs: 10_000,
       maxOutputBytes: 64 * 1024,
       signal
@@ -190,7 +198,10 @@ export async function readAntigravityLinuxCredential(options?: {
   return (await resolveAgyCollection(signal)) ? lookup(signal) : null
 }
 
-export async function writeAntigravityLinuxCredential(contents: string): Promise<void> {
+export async function writeAntigravityLinuxCredential(
+  contents: string,
+  beforeWrite?: () => void
+): Promise<void> {
   requireLinux()
   parseAntigravityNativeCredential(contents)
   if (Buffer.byteLength(contents) > MAX_SECRET_BYTES) {
@@ -204,7 +215,9 @@ export async function writeAntigravityLinuxCredential(contents: string): Promise
   const result = await run(
     'secret-tool',
     ['store', `--collection=${collection}`, `--label=${ITEM_LABEL}`, ...ITEM_ATTRIBUTES],
-    contents
+    contents,
+    undefined,
+    beforeWrite
   )
   if (result.code !== 0 || result.timedOut || result.signal || result.outputTruncated) {
     throw new Error('The Antigravity Linux keyring could not be updated.')

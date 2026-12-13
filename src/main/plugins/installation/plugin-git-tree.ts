@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { mapWithConcurrencyUntilFailure } from '../../../shared/concurrency/map-with-concurrency'
 import { pluginGitTreeArgs } from '../../../shared/plugins/installation/plugin-git-arguments'
 import {
   isPluginRepositoryPath,
@@ -17,6 +18,15 @@ export type PluginGitBytesRunner = (
   args: string[],
   options: { cwd: string; timeoutMs: number; maxBytes: number; stdin?: string }
 ) => Promise<Buffer>
+
+/** Fetches the objects a blobless read needs from its remote. */
+export type PluginGitObjectFetcher = {
+  /** Resolves to how many of `objects` were already local, so none were fetched for them. */
+  fetchObjects: (objects: readonly string[]) => Promise<number>
+  /** Fetches every blob of the commit up to `maxBytes` and returns which of `objects` are now present;
+   *  one still missing is known to be larger. */
+  fetchBlobsUpTo: (objects: readonly string[], maxBytes: number) => Promise<ReadonlySet<string>>
+}
 
 export type PluginGitTreeEntry =
   | { kind: 'tree'; path: string }
@@ -50,6 +60,36 @@ function validatePath(path: string): void {
 
 /** Parses `git ls-tree -r -t -l -z` output; anything but plain files and directories is refused. */
 export function parsePluginGitTree(bytes: Buffer): PluginGitTreeEntry[] {
+  const entries: PluginGitTreeEntry[] = []
+  let totalBytes = 0
+  for (const { mode, type, object, sizeText, path } of readPluginGitTreeRecords(bytes)) {
+    if (mode === '040000' && type === 'tree' && sizeText === '-') {
+      entries.push({ kind: 'tree', path })
+    } else if (mode !== '040000' && type === 'blob' && sizeText !== undefined && sizeText !== '-') {
+      const size = Number(sizeText)
+      totalBytes += size
+      if (!Number.isSafeInteger(size) || totalBytes > MAX_PLUGIN_TOTAL_BYTES) {
+        throw new Error(`plugin exceeds the ${MAX_PLUGIN_TOTAL_BYTES}-byte limit`)
+      }
+      entries.push({ kind: 'blob', path, object, size, executable: mode === '100755' })
+    } else {
+      throw new Error('invalid plugin Git entry mode, type or size')
+    }
+  }
+  return entries
+}
+
+type PluginGitTreeRecord = {
+  mode: string
+  type: string
+  object: string
+  /** `-` for a tree; absent from a listing without `-l`. */
+  sizeText: string | undefined
+  path: string
+}
+
+/** Splits an `ls-tree` listing, with or without `-l` sizes, and refuses paths a plugin may never carry. */
+function readPluginGitTreeRecords(bytes: Buffer): PluginGitTreeRecord[] {
   if (bytes.length > TREE_METADATA_MAX_BYTES) {
     throw new Error('plugin Git tree metadata exceeds its size limit')
   }
@@ -61,14 +101,12 @@ export function parsePluginGitTree(bytes: Buffer): PluginGitTreeEntry[] {
   if (records.length > MAX_PLUGIN_FILES) {
     throw new Error(`plugin exceeds the ${MAX_PLUGIN_FILES}-entry limit`)
   }
-  const entries: PluginGitTreeEntry[] = []
-  const kinds = new Map<string, PluginGitTreeEntry['kind']>()
+  const parsed: PluginGitTreeRecord[] = []
+  const kinds = new Map<string, string>()
   const portablePaths = new Set<string>()
-  let totalBytes = 0
   for (const record of records) {
-    const match = /^(040000|100644|100755) (tree|blob) ([0-9a-f]{40}) +(-|[0-9]+)\t(.+)$/s.exec(
-      record
-    )
+    const match =
+      /^(040000|100644|100755) (tree|blob) ([0-9a-f]{40})(?: +(-|[0-9]+))?\t(.+)$/s.exec(record)
     if (!match) {
       throw new Error('plugin Git trees cannot contain symlinks, submodules or unknown entries')
     }
@@ -83,23 +121,10 @@ export function parsePluginGitTree(bytes: Buffer): PluginGitTreeEntry[] {
     if (parent !== null && kinds.get(parent) !== 'tree') {
       throw new Error(`missing directory in plugin Git tree: ${path}`)
     }
-    let entry: PluginGitTreeEntry
-    if (mode === '040000' && type === 'tree' && sizeText === '-') {
-      entry = { kind: 'tree', path }
-    } else if (mode !== '040000' && type === 'blob' && sizeText !== '-') {
-      const size = Number(sizeText)
-      totalBytes += size
-      if (!Number.isSafeInteger(size) || totalBytes > MAX_PLUGIN_TOTAL_BYTES) {
-        throw new Error(`plugin exceeds the ${MAX_PLUGIN_TOTAL_BYTES}-byte limit`)
-      }
-      entry = { kind: 'blob', path, object, size, executable: mode === '100755' }
-    } else {
-      throw new Error('invalid plugin Git entry mode, type or size')
-    }
-    kinds.set(path, entry.kind)
-    entries.push(entry)
+    kinds.set(path, type)
+    parsed.push({ mode, type, object, sizeText, path })
   }
-  return entries
+  return parsed
 }
 
 /** Splits `git cat-file --batch` output, requesting each distinct blob once in entry order. */
@@ -143,11 +168,24 @@ export async function materializePluginGitTree(input: {
   path?: string
   // Why injected: the CLI has no main-process Git runner.
   git: PluginGitBytesRunner
+  /** Present for a blobless clone, whose blobs are fetched on demand. */
+  blobFetcher?: PluginGitObjectFetcher
 }): Promise<void> {
   if (input.path !== undefined && !isPluginRepositoryPath(input.path)) {
     throw new Error(`unsafe plugin repository path: ${input.path}`)
   }
   const options = { cwd: input.repository, timeoutMs: PLUGIN_GIT_TREE_TIMEOUT_MS }
+  if (input.blobFetcher) {
+    const listing = await input.git(pluginGitTreeArgs(input.commit, input.path, false), {
+      ...options,
+      maxBytes: TREE_METADATA_MAX_BYTES
+    })
+    await input.blobFetcher.fetchObjects(
+      readPluginGitTreeRecords(listing)
+        .filter((record) => record.type === 'blob')
+        .map((record) => record.object)
+    )
+  }
   const metadata = await input.git(pluginGitTreeArgs(input.commit, input.path), {
     ...options,
     maxBytes: TREE_METADATA_MAX_BYTES
@@ -164,6 +202,7 @@ export async function materializePluginGitTree(input: {
       })
     : Buffer.alloc(0)
   const blobs = readPluginGitBatchBlobs(data, entries)
+  const filesToWrite: { target: string; bytes: Buffer; mode: number }[] = []
   for (const entry of entries) {
     const target = join(input.destination, ...entry.path.split('/'))
     if (entry.kind === 'tree') {
@@ -174,6 +213,10 @@ export async function materializePluginGitTree(input: {
     if (!bytes || bytes.length !== entry.size) {
       throw new Error('missing plugin Git blob')
     }
-    await writeFile(target, bytes, { flag: 'wx', mode: entry.executable ? 0o755 : 0o644 })
+    filesToWrite.push({ target, bytes, mode: entry.executable ? 0o755 : 0o644 })
   }
+  // Wait for active writes before a failed install removes staging.
+  await mapWithConcurrencyUntilFailure(filesToWrite, 4, ({ target, bytes, mode }) =>
+    writeFile(target, bytes, { flag: 'wx', mode })
+  )
 }

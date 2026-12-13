@@ -28,6 +28,7 @@ import type { JournalDomainHistoryHead } from './journal-domain-history-page'
 import {
   admitJournalDomainImageEvents,
   halvedJournalDomainEventLimit,
+  stripNonRootEventItems,
   type JournalDomainHistorySnapshotReader
 } from './journal-domain-history-image-admission'
 
@@ -44,11 +45,13 @@ export function readJournalDomainForwardHistory(
     reason: Extract<AgentSessionHistoryResult, { ok: false }>['reset']
   ) => AgentSessionHistoryResult,
   queuedImages?: QueuedImageHistoryPolicy,
-  useStoredClientForms = queuedImages === undefined
+  useStoredClientForms = queuedImages === undefined,
+  ownAgent = false
 ): AgentSessionHistoryResult {
   // One bounded identity read serves the size admission and the builder's lookahead.
   const links = queuedImages && new Map(queuedImages.links)
-  const since = cursor && readJournalDomainEvents(db, head, cursor, limit + 1, links)
+  const rawSince = cursor && readJournalDomainEvents(db, head, cursor, limit + 1, links)
+  const since = rawSince?.ok && ownAgent ? stripNonRootEventItems(db, head, rawSince) : rawSince
   const forms = new Map<string, HistoryItemForm>()
   const image =
     since?.ok && queuedImages && !useStoredClientForms
@@ -61,7 +64,8 @@ export function readJournalDomainForwardHistory(
           head,
           since.rows.slice(0, limit),
           reader.budgetBytes,
-          forms
+          forms,
+          ownAgent
         )
       : undefined
   const admitted = image?.limit ?? fitted?.limit ?? limit
@@ -252,7 +256,8 @@ export function readJournalDomainHistorySnapshot(
   forms?: Map<string, HistoryItemForm>,
   states?: ReadonlyMap<string, unknown>,
   ordinals?: Map<string, number>,
-  orderedIds?: readonly string[]
+  orderedIds?: readonly string[],
+  ownAgent = false
 ): AgentJournalSnapshot {
   const wanted = [...ids]
   return {
@@ -265,7 +270,7 @@ export function readJournalDomainHistorySnapshot(
         orderedIds?.filter((id) => ids.has(id)) ??
           db
             .prepare(`SELECT item.item_id FROM json_each(?) wanted
-        CROSS JOIN journal_items item WHERE item.session_id=? AND item.epoch=? AND item.item_id=wanted.value AND item.hidden=0
+        CROSS JOIN journal_items item WHERE item.session_id=? AND item.epoch=? AND item.item_id=wanted.value AND item.hidden=0${ownAgent ? ' AND item.root=1' : ''}
         ORDER BY item.sequence,item.sequence_index,item.ordinal`)
             .all(JSON.stringify(wanted), head.sessionId, head.epoch)
             .map((row) => String(row.item_id)),
@@ -274,7 +279,8 @@ export function readJournalDomainHistorySnapshot(
       ),
       ...readJournalDomainSourceHeaders(
         new JournalSqlScope(db, head.sessionId, head.epoch),
-        sourceIds.filter((id) => ids.has(agentJournalSubmissionKey(id)))
+        sourceIds.filter((id) => ids.has(agentJournalSubmissionKey(id))),
+        { own: ownAgent }
       )
         .toReversed()
         .map((header) =>

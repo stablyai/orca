@@ -1,6 +1,6 @@
 // Load only the workspaces a layout command can read: its own, those holding an id it names, and every workspace tied to them.
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { resolveWorktreeId } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-records'
 import {
@@ -54,7 +54,7 @@ function commandRefs(session: WorkspaceSessionState, ids: PaneCommandIds): strin
 
 /** The sliced load, or null whenever only a whole-partition load is exact. */
 export function loadPaneCommandSlice(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   ids: PaneCommandIds,
   context: WorkspaceLayoutLoadContext
@@ -71,7 +71,7 @@ export function loadPaneCommandSlice(
 
 /** The sliced load when exact, with the slice it loaded; else the whole partition's. */
 export function loadPaneCommandLayout(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   ids: PaneCommandIds
 ): { loaded: LoadedWorkspaceLayout; slice?: WorkspaceSessionState } {

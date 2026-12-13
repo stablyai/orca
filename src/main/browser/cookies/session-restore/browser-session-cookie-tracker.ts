@@ -18,6 +18,8 @@ export type SessionCookieTracker = {
   filePath: string
   /** What the file holds now, by scope; for 'stale', what it should hold. */
   saved: Map<string, CdpCookie[]>
+  /** Sealed blobs from other OS keychains preserved across saves so switching keychains restores them. */
+  alternates: string[]
   /**
    * 'same': the file holds `saved`. 'stale': a clear's write failed, so it may still hold cookies
    * `saved` dropped, and the next save must rewrite it. 'unread': launch could not read it, so
@@ -36,7 +38,10 @@ export type SessionCookieTracker = {
    * partitioned twins, so each is kept as saved until an authorized CDP read shows that one live.
    */
   unrestored: Map<string, CdpCookie[]>
-  /** Set when changes went unrecorded (a clear of a file launch couldn't read): the next save reads the whole jar. */
+  /**
+   * Set when changes went unrecorded (a clear of a file launch couldn't read) or an import just
+   * wrote to the jar: the next save reads the whole jar.
+   */
   fullRead: boolean
   /** Scopes whose cookies changed since `saved` was read. */
   changedScopes: Map<string, ScopeChange>
@@ -98,6 +103,7 @@ export function createSessionCookieTracker(
     target,
     filePath,
     saved: new Map(),
+    alternates: [],
     savedFile: 'same',
     rewriteRetried: false,
     captureFailures: 0,
@@ -221,6 +227,7 @@ export function retireSessionCookieSnapshot(
   })
   if (tracker) {
     tracker.saved = new Map()
+    tracker.alternates = []
     tracker.unrestored = new Map()
     tracker.retired = removal.then(
       () => true,

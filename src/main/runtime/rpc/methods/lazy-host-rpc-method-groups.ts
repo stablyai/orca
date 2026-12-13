@@ -4,7 +4,7 @@ export const LAZY_HOST_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   prefixRpcMethodGroup(
     [],
     async () => (await import('./host-management/desktop-window')).DESKTOP_WINDOW_METHODS,
-    { exactNames: ['desktop.openWindowInBackground'] }
+    { exactNames: ['desktop.openWindowInBackground', 'desktop.openMobilePairing'] }
   ),
   prefixRpcMethodGroup(
     ['agentHooks.'],

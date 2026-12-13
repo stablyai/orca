@@ -31,10 +31,19 @@ export async function clearBrowserCookieJar(target: Session, filePath?: string):
   if (!persisted) {
     throw new Error('browser_cookie_clear_not_persisted')
   }
+  void import('../sign-in-import/browser-sign-in-import-memory')
+    .then(({ forgetSignInImportSession }) => forgetSignInImportSession(target))
+    .catch(() => {})
 }
 
-export function clearBrowserProfileCookieJar(target: Session, profileId: string): Promise<void> {
-  return clearBrowserCookieJar(target, snapshotPath(profileId))
+export async function clearBrowserProfileCookieJar(
+  target: Session,
+  profile: { id: string; partition: string }
+): Promise<void> {
+  await import('../refresh/browser-cookie-import-record')
+    .then(({ forgetCookieImportRecord }) => forgetCookieImportRecord(profile.partition))
+    .catch(() => {})
+  return clearBrowserCookieJar(target, snapshotPath(profile.id))
 }
 
 /** For a clear already made in the live jar: see `clearCookiesDurably`. */
@@ -130,7 +139,9 @@ async function commitClear(
   const cleared = partial ?? (() => true)
   const saved = [...tracker.saved.values()].flat()
   const kept = saved.filter((cookie) => !cleared(cookie))
-  if (kept.length === saved.length && tracker.savedFile === 'same') {
+  const nextAlternates = partial ? tracker.alternates : []
+  const droppingAlternates = !partial && tracker.alternates.length > 0
+  if (kept.length === saved.length && !droppingAlternates && tracker.savedFile === 'same') {
     return true
   }
   // A site may have set one of these again after the clear: the next save reads them back.
@@ -153,10 +164,11 @@ async function commitClear(
   tracker.fullRead ||= tracker.savedFile === 'unread'
   tracker.captureFailures = 0
   try {
-    await writeTrackedSnapshot(tracker, kept)
+    await writeTrackedSnapshot(tracker, kept, nextAlternates)
   } catch (error) {
     // The file may still hold what was cleared; the next save (or quit) rewrites it without that.
     tracker.saved = groupByScope(kept, cdpCookieScopeKey)
+    tracker.alternates = nextAlternates
     tracker.savedFile = 'stale'
     tracker.rewriteRetried = false
     scheduleSave(tracker)

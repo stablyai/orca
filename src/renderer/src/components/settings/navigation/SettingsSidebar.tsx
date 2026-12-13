@@ -1,18 +1,11 @@
 import type { KeyboardEvent, RefObject } from 'react'
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Server } from 'lucide-react'
-import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
-import type {
-  SettingsNavIcon,
-  SettingsNavInstallStatus
-} from '@/components/settings/navigation/settings-navigation-types'
-import type { GitHubRepositoryIdentity } from '../../../../../shared/github/repositories/repository-identity'
+import { ArrowLeft } from 'lucide-react'
+import { Button } from '../../ui/button'
+import type { SettingsNavSection, SettingsNavInstallStatus } from './settings-navigation-types'
+import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { cn } from '@/lib/class-names'
-import { RepoIconGlyph } from '../../repo/repo-icon'
-import { RepoForkIndicator } from '../../repo/repo-fork-indicator'
-import { Button } from '../../ui/button'
-import { SetupGuideProgressRing } from '../../setup-guide/SetupGuideProgressRing'
 import {
   useSettingsSetupGuideProgress,
   type SettingsSetupGuideProgress
@@ -22,7 +15,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { useAppStore } from '@/store/index'
 import { BotAvatar } from '../../bots/BotAvatar'
-import type { Bot } from '../../../../../shared/bot-types'
 import {
   rankSettingsSearchResults,
   SETTINGS_SEARCH_RESULT_LIMIT,
@@ -31,15 +23,21 @@ import {
 import { WorkspaceCleanupNavProgress } from '../../workspace-cleanup/removal/run/WorkspaceCleanupNavProgress'
 import { scrollActiveSettingsNavItemIntoView } from './settings-navigation-foundations'
 import { SettingsSearchField, SettingsSearchResultsList } from './SettingsSidebarSearch'
+import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
+import { SettingsSidebarFooter } from './SettingsSidebarFooter'
+import {
+  SettingsProjectGroupNav,
+  useSettingsProjectGroupCollapse,
+  useSettingsProjectSuffixes
+} from './SettingsProjectGroupNav'
+import type { SettingsProjectTreeNode } from './settings-project-tree'
+import type { SettingsProjectHostSelection } from './settings-project-list'
+import { appStoreActions } from '@/store/actions'
 
-type NavSection = {
-  id: string
-  title: string
-  icon: SettingsNavIcon
-  badge?: string
-  installStatus?: SettingsNavInstallStatus
-  bot?: Pick<Bot, 'id' | 'name' | 'avatar' | 'hostId'>
-}
+type NavSection = Pick<
+  SettingsNavSection,
+  'id' | 'title' | 'icon' | 'badge' | 'installStatus' | 'bot'
+>
 
 type NavGroup = {
   id: string
@@ -47,23 +45,23 @@ type NavGroup = {
   sections: NavSection[]
 }
 
-type RepoNavSection = NavSection & {
-  badgeColor?: string
-  isRemote?: boolean
-  repoIcon?: RepoIcon | null
-  upstream?: GitHubRepositoryIdentity | null
-}
-
 type SettingsSidebarProps = {
   activeSectionId: string
+  activeCheckout?: ProjectHostSetup
+  revealRequestTick?: number
   settings: GlobalSettings | null
   generalGroups: NavGroup[]
-  repoSections: RepoNavSection[]
+  repoSections: SettingsProjectNavSection[]
+  projectTree: readonly SettingsProjectTreeNode[]
   searchCandidates: readonly SettingsSearchResult[]
   searchInputRef?: RefObject<HTMLInputElement | null>
   searchAutoFocus?: boolean
+  setupGuideProgress?: SettingsSetupGuideProgress
+  inSheet?: boolean
+  onSkipToContent?: () => void
   onBack: () => void
-  onSelectSection: (sectionId: string) => void
+  onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
+  onPreloadSection?: (sectionId: string) => void
   onOpenSearchResult: (result: SettingsSearchResult) => void
 }
 
@@ -78,69 +76,28 @@ function isVisibleInstallStatus(
   return status === 'update-available' || status === 'needs-attention'
 }
 
-type SettingsSetupGuideRowProps = {
-  progress: SettingsSetupGuideProgress
-  setupActive: boolean
-  onSelect: () => void
-}
-
-function SettingsSetupGuideNavRow({
-  progress,
-  setupActive,
-  onSelect
-}: SettingsSetupGuideRowProps): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <button
-      type="button"
-      aria-current={setupActive ? 'page' : undefined}
-      aria-label={t(
-        'auto.components.settings.SettingsSidebar.82db1b7de4',
-        'Onboarding checklist, {{value0}} of {{value1}} done. Show setup guide.',
-        { value0: progress.doneCount, value1: progress.total }
-      )}
-      onClick={() => onSelect()}
-      className={cn(
-        'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-worktree-sidebar-ring/50',
-        setupActive
-          ? 'bg-worktree-sidebar-accent font-medium text-worktree-sidebar-accent-foreground'
-          : 'text-worktree-sidebar-foreground/60 hover:bg-worktree-sidebar-foreground/8 hover:text-worktree-sidebar-foreground'
-      )}
-    >
-      <SetupGuideProgressRing
-        done={progress.doneCount}
-        total={progress.total}
-        sizeClassName="size-4"
-        tooltipLabel={t(
-          'auto.components.settings.SettingsSidebar.progressComplete',
-          '{{value0}}/{{value1}} complete',
-          { value0: progress.doneCount, value1: progress.total }
-        )}
-      />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[13px] font-medium leading-4">
-          {t('auto.components.settings.SettingsSidebar.6503182299', 'Onboarding checklist')}
-        </span>
-      </span>
-    </button>
-  )
-}
-
 export function SettingsSidebar({
   activeSectionId,
+  activeCheckout,
+  revealRequestTick = 0,
   settings,
   generalGroups,
   repoSections,
+  projectTree,
   searchCandidates,
   searchInputRef,
   searchAutoFocus = false,
+  setupGuideProgress: setupGuideProgressProp,
+  inSheet,
+  onSkipToContent,
   onBack,
   onSelectSection,
+  onPreloadSection,
   onOpenSearchResult
 }: SettingsSidebarProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((state) => state.settingsSearchInputQuery)
-  const setSearchQuery = useAppStore((state) => state.setSettingsSearchQuery)
+  const setSearchQuery = appStoreActions.setSettingsSearchQuery
   const navScrollRef = useRef<HTMLDivElement>(null)
   const listboxId = useId()
   // Ranking follows the deferred query so a large catalog never blocks typing.
@@ -149,28 +106,42 @@ export function SettingsSidebar({
     () => rankSettingsSearchResults(deferredSearchQuery, searchCandidates),
     [searchCandidates, deferredSearchQuery]
   )
-  const searchResults = rankedResults.slice(0, SETTINGS_SEARCH_RESULT_LIMIT)
+  const searchResults = useMemo(
+    () => rankedResults.slice(0, SETTINGS_SEARCH_RESULT_LIMIT),
+    [rankedResults]
+  )
   const hiddenResultCount = rankedResults.length - searchResults.length
   const isSearching = searchQuery.trim() !== ''
+  const searchPending = deferredSearchQuery !== searchQuery
   // The first result is highlighted until the user moves or picks, so Enter opens it.
   const [selectedResultKey, setSelectedResultKey] = useState<string | null>(null)
-  const selectedResultIndex = Math.max(
-    0,
-    searchResults.findIndex((result) => result.key === selectedResultKey)
-  )
-  const selectedResult = isSearching ? searchResults[selectedResultIndex] : undefined
+  const indexOfSelection = (results: readonly SettingsSearchResult[]): number =>
+    Math.max(
+      0,
+      results.findIndex((result) => result.key === selectedResultKey)
+    )
+  const selectedResultIndex = indexOfSelection(searchResults)
+  const selectedResult =
+    isSearching && !searchPending ? searchResults[selectedResultIndex] : undefined
   const repoSectionById = useMemo(
     () => new Map(repoSections.map((section) => [section.id, section] as const)),
     [repoSections]
   )
+  const projectSuffixes = useSettingsProjectSuffixes(repoSections)
   const groupTitleById = useMemo(
     () => new Map(generalGroups.map((group) => [group.id, group.title] as const)),
     [generalGroups]
+  )
+  const { collapsedGroupIds, toggleGroup, revealSection } = useSettingsProjectGroupCollapse(
+    projectTree,
+    activeSectionId,
+    revealRequestTick
   )
   const getOptionId = (index: number): string => `${listboxId}-option-${index}`
 
   const pickResult = (result: SettingsSearchResult): void => {
     setSelectedResultKey(result.key)
+    revealSection(result.section.id)
     onOpenSearchResult(result)
   }
   const changeSearchQuery = (query: string): void => {
@@ -187,28 +158,37 @@ export function SettingsSidebar({
       changeSearchQuery('')
       return
     }
-    if (!selectedResult) {
+    if (!isSearching || !['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) {
       return
     }
-    const count = searchResults.length
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      const nextIndex = (selectedResultIndex + (event.key === 'ArrowDown' ? 1 : -1) + count) % count
-      setSelectedResultKey(searchResults[nextIndex].key)
-      document.getElementById(getOptionId(nextIndex))?.scrollIntoView({ block: 'nearest' })
+    // Fast typists can submit before the deferred ranking catches up.
+    const results = searchPending
+      ? rankSettingsSearchResults(searchQuery, searchCandidates).slice(
+          0,
+          SETTINGS_SEARCH_RESULT_LIMIT
+        )
+      : searchResults
+    const count = results.length
+    if (!count) {
       return
     }
+    event.preventDefault()
+    const index = indexOfSelection(results)
     if (event.key === 'Enter') {
-      event.preventDefault()
-      pickResult(selectedResult)
+      pickResult(results[index])
+      return
     }
+    const nextIndex = (index + (event.key === 'ArrowDown' ? 1 : -1) + count) % count
+    setSelectedResultKey(results[nextIndex].key)
   }
-  const setupGuideProgress = useSettingsSetupGuideProgress(true)
+  const liveSetupGuideProgress = useSettingsSetupGuideProgress(setupGuideProgressProp === undefined)
+  const setupGuideProgress = setupGuideProgressProp ?? liveSetupGuideProgress
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
-  const setupActive = activeSectionId === 'setup-guide'
   // Hiding the app-sidebar prompt must not remove Settings’ stable checklist entry.
-  const showSetupGuideTopRow =
+  const showSetupGuide =
     setupGuideProgress.ready && setupGuideProgress.doneCount < setupGuideProgress.total
+  const resolvedActiveCheckout =
+    activeCheckout ?? repoSectionById.get(activeSectionId)?.activeCheckout
   useEffect(() => {
     if (isSearching) {
       return
@@ -218,13 +198,21 @@ export function SettingsSidebar({
       scrollActiveSettingsNavItemIntoView(navScrollRef.current)
     )
     return () => cancelAnimationFrame(frameId)
-  }, [activeSectionId, isSearching, showSetupGuideTopRow, repoSections.length])
+  }, [
+    activeSectionId,
+    resolvedActiveCheckout,
+    revealRequestTick,
+    isSearching,
+    showSetupGuide,
+    repoSections.length,
+    projectTree.length
+  ])
   const navItemClassName = (isActive: boolean): string =>
     cn(
-      'flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-worktree-sidebar-ring/50',
+      'flex w-full items-center gap-2 min-h-8 rounded-md px-3 py-1 text-left text-[13px] leading-5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
       isActive
-        ? 'bg-worktree-sidebar-accent font-medium text-worktree-sidebar-accent-foreground ring-1 ring-worktree-sidebar-ring/25'
-        : 'text-worktree-sidebar-foreground/60 hover:bg-worktree-sidebar-accent/60 hover:text-worktree-sidebar-foreground'
+        ? 'bg-worktree-sidebar-accent font-medium text-worktree-sidebar-accent-foreground'
+        : 'text-worktree-sidebar-foreground/80 hover:bg-worktree-sidebar-accent/70 hover:text-worktree-sidebar-foreground'
     )
   const installStatusLabel = (status: VisibleInstallStatus): string => {
     switch (status) {
@@ -238,23 +226,30 @@ export function SettingsSidebar({
     }
   }
   const installStatusClassName =
-    'ml-auto shrink-0 rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-700 dark:text-amber-300'
+    'ml-auto shrink-0 rounded-full border border-status-warning-border bg-status-warning-background px-1.5 py-0.5 text-3xs font-medium leading-none text-status-warning-foreground'
 
   return (
     <aside
-      className="flex w-[280px] shrink-0 flex-col border-r border-worktree-sidebar-border bg-worktree-sidebar"
+      data-settings-sidebar=""
+      aria-label={t('settings.breadcrumb.settings', 'Settings')}
+      className={cn(
+        '@container relative flex min-h-0 shrink-0 flex-col bg-worktree-sidebar',
+        inSheet ? 'w-full flex-1' : 'w-64 border-r border-worktree-sidebar-border'
+      )}
       style={leftSidebarStyle}
     >
-      {/* Same 48px height as SettingsHeader so both bottom borders meet in one line. */}
-      <div className="box-border flex h-12 shrink-0 items-center border-b border-worktree-sidebar-divider px-3">
+      {/* Match SettingsHeader's 48px height so Back to app aligns across the sidebar edge. */}
+      <div className={cn('flex h-12 shrink-0 items-center px-3', inSheet && 'pr-12')}>
         <Button
-          variant="ghost"
-          size="sm"
+          type="button"
+          variant="ghost-muted-inset"
           onClick={onBack}
-          className="w-full justify-start gap-2 text-[13px] text-muted-foreground"
+          className="h-8 w-full justify-start"
         >
-          <ArrowLeft className="size-4" />
-          {t('auto.components.settings.SettingsSidebar.60f8a673a7', 'Back to app')}
+          <ArrowLeft className="size-4 shrink-0" />
+          <span className="truncate">
+            {t('auto.components.settings.SettingsSidebar.60f8a673a7', 'Back to app')}
+          </span>
         </Button>
       </div>
 
@@ -273,41 +268,48 @@ export function SettingsSidebar({
         <SettingsSearchResultsList
           results={searchResults}
           selectedIndex={selectedResultIndex}
-          query={searchQuery}
+          query={deferredSearchQuery}
           listboxId={listboxId}
           getOptionId={getOptionId}
           repoSectionById={repoSectionById}
+          projectSuffixes={projectSuffixes}
           groupTitleById={groupTitleById}
           hiddenResultCount={hiddenResultCount}
-          // The deferred ranking can trail typing by a frame; don't announce a false empty state.
-          pending={deferredSearchQuery !== searchQuery}
+          pending={searchPending}
+          onClear={() => {
+            changeSearchQuery('')
+            searchInputRef?.current?.focus()
+          }}
           onSelect={pickResult}
         />
       ) : null}
 
-      {!isSearching && showSetupGuideTopRow ? (
-        <div className="border-b border-worktree-sidebar-divider px-3 py-3">
-          <SettingsSetupGuideNavRow
-            progress={setupGuideProgress}
-            setupActive={setupActive}
-            onSelect={() => onSelectSection('setup-guide')}
-          />
-        </div>
+      {onSkipToContent ? (
+        <Button
+          size="sm"
+          className="absolute inset-x-3 top-13 z-10 not-focus-visible:sr-only"
+          onClick={onSkipToContent}
+        >
+          {t('settings.navigation.skip', 'Skip to settings content')}
+        </Button>
       ) : null}
 
       {/* Not rendered while searching so typing never re-renders every project row. */}
       {isSearching ? null : (
         <div
           ref={navScrollRef}
-          className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 py-4"
+          className={cn(
+            'min-h-0 flex-1 overflow-y-auto scrollbar-sleek pt-2 pb-4',
+            inSheet && 'scrollbar-sleek-persistent'
+          )}
         >
-          <div className="space-y-5">
+          <div className="space-y-5 ps-3 pe-[max(0px,calc(0.75rem_-_100cqi_+_100%))]">
             {generalGroups.map((group) => (
-              <div key={group.id} className="space-y-2">
-                <p className="px-3 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
+              <div key={group.id} className="space-y-1">
+                <p className="px-3 text-2xs font-semibold uppercase tracking-wider text-worktree-sidebar-foreground">
                   {group.title}
                 </p>
-                <div className="space-y-1">
+                <div>
                   {group.sections
                     .filter((section) => section.id !== 'setup-guide')
                     .map((section) => {
@@ -319,6 +321,8 @@ export function SettingsSidebar({
                           key={section.id}
                           aria-current={isActive ? 'page' : undefined}
                           data-current={isActive ? 'true' : undefined}
+                          onPointerEnter={() => onPreloadSection?.(section.id)}
+                          onFocus={() => onPreloadSection?.(section.id)}
                           onClick={() => onSelectSection(section.id)}
                           className={navItemClassName(isActive)}
                         >
@@ -328,9 +332,14 @@ export function SettingsSidebar({
                               className="size-4 rounded-[4px] text-3xs"
                             />
                           ) : (
-                            <Icon className="size-4 shrink-0" />
+                            <Icon
+                              className={cn(
+                                'size-4 shrink-0',
+                                !isActive && 'text-worktree-sidebar-foreground/65'
+                              )}
+                            />
                           )}
-                          <span className="truncate">{section.title}</span>
+                          <span className="min-w-0 wrap-anywhere">{section.title}</span>
                           {section.id === 'workspace-cleanup' ? (
                             <WorkspaceCleanupNavProgress />
                           ) : null}
@@ -339,7 +348,7 @@ export function SettingsSidebar({
                               {installStatusLabel(section.installStatus)}
                             </span>
                           ) : section.badge ? (
-                            <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider text-muted-foreground">
+                            <span className="ml-auto shrink-0 rounded-md bg-worktree-sidebar-foreground/5 px-1.5 text-3xs font-medium leading-4 text-worktree-sidebar-foreground/70">
                               {section.badge}
                             </span>
                           ) : null}
@@ -350,41 +359,23 @@ export function SettingsSidebar({
               </div>
             ))}
 
-            <div className="space-y-2">
-              <p className="px-3 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
+            <div className="space-y-1">
+              <p className="px-3 text-2xs font-semibold uppercase tracking-wider text-worktree-sidebar-foreground">
                 {t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')}
               </p>
 
-              {repoSections.length > 0 ? (
-                <div className="space-y-1">
-                  {repoSections.map((section) => {
-                    const isActive = activeSectionId === section.id
-
-                    return (
-                      <button
-                        key={section.id}
-                        aria-current={isActive ? 'page' : undefined}
-                        data-current={isActive ? 'true' : undefined}
-                        onClick={() => onSelectSection(section.id)}
-                        className={navItemClassName(isActive)}
-                      >
-                        <RepoIconGlyph
-                          repoIcon={section.repoIcon}
-                          color={section.badgeColor}
-                          className="size-4 shrink-0 text-muted-foreground"
-                          iconClassName="size-3.5"
-                        />
-                        <span className="truncate">{section.title}</span>
-                        <RepoForkIndicator upstream={section.upstream} />
-                        {section.isRemote && (
-                          <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
-                            <Server className="size-3" />
-                            {t('auto.components.settings.SettingsSidebar.e0900f83e7', 'SSH')}
-                          </span>
-                        )}
-                      </button>
-                    )
-                  })}
+              {projectTree.length > 0 ? (
+                <div>
+                  <SettingsProjectGroupNav
+                    nodes={projectTree}
+                    collapsedGroupIds={collapsedGroupIds}
+                    onToggleGroup={toggleGroup}
+                    activeSectionId={activeSectionId}
+                    activeCheckout={resolvedActiveCheckout}
+                    projectSuffixes={projectSuffixes}
+                    navItemClassName={navItemClassName}
+                    onSelectSection={onSelectSection}
+                  />
                 </div>
               ) : (
                 <p className="px-3 text-xs text-muted-foreground">
@@ -397,6 +388,16 @@ export function SettingsSidebar({
             </div>
           </div>
         </div>
+      )}
+      {isSearching ? null : (
+        <SettingsSidebarFooter
+          count={repoSections.length}
+          activeSectionId={activeSectionId}
+          progress={showSetupGuide ? setupGuideProgress : null}
+          onSelect={onSelectSection}
+          onPreload={onPreloadSection}
+          navItemClassName={navItemClassName}
+        />
       )}
     </aside>
   )

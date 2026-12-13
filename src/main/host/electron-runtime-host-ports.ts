@@ -1,0 +1,29 @@
+import { nativeTheme } from 'electron'
+import { translateMain } from '../i18n/main-i18n'
+import type { RuntimeDesktopHostPorts } from '../backend/runtime-desktop-host-ports'
+
+export type ElectronRuntimeDesktopHostOptions = Pick<
+  Required<RuntimeDesktopHostPorts>,
+  'getDesktopWindowStatus' | 'sendTerminalSideEffects' | 'attachBrowserHost'
+>
+
+/** In-process Electron implementation of the desktop host ports consumed by shared runtime construction. */
+export function createElectronRuntimeDesktopHostPorts(
+  options: ElectronRuntimeDesktopHostOptions
+): RuntimeDesktopHostPorts {
+  return {
+    getSetupTerminalTitle: () => translateMain('worktree.setupTerminalTitle', 'Setup'),
+    getDesktopWindowStatus: options.getDesktopWindowStatus,
+    sendTerminalSideEffects: options.sendTerminalSideEffects,
+    attachBrowserHost: options.attachBrowserHost,
+    systemAppearance: {
+      prefersDark: () => nativeTheme.shouldUseDarkColors,
+      onUpdated: (changed) => {
+        nativeTheme.on('updated', changed)
+        return () => {
+          nativeTheme.off('updated', changed)
+        }
+      }
+    }
+  }
+}

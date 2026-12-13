@@ -39,3 +39,31 @@ it('answers impossible minutes in --hours with the usage instead of an internal 
   })
   expect(view.hours).toEqual({ from: '09:00', to: '24:00' })
 })
+
+it('reads named attendees the way calendar create does, once each, without this account', async () => {
+  const asked: unknown[] = []
+  const view = await suggestCalendarTime(
+    {
+      ...api,
+      send: async (_service, write, read) => {
+        asked.push(write.json)
+        const answer = read({
+          calendars: { primary: { busy: [] }, 'sam@example.test': { busy: [] } }
+        })
+        if (answer === null) {
+          throw new Error('Invalid free/busy answer')
+        }
+        return answer
+      }
+    },
+    {
+      with: ['"Lee, Sam" <Sam@Example.test>', 'sam@example.test', 'Owner <owner@example.test>'],
+      duration: '30m',
+      now: Date.parse('2026-11-03T09:00:00Z')
+    }
+  )
+  expect(view.people).toEqual(['sam@example.test'])
+  expect(asked).toEqual([
+    expect.objectContaining({ items: [{ id: 'primary' }, { id: 'sam@example.test' }] })
+  ])
+})

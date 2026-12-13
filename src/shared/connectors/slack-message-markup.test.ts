@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
 import {
   slackMarkupPlainText,
   slackMarkupSegments,
@@ -106,10 +108,14 @@ describe('slackMarkupShownText', () => {
     )
   })
 
-  it('decodes a link once: an escaped entity name stays in the URL', () => {
-    expect(slackMarkupShownText('<https://x.com/?q=&amp;copy;|t>')?.markdown).toBe(
-      '[t](<https://x.com/?q=%26copy;>)'
-    )
+  it('draws a link to the URL Slack sent: separators kept, entities decoded once', () => {
+    const shown = slackMarkupShownText('<https://x.com/?a=%26&amp;b=&amp;copy;#c&amp;amp;|t>')
+    const tree = unified()
+      .use(remarkParse)
+      .parse(shown?.markdown ?? '')
+    expect(tree.children).toMatchObject([
+      { children: [{ type: 'link', url: 'https://x.com/?a=%26&b=&copy;#c&amp;' }] }
+    ])
   })
 
   it("never lets the asker's own text draw a mention", () => {
@@ -118,8 +124,15 @@ describe('slackMarkupShownText', () => {
     )
   })
 
-  it('leaves text with no token alone', () => {
-    expect(slackMarkupShownText('typed &lt;@U1|Ann&gt; &amp; *bold*')).toBeNull()
+  it('leaves text with no token or escape alone', () => {
+    expect(slackMarkupShownText('typed @Ann & *bold* a < b')).toBeNull()
+  })
+
+  it('reads Slack escapes as typed when the message holds no token', () => {
+    expect(slackMarkupShownText('typed &lt;@U1|Ann&gt; &amp; *bold*')).toEqual({
+      text: 'typed <@U1|Ann> & *bold*',
+      markdown: 'typed &lt;@U1|Ann&gt; &amp; *bold*'
+    })
   })
 })
 

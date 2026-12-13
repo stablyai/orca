@@ -1,12 +1,22 @@
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { JournalSqlBatchError } from '../native-chat/agent-session-journal/journal-sql-batch'
+import {
+  journalSqlFailure,
+  restoreJournalSqlFailure
+} from '../native-chat/agent-session-journal/journal-sql-failure'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { HOST_TEST_SESSION as SESSION } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_SESSION as SESSION,
+  hostTestOperationId
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { ChatDeliveries, type LinkableChat } from './external-conversation-chat-delivery'
 import type { ConversationChat, ConversationChatHost } from './external-conversation-chat'
@@ -154,6 +164,105 @@ it('an abort after a refused attempt is refused, never read as sent', async () =
     signal: abort.signal
   })
   expect(outcome.outcome).toBe('refused')
+  expect(link).not.toHaveBeenCalled()
+  expect(deliveries.waiting(SESSION)).toBe(false)
+})
+
+function sqliteFullFromWriter(): Error {
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec('CREATE TABLE fill (x TEXT); PRAGMA max_page_count = 2;')
+    const insert = db.prepare('INSERT INTO fill VALUES (?)')
+    for (let i = 0; i < 64; i += 1) {
+      insert.run('a'.repeat(4096))
+    }
+    throw new Error('expected node:sqlite to throw SQLITE_FULL')
+  } catch (error) {
+    return restoreJournalSqlFailure(
+      journalSqlFailure(new JournalSqlBatchError('rolled-back', error))
+    )
+  } finally {
+    db.close()
+  }
+}
+
+it('refuses with disk_full when send-admission journal write hits SQLITE_FULL', async () => {
+  rig = await createQueuedMessageTestRig({ starting: true })
+  const link = vi.fn()
+  const deliveries = new ChatDeliveries(link)
+  const j = await journal()
+  vi.spyOn(j, 'write').mockRejectedValueOnce(sqliteFullFromWriter())
+
+  expect(
+    await deliveries.deliver(chatHost(rig.host), KEY, CHAT, {
+      text: 'check',
+      deliveryId: 'd-full-write',
+      signal: new AbortController().signal
+    })
+  ).toEqual({ outcome: 'refused', reason: 'disk_full' })
+  expect(link).not.toHaveBeenCalled()
+  expect(deliveries.waiting(SESSION)).toBe(false)
+})
+
+it('preserves journalStorageFull when mutation admission hits SQLITE_FULL', async () => {
+  rig = await createQueuedMessageTestRig({ starting: true })
+  vi.spyOn(rig.store, 'admitMutationOperation').mockRejectedValueOnce(sqliteFullFromWriter())
+  const fence = rig.store.getRecord(SESSION)!.lease.runtimeFence
+
+  await expect(
+    rig.host.setOption(QUEUED_RIG_CALLER, {
+      envelope: {
+        ...rig.envelope(
+          { key: 'model', value: 'gpt-5' },
+          'agentSession.setOption',
+          hostTestOperationId()
+        ),
+        expectedRuntimeFence: fence
+      },
+      key: 'model',
+      value: 'gpt-5'
+    })
+  ).resolves.toMatchObject({
+    ok: false,
+    refusal: {
+      code: 'agent_session_journal_unreadable',
+      details: { reason: 'journalStorageFull' }
+    }
+  })
+})
+
+it('keeps agent_not_reachable for other send refusals', async () => {
+  rig = await createQueuedMessageTestRig({ starting: true })
+  const link = vi.fn()
+  const deliveries = new ChatDeliveries(link)
+  const j = await journal()
+  const corrupt = restoreJournalSqlFailure(
+    journalSqlFailure(
+      new JournalSqlBatchError(
+        'rolled-back',
+        Object.assign(new Error('database disk image is malformed'), {
+          code: 'ERR_SQLITE_ERROR',
+          errcode: 11
+        })
+      )
+    )
+  )
+  vi.spyOn(j, 'write').mockRejectedValueOnce(new Error('busy')).mockRejectedValueOnce(corrupt)
+
+  expect(
+    await deliveries.deliver(chatHost(rig.host), KEY, CHAT, {
+      text: 'busy',
+      deliveryId: 'd-busy',
+      signal: new AbortController().signal
+    })
+  ).toEqual({ outcome: 'refused', reason: 'agent_not_reachable' })
+  expect(
+    await deliveries.deliver(chatHost(rig.host), KEY, CHAT, {
+      text: 'corrupt',
+      deliveryId: 'd-corrupt',
+      signal: new AbortController().signal
+    })
+  ).toEqual({ outcome: 'refused', reason: 'agent_not_reachable' })
   expect(link).not.toHaveBeenCalled()
   expect(deliveries.waiting(SESSION)).toBe(false)
 })

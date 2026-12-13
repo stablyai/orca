@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createRef } from 'react'
+import { createRef, useLayoutEffect } from 'react'
 import { act, cleanup, render, within } from '@testing-library/react'
 import { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
@@ -9,7 +9,12 @@ import { NativeChatComposerEditorOwner } from './native-chat-composer-editor-own
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { promptTextContent } from './native-chat-prompt-document-text'
 import { promptTextOffset, promptTextPosition } from './native-chat-prompt-document'
-import { updateNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import {
+  openNativeChatEditDraft,
+  updateNativeChatComposerDraft
+} from '../../drafts/native-chat-composer-draft-store'
+import { useNativeChatDraft } from '../../drafts/use-native-chat-draft'
+import { closeNativeChatEditDraft } from '../../drafts/native-chat-composer-draft-memory'
 import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
 
 afterEach(() => {
@@ -173,5 +178,109 @@ describe('shared main composer scope swaps', () => {
     switchTo('scope-loaded', text)
 
     expect(editor.state.selection.from).toBe(7)
+  })
+})
+
+describe('queued edit draft disposal lifecycle', () => {
+  it('does not throw when closing an active queued-edit draft while its composer is still mounted', () => {
+    const scopeKey = 'queued-edit:test-1'
+    openNativeChatEditDraft(scopeKey, {
+      text: 'queued message',
+      document: promptTextContent('queued message'),
+      images: []
+    })
+    const inputRef = createRef<NativeChatComposerInput>()
+    const onChange = vi.fn()
+    const onSelect = vi.fn()
+
+    function QueuedEditField(): React.JSX.Element {
+      const { draft } = useNativeChatDraft(scopeKey, () => false)
+      useLayoutEffect(() => {
+        const textarea = inputRef.current
+        if (textarea && textarea.value !== draft) {
+          textarea.value = draft
+        }
+      }, [draft])
+      return (
+        <NativeChatPromptEditor
+          scopeKey={scopeKey}
+          inputRef={inputRef}
+          initialValue={draft}
+          disabled={false}
+          placeholder="Edit message"
+          onChange={onChange}
+          onSelect={onSelect}
+        />
+      )
+    }
+
+    render(
+      <NativeChatComposerEditorOwner>
+        <QueuedEditField />
+      </NativeChatComposerEditorOwner>
+    )
+
+    const input = inputRef.current
+    expect(input).not.toBeNull()
+    expect(input?.value).toBe('queued message')
+
+    expect(() => {
+      act(() => {
+        closeNativeChatEditDraft(scopeKey)
+      })
+    }).not.toThrow()
+  })
+
+  it('ignores mutations on a stale input adapter after its editor is destroyed', () => {
+    const scopeKey = 'queued-edit:test-2'
+    openNativeChatEditDraft(scopeKey, {
+      text: 'queued message',
+      document: promptTextContent('queued message'),
+      images: []
+    })
+    const inputRef = createRef<NativeChatComposerInput>()
+    render(
+      <NativeChatComposerEditorOwner>
+        <NativeChatPromptEditor
+          scopeKey={scopeKey}
+          inputRef={inputRef}
+          initialValue="queued message"
+          disabled={false}
+          placeholder="Edit message"
+          onChange={vi.fn()}
+          onSelect={vi.fn()}
+        />
+      </NativeChatComposerEditorOwner>
+    )
+
+    const staleInput = inputRef.current!
+    act(() => {
+      closeNativeChatEditDraft(scopeKey)
+    })
+
+    expect(() => {
+      staleInput.value = ''
+      staleInput.value = 'updated text'
+      staleInput.disabled = true
+      staleInput.select()
+      staleInput.setSelectionRange(0, 1)
+      staleInput.insertText!('abc')
+      staleInput.insertSkill!(0, 0, '/skill', '/path')
+      staleInput.insertMention!(0, 0, '@file')
+      staleInput.insertFileReferences!(['foo.ts'])
+      staleInput.insertAgentReferences!([
+        { label: 'bot', address: 'bot@local', hostKey: 'local', agentType: 'claude' }
+      ])
+      staleInput.applyTextEdit!({
+        changes: [{ from: 0, to: 0, text: 'x' }],
+        selection: { start: 1, end: 1 }
+      })
+      staleInput.pillSideChatCommand!()
+      staleInput.removeImageReferences!('img-1')
+      staleInput.stagePastedText!('paste-1')
+      staleInput.focus()
+    }).not.toThrow()
+    expect(staleInput.disabled).toBe(true)
+    expect(staleInput.value).toBe('queued message')
   })
 })

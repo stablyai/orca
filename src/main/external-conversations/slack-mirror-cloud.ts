@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { nativeChatTextAttachmentParts } from '../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import {
@@ -111,7 +112,7 @@ function slackMirrorTypist(
   if (typedBy?.by !== 'device') {
     return { typist: { kind: 'host' } }
   }
-  const name = typedBy.account?.slice(0, 80)
+  const name = typedBy.account ? sliceAtCodeUnitLimit(typedBy.account, 80) : undefined
   return { typist: name ? { kind: 'account', name } : { kind: 'computer' } }
 }
 
@@ -148,7 +149,7 @@ export async function postSlackMirrorMessage(
     text,
     ...(staged.fileIds.length > 0 ? { files: staged.fileIds } : {}),
     author: {
-      orcaName: message.orcaName.slice(0, 80) || 'Orca',
+      orcaName: sliceAtCodeUnitLimit(message.orcaName, 80) || 'Orca',
       ...slackMirrorTypist(message.body)
     }
   }
@@ -173,7 +174,7 @@ async function stageFiles(
       clientMessageId,
       fileId,
       conversation,
-      file: { name: basename(path).slice(0, 255), data: bytes.toString('base64') }
+      file: { name: sliceAtCodeUnitLimit(basename(path), 255), data: bytes.toString('base64') }
     }
     const staged = await slackMirrorCall(call, 'files', body)
     if (!staged.ok) {

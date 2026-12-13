@@ -122,8 +122,15 @@ export function TransientToast({
   const [phase, setPhase] = useState<'hidden' | 'in' | 'out'>('hidden')
   // Tapping the action is done with the toast: it fades out though its caller still holds it.
   const [dismissed, setDismissed] = useState<ShownToast | null>(null)
-  const current =
-    message && !(dismissed?.message === message && dismissed.action === action) ? message : null
+  const isDismissed =
+    dismissed !== null &&
+    message !== null &&
+    dismissed.message === message &&
+    dismissed.action === action
+  if (dismissed !== null && !isDismissed) {
+    setDismissed(null)
+  }
+  const current = message && !isDismissed ? message : null
   if (current && (shown?.message !== current || shown.action !== action)) {
     setShown({ message: current, action })
   }

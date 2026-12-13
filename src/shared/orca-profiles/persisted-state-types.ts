@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../workspace-session/teammate-homes-session-partition'
 import type {
   RemovedSshTargetTombstone,
   SshPtyConsumerRecovery,
@@ -8,6 +8,7 @@ import type {
 import type { Automation } from '../automations/automation-definition'
 import type { AutomationRun } from '../automations/history/automation-run'
 import type { Bot } from '../bot-types'
+import type { BotShareStore } from '../bots/bot-share-store'
 import type { MigrationUnsupportedPtyEntry } from '../agent-status/contracts/agent-status-ipc-payload'
 import type { FeatureInteractionTelemetryBucketState } from '../feature-education/interactions/feature-interactions'
 import type { CodexResetCreditAttemptLedger } from '../agent-accounts/codex/codex-reset-credit-attempt-ledger'
@@ -99,7 +100,7 @@ export type PersistedState = {
   /** Legacy single-blob session, kept as the canonical 'local' host partition so an app downgrade still reads its workspace. */
   workspaceSession: WorkspaceSessionState
   /** Per-execution-host session partitions for non-'local' hosts (ssh:/runtime:); 'local' stays in workspaceSession so pre-partition builds keep working. */
-  workspaceSessionsByHostId?: Partial<Record<ExecutionHostId, WorkspaceSessionState>>
+  workspaceSessionsByHostId?: Partial<Record<WorkspaceSessionPartitionId, WorkspaceSessionState>>
   /** Paired server’s last display layout, keyed by environment and written only by the snapshot recorder;
    * separate from runtime:<env> partitions that older builds overwrite. */
   remoteLayoutSnapshots?: Record<string, RemoteLayoutSnapshot>
@@ -127,6 +128,8 @@ export type PersistedState = {
   botsNewerAgents?: Bot[]
   /** Ids of `bots` and `botsNewerAgents` in the order saved, which the two lists alone lose. */
   botOrder?: string[]
+  /** Each agent's shares by agent id, kept off its record (`bot-share-store.ts`). */
+  botShares?: BotShareStore
   /** Legacy forced 'ask' defaults have been removed; preserve later explicit overrides. */
   botsPermissionDefaultMigrated?: true
   botOfferDrafts?: Record<string, Bot>

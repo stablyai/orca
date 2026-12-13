@@ -1,4 +1,10 @@
-import { installSiblingRequire } from '../../shared/runtime/install-sibling-require'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { ORCAD_WINDOWS_REGISTRY_FILENAME } from '../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
+import {
+  installSiblingDir,
+  installSiblingRequire
+} from '../../shared/runtime/install-sibling-require'
 
 export type WindowsNativeRegistryValue = {
   name?: unknown
@@ -21,7 +27,133 @@ export const WINDOWS_REG_MULTI_SZ = 7
 
 const requireFromMain = installSiblingRequire(__filename)
 
+/** Must match native/windows-registry/index.js, which the raw staged binding has no copy of. */
+export const WINDOWS_REGISTRY_CONTRACT_VERSION = 2
+const HK = { CU: 0x80000001, LM: 0x80000002 }
+
+type RawWindowsRegistryBinding = {
+  contractVersion?: unknown
+  getKey?: (root: number, path: string) => (WindowsNativeRegistryValue & { name: string })[] | null
+}
+
+/** The package's own wrapper, for the raw binding an orcad slot stages beside its entry. */
+export function wrapStagedWindowsRegistry(
+  raw: RawWindowsRegistryBinding
+): WindowsNativeRegistryModule {
+  const getKey = raw.getKey
+  if (typeof getKey !== 'function' || raw.contractVersion !== WINDOWS_REGISTRY_CONTRACT_VERSION) {
+    // A stale binding returns null for unreadable keys, which readers would take as absent.
+    throw Object.assign(new Error(`Stale staged ${ORCAD_WINDOWS_REGISTRY_FILENAME}: rebuild it`), {
+      code: 'ERR_ORCA_STALE_NATIVE_ADDON'
+    })
+  }
+  return {
+    HK,
+    getRegistryKey: (root, path) => {
+      const values = getKey(root, path)
+      if (!values) {
+        return null
+      }
+      const byName: Record<string, WindowsNativeRegistryValue | undefined> = Object.create(null)
+      for (const value of values) {
+        byName[value.name] = value
+      }
+      return byName
+    }
+  }
+}
+
+let staged: { registry: WindowsNativeRegistryModule | null } | { error: unknown } | undefined
+
+function isModuleNotFound(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'MODULE_NOT_FOUND'
+}
+
+/** Null when nothing is staged (the desktop app); throws, every call, for a staged binding that won't load. */
+function loadStagedWindowsRegistry(): WindowsNativeRegistryModule | null {
+  if (staged === undefined) {
+    try {
+      // An orcad slot ships the binding beside its entry, and no node_modules/@orca package.
+      const path = join(installSiblingDir(__dirname), ORCAD_WINDOWS_REGISTRY_FILENAME)
+      staged = { registry: wrapStagedWindowsRegistry(requireFromMain(path)) }
+    } catch (error) {
+      staged = isModuleNotFound(error) ? { registry: null } : { error }
+    }
+  }
+  if ('error' in staged) {
+    throw staged.error
+  }
+  return staged.registry
+}
+
+/**
+ * Where the app's own package may resolve: resourcesPath (as launched), and the root above this
+ * module's out/ or src/. That one comes from `__dirname`, so it is real: inside a packaged app it
+ * is resources\app.asar, whose parent (the real resources dir, holding the unpacked node_modules)
+ * is trusted too, for installs launched through a junction or symlink.
+ */
+export function windowsRegistryAppRoots(
+  moduleDir: string,
+  resourcesPath: string | undefined
+): string[] {
+  const parts = moduleDir.split(/[\\/]/)
+  const at = Math.max(parts.lastIndexOf('out'), parts.lastIndexOf('src'))
+  const root = at > 0 ? parts.slice(0, at).join(sep) || sep : null
+  const asar = root !== null && /^app\.asar(?:\.unpacked)?$/.test(basename(root))
+  return [
+    ...(resourcesPath ? [resourcesPath] : []),
+    ...(root ? [root] : []),
+    ...(root && asar ? [dirname(root)] : [])
+  ]
+}
+
+function appRoots(): string[] {
+  // Electron only, so not on Node's Process type; the CLI runs under Electron as Node too.
+  const resources =
+    'resourcesPath' in process && typeof process.resourcesPath === 'string'
+      ? process.resourcesPath
+      : undefined
+  return windowsRegistryAppRoots(__dirname, resources)
+}
+
+/**
+ * As the security addon's loader: a package resolved outside the app may be another user's.
+ * `require.resolve` already returns the real path, and `__dirname` (so the checkout root) is real.
+ */
+export function trustedWindowsRegistryPackagePath(
+  resolved: string,
+  roots: readonly string[]
+): string {
+  for (const root of roots) {
+    const fromRoot = relative(root, resolved)
+    if (fromRoot !== '' && !fromRoot.startsWith('..') && !isAbsolute(fromRoot)) {
+      return resolved
+    }
+  }
+  throw new Error(`refusing @orca/windows-registry outside the app: ${resolved}`)
+}
+
+let packaged: WindowsNativeRegistryModule | undefined
+
 export function loadWindowsNativeRegistry(): WindowsNativeRegistryModule {
+  const registry = loadStagedWindowsRegistry()
+  if (registry) {
+    return registry
+  }
+  // Orcad's Node bundles define this, and a compiled Bun exe is only ever a standalone orcad. A slot
+  // always ships the binding, and a bare package lookup from it would walk up to a C:\node_modules
+  // another local user can create.
+  if (process.env.ORCA_ORCAD_SLOT_BUNDLE === '1' || isBunCompiledExecutable()) {
+    throw new Error(`This orcad slot is missing ${ORCAD_WINDOWS_REGISTRY_FILENAME}; reinstall it`)
+  }
   // Non-Windows installs omit this optional dependency; resolve it only when called.
-  return requireFromMain('@orca/windows-registry') as WindowsNativeRegistryModule
+  if (!packaged) {
+    const path = trustedWindowsRegistryPackagePath(
+      requireFromMain.resolve('@orca/windows-registry'),
+      appRoots()
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the package's index.d.ts is this shape.
+    packaged = requireFromMain(path) as WindowsNativeRegistryModule
+  }
+  return packaged
 }

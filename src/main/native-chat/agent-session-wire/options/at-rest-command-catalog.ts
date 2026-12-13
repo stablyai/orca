@@ -1,7 +1,6 @@
 import { AtRestCommandDemand } from './at-rest-command-demand'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import type {
   AtRestCommandChange,
@@ -12,11 +11,13 @@ import { stat } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import {
-  type AtRestCommandStamp,
   type AtRestCommandStamped,
   rescanIfStampChanged,
   stampBeforeScan
 } from './at-rest-command-stamp'
+import type { AtRestCommandScan, AtRestCommandSource } from './at-rest-command-source'
+
+export type { AtRestCommandScan, AtRestCommandSource }
 
 /** Running chats supply their own lists; rescan resting folders/accounts after this TTL. */
 export const AT_REST_COMMANDS_TTL_MS = 5 * 60_000
@@ -27,38 +28,6 @@ const MAX_FAILED_SCANS = 3
 const EVICT_UNREAD_MS = 60 * 60_000
 /** Phones read once per menu; finish within their request timeout. */
 export const AT_REST_COMMANDS_READ_BUDGET_MS = 10_000
-
-/** Fallbacks never replace agent-provided lists; undefined means no provider list. */
-export type AtRestCommandScan = {
-  commands: AgentSessionSlashCommand[] | undefined
-  fromAgent: boolean
-}
-
-export type AtRestCommandSource = {
-  /** Other hosts must scan their own folders. */
-  accepts: (record: AgentSessionRecord) => boolean
-  scan: (
-    record: AgentSessionRecord,
-    cwd: string,
-    isCurrent: () => boolean,
-    generation: number,
-    signal: AbortSignal,
-    admitted: () => void,
-    demand: AtRestCommandDemand
-  ) => Promise<AtRestCommandScan>
-  /** A menu open rescans before the TTL once this changes. */
-  stamp?: AtRestCommandStamp
-  scanTimeoutMs?: number
-  maxFailedScans?: number | null
-  evictUnreadMs?: number | null
-  missingWorkspaceIsFailure?: boolean
-  resolveWorkspacePath: (workspaceId: string) => Promise<string>
-  /** The account a start uses now, read at scan time; absent scans the chat's saved account. */
-  resolveAccountHome?: () => Promise<AgentSessionAccountHome>
-  label: string
-  now?: () => number
-  dispose?: () => void
-}
 
 type Entry = {
   key: string
@@ -213,7 +182,11 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
     }
     entry.lastReadAt = now
     this.evictUnread(now)
-    if (!entry.scanning && now - entry.scannedAt >= AT_REST_COMMANDS_TTL_MS) {
+    if (
+      !entry.scanning &&
+      (independent || !this.source.requireExplicitRead) &&
+      now - entry.scannedAt >= AT_REST_COMMANDS_TTL_MS
+    ) {
       this.scanInto(entry, record, independent)
     }
     if (independent) {

@@ -39,6 +39,44 @@ type RemoteCleanupHost = {
 // Remote legs by scan id, so cancelling a scan also closes its host-side work.
 const remoteScanControllers = new Map<string, AbortController>()
 
+async function scanLocalHost(
+  args: WorkspaceCleanupScanArgs,
+  signal: AbortSignal,
+  onProgress?: (progress: WorkspaceCleanupScanProgress) => void
+): Promise<WorkspaceCleanupScanResult> {
+  if (
+    args.worktreeId ||
+    !args.worktreeIds ||
+    args.worktreeIds.length <= WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT
+  ) {
+    return window.api.workspaceCleanup.scan(args, onProgress)
+  }
+  const candidates: WorkspaceCleanupCandidate[] = []
+  const errors: WorkspaceCleanupScanResult['errors'] = []
+  let scannedAt = Date.now()
+  for (
+    let offset = 0;
+    offset < args.worktreeIds.length && !signal.aborted;
+    offset += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT
+  ) {
+    const batchIds = args.worktreeIds.slice(offset, offset + WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
+    const batchSet = new Set(batchIds)
+    const batchSkip = args.skipGitWorktreeIds?.filter((id) => batchSet.has(id))
+    const result = await window.api.workspaceCleanup.scan(
+      {
+        ...args,
+        worktreeIds: batchIds,
+        ...(batchSkip !== undefined ? { skipGitWorktreeIds: batchSkip } : {})
+      },
+      onProgress
+    )
+    scannedAt = result.scannedAt
+    candidates.push(...result.candidates)
+    errors.push(...result.errors)
+  }
+  return { scannedAt, candidates, errors }
+}
+
 export async function scanWorkspaceCleanupHosts(
   args: WorkspaceCleanupScanArgs,
   state: AppState,
@@ -50,7 +88,7 @@ export async function scanWorkspaceCleanupHosts(
   }
   try {
     const [local, ...remote] = await Promise.all([
-      window.api.workspaceCleanup.scan(args, onProgress),
+      scanLocalHost(args, controller.signal, onProgress),
       ...listRemoteCleanupHosts(state).map((host) =>
         scanRemoteHost(host, args, state, controller.signal)
       )
@@ -113,39 +151,56 @@ async function scanRemoteHost(
   const ownsWorktree = (worktreeId: string): boolean =>
     host.reposById.has(getRepoIdFromWorktreeId(worktreeId))
   const requestedIds = args.worktreeId ? [args.worktreeId] : args.worktreeIds
-  const worktreeIds = requestedIds
-    ?.filter(ownsWorktree)
-    .slice(0, WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
-  if (worktreeIds?.length === 0) {
+  const ownedIds = requestedIds?.filter(ownsWorktree)
+  if (ownedIds?.length === 0) {
     return { candidates: [], errors: [] }
   }
+  const batches: (string[] | undefined)[] = ownedIds
+    ? Array.from(
+        { length: Math.ceil(ownedIds.length / WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) },
+        (_, index) =>
+          ownedIds.slice(
+            index * WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT,
+            (index + 1) * WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT
+          )
+      )
+    : [undefined]
+  const skipGitByHost = args.skipGitWorktreeIds?.filter(ownsWorktree)
+  const candidates: WorkspaceCleanupCandidate[] = []
+  const errors: WorkspaceCleanupScanResult['errors'] = []
   try {
-    const result = await callRuntimeRpc<WorkspaceCleanupScanResult>(
-      { kind: 'environment', environmentId: host.environmentId },
-      'workspaceCleanup.scan',
-      {
-        ...(worktreeIds ? { worktreeIds } : {}),
-        ...(args.skipGitWorktreeIds
-          ? { skipGitWorktreeIds: args.skipGitWorktreeIds.filter(ownsWorktree) }
-          : {}),
-        ...(args.includeAllWorkspaces !== undefined
-          ? { includeAllWorkspaces: args.includeAllWorkspaces }
-          : {}),
-        // Main refreshes activity for a single target implicitly; the batch form needs it said.
-        ...(args.refreshActivity !== undefined || args.worktreeId
-          ? { refreshActivity: args.refreshActivity ?? true }
-          : {})
-      },
-      { timeoutMs: REMOTE_HOST_SCAN_TIMEOUT_MS, reuseRecentCompatibilityFailure: true, signal }
-    )
-    // The server answers in its own spelling (its repos are `local`); this window names it runtime:E.
-    return {
-      candidates: result.candidates.map((candidate) => ({
-        ...candidate,
-        executionHostId: host.hostId
-      })),
-      errors: result.errors.map((error) => ({ ...error, executionHostId: host.hostId }))
+    for (const worktreeIds of batches) {
+      const batchSkipSet = worktreeIds ? new Set(worktreeIds) : null
+      const skipGitWorktreeIds =
+        skipGitByHost && batchSkipSet
+          ? skipGitByHost.filter((id) => batchSkipSet.has(id))
+          : skipGitByHost
+      const result = await callRuntimeRpc<WorkspaceCleanupScanResult>(
+        { kind: 'environment', environmentId: host.environmentId },
+        'workspaceCleanup.scan',
+        {
+          ...(worktreeIds ? { worktreeIds } : {}),
+          ...(skipGitWorktreeIds !== undefined ? { skipGitWorktreeIds } : {}),
+          ...(args.includeAllWorkspaces !== undefined
+            ? { includeAllWorkspaces: args.includeAllWorkspaces }
+            : {}),
+          // Main refreshes activity for a single target implicitly; the batch form needs it said.
+          ...(args.refreshActivity !== undefined || args.worktreeId
+            ? { refreshActivity: args.refreshActivity ?? true }
+            : {})
+        },
+        { timeoutMs: REMOTE_HOST_SCAN_TIMEOUT_MS, reuseRecentCompatibilityFailure: true, signal }
+      )
+      // The server answers in its own spelling (its repos are `local`); this window names it runtime:E.
+      candidates.push(
+        ...result.candidates.map((candidate) => ({
+          ...candidate,
+          executionHostId: host.hostId
+        }))
+      )
+      errors.push(...result.errors.map((error) => ({ ...error, executionHostId: host.hostId })))
     }
+    return { candidates, errors }
   } catch (error) {
     // A cancelled scan is discarded; an older host cannot scan, so its rows stay out as before.
     if (signal.aborted || hasRuntimeRpcErrorCode(error, 'method_not_found')) {
@@ -153,7 +208,7 @@ async function scanRemoteHost(
     }
     console.warn(`Workspace cleanup could not reach host ${host.hostId}`, error)
     return {
-      candidates: listUnreachableHostCandidates(host, state, worktreeIds, args),
+      candidates: listUnreachableHostCandidates(host, state, ownedIds, args),
       errors: []
     }
   }

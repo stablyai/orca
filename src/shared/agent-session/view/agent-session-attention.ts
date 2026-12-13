@@ -48,7 +48,7 @@ export function isStructuredAttentionRead(value: unknown): value is StructuredAt
   )
 }
 
-function isAttentionCursor(value: unknown): value is AgentJournalCursor {
+export function isAttentionCursor(value: unknown): value is AgentJournalCursor {
   return (
     !!value &&
     typeof value === 'object' &&
@@ -66,6 +66,37 @@ export type StructuredAttentionState = {
   sessionId: string
   pendingPromptIds: readonly string[]
   executionHost?: `runtime:${string}`
+  /** Where in the journal this state was read; a prompt raised later is not settled by it. */
+  journalCursor?: AgentJournalCursor
+}
+
+/** The state shows its session no longer waits on this prompt. */
+export function structuredPromptNoLongerPending(
+  origin: StructuredAttentionOrigin | undefined,
+  executionHost: StructuredAttentionState['executionHost'],
+  state: StructuredAttentionState
+): boolean {
+  return (
+    origin?.cause.kind === 'prompt' &&
+    origin.sessionId === state.sessionId &&
+    executionHost === state.executionHost &&
+    agentSessionExecutionLocationsEqual(origin.scope, state.scope) &&
+    !state.pendingPromptIds.includes(origin.cause.promptId)
+  )
+}
+
+/** Like structuredPromptNoLongerPending, but a state read before the prompt was raised knows nothing of it. */
+export function structuredPromptWasSettled(
+  origin: StructuredAttentionOrigin | undefined,
+  executionHost: StructuredAttentionState['executionHost'],
+  state: StructuredAttentionState
+): boolean {
+  return (
+    origin !== undefined &&
+    structuredPromptNoLongerPending(origin, executionHost, state) &&
+    (state.journalCursor?.epoch !== origin.journalCursor.epoch ||
+      state.journalCursor.sequence >= origin.journalCursor.sequence)
+  )
 }
 
 export function structuredAttentionOrigin(

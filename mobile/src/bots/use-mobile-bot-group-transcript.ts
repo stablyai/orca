@@ -1,10 +1,23 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useReducer,
+  useRef,
+  useState
+} from 'react'
 import { isBotAgent } from '../../../src/shared/bot-types'
 import { AppState } from 'react-native'
+import { groupedBy } from '../../../src/shared/collections/grouped-by'
+import { botGroupRoomTimeline } from '../../../src/shared/bots/bot-group-room-order'
 import {
+  earlierBotGroupPage,
+  readBotGroupTranscript,
   reduceBotGroupTranscript,
   type BotGroupTranscript,
-  type BotGroupTranscriptAction
+  type BotGroupTranscriptAction,
+  type ReadRoom
 } from '../../../src/shared/bots/bot-group-transcript'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -98,7 +111,8 @@ export function useMobileBotGroupTranscript(
   const relayed =
     place.executionHost !== undefined && place.executionHost !== LOCAL_EXECUTION_HOST_ID
   const [room, dispatch] = useReducer(reduceRoomTranscript, { threadId, data: null })
-  const data = room.threadId === threadId ? room.data : null
+  const data = room.threadId === threadId && room.data?.group.id === groupId ? room.data : null
+  const roomData = useEffectEvent(() => data)
   const apply = useCallback(
     (action: BotGroupTranscriptAction) => dispatch({ threadId, action }),
     [threadId]
@@ -114,12 +128,16 @@ export function useMobileBotGroupTranscript(
   // The members the Items drawer reads, which it sets from the group list: a thread room's own read
   // lists only the thread's members.
   const itemMemberIds = useRef<readonly string[]>([])
+  const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
   const refreshRef = useRef<() => void>(() => {})
   useEffect(() => {
     if (!visible) {
       return
     }
     let closed = false
+    const readRoom: ReadRoom = async (query) =>
+      groupRead.interpret(await groupRead.request(client, { groupId, threadId, ...query }))
+    earlier.current = earlierBotGroupPage(readRoom, apply, setError, () => !closed)
     let reading = false
     let pendingRoster = false
     let pendingRead = false
@@ -135,14 +153,13 @@ export function useMobileBotGroupTranscript(
       reading = true
       const fetchRoster = includeRoster || !rosterLoaded
       void Promise.all([
-        groupRead.request(client, { groupId, threadId }),
+        readBotGroupTranscript(readRoom, roomData(), undefined, () => !closed),
         fetchRoster ? readHostBots(client, hostKey) : Promise.resolve(null)
       ])
-        .then(([reply, botsRead]) => {
+        .then(([page, botsRead]) => {
           if (closed) {
             return
           }
-          const page = groupRead.interpret(reply)
           const pageJson = relayed ? JSON.stringify(page) : ''
           const changed = !relayed || pageJson !== lastPageJson
           if (!relayed || fetchRoster || changed) {
@@ -164,11 +181,7 @@ export function useMobileBotGroupTranscript(
             pendingRoster = true
           }
         })
-        .catch((error: unknown) => {
-          if (!closed) {
-            setError(String(error))
-          }
-        })
+        .catch((error: unknown) => !closed && setError(String(error)))
         .finally(() => {
           reading = false
           if (pendingRead && !closed) {
@@ -238,29 +251,26 @@ export function useMobileBotGroupTranscript(
     })
     return () => {
       closed = true
+      earlier.current = null
       refreshRef.current = () => {}
       stop()
     }
   }, [apply, client, groupId, threadId, hostKey, relayed, visible, setError])
   const refresh = useCallback(() => refreshRef.current(), [])
-  const loadEarlier = useCallback(async () => {
-    if (!data?.hasEarlier) {
-      return
-    }
-    try {
-      const result = groupRead.interpret(
-        await groupRead.request(client, {
-          groupId,
-          threadId,
-          beforeSequence: data.messages[0]?.sequence
-        })
-      )
-      apply({ kind: 'earlier', page: result })
-    } catch (error) {
-      setError(String(error))
-    }
-  }, [apply, client, groupId, threadId, data, setError])
+  const loadEarlier = useCallback(() => earlier.current?.(data), [data])
+  const timeline = useMemo(
+    () => botGroupRoomTimeline(data?.messages ?? [], data?.replies),
+    [data?.messages, data?.replies]
+  )
   // The members' sessions the room reads its turns from.
+  const turns = useMemo(
+    () =>
+      groupedBy(
+        timeline.flatMap((row) => row.turns).filter((turn) => !turn.revoked),
+        (turn) => turn.sessionId
+      ),
+    [timeline]
+  )
   const readers = useMemo(
     () =>
       data?.group.members.flatMap((member) => {
@@ -270,17 +280,12 @@ export function useMobileBotGroupTranscript(
               {
                 sessionId: member.sessionId,
                 agent: bot.agent,
-                operationIds:
-                  data?.messages.flatMap((message) =>
-                    message.turns
-                      .filter((turn) => turn.sessionId === member.sessionId && !turn.revoked)
-                      .map((turn) => turn.operationId)
-                  ) ?? []
+                operationIds: turns.get(member.sessionId)?.map((turn) => turn.operationId) ?? []
               }
             ]
           : []
       }) ?? [],
-    [data?.group.members, bots, data?.messages]
+    [data?.group.members, bots, turns]
   )
   return {
     data,
@@ -291,6 +296,7 @@ export function useMobileBotGroupTranscript(
     itemReads,
     itemMemberIds,
     loadEarlier,
+    timeline,
     refresh,
     readers
   }

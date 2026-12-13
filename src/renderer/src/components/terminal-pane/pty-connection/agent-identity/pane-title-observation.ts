@@ -1,4 +1,5 @@
 import { resolvePaneTitleDecision } from '../../titles/terminal-title-evidence'
+import { resolvePaneRendererPolicy } from '../../render-health/terminal-renderer-policy'
 import { useAppStore } from '@/store'
 import { shouldSeedCacheTimerOnInitialTitle } from '../../titles/cache-timer-seeding'
 import { resolveExplicitTerminalTitleAgentType } from '../../../../../../shared/agent-status/title/terminal-title-agent-type'
@@ -13,13 +14,20 @@ export function installPaneTitleObservation(session: ConnectPanePtySession): voi
     if (!meta?.staleWorkingTitleClear && resolveExplicitTerminalTitleAgentType(rawTitle)) {
       session.paneForegroundAgentTracker.onAgentStartupObserved()
     }
-    // Share owner-aware display/title/completion decisions so raw title text cannot override stronger pane identity (#7428/#7447).
+    // Share owner-aware display/title/completion/GPU decisions so raw title text cannot override stronger pane identity (#7428/#7447).
     const decision = resolvePaneTitleDecision({
       normalizedTitle: title,
       rawTitle,
       displayOwnerAgentType: session.getAuthoritativePaneAgent()
     })
     const paneTitle = decision.displayTitle
+    const rendererPolicy = resolvePaneRendererPolicy({
+      rawTitle,
+      isGeminiTerminalTitle: session.deps.isGeminiTerminalTitle,
+      ownerAgentType: session.getPaneScopedRendererOwner(),
+      userGpuMode: useAppStore.getState().settings?.terminalGpuAcceleration ?? 'auto'
+    })
+    session.manager.setPaneGpuRendering(session.pane.id, rendererPolicy.gpuEnabled)
     // Only active split titles drive the tab to avoid flicker; focus changes copy the newly active pane’s stored title.
     session.deps.setRuntimePaneTitle(session.deps.tabId, session.pane.id, paneTitle, {
       alsoTabTitle: session.manager.getActivePane()?.id === session.pane.id,

@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
 import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { MessageSquare } from 'lucide-react-native'
 import type { Translate } from '../../../i18n/mobile-i18n'
@@ -6,6 +6,15 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
 import type { MobileDiffLine } from '../diff-state/mobile-diff-lines'
 import type { MobileHighlightedDiffLine } from '../../../files/session-documents/mobile-file-syntax'
+import {
+  EXPAND_LINE_BUTTON_WIDTH,
+  MAX_MOBILE_CODE_LINE_COLUMNS,
+  MAX_MOBILE_CODE_LINE_DISPLAY_CHARS,
+  MAX_MOBILE_CODE_LINE_EXPANDED_CHARS,
+  TRUNCATED_LINE_SUFFIX,
+  clipMobileCodeLineSegments,
+  mobileCodeLinePrefixBudget
+} from '../../../files/session-documents/mobile-code-line-display'
 import { mobileDiffLineNumber, mobileDiffLinePrefix } from '../diff-state/mobile-diff-format'
 import { spacing, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
@@ -26,6 +35,10 @@ type Props = {
   /** Absent where lines take no notes, e.g. a past commit's files. */
   onSelectLine?: (lineNumber: number) => void
   onEditNote: (comment: DiffComment) => void
+  /** Parent-owned character cap for this line so expansion survives virtualization and keeps rowFrame in sync. */
+  lineIndex?: number
+  displayLimit?: number
+  onExpandLine?: (lineIndex: number) => void
   /** 'file' draws a whole file's line: no +/− cell, and its code can be selected. */
   variant?: 'diff' | 'file'
 }
@@ -33,13 +46,17 @@ type Props = {
 function accessibilityLabelForLine(
   line: MobileDiffLine,
   t: Translate,
-  variant: 'diff' | 'file'
+  variant: 'diff' | 'file',
+  displayLimit: number
 ): string {
   const number = mobileDiffLineNumber(line)
   if (variant === 'file') {
+    const { end } = mobileCodeLinePrefixBudget(line.text, displayLimit, displayLimit)
+    const text =
+      end < line.text.length ? `${line.text.slice(0, end)}${TRUNCATED_LINE_SUFFIX}` : line.text
     return t('components.diffReviewLine.fileLine', 'Line {{number}}, {{text}}', {
       number,
-      text: line.text
+      text
     })
   }
   if (line.kind === 'add') {
@@ -69,6 +86,9 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
   numberWidth,
   onSelectLine,
   onEditNote,
+  lineIndex,
+  displayLimit = MAX_MOBILE_CODE_LINE_DISPLAY_CHARS,
+  onExpandLine,
   variant = 'diff'
 }: Props) {
   const styles = useThemedStyles(stylesSheet)
@@ -76,6 +96,17 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
   const colors = useMobileColors()
   const lineNumber = mobileDiffLineNumber(line)
   const canComment = onSelectLine !== undefined && canCommentOnLine(line)
+  const { segments: displaySegments, truncated: lineTruncated } = useMemo(
+    () => clipMobileCodeLineSegments(line.text, line.segments, displayLimit),
+    [displayLimit, line.segments, line.text]
+  )
+  const canExpand =
+    lineTruncated &&
+    displayLimit < MAX_MOBILE_CODE_LINE_EXPANDED_CHARS &&
+    onExpandLine !== undefined &&
+    lineIndex !== undefined
+  const showTrailingTruncated =
+    lineTruncated && onExpandLine !== undefined && lineIndex !== undefined
   const ground = [
     line.kind === 'add' && styles.addedRow,
     line.kind === 'delete' && styles.deletedRow,
@@ -86,7 +117,7 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
     <View
       style={[styles.row, ...ground]}
       accessible
-      accessibilityLabel={accessibilityLabelForLine(line, t, variant)}
+      accessibilityLabel={accessibilityLabelForLine(line, t, variant, displayLimit)}
       {...(canComment && line.newLineNumber !== undefined
         ? { nativeID: `${DIFF_LINE_ID_PREFIX}${line.newLineNumber}` }
         : {})}
@@ -132,39 +163,67 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
             ? t('components.diffReviewLine.selectLine', 'Select line {{number}}', {
                 number: line.newLineNumber
               })
-            : accessibilityLabelForLine(line, t, variant)
+            : accessibilityLabelForLine(line, t, variant, displayLimit)
         }
       >
         <Text style={styles.codeText} selectable={variant === 'file'}>
-          <MobileSyntaxSegments segments={line.segments} />
+          <MobileSyntaxSegments segments={displaySegments} />
         </Text>
       </Pressable>
-      {comments.length > 0 ? (
+      {showTrailingTruncated || comments.length > 0 ? (
         <View style={[styles.pinned, styles.pinnedRight]}>
-          <View style={[styles.notes, ...ground]}>
-            {comments.map((comment) => (
+          <View style={[styles.trailingPinned, ...ground]}>
+            {showTrailingTruncated ? (
               <Pressable
-                key={comment.id}
-                style={({ pressed }) => [styles.noteButton, pressed && styles.noteButtonPressed]}
-                onPress={() => onEditNote(comment)}
-                accessibilityRole="button"
-                accessibilityLabel={t(
-                  'components.diffReviewLine.editNoteOnLine',
-                  'Edit note on line {{number}}',
-                  {
-                    number: comment.lineNumber
-                  }
-                )}
+                style={({ pressed }) => [
+                  styles.expandButton,
+                  pressed && canExpand && styles.noteButtonPressed
+                ]}
+                disabled={!canExpand}
+                onPress={() => canExpand && onExpandLine(lineIndex)}
+                accessibilityRole={canExpand ? 'button' : 'text'}
+                accessibilityLabel={
+                  canExpand
+                    ? t('pullRequest.tab.showMore', 'Show more')
+                    : t(
+                        'components.diffReviewBody.diffTruncated',
+                        'Diff truncated for mobile preview.'
+                      )
+                }
               >
-                <MessageSquare
-                  size={13}
-                  color={
-                    staleCommentIds.has(comment.id) ? colors.statusAmber : colors.textSecondary
-                  }
-                  strokeWidth={2}
-                />
+                <Text style={styles.expandText}>{TRUNCATED_LINE_SUFFIX}</Text>
               </Pressable>
-            ))}
+            ) : null}
+            {comments.length > 0 ? (
+              <View style={styles.notes}>
+                {comments.map((comment) => (
+                  <Pressable
+                    key={comment.id}
+                    style={({ pressed }) => [
+                      styles.noteButton,
+                      pressed && styles.noteButtonPressed
+                    ]}
+                    onPress={() => onEditNote(comment)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t(
+                      'components.diffReviewLine.editNoteOnLine',
+                      'Edit note on line {{number}}',
+                      {
+                        number: comment.lineNumber
+                      }
+                    )}
+                  >
+                    <MessageSquare
+                      size={13}
+                      color={
+                        staleCommentIds.has(comment.id) ? colors.statusAmber : colors.textSecondary
+                      }
+                      strokeWidth={2}
+                    />
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
           </View>
         </View>
       ) : null}
@@ -172,18 +231,28 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
   )
 })
 
-/** Renders one code line's worth of a known string, so the list can size its columns to the code font. */
+/** Renders one code line's worth of a known string, so the list can size its columns and scaled row height to the code font. */
 export function MobileDiffReviewCharWidthProbe({
-  onCharWidth
+  onCharWidth,
+  onLineHeight
 }: {
   onCharWidth: (width: number) => void
+  onLineHeight?: (height: number) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
     <Text
       aria-hidden
+      // On web, RN Web turns numberOfLines={1} into maxWidth: 100%, which would clamp the 100-char probe to viewport width.
+      {...(Platform.OS === 'web' ? {} : { numberOfLines: 1 })}
       style={[styles.codeText, styles.probe]}
-      onLayout={(event) => onCharWidth(event.nativeEvent.layout.width / PROBE_TEXT.length)}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout
+        onCharWidth(width / PROBE_TEXT.length)
+        if (height > 0) {
+          onLineHeight?.(height)
+        }
+      }}
     >
       {PROBE_TEXT}
     </Text>
@@ -197,8 +266,6 @@ const NUMBER_PADDING = 12
 // The code starts clear of the pinned gutter's edge, so a sideways scroll never slides it under the numbers.
 const CODE_START_PADDING = spacing.xs
 const CODE_END_PADDING = 10
-// The page's default tab-size, so a tabbed line's width matches what it draws.
-const TAB_COLUMNS = 8
 
 export function mobileDiffReviewGutterWidth(
   numberWidth: number,
@@ -207,12 +274,11 @@ export function mobileDiffReviewGutterWidth(
   return numberWidth + (variant === 'diff' ? SIGN_WIDTH : 0) + StyleSheet.hairlineWidth
 }
 
-export function mobileCodeLineColumns(text: string): number {
-  let columns = 0
-  for (const char of text) {
-    columns = char === '\t' ? (Math.floor(columns / TAB_COLUMNS) + 1) * TAB_COLUMNS : columns + 1
-  }
-  return columns
+export function mobileCodeLineColumns(
+  text: string,
+  maxColumns = MAX_MOBILE_CODE_LINE_COLUMNS
+): number {
+  return mobileCodeLinePrefixBudget(text, text.length, maxColumns).columns
 }
 
 /** How wide a row must be to hold the longest line, so every row scrolls sideways together. */
@@ -299,6 +365,20 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: CODE_START_PADDING,
     paddingRight: CODE_END_PADDING
   },
+  trailingPinned: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'stretch'
+  },
+  expandButton: {
+    width: EXPAND_LINE_BUTTON_WIDTH,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  expandText: {
+    ...type.codeDense,
+    color: colors.syntaxComment
+  },
   codePressed: {
     backgroundColor: colors.translucentFill
   },
@@ -312,7 +392,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     opacity: 0
   },
   notes: {
-    flex: 1,
     width: 40,
     alignItems: 'center',
     justifyContent: 'center',

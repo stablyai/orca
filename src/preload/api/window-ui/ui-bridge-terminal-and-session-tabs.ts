@@ -212,11 +212,18 @@ export const uiTerminalAndSessionTabsApi = {
       worktreeId: string
       paneKey?: string
       userInitiated?: boolean
+      inPlace?: boolean
     }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { tabId: string; worktreeId: string; paneKey?: string; userInitiated?: boolean }
+      data: {
+        tabId: string
+        worktreeId: string
+        paneKey?: string
+        userInitiated?: boolean
+        inPlace?: boolean
+      }
     ) => callback(data)
     ipcRenderer.on('ui:focusEditorTab', listener)
     return () => ipcRenderer.removeListener('ui:focusEditorTab', listener)

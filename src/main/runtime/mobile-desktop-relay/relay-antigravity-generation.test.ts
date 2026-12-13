@@ -84,6 +84,7 @@ function createMockSocket(
   hostRepos: readonly MockHostRepo[] = []
 ): RemoteRuntimePassthroughSocket {
   return {
+    sendBinary: () => false,
     send: (frame: string) => {
       const parsed = SentFrameSchema.parse(JSON.parse(frame))
       sentFrames.push(parsed)
@@ -609,6 +610,7 @@ describe('MobileDesktopRelay Antigravity generation gating', () => {
       { ...getDefaultSourceControlAiSettings(), agentId: 'antigravity' },
       [],
       ({ replies, phone: linkPhone, sentToHost: sent }) => ({
+        sendBinary: () => false,
         send: (frame: string) => {
           const parsed = SentFrameSchema.parse(JSON.parse(frame))
           sent.push(parsed)
@@ -628,7 +630,7 @@ describe('MobileDesktopRelay Antigravity generation gating', () => {
                 JSON.stringify({ id: parsed.id, ok: true, result: { ok: true } })
               )
               if (reply) {
-                linkPhone.reply(reply)
+                linkPhone.reply(reply.frame, reply.method)
               }
             })
           }

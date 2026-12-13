@@ -111,7 +111,8 @@ function context(callerSessionId?: string) {
         })
       }),
       getOrchestrationDb: () => ({
-        getBotConversationActsFor: () => ({ actsFor: journal.actsFor }),
+        listBotConversationActsFor: (roots: readonly string[]) =>
+          new Map(roots.map((root) => [root, { actsFor: journal.actsFor }])),
         getBotRequest: () => undefined
       }),
       listAutomationRuns: () => []

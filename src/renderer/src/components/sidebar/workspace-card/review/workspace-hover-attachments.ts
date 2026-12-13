@@ -1,6 +1,7 @@
 import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
 import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
+import { getProvenWorkspaceReferenceIdentity } from '../../../../../../shared/workspace-attachments/workspace-reference-identity'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getActiveWorkspaceReviewKey } from '../metadata/worktree-attachment-editing'
 import type {
@@ -9,9 +10,10 @@ import type {
   WorktreeCardJiraIssueDisplay
 } from '../metadata/worktree-card-meta-types'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
-import type {
-  WorkspaceReferenceDetails,
-  WorkspaceReferenceDetailsMap
+import {
+  matchWorkspaceReferenceReview,
+  type WorkspaceReferenceDetails,
+  type WorkspaceReferenceDetailsMap
 } from './workspace-reference-details'
 
 type LiveDetails = {
@@ -23,7 +25,8 @@ type LiveDetails = {
 
 export function getWorkspaceHoverAttachments(
   workspace: Worktree,
-  details: LiveDetails
+  details: LiveDetails,
+  referenceDetails?: WorkspaceReferenceDetailsMap
 ): {
   items: WorkspaceAttachment[]
   activeKey: string | null
@@ -43,10 +46,13 @@ export function getWorkspaceHoverAttachments(
     if (item.provider === 'jira') {
       return (item.identifier ?? item.jiraIdentifier) === details.jiraIssue?.identifier
     }
+    // A link saved without a URL is the live review only if the review it loaded is the same one.
     return (
       item.type !== 'issue' &&
-      item.provider === details.review?.provider &&
-      item.number === details.review?.number
+      details.review != null &&
+      item.provider === details.review.provider &&
+      item.number === details.review.number &&
+      isStoredLinkForReview(item, details.review, referenceDetails)
     )
   }
   const enriched = items.map((item) => {
@@ -124,7 +130,8 @@ export function getWorkspaceLinkedItemRows(
 ): WorkspaceLinkedItemRow[] {
   const { items, activeKey, storedItems, liveMatched } = getWorkspaceHoverAttachments(
     workspace,
-    details
+    details,
+    referenceDetails
   )
   const review = details.review
   // Why: references are stored in link order; surfaces list the newest first.
@@ -151,4 +158,53 @@ export function getWorkspaceLinkedItemRows(
       return { item, storedItem, key, url: item.url || detail?.url, detail, live, liveTask }
     })
     .toReversed()
+}
+
+function liveReviewItem(review: WorktreeCardPrDisplay): WorkspaceAttachment | null {
+  if (!review.url || review.provider === 'unsupported') {
+    return null
+  }
+  return {
+    provider: review.provider,
+    type: review.provider === 'gitlab' ? 'mr' : 'pr',
+    number: review.number,
+    title: review.title,
+    url: review.url
+  }
+}
+
+/** Whether a stored link names this review; URL casing that the forge ignores does not split them. */
+export function isStoredLinkForReview(
+  storedItem: WorkspaceAttachment,
+  review: WorktreeCardPrDisplay,
+  details?: WorkspaceReferenceDetailsMap
+): boolean {
+  // Loaded details may establish identity only when the saved link has no proof of its own.
+  const loaded =
+    storedItem.url || getProvenWorkspaceReferenceIdentity(storedItem) !== undefined
+      ? undefined
+      : details?.[getWorkspaceAttachmentKey(storedItem)]
+  const loadedUrl = loaded?.review?.url || loaded?.url
+  const item = loadedUrl ? { ...storedItem, url: loadedUrl } : storedItem
+  return matchWorkspaceReferenceReview(item, review)
+}
+
+/** The card's live review as a hover row when no stored link names it, so both stay reachable. */
+export function getUnstoredLiveReviewRow(
+  items: readonly WorkspaceAttachment[],
+  review: WorktreeCardPrDisplay | null | undefined,
+  details?: WorkspaceReferenceDetailsMap
+): WorkspaceLinkedItemRow | null {
+  const item = review ? liveReviewItem(review) : null
+  if (!review || !item || items.some((stored) => isStoredLinkForReview(stored, review, details))) {
+    return null
+  }
+  return {
+    item,
+    key: getWorkspaceAttachmentKey(item),
+    url: item.url,
+    detail: undefined,
+    live: review,
+    liveTask: null
+  }
 }

@@ -6,6 +6,7 @@ import { isWebviewDragPassthroughActive } from '../../host-guest/drag/webview-dr
 import type { AnnotatePalettePosition } from './annotate-palette-position-store'
 import { usePaletteDrag } from './use-palette-drag'
 import { PALETTE_BOTTOM_INSET_PX, PALETTE_EDGE_INSET_PX } from './palette-placement'
+import type { MeasurePaletteEdgeClearance } from './use-palette-top-offset'
 
 // What a drag saves when it is let go: the release's own point, and the page and palette sizes at that moment.
 let notifyResize: (() => void) | null = null
@@ -24,6 +25,8 @@ const controls: {
   top: number
   saves: number
 } = { saved: { x: 0, y: 0 }, left: null, top: 0, saves: 0 }
+// What a measurement at release reports; null keeps the limits the drag started with.
+const releaseClearance: { current: MeasurePaletteEdgeClearance | null } = { current: null }
 
 function Harness({ initial }: { initial: AnnotatePalettePosition }): React.JSX.Element {
   const [bounds, setBounds] = useState<HTMLDivElement | null>(null)
@@ -34,6 +37,7 @@ function Harness({ initial }: { initial: AnnotatePalettePosition }): React.JSX.E
     paletteRef,
     position,
     minTop: 8,
+    measureEdgeClearanceRef: releaseClearance,
     onPositionChange: (next) => {
       controls.saves += 1
       setPosition(next)
@@ -75,6 +79,7 @@ beforeEach(() => {
   })
   Object.assign(sizes, { bounds: 600, palette: 200, boundsHeight: 400, paletteHeight: 38 })
   controls.saves = 0
+  releaseClearance.current = null
 })
 
 afterEach(() => {
@@ -153,6 +158,26 @@ describe('annotate palette release endpoint', () => {
     expect.soft(controls.saves).toBe(0)
     expect.soft(controls.left).toBe(200)
     expect.soft(controls.top).toBe(8)
+  })
+})
+
+describe('annotate palette release under a find bar', () => {
+  it('saves against limits measured where the palette comes to rest', () => {
+    // A find bar spans left 250 and up; it reaches 60px down. The last move is still in the
+    // centre snap at 200, so only the release crosses into the bar's column.
+    releaseClearance.current = (left) => ({
+      minTop: left !== undefined && left >= 250 ? 60 : 8,
+      bottomInset: PALETTE_BOTTOM_INSET_PX
+    })
+    const grip = mount({ x: 0.5, y: 0 })
+    fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientX: 300, clientY: 50 })
+    fireEvent.pointerMove(grip, { pointerId: 1, clientX: 305, clientY: 60, buttons: 1 })
+    fireEvent.pointerUp(grip, { pointerId: 1, clientX: 370, clientY: 70 })
+
+    // Released 20px down, at 28, which the bar covers: it rests below it, at the top of its range.
+    expect.soft(controls.left).toBe(270)
+    expect.soft(controls.top).toBe(60)
+    expect.soft(controls.saved.y).toBe(0)
   })
 })
 

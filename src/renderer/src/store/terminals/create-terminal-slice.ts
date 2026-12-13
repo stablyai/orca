@@ -25,6 +25,8 @@ import { createWorkspaceTerminalHydrationActions } from './hydration/workspace-t
 import { createWorkspaceTerminalReconnectActions } from './hydration/workspace-terminal-reconnect'
 import { createPairedTerminalTabCloseIntentSlice } from './retirement/paired-terminal-tab-close-intent-actions'
 import { recordTerminalTabRename } from '@/lib/agent-session/history/session-names/terminal-session-name-recording'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { getTerminalTabOwnerWorktreeIds } from './ownership/terminal-tab-owner-index'
 
 export const createTerminalSlice: (
   ...args: [
@@ -128,13 +130,19 @@ export function withTerminalSessionNameRecording<
   return {
     ...actions,
     setTabCustomTitle: (tabId, title, opts) => {
-      try {
-        recordTerminalTabRename(get(), tabId, title, {
-          interactive: opts?.recordInteraction !== false
-        })
-      } catch (error) {
-        // Remembering the name for Session History must never block the rename itself.
-        console.warn('[terminal-session-names] could not record tab rename:', error)
+      const state = get()
+      const isTeammateTab = [...getTerminalTabOwnerWorktreeIds(state.tabsByWorktree, tabId)].some(
+        isPersonWorkspaceKey
+      )
+      if (!isTeammateTab) {
+        try {
+          recordTerminalTabRename(state, tabId, title, {
+            interactive: opts?.recordInteraction !== false
+          })
+        } catch (error) {
+          // Remembering the name for Session History must never block the rename itself.
+          console.warn('[terminal-session-names] could not record tab rename:', error)
+        }
       }
       actions.setTabCustomTitle(tabId, title, opts)
     }

@@ -1,5 +1,6 @@
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import { getGiteaAuthConfig, giteaAuthHeadersForBaseUrl } from './auth-config'
+import { mainSessionFetch } from '../network/main-session-fetch'
 
 const REQUEST_TIMEOUT_MS = 5000
 
@@ -33,7 +34,7 @@ export async function requestJsonAtBase<T>(
 ): Promise<T | null> {
   const config = getGiteaAuthConfig()
   try {
-    const response = await fetch(apiUrl(baseUrl, path, options.searchParams), {
+    const response = await mainSessionFetch(apiUrl(baseUrl, path, options.searchParams), {
       headers: {
         Accept: 'application/json',
         ...giteaAuthHeadersForBaseUrl(baseUrl, config)
