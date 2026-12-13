@@ -109,7 +109,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       pending: card.reviewChecks.pending
     },
     links: {
-      count: attachments.length,
+      count: hideGit ? nonReviewCount : attachments.length,
       nonReviewCount,
       hasReview: !hideGit && (reviewAttachmentCount > 0 || card.statusLaneReview != null),
       issue: Boolean(card.hoverIssue),

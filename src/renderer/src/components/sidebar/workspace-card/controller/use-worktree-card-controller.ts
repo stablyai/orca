@@ -9,6 +9,7 @@ import { useWorktreeCardActivationActions } from './use-worktree-card-activation
 import { useWorktreeCardFoundation } from './use-worktree-card-foundation'
 import { useWorktreeCardLifecycleEffects } from './use-worktree-card-lifecycle-effects'
 import { useWorktreeCardLinkedDetails } from '../details/use-worktree-card-linked-details'
+import { useWorktreeCardTerminalTitle } from '../details/use-worktree-card-terminal-title'
 import { useWorktreeCardReviewDetails } from '../details/use-worktree-card-review-details'
 import { useWorktreeCardSecondaryDetails } from '../details/use-worktree-card-secondary-details'
 import { useWorktreeCardWorkspaceActions } from './use-worktree-card-workspace-actions'
@@ -26,6 +27,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     newCardStyle: foundation.newCardStyle
   })
   const hiddenGit = foundation.settings?.hideGitDetails === true
+  const terminalTitle = useWorktreeCardTerminalTitle(worktree, repo, hiddenGit)
   const linked = useWorktreeCardLinkedDetails({
     worktree,
     newCardStyle: foundation.newCardStyle,
@@ -34,7 +36,8 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     issueEntry: review.issueEntry,
     linearIssueEntry: review.linearIssueEntry,
     linearIssueFallbackEntry: review.linearIssueFallbackEntry,
-    prDisplay: review.prDisplay
+    prDisplay: review.prDisplay,
+    terminalTitle
   })
 
   // A bot's worker line on a disconnected server can't know its live state, so it shows none.

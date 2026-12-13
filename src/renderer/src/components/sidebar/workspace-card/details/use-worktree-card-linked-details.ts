@@ -24,9 +24,12 @@ export function useWorktreeCardLinkedDetails({
   issueEntry,
   linearIssueEntry,
   linearIssueFallbackEntry,
-  prDisplay
-}: Pick<WorktreeCardProps, 'worktree'> &
-  Pick<Foundation, 'newCardStyle' | 'deleteState'> &
+  prDisplay,
+  terminalTitle
+}: Pick<WorktreeCardProps, 'worktree'> & {
+  /** Set while Git details are hidden: names the card instead of the branch or worktree name. */
+  terminalTitle?: string | null
+} & Pick<Foundation, 'newCardStyle' | 'deleteState'> &
   Pick<
     ReviewDetails,
     'branch' | 'issueEntry' | 'linearIssueEntry' | 'linearIssueFallbackEntry' | 'prDisplay'
@@ -106,18 +109,21 @@ export function useWorktreeCardLinkedDetails({
         }
     : null
   const jiraIssueDisplay = getWorktreeCardJiraIssueDisplay(worktree)
-  const visibleCardTitle = newCardStyle
-    ? getWorktreeCardTitleDisplay({
-        storedDisplayName: worktree.displayName,
-        displayNameMode: worktree.displayNameMode,
-        branchName: branch,
-        // Fetched titles only: display fallbacks hold localized loading/unavailable placeholders.
-        linearIssueTitle: linearIssue?.title,
-        jiraIssueTitle: jiraIssueDisplay?.title,
-        issueTitle: issue?.title,
-        reviewTitle: prDisplay?.title
-      })
-    : coerceWorktreeCardVisibleTitle(worktree.displayName)
+  const visibleCardTitle =
+    terminalTitle !== null && terminalTitle !== undefined
+      ? terminalTitle
+      : newCardStyle
+        ? getWorktreeCardTitleDisplay({
+            storedDisplayName: worktree.displayName,
+            displayNameMode: worktree.displayNameMode,
+            branchName: branch,
+            // Fetched titles only: display fallbacks hold localized loading/unavailable placeholders.
+            linearIssueTitle: linearIssue?.title,
+            jiraIssueTitle: jiraIssueDisplay?.title,
+            issueTitle: issue?.title,
+            reviewTitle: prDisplay?.title
+          })
+        : coerceWorktreeCardVisibleTitle(worktree.displayName)
   const isDeleting = deleteState?.isDeleting ?? false
   const isQueuedForDeletion = deleteState?.phase === 'queued'
   const deleteLabel = isDeleting

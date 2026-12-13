@@ -28349,6 +28349,9 @@
       "newName": "New branch name",
       "automaticName": "Automatic name"
     },
+    "card": {
+      "noTerminals": "No terminals"
+    },
     "links": {
       "foreignReview": "This review belongs to another repository. Add reviews from this workspace’s repository.",
       "repositoryLoading": "Repository identity is still loading. Try again once it is available.",
