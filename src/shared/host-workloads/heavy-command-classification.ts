@@ -1,3 +1,4 @@
+import { isMakeInspection } from './make-command-inspection'
 import type { HeavyCommandKind } from './heavy-command-types'
 
 const PACKAGE_MANAGERS = new Set([
@@ -233,6 +234,9 @@ export function classifyHeavyCommand(
   if (name === 'java' && args.some((arg) => /^org\.gradle\.(?:launcher|wrapper)\./.test(arg))) {
     return args.some((arg) => arg === '--stop' || arg === '--status') ? null : 'build'
   }
+  if (name === 'make' || name === 'gmake') {
+    return isMakeInspection(args) ? null : 'build'
+  }
   if (name === 'rustc') {
     return args.includes('--print') ? null : 'build'
   }
@@ -241,8 +245,6 @@ export function classifyHeavyCommand(
       'gradle',
       'gradlew',
       'xcodebuild',
-      'make',
-      'gmake',
       'ninja',
       'msbuild',
       'webpack',

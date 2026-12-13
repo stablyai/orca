@@ -73,3 +73,12 @@ it('classifies nested runner argv without treating option values as commands', (
     '7'
   ])
 })
+
+it('distinguishes make inspection flags from option values and mixed build goals', () => {
+  expect(classifyHeavyCommand('make', ['-n', 'test-api'])).toBeNull()
+  expect(classifyHeavyCommand('gmake', ['-C', 'app', '--dry-run', 'build'])).toBeNull()
+  expect(classifyHeavyCommand('make', ['help'])).toBeNull()
+  expect(classifyHeavyCommand('make', ['help', 'test'])).toBe('build')
+  expect(classifyHeavyCommand('make', ['-f', '-n', 'test'])).toBe('build')
+  expect(classifyHeavyCommand('make', ['--', '-n'])).toBe('build')
+})
