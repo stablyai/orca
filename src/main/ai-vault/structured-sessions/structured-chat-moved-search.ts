@@ -1,5 +1,5 @@
-// A moved chat's transcript still names its old folder, so a search scoped to its new project
-// can't find it by folder. These rows let that search ask for it by id instead.
+// A moved chat's transcript still names its old folder. These rows tell search the folder it is
+// filed under now, so project scopes and path:/repo: follow the move.
 import type { AiVaultSearchNamedSession } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { getAiVaultSessionSources } from '../discovery/ai-vault-session-sources-registry'
@@ -20,8 +20,9 @@ export function historyRowsOfMovedChats(): MovedChatHistoryRow[] {
   let folderPaths: Readonly<Record<string, string>> | undefined
   const rows: MovedChatHistoryRow[] = []
   for (const chat of store.listConversations()) {
-    // WSL rows name Linux paths a Windows scope never holds, as in Session History's listing.
-    if (chat.movedAt === undefined || chat.location.wslDistro) {
+    // A WSL launch folder is a Linux path no scope holds. A move clears it, so a moved WSL chat
+    // resolves to its workspace's host path below, like any other chat.
+    if (chat.movedAt === undefined || (chat.location.wslDistro && chat.launchDirectory)) {
       continue
     }
     const { workspaceId } = chat.location

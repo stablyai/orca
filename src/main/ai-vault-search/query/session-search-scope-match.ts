@@ -1,5 +1,4 @@
-// Pure path matching for search scopes, shared by the index query and the main process.
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+// Pure path matching for search scopes.
 
 /** True for a cwd key that is one of `keys` or inside one. */
 export function sessionSearchScopeMatcher(
@@ -26,12 +25,4 @@ export function sessionSearchScopeMatcher(
 
 export function sessionSearchChildPrefix(key: string): string {
   return key.endsWith('/') ? key : `${key}/`
-}
-
-/** True when `cwd` is one of `scopePaths` or inside one, as a scoped search decides. */
-export function sessionSearchScopeHolds(scopePaths: readonly string[]): (cwd: string) => boolean {
-  const key = (path: string) =>
-    path ? normalizeRuntimePathForComparison(path).toWellFormed() : null
-  const inScope = sessionSearchScopeMatcher(scopePaths.flatMap((path) => key(path) ?? []))
-  return (cwd) => inScope(key(cwd))
 }

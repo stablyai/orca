@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import {
+  appendToNativeChatComposerDraft,
   readNativeChatComposerDraft,
   reownNativeChatComposerDraft
 } from './native-chat-composer-draft-store'
@@ -47,5 +48,35 @@ describe('re-owning a moved chat draft', () => {
     // Removing the old project must not take the moved chat's draft with it.
     deleteNativeChatComposerDraftsOwnedBy(OLD)
     expect(readNativeChatComposerDraft(scope).text).toBe('half a thought')
+  })
+
+  it('keeps saved text the load has not brought in when a chat with appended text moves', async () => {
+    const storage = createMemoryNativeChatComposerDraftStorage()
+    storage.drafts.set(scope, { text: 'saved', images: [], savedAt: 1, owner: OLD })
+    let land = (): void => {}
+    const landed = new Promise<void>((resolve) => {
+      land = resolve
+    })
+    storage.loadAll = () => {
+      // The load reads storage now and lands later.
+      const read = new Map(storage.drafts)
+      return landed.then(() => read)
+    }
+    setNativeChatComposerDraftStorageForTests(storage)
+    const loading = hydrateNativeChatComposerDrafts()
+
+    // Memory holds only the handed-back text; storage holds both.
+    appendToNativeChatComposerDraft(scope, { text: 'handed back' }, OLD)
+    reownNativeChatComposerDraft(scope, NEW)
+    land()
+    await loading
+    await Promise.resolve()
+
+    for (const draft of [readNativeChatComposerDraft(scope), storage.drafts.get(scope)]) {
+      expect(draft?.text).toContain('saved')
+      expect(draft?.text).toContain('handed back')
+    }
+    expect(records.get(scope)?.owner).toEqual(NEW)
+    expect(storage.drafts.get(scope)?.owner).toEqual(NEW)
   })
 })
