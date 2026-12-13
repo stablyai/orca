@@ -9,6 +9,7 @@ import {
   type DeviceOrcaAccount,
   type PairedDeviceTypist
 } from './pairing/device-entry'
+import type { PairedDevicesChange } from './pairing/device-registry-store'
 import type { DeviceSelfRpcContext } from '../core'
 import { pairedDeviceTypistOf } from './pairing/paired-device-typist'
 import { botShareGivenName } from '../../../../shared/bots/bot-home-of'
@@ -80,8 +81,10 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   }
 
   /** Every removal counts, a cascade or a disk edit too, so relayed servers drop that phone. */
-  protected override announcePairedDevicesChanged(): void {
-    this.queueRelayPhonesChanged()
+  protected override announcePairedDevicesChanged(change?: PairedDevicesChange): void {
+    if (!change?.labelOnly) {
+      this.queueRelayPhonesChanged()
+    }
     this.onPairedDevicesChanged?.()
   }
 

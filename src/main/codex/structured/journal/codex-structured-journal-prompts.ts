@@ -128,7 +128,7 @@ export class CodexJournalPrompts {
         prompt.promptKey === selected.promptKey
     )
     const mutations = group.flatMap(([, prompt]) => {
-      const body = cancelledJournalPromptBody(prompt.body)
+      const body = cancelledJournalPromptBody(prompt.body, 'dismissed')
       const producer = this.deps.attributionFor(prompt.threadId, prompt.turnId)
       return body ? [journalLifecycleItemMutation(producer, prompt.identity, body)] : []
     })
@@ -185,7 +185,7 @@ export class CodexJournalPrompts {
       }
       const evicted = this.pending.get(oldest)
       if (evicted) {
-        const cancelled = cancelledJournalPromptBody(evicted.body)
+        const cancelled = cancelledJournalPromptBody(evicted.body, 'superseded')
         if (cancelled) {
           const admission = appendCodexLifecycleItem(
             this.deps.sink,

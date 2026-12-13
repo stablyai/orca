@@ -3,7 +3,9 @@ import { BRIDGE_PROTOCOL_VERSION } from '../../mobile-web-shell/bridge/protocol/
 import { METADATA_KEYS } from './browser-screencast-protocol'
 import {
   assembleMobileBrowserScreencastRequest,
+  desiredPaneDeviceScaleFactor,
   MOBILE_VIEW_DEVICE_SCALE_FACTOR,
+  shouldSizeDesktopBrowserToPane,
   type BrowserStreamLayout,
   type MobileBrowserScreencastRequest,
   type MobileBrowserViewMode
@@ -55,29 +57,38 @@ export function mobileBrowserFrameAreaBudget(): number {
   return Math.floor(imageBytes / WORST_CASE_JPEG_BYTES_PER_PIXEL)
 }
 
-// Budget only mobile density because page knows its viewport; letterboxed desktop/web frames remain unpredictable and shell drops overflow.
-// Floor factor to two decimals to avoid rounding above cap; never exceed native density or fall below 1 (device pixels per CSS pixel).
-export function budgetedMobileViewDeviceScaleFactor(layout: BrowserStreamLayout | null): number {
+// Budget density whenever the page knows its viewport; letterboxed phone web frames remain unpredictable and shell drops overflow.
+// Floor factor to two decimals to avoid rounding above cap; never exceed desired density or fall below 1 (device pixels per CSS pixel).
+export function budgetedMobileViewDeviceScaleFactor(
+  layout: BrowserStreamLayout | null,
+  maxScale = MOBILE_VIEW_DEVICE_SCALE_FACTOR
+): number {
   if (!layout || layout.width <= 0 || layout.height <= 0) {
-    return MOBILE_VIEW_DEVICE_SCALE_FACTOR
+    return maxScale
   }
   const viewportArea = Math.round(layout.width) * Math.round(layout.height)
   const budgeted = Math.sqrt(mobileBrowserFrameAreaBudget() / viewportArea)
-  return Math.max(1, Math.min(MOBILE_VIEW_DEVICE_SCALE_FACTOR, Math.floor(budgeted * 100) / 100))
+  return Math.max(1, Math.min(maxScale, Math.floor(budgeted * 100) / 100))
 }
 
-/** Web sibling: the same request, with the mobile view's density held inside the frame cap. */
+/** Web sibling: the same request, with pane-sized views held inside the 640 KiB bridge frame cap. */
 export function buildMobileBrowserScreencastRequest(
   layout: BrowserStreamLayout | null,
   pixelRatio: number,
-  viewMode: MobileBrowserViewMode = 'web'
+  viewMode: MobileBrowserViewMode = 'web',
+  windowSize: BrowserStreamLayout | null = null
 ): MobileBrowserScreencastRequest | null {
+  const sizeDesktopToPane = viewMode === 'web' && shouldSizeDesktopBrowserToPane(layout, windowSize)
+  const sizesViewportToPane = viewMode === 'mobile' || sizeDesktopToPane
+  const desiredScale = desiredPaneDeviceScaleFactor(pixelRatio, viewMode)
   return assembleMobileBrowserScreencastRequest(
     layout,
     pixelRatio,
     viewMode,
-    viewMode === 'mobile'
-      ? budgetedMobileViewDeviceScaleFactor(layout)
-      : MOBILE_VIEW_DEVICE_SCALE_FACTOR
+    sizesViewportToPane ? budgetedMobileViewDeviceScaleFactor(layout, desiredScale) : desiredScale,
+    {
+      sizeDesktopToPane,
+      frameAreaBudget: sizesViewportToPane ? mobileBrowserFrameAreaBudget() : undefined
+    }
   )
 }

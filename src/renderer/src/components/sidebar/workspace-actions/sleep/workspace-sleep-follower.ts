@@ -9,6 +9,7 @@ import {
   markWorktreeSleepIntent,
   withWorktreeSleepTeardown
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
+import { noteWorkspaceSleepStarted } from '@/lib/workspace/sleep/workspace-sleep-cause'
 import { preserveSidebarWorktreePosition } from './sleep-worktree-sidebar-position'
 import { markWorktreeTabsForActivationSpawn } from '@/store/slices/tabs/worktree-terminal-tab-respawn'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
@@ -52,6 +53,7 @@ export function followWorkspaceSleep(
     return
   }
   if (notice.phase === 'started') {
+    noteWorkspaceSleepStarted(worktreeId, notice.projectMovePauseId !== undefined)
     const previous = followed.get(worktreeId)
     previous?.stopWatchingReopen()
     previous?.settle({ failed: true, stoppedPtyIds: [] })

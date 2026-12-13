@@ -102,8 +102,8 @@ function relativePathInsideRealRoot(root: string, path: string): string | null {
   return realFile === null ? null : relativePathInsideRoot(realRoot, realFile)
 }
 
-// `./` and `.\` (PowerShell completion) are cwd-relative; the runtime rejects `.` segments.
-const CWD_RELATIVE_PREFIX = /^\.(?:[\\/]|$)/
+// `./`, `../` and `.\` (PowerShell completion) are cwd-relative; the runtime rejects `.` and `..` segments.
+const CWD_RELATIVE_PREFIX = /^\.\.?(?:[\\/]|$)/
 
 export async function resolveFilePath(
   ctx: HandlerContext,
@@ -145,7 +145,8 @@ export async function resolveFilePath(
   if (relativePath === '') {
     throw worktreeRootTargetError()
   }
-  if (relativePath === null && !absolute) {
+  // A leading ../ resolves from cwd but must stay in the selected worktree.
+  if (relativePath === null && (!absolute || /^\.\.(?:[\\/]|$)/.test(typedPath))) {
     throw new RuntimeClientError(
       'invalid_argument',
       `That relative path is outside the selected worktree (${rootPath}).`,

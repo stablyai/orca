@@ -328,6 +328,23 @@ describe('durable workspace botOwner (step 1)', () => {
     expect(revealOwners.has(getWorktreeHostIdentity(humanRow))).toBe(false)
   })
 
+  it('keeps the dispatch task and run on a new top-level worker create from a bot home', async () => {
+    const { store } = makeInMemoryStore()
+    const folder = makeFolder(HOME_NOVA)
+    const controller = new BotWorktreeLineageController({
+      getStore: () => store,
+      getDb: () => null,
+      resolveWorkspace: async () => ({ kind: 'folder', folder, hostId: 'local' }),
+      showTerminal: async () => ({ worktreeId: `folder:${HOME_NOVA}` }),
+      getSessionWorkspaceKey: async () => `folder:${HOME_NOVA}`
+    })
+    vi.spyOn(controller, 'readStoreInstallationId').mockResolvedValue(INST_ALPHA)
+    const dispatch = { taskId: 'task-1', orchestrationRunId: 'run-1' }
+    const create = { noParent: true, callerTerminalHandle: 'term', orchestrationContext: dispatch }
+    const res = await controller.resolveCreate(create)
+    expect(res).toMatchObject({ parent: { workspaceKey: `folder:${HOME_NOVA}` }, ...dispatch })
+  })
+
   it('stamps the acting member bot on a group-home create and never stamps a human workspace', async () => {
     const humanId = 'repo-demo::/work/wt-human-own'
     const { store } = makeInMemoryStore({ metas: { [humanId]: makeMeta(humanId) } })

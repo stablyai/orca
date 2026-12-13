@@ -9,6 +9,10 @@ const DSH_AUTH_PATTERN =
 
 const DSH_ERROR_PREFIX = /^(?:Internal error:\s*)?(?:turn failed:\s*)?(?:Invalid params:\s*)?/i
 
+// DSH's fatal MCP startup rejection; its other `mcp-client(<name>): …` rejections are not connection failures.
+const DSH_MCP_CLIENT_FAILURE =
+  /^[ \t]*mcp-client\(([^()\n]+)\): initial connection or tool synchronization failed/m
+
 function parseDshModelTuple(wireId: string): readonly [string, string] | null {
   if (!wireId.startsWith('[')) {
     return null
@@ -93,9 +97,13 @@ function dshErrorMessage(error: AcpAgentError): string {
   return [error.message, acpErrorDataWords(error.data)].filter(Boolean).join(': ')
 }
 
+function dshErrorDetail(error: AcpAgentError): string {
+  return dshErrorMessage(error).replace(DSH_ERROR_PREFIX, '').trim()
+}
+
 export const DSH_ACP_DIALECT: AcpDialect = {
   // DSH advertises model-specific reasoning_effort options and uses '' for Provider default.
-  probesModelEfforts: true,
+  probesModelEfforts: 'eager',
   wireEffortValue: {
     toOrca: (value) => (value === '' ? DSH_PROVIDER_DEFAULT_EFFORT : value),
     toWire: (value) => (value === DSH_PROVIDER_DEFAULT_EFFORT ? '' : value)
@@ -108,8 +116,7 @@ export const DSH_ACP_DIALECT: AcpDialect = {
   reopenRefusedKeepSession: (error) => /session is already active/i.test(dshErrorMessage(error)),
   sessionLost: (error) => /unknown session:/i.test(dshErrorMessage(error)),
   authenticationRequired: (error) => DSH_AUTH_PATTERN.test(dshErrorMessage(error)),
-  promptErrorDetail: (error) => {
-    const cleaned = dshErrorMessage(error).replace(DSH_ERROR_PREFIX, '').trim()
-    return cleaned || undefined
-  }
+  // Only the rejection itself: a non-fatal server's warning reaches stderr, never this reply.
+  startupMcpServerFailure: (error) => DSH_MCP_CLIENT_FAILURE.exec(dshErrorDetail(error))?.[1],
+  promptErrorDetail: (error) => dshErrorDetail(error) || undefined
 }

@@ -17,7 +17,10 @@ const ensureRunning = vi.fn(async () => {
   throw new Error('stop after cleanup')
 })
 const cleanupDaemonForProtocol = vi.fn()
-const shutdownLazyRelayClient = vi.fn(async () => {})
+const primaryRelayClient = { name: 'primary' }
+const lazyRelayClient = { name: 'lazy' }
+const shutdownLazyRelayClient = vi.fn(async () => lazyRelayClient)
+const stoppedRelayHosts: unknown[] = []
 
 vi.mock('./daemon-provider-state', () => ({
   getDaemonSpawner: () => ({
@@ -26,7 +29,14 @@ vi.mock('./daemon-provider-state', () => ({
     ensureRunning
   }),
   getDaemonProvider: () => adapter,
+  getProviderRelayHostClient: () => primaryRelayClient,
   replaceDaemonProvider: () => {}
+}))
+vi.mock('../../../provider-relay/provider-relay-channel', () => ({
+  providerRelayChannelBound: () => true,
+  providerRelayChannel: (client: unknown) => ({
+    hostStopped: () => stoppedRelayHosts.push(client)
+  })
 }))
 vi.mock('../../launch/daemon-launch-paths', () => ({
   getDaemonRuntimeDir: () => '/runtime',
@@ -51,6 +61,7 @@ vi.mock('../../launch/daemon-protocol-cleanup', () => ({
 describe('daemon restart', () => {
   beforeEach(() => {
     exits.length = 0
+    stoppedRelayHosts.length = 0
     vi.clearAllMocks()
   })
 
@@ -77,6 +88,14 @@ describe('daemon restart', () => {
     expect(cleanupDaemonForProtocol).toHaveBeenCalledWith('/runtime/relay', PROTOCOL_VERSION)
   })
 
+  it('ends the relayed agents of each daemon it stopped, whose relayExit cannot come', async () => {
+    cleanupDaemonForProtocol.mockResolvedValue({ cleaned: true, killedCount: 0 })
+    await expect(restartDaemon()).rejects.toThrow('stop after cleanup')
+    expect(stoppedRelayHosts).toHaveLength(2)
+    expect(stoppedRelayHosts[0]).toBe(primaryRelayClient)
+    expect(stoppedRelayHosts[1]).toBe(lazyRelayClient)
+  })
+
   it('still relaunches the terminal daemon when the relay daemon will not stop', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     cleanupDaemonForProtocol.mockImplementation(async (dir: string) => {
@@ -87,6 +106,9 @@ describe('daemon restart', () => {
     })
     await expect(restartDaemon()).rejects.toThrow('stop after cleanup')
     expect(ensureRunning).toHaveBeenCalledTimes(1)
+    // Agents on a relay daemon that may still run are not counted as ended.
+    expect(stoppedRelayHosts).toHaveLength(1)
+    expect(stoppedRelayHosts[0]).toBe(primaryRelayClient)
     warn.mockRestore()
   })
 })

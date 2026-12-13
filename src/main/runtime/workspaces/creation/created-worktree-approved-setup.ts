@@ -9,7 +9,7 @@ import {
   getDefaultTabsLaunch,
   getEffectiveHooksFromConfig
 } from '../../../workspace-hooks/effective-hook-config'
-import { loadHooks } from '../../../workspace-hooks/hooks'
+import { loadHooksAsync } from '../../../workspace-hooks/hooks'
 import {
   checkCreatedWorktreeSetupTrust,
   defaultTabsWithCommands
@@ -59,7 +59,7 @@ export async function runApprovedCreatedWorktreeSetup(
   if (!repo || !hooksRoot || (isFolderRepo(repo) && !isRepoOnCatalogHost(repo))) {
     return { status: 'not_configured' }
   }
-  const yamlHooks = scopeHooksToRepoKind(repo, loadHooks(hooksRoot))
+  const yamlHooks = scopeHooksToRepoKind(repo, await loadHooksAsync(hooksRoot))
   const mismatch = checkCreatedWorktreeSetupTrust(repo, yamlHooks, 'run', { approvedSetupHash })
   if (mismatch) {
     return { status: 'mismatch', setupTrustMismatch: mismatch }

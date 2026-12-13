@@ -1,7 +1,7 @@
 // Main pumps client-local attachment bytes into the paired server store; the renderer receives only server paths.
 
 import { randomUUID } from 'node:crypto'
-import { basename } from 'node:path'
+import type { CopyTranslate } from '../../../shared/i18n/english-translate'
 import { lstat } from '../../filesystem/asar-transparent-fs'
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
@@ -32,11 +32,11 @@ import {
 } from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
 import { stageOneSourceForRuntimeUpload } from '../filesystem/imports/filesystem-runtime-upload-staging'
 import { streamExternalFileSlices } from '../runtime-transfers/runtime-upload-file-stream'
-import { formatByteCeiling } from '../runtime-transfers/runtime-import-limits'
 import {
   ATTACHMENT_STREAM_FRAME_BYTES,
   ATTACHMENT_STREAM_WINDOW_FRAMES
 } from '../../../shared/agent-session/agent-session-attachment-upload-stream'
+import { uploadOverLimitMessage } from './agent-session-attachment-upload-copy'
 import {
   streamAgentSessionAttachmentUpload,
   type AttachmentUploadBody
@@ -58,6 +58,7 @@ const isDirectory = (path: string): Promise<boolean> =>
 type UploadContext = AgentSessionAttachmentUploadTarget & {
   userDataPath: string
   signal?: AbortSignal
+  translate?: CopyTranslate
   onProgress?: (progress: { sourcePath: string; sentBytes: number; totalBytes: number }) => void
 }
 
@@ -229,12 +230,13 @@ export async function uploadPasteToAgentSessionAttachments(
   runtimeEnvironmentId: string,
   userDataPath: string,
   buffer: Buffer,
-  name: string = agentSessionPastedImageName(Date.now(), randomUUID())
+  name: string = agentSessionPastedImageName(Date.now(), randomUUID()),
+  translate?: CopyTranslate
 ): Promise<string> {
   const environmentId = await resolveAttachmentEnvironmentId(userDataPath, runtimeEnvironmentId)
   return (
     await uploadBufferToAgentSessionAttachments(
-      { ...target, environmentId, userDataPath },
+      { ...target, environmentId, userDataPath, translate },
       name,
       buffer
     )
@@ -276,7 +278,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
         return () => result.skipped.push({ sourcePath, reason: 'unsupported', sourceIndex })
       }
       if (entry.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-        const reason = `'${basename(sourcePath)}' is ${formatByteCeiling(entry.byteLength)}, over the ${formatByteCeiling(AGENT_SESSION_ATTACHMENT_MAX_BYTES)} chat attachment limit`
+        const reason = uploadOverLimitMessage(sourcePath, entry.byteLength, context.translate)
         return () => result.failed.push({ sourcePath, reason, sourceIndex })
       }
       try {

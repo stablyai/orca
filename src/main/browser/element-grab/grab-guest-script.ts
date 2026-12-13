@@ -11,12 +11,11 @@ import { GRAB_GUEST_REACT_SCRIPT } from './grab-guest-react-script'
  * Every later picker action (await a pick, read the hover, place the label, tear down) goes through
  * that control, which only the isolated preload holds; nothing is reachable from page globals.
  */
-export const GRAB_GUEST_ARM_SCRIPT = [
-  GRAB_GUEST_FOUNDATION_SCRIPT,
-  COMPOSED_TREE_SCRIPT,
-  BROWSER_PICKER_FRAME_DOM_SCRIPT,
-  GRAB_GUEST_CONTENT_SCRIPT,
-  GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT,
-  GRAB_GUEST_REACT_SCRIPT,
+export const GRAB_GUEST_ARM_SCRIPT =
+  GRAB_GUEST_FOUNDATION_SCRIPT +
+  COMPOSED_TREE_SCRIPT +
+  BROWSER_PICKER_FRAME_DOM_SCRIPT +
+  GRAB_GUEST_CONTENT_SCRIPT +
+  GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT +
+  GRAB_GUEST_REACT_SCRIPT +
   GRAB_GUEST_OVERLAY_SCRIPT
-].join('')

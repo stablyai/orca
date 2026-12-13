@@ -20,8 +20,17 @@ import {
   MobileMediaHostOutdatedError,
   type MobileMediaSink
 } from './mobile-file-media-download'
+import {
+  openMobileFileMediaRangeSource,
+  type MobileMediaRangeSource
+} from './mobile-file-media-range-source'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { createMobileMediaSink } from './mobile-media-preview-cache'
+import {
+  isProgressiveMp4Candidate,
+  prepareProgressiveMp4Stream,
+  type MobileProgressiveMediaStream
+} from './mobile-progressive-media-source'
 import { MobileMediaPlayback } from './MobileMediaPlayback'
 import { MobileDocumentPreview } from './MobileDocumentPreview'
 import { MobilePanZoomImage } from './presentation/MobilePanZoomImage'
@@ -36,6 +45,7 @@ const MOBILE_LARGE_IMAGE_MAX_BYTES = 25 * 1024 * 1024
 
 type State =
   | { uri: string }
+  | { stream: MobileProgressiveMediaStream }
   | { error: string }
   // The host is too old to send media to a phone; retrying can't help.
   | { hostOutdated: true }
@@ -46,7 +56,8 @@ type Props = {
   title: string
   refreshTerminalArtifactSource?: (
     source: MobileTerminalArtifactPreviewSource,
-    refusal: RpcFailure['error']
+    refusal: RpcFailure['error'],
+    signal?: AbortSignal
   ) => Promise<MobileTerminalArtifactPreviewSource | null>
 }
 
@@ -81,24 +92,129 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
   const mediaKey = mobileFileMediaIdentityKey(media)
   const [state, setState] = useState<State>({ bytes: 0, total: 0 })
   const [attempt, setAttempt] = useState(0)
+  const [fullDownloadKey, setFullDownloadKey] = useState<string | null>(null)
+  const fallbackSeedRef = useRef<{
+    key: string
+    client: MobileFilePreviewRpcSender
+    source: MobileMediaRangeSource
+    chunk0: Uint8Array
+  } | null>(null)
+  const forceFullDownload = fullDownloadKey === mediaKey
   useEffect(() => {
     const controller = new AbortController()
     let sink: MobileMediaSink | null = null
+    let activeStream: MobileProgressiveMediaStream | null = null
     setState({ bytes: 0, total: 0 })
     if (client) {
       void (async () => {
         try {
-          const activeMedia = mediaRef.current
+          const buildTarget = () => {
+            const current = mediaRef.current
+            return current.source === 'terminalArtifact'
+              ? { source: 'terminalArtifact' as const, artifact: current.artifact }
+              : { worktreeId: current.worktreeId, relativePath: current.relativePath }
+          }
+          const refreshArtifact = async (
+            source: MobileTerminalArtifactPreviewSource,
+            refusal: RpcFailure['error'],
+            refreshSignal?: AbortSignal
+          ) => {
+            const refreshed = refreshRef.current
+              ? await refreshRef.current(source, refusal, refreshSignal)
+              : null
+            if (
+              refreshed &&
+              !refreshSignal?.aborted &&
+              !controller.signal.aborted &&
+              mediaRef.current.source === 'terminalArtifact'
+            ) {
+              mediaRef.current = { ...mediaRef.current, artifact: refreshed }
+            }
+            return refreshed
+          }
+          const completeFromRangeSource = async (
+            source: MobileMediaRangeSource,
+            initialChunk0?: Uint8Array
+          ) => {
+            sink = createMobileMediaSink(mediaPath, mimeType)
+            const uri = await source.downloadAll(
+              sink,
+              controller.signal,
+              (bytes, total) => setState({ bytes, total }),
+              initialChunk0
+            )
+            if (!controller.signal.aborted) {
+              setState({ uri })
+            }
+          }
+          if (!forceFullDownload && !isImage && isProgressiveMp4Candidate(mimeType)) {
+            const rangeSource = await openMobileFileMediaRangeSource(
+              client,
+              buildTarget(),
+              controller.signal,
+              refreshArtifact
+            )
+            if (!controller.signal.aborted) {
+              setState({ bytes: 0, total: rangeSource.size })
+            }
+            let chunk0: Uint8Array | undefined
+            let stream: MobileProgressiveMediaStream | null = null
+            if (rangeSource.size > rangeSource.chunkSize * 2) {
+              try {
+                chunk0 = await rangeSource.readChunk(0, rangeSource.chunkSize, controller.signal)
+                if (!controller.signal.aborted) {
+                  setState({ bytes: chunk0.byteLength, total: rangeSource.size })
+                }
+                stream = await prepareProgressiveMp4Stream({
+                  fileSize: rangeSource.size,
+                  chunkSize: rangeSource.chunkSize,
+                  initialChunk0: chunk0,
+                  readChunk: rangeSource.readChunk,
+                  signal: controller.signal
+                })
+              } catch (probeError: unknown) {
+                const msg = probeError instanceof Error ? probeError.message : ''
+                if (
+                  controller.signal.aborted ||
+                  probeError instanceof MobileMediaHostOutdatedError ||
+                  msg.includes('changed')
+                ) {
+                  throw probeError
+                }
+                // Transient probe failure: fall through to downloadAll reusing stat (and chunk 0 if read).
+                stream = null
+              }
+            }
+            if (controller.signal.aborted) {
+              stream?.dispose()
+              return
+            }
+            if (stream) {
+              fallbackSeedRef.current = {
+                key: mediaKey,
+                client,
+                source: rangeSource,
+                chunk0: chunk0!
+              }
+              activeStream = stream
+              setState({ stream })
+              return
+            }
+            await completeFromRangeSource(rangeSource, chunk0)
+            return
+          }
+          const seed = fallbackSeedRef.current
+          fallbackSeedRef.current = null
+          if (forceFullDownload && seed && seed.key === mediaKey && seed.client === client) {
+            await completeFromRangeSource(seed.source, seed.chunk0)
+            return
+          }
           sink = createMobileMediaSink(mediaPath, mimeType)
           const header: Uint8Array[] = []
           let headerBytes = 0
-          const target =
-            activeMedia.source === 'terminalArtifact'
-              ? { source: 'terminalArtifact' as const, artifact: activeMedia.artifact }
-              : { worktreeId: activeMedia.worktreeId, relativePath: activeMedia.relativePath }
           const uri = await downloadMobileFileMedia(
             client,
-            target,
+            buildTarget(),
             sink,
             controller.signal,
             (bytes, total) => setState({ bytes, total }),
@@ -127,21 +243,15 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
                     }
                   }
                 : {}),
-              refreshTerminalArtifactSource: async (source, refusal) => {
-                const refreshed = refreshRef.current
-                  ? await refreshRef.current(source, refusal)
-                  : null
-                if (refreshed && mediaRef.current.source === 'terminalArtifact') {
-                  mediaRef.current = { ...mediaRef.current, artifact: refreshed }
-                }
-                return refreshed
-              }
+              refreshTerminalArtifactSource: refreshArtifact
             }
           )
           if (!controller.signal.aborted) {
             setState({ uri })
           }
         } catch (error) {
+          sink?.dispose()
+          sink = null
           if (!controller.signal.aborted && error instanceof MobileMediaHostOutdatedError) {
             setState({ hostOutdated: true })
           } else if (!controller.signal.aborted) {
@@ -157,14 +267,27 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
     }
     return () => {
       controller.abort()
+      activeStream?.dispose()
       sink?.dispose()
     }
-  }, [client, mediaKey, mediaPath, mimeType, isImage, attempt])
+  }, [client, forceFullDownload, mediaKey, mediaPath, mimeType, isImage, attempt])
   if (!client) {
     return (
       <View style={styles.state}>
         <Text style={styles.stateText}>{t('common.waitingForHost', 'Waiting for host…')}</Text>
       </View>
+    )
+  }
+  if ('stream' in state) {
+    return (
+      <MobileMediaPlayback
+        key={`stream-${mediaKey}-${attempt}`}
+        stream={state.stream}
+        mimeType={mimeType}
+        title={title}
+        onStreamFallback={() => setFullDownloadKey(mediaKey)}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
     )
   }
   if ('uri' in state) {

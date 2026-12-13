@@ -3,6 +3,11 @@ import { AGENT_HOOK_TARGETS } from '../../agent-hook-listener/configuration/agen
 import { ERRNO_CODE_PATTERN } from '../../errors/errno-code'
 import { errorClassSchema, settingsChangedKeySchema } from './telemetry-property-schemas'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { RUST_NATIVE_DAEMON_LAUNCH_DETAILS } from './rust-native-daemon-launch-details'
+export {
+  RUST_NATIVE_DAEMON_LAUNCH_DETAILS,
+  type RustNativeDaemonLaunchDetail
+} from './rust-native-daemon-launch-details'
 
 // Enum-only start-failure signals diagnose fleet outages without sending raw stderr (v1.4.129-rc.1).
 export const daemonStartFailedSchema = lazyZodSchema(() =>
@@ -139,16 +144,60 @@ export const codexServerLaunchedSchema = lazyZodSchema(() =>
     .strict()
 )
 
+export const CODEX_PROBLEM_VERSION_PATTERN = /^\d{1,4}\.\d{1,4}\.\d{1,6}(?![\s\S])/
+
 export const codexSharedServerProblemSchema = lazyZodSchema(() =>
   z
     .object({
       reason: z.enum([
         'join_failed',
         'crashed',
+        'protocol_failure',
         'hang_retired',
         'stop_unproven',
         'system_home_refused'
-      ])
+      ]),
+      stage: z
+        .enum([
+          'spawn',
+          'initialize',
+          'exited_before_join',
+          'announce',
+          'fresh_start',
+          'other_join',
+          'open_unanswered',
+          'turn_start_unanswered',
+          'request_silent',
+          'running',
+          'stop'
+        ])
+        .optional(),
+      error_class: z
+        .enum([
+          'timeout',
+          'executable_missing',
+          'spawn_other',
+          'exit_code',
+          'signal',
+          'protocol',
+          'stdin_closed',
+          'relay_lost',
+          'journal',
+          'other'
+        ])
+        .optional(),
+      exit_signal: z
+        .enum(['SIGKILL', 'SIGTERM', 'SIGSEGV', 'SIGABRT', 'SIGBUS', 'other', 'none'])
+        .optional(),
+      codex_version: z
+        .union([z.string().regex(CODEX_PROBLEM_VERSION_PATTERN), z.literal('unknown')])
+        .optional(),
+      auth_mode: z.enum(['chatgpt', 'api_key', 'other', 'unknown']).optional(),
+      relayed: z.boolean().optional(),
+      server_age: z.enum(['lt_15s', 'lt_1m', 'lt_10m', 'lt_1h', 'ge_1h']).optional(),
+      chats_on_server: z.enum(['1', '2', '3_5', '6_plus']).optional(),
+      reader_paused: z.boolean().optional(),
+      fallback: z.enum(['none', 'succeeded', 'failed']).optional()
     })
     .strict()
 )
@@ -207,7 +256,8 @@ export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>
         'startup_timeout',
         'handover_failed',
         'disabled_after_failure'
-      ])
+      ]),
+      detail: z.enum(RUST_NATIVE_DAEMON_LAUNCH_DETAILS).optional()
     })
     .strict()
 )
