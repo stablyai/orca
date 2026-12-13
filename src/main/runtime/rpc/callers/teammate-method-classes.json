@@ -863,6 +863,7 @@
     "bots.tidyUp.undo",
     "bots.upNext.seen",
     "bots.upNext.unseen",
+    "bots.usage",
     "bots.work.forget",
     "bots.work.list",
     "browser.extensionList",
