@@ -5,7 +5,10 @@ import type {
   AiVaultSessionDeleteRemoval,
   AiVaultSessionDeleteWitness
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
+import {
+  isPathInsideOrEqual,
+  normalizeRuntimePathForComparison
+} from '../../../shared/file-access/cross-platform-path'
 import { isAntigravityChunkFileName } from '../scanners/antigravity/session-scanner-antigravity-paths'
 import {
   validateAiVaultSessionDeleteTarget,
@@ -179,7 +182,14 @@ async function inspectLocalRemoval(
         return pending
       })
     )
-    if (!realRoots.some((root) => isPathInsideOrEqual(root, realResolvedPath))) {
+    const withinAllowedRoot = realRoots.some(
+      (root) =>
+        isPathInsideOrEqual(root, realResolvedPath) &&
+        (removal.kind !== 'directory' ||
+          normalizeRuntimePathForComparison(realResolvedPath) !==
+            normalizeRuntimePathForComparison(root))
+    )
+    if (!withinAllowedRoot) {
       return 'path-outside-known-roots'
     }
   }

@@ -1,20 +1,29 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { makeTestBot } from '../../shared/bots/bot.test-fixture'
+import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
+import { loadAcpLaunchMcpInputs } from '../acp/launch/acp-structured-launch-mcp'
 import {
   diffProjectBoundBotMcpScopes,
   listProjectBoundBotHomeKeys,
   resolveBotMcpWorkspaceKey,
   snapshotProjectBoundBotMcpScopes
 } from '../bots/bot-project-session-context'
-import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 import { useBotToolCredentialsRoot } from '../bots/bot-tool-credentials'
 import { changeBotToolEntries, writeBotToolServers } from '../bots/bot-tools-file'
+import { mcpAgentFileEntry, mcpAgentFileEntryName } from './agent-files/mcp-agent-file-entry'
 import { setMcpServerAgentEnabled } from './mcp-host-list'
 import { mcpServerConnection } from './mcp-server-connection'
-import { deliverHostMcpServers, sessionHostMcpDelivered } from './session-host-mcp-delivery'
+import { initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
+import { withKnownSessionMcpServers } from './session-mcp-at-rest'
+import {
+  deliverHostMcpServers,
+  deliverHostMcpServersBesideConfig,
+  sessionHostMcpDelivered
+} from './session-host-mcp-delivery'
 import {
   createSessionLaunchedToolsStore,
   sessionHostMcpChanges,
@@ -54,8 +63,7 @@ const notion = { name: 'notion', command: 'npx', args: ['host-notion'] }
 const sentry = { name: 'sentry', url: 'https://mcp.sentry.dev/mcp', credential: 'cred-sentry-1' }
 
 /** A host list: linear off for Codex, postgres only in repo-1, notion and sentry everywhere. */
-async function hostList(): Promise<string> {
-  const folder = tempDir('mcp-host-list-')
+async function hostList(folder = tempDir('mcp-host-list-')): Promise<string> {
   await changeBotToolEntries(folder, () => [
     { server: linear, extras: { id: 'id-linear-1', agentsOff: ['codex'] } },
     {
@@ -465,5 +473,221 @@ describe('the MCP servers a chat launches with', () => {
     await changeBotToolEntries(emptyFolder, () => [{ server: linear, extras: { id: 'id-new-1' } }])
     expect(sessionLaunchToolsOutdated(recentEmpty!)).toBe(true)
     expect(await sessionLaunchToolsChanged(recentEmpty!, undefined)).toBe(true)
+  })
+
+  it('excludes disabled and tool-restricted synced bridge aliases under directBridgedMcp while keeping non-direct behavior', async () => {
+    const root = tempDir('mcp-direct-bridged-')
+    const userDataPath = join(root, 'orca-data')
+    const hostFolder = await hostList(join(userDataPath, 'mcp-servers'))
+    const chatHome = join(root, 'antigravity-agy-chat')
+    mkdirSync(join(chatHome, 'config'), { recursive: true })
+    setAppEnvironment({
+      getPath: () => userDataPath,
+      getAppPath: () => userDataPath,
+      getVersion: () => '0.0.0',
+      isPackaged: () => true,
+      getCliLauncherPath: () => null,
+      onWillQuit: () => {},
+      exit: () => {},
+      getAppMetrics: () => []
+    })
+    initOrcaProfilePaths()
+
+    const bridge = (id: string) =>
+      mcpAgentFileEntry(
+        { userDataPath, launcher: '/usr/local/bin/orca' },
+        id,
+        'antigravity',
+        'linux'
+      )
+    writeFileSync(
+      join(chatHome, 'config', 'mcp_config.json'),
+      JSON.stringify({
+        mcpServers: {
+          [mcpAgentFileEntryName('linear', userDataPath)]: {
+            ...bridge('id-linear-1'),
+            disabledTools: []
+          },
+          [mcpAgentFileEntryName('notion', userDataPath)]: {
+            ...bridge('id-notion-1'),
+            disabledTools: ['delete_file']
+          },
+          [mcpAgentFileEntryName('sentry', userDataPath)]: {
+            ...bridge('id-sentry-1'),
+            enabledTools: []
+          },
+          [mcpAgentFileEntryName('postgres', userDataPath)]: {
+            ...bridge('id-postgres-1'),
+            disabled: true
+          }
+        }
+      })
+    )
+
+    const { tools } = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', 'repo-1::/work/orca'),
+      '/work/orca',
+      { relay, hostFolder }
+    )
+    const direct = await loadAcpLaunchMcpInputs(
+      { agent: 'antigravity', directBridgedMcp: true },
+      {
+        readOnly: null,
+        record: { sessionId: 'agy-direct-1' },
+        toolServers: async () => tools
+      },
+      {
+        cwd: '/work/orca',
+        env: { GEMINI_HOME: chatHome },
+        envToDelete: [],
+        inherited: {},
+        launchedVersion: '1.6.0'
+      }
+    )
+    expect(direct.tools.servers.map((server) => server.name)).toEqual(['linear'])
+    expect(sessionHostMcpDelivered('agy-direct-1')).toEqual(new Set(['linear']))
+
+    const trayLaunch = (running: boolean) => ({
+      sessionId: 'agy-direct-1',
+      agent: 'antigravity',
+      workspaceId: 'repo-1::/work/orca',
+      cwd: async () => '/work/orca',
+      accountHome: { variable: 'GEMINI_HOME', path: chatHome },
+      running,
+      manages: false
+    })
+    const summarize = (result: Awaited<ReturnType<typeof withKnownSessionMcpServers>>) =>
+      'servers' in result
+        ? result.servers?.map(({ name, source, status }) => ({ name, source, status }))
+        : undefined
+    const atRest = await withKnownSessionMcpServers({ status: 'unsupported' }, trayLaunch(false))
+    expect(atRest.status).toBe('not-running')
+    expect(summarize(atRest)).toEqual([
+      { name: 'linear', source: 'orca', status: 'not-started' },
+      { name: 'postgres', source: 'orca', status: 'disabled' },
+      { name: 'notion', source: 'orca', status: 'not-started' },
+      { name: 'sentry', source: 'orca', status: 'not-started' }
+    ])
+    const running = await withKnownSessionMcpServers({ status: 'unsupported' }, trayLaunch(true))
+    expect(running.status).toBe('ok')
+    expect(summarize(running)).toEqual([
+      { name: 'linear', source: 'orca', status: 'unreported' },
+      { name: 'postgres', source: 'orca', status: 'disabled' },
+      { name: 'notion', source: 'orca', status: 'unreported' },
+      { name: 'sentry', source: 'orca', status: 'unreported' }
+    ])
+
+    const nonDirect = await deliverHostMcpServersBesideConfig(
+      { record: { sessionId: 'agy-non-direct-1' }, toolServers: async () => tools },
+      'antigravity',
+      { env: { GEMINI_HOME: chatHome }, cwd: '/work/orca', directBridged: false }
+    )
+    expect(nonDirect.servers.map((server) => server.name)).toEqual([])
+    expect(sessionHostMcpDelivered('agy-non-direct-1')).toEqual(
+      new Set(['linear', 'notion', 'sentry', 'postgres'])
+    )
+  })
+
+  it('marks hostMcpConfigAbsent only when the non-bot host config file and .orca folder are absent', async () => {
+    const neverConfigured = tempDir('mcp-host-absent-')
+    const workspace = tempDir('mcp-workspace-')
+    const absent = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', `repo-1::${workspace}`),
+      workspace,
+      {
+        relay,
+        hostFolder: neverConfigured
+      }
+    )
+    expect(absent.tools.hostMcpConfigAbsent).toBe(true)
+
+    const bot = await sessionMcpLaunchTools(
+      makeTestBot({ id: 'bot-1', hostMcpServers: false }),
+      session('antigravity', 'folder:bot-1'),
+      tempDir('mcp-bot-home-'),
+      { relay, hostFolder: neverConfigured }
+    )
+    expect(bot.tools.hostMcpConfigAbsent).toBe(false)
+
+    // Once servers were configured and later cleared, bot-tools.json stays on disk -> fail closed.
+    const cleared = tempDir('mcp-host-cleared-')
+    await writeBotToolServers(cleared, [])
+    const afterClear = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', `repo-1::${workspace}`),
+      workspace,
+      { relay, hostFolder: cleared }
+    )
+    expect(afterClear.tools.hostMcpConfigAbsent).toBe(false)
+
+    // Even if bot-tools.json was manually deleted, the .orca folder remains -> fail closed.
+    const deletedFile = tempDir('mcp-host-deleted-file-')
+    mkdirSync(join(deletedFile, '.orca'), { recursive: true })
+    const afterDelete = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', `repo-1::${workspace}`),
+      workspace,
+      { relay, hostFolder: deletedFile }
+    )
+    expect(afterDelete.tools.hostMcpConfigAbsent).toBe(false)
+
+    // An unreachable host parent, missing launch folder, or workspace with bot-tools.json fails closed.
+    const unreachable = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', `repo-1::${workspace}`),
+      workspace,
+      { relay, hostFolder: join(neverConfigured, 'missing-parent', 'mcp-servers') }
+    )
+    expect(unreachable.tools.hostMcpConfigAbsent).toBe(false)
+
+    const missingLaunch = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', 'repo-1::/missing'),
+      join(neverConfigured, 'missing-workspace'),
+      { relay, hostFolder: neverConfigured }
+    )
+    expect(missingLaunch.tools.hostMcpConfigAbsent).toBe(false)
+
+    const orphanedBotFolder = tempDir('mcp-orphaned-bot-')
+    await writeBotToolServers(orphanedBotFolder, [])
+    const orphanedBot = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', `folder:${orphanedBotFolder}`),
+      orphanedBotFolder,
+      { relay, hostFolder: neverConfigured }
+    )
+    expect(orphanedBot.tools.hostMcpConfigAbsent).toBe(false)
+
+    // A symlinked (including dangling) workspace `.orca` component fails closed.
+    const symlinkedWorkspace = tempDir('mcp-symlinked-orca-')
+    symlinkSync(
+      join(symlinkedWorkspace, 'missing-target'),
+      join(symlinkedWorkspace, '.orca'),
+      'junction'
+    )
+    const symlinked = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', `folder:${symlinkedWorkspace}`),
+      symlinkedWorkspace,
+      { relay, hostFolder: neverConfigured }
+    )
+    expect(symlinked.tools.hostMcpConfigAbsent).toBe(false)
+
+    // An unreadable or corrupt host list also fails closed.
+    const corrupt = tempDir('mcp-host-corrupt-')
+    mkdirSync(join(corrupt, '.orca'), { recursive: true })
+    writeFileSync(join(corrupt, '.orca', 'bot-tools.json'), '{not-json')
+    const failed = await sessionMcpLaunchTools(
+      null,
+      session('antigravity', `repo-1::${workspace}`),
+      workspace,
+      {
+        relay,
+        hostFolder: corrupt
+      }
+    )
+    expect(failed.tools.hostMcpConfigAbsent).toBe(false)
   })
 })

@@ -1,3 +1,4 @@
+import type { WorktreeBranchDeleteOutcome } from '../../shared/worktree/create-types'
 import {
   formatArchiveHookOverride,
   type ArchiveHookOverride,
@@ -11,6 +12,7 @@ type HookWarningResult = {
 }
 
 type PreservedBranchResult = {
+  branchDeleteOutcome?: WorktreeBranchDeleteOutcome
   preservedBranch?: {
     branchName: string
     reason?: 'detached-commits'
@@ -39,13 +41,19 @@ export function printHookWarning(result: HookWarningResult, json: boolean): void
 }
 
 export function printPreservedBranchWarning(result: PreservedBranchResult, json: boolean): void {
-  if (json || !result.preservedBranch) {
+  if (json) {
     return
   }
-  const { branchName, reason } = result.preservedBranch
-  console.error(
-    reason === 'detached-commits'
-      ? `warning: saved the workspace's unpushed commits on new local branch "${branchName}"`
-      : `warning: local branch "${branchName}" was kept because Git could not safely delete it`
-  )
+  if (result.preservedBranch) {
+    const { branchName, reason } = result.preservedBranch
+    console.error(
+      reason === 'detached-commits'
+        ? `warning: saved the workspace's unpushed commits on new local branch "${branchName}"`
+        : `warning: local branch "${branchName}" was kept because Git could not safely delete it`
+    )
+    return
+  }
+  if (result.branchDeleteOutcome === 'checked-out') {
+    console.error('warning: local branch was kept because it is checked out in another worktree')
+  }
 }

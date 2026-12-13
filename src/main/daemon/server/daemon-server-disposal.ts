@@ -42,15 +42,19 @@ export function createDaemonServerRequestRouter(deps: {
   })
 }
 
-export function buildDaemonHandoverContext(deps: {
-  host: TerminalHost
-  connections: DaemonClientConnections
-  admission: DaemonTerminalAdmission
-  relays: ProviderRelayHost
-  lifecycle: DaemonServerLifecycle
-  log: DaemonFileLog
-  endpoint: DaemonEndpointLifecycle
-}) {
+export function buildDaemonHandoverContext(
+  deps: {
+    host: TerminalHost
+    connections: DaemonClientConnections
+    admission: DaemonTerminalAdmission
+    relays: ProviderRelayHost
+    lifecycle: DaemonServerLifecycle
+    log: DaemonFileLog
+    endpoint: DaemonEndpointLifecycle
+    launchEndpoint: { socketPath: string; tokenPath: string }
+  },
+  automaticWork: DaemonAutomaticWorkGuard
+) {
   return {
     hostHandover: () => deps.host.getHandoverAccess(),
     connections: () => deps.connections,
@@ -59,8 +63,16 @@ export function buildDaemonHandoverContext(deps: {
     lifecycle: () => deps.lifecycle,
     log: () => deps.log,
     tokenPath: () => deps.endpoint.tokenPath,
-    rebindEndpoint: (p: { socketPath: string; tokenPath: string; pidPath?: string }) =>
-      deps.lifecycle.rebind(p, (accepted) => deps.connections.accept(accepted))
+    rebindEndpoint: async (p: { socketPath: string; tokenPath: string; pidPath?: string }) => {
+      const { socketPath: previousSocketPath, tokenPath: previousTokenPath } = deps.launchEndpoint
+      if (p.socketPath !== previousSocketPath || p.tokenPath !== previousTokenPath) {
+        deps.connections.setLaunchEndpointPaths(previousSocketPath, previousTokenPath)
+      }
+      await deps.lifecycle.rebind(p, (accepted) => deps.connections.accept(accepted))
+      if (p.pidPath) {
+        await automaticWork.rebindPidPath(p.pidPath)
+      }
+    }
   }
 }
 

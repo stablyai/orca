@@ -1,4 +1,5 @@
 import type { Prompt } from 'ssh2'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { SshConnectionCallbacks } from '../connection/ssh-connection-callbacks'
 
 // Route password challenges through cached-password auth; other MFA prompts require fresh human answers.
@@ -26,7 +27,7 @@ export function formatKeyboardInteractivePromptDetail(
     !trimmedInstructions || !trimmedPrompt
       ? trimmedInstructions || trimmedPrompt
       : `${trimmedInstructions}\n${trimmedPrompt}`
-  return detail.slice(0, PROMPT_DETAIL_MAX)
+  return sliceAtCodeUnitLimit(detail, PROMPT_DETAIL_MAX)
 }
 
 export type KeyboardInteractiveSession = {

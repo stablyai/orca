@@ -197,7 +197,7 @@ export function useMobileNativeChatComposerMenu(input: {
   }, [onSlashMenuDemand, slashOpen])
 
   const pick = (row: ComposerMenuRow): void => {
-    if (autocomplete.mode === 'none') {
+    if (autocomplete.mode === 'none' || (row.kind === 'skill' && row.unavailableReason)) {
       return
     }
     if (row.kind === 'command' && input.refuseCommand?.(row.token)) {
@@ -307,6 +307,13 @@ export function useMobileNativeChatComposerMenu(input: {
     skillToken,
     skillCount: skillTokens.size,
     rows,
+    submit: () => {
+      const row = rows.find((item) => !(item.kind === 'skill' && item.unavailableReason))
+      if (row) {
+        pick(row)
+      }
+      return rows.length > 0
+    },
     pick,
     openSlashMenu,
     openFileMenu,

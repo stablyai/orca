@@ -6,7 +6,7 @@ export type GetStatusOptions = GitRuntimeOptions & {
   reuseLineStats?: boolean
   /** Omit to hide the branch chip and skip its ranged diff. */
   branchLineTotalMergeBase?: string
-  /** Stop after this many entries and mark didHitLimit; defaults to DEFAULT_GIT_STATUS_LIMIT, 0 disables. */
+  /** Keep this many entries (plus up to as many staged and as many conflicted index rows past them) and mark didHitLimit; defaults to DEFAULT_GIT_STATUS_LIMIT, 0 disables. */
   limit?: number
   bypassEffectiveUpstreamNegativeCache?: boolean
   /** Hide real symlinks at Orca-shared paths; directory-only ignore rules cannot hide those links. */

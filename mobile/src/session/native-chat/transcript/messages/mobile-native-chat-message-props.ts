@@ -15,6 +15,8 @@ export type MobileNativeChatMessageProps = {
   fontScale?: number
   turnStatus?: NativeChatTurnStatus | null
   turnStatusAbove?: boolean
+  /** The live turn's line stands in for a bare "Working…" or "Waiting for <agent>…" live line under it, which is not drawn. */
+  turnStatusLive?: boolean
   turnExpanded?: boolean
   turnKey?: string
   /** The chat may rewind to this row, by desktop's `nativeChatRowOffersRewind`. */
@@ -39,6 +41,6 @@ export type MobileNativeChatMessageProps = {
   awaiting?: boolean
   userMessageOpen?: boolean
   onToggleUserMessage?: (messageId: string) => void
-  /** A group room draws one time line per turn; otherwise the time line always shows, so the row never shifts when copy appears. */
-  withoutMeta?: true
+  /** No copy and ⋯: a group room draws one time line per turn, and a chat only under a settled turn's last words. */
+  withoutMeta?: boolean
 }

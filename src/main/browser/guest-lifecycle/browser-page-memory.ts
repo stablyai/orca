@@ -1,4 +1,11 @@
 import { getBrowserPageIdleDiscard } from './browser-page-idle-discard'
+import { isDebuggerHeldOnlyForViewport } from '../cdp/debugger/electron-debugger-lease'
+import {
+  hasScheduledAgentBrowserPageHold,
+  holdAgentBrowserPage,
+  scheduleAgentBrowserPageHold,
+  unscheduleAgentBrowserPageHold
+} from './browser-page-agent-hold'
 import { BrowserError } from '../browser-error'
 import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { getActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
@@ -77,7 +84,7 @@ export function readBrowserMemoryPageDiscardProtection(
     return { ...protection, protection: 'protected', reason: 'held' }
   }
   try {
-    if (guest.debugger.isAttached()) {
+    if (guest.debugger.isAttached() && !isDebuggerHeldOnlyForViewport(guest)) {
       return { ...protection, protection: 'protected', reason: 'debugger' }
     }
     if (guest.isDevToolsOpened()) {
@@ -101,7 +108,7 @@ export function claimBrowserMemoryPage(
   const wasHeld = claim.held
   claim.operations++
   if (ownership === 'agent' && pages.has(pageId) && isAgentRpcCaller(getActiveRpcCaller())) {
-    claim.held = true
+    holdAgentBrowserPage(pageId, claim)
   }
   const page = pages.get(pageId)
   if (page) {
@@ -127,7 +134,15 @@ export function claimBrowserMemoryPage(
       claim.pendingRendererId === undefined &&
       claims.get(pageId) === claim
     ) {
+      unscheduleAgentBrowserPageHold(pageId)
       claims.delete(pageId)
+    } else if (
+      !claim.operations &&
+      claim.held &&
+      claims.get(pageId) === claim &&
+      !hasScheduledAgentBrowserPageHold(pageId)
+    ) {
+      scheduleAgentBrowserPageHold(pageId, claim)
     }
   }
 }
@@ -145,7 +160,7 @@ export function retainBrowserMemoryPageForAgent(
   if (creatorRendererId !== undefined && !pages.has(pageId)) {
     claim.pendingRendererId = creatorRendererId
   }
-  claim.held = true
+  holdAgentBrowserPage(pageId, claim)
   claims.set(pageId, claim)
   const page = pages.get(pageId)
   if (page) {
@@ -159,6 +174,7 @@ export function retainBrowserMemoryPageForAgent(
 export function closeBrowserMemoryRenderer(rendererId: number): void {
   for (const [pageId, claim] of claims) {
     if (!pages.has(pageId) && claim.pendingRendererId === rendererId) {
+      unscheduleAgentBrowserPageHold(pageId)
       claims.delete(pageId)
     }
   }
@@ -205,6 +221,7 @@ export async function acknowledgeBrowserPageRemoval(
 export function closeBrowserMemoryPage(pageId: string): void {
   getBrowserPageIdleDiscard().close(pageId)
   const page = pages.get(pageId)
+  unscheduleAgentBrowserPageHold(pageId)
   claims.delete(pageId)
   if (!page) {
     return

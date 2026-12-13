@@ -77,7 +77,11 @@ describe('provider turn-only interruptTurn', () => {
     const session = {
       fence: 2,
       capabilities: ['interrupt_cancel_queued_v1'],
-      translator: { currentTurnId: 'claude-turn-1', commandTurnId: null },
+      translator: {
+        currentTurnId: 'claude-turn-1',
+        commandTurnId: null,
+        journalPrompts: { markTurnStopped: () => () => {} }
+      },
       dispatchWaiters,
       connection: { interrupt, cancelAsyncMessage }
     } as unknown as ClaudeSession

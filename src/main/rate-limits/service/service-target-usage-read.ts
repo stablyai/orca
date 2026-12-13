@@ -1,4 +1,4 @@
-import { toErrorMessage } from './service-types'
+import { usageReadError } from './target-usage-read-error'
 import {
   normalizeCodexAccountSelectionTarget,
   type NormalizedCodexAccountSelectionTarget
@@ -14,6 +14,7 @@ import type {
   RateLimitRuntimeTarget,
   RuntimeTargetUsageProvider,
   RuntimeTargetUsageRead,
+  TargetUsageReadProvider,
   UseClaudeResetGrantRequest
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
@@ -29,12 +30,11 @@ import { RateLimitServiceAccountRefresh } from './service-account-refresh'
 const TARGET_USAGE_READ_TIMEOUT_MS = 30_000
 const ANTIGRAVITY_TARGET_KEY_RESOLVE_TIMEOUT_MS = 10_000
 
-const PROVIDERS: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']
+const PROVIDERS: readonly TargetUsageReadProvider[] = ['claude', 'codex', 'copilot']
 
 type ProviderRead = { reading: ProviderRateLimits | null; readingAccountId?: string | null }
 
 export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAccountRefresh {
-  private claudeResetInFlight = false
   private selectedHostClaudeAccountIdResolver: (() => string | null) | null = null
 
   setSelectedHostClaudeAccountIdResolver(resolver: () => string | null): void {
@@ -95,7 +95,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
   /** A WSL distro's selected-account readings; never switches this desktop's fetch target or publishes state (#42644). */
   async readUsageForRuntimeTarget(
     target: RateLimitRuntimeTarget,
-    providers: readonly RuntimeTargetUsageProvider[],
+    providers: readonly TargetUsageReadProvider[],
     readSelection: () => Record<RuntimeTargetUsageProvider, string | null>,
     explicit = false
   ): Promise<RuntimeTargetUsageRead> {
@@ -103,7 +103,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     const wanted = PROVIDERS.filter((p) => Array.isArray(providers) && providers.includes(p))
     const before = readSelection()
     const signal = AbortSignal.timeout(TARGET_USAGE_READ_TIMEOUT_MS)
-    const readOne = (provider: RuntimeTargetUsageProvider): Promise<ProviderRead> =>
+    const readOne = (provider: TargetUsageReadProvider): Promise<ProviderRead> =>
       this.readProviderForTarget(provider, target, signal, explicit).catch(
         (error): ProviderRead => ({
           reading: usageReadError(provider, error)
@@ -119,9 +119,11 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       const accountId =
         readingAccountId !== undefined
           ? readingAccountId
-          : before[provider] === after[provider]
-            ? after[provider]
-            : undefined
+          : provider === 'copilot'
+            ? null
+            : before[provider] === after[provider]
+              ? after[provider]
+              : undefined
       if (accountId !== undefined) {
         result[provider] = { accountId, reading }
       }
@@ -130,7 +132,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
   }
 
   private async readProviderForTarget(
-    provider: RuntimeTargetUsageProvider,
+    provider: TargetUsageReadProvider,
     target: RateLimitRuntimeTarget,
     signal: AbortSignal,
     explicit: boolean
@@ -144,6 +146,27 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       providerSignal.aborted || (!explicit && !this.isProviderUsageEnabled(provider))
     if (isBlocked()) {
       return { reading: null }
+    }
+    if (provider === 'copilot') {
+      const combinedSignal = AbortSignal.any([signal, providerSignal])
+      const { readCopilotUsageForTarget } = await import('../providers/copilot/copilot-wsl-usage')
+      if (isBlocked()) {
+        return { reading: null, readingAccountId: null }
+      }
+      let reading: ProviderRateLimits | null
+      try {
+        // The deadline must cover the WSL running-state check as well as the distro/gh read.
+        reading =
+          (await raceDeadline(readCopilotUsageForTarget(target, combinedSignal), combinedSignal)) ??
+          null
+      } catch (error) {
+        if (providerSignal.aborted) {
+          return { reading: null, readingAccountId: null }
+        }
+        throw error
+      }
+      // Why null: Copilot has no Orca-managed accounts, so its reading is the target's System default.
+      return { reading: isBlocked() ? null : reading, readingAccountId: null }
     }
     return provider === 'claude'
       ? this.readClaudeUsageForTarget(
@@ -296,19 +319,5 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
         flightSignal
       )
     )
-  }
-}
-
-function usageReadError(
-  provider: 'claude' | 'codex' | 'antigravity',
-  error: unknown
-): ProviderRateLimits {
-  return {
-    provider,
-    session: null,
-    weekly: null,
-    updatedAt: Date.now(),
-    error: toErrorMessage(error),
-    status: 'error'
   }
 }
