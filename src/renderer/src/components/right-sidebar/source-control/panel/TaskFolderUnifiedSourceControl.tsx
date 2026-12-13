@@ -26,6 +26,8 @@ type TaskFolderUnifiedSourceControlProps = {
   anchorContent: React.ReactNode
 }
 
+const ACTION_BUTTON_CLASS = 'h-auto min-h-6 max-w-full text-start whitespace-normal wrap-break-word'
+
 export function TaskFolderUnifiedSourceControl({
   route,
   taskFolderRoot,
@@ -293,11 +295,12 @@ export function TaskFolderUnifiedSourceControl({
                   : blocked || includedDirtyRepos.length === 0
               }
             />
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
               <Button
                 type="button"
                 variant="secondary"
                 size="xs"
+                className={ACTION_BUTTON_CLASS}
                 disabled={
                   focusedRepo
                     ? blocked ||
@@ -317,12 +320,15 @@ export function TaskFolderUnifiedSourceControl({
                 }
               >
                 <GitCommitHorizontal className="size-3" />
-                {focusedRepo ? focusedCommitLabel : batchCommitLabel}
+                <span className="min-w-0 py-0.5">
+                  {focusedRepo ? focusedCommitLabel : batchCommitLabel}
+                </span>
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 size="xs"
+                className={ACTION_BUTTON_CLASS}
                 disabled={
                   focusedRepo
                     ? blocked || pushingRoot === focusedRepo.rootPath
@@ -335,11 +341,13 @@ export function TaskFolderUnifiedSourceControl({
                 }
               >
                 <GitPullRequest className="size-3" />
-                {focusedRepo
-                  ? t('sourceControl.multiRepo.pushPr', 'Push & PR')
-                  : t('sourceControl.multiRepo.batchPushPr', 'Push & PR ({{count}})', {
-                      count: includedRepos.length
-                    })}
+                <span className="min-w-0 py-0.5">
+                  {focusedRepo
+                    ? t('sourceControl.multiRepo.pushPr', 'Push & PR')
+                    : t('sourceControl.multiRepo.batchPushPr', 'Push & PR ({{count}})', {
+                        count: includedRepos.length
+                      })}
+                </span>
               </Button>
             </div>
             {!focusedRepo ? (
