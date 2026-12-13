@@ -22,6 +22,7 @@ export type Evidence = {
   chatGuid?: string
   attempts?: number
   matched?: boolean
+  invalidated?: boolean
 }
 export type Command =
   | { kind: 'open'; setup?: Setup }

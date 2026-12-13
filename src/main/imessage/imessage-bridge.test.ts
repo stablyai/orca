@@ -27,7 +27,7 @@ it('excludes a second host for the same login and releases ownership on close', 
 })
 
 it.each([true, false])(
-  'recovers an admitted turn and delivers its answer once, dedicated=%s',
+  'lets Stop bypass a refused approval and delivers the recovered answer once, dedicated=%s',
   async (dedicated) => {
     const { reader, writer, restart, add } = fixture()
     disconnect(reader.state, reader.connection, reader.target)
@@ -65,6 +65,7 @@ it.each([true, false])(
     let linked = false
     const turns: string[] = []
     const answers: string[] = []
+    let cancelled = false
     let reachable = false
     let emit: ConversationWatchListener = () => {}
     const deps: BridgeDeps = {
@@ -104,7 +105,10 @@ it.each([true, false])(
           answers.push(String(answer))
           return { outcome: 'accepted' }
         },
-        cancel: async () => ({ outcome: 'accepted' })
+        cancel: async () => {
+          cancelled = true
+          return { outcome: 'accepted' }
+        }
       }
     }
     let bridge = createIMessageBridge(binding, deps)
@@ -166,8 +170,10 @@ it.each([true, false])(
     add(`> 1 ${code}`, 0, now)
     add(`2 ${code}`, 0, now)
     add(`1 ${code}`, 0, now)
+    add('Stop', 0, now)
     await bridge.poll()
     expect(answers).toEqual([])
+    expect(cancelled).toBe(true)
     reachable = true
     await bridge.poll()
     expect(answers).toEqual(['deny'])

@@ -58,6 +58,10 @@ function choice(prompt: ConnectorPrompt) {
   return { code, text, prompt, expires: 0 }
 }
 
+function isStop(text: string) {
+  return /^stop$/i.test(text.trim())
+}
+
 export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   const { generation, botId, dedicated } = binding
   const owner = canonicalPeer(binding.owner)
@@ -144,7 +148,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
           pending = null
         }
       }
-    } else if (/^stop$/i.test(text.trim())) {
+    } else if (isStop(text)) {
       if (seam.linkedChat(key, botId)) {
         await seam.cancel(host, key, row.key)
       }
@@ -228,10 +232,14 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (!rows) {
         return
       }
+      let blocked = false
       for (const row of rows) {
-        // A later answer in this batch must not overtake a refused one.
+        // Only Stop may overtake a refused approval.
+        if (blocked && !isStop(row.text)) {
+          continue
+        }
         if ((await deliver(row)) === 'retry') {
-          break
+          blocked = true
         }
       }
       await drain()
