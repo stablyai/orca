@@ -68,4 +68,35 @@ describe('bot-item-activity-fold', () => {
     expect(split(ask('e4', 4, ['Go?']))).toEqual(['e3', 'e4'])
     expect(split(ask('e4', 4, ['Go?'], 'Own context'))).toEqual(['e4'])
   })
+
+  it('under last-reply never folds entries from the last owner comment onward, or anything without owner comments', () => {
+    const item = makeTestBotItem(1, { status: 'needs_you', waitingAsk: 'e5' })
+    const withOwner: BotItemEvent[] = [
+      { id: 'e1', kind: 'commented', actor: BOT, at: 1, data: { text: 'Old' } },
+      { id: 'e2', kind: 'commented', actor: OWNER, at: 2, data: { text: 'Owner reply' } },
+      { id: 'e3', kind: 'commented', actor: BOT, at: 3, data: { text: 'Unread 1' } },
+      { id: 'e4', kind: 'commented', actor: BOT, at: 4, data: { text: 'Unread 2' } },
+      ask('e5', 5, ['Proceed?'], 'Own context')
+    ]
+    const folded = splitBotItemActivityBeforeLiveAsk(
+      botItemActivity(item, withOwner),
+      'e5',
+      'last-reply'
+    )
+    expect(folded.earlier.map((e) => e.key)).toEqual(['e1'])
+    expect(folded.recent.map((e) => e.key)).toEqual(['e2', 'e3', 'e4', 'e5'])
+
+    const withoutOwner: BotItemEvent[] = [
+      { id: 'e1', kind: 'commented', actor: BOT, at: 1, data: { text: 'First' } },
+      { id: 'e2', kind: 'commented', actor: BOT, at: 2, data: { text: 'Second' } },
+      ask('e5', 5, ['Proceed?'], 'Own context')
+    ]
+    const unfolded = splitBotItemActivityBeforeLiveAsk(
+      botItemActivity(item, withoutOwner),
+      'e5',
+      'last-reply'
+    )
+    expect(unfolded.earlier).toEqual([])
+    expect(unfolded.recent.map((e) => e.key)).toEqual(['e1', 'e2', 'e5'])
+  })
 })

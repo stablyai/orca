@@ -55,7 +55,10 @@ function holdsReader(slot: HTMLElement): boolean {
   return Boolean(selection && !selection.isCollapsed && selection.containsNode(slot, true))
 }
 
-export function useBotItemActivityWindow(rows: readonly BotItemActivityWindowRow[]): {
+export function useBotItemActivityWindow(
+  rows: readonly BotItemActivityWindowRow[],
+  initialAnchorIndex?: number
+): {
   listRef: React.RefObject<HTMLDivElement | null>
   isDrawn: (row: BotItemActivityWindowRow, index: number) => boolean
   gapHeight: (row: BotItemActivityWindowRow) => number
@@ -71,6 +74,16 @@ export function useBotItemActivityWindow(rows: readonly BotItemActivityWindowRow
   for (let left = TAIL_HEIGHT; tail > 0 && left > 0;) {
     tail -= 1
     left -= rows[tail]!.estimate
+  }
+  const anchorStart =
+    initialAnchorIndex !== undefined && initialAnchorIndex >= 0 && initialAnchorIndex < rows.length
+      ? initialAnchorIndex
+      : null
+  let anchorEnd = anchorStart ?? 0
+  if (anchorStart !== null) {
+    for (let left = TAIL_HEIGHT; anchorEnd < rows.length && left > 0; anchorEnd += 1) {
+      left -= rows[anchorEnd]!.estimate
+    }
   }
   // A short Activity, or no observer (tests): a plain list.
   const windowed = tail > 0 && !unscrolled && typeof IntersectionObserver !== 'undefined'
@@ -152,7 +165,12 @@ export function useBotItemActivityWindow(rows: readonly BotItemActivityWindowRow
 
   return {
     listRef,
-    isDrawn: (row, index) => !windowed || index >= tail || row.keep || drawn.near.has(row.key),
+    isDrawn: (row, index) =>
+      !windowed ||
+      index >= tail ||
+      (anchorStart !== null && index >= anchorStart && index < anchorEnd) ||
+      row.keep ||
+      drawn.near.has(row.key),
     gapHeight: (row) => drawn.heights.get(row.key) ?? row.estimate,
     keepTouched
   }

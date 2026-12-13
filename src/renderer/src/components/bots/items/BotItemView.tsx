@@ -283,7 +283,8 @@ export function BotItemBody({
     item.waitingAsk ?? item.question?.eventId,
     view,
     activityMounted,
-    follow.scrollMessageToTop
+    follow.scrollMessageToTop,
+    follow.scrollToTop
   )
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
   const links = useNativeChatLinkActions(fileContext?.fileLinkContext ?? null, pane, {

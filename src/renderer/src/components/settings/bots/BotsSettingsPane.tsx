@@ -1,12 +1,20 @@
 import type { ReactNode } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import {
+  normalizeBotItemInitialScrollPosition,
+  type BotItemInitialScrollPosition
+} from '../../../../../shared/bots/bot-item-scroll-position'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import {
+  SettingsRow,
+  SettingsSegmentedControl,
+  SettingsSwitchRow
+} from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsGroupHeader } from '../section-layout/SettingsGroup'
@@ -59,6 +67,34 @@ export function BotsSettingsPane({
     <div className="space-y-8">
       <div>
         {enableRow}
+        {enabled ? (
+          <SettingsRow
+            label={t('settings.bots.itemInitialScroll', 'Open item activity at')}
+            description={t(
+              'settings.bots.itemInitialScrollDescription',
+              'Choose whether opening a bot item starts at the latest activity or right after your last reply.'
+            )}
+            control={
+              <SettingsSegmentedControl<BotItemInitialScrollPosition>
+                ariaLabel={t('settings.bots.itemInitialScroll', 'Open item activity at')}
+                value={normalizeBotItemInitialScrollPosition(settings.botItemInitialScrollPosition)}
+                onChange={(botItemInitialScrollPosition) =>
+                  updateSettings({ botItemInitialScrollPosition })
+                }
+                options={[
+                  {
+                    value: 'bottom',
+                    label: t('settings.bots.itemInitialScrollBottom', 'Bottom')
+                  },
+                  {
+                    value: 'last-reply',
+                    label: t('settings.bots.itemInitialScrollLastReply', 'After last reply')
+                  }
+                ]}
+              />
+            }
+          />
+        ) : null}
         {enabled && sharingOffered ? (
           <SettingsSwitchRow
             label={t('settings.bots.askRemoveAccess', 'Ask before removing access')}

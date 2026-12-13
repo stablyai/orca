@@ -136,6 +136,10 @@ export function useBotTranscriptFollow({
     }),
     [reader.revealFindMatch, messageCopyText]
   )
+  const scrollToTop = useCallback(() => {
+    scroll.readerLeavesEnd()
+    scrollTo(0)
+  }, [scroll, scrollTo])
   return {
     scrollRef,
     contentRef,
@@ -146,6 +150,7 @@ export function useBotTranscriptFollow({
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
-    scrollMessageToTop: scroll.scrollMessageToTop
+    scrollMessageToTop: scroll.scrollMessageToTop,
+    scrollToTop
   }
 }

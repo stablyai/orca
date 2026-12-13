@@ -19,15 +19,17 @@ let follow: Follow | null = null
 afterEach(() => {
   platform.OS = 'ios'
   scopeKey = 'host\0bot\0item-1'
+  followOnOpen = true
   act(() => renderer?.unmount())
   renderer = null
   follow = null
 })
 
 let scopeKey = 'host\0bot\0item-1'
+let followOnOpen = true
 
 function Harness() {
-  follow = useBotItemActivityFollow({ scopeKey, hasItems: true })
+  follow = useBotItemActivityFollow({ scopeKey, hasItems: true, followOnOpen })
   return null
 }
 
@@ -238,4 +240,22 @@ it("on web, a centring scroll begun on one item does not claim the next item's s
   readerScrollsTo(view, 900)
   grow(view, 2300)
   expect(view.y).toBe(900)
+})
+
+it('does not pin to tail on open when followOnOpen is false and aligns to top or target entry', () => {
+  followOnOpen = false
+  const view = mount()
+  view.contentHeight = 2000
+  layout(view, VIEW_HEIGHT)
+  expect(view.y).toBe(0)
+
+  act(() => follow!.alignToTop(450, false))
+  settle(view)
+  expect(view.y).toBe(442)
+  grow(view, 2400)
+  expect(view.y).toBe(442)
+
+  act(() => follow!.scrollToTop(false))
+  settle(view)
+  expect(view.y).toBe(0)
 })

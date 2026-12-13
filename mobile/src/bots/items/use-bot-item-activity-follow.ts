@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import {
   useMobileNativeChatTailFollow,
@@ -26,15 +26,27 @@ function centringStep(centring: CentringScroll, y: number, max: number) {
 }
 
 /** Desktop's item follow: opens at the end of the activity, follows it there, holds a place scrolled up. */
-export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boolean }) {
-  const { scopeKey } = args
+export function useBotItemActivityFollow(args: {
+  scopeKey: string
+  hasItems: boolean
+  /** False while opening at a custom initial target (e.g. after last reply) so initial layout does not pin to tail. */
+  followOnOpen?: boolean
+}) {
+  const { scopeKey, followOnOpen = true } = args
   const tail = useMobileNativeChatTailFollow(args)
   const scroll = useRef<BotItemActivityScrollView | null>(null)
   const offset = useRef(0)
   const viewHeight = useRef(0)
   const contentHeight = useRef(0)
-  // Where a centring scroll is headed: until it lands there, its scroll events are Orca's, not the reader's.
+  const userScrolledScope = useRef<string | null>(null)
+  // Where a centring or initial alignment scroll is headed: until it lands there, its scroll events are Orca's.
   const centring = useRef<CentringScroll | null>(null)
+  const release = tail.releaseFollow
+  useLayoutEffect(() => {
+    if (!followOnOpen) {
+      release()
+    }
+  }, [scopeKey, followOnOpen, release])
   const attach = tail.listProps.ref
   const ref = useCallback(
     (view: BotItemActivityScrollView | null) => {
@@ -119,7 +131,6 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     },
     [pinOnLayout, recheckEnd]
   )
-  const release = tail.releaseFollow
   /** A span measured in the window to the middle of the view, as the desktop centres a question. */
   const center = useCallback(
     (y: number, height: number, animated: boolean) => {
@@ -137,12 +148,69 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     },
     [release, scopeKey]
   )
+  /** Aligns a span measured in the window to the top of the view (with a small inset). */
+  const alignToTop = useCallback(
+    (y: number, animated: boolean) => {
+      release()
+      scroll.current?.measureInWindow((_x, top) => {
+        const at = Math.max(0, offset.current + y - top - 8)
+        const max = Math.max(0, contentHeight.current - viewHeight.current)
+        centring.current =
+          Math.abs(Math.min(at, max) - offset.current) > 1
+            ? { scope: scopeKey, target: at, at: offset.current }
+            : null
+        scroll.current?.scrollTo({ y: at, animated })
+      })
+    },
+    [release, scopeKey]
+  )
+  const scrollToTop = useCallback(
+    (animated: boolean) => {
+      release()
+      centring.current =
+        offset.current > 1 ? { scope: scopeKey, target: 0, at: offset.current } : null
+      scroll.current?.scrollTo({ y: 0, animated })
+    },
+    [release, scopeKey]
+  )
   const followTail = tail.jumpToTail
   const jumpToTail = useCallback(() => {
     centring.current = null
     followTail()
   }, [followTail])
-  return { tail, ref, onScroll, onContentSizeChange, onLayout, center, jumpToTail }
+  const startUserScroll = tail.beginUserScroll
+  const beginUserScroll = useCallback(() => {
+    userScrolledScope.current = scopeKey
+    startUserScroll()
+  }, [scopeKey, startUserScroll])
+  const applyInitialScroll = useCallback(
+    (instruction: { kind: 'bottom' } | { kind: 'top' } | { kind: 'entry'; y: number }) => {
+      if (userScrolledScope.current === scopeKey) {
+        return
+      }
+      if (instruction.kind === 'bottom') {
+        jumpToTail()
+      } else if (instruction.kind === 'top') {
+        scrollToTop(false)
+      } else {
+        alignToTop(instruction.y, false)
+      }
+    },
+    [scopeKey, jumpToTail, scrollToTop, alignToTop]
+  )
+  return {
+    tail,
+    ref,
+    onScroll,
+    onContentSizeChange,
+    onLayout,
+    center,
+    alignToTop,
+    scrollToTop,
+    beginUserScroll,
+    applyInitialScroll,
+    jumpToTail
+  }
 }
 
 const EMPTY_ASK_IDS: ReadonlySet<string> = new Set()
