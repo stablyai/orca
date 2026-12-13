@@ -1,20 +1,23 @@
 // Finds what a waiting bot asks in its Home chat or a side chat, reads it as that chat's tab would
-// (without marking it seen), and hands the dock's bridge the ask and a way to answer it.
+// (without marking it seen), and hands the dock's bridge the ask, a way to answer it, and its chat.
 import { useEffect, useMemo } from 'react'
+import { openBotHomeTab } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotDockAsk } from '../../../../shared/bots/bot-dock-snapshot'
 import { botWaitingChats } from '../../../../shared/bots/bot-now'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { openBotSession } from '../bots/bot-session-open'
 import { useBotChatTree } from '../bots/use-bot-chat-tree'
 import { useBotSessionPrompt } from '../bots/use-bot-session-prompt'
 import { botDockAsk, botDockAskResponse } from './bot-dock-ask'
 
-export type BotDockAnswerer = (optionId: string) => void
+/** Answers the ask with one choice, or opens the chat that asks it. */
+export type BotDockAskActions = { answer: (optionId: string) => void; open: () => void }
 export type BotDockAskReport = (
   botKey: string,
   ask: BotDockAsk | null,
-  answer: BotDockAnswerer | null
+  actions: BotDockAskActions | null
 ) => void
 
 function SessionAskWatch({
@@ -31,18 +34,25 @@ function SessionAskWatch({
   const { prompt, respond } = useBotSessionPrompt(bot, sessionId)
   const ask = useMemo(() => (prompt ? botDockAsk(sessionId, prompt) : null), [prompt, sessionId])
   useEffect(() => {
-    const answer =
+    const actions =
       prompt === null
         ? null
-        : (optionId: string): void => {
-            const response = botDockAskResponse(prompt, optionId)
-            if (response) {
-              // A refused answer leaves the ask in place, so the dock offers it again.
-              void respond(prompt, response).catch(() => {})
-            }
+        : {
+            answer: (optionId: string): void => {
+              const response = botDockAskResponse(prompt, optionId)
+              if (response) {
+                // A refused answer leaves the ask in place, so the dock offers it again.
+                void respond(prompt, response).catch(() => {})
+              }
+            },
+            // As the Needs you rows open it: Home's ask on Home, a side chat's in that chat.
+            open: (): void =>
+              sessionId === bot.chatSessionId
+                ? void openBotHomeTab(bot)
+                : openBotSession(bot, sessionId)
           }
-    onAsk(botKey, ask, answer)
-  }, [ask, prompt, respond, botKey, onAsk])
+    onAsk(botKey, ask, actions)
+  }, [ask, prompt, respond, botKey, onAsk, bot, sessionId])
   useEffect(() => () => onAsk(botKey, null, null), [botKey, onAsk])
   return null
 }

@@ -3,6 +3,7 @@
 // before the dock sees them, and admits the dock's open request before the main window acts on it.
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH } from '../agent-session/requests/prompts/agent-session-question-answer'
 import { BotAvatarColorSchema } from './bot-avatar-color'
 import { BotStoredOutfitSchema } from './bot-avatar-outfit'
 
@@ -36,7 +37,8 @@ const BotDockAskSchema = lazyZodSchema(() =>
     options: z
       .array(
         z.object({
-          id: z.string().min(1).max(200),
+          // Any id the chat's own answer takes (Codex packs the question and label into it).
+          id: z.string().min(1).max(AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH),
           label: z.string().max(120),
           description: z.string().max(200).nullable()
         })
@@ -88,7 +90,12 @@ const BotDockPicturesSchema = lazyZodSchema(() =>
 export type BotDockPictures = z.infer<typeof BotDockPicturesSchema>
 
 const BotDockOpenRequestSchema = lazyZodSchema(() =>
-  z.object({ hostId: z.string().min(1).max(200), id: z.string().min(1).max(200) })
+  z.object({
+    hostId: z.string().min(1).max(200),
+    id: z.string().min(1).max(200),
+    /** Set from an ask: open the chat that asks it, not the bot's last tab. */
+    askId: z.string().min(1).max(400).optional()
+  })
 )
 
 export type BotDockOpenRequest = z.infer<typeof BotDockOpenRequestSchema>
@@ -98,7 +105,7 @@ const BotDockAnswerSchema = lazyZodSchema(() =>
     hostId: z.string().min(1).max(200),
     id: z.string().min(1).max(200),
     askId: z.string().min(1).max(400),
-    optionId: z.string().min(1).max(200)
+    optionId: z.string().min(1).max(AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH)
   })
 )
 

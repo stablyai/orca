@@ -17,7 +17,7 @@ import { openBotFromSidebar } from '../bots/BotRow'
 import { useBotSidebarArrangement } from '../bots/use-bot-sidebar-arrangement'
 import { useBotSidebarFacts } from '../bots/use-bot-sidebar-facts'
 import { BotDockPictureWatch, type BotDockPictureReport } from './BotDockPictureWatch'
-import { BotDockAskWatch, type BotDockAnswerer, type BotDockAskReport } from './BotDockAskWatch'
+import { BotDockAskWatch, type BotDockAskActions, type BotDockAskReport } from './BotDockAskWatch'
 
 /** The dock shows every bot, sleeping ones too. */
 const NONE_ASLEEP: ReadonlySet<string> = new Set()
@@ -36,15 +36,15 @@ export default function BotDockBridge(): React.JSX.Element {
   }, [savedFacts, arranged])
   // What each waiting bot asks, by its key, and the answer for each ask, by the ask's id.
   const [asks, setAsks] = useState<ReadonlyMap<string, BotDockAsk>>(new Map())
-  const answers = useRef(new Map<string, { botKey: string; answer: BotDockAnswerer }>())
-  const onAsk = useCallback<BotDockAskReport>((botKey, ask, answer) => {
+  const answers = useRef(new Map<string, { botKey: string; actions: BotDockAskActions }>())
+  const onAsk = useCallback<BotDockAskReport>((botKey, ask, actions) => {
     for (const [askId, entry] of answers.current) {
       if (entry.botKey === botKey) {
         answers.current.delete(askId)
       }
     }
-    if (ask && answer) {
-      answers.current.set(ask.id, { botKey, answer })
+    if (ask && actions) {
+      answers.current.set(ask.id, { botKey, actions })
     }
     setAsks((current) => {
       const before = current.get(botKey)
@@ -121,16 +121,23 @@ export default function BotDockBridge(): React.JSX.Element {
   useEffect(
     () =>
       window.api.botDock?.onAnswer?.(({ askId, optionId }) => {
-        answers.current.get(askId)?.answer(optionId)
+        answers.current.get(askId)?.actions.answer(optionId)
       }),
     []
   )
 
   useEffect(
     () =>
-      window.api.botDock?.onOpenBot(({ hostId, id }) => {
+      window.api.botDock?.onOpenBot(({ hostId, id, askId }) => {
         const bot = readBots().find((entry) => entry.hostId === hostId && entry.id === id)
-        if (bot) {
+        if (!bot) {
+          return
+        }
+        // From a question: the chat that asks it, not the bot's last tab.
+        const asked = askId ? answers.current.get(askId) : undefined
+        if (asked?.botKey === botSidebarEntryKey(bot)) {
+          asked.actions.open()
+        } else {
           openBotFromSidebar(bot, () => {})
         }
       }),
