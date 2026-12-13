@@ -134,3 +134,12 @@ it('cancels a claim even while the matching probe is in flight', async () => {
   expect(await pending).toEqual({ step: 'expired' })
   expect(r.bindings).toEqual([])
 })
+
+it('issues a code only after the owner supplies a complete international number', async () => {
+  const { setup } = rig()
+  const connect = (input: string) => setup({ action: 'connect', botId, login, owner: input })
+  for (const input of ['415-555-0123', '+12345', '+01234567890', '+4412345678901234']) {
+    await expect(connect(input)).rejects.toThrow('IMESSAGE_OWNER')
+  }
+  expect(await connect('+1 415-555-0123')).toMatchObject({ step: 'claim' })
+})

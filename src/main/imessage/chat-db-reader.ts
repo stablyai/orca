@@ -13,7 +13,8 @@ import {
   type SelfChat
 } from './imessage-state'
 import { requireIMessageHost } from './imessage-switch'
-import { canonicalEmail, decodeBody, MAX_BODY_BYTES } from './text-codec'
+import { canonicalEmail, canonicalPeer } from '../../shared/imessage-address'
+import { decodeBody, MAX_BODY_BYTES } from './text-codec'
 
 const APPLE_EPOCH_MS = Date.UTC(2001, 0, 1)
 const RECOVERY_MS = 60 * 60_000
@@ -118,7 +119,7 @@ export function loadRows(
     }
     if (
       (!fromMe || row.handle_id) &&
-      (row.sender_service !== 'iMessage' || canonicalEmail(row.sender) !== address)
+      (row.sender_service !== 'iMessage' || canonicalPeer(row.sender) !== address)
     ) {
       continue
     }
@@ -140,7 +141,7 @@ export function loadRows(
       invalid++
       continue
     }
-    rows.push({ id, key, created, fromMe, text, sender: canonicalEmail(row.sender) ?? address })
+    rows.push({ id, key, created, fromMe, text, sender: address })
   }
   return { rows, invalid }
 }
