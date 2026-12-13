@@ -14,6 +14,7 @@ import type { BotRequestAsker } from '../../../../../../../shared/bots/bot-acts-
 import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import type { StructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { structuredAgentRuntimeMetadata } from '../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import {
   peerCoordinatorCaller,
   type OrchestrationSessionCaller
@@ -355,7 +356,10 @@ it.each<Case>([
         listConversations: () => [agentSessionConversationView(record)],
         getOperationRow: () => null
       },
-      agents: { definition: () => ({}) }
+      agents: {
+        definition: (provider: string) =>
+          structuredAgentRuntimeMetadata(provider)?.definition ?? null
+      }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub ends the launch at host create and supplies the reads made before it.
