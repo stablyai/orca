@@ -106,7 +106,7 @@ export function useMobileFileExplorerRows({
     }
     const hits = contentFiles ? contentSearchRows(contentFiles) : []
     return [
-      ...searchResultRows(searchPaths),
+      ...searchResultRows(searchPaths, directoryCache),
       ...(hits.length > 0
         ? [{ id: 'section:content', relativePath: '', depth: 0 as const, kind: 'section' as const }]
         : []),

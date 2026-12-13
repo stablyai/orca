@@ -7,7 +7,11 @@ import {
   type TerminalDocumentStart,
   type TerminalViewportChange
 } from './document-host-seams'
-import { TERMINAL_DOCUMENT_MARKUP } from '../terminal-webview-html/document-markup'
+import { subscribeMobileUiLanguage, translate } from '../../i18n/mobile-i18n'
+import {
+  localizeTerminalSelectionMenu,
+  TERMINAL_DOCUMENT_MARKUP
+} from '../terminal-webview-html/document-markup'
 import { TERMINAL_DOCUMENT_ELEMENT_STYLE } from '../terminal-webview-html/document-style'
 import { scopeStyleToHost } from '../../style-scoping/document-style-scoping'
 import {
@@ -96,8 +100,18 @@ export function mountTerminalWebDocument(
   ensureDocumentStyle()
   host.classList.add(HOST_CLASS)
   host.innerHTML = TERMINAL_DOCUMENT_MARKUP
+  const applyLocalizedLabels = () => {
+    localizeTerminalSelectionMenu(host)
+    const inputLabel = translate('session.terminal.inputLabel', 'Terminal input')
+    Terminal.strings.promptLabel = inputLabel
+    host
+      .querySelector<HTMLTextAreaElement>('textarea.xterm-helper-textarea')
+      ?.setAttribute('aria-label', inputLabel)
+  }
+  applyLocalizedLabels()
   const viewport = pageViewport(host)
   const started = startDocumentOrGiveTheHostBack(host, receive, start, viewport)
+  const unsubscribeLanguage = subscribeMobileUiLanguage(applyLocalizedLabels)
 
   return {
     send: (command) => {
@@ -105,6 +119,7 @@ export function mountTerminalWebDocument(
     },
     notifyViewport: viewport.notify,
     dispose: () => {
+      unsubscribeLanguage()
       started.stop()
       host.innerHTML = ''
       host.classList.remove(HOST_CLASS)
@@ -210,12 +225,14 @@ function startPageDocument(
 
     observeViewport: viewport.observe,
 
-    createTerminal: (options) =>
-      unzoomTerminalText(
+    createTerminal: (options) => {
+      Terminal.strings.promptLabel = translate('session.terminal.inputLabel', 'Terminal input')
+      return unzoomTerminalText(
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shape is xterm's own, except that `getCell` takes back the cell xterm allocated and the document declares only the members it reads on one.
         new Terminal(options) as unknown as TerminalDocumentTerminal,
         pageTextZoom(host.ownerDocument)
-      ),
+      )
+    },
     createUnicode11Addon: () => new Unicode11Addon(),
     createWebglAddon: () =>
       createPageWebglAddon((reason) =>

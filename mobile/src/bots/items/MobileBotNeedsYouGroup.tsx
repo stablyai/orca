@@ -232,6 +232,7 @@ export function MobileBotNeedsYouGroup({
         title={botItemStatusName('needs_you', t)}
         count={botNeedsYouCount(asks.length, unanswered.length)}
         accessibilityLabel={`${botItemStatusName('needs_you', t)} ${botNeedsYouCount(asks.length, unanswered.length)}`}
+        variant="prominent"
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
       />
