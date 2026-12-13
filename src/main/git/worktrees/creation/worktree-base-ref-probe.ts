@@ -11,6 +11,7 @@ import {
   parseExactRefLine,
   resolveWorktreeAddBaseRef
 } from '../../../../shared/worktree/base-refs/base-ref'
+import type { VerifiedWorktreeBase } from '../worktree-operation-options'
 
 type GitExecOptions = {
   wslDistro?: string
@@ -211,29 +212,42 @@ export async function hasLocalWorktreeBaseRef(
   baseRef: string,
   options: GitExecOptions = {}
 ): Promise<boolean> {
+  return (await probeLocalWorktreeBaseRef(repoPath, baseRef, options)).usable
+}
+
+/** Like hasLocalWorktreeBaseRef, plus the exact ref and commit it verified so `addWorktree` can skip re-probing. */
+export async function probeLocalWorktreeBaseRef(
+  repoPath: string,
+  baseRef: string,
+  options: GitExecOptions = {}
+): Promise<{ usable: boolean; verified?: VerifiedWorktreeBase }> {
   const execGit = (gitArgs: string[]) => gitExecFileAsync(gitArgs, { cwd: repoPath, ...options })
   if (isFullGitObjectId(baseRef)) {
-    return hasCommitObjectViaGitExec(execGit, baseRef)
+    return { usable: await hasCommitObjectViaGitExec(execGit, baseRef) }
   }
+  let verified: VerifiedWorktreeBase | undefined
   const refUsable = async (qualifiedRef: string): Promise<boolean> => {
     if (isSafeGitRefName(qualifiedRef)) {
       const probe = await probeLocalExactCommitRef(repoPath, qualifiedRef, options)
+      if (probe.status === 'present') {
+        verified = { baseBranch: baseRef, effectiveBase: qualifiedRef, effectiveBaseOid: probe.oid }
+      }
       return probe.status !== 'absent'
     }
     return hasWorktreeBaseCommitRef(repoPath, qualifiedRef, options)
   }
   const resolvedBaseRef = await resolveWorktreeAddBaseRef(baseRef, refUsable)
   if (resolvedBaseRef !== baseRef) {
-    return true
+    return { usable: true, verified }
   }
   if (baseRef.startsWith('refs/')) {
-    return refUsable(baseRef)
+    return { usable: await refUsable(baseRef), verified }
   }
   // Only non-literal revision expressions (e.g. HEAD~1) fall back to rev-parse; deleted literal branch names must not match tags or remote HEADs.
   if (!isSafeGitRefName(`refs/heads/${baseRef}`)) {
-    return hasWorktreeBaseCommitRef(repoPath, baseRef, options)
+    return { usable: await hasWorktreeBaseCommitRef(repoPath, baseRef, options) }
   }
-  return hasCommitObjectViaGitExec(execGit, baseRef)
+  return { usable: await hasCommitObjectViaGitExec(execGit, baseRef) }
 }
 
 /** Verify an exact local branch under `refs/heads/` and return its qualified ref; retry transient errors and throw if still unreadable. */

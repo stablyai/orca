@@ -1,10 +1,11 @@
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 import type { WorktreeCreateBaseFallback } from '../../../../shared/worktree/create-types'
 import {
-  hasLocalWorktreeBaseRef,
   probeLocalExactCommitRef,
+  probeLocalWorktreeBaseRef,
   resolveExactLocalBranchRef
 } from '../../../git/worktrees/creation/worktree-base-ref-probe'
+import type { VerifiedWorktreeBase } from '../../../git/worktrees/worktree-operation-options'
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import type {
   RemoteFetchResult,
@@ -18,6 +19,7 @@ export type RuntimeLocalWorktreeCreateBase = {
   /** Refresh after naming without changing base: tracking ref if present, otherwise fetch origin for nonlocal bases. */
   deferredRefresh: 'tracking_ref' | 'origin' | null
   baseFallback?: WorktreeCreateBaseFallback
+  verifiedBase?: VerifiedWorktreeBase
 }
 
 export type PreprobedTrackingBase = {
@@ -58,8 +60,13 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
   }
   const remoteTrackingBase = await args.resolveRemoteTrackingBase(repoPath, baseBranch, options)
   if (!remoteTrackingBase) {
-    const hasBase = await hasLocalWorktreeBaseRef(repoPath, baseBranch, options)
-    return { baseBranch, remoteTrackingBase: null, deferredRefresh: hasBase ? null : 'origin' }
+    const { usable, verified } = await probeLocalWorktreeBaseRef(repoPath, baseBranch, options)
+    return {
+      baseBranch,
+      remoteTrackingBase: null,
+      deferredRefresh: usable ? null : 'origin',
+      ...(verified ? { verifiedBase: verified } : {})
+    }
   }
   // Avoid probing local fallback refs when the remote-tracking ref is already present.
   if (await args.hasRemoteTrackingRef(repoPath, remoteTrackingBase, options)) {
