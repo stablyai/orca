@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { isClaudeDialogHoldingPane, showsAgentDialog } from './claude-open-dialog-hold'
+import {
+  isClaudeDialogHoldingPane,
+  showsAgentDialog,
+  showsClaudeQuestion
+} from './claude-open-dialog-hold'
 
 const NOW = 1_800_000_000_000
 // Captured from Claude Code 2.1.341: every option carries a description row.
@@ -16,12 +20,17 @@ const DIALOG = [
 ]
 const COMPOSER = ['─'.repeat(40), '❯ ', '─'.repeat(40)]
 
-function hold(minutesOld: number, lines: readonly string[] | null): boolean {
+function hold(
+  minutesOld: number,
+  lines: readonly string[] | null,
+  state: AgentStatusIpcPayload['state'] = 'waiting',
+  trustedLines: readonly string[] | null = null
+): boolean {
   const row: AgentStatusIpcPayload = {
     paneKey: 'tab:leaf',
     connectionId: null,
     agentType: 'claude',
-    state: 'waiting',
+    state,
     prompt: '',
     receivedAt: NOW - minutesOld * 60_000,
     stateStartedAt: NOW - minutesOld * 60_000
@@ -30,6 +39,7 @@ function hold(minutesOld: number, lines: readonly string[] | null): boolean {
     row,
     respawnedAt: undefined,
     readScreenLines: () => lines,
+    readTrustedScreenLines: () => trustedLines,
     now: NOW
   })
 }
@@ -62,5 +72,16 @@ describe('isClaudeDialogHoldingPane', () => {
 
   it("does not mistake another agent's working spinner for a dialog", () => {
     expect(showsAgentDialog(['⠏ Thinking... (esc to cancel, 5s)'])).toBe(false)
+  })
+
+  it('reads a question box only when its keyboard footer is the last painted line', () => {
+    expect(showsClaudeQuestion(DIALOG)).toBe(true)
+    expect(showsClaudeQuestion([...DIALOG, ...COMPOSER])).toBe(false)
+  })
+
+  it('holds a question box on the trusted screen when no hook row decides', () => {
+    expect(hold(1, null, 'working', DIALOG)).toBe(true)
+    expect(hold(11, null, 'waiting', DIALOG)).toBe(true)
+    expect(hold(1, null, 'done', COMPOSER)).toBe(false)
   })
 })

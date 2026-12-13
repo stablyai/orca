@@ -1,5 +1,6 @@
+import { isConsentDesktop } from './agent-cli-update'
 import { SHARE_SCOPED } from '../../../../../shared/bots/bot-share-rpc-methods'
-import { defineMethod } from '../../core'
+import { defineMethod, type RpcContext } from '../../core'
 import { getRemoteServerUpdaterSnapshot } from '../../../hosts/management/remote-server-updater'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { StatusGetParams } from '../../../../../shared/rpc-contract/host-management/status-params'
@@ -10,6 +11,11 @@ import { workspaceTeammateOf } from '../../../../bots/team-share/agent-workspace
 import { ensureBundledMobileWebBundleCheckedAsync } from '../mobile-delivery/bundled-mobile-web-bundle'
 import { warmGitBashAvailabilityWithin } from '../../../../pty/shell-startup/git-bash'
 import { sessionTabsHideAllAgentSessions } from '../session-tabs/session-tab-agent-status-projection'
+
+export function receiptStatus(context: RpcContext) {
+  const token = isConsentDesktop(context) && context.runtime.agentCliAutoUpdate().loaded?.token()
+  return token ? { agentCliReceiptToken: token } : {}
+}
 
 export const STATUS_METHODS = [
   defineMethod({
@@ -43,6 +49,7 @@ export const STATUS_METHODS = [
       const hostDescriptor = getPublishedHostDescriptor(runtime.getRuntimeId())
       return {
         ...runtime.getStatus(),
+        ...receiptStatus(context),
         ...(hostDescriptor ? { hostDescriptor } : {}),
         ...(hostMachine ? { hostMachine } : {}),
         ...(pairedDeviceId ? { pairedDeviceId } : {}),

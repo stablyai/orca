@@ -14,6 +14,12 @@ import {
   waitForAntigravityCredentialSwitchSettlement
 } from './native-file-credential-switch-wait'
 import { reconcileAbandonedAntigravityCredentialSwitch } from './native-file-credentials'
+import {
+  markAgyLoginAbsent,
+  publishStrandedAgyLogin,
+  unmarkAgyLoginAbsent
+} from './agy-stranded-login'
+import { AGY_UNIFIED_SESSION_FLAG, syncAgyUnifiedSessionFlag } from './agy-unified-session'
 
 const TOKEN_FILE = 'antigravity-oauth-token'
 const TEMP = new RegExp(`^${TOKEN_FILE}\\..+\\.tmp$`)
@@ -42,10 +48,16 @@ async function sweepTemps(folder: string): Promise<void> {
   )
 }
 
-/** Removes any copied agy login file and its staging temps from an app-data folder. */
-export async function removeAgyLoginFromAppDataDir(folder: string): Promise<void> {
+/** Removes any agy login file and its staging temps from an app-data folder, once a login agy
+ *  stranded there is published to `userHome`. */
+export async function removeAgyLoginFromAppDataDir(
+  folder: string,
+  userHome: string
+): Promise<void> {
+  await publishStrandedAgyLogin([folder], userHome)
   await Promise.all([
     rm(join(folder, TOKEN_FILE), { force: true, maxRetries: 3 }),
+    rm(join(folder, AGY_UNIFIED_SESSION_FLAG), { recursive: true, force: true, maxRetries: 3 }),
     sweepTemps(folder)
   ])
 }
@@ -58,13 +70,26 @@ export async function removeAgyLoginFromAppDataDir(folder: string): Promise<void
 export function copyAgyLoginIntoOrcaHome(
   chatHome: string,
   userHome: string,
-  google: boolean
+  google: boolean,
+  env: NodeJS.ProcessEnv = process.env
 ): Promise<boolean | 'pending'> {
-  return copyAgyLoginIntoAppDataDir(join(chatHome, ANTIGRAVITY_ACP_HOME), userHome, google)
+  return copyAgyLoginIntoAppDataDir(join(chatHome, ANTIGRAVITY_ACP_HOME), userHome, google, env)
 }
 
-/** Keeps an app-data folder holding a private copy of agy's own login file for a Google method. */
+/** Keeps an app-data folder holding a private copy of agy's own login file for a Google method,
+ *  and agy's unified session flag where that login is in the macOS keychain. */
 export async function copyAgyLoginIntoAppDataDir(
+  folder: string,
+  userHome: string,
+  google: boolean,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<boolean | 'pending'> {
+  const copied = await copyAgyLoginFile(folder, userHome, google)
+  await syncAgyUnifiedSessionFlag(folder, userHome, google, env)
+  return copied
+}
+
+async function copyAgyLoginFile(
   folder: string,
   userHome: string,
   google: boolean
@@ -75,6 +100,8 @@ export async function copyAgyLoginIntoAppDataDir(
   let staleCopyNeedsReplacement = false
   try {
     await sweepTemps(folder)
+    // Before the copy below replaces or removes it.
+    await publishStrandedAgyLogin([folder], userHome)
     const entry = await lstat(file).catch(() => null)
     const readTarget = () =>
       readFile(target).catch((error: NodeJS.ErrnoException) => {
@@ -115,8 +142,14 @@ export async function copyAgyLoginIntoAppDataDir(
         staleCopyNeedsReplacement = true
         await rm(file, { force: true })
       }
+      // Unmarked, a login agy strands here later is left as it was before Orca recovered any.
+      await markAgyLoginAbsent(folder).catch((error: unknown) => {
+        console.warn('[antigravity] chat home not marked as holding no login:', error)
+      })
       return true
     }
+    // First, so the copy is never taken for a login agy stranded here.
+    await unmarkAgyLoginAbsent(folder)
     if (entry?.isFile() && (await readFile(file)).equals(login)) {
       await chmod(file, 0o600)
       return true

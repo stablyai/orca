@@ -1,6 +1,5 @@
 import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
-import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { selectWslHostsConnect } from './wsl-host-connect-gate'
 import { isWslHostsSettingOn } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 /** Preload exposes WSL-host APIs only when this desktop launch supports them. */
@@ -13,31 +12,7 @@ export function useWslHostServerFilesMissing(): boolean {
   return useAppStore((s) => s.wslHostServerFiles === 'missing')
 }
 
-/**
- * Saved hosts serve their projects whatever the setting: it governs new work only, so
- * with it off a moved project stays reachable, as in serve-only.
- */
-export function selectWslHostsServing(state: {
-  settings: AppState['settings']
-  /** Optional: some list builders run before the environments load. */
-  runtimeEnvironments?: AppState['runtimeEnvironments']
-}): boolean {
-  return (
-    isWslHostsSettingOn(state.settings) ||
-    (state.runtimeEnvironments ?? []).some(isWslHostRuntimeEnvironment)
-  )
-}
-
-/**
- * Whether saved hosts connect. Today a saved host keeps serving with the setting off; once the
- * bridge is offline (decision 4) off means off: no host connects, and bridge projects stay offline
- * with Move or Remove.
- */
-export function selectWslHostsConnect(
-  state: Parameters<typeof selectWslHostsServing>[0] & { wslBridgeOffline?: boolean }
-): boolean {
-  return state.wslBridgeOffline ? isWslHostsSettingOn(state.settings) : selectWslHostsServing(state)
-}
+export { selectWslHostsConnect, selectWslHostsServing } from './wsl-host-connect-gate'
 
 /**
  * Available, and saved hosts connect: the setting is on, or (bridge still online) saved hosts keep

@@ -4,7 +4,8 @@
 // drops repeats.
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
-import { calendarChangedSince, upcomingEvents, type UpcomingEvent } from './google-calendar-changes'
+import type { UpcomingEvent } from './google-calendar-changes'
+import { GoogleCalendarSchedules } from './google-calendar-schedules'
 import { runCurrentCalendarTimer, timerTarget } from './google-calendar-timers'
 import { gmailChangesSince, gmailHistoryNow, gmailLabelIds } from './google-gmail-changes'
 import {
@@ -15,6 +16,7 @@ import {
   gmailRuleMatches,
   gmailRunEvent,
   googleTargetStillAllowed,
+  groupGoogleTargets,
   isCalendarTarget,
   isGmailTarget,
   type GoogleRuleSources,
@@ -22,9 +24,6 @@ import {
 } from './google-trigger-match'
 import { listenerKey, type GoogleTriggerState } from './google-trigger-state'
 
-// The coming-day list is rebuilt at least this often, so a missed change can't hide a meeting long.
-const SCHEDULE_MAX_AGE_MS = 30 * 60_000
-const SEED_RETRY_MS = 60 * 60_000
 const MAX_BACKOFF_MS = 30 * 60_000
 const RATE_LIMIT_BACKOFF_MS = 60_000
 const ERROR_BACKOFF_MS = 5 * 60_000
@@ -47,8 +46,7 @@ export class GoogleTriggerChecker {
   private checking = false
   private stopped = false
   private readonly backoff = new Map<string, { until: number; failures: number }>()
-  private readonly schedules = new Map<string, { builtAt: number; events: UpcomingEvent[] }>()
-  private readonly seedFailedAt = new Map<string, number>()
+  private readonly schedules = new GoogleCalendarSchedules()
   /** Each pending Calendar timer, with the rule and account it was set for. */
   private readonly timers = new Map<string, { timer: Timer; target: string }>()
   private readonly fired = new Set<string>()
@@ -66,6 +64,9 @@ export class GoogleTriggerChecker {
       .catch((error: unknown) => console.warn('[google] trigger check failed', error))
       .finally(() => {
         this.checking = false
+        if (this.stopped) {
+          this.clearCaches()
+        }
       })
   }
 
@@ -75,6 +76,15 @@ export class GoogleTriggerChecker {
       ;(this.deps.clearTimer ?? clearTimeout)(timer)
     }
     this.timers.clear()
+    if (!this.checking) {
+      this.clearCaches()
+    }
+  }
+
+  private clearCaches(): void {
+    this.backoff.clear()
+    this.schedules.clear()
+    this.fired.clear()
   }
 
   private async check(): Promise<void> {
@@ -90,15 +100,18 @@ export class GoogleTriggerChecker {
     const now = this.deps.now()
     this.trackListeners(state, targets, now)
     this.dropStaleTimers(targets)
-    const accounts = new Set(targets.map((target) => target.account))
+    this.schedules.prune(now)
+    const accounts = groupGoogleTargets(targets, (target) => target.account)
     // A checker runs only while a rule listens; with none, the next one starts from now.
     for (const account of Object.keys(state.accounts)) {
       if (!accounts.has(account)) {
+        for (const id of Object.keys(state.accounts[account].calendars ?? {})) {
+          this.schedules.forget(account, id)
+        }
         delete state.accounts[account]
       }
     }
-    for (const account of accounts) {
-      const mine = targets.filter((target) => target.account === account)
+    for (const [account, mine] of accounts) {
       const gmail = mine.filter(isGmailTarget)
       const calendar = mine.filter(isCalendarTarget)
       if (gmail.length === 0) {
@@ -211,63 +224,34 @@ export class GoogleTriggerChecker {
     state: GoogleTriggerState,
     now: number
   ): Promise<void> {
-    const ids = new Set(targets.map((target) => target.rule.calendar ?? 'primary'))
+    const byCalendar = groupGoogleTargets(targets, (target) => target.rule.calendar ?? 'primary')
     const saved = state.accounts[account]?.calendars
     for (const id of Object.keys(saved ?? {})) {
-      if (!ids.has(id)) {
+      if (!byCalendar.has(id)) {
+        this.schedules.forget(account, id)
         delete saved?.[id]
       }
     }
-    if (ids.size === 0) {
+    if (byCalendar.size === 0) {
       delete state.accounts[account]?.calendars
       return
     }
     const api = await this.deps.api(account)
     const calendars = ((state.accounts[account] ??= {}).calendars ??= {})
-    for (const calendarId of ids) {
-      const events = await this.schedule(
+    for (const [calendarId, mine] of byCalendar) {
+      const events = await this.schedules.get(
         api,
         account,
         calendarId,
         (calendars[calendarId] ??= {}),
         now
       )
-      const mine = targets.filter((target) => (target.rule.calendar ?? 'primary') === calendarId)
       for (const target of mine) {
         for (const event of events) {
           await this.fireWhenDue(target, event, now)
         }
       }
     }
-  }
-
-  private async schedule(
-    api: GoogleApi,
-    account: string,
-    calendarId: string,
-    saved: { syncToken?: string },
-    now: number
-  ): Promise<UpcomingEvent[]> {
-    const key = `${account} ${calendarId}`
-    let changed = false
-    // A calendar too big to seed a token for is kept fresh by the schedule's age alone.
-    if (saved.syncToken || now - (this.seedFailedAt.get(key) ?? -Infinity) >= SEED_RETRY_MS) {
-      const synced = await calendarChangedSince(api, calendarId, saved.syncToken)
-      changed = synced.changed
-      saved.syncToken = synced.syncToken
-      if (!synced.syncToken) {
-        this.seedFailedAt.set(key, now)
-      }
-    }
-    const built = this.schedules.get(key)
-    if (built && !changed && now - built.builtAt < SCHEDULE_MAX_AGE_MS) {
-      return built.events
-    }
-    // A failed refresh must not make the old schedule reusable with the advanced sync token.
-    this.schedules.delete(key)
-    const events = await upcomingEvents(api, calendarId, now)
-    this.schedules.set(key, { builtAt: now, events })
-    return events
   }
 
   // Due now fires now; due before the next check gets a timer, so it isn't up to a minute late.

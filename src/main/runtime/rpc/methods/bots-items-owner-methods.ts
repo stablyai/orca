@@ -16,6 +16,7 @@ import {
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
+import { settleOriginAsksForStatusMove } from '../../../bots/bot-item-question-origin-runtime'
 import { mergeBotItemActivityMarks } from '../../../../shared/bots/bot-item-activity-marks'
 import { defineMethod } from '../core'
 import {
@@ -64,7 +65,7 @@ const LIST = defineMethod({
       params.person === undefined
         ? botItemListScope(itemsAccess(context), params.everyone === true)
         : botItemListScope(botItemsOfPeople(params.person === null ? null : [params.person]))
-    const chat = { ...(chatIds ? { chatIds } : {}), ...scope }
+    const chat = { ...(chatIds ? { chatIds, viaHandoff: true } : {}), ...scope }
     // Read after the rows, so a mark another device moved meanwhile is the one sent.
     const seenEventId = (): string =>
       botItemEventId(
@@ -187,6 +188,7 @@ const STATUS = defineMethod({
       actor
     )
     botItems.changed(items)
+    settleOriginAsksForStatusMove(context.runtime, items, result.items, params.status)
     await botItems.sendOwedMail()
     if (params.status === 'done' || params.status === 'canceled') {
       const targets = new Map<string, { botId: string; chatId: string }>()

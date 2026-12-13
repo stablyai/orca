@@ -10,6 +10,7 @@ import {
   SettingsGroupScrollRows
 } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { PROJECT_ENV_NAME_RE, parseDotenvBlock } from './parse-dotenv-block'
 import { ProjectEnvVarAddRow } from './ProjectEnvVarAddRow'
 import { ProjectEnvVarRow } from './ProjectEnvVarRow'
@@ -224,7 +225,23 @@ export function ProjectEnvVarsSection({
     <SearchableSetting
       title={sectionTitle}
       description={sectionDescription}
-      keywords={['env', 'environment', 'environment variables', 'variables', 'config', 'dotenv']}
+      keywords={searchKeywords(
+        [
+          {
+            key: 'auto.components.settings.repository.search.0a3a582794',
+            fallback: 'env',
+            aliases: ['dotenv']
+          },
+          {
+            key: 'auto.components.settings.runtime.environments.search.ebd5369acf',
+            fallback: 'environment'
+          },
+          { key: 'settings.project.env.title', fallback: 'Environment variables' },
+          { key: 'settings.project.search.variables', fallback: 'variables' },
+          { key: 'auto.components.settings.agents.search.042c551bc5', fallback: 'config' }
+        ],
+        t
+      )}
       forceVisible={forceVisible}
     >
       <SettingsGroup

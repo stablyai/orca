@@ -5,33 +5,10 @@ import {
   branchMergesWithoutTreeChanges,
   readBranchTreeChanges
 } from './git-branch-tree-proof'
+import { branchOnlyCommitsLandExactly } from './git-branch-exact-commit-diffs'
+import { readOptionalGitRawStdout, readOptionalGitStdout } from './git-optional-stdout'
 
 const SQUASH_PATCH_SCAN_LIMIT = 200
-
-export async function readOptionalGitStdout(
-  runGit: GitBranchCleanupExec,
-  argv: string[],
-  options?: { stdin?: string }
-): Promise<string | null> {
-  try {
-    const { stdout } = await runGit(argv, options)
-    return stdout.trim() || null
-  } catch {
-    return null
-  }
-}
-
-async function readOptionalGitRawStdout(
-  runGit: GitBranchCleanupExec,
-  argv: string[]
-): Promise<string | null> {
-  try {
-    const { stdout } = await runGit(argv)
-    return stdout || null
-  } catch {
-    return null
-  }
-}
 
 async function hasBranchOnlyMergeCommits(
   runGit: GitBranchCleanupExec,
@@ -46,22 +23,6 @@ async function hasBranchOnlyMergeCommits(
     `${targetOid}...${branchRef}`
   ])
   return Number(stdout ?? 0) > 0
-}
-
-async function branchOnlyCommitsArePatchEquivalent(
-  runGit: GitBranchCleanupExec,
-  targetOid: string,
-  branchRef: string
-): Promise<boolean> {
-  const stdout = await readOptionalGitStdout(runGit, ['cherry', targetOid, branchRef])
-  if (stdout === null) {
-    return false
-  }
-  const lines = stdout
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-  return lines.every((line) => line.startsWith('-'))
 }
 
 function parsePatchId(stdout: string | null): string | null {
@@ -228,5 +189,5 @@ export async function branchLandsInTarget(
       capabilities
     )
   }
-  return branchOnlyCommitsArePatchEquivalent(runGit, targetOid, branchOid)
+  return branchOnlyCommitsLandExactly(runGit, targetOid, branchOid)
 }
