@@ -21,19 +21,84 @@ function seen(distro: string): void {
   void window.api.wslMove.orchestratorUserAction({ distro, action: 'notice-seen' })
 }
 
-function noticeText(record: WslMoveOrchestratorRecord, notice: WslMoveOrchestratorNotice) {
+/** A repo's name in this window's lists; undefined until they load, or once it is gone. */
+export type WslAutoMoveNoticeRepoName = (repoId: string) => string | undefined
+
+const NAMES_SHOWN = 3
+
+/**
+ * The repos the move left on this computer because their folder is already a project on the host
+ * (or became one with this move), and what the user can do: the move never takes them on its own.
+ */
+function skippedText(
+  distro: string,
+  notice: Extract<WslMoveOrchestratorNotice, { kind: 'moved' }>,
+  nameOf: WslAutoMoveNoticeRepoName
+): string | null {
+  const skipped = notice.skipped ?? []
+  const count = skipped.length + (notice.skippedMore ?? 0)
+  if (count === 0) {
+    return null
+  }
+  const known = skipped.flatMap(({ id }) => nameOf(id) ?? [])
+  const shown = known.slice(0, NAMES_SHOWN)
+  const others = count - shown.length
+  const names =
+    shown.length === 0
+      ? null
+      : others > 0
+        ? translate(
+            'wslMove.orchestrator.autoMovedNoticeSkippedNamesMore',
+            '{{names}} and {{others}} more',
+            {
+              names: shown.join(', '),
+              others
+            }
+          )
+        : shown.join(', ')
+  return names
+    ? translate(
+        'wslMove.orchestrator.autoMovedNoticeSkippedNamed',
+        '{{count}} projects stayed on this computer because their folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need; to move this computer’s copy, use Move on the {{distro}} host in Settings.',
+        {
+          count,
+          names,
+          distro,
+          defaultValue_one:
+            '{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need; to move this computer’s copy, use Move on the {{distro}} host in Settings.'
+        }
+      )
+    : translate(
+        'wslMove.orchestrator.autoMovedNoticeSkipped',
+        '{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need; to move this computer’s copy, use Move on the {{distro}} host in Settings.',
+        {
+          count,
+          distro,
+          defaultValue_one:
+            '{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need; to move this computer’s copy, use Move on the {{distro}} host in Settings.'
+        }
+      )
+}
+
+function noticeText(
+  record: WslMoveOrchestratorRecord,
+  notice: WslMoveOrchestratorNotice,
+  nameOf: WslAutoMoveNoticeRepoName
+) {
   const { distro } = record
   if (notice.kind === 'moved') {
+    const moved = translate(
+      'wslMove.orchestrator.autoMovedNoticeDetail',
+      'They open from the host now. The sidebar lists them under Moved to WSL hosts.'
+    )
+    const skipped = skippedText(distro, notice, nameOf)
     return {
       title: translate(
         'wslMove.orchestrator.autoMovedNotice',
         'Orca moved your {{distro}} projects to its WSL host while you were away.',
         { distro }
       ),
-      description: translate(
-        'wslMove.orchestrator.autoMovedNoticeDetail',
-        'They open from the host now. The sidebar lists them under Moved to WSL hosts.'
-      )
+      description: skipped ? `${moved} ${skipped}` : moved
     }
   }
   const { state } = record
@@ -58,7 +123,10 @@ function noticeText(record: WslMoveOrchestratorRecord, notice: WslMoveOrchestrat
 }
 
 /** Shows each record's notice once (by id), and takes down any main no longer holds. */
-export function showWslAutoMoveNotices(records: Iterable<WslMoveOrchestratorRecord>): void {
+export function showWslAutoMoveNotices(
+  records: Iterable<WslMoveOrchestratorRecord>,
+  nameOf: WslAutoMoveNoticeRepoName = () => undefined
+): void {
   const current = new Set<string>()
   for (const record of records) {
     const notice = wslMoveVisibleNotice(record)
@@ -68,7 +136,7 @@ export function showWslAutoMoveNotices(records: Iterable<WslMoveOrchestratorReco
     const { distro } = record
     const id = `${NOTICE_ID}${distro.toLowerCase()}`
     current.add(id)
-    const { title, description } = noticeText(record, notice)
+    const { title, description } = noticeText(record, notice, nameOf)
     toast(title, {
       id,
       description,

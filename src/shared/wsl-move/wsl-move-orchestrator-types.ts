@@ -147,10 +147,30 @@ export type WslMoveOrchestratorRecord = {
 }
 
 export type WslMoveOrchestratorNotice =
-  /** It moved the distro's projects. `pending`: it may have reached the host; shown once committed. */
-  | { kind: 'moved'; migrationId: string; pending?: true }
+  /**
+   * It moved the distro's projects. `pending`: it may have reached the host; shown once committed.
+   * `skipped`: repos it left on this computer because their folder is already a project on the
+   * host or another moved project's (ids and reasons only, at most WSL_MOVE_NOTICE_SKIPPED_MAX);
+   * `skippedMore` counts any past that.
+   */
+  | {
+      kind: 'moved'
+      migrationId: string
+      pending?: true
+      skipped?: WslMoveNoticeSkipped[]
+      skippedMore?: number
+    }
   /** It stopped for good and needs the user. */
   | { kind: 'needs-attention'; reason: WslMoveOrchestratorParkReason }
+
+/** The most skipped repos a moved notice keeps; the rest are only counted. */
+export const WSL_MOVE_NOTICE_SKIPPED_MAX = 20
+
+/** A repo an automatic move left on this computer, and why (see wsl-move-host-path-conflicts). */
+export type WslMoveNoticeSkipped = {
+  id: string
+  reason: 'host-path-conflict' | 'move-path-duplicate'
+}
 
 /** One moved project a replaced distro's host could not re-take. */
 export type WslMoveNewDistroProject = {

@@ -11,6 +11,12 @@ import { wslMoveOrchestratorParkedToast } from './wsl-move-orchestrator-copy'
 import { refreshWslMoveHostCatalogs } from './wsl-move-host-catalog-refresh'
 import { showWslAutoMoveNotices } from './wsl-move-auto-move-notice'
 import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
+import { useAppStore } from '@/store'
+
+/** A skipped repo's name for the auto-move notice, from the lists this window holds. */
+function repoName(repoId: string): string | undefined {
+  return useAppStore.getState().repos.find((repo) => repo.id === repoId)?.displayName
+}
 
 /** `choicesLoaded`: main read the saved choices, so a missing record means none, not one unread. */
 type StatusState = { records: Record<string, WslMoveOrchestratorRecord>; choicesLoaded: boolean }
@@ -86,7 +92,7 @@ export function followWslMoveOrchestratorStatus(): () => void {
     }
     loaded = true
     useWslMoveOrchestratorStatus.setState({ records: next, choicesLoaded })
-    showWslAutoMoveNotices(list)
+    showWslAutoMoveNotices(list, repoName)
   })
   void window.api.wslMove.listOrchestrator().then((list) => {
     // A live update that arrived first is newer; null means main's first publish is the snapshot.
@@ -94,7 +100,7 @@ export function followWslMoveOrchestratorStatus(): () => void {
       loaded = true
       // Main answers a list only once the saved choices are read.
       useWslMoveOrchestratorStatus.setState({ records: byDistro(list), choicesLoaded: true })
-      showWslAutoMoveNotices(list)
+      showWslAutoMoveNotices(list, repoName)
     }
   })
   return () => {
