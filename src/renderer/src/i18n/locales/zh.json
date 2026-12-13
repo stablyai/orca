@@ -27823,7 +27823,6 @@
     "directory": {
       "active": "当前使用",
       "addProvider": "添加 {{provider}} 账户",
-      "auto": "达到用量上限时尝试下一个可用账户。",
       "autoShort": "自动切换",
       "busy": "请等待账户更新完成。",
       "checkWsl": "正在检查 WSL 可用性…",

@@ -27823,7 +27823,6 @@
     "directory": {
       "active": "활성",
       "addProvider": "{{provider}} 계정 추가",
-      "auto": "사용량 한도에 도달하면 다음 사용 가능한 계정을 시도합니다.",
       "autoShort": "자동 전환",
       "busy": "계정 업데이트가 완료될 때까지 기다려 주세요.",
       "checkWsl": "WSL 사용 가능 여부를 확인하는 중…",

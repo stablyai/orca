@@ -27510,7 +27510,6 @@
     "directory": {
       "active": "Activa",
       "addProvider": "Agregar cuenta de {{provider}}",
-      "auto": "Probar la siguiente cuenta disponible al alcanzar un límite de uso.",
       "autoShort": "Cambio automático",
       "busy": "Espera a que termine la actualización de la cuenta.",
       "checkWsl": "Comprobando disponibilidad de WSL…",

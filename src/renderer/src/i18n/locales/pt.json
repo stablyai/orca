@@ -28538,7 +28538,6 @@
     "directory": {
       "active": "Ativa",
       "addProvider": "Adicionar conta {{provider}}",
-      "auto": "Tentar a próxima conta elegível quando um limite de uso for atingido.",
       "autoShort": "Troca automática",
       "busy": "Aguarde a conclusão da atualização da conta.",
       "checkWsl": "Verificando disponibilidade do WSL…",
