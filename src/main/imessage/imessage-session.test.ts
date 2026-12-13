@@ -53,27 +53,20 @@ vi.mock('@orca/process-host', () => ({
 }))
 
 installReplyMatrix()
-async function harness(
-  dedicated: boolean | 'phone' | 'email' = false,
-  beforeCheck?: () => Promise<void>
-) {
+async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
   const { reader, writer, add, restart } = fixture()
   disconnect(reader.state, reader.connection, reader.target)
   const botId = 'scout'
   const target = { ...reader.target, botId }
-  const phone = dedicated === 'phone'
-  const address = phone ? '+14155550123' : 'owner@example.test'
   if (dedicated) {
-    writer
-      .prepare("UPDATE chat SET chat_identifier=?,guid='dedicated'")
-      .run(phone ? 'tel:+14155550123' : dedicated === 'email' ? 'E:Owner@Example.test' : address)
-    writer.prepare('UPDATE handle SET id=? WHERE ROWID=1').run(address)
-    writer.exec("UPDATE handle SET id='+14155550124' WHERE ROWID=2")
+    writer.exec(
+      "UPDATE chat SET chat_identifier='owner@example.test',guid='dedicated'; UPDATE handle SET id='owner@example.test' WHERE ROWID=1"
+    )
   }
   const expected = dedicated
     ? {
         ...target,
-        address,
+        address: 'owner@example.test',
         dedicatedAccount: target.address,
         chatGuid: 'dedicated'
       }
@@ -121,10 +114,7 @@ async function harness(
       expect(await setupFlow(connect)).toEqual({ step: 'connected' })
       return
     }
-    const result = await setupFlow({
-      ...connect,
-      owner: phone ? '+1 (415) 555-0123' : 'Owner@Example.test'
-    })
+    const result = await setupFlow({ ...connect, owner: expected.address })
     if (result.step !== 'claim') {
       throw new Error('missing claim')
     }
@@ -265,26 +255,6 @@ async function harness(
     restore: () => call({ kind: 'open' })
   }
 }
-
-it.each(['phone', 'email'] as const)(
-  'admits only the stored %s owner after reopening with a prefixed handle',
-  async (kind) => {
-    const h = await harness(kind)
-    await h.reboot()
-    h.writer
-      .prepare('UPDATE handle SET id=? WHERE ROWID=1')
-      .run(kind === 'phone' ? 'tel:+14155550123' : 'E:Owner@Example.test')
-    const other = h.add('outsider', 0)
-    h.writer.prepare('UPDATE message SET handle_id=2 WHERE ROWID=?').run(other)
-    h.add('question', 0)
-    await h.poll()
-    expect(h.turns).toEqual(['question'])
-    await h.complete()
-    await h.poll()
-    await h.poll()
-    expect(h.replies).toEqual(['Done'])
-  }
-)
 
 it.each([false, true])(
   'fences paused and removed conversations across restart, separate=%s',

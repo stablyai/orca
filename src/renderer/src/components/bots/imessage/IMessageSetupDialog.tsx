@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
-import { canonicalPeer } from '../../../../../shared/imessage-address'
 import type { Bot } from '../../../../../shared/bot-types'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
 import { ConnectorSetupHeader } from '../connector-connect-parts'
@@ -35,15 +34,7 @@ export default function IMessageSetupDialog({ bot, close }: { bot: Bot; close: (
       : access?.addresses.includes(selected)
         ? selected
         : ''
-  const peer = canonicalPeer(owner)
-  const ownerError = !peer
-    ? t(
-        'bots.imessage.invalidOwner',
-        'Enter an email or a phone number with + and the country code.'
-      )
-    : access?.addresses.includes(peer)
-      ? t('bots.imessage.sameOwner', 'Use a different address from the accounts on this Mac.')
-      : null
+  const validOwner = /^[^\s:;@]+@[^\s:;@]+$/.test(owner) && owner.toLowerCase() !== login
   const title = done
     ? t('bots.imessage.done', '{{name}} is in iMessage', { name })
     : !view || view.step === 'claim'
@@ -133,7 +124,6 @@ export default function IMessageSetupDialog({ bot, close }: { bot: Bot; close: (
               login={login}
               choose={choose}
               owner={separate ? owner : undefined}
-              ownerError={owner && ownerError}
               setOwner={setOwner}
               busy={busy}
               allow={() => void send({ action: 'allow' })}
@@ -235,7 +225,7 @@ export default function IMessageSetupDialog({ bot, close }: { bot: Bot; close: (
           {access && !error && (
             <Button
               size="sm"
-              disabled={busy || !login || !access.readable || (separate && !!ownerError)}
+              disabled={busy || !login || !access.readable || (separate && !validOwner)}
               onClick={() => {
                 setConnected(login)
                 void send({ action: 'connect', login, ...(separate ? { owner } : {}) })

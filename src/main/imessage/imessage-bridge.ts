@@ -1,4 +1,3 @@
-import { canonicalPeer } from '../../shared/imessage-address'
 import { randomBytes } from 'node:crypto'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorPrompt } from '../../shared/connector-prompt-contract'
@@ -59,8 +58,7 @@ function choice(prompt: ConnectorPrompt) {
 }
 
 export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
-  const { generation, botId, dedicated } = binding
-  const owner = canonicalPeer(binding.owner)
+  const { generation, botId, owner, dedicated } = binding
   const { seam, call, now } = deps
   const account = `imessage:${generation}`
   const key = { source: 'imessage' as const, externalId: account }
@@ -111,10 +109,8 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     if (!bot) {
       return
     }
-    const sender = canonicalPeer(row.sender)
     if (
-      !sender ||
-      localSenderRole(bot, 'imessage', generation, owner, sender) !== 'owner' ||
+      localSenderRole(bot, 'imessage', generation, owner, row.sender) !== 'owner' ||
       (dedicated && row.fromMe)
     ) {
       return
