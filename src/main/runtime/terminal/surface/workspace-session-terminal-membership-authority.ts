@@ -1,30 +1,16 @@
 import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type {
-  TerminalLayoutSnapshot,
-  TerminalPaneLayoutNode
-} from '../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import {
   collectAuthoritativeTerminalTabOwners,
+  collectLeafIds,
   collectMembershipRewrites,
   rebaseIncarnationBindings,
   worktreeMatchesPrior,
   type MembershipRewrites
 } from './workspace-session-membership-rewrites'
 import { pruneTabGroupLayoutAfterRetirement } from './mobile-session-terminal-retirement'
-
-function collectLeafIds(node: TerminalPaneLayoutNode | null, ids: Set<string>): void {
-  if (!node) {
-    return
-  }
-  if (node.type === 'leaf') {
-    ids.add(node.leafId)
-    return
-  }
-  collectLeafIds(node.first, ids)
-  collectLeafIds(node.second, ids)
-}
 
 function layoutHasSameMembership(
   candidate: TerminalLayoutSnapshot,
@@ -248,7 +234,10 @@ export function rebaseWorkspaceSessionTerminalMembership(
       delete activeTabIdByWorktree![worktreeId]
       continue
     }
-    if (includeUnifiedTabs || rebasedUnifiedTabs.length > 0) {
+    if (
+      rebasedUnifiedTabs.length > 0 ||
+      (includeUnifiedTabs && Object.hasOwn(incoming.unifiedTabs ?? {}, worktreeId))
+    ) {
       unifiedTabs![worktreeId] = rebasedUnifiedTabs
       includeUnifiedTabs = true
     }
@@ -257,7 +246,10 @@ export function rebaseWorkspaceSessionTerminalMembership(
       incoming.tabGroups?.[worktreeId] ?? prior.tabGroups?.[worktreeId] ?? [],
       validTabIds
     )
-    if (includeTabGroups || rebasedGroups.length > 0) {
+    if (
+      rebasedGroups.length > 0 ||
+      (includeTabGroups && Object.hasOwn(incoming.tabGroups ?? {}, worktreeId))
+    ) {
       tabGroups![worktreeId] = rebasedGroups
       includeTabGroups = true
     }

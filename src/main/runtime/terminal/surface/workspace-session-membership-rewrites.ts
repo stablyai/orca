@@ -5,7 +5,7 @@ import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 
-function collectLeafIds(node: TerminalPaneLayoutNode | null, ids: Set<string>): void {
+export function collectLeafIds(node: TerminalPaneLayoutNode | null, ids: Set<string>): void {
   if (!node) {
     return
   }
@@ -57,7 +57,10 @@ export function rebaseIncarnationBindings(
   }
   const entries = Object.entries(merged)
   if (entries.length === 0) {
-    return undefined
+    return session.terminalPtyIncarnationsByPaneKey !== undefined &&
+      prior.terminalPtyIncarnationsByPaneKey !== undefined
+      ? session.terminalPtyIncarnationsByPaneKey
+      : undefined
   }
   const presentTabIds = terminalTabIdsOf(session.tabsByWorktree)
   const leafIdsByTabId = new Map<string, Set<string>>()

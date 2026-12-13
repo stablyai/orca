@@ -411,4 +411,22 @@ describe('main session-save scoping oracle parity', () => {
     expect(diffStringSets('step2.reordered', fastReordered, fullReordered)).toBeNull()
     expect([...fastReordered].sort()).toEqual([wtB, wtC])
   })
+
+  it('membership rebase oracle matches for an emptied workspace with omitted maps and empty incarnations', () => {
+    const wt = 'repo-1::/wt-empty'
+    const prior: WorkspaceSessionState = {
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: { [wt]: [] },
+      unifiedTabs: {},
+      tabGroups: {},
+      terminalTopologyRevisionByRepoId: { 'repo-1': 1 },
+      terminalPtyIncarnationsByPaneKey: {}
+    }
+    const incoming: WorkspaceSessionState = { ...prior }
+    const rewrites: MembershipRewrites = { worktreeIds: new Set(), tabIds: new Set(), whole: false }
+    const actual = rebaseWorkspaceSessionTerminalMembership(incoming, prior, rewrites)
+    expect(() => verifyMembershipRebaseOracle(incoming, prior, actual, rewrites)).not.toThrow()
+    expect(actual.terminalPtyIncarnationsByPaneKey).toEqual({})
+    expect([...rewrites.worktreeIds]).toEqual([])
+  })
 })
