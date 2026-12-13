@@ -104,10 +104,11 @@ export async function getBranchCleanupTargetRefs(
   if (originHead) {
     addCandidateRef(candidates, originHead)
   } else {
+    // Enumerate `refs/remotes/` rather than `refs/remotes/*/HEAD` so slash-containing remote names (e.g. `team/mirror`) match.
     const remoteHeadsOutput = await readOptionalGitStdout(runGit, [
       'for-each-ref',
       '--format=%(refname)%00%(symref)',
-      'refs/remotes/*/HEAD'
+      'refs/remotes/'
     ])
     if (remoteHeadsOutput) {
       for (const line of iterateProcessOutputLines(remoteHeadsOutput)) {
@@ -115,12 +116,16 @@ export async function getBranchCleanupTargetRefs(
         if (separator === -1) {
           continue
         }
+        const ref = line.slice(0, separator)
+        if (!ref.endsWith('/HEAD')) {
+          continue
+        }
         const target = line.slice(separator + 1).trim()
-        if (
-          target.startsWith('refs/remotes/') &&
-          target !== selfRef &&
-          worktreeBaseRefFamily(target) !== branchName
-        ) {
+        const remotePrefix = ref.slice(0, -'HEAD'.length)
+        const isSelfRemoteTarget = target.startsWith(remotePrefix)
+          ? target.slice(remotePrefix.length) === branchName
+          : worktreeBaseRefFamily(target) === branchName
+        if (target.startsWith('refs/remotes/') && target !== selfRef && !isSelfRemoteTarget) {
           addCandidateRef(candidates, target)
         }
       }

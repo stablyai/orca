@@ -24,7 +24,19 @@ const LOCAL_BASE_REF_PROBES = DEFAULT_BASE_REF_PROBES.filter(({ ref }) =>
 
 function normalizePreferredRemote(preferredRemote: string | null | undefined): string | null {
   const trimmed = preferredRemote?.trim()
-  if (!trimmed || trimmed === 'origin' || trimmed.startsWith('-') || trimmed.includes('/')) {
+  if (!trimmed || trimmed === 'origin' || trimmed.startsWith('-')) {
+    return null
+  }
+  const segments = trimmed.split('/')
+  if (
+    segments.some(
+      (segment) =>
+        segment.length === 0 ||
+        segment === '.' ||
+        segment === '..' ||
+        /[\s\\*?[\]~^:@{]/.test(segment)
+    )
+  ) {
     return null
   }
   return trimmed
@@ -98,10 +110,11 @@ export async function readDefaultBaseRefViaExec(
 }
 
 async function readUniqueRemoteHeadViaExec(exec: GitExec): Promise<string | null> {
+  // Enumerate `refs/remotes/` rather than `refs/remotes/*/HEAD` so slash-containing remote names (e.g. `team/gitea`) match.
   const { stdout } = await exec([
     'for-each-ref',
     '--format=%(refname)%00%(symref)',
-    'refs/remotes/*/HEAD'
+    'refs/remotes/'
   ])
   const targets: string[] = []
   for (const line of iterateProcessOutputLines(stdout)) {
@@ -109,8 +122,9 @@ async function readUniqueRemoteHeadViaExec(exec: GitExec): Promise<string | null
     if (separator === -1) {
       continue
     }
+    const ref = line.slice(0, separator)
     const target = line.slice(separator + 1).trim()
-    if (target.startsWith('refs/remotes/')) {
+    if (ref.endsWith('/HEAD') && target.startsWith('refs/remotes/')) {
       targets.push(target.slice('refs/remotes/'.length))
     }
   }

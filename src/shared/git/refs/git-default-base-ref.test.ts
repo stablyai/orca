@@ -7,7 +7,7 @@ import {
 
 function createForEachRefExec(responses: { exact?: string; wildcard?: string }): GitExec {
   return async (argv) => {
-    if (argv[0] === 'for-each-ref' && argv.includes('refs/remotes/*/HEAD')) {
+    if (argv[0] === 'for-each-ref' && argv.includes('refs/remotes/')) {
       return { stdout: responses.wildcard ?? '' }
     }
     if (argv[0] === 'for-each-ref') {
@@ -36,6 +36,13 @@ describe('readDefaultBaseRefViaExec', () => {
     await expect(
       readDefaultBaseRefViaExec(withRemoteMainOnly, { preferredRemote: 'gitea' })
     ).resolves.toBe('gitea/main')
+
+    const withSlashRemote = createForEachRefExec({
+      exact: ['refs/heads/main\0', 'refs/remotes/team/gitea/main\0'].join('\n')
+    })
+    await expect(
+      readDefaultBaseRefViaExec(withSlashRemote, { preferredRemote: 'team/gitea' })
+    ).resolves.toBe('team/gitea/main')
   })
 
   it('keeps origin priority above preferredRemote', async () => {
@@ -56,6 +63,15 @@ describe('readDefaultBaseRefViaExec', () => {
       wildcard: 'refs/remotes/gitea/HEAD\0refs/remotes/gitea/main\n'
     })
     await expect(readDefaultBaseRefViaExec(uniqueRemote)).resolves.toBe('gitea/main')
+
+    const uniqueSlashRemote = createForEachRefExec({
+      exact: 'refs/heads/main\0',
+      wildcard: [
+        'refs/remotes/team/gitea/HEAD\0refs/remotes/team/gitea/trunk',
+        'refs/remotes/team/gitea/trunk\0'
+      ].join('\n')
+    })
+    await expect(readDefaultBaseRefViaExec(uniqueSlashRemote)).resolves.toBe('team/gitea/trunk')
 
     const ambiguousRemotes = createForEachRefExec({
       exact: 'refs/heads/main\0',

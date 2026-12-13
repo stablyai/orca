@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
@@ -127,6 +127,34 @@ async function readReftableStamp(commonDir: string): Promise<string | null> {
   return tablesList === '-' ? null : tablesList
 }
 
+async function discoverLooseRemoteHeadRefs(commonDir: string): Promise<string[]> {
+  const remotesDir = path.join(commonDir, 'refs', 'remotes')
+  const found: string[] = []
+  const walk = async (dir: string, prefix: string, depth: number): Promise<void> => {
+    if (depth > 4) {
+      return
+    }
+    let entries
+    try {
+      entries = await readdir(dir, { withFileTypes: true })
+    } catch (error) {
+      if (isMissingEntryError(error)) {
+        return
+      }
+      throw error
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        await walk(path.join(dir, entry.name), `${prefix}/${entry.name}`, depth + 1)
+      } else if (entry.name === 'HEAD' && prefix !== 'refs/remotes') {
+        found.push(`${prefix}/HEAD`)
+      }
+    }
+  }
+  await walk(remotesDir, 'refs/remotes', 0)
+  return found.sort()
+}
+
 async function readDefaultBaseRefStamp(
   options: LocalDefaultBaseRefGitOptions
 ): Promise<string | null> {
@@ -143,7 +171,14 @@ async function readDefaultBaseRefStamp(
       return null
     }
     const { gitDir, commonDir } = located
-    const probeRefs = ['refs/remotes/origin/HEAD', ...DEFAULT_BASE_REF_PROBES.map(({ ref }) => ref)]
+    const discoveredRemoteHeads = await discoverLooseRemoteHeadRefs(commonDir)
+    const probeRefs = Array.from(
+      new Set([
+        'refs/remotes/origin/HEAD',
+        ...DEFAULT_BASE_REF_PROBES.map(({ ref }) => ref),
+        ...discoveredRemoteHeads
+      ])
+    )
     const capturedAtMs = Date.now()
     const [headText, packedRefs, reftableStamp, configSignature, ...looseRefChains] =
       await Promise.all([

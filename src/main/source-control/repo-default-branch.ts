@@ -86,7 +86,32 @@ export function getRepoDefaultBranchName(
     async () => {
       const exec = createRepoGitExec(repoPath, connectionId, localGitOptions)
       const baseRef = exec ? await resolveDefaultBaseRefViaExec(exec) : null
-      return baseRef ? baseRef.replace(/^(?:origin\/|refs\/heads\/)/, '') : null
+      if (!baseRef) {
+        return null
+      }
+      if (baseRef.startsWith('refs/heads/')) {
+        return baseRef.slice('refs/heads/'.length)
+      }
+      if (!baseRef.includes('/')) {
+        return baseRef
+      }
+      if (exec) {
+        try {
+          const { stdout } = await exec(['remote'])
+          const remotes = stdout
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter(Boolean)
+            .sort((a, b) => b.length - a.length)
+          const matchedRemote = remotes.find((remote) => baseRef.startsWith(`${remote}/`))
+          if (matchedRemote) {
+            return baseRef.slice(matchedRemote.length + 1)
+          }
+        } catch {
+          // Fall through to stripping the first remote segment.
+        }
+      }
+      return baseRef.replace(/^origin\//, '')
     }
   )
 }

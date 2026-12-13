@@ -54,3 +54,19 @@ it('keeps no default base for a repo with a remote but no default probe', async 
   await git('remote', 'add', 'upstream', 'https://example.invalid/repo.git')
   await expect(readDefaultBaseRefWithLocalGit({ cwd: repo })).resolves.toBeNull()
 })
+
+it('invalidates cached default base when a non-origin remote HEAD symref is retargeted', async () => {
+  const identity = ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false']
+  const headOid = (await gitExecFileAsync(['rev-parse', 'HEAD'], { cwd: repo })).stdout.trim()
+  await git('remote', 'add', 'gitea', 'https://example.invalid/repo.git')
+  await git('update-ref', 'refs/remotes/gitea/main', headOid)
+  await git(...identity, 'commit', '--allow-empty', '-m', 'develop')
+  const devOid = (await gitExecFileAsync(['rev-parse', 'HEAD'], { cwd: repo })).stdout.trim()
+  await git('update-ref', 'refs/remotes/gitea/develop', devOid)
+  await git('symbolic-ref', 'refs/remotes/gitea/HEAD', 'refs/remotes/gitea/main')
+
+  await expect(readDefaultBaseRefWithLocalGit({ cwd: repo })).resolves.toBe('gitea/main')
+
+  await git('symbolic-ref', 'refs/remotes/gitea/HEAD', 'refs/remotes/gitea/develop')
+  await expect(readDefaultBaseRefWithLocalGit({ cwd: repo })).resolves.toBe('gitea/develop')
+})
