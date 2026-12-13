@@ -151,7 +151,7 @@ async function readNumberPreview(
         reviewRequests: item.reviewRequests.nodes.map(({ requestedReviewer }) =>
           requestedReviewer && 'login' in requestedReviewer
             ? restIssueActor(requestedReviewer)
-            : null
+            : requestedReviewer
         )
       },
       repository

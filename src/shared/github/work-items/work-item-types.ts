@@ -44,6 +44,8 @@ export type GitHubWorkItem = {
   commentCount?: number
   reviewDecision?: PRReviewDecision | null
   reviewRequests?: GitHubAssignableUser[]
+  /** Team reviewers have no login, so reviewRequests omits them. */
+  hasTeamReviewRequests?: boolean
   latestReviews?: GitHubPRReviewSummary[]
   assignees?: GitHubAssignableUser[]
   checksSummary?: ProviderCheckSummary

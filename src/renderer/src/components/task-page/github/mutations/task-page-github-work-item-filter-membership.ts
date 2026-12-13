@@ -15,7 +15,7 @@ function resolveMeLogin(viewerLogin: string | null): string | null {
 
 /** Soft-hide when any applicable query membership constraint fails. */
 export function shouldSoftHideTaskPageGitHubWorkItem(args: {
-  item: Pick<GitHubWorkItem, 'state' | 'assignees' | 'reviewRequests'>
+  item: Pick<GitHubWorkItem, 'state' | 'assignees' | 'reviewRequests' | 'hasTeamReviewRequests'>
   query: ParsedTaskQuery
   viewerLogin: string | null
   /** Resolve environment/SSH per item; a multi-repo page can mix local and remote sources. */
@@ -55,7 +55,9 @@ export function shouldSoftHideTaskPageGitHubWorkItem(args: {
     }
   }
 
-  if (query.reviewRequested) {
+  // Why: review-requested:<login> also matches team requests, and team membership is not known
+  // client-side; trust the server search when the item has any team request.
+  if (query.reviewRequested && !item.hasTeamReviewRequests) {
     const requested = query.reviewRequested.trim()
     if (requested.toLowerCase() === '@me') {
       if (!skipMeQualifiers && viewer && !includesLogin(item.reviewRequests, viewer)) {
@@ -71,7 +73,7 @@ export function shouldSoftHideTaskPageGitHubWorkItem(args: {
 }
 
 export function recomputeTaskPageGitHubItemSoftHide(args: {
-  item: Pick<GitHubWorkItem, 'state' | 'assignees' | 'reviewRequests'>
+  item: Pick<GitHubWorkItem, 'state' | 'assignees' | 'reviewRequests' | 'hasTeamReviewRequests'>
   query: ParsedTaskQuery
   viewerLogin: string | null
   skipMeQualifiers: boolean
