@@ -5,6 +5,7 @@ import { createTestStore, seedStore } from '../../../testing/app-store-test-fixt
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 import { makeWorktree } from '../worktree.test-fixture'
 import { mergeFetchedWorktrees } from './fetched-worktree-merge'
+import { getRemovedWorktreeIdsAfterAuthoritativeScan } from './worktree-purge-ids'
 
 it('keeps a delayed Git listing from purging workspaces after the drive goes offline', () => {
   const repoId = TEST_REPO.id
@@ -44,4 +45,47 @@ it('keeps a delayed Git listing from purging workspaces after the drive goes off
     })
   ).toBe('superseded')
   expect(selectWorktreesByRepo(store.getState())[repoId]).toEqual([saved])
+})
+
+it('finds a deleted paired worktree whose only remaining state is a restored session', () => {
+  const repoId = TEST_REPO.id
+  const hostId = 'runtime:paired'
+  const removed = `${repoId}::/repo1/removed`
+  const live = `${repoId}::/repo1/live`
+  const otherHost = `${repoId}::/repo1/other-host`
+  const store = createTestStore()
+  seedStore(store, {
+    repos: [{ ...TEST_REPO, executionHostId: hostId }],
+    hasHydratedWorktreePurge: true,
+    restoredRuntimeHostIdByWorkspaceSessionKey: {
+      [removed]: hostId,
+      [live]: hostId,
+      [otherHost]: 'runtime:other'
+    }
+  })
+  const result: DetectedWorktreeListResult = {
+    repoId,
+    authoritative: true,
+    source: 'git',
+    worktrees: [
+      {
+        ...makeWorktree({ id: live, repoId, path: '/repo1/live' }),
+        ownership: 'orca-managed',
+        selectedCheckout: false,
+        visible: true
+      }
+    ]
+  }
+
+  expect(
+    getRemovedWorktreeIdsAfterAuthoritativeScan(store.getState(), repoId, result, hostId)
+  ).toEqual([removed])
+  expect(
+    getRemovedWorktreeIdsAfterAuthoritativeScan(
+      store.getState(),
+      repoId,
+      { ...result, authoritative: false },
+      hostId
+    )
+  ).toEqual([])
 })

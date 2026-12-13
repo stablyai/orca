@@ -188,6 +188,9 @@ export function buildFullWorktreePurgeState(
     ...buildWorktreePurgeSurfacePatch(s, omitters, nextSleeping, changedPaneKeys),
     ...omitDirectPerWorktreeRecords(s, worktreeIdSet),
     workspaceLineageByChildKey: omitWorkspaceLineageByWorktree(s.workspaceLineageByChildKey),
+    restoredRuntimeHostIdByWorkspaceSessionKey: omitWorkspaceSessionKeyByWorktree(
+      s.restoredRuntimeHostIdByWorkspaceSessionKey
+    ),
     contestedPrimaryHostBySessionKey: omitWorkspaceSessionKeyByWorktree(
       s.contestedPrimaryHostBySessionKey
     ),
