@@ -5098,7 +5098,6 @@
       "openCommittedChange": "Committete Änderung an {{path}} öffnen",
       "discard": "Verwerfen",
       "renamedFrom": "von {{path}}",
-      "stageFile": "{{path}} vormerken",
       "discardFile": "{{path}} verwerfen",
       "unresolvedConflict": "Ungelöster Konflikt",
       "unstageFile": "Vormerkung für {{path}} aufheben"

@@ -5097,7 +5097,6 @@
       "openChangedFile": "Değiştirilen {{path}} dosyasını aç",
       "openCommittedChange": "{{path}} için commit'lenen değişikliği aç",
       "renamedFrom": "önceki yol: {{path}}",
-      "stageFile": "{{path}} dosyasını stage et",
       "unresolvedConflict": "Çözülmemiş çakışma",
       "unstageFile": "{{path}} dosyasını stage'den çıkar",
       "discardFile": "{{path}} üzerindeki değişiklikleri at",

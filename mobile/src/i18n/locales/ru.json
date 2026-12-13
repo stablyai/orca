@@ -5379,7 +5379,6 @@
       "openChangedFile": "Открыть изменённый файл {{path}}",
       "openCommittedChange": "Открыть закоммиченные изменения в «{{path}}»",
       "renamedFrom": "из {{path}}",
-      "stageFile": "Добавить {{path}} в индекс",
       "unresolvedConflict": "Неразрешённый конфликт",
       "unstageFile": "Убрать {{path}} из индекса",
       "discardFile": "Отменить изменения: {{path}}",

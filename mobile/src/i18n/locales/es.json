@@ -5239,7 +5239,6 @@
       "openCommittedChange": "Abrir cambio confirmado en {{path}}",
       "discard": "Descartar",
       "renamedFrom": "de {{path}}",
-      "stageFile": "Agregar {{path}} al stage",
       "discardFile": "Descartar {{path}}",
       "unresolvedConflict": "Conflicto sin resolver",
       "unstageFile": "Quitar {{path}} del stage"
