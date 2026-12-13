@@ -24,7 +24,7 @@ const LOCAL_BASE_REF_PROBES = DEFAULT_BASE_REF_PROBES.filter(({ ref }) =>
 
 function normalizePreferredRemote(preferredRemote: string | null | undefined): string | null {
   const trimmed = preferredRemote?.trim()
-  if (!trimmed || trimmed === 'origin' || trimmed.startsWith('-')) {
+  if (!trimmed || trimmed === 'origin' || trimmed.startsWith('-') || trimmed.includes('@{')) {
     return null
   }
   const segments = trimmed.split('/')
@@ -34,7 +34,7 @@ function normalizePreferredRemote(preferredRemote: string | null | undefined): s
         segment.length === 0 ||
         segment === '.' ||
         segment === '..' ||
-        /[\s\\*?[\]~^:@{]/.test(segment)
+        /[\s\\*?[\]~^:{]/.test(segment)
     )
   ) {
     return null

@@ -43,6 +43,13 @@ describe('readDefaultBaseRefViaExec', () => {
     await expect(
       readDefaultBaseRefViaExec(withSlashRemote, { preferredRemote: 'team/gitea' })
     ).resolves.toBe('team/gitea/main')
+
+    const withAtRemote = createForEachRefExec({
+      exact: ['refs/heads/main\0', 'refs/remotes/upstream@work/main\0'].join('\n')
+    })
+    await expect(
+      readDefaultBaseRefViaExec(withAtRemote, { preferredRemote: 'upstream@work' })
+    ).resolves.toBe('upstream@work/main')
   })
 
   it('keeps origin priority above preferredRemote', async () => {
