@@ -84,9 +84,10 @@ export function MobileNativeChatTurnStatus({
     <View style={styles.identity} accessibilityRole="image" accessibilityLabel={bot.name}>
       <MobileBotAvatar avatar={bot.avatar} size={TRANSCRIPT_GLYPH_SLOT} />
     </View>
-  ) : (
+  ) : spinner ? (
     <View style={styles.identity}>{spinner}</View>
-  )
+  ) : // With no face and nothing spinning, an empty slot would indent the words off the prose edge.
+  null
 
   if (settled && onToggleExpanded) {
     return (
@@ -149,8 +150,8 @@ export function MobileNativeChatTurnStatus({
   )
 }
 
-// One 32 pt turn line on the prose edge. A bot's 20 pt face fills the glyph slot, so the name sits
-// on the same text column as the event lines under it.
+// One 32 pt turn line on the prose edge. A bot's 20 pt face or the live spinner fills the glyph slot, so
+// the words sit on the event lines' text column; with neither, they start on the prose edge like a reply.
 const stylesSheet = themedStyleSheet((colors) => ({
   row: {
     flexDirection: 'row',
