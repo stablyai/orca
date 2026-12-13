@@ -6,6 +6,7 @@ import {
   trimGluedNonAsciiProse,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
+import { readGfortranColumn } from './terminal-file-link-line-suffix'
 import type { ParsedTerminalFileLink, TerminalFileLinkReadings } from './terminal-links'
 
 // Match VS Code separators except colon, which belongs to the existing line/column suffix parser.
@@ -38,11 +39,20 @@ function readBareFilenameLink(range: DetectedTerminalFileLinkRange): ParsedTermi
 
 // grep prints `file:line:match`; test only the prefix against other paths in the match text.
 function readBareLocationPrefix(
-  range: DetectedTerminalFileLinkRange
+  range: DetectedTerminalFileLinkRange,
+  lineText: string
 ): DetectedTerminalFileLinkRange | null {
-  const location = BARE_LOCATION_BEFORE_CONTENT.exec(
-    range.text.slice(0, MAX_BARE_FILENAME_TOKEN_LENGTH + 1)
-  )?.[1]
+  const token = range.text.slice(0, MAX_BARE_FILENAME_TOKEN_LENGTH + 1)
+  let location = BARE_LOCATION_BEFORE_CONTENT.exec(token)?.[1]
+  if (!location) {
+    const match = /^([^:]+):\d+(?=\.)/.exec(token)
+    if (
+      match &&
+      readGfortranColumn(match[1], lineText, range.startIndex + match[0].length) !== null
+    ) {
+      location = match[0]
+    }
+  }
   return location
     ? { text: location, startIndex: range.startIndex, endIndex: range.startIndex + location.length }
     : null
@@ -76,7 +86,7 @@ export function detectBareFilenameLinks(
       }
     }
 
-    const prefix = readBareLocationPrefix(range)
+    const prefix = readBareLocationPrefix(range, lineText)
     if (!prefix || (claimed && terminalFileLinkRangesOverlap(prefix, claimedRanges))) {
       continue
     }

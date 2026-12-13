@@ -163,12 +163,33 @@ const TRAILING_COLUMN_SUFFIX_REGEX = /(?:: characters? | char:)(\d+)(?!\w)/y
 const AGDA_COLUMN_SUFFIX_REGEX = /[.,](\d+)(?!\w)/y
 const AGDA_PATH_REGEX = /\.(?:agda|lagda(?:\.(?:md|tex|rst|org|tree|typ))?)$/
 
+// GCC 4.x prints file:line.column: or file:line.column-column:.
+const FORTRAN_PATH_REGEX = /\.(?:f|for|ftn|fpp|f90|f95|f03|f08)$/i
+const GFORTRAN_COLUMN_REGEX = /\.(\d+)(?:-\d+)?:/y
+
+export function readGfortranColumn(
+  pathText: string,
+  lineText: string,
+  offset: number
+): number | null {
+  if (lineText[offset] !== '.' || !FORTRAN_PATH_REGEX.test(pathText)) {
+    return null
+  }
+  GFORTRAN_COLUMN_REGEX.lastIndex = offset
+  const column = Number(GFORTRAN_COLUMN_REGEX.exec(lineText)?.[1])
+  return isPositiveSafeInteger(column) ? column : null
+}
+
 function withTrailingColumnSuffix(
   link: ParsedTerminalFileLink,
   lineText: string
 ): ParsedTerminalFileLink {
   if (link.line === null || link.column !== null) {
     return link
+  }
+  const gfortranColumn = readGfortranColumn(link.pathText, lineText, link.endIndex)
+  if (gfortranColumn !== null) {
+    return { ...link, column: gfortranColumn }
   }
   const regex = AGDA_PATH_REGEX.test(link.pathText)
     ? AGDA_COLUMN_SUFFIX_REGEX

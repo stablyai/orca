@@ -262,6 +262,13 @@ describe('terminal path helpers', () => {
   )
 
   it.each([
+    ['src/foo.f90:4.12: Error: Symbol x', 'src/foo.f90'],
+    ['foo.F90:4.12-15:', 'foo.F90']
+  ])('reads the first column of a legacy gfortran diagnostic in %s', (lineText, pathText) => {
+    expect(readingsAt(lineText, 2)).toContainEqual({ pathText, line: 4, column: 12 })
+  })
+
+  it.each([
     ['src/Check.agda:12.5-10: Not in scope', 8, 'src/Check.agda', 12, 5],
     ['/home/u/app/Main.agda:3.1-4.7: error', 12, '/home/u/app/Main.agda', 3, 1],
     ['C:\\src\\Main.agda:7.2', 8, 'C:\\src\\Main.agda', 7, 2],
