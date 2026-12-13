@@ -18,12 +18,14 @@ import { AGENT_BROWSER_EXEC_TIMEOUT_MS as COMMAND_TIMEOUT_MS } from '../../../br
 import { runProcess } from '@orca/process-host'
 import { resolveExternalChromiumProfilePath } from './external-chromium-profile-path'
 import { externalChromiumAgentBrowserEnvironment } from './external-chromium-agent-browser-environment'
+import { AttachedChromiumTabs } from './attached-chromium-tabs'
 import {
   AgentBrowserBatch,
   AgentBrowserCreatedTab,
   AgentBrowserEnvelope,
   agentBrowserError,
   parseAgentBrowserTabs,
+  normalizeAttachedChromiumTabKeys,
   type AgentBrowserStep,
   type AgentBrowserTab
 } from './external-chromium-agent-browser-protocol'
@@ -60,7 +62,7 @@ function unwritableProfileLockLine(message: string): string | undefined {
 export class ExternalChromiumBrowserSession {
   private readonly identity: string
   private readonly sessionName: string
-  private readonly attachedTabs = new Set<string>()
+  private readonly attachedTabs: AttachedChromiumTabs | null
   private profilePathResolution: Promise<string> | null = null
   private configPathWrite: Promise<string> | null = null
 
@@ -69,6 +71,7 @@ export class ExternalChromiumBrowserSession {
     private readonly launch: ExternalChromiumLaunch,
     private readonly statePath: string
   ) {
+    this.attachedTabs = 'cdpEndpoint' in launch ? new AttachedChromiumTabs(this) : null
     this.identity = createHash('sha256')
       .update(`${statePath}:${'cdpEndpoint' in launch ? randomUUID() : launch.provider}`)
       .digest('hex')
@@ -112,14 +115,8 @@ export class ExternalChromiumBrowserSession {
     await mkdir(profilePath, { recursive: true, mode: 0o700 })
     await chmod(profilePath, 0o700)
     signal?.throwIfAborted()
-    if ('cdpEndpoint' in this.launch) {
-      // A fresh pinned driver session creates its own tab on attachment.
-      const initial = (await this.readTabs()).find((tab) => tab.active)
-      if (!initial) {
-        throw new BrowserError(BROWSER_UNAVAILABLE_ERROR_CODE, 'Chromium did not open an Orca tab.')
-      }
-      this.attachedTabs.add(initial.tabId)
-      return initial.tabId
+    if (this.attachedTabs) {
+      return this.attachedTabs.start(signal)
     }
     // Stable sessions survive orcad restarts without --cdp binding; reuse them to preserve live tabs.
     const reusable = await this.readActiveTabId(signal)
@@ -168,11 +165,7 @@ export class ExternalChromiumBrowserSession {
 
   async stop(): Promise<void> {
     try {
-      if (this.attachedTabs.size) {
-        const commands = [...this.attachedTabs].map((tab) => ['tab', 'close', tab])
-        await this.runSteps(commands, { timeoutMs: CLOSE_TIMEOUT_MS }).catch(() => undefined)
-        this.attachedTabs.clear()
-      }
+      await this.attachedTabs?.closeAll(CLOSE_TIMEOUT_MS).catch(() => undefined)
       await this.run(['close'], { timeoutMs: CLOSE_TIMEOUT_MS })
     } catch {
       // Closing an already-dead browser is complete cleanup.
@@ -180,16 +173,18 @@ export class ExternalChromiumBrowserSession {
   }
 
   async createTab(url: string): Promise<string> {
-    const { tabId } = AgentBrowserCreatedTab.parse(await this.run(['tab', 'new', url]))
-    if ('cdpEndpoint' in this.launch) {
-      this.attachedTabs.add(tabId)
+    if (this.attachedTabs) {
+      return this.attachedTabs.create(url)
     }
+    const { tabId } = AgentBrowserCreatedTab.parse(await this.run(['tab', 'new', url]))
     return tabId
   }
 
   async closeTab(tabId: string): Promise<void> {
+    if (this.attachedTabs) {
+      return this.attachedTabs.close(tabId)
+    }
     await this.run(['tab', 'close', tabId])
-    this.attachedTabs.delete(tabId)
   }
 
   async selectPage(agentPageId: string): Promise<{ switched: boolean; tab?: AgentBrowserTab }> {
@@ -243,7 +238,9 @@ export class ExternalChromiumBrowserSession {
     if (!envelope.success) {
       throw agentBrowserError(this.redactEndpoint(envelope.error ?? stderr))
     }
-    return envelope.data
+    return this.attachedTabs
+      ? normalizeAttachedChromiumTabKeys(command, envelope.data)
+      : envelope.data
   }
 
   /** Runs commands in one helper process; `bail` stops at the first failed step. */
@@ -261,9 +258,13 @@ export class ExternalChromiumBrowserSession {
     if (!envelope.success || !envelope.data) {
       throw agentBrowserError(this.redactEndpoint(envelope.error ?? stderr))
     }
-    return envelope.data.map((step) =>
-      step.error ? { ...step, error: this.redactEndpoint(step.error) } : step
-    )
+    return envelope.data.map((step, index) => ({
+      ...step,
+      ...(step.error ? { error: this.redactEndpoint(step.error) } : {}),
+      ...(this.attachedTabs && step.success
+        ? { result: normalizeAttachedChromiumTabKeys(commands[index], step.result) }
+        : {})
+    }))
   }
 
   private redactEndpoint(text: string): string {

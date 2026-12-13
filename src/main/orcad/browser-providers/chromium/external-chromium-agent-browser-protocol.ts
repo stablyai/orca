@@ -3,7 +3,9 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { BrowserError } from '../../../browser/browser-error'
 import { isAgentBrowserStaleRefError } from '../../../browser/agent-browser/protocol/agent-browser-batch-command'
 
-export const AgentBrowserCreatedTab = lazyZodSchema(() => z.object({ tabId: z.string().min(1) }))
+export const AgentBrowserCreatedTab = lazyZodSchema(() =>
+  z.object({ tabId: z.string().min(1), targetId: z.string().min(1).optional() })
+)
 
 const AgentBrowserTab = lazyZodSchema(() =>
   z.object({
@@ -63,6 +65,22 @@ function classifyAgentBrowserError(message: string): string {
 
 export function parseAgentBrowserTabs(raw: unknown): AgentBrowserTab[] {
   return AgentBrowserTabsResult.parse(raw).tabs ?? []
+}
+
+export function normalizeAttachedChromiumTabKeys(
+  command: readonly string[],
+  result: unknown
+): unknown {
+  if (command[0] !== 'tab' || (command.length > 1 && command[1] !== 'list')) {
+    return result
+  }
+  // The registry uses tabId as an opaque driver reference. For attachment that reference must
+  // survive daemon replacement, so pass CDP target IDs through both single and batch tab reads.
+  return {
+    tabs: parseAgentBrowserTabs(result).flatMap((tab) =>
+      tab.targetId ? [{ ...tab, tabId: tab.targetId }] : []
+    )
+  }
 }
 
 export function agentBrowserError(error: string | null | undefined): BrowserError {
