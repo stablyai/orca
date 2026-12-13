@@ -1899,7 +1899,7 @@
     "ko": "끄기"
   },
   "auto.components.settings.RepositorySourceControlAiHostedReviewDefaults.629ed8a9d3": {
-    "ko": "생성 후 호스팅 리뷰 열기"
+    "ko": "생성 후 호스팅 PR 열기"
   },
   "auto.components.settings.RepositorySourceControlAiHostedReviewDefaults.777443bf89": {
     "ko": "켜기"

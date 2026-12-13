@@ -1,3 +1,4 @@
+import { unregisterAgentCliConsent } from '../host-runtime-capabilities'
 import type { createAgentCliAutoUpdate } from '../../agent-cli-update/agent-cli-auto-update'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { AgentCliAutoUpdateState } from '../../../shared/updater/agent-cli-update-mode'
@@ -13,6 +14,7 @@ type Service = {
 }
 const services = new WeakMap<OrcaRuntimeService, Service>()
 export function disposeAgentCliAutoUpdate(runtime: OrcaRuntimeService): void {
+  unregisterAgentCliConsent(runtime)
   services.get(runtime)?.dispose()
 }
 

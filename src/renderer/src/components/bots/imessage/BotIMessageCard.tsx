@@ -15,6 +15,7 @@ import type {
 } from '../../../../../shared/connector-imessage-contract'
 import type { IMessageManagement } from '../../../../../shared/rpc-contract/bots-connector-setup-params'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { connectorDiagnosticsAction } from '../connector-card-actions'
 import { BotConnectorRowFrame } from '../BotConnectorRow'
 import { BotConnectorNotice } from '../BotConnectorNotice'
 import { BotConnectorSection } from '../bot-connector-people'
@@ -141,6 +142,16 @@ export function BotIMessageCard({ bot, card }: { bot: Bot; card: IMessageCard })
           label: t('bots.imessage.openIn', 'Open in Messages'),
           onClick: () => void run('open')
         },
+        update: local
+          ? connectorDiagnosticsAction(t, setBusy, () =>
+              connectorHostCall<{ json: string }>(hostId, 'bots.imessage.setup', {
+                action: 'manage',
+                operation: 'diagnostics',
+                botId,
+                generation
+              })
+            )
+          : null,
         stop:
           card.status === 'paused'
             ? null

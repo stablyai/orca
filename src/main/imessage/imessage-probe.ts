@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { withMessagesSnapshot } from './messages-snapshot'
+import { canonicalPeer } from '../../shared/imessage-address'
 import { loadRows } from './chat-db-reader'
 import type { Evidence, Probe } from './imessage-transport'
 import { verifyChat } from './verified-chat'
@@ -12,9 +13,10 @@ export function probeMessages(path: string, { target, claim }: Probe, now = Date
     if (!target) {
       return { file, high }
     }
+    db.function('imessage_peer', { deterministic: true, directOnly: true }, canonicalPeer)
     const chats = db
       .prepare(`SELECT guid FROM chat WHERE service_name='iMessage' AND style=45
-      AND chat_identifier=? COLLATE NOCASE LIMIT 2`)
+      AND imessage_peer(chat_identifier)=? LIMIT 2`)
       .all(target.address)
     const chatGuid = chats[0]?.guid
     if (!chats.length) {

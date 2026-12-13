@@ -638,9 +638,19 @@
       "reason": "Motivo: ",
       "denyAndSend": "Negar e enviar",
       "sendAndKeepPlanning": "Enviar e continuar planejando",
-      "declineWords": "Ou diga ao {{agent}} o que fazer em vez disso…",
+      "declineWords": "Dizer a {{agent}} em vez disso…",
       "declineWordsPlan": "Ou diga ao {{agent}} o que alterar…",
-      "declineWordsHint": "Sua nota vai junto com {{option}}"
+      "declineWordsHint": "Sua nota vai junto com {{option}}",
+      "runCommandTitle": "Executar este comando?",
+      "allowForSession": "Permitir nesta sessão",
+      "denyAndStop": "Negar e parar",
+      "showAll": "Mostrar tudo",
+      "showMore": "Mais",
+      "showLess": "Menos",
+      "showMoreReason": "Mostrar motivo completo",
+      "showLessReason": "Mostrar menos do motivo",
+      "declineWordsLabel": "Negar e dizer a {{agent}} o que fazer em vez disso",
+      "declineWordsPlanLabel": "Continuar planejando e dizer a {{agent}} o que alterar"
     },
     "promptCard": {
       "answerInTerminal": "Responder no terminal",
@@ -1579,7 +1589,9 @@
     },
     "fileAttachment": {
       "attachFailed": "Não foi possível anexar esse arquivo",
-      "uploadFailed": "Não foi possível enviar {{name}}"
+      "uploadFailed": "Não foi possível enviar {{name}}",
+      "overLimit": "{{fileName}} excede {{max}} MB",
+      "thatFile": "Esse arquivo"
     },
     "promptSend": {
       "answerInTerminalView": "Responda a esta pergunta na visualização de terminal",
@@ -1594,6 +1606,12 @@
       "responseNotSent": "Resposta não enviada",
       "responseNotSentDisconnected": "Resposta não enviada (desconectado)",
       "responseUnconfirmed": "Resposta não confirmada — verifique o chat antes de tentar novamente"
+    },
+    "listHeader": {
+      "earlierUnavailable": "Não é possível carregar mensagens anteriores.",
+      "loadEarlierFailed": "Não foi possível carregar mensagens anteriores",
+      "loadingEarlier": "Carregando mensagens anteriores",
+      "tryAgain": "Tentar novamente"
     }
   },
   "common": {
@@ -2253,6 +2271,32 @@
         "notAnswered": "Não respondida",
         "notAnsweredStop": "Não respondida antes de Parar",
         "unread": "Orientar · aguardando leitura"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s",
+        "minutesSeconds": "{{minutes}}m {{seconds}}s",
+        "seconds": "{{seconds}}s"
+      },
+      "memoryUpdated": {
+        "summaryAdded_one": "{{count}} adicionado",
+        "summaryAdded_other": "{{count}} adicionados",
+        "summaryAdded_many": "{{count}} adicionados",
+        "summaryChanges_one": "{{count}} alteração",
+        "summaryChanges_other": "{{count}} alterações",
+        "summaryChanges_many": "{{count}} alterações",
+        "summaryNotesChanged_one": "{{count}} nota alterada",
+        "summaryNotesChanged_other": "{{count}} notas alteradas",
+        "summaryNotesChanged_many": "{{count}} notas alteradas",
+        "summaryRemoved_one": "{{count}} removido",
+        "summaryRemoved_other": "{{count}} removidos",
+        "summaryRemoved_many": "{{count}} removidos",
+        "summarySeparator": ", ",
+        "title": "Memória atualizada"
+      },
+      "subagents": {
+        "role": {
+          "generalPurpose": "Uso geral"
+        }
       }
     },
     "hostOfflineBanner": {
@@ -2505,6 +2549,54 @@
         "pageRouteGrantMissing": "esta tela requer uma versão mais recente do app",
         "pageRouteUnlisted": "o espaço de trabalho do host não inclui esta tela"
       }
+    },
+    "analysis": {
+      "authRejected": "O desktop recusou este dispositivo durante a autenticação.",
+      "authRejectedNextStep": "Confirme se o dispositivo ainda está pareado; pareie novamente se a recusa se repetir.",
+      "beforeBoundary": "Antes de {{boundary}}: {{likelyCause}}",
+      "boundaryAppResumed": "a última retomada do app",
+      "boundaryNetworkChanged": "a última alteração de rede",
+      "checkNetworkAndDesktop": "Verifique a rede local/VPN e confirme que o desktop está ativo.",
+      "connectedHost": "O host conectado",
+      "directTimeout": "O endpoint direto salvo não respondeu antes do tempo limite de conexão.",
+      "handshakeTimeout": "O endpoint foi aberto, mas o handshake criptografado do Orca não foi concluído.",
+      "handshakeTimeoutNextStep": "Confirme se o desktop está executando uma versão compatível do Orca e tente novamente.",
+      "healthy": "A conexão está saudável.",
+      "healthyViaPath": "A conexão está saudável via {{path}}.",
+      "keepOpenRetryAuto": "Mantenha o Orca aberto; a recuperação deve tentar novamente automaticamente.",
+      "livenessTimeout": "{{path}} parou de responder às verificações de integridade autenticadas.",
+      "livenessTimeoutNextStep": "O Orca encerrou a sessão obsoleta e iniciou a recuperação.",
+      "noActionNeeded": "Nenhuma ação necessária.",
+      "pathLanDirect": "LAN/direta",
+      "pathTailscaleDirect": "Tailscale/direta",
+      "relayCredentialRefused": "O Relay recusou a credencial de Relay deste dispositivo (código de fechamento {{code}}).",
+      "relayCredentialRefusedNextStep": "Conecte-se uma vez na rede do desktop para atualizar o acesso ao Relay ou pareie novamente.",
+      "relayDialBeforeCell": "A discagem do Relay falhou antes de a célula responder.",
+      "relayDialClosedNextStep": "Mantenha o Orca aberto enquanto a recuperação do Relay tenta novamente.",
+      "relayDialClosedRetry": "O Relay encerrou a discagem com o código {{code}}; a recuperação tentará novamente.",
+      "relayHostOffline": "O Relay respondeu, mas o desktop não está conectado a ele (código de fechamento {{code}}, host offline).",
+      "relayHostOfflineNextStep": "Verifique se o desktop está ativo, o Orca está em execução e conectado ao Orca Cloud.",
+      "relayPending": "A recuperação por Relay está selecionada, mas nenhuma falha mais específica foi registrada ainda.",
+      "relayPendingNextStep": "Mantenha esta página aberta enquanto o próximo evento de recuperação é registrado.",
+      "relayRecoveryInProgress": "Recuperação por Relay em andamento; mantenha o Orca aberto enquanto ele tenta novamente.",
+      "relayResumeRejected": "O Relay recusou a credencial de retomada salva.",
+      "relaySessionFailed": "A sessão ativa do Relay foi encerrada inesperadamente.",
+      "relaySessionFailedNextStep": "O Orca iniciou a recuperação do Relay; o histórico de eventos inclui o motivo do fechamento da célula.",
+      "relayUnavailable": "O serviço de Relay ficou temporariamente indisponível.",
+      "relayUnavailableRetry": "O serviço de Relay ficou temporariamente indisponível e pediu ao Orca para tentar novamente em {{delay}}.",
+      "relayUnreachable": "O telefone não conseguiu alcançar a célula do Relay (fechamento de transporte {{code}}).",
+      "relayUnreachableNextStep": "Verifique a conexão de rede deste telefone; a recuperação do Relay tenta novamente automaticamente.",
+      "repairPhone": "Pareie este telefone novamente.",
+      "suspendedDial": "A entrega do prazo de conexão atrasou; o app pode ter sido suspenso.",
+      "suspendedDialNextStep": "O Orca está rediscando para verificar a conexão. Mantenha o app aberto enquanto ele tenta novamente.",
+      "tailscaleTimeout": "O endpoint Tailscale salvo não respondeu antes do tempo limite de conexão.",
+      "unknown": "Não é possível determinar uma única causa de falha a partir dos eventos registrados.",
+      "unknownNextStep": "Execute o diagnóstico e copie o relatório novamente após a próxima tentativa de conexão."
+    },
+    "hostReachability": {
+      "cannotReach": "Não é possível alcançar {{host}}",
+      "cannotReachTailscale": "Não é possível alcançar {{host}} — verifique o Tailscale",
+      "invalidEndpoint": "endpoint inválido"
     }
   },
   "dictation": {
@@ -4527,8 +4619,10 @@
       "pickUnavailable": "Esse agente não está disponível no computador que executa este chat, então o chat permanece no agente atual. Instale-o lá ou escolha outro agente."
     },
     "workerAutoClose": {
+      "badge": "Worker",
+      "badgeTooltip": "Worker de orquestração",
       "keepOpen": "Manter aberto",
-      "running": "Fecha 2 min após terminar",
+      "running": "Fecha 2 min após o fim",
       "finished": "Fecha em {{countdown}}"
     },
     "terminalLayoutSheet": {
@@ -4751,6 +4845,12 @@
       "runtimeIncompatible": "Abra o chat em um espaço de trabalho nativo no host e tente novamente.",
       "runtimeRepairRequired": "Revise as configurações de Runtime do Projeto no host, restaure a execução nativa do Windows para este chat e tente novamente.",
       "sourceUnavailable": "Verifique se o chat possui uma conversa salva, revise o comando e as configurações do agente no host e tente novamente."
+    },
+    "terminal": {
+      "inputLabel": "Entrada do terminal"
+    },
+    "terminalSelection": {
+      "selectAll": "Selecionar tudo"
     }
   },
   "settings": {
@@ -6112,7 +6212,23 @@
     "itemComments": {
       "noComments": "Ainda não há comentários",
       "oneComment": "1 comentário",
-      "commentCount": "{{commentCount}} comentários"
+      "commentCount": "{{commentCount}} comentários",
+      "closeIssue": "Fechar issue",
+      "closeMergeRequest": "Fechar merge request",
+      "closePullRequest": "Fechar pull request",
+      "gitlabTodoKind": "Pendência de {{target}}",
+      "linearTicket": "Ticket do Linear",
+      "openInGitLab": "Abrir no GitLab",
+      "openInJira": "Abrir no Jira",
+      "openInLinear": "Abrir no Linear",
+      "reopenIssue": "Reabrir issue",
+      "reopenMergeRequest": "Reabrir merge request",
+      "reopenPullRequest": "Reabrir pull request",
+      "resolvedReview": "Revisão resolvida",
+      "resolvedReviewThread": "Tópico de revisão resolvido",
+      "review": "Revisão",
+      "reviewThread": "Tópico de revisão",
+      "topLevelComment": "Comentário principal"
     },
     "listState": {
       "loading": "Carregando tarefas…"
@@ -6253,6 +6369,29 @@
       "repositoryHooks": "hooks do repositório",
       "count_many": "{{count}} repositórios",
       "partialLoadFailed_many": "Falha ao carregar {{failed}} de {{count}} repositórios."
+    },
+    "itemMapping": {
+      "gitlabTodoAction": {
+        "approvalRequired": "aprovação necessária",
+        "assigned": "atribuído",
+        "buildFailed": "falha na compilação",
+        "directlyAddressed": "endereçado diretamente",
+        "marked": "marcado",
+        "memberAccessRequested": "acesso de membro solicitado",
+        "mentioned": "mencionado",
+        "mergeTrainRemoved": "removido da fila de mesclagem",
+        "okToMerge": "pronto para mesclar",
+        "reviewRequested": "revisão solicitada",
+        "reviewSubmitted": "revisão enviada",
+        "unmergeable": "não mesclável"
+      },
+      "status": {
+        "locked": "Bloqueado",
+        "restricted": "Restrito"
+      },
+      "target": {
+        "gitlabTodo": "Pendência do GitLab"
+      }
     }
   },
   "terminal": {
@@ -7105,7 +7244,9 @@
       "deleteDetailNoPath": "A pasta dele continua em {{host}}, com a alma e a memória.",
       "backToAgent": "Voltar para Agente e modelo",
       "useChatDefaults": "Usar os padrões dos chats",
-      "requests_many": "{{count}} pedidos"
+      "requests_many": "{{count}} pedidos",
+      "tidyEveryDayLine": "Todos os dias após {{time}}",
+      "tidyEveryWeekLine": "A cada 7 dias após {{time}}"
     },
     "newHomeChat": {
       "action": "Novo chat principal",
@@ -7715,7 +7856,16 @@
       "summaryTitle": "Última arrumação",
       "undoStale": "Uma arrumação mais recente foi executada depois desta. Revise-a antes de desfazer.",
       "backToTidyUp": "Voltar para Manutenção da memória",
-      "undoNoteShort": "Restaura o MEMORY.md como estava antes desta arrumação."
+      "undoNoteShort": "Restaura o MEMORY.md como estava antes desta arrumação.",
+      "everyDay": "Todos os dias",
+      "everySevenDays": "A cada 7 dias",
+      "everyDayAfter": "Todos os dias após {{time}}",
+      "everySevenDaysAfter": "A cada 7 dias após {{time}}",
+      "usesComputerClock": "Usa o relógio do computador.",
+      "onLabel": "Organizar memória",
+      "schedule": "Programação",
+      "repeat": "Repetir",
+      "runAfter": "Executar após"
     },
     "items": {
       "chat": {
@@ -9811,5 +9961,20 @@
     "endpointLabel": {
       "unknown": "Endpoint desconhecido"
     }
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "Mais capaz para as tarefas mais difíceis e demoradas",
+      "claudeHaiku": "Mais rápido para respostas imediatas",
+      "claudeOpus": "Melhor para tarefas complexas do dia a dia",
+      "claudeSonnet": "Eficiente para tarefas de rotina",
+      "grok45": "Um modelo de fronteira anterior da xAI",
+      "grok46": "O modelo de fronteira anterior da xAI",
+      "grok47": "O modelo de fronteira mais recente da xAI"
+    }
+  },
+  "hostCopy": {
+    "mcpServerRemoved": "O Orca removeu este servidor. Sua próxima mensagem reiniciará o chat sem ele.",
+    "transcriptUnavailable": "Transcrição indisponível"
   }
 }

@@ -103,6 +103,21 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
       throw new Error('IMESSAGE_CONNECTION_CHANGED')
     }
     switch (command.kind) {
+      case 'positions': {
+        const row = state
+          .prepare(
+            'SELECT baseline,cursor,(SELECT count(*) FROM pending) AS pending FROM checkpoint WHERE generation=?'
+          )
+          .get(command.generation)
+        if (
+          typeof row?.baseline !== 'number' ||
+          typeof row.cursor !== 'number' ||
+          typeof row.pending !== 'number'
+        ) {
+          throw new Error('IMESSAGE_CONNECTION_CHANGED')
+        }
+        return { positions: { baseline: row.baseline, cursor: row.cursor, pending: row.pending } }
+      }
       case 'pause':
         state
           .prepare('UPDATE checkpoint SET paused=? WHERE generation=?')

@@ -624,9 +624,19 @@
       "reason": "Neden: ",
       "denyAndSend": "Reddet ve gönder",
       "sendAndKeepPlanning": "Gönder ve planlamaya devam et",
-      "declineWords": "Veya {{agent}} ajanına bunun yerine ne yapacağını söyleyin…",
+      "declineWords": "Bunun yerine {{agent}} ajanına söyle…",
       "declineWordsPlan": "Veya {{agent}} ajanına neyi değiştireceğini söyleyin…",
-      "declineWordsHint": "Notunuz {{option}} ile birlikte gönderilir"
+      "declineWordsHint": "Notunuz {{option}} ile birlikte gönderilir",
+      "runCommandTitle": "Bu komut çalıştırılsın mı?",
+      "allowForSession": "Oturum boyunca izin ver",
+      "denyAndStop": "Reddet ve durdur",
+      "showAll": "Tümünü göster",
+      "showMore": "Daha fazla",
+      "showLess": "Daha az",
+      "showMoreReason": "Tam nedeni göster",
+      "showLessReason": "Nedenin daha azını göster",
+      "declineWordsLabel": "Reddet ve {{agent}} ajanına bunun yerine ne yapacağını söyle",
+      "declineWordsPlanLabel": "Planlamaya devam et ve {{agent}} ajanına neyi değiştireceğini söyle"
     },
     "promptCard": {
       "queueLabel": "Bekleyen {{total}} öğe arasında {{position}}. sırada",
@@ -1533,7 +1543,9 @@
     },
     "fileAttachment": {
       "attachFailed": "Bu dosya eklenemedi",
-      "uploadFailed": "{{name}} yüklenemedi"
+      "uploadFailed": "{{name}} yüklenemedi",
+      "overLimit": "{{fileName}}, {{max}} MB sınırını aşıyor",
+      "thatFile": "Bu dosya"
     },
     "promptSend": {
       "answerInTerminalView": "Bu soruyu terminal görünümünde yanıtlayın",
@@ -1548,6 +1560,12 @@
       "responseNotSent": "Yanıt gönderilemedi",
       "responseNotSentDisconnected": "Yanıt gönderilemedi (bağlantı kesildi)",
       "responseUnconfirmed": "Yanıt doğrulanamadı — yeniden denemeden önce sohbeti kontrol edin"
+    },
+    "listHeader": {
+      "earlierUnavailable": "Önceki mesajlar yüklenemiyor.",
+      "loadEarlierFailed": "Önceki mesajlar yüklenemedi",
+      "loadingEarlier": "Önceki mesajlar yükleniyor",
+      "tryAgain": "Tekrar dene"
     }
   },
   "common": {
@@ -2195,6 +2213,28 @@
         "notAnswered": "Yanıtlanmadı",
         "notAnsweredStop": "Durdurulmadan önce yanıtlanmadı",
         "unread": "Yönlendir · okunması bekleniyor"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}} sa {{minutes}} dk {{seconds}} sn",
+        "minutesSeconds": "{{minutes}} dk {{seconds}} sn",
+        "seconds": "{{seconds}} sn"
+      },
+      "memoryUpdated": {
+        "summaryAdded_one": "{{count}} eklendi",
+        "summaryAdded_other": "{{count}} eklendi",
+        "summaryChanges_one": "{{count}} değişiklik",
+        "summaryChanges_other": "{{count}} değişiklik",
+        "summaryNotesChanged_one": "{{count}} not değişti",
+        "summaryNotesChanged_other": "{{count}} not değişti",
+        "summaryRemoved_one": "{{count}} kaldırıldı",
+        "summaryRemoved_other": "{{count}} kaldırıldı",
+        "summarySeparator": ", ",
+        "title": "Bellek güncellendi"
+      },
+      "subagents": {
+        "role": {
+          "generalPurpose": "Genel amaçlı"
+        }
       }
     },
     "pullDownMenu": {
@@ -2444,6 +2484,54 @@
         "pageRouteGrantMissing": "bu ekran için uygulamanın daha yeni bir sürümü gerekiyor",
         "pageRouteUnlisted": "sunucunun çalışma alanı bu ekranı içermiyor"
       }
+    },
+    "analysis": {
+      "authRejected": "Masaüstü, kimlik doğrulama sırasında bu cihazı reddetti.",
+      "authRejectedNextStep": "Cihazın hâlâ eşleştirilmiş olduğunu doğrulayın; reddedilme tekrarlarsa yeniden eşleştirin.",
+      "beforeBoundary": "{{boundary}} öncesinde: {{likelyCause}}",
+      "boundaryAppResumed": "uygulamanın son devam ettirilmesi",
+      "boundaryNetworkChanged": "son ağ değişikliği",
+      "checkNetworkAndDesktop": "Yerel/VPN ağını kontrol edin ve masaüstünün uyanık olduğunu doğrulayın.",
+      "connectedHost": "Bağlı ana bilgisayar",
+      "directTimeout": "Kaydedilen doğrudan uç nokta bağlantı zaman aşımından önce yanıt vermedi.",
+      "handshakeTimeout": "Uç nokta açıldı ancak şifreli Orca el sıkışması tamamlanmadı.",
+      "handshakeTimeoutNextStep": "Masaüstünde uyumlu bir Orca sürümünün çalıştığını doğrulayın ve yeniden deneyin.",
+      "healthy": "Bağlantı sağlıklı.",
+      "healthyViaPath": "{{path}} üzerinden bağlantı sağlıklı.",
+      "keepOpenRetryAuto": "Orca'yı açık tutun; kurtarma işlemi otomatik olarak yeniden deneyecektir.",
+      "livenessTimeout": "{{path}}, kimliği doğrulanmış durum denetimlerine yanıt vermeyi durdurdu.",
+      "livenessTimeoutNextStep": "Orca eski oturumu kapattı ve kurtarmayı başlattı.",
+      "noActionNeeded": "Herhangi bir işlem gerekmiyor.",
+      "pathLanDirect": "LAN/doğrudan",
+      "pathTailscaleDirect": "Tailscale/doğrudan",
+      "relayCredentialRefused": "Relay bu cihazın Relay kimlik bilgisini reddetti (kapanış kodu {{code}}).",
+      "relayCredentialRefusedNextStep": "Relay erişimini yenilemek için masaüstünün ağına bir kez bağlanın veya yeniden eşleştirin.",
+      "relayDialBeforeCell": "Hücre yanıt vermeden önce Relay araması başarısız oldu.",
+      "relayDialClosedNextStep": "Relay kurtarma işlemi yeniden denerken Orca'yı açık tutun.",
+      "relayDialClosedRetry": "Relay aramayı {{code}} koduyla kapattı; kurtarma yeniden deneyecek.",
+      "relayHostOffline": "Relay yanıt verdi ancak masaüstü bağlı değil (kapanış kodu {{code}}, ana bilgisayar çevrimdışı).",
+      "relayHostOfflineNextStep": "Masaüstünün uyanık olduğunu, Orca'nın çalıştığını ve Orca Cloud'da oturum açık olduğunu kontrol edin.",
+      "relayPending": "Relay kurtarma seçildi ancak henüz daha belirli bir hata kaydedilmedi.",
+      "relayPendingNextStep": "Bir sonraki kurtarma olayı kaydedilirken bu sayfayı açık tutun.",
+      "relayRecoveryInProgress": "Relay kurtarma devam ediyor; yeniden denerken Orca'yı açık tutun.",
+      "relayResumeRejected": "Relay kaydedilen devam ettirme kimlik bilgisini reddetti.",
+      "relaySessionFailed": "Etkin Relay oturumu beklenmedik şekilde kapandı.",
+      "relaySessionFailedNextStep": "Orca, Relay kurtarmayı başlattı; olay geçmişi hücre kapanış nedenini içerir.",
+      "relayUnavailable": "Relay hizmeti geçici olarak kullanılamıyordu.",
+      "relayUnavailableRetry": "Relay hizmeti geçici olarak kullanılamıyordu ve Orca'dan {{delay}} sonra yeniden denemesini istedi.",
+      "relayUnreachable": "Telefon Relay hücresine ulaşamadı (aktarım kapanışı {{code}}).",
+      "relayUnreachableNextStep": "Bu telefonun ağ bağlantısını kontrol edin; Relay kurtarma otomatik olarak yeniden dener.",
+      "repairPhone": "Bu telefonu yeniden eşleştirin.",
+      "suspendedDial": "Bağlantı süre sonu bildirimi gecikti; uygulama askıya alınmış olabilir.",
+      "suspendedDialNextStep": "Orca bağlantıyı kontrol etmek için yeniden arıyor. Yeniden denerken uygulamayı açık tutun.",
+      "tailscaleTimeout": "Kaydedilen Tailscale uç noktası bağlantı zaman aşımından önce yanıt vermedi.",
+      "unknown": "Kaydedilen olaylardan tek bir hata nedeni belirlenemiyor.",
+      "unknownNextStep": "Bir sonraki bağlantı denemesinden sonra tanılamayı çalıştırın ve raporu yeniden kopyalayın."
+    },
+    "hostReachability": {
+      "cannotReach": "{{host}} ana bilgisayarına ulaşılamıyor",
+      "cannotReachTailscale": "{{host}} ana bilgisayarına ulaşılamıyor — Tailscale'i kontrol edin",
+      "invalidEndpoint": "geçersiz uç nokta"
     }
   },
   "dictation": {
@@ -4407,8 +4495,10 @@
       "pickUnavailable": "Bu ajan, sohbetin çalıştığı bilgisayarda kullanılamıyor; bu nedenle sohbet kendi ajanıyla devam ediyor. Ajanı o bilgisayara yükleyin veya başka bir ajan seçin."
     },
     "workerAutoClose": {
+      "badge": "Çalışan",
+      "badgeTooltip": "Orkestrasyon çalışanı",
       "keepOpen": "Açık tut",
-      "running": "Bittikten 2 dakika sonra kapanır",
+      "running": "Bitince 2 dk sonra kapanır",
       "finished": "{{countdown}} sonra kapanır"
     },
     "terminalLayoutSheet": {
@@ -4627,6 +4717,12 @@
       "runtimeIncompatible": "Sohbeti kendi ana makinesindeki yerel bir çalışma alanında açıp yeniden deneyin.",
       "runtimeRepairRequired": "Ana makinedeki Proje Çalışma Zamanı ayarlarını gözden geçirin ve bu sohbet için yerel Windows yürütmesini geri yükleyip yeniden deneyin.",
       "sourceUnavailable": "Sohbetin kayıtlı bir görüşmesi olduğundan emin olun; ana makinedeki ajan komutunu ve ayarlarını kontrol edip yeniden deneyin."
+    },
+    "terminal": {
+      "inputLabel": "Terminal girişi"
+    },
+    "terminalSelection": {
+      "selectAll": "Tümünü seç"
     }
   },
   "settings": {
@@ -5954,7 +6050,23 @@
     "itemComments": {
       "noComments": "Henüz yorum yok",
       "oneComment": "1 yorum",
-      "commentCount": "{{commentCount}} yorum"
+      "commentCount": "{{commentCount}} yorum",
+      "closeIssue": "Sorunu kapat",
+      "closeMergeRequest": "Birleştirme isteğini kapat",
+      "closePullRequest": "Çekme isteğini kapat",
+      "gitlabTodoKind": "{{target}} yapılacak",
+      "linearTicket": "Linear bileti",
+      "openInGitLab": "GitLab'de aç",
+      "openInJira": "Jira'da aç",
+      "openInLinear": "Linear'da aç",
+      "reopenIssue": "Sorunu yeniden aç",
+      "reopenMergeRequest": "Birleştirme isteğini yeniden aç",
+      "reopenPullRequest": "Çekme isteğini yeniden aç",
+      "resolvedReview": "Çözümlenmiş inceleme",
+      "resolvedReviewThread": "Çözümlenmiş inceleme dizisi",
+      "review": "İnceleme",
+      "reviewThread": "İnceleme dizisi",
+      "topLevelComment": "Üst düzey yorum"
     },
     "listState": {
       "loading": "Görevler yükleniyor…"
@@ -6093,6 +6205,29 @@
       "partialLoadFailed_other": "{{count}} depodan {{failed}} tanesi yüklenemedi.",
       "localHooks": "yerel kancalar",
       "repositoryHooks": "depo kancaları"
+    },
+    "itemMapping": {
+      "gitlabTodoAction": {
+        "approvalRequired": "onay gerekli",
+        "assigned": "atandı",
+        "buildFailed": "derleme başarısız",
+        "directlyAddressed": "doğrudan hitap edildi",
+        "marked": "işaretlendi",
+        "memberAccessRequested": "üye erişimi istendi",
+        "mentioned": "bahsedildi",
+        "mergeTrainRemoved": "birleştirme kuyruğundan çıkarıldı",
+        "okToMerge": "birleştirmeye hazır",
+        "reviewRequested": "inceleme istendi",
+        "reviewSubmitted": "inceleme gönderildi",
+        "unmergeable": "birleştirilemez"
+      },
+      "status": {
+        "locked": "Kilitli",
+        "restricted": "Kısıtlı"
+      },
+      "target": {
+        "gitlabTodo": "GitLab yapılacak"
+      }
     }
   },
   "terminal": {
@@ -7461,7 +7596,9 @@
       "memoryFiles_other": "{{count}} dosya",
       "none": "Yok",
       "readFailed": "Yüklenemedi",
-      "usingChatDefault": "Sohbet varsayılanınız kullanılıyor."
+      "usingChatDefault": "Sohbet varsayılanınız kullanılıyor.",
+      "tidyEveryDayLine": "Her gün {{time}} sonrası",
+      "tidyEveryWeekLine": "Her 7 günde bir {{time}} sonrası"
     },
     "newHomeChat": {
       "action": "Yeni Ana sohbet",
@@ -8044,7 +8181,16 @@
       "undone": "Geri alındı",
       "undoAll": "Bu hafıza temizliğini geri al",
       "summaryTitle": "Son hafıza temizliği",
-      "undoStale": "Arada daha yeni bir temizlik yapıldı. Geri almadan önce onu inceleyin."
+      "undoStale": "Arada daha yeni bir temizlik yapıldı. Geri almadan önce onu inceleyin.",
+      "everyDay": "Her gün",
+      "everySevenDays": "Her 7 günde bir",
+      "everyDayAfter": "Her gün {{time}} sonrası",
+      "everySevenDaysAfter": "Her 7 günde bir {{time}} sonrası",
+      "usesComputerClock": "Bilgisayar saatini kullanır.",
+      "onLabel": "Belleği düzenle",
+      "schedule": "Zamanlama",
+      "repeat": "Yinele",
+      "runAfter": "Şu saatten sonra çalıştır"
     },
     "search": {
       "pausedMatches_one": "{{count}} duraklatılmış eşleşme",
@@ -9612,5 +9758,20 @@
     "endpointLabel": {
       "unknown": "Bilinmeyen uç nokta"
     }
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "En zor ve en uzun süren görevler için en yetenekli model",
+      "claudeHaiku": "Hızlı yanıtlar için en hızlı model",
+      "claudeOpus": "Günlük karmaşık görevler için en iyisi",
+      "claudeSonnet": "Rutin görevler için verimli",
+      "grok45": "xAI'nin daha eski bir öncü modeli",
+      "grok46": "xAI'nin bir önceki öncü modeli",
+      "grok47": "xAI'nin en yeni öncü modeli"
+    }
+  },
+  "hostCopy": {
+    "mcpServerRemoved": "Orca bu sunucuyu kaldırdı. Bir sonraki mesajınız sohbeti bu sunucu olmadan yeniden başlatacaktır.",
+    "transcriptUnavailable": "Döküm kullanılamıyor"
   }
 }

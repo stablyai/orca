@@ -155,7 +155,7 @@ export const BotIMessageSetup = lazyZodSchema(() =>
       action: z.literal('manage'),
       botId: Id,
       generation: Id,
-      operation: z.enum(['pause', 'resume', 'remove', 'open', 'allow', 'refresh'])
+      operation: z.enum(['pause', 'resume', 'remove', 'open', 'allow', 'refresh', 'diagnostics'])
     }),
     z.object({ botId: Id, action: z.literal('check') }),
     z.object({ botId: Id, action: z.literal('allow') }),

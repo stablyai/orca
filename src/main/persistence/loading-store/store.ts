@@ -23,6 +23,7 @@ import { trackIndexedWorktreeMetaRecord } from './worktree-metadata/worktree-met
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
+import { enqueuePrimaryStateOperation } from './profile-writing/primary-state-writes'
 import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
 import { initializeLoadedDurableSessionDomains } from './profile-writing/primary-state-write-runtime'
 import {
@@ -208,6 +209,16 @@ export class Store {
         committed = true
       }
     }
+  }
+
+  verifyPersistedRevision(): Promise<void> {
+    return enqueuePrimaryStateOperation(this, async () => {
+      const authority = this.runtime.profileStateAuthority
+      if (!authority?.assertCurrentRevision || this.runtime.writesFrozen) {
+        throw new Error('Profile revision unavailable')
+      }
+      await authority.assertCurrentRevision()
+    })
   }
 
   peekWorktreeMetaForHost(

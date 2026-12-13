@@ -1632,7 +1632,8 @@
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
         "keywordCheck": "檢查",
-        "keywordVersion": "版本"
+        "keywordVersion": "版本",
+        "keywordCheckForUpdates": "檢查代理程式 CLI 更新"
       },
       "defaultAgentTitle": "預設代理程式",
       "defaultAgentAuto": "自動",
@@ -1824,7 +1825,11 @@
       "remoteJsonSchemasKeywordSchema": "結構描述",
       "remoteJsonSchemasKeywordValidation": "驗證",
       "remoteJsonSchemasKeywordOffline": "離線",
-      "remoteJsonSchemasKeywordPrivacy": "隱私"
+      "remoteJsonSchemasKeywordPrivacy": "隱私",
+      "search": {
+        "family": "字型家族",
+        "horizontalScroll": "水平捲動"
+      }
     },
     "editorFormatOnSave": {
       "description": "在手動儲存和自動儲存前格式化文字。請在設定 > 專案中設定格式化工具指令。預設為關閉。",
@@ -1994,7 +1999,18 @@
         "undoConfirmLead": "MEMORY.md 會回到原來的樣子。",
         "undoTip": "將 MEMORY.md 還原成這次整理之前的樣子。主題檔案與封存中的副本會保留。",
         "undoAction": "復原",
-        "showAll": "顯示全部（{{count}} 項）"
+        "showAll": "顯示全部（{{count}} 項）",
+        "everyDayAfterLine": "每天 {{time}} 之後",
+        "everySevenDaysAfterLine": "每 7 天 {{time}} 之後",
+        "everyDay": "每天",
+        "everySevenDays": "每 7 天",
+        "subtitle": "有新聊天時整理記憶。",
+        "schedule": "排程",
+        "usesComputerClock": "使用電腦時鐘。",
+        "repeat": "重複",
+        "after": "之後",
+        "runAfter": "執行時間",
+        "neverAnyTime": "尚未執行。首次會在有新聊天後執行。"
       },
       "notifyCouldNotFinishOnHostDescription": "自動化執行或工作者失敗時通知。只有與 {{host}} 配對的手機會收到。",
       "group": {
@@ -9904,7 +9920,12 @@
         "PreservedBranchBatchReviewDialog": {
           "38c947f7c5": "選擇全部",
           "676db406fd": "無法取得分支頂端提交",
-          "285e1e4882": "取消"
+          "285e1e4882": "取消",
+          "deleteUnmergedBranchTitle": "刪除未合併分支",
+          "deleteUnmergedBranchesTitle": "刪除未合併分支",
+          "unmergedCommitsLost": "未合併的提交將會遺失。",
+          "selectedCount": "已選取 {{value0}} 項",
+          "deleteCount": "刪除 {{value0}} 個"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "跳到頂部"
@@ -16637,6 +16658,16 @@
           "terminalUseSeparateLightTheme": "獨立淺色主題",
           "terminalWordSeparator": "單字分隔符號",
           "windowMaterial": "視窗材質"
+        },
+        "RepositorySourceControlAiLabels": {
+          "customizedForRepo": "已為此存放庫自訂",
+          "usingGlobalSettings": "使用全域設定",
+          "repoCustomPrompt": "存放庫自訂提示詞",
+          "orcaDefaultPrompt": "Orca 預設提示詞",
+          "globalCustomPrompt": "全域自訂提示詞",
+          "noArgs": "無參數",
+          "repoCustomArgs": "存放庫自訂參數",
+          "globalCustomArgs": "全域自訂參數"
         }
       },
       "right": {
@@ -21704,6 +21735,16 @@
           "createWorktree": "建立工作樹",
           "created": "已在 {{repo}} 中建立工作樹 {{name}}",
           "createFailed": "無法在 {{repo}} 中建立工作樹。"
+        },
+        "checksPanel": {
+          "commentTime": {
+            "justNow": "剛剛",
+            "minutesAgo": "{{count}} 分鐘前",
+            "hoursAgo": "{{count}} 小時前",
+            "daysAgo": "{{count}} 天前",
+            "monthsAgo": "{{count}} 個月前",
+            "yearsAgo": "{{count}} 年前"
+          }
         }
       },
       "link": {
@@ -23725,7 +23766,10 @@
         "mainNeedsYou": "主代理程式需要你",
         "show": "查看",
         "started_one": "已啟動 {{count}} 個子代理程式",
-        "ran_one": "已執行 {{count}} 個子代理程式"
+        "ran_one": "已執行 {{count}} 個子代理程式",
+        "role": {
+          "generalPurpose": "一般用途"
+        }
       },
       "rewind": {
         "unsupported": "此聊天無法返回到更早的訊息。",
@@ -24367,7 +24411,17 @@
         "removed": "已移除",
         "noteChanged": "筆記已變更",
         "indexChanged": "MEMORY.md 已變更",
-        "openMemory": "開啟記憶"
+        "openMemory": "開啟記憶",
+        "title": "記憶已更新",
+        "summaryChanges_one": "{{count}} 項變更",
+        "summaryChanges_other": "{{count}} 項變更",
+        "summaryAdded_one": "已新增 {{count}} 項",
+        "summaryAdded_other": "已新增 {{count}} 項",
+        "summaryRemoved_one": "已移除 {{count}} 項",
+        "summaryRemoved_other": "已移除 {{count}} 項",
+        "summaryNotesChanged_one": "{{count}} 則筆記已變更",
+        "summaryNotesChanged_other": "{{count}} 則筆記已變更",
+        "summarySeparator": "、"
       },
       "automationRun": {
         "waitOver": "等待結束",
@@ -24707,7 +24761,8 @@
         "allMixedRegion": "工作者、子代理程式與背景指令",
         "elsewhereRow_one": "{{chat}}，{{count}} 個工作者正在執行，開啟聊天",
         "elsewhereRowStatic_one": "{{chat}}，{{count}} 個工作者正在執行",
-        "elsewhereSpoken_one": "其他聊天中有 {{count}} 個工作者正在執行"
+        "elsewhereSpoken_one": "其他聊天中有 {{count}} 個工作者正在執行",
+        "unknownAgent": "代理程式"
       },
       "webhookSetup": {
         "heading": "設定 Webhook",
@@ -25058,6 +25113,11 @@
         "messageSend": "傳送",
         "messageTitle": "要傳送這則來自 {{server}} 應用程式的訊息嗎？",
         "messageTrust": "在此聊天中不再對此應用程式詢問"
+      },
+      "duration": {
+        "seconds": "{{seconds}} 秒",
+        "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
+        "hoursMinutesSeconds": "{{hours}} 小時 {{minutes}} 分 {{seconds}} 秒"
       }
     },
     "tab": {
@@ -26831,10 +26891,11 @@
       "batchCommitStaged": "提交已暫存變更（{{count}}）",
       "batchStageAllAndCommit": "全部暫存並提交（{{count}}）",
       "commitStaged": "提交已暫存變更",
+      "commit": "提交",
+      "batchCommit": "提交（{{count}}）",
       "stageAllAndCommit": "全部暫存並提交",
-      "commitPlaceholder": "提交訊息...",
-      "batchCommitPlaceholder": "輸入 {{count}} 個已選取存放庫的提交訊息...",
-      "batchPushPr": "推送與 PR（{{count}}）",
+      "commitPlaceholder": "提交訊息",
+      "batchPushPr": "推送與 PR ({{count}})",
       "includedSummary": "已納入 {{included}} / {{total}} 個存放庫",
       "includeAll": "全部納入"
     },
@@ -27204,6 +27265,10 @@
     "startupRegistration": {
       "title": "Orca 已準備好傳送通知",
       "body": "允許通知後，Orca 就能在代理程式完成工作或終端機有待處理的狀況時發出提醒。"
+    },
+    "agentFallback": "代理程式",
+    "agentTaskComplete": {
+      "fallbackBody": "{{agentLabel}} {{statusText}}。"
     }
   },
   "sessionSearch": {
@@ -27685,9 +27750,12 @@
       "chatPasteCode": "貼上代碼",
       "chatPasteCodeLabel": "登入後 Google 顯示的代碼，或該頁面的網址",
       "launchesUse": "新啟動的 agy 將使用此帳戶",
+      "chatBillingDetail": "依用量計費",
+      "chatBillingShort": "GCP",
       "loginNow": "agy 目前登入的帳戶",
       "signedInUnread": "agy 已登入",
       "unreadDetail": "顯示帳戶以查看是哪一個。macOS 可能會要求你允許存取鑰匙圈。",
+      "unifiedLoginDetail": "若要更換帳戶，請在終端機中執行 agy login。",
       "showAccount": "顯示帳戶",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · 可更新至 v{{latest}}",
@@ -30146,7 +30214,13 @@
       "fullWorkspace": "未新增任何人：新增 {{names}} 將超過此工作區最多 {{count}} 人的上限。",
       "hostAccount": "{{host}} 的帳戶",
       "caption": "誰可以提問",
-      "addPeople": "新增人員"
+      "addPeople": "新增人員",
+      "onlyMe": "僅限自己",
+      "removeAll": "全部移除",
+      "removeAllPrompt": "要移除全部 {{count}} 人嗎？",
+      "removeAllPrompt_one": "要移除全部 {{count}} 人嗎？",
+      "removeAllPrompt_other": "要移除全部 {{count}} 人嗎？",
+      "showLess": "顯示較少"
     },
     "deepLink": {
       "missing": "該對話未在這台電腦上開啟。",
@@ -30519,7 +30593,9 @@
       "every2hWindow": "{{from}}至{{to}}，每 2 小時",
       "twiceDailyAt": "每天兩次，{{first}}和{{second}}",
       "morningsAt": "每天早上{{time}}",
-      "weekdays": "平日，{{schedule}}"
+      "weekdays": "平日，{{schedule}}",
+      "tidyEveryDayAfter": "每天 {{time}} 之後",
+      "tidyEveryWeekAfter": "每 7 天 {{time}} 之後"
     },
     "toolApp": {
       "address": "位址",
@@ -31367,7 +31443,8 @@
       },
       "couldNotSignIn": "無法登入 {{app}}",
       "done": "完成",
-      "back": "返回"
+      "back": "返回",
+      "startupFailedTag": "失敗"
     },
     "row": {
       "deleteTitle": "要刪除 {{name}} 嗎？",
@@ -32220,7 +32297,9 @@
       "titleSeparator": " · ",
       "removeFrom": "從 {{place}} 移除…",
       "actions": "{{name}} 操作",
-      "reconnecting": "正在重新連線…"
+      "reconnecting": "正在重新連線…",
+      "credentialsUnreadable": "無法讀取憑證",
+      "failedToStart": "啟動失敗"
     },
     "webhooks": {
       "hookCount": "{{count}} 個 Hook",
@@ -33139,7 +33218,11 @@
       "boundProject": "繫結的專案",
       "boundProjectDetail": "選填。若不設定，此機器人將維持為獨立的資料夾機器人。",
       "standaloneBot": "無（獨立）",
-      "secretGrantDetail": "允許此機器人在擁有者核准的執行期間使用此專案機密。"
+      "secretGrantDetail": "允許此機器人在擁有者核准的執行期間使用此專案機密。",
+      "tidyUpShort": {
+        "day": "每天",
+        "sevenDays": "每 7 天"
+      }
     },
     "failures": {
       "lookUnfinished": "上次四處檢視沒有完成。",
@@ -33785,7 +33868,10 @@
         "privacyOn": "群組隱私模式已開啟",
         "finishSetup": "完成設定",
         "waitingForPairCode": "正在等待配對碼",
-        "diagnosticsCopyFailed": "無法將診斷資訊複製到剪貼簿"
+        "diagnosticsCopyFailed": "無法將診斷資訊複製到剪貼簿",
+        "setUpAgain": "重新設定",
+        "credentialsUnreadableDetail": "無法讀取 {{host}} 上已儲存的 Telegram 憑證。它們可能是由另一份 Orca 儲存的。重新設定會取代此處所有代理程式已儲存的 Telegram bots。",
+        "hostStartFailedDetail": "無法在 {{host}} 上啟動 Telegram。請檢查檔案權限或重新啟動 Orca。"
       },
       "whoCanAsk": {
         "loadFailed": "無法從 Telegram 載入人員清單。請再試一次。",
@@ -33916,7 +34002,9 @@
         "removeFailed": "無法移除 {{service}}。請再試一次。",
         "updateCredentials": "更新憑證",
         "failedDetail": "{{service}} 拒絕了已儲存的憑證。該應用程式可能已被刪除，或其 App Secret 已變更。",
-        "disconnectedRetrying": "已中斷連線，正在重試"
+        "disconnectedRetrying": "已中斷連線，正在重試",
+        "credentialsUnreadableDetail": "無法讀取 {{host}} 上已儲存的 {{service}} 憑證。它們可能是由另一份 Orca 儲存的。重新設定會取代此處所有代理程式已儲存的 {{service}} 應用程式。",
+        "hostStartFailedDetail": "無法在 {{host}} 上啟動 {{service}}。請檢查檔案權限或重新啟動 Orca。"
       }
     },
     "toolOauth": {
@@ -33924,6 +34012,82 @@
         "denied": "存取未獲允許。你可以關閉此分頁。",
         "expired": "此次登入已過期。請在 Orca 中重新開始。"
       }
+    },
+    "sideChats": "旁聊",
+    "imessage": {
+      "description": "在 Mac 上透過 iMessage 聊天。",
+      "name": "iMessage",
+      "settings": "開啟設定",
+      "disk": "完整磁碟取用權限",
+      "diskHint": "這會授與廣泛的檔案存取權限。Orca 僅以唯讀方式開啟「訊息」資料庫。",
+      "automation": "訊息自動化",
+      "send": "允許 Orca 要求「訊息」傳送回覆。",
+      "allow": "允許「訊息」",
+      "restartHint": "如果你已經允許 Orca，請重新啟動以套用變更。",
+      "restart": "重新啟動 Orca",
+      "unsure": "開啟「訊息」並使用已驗證的 iMessage 電子郵件地址登入。",
+      "pick": "選擇 iMessage 地址",
+      "owner": "你的 iMessage 地址",
+      "risk": "自動化可能會讓此帳號面臨風險。允許的訊息可能會傳送給你的模型供應商。",
+      "details": "權限與限制",
+      "limits": "完整磁碟取用權限也涵蓋其他檔案。訊息自動化能以你的名義傳送訊息。Orca 會保留聊天紀錄並追蹤訊息 ID 七天。僅支援單一私訊對話中的文字。",
+      "done": "{{name}} 已加入 iMessage",
+      "title": "連接 iMessage",
+      "access": "允許存取「訊息」",
+      "personal": "你的 Apple 帳號",
+      "selfHint": "傳訊息給自己。來自你地址的回覆會以 [{{name}}] 開頭。",
+      "separate": "獨立的 Apple 帳號",
+      "separateHint": "{{name}} 會從自己的地址回覆。需要另一位 Mac 使用者或另一部 Mac。",
+      "host": "用於 {{host}} 上的 {{name}}",
+      "mac": "這部 Mac",
+      "closed": "在這部 Mac 上開啟「訊息」，然後返回 Orca。",
+      "signIn": "在 {{host}} 上以 {{name}} 登入「訊息」。",
+      "local": "請在 {{host}} 上完成。",
+      "inUse": "已在這部 Mac 上連接。",
+      "missing": "在「訊息」中傳一則訊息給自己（{{login}}），然後再試一次。",
+      "claim": "請在五分鐘內於「訊息」中從 {{owner}} 傳送此驗證碼到 {{login}}。",
+      "copy": "複製驗證碼",
+      "expired": "此驗證碼已失效。",
+      "ready": "從 {{owner}} 傳送訊息到 {{login}}。",
+      "try": "傳訊息給自己（{{login}}）。試試「建置結果如何？」",
+      "awake": "保持 {{host}} 喚醒並維持此登入狀態。",
+      "error": "無法在這部 Mac 上驗證「訊息」。請開啟「訊息」後再試一次。",
+      "disconnect": "中斷連線",
+      "finish": "完成",
+      "close": "關閉",
+      "continue": "繼續",
+      "retry": "重試",
+      "connect": "連接",
+      "paused": "已暫停",
+      "problemAccount": "「訊息」正在使用其他帳戶。",
+      "problemChat": "「訊息」聊天已不再相符。",
+      "problemDatabase": "「訊息」資料庫已變更。",
+      "problemNotReady": "「訊息」尚未就緒。",
+      "pauseHint": "{{name}} 不會回覆暫停期間傳送的訊息。",
+      "resume": "繼續",
+      "needsPermission": "需要權限",
+      "permissionHint": "{{name}} 需要存取 {{host}} 上的「訊息」才能讀取和回覆。",
+      "grant": "允許存取",
+      "uncertain": "有一則回覆可能尚未送達。繼續前請先檢查「訊息」。",
+      "signedOut": "已登出",
+      "open": "開啟「訊息」",
+      "remove": "移除 iMessage…",
+      "removeTitle": "移除 iMessage？",
+      "removeHint": "{{name}} 將停止在 {{host}} 上讀取和回覆。你的訊息仍保留在「訊息」中。",
+      "removeConfirm": "移除",
+      "actionError": "無法更新 iMessage。請再試一次。",
+      "openIn": "在「訊息」中開啟",
+      "pause": "暫停",
+      "message": "傳訊息給 {{name}}：",
+      "messageSelf": "傳訊息給自己：",
+      "address": "<code>{{address}}</code>",
+      "copyAddress": "複製地址",
+      "prefix": "回覆將以 <code>[{{name}}]</code> 開頭。",
+      "loginActive": "保持 {{host}} 喚醒，並維持 {{name}} 的 Mac 登入狀態。",
+      "listens": "在 {{host}} 處於喚醒狀態時監聽。",
+      "ownerPlaceholder": "+1 415 555 0123 或 maya@example.com",
+      "invalidOwner": "請輸入電子郵件地址，或加上 + 與國碼的電話號碼。",
+      "sameOwner": "請使用與這部 Mac 上帳號不同的地址。"
     }
   },
   "plugins": {
@@ -34342,7 +34506,11 @@
     "open": "開啟",
     "updateInstructions": "更新說明：",
     "waiting": "正在等待團隊政策",
-    "managed": "由團隊管理"
+    "managed": "由團隊管理",
+    "modelSectionRequires": "需要 {{product}} {{version}}+",
+    "modelSectionSwitchTarget": "切換到 {{target}}",
+    "modelSectionChannelLag": "需要 {{product}} {{version}}+（通道 v{{latest}}）",
+    "retry": "重試"
   },
   "backgroundWorkerPaused": {
     "title": "部分背景工作在反覆當機後已暫停",
@@ -34665,6 +34833,17 @@
         "readFailed": "無法讀取已儲存的 Orca 帳戶工作階段：讀取失敗。",
         "decryptFailed": "無法解密已儲存的 Orca 帳戶工作階段。"
       }
+    },
+    "managedPolicy": {
+      "errors": {
+        "notObject": "管理原則必須是 JSON 物件或字典。",
+        "invalidRequireSignIn": "管理原則中的 requireSignIn 值無效。",
+        "invalidAllowedOrgIds": "管理原則中的 allowedOrgIds 值無效。",
+        "invalidSsoDomainHint": "管理原則中的 ssoDomainHint 值無效。",
+        "invalidOfflineGraceHours": "offlineGraceHours 必須是介於 1 到 {{max}} 之間的整數。",
+        "invalidDisableTelemetry": "管理原則中的 disableTelemetry 值無效。",
+        "allowedOrgIdsWithoutSignIn": "當 requireSignIn 為 false 時，無法設定 allowedOrgIds。"
+      }
     }
   },
   "auth": {
@@ -34728,5 +34907,29 @@
     "ready": "Orca 已就緒",
     "readyTitle": "Orca v{{v}} 已就緒",
     "restart": "重新啟動"
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "能力最強，適合最艱難、耗時最長的任務",
+      "claudeOpus": "最適合日常複雜任務",
+      "claudeSonnet": "適合日常例行任務，效率高",
+      "claudeHaiku": "速度最快，適合快速解答",
+      "grok47": "xAI 最新的尖端模型",
+      "grok46": "xAI 上一代尖端模型",
+      "grok45": "較早期的 xAI 尖端模型"
+    }
+  },
+  "executionHost": {
+    "detail": {
+      "wslHost": "WSL 主機"
+    }
+  },
+  "hostCopy": {
+    "transcriptUnavailable": "無法取得對話紀錄",
+    "mcpServerRemoved": "Orca 已移除此伺服器。你的下一則訊息將在不含此伺服器的情況下重新啟動聊天。",
+    "skillSourceRepo": "存放庫 {{name}}",
+    "skillSourceClaudePlugin": "Claude 外掛 {{plugin}}",
+    "skillSourceAntigravityPlugin": "Antigravity 外掛 {{plugin}}",
+    "skillSourceClaudePlugins": "Claude 外掛"
   }
 }

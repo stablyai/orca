@@ -2049,6 +2049,28 @@
         "notAnswered": "Not answered",
         "notAnsweredStop": "Not answered before Stop",
         "unread": "Steer · waiting to be read"
+      },
+      "memoryUpdated": {
+        "title": "Memory updated",
+        "summaryChanges_one": "{{count}} change",
+        "summaryChanges_other": "{{count}} changes",
+        "summaryAdded_one": "{{count}} added",
+        "summaryAdded_other": "{{count}} added",
+        "summaryRemoved_one": "{{count}} removed",
+        "summaryRemoved_other": "{{count}} removed",
+        "summaryNotesChanged_one": "{{count}} note changed",
+        "summaryNotesChanged_other": "{{count}} notes changed",
+        "summarySeparator": ", "
+      },
+      "duration": {
+        "seconds": "{{seconds}}s",
+        "minutesSeconds": "{{minutes}}m {{seconds}}s",
+        "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "subagents": {
+        "role": {
+          "generalPurpose": "General purpose"
+        }
       }
     },
     "hostOfflineBanner": {
@@ -3617,8 +3639,10 @@
       "requestLimit": "Orca hit a request limit."
     },
     "workerAutoClose": {
+      "badge": "Worker",
+      "badgeTooltip": "Orchestration worker",
       "keepOpen": "Keep open",
-      "running": "Closes 2 min after it finishes",
+      "running": "Closes 2m after finishing",
       "finished": "Closes in {{countdown}}"
     },
     "terminalMoreKeys": {
@@ -3837,6 +3861,12 @@
       "runtimeIncompatible": "Open the chat in a native workspace on its host and try again.",
       "runtimeRepairRequired": "Review Project Runtime settings on the host and restore native Windows execution for this chat, then try again.",
       "sourceUnavailable": "Check that the chat has a saved conversation and review the agent's command and settings on the host, then try again."
+    },
+    "terminalSelection": {
+      "selectAll": "Select all"
+    },
+    "terminal": {
+      "inputLabel": "Terminal input"
     }
   },
   "chat": {
@@ -3909,9 +3939,19 @@
       "newerVersionRequired": "This request needs a newer version of Orca.",
       "denyAndSend": "Deny and send",
       "sendAndKeepPlanning": "Send and keep planning",
-      "declineWords": "Or tell {{agent}} what to do instead…",
+      "declineWords": "Tell {{agent}} instead…",
       "declineWordsPlan": "Or tell {{agent}} what to change…",
-      "declineWordsHint": "Your note goes with {{option}}"
+      "declineWordsHint": "Your note goes with {{option}}",
+      "runCommandTitle": "Run this command?",
+      "allowForSession": "Allow for session",
+      "denyAndStop": "Deny and stop",
+      "showAll": "Show all",
+      "showMore": "More",
+      "showLess": "Less",
+      "showMoreReason": "Show full reason",
+      "showLessReason": "Show less of reason",
+      "declineWordsLabel": "Deny and tell {{agent}} what to do instead",
+      "declineWordsPlanLabel": "Keep planning and tell {{agent}} what to change"
     },
     "promptCard": {
       "terminalExplanation": "Answer this OMP question in the terminal.",
@@ -4975,7 +5015,9 @@
     },
     "fileAttachment": {
       "attachFailed": "Couldn't attach that file",
-      "uploadFailed": "Couldn't upload {{name}}"
+      "uploadFailed": "Couldn't upload {{name}}",
+      "overLimit": "{{fileName}} is over {{max}} MB",
+      "thatFile": "That file"
     },
     "promptSend": {
       "answerInTerminalView": "Answer this question in terminal view",
@@ -4990,6 +5032,12 @@
       "responseNotSent": "Response not sent",
       "responseNotSentDisconnected": "Response not sent (disconnected)",
       "responseUnconfirmed": "Response unconfirmed — check chat before retrying"
+    },
+    "listHeader": {
+      "earlierUnavailable": "Earlier messages can't be loaded.",
+      "loadEarlierFailed": "Couldn't load earlier messages",
+      "tryAgain": "Try Again",
+      "loadingEarlier": "Loading earlier messages"
     }
   },
   "sourceControl": {
@@ -6123,7 +6171,23 @@
     "itemComments": {
       "noComments": "No comments yet",
       "oneComment": "1 comment",
-      "commentCount": "{{commentCount}} comments"
+      "commentCount": "{{commentCount}} comments",
+      "gitlabTodoKind": "{{target}} todo",
+      "linearTicket": "Linear ticket",
+      "openInGitLab": "Open in GitLab",
+      "openInJira": "Open in Jira",
+      "openInLinear": "Open in Linear",
+      "reopenPullRequest": "Reopen pull request",
+      "closePullRequest": "Close pull request",
+      "reopenIssue": "Reopen issue",
+      "closeIssue": "Close issue",
+      "reopenMergeRequest": "Reopen merge request",
+      "closeMergeRequest": "Close merge request",
+      "resolvedReview": "Resolved review",
+      "review": "Review",
+      "resolvedReviewThread": "Resolved review thread",
+      "reviewThread": "Review thread",
+      "topLevelComment": "Top-level comment"
     },
     "listState": {
       "loading": "Loading tasks…"
@@ -6262,6 +6326,29 @@
       "partialLoadFailed_other": "{{failed}} of {{count}} repositories failed to load.",
       "localHooks": "local hooks",
       "repositoryHooks": "repository hooks"
+    },
+    "itemMapping": {
+      "status": {
+        "restricted": "Restricted",
+        "locked": "Locked"
+      },
+      "target": {
+        "gitlabTodo": "GitLab todo"
+      },
+      "gitlabTodoAction": {
+        "assigned": "assigned",
+        "mentioned": "mentioned",
+        "buildFailed": "build failed",
+        "marked": "marked",
+        "approvalRequired": "approval required",
+        "unmergeable": "unmergeable",
+        "directlyAddressed": "directly addressed",
+        "mergeTrainRemoved": "merge train removed",
+        "reviewRequested": "review requested",
+        "reviewSubmitted": "review submitted",
+        "okToMerge": "ok to merge",
+        "memberAccessRequested": "member access requested"
+      }
     }
   },
   "terminal": {
@@ -9667,5 +9754,20 @@
     "endpointLabel": {
       "unknown": "Unknown endpoint"
     }
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "Most capable for the hardest, longest-running tasks",
+      "claudeOpus": "Best for everyday, complex tasks",
+      "claudeSonnet": "Efficient for routine tasks",
+      "claudeHaiku": "Fastest for quick answers",
+      "grok47": "xAI's latest frontier model",
+      "grok46": "xAI's previous frontier model",
+      "grok45": "An earlier xAI frontier model"
+    }
+  },
+  "hostCopy": {
+    "transcriptUnavailable": "Transcript unavailable",
+    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it."
   }
 }

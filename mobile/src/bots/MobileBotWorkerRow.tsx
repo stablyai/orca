@@ -89,7 +89,7 @@ export function MobileBotWorkerRow({
         ? t('bots.chats.askingBot', 'Asking {{name}}', { name: bot.name })
         : end === undefined
           ? undefined
-          : formatNativeChatDuration(Math.max(0, (end - worker.startedAt) / 1000))
+          : formatNativeChatDuration(Math.max(0, (end - worker.startedAt) / 1000), t)
   const note =
     worker.note === 'handed-over'
       ? t('bots.chats.handedOver', 'Handed over')

@@ -3,7 +3,7 @@ import type { IMessageAction } from '../../shared/rpc-contract/bots-connector-se
 import type { IMessageSetupView } from '../../shared/connector-imessage-contract'
 import type { messagesAccounts } from './imessage-permissions'
 import type { Claim, Evidence, Probe, Setup } from './imessage-transport'
-import { canonicalEmail } from './text-codec'
+import { canonicalPeer } from '../../shared/imessage-address'
 
 type Deps = {
   probe: (command: Probe) => Promise<Evidence>
@@ -72,7 +72,7 @@ export function createIMessageSetup({ probe, accounts, open, now }: Deps) {
       return { step: 'access', access }
     }
     pending = undefined
-    const address = action.owner === undefined ? account.address : canonicalEmail(action.owner)
+    const address = action.owner === undefined ? account.address : canonicalPeer(action.owner)
     if (!address || (action.owner !== undefined && available.some((a) => a.address === address))) {
       throw new Error('IMESSAGE_OWNER')
     }

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { SelfChat } from './imessage-state'
-import { canonicalEmail } from './text-codec'
+import { canonicalEmail, canonicalPeer } from '../../shared/imessage-address'
 
 export function verifyChat(db: DatabaseSync, target: SelfChat): number {
   const { address, accountId, chatGuid } = target
@@ -17,8 +17,8 @@ export function verifyChat(db: DatabaseSync, target: SelfChat): number {
     !chatGuid ||
     chats.length !== 1 ||
     typeof chat.id !== 'number' ||
-    canonicalEmail(address) !== address ||
-    canonicalEmail(chat.chat_identifier) !== address ||
+    canonicalPeer(address) !== address ||
+    canonicalPeer(chat.chat_identifier) !== address ||
     (chat.account_login && canonicalEmail(chat.account_login) !== login)
   ) {
     throw new Error('IMESSAGE_CHAT_CHANGED')
@@ -30,7 +30,7 @@ export function verifyChat(db: DatabaseSync, target: SelfChat): number {
   if (
     participants.length !== 1 ||
     participants[0].service !== 'iMessage' ||
-    canonicalEmail(participants[0].id) !== address
+    canonicalPeer(participants[0].id) !== address
   ) {
     throw new Error('IMESSAGE_PARTICIPANTS_CHANGED')
   }

@@ -10,12 +10,11 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { botMemberSource, type Bot, type BotTelegramLink } from '../../../../../shared/bot-types'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { copyConnectorDiagnostics } from '../bot-connector-diagnostics-copy'
 import { BotConnectorRow } from '../BotConnectorRow'
 import { BotConnectorSection } from '../bot-connector-people'
 import type { BotConnectorTitle } from '../bot-connector-titles'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { botErrorMessage } from '../bot-presentation'
+import { connectorDiagnosticsAction, runCardAction } from '../connector-card-actions'
 import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
 import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useBotComputerLabel } from '../use-bot-host-label'
@@ -24,20 +23,6 @@ import { telegramBotOpenUrl } from './telegram-setup-step'
 import { openTelegramClaim, openTelegramSetup } from './TelegramSetupMount'
 
 const TELEGRAM = { id: 'telegram', Icon: TelegramIcon } as const
-
-async function runCardAction(
-  setBusy: (busy: boolean) => void,
-  work: () => Promise<void>
-): Promise<void> {
-  setBusy(true)
-  try {
-    await work()
-  } catch (error: unknown) {
-    toast.error(botErrorMessage(error))
-  } finally {
-    setBusy(false)
-  }
-}
 
 export function BotTelegramCard({
   bot,
@@ -174,22 +159,6 @@ export function BotTelegramCard({
     })
   }
 
-  const exportDiagnostics = (): void => {
-    void runCardAction(setBusy, async () => {
-      await copyConnectorDiagnostics(
-        () => botTelegramCalls(bot.hostId).exportDiagnostics({ telegramBotId: link.telegramBotId }),
-        {
-          exportFailed: t('bots.telegram.card.diagnosticsFailed', 'Could not export diagnostics.'),
-          copied: t('bots.telegram.card.diagnosticsCopied', 'Diagnostics copied to clipboard'),
-          copyFailed: t(
-            'bots.telegram.card.diagnosticsCopyFailed',
-            'Could not copy diagnostics to clipboard'
-          )
-        }
-      )
-    })
-  }
-
   const remove = async (): Promise<void> => {
     const confirmed = await confirm({
       title: t('bots.telegram.card.removeTitle', 'Remove {{handle}}?', { handle: face.handle }),
@@ -309,10 +278,9 @@ export function BotTelegramCard({
         onClick: () =>
           openAppHttpLink(telegramBotOpenUrl(link.botUsername), { destination: 'system' })
       }}
-      update={{
-        label: t('bots.telegram.card.exportDiagnostics', 'Export diagnostics'),
-        onClick: exportDiagnostics
-      }}
+      update={connectorDiagnosticsAction(t, setBusy, () =>
+        botTelegramCalls(bot.hostId).exportDiagnostics({ telegramBotId: link.telegramBotId })
+      )}
       remove={{
         label: t('bots.telegram.card.removeAction', 'Remove {{handle}}…', { handle: face.handle }),
         onSelect: () => void remove()

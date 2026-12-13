@@ -11,11 +11,10 @@ import {
 export function watchRelayedWslMachineContact(deps: {
   machineConnected: (pairedEnvironmentId: string) => boolean
   subscribe: (listener: () => void) => () => void
-  relist: () => void
+  relist: (pairedEnvironmentId: string) => void
 }): () => void {
   const connected = new Map<string, boolean>()
   const check = (): void => {
-    let regained = false
     const machines = new Set(readRelayedWslHosts().map((host) => host.pairedEnvironmentId))
     for (const machine of machines) {
       const now = deps.machineConnected(machine)
@@ -27,11 +26,9 @@ export function watchRelayedWslMachineContact(deps: {
         markRelayedWslMachineUnverified(machine)
       } else if (before === false && now) {
         noteRelayedWslMachineContactRegained(machine)
-        regained = true
+        // Only this machine's list: another machine's slow answer must not hold this one's back.
+        deps.relist(machine)
       }
-    }
-    if (regained) {
-      deps.relist()
     }
   }
   check()

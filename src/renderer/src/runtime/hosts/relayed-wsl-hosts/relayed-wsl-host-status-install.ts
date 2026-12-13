@@ -23,13 +23,13 @@ export function installRelayedWslHostStatuses(): () => void {
           listener()
         }
       }),
-    relist: () => void refreshRelayedWslHostsFresh()
+    relist: (machineId) => void refreshRelayedWslHostsFresh(machineId)
   })
   // Its machine's relayed-host socket is ready again: a read on it holds the machine's change
   // watch there, and shows what changed while it was down.
   // Absent where no preload bridge runs (a test window).
   const stopStale = window.api?.runtimeEnvironments?.onRelayedWslHostListStale?.(
-    () => void refreshRelayedWslHostsFresh()
+    (machineId) => void refreshRelayedWslHostsFresh(machineId)
   )
   return () => {
     stopStale?.()
