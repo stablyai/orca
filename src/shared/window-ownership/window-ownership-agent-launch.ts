@@ -48,6 +48,26 @@ export type OwnershipSessionForkLaunchPayload = {
   readonly launchPlatform?: NodeJS.Platform
 }
 
+export type OwnershipWorktreeCreationComposerDraftImage = {
+  readonly id: string
+  readonly path: string
+  readonly connectionId?: string
+  readonly unavailableName?: string
+}
+
+export type OwnershipWorktreeCreationComposerDraft = {
+  readonly text: string
+  readonly pastedTextFiles?: Readonly<Record<string, string>>
+  readonly images?: readonly OwnershipWorktreeCreationComposerDraftImage[]
+}
+
+export type OwnershipWorktreeCreationQueuedChatMessage = {
+  readonly id: string
+  readonly text: string
+  readonly attachments?: readonly OwnershipWorktreeCreationComposerDraftImage[]
+  readonly skills?: readonly AgentJournalSkillRef[]
+}
+
 export type OwnershipWorktreeCreationLaunchPayload = {
   readonly kind: 'worktree-creation'
   readonly creationId: string
@@ -67,10 +87,13 @@ export type OwnershipWorktreeCreationLaunchPayload = {
   readonly quickTelemetry?: EventProps<'agent_started'> | null
   readonly launchInputs?: AgentLaunchInputViews
   readonly heldChatAttachments?: readonly {
+    readonly id?: string
     readonly path: string
     readonly connectionId?: string
   }[]
   readonly heldChatSkills?: readonly AgentJournalSkillRef[]
+  readonly queuedChatMessages?: readonly OwnershipWorktreeCreationQueuedChatMessage[]
+  readonly composerDraft?: OwnershipWorktreeCreationComposerDraft
   readonly stagedAttachmentPaths?: readonly string[]
   readonly ephemeralVmRecipe?: boolean
   readonly isPairedHost?: boolean

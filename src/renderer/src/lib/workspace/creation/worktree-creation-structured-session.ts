@@ -11,19 +11,22 @@ import {
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
 import '@/components/native-chat/composer/focus/use-native-chat-composer-reveal-focus'
-import { handOffWorktreeCreationChatDraft } from '@/lib/workspace/creation/worktree-creation-chat-draft-handoff'
+import {
+  cleanupCrossWindowWorktreeChatHandoff,
+  handOffWorktreeCreationChatDraft,
+  seedCrossWindowWorktreeChatHandoff,
+  type WorktreeCreationCrossWindowHandoff
+} from '@/lib/workspace/creation/worktree-creation-chat-draft-handoff'
 import {
   openBackgroundDeclinedTerminal,
   openLayoutRefusedWorktreeTerminalFallback
 } from '@/lib/workspace/creation/worktree-creation-background-mount'
 import {
   captureNativeChatStagedInput,
-  hasNativeChatStagedFiles,
-  stageNativeChatDraftFile
+  hasNativeChatStagedFiles
 } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
 import { capturePendingCreationQueuedChatMessages } from '@/lib/workspace/creation/worktree-creation-queued-chat-messages'
 import { nativeChatComposerHasUserContent } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
-import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
 export type WorktreeCreationStructuredSessionResult = {
   accepted: boolean
@@ -42,14 +45,7 @@ type LaunchStructuredWorktreeSessionArgs = {
   shouldActivateOnCompletion: boolean
   activation: ActivateAndRevealResult | false
   primaryTabId: string | null
-  crossWindowHandoff?: {
-    readonly heldChatAttachments?: readonly {
-      readonly path: string
-      readonly connectionId?: string
-    }[]
-    readonly heldChatSkills?: readonly AgentJournalSkillRef[]
-    readonly stagedAttachmentPaths?: readonly string[]
-  }
+  crossWindowHandoff?: WorktreeCreationCrossWindowHandoff
 }
 
 export async function launchStructuredWorktreeSession(
@@ -88,17 +84,11 @@ export async function launchStructuredWorktreeSession(
       })
   const promptSkills = handoff?.heldChatSkills ?? pending?.heldChatSkills
   const sourceScope = pendingCreationChatDraftScopeKey(args.creationId)
-  for (const stagedPath of handoff?.stagedAttachmentPaths ?? []) {
-    stageNativeChatDraftFile(sourceScope, stagedPath)
-  }
-  const queued = capturePendingCreationQueuedChatMessages(sourceScope, pending)
-  const promptAttachments = handoff?.heldChatAttachments
-    ? handoff.heldChatAttachments.map(({ path, connectionId }) => ({
-        path,
-        previewUri: '',
-        ...(connectionId ? { connectionId } : {})
-      }))
-    : queued.heldAttachments
+  const queuedSource = handoff
+    ? seedCrossWindowWorktreeChatHandoff(sourceScope, handoff, agent)
+    : pending
+  const queued = capturePendingCreationQueuedChatMessages(sourceScope, queuedSource)
+  const promptAttachments = queued.heldAttachments
   const prepareInput = captureNativeChatStagedInput(sourceScope, {
     text: request.launchDraftPrompt ?? request.quickPrompt,
     attachments: promptAttachments
@@ -292,6 +282,10 @@ export async function launchStructuredWorktreeSession(
     }
     return { ...settled, activation, primaryTabId }
   } finally {
+    if (handoff && !chatOpened) {
+      queued.release()
+      cleanupCrossWindowWorktreeChatHandoff(sourceScope)
+    }
     abandoned.signal.removeEventListener('abort', stopWaiting)
     unsubscribe()
   }

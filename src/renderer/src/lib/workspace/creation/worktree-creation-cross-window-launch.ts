@@ -5,6 +5,7 @@ import {
 } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   pendingCreationChatDraftScopeKey,
+  pendingCreationOpensNativeChat,
   withPendingChatInput,
   type WorktreeCreationRequest
 } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -55,6 +56,14 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
     return
   }
 
+  if (structuredLaunch) {
+    // Freeze pending chat sends before snapshotting so nothing lands during the cross-window round-trip.
+    useAppStore.getState().updatePendingWorktreeCreation(creationId, {
+      worktreeId: result.worktree.id,
+      chatInputHandedOff: true,
+      chatHandedOffAt: Date.now()
+    })
+  }
   const state = useAppStore.getState()
   const pending = state.pendingWorktreeCreations[creationId]
   const effectiveRequest = structuredLaunch
@@ -65,10 +74,61 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
           : {})
       })
     : request
+  const usesPendingNativeChat = Boolean(
+    structuredLaunch && pending && pendingCreationOpensNativeChat({ phase: pending.phase, request })
+  )
   const sourceScope = pendingCreationChatDraftScopeKey(creationId)
-  const unsentChatDraft =
-    structuredLaunch && !effectiveRequest.launchDraftPrompt && !effectiveRequest.quickPrompt.trim()
-      ? readNativeChatComposerDraft(sourceScope)?.text
+  const rawComposerDraft = usesPendingNativeChat
+    ? readNativeChatComposerDraft(sourceScope)
+    : undefined
+  const hasComposerDraft = Boolean(
+    rawComposerDraft &&
+    (rawComposerDraft.text !== '' ||
+      rawComposerDraft.images.length > 0 ||
+      (rawComposerDraft.pastedTextFiles &&
+        Object.keys(rawComposerDraft.pastedTextFiles).length > 0))
+  )
+  const composerDraft =
+    rawComposerDraft && hasComposerDraft
+      ? {
+          text: rawComposerDraft.text,
+          ...(rawComposerDraft.pastedTextFiles &&
+          Object.keys(rawComposerDraft.pastedTextFiles).length > 0
+            ? { pastedTextFiles: rawComposerDraft.pastedTextFiles }
+            : {}),
+          ...(rawComposerDraft.images.length > 0
+            ? {
+                images: rawComposerDraft.images.map(
+                  ({ id, path, connectionId, unavailableName }) => ({
+                    id,
+                    path,
+                    ...(connectionId ? { connectionId } : {}),
+                    ...(unavailableName !== undefined ? { unavailableName } : {})
+                  })
+                )
+              }
+            : {})
+        }
+      : undefined
+  const queuedChatMessages =
+    usesPendingNativeChat && pending?.queuedChatMessages?.length
+      ? pending.queuedChatMessages.map(({ id, text, attachments, skills }) => ({
+          id,
+          text,
+          ...(attachments?.length
+            ? {
+                attachments: attachments.map(
+                  ({ id: attId, path, connectionId, unavailableName }) => ({
+                    id: attId,
+                    path,
+                    ...(connectionId ? { connectionId } : {}),
+                    ...(unavailableName !== undefined ? { unavailableName } : {})
+                  })
+                )
+              }
+            : {}),
+          ...(skills?.length ? { skills } : {})
+        }))
       : undefined
   const stagedAttachmentPaths = structuredLaunch ? getNativeChatStagedFilePaths(sourceScope) : []
   const resolvedStartupPlan =
@@ -77,8 +137,16 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   const isPairedHost =
     parseExecutionHostId(creationHostId)?.kind === 'runtime' ||
     Boolean(runtimeEnvironmentIdOrLocalUnlessTwin(state, result.worktree.id))
-  const launchDraftPrompt = effectiveRequest.launchDraftPrompt ?? unsentChatDraft
-  const recoverablePrompt = (launchDraftPrompt ?? effectiveRequest.quickPrompt).trim() || undefined
+  const launchDraftPrompt = effectiveRequest.launchDraftPrompt
+  const recoverablePrompt =
+    [
+      launchDraftPrompt ?? effectiveRequest.quickPrompt,
+      ...(queuedChatMessages?.map((message) => message.text) ?? []),
+      composerDraft?.text
+    ]
+      .map((part) => part?.trim())
+      .filter((part): part is string => Boolean(part))
+      .join('\n\n') || undefined
 
   const dispatched = await dispatchCreatedWorkspaceAgentLaunch({
     requestId: creationId,
@@ -108,13 +176,16 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       ...(effectiveRequest.launchInputs ? { launchInputs: effectiveRequest.launchInputs } : {}),
       ...(pending?.heldChatAttachments?.length
         ? {
-            heldChatAttachments: pending.heldChatAttachments.map(({ path, connectionId }) => ({
+            heldChatAttachments: pending.heldChatAttachments.map(({ id, path, connectionId }) => ({
+              id,
               path,
               ...(connectionId ? { connectionId } : {})
             }))
           }
         : {}),
       ...(pending?.heldChatSkills?.length ? { heldChatSkills: pending.heldChatSkills } : {}),
+      ...(queuedChatMessages ? { queuedChatMessages } : {}),
+      ...(composerDraft ? { composerDraft } : {}),
       ...(stagedAttachmentPaths.length > 0 ? { stagedAttachmentPaths } : {}),
       ...(effectiveRequest.ephemeralVmRecipe ? { ephemeralVmRecipe: true } : {}),
       ...(isPairedHost ? { isPairedHost: true } : {})
