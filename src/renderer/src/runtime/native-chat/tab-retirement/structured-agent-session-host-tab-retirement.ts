@@ -45,10 +45,14 @@ export function retireStructuredAgentSessionTab(args: {
   sessionId: string
   hostTabId?: string
   provisional?: boolean
+  skipHostClose?: boolean
   onError?: (error: unknown) => void
 }): Promise<boolean> {
   retireStructuredAgentSessionReadOwner(args.sessionId, args.target)
   forgetStructuredSessionSelection(args.sessionId, args.target)
+  if (args.skipHostClose) {
+    return Promise.resolve(true)
+  }
   const key = retirementKey(args.target, args.worktreeId, args.sessionId)
   const existing = inFlightRetirements.get(key)
   if (existing) {

@@ -76,6 +76,8 @@ export function beginStructuredAgentSessionTabClose(args: {
   onError?: (error: unknown) => void
   /** Main dropped the tab before the host answered: a host still listing the chat shows it again. */
   reopen?: () => void
+  /** Main already initiated this local close; clean up renderer state without echoing session.tabs.close. */
+  skipHostClose?: boolean
 }): void {
   cancelPendingBotThreadChatClose({
     executionHostId: executionHostIdForStructuredTarget(args.target),

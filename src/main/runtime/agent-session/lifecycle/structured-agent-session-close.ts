@@ -7,7 +7,7 @@ import {
   observeStructuredSession,
   structuredSessionCloseSettled
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import { isHeldInChatTab } from './structured-agent-session-tab-guard'
+import { clearBackgroundSessionTab, isHeldInChatTab } from './structured-agent-session-tab-guard'
 
 export { isHeldInChatTab }
 
@@ -252,6 +252,8 @@ async function retireClosedChatTabs(
       })
   if (closed.hostList) {
     await retireCapturedStructuredSessionSurface(host, sessionId, surface, runtime)
+  } else if (surface?.tableId === null) {
+    await clearBackgroundSessionTab(host, sessionId)
   }
 }
 

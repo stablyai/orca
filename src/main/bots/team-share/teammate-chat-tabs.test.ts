@@ -10,6 +10,8 @@ import {
   savedIds
 } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
+import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { showBotSessionTab } from '../bot-session-tab-show'
 import { ownerUntouchedBy } from './owner-untouched-by.test-support'
 import { seedFinishedTurn } from './seed-finished-turn.test-support'
@@ -48,6 +50,22 @@ for (const [method, close] of Object.entries(closes)) {
     expect(r.mineSaved()).toEqual([B])
     expect(await r.hostChats()).toEqual([C])
     expect(r.host.isSessionTabVisible(C)).toBe(true)
+  })
+
+  it(`${method}: ends a finished chat a teammate closes in their own list when nobody else holds it`, async () => {
+    const r = await rig()
+    await r.reveal('owner-desk', O)
+    const chat = await r.create('mate-desk')
+    await r.host.deps.store.setUserConversationName(chat, 'Sprint Plan', 'rename')
+    expect(r.host.deps.store.isSessionInBackground(chat)).toBe(true)
+
+    await ownerUntouchedBy(r, () => close(r, chat), { ends: true })
+
+    expect(r.mine().chats).toEqual([])
+    expect(r.mineSaved()).toEqual([])
+    expect(r.host.hasSession(chat)).toBe(false)
+    expect(r.host.deps.store.isSessionInBackground(chat)).toBe(false)
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(chat)).toBe('closed')
   })
 }
 

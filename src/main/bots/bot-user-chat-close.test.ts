@@ -16,6 +16,10 @@ import {
   HOST_TEST_THREAD
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
+  CREATE_TEST_CALLER,
+  createTestParams
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-create.test-fixture'
+import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
@@ -27,7 +31,7 @@ import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { RpcContext } from '../runtime/rpc/core'
-import { BOT_CHATS_METHODS } from '../runtime/rpc/methods/bots-chats'
+import { BOT_CHATS_METHODS, botChatRecordEmpty } from '../runtime/rpc/methods/bots-chats'
 import { STRUCTURED_AGENT_SESSION_CLOSE_METHOD } from '../runtime/rpc/methods/structured-sessions/conversation/structured-agent-session-close-method'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { BotItemsStore } from './bot-items-store'
@@ -43,6 +47,7 @@ import {
   HOME_FOLDER_ID,
   makeAuto,
   makeBot,
+  NO_TASK_CHAT,
   TASK_CHAT
 } from './bot-finished-chat-close.test-fixture'
 
@@ -259,6 +264,23 @@ describe('user close of bot chats', () => {
 
     expect(s.rig.host.hasSession(TASK_CHAT)).toBe(true)
     expect(placeOf(TASK_CHAT)).toBe('background')
+  })
+
+  it('keeps an empty bot side chat in background so a later start can reuse it', async () => {
+    const s = await setup()
+    expect(
+      await s.rig.host.create(
+        CREATE_TEST_CALLER,
+        createTestParams(undefined, { location: botLoc() }, NO_TASK_CHAT)
+      )
+    ).toMatchObject({ ok: true })
+    await s.rig.host.setSessionTabVisibility(NO_TASK_CHAT, true)
+    expect(botChatRecordEmpty(s.rig.store.getConversation(NO_TASK_CHAT)!)).toBe(true)
+
+    expect(await s.closeViaTab(NO_TASK_CHAT)).toBe(true)
+
+    expect(placeOf(NO_TASK_CHAT)).toBe('background')
+    expect(s.rig.store.isSessionInBackground(NO_TASK_CHAT)).toBe(true)
   })
 
   it('keeps protected or work-holding bot chats in background instead of stopping them', async () => {

@@ -1,13 +1,14 @@
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionCloseCause } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime'
-import type { OrcaRuntimeService } from '../../orca-runtime'
-import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
+import {
+  closeFinishedBotChat,
+  type FinishedBotChatCloseRuntime
+} from '../../../bots/bot-finished-chat-close'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import {
   retireCapturedStructuredSessionSurface,
   structuredSessionSurfaceIsCurrent,
-  type StructuredSessionSurface,
-  type StructuredSessionSurfaceRuntime
+  type StructuredSessionSurface
 } from './structured-agent-session-close'
 
 /** Phone closes and cancelled creates admit the captured surface before stopping its provider. */
@@ -16,8 +17,7 @@ export async function closeCapturedStructuredSession(
   sessionId: string,
   cause: StructuredAgentSessionCloseCause,
   surface: StructuredSessionSurface | null,
-  runtime: StructuredSessionSurfaceRuntime &
-    Partial<Pick<OrcaRuntimeService, 'bots' | 'getExistingOrchestrationDb' | 'getOrchestrationDb'>>,
+  runtime: FinishedBotChatCloseRuntime,
   options?: { watched?: boolean }
 ): Promise<boolean> {
   if (surface && !structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime)) {
@@ -44,13 +44,8 @@ export async function closeCapturedStructuredSession(
   }
   if (!keepRunning) {
     await host.close(sessionId, cause)
-  } else if (
-    result.committed &&
-    !options?.watched &&
-    (runtime.getExistingOrchestrationDb || runtime.getOrchestrationDb)
-  ) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: orchestration DB presence is verified above.
-    await closeFinishedBotChat(runtime as OrcaRuntimeService, bot.id, sessionId, 'user')
+  } else if (result.committed && !options?.watched) {
+    await closeFinishedBotChat(runtime, bot.id, sessionId, 'user')
   }
   return result.committed
 }

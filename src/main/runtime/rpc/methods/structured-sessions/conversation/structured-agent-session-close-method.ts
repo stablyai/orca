@@ -36,6 +36,12 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
       )
     }
     const host = requireStructuredCleanupHost(ctx)
+    const closeFinished = async () => {
+      const bot = botOfSession(ctx.runtime.bots, params.sessionId, host)
+      if (bot) {
+        await closeFinishedBotChat(ctx.runtime, bot.id, params.sessionId, 'user')
+      }
+    }
     // The caller's close: a teammate's in their own Home closes their tab only.
     if (
       !(
@@ -45,9 +51,7 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
         })
       ).hostList
     ) {
-      if (!keepRunning) {
-        await host.close(params.sessionId, 'user-close')
-      }
+      await (keepRunning ? closeFinished() : host.close(params.sessionId, 'user-close'))
       return { ok: true as const }
     }
     const surface = captureStructuredSessionSurface(host, params.sessionId, ctx.runtime)
@@ -70,10 +74,7 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
       }
     }
     if (committed && keepRunning && ctx.callerScope?.kind !== 'bot-share') {
-      const bot = botOfSession(ctx.runtime.bots, params.sessionId, host)
-      if (bot) {
-        await closeFinishedBotChat(ctx.runtime, bot.id, params.sessionId, 'user')
-      }
+      await closeFinished()
     }
     return { ok: true as const }
   }

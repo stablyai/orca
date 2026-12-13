@@ -114,6 +114,8 @@ export type TabsSlice = {
       terminalRetirementHandled?: boolean
       /** Remove a duplicate view while another tab on the same host retains the conversation. */
       preserveAgentSession?: boolean
+      /** Main already owns retiring the local host tab (e.g. mobile or watched close). */
+      agentSessionHostRetirementHandled?: boolean
       /** closeFile/close-all already own content cleanup and reopen capture. */
       editorRetirementHandled?: boolean
       /** Whether main keeps an editor tab for reopen; absent, as the window's own list would. */
