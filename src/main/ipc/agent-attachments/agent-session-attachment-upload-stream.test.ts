@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
-import { setMainUiLanguage } from '../../i18n/main-i18n'
+import { setMainUiLanguage, translateMain } from '../../i18n/main-i18n'
 import { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { receiveAttachmentUploadStream } from '../../native-chat/agent-session-attachments/agent-session-attachment-upload-stream-receiver'
 import { advanceRuntimeEnvironmentTransportGeneration } from '../runtime-environments/connections/runtime-environment-transport-generation'
@@ -142,14 +142,16 @@ it('discards a buffer upload when all bytes arrive but the final event is lost',
 
 it('localizes streamed attachment upload and over-limit errors via main UI language', async () => {
   const { path, target } = await connectStore()
+  const localizedTarget = { ...target, translate: translateMain }
   const runStreamFailure = async (
+    uploadTarget: Parameters<typeof uploadBufferToAgentSessionAttachments>[0],
     trigger: (callbacks: { onEvent: (event: unknown) => void; onClose: () => void }) => void
   ): Promise<string> => {
     transport.subscribe.mockImplementationOnce(async (_p, _id, _m, _params, _ms, callbacks) => {
       queueMicrotask(() => trigger(callbacks))
       return { requestId: 'upload-stream', sendBinary: () => true, close: () => {} }
     })
-    return uploadBufferToAgentSessionAttachments(target, 'paste.png', Buffer.from('ok')).then(
+    return uploadBufferToAgentSessionAttachments(uploadTarget, 'paste.png', Buffer.from('ok')).then(
       () => {
         throw new Error('expected upload failure')
       },
@@ -159,13 +161,15 @@ it('localizes streamed attachment upload and over-limit errors via main UI langu
 
   await setMainUiLanguage('ja')
   expect(
-    await runStreamFailure(() => advanceRuntimeEnvironmentTransportGeneration(target.environmentId))
+    await runStreamFailure(localizedTarget, () =>
+      advanceRuntimeEnvironmentTransportGeneration(target.environmentId)
+    )
   ).toBe('添付ファイルのアップロード中にホストへの接続が変更されました。')
-  expect(await runStreamFailure((cb) => cb.onClose())).toBe(
+  expect(await runStreamFailure(localizedTarget, (cb) => cb.onClose())).toBe(
     '添付ファイルのアップロード中にホストへの接続が閉じられました。'
   )
   expect(
-    await runStreamFailure((cb) =>
+    await runStreamFailure(localizedTarget, (cb) =>
       cb.onEvent({
         type: 'response',
         response: { ok: true, result: { type: 'start' }, _meta: { runtimeId: 'restarted' } }
@@ -173,7 +177,7 @@ it('localizes streamed attachment upload and over-limit errors via main UI langu
     )
   ).toBe('添付ファイルのアップロード中にホストが再起動しました。')
   expect(
-    await runStreamFailure((cb) =>
+    await runStreamFailure(localizedTarget, (cb) =>
       cb.onEvent({
         type: 'response',
         response: { ok: true, result: { type: 'bogus' }, _meta: { runtimeId: 'host-process' } }
@@ -191,7 +195,11 @@ it('localizes streamed attachment upload and over-limit errors via main UI langu
       close: () => {}
     }
   })
-  const stalled = uploadBufferToAgentSessionAttachments(target, 'paste.png', Buffer.from('ok'))
+  const stalled = uploadBufferToAgentSessionAttachments(
+    localizedTarget,
+    'paste.png',
+    Buffer.from('ok')
+  )
   const stalledMessage = expect(stalled).rejects.toThrow(
     'ホストが添付ファイルの受信を停止しました。'
   )
@@ -203,16 +211,29 @@ it('localizes streamed attachment upload and over-limit errors via main UI langu
   const oversized = join(path, 'large.bin')
   await writeFile(oversized, '')
   await truncate(oversized, AGENT_SESSION_ATTACHMENT_MAX_BYTES + 1)
-  const overLimitJa = await uploadExternalPathsToAgentSessionAttachments(target, [oversized])
+  const overLimitJa = await uploadExternalPathsToAgentSessionAttachments(localizedTarget, [
+    oversized
+  ])
   expect(overLimitJa.failed[0]?.reason).toBe(
     '「large.bin」は 50.1 MB で、チャット添付の上限（50 MB）を超えています'
   )
 
-  await setMainUiLanguage('en')
-  expect(await runStreamFailure((cb) => cb.onClose())).toBe(
+  // Callers without an injected translator (headless runtime) fall back to English.
+  expect(await runStreamFailure(target, (cb) => cb.onClose())).toBe(
     'The connection to the host closed during the attachment upload.'
   )
-  const overLimitEn = await uploadExternalPathsToAgentSessionAttachments(target, [oversized])
+  const overLimitDefault = await uploadExternalPathsToAgentSessionAttachments(target, [oversized])
+  expect(overLimitDefault.failed[0]?.reason).toBe(
+    "'large.bin' is 50.1 MB, over the 50 MB chat attachment limit"
+  )
+
+  await setMainUiLanguage('en')
+  expect(await runStreamFailure(localizedTarget, (cb) => cb.onClose())).toBe(
+    'The connection to the host closed during the attachment upload.'
+  )
+  const overLimitEn = await uploadExternalPathsToAgentSessionAttachments(localizedTarget, [
+    oversized
+  ])
   expect(overLimitEn.failed[0]?.reason).toBe(
     "'large.bin' is 50.1 MB, over the 50 MB chat attachment limit"
   )
