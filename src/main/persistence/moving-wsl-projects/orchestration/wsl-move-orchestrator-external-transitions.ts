@@ -21,7 +21,12 @@ import {
   WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS,
   withWslMoveOrchestratorState
 } from './wsl-move-orchestrator-transitions'
-import { withoutWslMoveNeedsAttention, wslMoveNeedsAttention } from './wsl-move-orchestrator-notice'
+import {
+  withoutWslMoveNeedsAttention,
+  withWslMoveNotice,
+  withWslMoveStoredParkTold,
+  wslMoveNeedsAttention
+} from './wsl-move-orchestrator-notice'
 import {
   wslMoveOrchestratorAnsweredState,
   wslMoveOrchestratorAnswerOf
@@ -300,8 +305,7 @@ function withOlderBackoffExhausted(
     { kind: 'parked', reason: 'attempts-exhausted' },
     now
   )
-  const notice = record.userAsked ? null : wslMoveNeedsAttention(record, parked)
-  return notice ? { ...parked, notice } : parked
+  return withWslMoveNotice(parked, record.userAsked ? null : wslMoveNeedsAttention(record, parked))
 }
 
 /** A record read at startup, made true to what survived the last process. */
@@ -321,7 +325,7 @@ export function settleWslMoveOrchestratorRecord(
     ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
     : restored
       ? applyWslMoveReleasedByUser(record, now, 'released-here')
-      : withOlderBackoffExhausted(record, now)
+      : withWslMoveStoredParkTold(withOlderBackoffExhausted(record, now))
   // Whatever stopped waiting (or an ask a week old) carries no ask or held automations on.
   return withWslMoveUserAskLapsed(withUserAskSettled(settled), now)
 }

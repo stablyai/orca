@@ -110,10 +110,12 @@ async function settle<T extends WslMovePreview | WslMoveResult>(
 /**
  * Why Orca's own step stopped short, to check again soon: the user was at the computer (`away`
  * names how present), or its re-check could not tell whether the distro runs (`unverified`).
+ * `held`: a timer step that learned nothing (no host up), which leaves any re-check as it was.
  */
 export type WslMoveOrchestratorStepEnd =
   | { away: Exclude<WslMovePresence, 'away'> }
   | { unverified: true }
+  | { held: true }
   | undefined
 
 export async function runWslMoveOrchestratorStep(
@@ -228,7 +230,8 @@ export async function runWslMoveOrchestratorStep(
   // re-check of a move that waited for the user: its distro may have no host up yet.
   const awayRecheck = trigger === 'timer' && context.awayRecheck === true
   if (trigger === 'timer' && !awayRecheck && !ports.isHostReady(distro)) {
-    return
+    // Nothing learned about the user or the distro: a re-check waiting for the user stays armed.
+    return { held: true }
   }
   // Orca's own move sleeps the user's terminals: never while they are at the computer. Before the
   // host is touched or an attempt is spent; the caller checks again later.

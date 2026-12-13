@@ -139,6 +139,11 @@ export type WslMoveOrchestratorRecord = {
    * whatever state the distro reaches since.
    */
   notice?: WslMoveOrchestratorNotice
+  /**
+   * The park the user was last told needs them, so one an older build stored is told of once on
+   * load and not again after they dismiss it.
+   */
+  toldOf?: WslMoveOrchestratorParkReason
 }
 
 export type WslMoveOrchestratorNotice =

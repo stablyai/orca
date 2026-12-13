@@ -12,6 +12,7 @@ import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orche
 import type { WslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 import { parkedNeedsAttention } from './wsl-move-orchestrator-park'
+import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
 import { WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS } from './wsl-move-orchestrator-failures'
 
 /** `next` with the notice Orca's own move earned; the user's own move tells them in its dialog. */
@@ -27,8 +28,41 @@ export function withWslMoveOwnMoveNotice(
       ? withoutWslMoveNeedsAttention(next)
       : next
   }
-  const notice = earnedNotice(record, next, outcome)
-  return notice ? { ...next, notice } : next
+  return withWslMoveNotice(next, earnedNotice(record, next, outcome))
+}
+
+/** `record` showing `notice`; a needs-attention one also records the park it told of. */
+export function withWslMoveNotice(
+  record: WslMoveOrchestratorRecord,
+  notice: WslMoveOrchestratorNotice | null
+): WslMoveOrchestratorRecord {
+  if (!notice) {
+    return record
+  }
+  return notice.kind === 'needs-attention'
+    ? { ...record, notice, toldOf: notice.reason }
+    : { ...record, notice }
+}
+
+/**
+ * A park no build leaves that an older build stored, or one parked before builds told of it: the
+ * user hears of it once on load. Once dismissed, `toldOf` keeps it from coming back.
+ */
+export function withWslMoveStoredParkTold(
+  record: WslMoveOrchestratorRecord
+): WslMoveOrchestratorRecord {
+  const { state } = record
+  if (
+    state.kind !== 'parked' ||
+    record.notice ||
+    record.toldOf === state.reason ||
+    record.userAsked ||
+    wslMoveOrchestratorAnswerOf(record) ||
+    !parkedNeedsAttention(state, record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS)
+  ) {
+    return record
+  }
+  return withWslMoveNotice(record, { kind: 'needs-attention', reason: state.reason })
 }
 
 export function withoutWslMoveNeedsAttention(
