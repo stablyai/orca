@@ -530,6 +530,7 @@
         "hosted": "호스팅",
         "render": "렌더링",
         "stream": "스트림",
+        "streaming": "스트리밍",
         "egress": "송신",
         "traffic": "트래픽"
       }

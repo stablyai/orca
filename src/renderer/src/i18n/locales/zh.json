@@ -530,6 +530,7 @@
         "hosted": "托管",
         "render": "渲染",
         "stream": "流式传输",
+        "streaming": "串流",
         "egress": "出口",
         "traffic": "流量"
       }

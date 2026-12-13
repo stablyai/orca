@@ -34,6 +34,13 @@ describe('Browser settings search gates and row keywords across locales', () => 
 
     expect(matchesSettingsSearch('レンダリング', [macEntries[8]])).toBe(true)
     expect(matchesSettingsSearch('ストリーム', [macEntries[8]])).toBe(true)
+    expect(matchesSettingsSearch('ストリーミング', [macEntries[8]])).toBe(true)
+    expect(getBrowserPaneSettingKeywords('clientHostedRemote', { isMac: true })).toContain(
+      'ストリーミング'
+    )
+    expect(getBrowserPaneSettingKeywords('clientHostedRemote', { isMac: true })).toContain(
+      'ストリーム'
+    )
     expect(matchesSettingsSearch('トラフィック', [macEntries[9]])).toBe(true)
     expect(matchesSettingsSearch('https', [macEntries[3]])).toBe(true)
     expect(matchesSettingsSearch('localhost', [macEntries[6]])).toBe(true)
@@ -42,5 +49,17 @@ describe('Browser settings search gates and row keywords across locales', () => 
     expect(getBrowserPaneSettingKeywords('linkRouting', { isMac: true })).toContain('cmd')
     expect(getBrowserPaneSettingKeywords('linkRouting', { isMac: false })).toContain('ctrl')
     expect(winEntries[3].keywords).toContain('ctrl')
+  })
+
+  it('matches Korean stream and streaming keywords on the remote server gate and row helper', async () => {
+    await setRendererUiLanguage('ko')
+    const platform = { isMac: true }
+    const entries = getCachedBrowserPaneSearchEntries(platform)
+    const rowKeywords = getBrowserPaneSettingKeywords('clientHostedRemote', platform)
+
+    expect(matchesSettingsSearch('스트림', [entries[8]])).toBe(true)
+    expect(matchesSettingsSearch('스트리밍', [entries[8]])).toBe(true)
+    expect(rowKeywords).toContain('스트림')
+    expect(rowKeywords).toContain('스트리밍')
   })
 })

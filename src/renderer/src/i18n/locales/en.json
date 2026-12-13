@@ -1527,6 +1527,7 @@
         "hosted": "hosted",
         "render": "render",
         "stream": "stream",
+        "streaming": "streaming",
         "egress": "egress",
         "traffic": "traffic"
       }

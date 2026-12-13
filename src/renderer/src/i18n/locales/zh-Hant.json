@@ -1513,6 +1513,7 @@
         "hosted": "託管",
         "render": "呈現",
         "stream": "串流",
+        "streaming": "串流傳輸",
         "egress": "出口",
         "traffic": "流量"
       }

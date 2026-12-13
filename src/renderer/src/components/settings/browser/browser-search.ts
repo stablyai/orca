@@ -235,7 +235,8 @@ export function getBrowserPaneSearchEntries(
           'placement'
         ),
         ...translateSearchKeyword('settings.browser.search.render', 'render'),
-        ...translateSearchKeyword('settings.browser.search.stream', 'stream')
+        ...translateSearchKeyword('settings.browser.search.stream', 'stream'),
+        ...translateSearchKeyword('settings.browser.search.streaming', 'streaming')
       ]
     },
     {

@@ -1513,6 +1513,7 @@
         "hosted": "gehostet",
         "render": "rendern",
         "stream": "Stream",
+        "streaming": "gestreamt",
         "egress": "Ausgang",
         "traffic": "Datenverkehr"
       }

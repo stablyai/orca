@@ -2376,6 +2376,7 @@
         "hosted": "hospedado",
         "render": "renderizar",
         "stream": "transmissão",
+        "streaming": "transmitido",
         "egress": "saída",
         "traffic": "tráfego"
       }

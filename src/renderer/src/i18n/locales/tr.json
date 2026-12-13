@@ -1513,6 +1513,7 @@
         "hosted": "barındırılan",
         "render": "render",
         "stream": "akış",
+        "streaming": "yayın",
         "egress": "çıkış",
         "traffic": "trafik"
       }

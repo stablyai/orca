@@ -533,6 +533,7 @@
         "hosted": "alojado",
         "render": "renderizar",
         "stream": "transmisión",
+        "streaming": "transmitido",
         "egress": "salida",
         "traffic": "tráfico"
       }

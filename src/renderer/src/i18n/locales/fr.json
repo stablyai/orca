@@ -1152,6 +1152,7 @@
         "hosted": "hébergé",
         "render": "rendu",
         "stream": "flux",
+        "streaming": "diffusé",
         "egress": "sortie",
         "traffic": "trafic"
       }

@@ -530,6 +530,7 @@
         "hosted": "ホスト",
         "render": "レンダリング",
         "stream": "ストリーム",
+        "streaming": "ストリーミング",
         "egress": "送信元",
         "traffic": "トラフィック"
       }
