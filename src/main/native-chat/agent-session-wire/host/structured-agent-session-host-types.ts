@@ -107,6 +107,8 @@ export type StructuredAgentSessionChildClose = {
   readonly cause: StructuredAgentSessionStopCause
   /** Quit leftovers recover as crash state on next open. */
   readonly quit?: true
+  /** Caller confirmed the child was idle before stopping it (idle sweep/release or idle quit). */
+  readonly resting?: true
   readonly reason: string | null
   readonly failure?: SubmissionRejectionFact
   stopOutcome?: AgentSessionStopOutcome
