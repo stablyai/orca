@@ -18572,6 +18572,7 @@
             "workspaceName": "Workspace name",
             "loadingJira": "Loading Jira issue…",
             "jiraDisconnected": "Connect Jira in Settings to link this issue",
+            "jiraDisconnectedRelayedWsl": "Connect Jira for this project’s WSL host in Orca on {{machine}} to link this issue",
             "jiraSiteNotConnected": "This Jira site is not connected",
             "jiraRuntimeUpdate": "Update the remote runtime to link Jira",
             "jiraReadFailed": "Couldn’t load this Jira issue",
