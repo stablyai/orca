@@ -33,11 +33,18 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
         paneKeys.add(row.paneKey)
       }
     }
+    const dismissed: string[] = []
     for (const paneKey of paneKeys) {
       this.dropStatusEntry(paneKey)
+      // Why: dropStatusEntry only owns legacy and pty rows; a structured-session row survives it, so
+      // reporting it dismissed would clear a row the next snapshot brings straight back.
+      if (this.getStatusSnapshot().some((row) => row.paneKey === paneKey)) {
+        continue
+      }
       this.emitPaneStatusCleared({ paneKey, dismissed: true })
+      dismissed.push(paneKey)
     }
-    return [...paneKeys]
+    return dismissed
   }
 
   /** Drops rows only a pane's placement kept: a slept pane's, and an idle agent's past the TTL. */

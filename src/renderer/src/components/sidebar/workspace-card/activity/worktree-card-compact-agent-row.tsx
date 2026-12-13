@@ -31,6 +31,8 @@ import type { ProgramStatusPresentation } from '../../../../../../shared/program
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAgentRowMenuTrigger } from '../../workspace-actions/context-menu/agent-row-menu-target'
+import { useAppStore } from '@/store'
+import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { isDismissibleFinishedAgentRow } from './worktree-agent-row-dismissal'
 
 function getCompactAgentPrimary(
@@ -197,11 +199,12 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   )
   const menuTrigger = useAgentRowMenuTrigger(agent, handleActivate, sendTargetStatus)
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
+  const hasLivePty = useAppStore((s) => tabHasLivePty(s.ptyIdsByTabId, agent.tab.id))
   const dismissible =
     onDismiss !== undefined &&
     !sendTargetStatus &&
     !hasChildDisclosure &&
-    isDismissibleFinishedAgentRow(agent)
+    isDismissibleFinishedAgentRow(agent, hasLivePty)
   const handleDismiss = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation()
@@ -217,7 +220,6 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
         dismissible &&
           '[grid-area:1/1] transition-opacity duration-150 group-hover/compact-agent-row:opacity-0 group-focus-within/compact-agent-row:opacity-0 [@media(hover:none)]:opacity-0'
       )}
-      aria-hidden={dismissible || undefined}
     >
       {shortTime}
     </span>
