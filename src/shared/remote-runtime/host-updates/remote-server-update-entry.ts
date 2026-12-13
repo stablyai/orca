@@ -42,6 +42,10 @@ export type RemoteServerUpdateEntry = {
   install?: RemoteServerUpdateInstallResult
   /** True when a stale-runtime refusal requires a fresh check before retrying download. */
   needsRecheck?: boolean
+  /** Downloaded for a fleet update to `target`; valid only while the pairing and runtime match. */
+  stage?: { target: string; pairingRevision: number; runtimeId: string | null; generation: number }
+  /** `restarting` with no reply by the dispatch deadline: the host may or may not have accepted. */
+  unconfirmed?: true
 }
 
 export type RemoteServerUpdateTransport = {
@@ -61,7 +65,8 @@ export type RemoteServerUpdateTransport = {
   download: (environmentId: string) => Promise<RemoteServerUpdaterSnapshot>
   install: (
     environmentId: string,
-    options?: RemoteServerUpdateInstallOptions
+    options?: RemoteServerUpdateInstallOptions,
+    timeoutMs?: number
   ) => Promise<RemoteServerUpdateInstallResult>
   wait: (milliseconds: number) => Promise<void>
   now?: () => number

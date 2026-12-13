@@ -6,13 +6,13 @@ import type { UpdateCheckOptions } from '../../../../../shared/updater/update-st
 import {
   checkingRemoteServerUpdateEntry,
   inspectRemoteServerUpdate,
-  runRemoteServerUpdate,
   type RemoteServerUpdateEntry
 } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
 import { createTransport, ownsEntry, replaceOwnEntry } from './remote-server-update-store-transport'
 import { readFleetTarget, settleFleetInspection } from './fleet-inspection'
 import { refreshingRemoteServerRows } from './fleet-update-target'
+import * as engine from './fleet-run-engine'
 
 const MAX_CONCURRENT_REMOTE_SERVER_UPDATES = 2
 const MAX_CONCURRENT_REMOTE_SERVER_INSPECTIONS = 4
@@ -60,22 +60,6 @@ type InFlight = {
   batchPairings: Map<string, number>
 }
 
-function runOwedRecheck(get: () => AppState, set: Parameters<SliceCreator>[0]): void {
-  const state = get()
-  if (state.remoteServerUpdatesChecking || state.remoteServerUpdatesRunning) {
-    return
-  }
-  const fleet = state.pendingFleetInspection
-  if (state.remoteServerUpdatesRecheckOwed) {
-    set({ remoteServerUpdatesRecheckOwed: false })
-    void state.refreshRemoteServerUpdates().catch(() => {})
-  } else if (fleet) {
-    // Re-queued so the trigger reads only what the finished check left uncovered.
-    set({ pendingFleetInspection: null })
-    void state.requestFleetInspection(fleet.hostSetKey)
-  }
-}
-
 export const createRemoteServerUpdatesSlice: SliceCreator = (set, get) =>
   createSlice(set, get, { batchPairings: new Map() })
 
@@ -96,7 +80,7 @@ const createSlice = (
 
   requestRemoteServerUpdatesRecheck: () => {
     set({ remoteServerUpdatesRecheckOwed: true })
-    runOwedRecheck(get, set)
+    engine.runOwedRecheck(get, set)
   },
 
   setRemoteServerUpdateDialogOpen: (open) =>
@@ -134,16 +118,20 @@ const createSlice = (
       ...(checkOptions ? { remoteServerUpdateCheckOptions: checkOptions } : {})
     })
     try {
+      // Read first, so a target that flips while the catalog loads can't leave stale rows.
+      const clientVersion = fleet?.target ?? (await readFleetTarget(get, set))
+      target = clientVersion
       const listed = await window.api.runtimeEnvironments.list()
       const environments = listed.filter(isListedRemoteServer)
       get().setRuntimeEnvironments(listed)
       const previous = get().remoteServerUpdates
       const only = onlyEnvironmentIds && new Set(onlyEnvironmentIds)
-      const inspected = only ? environments.filter((item) => only.has(item.id)) : environments
-      const initial = refreshingRemoteServerRows(environments, previous, only)
+      // A valid staged row keeps its identity, so the run that staged it still owns it.
+      const keep = (row: RemoteServerUpdateEntry) =>
+        engine.isValidStagedRow(get(), row, clientVersion)
+      const initial = refreshingRemoteServerRows(environments, previous, only, keep)
+      const inspected = environments.filter(({ id }) => initial.get(id) !== previous.get(id))
       set({ remoteServerUpdates: initial })
-      const clientVersion = await readFleetTarget(get, set)
-      target = clientVersion
       await runRemoteServerUpdateBatch(
         inspected,
         MAX_CONCURRENT_REMOTE_SERVER_INSPECTIONS,
@@ -194,7 +182,7 @@ const createSlice = (
         remoteServerUpdatesChecking: false,
         ...settleFleetInspection(get(), fleet, target, completed)
       })
-      runOwedRecheck(get, set)
+      engine.runOwedRecheck(get, set)
     }
   },
 
@@ -202,7 +190,7 @@ const createSlice = (
     // A check in flight is about to replace the targets; starting now would act on a stale cohort.
     const state = get()
     if (
-      state.remoteServerUpdatesRunning ||
+      state.remoteServerUpdatesRunPhase !== 'idle' ||
       state.remoteServerUpdatesChecking ||
       (expectedCheck && expectedCheck.revision !== state.remoteServerUpdatesCheckRevision)
     ) {
@@ -214,7 +202,7 @@ const createSlice = (
       : state.remoteServerUpdateCheckOptions
     const entries = [...state.remoteServerUpdates.values()].filter(
       (entry) =>
-        (entry.phase === 'available' || entry.phase === 'failed') &&
+        ['available', 'failed', 'downloaded'].includes(entry.phase) &&
         (selected.size === 0 || selected.has(entry.environmentId)) &&
         !isRuntimeHostPairingRefused(state.runtimeStatusByEnvironmentId.get(entry.environmentId))
     )
@@ -232,7 +220,7 @@ const createSlice = (
     )
     set((state) => ({
       remoteServerUpdates: new Map([...state.remoteServerUpdates, ...queued]),
-      remoteServerUpdatesRunning: true
+      ...engine.fleetRunPhase('running')
     }))
     // Every row the batch owns, queued or finished, not just the ones running right now.
     for (const entry of entries) {
@@ -247,8 +235,8 @@ const createSlice = (
         MAX_CONCURRENT_REMOTE_SERVER_UPDATES,
         async (entry) => {
           let shown = queued.get(entry.environmentId)!
-          await runRemoteServerUpdate(
-            entry,
+          await engine.remoteRunner(state, entry)(
+            { ...entry, stage: undefined },
             createTransport(pairings, undefined, entry.runtimeId?.trim() || undefined),
             (progress) => {
               replaceOwnEntry(get, set, shown, progress)
@@ -260,8 +248,8 @@ const createSlice = (
       )
     } finally {
       inFlight.batchPairings.clear()
-      set({ remoteServerUpdatesRunning: false, remoteServerUpdatesLastCheckedAt: Date.now() })
-      runOwedRecheck(get, set)
+      set({ ...engine.fleetRunPhase('idle'), remoteServerUpdatesLastCheckedAt: Date.now() })
+      engine.runOwedRecheck(get, set)
     }
   },
 
@@ -293,6 +281,7 @@ const createSlice = (
       return
     }
     set({ remoteServerUpdates: entries })
+    engine.endEmptyStagedRun(get)
     // The track the other rows are on, or are being checked on, so Update installs what this row
     // shows.
     const checkOptions =

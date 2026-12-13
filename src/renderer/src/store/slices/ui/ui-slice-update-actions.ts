@@ -78,6 +78,7 @@ export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial
             !('version' in previousStatus && previousStatus.version !== undefined))
       }
       set({ ...update, fleetTargetLatch: reduceFleetTargetLatch(fleetTargetLatch, status) })
+      get().handleFleetDesktopStatus(previousStatus)
     },
     updateChangelog: null,
     updateUserInitiatedCycle: false,

@@ -79,13 +79,14 @@ export function joinedFleetHostIds(
 export function refreshingRemoteServerRows(
   environments: readonly PublicKnownRuntimeEnvironment[],
   previous: ReadonlyMap<string, RemoteServerUpdateEntry>,
-  only: ReadonlySet<string> | undefined
+  only: ReadonlySet<string> | undefined,
+  keep: (row: RemoteServerUpdateEntry) => boolean = () => false
 ): Map<string, RemoteServerUpdateEntry> {
   const rows = new Map<string, RemoteServerUpdateEntry>()
   for (const environment of environments) {
     const existing = previous.get(environment.id)
-    if (only && !only.has(environment.id)) {
-      // Kept by reference, so a re-pair read in flight for this row still lands.
+    if ((only && !only.has(environment.id)) || (existing && keep(existing))) {
+      // Kept by reference, so a re-pair read or a fleet run holding this row still owns it.
       if (existing) {
         rows.set(environment.id, existing)
       }

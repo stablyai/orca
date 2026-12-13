@@ -57,6 +57,7 @@ import { createFeedbackDraftSlice } from './slices/feedback/feedback-draft'
 import { createTaskCreationDraftsSlice } from './slices/task-creation/task-creation-drafts'
 import { createRemoteServerUpdatesSlice } from './slices/runtime-host-updates/remote-server-updates'
 import { createFleetInspectionSlice } from './slices/runtime-host-updates/fleet-inspection'
+import { createFleetRunSlice } from './slices/runtime-host-updates/fleet-run'
 import { createAgentCliUpdatesSlice } from './slices/runtime-host-updates/agent-cli-updates'
 import { createTerminalQuickCommandHostsSlice } from './terminals/quick-commands/terminal-quick-command-hosts'
 import { createStructuredSessionLaunchDirectorySlice } from './slices/agent-status/structured-sessions/structured-session-launch-directories'
@@ -161,6 +162,7 @@ export const useAppStore = createChunkedStore<AppState>()(
               ...createTaskCreationDraftsSlice(...a),
               ...createRemoteServerUpdatesSlice(...a),
               ...createFleetInspectionSlice(...a),
+              ...createFleetRunSlice(...a),
               ...createAgentCliUpdatesSlice(...a),
               ...createTerminalQuickCommandHostsSlice(...a),
               ...createStructuredSessionLaunchDirectorySlice(...a),
