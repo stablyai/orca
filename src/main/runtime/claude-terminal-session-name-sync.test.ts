@@ -3,6 +3,7 @@ import {
   ClaudeTerminalSessionNameSync,
   type ClaudeTerminalSessionNameSyncDeps
 } from './claude-terminal-session-name-sync'
+import { HeadlessEmulator } from '../daemon/emulation/headless-emulator'
 import {
   claudeTitleShowsName,
   latestClaudeCustomTitle,
@@ -445,6 +446,43 @@ describe('ClaudeTerminalSessionNameSync', () => {
     expect(() => verifyClaudeRenameDraft(null, 'x', false)).toThrow('claude_composer_unavailable')
     expect(() => verifyClaudeRenameDraft(null, 'x', true)).toThrow('claude_composer_changed')
     expect(() => verifyClaudeRenameDraft('', 'x', true)).toThrow('claude_composer_changed')
+  })
+
+  it('accepts Claude pasted-text chips for long single-line /rename commands and rejects extra or multi-line text', async () => {
+    const longName = 'a'.repeat(900)
+    const drafts: (string | null)[] = ['', '[Pasted text #1]']
+    const { sync, sent } = harness({
+      readComposerDraft: async () => drafts.shift() ?? null
+    })
+    sync.tabRenamed('tab-1', longName)
+    await flushMicrotasks()
+    expect(sent).toEqual([`/rename ${longName}`])
+
+    expect(() => verifyClaudeRenameDraft('[Pasted text #2]', longName, true)).not.toThrow()
+    expect(() => verifyClaudeRenameDraft('[Pasted text #1] extra', longName, true)).toThrow(
+      'claude_composer_changed'
+    )
+    expect(() => verifyClaudeRenameDraft('[Pasted text #1 +2 lines]', longName, true)).toThrow(
+      'claude_composer_changed'
+    )
+    expect(() => verifyClaudeRenameDraft('[Pasted text #1]', longName, false)).toThrow(
+      'claude_composer_busy'
+    )
+  })
+
+  it('records open DEC 2026 synchronized-output state on HeadlessEmulator snapshots without reasserting it', async () => {
+    const emulator = new HeadlessEmulator({ cols: 80, rows: 24, scrollback: 0 })
+    try {
+      await emulator.write('\x1b[?2026h')
+      const openSnap = emulator.getSnapshot()
+      expect(openSnap.modes.synchronizedOutput).toBe(true)
+      expect(openSnap.rehydrateSequences).not.toContain('2026h')
+
+      await emulator.write('\x1b[?2026l')
+      expect(emulator.getSnapshot().modes.synchronizedOutput).toBe(false)
+    } finally {
+      emulator.dispose()
+    }
   })
 
   it('aborts queued and in-flight renames and clears cached agreement on resetAll (setting toggle)', async () => {

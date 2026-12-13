@@ -75,7 +75,9 @@ function isTerminalModes(value: unknown): value is TerminalModes {
       ['none', 'x10', 'vt200', 'drag', 'any'].includes(modes.mouseTrackingMode)) &&
     (modes.sgrMouseMode === undefined || typeof modes.sgrMouseMode === 'boolean') &&
     (modes.sgrMousePixelsMode === undefined || typeof modes.sgrMousePixelsMode === 'boolean') &&
-    (modes.kittyKeyboardFlags === undefined || isNonNegativeSafeInteger(modes.kittyKeyboardFlags))
+    (modes.kittyKeyboardFlags === undefined ||
+      isNonNegativeSafeInteger(modes.kittyKeyboardFlags)) &&
+    (modes.synchronizedOutput === undefined || typeof modes.synchronizedOutput === 'boolean')
   )
 }
 

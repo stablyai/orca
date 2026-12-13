@@ -1,3 +1,4 @@
+import { isClaudePastedTextChipDraft } from '../../../shared/agent-launch/startup/claude-pasted-text-chip'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { isSpinnerFrameGlyph } from '../../../shared/agent-status/title/agent-decorative-title-signature'
 import { CLAUDE_IDLE } from '../../../shared/agent-status/title/agent-title-glyphs'
@@ -85,7 +86,8 @@ export function verifyClaudeRenameDraft(
   }
   const draft = rawDraft.replace(/\s+/g, ' ').trim()
   if (pasted) {
-    if (draft !== claudeRenameCommand(name)) {
+    const command = claudeRenameCommand(name)
+    if (draft !== command && !isClaudePastedTextChipDraft(draft, command)) {
       throw new Error('claude_composer_changed')
     }
     return

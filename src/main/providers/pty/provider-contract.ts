@@ -49,6 +49,8 @@ export type PtyProviderBufferSnapshot = {
   kittyKeyboardFlags?: number
   /** Ordered ownership evidence proven at this snapshot's `seq`. */
   terminalOwner?: TerminalOwner
+  /** DEC 2026 synchronized-output state proven at this snapshot's `seq`; absent means unknown (older daemon). */
+  synchronizedOutput?: boolean
 }
 
 export type PtyHistorySeed = {

@@ -123,10 +123,25 @@ export abstract class OrcaRuntimeWithClaudeSessionNameSync extends OrcaRuntimeWi
     if (
       !snapshot ||
       snapshot.data.length === 0 ||
+      snapshot.synchronizedOutput === true ||
       this.getPtyLifecycleGeneration(ptyId) !== generation ||
       this.getPtyOutputSequence(ptyId) > snapshot.seq
     ) {
       return null
+    }
+    if (snapshot.synchronizedOutput === undefined) {
+      // Older daemons omit `modes.synchronizedOutput`; check live stream latch if a partial mirror exists.
+      const partial = this.headlessTerminals.get(ptyId)
+      if (partial) {
+        await partial.writeChain
+        if (
+          this.getPtyLifecycleGeneration(ptyId) !== generation ||
+          this.getPtyOutputSequence(ptyId) > snapshot.seq ||
+          partial.emulator.isSynchronizedOutput
+        ) {
+          return null
+        }
+      }
     }
     const emulator = new HeadlessEmulator({
       cols: snapshot.cols,
