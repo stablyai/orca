@@ -206,5 +206,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ]
   },
   getLeftSidebarAppearanceEntry(),
+  getRightSidebarPlacementEntry(),
   getShowPinnedWorktreesInGroupsEntry()
 ])

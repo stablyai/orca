@@ -366,7 +366,10 @@ function RightSidebarInner({ stacked }: { stacked: boolean }): React.JSX.Element
               onContextMenu={contextPlugin.onContextMenu}
               onPointerDown={contextPlugin.onPointerDown}
             >
-              <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset">
+              <div
+                // oxlint-disable-next-line renderer-scrollbar-style/require-styled-vertical-scrollbar -- a visible bar would not fit beside the 40px icons
+                className="flex flex-col items-center w-10 min-w-[40px] overflow-y-auto scrollbar-none bg-app-canvas side-activity-bar-windows-inset"
+              >
                 <TooltipProvider>
                   <SortableContext items={visibleItemIds} strategy={verticalListSortingStrategy}>
                     {sideActivityBarIcons}
