@@ -50,6 +50,13 @@ import {
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useNow } from '@/lib/window-activity/use-now'
+import {
+  StackedUsageRing,
+  StackedUsageUnits,
+  getStackedUsageResetTimestamps,
+  getStackedUsageUnits,
+  getTightestStackedUnit
+} from './StatusBarStackedUsage'
 
 const CALM_STALE_USAGE_MAX_AGE_MS = 30 * 60_000
 
@@ -262,13 +269,19 @@ export function ProviderSegment({
       : getTightestUsageSection(p, t, 'all')
     : null
   const showLabels = mode === 'verbose' || !compact
+  // Stacked bars (Detailed) and the dual ring (Compact) need a short/long window pair to draw.
+  const stackedUnits = p && !template && !p.apiSpend ? getStackedUsageUnits(p, t) : []
+  const showStacked = mode === 'verbose' && !compact && stackedUnits.length > 0
+  const ringUnit = mode === 'compact' ? getTightestStackedUnit(stackedUnits) : null
   // Why: gate only the clock, never the label, so visibility can't change width and re-trigger itself.
   const now = useResetCountdownClock(
     !p
       ? []
       : template
         ? getUsageFormatResetTimestamps(p)
-        : getStatusBarCountdownResetTimestamps(p, mode),
+        : showStacked
+          ? getStackedUsageResetTimestamps(stackedUnits)
+          : getStatusBarCountdownResetTimestamps(p, mode),
     countdownActive
   )
   const activeNow = countdownActive ? now : undefined
@@ -384,10 +397,13 @@ export function ProviderSegment({
   return (
     <span className={chipClass} title={compactTitle}>
       <ProviderIcon provider={provider} size={12} />
-      {!template && mode === 'verbose' && tightest && !compact ? (
+      {ringUnit ? <StackedUsageRing unit={ringUnit} display={display} /> : null}
+      {!template && !showStacked && mode === 'verbose' && tightest && !compact ? (
         <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />
       ) : null}
-      {template ? (
+      {showStacked ? (
+        <StackedUsageUnits units={stackedUnits} display={display} now={activeNow} />
+      ) : template ? (
         <CustomUsageText template={template} limits={p} display={display} now={activeNow} />
       ) : showGroupedPools ? (
         <GroupedPoolUsage
