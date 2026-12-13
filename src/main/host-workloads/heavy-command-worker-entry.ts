@@ -44,6 +44,12 @@ async function handle(request: HeavyCommandWorkerRequest): Promise<HeavyCommandW
     hostMode = request.host
     opening ??= HeavyCommandQueue.open(request.host ? heavyCommandHostPaths() : heavyCommandPaths())
     const queue = await opening
+    if (request.host && request.kind === 'status' && request.monitor) {
+      const status = queue.status()
+      if (!status.jobs.length) {
+        return { id: request.id, ok: true, kind: 'status', status }
+      }
+    }
     if (request.host) {
       await queue.pruneExited()
       await queue.samplePressure(() => collectHeavyCommandPressure(windowsLauncher))

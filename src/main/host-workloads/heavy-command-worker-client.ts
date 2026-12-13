@@ -67,8 +67,16 @@ export class HeavyCommandWorkerClient {
     return response
   }
 
-  async status(signal?: AbortSignal, timeoutMs = 10_000) {
-    const response = await this.request({ kind: 'status' }, signal, timeoutMs)
+  monitor() {
+    return this.readStatus(true)
+  }
+
+  status(signal?: AbortSignal, timeoutMs = 10_000) {
+    return this.readStatus(false, signal, timeoutMs)
+  }
+
+  private async readStatus(monitor: boolean, signal?: AbortSignal, timeoutMs = 10_000) {
+    const response = await this.request({ kind: 'status', monitor }, signal, timeoutMs)
     if (!('status' in response)) {
       throw new Error('Missing command queue status')
     }

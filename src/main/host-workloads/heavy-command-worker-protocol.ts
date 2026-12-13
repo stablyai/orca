@@ -7,7 +7,7 @@ import type { HeavyCommandQueue, HeavyCommandLease } from './heavy-command-queue
 export class HeavyCommandNotReadyError extends Error {}
 
 export type HeavyCommandRequestBody =
-  | { kind: 'status' }
+  | { kind: 'status'; monitor?: boolean }
   | { kind: 'configure'; policy: HeavyCommandPolicy }
   | { kind: 'control'; jobId: string; action: 'bypass' | 'cancel' }
   | { kind: 'enqueue'; input: Omit<Parameters<HeavyCommandQueue['enqueue']>[0], 'owner'> }

@@ -8,7 +8,7 @@ On hosts with less than 24 GiB of memory the default is one heavy command; large
 
 The resource popover shows occupied slots, queued commands and their positions. Settings → Terminal → Advanced → Heavy commands edits the selected host's concurrency, memory and disk reserves, worker defaults and Node heap default. These settings belong to that host and are shared between its profiles.
 
-Queued commands print their position and waiting reason on stderr. Ctrl+C cancels a waiting command. The queue also offers Cancel and Run outside queue. Release slot lets a running watch task or emulator continue outside the queue; it does not stop that process. Disabling the queue admits waiting commands without the resource gate.
+Queued commands print their position and waiting reason on stderr. After an idle period, a command can briefly wait for a fresh host resource check. The host watches the queue and checks for missed arrivals every five seconds while idle. The idle check reads the queue without collecting resource metrics. A missing or stale sample still blocks admission. If the wait persists, run `orca work status --json` on the execution host to request a fresh sample and inspect the queue. Ctrl+C cancels a waiting command. The queue also offers Cancel and Run outside queue. Release slot lets a running watch task or emulator continue outside the queue; it does not stop that process. Disabling the queue admits waiting commands without the resource gate.
 
 `orca work status --json` reads the selected host's queue. For a custom command on the computer where the CLI runs:
 

@@ -89,7 +89,12 @@ export async function runHeavyCommand(
           if (state.admitted) {
             break
           }
-          const description = `position ${state.job.position}, waiting for ${state.status.waitReason ?? 'an earlier command'}`
+          const reason = state.status.waitReason
+          const waiting =
+            reason === 'unavailable'
+              ? 'waiting for a fresh host resource check; retrying automatically'
+              : `waiting for ${reason ?? 'an earlier command'}`
+          const description = `position ${state.job.position}, ${waiting}`
           if (description !== last || Date.now() - lastPrinted > 30_000) {
             process.stderr.write(
               `[Orca queue] ${description}. Cancel with Ctrl+C; host settings can run this command outside the queue.\n`

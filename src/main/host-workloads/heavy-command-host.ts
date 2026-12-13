@@ -16,15 +16,20 @@ export function prepareHeavyCommandHost(): Promise<HeavyCommandWorkerClient> {
       let refreshPending = false
       let timer: NodeJS.Timeout | null = null
       let backoff = 2_000
-      let watching = true
+      let due = 0
       const schedule = (delay: number): void => {
         if (pending) {
           refreshPending = true
           return
         }
+        const next = performance.now() + delay
         if (timer !== null) {
-          return
+          if (next >= due) {
+            return
+          }
+          clearTimeout(timer)
         }
+        due = next
         timer = setTimeout(() => {
           timer = null
           void monitor()
@@ -33,15 +38,12 @@ export function prepareHeavyCommandHost(): Promise<HeavyCommandWorkerClient> {
       }
       const monitor = async (): Promise<void> => {
         pending = true
-        let delay: number | null = null
+        let delay: number
         try {
-          const status = await client.status()
+          const status = await client.monitor()
           backoff = 2_000
-          if (status.jobs.length > 0) {
-            delay = 2_000
-          } else if (!watching) {
-            delay = 60_000
-          }
+          // A WAL notification can be lost or coalesced even while the watcher is healthy.
+          delay = status.jobs.length > 0 ? 2_000 : 5_000
         } catch (error) {
           console.warn('[heavy-commands] Host monitor:', error)
           backoff = Math.min(backoff * 2, 60_000)
@@ -52,21 +54,21 @@ export function prepareHeavyCommandHost(): Promise<HeavyCommandWorkerClient> {
         if (refreshPending) {
           refreshPending = false
           schedule(100)
-        } else if (delay !== null) {
+        } else {
           schedule(delay)
         }
       }
-      const watcher = watch(heavyCommandPaths().directory, (event, filename) => {
-        if (event === 'change' && (!filename || filename.toString() === 'queue.sqlite-wal')) {
-          schedule(100)
-        }
-      })
-      watcher.unref()
-      watcher.on('error', (error) => {
-        watching = false
+      try {
+        const watcher = watch(heavyCommandPaths().directory, (_event, filename) => {
+          if (!filename || filename.toString() === 'queue.sqlite-wal') {
+            schedule(100)
+          }
+        })
+        watcher.unref()
+        watcher.on('error', (error) => console.warn('[heavy-commands] Queue watcher:', error))
+      } catch (error) {
         console.warn('[heavy-commands] Queue watcher:', error)
-        schedule(backoff)
-      })
+      }
       schedule(0)
       return client
     } catch (error) {
