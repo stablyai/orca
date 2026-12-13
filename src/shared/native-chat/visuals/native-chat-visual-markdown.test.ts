@@ -85,6 +85,7 @@ it('interrupts content, table rows and lazy continuations but leaves container c
     [`[^a]: note\n  ${actual}`, [2]],
     [`[^a]:\n    ${sample}\n${actual}`, [3]],
     [`$$\n${actual}\n$$ x`, [2]],
+    [`\\[ a\n\\[ a\n\\] x\n\n${actual}`, [5]],
     [`$$$\n\n${sample}\n$$\n${sample}\n$$$\n${actual}`, [7]],
     [`\\[\n\n${sample}\n\\]\n${actual}`, [5]]
   ]

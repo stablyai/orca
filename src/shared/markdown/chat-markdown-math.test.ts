@@ -19,6 +19,21 @@ function inlineMath(source: string): string[] {
 }
 
 describe('chat flow math after a rejected closer', () => {
+  it('keeps consecutive brackets in the paragraph before a later display block', () => {
+    expect(chatMarkdown('\\[ a\n\\[ b\n\\] x\n\n\\[ c\n\\]')).toMatchObject({
+      children: [
+        {
+          type: 'paragraph',
+          children: [
+            { type: 'inlineMath', value: 'a\n\\[ b' },
+            { type: 'text', value: ' x' }
+          ]
+        },
+        { type: 'inlineMath', value: 'c', data: { hName: 'div', mathComplete: true } }
+      ]
+    })
+  })
+
   it('lets a different dollar run or the rejected dollar closer start a display block', () => {
     expect(chatMarkdown('$$\n$$$\n$$ x\n$$$')).toMatchObject({
       children: [

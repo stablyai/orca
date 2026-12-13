@@ -37,11 +37,12 @@ const charOf = (code: Code): string | undefined =>
 type ExhaustedSearch = { from: number; to: number; last: Map<number, number> }
 
 function construct(flow: boolean): Construct {
-  const searches = new WeakMap<TokenizeContext, Map<string, ExhaustedSearch>>()
+  // Paragraph interrupts inherit the tokenizer's events on a fresh context.
+  const searches = new WeakMap<TokenizeContext['events'], Map<string, ExhaustedSearch>>()
   const tokenize: Tokenizer = function (effects, ok, nok) {
     const previousChar = () => charOf(this.previous)
-    const knowledge = searches.get(this) ?? new Map<string, ExhaustedSearch>()
-    searches.set(this, knowledge)
+    const knowledge = searches.get(this.events) ?? new Map<string, ExhaustedSearch>()
+    searches.set(this.events, knowledge)
     const observed = new Map<number, number>()
     let family = ''
     let opener = ''
