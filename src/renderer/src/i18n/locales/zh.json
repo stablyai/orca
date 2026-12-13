@@ -1770,7 +1770,8 @@
         "all": "所有工作区",
         "none": "无工作区",
         "allBut": "除 {{names}} 外的所有工作区",
-        "only": "仅 {{names}}"
+        "only": "仅 {{names}}",
+        "botsHint": "Bot 还需在各自的工具设置中开启“{{setting}}”。"
       },
       "catalog": {
         "noMatch": "没有与“{{query}}”匹配的服务器",

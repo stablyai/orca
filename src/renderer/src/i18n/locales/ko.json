@@ -1781,7 +1781,8 @@
         "all": "모든 워크스페이스",
         "none": "워크스페이스 없음",
         "allBut": "{{names}} 제외 전체",
-        "only": "{{names}}만"
+        "only": "{{names}}만",
+        "botsHint": "봇은 각 봇의 도구 설정에서 “{{setting}}”도 켜야 합니다."
       },
       "catalog": {
         "noMatch": "“{{query}}”와(과) 일치하는 서버가 없습니다.",

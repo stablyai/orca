@@ -2764,7 +2764,8 @@
         "all": "Tüm çalışma alanları",
         "none": "Çalışma alanı yok",
         "allBut": "{{names}} dışındakilerin tümü",
-        "only": "Yalnızca {{names}}"
+        "only": "Yalnızca {{names}}",
+        "botsHint": "Botlar için ayrıca her botun Araçlar ayarlarında “{{setting}}” açık olmalıdır."
       },
       "catalog": {
         "noMatch": "“{{query}}” ile eşleşen sunucu yok.",

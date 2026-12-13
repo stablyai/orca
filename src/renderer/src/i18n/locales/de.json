@@ -2764,7 +2764,8 @@
         "all": "Alle Arbeitsbereiche",
         "none": "Keine Arbeitsbereiche",
         "allBut": "Alle außer {{names}}",
-        "only": "Nur {{names}}"
+        "only": "Nur {{names}}",
+        "botsHint": "Aktiviere für Bots außerdem „{{setting}}“ in den Werkzeug-Einstellungen des jeweiligen Bots."
       },
       "catalog": {
         "noMatch": "Kein Server entspricht „{{query}}“.",

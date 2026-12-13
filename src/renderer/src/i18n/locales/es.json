@@ -1828,7 +1828,8 @@
         "all": "Todos los espacios de trabajo",
         "none": "Ningún espacio de trabajo",
         "allBut": "Todos excepto {{names}}",
-        "only": "Solo {{names}}"
+        "only": "Solo {{names}}",
+        "botsHint": "Para los bots, activa también «{{setting}}» en los ajustes de Herramientas de cada bot."
       },
       "catalog": {
         "noMatch": "Ningún servidor coincide con «{{query}}».",
