@@ -10,18 +10,6 @@ import {
   disarmStreamedBrowserClipboardGuest
 } from './browser-streamed-clipboard-arming'
 
-export {
-  armViewerClipboardCapture,
-  beginActiveViewerClipboardCapture,
-  clearStreamedBrowserClipboardCreditForCaller,
-  clearStreamedBrowserClipboardCreditOnAgentWithdraw,
-  prepareViewerPointerClipboard,
-  resolveViewerClipboardCapture,
-  runPreparedViewerClipboardCapture,
-  runWithViewerClipboardCapture,
-  type StreamedBrowserClipboardCaptureOption
-} from './browser-streamed-clipboard-rpc'
-
 // Matches Chromium's 5 s transient activation window for async copy handlers and ClipboardItem blobs.
 export const STREAMED_BROWSER_CLIPBOARD_CREDIT_WINDOW_MS = 4_500
 export type BrowserClipboardViewer = { pairedDeviceId: string; write: (text: string) => void }

@@ -57,8 +57,8 @@ vi.mock('../../webauthn/browser-passkey-requests', () => ({
 }))
 
 const { listenForBrowserSystemDialogs } = await import('./browser-system-dialogs')
-const { addBrowserClipboardViewer, runWithViewerClipboardCapture } =
-  await import('../input/browser-streamed-clipboard-capture')
+const { addBrowserClipboardViewer } = await import('../input/browser-streamed-clipboard-capture')
+const { runWithViewerClipboardCapture } = await import('../input/browser-streamed-clipboard-rpc')
 const { installStreamedBrowserClipboard } =
   await import('../../../../preload/browser/clipboard/browser-streamed-clipboard')
 

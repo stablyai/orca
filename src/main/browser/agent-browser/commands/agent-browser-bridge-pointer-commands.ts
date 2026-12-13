@@ -27,7 +27,7 @@ import {
   prepareViewerPointerClipboard,
   runPreparedViewerClipboardCapture,
   type StreamedBrowserClipboardCaptureOption
-} from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
+} from '../../guest-lifecycle/input/browser-streamed-clipboard-rpc'
 
 type CdpPointerEventParams = {
   type: 'mouseMoved' | 'mousePressed' | 'mouseReleased' | 'mouseWheel'

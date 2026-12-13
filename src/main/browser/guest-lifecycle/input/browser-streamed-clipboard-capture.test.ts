@@ -7,9 +7,9 @@ import {
   clearStreamedBrowserClipboardCredit,
   flushStreamedBrowserClipboardCaptureOnDialog,
   handleStreamedBrowserClipboardIpc,
-  runWithViewerClipboardCapture,
   STREAMED_BROWSER_CLIPBOARD_CREDIT_WINDOW_MS
 } from './browser-streamed-clipboard-capture'
+import { runWithViewerClipboardCapture } from './browser-streamed-clipboard-rpc'
 import {
   handleStreamedBrowserClipboardAckIpc,
   setBrowserClipboardServerPageCheck,
