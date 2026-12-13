@@ -49,13 +49,11 @@ function getLocalProjectGitExecOptionsForRuntime(
   if (projectRuntime.runtime.kind === 'wsl' && projectRuntime.runtime.git !== 'windows-host') {
     const { distro } = projectRuntime.runtime
     // Why: Git for a `\\wsl.localhost\<distro>` checkout always runs in that distro, whatever the
-    // runtime says. Naming another distro (the global WSL default, say) only adds it to the E9
-    // gates, so a stopped default distro blocks this project's scans and Sleep can't find it.
+    // runtime says. Naming another distro (the global WSL default, say) adds it to the E9 gates,
+    // so a stopped default distro blocks this project's scans and Sleep can't find it. The path's
+    // own distro keeps callers that read this as "runs in WSL" (chat scope, gh) on the right one.
     const pathDistro = parseWslUncPath(repo.path)?.distro
-    if (pathDistro && pathDistro.toLowerCase() !== distro.toLowerCase()) {
-      return { cwd: repo.path }
-    }
-    return { cwd: repo.path, wslDistro: distro }
+    return { cwd: repo.path, wslDistro: pathDistro ?? distro }
   }
   return { cwd: repo.path }
 }

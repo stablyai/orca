@@ -1,7 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Project } from '../../../shared/project/project-types'
 import { getLocalProjectWorktreeGitOptions } from './project-runtime-git-options'
+import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-path-blocked-distro'
+
+const { runningStateMock } = vi.hoisted(() => ({ runningStateMock: vi.fn() }))
+
+vi.mock('../../wsl/discovery/wsl-background-distro-gate', () => ({
+  readWslDistroRunningState: runningStateMock,
+  wasWslDistroWokenSince: () => false
+}))
 
 const originalPlatform = process.platform
 
@@ -36,17 +44,30 @@ describe('getLocalProjectWorktreeGitOptions with a WSL default runtime', () => {
     Object.defineProperty(process, 'platform', { configurable: true, value: originalPlatform })
   })
 
-  it("does not name the default distro for a checkout in another distro's UNC share", () => {
+  it("names the share's own distro, not the default, for a checkout in another distro", () => {
     const repo = repoAt('\\\\wsl.localhost\\Debian\\home\\me\\proj')
 
-    expect(getLocalProjectWorktreeGitOptions(storeWith(repo), repo)).toEqual({})
+    expect(getLocalProjectWorktreeGitOptions(storeWith(repo), repo)).toEqual({
+      wslDistro: 'Debian'
+    })
   })
 
-  it('keeps the distro for a checkout in its own UNC share, matched case-insensitively', () => {
+  it("does not gate another distro's checkout on the stopped default distro", async () => {
+    const repo = repoAt('\\\\wsl.localhost\\Debian\\home\\me\\proj')
+    runningStateMock.mockImplementation(async (distro: string) =>
+      distro === 'Debian' ? 'running' : 'stopped'
+    )
+    const { wslDistro } = getLocalProjectWorktreeGitOptions(storeWith(repo), repo)
+
+    await expect(blockedWslDistroForPath(repo.path, wslDistro)).resolves.toBeNull()
+    expect(runningStateMock).not.toHaveBeenCalledWith('Ubuntu', expect.anything())
+  })
+
+  it("uses the share's spelling for a checkout in the default distro's own share", () => {
     const repo = repoAt('\\\\wsl$\\ubuntu\\home\\me\\proj')
 
     expect(getLocalProjectWorktreeGitOptions(storeWith(repo), repo)).toEqual({
-      wslDistro: 'Ubuntu'
+      wslDistro: 'ubuntu'
     })
   })
 
