@@ -129,6 +129,7 @@ export default function TabGroupPanel({
   reservedRightWidth,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
+  showsBotChrome,
   stripLeading,
   stripTrailing,
   hoveredTabInsertion = null
@@ -146,6 +147,8 @@ export default function TabGroupPanel({
   reservedRightWidth?: number
   reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
+  /** The workspace's top-right group, which alone shows a bot's paused banner. */
+  showsBotChrome: boolean
   /** Window chrome drawn inside the strip when the strip is the window's only bar (tab windows). */
   stripLeading?: React.ReactNode
   stripTrailing?: React.ReactNode
@@ -165,8 +168,8 @@ export default function TabGroupPanel({
   const allTabsElsewhere = useAllTabsElsewhere(worktreeId, isVisible && groupIsEmpty)
   // Keep the strip mounted only while visible or while its quick-command dialog is open.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
-  // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
-  const bot = useBotForWorkspace(reserveClosedExplorerToggleSpace ? worktreeId : null)
+  // Why its own flag: a grid view cell drops the corner spacing but still shows its bot once.
+  const bot = useBotForWorkspace(showsBotChrome ? worktreeId : null)
 
   const focusGroup = useCallback(() => {
     useAppStore.getState().focusGroup(worktreeId, groupId)

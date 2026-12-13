@@ -71,6 +71,7 @@ function SplitNode({
         reservedRightWidth={edges.top && edges.right ? reservedTopRightWidth : undefined}
         reserveClosedExplorerToggleSpace={edges.top && edges.right && reserveWindowCorner}
         reserveCollapsedSidebarHeaderSpace={edges.top && edges.left && reserveWindowCorner}
+        showsBotChrome={edges.top && edges.right && reserveAppChrome}
         isTabDragActive={isTabDragActive}
         hoveredTabInsertion={
           hoveredTabInsertion?.groupId === node.groupId ? hoveredTabInsertion : null
