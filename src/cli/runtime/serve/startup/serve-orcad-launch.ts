@@ -250,7 +250,7 @@ export async function serveSelectedOrcadRuntime(options: {
   return options.serveElectron()
 }
 
-/** Loads the supervised orcad update controller; falls back to null if unavailable. */
+/** Loads the supervised orcad update controller; returns null if its module cannot be imported. */
 export async function loadSupervisedOrcadUpdate(options: {
   appRoot: string
   userDataPath: string
@@ -267,21 +267,23 @@ export async function loadSupervisedOrcadUpdate(options: {
   ) {
     return null
   }
-  try {
-    const { createSupervisedOrcadUpdateForLaunch } =
-      await import('../updates/serve-orcad-update-controller.js')
-    return createSupervisedOrcadUpdateForLaunch({
-      arch: 'x64',
-      appRoot: options.appRoot,
-      userDataPath: options.userDataPath,
-      args: options.args,
-      baseEnv: appLaunchEnv(),
-      webClientRoot: findBundledWebClientRoot(options.appRoot),
-      speechRecognizerDir: findAppSpeechRecognizerDir(options.appRoot),
-      serve: options.serve
-    })
-  } catch (error) {
-    process.stderr.write(`[serve] remote update controller unavailable: ${String(error)}\n`)
+  const mod = await import('../updates/serve-orcad-update-controller.js').catch(
+    (error: unknown) => {
+      process.stderr.write(`[serve] remote update controller unavailable: ${String(error)}\n`)
+      return null
+    }
+  )
+  if (!mod) {
     return null
   }
+  return mod.createSupervisedOrcadUpdateForLaunch({
+    arch: 'x64',
+    appRoot: options.appRoot,
+    userDataPath: options.userDataPath,
+    args: options.args,
+    baseEnv: appLaunchEnv(),
+    webClientRoot: findBundledWebClientRoot(options.appRoot),
+    speechRecognizerDir: findAppSpeechRecognizerDir(options.appRoot),
+    serve: options.serve
+  })
 }
