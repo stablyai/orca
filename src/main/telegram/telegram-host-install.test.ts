@@ -4,6 +4,12 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../shared/connector-bot-telegram-contract'
+import { ORCA_CLOUD_TELEGRAM_CONNECTOR_FLAG } from '../../shared/orca-profiles/orca-cloud-capabilities'
+import { createDefaultLocalOrcaProfile } from '../../shared/orca-profiles/orca-profiles'
+import {
+  initializeActiveTeamProfile,
+  observeActiveTeamSession
+} from '../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RpcContext } from '../runtime/rpc/core'
 import { BOT_TELEGRAM_METHODS } from '../runtime/rpc/methods/bots-telegram'
 import { installTelegramHost } from './telegram-host-install'
@@ -173,6 +179,93 @@ describe('installTelegramHost', () => {
         offInstalled.stop()
       }
     } finally {
+      if (prev !== undefined) {
+        process.env.ORCA_TELEGRAM_CONNECTOR = prev
+      } else {
+        delete process.env.ORCA_TELEGRAM_CONNECTOR
+      }
+    }
+  })
+
+  it('closes a running Telegram host when the cloud off-switch flips to false', async () => {
+    const prev = process.env.ORCA_TELEGRAM_CONNECTOR
+    const identity = {
+      userId: 'user_test_tg_flip',
+      cloudProfileId: 'cloud_test_tg_flip',
+      email: 'tester@example.test',
+      linkedAt: 1
+    }
+    const profile = { ...createDefaultLocalOrcaProfile(1), cloud: identity }
+    const setFlag = async (flagValue: boolean | null): Promise<void> => {
+      observeActiveTeamSession(
+        '/orca',
+        profile.id,
+        flagValue === null
+          ? undefined
+          : {
+              accessToken: 'access',
+              refreshToken: 'refresh',
+              expiresAt: 2,
+              identity,
+              capabilities: {
+                flags: { [ORCA_CLOUD_TELEGRAM_CONNECTOR_FLAG]: flagValue },
+                refreshedAt: 1
+              }
+            }
+      )
+      await Promise.resolve()
+    }
+    const start = vi.fn().mockResolvedValue(undefined)
+    const stop = vi.fn()
+    class FakeService {
+      start = start
+      stop = stop
+      listBotStatuses = () => []
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fake constructor for cloud-switch lifecycle check
+    const Ctor = FakeService as unknown as new () => TelegramHostService
+    const onInstance = vi.fn()
+    const stateRpc = BOT_TELEGRAM_METHODS.find((m) => m.name === 'bots.telegram.state')!
+
+    delete process.env.ORCA_TELEGRAM_CONNECTOR
+    initializeActiveTeamProfile('/orca', profile)
+    await setFlag(null)
+    const installed = installTelegramHost({
+      deps: {
+        userDataPath: makeDir(),
+        getBots: () => [bot(true)],
+        seam: () => null,
+        host: () => ({})
+      },
+      onInstance,
+      loadService: vi.fn().mockResolvedValue({ TelegramHostService: Ctor })
+    })
+    try {
+      const started = await installed.ensureStarted()
+      expect(started.status).toBe('ready')
+      expect(start).toHaveBeenCalledTimes(1)
+      expect(stop).not.toHaveBeenCalled()
+
+      await setFlag(false)
+      expect(stop).toHaveBeenCalledTimes(1)
+      expect(onInstance).toHaveBeenLastCalledWith(null)
+      expect(await installed.ensureStarted()).toEqual({ status: 'off' })
+      expect(
+        await stateRpc.handler(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null-param RPC invocation in test
+          undefined as never,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime stub for cloud off-switch RPC check
+          {
+            runtime: {
+              telegramHost: started.status === 'ready' ? started.host : null,
+              telegramHostLifecycle: installed
+            }
+          } as unknown as RpcContext
+        )
+      ).toEqual({ ok: false, error: BOT_TELEGRAM_OFF })
+    } finally {
+      installed.stop()
+      await setFlag(null)
       if (prev !== undefined) {
         process.env.ORCA_TELEGRAM_CONNECTOR = prev
       } else {
