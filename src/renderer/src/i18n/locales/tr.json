@@ -31945,8 +31945,6 @@
         "unconfigured": "{{host}} üzerindeki Orca, Orca Cloud oturum açma desteği olmadan derlenmiş. Oturum açmak için oraya Orca'nın yayın sürümünü yükleyin.",
         "unread": "{{host}} üzerindeki Orca oturumu okunamadı.",
         "updateFirst": "{{host}} üzerindeki Orca'yı güncelleyin, ardından buradan oturum açın.",
-        "waitingFirst": "{{host}} için Orca tarayıcısını açın ve {{host}} üzerinde kullanılacak Orca hesabıyla oturum açın. Sayfada {{code}} kodunu gördüğünüzden emin olun.",
-        "waiting": "{{host}} için Orca tarayıcısında sayfanın {{code}} kodunu gösterdiğini kontrol edip onaylayın.",
         "copied": "Bağlantı kopyalandı.",
         "copyLink": "Bağlantıyı kopyala",
         "cancel": "İptal",

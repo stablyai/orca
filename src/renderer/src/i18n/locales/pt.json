@@ -33014,8 +33014,6 @@
         "unconfigured": "O Orca em {{host}} foi compilado sem login no Orca Cloud. Instale a versão oficial do Orca lá para entrar.",
         "unread": "Não foi possível ler o login do Orca de {{host}}.",
         "updateFirst": "Atualize o Orca em {{host}} e faça login nele por aqui.",
-        "waitingFirst": "Entre com a conta do Orca que {{host}} deve usar, no navegador do Orca para {{host}}. Verifique se a página mostra {{code}}.",
-        "waiting": "Aprove no navegador do Orca para {{host}}. Verifique se a página mostra {{code}}.",
         "copied": "Link copiado.",
         "copyLink": "Copiar link",
         "cancel": "Cancelar",
