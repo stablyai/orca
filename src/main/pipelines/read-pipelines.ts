@@ -5,11 +5,8 @@ import {
   isRepoOnCatalogHost
 } from '../../shared/execution-host/execution-host'
 import type { Repo } from '../../shared/repository/repo-types'
-import {
-  MAX_ORCA_YAML_BYTES,
-  MAX_ORCA_YAML_COLLECTION_ENTRIES
-} from '../../shared/workspace-setup/orca-yaml-file-limit'
-import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
+import { MAX_ORCA_YAML_COLLECTION_ENTRIES } from '../../shared/workspace-setup/orca-yaml-file-limit'
+import { readContainedPipeline } from './read-contained-pipeline'
 import { validatePipeline } from '../../shared/pipelines/validate-pipeline'
 import type { PipelineValidation, SavedPipeline } from '../../shared/pipelines/pipeline-schema'
 import type { PipelineCatalog, PipelineEntry } from '../../shared/pipelines/pipeline-catalog'
@@ -88,20 +85,9 @@ export async function readPipelineCatalog(
         const location = joinWorktreeRelativePath(directory, name)
         let validation: PipelineValidation
         try {
-          const resolved = await realpath(location)
-          const checkoutDelta = relative(checkoutBoundary!, resolved)
-          if (
-            relative(pipelineBoundary!, resolved) !== name ||
-            isAbsolute(checkoutDelta) ||
-            checkoutDelta === '..' ||
-            checkoutDelta.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`)
-          ) {
-            throw new Error('Pipeline file must stay inside .orca/pipelines')
-          }
-          const { buffer } = await readNodeFileWithinLimit(resolved, MAX_ORCA_YAML_BYTES, {
-            regularFileOnly: true
-          })
-          validation = validatePipeline(buffer.toString('utf8'))
+          validation = validatePipeline(
+            await readContainedPipeline(location, checkoutBoundary!, pipelineBoundary!, name)
+          )
           if (validation.valid && validation.pipeline.id !== basename(name, '.yaml')) {
             validation = {
               valid: false,
