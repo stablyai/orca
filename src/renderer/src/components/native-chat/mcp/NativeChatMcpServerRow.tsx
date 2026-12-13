@@ -56,6 +56,7 @@ const DETAIL_INSET = 'mr-2 mb-1.5 ml-8'
 
 function NativeChatMcpServerRow({
   server,
+  hidden,
   runtime,
   hostName,
   signInWithOrca,
@@ -69,6 +70,7 @@ function NativeChatMcpServerRow({
   atRest = false
 }: {
   server: AgentSessionMcpServer
+  hidden: boolean
   /** Where the agent runs: only an agent on this computer receives the browser's sign-in callback. */
   runtime: 'local' | 'remote'
   hostName?: string
@@ -155,7 +157,7 @@ function NativeChatMcpServerRow({
     </Button>
   ) : null
   return (
-    <li>
+    <li hidden={hidden}>
       <div className="flex h-8 min-w-0 items-center gap-2 pr-2 pl-3">
         <span aria-hidden="true" className="flex size-3 shrink-0 items-center justify-center">
           {signIn || agentSessionMcpShownStatus(server) === 'pending' ? (
@@ -308,11 +310,13 @@ export function McpTrayList({
   const pending = state.pending
   const atRest = isTrayAtRest(state)
   const [query, setQuery] = useState('')
-  const groups = groupAgentSessionMcpServers(
-    query
-      ? state.servers.filter((server) => matchesMcpServer(query, server.name, server.orca?.url))
-      : state.servers
-  )
+  // Hide rows in place so filtering preserves the remote sign-in form's draft and focus.
+  const groups = groupAgentSessionMcpServers(state.servers)
+  const matches = query
+    ? new Set(
+        state.servers.filter((server) => matchesMcpServer(query, server.name, server.orca?.url))
+      )
+    : null
   // Orca's group sits above the agent's own, so the list grows to keep them in view.
   const tall = state.servers.some((server) => server.source === ORCA_MCP_SOURCE)
   return (
@@ -326,7 +330,7 @@ export function McpTrayList({
           tall ? 'max-h-80' : 'max-h-52'
         )}
       >
-        {groups.length === 0 ? (
+        {matches?.size === 0 ? (
           <p role="status" className="px-3 py-1.5 text-muted-foreground">
             {t('settings.mcpServers.noMatches', 'No matching servers')}
           </p>
@@ -336,7 +340,10 @@ export function McpTrayList({
           const label =
             group.source !== null ? mcpSourceLabel(group.source, t) : tall ? agentLabel : undefined
           return (
-            <div key={group.source ?? ''}>
+            <div
+              key={group.source ?? ''}
+              hidden={matches !== null && !group.servers.some((server) => matches.has(server))}
+            >
               {label ? (
                 <p className="px-3 pt-1.5 pb-0.5 font-mono text-3xs uppercase tracking-wider text-muted-foreground">
                   {label}
@@ -346,6 +353,7 @@ export function McpTrayList({
                 {group.servers.map((server) => (
                   <NativeChatMcpServerRow
                     key={server.name}
+                    hidden={matches !== null && !matches.has(server)}
                     server={server}
                     runtime={runtime}
                     hostName={hostName}
