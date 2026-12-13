@@ -32,14 +32,19 @@ export function projectSessionTabsForClient(
   if (watched && !clientCapabilities?.includes(BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY)) {
     clientCapabilities = [...(clientCapabilities ?? []), BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY]
   }
-  return projectSessionTabBrowserPlacements(
-    projectSessionTabFileHosts(
-      projectSessionTabAgentStatus(snapshot, clientKind, clientCapabilities),
-      clientKind
-    ),
+  // A hidden active chat needs a replacement from rows that survive the other visibility filters.
+  const projectChatLast = clientKind === 'runtime' && snapshot.activeTabType === 'agent-session'
+  const agentProjected = projectChatLast
+    ? snapshot
+    : projectSessionTabAgentStatus(snapshot, clientKind, clientCapabilities)
+  const visible = projectSessionTabBrowserPlacements(
+    projectSessionTabFileHosts(agentProjected, clientKind),
     clientCapabilities,
     hosts
   )
+  return projectChatLast
+    ? projectSessionTabAgentStatus(visible, clientKind, clientCapabilities)
+    : visible
 }
 
 /** Desktops show chat status from the status feed, never from tabs[].chatStatus; its freshness
