@@ -41,7 +41,8 @@ export function startCodexSessionBackfillInBackground(
   const task = runCodexSessionBackfillOncePerHost(options, systemCodexHomePathOverride).catch(
     (error: unknown) => {
       console.warn('[codex-session-backfill] Background session backfill failed:', error)
-      return options.shouldStop?.() ? createBackfillSummary(true) : null
+      // The stop callback itself may have thrown. The scheduler rechecks eligibility before heal.
+      return null
     }
   )
   backgroundBackfillTask = task

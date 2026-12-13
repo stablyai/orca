@@ -8,7 +8,8 @@ const DEFAULT_ATTEMPTS = 6
 export function renameFileWithWindowsRetry(
   source: string,
   target: string,
-  isCurrent: () => boolean = () => true
+  isCurrent: () => boolean = () => true,
+  attempts = DEFAULT_ATTEMPTS
 ): boolean {
   for (let attempt = 1; ; attempt++) {
     if (!isCurrent()) {
@@ -18,7 +19,7 @@ export function renameFileWithWindowsRetry(
       renameSync(source, target)
       return true
     } catch (error) {
-      if (!shouldRetryFileOperation(error, attempt)) {
+      if (!shouldRetryFileOperation(error, attempt, attempts)) {
         throw error
       }
       sleepSync(attempt * 50)
@@ -27,18 +28,10 @@ export function renameFileWithWindowsRetry(
 }
 
 // A synchronous writer may invalidate the payload during backoff, but never between check and rename.
-export async function renameIfCurrentWithWindowsBackoff(
-  source: string,
-  target: string,
-  isCurrent: () => boolean
-): Promise<boolean> {
+export async function retryWindowsRenameWithBackoff(tryRename: () => boolean): Promise<boolean> {
   for (let attempt = 1; ; attempt++) {
-    if (!isCurrent()) {
-      return false
-    }
     try {
-      renameSync(source, target)
-      return true
+      return tryRename()
     } catch (error) {
       if (!shouldRetryFileOperation(error, attempt)) {
         throw error

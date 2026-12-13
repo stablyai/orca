@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  promises,
   readdirSync,
   readFileSync,
   renameSync,
@@ -161,7 +162,7 @@ it.each(['read', 'stage', 'repair', 'backoff', 'stop', 'permission'])(
       }
     } else {
       vi.mocked(writeFile).mockImplementationOnce(async (path, data) => {
-        await (await vi.importActual<typeof Fs>('node:fs/promises')).writeFile(path, data)
+        await promises.writeFile(path, data)
         await pause()
       })
     }

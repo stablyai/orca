@@ -3,7 +3,8 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import {
   renameFileWithWindowsRetryAsync,
-  renameIfCurrentWithWindowsBackoff
+  renameFileWithWindowsRetry,
+  retryWindowsRenameWithBackoff
 } from '../../../shared/file-write/windows-retry-file-operations'
 import { isPermissionError } from '../../filesystem/permission-errors'
 import { grantDirAclAsync } from '../../windows/windows-directory-acl'
@@ -21,7 +22,9 @@ export async function publishSessionMarker(
     try {
       await writeFile(temp, contents)
       committed = canCommit
-        ? await renameIfCurrentWithWindowsBackoff(temp, path, canCommit)
+        ? await retryWindowsRenameWithBackoff(() =>
+            renameFileWithWindowsRetry(temp, path, canCommit, 1)
+          )
         : await renameFileWithWindowsRetryAsync(temp, path)
       return committed
     } catch (error) {
