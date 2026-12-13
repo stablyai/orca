@@ -47,7 +47,11 @@ export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
 export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
   {
     targetSectionId: ACCOUNTS_SECTION_IDS.codex,
-    title: translate('accounts.codex.usagePolling.title', 'Codex usage polling')
+    title: translate('accounts.codex.usagePolling.title', 'Codex usage polling'),
+    description: translate(
+      'accounts.usagePolling.description',
+      'Check quota with the signed-in account. Turning this off stops quota checks and may limit automatic account switching.'
+    )
   },
   {
     title: translate('auto.components.settings.accounts.search.54c541fc6e', 'Codex accounts'),
@@ -196,7 +200,11 @@ export const getAccountsGrokSearchEntries = createLocalizedCatalog(() => [
 export const getAccountsAntigravitySearchEntries = createLocalizedCatalog(() => [
   {
     targetSectionId: ACCOUNTS_SECTION_IDS.antigravity,
-    title: translate('accounts.antigravity.usagePolling.title', 'Antigravity usage polling')
+    title: translate('accounts.antigravity.usagePolling.title', 'Antigravity usage polling'),
+    description: translate(
+      'accounts.usagePolling.description',
+      'Check quota with the signed-in account. Turning this off stops quota checks and may limit automatic account switching.'
+    )
   },
   {
     targetSectionId: ACCOUNTS_SECTION_IDS.antigravity,

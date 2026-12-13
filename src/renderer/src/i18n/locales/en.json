@@ -27237,6 +27237,8 @@
   "accounts": {
     "usagePolling": {
       "description": "Check quota with the signed-in account. Turning this off stops quota checks and may limit automatic account switching.",
+      "about": "About {{title}}",
+      "loadFailed": "Could not load usage polling",
       "saveFailed": "Could not save usage polling"
     },
     "automaticSwitchReason": {

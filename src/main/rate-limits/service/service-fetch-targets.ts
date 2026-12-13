@@ -153,7 +153,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     stateBeforeReset: RateLimitState,
     outcome: CodexRateLimitResetOutcome
   ): Promise<RateLimitState> {
-    const usageSignal = this.providerUsageGate.signal('codex')
+    const usageSignal = this.providerUsageGate.codexPollingSignal()
     const isPollingStopped = () =>
       usageSignal.aborted ||
       this.providerUsageGate.getPolicy('codex', this.usageViewers > 0) === 'polling-paused'

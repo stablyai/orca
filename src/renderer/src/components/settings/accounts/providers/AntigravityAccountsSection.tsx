@@ -282,7 +282,6 @@ export function AntigravityAccountsSection({
           </Tooltip>
         }
       >
-        {children}
         {chatsHere ? <AntigravityChatAuthRows owner={owner} onSaved={reread} /> : null}
         <AntigravityAgyAccountRows
           state={state}
@@ -323,6 +322,7 @@ export function AntigravityAccountsSection({
             }}
           />
         ) : null}
+        {children}
         {/* A server's own setting applies there; this window passes its choice along. */}
         {owner.kind === 'local' && runtime === 'host' ? (
           <RunningSessionSwitchSetting

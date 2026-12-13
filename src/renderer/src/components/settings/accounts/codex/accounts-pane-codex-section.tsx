@@ -80,12 +80,6 @@ export function renderCodexAccountsSection(
           </>
         }
       >
-        <ProviderUsagePollingSetting
-          provider="codex"
-          accountOwner={model.accountOwner}
-          settings={model.settings}
-          updateSettingsOrThrow={model.updateSettingsOrThrow}
-        />
         <SearchableSetting
           title={t('auto.components.settings.AccountsPane.bd16d363ed', 'Codex accounts')}
           description={t(
@@ -279,6 +273,12 @@ export function renderCodexAccountsSection(
             />
           </div>
         </SearchableSetting>
+        <ProviderUsagePollingSetting
+          provider="codex"
+          accountOwner={model.accountOwner}
+          settings={model.settings}
+          updateSettingsOrThrow={model.updateSettingsOrThrow}
+        />
       </SettingsGroup>
     </div>
   )

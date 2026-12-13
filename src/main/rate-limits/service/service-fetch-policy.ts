@@ -97,6 +97,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     this.inactiveCodexAccountsGeneration += 1
     this.inactiveCodexCache.clear()
     this.inactiveCodexFetching.clear()
+    this.pushToRenderer()
   }
 
   protected isUsagePollingPaused(provider: 'codex' | 'antigravity'): boolean {
@@ -116,7 +117,11 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     return this.providerUsageGate.isActiveForPolling(provider, this.usageViewers > 0)
   }
 
-  providerUsageAbortSignal(provider: GatedUsageProvider): AbortSignal {
+  codexPollingAbortSignal(): AbortSignal {
+    return this.providerUsageGate.codexPollingSignal()
+  }
+
+  protected providerUsageAbortSignal(provider: GatedUsageProvider): AbortSignal {
     return this.providerUsageGate.signal(provider)
   }
 

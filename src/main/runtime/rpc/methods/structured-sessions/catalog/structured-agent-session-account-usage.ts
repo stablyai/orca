@@ -16,6 +16,7 @@ import {
   isCodexAppServerUnsupportedError
 } from '../../../../../codex/app-server/codex-app-server-session'
 import { CodexUsageApiKeyAuthError } from '../../../../../rate-limits/providers/codex/codex-rpc-rate-limit-mapper'
+import { sharedPromiseSettlementWaiters } from '../../../../../../shared/concurrency/promise-settlement-waiters'
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { OptionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
@@ -94,7 +95,7 @@ export const STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS = [
       }
       const store = ctx.runtime.requireStore()
       const usage = ctx.runtime.getUsageRateLimits()
-      const pollingSignal = usage?.providerUsageAbortSignal('codex')
+      const pollingSignal = usage?.codexPollingAbortSignal()
       const pollingStopped = () =>
         pollingSignal?.aborted || store.getSettings().codexUsagePollingEnabled === false
       if (pollingStopped()) {
@@ -106,9 +107,8 @@ export const STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS = [
       if (pollingStopped()) {
         return { status: 'failed' }
       }
-      const abort = new AbortController()
-      const signal = pollingSignal ? AbortSignal.any([abort.signal, pollingSignal]) : abort.signal
-      let timer: ReturnType<typeof setTimeout> | undefined
+      const timeout = AbortSignal.timeout(40_000)
+      const signal = pollingSignal ? AbortSignal.any([timeout, pollingSignal]) : timeout
       try {
         // Capture the adapter read now; usage never enters the conversation's mutation queue.
         const read = host.deps.agents
@@ -117,15 +117,7 @@ export const STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS = [
         if (!read) {
           return { status: 'failed' }
         }
-        const result = await Promise.race([
-          read,
-          new Promise<never>((_, reject) => {
-            timer = setTimeout(() => {
-              abort.abort()
-              reject(new Error('Codex usage timed out'))
-            }, 40_000)
-          })
-        ])
+        const result = await sharedPromiseSettlementWaiters(read).wait({ signal })
         const state = await usage?.getState()
         if (pollingStopped()) {
           return { status: 'failed' }
@@ -151,8 +143,6 @@ export const STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS = [
           return { status: 'unsupported', reason: 'apiKeyAuth' }
         }
         return { status: 'failed' }
-      } finally {
-        clearTimeout(timer)
       }
     }
   })

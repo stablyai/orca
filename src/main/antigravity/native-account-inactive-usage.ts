@@ -61,7 +61,8 @@ export async function readInactiveAntigravityAccounts(
 export async function recordInactiveAntigravityUsageReadings(
   deps: AntigravityUsageReadDeps,
   target: RateLimitRuntimeTarget,
-  inputs: readonly InactiveAntigravityUsageRecordInput[]
+  inputs: readonly InactiveAntigravityUsageRecordInput[],
+  signal?: AbortSignal
 ): Promise<AntigravityAccountUsage[] | null> {
   if (inputs.length === 0) {
     return null
@@ -81,7 +82,8 @@ export async function recordInactiveAntigravityUsageReadings(
       if (!saved || saved.credentials !== input.originalCredentials) {
         continue
       }
-      if (input.limits?.status === 'ok') {
+      // A cancelled quota check may still have refreshed the access token.
+      if (!signal?.aborted && input.limits?.status === 'ok') {
         const existing = storedAntigravityReading(saved, target)
         if (!existing || existing.updatedAt < input.limits.updatedAt) {
           delete saved.signedOutAt

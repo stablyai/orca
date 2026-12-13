@@ -1,4 +1,6 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS } from '../providers/antigravity/antigravity-usage-command'
+import { antigravityUsageSignInHold } from '../providers/antigravity/antigravity-usage-credential-gate'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type {
   ActiveRateLimitProvider,
@@ -48,6 +50,7 @@ export function hasZcodeConfiguredCredential(result: ZcodePlanResolvedConfig): b
 export class ProviderUsageGate {
   private museUsageEnabledResolver: MuseUsageEnabledResolver | null = null
   private providerUsagePolicyResolver: ProviderUsagePolicyResolver | null = null
+  private codexPollingController = new AbortController()
   private readonly abortControllers = new Map<GatedUsageProvider, AbortController>()
   // Avoid repeating credential probes on every focus once a configured-only provider has no saved key.
   private readonly configuredOnlySkipped = new Set<'opencode-go' | 'zcode'>()
@@ -179,6 +182,29 @@ export class ProviderUsageGate {
     return controller.signal
   }
 
+  codexPollingSignal(): AbortSignal {
+    return this.codexPollingController.signal
+  }
+
+  private pausePolling(provider: GatedUsageProvider, current: ProviderRateLimits | null): void {
+    const settled = this.takeSuspendedReading(provider)
+    if (provider === 'codex') {
+      this.codexPollingController.abort()
+      this.codexPollingController = new AbortController()
+    }
+    if (provider === 'antigravity') {
+      const isSignInHold = (reading: ProviderRateLimits | null): reading is ProviderRateLimits =>
+        reading?.usageMetadata?.retryAtMs === ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS
+      const hold = isSignInHold(current) ? current : settled
+      if (isSignInHold(hold)) {
+        this.suspendReading(
+          provider,
+          antigravityUsageSignInHold(ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS, hold.updatedAt)
+        )
+      }
+    }
+  }
+
   captureAllSignals(): Record<GatedUsageProvider, AbortSignal> {
     return {
       claude: this.signal('claude'),
@@ -242,7 +268,7 @@ export class ProviderUsageGate {
       if (policy === 'disabled' || policy === 'polling-paused') {
         if (previousPolicy !== policy) {
           if (policy === 'polling-paused') {
-            this.clearSuspendedReading(provider)
+            this.pausePolling(provider, state[slot])
           } else {
             this.suspendReading(provider, state[slot])
           }

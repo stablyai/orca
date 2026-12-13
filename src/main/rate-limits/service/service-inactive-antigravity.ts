@@ -115,9 +115,11 @@ async function runInactiveAntigravityPass(
       return
     }
     lastFlushAt = Date.now()
-    const updated = await recorder.recordInactiveReadings!(target, pendingUpdates.splice(0)).catch(
-      () => null
-    )
+    const updated = await recorder.recordInactiveReadings!(
+      target,
+      pendingUpdates.splice(0),
+      signal
+    ).catch(() => null)
     if (updated && !isCancelled()) {
       host.publishAccounts(updated, targetKey)
     }

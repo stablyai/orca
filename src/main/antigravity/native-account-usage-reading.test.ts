@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import { recordInactiveAntigravityUsageReadings } from './native-account-inactive-usage'
 import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
 import {
   readAntigravityUsageSnapshot,
@@ -38,6 +39,52 @@ it('marks only the credential a usage read found signed out, never a newer saved
 
   await finish((await startRead())!.login)
   expect(signedOutAt()).toBe(signedOut.updatedAt)
+})
+
+it('drops a quota reading when polling stops during the final vault read', async () => {
+  const h = harness(credential('a'))
+  await h.service.addCurrentAccount()
+  const snapshot = await h.service.runPromptFreeUsageOp(
+    (deps) => readAntigravityUsageSnapshot(deps, target),
+    'parallel'
+  )
+  const original = h.getVault()
+  const abort = new AbortController()
+  await expect(
+    h.service.runPromptFreeUsageOp((deps) => {
+      let committing = false
+      return recordAntigravityUsageReading(
+        {
+          ...deps,
+          withVaultWrite: async (operation) => {
+            committing = true
+            return operation()
+          },
+          store: {
+            ...deps.store,
+            read: async () => {
+              const vault = await deps.store.read()
+              if (committing) {
+                abort.abort()
+              }
+              return vault
+            }
+          }
+        },
+        target,
+        snapshot!.login!,
+        {
+          ...signedOut,
+          status: 'ok',
+          error: null,
+          usageMetadata: {},
+          session: { usedPercent: 25, windowMinutes: 300, resetsAt: null, resetDescription: null }
+        },
+        abort.signal
+      )
+    }, 'parallel')
+  ).rejects.toThrow('aborted')
+  expect(h.getVault()).toEqual(original)
 })
 
 it('keeps attributing quota across agy refreshing its keychain login in place, never across switches or launches', async () => {
@@ -180,4 +227,57 @@ it('uses id_token_email in usage snapshots only when identity is absent and pres
     recordAntigravityUsageReading(deps, target, before, signedOut)
   )
   expect(recorded?.account).toEqual({ id: null, email: null })
+})
+
+it('keeps refreshed inactive credentials without persisting quota when polling stops mid-write', async () => {
+  const saved = credential('a')
+  const h = harness(saved)
+  const id = (await h.service.addCurrentAccount()).activeAccountId!
+  h.setNative(credential('b', 2))
+  await h.service.addCurrentAccount()
+  const abort = new AbortController()
+  const refreshed = refreshedWithoutIdToken(3)
+
+  await h.service.runPromptFreeUsageOp(
+    (deps) =>
+      recordInactiveAntigravityUsageReadings(
+        {
+          ...deps,
+          store: {
+            ...deps.store,
+            read: async () => {
+              const vault = await deps.store.read()
+              abort.abort()
+              return vault
+            }
+          }
+        },
+        target,
+        [
+          {
+            accountId: id,
+            originalCredentials: saved,
+            refreshedCredentials: refreshed,
+            limits: {
+              ...signedOut,
+              status: 'ok',
+              error: null,
+              usageMetadata: {},
+              session: {
+                usedPercent: 25,
+                windowMinutes: 300,
+                resetsAt: null,
+                resetDescription: null
+              }
+            }
+          }
+        ],
+        abort.signal
+      ),
+    'parallel'
+  )
+
+  const inactive = h.getVault().accounts.find((account) => account.id === id)
+  expect(inactive?.credentials).toBe(refreshed)
+  expect(inactive?.usage).toBeUndefined()
 })

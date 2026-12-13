@@ -1,4 +1,5 @@
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { sharedPromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
 import type { CodexAppServerRpc } from '../../app-server/codex-app-server-session'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import {
@@ -26,14 +27,18 @@ async function readUsage(
   signal: AbortSignal
 ): Promise<Omit<CodexAccountUsageRead, 'live'>> {
   signal.throwIfAborted()
-  const accountReply = await request('account/read', {}, { timeoutMs: USAGE_RPC_TIMEOUT_MS })
+  const accountReply = await sharedPromiseSettlementWaiters(
+    request('account/read', {}, { timeoutMs: USAGE_RPC_TIMEOUT_MS })
+  ).wait({ signal })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Codex's account/read response owns the account envelope.
   const { account } = (accountReply ?? {}) as Pick<CodexAccountUsageRead, 'account'>
   if (account?.type === 'apiKey') {
     throw new CodexUsageApiKeyAuthError()
   }
   signal.throwIfAborted()
-  const limits = await request('account/rateLimits/read', {}, { timeoutMs: USAGE_RPC_TIMEOUT_MS })
+  const limits = await sharedPromiseSettlementWaiters(
+    request('account/rateLimits/read', {}, { timeoutMs: USAGE_RPC_TIMEOUT_MS })
+  ).wait({ signal })
   signal.throwIfAborted()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the existing mapper reads Codex's optional rate-limit response fields.
   return { account, rateLimits: mapCodexRpcRateLimits((limits ?? {}) as RpcRateLimitsResponse) }

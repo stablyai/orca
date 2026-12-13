@@ -16,7 +16,9 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       this.updateState({ ...this.state, codex: providerDisabledUsageSnapshot('codex') })
       return
     }
-    const codexProviderSignal = this.providerUsageAbortSignal('codex')
+    const codexProviderSignal = allowDisabled
+      ? this.codexPollingAbortSignal()
+      : this.providerUsageAbortSignal('codex')
     const codexSignal = AbortSignal.any([signal, codexProviderSignal])
     const codexTarget = this.codexFetchTarget
     const codexGeneration = this.codexFetchGeneration

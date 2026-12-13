@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveProviderUsagePolicy } from '../../providers/accounts/provider-usage-policy'
+import { ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS } from '../providers/antigravity/antigravity-usage-command'
+import { antigravityUsageSignInHold } from '../providers/antigravity/antigravity-usage-credential-gate'
 import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { RateLimitService } from './rate-limit-service'
@@ -25,7 +27,7 @@ afterEach(() => {
 })
 
 function createUsageFixture(provider: (typeof providers)[number]) {
-  const settings = {
+  const settings: Parameters<typeof resolveProviderUsagePolicy>[1] = {
     disabledTuiAgents: [],
     claudeManagedAccounts: [],
     codexManagedAccounts: [],
@@ -55,7 +57,7 @@ function createUsageFixture(provider: (typeof providers)[number]) {
     settings[key] = enabled
     service.reconcileProviderUsage({ triggerRefresh: false })
   }
-  return { service, refresh, fetch, reading, setPolling }
+  return { service, refresh, fetch, reading, setPolling, settings }
 }
 
 it.each(providers)('honors the %s polling preference on explicit refresh', async (provider) => {
@@ -95,3 +97,79 @@ it.each(providers)(
     }
   }
 )
+
+it('aborts an explicit Codex usage read only when polling is paused', () => {
+  const { service, settings, setPolling } = createUsageFixture('codex')
+  try {
+    service.reconcileProviderUsage({ triggerRefresh: false })
+    const signal = service.codexPollingAbortSignal()
+
+    settings.disabledTuiAgents = ['codex']
+    service.reconcileProviderUsage({ triggerRefresh: false })
+    expect(signal.aborted).toBe(false)
+
+    setPolling(false)
+    expect(signal.aborted).toBe(true)
+    setPolling(true)
+    expect(service.codexPollingAbortSignal().aborted).toBe(false)
+  } finally {
+    service.stop()
+  }
+})
+
+it('notifies subscribers when paused Codex usage clears the inactive cache', async () => {
+  const { service, fetch, reading, setPolling } = createUsageFixture('codex')
+  service.setInactiveCodexAccountsResolver(() => [
+    { id: 'codex-2', resolveHome: () => ({ kind: 'ready', managedHomePath: '/codex-2' }) }
+  ])
+  fetch.mockResolvedValue(reading)
+  try {
+    await service.fetchInactiveCodexAccountsOnOpen(true)
+    expect(
+      (await service.getState()).inactiveCodexAccounts?.map(({ accountId }) => accountId)
+    ).toEqual(['codex-2'])
+
+    setPolling(false)
+    const paused = Promise.withResolvers<void>()
+    const unsubscribe = service.onStateChange(({ rateLimits }) => {
+      if (rateLimits.codex?.status === 'unavailable') {
+        paused.resolve()
+      }
+    })
+    await paused.promise
+    unsubscribe()
+
+    const cleared = Promise.withResolvers<void>()
+    service.onStateChange(({ rateLimits }) => {
+      if (rateLimits.inactiveCodexAccounts?.length === 0) {
+        cleared.resolve()
+      }
+    })
+    service.discardPausedCodexUsage()
+    await cleared.promise
+  } finally {
+    service.stop()
+  }
+})
+
+it('restores the Antigravity sign-in hold without restoring quota windows', async () => {
+  const { service, refresh, fetch, reading, setPolling } = createUsageFixture('antigravity')
+  const hold = antigravityUsageSignInHold(ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS, NOW)
+  fetch.mockResolvedValue({ ...hold, session: reading.session })
+  try {
+    expect((await refresh()).antigravity?.usageMetadata?.retryAtMs).toBe(
+      ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS
+    )
+
+    setPolling(false)
+    expect((await service.getState()).antigravity).toMatchObject({
+      status: 'unavailable',
+      session: null
+    })
+    setPolling(true)
+
+    expect((await service.getState()).antigravity).toMatchObject(hold)
+  } finally {
+    service.stop()
+  }
+})

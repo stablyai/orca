@@ -249,6 +249,7 @@ export async function recordAntigravityUsageReading(
     const runWrite = deps.withVaultWrite ?? ((op: () => Promise<AntigravityAccountVault>) => op())
     finalVault = await runWrite(async () => {
       const latest = await deps.store.read()
+      signal?.throwIfAborted()
       const saved = latest.accounts.find((entry) => entry.id === accountId)
       if (saved && signedOut) {
         // Only the exact credential this read used is signed out; a newer saved sign-in or refreshed keychain item is not.
