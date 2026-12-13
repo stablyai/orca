@@ -482,6 +482,13 @@
       "requests_one": "{{count}} request",
       "requests_other": "{{count}} requests"
     },
+    "share": {
+      "review": {
+        "files": "{{count}} files",
+        "files_one": "{{count}} file",
+        "files_other": "{{count}} files"
+      }
+    },
     "skills": {
       "count_one": "{{count}} skill",
       "count_other": "{{count}} skills"
@@ -698,7 +705,7 @@
     "diffReviewDrawers": {
       "notes_one": "{{count}} note",
       "notes_other": "{{count}} notes",
-      "unsentNotes_one": "{{count}} unsent notes",
+      "unsentNotes_one": "{{count}} unsent note",
       "unsentNotes_other": "{{count}} unsent notes",
       "viewedFiles_one": "{{count}} file viewed",
       "viewedFiles_other": "{{count}} files viewed"
@@ -719,6 +726,16 @@
       "connectorAsker": {
         "earlierMessages_one": "{{count}} earlier message in the thread",
         "earlierMessages_other": "{{count}} earlier messages in the thread"
+      },
+      "memoryUpdated": {
+        "summaryAdded_one": "{{count}} added",
+        "summaryAdded_other": "{{count}} added",
+        "summaryChanges_one": "{{count}} change",
+        "summaryChanges_other": "{{count}} changes",
+        "summaryNotesChanged_one": "{{count}} note changed",
+        "summaryNotesChanged_other": "{{count}} notes changed",
+        "summaryRemoved_one": "{{count}} removed",
+        "summaryRemoved_other": "{{count}} removed"
       },
       "turnDiff": {
         "changed_one": "Changed {{count}} file",
@@ -796,6 +813,10 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminals"
     }
+  },
+  "hostCopy": {
+    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it.",
+    "transcriptUnavailable": "Transcript unavailable"
   },
   "hostScreen": {
     "deleteConfirm": {

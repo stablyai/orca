@@ -30,3 +30,15 @@ export function getRemoteServerNewerThanClientVersion(entry: {
     ? clientVersion
     : null
 }
+
+/** A server whose own check found nothing while it is behind this app: at rest, but not "up to date". */
+export function isRemoteServerCurrentButOlderThanClient(entry: {
+  phase: string
+  currentVersion: string | null
+  clientVersion?: string | null
+}): boolean {
+  return (
+    entry.phase === 'current' &&
+    isRemoteServerOlderThanClientVersion(entry.currentVersion, entry.clientVersion)
+  )
+}

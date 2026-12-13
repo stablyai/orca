@@ -310,7 +310,7 @@ function ComputerUseSetup(): React.JSX.Element {
   const isMac = platform === null || platform === 'darwin'
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       {isMac ? (
         <SettingsGroup id={COMPUTER_USE_SETTINGS_TARGET_ID}>
           <div className="flex flex-wrap items-start justify-between gap-4 py-4">

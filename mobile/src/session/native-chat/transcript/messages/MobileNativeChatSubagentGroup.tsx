@@ -39,7 +39,7 @@ function subagentDetails(
   const text =
     (working ? subagentEntryDetail(agent) : subagentMessageText(agent.lastMessage ?? '')) ?? ''
   const facts = [
-    subagentRoleLabel(agent.agentType),
+    subagentRoleLabel(agent.agentType, t),
     subagentEntryRunsOn(agent, mobileNativeChatSessionOptionSay(t)),
     typeof agent.tokens === 'number'
       ? mobileNativeChatSubagentGroupSay(t)('tokens', {
@@ -62,11 +62,14 @@ function Elapsed({
   settledAt: number | null
   counting: boolean
 }): React.JSX.Element {
+  const t = useMobileTranslation()
   const now = useNow(1_000, counting)
   const end = counting ? now : (settledAt ?? now)
   // Keep "3m 21s" together so the wrap point doesn't move as it ticks.
   return (
-    <>{formatNativeChatDuration(Math.max(0, (end - startedAt) / 1000)).replace(/ /g, '\u00a0')}</>
+    <>
+      {formatNativeChatDuration(Math.max(0, (end - startedAt) / 1000), t).replace(/ /g, '\u00a0')}
+    </>
   )
 }
 

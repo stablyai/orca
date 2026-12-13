@@ -5,6 +5,7 @@ import {
   type SearchEngine
 } from '../../../../../shared/browser/navigation/browser-url'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { getBrowserPaneSettingKeywords } from './browser-pane-search'
 import { KagiSessionLinkForm } from './KagiSessionLinkForm'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -25,19 +26,7 @@ export function BrowserSearchEngineSetting({
         'auto.components.settings.BrowserPane.7b225c78f5',
         'Search engine used when typing non-URL text in the address bar.'
       )}
-      keywords={[
-        'browser',
-        'search',
-        'engine',
-        'google',
-        'duckduckgo',
-        'bing',
-        'kagi',
-        'session',
-        'private',
-        'token',
-        'omnibox'
-      ]}
+      keywords={getBrowserPaneSettingKeywords('searchEngine')}
       className="flex items-start justify-between gap-4 py-3"
     >
       <div className="space-y-0.5">

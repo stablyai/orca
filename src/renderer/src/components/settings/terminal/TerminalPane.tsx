@@ -47,11 +47,13 @@ type TerminalPaneProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void
   scrollbackMode: 'preset' | 'custom'
   setScrollbackMode: (mode: 'preset' | 'custom') => void
-  /** Whether PowerShell 7+ (pwsh.exe) is installed on this Windows machine. */
+  /** Whether PowerShell 7+ (pwsh.exe) is installed on the Windows host the shell controls describe. */
   pwshAvailable?: boolean
-  /** Whether Git for Windows bash.exe is installed on this machine. */
+  /** Whether Git for Windows bash.exe is installed on the Windows host the shell controls describe. */
   gitBashAvailable?: boolean
-  /** Whether the active terminal host is Windows, even if the client is not. */
+  /** Whether this computer (on web: the paired server) runs Windows terminals; hides the local POSIX shell control. */
+  isLocalWindowsHost?: boolean
+  /** Whether the scoped Settings host runs Windows terminals; its launches also use the Windows shell controls. */
   isWindowsTerminalHost?: boolean
 }
 
@@ -67,16 +69,18 @@ export function TerminalPane({
   setScrollbackMode,
   pwshAvailable,
   gitBashAvailable = false,
-  isWindowsTerminalHost
+  isLocalWindowsHost,
+  isWindowsTerminalHost = false
 }: TerminalPaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
   const isWindows = isWindowsUserAgent()
-  const showWindowsHostSettings = isWindowsTerminalHost ?? isWindows
+  const showPosixShellSettings = !(isLocalWindowsHost ?? isWindows)
+  const showWindowsShellSettings = !showPosixShellSettings || isWindowsTerminalHost
   const isMac = isMacUserAgent()
   const windowsShell = settings.terminalWindowsShell ?? 'powershell.exe'
   const showWindowsPowerShellImplementation =
-    showWindowsHostSettings && windowsShell === 'powershell.exe'
+    showWindowsShellSettings && windowsShell === 'powershell.exe'
 
   const [shellValidationError, setShellValidationError] = useState<string | null>(null)
   const configuredShell = settings.terminalDefaultShell?.trim() ?? ''
@@ -109,7 +113,7 @@ export function TerminalPane({
   }
 
   const defaultShellSection =
-    !showWindowsHostSettings &&
+    showPosixShellSettings &&
     matchesSettingsSearch(searchQuery, getTerminalDefaultShellSearchEntry(t)) ? (
       <SettingsGroup
         key="default-shell"
@@ -314,12 +318,16 @@ export function TerminalPane({
         <TerminalWindowsAdministratorSection />
       </SettingsGroup>
     ) : null,
-    showWindowsHostSettings &&
+    showWindowsShellSettings &&
     matchesSettingsSearch(searchQuery, getTerminalWindowsShellSearchEntry()) ? (
       <TerminalWindowsShellSection
         key="windows-shell"
         updateSettings={updateSettings}
         windowsShell={windowsShell}
+        usesPwsh={
+          pwshAvailable === true &&
+          settings.terminalWindowsPowerShellImplementation !== 'powershell.exe'
+        }
         gitBashAvailable={gitBashAvailable}
       />
     ) : null,

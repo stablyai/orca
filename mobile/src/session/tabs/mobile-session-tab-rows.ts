@@ -22,6 +22,7 @@ import {
   agentStateLabel,
   type AgentDotState
 } from '../../worktree/agent-lineage/agent-row-display'
+import type { MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { MobileSessionTab } from './mobile-session-tabs'
 
 export type MobileSessionTabGroup = 'needs-you' | 'working' | 'other'
@@ -32,6 +33,8 @@ export type MobileSessionTabSummary = {
   title: string
   /** The agent whose icon marks the tab; null draws the tab kind's icon. */
   agentId: string | null
+  /** The bot's avatar when this tab is its Home chat; replaces `agentId` in the tab mark. */
+  botAvatar?: MobileBotAvatarSource
   dotState: AgentDotState | undefined
   group: MobileSessionTabGroup
   /** The desktop Agents list holds this tab's agent unread; hosts with no verdict never set it. */

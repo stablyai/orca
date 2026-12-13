@@ -10,6 +10,7 @@ import {
   type CodexRestartStatusSummary
 } from '../accounts/codex-restart-status-summary'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 function createCodexRestartStatusSelector() {
   let prevNotices: AppState['codexRestartNoticeByPtyId'] | undefined
@@ -55,7 +56,7 @@ export function CodexRestartStatusPrompt(): React.JSX.Element | null {
   const t = useTranslate()
   const selectStaleCodexStatus = useMemo(() => createCodexRestartStatusSelector(), [])
   const staleCodexStatus = useAppStore(selectStaleCodexStatus)
-  const queuePaneAccountRestarts = useAppStore((s) => s.queuePaneAccountRestarts)
+  const queuePaneAccountRestarts = appStoreActions.queuePaneAccountRestarts
 
   if (staleCodexStatus.staleTabCount === 0) {
     return null

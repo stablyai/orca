@@ -1,3 +1,9 @@
+import {
+  collectRuleTargets,
+  hasForbiddenSegments,
+  isPlainRecord,
+  type PackageSubpathMode
+} from './package-subpath-targets'
 import { createTimedLruCache } from './definition-candidate-ranking'
 import {
   buildEcmascriptCandidatesForBase,
@@ -17,16 +23,9 @@ export type PackageSubpathMatchResult = { matched: boolean; candidates: string[]
 const MAX_PACKAGE_JSON_BYTES = 256 * 1024
 const MAX_ANCESTOR_DEPTH = 64
 const MAX_RULES = 128
-const MAX_TARGETS_PER_RULE = 16
-const MAX_TARGET_LENGTH = 512
-const MAX_WILDCARDS_PER_TARGET = 8
-const MAX_CONDITION_DEPTH = 6
 const MAX_CANDIDATES = 64
 const CACHE_TTL_MS = 30_000
 const DIR_INDEX_SUFFIXES = ['/index.ts', '/index.tsx', '/index.js', '/index.jsx', '/index.d.ts']
-const ACTIVE_CONDITIONS = new Set(['types', 'import', 'browser', 'node', 'require', 'default'])
-const ENCODED_SEP_RE = /%(?:2f|5c)/i
-const DOT_SEGMENT_RE = /^(?:\.|%2e){1,2}$/i
 const NO_MATCH: PackageSubpathMatchResult = { matched: false, candidates: [] }
 
 const pkgCache = createTimedLruCache<PackageSubpathConfig | null>(64, CACHE_TTL_MS)
@@ -41,84 +40,15 @@ export function clearPackageSubpathImportsCache(): void {
   inFlightReads.clear()
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isValidSubpathKey(key: string): boolean {
   return key.startsWith('#') && key !== '#' && !key.startsWith('#/')
-}
-
-function hasForbiddenSegments(text: string): boolean {
-  return (
-    text.includes('\0') ||
-    text.includes('\\') ||
-    ENCODED_SEP_RE.test(text) ||
-    text.split('/').some((seg) => DOT_SEGMENT_RE.test(seg))
-  )
-}
-
-function isSafeLocalTarget(target: string): boolean {
-  return (
-    target.length <= MAX_TARGET_LENGTH &&
-    target.startsWith('./') &&
-    target.split('*').length - 1 <= MAX_WILDCARDS_PER_TARGET &&
-    !hasForbiddenSegments(target.slice(2))
-  )
-}
-
-/** Collects `./` targets in Node condition order; stops array fallbacks on `null` and ignores keys after `default`. */
-function collectLocalTargets(value: unknown, out: string[], depth = 0): boolean {
-  if (value === null) {
-    return true
-  }
-  if (depth > MAX_CONDITION_DEPTH || out.length >= MAX_TARGETS_PER_RULE) {
-    return false
-  }
-  if (typeof value === 'string') {
-    const trimmed = value.trim()
-    if (isSafeLocalTarget(trimmed) && !out.includes(trimmed)) {
-      out.push(trimmed)
-    }
-    return false
-  }
-  if (Array.isArray(value)) {
-    const startLen = out.length
-    for (const item of value) {
-      if (out.length >= MAX_TARGETS_PER_RULE) {
-        break
-      }
-      if (collectLocalTargets(item, out, depth + 1)) {
-        return out.length === startLen
-      }
-    }
-    return value.length === 0
-  }
-  if (isPlainRecord(value)) {
-    const startLen = out.length
-    for (const [key, child] of Object.entries(value)) {
-      if (out.length >= MAX_TARGETS_PER_RULE) {
-        break
-      }
-      if (!ACTIVE_CONDITIONS.has(key)) {
-        continue
-      }
-      const excluded = collectLocalTargets(child, out, depth + 1)
-      if (key === 'default') {
-        return excluded && out.length === startLen
-      }
-      if (excluded && (key === 'import' || key === 'types') && out.length === startLen) {
-        return true
-      }
-    }
-  }
-  return false
 }
 
 /** Parses Node.js `package.json` `"imports"` subpath rules (`#...`) scoped to `pkgDirRel`. */
 export function parsePackageSubpathImportsJson(
   jsonText: string,
-  pkgDirRel = ''
+  pkgDirRel = '',
+  mode: PackageSubpathMode = 'import'
 ): PackageSubpathConfig {
   let parsed: unknown
   try {
@@ -143,8 +73,7 @@ export function parsePackageSubpathImportsJson(
       continue
     }
     const isTrailingSlash = starIdx === -1 && pattern.endsWith('/')
-    const collected: string[] = []
-    collectLocalTargets(rawTarget, collected)
+    const collected = collectRuleTargets(rawTarget, mode)
     const targets = isTrailingSlash
       ? collected.filter((t) => t.endsWith('/')).map((t) => `${t}*`)
       : collected
@@ -255,7 +184,8 @@ export async function loadNearestPackageSubpathImports(
   currentRelativePath: string,
   pathsExist: (filePaths: string[]) => Promise<boolean[]>,
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
-  cacheScopeKey = 'local'
+  cacheScopeKey = 'local',
+  mode: PackageSubpathMode = 'import'
 ): Promise<PackageSubpathConfig | null> {
   const epoch = cacheEpoch
   const norm = normalizePosixUnderRoot(currentRelativePath)
@@ -285,7 +215,7 @@ export async function loadNearestPackageSubpathImports(
   if (pkgDirRel === null) {
     return null
   }
-  const cacheKey = `${cacheScopeKey}\0${worktreePath}\0${pkgDirRel}`
+  const cacheKey = `${cacheScopeKey}\0${worktreePath}\0${pkgDirRel}\0${mode}`
   const cached = pkgCache.get(cacheKey)
   if (cached !== undefined) {
     return cached
@@ -303,7 +233,7 @@ export async function loadNearestPackageSubpathImports(
     .then((data) => {
       const config =
         data && !data.isBinary && data.content.length <= MAX_PACKAGE_JSON_BYTES
-          ? parsePackageSubpathImportsJson(data.content, pkgDirRel)
+          ? parsePackageSubpathImportsJson(data.content, pkgDirRel, mode)
           : null
       if (epoch === cacheEpoch) {
         pkgCache.set(cacheKey, config)

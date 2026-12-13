@@ -41,7 +41,7 @@ export function isDocPreviewSession(candidate: Electron.Session): boolean {
 }
 
 // Block outbound requests that could exfiltrate grant-readable files.
-// Electron 43 DNS-prefetch bypasses these request hooks.
+// DNS prefetch bypasses these hooks; the guest renderer disables it.
 const DOC_PREVIEW_CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
@@ -149,7 +149,7 @@ export function installDocPreviewProtocolHandler(): void {
   if (previewSession.protocol.isProtocolHandled(DOC_PREVIEW_SCHEME)) {
     return
   }
-  // Block network requests beyond CSP; explicit DNS-prefetch bypasses this hook.
+  // Block network requests beyond CSP.
   // Why first: if the block can't be held, previews never get their scheme and stay closed.
   holdBrowserSessionWebRequest(previewSession, 'onBeforeRequest', (details, callback) => {
     callback({ cancel: !isAllowedDocPreviewRequestUrl(details.url) })

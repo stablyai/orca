@@ -4,6 +4,7 @@ import * as fs from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { removeAgyLoginFromAppDataDir } from './agy-login-copy'
+import { AGY_UNIFIED_SESSION_FLAG } from './agy-unified-session'
 import {
   antigravitySessionSlotDir,
   resolveAntigravitySessionSlot,
@@ -51,7 +52,10 @@ export function stripAntigravitySessionSlotDir(slotDir: string): Promise<boolean
       return false
     }
     const hasLoginToken = names.some(
-      (n) => n === AGY_LOGIN_TOKEN_PREFIX || n.startsWith(`${AGY_LOGIN_TOKEN_PREFIX}.`)
+      (n) =>
+        n === AGY_LOGIN_TOKEN_PREFIX ||
+        n === AGY_UNIFIED_SESSION_FLAG ||
+        n.startsWith(`${AGY_LOGIN_TOKEN_PREFIX}.`)
     )
     // Only strip mcp_oauth_tokens.json when linked to canonical; preserve standalone slot-local copies.
     const mcpPath = join(slotDir, MCP_TOKENS_FILE)

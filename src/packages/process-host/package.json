@@ -138,7 +138,7 @@
   },
   "scripts": {
     "build": "tsx --conditions=orca-source scripts/build-dist.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
+    "typecheck": "node ../../../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --project=src/packages/process-host/tsconfig.json --project=src/packages/process-host/tsconfig.test.json",
     "test": "vitest run --config vitest.config.ts"
   },
   "devDependencies": {

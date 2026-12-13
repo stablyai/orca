@@ -37,7 +37,11 @@ vi.mock('../../wsl/filesystem/wsl-mapped-drive-verification', () => ({
 import { registerWslDriveProjectHandlers } from './wsl-drive-project-handlers'
 import { seedWslMappedDriveAnswers } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 
-const store = { getSettings: () => ({}), getProjects: () => [], getRepos: () => [] }
+const store = {
+  getSettings: () => ({}),
+  getProjects: () => [],
+  getRepos: () => []
+}
 const repair = (target?: string) =>
   state.handlers.get('wslDriveProject:repairWorktrees')!(
     {},
@@ -97,5 +101,37 @@ describe('the mapped-drives IPC', () => {
     state.noWsl = false
     await ask()
     expect(state.classify).toHaveBeenCalledWith(['D'])
+  })
+
+  it('asked for known answers only, never starts a classification for an unanswered letter', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration reads only these store methods
+    registerWslDriveProjectHandlers(store as never, {} as never)
+    state.classify.mockClear()
+    const answers = await state.handlers.get('wslDriveProject:mappedDrives')!({}, ['W'], {
+      knownOnly: true
+    })
+    expect(answers).not.toContainEqual(expect.objectContaining({ letter: 'W' }))
+    expect(state.classify).not.toHaveBeenCalled()
+  })
+})
+
+describe('acknowledging "runs on Windows" notices', () => {
+  it('removes only the acknowledged ids from what main holds now', () => {
+    let saved: readonly string[] = ['shown', 'queued-meanwhile']
+    const noticeStore = {
+      getSettings: () => ({ wslRuntimeRetiredNoticeRepoIds: saved }),
+      updateSettings: vi.fn((updates: { wslRuntimeRetiredNoticeRepoIds: readonly string[] }) => {
+        saved = updates.wslRuntimeRetiredNoticeRepoIds
+      })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ack reads and writes only settings
+    registerWslDriveProjectHandlers(noticeStore as never, {} as never)
+    state.handlers.get('wslDriveProject:ackRetiredNotices')!({}, ['shown'])
+    expect(saved).toEqual(['queued-meanwhile'])
+    expect(noticeStore.updateSettings).toHaveBeenCalledWith(
+      { wslRuntimeRetiredNoticeRepoIds: ['queued-meanwhile'] },
+      { notifyListeners: true }
+    )
   })
 })

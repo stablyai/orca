@@ -1,4 +1,4 @@
-import { AlertCircle, Eye, LogIn, RefreshCw, Save, UserPlus } from 'lucide-react'
+import { AlertCircle, LogIn, RefreshCw, Save, UserPlus } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
@@ -10,6 +10,7 @@ import type { AntigravityChatSignInControls } from '../../../provider-accounts/u
 import { AccountCard, AccountCardPlaceholder, AccountCardTag } from '../account-card'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SavedAccountList } from '../provider-account-list'
+import { AntigravityAgySignedInCard } from './AntigravityAgySignedInCard'
 import {
   AntigravitySavedAccountCard,
   type AntigravityAccountRename
@@ -178,7 +179,16 @@ export function AntigravityAgyAccountRows({
     )
   }
   // A running sign-in takes the current login's place; its panel sits under the header.
-  if (!signingIn && state && !state.currentAccount) {
+  if (
+    !signingIn &&
+    state &&
+    !state.currentAccount &&
+    state.agyUnifiedLogin &&
+    state.chatUsesAgy &&
+    !state.chatAgySignedOut
+  ) {
+    cards.push(<AntigravityAgySignedInCard key="current" error={currentError} />)
+  } else if (!signingIn && state && !state.currentAccount) {
     cards.push(
       <AccountCard
         key="signed-out"
@@ -216,30 +226,11 @@ export function AntigravityAgyAccountRows({
     )
   } else if (!signingIn && unread) {
     cards.push(
-      <AccountCard
+      <AntigravityAgySignedInCard
         key="current"
-        title={t('accounts.antigravity.signedInUnread', 'agy is signed in')}
-        detail={
-          currentError ?? (
-            <span className="min-w-0">
-              {t(
-                'accounts.antigravity.unreadDetail',
-                'Show the account to see which one. macOS may ask you to allow keychain access.'
-              )}
-            </span>
-          )
-        }
-        actions={
-          <Button
-            size="xs"
-            variant="ghost-muted"
-            disabled={busy}
-            onClick={() => run('ReadCurrent')}
-          >
-            <Eye />
-            {t('accounts.antigravity.showAccount', 'Show account')}
-          </Button>
-        }
+        error={currentError}
+        busy={busy}
+        onShow={() => run('ReadCurrent')}
       />
     )
   } else if (!signingIn && state?.currentAccount && !state.activeAccountId) {

@@ -334,7 +334,7 @@ export function SkillInstallDialog({
         )}
 
         {!bundleVersion && error ? (
-          <p className="text-xs text-destructive" role="alert">
+          <p className="text-xs text-destructive wrap-anywhere" role="alert">
             {error}
           </p>
         ) : null}

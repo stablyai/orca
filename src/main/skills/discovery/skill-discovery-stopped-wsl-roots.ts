@@ -11,6 +11,7 @@ import {
 } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { stablePathId } from './skill-discovery-classification'
 import type { SkillScanRoot } from './skill-discovery-sources'
+import { skillSourceLabel } from '../../../shared/host-copy/host-copy'
 
 const ALL_SOURCE_KINDS: readonly SkillSourceKind[] = ['home', 'repo', 'bundled', 'plugin']
 
@@ -136,7 +137,7 @@ export async function unavailableWhileWslDistroStopped(
 export function stoppedPluginRoot(cwd: string): SkillScanRoot {
   return {
     id: `plugin-unavailable-${stablePathId(cwd)}`,
-    label: 'Claude plugins',
+    ...skillSourceLabel('skillSourceClaudePlugins'),
     path: cwd,
     sourceKind: 'plugin',
     providers: ['claude'],

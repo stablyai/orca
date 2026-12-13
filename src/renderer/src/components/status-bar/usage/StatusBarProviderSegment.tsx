@@ -268,7 +268,8 @@ export function ProviderSegment({
     countdownActive
   )
   const activeNow = countdownActive ? now : undefined
-  const sections = getStatusBarUsageSections(p, mode, t, activeNow)
+  // Why: measuring copies have no clock, so they measure the widest form a lifting block returns to.
+  const sections = getStatusBarUsageSections(p, mode, t, activeNow, !measuring)
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
 
   const compactBar = barMode === 'compact'

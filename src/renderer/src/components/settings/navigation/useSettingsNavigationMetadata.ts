@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -89,12 +89,14 @@ export function buildSettingsNavigationMetadata(
   }: Partial<Omit<SettingsNavigationBuildOptions, 'optInOnlyExperiments'>> &
     Pick<SettingsNavigationBuildOptions, 'isMac' | 'isWindows' | 'isWebClient' | 'repos'> & {
       showAgentDashboardExperiment?: boolean
+      /** Whether the default host Settings describes runs Windows terminals. */
+      isWindowsTerminalHost?: boolean
       isRexTerminalHost?: boolean
     },
   t?: Translate
 ): SettingsNavSection[] {
   const terminalPaneSearchEntries = getTerminalPaneSearchEntries(
-    { isWindows, isWindowsTerminalHost, isMac, isRexTerminalHost },
+    { isWindows, isLocalWindowsHost, isWindowsTerminalHost, isMac, isRexTerminalHost },
     t
   )
   const runtimeEnvironmentsSearchEntry = isWebClient
@@ -104,7 +106,6 @@ export function buildSettingsNavigationMetadata(
     isMac,
     isWindows,
     isLocalWindowsHost,
-    isWindowsTerminalHost,
     isWebClient,
     botsEnabled,
     hostQueuesMessages,

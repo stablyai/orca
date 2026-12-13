@@ -630,9 +630,19 @@
       "reason": "理由: ",
       "denyAndSend": "拒否して送信",
       "sendAndKeepPlanning": "送信してプランを続行",
-      "declineWords": "または {{agent}} に別の指示を入力…",
+      "declineWords": "代わりに {{agent}} へ指示…",
       "declineWordsPlan": "または {{agent}} に変更内容を入力…",
-      "declineWordsHint": "メモは「{{option}}」と一緒に送信されます"
+      "declineWordsHint": "メモは「{{option}}」と一緒に送信されます",
+      "runCommandTitle": "このコマンドを実行しますか？",
+      "allowForSession": "このセッションで許可",
+      "denyAndStop": "拒否して停止",
+      "showAll": "すべて表示",
+      "showMore": "もっと見る",
+      "showLess": "折りたたむ",
+      "showMoreReason": "理由の全文を表示",
+      "showLessReason": "理由を折りたたむ",
+      "declineWordsLabel": "拒否して {{agent}} に別の指示を送る",
+      "declineWordsPlanLabel": "計画を続けて {{agent}} に変更内容を伝える"
     },
     "promptCard": {
       "queueLabel": "待機中の {{total}} 件のうち {{position}} 番目",
@@ -2446,6 +2456,7 @@
     "setup": {
       "alreadyActive": "コンピュータまたは別のスマートフォンで、すでにディクテーションを使用中です。複数のデバイスから同時にディクテーションするには、コンピュータの Orca をアップデートしてください。",
       "cloudModelNeedsKey": "OpenAI キーが必要",
+      "openAiCompatibleLabel": "OpenAI 互換",
       "inUseNeedsUpdate": "別のデバイスで、すでにディクテーションを使用中です。両方のデバイスでディクテーションするには、{{update}}。",
       "deleteFailed": "モデルの削除に失敗しました。",
       "desktopUpdateRequired": "モバイルの音声設定を使用するには、ペアリング済みのデスクトップの Orca アプリを更新してください。",
@@ -2900,6 +2911,7 @@
       "failedPolicy": "この更新は更新ポリシーで許可されていません。",
       "failedServerPolicy": "このサーバーの管理者が設定したポリシーにより、この更新は許可されていません。",
       "failedVersionMismatch": "ダウンロードした更新がインストール前に変更されました。再試行する前にもう一度確認してください。",
+      "failedRuntimeChanged": "確認後に Orca が再起動しました。再試行する前にもう一度確認してください。",
       "failedGone": "コンピュータはこのアップデートを提供しなくなりました。",
       "failedDownload": "ダウンロードが中断されました。",
       "failedTimeout": "更新について、コンピュータからの応答がなくなりました。",
@@ -4008,6 +4020,7 @@
       "showMoreHint": "メッセージ全体を表示します。"
     },
     "queuedMessageCardRow": {
+      "automation": "オートメーション",
       "images_one": "画像 {{count}} 枚",
       "images_other": "画像 {{count}} 枚",
       "moreActions": "その他の操作",
@@ -4691,8 +4704,12 @@
       "troubleshooting": "トラブルシューティング",
       "voice": "音声"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Agent セッションをチャットで開く"
+    "defaultAgentView": {
+      "title": "Agent の既定の表示",
+      "chat": "チャット UI",
+      "tui": "TUI",
+      "chatDescription": "整形されたメッセージやコードを読む。",
+      "tuiDescription": "ターミナルで Agent を操作する。"
     },
     "menuScreen": {
       "privacyPolicy": "プライバシーポリシー",
@@ -6454,6 +6471,7 @@
       "botFolderMissing": "ボットのフォルダーは利用できなくなりました。",
       "botPaused": "{{bot}} は一時停止中のため、Orca はこの実行をスキップしました。",
       "earlierRunQueued": "以前のスケジュール実行がまだ開始待ちだったため、Orca はこの実行をスキップしました。",
+      "sessionBusy": "セッションが使用中",
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
       "chatDidNotTakeRun": "Agent のチャットが {{seconds}} 秒以内にこの実行を受け取りませんでした。",
@@ -6581,7 +6599,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "{{server}} から使用状況なし",
-            "remoteOwnerNotConfigured": "{{server}} では未構成",
+            "remoteOwnerNotConfigured": "未設定",
             "claudeUnknownOnHost": "{{server}} から Claude の使用状況を取得できません。そこでサインインしていないか、API キー課金を使用している可能性があります。",
             "remoteOwnerSignInSavedHere": "サインイン情報はこのコンピュータにのみ保存されています。",
             "f8b8dbed85": "使用量を取得できません",
@@ -6893,8 +6911,6 @@
       "folder": "フォルダー",
       "copyPath": "パスをコピー",
       "pathCopied": "パスをコピーしました",
-      "tidyNightLine": "毎晩 3 時以降",
-      "tidyWeekLine": "週 1 回、3 時以降",
       "withAccess": "{{service}}: アクセスできる人 {{people}}",
       "requests_one": "リクエスト {{count}} 件",
       "requests_other": "リクエスト {{count}} 件",
@@ -6927,7 +6943,9 @@
       "deleteDetailNoPath": "ソウルとメモリーを含むフォルダーは {{host}} に残ります。",
       "backToAgent": "Agent とモデルに戻る",
       "useChatDefaults": "チャットのデフォルトを使用",
-      "memoryFiles_one": "{{count}} 個のファイル"
+      "memoryFiles_one": "{{count}} 個のファイル",
+      "tidyEveryDayLine": "毎日 {{time}} 以降",
+      "tidyEveryWeekLine": "7 日ごと {{time}} 以降"
     },
     "newHomeChat": {
       "action": "新規ホームチャット",
@@ -7016,7 +7034,12 @@
         "workingCount_other": "実行中 {{count}} 件",
         "filterBot": "ボット",
         "needsYouCount": "{{count}} 件が対応待ち",
-        "workingCount": "実行中 {{count}} 件"
+        "workingCount": "実行中 {{count}} 件",
+        "filterShow": "表示する項目の範囲",
+        "filterEverywhere": "すべての場所",
+        "allClearInGroup": "{{group}} に対応が必要な項目はありません",
+        "showEverywhere": "すべての場所を表示",
+        "sourceBotSettings": "ボット設定"
       },
       "closeThread": "スレッドを閉じる",
       "closedThreads": "閉じたスレッド",
@@ -7498,12 +7521,8 @@
       "nowFailed": "整理を開始できませんでした。もう一度お試しください。",
       "undoSuperseded": "この整理の後にメモリーが変更されたため、そのままにしました。",
       "undoFailed": "整理を元に戻せませんでした。",
-      "everyNight": "毎晩",
-      "everyWeek": "週 1 回",
       "title": "メモリーのメンテナンス",
-      "on": "夜間にメモリーを整理",
       "turnedOff": "整理が 10 回連続で失敗したため、オフにしました。",
-      "every": "頻度",
       "lastTidied": "前回の整理",
       "never": "まだ",
       "tidying": "整理中…",
@@ -7521,12 +7540,20 @@
       "summaryTitle": "前回の整理",
       "undoStale": "この整理の後に別の整理が実行されました。元に戻す前に、そちらを確認してください。",
       "backToTidyUp": "メモリーのメンテナンスに戻る",
-      "footerShort": "メモリーファイルのみを変更します。Agent のプランを使います。",
       "undoNoteShort": "MEMORY.md をこの整理の前の状態に戻します。",
       "merged_one": "重複する {{count}} 行を統合しました",
       "filed_one": "{{count}} 行を memory/{{topic}}.md に整理しました",
       "moved_one": "古い {{count}} 行をアーカイブに移動しました",
-      "readChats_one": "{{count}} 件のチャットを読み取りました"
+      "readChats_one": "{{count}} 件のチャットを読み取りました",
+      "everyDay": "毎日",
+      "everySevenDays": "7 日ごと",
+      "everyDayAfter": "毎日 {{time}} 以降",
+      "everySevenDaysAfter": "7 日ごと {{time}} 以降",
+      "usesComputerClock": "コンピュータの時計を使用します。",
+      "onLabel": "メモリーを整理",
+      "schedule": "スケジュール",
+      "repeat": "繰り返し",
+      "runAfter": "実行時刻"
     },
     "items": {
       "chat": {
@@ -8714,7 +8741,9 @@
         "off": "オフ",
         "suggested": "提案 · {{when}}",
         "memoryIndex": "メモリーのインデックス（共有メモを含む）",
-        "flagIn": "{{flag}}: {{where}}"
+        "flagIn": "{{flag}}: {{where}}",
+        "files_one": "{{count}} 個のファイル",
+        "files_other": "{{count}} 個のファイル"
       },
       "lines": "{{count}} 行",
       "backToSharing": "共有に戻る",

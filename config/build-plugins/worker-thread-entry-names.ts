@@ -6,6 +6,7 @@ export const WORKER_THREAD_ENTRY_NAMES = [
   'rex-snapshot-worker-entry',
   'foreign-sqlite-reader-entry',
   'agent-identity-worker-entry',
+  'imessage-worker-entry',
   'bots-db-worker-entry',
   'orchestration-reader-entry',
   'session-search-worker-entry',

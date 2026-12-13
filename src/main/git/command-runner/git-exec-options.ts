@@ -10,6 +10,8 @@ export type GitExecOptions = {
   /** Retain the output tail and accept exit-0 commands whose stdout/stderr exceeds maxBuffer. */
   allowTruncatedOutput?: boolean
   timeout?: number
+  /** Disable child timeout (`timeoutMs: null`) for admitted lock owners using `terminationBarrier`. */
+  noTimeout?: true
   /** Overrides only the default read deadline in tests; explicit timeout still wins. */
   timeoutMsForTest?: number
   stdin?: string

@@ -68,7 +68,7 @@ export function getExplorerDisplayDepth(
   displayRootPath: string | null
 ): number {
   const relative = displayRootPath ? getRelativePathInsideRoot(displayRootPath, worktreePath) : null
-  return relative ? splitPathSegments(relative).length : 0
+  return relative ? splitPathSegments(relative, worktreePath).length : 0
 }
 
 /** Includes the displayed root for loading and refresh without persisting it as a user-expanded folder. */
