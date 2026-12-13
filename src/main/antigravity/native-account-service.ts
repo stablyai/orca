@@ -325,7 +325,8 @@ export class AntigravityAccountService {
       orderedAntigravityVault(vault, this.accountSwitchingEnabled()),
       login,
       Boolean(this.launchRestore),
-      this.now()
+      this.now(),
+      this.backend.parse
     )
 
   private readonly serialize = <T>(operation: () => Promise<T>, mayPrompt = true): Promise<T> => {

@@ -17,7 +17,7 @@ import {
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { ClaudeOAuthUsageSetting } from './claude/claude-oauth-usage-setting'
 import { RunningSessionSwitchSetting } from './running-session-switch-setting'
-import { CodexSwitchPreviewRow } from './codex/codex-switch-preview-row'
+import { ManagedSwitchPreviews } from './managed-switch-previews'
 import {
   claudeAccountSwitchCopy,
   antigravityAccountSwitchCopy
@@ -52,10 +52,10 @@ export function AccountSwitchingBehavior({
     <SettingsGroup>
       <AutomaticAccountSwitchingSetting label={title} switching={automaticSwitching} />
       {automaticSwitching.pausedAccounts &&
-        model.codexAccountsLoaded &&
+        (model.codexAccountsLoaded || model.claudeAccountsLoaded) &&
         !model.isRemoteAccountScope &&
         model.accountRuntime.runtime === 'host' && (
-          <CodexSwitchPreviewRow {...model} pausedAccounts={automaticSwitching.pausedAccounts} />
+          <ManagedSwitchPreviews model={model} pausedAccounts={automaticSwitching.pausedAccounts} />
         )}
     </SettingsGroup>
   )

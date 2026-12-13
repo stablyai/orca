@@ -154,8 +154,8 @@ export function AutomaticAccountSwitchingSetting({
                   'Drag saved accounts into priority order. Paused accounts stay available for manual switching.'
                 )
               : t(
-                  'accounts.directory.auto',
-                  'Try the next eligible account when a usage limit is reached.'
+                  'accounts.directory.autoSameProvider',
+                  'Try the next eligible account for the same provider when a usage limit is reached.'
                 )
           }
           ariaLabel={label}

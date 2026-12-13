@@ -1,3 +1,4 @@
+import type { AccountSwitchSkipReason } from '../account-switch-preview'
 import type { ClaudeHostRunningSessionsMove } from '../managed-account-types'
 
 /** Long enough to answer the macOS keychain's access or unlock dialog, which reading agy's login
@@ -40,6 +41,11 @@ export type AntigravityAccountState = {
     cannotRefresh?: true
   } | null
   selectedAccountId: string | null
+  /** Cached eligibility of saved accounts, computed by the host without checking live login or quota. */
+  automaticSwitchSkipped?: Record<
+    string,
+    Extract<AccountSwitchSkipReason, 'same-login' | 'signed-out'>
+  >
   /** New agy launches put the selected account back when another saved one took agy's login.
    *  Absent from older hosts, Windows and WSL, where a moved login stays as it is. */
   restoresSelectionAtLaunch?: true

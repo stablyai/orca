@@ -4,7 +4,10 @@ import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/ra
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { AutomaticAccountSwitchingSetting } from '../providers/AutomaticAccountSwitchingSetting'
-import { CodexSwitchPreviewRow } from './codex-switch-preview-row'
+import { AccountSwitchPreviewRow } from '../account-switch-preview-row'
+import { AntigravitySwitchPreviews } from '../providers/antigravity-switch-previews'
+import { previewCodexAccountSwitch } from '../../../../../../shared/agent-accounts/codex/codex-switch-preview'
+import { previewManagedAccountSwitch } from '../../../../../../shared/agent-accounts/managed-account-switch-preview'
 
 const now = Date.now()
 
@@ -51,15 +54,58 @@ function PreviewFixture({
           switching={{ enabled: true, save: async () => {} }}
         />
         {!before && (
-          <CodexSwitchPreviewRow
-            settings={settings}
-            accountOrder={{ value: { codex: ids } }}
-            codexAccountUsage={indexAccountUsageObservations(null, [
-              { accountId: 'spent', rateLimits: spent }
-            ])}
-            activeCodexAccountId="current"
-            pausedAccounts={{ isPaused: (_provider, id) => id === 'paused', toggle: () => {} }}
-          />
+          <>
+            <AccountSwitchPreviewRow
+              label="Codex switch preview"
+              preview={previewCodexAccountSwitch({
+                accounts: settings.codexManagedAccounts,
+                order: ids,
+                activeId: 'current',
+                cooldowns: settings.accountCooldowns?.codex,
+                observations: indexAccountUsageObservations(null, [
+                  { accountId: 'spent', rateLimits: spent }
+                ]),
+                isPaused: (id) => id === 'paused',
+                now
+              })}
+              name={(id) => (id === 'backup' ? 'Personal' : `${id}@example.test`)}
+            />
+            <AccountSwitchPreviewRow
+              label="Claude switch preview"
+              preview={previewManagedAccountSwitch({
+                accounts: settings.codexManagedAccounts.map((account) => ({
+                  ...account,
+                  host: true
+                })),
+                order: ids,
+                activeId: 'current',
+                cooldowns: { paused: now + 60 * 60_000 },
+                observations: indexAccountUsageObservations<ProviderRateLimits>(null, null),
+                isPaused: () => false,
+                now
+              })}
+              name={(id) => `claude-${id}@example.test`}
+            />
+            <AntigravitySwitchPreviews
+              state={{
+                accounts: ids.map((id) => ({
+                  id,
+                  email: `agy-${id}@example.test`,
+                  subject: id,
+                  authMethod: 'google',
+                  createdAt: now,
+                  updatedAt: now
+                })),
+                currentAccount: null,
+                activeAccountId: 'current',
+                selectedAccountId: 'current',
+                automaticSwitchSkipped: { spent: 'same-login' }
+              }}
+              readings={new Map()}
+              cooldowns={{ 'paused:gemini': now + 60 * 60_000 }}
+              pausedAccounts={{ isPaused: () => false, toggle: () => {} }}
+            />
+          </>
         )}
       </SettingsGroup>
     </div>

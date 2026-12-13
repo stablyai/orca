@@ -135,16 +135,16 @@ export function AccountsPane({
   })
   const claudeSectionShown = matchesSettingsSearch(searchQuery, getAccountsClaudeSearchEntries())
   const codexSectionShown = matchesSettingsSearch(searchQuery, getAccountsCodexSearchEntries())
+  const observesSwitchPreview =
+    automaticSwitching?.enabled === true &&
+    !isRemoteAccountScope &&
+    accountRuntime.runtime === 'host'
   const { claudeAccountUsage, codexAccountUsage } = useObservedAccountUsage({
     isRemoteAccountScope,
     ownerUsage: remoteRateLimits,
     localTargetUsage: roster.localTargetUsage,
-    claudeShown: claudeSectionShown,
-    codexShown:
-      codexSectionShown ||
-      (automaticSwitching?.enabled === true &&
-        !isRemoteAccountScope &&
-        accountRuntime.runtime === 'host')
+    claudeShown: claudeSectionShown || observesSwitchPreview,
+    codexShown: codexSectionShown || observesSwitchPreview
   })
   // This desktop's names change with its settings, e.g. a rename in another window.
   const localNames = isRemoteAccountScope ? undefined : settings.managedAccountDisplayNames
