@@ -730,26 +730,6 @@
     "count": 9
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal/platform/TerminalMacKeyboardSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 22
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/terminal/TerminalAdvancedSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 18
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/terminal/TerminalInteractionSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 56
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/terminal/TerminalPredictiveEchoSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 15
-  },
-  {
     "filePath": "src/renderer/src/components/settings/updates/AutomaticUpdatesSetting.tsx",
     "kind": "jsx-attribute:keywords",
     "count": 8

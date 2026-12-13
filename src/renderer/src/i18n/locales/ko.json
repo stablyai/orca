@@ -24367,7 +24367,8 @@
           "picture": "사진",
           "drop": "드롭",
           "accessibility": "접근성",
-          "washedOut": "흐릿한"
+          "washedOut": "흐릿한",
+          "fastScroll": "빠른 스크롤"
         },
         "claudeCodeThemeSync": {
           "description": "이 컴퓨터의 Claude Code는 Orca 밖에서 실행할 때도 터미널 색상을 사용하고 테마 변경을 실시간으로 따라갑니다. 끄면 이전 Claude Code 테마로 복원됩니다. Claude Code에서 테마를 직접 고르면 동기화가 중단됩니다.",
