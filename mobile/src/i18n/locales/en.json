@@ -83,7 +83,6 @@
       "updateAvailable": "Update available"
     },
     "nativeChatSettingsScreen": {
-      "openInChat": "Open agent sessions in chat",
       "composerUsageHeading": "COMPOSER USAGE",
       "composerUsageDescription": "Chat and agent terminal composers show your agent plan as used or left. Tap the meter for every window, reset times and pace.",
       "railRingsDuringChats": "Show usage rings in the side rail during chats",

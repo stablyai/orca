@@ -38,7 +38,6 @@ import {
   type MobileSessionTabStop
 } from './MobileSessionTabStopConfirm'
 import {
-import {
   SIDEBAR_PEEK,
   type MobileSessionSidebar as SidebarState
 } from './use-mobile-session-sidebar'
