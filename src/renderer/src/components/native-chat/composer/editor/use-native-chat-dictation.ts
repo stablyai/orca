@@ -1,10 +1,9 @@
-import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useState, type RefObject } from 'react'
 import { useAppStore } from '../../../../store/index'
 import { dispatchDictationControl } from '../../../dictation/dictation-control-events'
 
 export function useNativeChatDictation(
-  textareaRef: RefObject<NativeChatComposerInput | null>,
+  textareaRef: RefObject<Pick<HTMLElement, 'focus'> | null>,
   disabled: boolean
 ): {
   dictationDisabled: boolean
@@ -26,6 +25,8 @@ export function useNativeChatDictation(
   const focusForDictation = useCallback(() => textareaRef.current?.focus(), [textareaRef])
   const toggleDictation = useCallback(() => {
     if (isDictating) {
+      // A focused-field target takes the late transcript only while it still holds focus.
+      focusForDictation()
       dispatchDictationControl('stop')
     } else if (!dictationDisabled) {
       focusForDictation()

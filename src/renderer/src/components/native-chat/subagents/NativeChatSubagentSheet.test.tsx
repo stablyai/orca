@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
 import { NativeChatQuestionCard } from '../prompts/NativeChatQuestionCard'
 import {
@@ -34,23 +35,25 @@ function Pane({
 }) {
   const open = useNativeChatOpenSubagent(PANE)
   return (
-    <div data-native-chat-root className="relative">
-      <NativeChatSubagentSheetLayer paneKey={PANE} sessionKey="session">
-        {open ? (
-          <NativeChatSubagentSheet
-            paneKey={PANE}
-            agentId={open.agentId}
-            titleId="sheet-title"
-            onClose={() => openNativeChatSubagent(PANE, null)}
-          >
-            <h2 id="sheet-title">Map streamed page RPC</h2>
-          </NativeChatSubagentSheet>
-        ) : null}
-        <NativeChatSubagentSheetPromptSlot agentId={promptAgentId ?? undefined}>
-          {children}
-        </NativeChatSubagentSheetPromptSlot>
-      </NativeChatSubagentSheetLayer>
-    </div>
+    <TooltipProvider>
+      <div data-native-chat-root className="relative">
+        <NativeChatSubagentSheetLayer paneKey={PANE} sessionKey="session">
+          {open ? (
+            <NativeChatSubagentSheet
+              paneKey={PANE}
+              agentId={open.agentId}
+              titleId="sheet-title"
+              onClose={() => openNativeChatSubagent(PANE, null)}
+            >
+              <h2 id="sheet-title">Map streamed page RPC</h2>
+            </NativeChatSubagentSheet>
+          ) : null}
+          <NativeChatSubagentSheetPromptSlot agentId={promptAgentId ?? undefined}>
+            {children}
+          </NativeChatSubagentSheetPromptSlot>
+        </NativeChatSubagentSheetLayer>
+      </div>
+    </TooltipProvider>
   )
 }
 
