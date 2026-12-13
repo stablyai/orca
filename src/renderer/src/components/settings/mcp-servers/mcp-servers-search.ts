@@ -1,5 +1,4 @@
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { searchKeywordTranslator } from '../search/settings-search-keywords'
 
@@ -14,8 +13,8 @@ export function getMcpServersButtonEntry(t: Translate): SettingsSearchEntry {
 }
 
 export function getMcpServersPaneSearchEntries(
-  t: Translate = translate,
-  showDesktopOnlySettings = true
+  t: Translate,
+  showDesktopOnlySettings: boolean
 ): SettingsSearchEntry[] {
   const translateSearchKeyword = searchKeywordTranslator(t)
   const entries: SettingsSearchEntry[] = [

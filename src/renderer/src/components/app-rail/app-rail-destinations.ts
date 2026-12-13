@@ -78,8 +78,12 @@ export function shownRailDestinationsFromKey(key: string): AppRailDestinationId[
   return APP_RAIL_DESTINATION_IDS.filter((id) => shown.includes(id))
 }
 
-export const selectCurrentRailDestination = (s: AppState): AppRailDestinationId | null =>
-  isRailDestinationId(s.activeView) ? s.activeView : null
+export function selectCurrentRailDestination(s: AppState): AppRailDestinationId | null {
+  if (s.activeView === 'settings' && s.mcpServersSettingsActive) {
+    return 'mcp-servers'
+  }
+  return isRailDestinationId(s.activeView) ? s.activeView : null
+}
 
 /**
  * Open a rail destination. From Settings this runs only after its discard check approves, and Settings closes first so
@@ -87,6 +91,9 @@ export const selectCurrentRailDestination = (s: AppState): AppRailDestinationId 
  * destination is left as it is: re-opening would reset its page state.
  */
 export function activateRailDestination(id: AppRailDestinationId): void {
+  if (selectCurrentRailDestination(useAppStore.getState()) === id) {
+    return
+  }
   navigateFromRail(() => {
     if (useAppStore.getState().activeView === 'settings') {
       useAppStore.getState().closeSettingsPage()

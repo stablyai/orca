@@ -427,7 +427,7 @@ export function AppRail({
           <AppRailAccountMenu
             help={help}
             milestones={milestones}
-            settingsActive={settingsActive}
+            settingsActive={settingsActive && !shownCurrentDestination}
             onOpenSettings={openSettings}
             tabStop={tabStopItem === 'account'}
           />
