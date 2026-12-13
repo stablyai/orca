@@ -9,6 +9,7 @@ export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
   'wsl-transcript-fs-process-entry',
   'foreign-sqlite-reader-entry',
   'agent-identity-worker-entry',
+  'imessage-worker-entry',
   'bots-db-worker-entry',
   'orchestration-reader-entry',
   'session-search-worker-entry',
@@ -63,6 +64,7 @@ export const SESSION_SCANNER_WORKER_ENTRY_NAMES = [
 // Isolate Zod-free unpacked/packed workers from mega CLI/daemon/worker startup bundles
 // so each V8 isolate stays small instead of loading ~4.5 MB of unrelated modules (~35 MB V8 heap).
 export const ZOD_FREE_WORKER_ENTRY_NAMES = [
+  'imessage-worker-entry',
   'agent-identity-worker-entry',
   'orchestration-reader-entry',
   'worktree-catalog-worker-entry',

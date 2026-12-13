@@ -1,18 +1,35 @@
 import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
+import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStore } from '../../../store/index'
 import {
-  AccountUsageGauge,
+  AccountUsageNotChecked,
   AccountUsageReading,
   AccountUsageUnavailable,
   isClaudeAccountNotChecked
 } from '../../status-bar/accounts/AccountUsageGauge'
 import { CodexResetActionButton } from '../../status-bar/accounts/CodexResetCredits'
 import { canOfferReset, needsUsageRefresh } from '../../status-bar/usage/usage-row-actions'
+import {
+  getUsageHeadlineSection,
+  shortUsageLabel,
+  type UsageSection,
+  usedSections
+} from '../../status-bar/usage/usage-headline-sections'
+import { formatBalanceOnlyLabel } from '../../status-bar/usage/format-compact-extra-usage'
+import { UsageBar } from '../../status-bar/usage/usage-meter'
+import { getUsageHealthTone } from '../../status-bar/usage/usage-health-tone'
+import { formatUsagePercentageLabel } from '../../status-bar/usage/usage-percentage-label'
+import { getUsageRosterRowState } from '../../status-bar/usage/usage-roster-row-state'
+import { ProviderPanel } from '../../status-bar/usage/provider-usage-panel'
+import { UsageUnitLabel } from '../../status-bar/usage/usage-unit-label'
+import { validResetAt } from '../../status-bar/usage/usage-reset-caption'
 import { AccountRowActionButton } from './provider-account-list'
 
 const MAX_TIMEOUT_MS = 2_147_483_647
@@ -92,6 +109,141 @@ export function canOfferAccountReset({
   )
 }
 
+function useUsageDisplay(): ReturnType<typeof normalizeUsagePercentageDisplay> {
+  return normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
+}
+
+export function AccountUsageDetails({
+  limits
+}: {
+  limits: ProviderRateLimits | null
+}): React.JSX.Element {
+  const display = useUsageDisplay()
+  return (
+    <ProviderPanel
+      p={limits}
+      usagePercentageDisplay={display}
+      headerAction={<UsageUnitLabel display={display} />}
+    />
+  )
+}
+
+export function AccountUsageSummary({
+  limits,
+  refreshing = false
+}: {
+  limits: ProviderRateLimits | null
+  refreshing?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const display = useUsageDisplay()
+  const headline = limits && getUsageHeadlineSection(limits, t)
+  if (!headline || !limits || !Number.isFinite(headline.window.usedPercent)) {
+    if (limits && usedSections(limits, t).length > 0) {
+      return <AccountUsageNotChecked />
+    }
+    if (limits && isClaudeAccountNotChecked(limits)) {
+      return (
+        <AccountUsageUnavailable
+          reason={t(
+            'auto.components.status.bar.tooltip.claude.waiting.label',
+            'Updates when Claude runs'
+          )}
+        />
+      )
+    }
+    const balance = limits && limits.status !== 'error' && formatBalanceOnlyLabel(limits, t)
+    const state = limits && getUsageRosterRowState(limits, false, t)
+    return (
+      <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+        {balance ||
+          state?.statusLabel ||
+          t('auto.components.status.bar.UsageRosterPanel.noUsageData', 'No usage data')}
+      </span>
+    )
+  }
+  const windows =
+    limits.weekly && limits.session
+      ? [
+          { window: limits.weekly, label: '' },
+          { window: limits.session, label: '' }
+        ]
+      : [headline]
+  return (
+    <span
+      className={cn(
+        'inline-flex w-48 max-w-full min-w-0 flex-col gap-1 text-xs tabular-nums @max-[340px]/providers:w-full',
+        refreshing && 'motion-safe:animate-pulse'
+      )}
+    >
+      {windows.map((section) => (
+        <AccountLimit
+          key={section.window === limits.weekly ? 'weekly' : 'primary'}
+          limits={limits}
+          section={section}
+          display={display}
+        />
+      ))}
+    </span>
+  )
+}
+
+function AccountLimit({
+  limits,
+  section,
+  display
+}: {
+  limits: ProviderRateLimits
+  section: UsageSection
+  display: ReturnType<typeof useUsageDisplay>
+}) {
+  const t = useTranslate()
+  const { usedPercent, resetsAt } = section.window
+  const reset = validResetAt(resetsAt)
+  const elapsed = useNowSnapshot(
+    1_000,
+    (now) => reset !== null && reset <= now,
+    reset !== null && usedPercent > 0
+  )
+  const stale =
+    limits.status === 'error' || !Number.isFinite(usedPercent) || (elapsed && usedPercent > 0)
+  const tone = getUsageHealthTone(usedPercent)
+  const period =
+    section.window === limits.weekly
+      ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
+      : shortUsageLabel(limits, section, false, t)
+  return (
+    <span className="grid min-w-0 grid-cols-[minmax(2.75rem,auto)_minmax(1rem,1fr)_minmax(4rem,auto)] items-center gap-1.5 text-left">
+      <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{period}</span>
+      {stale ? (
+        <span className="col-span-2 text-right text-status-warning-foreground">
+          {t('resourceManager.stale', 'Stale')}
+        </span>
+      ) : (
+        <>
+          <UsageBar
+            usedPercent={usedPercent}
+            display={display}
+            tone="health"
+            className="h-1 w-full motion-reduce:[&>span]:transition-none"
+            trackClassName="bg-foreground/10"
+          />
+          <span
+            className={cn(
+              'text-right font-medium [overflow-wrap:anywhere]',
+              tone === 'healthy' && 'text-foreground',
+              tone === 'warning' && 'text-status-warning-foreground',
+              tone === 'urgent' && 'text-destructive'
+            )}
+          >
+            {formatUsagePercentageLabel(usedPercent, display, t)}
+          </span>
+        </>
+      )}
+    </span>
+  )
+}
+
 export function AccountCardUsage({
   provider,
   reading,
@@ -141,21 +293,19 @@ export function AccountCardUsage({
   const readInFlight = isRefreshing || accountReadInFlight
   const lapsedWhileReading =
     unreadAccountId !== undefined && readInFlight && isClaudeAccountNotChecked(reading)
-  const gauge =
+  const summary =
     reading && !lapsedWhileReading ? (
-      <AccountUsageGauge
+      <AccountUsageSummary
         limits={reading}
-        isFetching={isRefreshing || reading.status === 'fetching'}
+        refreshing={isRefreshing || reading.status === 'fetching'}
       />
-    ) : unreadAccountId === undefined ? null : readInFlight ? (
+    ) : readInFlight ? (
       <AccountUsageReading />
+    ) : unreadAccountId === undefined ? (
+      <AccountUsageSummary limits={null} />
     ) : (
       <AccountUsageUnavailable />
     )
-
-  if (!showReset && !showRefresh && !gauge) {
-    return null
-  }
 
   const refreshLabel = t(
     'auto.components.status.bar.UsageRosterPanel.refreshProvider',
@@ -187,7 +337,7 @@ export function AccountCardUsage({
           }}
         />
       ) : null}
-      {gauge}
+      {summary}
     </>
   )
 }
