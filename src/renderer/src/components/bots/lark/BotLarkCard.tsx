@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react'
+import React, { Suspense, useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { LarkIcon } from '@/components/icons/LarkIcon'
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,7 @@ import { larkMembersOf, type Bot, type BotLarkApp } from '../../../../../shared/
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AttentionDot } from '../AttentionDot'
+import { copyConnectorDiagnostics } from '../bot-connector-diagnostics-copy'
 import { BotConnectorSection } from '../bot-connector-people'
 import type { BotConnectorTitle } from '../bot-connector-titles'
 import { BotConnectorRow } from '../BotConnectorRow'
@@ -22,9 +24,38 @@ import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
-import { formatLarkPairingCommand, larkAppSettingsUrl } from './lark-setup-step'
+import { formatLarkPairingCommand, larkAppDisplayName, larkAppSettingsUrl } from './lark-setup-step'
+
+const BotLarkSetupDialog = lazyWithRetry(() =>
+  import('./BotLarkSetupDialog').then((module) => ({ default: module.BotLarkSetupDialog }))
+)
 
 const LARK = { id: 'lark', Icon: LarkIcon } as const
+
+function LarkCardCallout({
+  title,
+  action,
+  spaced,
+  children
+}: {
+  title: string
+  action?: React.ReactNode
+  spaced?: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div
+      className={`mb-3 ${spaced ? 'space-y-2' : 'space-y-1.5'} rounded-lg border border-border bg-card p-3`}
+    >
+      <div className="flex items-center gap-2">
+        <AttentionDot />
+        <p className="min-w-0 flex-1 text-xs font-medium text-foreground">{title}</p>
+        {action}
+      </div>
+      {children}
+    </div>
+  )
+}
 
 async function withBusy(
   setBusy: (busy: boolean) => void,
@@ -54,14 +85,14 @@ export function BotLarkCard({
   const view = useBotLark(bot.hostId)
   const face = larkCardFace(app, view)
   const [checkingApproval, setCheckingApproval] = useState(false)
+  const [updatingCredentials, setUpdatingCredentials] = useState(false)
   const isLocal = bot.hostId === LOCAL_EXECUTION_HOST_ID
   const hostLabel = useBotComputerLabel(bot.hostId) ?? t('bots.host.thisComputer', 'this computer')
   const service =
     app.region === 'feishu'
       ? t('bots.lark.service.feishu', 'Feishu')
       : t('bots.lark.service.lark', 'Lark')
-  const place = face.live?.tenantName || app.tenantName || app.botName || service
-  const appName = face.live?.botName || app.botName || bot.name
+  const place = face.live?.tenantName || app.tenantName || service
 
   const people = useMemo((): BotWhoCanAskService => {
     const ownerId = face.live?.ownerOpenId ?? app.ownerOpenId ?? null
@@ -146,25 +177,22 @@ export function BotLarkCard({
       }
     })
 
-  const exportDiagnostics = async (): Promise<void> => {
-    const res = await botLarkCalls(bot.hostId).exportDiagnostics({ appId: app.appId })
-    if (!res.ok) {
-      toast.error(
-        t('bots.lark.connection.diagnosticsFailed', 'Could not export {{service}} diagnostics.', {
-          service
-        })
-      )
-      return
-    }
-    try {
-      await navigator.clipboard.writeText(res.value.json)
-      toast.success(t('bots.lark.connection.diagnosticsCopied', 'Diagnostics copied to clipboard'))
-    } catch {
-      toast.error(
-        t('bots.lark.connection.diagnosticsCopyFailed', 'Could not copy diagnostics to clipboard')
-      )
-    }
-  }
+  const exportDiagnostics = (): Promise<boolean> =>
+    copyConnectorDiagnostics(
+      () => botLarkCalls(bot.hostId).exportDiagnostics({ appId: app.appId }),
+      {
+        exportFailed: t(
+          'bots.lark.connection.diagnosticsFailed',
+          'Could not export {{service}} diagnostics.',
+          { service }
+        ),
+        copied: t('bots.lark.connection.diagnosticsCopied', 'Diagnostics copied to clipboard'),
+        copyFailed: t(
+          'bots.lark.connection.diagnosticsCopyFailed',
+          'Could not copy diagnostics to clipboard'
+        )
+      }
+    )
 
   const remove = async (): Promise<void> => {
     const ok = await confirm({
@@ -200,6 +228,7 @@ export function BotLarkCard({
     }
   }
 
+  const appName = larkAppDisplayName(app.botName, bot.name, face.live?.botName)
   const howToAsk = t(
     'bots.lark.connection.howToAsk',
     'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.',
@@ -208,13 +237,54 @@ export function BotLarkCard({
 
   const pairingCode = face.kind === 'pairing-needed' ? face.live?.pairingCode : undefined
   const lead =
-    face.kind === 'pending-admin' ? (
-      <div className="mb-3 space-y-1.5 rounded-lg border border-border bg-card p-3">
-        <div className="flex items-center gap-2">
-          <AttentionDot />
-          <p className="min-w-0 flex-1 text-xs font-medium text-foreground">
-            {t('bots.lark.connection.pendingAdmin', 'Pending admin approval')}
-          </p>
+    face.kind === 'credentials-unreadable' ? (
+      <LarkCardCallout
+        title={t('bots.connector.credentialsUnreadable', 'Couldn’t read credentials')}
+        action={
+          <Button size="xs" variant="outline" onClick={() => setUpdatingCredentials(true)}>
+            {t('bots.lark.connection.updateCredentials', 'Update credentials')}
+          </Button>
+        }
+      >
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t(
+            'bots.lark.connection.credentialsUnreadableDetail',
+            'Couldn’t read the saved {{service}} credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved {{service}} apps for all agents here.',
+            { service, host: hostLabel }
+          )}
+        </p>
+      </LarkCardCallout>
+    ) : face.kind === 'host-start-failed' ? (
+      <LarkCardCallout title={t('bots.connector.failedToStart', 'Failed to start')}>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t(
+            'bots.lark.connection.hostStartFailedDetail',
+            'Couldn’t start {{service}} on {{host}}. Check file permissions or restart Orca.',
+            { service, host: hostLabel }
+          )}
+        </p>
+      </LarkCardCallout>
+    ) : face.kind === 'auth-error' ? (
+      <LarkCardCallout
+        title={t('bots.lark.connection.disconnected', 'Disconnected')}
+        action={
+          <Button size="xs" variant="outline" onClick={() => setUpdatingCredentials(true)}>
+            {t('bots.lark.connection.updateCredentials', 'Update credentials')}
+          </Button>
+        }
+      >
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t(
+            'bots.lark.connection.failedDetail',
+            '{{service}} rejected the saved credentials. The app may have been deleted or its App Secret changed.',
+            { service }
+          )}
+        </p>
+      </LarkCardCallout>
+    ) : face.kind === 'pending-admin' ? (
+      <LarkCardCallout
+        title={t('bots.lark.connection.pendingAdmin', 'Pending admin approval')}
+        action={
           <Button
             size="xs"
             variant="outline"
@@ -223,7 +293,8 @@ export function BotLarkCard({
           >
             {t('bots.lark.setup.checkAgain', 'Check again')}
           </Button>
-        </div>
+        }
+      >
         <p className="text-xs leading-relaxed text-muted-foreground">
           <BotHowToAsk
             text={t(
@@ -233,18 +304,17 @@ export function BotLarkCard({
             )}
           />
         </p>
-      </div>
+      </LarkCardCallout>
     ) : pairingCode ? (
-      <div className="mb-3 space-y-2 rounded-lg border border-border bg-card p-3">
-        <div className="flex items-center gap-2">
-          <AttentionDot />
-          <p className="min-w-0 flex-1 text-xs font-medium text-foreground">
-            {t('bots.lark.connection.pairingNeeded', 'Pairing needed')}
-          </p>
+      <LarkCardCallout
+        title={t('bots.lark.connection.pairingNeeded', 'Pairing needed')}
+        spaced
+        action={
           <Button size="xs" variant="outline" onClick={() => void refreshBotLark(bot.hostId)}>
             {t('bots.lark.setup.checkAgain', 'Check again')}
           </Button>
-        </div>
+        }
+      >
         <p className="text-xs leading-relaxed text-muted-foreground">
           {t(
             'bots.lark.manual.pairingPrompt',
@@ -256,7 +326,7 @@ export function BotLarkCard({
           text={formatLarkPairingCommand(pairingCode)}
           label={t('bots.lark.manual.copyPairingCode', 'Copy pairing message')}
         />
-      </div>
+      </LarkCardCallout>
     ) : null
 
   return (
@@ -304,6 +374,17 @@ export function BotLarkCard({
           <BotWhoCanAskInsetList bot={bot} service={people} />
         </>
       }
-    />
+    >
+      {updatingCredentials ? (
+        <Suspense fallback={null}>
+          <BotLarkSetupDialog
+            bot={bot}
+            replaceApp={{ appId: app.appId, region: app.region }}
+            open
+            onOpenChange={setUpdatingCredentials}
+          />
+        </Suspense>
+      ) : null}
+    </BotConnectorRow>
   )
 }

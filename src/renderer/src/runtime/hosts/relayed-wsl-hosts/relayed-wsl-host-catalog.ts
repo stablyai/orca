@@ -1,11 +1,13 @@
 // Paired machines' own WSL hosts (runtime.client-relay.v1), as main lists them. Each is a host this
 // window loads catalogs from and opens terminals on, through the machine it runs on.
+import type { RelayedWslMachinesListed } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type {
   RelayedWslHostMachine,
   RelayedWslHostView
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import {
   loadableRelayedWslHostIds,
+  relayedWslContactEpoch,
   relayedWslHostOf,
   setRelayedWslHosts
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
@@ -17,44 +19,112 @@ import {
 
 export { loadableRelayedWslHostIds } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 
+type HostRead = Promise<readonly RelayedWslHostView[]>
+
 /** Per paired machine, so one machine's failed list keeps what was last read there. Concurrent
  *  refreshes (every all-host catalog load asks) share one list. */
 export class RelayedWslHostCatalog {
   private byMachine = new Map<string, readonly RelayedWslHostView[]>()
-  private inflight: Promise<readonly RelayedWslHostView[]> | null = null
+  private inflight = new Map<string | undefined, HostRead>()
+  private trailing = new Map<string | undefined, HostRead>()
+  private sequence = 0
+  private lastFull = 0
+  private lastPartial = new Map<string, number>()
 
   constructor(
-    private readonly list: () => Promise<RelayedWslHostMachine[] | undefined>,
-    private readonly publish: (views: readonly RelayedWslHostView[]) => void
+    private readonly list: (machineId?: string) => Promise<RelayedWslHostMachine[] | undefined>,
+    private readonly publish: (
+      views: readonly RelayedWslHostView[],
+      answeredMachineIds: readonly string[],
+      listed?: RelayedWslMachinesListed,
+      machineId?: string
+    ) => void
   ) {}
 
-  refresh(): Promise<readonly RelayedWslHostView[]> {
-    this.inflight ??= this.load().finally(() => {
-      this.inflight = null
+  refresh(machineId?: string): HostRead {
+    const current = this.inflight.get(machineId)
+    if (current) {
+      return current
+    }
+    const read = this.load(machineId).finally(() => {
+      this.inflight.delete(machineId)
     })
-    return this.inflight
+    this.inflight.set(machineId, read)
+    return read
   }
 
-  private async load(): Promise<readonly RelayedWslHostView[]> {
+  /** Coalesce bursts per machine without waiting for other machines or a full read. */
+  refreshFresh(machineId?: string): HostRead {
+    const current = this.inflight.get(machineId)
+    if (!current) {
+      return this.refresh(machineId)
+    }
+    const queued = this.trailing.get(machineId)
+    if (queued) {
+      return queued
+    }
+    const read = current
+      .catch(() => undefined)
+      .then(() => {
+        this.trailing.delete(machineId)
+        return this.refresh(machineId)
+      })
+    this.trailing.set(machineId, read)
+    return read
+  }
+
+  private async load(machineId?: string): HostRead {
+    const sequence = ++this.sequence
     let machines: RelayedWslHostMachine[] | undefined
+    const readStartedAt = relayedWslContactEpoch()
     try {
-      machines = await this.list()
+      machines = await this.list(machineId)
     } catch (err) {
       console.warn('Failed to list paired machines’ WSL hosts:', err)
     }
+    // A full read and a notice can finish in either order. Keep the newer answer for each machine.
     if (machines) {
-      // A machine no longer vouching is dropped; calls to it are refused in main either way.
-      const next = new Map<string, readonly RelayedWslHostView[]>()
-      for (const machine of machines) {
-        const hosts = machine.hosts ?? this.byMachine.get(machine.pairedEnvironmentId)
-        if (hosts) {
-          next.set(machine.pairedEnvironmentId, hosts)
+      if (machineId === undefined) {
+        this.lastFull = sequence
+        for (const [id, read] of this.lastPartial) {
+          if (read < sequence) {
+            this.lastPartial.delete(id)
+          }
+        }
+        machines = machines.filter((row) => !this.lastPartial.has(row.pairedEnvironmentId))
+        const listedIds = new Set(machines.map((row) => row.pairedEnvironmentId))
+        for (const id of this.byMachine.keys()) {
+          if (!listedIds.has(id) && !this.lastPartial.has(id)) {
+            this.byMachine.delete(id)
+          }
+        }
+      } else {
+        if (sequence < this.lastFull) {
+          return [...this.byMachine.values()].flat()
+        }
+        if (machines.length === 0) {
+          this.byMachine.delete(machineId)
+        }
+        if (machines[0]?.hosts !== null) {
+          this.lastPartial.set(machineId, sequence)
         }
       }
-      this.byMachine = next
+      for (const { pairedEnvironmentId, hosts } of machines) {
+        if (hosts) {
+          this.byMachine.set(pairedEnvironmentId, hosts)
+        }
+      }
     }
     const views = [...this.byMachine.values()].flat()
-    this.publish(views)
+    // Verified with the list it answered, never before it: the list from before the outage must
+    // not be followed for even one pass (a stream, a project refresh) once its machine verifies.
+    const listed = machines && {
+      machineIds: machines.flatMap((machine) =>
+        machine.hosts ? [machine.pairedEnvironmentId] : []
+      ),
+      readStartedAt
+    }
+    this.publish(views, [...this.byMachine.keys()], listed, machineId)
     return views
   }
 }
@@ -79,12 +149,12 @@ export function setRelayedWslHostStatusStore(store: RelayedWslHostStatusStore | 
 }
 
 const catalog = new RelayedWslHostCatalog(
-  async () => await window.api.runtimeEnvironments.listRelayedWslHosts?.(),
-  (views) => {
-    setRelayedWslHosts(views)
+  async (machineId) => await window.api.runtimeEnvironments.listRelayedWslHosts?.(machineId),
+  (views, answeredMachineIds, listed, machineId) => {
+    setRelayedWslHosts(views, answeredMachineIds, listed)
     forgetChangedListings(views)
     if (statusStore) {
-      void syncRelayedWslHostStatuses(views, statusStore)
+      void syncRelayedWslHostStatuses(views, statusStore, undefined, machineId)
     }
   }
 )
@@ -93,16 +163,28 @@ export function refreshRelayedWslHosts(): Promise<readonly RelayedWslHostView[]>
   return catalog.refresh()
 }
 
+/** A list read started after this call, never one already out (e.g. sent while a machine was away). */
+export function refreshRelayedWslHostsFresh(
+  machineId?: string
+): Promise<readonly RelayedWslHostView[]> {
+  return catalog.refreshFresh(machineId)
+}
+
 // The listing each host was last re-read for. Every read publishes a new list, so the key is what
 // the machine says of the host: one still listing a down host as ready costs one re-read, not one
 // per refused call. A different listing (stopped, then ready again) re-arms it.
+// Kept per reason: an automatic call refused while the host slept must not use up the re-read a
+// person's wake needs once it answers.
+type RelistReason = 'refusal' | 'wake'
 const relistedListing = new Map<string, string>()
+const relistKey = (reason: RelistReason, environmentId: string): string =>
+  `${reason}|${environmentId}`
 
 function forgetChangedListings(views: readonly RelayedWslHostView[]): void {
   const byId = new Map(views.map((view) => [view.environmentId, JSON.stringify(view)]))
-  for (const [environmentId, listing] of relistedListing) {
-    if (byId.get(environmentId) !== listing) {
-      relistedListing.delete(environmentId)
+  for (const [key, listing] of relistedListing) {
+    if (byId.get(key.slice(key.indexOf('|') + 1)) !== listing) {
+      relistedListing.delete(key)
     }
   }
 }
@@ -113,17 +195,33 @@ export function relistRelayedWslHostAfterRefusal(
   environmentId: string
 ): Promise<readonly RelayedWslHostView[]> | null {
   const view = relayedWslHostOf(toRuntimeExecutionHostId(environmentId))
-  if (!view || loadableRelayedWslHostIds([view]).length === 0) {
-    return null
-  }
-  // Why: a list read while the machine is offline omits it, dropping the host's label and status.
+  return view && loadableRelayedWslHostIds([view]).length > 0 ? relistOnce(view, 'refusal') : null
+}
+
+/** A person's call just answered on a host its machine listed as stopped idle, so the call woke
+ *  it: read the list again, once per listing, so its streams and bots follow it awake. */
+export function relistRelayedWslHostAfterWake(
+  environmentId: string
+): Promise<readonly RelayedWslHostView[]> | null {
+  const view = relayedWslHostOf(toRuntimeExecutionHostId(environmentId))
+  return view?.idle ? relistOnce(view, 'wake') : null
+}
+
+function relistOnce(
+  view: RelayedWslHostView,
+  reason: RelistReason
+): Promise<readonly RelayedWslHostView[]> | null {
+  const { environmentId } = view
+  // Why: nothing to re-read while the machine is out of contact; its list answers null then, and
+  // its contact coming back reads it again (relayed-wsl-host-contact-watch.ts).
   if (!statusStore?.machineConnected(view.pairedEnvironmentId)) {
     return null
   }
   const listing = JSON.stringify(view)
-  if (relistedListing.get(environmentId) === listing) {
+  const key = relistKey(reason, environmentId)
+  if (relistedListing.get(key) === listing) {
     return null
   }
-  relistedListing.set(environmentId, listing)
-  return catalog.refresh()
+  relistedListing.set(key, listing)
+  return catalog.refreshFresh()
 }

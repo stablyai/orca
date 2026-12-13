@@ -34,25 +34,6 @@ async function statWatcherEventPath(eventPath: string, signal?: AbortSignal): Pr
   }
 }
 
-async function mapWatcherEvent(
-  event: ParcelWatcherEvent,
-  includeDirectoryMetadata: boolean,
-  signal?: AbortSignal
-): Promise<WatcherProcessEvent> {
-  signal?.throwIfAborted()
-  if (!includeDirectoryMetadata || event.type === 'delete') {
-    return { type: event.type, path: event.path }
-  }
-  let isDirectory = false
-  try {
-    isDirectory = await statWatcherEventPath(event.path, signal)
-  } catch {
-    signal?.throwIfAborted()
-    // Vanished paths still need parent invalidation; unknown metadata remains file-like.
-  }
-  return { type: event.type, path: event.path, isDirectory }
-}
-
 export async function prepareWatcherProcessEvents(
   events: readonly ParcelWatcherEvent[],
   delivery: WatcherProcessDeliveryOptions | undefined,
@@ -65,8 +46,33 @@ export async function prepareWatcherProcessEvents(
   if (delivery?.includeDirectoryMetadata !== true) {
     return events.map((event) => ({ type: event.type, path: event.path }))
   }
-  return mapWithConcurrency(events, DIRECTORY_STAT_CONCURRENCY, (event) =>
-    mapWatcherEvent(event, true, signal)
+  const pathsToStat = new Set<string>()
+  for (const event of events) {
+    if (event.type !== 'delete') {
+      pathsToStat.add(event.path)
+    }
+  }
+  const isDirectoryByPath = new Map<string, boolean>()
+  await mapWithConcurrency([...pathsToStat], DIRECTORY_STAT_CONCURRENCY, async (eventPath) => {
+    signal?.throwIfAborted()
+    let isDirectory = false
+    try {
+      isDirectory = await statWatcherEventPath(eventPath, signal)
+    } catch {
+      signal?.throwIfAborted()
+      // Vanished paths still need parent invalidation; unknown metadata remains file-like.
+    }
+    isDirectoryByPath.set(eventPath, isDirectory)
+  })
+  signal?.throwIfAborted()
+  return events.map((event) =>
+    event.type === 'delete'
+      ? { type: event.type, path: event.path }
+      : {
+          type: event.type,
+          path: event.path,
+          isDirectory: isDirectoryByPath.get(event.path) ?? false
+        }
   )
 }
 

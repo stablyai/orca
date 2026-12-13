@@ -28,6 +28,7 @@ export {
 
 export const TELEGRAM_MAX_OUTBOUND_PHOTO_BYTES = 10 * 1024 * 1024
 export const TELEGRAM_MAX_OUTBOUND_DOCUMENT_BYTES = 50 * 1024 * 1024
+export const TELEGRAM_SET_MY_SETTINGS_TIMEOUT_MS = 5_000
 
 export type TelegramParseMode = 'HTML'
 
@@ -72,6 +73,21 @@ export class TelegramBotApiClient {
 
   getMe(signal?: AbortSignal): Promise<TelegramBotFullInfo> {
     return this.transport.callJson('getMe', {}, signal)
+  }
+
+  setMySettings(params: {
+    canReadAllGroupMessages?: boolean
+    signal?: AbortSignal
+    timeoutMs?: number
+  }): Promise<boolean> {
+    return this.transport.callJson(
+      'setMySettings',
+      stripUndefined({
+        can_read_all_group_messages: params.canReadAllGroupMessages
+      }),
+      params.signal,
+      params.timeoutMs
+    )
   }
 
   getWebhookInfo(signal?: AbortSignal): Promise<TelegramWebhookInfo> {

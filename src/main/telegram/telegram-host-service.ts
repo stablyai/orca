@@ -16,6 +16,7 @@ import {
   TelegramCredentialStore,
   type TelegramBotCredential
 } from './telegram-credential-store'
+import { disableTelegramGroupPrivacy } from './telegram-group-privacy'
 import { TelegramPollerManager, type TelegramPollerDiagnosticsSnapshot } from './telegram-poller'
 import { telegramOwnerEdit } from './telegram-link-record'
 import { TelegramRecentContext } from './telegram-recent-context'
@@ -145,6 +146,9 @@ export class TelegramHostService {
       // Token file is machine-wide: an unknown record may be another profile's, so skip it.
       if (known.has(cred.botId)) {
         this.activateCredential(cred)
+        if (cred.canReadAllGroupMessages !== true) {
+          this.disableGroupPrivacy(cred.telegramBotId)
+        }
       }
     }
     if (!this.started) {
@@ -162,6 +166,21 @@ export class TelegramHostService {
     for (const id of this.botsCache.keys()) {
       this.recentContext.clearBot(id)
     }
+  }
+
+  disableGroupPrivacy(telegramBotId: string): void {
+    const client = this.clients.get(telegramBotId)
+    if (!client || !this.started) {
+      return
+    }
+    disableTelegramGroupPrivacy({
+      client,
+      isActive: () => this.started && this.botsCache.has(telegramBotId),
+      needsMetadataUpdate: () =>
+        this.botsCache.get(telegramBotId)?.canReadAllGroupMessages !== true,
+      markDisabled: () => this.updateBotMetadata(telegramBotId, { canReadAllGroupMessages: true }),
+      recordError: (err) => this.poller.recordApiError(telegramBotId, err)
+    })
   }
 
   private startPoller(c: TelegramBotCredential): boolean {

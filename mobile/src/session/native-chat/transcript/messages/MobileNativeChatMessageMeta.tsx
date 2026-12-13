@@ -8,8 +8,10 @@ import { MobileNativeChatRewindButton } from '../message-actions/MobileNativeCha
 import { MobileNativeChatResponseActions } from '../message-actions/MobileNativeChatResponseActions'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import {
-  MobileSourceCopyButton,
-  paddedIconButton
+  chatActionButton,
+  chatActionEnd,
+  chatActionIcon,
+  MobileSourceCopyButton
 } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../../../theme/mobile-theme'
@@ -17,7 +19,7 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { stylesSheet } from './mobile-native-chat-message-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
-/** A reply's copy and ⋯ (its time, fork and the rest); your own message shows Rewind while the chat can, Copy, and ⋯. */
+/** A reply's copy and ⋯ (its time, fork and the rest); your own message shows Copy, Rewind while the chat can, and ⋯. */
 export function MobileNativeChatMessageMeta({
   message,
   rewindable
@@ -33,27 +35,27 @@ export function MobileNativeChatMessageMeta({
     // Desktop's copy beside Rewind, plus ⋯ on the bubble's edge so iOS and Android share one discoverable menu.
     const copyText = nativeChatMessageCopyText(message)
     return rewindable || copyText.length > 0 ? (
-      <View style={styles.meta}>
-        <View style={styles.metaActions}>
-          {rewindable ? <MobileNativeChatRewindButton itemId={message.id} /> : null}
-          {copyText.length > 0 ? (
-            <MobileSourceCopyButton
-              key={message.id}
-              text={copyText}
-              padded
-              accessibilityLabel={t('chat.message.copyMessage', 'Copy message')}
-            />
-          ) : null}
-          {/* Last, on the bubble's edge, so Rewind coming or going never moves it. */}
-          <Pressable
-            style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}
-            accessibilityRole="button"
-            accessibilityLabel={t('chat.message.moreActions', 'More actions')}
-            onPress={() => openActions(message, 'press', rewindable ? { rewindable } : undefined)}
-          >
-            <Ellipsis size={16} color={colors.textMuted} />
-          </Pressable>
-        </View>
+      <View style={styles.metaActions}>
+        {copyText.length > 0 ? (
+          <MobileSourceCopyButton
+            key={message.id}
+            text={copyText}
+            chatAction
+            accessibilityLabel={t('chat.message.copyMessage', 'Copy message')}
+          />
+        ) : null}
+        {rewindable ? (
+          <MobileNativeChatRewindButton itemId={message.id} first={copyText.length === 0} />
+        ) : null}
+        {/* Last, on the bubble's edge, so Rewind coming or going never moves it. */}
+        <Pressable
+          style={({ pressed }) => [chatActionButton, chatActionEnd, pressed && pressedStyle]}
+          accessibilityRole="button"
+          accessibilityLabel={t('chat.message.moreActions', 'More actions')}
+          onPress={() => openActions(message, 'press', rewindable ? { rewindable } : undefined)}
+        >
+          <Ellipsis {...chatActionIcon} color={colors.textMuted} />
+        </Pressable>
       </View>
     ) : null
   }
@@ -63,13 +65,11 @@ export function MobileNativeChatMessageMeta({
     return null
   }
   return (
-    <View style={[styles.meta, styles.metaReply]}>
-      <View style={styles.metaReplyActions}>
-        <MobileNativeChatResponseActions
-          message={message}
-          copyText={nativeChatMessageCopyText(message)}
-        />
-      </View>
+    <View style={styles.metaActions}>
+      <MobileNativeChatResponseActions
+        message={message}
+        copyText={nativeChatMessageCopyText(message)}
+      />
     </View>
   )
 }

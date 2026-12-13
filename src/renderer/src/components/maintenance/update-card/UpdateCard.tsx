@@ -11,6 +11,7 @@ import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
 import { UpdateCardStateContent } from './UpdateCardStateContent'
 import { buildUpdateCardErrorModel } from './update-card-error-model'
 import { getUpdateCardAriaLabel, isUpdateCardVisible } from './update-card-visibility'
+import { appStoreActions } from '@/store/actions'
 
 export function UpdateCard(): React.JSX.Element | null {
   const t = useTranslate()
@@ -18,11 +19,11 @@ export function UpdateCard(): React.JSX.Element | null {
   const changelog: ChangelogData | null = useAppStore((state) => state.updateChangelog)
   const updateUserInitiatedCycle = useAppStore((state) => state.updateUserInitiatedCycle)
   const dismissedVersion = useAppStore((state) => state.dismissedUpdateVersion)
-  const dismissUpdate = useAppStore((state) => state.dismissUpdate)
+  const dismissUpdate = appStoreActions.dismissUpdate
   const collapsed = useAppStore((state) => state.updateCardCollapsed)
-  const setCollapsed = useAppStore((state) => state.setUpdateCardCollapsed)
+  const setCollapsed = appStoreActions.setUpdateCardCollapsed
   const reassuranceSeen = useAppStore((state) => state.updateReassuranceSeen)
-  const markReassuranceSeen = useAppStore((state) => state.markUpdateReassuranceSeen)
+  const markReassuranceSeen = appStoreActions.markUpdateReassuranceSeen
   const hasStartedDownload = useRef(false)
   const dismissAnimationTimerRef = useRef<number | null>(null)
   const collapseAnimationTimerRef = useRef<number | null>(null)

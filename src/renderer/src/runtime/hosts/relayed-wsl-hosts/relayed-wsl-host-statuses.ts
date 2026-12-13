@@ -5,7 +5,7 @@ import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-r
 import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
-  loadableRelayedWslHostIds,
+  followableRelayedWslHostIds,
   relayedWslHostOf
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -27,11 +27,14 @@ export type RelayedWslHostStatusStore = {
 }
 
 /** Reads every loadable listed host's status; a host no longer listed loses its entry. A failed read
- *  keeps the last answer, since its machine's listing already says whether the host is reachable. */
+ *  keeps the last answer, since its machine's listing already says whether the host is reachable.
+ *  A host its machine stopped idle is never read: the read would wake it, and its listing already
+ *  says it sleeps. */
 export async function syncRelayedWslHostStatuses(
   views: readonly RelayedWslHostView[],
   store: RelayedWslHostStatusStore,
-  readStatus: (environmentId: string) => Promise<RuntimeStatus | null> = readRelayedStatus
+  readStatus: (environmentId: string) => Promise<RuntimeStatus | null> = readRelayedStatus,
+  machineId?: string
 ): Promise<void> {
   const listed = new Set(views.map((view) => view.environmentId))
   for (const id of store.statusIds()) {
@@ -40,7 +43,11 @@ export async function syncRelayedWslHostStatuses(
     }
   }
   await Promise.all(
-    loadableRelayedWslHostIds(views).map(async (environmentId) => {
+    followableRelayedWslHostIds(
+      machineId === undefined
+        ? views
+        : views.filter((view) => view.pairedEnvironmentId === machineId)
+    ).map(async (environmentId) => {
       const status = await readStatus(environmentId).catch(() => null)
       if (status) {
         store.publish(environmentId, status)
@@ -62,11 +69,20 @@ export function relayedWslHostStatusStoreOf(state: () => StatusState): RelayedWs
     publish: (environmentId, status) =>
       state().setRuntimeEnvironmentStatus(environmentId, { status, checkedAt: Date.now() }),
     clear: (environmentId) => state().clearRuntimeEnvironmentStatus(environmentId),
-    machineConnected: (pairedEnvironmentId) =>
-      runtimeHostContactForEntry(
-        runtimeHostStatusEntry(state().runtimeStatusByEnvironmentId, pairedEnvironmentId)
-      ).verdict === 'live'
+    machineConnected: (pairedEnvironmentId) => isRelayedWslMachineLive(state(), pairedEnvironmentId)
   }
+}
+
+/** Whether this window is in contact with a relayed host's paired machine now. */
+export function isRelayedWslMachineLive(
+  state: Pick<AppState, 'runtimeStatusByEnvironmentId'>,
+  pairedEnvironmentId: string
+): boolean {
+  return (
+    runtimeHostContactForEntry(
+      runtimeHostStatusEntry(state.runtimeStatusByEnvironmentId, pairedEnvironmentId)
+    ).verdict === 'live'
+  )
 }
 
 /** Publishes each status a call's compatibility probe reads from a listed relayed host, so a

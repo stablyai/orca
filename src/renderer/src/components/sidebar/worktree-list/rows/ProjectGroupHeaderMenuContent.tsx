@@ -2,7 +2,7 @@ import React from 'react'
 import { Layers, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '@/store'
+import { applyMultiRepoProjectUpgradeResult } from '@/lib/workspace/project-group-upgrade'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import {
@@ -44,19 +44,24 @@ export function ProjectGroupHeaderMenuContent({
       .upgradeToMultiRepoProject({ groupId })
       .then(async (result) => {
         if (result.upgraded) {
-          const appState = useAppStore.getState()
-          await Promise.all([
-            appState.fetchReposForAllHosts(),
-            appState.fetchProjectGroupsForAllHosts(),
-            appState.fetchFolderWorkspacesForAllHosts()
-          ])
-          toast.success(
-            t(
-              'settings.projectGroup.upgradedToMultiRepo',
-              'Upgraded "{{name}}" to a Multi-Repo Project',
-              { name: label }
+          await applyMultiRepoProjectUpgradeResult(result)
+          if (result.sessionRekeyFailed) {
+            toast.warning(
+              t(
+                'settings.projectGroup.upgradedToMultiRepoSessionRekeyWarning',
+                'Upgraded "{{name}}" to a Multi-Repo Project, but existing chats could not be re-linked yet. Restart Orca to finish linking them.',
+                { name: label }
+              )
             )
-          )
+          } else {
+            toast.success(
+              t(
+                'settings.projectGroup.upgradedToMultiRepo',
+                'Upgraded "{{name}}" to a Multi-Repo Project',
+                { name: label }
+              )
+            )
+          }
         }
       })
       .catch((error: unknown) => {

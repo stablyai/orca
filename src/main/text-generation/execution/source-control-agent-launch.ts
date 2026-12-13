@@ -82,9 +82,19 @@ export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {
   spawnEnv[ORCA_AGENT_HOOKS_DISABLED_ENV] = '1'
   if (process.platform === 'win32' && wslDistro) {
     // Apply command assignments after guest login-shell setup, never to the Windows launcher.
-    const assignments = Object.entries(input.commandEnv ?? {})
-      .filter(([key]) => !BACKGROUND_HOOK_ENV_KEYS.has(key))
-      .map(([key, value]) => `${key}=${value}`)
+    const commandEntries = Object.entries(input.commandEnv ?? {}).filter(
+      ([key]) => !BACKGROUND_HOOK_ENV_KEYS.has(key)
+    )
+    // Export safe POSIX assignments in-shell so login-shell functions (e.g. `claude()`) remain callable instead of bypassing lookup via /usr/bin/env.
+    const shellExportable = commandEntries.every(
+      ([key, value]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && !/[\0\r\n]/.test(value)
+    )
+    const exportStatements = shellExportable
+      ? commandEntries.map(([key, value]) => `command export ${key}=${quotePosixShell(value)}`)
+      : []
+    const assignments = shellExportable
+      ? []
+      : commandEntries.map(([key, value]) => `${key}=${value}`)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WSL spawn pipes both output streams and supplies the configured stdin stream.
     return wslAwareSpawn(
       assignments.length ? '/usr/bin/env' : input.binary,
@@ -103,6 +113,7 @@ export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {
         wslShellCommand: [
           `command unset ${AGENT_PANE_HOOK_ENV_KEYS.join(' ')}`,
           `command export ${ORCA_AGENT_HOOKS_DISABLED_ENV}=1`,
+          ...exportStatements,
           quotePosixShell(assignments.length ? '/usr/bin/env' : input.binary)
         ].join(' && '),
         ...(input.preparation ? { preparation: input.preparation } : {})

@@ -2,6 +2,7 @@ import { ipcMain, shell } from 'electron'
 import type { KeybindingActionId, KeybindingFileSnapshot } from '../../shared/keybindings/types'
 import type { KeybindingService } from '../keybindings/keybinding-service'
 import { broadcastKeybindingsChanged } from '../keybindings/keybindings-broadcast'
+import { openPathWithSystemDefault } from '../system-default-open-path'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
 export function registerKeybindingHandlers(
@@ -31,7 +32,7 @@ export function registerKeybindingHandlers(
 
   ipc.handle('keybindings:openFile', async () => {
     const snapshot = publish(service.ensureFile())
-    const error = await shell.openPath(snapshot.path)
+    const error = await openPathWithSystemDefault(snapshot.path)
     if (error) {
       throw new Error(error)
     }

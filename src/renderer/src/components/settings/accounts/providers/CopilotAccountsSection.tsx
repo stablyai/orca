@@ -9,14 +9,29 @@ import { useAppStore } from '../../../../store/index'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import type { CopilotAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { COPILOT_AIC_BUCKET_NAME } from '../../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
+import {
+  COPILOT_AIC_BUCKET_NAME,
+  COPILOT_CHAT_BUCKET_NAME,
+  COPILOT_COMPLETIONS_BUCKET_NAME
+} from '../../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
 import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/usage-percentage-display'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import { appStoreActions } from '@/store/actions'
 
 const COPILOT_SETTINGS_URL = 'https://github.com/settings/copilot'
 const SEARCH_KEYWORDS = ['copilot', 'github', 'aic', 'ai credits', 'usage', 'rate limit']
+
+function secondaryBucketLabel(name: string, t: Translate): string {
+  if (name === COPILOT_CHAT_BUCKET_NAME) {
+    return t('auto.components.settings.CopilotAccountsSection.bucketChat', 'Chat')
+  }
+  if (name === COPILOT_COMPLETIONS_BUCKET_NAME) {
+    return t('auto.components.settings.CopilotAccountsSection.bucketCompletions', 'Completions')
+  }
+  return name
+}
 
 function sourceLabel(
   source: CopilotAccountStatus['source'],
@@ -59,7 +74,7 @@ async function runCopilotRefresh(
 export function CopilotAccountsSection(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const refreshCopilotRateLimits = useAppStore((s) => s.refreshCopilotRateLimits)
+  const refreshCopilotRateLimits = appStoreActions.refreshCopilotRateLimits
   const copilotUsage = useAppStore((s) => s.rateLimits.copilot)
   const [status, setStatus] = useState<CopilotAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
@@ -270,7 +285,9 @@ export function CopilotAccountsSection(): React.JSX.Element {
                       {Math.round(100 - clampUsedPercent(bucket.usedPercent))}%
                     </span>
                   </Badge>
-                  <span className="text-muted-foreground">{bucket.name}</span>
+                  <span className="text-muted-foreground">
+                    {secondaryBucketLabel(bucket.name, t)}
+                  </span>
                 </div>
               ))}
               {resetDate ? (

@@ -208,7 +208,9 @@ export async function handleStructuredAgentSessionCreateSupport(
   requireStructuredCreateSupportAdmission(ctx, params.agent, params.resumeFrom !== undefined)
   // The installed release stays host-side: the reply keeps its released shape.
   const { installation: _installation, ...support } =
-    await ctx.runtime.getStructuredAgentSessionCreateSupport(params.worktree, params.agent)
+    await ctx.runtime.getStructuredAgentSessionCreateSupport(params.worktree, params.agent, {
+      resumesConversation: params.resumeFrom !== undefined
+    })
   if (support.supported && params.resumeFrom) {
     if (!structuredAgentRuntimeMetadata(params.agent)?.transcriptImport) {
       return { supported: false, reason: 'hostUnsupported' } as const

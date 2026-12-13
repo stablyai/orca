@@ -16,6 +16,7 @@ import { refreshBotPurposes, useKnownBotPurposes } from './use-bot-purposes'
 import { BotSearchResultRow, type BotSearchEntry } from './BotSearchResultRow'
 import { useBotSearchViewport } from './use-bot-search-viewport'
 import { setBotSidebarSearchHasQuery } from './reveal-bot-sidebar-row'
+import { appStoreActions } from '@/store/actions'
 
 // Debounce what a screen reader hears, not the filtering, so typing isn't read out letter by letter.
 const ANNOUNCE_DELAY_MS = 400
@@ -162,7 +163,7 @@ function BotSidebarSearchPanel({
   const inputRef = useRef<HTMLInputElement>(null)
   const requestedPurposes = useRef(false)
   const hidePaused = useAppStore((s) => s.botSidebarView.hidePausedBots)
-  const setView = useAppStore((s) => s.setBotSidebarView)
+  const setView = appStoreActions.setBotSidebarView
   const readRowPurpose = useBotPurposeReader()
   const hasQuery = query.trim() !== ''
   const rosterPurposes = useKnownBotPurposes()

@@ -66,7 +66,8 @@ export type NativeChatMcpAppRef = Omit<AgentJournalMcpApp, 'snapshotPath' | 'doc
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-function readResourceUri(value: unknown): string | null {
+/** A `ui://` URI within bounds, else null. */
+export function readMcpAppResourceUri(value: unknown): string | null {
   return typeof value === 'string' &&
     value.length <= MAX_RESOURCE_URI_LENGTH &&
     value.startsWith(MCP_APP_RESOURCE_SCHEME)
@@ -80,8 +81,8 @@ export function mcpAppToolResourceUri(meta: unknown): string | null {
     return null
   }
   return (
-    readResourceUri(isRecord(meta.ui) ? meta.ui.resourceUri : undefined) ??
-    readResourceUri(meta['ui/resourceUri'])
+    readMcpAppResourceUri(isRecord(meta.ui) ? meta.ui.resourceUri : undefined) ??
+    readMcpAppResourceUri(meta['ui/resourceUri'])
   )
 }
 

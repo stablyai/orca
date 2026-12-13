@@ -1,3 +1,4 @@
+import type { TranscriptResumableCursor } from '../../ai-vault/transcripts/session-transcript-consumers'
 import type { SessionSearchStore } from './session-search-store'
 import type { SessionSearchFileIdentity } from './session-search-file-cursor'
 
@@ -16,7 +17,7 @@ export type SessionSearchFileRow = {
   cwdMissing?: boolean
 }
 
-export type SessionSearchResumableCursor = { byteOffset: number; prefixHash: string }
+export type SessionSearchResumableCursor = TranscriptResumableCursor
 
 export type SessionSearchStateCounts = {
   current: number

@@ -5,6 +5,12 @@ import {
   type McpAppCsp,
   type McpAppToolResult
 } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import {
+  answerMcpAppExtraRequest,
+  mcpAppExtraCapabilities,
+  type McpAppDisplayMode,
+  type McpAppHostExtras
+} from './mcp-app-host-extras'
 import { jsonFitsBudget } from './mcp-app-json-budget'
 
 // Measured in JSON characters: counting UTF-8 bytes would encode every message once more.
@@ -20,9 +26,10 @@ type Params = Record<string, unknown>
 export type McpAppHostContext = {
   theme: 'light' | 'dark'
   styles: { variables: Record<string, string> }
-  displayMode: 'inline'
-  availableDisplayModes: ['inline']
-  containerDimensions: { width: number; maxHeight: number }
+  displayMode: McpAppDisplayMode
+  availableDisplayModes: McpAppDisplayMode[]
+  /** `maxHeight` while the frame grows to the app's height; `height` when it fills a fixed box. */
+  containerDimensions: { width: number; maxHeight: number } | { width: number; height: number }
   platform: 'desktop' | 'web'
   locale: string
   timeZone: string
@@ -41,6 +48,7 @@ export type McpAppHostOptions = {
   openLink: (url: string) => Promise<void>
   onSizeChanged: (height: number) => void
   onRequestTeardown: () => void
+  extras?: McpAppHostExtras
 }
 
 export type McpAppHost = {
@@ -71,6 +79,8 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   let pending = 0
   let sentContext: McpAppHostContext | null = null
   let nextHostRequest = 0
+  let appDisplayModes: string[] | undefined
+  const extras = options.extras ?? {}
   const hostRequests = new Map<string, () => void>()
 
   const post = (message: unknown): void => {
@@ -116,7 +126,13 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
 
   const handleRequest = (id: JsonRpcId, method: string, params: Params): void => {
     switch (method) {
-      case 'ui/initialize':
+      case 'ui/initialize': {
+        const declared = isRecord(params.appCapabilities)
+          ? params.appCapabilities.availableDisplayModes
+          : undefined
+        appDisplayModes = Array.isArray(declared)
+          ? declared.filter((mode): mode is string => typeof mode === 'string')
+          : undefined
         sentContext = options.hostContext()
         respond(id, {
           protocolVersion: MCP_APP_PROTOCOL_VERSION,
@@ -126,11 +142,13 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
             serverTools: {},
             serverResources: {},
             logging: {},
+            ...mcpAppExtraCapabilities(extras),
             sandbox: options.csp ? { csp: options.csp } : {}
           },
           hostContext: sentContext
         })
         return
+      }
       case 'ping':
         respond(id, {})
         return
@@ -162,8 +180,18 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
         answer(id, () => options.openLink(url).then(() => ({})))
         return
       }
-      default:
-        fail(id, -32601, `Method not found: ${method}`)
+      default: {
+        const handled = answerMcpAppExtraRequest(
+          method,
+          params,
+          extras,
+          { current: () => options.hostContext().displayMode, appModes: () => appDisplayModes },
+          { answer: (run) => answer(id, run), fail: (code, message) => fail(id, code, message) }
+        )
+        if (!handled) {
+          fail(id, -32601, `Method not found: ${method}`)
+        }
+      }
     }
   }
 

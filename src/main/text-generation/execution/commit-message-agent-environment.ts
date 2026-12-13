@@ -105,16 +105,18 @@ async function resolveHostBaseEnv(
   }
 }
 
+/** No target means a host-binary spawn; resolvers must not fall back to the WSL account policy. */
 export async function prepareLocalCommitMessageAgentEnv(
   agentId: string,
   resolvers: CommitMessageAgentEnvironmentResolvers | undefined,
-  target?: CommitMessageAgentRuntimeTarget
+  spawnTarget?: CommitMessageAgentRuntimeTarget
 ): Promise<{ ok: true; env?: NodeJS.ProcessEnv } | { ok: false; error: string }> {
+  const target: CommitMessageAgentRuntimeTarget = spawnTarget ?? { runtime: 'host' }
   // Host agents need shell proxies/tokens; WSL resolves them in the guest.
-  const hostBase = target?.runtime === 'wsl' ? undefined : await resolveHostBaseEnv(resolvers)
+  const hostBase = target.runtime === 'wsl' ? undefined : await resolveHostBaseEnv(resolvers)
   // Shell-config agents short-circuit below; never put a Codex/Claude-style resolver agent on this path.
   const shellConfigEnv =
-    target?.runtime === 'wsl' ? null : prepareShellConfigDirEnv(agentId, hostBase)
+    target.runtime === 'wsl' ? null : prepareShellConfigDirEnv(agentId, hostBase)
   if (shellConfigEnv) {
     return shellConfigEnv
   }
@@ -131,7 +133,7 @@ export async function prepareLocalCommitMessageAgentEnv(
     if (agentId === 'codex' && resolvers.prepareForCodexLaunch) {
       const codexHomePath = await resolvers.prepareForCodexLaunch(target)
       const wslCodexHome = codexHomePath ? parseWslUncPath(codexHomePath) : null
-      if (target?.runtime === 'wsl') {
+      if (target.runtime === 'wsl') {
         const codexHomeForTarget = wslCodexHome?.linuxPath ?? null
         // Fallback still strips Orca overlays so system-default WSL cannot inherit managed CODEX_HOME.
         return {

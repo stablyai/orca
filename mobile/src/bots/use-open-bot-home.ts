@@ -30,15 +30,18 @@ type OpenBotHomeOptions = {
   homeDraft?: string
   current?: () => boolean
   item?: number
+  /** An existing pane in the bot's home (such as the side chat or thread a row previewed); opens it directly without ensuring Home Chat. */
+  paneKey?: string
   /** The bots the computer lists, for an item another of them owns; one it doesn't list isn't there. */
   hostBots?: readonly HostBot[]
 }
 
 /** Opens a bot's Home on its paired computer's screen, on its Home Chat whatever tab was last
- *  shown; the host starts that chat first, which never fails the open. `homeDraft` lands in that
- *  chat's composer. `item`: the bot's item with that number opens on its page instead. `current`
- *  false by the time the host answers drops the open. `standalone` opens it in place of that
- *  computer's list, for Home, whose bot lists span computers. */
+ *  shown; the host starts that chat first, which never fails the open. `paneKey` opens an existing
+ *  pane in that Home directly (such as a previewed side chat or thread) without ensuring Home Chat.
+ *  `homeDraft` lands in Home Chat's composer. `item`: the bot's item with that number opens on its
+ *  page instead. `current` false by the time the host answers drops the open. `standalone` opens
+ *  it in place of that computer's list, for Home, whose bot lists span computers. */
 export function useOpenBotHome({ standalone = false } = {}): (
   place: BotHomePlace,
   bot: HostBot,
@@ -48,16 +51,16 @@ export function useOpenBotHome({ standalone = false } = {}): (
   const clients = useRpcClientContext()
   return useCallback(
     (place: BotHomePlace, bot: HostBot, options: OpenBotHomeOptions = {}) => {
-      const { homeDraft, current, item, hostBots = [] } = options
-      const openHome = (homeChatId?: string | null, itemUid?: string, home: HostBot = bot) =>
+      const { homeDraft, current, item, paneKey, hostBots = [] } = options
+      const openHome = (targetPaneKey?: string | null, itemUid?: string, home: HostBot = bot) =>
         openMobileSession({
           hostId: place.pairedHostId,
           worktreeId: botHomeWorktreeId(home),
           name: home.name,
           ...(itemUid
             ? { paneKey: botItemPaneKey(itemUid) }
-            : homeChatId
-              ? { paneKey: chatPaneKey(homeChatId) }
+            : targetPaneKey
+              ? { paneKey: targetPaneKey }
               : {}),
           standalone,
           ...(homeDraft ? { homeDraft } : {}),
@@ -65,6 +68,12 @@ export function useOpenBotHome({ standalone = false } = {}): (
             ? {}
             : { executionHost: place.executionHost })
         })
+      if (paneKey && item === undefined && !homeDraft) {
+        if (current?.() !== false) {
+          openHome(paneKey)
+        }
+        return
+      }
       const client = clients
         .getAllClients()
         .find((entry) => entry.hostId === place.pairedHostId)?.client
@@ -95,7 +104,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
       }
       void ensureBotHomeChat(scoped, bot.id).then(({ sessionId }) => {
         if (current?.() !== false) {
-          openHome(sessionId)
+          openHome(sessionId ? chatPaneKey(sessionId) : null)
         }
       })
     },

@@ -63,22 +63,23 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   launchAccountKey = (sessionId: string): string | null =>
     this.liveOwnerOrNull(sessionId)?.launchAccountKey?.(sessionId) ?? null
 
-  applyPermissionMode: NonNullable<Adapter['applyPermissionMode']> = async (input) => {
-    await this.liveOwnerOrNull(input.sessionId)?.applyPermissionMode?.(input)
-  }
+  applyPermissionMode: NonNullable<Adapter['applyPermissionMode']> = (input) =>
+    this.liveOwnerOrNull(input.sessionId)?.applyPermissionMode?.(input) ?? Promise.resolve()
 
   permissionPickedWhileStarting: NonNullable<Adapter['permissionPickedWhileStarting']> = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.permissionPickedWhileStarting?.(input)
 
-  runningPermissionMode: NonNullable<Adapter['runningPermissionMode']> = (sessionId) =>
-    this.liveOwnerOrNull(sessionId)?.runningPermissionMode?.(sessionId)
+  runningPermissionMode: NonNullable<Adapter['runningPermissionMode']> = (id) =>
+    this.liveOwnerOrNull(id)?.runningPermissionMode?.(id)
 
   permissionModeRefusedByPolicy: NonNullable<Adapter['permissionModeRefusedByPolicy']> = (id, m) =>
     this.liveOwnerOrNull(id)?.permissionModeRefusedByPolicy?.(id, m)
 
-  settlePermissionTransition: NonNullable<Adapter['settlePermissionTransition']> = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.settlePermissionTransition?.(input) ??
-    Promise.resolve(true)
+  permissionModePickRefused: NonNullable<Adapter['permissionModePickRefused']> = (id, m) =>
+    this.liveOwnerOrNull(id)?.permissionModePickRefused?.(id, m)
+
+  settlePermissionTransition: NonNullable<Adapter['settlePermissionTransition']> = (i) =>
+    this.liveOwnerOrNull(i.sessionId)?.settlePermissionTransition?.(i) ?? Promise.resolve(true)
 
   /** Session support may narrow the owner’s declared rewind, never widen it. */
   rewindSupport: NonNullable<Adapter['rewindSupport']> = (sessionId, agent) => {

@@ -223,6 +223,9 @@ export class FakeTelegramServer {
     if (method === 'getMe') {
       return sendJsonResponse(res, 200, { ok: true, result: bot.info })
     }
+    if (method === 'setMySettings' && typeof body.can_read_all_group_messages === 'boolean') {
+      bot.info = { ...bot.info, can_read_all_group_messages: body.can_read_all_group_messages }
+    }
     if (method === 'getWebhookInfo') {
       return sendJsonResponse(res, 200, { ok: true, result: { url: bot.webhookUrl } })
     }

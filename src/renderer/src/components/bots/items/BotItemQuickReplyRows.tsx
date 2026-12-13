@@ -13,7 +13,9 @@ import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { botItemPicksText, type BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
+import { NativeChatDictationButton } from '../../native-chat/composer/controls/NativeChatDictationButton'
 import { BOT_ITEM_CHOICES_ATTRIBUTE } from './bot-item-comment-typing'
+import { useBotItemOtherDictation } from './use-bot-item-other-dictation'
 
 const EMPTY_CHECKS: ReadonlySet<string> = new Set()
 
@@ -90,12 +92,24 @@ export function BotItemQuickReplyRows({
   const setOther = onOtherChange ?? setOwnOther
   const ownRows = useRef<HTMLDivElement | null>(null)
   const rows = rowsRef ?? ownRows
+  const otherRow = useRef<HTMLDivElement | null>(null)
   const field = useRef<HTMLTextAreaElement | null>(null)
   const replies = orderedReplies(quickReplies)
   const recommended = replies.find((reply) => reply.recommended) ?? null
   const suggested = t('bots.items.ask.suggested', 'Suggested')
   const otherKey = replies.length + 1
   const canSubmitMulti = checked.size > 0 || other.trim().length > 0
+  const {
+    dictation,
+    showButton: showDictation,
+    recordSelection
+  } = useBotItemOtherDictation({
+    rowRef: otherRow,
+    fieldRef: field,
+    value: other,
+    onChange: setOther,
+    active: replies.length > 0
+  })
 
   const multiAnswer = (extra?: string): string => {
     const selected = extra && !checked.has(extra) ? new Set([...checked, extra]) : checked
@@ -301,18 +315,24 @@ export function BotItemQuickReplyRows({
         <>
           {/* Clicking anywhere on the row types into it, as on a field. */}
           <div
+            ref={otherRow}
             className={cn(
               ROW,
               'cursor-text items-start py-[7.5px] focus-within:bg-foreground/5 hover:bg-foreground/5'
             )}
             onPointerDown={(event) => {
-              if (event.target !== field.current) {
+              if (
+                event.target !== field.current &&
+                !(event.target instanceof Element && event.target.closest('button'))
+              ) {
                 event.preventDefault()
                 field.current?.focus()
               }
             }}
           >
-            <Key label={String(otherKey)} />
+            <span className={OPTION_SLOT}>
+              <Key label={String(otherKey)} />
+            </span>
             <ImeTextarea
               ref={field}
               rows={1}
@@ -325,6 +345,7 @@ export function BotItemQuickReplyRows({
               )}
               placeholder={t('bots.items.ask.other', 'Other…')}
               className="scrollbar-sleek max-h-[6lh] min-h-[1lh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground"
+              onSelect={(event) => recordSelection(event.currentTarget)}
               onChange={(event) => {
                 const input = event.currentTarget
                 const next = input.value.replace(/[\r\n\u2028\u2029]/g, ' ')
@@ -333,6 +354,7 @@ export function BotItemQuickReplyRows({
                   input.value = next
                   input.setSelectionRange(caret, caret)
                 }
+                recordSelection(input, next)
                 setOther(next)
                 if (
                   event.nativeEvent instanceof InputEvent &&
@@ -355,15 +377,30 @@ export function BotItemQuickReplyRows({
                 }
               }}
             />
+            {showDictation ? (
+              <span className={OPTION_SLOT}>
+                <NativeChatDictationButton
+                  compact
+                  disabled={dictation.dictationDisabled}
+                  isDictating={dictation.isDictating}
+                  isHoldMode={dictation.isDictationHoldMode}
+                  onToggle={dictation.toggleDictation}
+                  onHoldStart={dictation.startHoldDictation}
+                  onHoldEnd={dictation.stopHoldDictation}
+                />
+              </span>
+            ) : null}
             {!multi && other.trim() ? (
-              <button
-                type="button"
-                aria-label={t('bots.items.ask.sendOther', 'Send answer')}
-                className="shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                onClick={sendOther}
-              >
-                <Key label="↵" />
-              </button>
+              <span className={OPTION_SLOT}>
+                <button
+                  type="button"
+                  aria-label={t('bots.items.ask.sendOther', 'Send answer')}
+                  className="shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  onClick={sendOther}
+                >
+                  <Key label="↵" />
+                </button>
+              </span>
             ) : null}
           </div>
           {multi && multiAction !== 'none' ? (

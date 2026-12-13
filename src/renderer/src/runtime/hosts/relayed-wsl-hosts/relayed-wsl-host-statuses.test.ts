@@ -86,6 +86,12 @@ describe('a paired machine’s relayed WSL host status', () => {
     expect(read).not.toHaveBeenCalled()
   })
 
+  it('never reads a host its machine stopped idle, since the read would wake it', async () => {
+    const read = vi.fn(async () => status)
+    await syncRelayedWslHostStatuses([{ ...view, idle: true }], appStore(), read)
+    expect(read).not.toHaveBeenCalled()
+  })
+
   it('takes a restarted host’s runtime from a call’s own status probe, before the next list read', async () => {
     await syncRelayedWslHostStatuses([view], appStore(), async () => status)
     setRelayedWslHosts([view])

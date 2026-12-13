@@ -128,3 +128,63 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'reports usage from the token file agy uses for the hour after its locked keyring timed out',
+  async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+    vi.spyOn(nativeLinuxCredentials, 'readAntigravityLinuxCredential').mockRejectedValue(
+      new Error('Your Linux keyring is locked')
+    )
+    const home = await mkdtemp(path.join(tmpdir(), 'agy-linux-keyring-timeout-'))
+    try {
+      const root = path.join(home, '.gemini', 'antigravity-cli')
+      await mkdir(path.join(root, 'cache'), { recursive: true })
+      await writeFile(path.join(root, 'antigravity-oauth-token'), '{}', { mode: 0o600 })
+      await writeFile(path.join(root, 'cache', 'antigravity-keyring-unavailable'), '')
+      const usage = JSON.stringify({
+        status: 'SUCCESS',
+        command: {
+          name: 'usage',
+          data: {
+            groups: [
+              {
+                name: 'Gemini models',
+                buckets: [
+                  {
+                    id: 'gemini-weekly',
+                    name: 'Weekly Limit Remaining',
+                    window: 'weekly',
+                    remaining_fraction: 0.66,
+                    reset_time: '2026-12-07T00:00:00Z',
+                    disabled: false
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      })
+
+      const limits = await fetchAntigravityRateLimits({
+        platform: 'linux',
+        now: () => 1_700_000_000_000,
+        resolveEnvironment: async () => ({
+          PATH: '/usr/bin',
+          HOME: home,
+          DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus'
+        }),
+        resolveCommand: async () => '/usr/local/bin/agy',
+        runCommand: async (spec) =>
+          spec.args?.[0] === '--version'
+            ? { code: 0, signal: null, stdout: '1.5.23\n', stderr: '', timedOut: false }
+            : { code: 0, signal: null, stdout: `${usage}\n`, stderr: '', timedOut: false }
+      })
+
+      expect(limits.status).toBe('ok')
+      expect(limits.weekly?.usedPercent).toBe(34)
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  }
+)

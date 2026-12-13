@@ -74,7 +74,7 @@ export function SshHostKeepServerVersionDialog({
             )}
           </DialogDescription>
         </DialogHeader>
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {error ? <p className="text-sm text-destructive wrap-anywhere">{error}</p> : null}
         <DialogFooter>
           <Button variant="ghost" onClick={() => setKeeping(false)} disabled={busy}>
             {t('auto.components.settings.keepServer.cancel', 'Cancel')}

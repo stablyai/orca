@@ -1,6 +1,7 @@
 // Reuse digests only while device/inode/size/mtime/ctime match; changed files must be rehashed.
 import { randomUUID } from 'node:crypto'
-import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import type { BigIntStats } from 'node:fs'
+import { lstat, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -34,23 +35,26 @@ const RecordSchema = lazyZodSchema(() =>
 
 export type OrcadArtifactVerificationRecord = z.infer<typeof RecordSchema>
 
-type FileSignature = {
+export type FileSignature = {
   signature: string
   /** Recent edits may not yet yield stable timestamps. */
   settled: boolean
 }
 
+export function fileSignatureFromStat(info: BigIntStats, nowMs: number): FileSignature | null {
+  if (!info.isFile()) {
+    return null
+  }
+  const settledBefore = (BigInt(Math.floor(nowMs)) - SETTLED_AFTER_MS) * 1_000_000n
+  return {
+    signature: `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`,
+    settled: info.mtimeNs < settledBefore && info.ctimeNs < settledBefore
+  }
+}
+
 export async function fileSignature(path: string, nowMs: number): Promise<FileSignature | null> {
   try {
-    const info = await stat(path, { bigint: true })
-    if (!info.isFile()) {
-      return null
-    }
-    const settledBefore = (BigInt(Math.floor(nowMs)) - SETTLED_AFTER_MS) * 1_000_000n
-    return {
-      signature: `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`,
-      settled: info.mtimeNs < settledBefore && info.ctimeNs < settledBefore
-    }
+    return fileSignatureFromStat(await lstat(path, { bigint: true }), nowMs)
   } catch {
     return null
   }
