@@ -28119,6 +28119,7 @@
           "running": "running"
         },
         "settingAsk": "Restart idle sessions",
+        "settingAskRemote": "Idle sessions stay on the old account until Restart is picked.",
         "settingRestart": "Always restart",
         "settingKeep": "Never restart",
         "loadFailed": "Couldn't load the switch setting from {{host}}.",

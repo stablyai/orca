@@ -18,6 +18,7 @@ export function RunningSessionSwitchSetting({
   value,
   onChange,
   description,
+  askDescription,
   disabled
 }: {
   copy: AccountSwitchCopy
@@ -26,6 +27,8 @@ export function RunningSessionSwitchSetting({
   onChange: (value: ClaudeAccountSwitchRunningSessions) => void
   /** Replaces the copy's own description, for a host that cannot answer this row yet. */
   description?: string
+  /** Replaces the `ask` item's label, for a scope where Ask leaves idle sessions behind. */
+  askDescription?: string
   /** The row is read-only: the host does not answer this setting. */
   disabled?: boolean
 }): React.JSX.Element {
@@ -59,7 +62,8 @@ export function RunningSessionSwitchSetting({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="ask">
-            {t('accounts.claude.switchSessions.settingAsk', 'Restart idle sessions')}
+            {askDescription ??
+              t('accounts.claude.switchSessions.settingAsk', 'Restart idle sessions')}
           </SelectItem>
           <SelectItem value="restart">
             {t('accounts.claude.switchSessions.settingRestart', 'Always restart')}

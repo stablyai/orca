@@ -63,6 +63,15 @@ export function ClaudeRunningSessionSwitchSetting({
             ? getHostSettingUnsupportedNote(hostLabel, t)
             : undefined
         }
+        // On a remote host nothing answers Ask, so idle sessions stay until Restart is clicked.
+        askDescription={
+          owner.kind === 'environment'
+            ? t(
+                'accounts.claude.switchSessions.settingAskRemote',
+                'Idle sessions stay on the old account until Restart is picked.'
+              )
+            : undefined
+        }
         disabled={!ready}
         onChange={(next) => void policy.update(next)}
       />
