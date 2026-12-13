@@ -28,6 +28,7 @@ import {
 import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { useUsageMachineOptions, type UsageMachineView } from './use-usage-host-options'
+import { appStoreActions } from '@/store/actions'
 
 const COLLISION_PADDING = { top: 8, bottom: 32, left: 8, right: 8 } as const
 const FOLLOW_VALUE = 'current-workspace'
@@ -126,7 +127,7 @@ function MachineSection({
   options: ReturnType<typeof useUsageMachineOptions>
 }): React.JSX.Element {
   const t = useTranslate()
-  const setUsageMachine = useAppStore((s) => s.setUsageMachine)
+  const setUsageMachine = appStoreActions.setUsageMachine
   const [listOpen, setListOpen] = useState(false)
   const triggerItem = useTriggerMenuItem(setListOpen)
   const label = t('auto.components.status.bar.UsageOptionsMenu.machine', 'Machine')
@@ -211,7 +212,7 @@ function MachineSection({
 function DisplayToggle(): React.JSX.Element {
   const t = useTranslate()
   const display = normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
-  const setDisplay = useAppStore((s) => s.setUsagePercentageDisplay)
+  const setDisplay = appStoreActions.setUsagePercentageDisplay
   const item = (value: UsagePercentageDisplay, text: string): React.JSX.Element => (
     <DropdownMenuItem
       asChild

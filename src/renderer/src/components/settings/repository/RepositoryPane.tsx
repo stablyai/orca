@@ -41,6 +41,7 @@ import {
   RepositoryFormatterSection,
   getRepositoryFormatterSearchEntry
 } from './RepositoryFormatterSection'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_WSL_DISTROS: string[] = []
 const EMPTY_REMOVAL_SETUPS: ProjectHostSetup[] = []
@@ -118,7 +119,7 @@ export function RepositoryPane({
         )
       }
     : null
-  const fetchWorktrees = useAppStore((state) => state.fetchWorktrees)
+  const fetchWorktrees = appStoreActions.fetchWorktrees
   const runtimeSessionSummary = useAppStore(
     useShallow((state) => getProjectRuntimeSessionSummary(state, repo.id))
   )
@@ -356,14 +357,14 @@ export function RepositoryPane({
           updateProject={updateProject}
           writeSourceControlAiSettings={writeSourceControlAiSettings}
           refreshRepoWorktrees={refreshRepoWorktrees}
-          onBack={() => setActiveSubpage(null)}
+          onBack={onSubPageChange ? undefined : () => setActiveSubpage(null)}
         />
       </div>
     )
   }
 
   return (
-    <div ref={setRepositoryPaneRootRef} className="space-y-8">
+    <div ref={setRepositoryPaneRootRef} className="space-y-10">
       {visibleSections}
     </div>
   )

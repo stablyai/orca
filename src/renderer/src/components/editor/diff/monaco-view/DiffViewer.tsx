@@ -49,6 +49,7 @@ import { useOpenFileNewModelLineEnding } from '../../model-lifetime/buffer-text/
 import { useDiffViewerEditorOptions } from './use-diff-viewer-editor-options'
 import { diffModifiedFileText } from './diff-model-file-text'
 import { withoutByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
+import { appStoreActions } from '@/store/actions'
 
 export default function DiffViewer({
   modelKey,
@@ -81,12 +82,12 @@ export default function DiffViewer({
     worktreeId,
     noteSource
   )
-  const addDiffComment = useAppStore((s) => s.addDiffComment)
-  const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
+  const addDiffComment = appStoreActions.addDiffComment
+  const deleteDiffComment = appStoreActions.deleteDiffComment
   const language = usePluginSyntaxLanguage(filePath, coreLanguage)
-  const updateDiffComment = useAppStore((s) => s.updateDiffComment)
+  const updateDiffComment = appStoreActions.updateDiffComment
   const scrollToDiffCommentId = useAppStore((s) => s.scrollToDiffCommentId)
-  const setScrollToDiffCommentId = useAppStore((s) => s.setScrollToDiffCommentId)
+  const setScrollToDiffCommentId = appStoreActions.setScrollToDiffCommentId
   const diffComments = useMemo(() => {
     const matchesPath = pathSpellingMatcher(
       relativePath,

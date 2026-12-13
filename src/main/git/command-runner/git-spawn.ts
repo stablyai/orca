@@ -165,6 +165,7 @@ export function gitSpawn(args: string[], callerOptions: GitSpawnOptions): ChildP
   const resolved = resolveGitCommand(args, {
     cwd: options.cwd,
     ...(wslDistro ? { wslDistro } : {}),
+    ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
     ...(spawnOptions.env ? { env: spawnOptions.env } : {})
   })
   return spawnNativeProcess(

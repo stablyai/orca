@@ -143,14 +143,24 @@ export function useSidebarResize<T extends HTMLElement>({
 
     // A press without movement (or a double-click) must not save the measured start size.
     const moved = draftWidthRef.current !== startWidthRef.current
-    const finalWidth = moved ? draftWidthRef.current : width
+    // The limit can drop mid-drag, such as when the other sidebar opens.
+    const limit = measuredMaxWidthRef.current ?? maxWidth
+    const finalWidth = moved ? Math.min(limit, draftWidthRef.current) : width
     applyRenderedWidth(finalWidth)
     onDraftWidthChange?.(finalWidth)
     onResizeEnd?.(moved ? finalWidth : null)
     if (finalWidth !== width) {
       setWidth(finalWidth)
     }
-  }, [applyRenderedWidth, onDraftWidthChange, onResizeEnd, resetDocumentStyles, setWidth, width])
+  }, [
+    applyRenderedWidth,
+    maxWidth,
+    onDraftWidthChange,
+    onResizeEnd,
+    resetDocumentStyles,
+    setWidth,
+    width
+  ])
 
   const handleMouseMove = useCallback(
     (event: MouseEvent) => {

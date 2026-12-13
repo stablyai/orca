@@ -11,6 +11,7 @@ import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { admitSelfInitiatedTreeKill } from '../../pty/process-retirement/own-chromium-tree-kill-guard'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
   decodeShellOutputTail,
   decodeWindowsShellOutput
@@ -38,7 +39,7 @@ function appendTail(buffer: TailBuffer, chunk: string): TailBuffer {
     return { ...buffer, content }
   }
   return {
-    content: content.slice(-MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS),
+    content: sliceTailAtCodeUnitLimit(content, MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS),
     truncated: true
   }
 }

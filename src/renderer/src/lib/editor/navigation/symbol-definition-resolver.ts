@@ -2,6 +2,7 @@ import type {
   SearchOptions,
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
+import { findNamedReexportAtCursor } from './ecmascript-module-exports'
 import {
   buildRipgrepExcludePattern,
   createTimedLruCache,
@@ -20,11 +21,7 @@ import {
   type TreeSitterGrammarId
 } from './language-grammar-registry'
 import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
-import {
-  findDefaultExportInText,
-  findDefinitionsInText,
-  scanSameFileDefinitions
-} from './navigation-worker-client'
+import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
 export type SymbolDefinitionTarget = {
@@ -49,10 +46,6 @@ export type DefinitionSearchHost = {
     grammarId: TreeSitterGrammarId,
     sourceText: string,
     symbolName: string
-  ) => Promise<SymbolDefinitionSite[]>
-  findDefaultExport?: (
-    grammarId: TreeSitterGrammarId,
-    sourceText: string
   ) => Promise<SymbolDefinitionSite[]>
 }
 
@@ -113,7 +106,6 @@ export async function resolveSymbolDefinitions(
     return []
   }
 
-  const cursorOnImportLine = isImportOrExportLine(request.lineText, grammar.family)
   const cacheKey = buildCacheKey(request)
   const cached = resolutionCache.get(cacheKey)
   if (cached) {
@@ -121,7 +113,6 @@ export async function resolveSymbolDefinitions(
   }
 
   const findDefs = host.findDefinitions ?? findDefinitionsInText
-  const findDefault = host.findDefaultExport ?? findDefaultExportInText
   const allowAliasImports = grammar.family === 'ecmascript'
   const cacheScopeKey = `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}`
   const hasWorktree = Boolean(request.worktreePath)
@@ -141,7 +132,8 @@ export async function resolveSymbolDefinitions(
       host.pathsExist,
       host.readFile,
       request.signal,
-      cacheScopeKey
+      cacheScopeKey,
+      importAtCursor.packageMode
     )
     if (request.signal?.aborted) {
       return []
@@ -156,6 +148,18 @@ export async function resolveSymbolDefinitions(
   if (!request.symbolName || request.signal?.aborted) {
     return []
   }
+
+  const reexportAtCursor =
+    hasWorktree && grammar.family === 'ecmascript'
+      ? findNamedReexportAtCursor(
+          request.sourceText,
+          request.lineNumber,
+          request.column,
+          request.symbolName
+        )
+      : null
+  const cursorOnImportLine =
+    Boolean(reexportAtCursor) || isImportOrExportLine(request.lineText, grammar.family)
 
   const lookupSameFile = () =>
     lookupSameFileDefinitions(request, grammar.id, host.findDefinitions, scanSameFileDefinitions)
@@ -191,12 +195,12 @@ export async function resolveSymbolDefinitions(
       symbolName: request.symbolName,
       family: grammar.family,
       importStatementsText: sameFile?.importStatementsText ?? null,
+      reexportAtCursor,
       passive: request.passive,
       cacheScopeKey,
       signal: request.signal,
       host,
-      findDefs,
-      findDefault
+      findDefs
     })
     if (request.signal?.aborted) {
       return []
@@ -231,7 +235,6 @@ export async function resolveSymbolDefinitions(
   }
 
   // 4. Cross-file grep-then-parse via ripgrep + tree-sitter.
-  const normalizedCurrentRel = request.relativePath.replace(/\\/g, '/').replace(/^\/+/, '')
   const includePattern = getFamilyIncludePattern(grammar.family)
   const searchResult = await host
     .searchFiles(
@@ -241,7 +244,7 @@ export async function resolveSymbolDefinitions(
         caseSensitive: true,
         wholeWord: true,
         includePattern: includePattern || undefined,
-        excludePattern: buildRipgrepExcludePattern(normalizedCurrentRel),
+        excludePattern: buildRipgrepExcludePattern(request.relativePath, request.worktreePath),
         maxResults: MAX_RIPGREP_RESULTS,
         searchLane: 'navigation'
       },

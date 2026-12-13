@@ -122,4 +122,23 @@ describe('default workspace card', () => {
       }
     }
   })
+
+  // The Option delete button keeps a long title clear only when the title ends its row, and a compact line
+  // never draws ports, so ports alone must not leave an empty indicator row after the title.
+  it('draws no indicator row after the title on a compact line with only ports', () => {
+    const facts = {
+      ws: { kind: 'folder', title: 'worker', name: 'worker', branch: '', identity: null },
+      options: { style: 'compact', show: allShown, detailsRow: true },
+      links: { count: 0 },
+      ports: { count: 2 },
+      place: { compactLine: true, deleteQuickAction: true },
+      host: { kind: 'local' }
+    }
+    const row = flatten(compiled.render(facts, null).content).find(
+      ({ node }) => node.props.marker === 'delete-covers-end'
+    )
+    const drawn = row?.node.children.filter(isDrawn).map((child) => child.props.el)
+    expect(drawn).toContain('Title')
+    expect(drawn).not.toContain('Row')
+  })
 })
