@@ -6,22 +6,18 @@ import {
   drainLocalReplies,
   localReplyText
 } from '../external-conversations/local-connector-replies'
+import { maskDingTalkClientId } from './dingtalk-diagnostics'
 import { isDingTalkTransientError } from './dingtalk-http'
 import {
   DINGTALK_EMOTION_DONE,
   DINGTALK_EMOTION_THINKING,
   sendDingTalkEmotion
 } from './dingtalk-card-api'
-import { dingtalkReplyAccount, markdownTitle, splitDingTalkMarkdown } from './dingtalk-message-text'
-import type { DingTalkRestClient, DingTalkTarget } from './dingtalk-rest-client'
+import { dingtalkReplyAccount, markdownTitle } from './dingtalk-message-text'
+import type { DingTalkRestClient } from './dingtalk-rest-client'
 import type { DingTalkStateStore } from './dingtalk-state-store'
 import type { DingTalkCards } from './dingtalk-status-cards'
-import {
-  MAX_MESSAGES,
-  MESSAGE_CHUNK_LIMIT,
-  outboxTarget,
-  planDingTalkAnswer
-} from './dingtalk-answer-plan'
+import { outboxTarget, planDingTalkAnswer } from './dingtalk-answer-plan'
 
 export { planDingTalkAnswer } from './dingtalk-answer-plan'
 
@@ -38,6 +34,8 @@ export type DingTalkReplyDrainerDeps = {
   getClient: (clientId: string) => DingTalkRestClient | null
   listConnectedClientIds: () => string[]
   getBotName: (clientId: string) => string
+  /** Whether a card for any of these deliveries is still being created. */
+  cardOpening?: (deliveryIds: readonly string[]) => boolean
   /** Card ids of turns still running, which the orphan sweep must leave alone. */
   liveCardIds: (clientId: string) => Set<string>
   replyJournal?: () => ConnectorReplyJournal | null
@@ -134,7 +132,7 @@ export class DingTalkReplyDrainer {
         (error) => {
           failed = true
           console.warn('[dingtalk] reply delivery failed; will retry', {
-            clientId,
+            clientId: maskDingTalkClientId(clientId),
             error: error instanceof Error ? error.name : 'unknown'
           })
         }
@@ -178,17 +176,28 @@ export class DingTalkReplyDrainer {
     const card = stateStore
       .listPendingCards(clientId, externalId)
       .find((c) => c.deliveryIds.some((id) => answered.has(id)))
+    if (this.deps.cardOpening?.(ids)) {
+      // The turn's card is still being posted: answer onto it once it exists, not below it.
+      throw new Error('card_opening')
+    }
     const prose = localReplyText(row.fill)
     if (prose === null) {
       // Quiet or stopped turns still close their card, so it never spins as Thinking.
       if (card) {
-        await cards.finalize(
-          client,
-          card.outTrackId,
-          row.fill.outcome === 'stop_covered' ? 'Stopped.' : 'Done.'
-        )
+        await cards
+          .finalize(
+            client,
+            card.outTrackId,
+            row.fill.outcome === 'stop_covered' ? 'Stopped.' : 'Done.'
+          )
+          .catch((error: unknown) => {
+            if (isDingTalkTransientError(error)) {
+              throw error
+            }
+          })
         stateStore.removePendingCard(clientId, card.outTrackId)
       }
+      await this.settle(client, externalId, ids)
       return
     }
     const botName = this.deps.getBotName(clientId)
@@ -197,25 +206,24 @@ export class DingTalkReplyDrainer {
       outcome === 'answered' && tookMs !== undefined
         ? `${botName} · Took ${Math.max(1, Math.round(tookMs / 1_000))}s`
         : botName
-    const parts = planDingTalkAnswer(`${prose}\n\n---\n${footer}`, card !== undefined)
+    const answer = `${prose}\n\n---\n${footer}`
+    let onCard = card !== undefined
+    let parts = planDingTalkAnswer(answer, onCard)
     for (let index = stateStore.getSentParts(clientId, key); index < parts.length; index++) {
-      if (index === 0 && card) {
+      if (index === 0 && card && onCard) {
         try {
           await cards.finalize(client, card.outTrackId, parts[0])
         } catch (error) {
           if (isDingTalkTransientError(error)) {
             throw error
           }
-          // The card is gone or refused: the answer goes as plain messages instead.
+          // The card is gone or refused, before anything was sent: the answer goes as messages,
+          // and a retry plans the same way because the card is no longer pending.
           stateStore.removePendingCard(clientId, card.outTrackId)
-          await this.sendAll(
-            client,
-            target,
-            splitDingTalkMarkdown(`${prose}\n\n---\n${footer}`, MESSAGE_CHUNK_LIMIT),
-            key,
-            botName
-          )
-          return
+          onCard = false
+          parts = planDingTalkAnswer(answer, false)
+          index = -1
+          continue
         }
       } else {
         await client.sendMarkdown(target, markdownTitle(parts[index], botName), parts[index])
@@ -226,20 +234,17 @@ export class DingTalkReplyDrainer {
     if (card) {
       stateStore.removePendingCard(clientId, card.outTrackId)
     }
-    this.markDone(client, externalId, ids)
+    await this.settle(client, externalId, ids)
   }
 
-  private async sendAll(
+  /** Persists what was sent before the journal marks it sent, then swaps Thinking for Done. */
+  private async settle(
     client: DingTalkRestClient,
-    target: DingTalkTarget,
-    chunks: string[],
-    key: string,
-    botName: string
+    externalId: string,
+    ids: readonly string[]
   ): Promise<void> {
-    for (const chunk of chunks.slice(0, MAX_MESSAGES)) {
-      await client.sendMarkdown(target, markdownTitle(chunk, botName), chunk)
-    }
-    this.deps.stateStore.setSentParts(client.clientId, key, DONE, this.now())
+    await this.deps.stateStore.flush()
+    this.markDone(client, externalId, ids)
   }
 
   private markDone(client: DingTalkRestClient, externalId: string, ids: readonly string[]): void {

@@ -34,6 +34,17 @@ type PendingQr = {
 
 const qrSessions = new Map<string, PendingQr>()
 
+function withValue<K extends string>(
+  key: K,
+  value: string | undefined
+): Partial<Record<K, string>> {
+  const out: Partial<Record<K, string>> = {}
+  if (value) {
+    out[key] = value
+  }
+  return out
+}
+
 export type DingTalkCredentialRecovery = {
   domainOverride?: string
   overwriteAndStart: (cred: DingTalkAppCredentialInput) => Promise<DingTalkHostService>
@@ -168,6 +179,8 @@ export async function saveAndConnectDingTalkApp(
     clientSecret: string
     origin: 'qr' | 'manual'
     replaceClientId?: string
+    /** From the bot record, when recovery rewrites an unreadable store: keeps the paired owner. */
+    known?: { ownerStaffId?: string; ownerName?: string; robotName?: string }
   },
   recovery?: DingTalkCredentialRecovery,
   signal?: AbortSignal
@@ -195,9 +208,9 @@ export async function saveAndConnectDingTalkApp(
     clientSecret: input.clientSecret,
     botId: input.botId,
     origin: same?.origin ?? input.origin,
-    ...(same?.ownerStaffId ? { ownerStaffId: same.ownerStaffId } : {}),
-    ...(same?.ownerName ? { ownerName: same.ownerName } : {}),
-    ...(same?.robotName ? { robotName: same.robotName } : {}),
+    ...withValue('ownerStaffId', same?.ownerStaffId ?? input.known?.ownerStaffId),
+    ...withValue('ownerName', same?.ownerName ?? input.known?.ownerName),
+    ...withValue('robotName', same?.robotName ?? input.known?.robotName),
     ...(same?.cardTemplateId ? { cardTemplateId: same.cardTemplateId } : {})
   }
   // Cancellation is checked before each credential write; once stored, linking finishes so the

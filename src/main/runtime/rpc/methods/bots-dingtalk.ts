@@ -117,11 +117,12 @@ export const BOT_DINGTALK_METHODS = [
         if (!target) {
           return fail('bot_not_found')
         }
+        const existing = botDingTalkApps(target).find((app) => app.clientId === params.clientId)
         if (params.replaceClientId) {
           if (params.replaceClientId !== params.clientId) {
             return fail('client_id_mismatch')
           }
-          if (!botDingTalkApps(target).some((app) => app.clientId === params.replaceClientId)) {
+          if (!existing) {
             return fail('app_not_found')
           }
         }
@@ -147,7 +148,9 @@ export const BOT_DINGTALK_METHODS = [
                 clientId: params.clientId,
                 clientSecret: params.clientSecret,
                 origin: 'manual',
-                ...(params.replaceClientId ? { replaceClientId: params.replaceClientId } : {})
+                ...(params.replaceClientId ? { replaceClientId: params.replaceClientId } : {}),
+                // Recovery rewrites an unreadable store: the bot record still knows the owner.
+                ...(!host && existing ? { known: existing } : {})
               },
               recovery
             )

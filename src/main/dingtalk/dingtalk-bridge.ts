@@ -1,5 +1,4 @@
 // Bridges DingTalkRouter to ExternalConversationSeam: emotion ack, AI status card, text prompts, Stop.
-import type { ConnectorPrompt } from '../../shared/connector-prompt-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
   ConversationEvent,
@@ -12,7 +11,7 @@ import { DINGTALK_EMOTION_THINKING, sendDingTalkEmotion } from './dingtalk-card-
 import type { DingTalkAppCredential } from './dingtalk-credential-store'
 import { dingtalkReplyAccount, parseDingTalkConversationExternalId } from './dingtalk-message-text'
 import { DingTalkReplyDrainer } from './dingtalk-reply-drainer'
-import type { DingTalkRestClient, DingTalkTarget } from './dingtalk-rest-client'
+import type { DingTalkRestClient } from './dingtalk-rest-client'
 import type {
   DingTalkPendingPrompt,
   DingTalkRoutedMessage,
@@ -20,7 +19,7 @@ import type {
 } from './dingtalk-router'
 import type { DingTalkStateStore } from './dingtalk-state-store'
 import { DingTalkCards } from './dingtalk-status-cards'
-import { buildDingTalkAsker, dingtalkPromptText, routedTarget } from './dingtalk-routed-message'
+import { buildDingTalkAsker, postDingTalkPrompt, routedTarget } from './dingtalk-routed-message'
 
 export { dingtalkPromptText } from './dingtalk-routed-message'
 
@@ -54,6 +53,7 @@ export class DingTalkBridge {
   private readonly deps: DingTalkBridgeDeps
   private readonly now: () => number
   private readonly turns = new Map<string, ActiveTurn[]>()
+  private readonly openingCards = new Set<string>()
   private readonly drainer: DingTalkReplyDrainer
   private unwatch: (() => void) | null = null
 
@@ -72,6 +72,7 @@ export class DingTalkBridge {
       listConnectedClientIds: deps.listConnectedClientIds,
       getBotName: deps.getBotName,
       liveCardIds: (clientId) => this.liveCardIds(clientId),
+      cardOpening: (ids) => ids.some((id) => this.openingCards.has(id)),
       replyJournal: deps.replyJournal,
       now: this.now,
       retryBaseMs: deps.outboxRetryBaseMs
@@ -194,16 +195,22 @@ export class DingTalkBridge {
     }
     queue.push(turn)
     this.turns.set(routed.externalId, queue)
-    // The card is posted only for a turn that really runs: DingTalk cards can't be taken back.
-    const outTrackId = await this.cards.open(client, {
-      externalId: routed.externalId,
-      target: routedTarget(routed),
-      deliveryIds: turn.deliveryIds,
-      ...(routed.app.cardTemplateId ? { templateId: routed.app.cardTemplateId } : {})
-    })
-    if (outTrackId) {
-      turn.outTrackId = outTrackId
-      this.cards.addDeliveries(routed.app.clientId, outTrackId, turn.deliveryIds)
+    // The card is posted only for a turn that really runs: DingTalk cards can't be taken back. Its
+    // answer waits for it, so a fast turn's reply lands on the card instead of above a stray one.
+    this.openingCards.add(message.msgId)
+    try {
+      const outTrackId = await this.cards.open(client, {
+        externalId: routed.externalId,
+        target: routedTarget(routed),
+        deliveryIds: turn.deliveryIds,
+        ...(routed.app.cardTemplateId ? { templateId: routed.app.cardTemplateId } : {})
+      })
+      if (outTrackId) {
+        turn.outTrackId = outTrackId
+        this.cards.addDeliveries(routed.app.clientId, outTrackId, turn.deliveryIds)
+      }
+    } finally {
+      this.openingCards.delete(message.msgId)
     }
   }
 
@@ -250,7 +257,11 @@ export class DingTalkBridge {
         router.clearPrompt(externalId, event.prompt.promptId)
         return
       }
-      await this.postPrompt(client, parsed.clientId, externalId, event.prompt)
+      const mention =
+        parsed.kind === 'group'
+          ? (this.deps.getApp(parsed.clientId)?.robotName ?? this.deps.getBotName(parsed.clientId))
+          : null
+      await postDingTalkPrompt(router, client, externalId, event.prompt, mention)
       return
     }
     const queue = this.turns.get(externalId)
@@ -276,46 +287,5 @@ export class DingTalkBridge {
       // The answer arrives through the reply outbox; wake it now in case it is already filled.
       void this.drainer.drain(parsed.clientId)
     }
-  }
-
-  private async postPrompt(
-    client: DingTalkRestClient,
-    clientId: string,
-    externalId: string,
-    prompt: ConnectorPrompt
-  ): Promise<void> {
-    const router = this.deps.getRouter()
-    if (router.pendingPrompt(externalId)?.promptId === prompt.promptId) {
-      return
-    }
-    const parsed = parseDingTalkConversationExternalId(externalId)
-    if (!parsed || prompt.kind === 'unsupported') {
-      return
-    }
-    const code = Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, '0')
-    // Robots only hear group messages that @mention them, so a group answer must mention it too.
-    const mention =
-      parsed.kind === 'group'
-        ? (this.deps.getApp(clientId)?.robotName ?? this.deps.getBotName(clientId))
-        : null
-    const text = dingtalkPromptText(prompt, code, mention)
-    if (!text) {
-      return
-    }
-    router.registerPrompt({
-      clientId,
-      externalId,
-      promptId: prompt.promptId,
-      code,
-      optionIds: prompt.options.map((option) => option.id),
-      ownerOnly: prompt.kind === 'approval' || prompt.raisedBy === 'orca'
-    })
-    const target: DingTalkTarget =
-      parsed.kind === 'dm'
-        ? { kind: 'dm', staffId: parsed.staffId }
-        : { kind: 'group', openConversationId: parsed.openConversationId }
-    await client.sendMarkdown(target, 'Needs your answer', text).catch(() => {
-      router.clearPrompt(externalId, prompt.promptId)
-    })
   }
 }

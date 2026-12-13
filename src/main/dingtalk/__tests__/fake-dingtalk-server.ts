@@ -27,6 +27,13 @@ export class FakeDingTalkServer {
   cardsFail = false
   /** The next N proactive sends fail with HTTP 500. */
   failSends = 0
+  /** This proactive send (1-based, counted across the server's life) fails once with HTTP 500. */
+  failSendNumber = 0
+  private sendCount = 0
+  /** Card creation answers this late, as a slow network would. */
+  cardCreateDelayMs = 0
+  /** Card updates (status and streaming) answer this HTTP status instead of 200, e.g. an expired card. */
+  cardUpdateStatus = 200
 
   constructor() {
     this.server = createServer((req, res) => {
@@ -228,12 +235,28 @@ export class FakeDingTalkServer {
       return
     }
     this.ops.push({ method: req.method ?? 'GET', path, body })
-    if (
-      (path === '/v1.0/robot/oToMessages/batchSend' || path === '/v1.0/robot/groupMessages/send') &&
-      this.failSends > 0
-    ) {
+    const isSend =
+      path === '/v1.0/robot/oToMessages/batchSend' || path === '/v1.0/robot/groupMessages/send'
+    if (isSend && ++this.sendCount === this.failSendNumber) {
+      this.ops.pop()
+      this.json(res, 500, { code: 'ServiceUnavailable' })
+      return
+    }
+    if (isSend && this.failSends > 0) {
       this.failSends -= 1
       this.json(res, 500, { code: 'ServiceUnavailable' })
+      return
+    }
+    if (
+      (path === '/v1.0/card/streaming' ||
+        (path === '/v1.0/card/instances' && req.method === 'PUT')) &&
+      this.cardUpdateStatus !== 200
+    ) {
+      this.json(res, this.cardUpdateStatus, { code: 'param.cardNotFound' })
+      return
+    }
+    if (path === '/v1.0/card/instances' && req.method === 'POST' && this.cardCreateDelayMs > 0) {
+      setTimeout(() => this.json(res, 200, { success: true }), this.cardCreateDelayMs)
       return
     }
     if (path === '/v1.0/card/instances/deliver' && this.cardsFail) {

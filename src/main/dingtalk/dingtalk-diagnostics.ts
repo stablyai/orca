@@ -5,7 +5,7 @@ import type { DingTalkStreamHistoryEntry } from './dingtalk-stream-manager'
 
 const MAX_ENTRIES = 20
 const KNOWN_PATH =
-  /^\/(?:v1\.0\/[A-Za-z]+(?:\/[A-Za-z]+)*|app\/registration\/[a-z]+|session-webhook)$/
+  /^\/(?:v1\.0(?:\/[A-Za-z][A-Za-z0-9]*)+|app\/registration\/[a-z]+|session-webhook)$/
 
 export type DingTalkDiagnosticsInput = {
   clientId: string

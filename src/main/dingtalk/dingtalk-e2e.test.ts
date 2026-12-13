@@ -312,6 +312,53 @@ describe('DingTalk connector end-to-end (fake Stream gateway + OpenAPI)', () => 
     }
   })
 
+  it('answers onto a card still being posted, and resumes split messages when the card is gone', async () => {
+    const { server, service, fixture } = await boot()
+    // A fast turn: the answer is owed before the card's creation has come back.
+    server.cardCreateDelayMs = 150
+    await server.pushMessage(CLIENT, dm('m-fast', 'quick one'))
+    await vi.waitFor(() => expect(fixture.starts).toHaveLength(1))
+    const fast = owed(DM_ID, 'm-fast')
+    fill(fast, 'Quick answer.')
+    fixture.rows.push(fast)
+    service.repliesFilled()
+    await vi.waitFor(() => expect(fixture.rows).toHaveLength(0))
+    const finals = server.opsAt('/v1.0/card/instances').filter((op) => op.method === 'PUT')
+    expect(JSON.stringify(finals.at(-1)?.body)).toContain('Quick answer.')
+    expect(server.opsAt('/v1.0/robot/oToMessages/batchSend')).toHaveLength(0)
+
+    // The next card can't be finalized (expired on DingTalk's side): the answer goes as messages,
+    // and a send failing halfway resumes without repeating the parts already posted.
+    server.cardCreateDelayMs = 0
+    await server.pushMessage(CLIENT, dm('m-long', 'long one'))
+    await vi.waitFor(() =>
+      expect(service.stateStore.listPendingCards(CLIENT, DM_ID)).toHaveLength(1)
+    )
+    server.cardUpdateStatus = 400
+    const long = owed(DM_ID, 'm-long')
+    fill(
+      long,
+      Array.from({ length: 1_200 }, (_, i) => `Paragraph ${i} of a very long answer.`).join('\n')
+    )
+    fixture.rows.push(long)
+    const before = server.opsAt('/v1.0/robot/oToMessages/batchSend').length
+    server.failSendNumber = before + 3
+    let sendsSoFar = 0
+    service.repliesFilled()
+    await vi.waitFor(() => {
+      sendsSoFar = server.opsAt('/v1.0/robot/oToMessages/batchSend').length - before
+      expect(sendsSoFar).toBeGreaterThan(0)
+    })
+    await vi.waitFor(() => expect(fixture.rows).toHaveLength(0))
+    const texts = server
+      .opsAt('/v1.0/robot/oToMessages/batchSend')
+      .slice(before)
+      .map((op) => JSON.parse(String(op.body.msgParam)).text as string)
+    expect(new Set(texts).size).toBe(texts.length)
+    expect(texts).toHaveLength(8)
+    expect(texts.at(-1)).toContain('Open Orca for the full reply')
+  })
+
   it('after a restart mid-turn, drains the owed reply through the OpenAPI and closes the old card', async () => {
     const first = await boot()
     await first.server.pushMessage(CLIENT, dm('m-dm-r', 'long task'))
