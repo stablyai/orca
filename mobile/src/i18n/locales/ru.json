@@ -640,9 +640,19 @@
       "reason": "Причина: ",
       "denyAndSend": "Отклонить и отправить",
       "sendAndKeepPlanning": "Отправить и продолжить планирование",
-      "declineWords": "Или укажите агенту {{agent}}, что сделать вместо этого…",
+      "declineWords": "Написать {{agent}} вместо этого…",
       "declineWordsPlan": "Или укажите агенту {{agent}}, что изменить…",
-      "declineWordsHint": "Ваше примечание будет отправлено вместе с «{{option}}»"
+      "declineWordsHint": "Ваше примечание будет отправлено вместе с «{{option}}»",
+      "runCommandTitle": "Выполнить эту команду?",
+      "allowForSession": "Разрешить на сессию",
+      "denyAndStop": "Отклонить и остановить",
+      "showAll": "Показать всё",
+      "showMore": "Ещё",
+      "showLess": "Свернуть",
+      "showMoreReason": "Показать причину целиком",
+      "showLessReason": "Свернуть причину",
+      "declineWordsLabel": "Отклонить и указать {{agent}}, что сделать вместо этого",
+      "declineWordsPlanLabel": "Продолжить планирование и указать {{agent}}, что изменить"
     },
     "promptCard": {
       "answerInTerminal": "Ответить в терминале",

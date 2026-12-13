@@ -630,9 +630,19 @@
       "reason": "原因： ",
       "denyAndSend": "拒絕並傳送",
       "sendAndKeepPlanning": "傳送並繼續規劃",
-      "declineWords": "或告訴 {{agent}} 改做什麼…",
+      "declineWords": "改告訴 {{agent}}…",
       "declineWordsPlan": "或告訴 {{agent}} 要變更什麼…",
-      "declineWordsHint": "你的備註會隨 {{option}} 一併傳送"
+      "declineWordsHint": "你的備註會隨 {{option}} 一併傳送",
+      "runCommandTitle": "執行此指令？",
+      "allowForSession": "本次工作階段允許",
+      "denyAndStop": "拒絕並停止",
+      "showAll": "顯示全部",
+      "showMore": "更多",
+      "showLess": "收合",
+      "showMoreReason": "顯示完整原因",
+      "showLessReason": "收合原因",
+      "declineWordsLabel": "拒絕並告訴 {{agent}} 改做什麼",
+      "declineWordsPlanLabel": "繼續規劃並告訴 {{agent}} 要變更什麼"
     },
     "promptCard": {
       "answerInTerminal": "在終端機中回答",

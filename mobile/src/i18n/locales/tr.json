@@ -624,9 +624,19 @@
       "reason": "Neden: ",
       "denyAndSend": "Reddet ve gönder",
       "sendAndKeepPlanning": "Gönder ve planlamaya devam et",
-      "declineWords": "Veya {{agent}} ajanına bunun yerine ne yapacağını söyleyin…",
+      "declineWords": "Bunun yerine {{agent}} ajanına söyle…",
       "declineWordsPlan": "Veya {{agent}} ajanına neyi değiştireceğini söyleyin…",
-      "declineWordsHint": "Notunuz {{option}} ile birlikte gönderilir"
+      "declineWordsHint": "Notunuz {{option}} ile birlikte gönderilir",
+      "runCommandTitle": "Bu komut çalıştırılsın mı?",
+      "allowForSession": "Oturum boyunca izin ver",
+      "denyAndStop": "Reddet ve durdur",
+      "showAll": "Tümünü göster",
+      "showMore": "Daha fazla",
+      "showLess": "Daha az",
+      "showMoreReason": "Tam nedeni göster",
+      "showLessReason": "Nedenin daha azını göster",
+      "declineWordsLabel": "Reddet ve {{agent}} ajanına bunun yerine ne yapacağını söyle",
+      "declineWordsPlanLabel": "Planlamaya devam et ve {{agent}} ajanına neyi değiştireceğini söyle"
     },
     "promptCard": {
       "queueLabel": "Bekleyen {{total}} öğe arasında {{position}}. sırada",
