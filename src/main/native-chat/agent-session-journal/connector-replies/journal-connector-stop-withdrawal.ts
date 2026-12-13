@@ -16,6 +16,7 @@ import { readJournalStoredItem } from '../journal-stored-output-rows'
 import { personStopTookBack, stopMayHaveRejected } from './journal-connector-stop-rule'
 import { withdrawJournalConnectorReplies } from './journal-connector-replies'
 import { readJournalDomainSubmissionAttempt } from '../journal-domain-submission-records'
+import { stoppedPersonalSteerCard } from '../journal-domain-stop-steers'
 import {
   journalDomainQueueRow,
   replaceJournalDomainQueueRow,
@@ -131,9 +132,10 @@ const withdrawnCard = (card: QueuedMessageRow): QueuedMessageRow => ({
   holdReason: null
 })
 
-/** What a rejected send's card becomes (rejectedCardTransition), except that a connector's card
- *  whose send the saved person's Stop took back leaves the queue instead of waiting again;
- *  withdrawStopRejectedConnectorReplies then tells its rows. */
+/** What a rejected send's card becomes (rejectedCardTransition), except when the saved person's
+ *  Stop took its send back: a connector's card leaves the queue instead of waiting again
+ *  (withdrawStopRejectedConnectorReplies then tells its rows), and a person's steer waits as an
+ *  ordinary card. */
 export function stopRejectedCard(
   db: Database.Database,
   target: Target,
@@ -143,11 +145,12 @@ export function stopRejectedCard(
 ): QueuedMessageRow {
   const settled = rejectedCardTransition(card, send, commandTurnReported)
   const stop = savedStop(db, target)?.event ?? null
-  return settled.state === 'waiting' &&
-    coveredBy(db, target, stop, [settled.messageId]) &&
-    personStopTookBack(send, stop)
+  if (settled.state !== 'waiting' || !personStopTookBack(send, stop)) {
+    return settled
+  }
+  return coveredBy(db, target, stop, [settled.messageId])
     ? withdrawnCard(settled)
-    : settled
+    : stoppedPersonalSteerCard(settled)
 }
 
 /** Withdraws the rows of each send the saved person's Stop took back, once the rejection and any

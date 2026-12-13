@@ -262,11 +262,23 @@ export function firefoxInstallLocations(): FirefoxInstallLocation[] {
     return []
   }
   const nativeDir = join(home, '.mozilla', 'firefox')
+  // Firefox 147+ creates new profiles here when ~/.mozilla/firefox does not exist.
+  const xdgConfigHome = process.env.XDG_CONFIG_HOME
+  const xdgDir = join(
+    xdgConfigHome && posix.isAbsolute(xdgConfigHome) ? xdgConfigHome : join(home, '.config'),
+    'mozilla',
+    'firefox'
+  )
   const snapDir = join(home, 'snap', 'firefox', 'common', '.mozilla', 'firefox')
-  const flatpakDir = join(home, '.var', 'app', 'org.mozilla.firefox', '.mozilla', 'firefox')
+  const flatpakAppDir = join(home, '.var', 'app', 'org.mozilla.firefox')
+  const flatpakDir = join(flatpakAppDir, '.mozilla', 'firefox')
+  // Flatpak sets XDG_CONFIG_HOME to the app's config folder, so Firefox 147+ lands here.
+  const flatpakXdgDir = join(flatpakAppDir, 'config', 'mozilla', 'firefox')
   return [
     { iniDir: nativeDir, profilesRoot: nativeDir, isPrimary: true },
+    { iniDir: xdgDir, profilesRoot: xdgDir, isPrimary: false },
     { iniDir: snapDir, profilesRoot: snapDir, isPrimary: false },
-    { iniDir: flatpakDir, profilesRoot: flatpakDir, isPrimary: false }
+    { iniDir: flatpakDir, profilesRoot: flatpakDir, isPrimary: false },
+    { iniDir: flatpakXdgDir, profilesRoot: flatpakXdgDir, isPrimary: false }
   ]
 }

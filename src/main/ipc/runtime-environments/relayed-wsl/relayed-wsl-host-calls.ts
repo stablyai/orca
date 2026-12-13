@@ -16,6 +16,7 @@ import {
   relayedWslHostRuntimeMatches
 } from './relayed-wsl-host-runtime-ids'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
+import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type {
@@ -28,7 +29,10 @@ import {
   runtimeEnvironmentChangedFailure,
   runtimeEnvironmentRevisionFailure
 } from '../requests/runtime-environment-revision-guard'
+import { isRuntimeHostContactRevoked } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
+import { englishTranslate } from '../../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
 
 const DEFAULT_TIMEOUT_MS = 15_000
 
@@ -38,9 +42,13 @@ export function relayedWslHostRefusal(
   pairedEnvironmentId: string
 ): { code: string; message: string } | null {
   if (isRuntimeEnvironmentManuallyDisconnected(pairedEnvironmentId)) {
+    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
     return {
       code: 'runtime_manually_disconnected',
-      message: 'The computer this WSL host runs on is disconnected.'
+      message: translate(
+        'relayedWsl.errors.computerDisconnected',
+        'The computer this WSL host runs on is disconnected.'
+      )
     }
   }
   const snapshot = getRuntimeEnvironmentStatusSnapshot(pairedEnvironmentId)
@@ -51,12 +59,30 @@ export function relayedWslHostRefusal(
     return null
   }
   // Only a machine that answered without the relay is too old; one not answering is just offline.
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
   return {
     code: 'remote_runtime_unavailable',
     message: verified
-      ? 'The computer this WSL host runs on needs an Orca update to open it from here.'
-      : 'The computer this WSL host runs on isn’t connected. Reconnect to it, then try again.'
+      ? translate(
+          'relayedWsl.errors.computerNeedsUpdate',
+          'The computer this WSL host runs on needs an Orca update to open it from here.'
+        )
+      : translate(
+          'relayedWsl.errors.computerNotConnected',
+          'The computer this WSL host runs on isn’t connected. Reconnect to it, then try again.'
+        )
   }
+}
+
+/** Paired and not disconnected by its user, just not answering now: what it last listed stands.
+ *  One that refused this client or was retired (blocked, revoked) is not offline: its hosts go. */
+export function relayedWslMachineOffline(pairedEnvironmentId: string): boolean {
+  const snapshot = getRuntimeEnvironmentStatusSnapshot(pairedEnvironmentId)
+  return (
+    !isRuntimeEnvironmentManuallyDisconnected(pairedEnvironmentId) &&
+    snapshot?.verification !== 'verified' &&
+    !isRuntimeHostContactRevoked({ snapshot })
+  )
 }
 
 // The team update policy gates a host's updates in the window that owns that host; this one
@@ -87,12 +113,21 @@ export async function callRelayedWslHost<TResult = unknown>(
   call: RelayedCall
 ): Promise<RuntimeRpcResponse<TResult>> {
   const { method } = call
-  const refusal = UPDATER_WRITES.has(method)
-    ? {
+  if (UPDATER_WRITES.has(method)) {
+    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+    return {
+      id: method,
+      ok: false,
+      error: {
         code: 'forbidden',
-        message: 'Update this WSL host from Orca on the computer it runs on.'
+        message: translate(
+          'relayedWsl.errors.updateFromHostComputer',
+          'Update this WSL host from Orca on the computer it runs on.'
+        )
       }
-    : relayedWslHostRefusal(target.pairedEnvironmentId)
+    }
+  }
+  const refusal = relayedWslHostRefusal(target.pairedEnvironmentId)
   if (refusal) {
     return { id: method, ok: false, error: refusal }
   }
@@ -139,7 +174,12 @@ function machineRefusalForThisClient<TResult>(
   if (response.ok || response.error.code !== 'remote_runtime_unavailable' || !fromMachine) {
     return response
   }
-  const message = `${machine.name} can’t reach this WSL host right now. If it’s stopped, start it in Orca on ${machine.name}, then try again.`
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+  const message = translate(
+    'relayedWsl.errors.machineCantReach',
+    '{{machine}} can’t reach this WSL host right now. If it’s stopped, start it in Orca on {{machine}}, then try again.',
+    { machine: machine.name }
+  )
   return { ...response, error: { ...response.error, message } }
 }
 
@@ -164,6 +204,8 @@ export function subscribeRelayedWslHost(
     callbacks: SharedControlSubscriptionCallbacks<unknown>
     idlePassive?: boolean
     signal?: AbortSignal
+    /** What the stream's own socket would add, as a port forward's attach declares its tunnel. */
+    channelCapabilities?: readonly RuntimeCapability[]
   }
 ): Promise<RemoteRuntimeSharedSubscription> {
   return relayedWslHostConnection(pairedEnvironmentId, pairedConnection).subscribe(
@@ -175,9 +217,10 @@ export function subscribeRelayedWslHost(
     {
       binaryChannel: true,
       executionHost,
-      channelCapabilities: remoteRuntimeClientCapabilities(
-        desktopRuntimeClientCapabilities(pairedEnvironmentId)
-      ),
+      channelCapabilities: remoteRuntimeClientCapabilities([
+        ...desktopRuntimeClientCapabilities(pairedEnvironmentId),
+        ...(stream.channelCapabilities ?? [])
+      ]),
       idlePassive: stream.idlePassive
     }
   )

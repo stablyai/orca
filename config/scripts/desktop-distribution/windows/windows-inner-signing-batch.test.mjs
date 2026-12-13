@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   collectInnerSigningCacheKeys,
   combineInnerSigningBatch,
+  parseArchesArg,
   peMatchesUnsignedSource,
   pruneSignedPeCache
 } from './windows-inner-signing-batch.mjs'
@@ -484,5 +485,86 @@ describe('windows-inner-signing-batch', () => {
         arches: ['x64']
       })
     ).toThrow(/Unsafe signing list path/)
+  })
+
+  it('stages x64-bundled win32-arm64 template and ripgrep binaries while excluding standalone arm64 when arches is x64 only', () => {
+    expect(parseArchesArg(undefined)).toEqual(['x64', 'arm64'])
+    expect(parseArchesArg('x64')).toEqual(['x64'])
+    expect(() => parseArchesArg('')).toThrow(/At least one/)
+    expect(() => parseArchesArg('ia32')).toThrow(/Unsupported/)
+
+    rootDir = mkdtempSync(join(tmpdir(), 'orca-win-inner-x64-only-'))
+    const inputDir = join(rootDir, 'inner-in')
+    const outputDir = join(rootDir, 'combined-inner-stage')
+    const manifestPath = join(rootDir, 'inner-signing-manifest.json')
+    const writeStageFile = (arch, relPath, content) => {
+      const fullPath = join(inputDir, arch, 'signing-stage', ...relPath.split('/'))
+      mkdirSync(join(fullPath, '..'), { recursive: true })
+      writeFileSync(fullPath, content)
+    }
+
+    const x64Files = {
+      'Orca.exe': makeSyntheticUnsignedPe('x64-orca'),
+      'resources/ripgrep/win32-arm64/rg.exe': makeSyntheticUnsignedPe('x64-bundled-arm64-rg'),
+      'resources/orcad-template/targets/win32-arm64/bin/orca.exe': makeSyntheticUnsignedPe(
+        'x64-bundled-arm64-orcad-cli'
+      ),
+      'resources/node_modules/node-pty/build/Release/conpty_console_list.node':
+        makeSyntheticUnsignedPe('x64-conpty-node'),
+      'uninstaller/orca-uninstaller.exe': makeSyntheticUnsignedPe('x64-uninstaller')
+    }
+    for (const [relPath, content] of Object.entries(x64Files)) {
+      writeStageFile('x64', relPath, content)
+    }
+    writeFileSync(
+      join(inputDir, 'x64', 'inner-signing-list.txt'),
+      [
+        'Orca.exe',
+        'resources\\ripgrep\\win32-arm64\\rg.exe',
+        'resources\\orcad-template\\targets\\win32-arm64\\bin\\orca.exe',
+        'resources\\node_modules\\node-pty\\build\\Release\\conpty_console_list.node'
+      ].join('\n')
+    )
+
+    const result = combineInnerSigningBatch({
+      inputDir,
+      outputDir,
+      manifestPath,
+      arches: ['x64']
+    })
+
+    expect(result.needsSigning).toBe(true)
+    expect(result.uniqueFiles).toBe(5)
+    expect(
+      existsSync(join(outputDir, 'x64', 'resources', 'ripgrep', 'win32-arm64', 'rg.exe'))
+    ).toBe(true)
+    expect(
+      existsSync(
+        join(
+          outputDir,
+          'x64',
+          'resources',
+          'orcad-template',
+          'targets',
+          'win32-arm64',
+          'bin',
+          'orca.exe'
+        )
+      )
+    ).toBe(true)
+    expect(existsSync(join(outputDir, 'arm64'))).toBe(false)
+
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    expect(manifest.arches).toEqual(['x64'])
+    expect(Object.keys(manifest.entries)).toEqual(['x64'])
+
+    // Partial-arch manifests skip cache pruning so ARM64-only signed PEs remain in the fallback cache.
+    const cacheDir = join(rootDir, 'pe-cache')
+    mkdirSync(cacheDir, { recursive: true })
+    const arm64OnlyCached = join(cacheDir, `${'f'.repeat(64)}.exe`)
+    writeFileSync(arm64OnlyCached, 'signed-arm64-orca')
+    const pruned = pruneSignedPeCache({ manifestPath, cacheDir })
+    expect(pruned).toEqual({ removedFiles: 0, keptFiles: 1, skipped: true })
+    expect(existsSync(arm64OnlyCached)).toBe(true)
   })
 })

@@ -53,12 +53,16 @@ const LOCAL_PTY_REGISTRY_RECOVERY_COOLDOWN_MS = 30_000
 
 let hasHydrated = false
 let hydrationInFlight: Promise<void> | null = null
-let bootStore: HydrationStore | null = null
+type HydratedPtyListener = (ptyId: string, worktreeId: string) => void
+let bootContext: { store: HydrationStore; onHydratedPty?: HydratedPtyListener } | null = null
 let recoverAfter = 0
 
-export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<void> {
-  bootStore = store
-  return startLocalPtyRegistryHydration(store, 'boot')
+export function hydrateLocalPtyRegistryAtBoot(
+  store: HydrationStore,
+  onHydratedPty?: HydratedPtyListener
+): Promise<void> {
+  bootContext = { store, onHydratedPty }
+  return startLocalPtyRegistryHydration(bootContext, 'boot')
 }
 
 /** Local diagnostics reports partial coverage even before the startup hook provides a store. */
@@ -66,14 +70,14 @@ export function recoverIncompleteLocalPtyRegistry(): boolean {
   if (hasHydrated) {
     return false
   }
-  if (bootStore && !hydrationInFlight && performance.now() >= recoverAfter) {
-    void startLocalPtyRegistryHydration(bootStore, 'recovery')
+  if (bootContext && !hydrationInFlight && performance.now() >= recoverAfter) {
+    void startLocalPtyRegistryHydration(bootContext, 'recovery')
   }
   return true
 }
 
 function startLocalPtyRegistryHydration(
-  store: HydrationStore,
+  { store, onHydratedPty }: NonNullable<typeof bootContext>,
   phase: 'boot' | 'recovery'
 ): Promise<void> {
   if (hasHydrated) {
@@ -96,7 +100,7 @@ function startLocalPtyRegistryHydration(
   }
   let attempt!: Promise<void>
   attempt = waitForPromiseWithSignal(
-    hydrateLocalPtyRegistry(store, controller.signal, recovery),
+    hydrateLocalPtyRegistry(store, controller.signal, recovery, onHydratedPty),
     controller.signal
   )
     .then((complete) => {
@@ -123,7 +127,8 @@ function startLocalPtyRegistryHydration(
 async function hydrateLocalPtyRegistry(
   store: HydrationStore,
   signal: AbortSignal,
-  connectedOnly: boolean
+  connectedOnly: boolean,
+  onHydratedPty?: HydratedPtyListener
 ): Promise<boolean> {
   throwIfSignalAborted(signal)
   const provider = getDaemonProvider()
@@ -227,6 +232,7 @@ async function hydrateLocalPtyRegistry(
     if (!worktreeId || !isVerifiedLocalWorktree(worktreeId)) {
       continue
     }
+    onHydratedPty?.(info.sessionId, worktreeId)
     registerPty({
       ptyId: info.sessionId,
       worktreeId,

@@ -68,6 +68,8 @@ function UserMessageMeta({
     <div
       // Hover-only, so find skips it.
       data-native-chat-find-skip
+      // A "New" line under it leaves it room (`NativeChatTranscriptRow`).
+      data-native-chat-hover-strip={endsRow ? 'prompt' : undefined}
       className={cn(
         'flex select-none items-center gap-1',
         USER_META_REVEAL,
@@ -128,8 +130,9 @@ export function NativeChatUserMessageRow({
   if (folded && !unfoldedForFind) {
     return <div ref={rowRef} hidden />
   }
-  // The quote a reply carries is for the agent; the user sees it as one compact line.
-  const replyQuote = from ? null : nativeChatReplyQuoteOf(markdown)
+  // The quote a reply carries is for the agent; the user sees it as one compact line. Orca never
+  // writes one into a connector asker's words, so text shaped like it there shows as typed.
+  const replyQuote = from || message.asker ? null : nativeChatReplyQuoteOf(markdown)
   const shownMarkdown = replyQuote?.rest ?? markdown
   return (
     <div
@@ -141,6 +144,8 @@ export function NativeChatUserMessageRow({
       data-native-chat-reply-unavailable={from || replyable ? undefined : ''}
       data-native-chat-rewind-item={rewind && !sending ? message.id : undefined}
       data-native-chat-slack-posted={slackPost?.state === 'posted' ? message.id : undefined}
+      // A "New" line right after it leaves room for its hover actions (`NativeChatTranscriptRow`).
+      data-native-chat-prompt-row
       className={cn(
         'group relative flex flex-col gap-0.5',
         NATIVE_CHAT_ROW_LANDING_RING,
@@ -231,6 +236,13 @@ export function NativeChatUserMessageRow({
           }}
           rowId={message.id}
         />
+      ) : null}
+      {!from && message.notAnswered ? (
+        <p className="text-2xs text-chat-foreground-faint">
+          {message.notAnswered === 'stop'
+            ? t('components.native-chat.steer.notAnsweredStop', 'Not answered before Stop')
+            : t('components.native-chat.steer.notAnswered', 'Not answered')}
+        </p>
       ) : null}
       {!from && !(sending && deliveryNotice?.text !== undefined) ? (
         <UserMessageMeta

@@ -6,6 +6,7 @@ import type { WebSocket } from 'ws'
 import { describe, expect, it, vi } from 'vitest'
 import {
   encodeDeviceProofMessage,
+  sanitizeDeviceLabel,
   type DeviceProofPurpose
 } from '../../../../shared/remote-runtime/pairing/device-key-proof'
 import { DeviceRegistry } from '../server/pairing/device-registry'
@@ -203,6 +204,15 @@ describe('device-key authentication (host)', () => {
       expect(onPairedDevicesChanged).not.toHaveBeenCalled()
     }
   )
+
+  it('sanitizes device labels without leaving a lone surrogate', () => {
+    expect(sanitizeDeviceLabel(`${'a'.repeat(63)}\u{1F600}tail`, 'fallback')).toBe('a'.repeat(63))
+    expect(sanitizeDeviceLabel('Pixel\uD83D 9\uDE00', 'fallback')).toBe('Pixel 9')
+    expect(sanitizeDeviceLabel('\uD83D', 'fallback')).toBe('fallback')
+    expect(sanitizeDeviceLabel('CC\u2019s \u{1F600} iPad', 'fallback')).toBe(
+      'CC\u2019s \u{1F600} iPad'
+    )
+  })
 
   it('preserves numeric custom mobile names and keeps runtime device-key rows non-refreshable', () => {
     const registry = freshRegistry()
