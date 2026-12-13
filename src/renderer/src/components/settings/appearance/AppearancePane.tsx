@@ -53,6 +53,7 @@ import {
   type SettingsHostScope
 } from '../host-scope/settings-host-scope'
 import { appStoreActions } from '@/store/actions'
+import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 
 type AppearancePaneProps = {
   settings: GlobalSettings
@@ -95,6 +96,7 @@ export function AppearancePane({
   const worktreeCardStyleEntry = isWorktreeCardStyleInSettings(settings)
     ? getWorktreeCardStyleEntry()
     : undefined
+  const hasPluginIconThemes = usePluginIconThemeStore((state) => state.entries.length > 0)
 
   useLayoutEffect(() => {
     if (!appearanceAccordionDeepLink) {
@@ -125,7 +127,7 @@ export function AppearancePane({
     { title: interfaceTitle },
     ...getThemeEntries(),
     ...Object.values(getThemeSlotSearchEntries()),
-    getPluginIconThemeSearchEntry(),
+    ...(hasPluginIconThemes ? [getPluginIconThemeSearchEntry()] : []),
     ...getCodeEditorThemeEntries(),
     ...getZoomEntries(),
     ...getTypographyEntries(),

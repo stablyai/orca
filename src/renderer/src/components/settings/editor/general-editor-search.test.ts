@@ -32,8 +32,19 @@ describe('Editor and appearance search gates and row keywords across locales', (
     expect(getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.editorWrap)).toContain(
       'horizontales Scrollen'
     )
-    expect(matchesSettingsSearch('Symbol', getAppearancePaneSearchEntries())).toBe(true)
-    expect(matchesSettingsSearch('Ordner', getAppearancePaneSearchEntries())).toBe(true)
+    expect(
+      matchesSettingsSearch(
+        'Symboldesign',
+        getAppearancePaneSearchEntries({ showPluginIconTheme: true })
+      )
+    ).toBe(true)
+    expect(matchesSettingsSearch('Symboldesign', getAppearancePaneSearchEntries())).toBe(false)
+    expect(getAppearancePaneSearchEntries({ showPluginIconTheme: true })).toContain(
+      getPluginIconThemeSearchEntry()
+    )
+    expect(getAppearancePaneSearchEntries()).not.toContain(getPluginIconThemeSearchEntry())
+    expect(matchesSettingsSearch('Ordner', [getPluginIconThemeSearchEntry()])).toBe(true)
+    expect(matchesSettingsSearch('folder', [getPluginIconThemeSearchEntry()])).toBe(true)
     expect(getPluginIconThemeSearchEntry().keywords).toContain('Symbol')
   })
 
@@ -43,7 +54,13 @@ describe('Editor and appearance search gates and row keywords across locales', (
     expect(matchesSettingsSearch('水平スクロール', getGeneralEditorSearchEntries())).toBe(true)
     expect(matchesSettingsSearch('フォントファミリー', getGeneralEditorSearchEntries())).toBe(true)
     expect(matchesSettingsSearch('プラグイン', getAppearancePaneSearchEntries())).toBe(true)
-    expect(matchesSettingsSearch('アイコン', getAppearancePaneSearchEntries())).toBe(true)
+    expect(
+      matchesSettingsSearch(
+        'アイコンテーマ',
+        getAppearancePaneSearchEntries({ showPluginIconTheme: true })
+      )
+    ).toBe(true)
+    expect(matchesSettingsSearch('アイコンテーマ', getAppearancePaneSearchEntries())).toBe(false)
     expect(getThemeSlotSearchEntries().dark.keywords).toContain('プラグイン')
     expect(getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.diffWhitespace)).toContain(
       'tabs'
@@ -53,7 +70,13 @@ describe('Editor and appearance search gates and row keywords across locales', (
 
     expect(matchesSettingsSearch('가로 스크롤', getGeneralEditorSearchEntries())).toBe(true)
     expect(matchesSettingsSearch('글꼴 패밀리', getGeneralEditorSearchEntries())).toBe(true)
-    expect(matchesSettingsSearch('아이콘', getAppearancePaneSearchEntries())).toBe(true)
+    expect(
+      matchesSettingsSearch(
+        '아이콘 테마',
+        getAppearancePaneSearchEntries({ showPluginIconTheme: true })
+      )
+    ).toBe(true)
+    expect(matchesSettingsSearch('아이콘 테마', getAppearancePaneSearchEntries())).toBe(false)
     expect(matchesSettingsSearch('spellcheck', getGeneralEditorSearchEntries())).toBe(true)
   })
 })

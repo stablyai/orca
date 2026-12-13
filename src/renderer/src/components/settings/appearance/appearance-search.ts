@@ -276,6 +276,7 @@ type AppearancePaneSearchOptions = {
   showMenuBarIcon?: boolean
   showTilingWindowMode?: boolean
   showWorkspaceCardLayout?: boolean
+  showPluginIconTheme?: boolean
 }
 
 export function getAppearancePaneSearchEntries(
@@ -285,7 +286,7 @@ export function getAppearancePaneSearchEntries(
     ...getAppearanceSectionEntries(),
     ...getThemeEntries(),
     ...Object.values(getThemeSlotSearchEntries()),
-    getPluginIconThemeSearchEntry(),
+    ...(options.showPluginIconTheme ? [getPluginIconThemeSearchEntry()] : []),
     ...getCodeEditorThemeEntries(),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
     ...getTypographyEntries(),
