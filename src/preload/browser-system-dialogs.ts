@@ -18,7 +18,7 @@ import { installStreamedBrowserClipboard } from './browser/clipboard/browser-str
 // A session preload: it runs in every frame of every browser page, popup and serve window.
 const electron: {
   contextBridge: ContextBridge
-  ipcRenderer: Pick<IpcRenderer, 'send' | 'on' | 'sendSync'>
+  ipcRenderer: Pick<IpcRenderer, 'send' | 'on' | 'invoke'>
 } = require('electron')
 const { contextBridge, ipcRenderer } = electron
 

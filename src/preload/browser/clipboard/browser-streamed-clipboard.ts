@@ -13,14 +13,13 @@ const MAX_IPC_PER_WINDOW = 32
 
 function hasClipboardWritePolicy(doc: object): boolean {
   for (const key of ['featurePolicy', 'permissionsPolicy'] as const) {
-    if (key in doc) {
-      const policy: unknown = Reflect.get(doc, key)
-      if (typeof policy === 'object' && policy !== null && 'allowsFeature' in policy) {
-        const fn: unknown = Reflect.get(policy, 'allowsFeature')
-        if (typeof fn === 'function') {
-          return Reflect.apply(fn, policy, ['clipboard-write']) === true
-        }
-      }
+    const policy: unknown = key in doc ? Reflect.get(doc, key) : null
+    const fn: unknown =
+      typeof policy === 'object' && policy !== null && 'allowsFeature' in policy
+        ? Reflect.get(policy, 'allowsFeature')
+        : null
+    if (typeof fn === 'function') {
+      return Reflect.apply(fn, policy, ['clipboard-write']) === true
     }
   }
   return false
@@ -29,8 +28,8 @@ function hasClipboardWritePolicy(doc: object): boolean {
 /** Runs serialized in the page's main world so copy buttons deliver text to the remote viewer. */
 function installClipboardWriteCapture(
   isEligible: () => boolean,
-  captureText: (text: string | null) => Result,
-  probeCapture: () => boolean,
+  captureText: (text: string | null) => Promise<Result>,
+  probeCapture: () => Promise<boolean>,
   maxBytes: number
 ): void {
   const clip = navigator.clipboard
@@ -80,12 +79,15 @@ function installClipboardWriteCapture(
       } catch (error) {
         return Prom.reject(error)
       }
-      const r = captureText(text)
-      return r === 'captured'
-        ? Prom.resolve()
-        : r === 'rejected'
-          ? Prom.reject(limitErr())
-          : reflectApply(origWriteText, this, [text])
+      return (async () => {
+        const r = await captureText(text)
+        if (r === 'rejected') {
+          throw limitErr()
+        }
+        if (r !== 'captured') {
+          return reflectApply(origWriteText, this, [text])
+        }
+      })()
     })
   }
   if (typeof origWrite === 'function' && getType && blobText) {
@@ -106,13 +108,16 @@ function installClipboardWriteCapture(
       } catch (error) {
         return Prom.reject(error)
       }
-      if (!isArray(types) || !reflectApply(includes, types, ['text/plain']) || !probeCapture()) {
+      if (!isArray(types) || !reflectApply(includes, types, ['text/plain'])) {
         return reflectApply(origWrite, this, args)
       }
       return (async () => {
+        if (!(await probeCapture())) {
+          return reflectApply(origWrite, this, args)
+        }
         const blob = await reflectApply(getType, first, ['text/plain'])
         const over = blob && typeof blob.size === 'number' && blob.size > maxBytes
-        const r = captureText(over ? null : await reflectApply(blobText, blob, []))
+        const r = await captureText(over ? null : await reflectApply(blobText, blob, []))
         if (r === 'rejected') {
           throw limitErr()
         }
@@ -126,7 +131,7 @@ function installClipboardWriteCapture(
 
 export function installStreamedBrowserClipboard(
   contextBridge: Pick<ContextBridge, 'executeInMainWorld'>,
-  ipcRenderer: Pick<IpcRenderer, 'on' | 'sendSync'>
+  ipcRenderer: Pick<IpcRenderer, 'on' | 'invoke'>
 ): void {
   // Pushed by main so unstreamed local desktop tabs pay zero IPC on copy clicks.
   let enabled = false
@@ -147,29 +152,30 @@ export function installStreamedBrowserClipboard(
       winStart = now
       winCalls = 0
     }
-    if (turnCalls >= MAX_IPC_PER_TURN || winCalls >= MAX_IPC_PER_WINDOW) {
-      return false
-    }
-    turnCalls += 1
-    winCalls += 1
-    return true
+    return turnCalls < MAX_IPC_PER_TURN && winCalls < MAX_IPC_PER_WINDOW
+      ? ((turnCalls += 1), (winCalls += 1), true)
+      : false
   }
   const isEligible = (): boolean =>
     enabled &&
     window.isSecureContext &&
     navigator.userActivation.isActive &&
     hasClipboardWritePolicy(document)
-  const probeCapture = (): boolean =>
-    isEligible() &&
-    allowIpc() &&
-    ipcRenderer.sendSync(STREAMED_BROWSER_CLIPBOARD_CHANNEL, { probe: true }) === 'armed'
-  const captureText = (text: string | null): Result => {
+  const send = async (payload: unknown): Promise<unknown> => {
     if (!isEligible() || !allowIpc()) {
       return 'unhandled'
     }
+    try {
+      return await ipcRenderer.invoke(STREAMED_BROWSER_CLIPBOARD_CHANNEL, payload)
+    } catch {
+      return 'unhandled'
+    }
+  }
+  const probeCapture = async (): Promise<boolean> => (await send({ probe: true })) === 'armed'
+  const captureText = async (text: string | null): Promise<Result> => {
     const payload =
       typeof text === 'string' && isStreamedBrowserClipboardTextWithinLimit(text) ? text : null
-    const r: unknown = ipcRenderer.sendSync(STREAMED_BROWSER_CLIPBOARD_CHANNEL, payload)
+    const r = await send(payload)
     return r === 'captured' || r === 'rejected' ? r : 'unhandled'
   }
   contextBridge.executeInMainWorld({

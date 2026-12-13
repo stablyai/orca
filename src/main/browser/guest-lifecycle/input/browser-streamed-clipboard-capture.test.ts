@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
-import type { IpcMainEvent, WebContents } from 'electron'
+import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import {
   addBrowserClipboardViewer,
   beginStreamedBrowserClipboardCapture,
@@ -21,10 +21,9 @@ const send = (
   const frame = opts.missing
     ? null
     : { isDestroyed: () => opts.dead === true, url: opts.url ?? 'https://example.com' }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies the sender, senderFrame, and returnValue fields read by handleStreamedBrowserClipboardIpc.
-  const event = { sender: guest, senderFrame: frame } as unknown as IpcMainEvent
-  handleStreamedBrowserClipboardIpc(event, payload, opts.now)
-  return event.returnValue
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies the sender and senderFrame fields read by handleStreamedBrowserClipboardIpc.
+  const event = { sender: guest, senderFrame: frame } as unknown as IpcMainInvokeEvent
+  return handleStreamedBrowserClipboardIpc(event, payload, opts.now)
 }
 
 describe('streamed browser clipboard capture boundaries', () => {
@@ -34,16 +33,18 @@ describe('streamed browser clipboard capture boundaries', () => {
     const cap = beginStreamedBrowserClipboardCapture(g, 'v1')
     expect(beginStreamedBrowserClipboardCapture(g, 'v2')).toBeUndefined()
     expect(send(g, { probe: true })).toBe('armed')
-    expect(send(g, 'x', { missing: true })).toBe('unhandled')
-    expect(send(g, 'x', { dead: true })).toBe('unhandled')
-    expect(send(g, 'x', { url: 'http://example.com' })).toBe('unhandled')
-    expect(send(g, 'x', { url: 'http://127.evil.com' })).toBe('unhandled')
-    expect(send(g, 'x', { url: 'data:text/html,hi' })).toBe('unhandled')
-    expect(send(g, 'x', { url: '' })).toBe('unhandled')
-    expect(send(g, 'local', { url: 'http://localhost:3000' })).toBe('captured')
-    expect(send(g, 'local2', { url: 'http://127.0.0.2:8080' })).toBe('captured')
-    expect(send(g, '😀'.repeat(65_537))).toBe('rejected')
-    expect(send(g, 'ok')).toBe('captured')
+    const badUrls = ['http://example.com', 'http://127.evil.com', 'data:text/html,hi', '']
+    expect(badUrls.map((url) => send(g, 'x', { url }))).toEqual(Array(4).fill('unhandled'))
+    expect([send(g, 'x', { missing: true }), send(g, 'x', { dead: true })]).toEqual([
+      'unhandled',
+      'unhandled'
+    ])
+    expect([
+      send(g, 'a', { url: 'http://localhost:3000' }),
+      send(g, 'b', { url: 'http://127.0.0.2:8080' }),
+      send(g, '😀'.repeat(65_537)),
+      send(g, 'ok')
+    ]).toEqual(['captured', 'captured', 'rejected', 'captured'])
     expect(cap?.result()).toEqual({ clipboardText: 'ok' })
     g.emit('did-navigate')
     expect(send(g, 'post-nav')).toBe('unhandled')
@@ -90,13 +91,13 @@ describe('streamed browser clipboard capture boundaries', () => {
     }
     const stopThrow = addBrowserClipboardViewer(g.id, {
       pairedDeviceId: 'a',
-      write: () => {
+      write: vi.fn(() => {
         throw new Error('closed')
-      }
+      })
     })
     beginStreamedBrowserClipboardCapture(g, 'a', now)?.close()
     expect(send(g, 'safe', { now })).toBe('captured')
-    ;[stopThrow, stopA, stopB].forEach((stop) => stop())
+    ;[stopThrow, stopA, stopB].forEach((fn) => fn())
     g.emit('destroyed')
   })
 
@@ -107,12 +108,17 @@ describe('streamed browser clipboard capture boundaries', () => {
     const cap = beginStreamedBrowserClipboardCapture(g, 'p')
     expect(send(g, 'before alert')).toBe('captured')
     flushStreamedBrowserClipboardCaptureOnDialog(g.id)
-    expect(viewer).toHaveBeenCalledWith('before alert')
-    expect(cap?.result()).toEqual({})
     flushStreamedBrowserClipboardCaptureOnDialog(g.id)
+    expect(cap?.result()).toEqual({})
     cap?.close()
-    expect(viewer).toHaveBeenCalledTimes(1)
     expect(send(g, 'after')).toBe('unhandled')
+    // Dialog opened before async invoke arrives still flushes immediately.
+    const cap2 = beginStreamedBrowserClipboardCapture(g, 'p')
+    flushStreamedBrowserClipboardCaptureOnDialog(g.id)
+    expect(send(g, 'late alert')).toBe('captured')
+    expect(cap2?.result()).toEqual({})
+    cap2?.close()
+    expect(viewer.mock.calls).toEqual([['before alert'], ['late alert']])
     stop()
     g.emit('destroyed')
   })

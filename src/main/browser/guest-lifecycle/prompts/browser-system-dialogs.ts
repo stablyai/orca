@@ -56,9 +56,9 @@ export function listenForBrowserSystemDialogs(): void {
       browserManager.isListedAsServerPage(guestId) || hasBrowserClipboardViewers(guestId)
     )
   })
-  ipcMain.on(STREAMED_BROWSER_CLIPBOARD_CHANNEL, (event, payload: unknown) => {
+  ipcMain.handle(STREAMED_BROWSER_CLIPBOARD_CHANNEL, (event, payload: unknown) =>
     handleStreamedBrowserClipboardIpc(event, payload)
-  })
+  )
   setBrowserClipboardViewerPresenceListener((guestWebContentsId, hasViewers) => {
     publishToGuestFrames(
       guestWebContentsId,

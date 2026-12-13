@@ -1,5 +1,8 @@
-import type { IpcMainEvent, WebContents } from 'electron'
-import { readStreamedBrowserClipboardText } from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
+import type { IpcMainInvokeEvent, WebContents } from 'electron'
+import {
+  isAllowedStreamedClipboardFrameUrl,
+  readStreamedBrowserClipboardText
+} from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
 import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import {
@@ -23,6 +26,7 @@ type ActiveCapture = {
   text?: string
   handled: boolean
   flushed: boolean
+  dialogOpened: boolean
 }
 
 const activeCaptures = new Map<number, ActiveCapture>()
@@ -37,63 +41,41 @@ export const setBrowserClipboardViewerPresenceListener = (
 ): void => void (presenceListener = fn)
 export const hasBrowserClipboardViewers = (id: number): boolean =>
   (viewersByGuest.get(id)?.size ?? 0) > 0
-export const clearStreamedBrowserClipboardCredit = (
-  id: number,
-  keepDeviceId?: string | null
-): void => {
-  if (!keepDeviceId || credits.get(id)?.deviceId !== keepDeviceId) {
+export const clearStreamedBrowserClipboardCredit = (id: number, keepId?: string | null): void => {
+  if (!keepId || credits.get(id)?.deviceId !== keepId) {
     credits.delete(id)
   }
 }
-export function clearStreamedBrowserClipboardCreditOnAgentWithdraw(
+export const clearStreamedBrowserClipboardCreditOnAgentWithdraw = (
   guestIds: Iterable<number | null>
-): void {
-  if (isBrowserEngineSidecarLaunch()) {
-    return
-  }
-  for (const id of guestIds) {
-    if (id !== null) {
-      credits.delete(id)
+): void => {
+  if (!isBrowserEngineSidecarLaunch()) {
+    for (const id of guestIds) {
+      if (id !== null) {
+        credits.delete(id)
+      }
     }
   }
 }
-export function clearStreamedBrowserClipboardCreditForCaller(
+export const clearStreamedBrowserClipboardCreditForCaller = (
   id: number,
   personRunning: boolean
-): void {
-  const caller = personRunning ? getActiveRpcCaller() : undefined
-  const keep =
-    caller?.kind === 'paired-device' && !isAgentRpcCaller(caller) ? caller.deviceId : null
-  clearStreamedBrowserClipboardCredit(id, keep)
+): void => {
+  const c = personRunning ? getActiveRpcCaller() : undefined
+  clearStreamedBrowserClipboardCredit(
+    id,
+    c?.kind === 'paired-device' && !isAgentRpcCaller(c) ? c.deviceId : null
+  )
 }
 const latestViewer = (id: number, devId: string): BrowserClipboardViewer | null =>
   [...(viewersByGuest.get(id) ?? [])].findLast((v) => v.pairedDeviceId === devId) ?? null
-
-const LOOPBACK_V4 =
-  /^127\.(?:25[0-5]|2[0-4]\d|1?\d?\d)\.(?:25[0-5]|2[0-4]\d|1?\d?\d)\.(?:25[0-5]|2[0-4]\d|1?\d?\d)$/
-
-const isAllowedClipboardFrameUrl = (url: string | undefined): boolean => {
-  if (!url) {
-    return false
-  }
-  if (url === 'about:srcdoc' || url === 'about:blank') {
-    return true
-  }
-  const target = url.startsWith('blob:') ? url.slice(5) : url
+const deliverToViewer = (viewer: BrowserClipboardViewer, text: string): void => {
   try {
-    const parsed = new URL(target)
-    if (parsed.protocol === 'https:' || (parsed.protocol === 'file:' && !url.startsWith('blob:'))) {
-      return true
-    }
-    if (parsed.protocol !== 'http:') {
-      return false
-    }
-    const h = parsed.hostname
-    return h === 'localhost' || h.endsWith('.localhost') || h === '[::1]' || LOOPBACK_V4.test(h)
-  } catch {
-    return false
-  }
+    viewer.write(text)
+  } catch {}
 }
+const activeViewerFor = (id: number, cap: ActiveCapture): BrowserClipboardViewer | null =>
+  cap.deviceId ? latestViewer(id, cap.deviceId) : null
 
 export function addBrowserClipboardViewer(id: number, viewer: BrowserClipboardViewer): () => void {
   const viewers = viewersByGuest.get(id) ?? new Set<BrowserClipboardViewer>()
@@ -159,15 +141,15 @@ function validCreditViewer(id: number, now: number): BrowserClipboardViewer | nu
 }
 
 export function handleStreamedBrowserClipboardIpc(
-  event: IpcMainEvent,
+  event: IpcMainInvokeEvent,
   payload: unknown,
   now: () => number = Date.now
-): void {
+): 'armed' | 'captured' | 'rejected' | 'unhandled' {
   const guest = event.sender
   let frameOk = false
   try {
     const f = event.senderFrame
-    frameOk = Boolean(f && !f.isDestroyed() && isAllowedClipboardFrameUrl(f.url))
+    frameOk = Boolean(f && !f.isDestroyed() && isAllowedStreamedClipboardFrameUrl(f.url))
   } catch {}
   const id = guest?.id ?? -1
   const cap = frameOk ? activeCaptures.get(id) : undefined
@@ -179,30 +161,33 @@ export function handleStreamedBrowserClipboardIpc(
     'probe' in payload &&
     payload.probe === true
   ) {
-    event.returnValue = sync || viewer ? 'armed' : 'unhandled'
-    return
+    return sync || viewer ? 'armed' : 'unhandled'
   }
   if (!sync && !viewer) {
-    event.returnValue = 'unhandled'
-    return
+    return 'unhandled'
   }
   const text = readStreamedBrowserClipboardText({ clipboardText: payload })
-  event.returnValue = text === undefined ? 'rejected' : 'captured'
   if (sync) {
     cap.handled = true
     if (text !== undefined) {
-      cap.text = text
-      cap.flushed = false
+      const dialogViewer = cap.dialogOpened ? activeViewerFor(id, cap) : null
+      if (dialogViewer) {
+        cap.flushed = true
+        credits.delete(id)
+        deliverToViewer(dialogViewer, text)
+      } else {
+        cap.text = text
+        cap.flushed = false
+      }
     }
-    return
+    return text === undefined ? 'rejected' : 'captured'
   }
   // Single-use credit: one click cannot retry or overwrite the viewer's clipboard a second time.
   credits.delete(id)
   if (text !== undefined) {
-    try {
-      viewer!.write(text)
-    } catch {}
+    deliverToViewer(viewer!, text)
   }
+  return text === undefined ? 'rejected' : 'captured'
 }
 
 export function beginStreamedBrowserClipboardCapture(
@@ -217,7 +202,14 @@ export function beginStreamedBrowserClipboardCapture(
   watchGuestLifecycle(guest)
   credits.delete(id)
   const epoch = navEpochs.get(id) ?? 0
-  const cap: ActiveCapture = { guest, deviceId, epoch, handled: false, flushed: false }
+  const cap: ActiveCapture = {
+    guest,
+    deviceId,
+    epoch,
+    handled: false,
+    flushed: false,
+    dialogOpened: false
+  }
   activeCaptures.set(id, cap)
   let closed = false
   return {
@@ -293,16 +285,15 @@ export async function runWithViewerClipboardCapture<T extends object>(
 
 export function flushStreamedBrowserClipboardCaptureOnDialog(id: number): void {
   const cap = activeCaptures.get(id)
-  const viewer =
-    cap && !cap.flushed && cap.text !== undefined && cap.deviceId
-      ? latestViewer(id, cap.deviceId)
-      : null
-  if (!cap || !viewer || cap.text === undefined) {
+  if (!cap) {
+    return
+  }
+  cap.dialogOpened = true
+  const viewer = !cap.flushed && cap.text !== undefined ? activeViewerFor(id, cap) : null
+  if (!viewer || cap.text === undefined) {
     return
   }
   cap.flushed = true
   credits.delete(id)
-  try {
-    viewer.write(cap.text)
-  } catch {}
+  deliverToViewer(viewer, cap.text)
 }
