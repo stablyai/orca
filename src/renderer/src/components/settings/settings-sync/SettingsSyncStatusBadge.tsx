@@ -64,10 +64,16 @@ export function SettingsSyncStatusBadge({
     )
   }
   if (status.state === 'has-conflicts') {
+    const conflictCount = status.pendingConflicts?.items.length ?? 0
     return (
       <Badge variant="warning">
         <AlertTriangle aria-hidden="true" className="size-3" />
-        {t('settings.settingsSync.badge.conflicts', 'Conflicts')}
+        {conflictCount > 0
+          ? t('settings.settingsSync.badge.conflictsCount', '{{count}} conflicts', {
+              count: conflictCount,
+              defaultValue_one: '1 conflict'
+            })
+          : t('settings.settingsSync.badge.conflicts', 'Conflicts')}
       </Badge>
     )
   }

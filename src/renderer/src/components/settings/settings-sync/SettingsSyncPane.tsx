@@ -1,14 +1,15 @@
+import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { usePickedSettingsHostName } from '../host-scope/setting-scope-label'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { SettingsSyncFirstSyncDialog } from './SettingsSyncFirstSyncDialog'
-import { SettingsSyncStatusCard } from './SettingsSyncStatusCard'
 import { SettingsSyncConfirmDialogs } from './SettingsSyncConfirmDialogs'
 import { SettingsSyncConflictsSheet } from './SettingsSyncConflictsSheet'
+import { SettingsSyncExpandedBody } from './SettingsSyncExpandedBody'
+import { SettingsSyncFirstSyncDialog } from './SettingsSyncFirstSyncDialog'
 import { SettingsSyncHistorySheet } from './SettingsSyncHistorySheet'
-import { SettingsSyncOptionsGroup } from './SettingsSyncOptionsGroup'
+import { SettingsSyncStatusCard } from './SettingsSyncStatusCard'
 import { getSettingsSyncSearchParts } from './settings-sync-search'
 import { useSettingsSyncPaneState } from './use-settings-sync-pane-state'
 import type { SettingsSyncStatus } from '../../../../../shared/settings-sync/settings-sync-types'
@@ -19,18 +20,30 @@ export function SettingsSyncPane({
 }: {
   /** Optional fixture override for visual tests; omitted in the live app. */
   initialStatus?: SettingsSyncStatus
-  /** Optional fixture override to render the expandable options open. */
+  /** Optional fixture override to render the card expanded into its children. */
   defaultOptionsOpen?: boolean
 } = {}): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStateValue((state) => state.settingsSearchQuery)
   const pickedHostName = usePickedSettingsHostName()
   const state = useSettingsSyncPaneState(initialStatus)
+  const [expanded, setExpanded] = useState(defaultOptionsOpen)
+  const [prevPausedAllOff, setPrevPausedAllOff] = useState(false)
+
+  const pausedAllOff =
+    state.statusReady && state.connected && state.enabled && state.allCategoriesOff
+  // Auto-open once when the user turns off the last category, while still allowing collapse afterward.
+  if (pausedAllOff !== prevPausedAllOff) {
+    setPrevPausedAllOff(pausedAllOff)
+    if (pausedAllOff) {
+      setExpanded(true)
+    }
+  }
 
   if (!state.isFixture && !state.api) {
     return (
       <SettingsGroup bodyClassName="py-4">
-        <p className="text-xs text-muted-foreground">
+        <p className="text-settings-detail text-muted-foreground">
           {t(
             'settings.settingsSync.unavailable',
             'Settings Sync is only available in the Orca desktop app.'
@@ -45,6 +58,7 @@ export function SettingsSyncPane({
   const hasSearch = searchQuery.trim().length > 0
   const search = getSettingsSyncSearchParts()
   const matchesOverview = matchesSettingsSearch(searchQuery, search.overview)
+  const matchesTurnOff = matchesSettingsSearch(searchQuery, search.turnOff)
   const matchesCategories = matchesSettingsSearch(searchQuery, search.categories)
   const matchesIgnoredKeys = matchesSettingsSearch(searchQuery, search.ignoredKeys)
   const matchesLocalOnly = matchesSettingsSearch(searchQuery, search.localOnly)
@@ -58,62 +72,51 @@ export function SettingsSyncPane({
     ((state.connected && !policyDisabled) || (state.status?.backupCount ?? 0) > 0) &&
     matchesHistory
   const showClearRow = state.statusReady && state.connected && matchesClearCloud
-  const anySubgroupMatches =
+  const showTurnOffRow =
+    state.statusReady && state.connected && state.enabled && !policyDisabled && matchesTurnOff
+  const anyChildMatches =
+    showTurnOffRow ||
     matchesCategories ||
-    matchesIgnoredKeys ||
+    (matchesIgnoredKeys && state.statusReady && state.connected && !policyDisabled) ||
     matchesLocalOnly ||
     showHistoryRow ||
     showUndoRow ||
     showClearRow
-  const showOverviewGroup = matchesOverview || !anySubgroupMatches
+
+  // Searching the top-level feature name keeps all children available when expanded.
+  const showAllChildren = !hasSearch || (matchesOverview && !anyChildMatches)
+  const forceExpanded = hasSearch && anyChildMatches
+  const isExpanded = expanded || forceExpanded
 
   return (
-    <div className="space-y-6">
-      {pickedHostName ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/60 bg-muted/25 px-3.5 py-2 text-xs text-muted-foreground">
-          <span
-            data-setting-scope="this-computer"
-            className="inline-flex shrink-0 items-center rounded-full border border-border/40 bg-muted/40 px-1.5 py-0.5 text-3xs font-medium leading-none text-foreground"
-          >
-            {t('components.settings.hostScope.thisComputer', 'This computer')}
-          </span>
-          <span>
-            {t(
-              'settings.settingsSync.remoteHostNotice',
-              'Settings Sync applies to this computer’s local Orca profile, not {{host}}.',
-              { host: pickedHostName }
-            )}
-          </span>
-        </div>
-      ) : null}
-
-      {showOverviewGroup ? (
-        <SettingsSyncStatusCard
-          authStatus={state.authStatus}
-          status={state.status}
-          statusReady={state.statusReady}
-          isLoadingStatus={state.isLoadingStatus}
-          loadFailed={state.loadFailed}
-          connected={state.connected}
-          canConnect={state.canConnect}
-          enabled={state.enabled}
-          isBusy={state.isBusy}
-          busyAction={state.busyAction}
-          allCategoriesOff={state.allCategoriesOff}
-          onRetryLoad={state.loadInitialStatus}
-          onSyncNow={() => void state.runSyncNow()}
-          onEnable={() => void state.runEnable()}
-          onDisable={() => void state.runDisable()}
-          onOpenConflicts={() => state.setConflictsOpen(true)}
-        />
-      ) : null}
-
-      {anySubgroupMatches ? (
-        <SettingsSyncOptionsGroup
-          defaultOptionsOpen={defaultOptionsOpen}
+    <>
+      <SettingsSyncStatusCard
+        pickedHostName={pickedHostName}
+        authStatus={state.authStatus}
+        status={state.status}
+        statusReady={state.statusReady}
+        isLoadingStatus={state.isLoadingStatus}
+        loadFailed={state.loadFailed}
+        connected={state.connected}
+        canConnect={state.canConnect}
+        enabled={state.enabled}
+        isBusy={state.isBusy}
+        busyAction={state.busyAction}
+        allCategoriesOff={state.allCategoriesOff}
+        canExpand={showAllChildren || anyChildMatches}
+        expanded={isExpanded}
+        forceExpanded={forceExpanded}
+        onToggleExpand={() => setExpanded((prev) => !prev)}
+        onRetryLoad={state.loadInitialStatus}
+        onSyncNow={() => void state.runSyncNow()}
+        onEnable={() => void state.runEnable()}
+        onOpenConflicts={() => state.setConflictsOpen(true)}
+      >
+        <SettingsSyncExpandedBody
           hasSearch={hasSearch}
           statusReady={state.statusReady}
           connected={state.connected}
+          enabled={state.enabled}
           policyDisabled={policyDisabled}
           isBusy={state.isBusy}
           busyAction={state.busyAction}
@@ -123,15 +126,27 @@ export function SettingsSyncPane({
           deviceLabel={state.status?.deviceLabel?.trim() || null}
           ignoredKeys={state.status?.ignoredKeys ?? []}
           backupCount={state.status?.backupCount ?? 0}
-          matchesCategories={matchesCategories}
-          matchesIgnoredKeys={matchesIgnoredKeys}
-          matchesLocalOnly={matchesLocalOnly}
-          showHistoryRow={showHistoryRow}
-          showUndoRow={showUndoRow}
-          showClearRow={showClearRow}
+          matchesTurnOff={showAllChildren || matchesTurnOff}
+          matchesCategories={showAllChildren || matchesCategories}
+          matchesIgnoredKeys={showAllChildren || matchesIgnoredKeys}
+          matchesLocalOnly={showAllChildren || matchesLocalOnly}
+          showHistoryRow={
+            state.statusReady &&
+            ((state.connected && !policyDisabled) || (state.status?.backupCount ?? 0) > 0) &&
+            (showAllChildren || matchesHistory)
+          }
+          showUndoRow={
+            state.statusReady &&
+            Boolean(state.status?.canUndoLastSync) &&
+            (showAllChildren || matchesUndo)
+          }
+          showClearRow={
+            state.statusReady && state.connected && (showAllChildren || matchesClearCloud)
+          }
           onToggleCategory={state.toggleCategory}
           onSaveDeviceLabel={state.runSetDeviceLabel}
           onSetIgnoredKeys={state.runSetIgnoredKeys}
+          onDisable={() => void state.runDisable()}
           onOpenHistory={() => void state.openHistory()}
           onOpenUndo={() => {
             state.setUndoDialogError(null)
@@ -142,7 +157,7 @@ export function SettingsSyncPane({
             state.setConfirmClearOpen(true)
           }}
         />
-      ) : null}
+      </SettingsSyncStatusCard>
 
       <SettingsSyncFirstSyncDialog
         choice={state.status?.pendingFirstSyncChoice ?? null}
@@ -197,6 +212,6 @@ export function SettingsSyncPane({
         clearError={state.clearDialogError}
         onConfirmClear={() => void state.runClearCloud()}
       />
-    </div>
+    </>
   )
 }

@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, CloudDownload, CloudUpload } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import {
   Dialog,
   DialogContent,
@@ -11,17 +11,24 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { DialogCancel, DialogError } from '@/components/ui/dialog-parts'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import {
   SETTINGS_SYNC_CATEGORIES,
-  type SettingsSyncCategory,
   type SettingsSyncConflictChoice,
-  type SettingsSyncDiffItem,
   type SettingsSyncPendingChoice,
   type SettingsSyncStrategy
 } from '../../../../../shared/settings-sync/settings-sync-types'
-import { formatSyncDeviceLine, formatSyncValue, getSyncCategoryLabel } from './settings-sync-format'
+import { formatSyncDeviceLine } from './settings-sync-format'
+import { SettingsSyncFirstSyncCategoryList } from './SettingsSyncFirstSyncCategoryList'
+import { useDelayedFlag } from './use-settings-sync-pane-state'
 
 function SettingsSyncFirstSyncDialogContent({
   choice,
@@ -37,6 +44,11 @@ function SettingsSyncFirstSyncDialogContent({
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
+  const firstChoiceRef = useRef<HTMLButtonElement>(null)
+  const applyButtonRef = useRef<HTMLButtonElement>(null)
+  const replaceCloudRef = useRef<HTMLButtonElement>(null)
+  const replaceLocalRef = useRef<HTMLButtonElement>(null)
+  const showBusySpinner = useDelayedFlag(busy)
   const diff = choice.diff
   const changedCategories = SETTINGS_SYNC_CATEGORIES.filter((cat) => diff.byCategory[cat] > 0)
   const remoteMetaLine = formatSyncDeviceLine(
@@ -48,34 +60,20 @@ function SettingsSyncFirstSyncDialogContent({
   )
 
   const conflictItems = diff.items.filter((item) => item.kind === 'conflict')
+  const firstConflictId = conflictItems[0]?.id ?? null
   const [resolutions, setResolutions] = useState<Record<string, SettingsSyncConflictChoice>>({})
-  const [expandedCategories, setExpandedCategories] = useState<
-    Partial<Record<SettingsSyncCategory, boolean>>
-  >(() => {
-    const init: Partial<Record<SettingsSyncCategory, boolean>> = {}
-    for (const item of conflictItems) {
-      init[item.category] = true
-    }
-    if (Object.keys(init).length === 0) {
-      for (const cat of changedCategories.length <= 2
-        ? changedCategories
-        : changedCategories.slice(0, 1)) {
-        init[cat] = true
-      }
-    }
-    return init
-  })
-  const [expandedAllCategories, setExpandedAllCategories] = useState<
-    Partial<Record<SettingsSyncCategory, boolean>>
-  >({})
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [pendingReplace, setPendingReplace] = useState<'use-cloud' | 'use-local' | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+
   const remainingConflicts = choice.isLocalPristine
     ? 0
     : conflictItems.filter((item) => !resolutions[item.id]).length
+
   const setAllConflicts = (pick: SettingsSyncConflictChoice): void => {
     setResolutions(Object.fromEntries(conflictItems.map((item) => [item.id, pick])))
   }
+
   const runStrategy = async (
     strategy: SettingsSyncStrategy,
     perKeyResolutions?: Record<string, SettingsSyncConflictChoice>
@@ -89,259 +87,196 @@ function SettingsSyncFirstSyncDialogContent({
       setErrorMessage(err)
     }
   }
-  const toggleCategoryOpen = (cat: SettingsSyncCategory): void =>
-    setExpandedCategories((prev) => ({ ...prev, [cat]: !prev[cat] }))
-  const itemsByCategory = (cat: SettingsSyncCategory): SettingsSyncDiffItem[] =>
-    diff.items.filter((item) => item.category === cat)
+
+  const totalChangesText = t('settings.settingsSync.firstSync.diffSummary', '{{count}} changes', {
+    count: diff.totalDifferences,
+    defaultValue_one: '1 change'
+  })
+  const choicesRemainingText = t(
+    'settings.settingsSync.firstSync.choicesRemaining',
+    '{{count}} need your choice',
+    {
+      count: remainingConflicts,
+      defaultValue_one: '1 needs your choice'
+    }
+  )
+  const summaryText =
+    remainingConflicts > 0 ? `${totalChangesText} · ${choicesRemainingText}` : totalChangesText
 
   return (
-    <DialogContent size="review" scrollable busy={busy}>
+    <DialogContent
+      size="review"
+      busy={busy}
+      className="h-auto max-h-[min(80dvh,720px)]"
+      onOpenAutoFocus={(event) => {
+        const target =
+          !choice.isLocalPristine && firstChoiceRef.current
+            ? firstChoiceRef.current
+            : applyButtonRef.current
+        if (target && !target.disabled) {
+          event.preventDefault()
+          target.focus()
+        }
+      }}
+    >
       <DialogHeader>
         <DialogTitle>
           {choice.isLocalPristine
             ? t('settings.settingsSync.firstSync.pristineTitle', 'Apply your Orca cloud settings?')
-            : t('settings.settingsSync.firstSync.title', 'Review settings differences')}
+            : t('settings.settingsSync.firstSync.title', 'Review sync changes')}
         </DialogTitle>
         <DialogDescription>
           {choice.isLocalPristine
             ? t(
                 'settings.settingsSync.firstSync.pristineDescription',
-                'This computer is using default settings. Applying your cloud copy will bring over your preferences and save a local backup first.'
+                'This computer is using default settings. A local backup is saved before applying your cloud copy.'
               )
             : t(
                 'settings.settingsSync.firstSync.reviewDescription',
-                'Unique settings from both sides combine automatically. Choose which value to keep where they differ. A local backup is saved first.'
+                'Non-conflicting changes merge automatically. Choose which value to keep where they differ.'
               )}
         </DialogDescription>
       </DialogHeader>
 
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-foreground">
-              {t(
-                'settings.settingsSync.firstSync.diffSummary',
-                '{{count}} setting differences found',
-                {
-                  count: diff.totalDifferences,
-                  defaultValue_one: '1 setting difference found'
-                }
-              )}
-            </span>
-            {remainingConflicts > 0 ? (
-              <Badge variant="warning">
-                {t('settings.settingsSync.firstSync.conflictCount', '{{count}} to choose', {
-                  count: remainingConflicts,
-                  defaultValue_one: '1 to choose'
-                })}
-              </Badge>
-            ) : null}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {conflictItems.length > 0 && !choice.isLocalPristine ? (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  disabled={busy}
-                  onClick={() => setAllConflicts('local')}
-                >
-                  {t('settings.settingsSync.conflicts.keepAllLocal', 'Keep all local')}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  disabled={busy}
-                  onClick={() => setAllConflicts('cloud')}
-                >
-                  {t('settings.settingsSync.conflicts.useAllCloud', 'Use all cloud')}
-                </Button>
-              </>
-            ) : null}
-            {remoteMetaLine ? (
-              <span className="text-muted-foreground">{remoteMetaLine}</span>
-            ) : null}
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-medium text-foreground">{summaryText}</span>
+          {remoteMetaLine ? <span className="text-muted-foreground">{remoteMetaLine}</span> : null}
         </div>
+        {conflictItems.length > 0 && !choice.isLocalPristine ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="xs" disabled={busy}>
+                {t('settings.settingsSync.firstSync.chooseForAll', 'Choose for all')}
+                <ChevronDown aria-hidden="true" className="size-3" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => setAllConflicts('local')}>
+                {t('settings.settingsSync.conflicts.keepAllLocal', 'Keep all local')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setAllConflicts('cloud')}>
+                {t('settings.settingsSync.conflicts.useAllCloud', 'Use all cloud')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+      </div>
 
-        <div className="divide-y divide-border/70 rounded-lg border border-border">
-          {changedCategories.map((cat) => {
-            const items = [...itemsByCategory(cat)].sort(
-              (a, b) => Number(b.kind === 'conflict') - Number(a.kind === 'conflict')
-            )
-            const isOpen = expandedCategories[cat] === true
-            const showAll = expandedAllCategories[cat] === true
-            const visibleItems = showAll ? items : items.slice(0, 40)
-            const unresolvedInCat = choice.isLocalPristine
-              ? 0
-              : items.filter((item) => item.kind === 'conflict' && !resolutions[item.id]).length
-            return (
-              <div key={cat}>
-                <button
-                  type="button"
-                  aria-expanded={isOpen}
-                  onClick={() => toggleCategoryOpen(cat)}
-                  className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs hover:bg-muted/40"
-                >
-                  <span className="flex items-center gap-2 font-medium text-foreground">
-                    {isOpen ? (
-                      <ChevronDown aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                    ) : (
-                      <ChevronRight aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                    )}
-                    {getSyncCategoryLabel(cat, t)}
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    {unresolvedInCat > 0 ? (
-                      <Badge variant="warning">
-                        {t('settings.settingsSync.firstSync.conflictCount', '{{count}} to choose', {
-                          count: unresolvedInCat,
-                          defaultValue_one: '1 to choose'
-                        })}
-                      </Badge>
-                    ) : null}
-                    {cat === 'keybindings' && diff.otherOsKeybindingDiffs > 0 ? (
-                      <Badge variant="compactMuted">
-                        {t(
-                          'settings.settingsSync.firstSync.otherOsKb',
-                          '{{thisOs}} this OS · {{otherOs}} other OS',
-                          {
-                            thisOs: diff.thisOsKeybindingDiffs,
-                            otherOs: diff.otherOsKeybindingDiffs
-                          }
-                        )}
-                      </Badge>
-                    ) : null}
-                    <Badge variant="compactMuted">{diff.byCategory[cat]}</Badge>
-                  </span>
-                </button>
-                {isOpen ? (
-                  <div className="divide-y divide-border/50 border-t border-border/60 bg-muted/15 px-3.5">
-                    {visibleItems.map((item) => {
-                      const chosen = resolutions[item.id]
-                      return (
-                        <div
-                          key={item.id}
-                          className="flex flex-wrap items-center justify-between gap-3 py-2 text-xs"
-                        >
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <p className="truncate font-medium text-foreground">{item.label}</p>
-                            <p className="truncate text-2xs text-muted-foreground">
-                              {t(
-                                'settings.settingsSync.firstSync.valueComparison',
-                                'This computer: {{local}} → Cloud: {{cloud}}',
-                                {
-                                  local: formatSyncValue(item.localValue, t),
-                                  cloud: formatSyncValue(item.remoteValue, t)
-                                }
-                              )}
-                            </p>
-                          </div>
-                          {item.kind === 'conflict' && !choice.isLocalPristine ? (
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              <Button
-                                type="button"
-                                size="xs"
-                                aria-pressed={chosen === 'local'}
-                                variant={chosen === 'local' ? 'default' : 'outline'}
-                                disabled={busy}
-                                onClick={() =>
-                                  setResolutions((prev) => ({ ...prev, [item.id]: 'local' }))
-                                }
-                              >
-                                {t('settings.settingsSync.keepLocal', 'This computer')}
-                              </Button>
-                              <Button
-                                type="button"
-                                size="xs"
-                                aria-pressed={chosen === 'cloud'}
-                                variant={chosen === 'cloud' ? 'default' : 'outline'}
-                                disabled={busy}
-                                onClick={() =>
-                                  setResolutions((prev) => ({ ...prev, [item.id]: 'cloud' }))
-                                }
-                              >
-                                {t('settings.settingsSync.useCloud', 'Cloud')}
-                              </Button>
-                            </div>
-                          ) : (
-                            <Badge variant="compactMuted">
-                              {item.kind === 'local-only'
-                                ? t('settings.settingsSync.firstSync.keptLocal', 'Keep local')
-                                : t('settings.settingsSync.firstSync.fromCloud', 'From cloud')}
-                            </Badge>
-                          )}
-                        </div>
-                      )
-                    })}
-                    {!showAll && items.length > 40 ? (
-                      <div className="py-2">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          onClick={() =>
-                            setExpandedAllCategories((prev) => ({ ...prev, [cat]: true }))
-                          }
-                        >
-                          {t(
-                            'settings.settingsSync.firstSync.showAllItems',
-                            'Show all {{count}} changes',
-                            { count: items.length }
-                          )}
-                        </Button>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            )
-          })}
-        </div>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto scrollbar-sleek pr-1">
+        <SettingsSyncFirstSyncCategoryList
+          diff={diff}
+          changedCategories={changedCategories}
+          isLocalPristine={choice.isLocalPristine}
+          firstConflictId={firstConflictId}
+          firstChoiceRef={firstChoiceRef}
+          busy={busy}
+          resolutions={resolutions}
+          onSelectResolution={(id, pick) => setResolutions((prev) => ({ ...prev, [id]: pick }))}
+        />
 
-        <div className="rounded-lg border border-border/70 px-3.5 py-2">
+        <div className="border-t border-border pt-2">
           <button
             type="button"
             aria-expanded={advancedOpen}
-            onClick={() => setAdvancedOpen((v) => !v)}
-            className="flex w-full cursor-pointer items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => {
+              setAdvancedOpen((v) => !v)
+              setPendingReplace(null)
+            }}
+            className="flex w-full cursor-pointer items-center gap-1.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
           >
-            {advancedOpen ? (
-              <ChevronDown aria-hidden="true" className="size-3.5" />
-            ) : (
-              <ChevronRight aria-hidden="true" className="size-3.5" />
-            )}
-            {t('settings.settingsSync.firstSync.moreOptions', 'More options (replace whole side)')}
+            <ChevronRight
+              aria-hidden="true"
+              className={cn(
+                'size-3.5 transition-transform duration-200 ease-out motion-reduce:transition-none',
+                advancedOpen && 'rotate-90'
+              )}
+            />
+            {t('settings.settingsSync.firstSync.advancedOptions', 'Advanced options')}
           </button>
-          {advancedOpen ? (
-            <div className="mt-2.5 flex flex-wrap gap-2 pb-1">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => void runStrategy('use-cloud')}
-              >
-                <CloudDownload aria-hidden="true" className="size-3.5" />
-                {t('settings.settingsSync.firstSync.useCloudTitle', 'Replace local with cloud')}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => void runStrategy('use-local')}
-              >
-                <CloudUpload aria-hidden="true" className="size-3.5" />
+          <Collapse open={advancedOpen}>
+            <div className="space-y-2.5 pt-2 text-xs">
+              <p className="text-muted-foreground">
                 {t(
-                  'settings.settingsSync.firstSync.useLocalTitle',
-                  'Replace cloud with this computer'
+                  'settings.settingsSync.firstSync.replaceWarning',
+                  'Replace every synced setting on one side instead of merging. A local backup is saved first.'
                 )}
-              </Button>
+              </p>
+              {pendingReplace ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2 text-status-warning-text">
+                  <span>
+                    {pendingReplace === 'use-cloud'
+                      ? t(
+                          'settings.settingsSync.firstSync.confirmReplaceLocal',
+                          'Overwrite this computer’s synced settings with the cloud copy?'
+                        )
+                      : t(
+                          'settings.settingsSync.firstSync.confirmReplaceCloud',
+                          'Overwrite your Orca Cloud copy with this computer’s settings?'
+                        )}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      disabled={busy}
+                      onClick={() => {
+                        const prev = pendingReplace
+                        setPendingReplace(null)
+                        requestAnimationFrame(() => {
+                          if (prev === 'use-cloud') {
+                            replaceCloudRef.current?.focus()
+                          } else {
+                            replaceLocalRef.current?.focus()
+                          }
+                        })
+                      }}
+                    >
+                      {t('common.cancel', 'Cancel')}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="destructive-chip"
+                      size="xs"
+                      disabled={busy}
+                      onClick={() => void runStrategy(pendingReplace)}
+                    >
+                      {t('settings.settingsSync.firstSync.confirmReplaceCta', 'Confirm replace')}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    ref={replaceCloudRef}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => setPendingReplace('use-cloud')}
+                  >
+                    <CloudDownload aria-hidden="true" className="size-3.5" />
+                    {t('settings.settingsSync.firstSync.useCloudTitle', 'Replace local with cloud')}
+                  </Button>
+                  <Button
+                    ref={replaceLocalRef}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => setPendingReplace('use-local')}
+                  >
+                    <CloudUpload aria-hidden="true" className="size-3.5" />
+                    {t(
+                      'settings.settingsSync.firstSync.useLocalTitle',
+                      'Replace cloud with this computer'
+                    )}
+                  </Button>
+                </div>
+              )}
             </div>
-          ) : null}
+          </Collapse>
         </div>
       </div>
 
@@ -350,9 +285,10 @@ function SettingsSyncFirstSyncDialogContent({
       <DialogFooter>
         <DialogCancel />
         <Button
+          ref={applyButtonRef}
           type="button"
           size="sm"
-          disabled={busy || remainingConflicts > 0}
+          disabled={busy || remainingConflicts > 0 || pendingReplace !== null}
           onClick={() =>
             void runStrategy(
               choice.isLocalPristine ? 'use-cloud' : 'merge-prefer-cloud',
@@ -360,10 +296,14 @@ function SettingsSyncFirstSyncDialogContent({
             )
           }
         >
-          {busy ? <LoadingSpinner className="size-3.5" /> : null}
-          {choice.isLocalPristine
-            ? t('settings.settingsSync.firstSync.applyCloudCta', 'Apply cloud settings')
-            : t('settings.settingsSync.firstSync.applyChangesCta', 'Apply changes')}
+          <span className="relative inline-grid place-items-center">
+            <span className={showBusySpinner ? 'opacity-0' : undefined}>
+              {choice.isLocalPristine
+                ? t('settings.settingsSync.firstSync.applyCloudCta', 'Apply cloud settings')
+                : t('settings.settingsSync.firstSync.applyChangesCta', 'Apply changes')}
+            </span>
+            {showBusySpinner ? <LoadingSpinner className="absolute size-3.5" /> : null}
+          </span>
         </Button>
       </DialogFooter>
     </DialogContent>

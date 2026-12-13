@@ -75,6 +75,52 @@ export const signedOut = defineFixture({
   )
 })
 
+export const signedOutExpanded = defineFixture({
+  width: 720,
+  store: {
+    orcaProfileAuthStatus: {
+      activeProfileId: 'local-default',
+      configured: true,
+      state: 'local',
+      persistence: 'encrypted'
+    }
+  },
+  render: () => (
+    <div className="settings-view-shell p-6">
+      <SettingsSyncPane
+        defaultOptionsOpen
+        initialStatus={makeStatus({
+          accountConnected: false,
+          accountEmail: null,
+          state: 'account-required'
+        })}
+      />
+    </div>
+  )
+})
+
+export const readyCloudFound = defineFixture({
+  width: 720,
+  store: BASE_CONNECTED_STORE,
+  render: () => (
+    <div className="settings-view-shell p-6">
+      <SettingsSyncPane
+        initialStatus={makeStatus({
+          enabled: false,
+          state: 'disabled',
+          cloudSnapshotAvailable: true,
+          cloudSnapshotUpdatedAt: 1733949900000,
+          cloudSnapshotUpdatedBy: {
+            clientId: 'client-other-2',
+            machineLabel: 'Work Mac',
+            platform: 'darwin'
+          }
+        })}
+      />
+    </div>
+  )
+})
+
 export const synced = defineFixture({
   width: 720,
   store: BASE_CONNECTED_STORE,

@@ -14,7 +14,7 @@ import type {
   SettingsSyncConflictChoice,
   SettingsSyncPendingConflicts
 } from '../../../../../shared/settings-sync/settings-sync-types'
-import { formatSyncValue, getSyncCategoryLabel } from './settings-sync-format'
+import { formatSyncConflictPair, getSyncCategoryLabel } from './settings-sync-format'
 
 function SettingsSyncConflictsSheetBody({
   conflicts,
@@ -83,6 +83,11 @@ function SettingsSyncConflictsSheetBody({
       <div className="scrollbar-sleek flex-1 space-y-3 overflow-y-auto px-5 py-4">
         {conflicts.items.map((item) => {
           const picked = choices[item.id] ?? 'cloud'
+          const { localText, remoteText } = formatSyncConflictPair(
+            item.localValue,
+            item.remoteValue,
+            t
+          )
           return (
             <div
               key={item.id}
@@ -107,8 +112,8 @@ function SettingsSyncConflictsSheetBody({
                   <p className="text-2xs font-medium">
                     {t('settings.settingsSync.keepLocal', 'This computer')}
                   </p>
-                  <p className="mt-0.5 truncate font-mono text-2xs text-foreground">
-                    {formatSyncValue(item.localValue, t)}
+                  <p className="mt-0.5 break-words font-mono text-2xs text-foreground">
+                    {localText}
                   </p>
                 </button>
                 <button
@@ -125,8 +130,8 @@ function SettingsSyncConflictsSheetBody({
                   <p className="text-2xs font-medium">
                     {t('settings.settingsSync.useCloud', 'Cloud')}
                   </p>
-                  <p className="mt-0.5 truncate font-mono text-2xs text-foreground">
-                    {formatSyncValue(item.remoteValue, t)}
+                  <p className="mt-0.5 break-words font-mono text-2xs text-foreground">
+                    {remoteText}
                   </p>
                 </button>
               </div>

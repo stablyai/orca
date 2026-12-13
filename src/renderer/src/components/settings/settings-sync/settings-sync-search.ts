@@ -5,6 +5,7 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 
 export type SettingsSyncSearchParts = {
   overview: SettingsSearchEntry
+  turnOff: SettingsSearchEntry
   categories: SettingsSearchEntry
   ignoredKeys: SettingsSearchEntry
   localOnly: SettingsSearchEntry
@@ -29,11 +30,23 @@ export const getSettingsSyncSearchParts = createLocalizedCatalog<SettingsSyncSea
       ...translateSearchKeyword('settings.settingsSync.keyword.conflicts', 'conflicts')
     ]
   },
+  turnOff: {
+    title: translate('settings.settingsSync.turnOffRowLabel', 'Sync on this computer'),
+    description: translate(
+      'settings.settingsSync.turnOffRowDescription',
+      'Your cloud settings are preserved.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.settingsSync.keyword.turnOff', 'turn off'),
+      ...translateSearchKeyword('settings.settingsSync.keyword.disable', 'disable sync'),
+      ...translateSearchKeyword('settings.settingsSync.keyword.pause', 'pause sync')
+    ]
+  },
   categories: {
     title: translate('settings.settingsSync.categoriesHeading', 'What to sync'),
     description: translate(
       'settings.settingsSync.categoriesDescription',
-      'Choose which portable categories sync on this computer. Turning one off keeps your cloud copy intact.'
+      'Choose which portable categories sync on this computer.'
     ),
     keywords: [
       ...translateSearchKeyword('settings.settingsSync.keyword.keybindings', 'keybindings'),
@@ -45,7 +58,7 @@ export const getSettingsSyncSearchParts = createLocalizedCatalog<SettingsSyncSea
     title: translate('settings.settingsSync.deviceLabelTitle', 'Device label'),
     description: translate(
       'settings.settingsSync.ignoredKeysDesc',
-      'Excluded settings stay untouched by cloud pulls and are never pushed from this computer.'
+      'Excluded from sync on this computer.'
     ),
     keywords: [
       ...translateSearchKeyword('settings.settingsSync.keyword.keepLocal', 'keep local'),
@@ -57,7 +70,7 @@ export const getSettingsSyncSearchParts = createLocalizedCatalog<SettingsSyncSea
     title: translate('settings.settingsSync.localOnlyHeading', 'Privacy & what stays local'),
     description: translate(
       'settings.settingsSync.localOnlyToggle',
-      'Paths, secrets, accounts, permissions, and hardware settings never sync'
+      'Sensitive settings stay local.'
     ),
     keywords: [
       ...translateSearchKeyword('settings.settingsSync.keyword.privacy', 'privacy'),
@@ -65,10 +78,10 @@ export const getSettingsSyncSearchParts = createLocalizedCatalog<SettingsSyncSea
     ]
   },
   history: {
-    title: translate('settings.settingsSync.historyLabel', 'Backups & cloud history'),
+    title: translate('settings.settingsSync.historyLabel', 'History'),
     description: translate(
       'settings.settingsSync.historyDescription',
-      'Browse automatic local snapshots and recent cloud versions to restore earlier settings.'
+      'Local snapshots and recent cloud versions.'
     ),
     keywords: [
       ...translateSearchKeyword('settings.settingsSync.keyword.history', 'history'),
@@ -80,7 +93,7 @@ export const getSettingsSyncSearchParts = createLocalizedCatalog<SettingsSyncSea
     title: translate('settings.settingsSync.undoLabel', 'Undo last sync'),
     description: translate(
       'settings.settingsSync.undoDescription',
-      'Restore settings saved before the last cloud pull and pause sync here.'
+      'Restore settings before the last pull and pause sync.'
     ),
     keywords: [
       ...translateSearchKeyword('settings.settingsSync.keyword.undo', 'undo'),
@@ -91,7 +104,7 @@ export const getSettingsSyncSearchParts = createLocalizedCatalog<SettingsSyncSea
     title: translate('settings.settingsSync.clearCloudLabel', 'Delete cloud copy'),
     description: translate(
       'settings.settingsSync.clearCloudDescription',
-      'Remove your synced snapshot and cloud history from Orca Cloud and turn off sync across your computers. Local settings stay intact.'
+      'Remove cloud snapshot and history. Local settings stay intact.'
     ),
     keywords: [
       ...translateSearchKeyword('settings.settingsSync.keyword.deleteCloud', 'delete cloud copy'),
@@ -104,6 +117,7 @@ export const getSettingsSyncSearchEntries = createLocalizedCatalog(() => {
   const parts = getSettingsSyncSearchParts()
   return [
     parts.overview,
+    parts.turnOff,
     parts.categories,
     parts.ignoredKeys,
     parts.localOnly,
