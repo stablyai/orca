@@ -12,6 +12,7 @@ import {
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
+import { useBotToolCredentialsRoot } from '../../bots/bot-tool-credentials'
 import { changeBotToolEntries } from '../../bots/bot-tools-file'
 import { withTerminalMcpServers } from '../../mcp-servers/terminal/terminal-mcp-launch'
 import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
@@ -124,6 +125,7 @@ async function expectLaunchPruneCompletes(
 }
 
 beforeEach(() => {
+  useBotToolCredentialsRoot(tempDir('terminal-tool-credentials-'))
   probeState.lstatCount = 0
   probeState.readFileCount = 0
   probeState.wslHomeProbes = 0
@@ -146,6 +148,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  useBotToolCredentialsRoot(null)
   probeState.gate = null
   probeState.onGateReached = null
   releasePendingGate?.()

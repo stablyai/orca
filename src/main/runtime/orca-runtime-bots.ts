@@ -38,7 +38,7 @@ import type { BotChatTreeIndex } from '../bots/bot-chat-tree-index'
 import { BotChatTreeWorkerCache } from '../bots/bot-chat-tree-worker-cache'
 import { pairedBotRosterCache } from '../bots/paired-bot-rosters'
 import type { DispatchRowChange } from './orchestration/db/worker-status-notice'
-import { runtimeBotItems } from '../bots/runtime-bot-items'
+import { botItemDispatchHolds, runtimeBotItems } from '../bots/runtime-bot-items'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
 import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
 import { UnsettledBotSessions } from '../bots/bot-unsettled-sessions'
@@ -47,6 +47,7 @@ import {
   snapshotProjectBoundBotMcpScopes,
   type ProjectBoundBotMcpScopesSnapshot
 } from '../bots/bot-project-session-context'
+import { botHomeMoveQuiescence } from '../bots/bot-home-move-quiescence'
 
 export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   /** Set at construction (orcad: as its account installs); a profile switch publishes another
@@ -122,6 +123,13 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     botsRoot: () => botsRootFolder(),
     slackIconsRoot: () => join(getProfileUserDataPath(), 'bot-slack-icons'),
     filesystem: localBotHomeFilesystem,
+    quiesceHomeMove: botHomeMoveQuiescence({
+      acquire: (key) => this.terminalMutationLock.acquire(key, 'exclusive', Date.now() + 10_000),
+      ensureHost: () => this.ensureStructuredAgentSessionHost(),
+      ptys: () => this.ptysById,
+      getPtyLivenessVerdict: (ptyId) => this.getPtyLivenessVerdict(ptyId),
+      store: () => this.requireStore()
+    }),
     accountUserId: () =>
       this.servedOrcaProfileId
         ? profileAccountUserId(this.servedOrcaProfileId, getProfileUserDataPath())
@@ -253,25 +261,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
 
   protected override structuredMailItemOwner = botItemOwnerOfMail(() => this.bots.list())
 
-  protected readonly botItemDispatchHolds = {
-    writeRevision: () => this.botItems.itemWrites.value,
-    readHeldDispatches: async (dispatchIds: readonly string[]) => {
-      try {
-        const store = await this.botItems.existingStore(false)
-        if (!store) {
-          return new Set<string>()
-        }
-        const holds = await store.activeCleanupHolds({
-          dispatches: dispatchIds,
-          prs: [],
-          automations: []
-        })
-        return holds.verified ? new Set(holds.dispatches) : ('unverified' as const)
-      } catch {
-        return 'unverified' as const
-      }
-    }
-  }
+  protected readonly botItemDispatchHolds = botItemDispatchHolds(this.botItems)
 
   abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
   abstract updateAutomation(id: string, updates: { agentId: Bot['agent'] }): Promise<unknown>

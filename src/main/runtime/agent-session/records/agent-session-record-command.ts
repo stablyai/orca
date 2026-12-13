@@ -37,7 +37,7 @@ import {
   withOpenedAgentSessionInstructionsKey,
   type AgentSessionInstructionsReceipt
 } from './agent-session-instructions-receipt'
-import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory'
+import * as dirs from './agent-session-record-launch-directory'
 import {
   pickAgentSessionOption,
   recordAgentSessionRanOptions,
@@ -82,6 +82,7 @@ export type AgentSessionRecordCommand =
       contextId: string | null
       now: number
     }
+  | ({ kind: 'bot-home-directory' } & Parameters<typeof dirs.rebaseAgentSessionRecordBotHome>[1])
   | { kind: 'launch-directory'; launchDirectory: string; now: number }
   | { kind: 'options'; args: AgentSessionOptionsReplacement }
   | { kind: 'pick-option'; args: AgentSessionOptionPick }
@@ -173,8 +174,11 @@ export function applyAgentSessionRecordCommand(
       }
       next = setAgentSessionRecordConversationName(record, command.name, command.now)
       break
+    case 'bot-home-directory':
+      next = dirs.rebaseAgentSessionRecordBotHome(record, command)
+      break
     case 'launch-directory':
-      next = pinAgentSessionRecordLaunchDirectory(record, command.launchDirectory, command.now)
+      next = dirs.pinAgentSessionRecordLaunchDirectory(record, command.launchDirectory, command.now)
       break
     case 'options':
       next = replaceAgentSessionRecordOptions(record, command.args)

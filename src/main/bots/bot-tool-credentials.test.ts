@@ -1,3 +1,13 @@
+import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
+import { localBotHomeFilesystem } from './bot-home'
+import { lock } from '../../shared/filesystem/file-lock'
+import { dirname } from 'node:path'
+import { botToolOAuthRefreshPath } from './bot-tool-oauth-refreshes'
+import * as credentialFileIO from '../credentials/credential-file-io'
+import { makeBotsHome } from './bot-home-workspace'
+import * as durableStorage from '../../shared/secure-storage/secure-file-async-write'
+import { onBotToolCredentialEnded } from './bot-tool-credential-ended'
+import { prepareBotToolCredentialsRollback } from './bot-home-move-credentials'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +20,7 @@ import {
   changeBotToolCredentials,
   commitBotToolOAuth,
   readBotToolCredential,
+  prepareBotToolCredentialsMove,
   useBotToolCredentialsRoot
 } from './bot-tool-credentials'
 import {
@@ -65,6 +76,40 @@ function saveLinear(folder: string): void {
 }
 
 describe("a bot's sealed tool credentials", () => {
+  it('refuses a home move without dropping unrecognized credential payloads', async () => {
+    const before = tempDir('before-')
+    const after = tempDir('after-')
+    saveLinear(before)
+    const path = botToolCredentialsPath(before)
+    const file = JSON.parse(readFileSync(path, 'utf8'))
+    file.credentials.future = { format: 'unknown' }
+    const original = JSON.stringify(file)
+    writeFileSync(path, original)
+    await expect(prepareBotToolCredentialsMove(before, after)).rejects.toThrow(
+      'Unrecognized saved tools'
+    )
+    expect(readFileSync(path, 'utf8')).toBe(original)
+    expect(existsSync(botToolCredentialsPath(after))).toBe(false)
+  })
+  it('reseals every saved entry for a moved home and refuses stale writes to the retired home', async () => {
+    const before = tempDir('before-')
+    const after = tempDir('after-')
+    saveLinear(before)
+    const migration = await prepareBotToolCredentialsMove(before, after)
+    expect(readBotToolCredential(after, 'cred-1')).toEqual({
+      url: LINEAR,
+      headers: { authorization: SECRET }
+    })
+    expect(readFileSync(botToolCredentialsPath(after), 'utf8')).not.toContain(SECRET)
+    await migration.rollback()
+    expect(readBotToolCredential(before, 'cred-1')?.headers.authorization).toBe(SECRET)
+    expect(readBotToolCredential(after, 'cred-1')).toBeNull()
+    await (await prepareBotToolCredentialsMove(before, after)).commit()
+    expect(() =>
+      changeBotToolCredentials(before, new Map([['new', { url: LINEAR, headers: {} }]]))
+    ).toThrow()
+    expect(readBotToolCredential(after, 'cred-1')?.headers.authorization).toBe(SECRET)
+  })
   it('keep the address inside the seal, so editing the file cannot re-point the value', async () => {
     const folder = tempDir('bot-')
     saveLinear(folder)
@@ -339,4 +384,175 @@ describe("a bot's sealed tool credentials", () => {
     expect(existsSync(path)).toBe(false)
     expect(await ask(folder, 'cred-1')).toEqual({ kind: 'lost' })
   })
+})
+
+it.each(['commit', 'rollback'])(
+  'ends live tool use on %s even when sync fails after retirement',
+  async (mode) => {
+    const before = tempDir('before-')
+    const after = tempDir('after-')
+    saveLinear(before)
+    const forward = await prepareBotToolCredentialsMove(before, after)
+    const migration =
+      mode === 'commit' ? forward : await prepareBotToolCredentialsRollback(before, after)
+    const retired = mode === 'commit' ? before : after
+    const ended: string[] = []
+    const unsubscribe = onBotToolCredentialEnded(({ folder, credentialId }) => {
+      if (folder === retired) {
+        ended.push(credentialId)
+      }
+    })
+    try {
+      vi.spyOn(durableStorage, 'bestEffortFsyncDirectory').mockRejectedValueOnce(
+        new Error('sync failed')
+      )
+      await expect(migration?.commit()).rejects.toThrow('sync failed')
+      expect(JSON.parse(readFileSync(botToolCredentialsPath(retired), 'utf8')).movedTo).toBe(
+        mode === 'commit' ? after : before
+      )
+      expect(ended).toEqual(['cred-1'])
+    } finally {
+      unsubscribe()
+    }
+  }
+)
+
+it('rejects a rollback when compare-and-publish refuses its restore', async () => {
+  const before = tempDir('before-')
+  const after = tempDir('after-')
+  saveLinear(before)
+  const path = botToolCredentialsPath(after)
+  mkdirSync(join(path, '..'), { recursive: true })
+  writeFileSync(path, JSON.stringify({ version: 2, credentials: {}, movedTo: before }))
+  const migration = await prepareBotToolCredentialsMove(before, after)
+  vi.spyOn(credentialFileIO, 'stageCredentialFile').mockResolvedValue(false)
+  await expect(migration.rollback()).rejects.toThrow('changed during the move')
+})
+
+it('never allocates a retired home path to a new bot', async () => {
+  const botsRoot = tempDir('homes-')
+  const folder = join(botsRoot, 'scout')
+  const target = join(botsRoot, 'renamed')
+  await (await prepareBotToolCredentialsMove(folder, target)).commit()
+  testState.dir = tempDir('allocation-store-')
+  const store = createStore()
+  const reserveDirectory = vi.fn(localBotHomeFilesystem.reserveDirectory)
+  const createFolderWorkspace: Parameters<typeof makeBotsHome>[0]['createFolderWorkspace'] = async (
+    input
+  ) => store.createFolderWorkspace(input)
+  const deps = {
+    botsRoot: () => botsRoot,
+    filesystem: { ...localBotHomeFilesystem, reserveDirectory },
+    createFolderWorkspace
+  }
+  const result = await makeBotsHome(deps, store, 'scout', 'Scout', 'claude')
+  expect(result.folder).toBe('scout-2')
+  expect(reserveDirectory).toHaveBeenCalledWith(folder)
+  expect(existsSync(folder)).toBe(false)
+  await closeTestStores()
+})
+
+it.each(['occupied', 'malformed retirement', 'truncated JSON', 'null', 'scalar', 'array'])(
+  'skips a home with %s credentials during allocation',
+  async (kind) => {
+    const botsRoot = tempDir('homes-')
+    const folder = join(botsRoot, 'scout')
+    const path = botToolCredentialsPath(folder)
+    mkdirSync(dirname(path), { recursive: true })
+    if (kind === 'occupied') {
+      mkdirSync(folder)
+      mkdirSync(path)
+    } else if (kind === 'malformed retirement') {
+      writeFileSync(path, JSON.stringify({ version: 2, credentials: {}, movedTo: null }))
+      await expect(prepareBotToolCredentialsMove(folder, join(botsRoot, 'other'))).rejects.toThrow(
+        'This bot home moved'
+      )
+    } else {
+      writeFileSync(
+        path,
+        kind === 'truncated JSON'
+          ? '{'
+          : kind === 'scalar'
+            ? '42'
+            : kind === 'array'
+              ? '[]'
+              : 'null'
+      )
+    }
+    testState.dir = tempDir('allocation-store-')
+    const store = createStore()
+    const result = await makeBotsHome(
+      {
+        botsRoot: () => botsRoot,
+        filesystem: localBotHomeFilesystem,
+        createFolderWorkspace: async (input) => store.createFolderWorkspace(input)
+      },
+      store,
+      'scout',
+      'Scout',
+      'claude'
+    )
+    expect(result.folder).toBe('scout-2')
+    expect(existsSync(folder)).toBe(kind === 'occupied')
+    await closeTestStores()
+  }
+)
+
+it('propagates credential read errors and removes only its empty reservation', async () => {
+  const botsRoot = tempDir('homes-')
+  const folder = join(botsRoot, 'scout')
+  mkdirSync(botToolCredentialsPath(folder), { recursive: true })
+  const reserveDirectory = vi.fn(localBotHomeFilesystem.reserveDirectory)
+  await expect(
+    makeBotsHome(
+      {
+        botsRoot: () => botsRoot,
+        filesystem: { ...localBotHomeFilesystem, reserveDirectory },
+        createFolderWorkspace: vi.fn()
+      },
+      { getProjectGroups: vi.fn(), createProjectGroup: vi.fn() },
+      'scout',
+      'Scout',
+      'claude'
+    )
+  ).rejects.toMatchObject({ code: 'EISDIR' })
+  expect(reserveDirectory).toHaveBeenCalledTimes(1)
+  expect(existsSync(folder)).toBe(false)
+})
+
+it('propagates root reservation access failures without retrying', async () => {
+  const reserveDirectory = vi
+    .fn()
+    .mockRejectedValue(Object.assign(new Error('access denied'), { code: 'EACCES' }))
+  await expect(
+    makeBotsHome(
+      {
+        botsRoot: () => tempDir('homes-'),
+        filesystem: { ...localBotHomeFilesystem, reserveDirectory },
+        createFolderWorkspace: vi.fn()
+      },
+      { getProjectGroups: vi.fn(), createProjectGroup: vi.fn() },
+      'scout',
+      'Scout',
+      'claude'
+    )
+  ).rejects.toThrow('access denied')
+  expect(reserveDirectory).toHaveBeenCalledTimes(1)
+})
+
+it('refuses a move while another process holds its OAuth refresh lease', async () => {
+  const before = tempDir('before-')
+  const after = tempDir('after-')
+  const credentials = botToolCredentialsPath(before)
+  const directory = join(dirname(credentials), 'locks')
+  mkdirSync(directory, { recursive: true })
+  const release = await lock(botToolOAuthRefreshPath(before, 'cred-1'), {
+    realpath: false,
+    retries: 0
+  })
+  try {
+    await expect(prepareBotToolCredentialsMove(before, after)).rejects.toThrow('refresh')
+  } finally {
+    await release()
+  }
 })

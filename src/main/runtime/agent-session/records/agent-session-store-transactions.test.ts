@@ -1,7 +1,7 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   composeJournalOperationReceipts,
@@ -15,6 +15,8 @@ import {
 } from './agent-session-record-store-test-harness'
 import { withTestAgentSessionDatabase } from './agent-session-record-store-persistence.test-fixture'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+
+vi.mock('../../../bots/bot-home', () => ({ botsRootFolder: () => root }))
 
 const NOW = 1_800_000_000_000
 
@@ -302,4 +304,59 @@ describe('a receipt', () => {
       expect(JSON.parse(String(row.record_json)).conversationName).not.toBe('stale')
     })
   })
+})
+
+it('drains founding receipts until their atomic write settles and fences pins during a move', async () => {
+  const store = await openTestAgentSessionRecordStore(root)
+  const request = {
+    sessionId: 'found-during-move',
+    location: {
+      executionHostId: 'local' as const,
+      wslDistro: null,
+      workspaceId: 'folder:home',
+      workspaceKind: 'folder' as const
+    },
+    provider: 'claude' as const,
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR' as const, path: '/home/dev/.claude' },
+    expectedFence: null,
+    spawnToken: '',
+    claimKeyId: 'key-1',
+    handoffOperationId: null,
+    probe: { outcome: 'reservation-unused' as const },
+    operation: {
+      callerKey: 'client-1',
+      operationId: `${NOW}-${'9'.repeat(32)}`,
+      fingerprint: 'found'
+    },
+    now: NOW
+  }
+  const staged = await store.founding.receipt(request).stage!({ savedAt: NOW })
+  let drained = false
+  const drain = store.waitForPendingMutations().then(() => {
+    drained = true
+  })
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(drained).toBe(false)
+  const database = await openTestAgentSessionDatabase(root)
+  staged.settle(await database.effects(staged.effects))
+  await drain
+  expect(store.getRecord(request.sessionId)).toBeDefined()
+  await writeFile(
+    join(root, '.orca-bot-home-move.json'),
+    JSON.stringify({
+      version: 1,
+      botId: 'bot',
+      workspaceId: 'folder:home',
+      from: 'before',
+      to: 'after',
+      phase: 'prepared'
+    })
+  )
+  await expect(
+    store.founding.receipt({ ...request, sessionId: 'refused' }).stage!({ savedAt: NOW })
+  ).rejects.toThrow('moving')
+  await expect(store.pinLaunchDirectory(request.sessionId, '/bots/before')).rejects.toThrow(
+    'moving'
+  )
+  expect(store.getRecord(request.sessionId)?.launchDirectory).toBeUndefined()
 })

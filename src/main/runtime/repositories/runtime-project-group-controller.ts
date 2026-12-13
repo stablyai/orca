@@ -45,6 +45,7 @@ import {
   isLocalWslMoveRow,
   shouldDropWslMoveProjectUpdate
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { assertBotHomePathUpdate } from './folder-workspace-bot-path-guard'
 
 export class RuntimeProjectGroupController {
   constructor(private readonly deps: RuntimeProjectGroupDependencies) {}
@@ -276,6 +277,7 @@ export class RuntimeProjectGroupController {
       // The path check awaited; a twin added meanwhile must not receive this update.
       assertUniqueIdWhenRequired(store, folderWorkspaceId, options)
     }
+    assertBotHomePathUpdate(store, folderWorkspaceId, updates.folderPath)
     const updated = store.updateFolderWorkspace(folderWorkspaceId, updates)
     if (updated) {
       this.deps.notifyReposChanged()

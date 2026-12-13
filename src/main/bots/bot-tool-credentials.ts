@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import { announceBotToolCredentialsEnded } from './bot-tool-credential-ended'
 import {
+  BotToolHomeMovedError,
   type Entry,
   parseStoredFile,
   refuseUnsealedSecrets,
@@ -34,7 +35,7 @@ export type BotToolCredential = {
 
 /**
  * Orca's own sign-in to an app. `grant` names the sign-in: it changes when the account is replaced or
- * signed out, never when a token is refreshed. `revision` changes on every commit, tokens included.
+ * signed out or its home moves, never when a token is refreshed. `revision` changes on every commit.
  */
 export type BotToolOAuthEntry = {
   url: string
@@ -101,25 +102,10 @@ function publish(folder: string, expected: string | null, next: StoredFile): boo
   return published
 }
 
-// One queue per folder for every write: the tools file and its credentials, sign-ins, refreshes and
-// removals. A writer that waits on the network does so outside it and checks a revision inside it.
-const queues = new Map<string, Promise<unknown>>()
-
-/** Runs `work` after every earlier transaction on this folder's credentials has settled. */
-export function botToolCredentialsTransaction<T>(folder: string, work: () => Promise<T> | T) {
-  const key = resolve(folder)
-  const previous = queues.get(key) ?? Promise.resolve()
-  const next = previous.catch(() => undefined).then(work)
-  queues.set(key, next)
-  void next
-    .catch(() => undefined)
-    .finally(() => {
-      if (queues.get(key) === next) {
-        queues.delete(key)
-      }
-    })
-  return next
-}
+export {
+  botToolCredentialsTransaction,
+  botHomeCredentialsMoveTransaction
+} from './bot-tool-credential-transactions'
 
 /** One header or source credential, opened and checked against its folder and id; null for none or a sign-in. */
 export function readBotToolCredential(folder: string, id: string): BotToolCredential | null {
@@ -278,7 +264,8 @@ export function changeBotToolCredentials(
       id,
       credential.source
         ? { kind: 'source', url: credential.url, source: credential.source, headers }
-        : { kind: 'headers', url: credential.url, headers }
+        : { kind: 'headers', url: credential.url, headers },
+      current[id]?.entry?.homeRevision
     )
   }
   if (added.size === 0 && ended.length === 0) {
@@ -344,7 +331,8 @@ export function commitBotToolOAuth(
       url: next.url,
       grant: next.grant,
       revision,
-      record
+      record,
+      homeRevision: existing?.homeRevision
     })
   }
   if (!publish(folder, text, file)) {
@@ -368,10 +356,18 @@ export function forgetBotToolCredentials(folder: string): BotToolOAuthEntry[] {
       const read = oauthOf(slot.entry)
       return read ? [read] : []
     })
-  } catch {
+  } catch (error) {
+    if (error instanceof BotToolHomeMovedError) {
+      throw error
+    }
     // An unreadable file still goes; there's nothing in it to revoke.
   }
   rmSync(botToolCredentialsPath(folder), { force: true })
   announceBotToolCredentialsEnded(folder, ids)
   return entries
 }
+
+export {
+  prepareBotToolCredentialsMove,
+  botToolCredentialsHomeMoved
+} from './bot-home-move-credentials'

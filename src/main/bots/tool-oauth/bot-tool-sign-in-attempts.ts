@@ -7,7 +7,7 @@ import type {
   BotToolSignInAttemptView,
   BotToolSignInFailure
 } from '../../../shared/bot-tool-sign-in'
-import { readBotToolOAuth } from '../bot-tool-credentials'
+import { botToolCredentialsTransaction, readBotToolOAuth } from '../bot-tool-credentials'
 import { BotToolSignInError, now, type BotToolOAuthKey } from './bot-tool-oauth'
 import type { BotToolSignInAttempt } from './bot-tool-oauth-sign-in'
 import {
@@ -107,7 +107,7 @@ export async function startBotToolSignInAttempt(
   }
   const flow = claimBotToolSignIn(key)
   let pending: Pending | null = null
-  let attempt: BotToolSignInAttempt
+  let attempt: BotToolSignInAttempt | undefined
   const pasteUri =
     options?.callerLoopbackPort !== undefined
       ? botToolRedirectUri(options.callerLoopbackPort)
@@ -119,12 +119,15 @@ export async function startBotToolSignInAttempt(
             pending ? finishPending(pending, query) : Promise.resolve('refused' as const)
           )
         : await beginFlowSignIn(key, flow, entry, pasteUri)
+    await botToolCredentialsTransaction(key.folder, () => undefined)
     // An end that lands while the start answers fires before the listener below exists.
     if (flow.controller.signal.aborted) {
       attempt.cancel()
       throw new BotToolSignInError(endedBy(flow.controller.signal))
     }
   } catch (error) {
+    attempt?.cancel()
+    flow.controller.abort(new BotToolSignInError(failureOf(error)))
     const flowId = randomUUID()
     const view = {
       flowId,

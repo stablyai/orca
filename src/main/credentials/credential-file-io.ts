@@ -86,6 +86,8 @@ export async function stageCredentialFile(
   options: {
     durable?: boolean
     syncFile?: boolean
+    /** The rename is visible even if the subsequent directory sync fails. */
+    onPublished?: () => void
     shouldPublish?: () => boolean | Promise<boolean>
     requirePrivateWindowsFile?: boolean
     createDirectory?: boolean
@@ -126,6 +128,7 @@ export async function stageCredentialFile(
     if (!(await renameFileWithWindowsRetryAsync(temp, path, options.shouldPublish))) {
       return false
     }
+    options.onPublished?.()
     if (options.durable) {
       await bestEffortFsyncDirectory(dir)
     }

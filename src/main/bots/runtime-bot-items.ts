@@ -84,3 +84,25 @@ export function runtimeBotItems(runtime: {
   }
   return Object.assign(host, { numbers, refreshPrState })
 }
+
+export function botItemDispatchHolds(items: BotItemsHost) {
+  return {
+    writeRevision: () => items.itemWrites.value,
+    readHeldDispatches: async (dispatchIds: readonly string[]) => {
+      try {
+        const store = await items.existingStore(false)
+        if (!store) {
+          return new Set<string>()
+        }
+        const holds = await store.activeCleanupHolds({
+          dispatches: dispatchIds,
+          prs: [],
+          automations: []
+        })
+        return holds.verified ? new Set(holds.dispatches) : ('unverified' as const)
+      } catch {
+        return 'unverified' as const
+      }
+    }
+  }
+}

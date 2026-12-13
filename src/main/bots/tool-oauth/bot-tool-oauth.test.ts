@@ -1,8 +1,11 @@
+import * as transactions from '../../filesystem/file-transaction-lock'
+import { assertBotToolOAuthRefreshIdle } from '../bot-tool-oauth-refreshes'
+import { botHomeMoveJournalPath } from '../bot-home-move-journal'
 import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import {
@@ -13,6 +16,7 @@ import {
   botToolCredentialsFingerprint,
   botToolCredentialsPath,
   readBotToolOAuth,
+  prepareBotToolCredentialsMove,
   useBotToolCredentialsRoot
 } from '../bot-tool-credentials'
 import { changeBotToolServers, readBotToolServers, writeBotToolServers } from '../bot-tools-file'
@@ -195,7 +199,7 @@ beforeEach(async () => {
   setBotToolOAuthDeps({ now: () => clock })
   app = new FakeApp()
   await app.start()
-  key = { folder: tempDir('bot-home-'), credentialId: 'cred-0001' }
+  key = { folder: join(tempDir('bot-home-'), 'home'), credentialId: 'cred-0001' }
   await createBotToolSignIn(key, app.url)
 })
 
@@ -281,7 +285,7 @@ describe('Orca signing in to a bot’s app', () => {
     await ignored.complete({ code: app.approve(ignored.authorizationUrl), iss: app.base })
     expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
 
-    const refusing = { folder: tempDir('bot-home-'), credentialId: 'cred-0004' }
+    const refusing = { folder: join(tempDir('bot-home-'), 'home'), credentialId: 'cred-0004' }
     await createBotToolSignIn(refusing, app.url)
     app.registrationScope = 'refuse'
     const refused = await beginBotToolSignIn(refusing, { redirectUri: REDIRECT })
@@ -375,6 +379,25 @@ describe('Orca signing in to a bot’s app', () => {
     ).rejects.toMatchObject({ code: 'denied' })
   })
 
+  it('releases the refresh lease if the enclosing admission lock fails during cleanup', async () => {
+    await signIn()
+    const lock = transactions.withFileTransactionLock
+    const failure = vi
+      .spyOn(transactions, 'withFileTransactionLock')
+      .mockImplementationOnce(async (...args) => {
+        await lock(...args)
+        throw new Error('transaction release failed')
+      })
+    try {
+      await expect(refreshBotToolAccessToken(key, 'access-1')).rejects.toThrow(
+        'transaction release failed'
+      )
+      await assertBotToolOAuthRefreshIdle(key.folder)
+    } finally {
+      failure.mockRestore()
+    }
+  })
+
   it('shares one refresh between calls refused together and stores the rotated token first', async () => {
     await signIn()
     const fingerprint = botToolCredentialsFingerprint(key.folder, new Set([key.credentialId]))
@@ -396,6 +419,52 @@ describe('Orca signing in to a bot’s app', () => {
     })
     // A refresh is not a new sign-in: no chat restarts and no editor goes stale.
     expect(botToolCredentialsFingerprint(key.folder, new Set([key.credentialId]))).toBe(fingerprint)
+  })
+
+  it('refreshes distinct tools concurrently while a pending move journal permits token commit', async () => {
+    await signIn()
+    const second = { ...key, credentialId: 'cred-0002' }
+    await createBotToolSignIn(second, app.url)
+    const attempt = await beginBotToolSignIn(second, { redirectUri: REDIRECT })
+    await attempt.complete({ code: app.approve(attempt.authorizationUrl), iss: app.base })
+    const held = Promise.withResolvers<void>()
+    let begun = 0
+    const tokenAnswer = async (): Promise<[number, unknown]> => {
+      begun++
+      app.tokenAnswer = tokenAnswer
+      await held.promise
+      return [
+        200,
+        { access_token: 'rotated', token_type: 'Bearer', refresh_token: 'rotated-refresh' }
+      ]
+    }
+    app.tokenAnswer = tokenAnswer
+    const firstRefresh = refreshBotToolAccessToken(key, 'access-1')
+    const secondRefresh = refreshBotToolAccessToken(second, 'access-2')
+    // Attach failures immediately so a rejected second flight is visible without an unhandled error.
+    const answers = Promise.all([firstRefresh, secondRefresh])
+    answers.catch(() => undefined)
+    try {
+      await vi.waitFor(() => expect(begun).toBe(2))
+      writeFileSync(
+        botHomeMoveJournalPath(dirname(key.folder)),
+        JSON.stringify({
+          version: 1,
+          botId: 'bot',
+          workspaceId: 'folder:bot',
+          from: basename(key.folder),
+          to: 'target',
+          phase: 'prepared'
+        })
+      )
+    } finally {
+      held.resolve()
+    }
+    await expect(answers).resolves.toHaveLength(2)
+    expect(stored()?.record.tokens?.refresh_token).toBe('rotated-refresh')
+    expect(readBotToolOAuth(second.folder, second.credentialId)?.record.tokens?.refresh_token).toBe(
+      'rotated-refresh'
+    )
   })
 
   it('keeps the refresh token when the app sends none, and refreshes ahead of expiry', async () => {
@@ -440,6 +509,53 @@ describe('Orca signing in to a bot’s app', () => {
     await settleBotToolRevocations()
     expect(revoked()).toEqual(
       expect.arrayContaining(['refresh-1', 'access-1', 'late-refresh', 'late-access'])
+    )
+  })
+
+  it('blocks a move during token rotation and refreshes with the rotated token after retry', async () => {
+    await signIn()
+    const begun = Promise.withResolvers<void>()
+    const held = Promise.withResolvers<void>()
+    app.tokenAnswer = async () => {
+      begun.resolve()
+      await held.promise
+      return [
+        200,
+        { access_token: 'late-access', token_type: 'Bearer', refresh_token: 'late-refresh' }
+      ]
+    }
+    const refreshing = refreshBotToolAccessToken(key, 'access-1')
+    await begun.promise
+    const second = tempDir('bot-home-second-')
+    try {
+      await expect(prepareBotToolCredentialsMove(key.folder, second)).rejects.toThrow('refresh')
+    } finally {
+      held.resolve()
+      await refreshing
+    }
+    expect(stored()?.record.tokens?.refresh_token).toBe('late-refresh')
+    await (await prepareBotToolCredentialsMove(key.folder, second)).commit()
+    expect(readBotToolOAuth(second, key.credentialId)?.record.tokens?.refresh_token).toBe(
+      'late-refresh'
+    )
+    const moved = { ...key, folder: second }
+    app.tokenAnswer = async (params) => {
+      if (
+        params.get('grant_type') !== 'refresh_token' ||
+        params.get('refresh_token') !== 'late-refresh'
+      ) {
+        return [400, { error: 'invalid_grant' }]
+      }
+      return [
+        200,
+        { access_token: 'moved-access', token_type: 'Bearer', refresh_token: 'moved-refresh' }
+      ]
+    }
+    await expect(refreshBotToolAccessToken(moved, 'late-access')).resolves.toMatchObject({
+      token: 'moved-access'
+    })
+    expect(readBotToolOAuth(second, key.credentialId)?.record.tokens?.refresh_token).toBe(
+      'moved-refresh'
     )
   })
 

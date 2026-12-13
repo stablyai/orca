@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -8,6 +16,7 @@ import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-s
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {
   botToolCredentialsPath,
+  prepareBotToolCredentialsMove,
   commitBotToolOAuth,
   newBotToolCredentialId,
   readBotToolCredential,
@@ -59,6 +68,43 @@ const relay = {
 }
 
 describe("a bot's tools file", () => {
+  it('reads a stdio-only file without creating a credential write lock', async () => {
+    const folder = tempDir('bot-read-only-')
+    mkdirSync(dirname(botToolsPath(folder)), { recursive: true })
+    writeFileSync(
+      botToolsPath(folder),
+      JSON.stringify({ servers: [{ name: 'local', command: 'node', args: [] }] })
+    )
+    await expect(readBotToolServers(folder)).resolves.toMatchObject([{ name: 'local' }])
+    expect(existsSync(join(dirname(botToolCredentialsPath(folder)), 'locks'))).toBe(false)
+  })
+
+  it('rejects an add when the same folder now belongs to another bot', async () => {
+    const folder = tempDir('bot-reused-')
+    const home = {
+      botId: 'original',
+      folder,
+      signInFolder: folder,
+      otherBotFolders: [],
+      agent: 'gemini' as const,
+      currentHome: () => undefined
+    }
+    await expect(addBotTool(home, { name: 'local', command: 'node', args: [] })).rejects.toThrow(
+      'moved'
+    )
+    expect(existsSync(botToolsPath(folder))).toBe(false)
+  })
+
+  it('refuses a queued tool edit after its home was retired', async () => {
+    const folder = tempDir('bot-retired-')
+    const target = tempDir('bot-target-')
+    await (await prepareBotToolCredentialsMove(folder, target)).commit()
+    await expect(
+      writeBotToolServers(folder, [{ name: 'local', command: 'node', args: [] }])
+    ).rejects.toThrow('moved')
+    expect(existsSync(botToolsPath(folder))).toBe(false)
+  })
+
   it("gives a session in the bot's home its servers and the bot's token", async () => {
     const folder = tempDir('bot-tools-file-')
     await writeBotToolServers(folder, [notion])

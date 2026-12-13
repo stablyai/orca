@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { useBotToolCredentialsRoot } from '../../bots/bot-tool-credentials'
 import { changeBotToolEntries } from '../../bots/bot-tools-file'
 import type * as BotToolsFile from '../../bots/bot-tools-file'
 import { currentTerminalMcpFingerprints } from './terminal-mcp-launch'
@@ -31,6 +32,7 @@ const tempDir = (prefix: string): string => {
 const relay = { grant: async () => ({ origin: 'http://127.0.0.1:4100', token: 'relay-token' }) }
 
 beforeEach(() => {
+  useBotToolCredentialsRoot(tempDir('terminal-tool-credentials-'))
   const userData = tempDir('mcp-terminal-user-data-')
   setAppEnvironment({
     getPath: () => userData,
@@ -44,6 +46,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  useBotToolCredentialsRoot(null)
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }

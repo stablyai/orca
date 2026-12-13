@@ -33,6 +33,12 @@ import {
 import { installGoogleConnect } from '../../google/google-connect-slot'
 import type { GoogleConnect } from '../../google/google-connect'
 
+const osHome = vi.hoisted(() => ({ dir: '' }))
+vi.mock('node:os', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  homedir: () => osHome.dir
+}))
+
 // Setup Homes kept in a folder of the test's own, as a restart reads them back.
 const homesFile = vi.hoisted(() => ({ path: '' }))
 vi.mock('../../composio/composio-setup-homes', async (importOriginal) => {
@@ -107,6 +113,7 @@ function fake<T>(value: unknown): T {
 }
 
 beforeEach(() => {
+  osHome.dir = mkdtempSync(join(tmpdir(), 'orca-teammate-connectors-'))
   runtime = new OrcaRuntimeService(fake({ getBots: () => [AGENT], getSettings: () => ({}) }))
   vi.spyOn(runtime.bots, 'list').mockReturnValue([AGENT])
   const composio = composioBotsOf(runtime)
@@ -119,6 +126,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  rmSync(osHome.dir, { recursive: true, force: true })
   vi.restoreAllMocks()
 })
 

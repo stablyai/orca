@@ -1,3 +1,4 @@
+import { assertBotHomeEditorAdmission } from '../../bots/bot-home-move-editor-guard'
 import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
@@ -109,11 +110,22 @@ export class LayoutCommandPersistence {
         noteEffects: (noted) => (effects = noted)
       })
     )
-    const admitted = (): DurableProfileStateMutation<LayoutApplyOutcome> =>
-      run.admit &&
-      !run.admit(resolved.map((hostId) => context.sessions.getWorkspaceSession(hostId)))
+    const admitted = (): DurableProfileStateMutation<LayoutApplyOutcome> => {
+      if (command.type === 'openEditorTab' || command.type === 'moveTabToWorkspace') {
+        try {
+          assertBotHomeEditorAdmission(
+            command.type === 'moveTabToWorkspace' ? command.toWorkspace : command.workspace,
+            command.file?.filePath
+          )
+        } catch {
+          return { value: { ok: false, code: 'invalid_params' }, persist: false }
+        }
+      }
+      return run.admit &&
+        !run.admit(resolved.map((hostId) => context.sessions.getWorkspaceSession(hostId)))
         ? { value: { ok: false, code: 'tab_not_found' }, persist: false }
         : commit()
+    }
     // Applied closes must stay closed even when persistence fails.
     const applied: Promise<LayoutApplyOutcome> =
       ORCA_LAYOUT_OWNER_IS_MAIN && context.writeLater && isTerminalClose(command)
@@ -178,6 +190,11 @@ export class LayoutCommandPersistence {
     const [from, to] = [resolveHostId(fromHostId), resolveHostId(toHostId)]
     const { runtime } = this[layoutCommandPersistenceContext]
     return runtime.runDurableMutation(() => {
+      try {
+        assertBotHomeEditorAdmission(command.toWorkspace, command.file?.filePath)
+      } catch {
+        return { value: { ok: false, code: 'invalid_params' }, persist: false }
+      }
       const moved = moveTabAcrossPartitions(
         {
           hostId: from,

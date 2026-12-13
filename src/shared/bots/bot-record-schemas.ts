@@ -1,3 +1,4 @@
+import { botFolderSlug } from './bot-home-folder-name'
 import * as z from 'zod'
 import { BotImportedFromSchema } from './bot-import'
 import { BotSharedFromSchema } from './bot-shared-from'
@@ -157,7 +158,7 @@ export const BotSchema = lazyZodSchema(() =>
     /** v1 bots live on this computer; SSH and WSL hosts come later. */
     hostId: z.literal(LOCAL_EXECUTION_HOST_ID),
     /** The home's name in ~/.orca/bots, reserved at create; never a path, so it cannot point outside. */
-    folder: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+    folder: z.string().regex(botFolderSlug),
     /** The bot's home folder workspace, in the hidden Bots project group. */
     folderWorkspaceId: z.string().min(1),
     agent: z.enum(BOT_AGENTS),

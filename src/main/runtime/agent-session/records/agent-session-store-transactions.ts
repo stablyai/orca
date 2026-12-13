@@ -1,5 +1,6 @@
 import { AgentSessionConversationKeyIndexes } from './agent-session-conversation-key-index'
-import { drainSerializedPromiseQueue } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { AgentSessionPendingReceipts } from './agent-session-pending-receipts'
+import { assertBotHomeMutationNotMoving } from '../../../bots/bot-home-move-journal'
 import { AgentSessionRecordsChanged } from './agent-session-records-changed'
 import { AgentSessionLeaseHolderIndex } from './agent-session-lease-holder-index'
 import type { AgentSessionClearIndex } from './agent-session-record-lineage'
@@ -16,7 +17,6 @@ import type {
 } from '../../../native-chat/agent-session-journal/writing/journal-row-writer'
 import { assertJournalChatReadable } from '../../../native-chat/agent-session-journal/replay/journal-open-failure'
 import type { AgentSessionStoreState } from './agent-session-store-state'
-import type { CommandReceiptScope } from '../../../native-chat/agent-session-journal/writing/command-receipt-schema'
 import { agentSessionRuntimeIncarnation } from './agent-session-runtime-attribution'
 import {
   beginAgentSessionRuntimeRecord,
@@ -42,6 +42,7 @@ import {
 
 export class AgentSessionStoreTransactions {
   private queue: Promise<unknown> = Promise.resolve()
+  private readonly pendingReceipts = new AgentSessionPendingReceipts()
   // Reads/reopens do not admit work; a count survives handle eviction without replaying history.
   private readonly admittedSends = new Map<string, number>()
   readonly acceptedSendListeners = new Set<(sessionId: string) => void>()
@@ -89,9 +90,7 @@ export class AgentSessionStoreTransactions {
     return this.published
   }
 
-  lineageRevision(): object {
-    return this.lineage
-  }
+  lineageRevision = (): object => this.lineage
 
   get readOnly(): boolean {
     return this.journalDatabase.readOnly
@@ -99,15 +98,10 @@ export class AgentSessionStoreTransactions {
 
   admittedSendCount = (sessionId: string): number => this.admittedSends.get(sessionId) ?? 0
   queueTail = (): Promise<unknown> => this.queue
-  drain = (): Promise<void> => drainSerializedPromiseQueue(() => this.queue)
+  drain = (): Promise<void> => this.pendingReceipts.drain(() => this.queue)
 
-  readCommandReceipt(
-    scope: CommandReceiptScope,
-    operationId: string,
-    options?: { signal?: AbortSignal }
-  ) {
-    return this.journalDatabase.readCommandReceipt(scope, operationId, options)
-  }
+  readCommandReceipt: JournalSqlDatabase['readCommandReceipt'] = (...args) =>
+    this.journalDatabase.readCommandReceipt(...args)
 
   record<C extends AgentSessionRecordCommand>(
     sessionId: string,
@@ -146,6 +140,7 @@ export class AgentSessionStoreTransactions {
   }
 
   private async runMutation<T>(input: AgentSessionStoreMutation): Promise<T> {
+    await assertBotHomeMutationNotMoving(input, this.published.records)
     if (this.readOnly && input.kind === 'command' && input.command.kind === 'restart') {
       const { next, result, writes } = applyReadOnlyRestartStoreCommand(
         this.published,
@@ -172,6 +167,9 @@ export class AgentSessionStoreTransactions {
       stage: async (context): Promise<JournalStagedReceipt> => {
         assertJournalChatReadable(this.readOnly)
         const input = typeof mutation === 'function' ? mutation() : mutation
+        const settle = await this.pendingReceipts.admit(() =>
+          assertBotHomeMutationNotMoving(input, this.published.records)
+        )
         const admitted = context.row === 'submission' ? submissionSessionId : undefined
         const effective =
           input.kind === 'operation' && !admitted ? { ...input, wakeSessionId: undefined } : input
@@ -227,11 +225,13 @@ export class AgentSessionStoreTransactions {
               return
             }
             settled = true
-            adopt(results)
-            if (results !== undefined && !group.failed && admitted) {
-              this.admittedSends.set(admitted, this.admittedSendCount(admitted) + 1)
-              this.acceptedSendListeners.forEach((listener) => listener(admitted))
-            }
+            settle(() => {
+              adopt(results)
+              if (results !== undefined && !group.failed && admitted) {
+                this.admittedSends.set(admitted, this.admittedSendCount(admitted) + 1)
+                this.acceptedSendListeners.forEach((listener) => listener(admitted))
+              }
+            })
           }
         }
       }

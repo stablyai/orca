@@ -71,6 +71,27 @@ describe('BotController', () => {
     rmSync(osHome.dir, { recursive: true, force: true })
   })
 
+  it('reserves only the deleting bot during external cleanup', async () => {
+    const bot = await bots.create({ name: 'Retiring' })
+    const other = await bots.create({ name: 'Other' })
+    const started = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<void>()
+    const deletion = bots.delete({ botId: bot.id, deleteFolder: false }, false, async () => {
+      started.resolve()
+      await finish.promise
+    })
+    await started.promise
+    try {
+      const edit = bots.update(other.id, { name: 'Unaffected' })
+      await expect(edit).resolves.toMatchObject({ name: 'Unaffected' })
+      await expect(bots.moveHome({ botId: bot.id, folder: 'after' })).rejects.toThrow('delet')
+      await expect(bots.delete({ botId: bot.id, deleteFolder: false })).rejects.toThrow('delet')
+    } finally {
+      finish.resolve()
+      await deletion
+    }
+  })
+
   describe('avatar revision', () => {
     it('bumps on every picture, color or outfit write, the same value again included, and not on a rename', async () => {
       const bot = await bots.create({ name: 'Reviewer', avatar: mascotAvatar('A1') })

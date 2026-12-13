@@ -266,6 +266,7 @@ import {
   BotCreate,
   BotCreateOfferRequest,
   BotDelete,
+  BotMoveHome,
   BotSkillProjectsScan,
   BotUpdate,
   WorktreeReleaseBotHome
@@ -1576,6 +1577,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.memory.forget': BotMemoryForget,
   'bots.memory.history': BotChat,
   'bots.memory.undo': BotMemoryUndo,
+  'bots.moveHome': BotMoveHome,
   'bots.offer.abandon': BotRemoteOfferReservation,
   'bots.offer.answer': BotOfferAnswerParams,
   'bots.offer.create': BotRemoteOfferSubmit,

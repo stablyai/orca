@@ -1,3 +1,5 @@
+import { finishBotToolOAuthRefreshTransaction } from '../bot-tool-credential-transactions'
+import { beginBotToolOAuthRefresh } from '../bot-tool-oauth-refreshes'
 // A sign-in's access token: refreshed silently (never a browser, never a registration), once per
 // credential at a time, and committed only over the revision it started from.
 import type { OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
@@ -55,7 +57,18 @@ function refreshShared(key: BotToolOAuthKey): Promise<void> {
   const id = keyOf(key)
   let running = refreshes.get(id)
   if (!running) {
-    running = refreshOnce(key).finally(() => {
+    running = (async () => {
+      let finish: (() => Promise<void>) | undefined
+      try {
+        await inTransaction(key, async () => {
+          // The outer transaction can still reject while releasing its lock.
+          finish = await beginBotToolOAuthRefresh(key.folder, key.credentialId)
+        })
+        await refreshOnce(key)
+      } finally {
+        await finish?.()
+      }
+    })().finally(() => {
       if (refreshes.get(id) === running) {
         refreshes.delete(id)
       }
@@ -106,7 +119,7 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
           : null
     // A timeout, network failure or server error keeps the sign-in for the next try.
     if (lost) {
-      await inTransaction(key, () =>
+      await finishBotToolOAuthRefreshTransaction(key.folder, () =>
         commitBotToolOAuth(key.folder, key.credentialId, (current) => {
           // The refusal was about the refresh token this run spent, nothing committed since.
           if (current?.revision !== entry.revision) {
@@ -124,7 +137,7 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
     return
   }
   let gone = false
-  const committed = await inTransaction(key, () =>
+  const committed = await finishBotToolOAuthRefreshTransaction(key.folder, () =>
     commitBotToolOAuth(key.folder, key.credentialId, (current) => {
       // Revoked only when no sign-in on the same client stands: some servers end every grant a
       // client has for a user on one revocation, which would end that sign-in too.
