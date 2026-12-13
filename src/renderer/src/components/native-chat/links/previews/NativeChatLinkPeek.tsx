@@ -267,7 +267,17 @@ function LinkPeekCard({
         </span>
       </HoverCardTrigger>
       {open && imageFile ? (
-        <NativeChatImagePeekLoader file={imageFile} onLoad={setPicture} />
+        <NativeChatImagePeekLoader
+          file={imageFile}
+          onLoad={setPicture}
+          onUnavailable={() => {
+            setPicture(undefined)
+            // Left open with nothing to show, the card would come back unasked with the file.
+            if (!body) {
+              setOpen(false)
+            }
+          }}
+        />
       ) : null}
       {/* Never wider or taller than the window, with a margin, even at the largest zoom: what does not
           fit scrolls. */}

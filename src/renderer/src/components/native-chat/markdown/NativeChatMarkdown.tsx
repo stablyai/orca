@@ -253,7 +253,7 @@ function createNativeChatImageExtension(
           return documentVariant ? (
             <NativeChatLinkPeek
               href={props.href}
-              imageShown={'data-native-chat-image-previewed' in props}
+              imageShown={renderImages && 'data-native-chat-image-previewed' in props}
             >
               {anchor}
             </NativeChatLinkPeek>

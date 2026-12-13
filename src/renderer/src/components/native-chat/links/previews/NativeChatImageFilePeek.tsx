@@ -1,5 +1,5 @@
-import { useContext, useEffect, useMemo } from 'react'
-import { useLocalImageSrc } from '@/components/editor/document-images/useLocalImageSrc'
+import { useContext, useEffect, useEffectEvent, useMemo } from 'react'
+import { useLocalImageSrcResult } from '@/components/editor/document-images/useLocalImageSrc'
 import {
   getLocalImageSrcCacheKey,
   localImagePathToSrc
@@ -58,22 +58,30 @@ export type NativeChatImagePeekPicture = {
   bytes: number | undefined
 }
 
-/** Mounted while a card is wanted. A file that can't be read or drawn never reports, so no card. */
+/** Mounted while a card is wanted. A file that can't be read, at first or on a later reread, has no card. */
 export function NativeChatImagePeekLoader({
   file,
-  onLoad
+  onLoad,
+  onUnavailable
 }: {
   file: NativeChatImageLinkFile
   onLoad: (picture: NativeChatImagePeekPicture) => void
+  onUnavailable: () => void
 }): null {
   const rawSrc = localImagePathToSrc(file.path)
-  const src = useLocalImageSrc(
+  const { src, status } = useLocalImageSrcResult(
     rawSrc,
     file.path,
     file.runtimeContext.connectionId,
     file.runtimeContext,
     IMAGE_ACCESS
   )
+  const reportUnavailable = useEffectEvent(onUnavailable)
+  useEffect(() => {
+    if (status === 'failed') {
+      reportUnavailable()
+    }
+  }, [status])
   useEffect(() => {
     if (!src) {
       return
