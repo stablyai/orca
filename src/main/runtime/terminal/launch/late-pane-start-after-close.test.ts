@@ -34,7 +34,7 @@ type RuntimeInternals = {
     snapshot: RuntimeMobileSessionTabsSnapshot
   ) => RuntimeMobileSessionTabsResult
   deliverTerminalStartupFollowup: (
-    terminal: unknown,
+    terminal: { incarnationId?: string },
     launchOpts: unknown,
     adoptedStablePane: boolean
   ) => Promise<unknown>
@@ -344,7 +344,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     const originalDeliverFollowup = internals.deliverTerminalStartupFollowup.bind(runtime)
     vi.spyOn(internals, 'deliverTerminalStartupFollowup').mockImplementation(
       (terminal, launchOpts, adoptedStablePane) => {
-        seenIncarnation = (terminal as { incarnationId?: string }).incarnationId
+        seenIncarnation = terminal.incarnationId
         return originalDeliverFollowup(terminal, launchOpts, adoptedStablePane)
       }
     )
