@@ -1,3 +1,5 @@
+import { createRawMarkdownCodeSpanScanner } from './markdown-code-span-runs'
+
 // Code spans stand aside as numbered placeholders, so marks around them still pair. Built at runtime:
 // a literal control or private-use character in source is rewritten raw by the formatter and bundler.
 const OPEN = String.fromCharCode(1)
@@ -93,12 +95,39 @@ export function markdownPlainLine(line: string): string {
   return plainLine(line, plainInline)
 }
 
+/** Replaces inline code spans with placeholders, reading backtick runs as CommonMark §6.1: a span
+ *  opens and closes with equal-length runs, so a `` `` `` pair keeps inner backticks and marks of a
+ *  `` ` `` run inside it literal. An unmatched run stays literal instead of pairing across the line.
+ *  One leading and trailing space is stripped when the span both begins and ends with a space and
+ *  does not consist entirely of spaces. */
+function plainCodeSpans(line: string, spans: string[]): string {
+  const scanner = createRawMarkdownCodeSpanScanner(line)
+  let plain = ''
+  let copied = 0
+  for (const run of line.matchAll(/`+/g)) {
+    const start = run.index
+    if (start < copied) {
+      continue
+    }
+    const end = scanner.findSpanEnd(start)
+    if (end === null) {
+      continue
+    }
+    let code = line.slice(start + run[0].length, end - run[0].length)
+    if (code[0] === ' ' && code[code.length - 1] === ' ' && code.trim() !== '') {
+      code = code.slice(1, -1)
+    }
+    plain += line.slice(copied, start)
+    plain += `${OPEN}${spans.push(code) - 1}${CLOSE}`
+    copied = end
+  }
+  return plain + line.slice(copied)
+}
+
 function plainLine(line: string, inline: (line: string) => string): string {
   const spans: string[] = []
   // The delimiters are dropped from the input first, so only real code spans become placeholders.
-  const unmarked = line
-    .replace(DELIMITERS, '')
-    .replace(/`([^`]*)`/g, (_, code: string) => `${OPEN}${spans.push(code) - 1}${CLOSE}`)
+  const unmarked = plainCodeSpans(line.replace(DELIMITERS, ''), spans)
     .trim()
     .replace(/^(#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$)/, '')
   return inline(unmarked)
