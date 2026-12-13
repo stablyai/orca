@@ -1,11 +1,12 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { pluginFrameKey, pluginFrameUrl } from '../../../shared/plugins/frames/plugin-frame-guest'
 import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
+import { resolvePluginModuleSpecifier } from './frame-serving/plugin-frame-module-resolution'
 import { createPluginSourceModuleCompiler } from './frame-serving/plugin-frame-module-transform'
 import { createPluginFrameRequestHandler } from './plugin-frame-protocol'
 import { transpilePluginSource } from './source-transpilation/plugin-source-transpiler'
@@ -57,9 +58,9 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
-// Why ask the disk: case and normalization rules differ per volume, not only per OS.
+// Why probe once: case and normalization rules differ per volume, not only per OS.
 describe('installed plugin files asked for under another spelling', () => {
-  it('serves a file exactly when the disk opens it, still checked byte for byte', async () => {
+  it('serves a file only when the disk opens it, checked byte for byte with its JS type', async () => {
     const { root, get } = await installedPlugin({
       'lib/Helpers.js': 'export default 1\n',
       [`lib/${'café'.normalize('NFD')}.js`]: 'export default 2\n',
@@ -67,22 +68,44 @@ describe('installed plugin files asked for under another spelling', () => {
       'Twin.js': 'export default 3\n',
       'twin.js': 'export default 4\n'
     })
-    const asked = [
-      'lib/helpers.js',
-      'LIB/HELPERS.JS',
-      `lib/${'café'.normalize('NFC')}.js`,
-      'Twin.js',
-      'twin.js',
-      'TWIN.js'
+    const caseInsensitive = existsSync(join(root, 'lib', 'helpers.js'))
+    const nfcInsensitive = existsSync(join(root, 'lib', `${'café'.normalize('NFC')}.js`))
+
+    const cases: readonly [string, number, string | null][] = [
+      ['lib/Helpers.js', 200, 'export default 1\n'],
+      [
+        'lib/helpers.js',
+        caseInsensitive ? 200 : 404,
+        caseInsensitive ? 'export default 1\n' : null
+      ],
+      [
+        'LIB/HELPERS.JS',
+        caseInsensitive ? 200 : 404,
+        caseInsensitive ? 'export default 1\n' : null
+      ],
+      [
+        `lib/${'café'.normalize('NFC')}.js`,
+        nfcInsensitive ? 200 : 404,
+        nfcInsensitive ? 'export default 2\n' : null
+      ],
+      ['Twin.js', 200, caseInsensitive ? 'export default 4\n' : 'export default 3\n'],
+      ['twin.js', 200, 'export default 4\n'],
+      ['TWIN.js', caseInsensitive ? 200 : 404, caseInsensitive ? 'export default 4\n' : null]
     ]
-    for (const path of asked) {
-      expect((await get(path)).status, path).toBe(existsSync(join(root, path)) ? 200 : 404)
+    for (const [path, status, body] of cases) {
+      const response = await get(path)
+      expect(response.status, path).toBe(status)
+      if (body !== null) {
+        expect(response.headers.get('content-type'), path).toBe('text/javascript; charset=utf-8')
+        expect(await response.text(), path).toBe(body)
+      }
     }
     await writeFile(join(root, 'lib', 'Helpers.js'), 'export default 5\n')
+    expect((await get('lib/Helpers.js')).status).toBe(404)
     expect((await get('lib/helpers.js')).status).toBe(404)
   })
 
-  it('resolves a source import under another spelling, after every listed name', async () => {
+  it('resolves a source import to the verified spelling, after every listed name', async () => {
     const { root, get } = await installedPlugin({
       'alias.ts': "import './helpers'\n",
       'listed.ts': "import './Utils'\n",
@@ -90,9 +113,66 @@ describe('installed plugin files asked for under another spelling', () => {
       'Utils.js': 'export default 2\n',
       'utils.ts': 'export default 3\n'
     })
+    const caseInsensitive = existsSync(join(root, 'helpers.ts'))
     expect(await (await get('alias.ts')).text()).toContain(
-      existsSync(join(root, 'helpers.ts')) ? './helpers.ts' : 'no such file in the plugin'
+      caseInsensitive ? './Helpers.ts' : 'no such file in the plugin'
     )
     expect(await (await get('listed.ts')).text()).toContain('./Utils.js')
+  })
+
+  it('rewrites an alias import to the canonical verified path while keeping listed names first', async () => {
+    const aliasOnly = await resolvePluginModuleSpecifier(
+      'app/main.ts',
+      './helpers',
+      async () => false,
+      async (candidate) => (candidate === 'app/helpers.ts' ? 'app/Helpers.ts' : null)
+    )
+    expect(aliasOnly).toEqual({ kind: 'rewrite', specifier: './Helpers.ts' })
+
+    const listedWins = await resolvePluginModuleSpecifier(
+      'main.ts',
+      './Utils',
+      async (candidate) => candidate === 'Utils.js',
+      async (candidate) => (candidate === 'Utils.ts' ? 'utils.ts' : null)
+    )
+    expect(listedWins).toEqual({ kind: 'rewrite', specifier: './Utils.js' })
+  })
+
+  it('refuses internal symlinks and unverified files created after tree verification', async () => {
+    const { root, get } = await installedPlugin({
+      'entry.ts': "import './evil'\n",
+      'data.txt': 'export default 1\n',
+      'lib/Helpers.js': 'export default 2\n'
+    })
+    // Prime the verification cache before tampering with the tree on disk.
+    expect((await get('lib/Helpers.js')).status).toBe(200)
+
+    await symlink(
+      join(root, 'lib'),
+      join(root, 'fake'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    )
+    await writeFile(join(root, 'unverified.js'), 'export default 3\n')
+    expect((await get('fake/Helpers.js')).status).toBe(404)
+    expect((await get('unverified.js')).status).toBe(404)
+
+    try {
+      await symlink(join(root, 'data.txt'), join(root, 'evil.js'))
+      await symlink(join(root, 'data.txt'), join(root, 'evil.ts'))
+    } catch (error) {
+      // Unprivileged Windows hosts without Developer Mode reject file symlink creation with EPERM.
+      if (
+        process.platform === 'win32' &&
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'EPERM'
+      ) {
+        return
+      }
+      throw error
+    }
+
+    expect((await get('evil.js')).status).toBe(404)
+    expect(await (await get('entry.ts')).text()).toContain('no such file in the plugin')
   })
 })

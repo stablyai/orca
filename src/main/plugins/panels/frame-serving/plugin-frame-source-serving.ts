@@ -1,7 +1,8 @@
-import { posix } from 'node:path'
+import { realpath } from 'node:fs/promises'
+import { posix, resolve } from 'node:path'
 import { resolveContainedPluginArtifact } from '../../artifacts/plugin-contained-artifact'
 import { findVerifiedPluginPath, type PluginFrameFileDigests } from './plugin-frame-integrity'
-import type { PluginFileExists } from './plugin-frame-module-resolution'
+import type { PluginFileAliasResolver, PluginFileExists } from './plugin-frame-module-resolution'
 
 /** Imports resolve against the verified file list; a mutable dev tree has none, so ask the disk. */
 export function pluginFileExistsIn(
@@ -18,16 +19,17 @@ export function pluginFileExistsIn(
     )
 }
 
-/** For a verified tree only: whether the disk opens a listed file under this other spelling. */
-export function pluginAliasExistsIn(
+/** For a verified tree only: maps an alternate spelling to its verified listed path, or null. */
+export function pluginAliasPathIn(
   rootDir: string,
   digests: PluginFrameFileDigests
-): PluginFileExists | undefined {
+): PluginFileAliasResolver | undefined {
   if (digests === null) {
     return undefined
   }
-  return async (relativePath) =>
-    (await findVerifiedPluginPath(rootDir, digests, relativePath)) !== null
+  let rootReal: Promise<string> | undefined
+  const getRootReal = (): Promise<string> => (rootReal ??= realpath(resolve(rootDir)))
+  return (relativePath) => findVerifiedPluginPath(rootDir, digests, relativePath, getRootReal)
 }
 
 /** Marks the request for a `.ts` frame entry's module; the same path without it is its page. */

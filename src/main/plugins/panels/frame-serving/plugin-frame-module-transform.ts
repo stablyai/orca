@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import {
   resolvePluginModuleSpecifier,
+  type PluginFileAliasResolver,
   type PluginFileExists
 } from './plugin-frame-module-resolution'
 import {
@@ -43,7 +44,7 @@ export type PluginSourceModuleCompiler = (input: {
   relativePath: string
   bytes: Uint8Array
   exists: PluginFileExists
-  existsAsAlias?: PluginFileExists
+  resolveAlias?: PluginFileAliasResolver
 }) => Promise<string>
 
 /**
@@ -127,7 +128,7 @@ export function createPluginSourceModuleCompiler(
     return started
   }
 
-  return async ({ relativePath, bytes, exists, existsAsAlias }) => {
+  return async ({ relativePath, bytes, exists, resolveAlias }) => {
     if (bytes.byteLength > PLUGIN_SOURCE_MODULE_MAX_BYTES) {
       return pluginErrorModule(
         relativePath,
@@ -146,7 +147,7 @@ export function createPluginSourceModuleCompiler(
         relativePath,
         entry.specifier,
         exists,
-        existsAsAlias
+        resolveAlias
       )
       if (resolution.kind === 'refuse') {
         // Located at the specifier's opening quote.
