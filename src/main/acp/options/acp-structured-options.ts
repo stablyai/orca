@@ -194,9 +194,12 @@ export class AcpStructuredOptions {
     }
     const applied = this.dialect.requiresModelWrite ? this.appliedInput.get('model') : undefined
     this.configOptions = configOptions
+    const reported = this.currentValues().model
+    // モデル欄を含まない応答（推論レベルの変更など）はモデル変更の証拠にならない
     if (
       applied &&
-      this.currentValues().model !== (this.dialect.chatModelIds?.get(applied) ?? applied)
+      reported !== undefined &&
+      reported !== (this.dialect.chatModelIds?.get(applied) ?? applied)
     ) {
       this.invalidateInput('model')
     }

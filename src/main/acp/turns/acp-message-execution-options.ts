@@ -133,9 +133,10 @@ export async function prepareAcpMessageOptions(
     try {
       if (key === 'model' && !write) {
         if (!modelCommand) {
-          // An empty-listing fallback row is the agent's own default, which needs no write.
+          // 空一覧の代替行は新規セッションの既定モデルなので書き込み不要。再開チャットは保存時のモデルで動くため対象外
           const discovery = session.spec.modelDiscovery
           const isFallback =
+            session.resumed !== true &&
             discovery?.kind === 'session' &&
             discovery.emptyListingModels?.some((row) => row.id === value)
           if (isFallback) {
