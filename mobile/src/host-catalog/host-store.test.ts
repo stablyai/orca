@@ -53,7 +53,9 @@ vi.mock('../transport/relay/mobile-relay-orphan-cleanup', () => ({
 }))
 
 import { dropSharedHostListLoad } from './host-list-load-sharing'
-import { loadHostCatalog } from './host-store'
+import { loadHostCatalog, loadHosts, savePairedHost, updateHostNameAndEndpoint } from './host-store'
+import { rememberGatewayLanEndpoint } from './host-direct-endpoint-persistence'
+import { pairedRemotePath } from '../transport/hosts/host-direct-routes'
 import { writeStoredHostProfiles } from './host-metadata-store'
 import {
   loadMobileRelayHostOverlays,
@@ -77,6 +79,31 @@ describe('host-store cold-start catalog loading', () => {
     cleanupCalls.length = 0
     cleanupGate.current = null
     dropSharedHostListLoad()
+  })
+
+  it('keeps the paired tunnel intact and rejects stale LAN writes after re-pair or edit', async () => {
+    const host = {
+      id: 'paired-desktop',
+      name: 'Host 1',
+      endpoint: 'wss://desk.example.test/orca',
+      publicKeyB64: 'pk',
+      deviceToken: 'token',
+      lastConnected: 20,
+      relay: RELAY
+    }
+    await savePairedHost(host)
+    const lan = 'ws://192.168.1.9:6768'
+    expect(pairedRemotePath((await loadHosts())[0]!)).toBe('fallback')
+    await rememberGatewayLanEndpoint(host, lan)
+    expect(await loadHosts()).toEqual([{ ...host, gatewayLanEndpoint: lan }])
+    const next = { ...host, endpoint: 'wss://new.example.test/another-path' }
+    await savePairedHost(next)
+    await rememberGatewayLanEndpoint(host, lan)
+    expect(await loadHosts()).toEqual([next])
+    await rememberGatewayLanEndpoint(next, lan)
+    await updateHostNameAndEndpoint(host.id, { endpoint: next.endpoint })
+    await rememberGatewayLanEndpoint(next, lan)
+    expect(await loadHosts()).toEqual([{ ...next, directEndpointOrigin: 'manual' }])
   })
 
   it('awaits profile device keys before resolving and runs orphan cleanup in background without double-scheduling', async () => {

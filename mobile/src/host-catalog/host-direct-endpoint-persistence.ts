@@ -1,3 +1,4 @@
+import { isLocalNetworkEndpoint, pairedRemotePath } from '../transport/hosts/host-direct-routes'
 import {
   directEndpointListedByHost,
   type HostDirectEndpointFields
@@ -24,6 +25,24 @@ export function adoptHostDirectEndpoint(
   return updateHostDirectEndpoint(hostId, (row) =>
     row.directEndpointOrigin === 'host' && row.endpoint === replaced ? { ...row, endpoint } : row
   )
+}
+
+export function rememberGatewayLanEndpoint(
+  host: Pick<StoredHostProfile, 'id' | 'publicKeyB64' | 'endpoint'>,
+  endpoint: string
+): Promise<HostDirectEndpointFields | null> {
+  return updateHostDirectEndpoint(host.id, (row) => {
+    if (
+      row.endpoint !== host.endpoint ||
+      row.publicKeyB64 !== host.publicKeyB64 ||
+      row.gatewayLanEndpoint === endpoint ||
+      !pairedRemotePath(row) ||
+      !isLocalNetworkEndpoint(endpoint)
+    ) {
+      return row
+    }
+    return { ...row, gatewayLanEndpoint: endpoint }
+  })
 }
 
 // Resolves to the saved fields afterwards, so a caller holding a stale copy converges; null once removed.

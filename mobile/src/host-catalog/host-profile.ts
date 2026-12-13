@@ -6,6 +6,7 @@ import {
 import { NODE_PLATFORM_NAMES } from '../transport/connection/mobile-runtime-host-platform'
 import { salvagedOptional } from '../../../src/shared/validation/zod-salvage'
 import type { HostMachine } from '../../../src/shared/execution-host/host-machine-line'
+import { isLocalNetworkEndpoint } from '../transport/hosts/host-direct-routes'
 import { HostMachineSchema } from '../transport/hosts/host-status-reply-schema'
 
 export type HostProfile = {
@@ -19,6 +20,7 @@ export type HostProfile = {
   lastKnownHostPlatform?: NodeJS.Platform
   lastKnownHostMachine?: HostMachine
   endpoint: string
+  gatewayLanEndpoint?: string
   /**
    * Who chose `endpoint`: 'host' once the desktop lists it as one of its own addresses, so it may follow
    * the desktop when that address goes away; 'manual' after Edit Host, never rewritten. Absent means not
@@ -56,6 +58,10 @@ const directEndpointOriginField = salvagedOptional(
   'directEndpointOrigin',
   z.enum(['host', 'manual'])
 ).optional()
+const gatewayLanEndpointField = salvagedOptional(
+  'gatewayLanEndpoint',
+  z.string().refine(isLocalNetworkEndpoint)
+).optional()
 
 export const HostProfileSchema = z.object({
   id: z.string().min(1),
@@ -75,6 +81,7 @@ export const StoredHostProfileSchema = z.object({
   name: z.string().min(1),
   ...hostNameIdentityFields,
   endpoint: z.string().min(1),
+  gatewayLanEndpoint: gatewayLanEndpointField,
   directEndpointOrigin: directEndpointOriginField,
   publicKeyB64: z.string().min(1),
   lastConnected: z.number().finite()
