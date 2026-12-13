@@ -11795,7 +11795,13 @@
             "deepseekTitle": "DeepSeek 잔액",
             "deepseekDescription": "상태 표시줄에 DeepSeek API 선불 잔액을 표시합니다.",
             "deepseek": "deepseek",
-            "balance": "잔액"
+            "balance": "잔액",
+            "rightSidebarPlacement": {
+              "title": "오른쪽 사이드바 위치",
+              "description": "자동으로 두면 창이 세로로 길 때 오른쪽 사이드바가 워크스페이스 위로 옮겨집니다.",
+              "portrait": "세로",
+              "layout": "배치"
+            }
           }
         },
         "auto": {
@@ -15802,6 +15808,11 @@
           "repoCustomArgs": "저장소 사용자 지정 인수",
           "repoCustomPrompt": "저장소 사용자 지정 프롬프트",
           "usingGlobalSettings": "전역 설정 사용 중"
+        },
+        "RightSidebarPlacementSetting": {
+          "auto": "자동",
+          "right": "오른쪽",
+          "top": "위"
         }
       },
       "right": {

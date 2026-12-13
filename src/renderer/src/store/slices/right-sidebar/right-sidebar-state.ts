@@ -2,6 +2,7 @@ import type { EditorGet, EditorSet } from '../editor/types/editor-set-get'
 import type {
   ActiveRightSidebarTab,
   ActivityBarPosition,
+  RightSidebarPlacement,
   RightSidebarExplorerView
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { defaultFileSearchState } from '../editor/search/file-search-state'
@@ -15,6 +16,8 @@ export type RightSidebarState = {
   /** In memory, set only on a bot page: the workspace choice its panel stands in for, which is what persists. */
   rightSidebarOpenBeforeBots: boolean | null
   rightSidebarWidth: number
+  rightSidebarPlacement: RightSidebarPlacement
+  rightSidebarTopShare: number
   rightSidebarTab: ActiveRightSidebarTab
   /** In memory, set only on a bot page: the workspace tab its panel stands in for, which is what persists. */
   rightSidebarTabBeforeBots: ActiveRightSidebarTab | null
@@ -39,6 +42,8 @@ export type RightSidebarState = {
   toggleRightSidebar: () => void
   setRightSidebarOpen: (open: boolean) => void
   setRightSidebarWidth: (width: number) => void
+  setRightSidebarPlacement: (placement: RightSidebarPlacement) => void
+  setRightSidebarTopShare: (share: number) => void
   setRightSidebarTab: (tab: ActiveRightSidebarTab, options?: { focusVaultSearch?: boolean }) => void
   showRightSidebarFiles: () => void
   showRightSidebarSearch: (payload?: {
@@ -56,6 +61,8 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     rightSidebarOpen: false,
     rightSidebarOpenBeforeBots: null,
     rightSidebarWidth: 280,
+    rightSidebarPlacement: 'auto',
+    rightSidebarTopShare: 0.5,
     rightSidebarTab: 'explorer',
     rightSidebarTabBeforeBots: null,
     rightSidebarExplorerView: 'files',
@@ -75,6 +82,8 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     toggleRightSidebar: () => set((s) => ({ rightSidebarOpen: !s.rightSidebarOpen })),
     setRightSidebarOpen: (open) => set({ rightSidebarOpen: open }),
     setRightSidebarWidth: (width) => set({ rightSidebarWidth: width }),
+    setRightSidebarPlacement: (placement) => set({ rightSidebarPlacement: placement }),
+    setRightSidebarTopShare: (share) => set({ rightSidebarTopShare: share }),
     setRightSidebarTab: (tab, options) =>
       set((s) => ({
         rightSidebarTab: tab,

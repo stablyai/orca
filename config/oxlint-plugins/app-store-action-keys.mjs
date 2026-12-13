@@ -216,7 +216,7 @@ const ACTION_KEY_LIST = [
   'setRateLimitsFromPush setRecentQuickCommandForGroup setReleaseChannelOverride',
   'setRemoteBrowserPageHandle setRemoteServerUpdateDialogOpen setRemovedSshTargetLabels',
   'setRenamingWorktreeId setRestoredEditorOwnerMigrationPending setRightSidebarEffectiveTab',
-  'setRightSidebarOpen setRightSidebarTab setRightSidebarWidth',
+  'setRightSidebarOpen setRightSidebarPlacement setRightSidebarTab setRightSidebarTopShare setRightSidebarWidth',
   'setRuntimeAgentOrchestrationByPaneKey setRuntimeEnvironmentStatus setRuntimeEnvironments',
   'setRuntimePaneTitle setScrollToDiffCommentId setSelectedAutomationId',
   'setSettingsProjectHostSelection setSettingsSearchQuery setSetupGuideSidebarDismissed',

@@ -14,6 +14,7 @@ import type { BotNowCounts } from '../../components/bots/BotNowProbe'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import { appStoreActions } from '@/store/actions'
+import { useRightSidebarOnTop } from '@/components/right-sidebar/layout/right-sidebar-placement'
 
 export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.Element {
   const t = useTranslate()
@@ -21,6 +22,7 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
   const rightSidebarShortcutLabel = useShortcutLabel('sidebar.right.toggle')
   const open = useAppStoreKey('rightSidebarOpen')
   const bot = useBotForWorkspace(useAppStore(selectRightSidebarOwnerWorktreeId))
+  const onTop = useRightSidebarOnTop()
   // A bot page's closed panel badges what needs the owner (the open panel's Activity tab counts it); it never opens by itself.
   const shown = open ? null : bot
   const [counted, setCounted] = useState<{ key: string; needsYou: number } | null>(null)
@@ -47,7 +49,7 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
             {...keepPaneFocusPressProps}
             aria-label={needsYouLabel ?? t('auto.App.9e0b441a91', 'Toggle right sidebar')}
           >
-            <SidebarToggleIcon side="right" size={16} />
+            <SidebarToggleIcon side={onTop ? 'top' : 'right'} size={16} />
             {needsYouLabel ? (
               <span
                 aria-hidden

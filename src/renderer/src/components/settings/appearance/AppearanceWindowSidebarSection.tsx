@@ -25,6 +25,7 @@ import {
 } from './appearance-usage-percentage-search'
 
 import { LeftSidebarAppearanceSetting } from './LeftSidebarAppearanceSetting'
+import { RightSidebarPlacementSetting } from './RightSidebarPlacementSetting'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
 import { StatusBarUsageFormatSetting } from './StatusBarUsageFormatSetting'
 import { AppearanceStatusBarToggles } from './AppearanceStatusBarToggles'
@@ -138,6 +139,8 @@ export function AppearanceWindowSidebarSection({
       >
         <LeftSidebarAppearanceSetting settings={settings} updateSettings={updateSettings} />
       </SearchableSetting>
+
+      <RightSidebarPlacementSetting forceVisible={forceVisiblePrimary} />
 
       {worktreeCardStyleEntry ? (
         <WorktreeCardStyleSetting
