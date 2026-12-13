@@ -66,7 +66,19 @@ export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
     listingNamesConfiguredModel: false,
     inPrivateFolder: true,
     listsOnDemand: true,
-    discardSession: discardCopilotListingSession
+    discardSession: discardCopilotListingSession,
+    // Plans whose models are all hidden from the picker (e.g. Copilot Free) list none over ACP,
+    // yet `--model auto` still runs; without this row the picker reads as a failed search.
+    emptyListingModels: [
+      {
+        id: 'auto',
+        label: 'Auto',
+        description: 'Copilot picks a model your plan allows',
+        isDefault: true,
+        efforts: [],
+        effortsKnown: false
+      }
+    ]
   },
   skillRoots: loadCopilotSkillRoots,
   instructions: deliverCopilotInstructions,

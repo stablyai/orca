@@ -147,6 +147,8 @@ export type AcpSessionModelDiscovery = {
   /** A session in the chat's folder still reports the commands that chat gets, so a resting chat
    *  reads them there (current clients ask when a `/` menu opens). */
   listsCommandsInChatFolder?: true
+  /** Rows offered when the agent lists no models but still runs on its own default. */
+  emptyListingModels?: readonly AgentSessionModelOption[]
 }
 
 export type AcpListingSession = {

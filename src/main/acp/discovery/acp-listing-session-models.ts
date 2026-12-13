@@ -126,7 +126,11 @@ export async function readSessionModels(
   // Read before probing moves the session: a chat its settings do not move starts here.
   const openedOn =
     spec.configuredModel && launchedModel === undefined ? options.configuredDefault() : undefined
-  let models = applyConfigModelEfforts(options.read().models, configEfforts, 'unknown-only')
+  const listed = options.read().models
+  let models =
+    listed.length === 0 && listing.emptyListingModels
+      ? listing.emptyListingModels.map((row) => ({ ...row, efforts: [...row.efforts] }))
+      : applyConfigModelEfforts(listed, configEfforts, 'unknown-only')
   const attemptedModels: string[] = []
   const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
   const partial = () => {
