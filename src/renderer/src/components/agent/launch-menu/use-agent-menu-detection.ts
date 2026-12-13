@@ -8,6 +8,15 @@ import type {
 } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { readDetectedAgentsForTarget } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 
+/** One background refresh per workspace per cooldown, so re-opening the picker can't probe-storm. */
+const LOCAL_PICKER_REFRESH_COOLDOWN_MS = 20_000
+const lastLocalPickerRefreshAt = new Map<string, number>()
+
+/** Test seam: the cooldown map is module state shared across mounts. */
+export function resetLocalPickerRefreshCooldownForTests(): void {
+  lastLocalPickerRefreshAt.clear()
+}
+
 /**
  * Opening a picker never starts a stopped WSL distro (E9). Each open re-sends the background probe
  * for a list the gate refused: it is refused again while the distro is stopped, and lists the
@@ -77,6 +86,26 @@ export function useAgentMenuDetection(input: {
     input.open,
     input.terminalOffered
   )
+  const worktreeId = detectionTarget?.kind === 'local' ? detectionTarget.worktreeId : undefined
+  const local = detectionTarget?.kind === 'local'
+  // A cached local list may predate a CLI installed after Orca started: opening the picker
+  // background-refreshes it once per cooldown. The refresh keeps the old list while it runs
+  // and never passes wake/user-initiated options, so a stopped WSL distro stays stopped (E9).
+  useEffect(() => {
+    if (!input.open || !local || unresolvedTarget) {
+      return
+    }
+    const state = useAppStore.getState()
+    if (state.readLocalAgentInventoryRefusal(worktreeId) !== null) {
+      return
+    }
+    const last = lastLocalPickerRefreshAt.get(worktreeId ?? '') ?? 0
+    if (Date.now() - last < LOCAL_PICKER_REFRESH_COOLDOWN_MS) {
+      return
+    }
+    lastLocalPickerRefreshAt.set(worktreeId ?? '', Date.now())
+    void state.refreshDetectedAgents(worktreeId)
+  }, [input.open, local, unresolvedTarget, worktreeId])
   return {
     ...acquired,
     detectedIds: unresolvedTarget ? [] : stoppedReason ? null : (acquired.detectedIds ?? storedIds),
