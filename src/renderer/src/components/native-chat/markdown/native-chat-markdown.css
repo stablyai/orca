@@ -137,7 +137,9 @@
 }
 
 [dir='rtl'] .native-chat-markdown details > summary::before,
-.native-chat-markdown [dir='rtl'] details > summary::before {
+.native-chat-markdown [dir='rtl'] details > summary::before,
+.native-chat-markdown details[dir='rtl'] > summary::before,
+.native-chat-markdown details > summary[dir='rtl']::before {
   transform: rotate(135deg);
 }
 

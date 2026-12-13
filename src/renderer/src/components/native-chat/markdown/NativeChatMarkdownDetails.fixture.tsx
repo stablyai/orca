@@ -90,3 +90,35 @@ export const userBubble = defineFixture({
     </div>
   )
 })
+
+const RTL = [
+  '<details dir="rtl">',
+  '<summary>تفاصيل التحقق</summary>',
+  '',
+  'مزيد من المعلومات',
+  '',
+  '</details>',
+  '',
+  '<details dir="rtl" open>',
+  '<summary>تفاصيل التحقق</summary>',
+  '',
+  'مزيد من المعلومات',
+  '',
+  '</details>',
+  '',
+  '<details>',
+  '<summary dir="rtl">تفاصيل التحقق</summary>',
+  '',
+  'مزيد من المعلومات',
+  '',
+  '</details>'
+].join('\n')
+
+export const rtl = defineFixture({
+  width: 420,
+  render: () => (
+    <div className="bg-chat-canvas p-4 text-chat-foreground">
+      <NativeChatMarkdown content={RTL} variant="document" className="text-sm" />
+    </div>
+  )
+})
