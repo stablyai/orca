@@ -38,10 +38,12 @@ export const noticeLineHit = {
 } as const
 /** Half the 20 pt gap a chat's turn line keeps its hairline centred in. */
 export const HALF_RULE_GAP = spacing.lgx / 2
-/** Every glyph line's glyph centres in this slot at the prose edge (a bot's 20 pt face fills it)... */
-export const TRANSCRIPT_GLYPH_SLOT = spacing.lgx
+/** Every glyph line's glyph fills this slot on the prose edge, so glyphs and prose share one rail... */
+export const TRANSCRIPT_GLYPH_SLOT = spacing.lg
 /** ...and its words start this far past the edge, so every line shares one text column. */
-export const TRANSCRIPT_TEXT_INDENT = TRANSCRIPT_GLYPH_SLOT + 10
+export const TRANSCRIPT_TEXT_INDENT = TRANSCRIPT_GLYPH_SLOT + spacing.sm
+/** Every disclosure chevron on a transcript line, after its words. */
+export const TRANSCRIPT_CHEVRON_SIZE = 14
 
 /** Scales a transcript glyph with text zoom without crossing the glyph column. */
 export function scaledTranscriptGlyphSize(fontScale: number, size = 16): number {
@@ -53,14 +55,11 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm
   },
-  // 24 pt above your message with the row before it.
+  // 24 pt above your message with the row before it, and room below it before the agent's turn.
   rowUser: {
     alignItems: 'flex-end',
-    paddingTop: spacing.lg
-  },
-  // The agent's words start on the glyph lines' text column.
-  replyText: {
-    paddingLeft: TRANSCRIPT_TEXT_INDENT
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.lg
   },
   content: {
     maxWidth: '100%',
@@ -123,9 +122,6 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6
-  },
-  metaReply: {
-    marginLeft: TRANSCRIPT_TEXT_INDENT
   },
   metaActions: {
     flexDirection: 'row',

@@ -1,6 +1,8 @@
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBotMessageCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import type { NativeChatLiveLine } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-live-line'
+import { splitNativeChatBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
+import { nativeChatToolRunHeader } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-header'
 import {
   describeNativeChatActiveTurnLabel,
   type NativeChatTurnStatus
@@ -10,8 +12,10 @@ import {
  *  - `apart`: rows lie between them, or no turn line is drawn;
  *  - `under`: right under the turn line, so its hairline divides them;
  *  - `merged`: right under it with only the bare "Working…" or "Waiting for <agent>…", which repeats it;
- *    the turn line spins instead until a step, thinking or reasoning shows. */
-export type MobileNativeChatLiveLinePlacement = 'apart' | 'under' | 'merged'
+ *    the turn line spins instead until a step, thinking or reasoning shows;
+ *  - `repeats`: under the live turn's tool run, drawn last, with the step its header already names
+ *    ("Running a command" under "Running 2 commands"), so it is not drawn. */
+export type MobileNativeChatLiveLinePlacement = 'apart' | 'under' | 'merged' | 'repeats'
 
 type TurnLineFacts = {
   active: NativeChatTurnStatus | null
@@ -21,12 +25,40 @@ type TurnLineFacts = {
   rows: readonly NativeChatMessage[]
   /** The rows the list draws; the live line comes right after the last. */
   listMessages: readonly NativeChatMessage[]
+  /** The newest row that speaks or acts: its tool run is the live one while its turn works. */
+  liveRun: { trailingRunIndex: number; inLiveWorkingTurn: (index: number) => boolean }
+}
+
+function repeatsLiveRun(
+  line: NativeChatLiveLine,
+  { rows, listMessages, liveRun: { trailingRunIndex, inLiveWorkingTurn } }: TurnLineFacts
+): boolean {
+  const run = rows[trailingRunIndex]
+  if (
+    line.reasoning ||
+    !run ||
+    listMessages.at(-1)?.id !== run.id ||
+    !inLiveWorkingTurn(trailingRunIndex)
+  ) {
+    return false
+  }
+  if (describeNativeChatActiveTurnLabel({ ...line, waitingFor: null }).source !== 'activity') {
+    return false
+  }
+  const header = nativeChatToolRunHeader(splitNativeChatBlocks(run.blocks).tools, {
+    activeTurnIsWorking: true
+  })
+  return header.work.length > 0 && !header.askIsActive
 }
 
 export function mobileNativeChatLiveLinePlacement(
   line: NativeChatLiveLine | null,
-  { active, activeTurnKey, bars, quiet, rows, listMessages }: TurnLineFacts
+  facts: TurnLineFacts
 ): MobileNativeChatLiveLinePlacement {
+  const { active, activeTurnKey, bars, quiet, rows, listMessages } = facts
+  if (line && repeatsLiveRun(line, facts)) {
+    return 'repeats'
+  }
   if (!line || !active || activeTurnKey == null || quiet?.turns.has(activeTurnKey)) {
     return 'apart'
   }
