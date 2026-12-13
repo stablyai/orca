@@ -25869,11 +25869,7 @@
         "comments": "{{count}} comentários",
         "unavailable": "Visualização indisponível.",
         "retry": "Tentar novamente",
-        "retryKeyHint": "Prévia indisponível. Pressione {{key}} para tentar novamente.",
-        "checksPassingCount": "{{passed}}/{{total}} aprovadas",
-        "checksFailingCount": "{{failed}}/{{total}} com falha",
-        "checksPendingCount": "{{pending}}/{{total}} pendentes",
-        "checksCanceledCount": "{{canceled}}/{{total}} canceladas"
+        "retryKeyHint": "Prévia indisponível. Pressione {{key}} para tentar novamente."
       },
       "webPeek": {
         "unavailable": "Nenhuma visualização para esta página."

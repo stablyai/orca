@@ -52,44 +52,46 @@ function renderCard(item: GitHubWorkItem) {
 }
 
 describe('NativeChatGitHubPeekBody CI status', () => {
-  it('shows passing check counts when checksSummary is complete', () => {
+  it('shows compact passed/total count with passing accessible label', () => {
     renderCard(
       prItem({
         checksStatus: 'success',
         checksSummary: {
           state: 'success',
           total: 6,
-          passed: 5,
+          passed: 6,
           failed: 0,
           cancelled: 0,
           pending: 0,
-          neutral: 1
+          neutral: 0
         }
       })
     )
-    expect(screen.getByText('5/6 passing')).toBeTruthy()
+    const status = screen.getByRole('img', { name: 'Checks passing (6/6)' })
+    expect(status.textContent).toBe('6/6')
     expect(screen.getByText('Open')).toBeTruthy()
   })
 
-  it('shows failing check counts excluding cancelled runs', () => {
+  it('shows passed/total count with failing accessible label', () => {
     renderCard(
       prItem({
         checksStatus: 'failure',
         checksSummary: {
           state: 'failure',
           total: 6,
-          passed: 4,
-          failed: 2,
-          cancelled: 1,
+          passed: 5,
+          failed: 1,
+          cancelled: 0,
           pending: 0,
           neutral: 0
         }
       })
     )
-    expect(screen.getByText('1/6 failing')).toBeTruthy()
+    const status = screen.getByRole('img', { name: 'Checks failing (5/6)' })
+    expect(status.textContent).toBe('5/6')
   })
 
-  it('shows pending check counts on draft PRs', () => {
+  it('shows passed/total count on draft PRs while checks are pending', () => {
     renderCard(
       prItem({
         state: 'draft',
@@ -105,11 +107,12 @@ describe('NativeChatGitHubPeekBody CI status', () => {
         }
       })
     )
-    expect(screen.getByText('2/6 pending')).toBeTruthy()
+    const status = screen.getByRole('img', { name: 'Checks pending (4/6)' })
+    expect(status.textContent).toBe('4/6')
     expect(screen.getByText('Draft')).toBeTruthy()
   })
 
-  it('shows canceled check counts when all failures are cancelled', () => {
+  it('shows passed/total count with canceled accessible label when all failures are cancelled', () => {
     renderCard(
       prItem({
         checksStatus: 'failure',
@@ -124,12 +127,13 @@ describe('NativeChatGitHubPeekBody CI status', () => {
         }
       })
     )
-    expect(screen.getByText('1/6 canceled')).toBeTruthy()
+    const status = screen.getByRole('img', { name: 'Checks canceled (5/6)' })
+    expect(status.textContent).toBe('5/6')
   })
 
-  it('falls back to coarse labels when checksSummary is absent or contradicts checksStatus', () => {
+  it('falls back to CI label when checksSummary is absent or contradicts checksStatus', () => {
     const noSummary = renderCard(prItem({ checksStatus: 'failure' }))
-    expect(screen.getByText('Checks failing')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Checks failing' }).textContent).toBe('CI')
     noSummary.unmount()
 
     renderCard(
@@ -146,12 +150,12 @@ describe('NativeChatGitHubPeekBody CI status', () => {
         }
       })
     )
-    expect(screen.getByText('Checks passing')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Checks passing' }).textContent).toBe('CI')
   })
 
   it('omits CI status when checks are absent, empty, or on merged and closed PRs', () => {
     const empty = renderCard(prItem())
-    expect(screen.queryByText(/passing|failing|pending|canceled|checks/i)).toBeNull()
+    expect(screen.queryByRole('img')).toBeNull()
     empty.unmount()
 
     const zero = renderCard(
@@ -167,16 +171,16 @@ describe('NativeChatGitHubPeekBody CI status', () => {
         }
       })
     )
-    expect(screen.queryByText(/passing|failing|pending|canceled|checks/i)).toBeNull()
+    expect(screen.queryByRole('img')).toBeNull()
     zero.unmount()
 
     const merged = renderCard(prItem({ state: 'merged', checksStatus: 'failure' }))
-    expect(screen.queryByText(/passing|failing|pending|canceled|checks/i)).toBeNull()
+    expect(screen.queryByRole('img')).toBeNull()
     expect(screen.getByText('Merged')).toBeTruthy()
     merged.unmount()
 
     renderCard(prItem({ state: 'closed', checksStatus: 'failure' }))
-    expect(screen.queryByText(/passing|failing|pending|canceled|checks/i)).toBeNull()
+    expect(screen.queryByRole('img')).toBeNull()
     expect(screen.getByText('Closed')).toBeTruthy()
   })
 })

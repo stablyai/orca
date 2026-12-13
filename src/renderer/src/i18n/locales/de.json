@@ -24195,11 +24195,7 @@
         "comments": "{{count}} Kommentare",
         "unavailable": "Vorschau nicht verfügbar.",
         "retry": "Erneut versuchen",
-        "retryKeyHint": "Vorschau nicht verfügbar. Zum erneuten Versuch {{key}} drücken.",
-        "checksPassingCount": "{{passed}}/{{total}} erfolgreich",
-        "checksFailingCount": "{{failed}}/{{total}} fehlgeschlagen",
-        "checksPendingCount": "{{pending}}/{{total}} ausstehend",
-        "checksCanceledCount": "{{canceled}}/{{total}} abgebrochen"
+        "retryKeyHint": "Vorschau nicht verfügbar. Zum erneuten Versuch {{key}} drücken."
       },
       "webPeek": {
         "unavailable": "Keine Vorschau für diese Seite."

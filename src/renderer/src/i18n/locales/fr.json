@@ -24087,11 +24087,7 @@
         "comments": "{{count}} commentaires",
         "unavailable": "Aperçu indisponible.",
         "retry": "Réessayer",
-        "retryKeyHint": "Aperçu indisponible. Appuyez sur {{key}} pour réessayer.",
-        "checksPassingCount": "{{passed}}/{{total}} réussies",
-        "checksFailingCount": "{{failed}}/{{total}} en échec",
-        "checksPendingCount": "{{pending}}/{{total}} en attente",
-        "checksCanceledCount": "{{canceled}}/{{total}} annulées"
+        "retryKeyHint": "Aperçu indisponible. Appuyez sur {{key}} pour réessayer."
       },
       "webPeek": {
         "unavailable": "Aucun aperçu pour cette page."

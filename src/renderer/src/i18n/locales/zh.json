@@ -23371,11 +23371,7 @@
         "comments": "{{count}} 条评论",
         "unavailable": "预览不可用",
         "retry": "重试",
-        "retryKeyHint": "预览不可用，按 {{key}} 重试",
-        "checksPassingCount": "{{passed}}/{{total}} 通过",
-        "checksFailingCount": "{{failed}}/{{total}} 失败",
-        "checksPendingCount": "{{pending}}/{{total}} 待处理",
-        "checksCanceledCount": "{{canceled}}/{{total}} 已取消"
+        "retryKeyHint": "预览不可用，按 {{key}} 重试"
       },
       "webPeek": {
         "unavailable": "此页面没有预览"

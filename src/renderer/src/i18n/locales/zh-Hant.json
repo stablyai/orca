@@ -24198,11 +24198,7 @@
         "comments": "{{count}} 則留言",
         "unavailable": "無法預覽。",
         "retry": "重試",
-        "retryKeyHint": "無法預覽。按 {{key}} 重試。",
-        "checksPassingCount": "{{passed}}/{{total}} 通過",
-        "checksFailingCount": "{{failed}}/{{total}} 失敗",
-        "checksPendingCount": "{{pending}}/{{total}} 待處理",
-        "checksCanceledCount": "{{canceled}}/{{total}} 已取消"
+        "retryKeyHint": "無法預覽。按 {{key}} 重試。"
       },
       "webPeek": {
         "unavailable": "此頁面沒有預覽。"

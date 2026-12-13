@@ -25045,11 +25045,7 @@
         "comments": "Комментарии: {{count}}",
         "unavailable": "Предпросмотр недоступен.",
         "retry": "Повторить",
-        "retryKeyHint": "Предпросмотр недоступен. Нажмите {{key}}, чтобы повторить.",
-        "checksPassingCount": "Пройдено: {{passed}}/{{total}}",
-        "checksFailingCount": "С ошибкой: {{failed}}/{{total}}",
-        "checksPendingCount": "Ожидают: {{pending}}/{{total}}",
-        "checksCanceledCount": "Отменено: {{canceled}}/{{total}}"
+        "retryKeyHint": "Предпросмотр недоступен. Нажмите {{key}}, чтобы повторить."
       },
       "webPeek": {
         "unavailable": "Нет предпросмотра для этой страницы."

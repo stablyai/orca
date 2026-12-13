@@ -24212,11 +24212,7 @@
         "comments": "{{count}} comments",
         "unavailable": "Preview unavailable.",
         "retry": "Retry",
-        "retryKeyHint": "Preview unavailable. Press {{key}} to retry.",
-        "checksPassingCount": "{{passed}}/{{total}} passing",
-        "checksFailingCount": "{{failed}}/{{total}} failing",
-        "checksPendingCount": "{{pending}}/{{total}} pending",
-        "checksCanceledCount": "{{canceled}}/{{total}} canceled"
+        "retryKeyHint": "Preview unavailable. Press {{key}} to retry."
       },
       "webPeek": {
         "unavailable": "No preview for this page."
