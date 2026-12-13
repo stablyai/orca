@@ -190,6 +190,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         {
           id: args.subscriptionId,
           authToken: 'desktop-ipc',
+          orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
           method: args.method,
           params: args.params
         },

@@ -87,20 +87,26 @@ export async function performChartStartTeam(args: {
     if (controller.signal.aborted) {
       return
     }
+    const failedSeat = result.seats.find((s) => s.status === 'failed')
     useOrchestrationChartEditorStore.getState().setSetupState({
       active: false,
       minimized: false,
       runId: result.runId,
       chartName: result.blueprint.name,
       objective: args.objective,
-      seats: result.seats
+      seats: result.seats,
+      ...(failedSeat?.error ? { error: failedSeat.error } : {})
     })
+    if (failedSeat) {
+      toast.error(failedSeat.error ?? 'Failed to start team.')
+    }
     args.setActiveRunId(result.runId)
     await args.refreshLiveRuns()
   } catch (error) {
     if (controller.signal.aborted) {
       return
     }
+    const message = error instanceof Error ? error.message : String(error)
     useOrchestrationChartEditorStore.getState().setSetupState({
       active: false,
       minimized: false,
@@ -111,9 +117,10 @@ export async function performChartStartTeam(args: {
         role: s.role,
         agentId: s.agentId,
         status: 'failed',
-        error: error instanceof Error ? error.message : String(error)
+        error: message
       })),
-      error: error instanceof Error ? error.message : String(error)
+      error: message
     })
+    toast.error(message)
   }
 }

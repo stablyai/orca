@@ -23,14 +23,13 @@ export function FloatingChartSetupCard({
   const t = useTranslate()
   const readyCount = setup.seats.filter((s) => s.status === 'ready').length
   const totalCount = setup.seats.length
-  const hasSetupFailure =
-    Boolean(setup.error) || (totalCount > 0 && setup.seats.every((s) => s.status === 'failed'))
+  const hasSetupFailure = Boolean(setup.error) || setup.seats.some((s) => s.status === 'failed')
 
   if (setup.minimized) {
     return (
       <div
         role="status"
-        className="fixed right-4 bottom-4 z-40 flex items-center gap-2 rounded-full border border-[var(--notice-border)] bg-[var(--notice-surface)] px-3 py-1.5 text-xs text-foreground shadow-[var(--shadow-notice)]"
+        className="absolute right-4 bottom-4 z-40 flex items-center gap-2 rounded-full border border-[var(--notice-border)] bg-[var(--notice-surface)] px-3 py-1.5 text-xs text-foreground shadow-[var(--shadow-notice)]"
       >
         {setup.active ? (
           <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
@@ -59,7 +58,7 @@ export function FloatingChartSetupCard({
   return (
     <div
       role="status"
-      className="fixed right-4 bottom-4 z-40 w-80 rounded-xl border border-[var(--notice-border)] bg-[var(--notice-surface)] p-3 text-foreground shadow-[var(--shadow-notice)]"
+      className="absolute right-4 bottom-4 z-40 w-80 rounded-xl border border-[var(--notice-border)] bg-[var(--notice-surface)] p-3 text-foreground shadow-[var(--shadow-notice)]"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
