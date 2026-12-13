@@ -227,6 +227,8 @@ export const PublicationView = z.looseObject({
   /** Shown only to authorized readers; never sent to Slack (DESIGN 4.2). */
   prUrl: z.url().nullable().optional(),
   headSha: GitSha.optional(),
+  /** The PR's repository (`owner/repo`): a multi-repo bot's task has one PR per changed repo. */
+  repoFullName: z.string().optional(),
   createdAt: EpochMs,
   updatedAt: EpochMs
 })

@@ -53,9 +53,31 @@ export function taskWorkspace(run: RunDetail, taskKey: string): WorkspaceView | 
   return run.workspaces.find((workspace) => workspace.taskKey === taskKey) ?? null
 }
 
+/** A multi-repo bot's PR in a repo other than the task's own: its prKey ends `~r<repoId>`. */
+function isOtherRepoPublication(publication: PublicationView): boolean {
+  return /~r\d+$/.test(publication.prKey)
+}
+
 export function taskPublication(run: RunDetail, taskKey: string): PublicationView | null {
-  const mine = run.publications.filter((publication) => publication.taskKey === taskKey)
+  const mine = run.publications.filter(
+    (publication) => publication.taskKey === taskKey && !isOtherRepoPublication(publication)
+  )
   return mine.length ? mine.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a)) : null
+}
+
+/** A multi-repo task's PRs in its other repos: the newest publication of each, in repo order. */
+export function taskRepoPublications(run: RunDetail, taskKey: string): PublicationView[] {
+  const newest = new Map<string, PublicationView>()
+  for (const publication of run.publications) {
+    if (publication.taskKey !== taskKey || !isOtherRepoPublication(publication)) {
+      continue
+    }
+    const seen = newest.get(publication.prKey)
+    if (!seen || publication.updatedAt > seen.updatedAt) {
+      newest.set(publication.prKey, publication)
+    }
+  }
+  return [...newest.values()].sort((a, b) => (a.repoFullName ?? '').localeCompare(b.repoFullName ?? ''))
 }
 
 const OPEN_PR_STATES = new Set(['created', 'updated', 'existing'])

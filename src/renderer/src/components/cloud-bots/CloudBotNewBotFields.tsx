@@ -20,6 +20,7 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useTranslate } from '@/i18n/use-translate'
 import { cloudBotsFailureCopy } from './cloud-bots-call'
 import { CloudBotRepoPicker } from './CloudBotRepoPicker'
+import { CloudBotProjectReposField } from './CloudBotProjectReposField'
 import { CloudBotAgentLoginConsent } from './CloudBotAgentLoginConsent'
 import { CloudBotPublishPolicyFields, cloudBotPublishSummary } from './CloudBotPublishPolicyFields'
 import type { CloudBotNewBotForm } from './use-cloud-bot-new-bot-form'
@@ -203,6 +204,7 @@ export function CloudBotNewBotFields({ form }: { form: CloudBotNewBotForm }): Re
           <EnvironmentField form={form} />
         </div>
       ) : null}
+      <CloudBotProjectReposField form={form} />
       <CloudBotAgentLoginConsent
         agent={NEW_CLOUD_BOT_AGENT}
         link={form.link}

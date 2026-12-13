@@ -13,6 +13,7 @@ import {
 import { useCloudBotClaudeLoginLink, type CloudBotLoginLink } from './cloud-bot-agent-login'
 import { NEW_CLOUD_BOT_AGENT } from './cloud-bot-login-provider'
 import { useLinkedCloudProjects } from './use-linked-cloud-projects'
+import { policyReposFor, projectOtherRepos } from './cloud-bot-project-repos'
 
 export type CloudBotRepoOptionsLoad =
   | { state: 'loading' }
@@ -23,6 +24,8 @@ export type CloudBotNewBotValues = {
   repoId: number | null
   baseBranch: string
   environmentId: string | null
+  /** The project's other repos the bot also works in (cloud-bot-project-repos.ts); empty for one repo. */
+  extraRepoIds: number[]
   consented: boolean
   publish: CloudBotPublishDraft
 }
@@ -33,6 +36,9 @@ export type CloudBotNewBotForm = {
   values: CloudBotNewBotValues
   repo: RepoOption | null
   environment: RepoOptionEnvironment | null
+  /** The project's other repos the bot may add, and the ones picked. */
+  otherRepos: RepoOption[]
+  extras: RepoOption[]
   setValues: (patch: Partial<CloudBotNewBotValues>) => void
   pickRepo: (repo: RepoOption) => void
   reload: () => void
@@ -45,6 +51,7 @@ const EMPTY: CloudBotNewBotValues = {
   repoId: null,
   baseBranch: '',
   environmentId: null,
+  extraRepoIds: [],
   consented: false,
   publish: DEFAULT_PUBLISH_DRAFT
 }
@@ -102,7 +109,8 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
                 ...previous,
                 repoId: only.githubRepoId,
                 baseBranch: only.defaultBranch,
-                environmentId: defaultEnvironment(only, linkedRef.current)?.environmentId ?? null
+                environmentId: defaultEnvironment(only, linkedRef.current)?.environmentId ?? null,
+                extraRepoIds: []
               }
             : previous
         )
@@ -116,9 +124,18 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
   const repo = repos.find((entry) => entry.githubRepoId === values.repoId) ?? null
   const environment =
     repo?.environments.find((env) => env.environmentId === values.environmentId) ?? null
+  const otherRepos = projectOtherRepos(repos, repo, values.environmentId)
+  const extras = otherRepos.filter((entry) => values.extraRepoIds.includes(entry.githubRepoId))
   const setValues = useCallback(
     (patch: Partial<CloudBotNewBotValues>) =>
-      setValuesState((previous) => ({ ...previous, ...patch })),
+      setValuesState((previous) => ({
+        ...previous,
+        // Another project has other repos: the picked extras don't carry over.
+        ...('environmentId' in patch && patch.environmentId !== previous.environmentId
+          ? { extraRepoIds: [] }
+          : {}),
+        ...patch
+      })),
     []
   )
   const pickRepo = useCallback(
@@ -127,7 +144,8 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
         ...previous,
         repoId: next.githubRepoId,
         baseBranch: next.defaultBranch,
-        environmentId: defaultEnvironment(next, linkedIds)?.environmentId ?? null
+        environmentId: defaultEnvironment(next, linkedIds)?.environmentId ?? null,
+        extraRepoIds: []
       }))
     },
     [linkedIds]
@@ -138,13 +156,17 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
     !environment.hasSecrets &&
     values.baseBranch.trim().length > 0 &&
     values.consented &&
-    (link === 'linked' || link === 'unknown')
+    (link === 'linked' || link === 'unknown') &&
+    // A bot on several repos opens its PRs itself: no approval step or standing merge (yet).
+    (extras.length === 0 || (!values.publish.approval && !values.publish.merge))
   return {
     load,
     link,
     values,
     repo,
     environment,
+    otherRepos,
+    extras,
     setValues,
     pickRepo,
     reload: () => setAttempt((n) => n + 1),
@@ -155,21 +177,26 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
 
 /** The policy a create sends. Model and budgets start at the server-side defaults' values. */
 export function cloudBotPolicyInput(
-  form: Pick<CloudBotNewBotForm, 'repo' | 'environment' | 'values'>,
+  form: Pick<CloudBotNewBotForm, 'repo' | 'environment' | 'values'> &
+    Partial<Pick<CloudBotNewBotForm, 'extras'>>,
   instructions: string
 ): PolicyInput | null {
   const { repo, environment, values } = form
   if (!repo || !environment) {
     return null
   }
+  const anchor = {
+    githubRepoId: repo.githubRepoId,
+    fullName: repo.fullName,
+    installationId: repo.installationId,
+    baseBranch: values.baseBranch.trim()
+  }
+  const repos = policyReposFor(anchor, form.extras ?? [])
   return {
     instructions,
-    repo: {
-      githubRepoId: repo.githubRepoId,
-      fullName: repo.fullName,
-      installationId: repo.installationId,
-      baseBranch: values.baseBranch.trim()
-    },
+    repo: anchor,
+    // Only with extras: a one-repo bot sends exactly what older connectors accept.
+    ...(repos ? { repos } : {}),
     environment: {
       environmentId: environment.environmentId,
       buildId: environment.activeBuildId,
