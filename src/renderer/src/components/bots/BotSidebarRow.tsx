@@ -16,10 +16,12 @@ import {
   useBotAvatarBadgeSleeping
 } from './bot-avatar-status-badge'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
+import { BotFavoriteMark } from './BotSidebarFavorites'
 import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
 
 /** One row of the Bots section, a bot's or a group's: picture, name and time, then its newest line. */
 export type BotSidebarRowProps = {
+  entryKey: string
   /** The row's picture: a bot's avatar, or a group's member faces. */
   avatar: React.ReactNode
   name: string
@@ -89,6 +91,7 @@ export function BotSidebarRowPicture({
 }
 
 export function BotSidebarRow({
+  entryKey,
   avatar,
   name,
   nameMark = null,
@@ -204,6 +207,7 @@ export function BotSidebarRow({
                       }}
                     />
                     {nameMark}
+                    <BotFavoriteMark entryKey={entryKey} />
                     <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
                     {age ? (
                       <span className="ml-auto shrink-0 text-3xs leading-none text-muted-foreground tabular-nums">
@@ -231,6 +235,7 @@ export function BotSidebarRow({
         </div>
       </ContextMenuTrigger>
       <BotSidebarRowMenuContent
+        entryKey={entryKey}
         workspaceId={workspaceId}
         hostId={hostId}
         isUnread={isUnread}

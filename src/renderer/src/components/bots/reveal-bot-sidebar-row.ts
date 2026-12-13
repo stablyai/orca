@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { hiddenByBotFavorites } from '../../../../shared/bots/bot-sidebar-view'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
@@ -182,7 +183,11 @@ export function revealBotSidebarRowAfterOpen({
     generation === currentBotPaletteGeneration() && performance.now() < deadline
   const eligible = (): boolean => {
     const entry = readEntry()
-    return entry !== null && canRevealBotSidebarEntry(entry)
+    return (
+      entry !== null &&
+      !hiddenByBotFavorites(useAppStore.getState().botSidebarView, sidebarKey) &&
+      canRevealBotSidebarEntry(entry)
+    )
   }
   const wait = (): void => {
     if (!live()) {

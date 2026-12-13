@@ -30062,6 +30062,15 @@
     "terminalUnverifiable": "Orca, WSL dağıtımı {{distro}} öğesinin çalışıp çalışmadığını denetleyemediği için bu terminali başlatmadı. Dağıtımı başlatıp yeniden deneyin."
   },
   "bots": {
+    "favorites": {
+      "mark": "Favori",
+      "add": "Favorilere ekle",
+      "remove": "Favorilerden çıkar",
+      "only": "Yalnızca favorileri göster",
+      "all": "Tüm botları göster",
+      "hint": "Favorilere eklemek için bir bota veya gruba sağ tıklayın.",
+      "attention": "İlgi bekleyen gizli bot · {{total}}"
+    },
     "activity": {
       "title": "Etkinlik",
       "completed": "Tamamlandı",

@@ -30200,6 +30200,15 @@
     "openDiff": "打开差异"
   },
   "bots": {
+    "favorites": {
+      "mark": "已关注",
+      "add": "关注置顶",
+      "remove": "取消关注",
+      "only": "仅看关注",
+      "all": "显示全部 Bot",
+      "hint": "右键点击 Bot 或群组，选择“关注置顶”。",
+      "attention": "另有 {{total}} 个 Bot 待处理"
+    },
     "connectorBrowser": {
       "openIn": "打开方式…",
       "regularBrowser": "此电脑的默认浏览器",

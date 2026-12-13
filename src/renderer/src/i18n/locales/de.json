@@ -30138,6 +30138,15 @@
     "terminalUnverifiable": "Orca konnte nicht prüfen, ob die WSL-Distribution {{distro}} läuft, und hat dieses Terminal daher nicht gestartet. Starte die Distribution und versuche es dann erneut."
   },
   "bots": {
+    "favorites": {
+      "mark": "Favorit",
+      "add": "Zu Favoriten hinzufügen",
+      "remove": "Aus Favoriten entfernen",
+      "only": "Nur Favoriten anzeigen",
+      "all": "Alle Bots anzeigen",
+      "hint": "Per Rechtsklick auf einen Bot oder eine Gruppe zu den Favoriten hinzufügen.",
+      "attention": "Brauchen dich · {{total}} verborgen"
+    },
     "activity": {
       "title": "Aktivität",
       "completed": "Abgeschlossen",

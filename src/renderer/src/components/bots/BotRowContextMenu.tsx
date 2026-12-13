@@ -27,11 +27,14 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botErrorMessage } from './bot-presentation'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { BotFavoriteMenuItem } from './BotSidebarFavorites'
 import { openBotSettings } from './bot-settings-open'
 import { useDeleteBot } from './use-delete-bot'
 import { appStoreActions } from '@/store/actions'
 
 export function BotSidebarRowMenuContent({
+  entryKey,
   workspaceId,
   hostId,
   isUnread,
@@ -40,6 +43,7 @@ export function BotSidebarRowMenuContent({
   menuItems,
   menuFooter
 }: {
+  entryKey: string
   workspaceId: string
   hostId: ExecutionHostId
   isUnread: boolean
@@ -57,6 +61,7 @@ export function BotSidebarRowMenuContent({
         <Pencil className="size-3.5" />
         {t('bots.row.rename', 'Rename')}
       </ContextMenuItem>
+      <BotFavoriteMenuItem entryKey={entryKey} />
       {menuItems}
       <ContextMenuItem disabled={actionsDisabled} onSelect={toggleUnread}>
         {isUnread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
@@ -150,6 +155,7 @@ export function BotRowContextMenuContent({
   const isUnread = home.isUnread && !offline
   return (
     <BotSidebarRowMenuContent
+      entryKey={botSidebarEntryKey(bot)}
       workspaceId={workspaceId}
       hostId={bot.hostId}
       isUnread={isUnread}

@@ -30224,6 +30224,15 @@
     }
   },
   "bots": {
+    "favorites": {
+      "mark": "已關注",
+      "add": "關注並置頂",
+      "remove": "取消關注",
+      "only": "只看已關注",
+      "all": "顯示所有 Bot",
+      "hint": "在 Bot 或群組上按右鍵，選擇「關注並置頂」。",
+      "attention": "另有 {{total}} 個 Bot 待處理"
+    },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的電腦已離線",
       "unshared": "此代理程式已不再分享。"

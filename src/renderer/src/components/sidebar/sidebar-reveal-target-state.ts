@@ -1,6 +1,7 @@
 // "Reveal current" over the app's own state: the store, and the bot and group lists.
 import { useCallback, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { hiddenByBotFavorites } from '../../../../shared/bots/bot-sidebar-view'
 import type { AppState } from '@/store/types'
 import {
   readRuntimeStatuses,
@@ -159,6 +160,7 @@ function ownerInputs(
     entryKey: entry.entryKey,
     home: entry.home,
     hidden:
+      hiddenByBotFavorites(state.botSidebarView, entry.entryKey) ||
       (hidePausedBots && entry.paused) ||
       (hideShared && entry.kind === 'bot' && isSharedBotHost(entry.hostId)) ||
       !botSidebarHostShown(entry.hostId, visibleHostIds, isSharedBotHost),
