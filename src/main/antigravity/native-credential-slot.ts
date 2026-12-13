@@ -155,6 +155,8 @@ export async function writeSlottedAntigravityCredential(input: {
     expected: string | null,
     beforeWrite?: () => void
   ) => Promise<void>
+  /** Optional baseline capture run before `readActive` validates `expected` on a cross-slot switch. */
+  prepareCrossSlot?: (source: AntigravityCredentialSlot) => Promise<void>
   targetMedium: (
     target: AntigravityCredentialSlot,
     source: AntigravityCredentialSlot
@@ -184,6 +186,7 @@ export async function writeSlottedAntigravityCredential(input: {
     return
   }
   try {
+    await input.prepareCrossSlot?.(source)
     if (((await input.readActive())?.contents ?? null) !== expected) {
       throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
     }
@@ -193,7 +196,7 @@ export async function writeSlottedAntigravityCredential(input: {
     if ((await input.activeSlot().catch(() => 'unreadable')) === source) {
       throw unpublished(error)
     }
-    throw error
+    throw markPublishedError(error)
   }
   if ((await input.activeSlot()) !== source) {
     throw markPublishedError(new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT))

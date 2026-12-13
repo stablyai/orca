@@ -224,6 +224,7 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
         )
       }
       let sourceFingerprint: string | null | undefined
+      let sourceSettled = false
       let sourceSlot: AntigravityCredentialSlot | undefined
       await writeSlottedAntigravityCredential({
         ...slotted,
@@ -232,12 +233,25 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
         beforeWrite,
         readActive: read,
         writeSameSlot,
-        targetMedium: async (target, source) => {
+        prepareCrossSlot: async (source) => {
           sourceSlot = source
-          if (keyrings[source].revision) {
-            sourceFingerprint = (await keyrings[source].revision())?.fingerprint ?? null
+          const readRev = keyrings[source].revision
+          if (!readRev) {
+            return
           }
-          return chooseAntigravitySlotMedium<AntigravitySlotMedium>({
+          // Capture a settled baseline before `readActive()` validates `expected`, waiting out the
+          // current `mdat` second so a same-second rewrite cannot keep an equal fingerprint.
+          let rev = await readRev()
+          const wait = rev && !rev.settled ? rev.stableFrom - Date.now() : 0
+          if (wait > 0 && wait <= 1000) {
+            await new Promise((resolve) => setTimeout(resolve, wait))
+            rev = await readRev()
+          }
+          sourceFingerprint = rev?.fingerprint ?? null
+          sourceSettled = rev ? rev.settled : true
+        },
+        targetMedium: async (target, source) =>
+          chooseAntigravitySlotMedium<AntigravitySlotMedium>({
             sourceInKeyring: () =>
               sourceFingerprint !== undefined
                 ? Promise.resolve(sourceFingerprint !== null)
@@ -246,8 +260,7 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
             // No compare-and-write in these keyrings, and reading the secret could prompt on macOS.
             keyring: { write: (next) => keyrings[target].write(next) },
             file: fileSlotMedium(files[target])
-          })
-        },
+          }),
         verifyBeforeFlip: async () => {
           if (await markerPresent(marker)) {
             throw new Error(CONFLICT)
@@ -256,7 +269,7 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
             return
           }
           const revision = keyrings[sourceSlot].revision
-          if (revision) {
+          if (revision && sourceSettled) {
             const currentFingerprint = (await revision())?.fingerprint ?? null
             if (currentFingerprint !== sourceFingerprint) {
               throw new Error(CONFLICT)
