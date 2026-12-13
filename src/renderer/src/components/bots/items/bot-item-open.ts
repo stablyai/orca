@@ -13,20 +13,46 @@ import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { findBotByWorkspace } from '../bot-workspace'
 import { botItemPanel } from '../../../../../shared/bots/bot-item-number-panel'
 
-export type BotItemOpenRequest = { bot: string; uid: string; ownerBotId?: string }
+type BotItemOpenRequest = { bot: string; uid: string; ownerBotId?: string }
+type BotItemsListOpenRequest = { bot: string; focusFirst: boolean }
+export type BotItemsNavigationRequest = BotItemOpenRequest | BotItemsListOpenRequest
 
-let request: BotItemOpenRequest | null = null
+let request: BotItemsNavigationRequest | null = null
+let stopWatchingList: (() => void) | undefined
 const listeners = new Set<() => void>()
 
 function announce(): void {
   listeners.forEach((listener) => listener())
 }
 
-export function openBotItem(bot: BotRef, uid: string, ownerBotId?: string): void {
-  request = { bot: botRefKey(bot), uid, ownerBotId }
+function showBotItems(next: BotItemsNavigationRequest): void {
+  stopWatchingList?.()
+  stopWatchingList = undefined
+  request = next
   useAppStore.getState().setRightSidebarTab('bot-activity')
   useAppStore.getState().setRightSidebarOpen(true)
   announce()
+}
+
+export function openBotItem(bot: BotRef, uid: string, ownerBotId?: string): void {
+  showBotItems({ bot: botRefKey(bot), uid, ownerBotId })
+}
+
+export function requestBotItemsList(bot: BotRef, focusFirst: boolean): void {
+  const next = { bot: botRefKey(bot), focusFirst }
+  showBotItems(next)
+  const { activeWorktreeId, activeWorkspaceExecutionHostId } = useAppStore.getState()
+  stopWatchingList = useAppStore.subscribe((state) => {
+    if (
+      state.activeWorktreeId !== activeWorktreeId ||
+      state.activeWorkspaceExecutionHostId !== activeWorkspaceExecutionHostId ||
+      state.activeView !== 'terminal' ||
+      state.rightSidebarTab !== 'bot-activity' ||
+      !state.rightSidebarOpen
+    ) {
+      takeBotItemsNavigationRequest(next)
+    }
+  })
 }
 
 /** A chat's item chip: the Items panel of the chat's home, a bot's or a group's, opens the item. */
@@ -80,7 +106,7 @@ export async function openBotItemNumber(
 
 /** Whether `bot`'s panel is about to open straight into one item instead of showing its Items list. */
 export function hasPendingBotItemOpenRequest(bot: BotRef): boolean {
-  return request !== null && request.bot === botRefKey(bot)
+  return request !== null && 'uid' in request && request.bot === botRefKey(bot)
 }
 
 function subscribe(listener: () => void): () => void {
@@ -89,17 +115,21 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** The ask waiting for `bot`'s panel to take it, or null. */
-export function usePendingBotItemOpenRequest(bot: BotRef): BotItemOpenRequest | null {
+export function usePendingBotItemsNavigationRequest(bot: BotRef): BotItemsNavigationRequest | null {
   const pending = useSyncExternalStore(subscribe, () => request)
   return pending?.bot === botRefKey(bot) ? pending : null
 }
 
-/** Drops `ask` when the user stayed where they were instead of going to it, so nothing opens it later. */
-export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
-  if (request === ask) {
-    request = null
-    announce()
+/** Consumes the request only while it is still current. */
+export function takeBotItemsNavigationRequest(ask: BotItemsNavigationRequest): boolean {
+  if (request !== ask) {
+    return false
   }
+  stopWatchingList?.()
+  stopWatchingList = undefined
+  request = null
+  announce()
+  return true
 }
 
 /** Takes the ask for an item of `bot`, once, and hands its uid to `open`. */
@@ -107,11 +137,9 @@ export function useBotItemOpenRequest(
   bot: BotRef,
   open: (uid: string, ownerBotId?: string) => void
 ): void {
-  const pending = usePendingBotItemOpenRequest(bot)
+  const pending = usePendingBotItemsNavigationRequest(bot)
   useEffect(() => {
-    if (pending && request === pending) {
-      request = null
-      announce()
+    if (pending && 'uid' in pending && takeBotItemsNavigationRequest(pending)) {
       open(pending.uid, pending.ownerBotId)
     }
   }, [pending, open])

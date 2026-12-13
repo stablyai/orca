@@ -13,6 +13,7 @@ import {
 } from '../../../../../shared/bots/bot-item-groups'
 import { BotItemsAllClear } from './BotItemsAllClear'
 import { BotItemsList } from './BotItemsList'
+import type { BotItemFocusRequest } from './use-bot-item-group-back'
 import { BotItemsLoading } from './BotItemsLoading'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
 import type { BotItemsShownList } from './use-bot-items-shown-list'
@@ -37,6 +38,7 @@ export function BotItemsSection({
   onFilter,
   now,
   focusUid,
+  focusRequest,
   onOpen,
   botRead,
   asks,
@@ -55,6 +57,7 @@ export function BotItemsSection({
   now: number
   /** The row Back returns to: shown, focused and scrolled to once. */
   focusUid: string | null
+  focusRequest?: BotItemFocusRequest | null
   onOpen: (item: BotItem) => void
   /** The bot's own item read. */
   botRead: { state: BotHostReadState; retry: () => void }
@@ -149,6 +152,7 @@ export function BotItemsSection({
         staleDays={staleDays}
         now={now}
         focusUid={focusUid}
+        focusRequest={focusRequest}
         onOpen={onOpen}
         asks={asks}
         offline={offline}
