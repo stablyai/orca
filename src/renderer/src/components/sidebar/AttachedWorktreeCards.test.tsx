@@ -10,11 +10,15 @@ import {
 } from './worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { Worktree } from '../../../../shared/worktree/types'
+import type { WorktreeCardProps } from './workspace-card/controller/worktree-card-model'
 import { AttachedWorktreeCards } from './AttachedWorktreeCards'
 
 vi.mock('@/components/sidebar/workspace-card/surface/WorktreeCard', () => ({
-  default: ({ worktree, isActive }: { worktree: Worktree; isActive: boolean }) => (
-    <span aria-current={isActive}>{worktree.displayName}</span>
+  default: ({ worktree, isActive, lineageChildren }: WorktreeCardProps) => (
+    <>
+      <span aria-current={isActive}>{worktree.displayName}</span>
+      {lineageChildren}
+    </>
   )
 }))
 
