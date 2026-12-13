@@ -36,7 +36,10 @@ import {
   CommentMarkdownCarouselImageContext,
   type CommentMarkdownCarouselImageRenderer
 } from '@/components/comment-markdown/comment-markdown-code-renderers'
-import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
+import {
+  NATIVE_CHAT_PREVIEWED_LINK_PROPERTY,
+  remarkNativeChatFileDestinations
+} from './native-chat-markdown-file-destinations'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
@@ -129,6 +132,7 @@ function withFileDestinations(
     sanitizeAttributes: {
       ...visualExtension?.sanitizeAttributes,
       ...mentions?.sanitizeAttributes,
+      a: [NATIVE_CHAT_PREVIEWED_LINK_PROPERTY],
       span: [
         ...(visualExtension?.sanitizeAttributes.span ?? []),
         ...(mentions?.sanitizeAttributes.span ?? []),
@@ -247,7 +251,12 @@ function createNativeChatImageExtension(
               <a href={props.href}>{children}</a>
             )
           return documentVariant ? (
-            <NativeChatLinkPeek href={props.href}>{anchor}</NativeChatLinkPeek>
+            <NativeChatLinkPeek
+              href={props.href}
+              imageShown={'data-native-chat-image-previewed' in props}
+            >
+              {anchor}
+            </NativeChatLinkPeek>
           ) : (
             anchor
           )
