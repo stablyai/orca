@@ -3,6 +3,7 @@ import { setRendererUiLanguage } from '@/i18n/i18n'
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getAppearancePaneSearchEntries } from '../appearance/appearance-search'
+import { buildSettingsNavigationMetadata } from '../navigation/useSettingsNavigationMetadata'
 import {
   getPluginIconThemeSearchEntry,
   getThemeSlotSearchEntries
@@ -78,5 +79,24 @@ describe('Editor and appearance search gates and row keywords across locales', (
     ).toBe(true)
     expect(matchesSettingsSearch('아이콘 테마', getAppearancePaneSearchEntries())).toBe(false)
     expect(matchesSettingsSearch('spellcheck', getGeneralEditorSearchEntries())).toBe(true)
+  })
+
+  it('indexes localized icon themes in navigation only when available', async () => {
+    const getAppearanceEntries = (showPluginIconTheme: boolean) =>
+      buildSettingsNavigationMetadata({
+        isMac: true,
+        isWindows: false,
+        isWebClient: false,
+        showPluginIconTheme,
+        repos: []
+      }).find((section) => section.id === 'appearance')?.searchEntries ?? []
+
+    await setRendererUiLanguage('de')
+    expect(matchesSettingsSearch('Symboldesign', getAppearanceEntries(true))).toBe(true)
+    expect(matchesSettingsSearch('Symboldesign', getAppearanceEntries(false))).toBe(false)
+
+    await setRendererUiLanguage('ja')
+    expect(matchesSettingsSearch('アイコンテーマ', getAppearanceEntries(true))).toBe(true)
+    expect(matchesSettingsSearch('アイコンテーマ', getAppearanceEntries(false))).toBe(false)
   })
 })
