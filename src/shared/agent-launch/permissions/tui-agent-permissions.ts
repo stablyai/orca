@@ -37,6 +37,8 @@ export const YOLO_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {
   muse: '--yolo',
   // Why: ZCode gates tools by collaboration mode; `yolo` is its bypass-everything mode.
   zcode: '--mode yolo',
+  // OortCodex 沿用同一套 --mode 枚举，yolo 即全放行。
+  oortcodex: '--mode yolo',
   'mistral-vibe': '--agent auto-approve',
   'qwen-code': '--approval-mode yolo',
   rovo: '--yolo',

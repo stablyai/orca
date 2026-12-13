@@ -20,7 +20,8 @@ export const SYNTHETIC_AGENT_TITLE_AGENTS = [
   'droid',
   'hermes',
   'devin',
-  'zcode'
+  'zcode',
+  'oortcodex'
 ] as const satisfies readonly TuiAgent[]
 
 export const SYNTHETIC_AGENT_TITLE_PROFILES: Record<string, SyntheticAgentTitleProfile> = {
@@ -82,6 +83,13 @@ export const SYNTHETIC_AGENT_TITLE_PROFILES: Record<string, SyntheticAgentTitleP
     idleLabel: 'ZCode ready',
     // Captured zcode-composer-ready.txt has no OSC 0/1/2; synthesize every state for tui-idle detection.
     // Its endlessly repainting ASCII banner also prevents quiescence detection.
+    synthesizeWorkingTitle: true
+  },
+  oortcodex: {
+    workingLabel: 'OortCodex',
+    permissionLabel: 'OortCodex - action required',
+    idleLabel: 'OortCodex ready',
+    // 同一套 @zcode/tui 渲染器：Banner 持续重绘，且只有启动那一帧写 OSC 0，状态全部靠合成标题驱动。
     synthesizeWorkingTitle: true
   }
 }
