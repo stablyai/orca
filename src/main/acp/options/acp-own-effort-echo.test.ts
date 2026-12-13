@@ -28,8 +28,10 @@ describe('own effort write echo', () => {
       setConfigOption: async (_id: string, value: string) => ({ configOptions: effort(value) }),
       setModel: async () => ({})
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option write reads only spec, options and connection.
+    const session = { spec: acpLaunchSpecFor('dsh')!, options, connection } as never
     await applyAcpSessionOption(
-      { spec: acpLaunchSpecFor('dsh')!, options, connection } as never,
+      session,
       { key: 'effort', value: 'high' },
       { agent: 'dsh', timeoutMs: 5_000 }
     )

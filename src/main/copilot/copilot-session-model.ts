@@ -25,13 +25,18 @@ export function lastCopilotModelChange(events: string): string | undefined {
       continue
     }
     try {
-      const event = JSON.parse(line) as { type?: unknown; data?: { newModel?: unknown } }
-      if (event.type === 'session.model_change' && typeof event.data?.newModel === 'string') {
-        return event.data.newModel
+      const event: unknown = JSON.parse(line)
+      const data = isRecord(event) && event.type === 'session.model_change' ? event.data : null
+      if (isRecord(data) && typeof data.newModel === 'string') {
+        return data.newModel
       }
     } catch {
       // 書き込み途中の行は飛ばして一つ前の変更を探す
     }
   }
   return undefined
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
 }
