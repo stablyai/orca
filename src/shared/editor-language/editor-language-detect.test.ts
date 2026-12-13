@@ -31,7 +31,10 @@ describe('detectLanguage', () => {
     ['fastlane/Fastfile', 'ruby'],
     ['fastlane/Appfile', 'ruby'],
     ['pubspec.lock', 'yaml'],
-    ['ios/Podfile.lock', 'yaml']
+    ['ios/Podfile.lock', 'yaml'],
+    ['BUILD.bazel', 'python'],
+    ['tools/defs.bzl', 'python'],
+    ['lib.star', 'python']
   ] as const)('keeps core mapping for %s as %s', (filePath, expected) => {
     expect(detectLanguage(filePath)).toBe(expected)
   })
