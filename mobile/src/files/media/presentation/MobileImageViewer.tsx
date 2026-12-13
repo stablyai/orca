@@ -17,7 +17,7 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { PanZoomSize } from '../../../../../src/shared/document-preview/pan-zoom-view'
 import { MobilePanZoomImage } from './MobilePanZoomImage'
 import { REDUCED_MOTION_FADE_MS, SHEET_CURVE } from '../../../components/motion/sheet-motion-values'
-import { useReducedMotionEnabled } from '../../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
 import { useBackClaim } from '../../../navigation/use-back-claim'
 
 const VIEWER_EASING = Easing.bezier(...SHEET_CURVE)
@@ -182,7 +182,7 @@ function viewerTiming(value: Animated.Value, toValue: number, ms: number, reduce
 
 // Grows from the centre while fading in, and shrinks back before the caller unmounts it; a close mid-open turns around from where it is.
 function useViewerPresence(onClose: () => void) {
-  const reducedMotion = useReducedMotionEnabled() === true
+  const reducedMotion = useReduceMotion()
   const shown = useRef(new Animated.Value(0)).current
   const closing = useRef(false)
   useEffect(() => {

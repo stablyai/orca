@@ -12,6 +12,7 @@ import type {
   WslMoveRecordStoreRewrittenRequest,
   WslMoveRecordStoreRewrittenResult
 } from '../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
+import type { WslBridgeDistroRegistration } from '../../../shared/wsl-move/wsl-bridge-distro-registration'
 import type {
   WslMoveWorktreeRepairRequest,
   WslWorktreeRepairResult
@@ -44,6 +45,10 @@ export type WslMoveApi = {
   repairWindowsGitWorktrees: (
     request: WslMoveWorktreeRepairRequest
   ) => Promise<WslWorktreeRepairResult>
+  /** Registered distros (reg.exe only, shared for a minute); `fresh` reads now. Null when unreadable or gated. */
+  distroRegistrations: (request?: {
+    fresh?: boolean
+  }) => Promise<WslBridgeDistroRegistration[] | null>
   /** Per-distro state (D3a); empty while the gate is closed, null until the orchestrator exists. */
   listOrchestrator: () => Promise<WslMoveOrchestratorRecord[] | null>
   /** Null when refused (gate closed, not the main window, unknown action). */
@@ -72,6 +77,7 @@ export const wslMoveApi: WslMoveApi = {
   start: (request) => ipcRenderer.invoke('wslMove:start', request),
   cancel: (distro) => ipcRenderer.invoke('wslMove:cancel', distro),
   listUnfinished: () => ipcRenderer.invoke('wslMove:listUnfinished'),
+  distroRegistrations: (request) => ipcRenderer.invoke('wslMove:distroRegistrations', request),
   isRunning: () => ipcRenderer.invoke('wslMove:isRunning'),
   onProgress: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, progress: WslMoveProgressEvent): void =>

@@ -70,6 +70,12 @@ function stopPluginsAndSessions(
   core.pluginUpdateReviewNotices = null
   const pluginHostShutdown = core.pluginService?.dispose() ?? Promise.resolve()
   const codexBackfillRecoveryShutdown = Promise.all([
+    import('../codex/history/rollouts/codex-session-ledger-cache').then(
+      ({ auditCoverageCache, healCache }) => {
+        auditCoverageCache.reset()
+        healCache.reset()
+      }
+    ),
     import('../codex/history/index/codex-state-db-backfill-recovery').then(
       ({ stopCodexStateDbBackfillRecoveries }) => stopCodexStateDbBackfillRecoveries()
     ),
@@ -166,7 +172,7 @@ export function beginDesktopCoreShutdown(
         )
       : Promise.resolve()
   const statsFlush = core.stats?.flushAsync() ?? Promise.resolve()
-  // The connector was fenced at before-quit; its last turn ends and memory history rows land now.
+  // The connector is fenced; previously queued turn ends and memory history rows land now.
   const connectorTurnEndsFlush = ConnectorTurnEvents.settled()
   const botMemoryHistoryFlush = runtime?.bots.memory.historySettled() ?? Promise.resolve()
   // Which Slack drawing each bot shows, unsaved after a failed write: one bounded last try.

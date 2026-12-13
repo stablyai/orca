@@ -27,6 +27,7 @@ type AdoptedEntry = {
   onReceived?: (response: PromptResponse) => void
   onRejected?: (error: unknown) => void
   fail: (error: unknown) => void
+  whole: boolean
 }
 
 /**
@@ -76,7 +77,12 @@ export class AcpKeptSession {
           reject(outcome.error)
         }
       }
-      const entry: AdoptedEntry = { id, promise, fail: (error) => finish({ ok: false, error }) }
+      const entry: AdoptedEntry = {
+        id,
+        promise,
+        fail: (error) => finish({ ok: false, error }),
+        whole: this.kept.wholePromptIds.includes(id)
+      }
       let sent = false
       const send = (outcome: NonNullable<AdoptedEntry['settled']>): void => {
         if (sent) {
@@ -215,7 +221,7 @@ export class AcpKeptSession {
     return `${this.child.relayId}:${this.child.attachResult?.truncatedThrough ?? this.child.attachedFrom}`
   }
 
-  /** The replay holds that prompt's every line, so its messages are numbered as the live run did. */
+  /** The replay holds every kept prompt's every line, so messages can keep live numbering. */
   get promptReplayedWhole(): boolean {
     return this.kept.earlierPromptWhole
   }
@@ -223,6 +229,7 @@ export class AcpKeptSession {
   earlierPrompts(count?: number): readonly KeptAcpAdoptedPrompt[] {
     const entries = count === undefined ? this.adopted : this.adopted.slice(-count)
     return entries.map((entry) => ({
+      whole: entry.whole,
       answered: (received, rejected) => {
         if (entry.settled) {
           if (entry.settled.ok) {

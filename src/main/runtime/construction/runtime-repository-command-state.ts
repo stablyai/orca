@@ -173,9 +173,6 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
       }
       seen.add(id)
       const repoId = splitWorktreeId(id)?.repoId
-      if (repoId) {
-        targetRepoIds.add(repoId)
-      }
       const meta = this.store
         ? (readWorktreeMetaForHost(this.store, id, LOCAL_EXECUTION_HOST_ID) ??
           this.store.getWorktreeMeta(id))
@@ -187,6 +184,9 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
         (!repoId || !openPrRepoIds?.has(repoId))
       ) {
         continue
+      }
+      if (repoId) {
+        targetRepoIds.add(repoId)
       }
       uniqueIds.push(id)
     }

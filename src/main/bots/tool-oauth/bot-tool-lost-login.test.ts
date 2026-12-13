@@ -622,3 +622,22 @@ it('preserves Codex stdio name-collision problem over lost-login recovery', asyn
     'tool-1': { kind: 'sign-in' }
   })
 })
+
+it('answers a lost host-scoped credential through the relay with JSON-RPC unavailable instead of 404', async () => {
+  const app = await signInServer()
+  const folder = tempDir('lost-login-host-relay-')
+  writeToolsFile(folder, { 'cred-lost-0001': app.url })
+
+  const { origin, token } = await relay.grant('agent-1', { host: folder })
+  const answer = await call(`${origin}/mcp-servers/cred-lost-0001/mcp`, {
+    headers: { ...json, authorization: `Bearer ${token}` },
+    body: INITIALIZE
+  })
+
+  expect(answer.status).toBe(200)
+  expect(JSON.parse(answer.body)).toMatchObject({
+    jsonrpc: '2.0',
+    id: 1,
+    error: { code: -32000 }
+  })
+})

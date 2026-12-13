@@ -2,7 +2,7 @@ import type { BrowserWindow } from 'electron'
 import { registerCoreHandlers } from '../../ipc/register-core-handlers/register-core-handlers'
 import { attachMainWindowServices } from '../../window/attach-main-window-services'
 import { initTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
-import { fenceMainProcessCloudOnQuit } from '../cloud-startup/main-process-connector-startup'
+import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { mainProcessState as state } from '../main-process-state'
 import {
   emitPluginWorktreeLifecycle,
@@ -106,9 +106,11 @@ async function installMainWindowCoreServices(
           preparePinnedLaunchHome: (home) => prepareCodexPinnedLaunchHome(home)
         })
       },
-      onBeforeRelaunch: async () => {
+      onRelaunchCommitted: () => {
         state.isQuitting = true
         fenceMainProcessCloudOnQuit()
+      },
+      onBeforeRelaunch: async () => {
         const { preserveAgentAuthBeforeRestart } =
           await import('../../providers/accounts/agent-auth-restart-preservation')
         await Promise.all([

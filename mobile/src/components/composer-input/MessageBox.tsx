@@ -9,6 +9,7 @@ import {
 } from 'react-native'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useTextInputContentHeight } from '../../platform/text-input/text-input-content-height'
+import { fitTextInputHeight } from '../../platform/text-input/text-input-fit-height'
 import { ComposerSendButton } from './ComposerSendButton'
 import {
   composerInputStylesSheet as stylesSheet,
@@ -99,9 +100,8 @@ export function MessageBox({
             !hasActions && styles.formText,
             lines && { minHeight, maxHeight },
             monospace && styles.mono,
-            contentHeight !== undefined && {
-              height: Math.min(maxHeight, Math.max(minHeight, contentHeight))
-            },
+            contentHeight !== undefined &&
+              fitTextInputHeight(Math.max(minHeight, contentHeight), maxHeight),
             !editable && styles.disabled
           ]}
           {...inputProps}

@@ -19,6 +19,7 @@ import {
   type ArtifactDeleteBatchOutcome,
   type ArtifactDeleteOutcome
 } from './artifact-delete-batch'
+import { appStoreActions } from '@/store/actions'
 
 const LOCAL_RUNTIME = { kind: 'local' } as const
 const NO_SLUGS: ReadonlySet<string> = new Set()
@@ -94,9 +95,9 @@ export function useArtifactDeletion({
 } {
   const t = useTranslate()
   const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const updateSettings = appStoreActions.updateSettings
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const confirm = useConfirmationDialog()
   // The one running operation's token (see reserveArtifactDelete for why a ref, not state).
   const deleteLock = useRef<symbol | null>(null)

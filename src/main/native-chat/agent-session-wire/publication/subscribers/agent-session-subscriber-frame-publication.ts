@@ -7,7 +7,7 @@ import {
   subscriberCommandsChanged
 } from './agent-session-subscriber-frame-fields'
 import {
-  publishSubscriberSnapshot,
+  deliverToSubscriber,
   type SubscriberDeliveryPort
 } from './agent-session-subscriber-catch-up'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
@@ -101,12 +101,17 @@ export function createSubscriberFramePublication({
       }
     },
 
-    snapshot(sessionId: string, journal: AgentSessionJournal, fence: number): void {
+    rebaseFence(sessionId: string, journal: AgentSessionJournal, fence: number): void {
       const hostNow = now()
       const port = deliveryPort(sessionId, journal)
       for (const subscriber of subscribers(sessionId)) {
         enqueue(subscriber, async () => {
-          await publishSubscriberSnapshot(port, subscriber, journal, fence, hostNow)
+          subscriber.fence = fence
+          if (subscriber.owedSnapshotFence !== undefined) {
+            subscriber.owedSnapshotFence = fence
+          }
+          subscriber.workView = undefined
+          await deliverToSubscriber(port, { subscriber, journal, hostNow, emitCheckpoint: true })
           await sendLiveTail(subscriber, journal, fence)
         })
       }

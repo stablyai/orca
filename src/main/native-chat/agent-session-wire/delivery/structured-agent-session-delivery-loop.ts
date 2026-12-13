@@ -252,7 +252,8 @@ export class StructuredAgentSessionDeliveryLoop {
       session,
       awaitedChild.fence,
       this.deps.readWork(sessionId),
-      work
+      work,
+      this.deps.adapter.takesSendNow?.(sessionId)
     )
     if (!next) {
       return this.stop(sessionId)

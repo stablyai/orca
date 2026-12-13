@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { parseCsv } from './csv-parse'
 import { detectCsvDelimiter } from './csv-delimiter-detection'
-import { mutateCsvTextDocument, parseCsvTextDocument } from './csv-text-document'
+import {
+  mutateCsvTextDocument,
+  parseCsvTextDocument,
+  type CsvTableMutation
+} from './csv-text-document'
 
 describe('CSV text mutations', () => {
   it('rejects a range fill before repeated large values can exceed the editable file budget', () => {
@@ -69,6 +73,64 @@ describe('CSV text mutations', () => {
       rows: [['next']]
     })
     expect(parseCsv(result).rows).toEqual([['a'], ['open'], ['next']])
+  })
+
+  it.each([
+    { description: 'without a BOM', bom: '', firstToken: '"\ufeffB"' },
+    { description: 'with a BOM', bom: '\ufeff', firstToken: '\ufeffB' }
+  ])('preserves U+FEFF when moving a column to the front $description', ({ bom, firstToken }) => {
+    const document = parseCsvTextDocument(`${bom}A,\ufeffB,"C"\r\n"01",\ufeff2,3`, ',')
+    const moved = mutateCsvTextDocument(document, { kind: 'move-column', from: 1, to: 0 })
+    expect(moved).toBe(`${bom}${firstToken},A,"C"\r\n\ufeff2,"01",3`)
+
+    const reopened = parseCsvTextDocument(moved, ',')
+    expect(reopened.bom).toBe(bom)
+    expect(reopened.rows).toEqual([
+      ['\ufeffB', 'A', 'C'],
+      ['\ufeff2', '01', '3']
+    ])
+
+    const restored = mutateCsvTextDocument(reopened, { kind: 'move-column', from: 0, to: 1 })
+    expect(restored).toBe(`${bom}A,${firstToken},"C"\r\n"01",\ufeff2,3`)
+    const roundTrip = parseCsvTextDocument(restored, ',')
+    expect(roundTrip.bom).toBe(bom)
+    expect(roundTrip.rows).toEqual(document.rows)
+  })
+
+  it.each([
+    {
+      mutation: { kind: 'delete-columns', columns: [0] },
+      output: '"\ufeffB"\n2\n',
+      rows: [['\ufeffB'], ['2']]
+    },
+    {
+      mutation: { kind: 'delete-rows', rows: [0] },
+      output: '"\ufeff1",2\n',
+      rows: [['\ufeff1', '2']]
+    }
+  ] satisfies { mutation: CsvTableMutation; output: string; rows: string[][] }[])(
+    'reopens a leading U+FEFF cell as data after $mutation.kind in a BOM-less file',
+    ({ mutation, output, rows }) => {
+      const result = mutateCsvTextDocument(
+        parseCsvTextDocument('A,\ufeffB\n\ufeff1,2\n', ','),
+        mutation
+      )
+      expect(result).toBe(output)
+      const reopened = parseCsvTextDocument(result, ',')
+      expect(reopened.bom).toBe('')
+      expect(reopened.rows).toEqual(rows)
+    }
+  )
+
+  it('keeps a real BOM ahead of a leading U+FEFF cell after deleting the first row', () => {
+    const result = mutateCsvTextDocument(parseCsvTextDocument('\ufeffA,B\n\ufeff1,2\n', ','), {
+      kind: 'delete-rows',
+      rows: [0]
+    })
+    expect(result).toBe('\ufeff\ufeff1,2\n')
+    const reopened = parseCsvTextDocument(result, ',')
+    expect(reopened.bom).toBe('\ufeff')
+    expect(reopened.rows).toEqual([['\ufeff1', '2']])
   })
 
   it('adds, deletes and reorders duplicate and blank columns using positions', () => {

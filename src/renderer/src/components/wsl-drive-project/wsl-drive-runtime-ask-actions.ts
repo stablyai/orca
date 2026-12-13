@@ -3,6 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
+  declineWslDriveRuntimeGlobalAsk,
   markWslDriveRuntimeAskAnswered,
   snoozeWslDriveRuntimeAsk
 } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
@@ -37,6 +38,14 @@ export async function notNowWslDriveRuntimeAsk(projectId?: string): Promise<void
   const live = projects.map((project) => project.id)
   await updateSettingsOrThrow({
     wslDriveRuntimeAsk: projectId ? markWslDriveRuntimeAskAnswered(state, projectId, live) : state
+  })
+}
+
+/** "Don't ask again" on the global card, saved to this profile's settings so it survives restarts. */
+export async function declineWslDriveRuntimeGlobalDefaultAsk(): Promise<void> {
+  const { settings, updateSettingsOrThrow } = useAppStore.getState()
+  await updateSettingsOrThrow({
+    wslDriveRuntimeAsk: declineWslDriveRuntimeGlobalAsk(settings?.wslDriveRuntimeAsk)
   })
 }
 

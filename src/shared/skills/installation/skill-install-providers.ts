@@ -38,11 +38,12 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     globalSegments: null,
     workspaceSegments: null
   },
+  // Droid also reads .agents/skills and warns when .factory/skills repeats a name.
   {
     id: 'droid',
     displayName: 'Droid',
-    globalSegments: ['.factory', 'skills'],
-    workspaceSegments: ['.factory', 'skills']
+    globalSegments: null,
+    workspaceSegments: null
   },
   {
     id: 'continue',

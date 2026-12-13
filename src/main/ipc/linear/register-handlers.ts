@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   connect,
@@ -14,7 +13,7 @@ import { registerLinearProjectHandlers } from './project-handlers'
 import { registerLinearCustomViewHandlers } from './custom-view-handlers'
 import { registerLinearTeamHandlers } from './team-handlers'
 
-export function registerLinearHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerLinearHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle('linear:connect', async (_event, args: { apiKey: string }) => {
     if (typeof args?.apiKey !== 'string' || !args.apiKey.trim()) {
       return { ok: false, error: 'Invalid API key' }

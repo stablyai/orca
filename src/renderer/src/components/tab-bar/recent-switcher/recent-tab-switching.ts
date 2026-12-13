@@ -15,10 +15,8 @@ import { readLiveTabLabel } from '@/store/keyed-subscriptions/live-tab-title-sto
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '../../../store/types'
 import { sanitizeRecentTabIds } from '../../../store/slices/tabs/tab-selection-history'
-import {
-  getActiveTabNavOrder,
-  type VisibleTabRef
-} from '../../../lib/workspace/tabs/order/group-tab-order'
+import type { VisibleTabRef } from '../../../lib/workspace/tabs/order/group-tab-order'
+import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
 import {
   getActiveEntityIdForTabType,
   type TypeCyclableTab
@@ -188,7 +186,7 @@ export function buildRecentTabSwitcherModel(
   worktreeId: string,
   mode: CtrlTabOrderMode
 ): RecentTabSwitcherModel | null {
-  const visibleEntries = getActiveTabNavOrder(state, worktreeId)
+  const visibleEntries = displayedTabNavOrder(state, worktreeId).refs
   if (visibleEntries.length <= 1) {
     return null
   }

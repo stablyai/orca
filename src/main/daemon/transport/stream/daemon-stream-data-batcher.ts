@@ -171,10 +171,12 @@ export class DaemonStreamDataBatcher {
     // Holding one entry must hold that session's later entries to preserve byte order.
     const heldSessions = new Set<string>()
     const retained: PendingStreamDataBatch['queue'] = []
-    while (batch.queue.length > 0) {
-      const entry = batch.queue[0]
+    let queueHead = 0
+    while (queueHead < batch.queue.length) {
+      const entry = batch.queue[queueHead]
       const socketDeep = (socket.writableLength ?? 0) >= SHALLOW_SOCKET_WRITE_GATE_BYTES
       if (entry.control) {
+        queueHead += 1
         // Holding gaps lets repeated background drops coalesce without filling the socket with markers.
         if (
           heldSessions.has(entry.sessionId) ||
@@ -182,10 +184,8 @@ export class DaemonStreamDataBatcher {
         ) {
           heldSessions.add(entry.sessionId)
           retained.push(entry)
-          batch.queue.shift()
           continue
         }
-        batch.queue.shift()
         releaseDaemonStreamEntry(batch, entry)
         // Control frames carry no output, so they earn the session no delivery credit.
         const control = frames.control(entry.control)
@@ -202,7 +202,7 @@ export class DaemonStreamDataBatcher {
           // Hold bulk while small sessions bypass it; drain and refill callbacks resume flushing.
           heldSessions.add(entry.sessionId)
           retained.push(entry)
-          batch.queue.shift()
+          queueHead += 1
           continue
         }
       } else if (socketDeep) {
@@ -224,7 +224,7 @@ export class DaemonStreamDataBatcher {
           ? 0
           : slice.length
       if (end >= entry.data.length) {
-        batch.queue.shift()
+        queueHead += 1
         releaseDaemonStreamEntry(batch, entry)
       } else {
         entry.data = entry.data.slice(end)

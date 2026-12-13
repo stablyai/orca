@@ -35,6 +35,7 @@ export type ResumeRecordStatus = Pick<
   | 'mainAgent'
   | 'worktreeId'
   | 'sessionBoundary'
+  | 'resumeRetired'
 >
 
 export type ResumeRecordTab = { id: string; title?: string }
@@ -60,6 +61,7 @@ export function resumeRecordFromStatus(args: {
   const agent = args.entry.agentType
   if (
     args.entry.terminalResumeEligible === false ||
+    args.entry.resumeRetired === true ||
     args.entry.executionHost === 'shared' ||
     !isResumableTuiAgent(agent) ||
     !args.entry.providerSession
@@ -207,18 +209,33 @@ export function capturedResumeRecord(args: {
   worktreeIdOf: () => string | null
   tabOf: (worktreeId: string) => ResumeRecordTab | undefined
   launchConfigOf: () => SleepingAgentLaunchConfig | undefined
+  /** The pane's statuses skip the live path (a mirrored pane), so a finished turn keeps its session here. */
+  keepsFinishedSession?: boolean
 }): SleepingAgentSessionRecord | null {
   const { entry, existing, mode, capturedAt } = args
   const origin = mode === 'quit' ? ('quit' as const) : ('live' as const)
   if (entry.state === 'done') {
+    if (isCompletedPiCompatibleAgentWithLiveRecoveryRecord(entry, existing) && mode === 'quit') {
+      const record = { ...existing, capturedAt, origin }
+      return sleepingRecordsEquivalentIgnoringCaptureTime(existing, record) ? null : record
+    }
+    // Why: a turn no capture caught mid-turn would leave a mirrored pane no record. Keep the session
+    // by the live path's rule, without turn text.
     if (
-      !isCompletedPiCompatibleAgentWithLiveRecoveryRecord(entry, existing) ||
-      mode === 'periodic'
+      !args.keepsFinishedSession ||
+      !statusRetainsResumableIdentity(entry, entry.providerSession)
     ) {
       return null
     }
-    const record = { ...existing, capturedAt, origin }
-    return sleepingRecordsEquivalentIgnoringCaptureTime(existing, record) ? null : record
+    const record = liveResumeRecord({
+      entry,
+      retainsResumableIdentity: true,
+      worktreeIdOf: args.worktreeIdOf,
+      tabOf: args.tabOf,
+      capturedAt,
+      launchConfig: args.launchConfigOf()
+    })
+    return record && !recoveryRecordTargetsSameSession(existing, record) ? record : null
   }
   const worktreeId = args.worktreeIdOf()
   if (!worktreeId) {

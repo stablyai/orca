@@ -76,7 +76,7 @@
 1 src/renderer/src/runtime/web-session-tabs-sync/identity/mirror-row-ownership.ts
 1 src/renderer/src/startup/active-workspace-ssh-targets.ts
 2 src/renderer/src/store/repos/repo-removal-host-twin-teardown.ts
-2 src/renderer/src/store/repos/wsl-moved-projects.ts
+1 src/renderer/src/store/repos/wsl-moved-projects.ts
 2 src/renderer/src/store/slices/agent-status/pane-authority/agent-status-pane-key-tab-binding.ts
 2 src/renderer/src/store/slices/browser/cleanup/browser-close-actions.ts
 1 src/renderer/src/store/slices/browser/cleanup/browser-webview-cleanup.ts

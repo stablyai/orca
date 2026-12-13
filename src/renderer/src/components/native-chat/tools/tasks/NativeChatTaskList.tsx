@@ -201,7 +201,7 @@ export function NativeChatTaskList({
                 {t('components.native-chat.taskList.showAll', 'Full task list')}
                 <ChevronRight
                   aria-hidden
-                  className="size-3.5 transition-transform group-data-[state=open]:rotate-90"
+                  className="size-3.5 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
                 />
               </button>
             </CollapsibleTrigger>

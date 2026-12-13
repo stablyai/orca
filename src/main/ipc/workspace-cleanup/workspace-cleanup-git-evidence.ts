@@ -29,7 +29,7 @@ import {
   throwIfWorkspaceCleanupScanAborted,
   withWorkspaceCleanupTimeout
 } from './workspace-cleanup-scan-primitives'
-import { getWorktreeSharedLinkPaths } from '../../git/worktrees/content-paths/worktree-shared-directories'
+import { getWorktreeSharedLinkPathsAsync } from '../../git/worktrees/content-paths/worktree-shared-directories'
 import {
   resolveWorkspaceCleanupWorktreeGitRoute,
   type WorkspaceCleanupGitRoute
@@ -198,7 +198,7 @@ async function readLocalGitEvidence(
       missingCheckout: true
     }
   }
-  const sharedLinkPaths = getWorktreeSharedLinkPaths(repo)
+  const sharedLinkPaths = await getWorktreeSharedLinkPathsAsync(repo)
   let status: GitStatusResult
   try {
     status = await withWorkspaceCleanupTimeout(

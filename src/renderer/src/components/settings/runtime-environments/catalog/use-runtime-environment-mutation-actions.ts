@@ -166,7 +166,12 @@ export function useRuntimeEnvironmentMutationActions({
       return true
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : 'Failed to remove runtime environment.'
+        error instanceof Error
+          ? error.message
+          : t(
+              'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.removeFailed',
+              'Failed to remove runtime environment.'
+            )
       if (mountedRef.current) {
         setRemoveError(message)
         toast.error(message)

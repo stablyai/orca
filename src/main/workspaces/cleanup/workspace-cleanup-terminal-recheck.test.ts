@@ -1,0 +1,167 @@
+import { existsSync } from 'node:fs'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+import { reportClientUnsavedEditors } from './workspace-cleanup-client-unsaved-editors'
+import {
+  disposeCleanupScenarios,
+  git,
+  makePR,
+  runCleanupScenario
+} from './workspace-cleanup-removal-scenario.test-fixture'
+
+installRealWorkerThreadChildProcesses()
+
+afterEach(disposeCleanupScenarios)
+
+const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
+const IDLE_SHELL: TerminalProcessInspection = { foregroundProcess: 'zsh', hasChildProcesses: false }
+// An agent CLI keeps helper children whether it sits at its prompt or is mid-turn.
+const CLAUDE: TerminalProcessInspection = { foregroundProcess: 'claude', hasChildProcesses: true }
+
+function agentRow(state: AgentStatusState): RuntimeWorktreePsSummary['agents'] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cleanup reads only paneKey and state.
+  return [{ paneKey: PANE_KEY, state } as RuntimeWorktreePsSummary['agents'][number]]
+}
+
+/** The terminal reads `before` through cleanup's decision and `after` once removal has begun. */
+async function runWithTerminalChange(
+  branch: string,
+  before: { inspection: TerminalProcessInspection; agent?: AgentStatusState },
+  after: { inspection: TerminalProcessInspection; agent?: AgentStatusState }
+) {
+  let now = before
+  const result = await runCleanupScenario({
+    branch,
+    pr: makePR({ state: 'merged' }),
+    beforeRemove: () => {
+      now = after
+    },
+    terminals: [
+      {
+        paneKey: PANE_KEY,
+        inspect: () => now.inspection,
+        agents: () => (now.agent ? agentRow(now.agent) : [])
+      }
+    ]
+  })
+  return {
+    ...result,
+    checkoutExists: existsSync(result.worktreePath),
+    branchExists: git(result.repo.path, ['branch', '--list', branch]) !== ''
+  }
+}
+
+describe('workspace cleanup terminal recheck at removal', () => {
+  it('keeps a checkout whose agent starts a turn after the decision with the same process tree', async () => {
+    const result = await runWithTerminalChange(
+      'bot/agent-resumed',
+      { inspection: CLAUDE, agent: 'done' },
+      { inspection: CLAUDE, agent: 'working' }
+    )
+    expect(result).toMatchObject({
+      outcome: { outcome: 'kept', keepCause: 'agent-running', keptOnRecheck: true },
+      ptysStopped: false,
+      checkoutExists: true,
+      branchExists: true
+    })
+  })
+
+  it('keeps a checkout whose shell starts a command after the decision', async () => {
+    const result = await runWithTerminalChange(
+      'bot/shell-resumed',
+      { inspection: IDLE_SHELL },
+      { inspection: { foregroundProcess: 'npm', hasChildProcesses: true } }
+    )
+    expect(result).toMatchObject({
+      outcome: { outcome: 'kept', keepCause: 'terminal-running' },
+      ptysStopped: false,
+      checkoutExists: true,
+      branchExists: true
+    })
+  })
+
+  it('keeps a checkout whose terminal can no longer be verified', async () => {
+    const result = await runWithTerminalChange(
+      'bot/shell-unverifiable',
+      { inspection: IDLE_SHELL },
+      { inspection: { ...IDLE_SHELL, childProcessEvidence: 'unverifiable' } }
+    )
+    expect(result).toMatchObject({
+      outcome: { outcome: 'kept', keepCause: 'terminal-unknown' },
+      ptysStopped: false,
+      checkoutExists: true,
+      branchExists: true
+    })
+  })
+
+  it('keeps a checkout the user opens after the decision', async () => {
+    let active = false
+    const result = await runCleanupScenario({
+      branch: 'bot/opened',
+      pr: makePR({ state: 'merged' }),
+      beforeRemove: () => {
+        active = true
+      },
+      isActive: () => active
+    })
+    expect(result).toMatchObject({
+      outcome: { outcome: 'kept', keepCause: 'active-workspace', keptOnRecheck: true },
+      ptysStopped: false
+    })
+    expect(existsSync(result.worktreePath)).toBe(true)
+  })
+
+  it('keeps a checkout whose editor gains unsaved changes after the decision', async () => {
+    const result = await runCleanupScenario({
+      branch: 'bot/unsaved-editor',
+      pr: makePR({ state: 'merged' }),
+      beforeRemove: ({ worktreeId, runtime }) => {
+        reportClientUnsavedEditors(runtime, 'client-1', 'window-1', [worktreeId])
+      }
+    })
+    expect(result).toMatchObject({
+      outcome: { outcome: 'kept', keepCause: 'unsaved-editor-changes', keptOnRecheck: true },
+      ptysStopped: false
+    })
+    expect(existsSync(result.worktreePath)).toBe(true)
+  })
+
+  it('stops inspecting at the first agent pane with no finished turn', async () => {
+    let inspections = 0
+    const agentPane = (paneKey: string) => ({
+      paneKey,
+      inspect: () => {
+        inspections++
+        return CLAUDE
+      },
+      agents: () => []
+    })
+    const result = await runCleanupScenario({
+      branch: 'bot/agents-unproven',
+      pr: makePR({ state: 'merged' }),
+      terminals: [agentPane(PANE_KEY), agentPane('tab-2:22222222-2222-4222-8222-222222222222')]
+    })
+    expect(result).toMatchObject({
+      outcome: { outcome: 'kept', keepCause: 'terminal-running', keptOnRecheck: true },
+      ptysStopped: false
+    })
+    expect(inspections).toBe(1)
+  })
+
+  it('still removes a checkout whose agent stays at its prompt', async () => {
+    const result = await runWithTerminalChange(
+      'bot/agent-idle',
+      { inspection: CLAUDE, agent: 'done' },
+      { inspection: CLAUDE, agent: 'done' }
+    )
+    expect(result).toMatchObject({
+      outcome: { outcome: 'removed', reason: 'bot-workspace' },
+      ptysStopped: true,
+      checkoutExists: false,
+      branchExists: false
+    })
+  })
+})

@@ -8,6 +8,12 @@ import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-ch
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import {
+  readWorkspaceCleanupRemovalEvidence,
+  type WorkspaceCleanupRemovalEvidence
+} from '../../../workspaces/cleanup/workspace-cleanup-terminal-activity'
 import { RpcDispatcher } from '../../rpc/dispatcher'
 import { WORKTREE_METHODS } from '../../rpc/methods/workspaces/worktree'
 import { WORKTREE_ARCHIVE_METHODS } from '../../rpc/methods/workspaces/worktree-archive-methods'
@@ -340,6 +346,182 @@ it('reports branchDeleted and branchDeleteOutcome through worktree.rm RPC', asyn
       cwd: repoPath
     })
     expect(remainingHead.stdout.trim()).toBe(head)
+  } finally {
+    pendingWorktreeRemovals.clear()
+    failedWorktreeRemovals.clear()
+    await closeWorktreeRemovalRecords()
+    await removeTree(scratch)
+  }
+})
+
+it('asks beforePtyStop last, right before PTY teardown, and keeps the checkout when it refuses', async () => {
+  const { scratch, path, canonicalPath, repo, repoPath } = await initReplacementFixture()
+  const recordsDir = join(scratch, 'records')
+  await mkdir(recordsDir, { recursive: true })
+  await loadWorktreeRemovalRecords(recordsDir)
+  try {
+    const store = partialRuntimeStore({
+      getRepos: () => [repo],
+      getRepo: (id) => (id === repo.id ? repo : undefined),
+      removeWorktreeMeta: () => {},
+      setWorktreeMeta: (_target, meta) => mergeWorktreeMetaForWrite(undefined, meta)
+    })
+    const runtime = new OrcaRuntimeService(store)
+    // No PTY controller here to prove terminal liveness; this worktree has no terminals.
+    vi.spyOn(runtime, 'listTerminals').mockResolvedValue({
+      terminals: [],
+      totalCount: 0,
+      truncated: false
+    })
+    const order: string[] = []
+    let holding = false
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: teardown of a worktree with no sessions only lists the provider's processes.
+    const provider = {
+      listProcesses: async () => {
+        // The hold inspects through the same listing, so label it apart from the teardown's.
+        order.push(holding ? 'hold-list' : 'stop')
+        return []
+      }
+    } as unknown as IPtyProvider
+    vi.spyOn(runtime, 'getLocalProvider').mockReturnValue(provider)
+    const resumed = new Error('terminal resumed')
+    await expect(
+      runtime.removeManagedWorktree(`path:${canonicalPath}`, {
+        waitForBackgroundRemoval: true,
+        beforePtyStop: async () => {
+          order.push('refuse')
+          throw resumed
+        }
+      })
+    ).rejects.toBe(resumed)
+    expect(order).toEqual(['refuse'])
+    expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
+    const branch = await runProcess({
+      program: 'git',
+      args: ['rev-parse', '--verify', 'refs/heads/feature'],
+      cwd: repoPath
+    })
+    expect(branch.code).toBe(0)
+
+    // Cleanup's real veto: the pending removal must not hide the worktree's row, or no workspace is ever idle.
+    let evidence: WorkspaceCleanupRemovalEvidence | null | undefined
+    await runtime.removeManagedWorktree(`path:${canonicalPath}`, {
+      waitForBackgroundRemoval: true,
+      beforePtyStop: async () => {
+        holding = true
+        evidence = await readWorkspaceCleanupRemovalEvidence(
+          runtime,
+          `${repo.id}::${canonicalPath}`
+        )
+        holding = false
+      }
+    })
+    expect(evidence).toMatchObject({
+      summary: { isActive: false, unverifiableTerminalCount: 0, agents: [] },
+      terminalBlocker: null
+    })
+    expect(order).toEqual(['refuse', 'hold-list', 'stop'])
+    expect((await listWorktreesStrict(repoPath)).map((worktree) => worktree.path)).not.toContain(
+      canonicalPath
+    )
+  } finally {
+    pendingWorktreeRemovals.clear()
+    failedWorktreeRemovals.clear()
+    await closeWorktreeRemovalRecords()
+    await removeTree(scratch)
+  }
+})
+
+it('finishes a stale-registered missing checkout without asking beforePtyStop, since Git prunes it before teardown', async () => {
+  const { scratch, path, canonicalPath, repo, repoPath } = await initReplacementFixture()
+  const recordsDir = join(scratch, 'records')
+  await mkdir(recordsDir, { recursive: true })
+  await loadWorktreeRemovalRecords(recordsDir)
+  try {
+    const removedMeta: string[] = []
+    const store = partialRuntimeStore({
+      getRepos: () => [repo],
+      getRepo: (id) => (id === repo.id ? repo : undefined),
+      removeWorktreeMeta: (target) => removedMeta.push(target.id)
+    })
+    const runtime = new OrcaRuntimeService(store)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: teardown of a worktree with no sessions only lists the provider's processes.
+    const provider = { listProcesses: async () => [] } as unknown as IPtyProvider
+    vi.spyOn(runtime, 'getLocalProvider').mockReturnValue(provider)
+    await removeTree(path)
+    const veto = vi.fn(async () => {
+      throw new Error('terminal unknown')
+    })
+    await runtime.removeManagedWorktree(`path:${canonicalPath}`, {
+      waitForBackgroundRemoval: true,
+      requireMissingCheckout: true,
+      beforePtyStop: veto
+    })
+    expect(veto).not.toHaveBeenCalled()
+    expect((await listWorktreesStrict(repoPath)).map((worktree) => worktree.path)).not.toContain(
+      canonicalPath
+    )
+    expect(removedMeta).toContain(`${repo.id}::${canonicalPath}`)
+  } finally {
+    pendingWorktreeRemovals.clear()
+    failedWorktreeRemovals.clear()
+    await closeWorktreeRemovalRecords()
+    await removeTree(scratch)
+  }
+})
+
+it("keeps an unregistered missing checkout, since cleanup's hold finds no worktree.ps row once Git dropped it", async () => {
+  const { scratch, path, canonicalPath, repo, git } = await initReplacementFixture()
+  const recordsDir = join(scratch, 'records')
+  await mkdir(recordsDir, { recursive: true })
+  await loadWorktreeRemovalRecords(recordsDir)
+  try {
+    const worktreeId = `${repo.id}::${canonicalPath}`
+    const meta = mergeWorktreeMetaForWrite(undefined, { displayName: 'feature' })
+    const removedMeta: string[] = []
+    const store = partialRuntimeStore({
+      getRepos: () => [repo],
+      getRepo: (id) => (id === repo.id ? repo : undefined),
+      getWorktreeMeta: (id) => (id === worktreeId ? meta : undefined),
+      removeWorktreeMeta: (target) => removedMeta.push(target.id)
+    })
+    const runtime = new OrcaRuntimeService(store)
+    const target = await runtime.resolveWorktreeRemovalTarget(`path:${canonicalPath}`)
+    // No terminals, so only the missing row can keep it.
+    vi.spyOn(runtime, 'listTerminals').mockResolvedValue({
+      terminals: [],
+      totalCount: 0,
+      truncated: false
+    })
+    const order: string[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: teardown of a worktree with no sessions only lists the provider's processes.
+    const provider = {
+      listProcesses: async () => {
+        order.push('list')
+        return []
+      }
+    } as unknown as IPtyProvider
+    vi.spyOn(runtime, 'getLocalProvider').mockReturnValue(provider)
+    await removeTree(path)
+    await git(['worktree', 'prune'])
+    let evidence: WorkspaceCleanupRemovalEvidence | null | undefined
+    await expect(
+      runtime.removeManagedWorktree(`id:${worktreeId}`, {
+        waitForBackgroundRemoval: true,
+        requireMissingCheckout: true,
+        resolvedTarget: target,
+        beforePtyStop: async () => {
+          evidence = await readWorkspaceCleanupRemovalEvidence(runtime, worktreeId)
+          if (!evidence) {
+            throw new Error('terminal-unknown')
+          }
+        }
+      })
+    ).rejects.toThrow('terminal-unknown')
+    expect(evidence).toBeNull()
+    // Only the hold's own inspection listed processes; the teardown never ran.
+    expect(order).toEqual(['list'])
+    expect(removedMeta).toEqual([])
   } finally {
     pendingWorktreeRemovals.clear()
     failedWorktreeRemovals.clear()

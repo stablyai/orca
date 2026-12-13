@@ -1,4 +1,11 @@
+import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalStopEvent, JournalTombstoneRow } from '../durable-rows/journal-row-schema'
+
+/** Why cards were reopened: a restart, or the person's own close, delete or split Send-all. */
+export type JournalQueueReopenCause = 'restart' | 'close' | 'split'
+
+/** An unmarked reopen boundary. `held` is the part a close stands for, at or below `sequence`. */
+export type JournalReopenFloor = AgentJournalCursor & { held?: number }
 
 /** Memory-only unnamed Stop binding; failedOn affects display, never cancellation ownership. */
 export type JournalStopSettle = {
@@ -16,8 +23,12 @@ export type JournalQueuePauseMarks = {
   manualStop?: { sequence: number; event: JournalStopEvent & { reason: 'user-stop' } } | null
   /** Zero means absent. */
   resumedSequence: number
-  /** Zero means absent. */
+  /** Zero means absent. Every reopen mark raises it, whatever its cause. */
   reopenedSequence: number
+  /** Close, delete and split marks only: the part that waits for the person. Absent reads as 0. */
+  heldSequence?: number
+  /** The last restart release. Absent reads as 0. */
+  restartReleasedSequence?: number
 }
 
 export function createJournalQueuePauseMarks(): JournalQueuePauseMarks {
@@ -99,4 +110,19 @@ export function journalUserStopInForce(
   latestAcceptedTurnSequence: number
 ): JournalQueuePauseMarks['latestStop'] {
   return journalQueueStopHolds(marks, latestAcceptedTurnSequence) ? journalManualStop(marks) : null
+}
+
+/** Cards queued before this boundary wait: a close always counts, a restart only until released. */
+export function journalQueueReopenBoundary(
+  epoch: string,
+  marks: JournalQueuePauseMarks,
+  floor: JournalReopenFloor | null
+): number {
+  const current = floor?.epoch === epoch ? floor : null
+  // Every mark raises the reopen boundary too, so a held one above it is stale: an older build's
+  // fork or import reset only the column it knows.
+  const saved = Math.min(marks.heldSequence ?? 0, marks.reopenedSequence)
+  const held = Math.max(saved, current?.held ?? 0)
+  const restart = Math.max(marks.reopenedSequence, current?.sequence ?? 0)
+  return Math.max(held, restart > (marks.restartReleasedSequence ?? 0) ? restart : 0)
 }

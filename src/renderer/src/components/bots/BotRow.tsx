@@ -2,7 +2,7 @@ import React, { useEffect, useId } from 'react'
 import { ChevronDown, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { openBotHomeTab, updateBot } from '@/lib/bot-catalog'
+import { openBotWorkspace, updateBot } from '@/lib/bot-catalog'
 import {
   endSharedBotPendingOpen,
   rememberSharedBotOpen,
@@ -191,11 +191,11 @@ export function BotRow({
   )
 }
 
-// Each row open; a Home open still out yields to any later sidebar open.
+// Each row open; a fallback Home open still in flight yields to any later sidebar open.
 let rowOpenClick = 0
 
-function startSidebarHomeOpen(bot: Bot, onOpened: () => void, current?: () => boolean): void {
-  void openBotHomeTab(bot, current ? { current } : undefined)
+function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boolean): void {
+  void openBotWorkspace(bot, current ? { current } : undefined)
     .then((opened) => {
       if (opened) {
         onOpened()
@@ -206,7 +206,7 @@ function startSidebarHomeOpen(bot: Bot, onOpened: () => void, current?: () => bo
     })
 }
 
-/** Opens the bot's Home chat as clicking its sidebar row does; `onOpened` runs once Home opens. */
+/** Opens the bot's workspace on its last active tab (falling back to Home if none); `onOpened` runs once opened. */
 export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
   endSharedBotPendingOpen()
   rowOpenClick += 1
@@ -216,17 +216,17 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
   if (active && isPersonWorkspaceKey(active) && homeOfPersonWorkspace(active) === home) {
     const click = rowOpenClick
     endTeammateView(home, 'agent-row', () => {
-      startSidebarHomeOpen(bot, onOpened, () => click === rowOpenClick)
+      startSidebarBotOpen(bot, onOpened, () => click === rowOpenClick)
     })
     return true
   }
   // A shared agent its host hasn't listed has no home to open yet: it opens once listed.
-  if (rememberSharedBotOpen(bot, (listed, current) => openBotHomeTab(listed, { current }))) {
+  if (rememberSharedBotOpen(bot, (listed, current) => openBotWorkspace(listed, { current }))) {
     onOpened()
     return true
   }
   const click = rowOpenClick
-  startSidebarHomeOpen(bot, onOpened, () => click === rowOpenClick)
+  startSidebarBotOpen(bot, onOpened, () => click === rowOpenClick)
   return true
 }
 

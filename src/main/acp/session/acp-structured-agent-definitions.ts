@@ -57,7 +57,9 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
       // Populate catalogs from live agents.
       fallbackModels: () => null,
       effortDefaultsToModel: false,
-      listedSelection: spec.dialect.listedSelection
+      listedSelection: spec.dialect.listedSelection,
+      recordedModel: spec.conversationBackend?.recordedModel,
+      switchedEffort: spec.dialect.switchedEffort
     }
   }
 }

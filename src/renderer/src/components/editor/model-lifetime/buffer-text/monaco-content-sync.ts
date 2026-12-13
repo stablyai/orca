@@ -1,10 +1,21 @@
 import { diffArrays } from 'diff'
 import type { editor } from 'monaco-editor'
 import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
+import { adoptDiskLineEnding } from './disk-line-ending'
+import {
+  adoptFileByteOrderMark,
+  extendsModelText,
+  getModelText,
+  resetModelText
+} from './monaco-model-file-text'
 
 export type MonacoContentSyncMode = 'undoable' | 'read-only-live-tail'
 /** Mount-only: a stale retained model's undo entries describe text that no longer exists. */
 type MonacoMountSyncMode = MonacoContentSyncMode | 'reset-history'
+type MonacoContentSyncOptions = {
+  /** The text is the file as read from disk (a clean tab's), so the model takes its line ending. */
+  diskText?: boolean
+}
 
 /** A CR or LF that is not half of a CRLF pair; global, so `exec` callers set `lastIndex` first. */
 export const LONE_LINE_BREAK_RE = /\r(?!\n)|(?<!\r)\n/g
@@ -38,6 +49,23 @@ function adoptIncomingLineEnding(model: editor.ITextModel, content: string): voi
     // Literal EndOfLineSequence values (LF = 0, CRLF = 1) keep this free of the Monaco runtime.
     model.setEOL(eol === '\r\n' ? 1 : 0)
   }
+}
+
+/** The model's text and `content` in the model's ending, which disk text first sets to the file's. */
+function modelAndIncomingText(
+  model: editor.ITextModel,
+  content: string,
+  currentContent: string,
+  diskText: boolean
+): [current: string, incoming: string] {
+  adoptIncomingLineEnding(model, content)
+  const incoming = normalizeToModelEol(content, model, currentContent)
+  // Disk text already in the model's ending, the usual reload, needs no count of its breaks.
+  if (!diskText || incoming === content || !adoptDiskLineEnding(model, content)) {
+    return [currentContent, incoming]
+  }
+  const current = getModelText(model)
+  return [current, normalizeToModelEol(content, model, current)]
 }
 
 function applyModelEdits(
@@ -232,13 +260,11 @@ function replaceModelContent(
   }
   if (mode === 'reset-history') {
     // setValue drops undo entries that describe replaced text, but re-detects the EOL from it.
-    const eol = model.getEndOfLineSequence()
-    model.setValue(content)
-    model.setEOL(eol)
+    resetModelText(model, content)
     return
   }
   const viewState = mode === 'undoable' ? editorInstance.saveViewState() : null
-  const edits = changedLinesEdits(model, content)
+  const edits = changedLinesEdits(model, adoptFileByteOrderMark(model, content))
   applyModelEdits(editorInstance, model, edits, mode, withUndoStops)
   if (viewState) {
     editorInstance.restoreViewState(viewState)
@@ -250,19 +276,24 @@ export function syncContentOnMount(
   editorInstance: editor.IStandaloneCodeEditor,
   content: string,
   mode: MonacoMountSyncMode = 'undoable',
-  currentContentSnapshot?: string
+  currentContentSnapshot?: string,
+  { diskText = false }: MonacoContentSyncOptions = {}
 ): boolean {
   const model = editorInstance.getModel()
   if (!model) {
     return false
   }
-  const modelContent = currentContentSnapshot ?? model.getValue()
-  adoptIncomingLineEnding(model, content)
-  const normalizedContent = normalizeToModelEol(content, model, modelContent)
+  const [modelContent, normalizedContent] = modelAndIncomingText(
+    model,
+    content,
+    currentContentSnapshot ?? getModelText(model),
+    diskText
+  )
   if (modelContent === normalizedContent) {
     return false
   }
-  // Avoid an undo stop on mount that would let Undo restore pre-remount text.
+  // Avoid an undo stop on mount that would let Undo restore pre-remount text; a disk ending switch
+  // is still its own step.
   replaceModelContent(editorInstance, model, modelContent, normalizedContent, mode, false)
   return true
 }
@@ -271,23 +302,24 @@ export function syncContentOnMount(
 export function syncContentUpdate(
   editorInstance: editor.IStandaloneCodeEditor,
   content: string,
-  mode: MonacoContentSyncMode = 'undoable'
+  mode: MonacoContentSyncMode = 'undoable',
+  { diskText = false }: MonacoContentSyncOptions = {}
 ): void {
   const model = editorInstance.getModel()
   if (!model) {
     return
   }
-  const currentContent = model.getValue()
-  adoptIncomingLineEnding(model, content)
-  const normalizedContent = normalizeToModelEol(content, model, currentContent)
+  const [currentContent, normalizedContent] = modelAndIncomingText(
+    model,
+    content,
+    getModelText(model),
+    diskText
+  )
   if (currentContent.length === normalizedContent.length) {
     replaceModelContent(editorInstance, model, currentContent, normalizedContent, mode, true)
     return
   }
-  if (
-    normalizedContent.length > currentContent.length &&
-    normalizedContent.startsWith(currentContent)
-  ) {
+  if (extendsModelText(currentContent, normalizedContent)) {
     // Append in place to preserve viewport, selection, find and tokenization state above the new text.
     const fullRange = model.getFullModelRange()
     applyModelEdits(

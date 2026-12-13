@@ -95,6 +95,7 @@ export function wireStructuredAgentSessionQueuedMessages(
           !record ||
           (ctx.deps.adapter.steeringMode?.(sessionId) ??
             ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
+        ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
         ...(record ? { provider: record.provider } : {}),
         ...(record?.providerSwitchedAtFence !== undefined
           ? { providerSwitchedAtFence: record.providerSwitchedAtFence }

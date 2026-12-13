@@ -2,6 +2,7 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import { getEditorFileReadContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { useAppStore } from '@/store/index'
+import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import {
   getRuntimeGitBranchDiff,
   getRuntimeGitCommitDiff,
@@ -23,6 +24,8 @@ import {
   getGitDiffEncodingOptions,
   gitDiffEncodingKey
 } from '../../../../../shared/git/diff/git-diff-encoding'
+import { findTaskFolderGitMemberForPath } from '../../../../../shared/project/task-folder/task-folder-git-member-path'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 
 const inFlightDiffReads = new Map<string, InFlightContentRead<DiffContent>>()
 
@@ -98,11 +101,21 @@ export function useEditorPanelDiffContentLoader({
                 ? file.branchCompare
                 : null
             const commitCompare = file.commitCompare?.commitOid ? file.commitCompare : null
+            const state = useAppStore.getState()
             const { connectionId, target: fileTarget } = getEditorFileReadContext(
-              useAppStore.getState(),
+              state,
               file,
               worktreePath
             )
+            // Why: a Task Folder tab's path is relative to the folder root; Git must run in the member repo holding it.
+            const taskFolderMember =
+              fileTarget.kind === 'local'
+                ? findTaskFolderGitMemberForPath(
+                    findWorktreeById(state, file.worktreeId, LOCAL_EXECUTION_HOST_ID)
+                      ?.taskFolderMembers,
+                    file.filePath
+                  )
+                : null
             const gitScope = getRuntimeGitScope(fileTarget, connectionId)
             const effectiveDiffSource: typeof file.diffSource =
               file.mode === 'edit' ? 'unstaged' : file.diffSource
@@ -168,19 +181,21 @@ export function useEditorPanelDiffContentLoader({
                     : getRuntimeGitDiff(
                         {
                           target: fileTarget,
-                          worktreeId: file.worktreeId,
-                          worktreePath,
+                          worktreeId: taskFolderMember ? null : file.worktreeId,
+                          worktreePath: taskFolderMember?.checkoutPath ?? worktreePath,
                           connectionId
                         },
                         {
-                          filePath: file.relativePath,
+                          filePath: taskFolderMember?.relativePath ?? file.relativePath,
                           staged: effectiveDiffSource === 'staged',
                           compareAgainstHead,
                           ...(effectiveDiffSource === 'staged' && file.branchOldPath
                             ? { oldPath: file.branchOldPath }
                             : {})
                         },
-                        readOptions
+                        taskFolderMember
+                          ? { ...readOptions, taskFolderWorktreeId: file.worktreeId }
+                          : readOptions
                       )
               pending = { externalEventGeneration: options?.externalEventGeneration, promise }
               inFlightDiffReads.set(key, pending)

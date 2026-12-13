@@ -26,6 +26,7 @@ export type ProviderRelayCapability =
   | 'toolRelayFront'
   | 'providerRelayFlowControl'
   | 'providerRelayTypedDialogs'
+  | 'providerRelayUnendableCap'
 
 /**
  * The hello capabilities a relaying daemon of each protocol advertises. An app adopts any running
@@ -46,6 +47,14 @@ export const PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL: Readonly<
     'providerRelayAcks',
     'toolRelayFront',
     'providerRelayTypedDialogs'
+  ],
+  74: [
+    'providerRelay',
+    'providerRelayKeep',
+    'providerRelayAcks',
+    'toolRelayFront',
+    'providerRelayTypedDialogs',
+    'providerRelayUnendableCap'
   ]
 }
 

@@ -3,7 +3,6 @@ import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-
 import {
   nextWslBridgeDistroRegistry,
   withWslBridgeRemovalDismissal,
-  wslBridgeCardRereadsOnFocus,
   wslBridgeCardsMount,
   wslBridgeCardToShow,
   wslBridgeRemovalNotices,
@@ -198,19 +197,6 @@ describe('withWslBridgeRemovalDismissal', () => {
   })
 })
 
-describe('wslBridgeCardRereadsOnFocus', () => {
-  it('re-reads on focus while any bridge card shows, and not once none does', () => {
-    expect(wslBridgeCardRereadsOnFocus({ kind: 'notice', notice: notice('wsl1') })).toBe(true)
-    expect(wslBridgeCardRereadsOnFocus({ kind: 'notice', notice: notice('declined') })).toBe(true)
-    // An unregistered distro's move prompt must go away without a restart.
-    expect(
-      wslBridgeCardRereadsOnFocus({ kind: 'prompt', prompt: { distro: 'Ubuntu', projects: 1 } })
-    ).toBe(true)
-    // Dismissed or hidden: no reg.exe or wsl.exe per focus.
-    expect(wslBridgeCardRereadsOnFocus(null)).toBe(false)
-  })
-})
-
 describe('nextWslBridgeDistroRegistry', () => {
   it('keys registered and WSL 1 distros', () => {
     expect(
@@ -229,6 +215,23 @@ describe('nextWslBridgeDistroRegistry', () => {
         notice('switch-off')
       ])
     }
+  })
+
+  it('keeps its identity when a re-read answers the same, so the cards memos hold', () => {
+    const good = nextWslBridgeDistroRegistry(null, [
+      { name: 'Ubuntu', version: 1 },
+      { name: 'Debian', version: 2 }
+    ])
+    const same = [
+      { name: 'debian', version: 2 as const },
+      { name: 'ubuntu', version: 1 as const }
+    ]
+    expect(nextWslBridgeDistroRegistry(good, same)).toBe(good)
+    const converted = [{ name: 'Ubuntu', version: 2 as const }, same[0]]
+    expect(nextWslBridgeDistroRegistry(good, converted)).toEqual({
+      registered: new Set(['ubuntu', 'debian']),
+      wsl1: new Set()
+    })
   })
 
   it('keeps the last good answer on an empty or failed re-read, so a WSL 1 card stays', () => {

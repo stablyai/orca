@@ -23,6 +23,9 @@ const BROWSER_SESSION_PROFILE_IPC_CHANNELS = [
   'browser:session:detectBrowsers',
   'browser:session:detectBrowsersForClientHost',
   'browser:session:importFromBrowser',
+  'browser:session:listSourceSites',
+  'browser:session:cookieRefreshSource',
+  'browser:session:refreshCookies',
   'browser:session:importDataFromBrowser'
 ] as const
 

@@ -1,7 +1,7 @@
 import { isRecord } from '../../agent-status/child-work/agent-status-child-work-value-guards'
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
 import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
-import { clipAtWord } from '../../text/surrogate-safe-text-slice'
+import { clipAtWord, sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { extractString } from '../../text/trimmed-string'
 import { nativeChatCommandLanguage } from './native-chat-command-language'
 import { isNativeChatFileCountPath } from './native-chat-edit-patch-files'
@@ -132,20 +132,26 @@ function taskIdOrAction(input: Record<string, unknown>): string | null {
   return taskId ? getRuntimePathBasename(taskId) || taskId : extractString(input.Action)
 }
 
-// The row shows only the plan's opening words, so it reads only the plan's start, which also bounds the
-// Markdown pass on a huge plan.
+// The row shows only the opening words, so it reads only the field's start, which also bounds the
+// Markdown pass on a huge plan or reason.
 const PLAN_OPENING_SCAN_LIMIT = 1_000
 // Lines that hold only Markdown structure: a code fence, a rule, an HTML tag or comment, a table row.
 const PLAN_STRUCTURE_LINE = /^\s*(?:`{3,}|~{3,}|<|\||(?:[-*_]\s*){3,}$)/
 
-/** The plan's first line of words as plain words, or '' when the input carries no plan (Grok). */
-function planOpeningLine(input: Record<string, unknown>): string {
-  return typeof input.plan === 'string'
-    ? firstMarkdownPlainLine(input.plan.slice(0, PLAN_OPENING_SCAN_LIMIT), {
-        skipLine: PLAN_STRUCTURE_LINE
-      })
-    : ''
+/** First line of words in a plan review's Markdown field, or '' when absent (e.g. Grok). */
+function markdownOpeningLine(field: 'plan' | 'reason') {
+  return (input: Record<string, unknown>): string => {
+    const text = input[field]
+    return typeof text === 'string'
+      ? firstMarkdownPlainLine(sliceAtCodeUnitLimit(text, PLAN_OPENING_SCAN_LIMIT), {
+          skipLine: PLAN_STRUCTURE_LINE
+        })
+      : ''
+  }
 }
+
+const planOpeningLine = markdownOpeningLine('plan')
+const reasonOpeningLine = markdownOpeningLine('reason')
 
 type NativeChatTaskRow = {
   running: NativeChatToolRowVerb
@@ -156,6 +162,11 @@ type NativeChatTaskRow = {
 // Antigravity's plan, task and schedule tools name a step, a task or a prompt rather than prose.
 const ANTIGRAVITY_TASK_ROWS = new Map<string, NativeChatTaskRow>([
   ['update_steps', { running: 'updatingPlan', completed: 'updatedPlan', target: currentPlanStep }],
+  // agy sends the review reason as Markdown in `reason`; an absent reason falls back to the bare verb.
+  [
+    'enter_plan_mode',
+    { running: 'updatingPlan', completed: 'updatedPlan', target: reasonOpeningLine }
+  ],
   // agy and Qwen Code send the plan as Markdown in `plan`; Grok's input carries none.
   [
     'exit_plan_mode',

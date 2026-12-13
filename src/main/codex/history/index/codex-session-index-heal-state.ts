@@ -6,6 +6,11 @@ import {
   normalizeRuntimePathForComparison
 } from '../../../../shared/file-access/cross-platform-path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
+import {
+  isCodexAppServerUnsupportedError,
+  type CodexAppServerRpc
+} from '../../app-server/codex-app-server-session'
 import {
   bufferSliceContains,
   forEachCodexSessionLedgerRecord
@@ -16,7 +21,12 @@ import {
   scanFlatJsonObjectBuffer
 } from '../rollouts/flat-json-object-buffer-scan'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
-import { readProcessedHealThreads } from './codex-session-index-heal-ledger-read'
+import { healCache, type LedgerRange } from '../rollouts/codex-session-ledger-cache'
+import {
+  isProcessed,
+  readProcessedHealThreads,
+  type ProcessedHealThreads
+} from './codex-session-index-heal-ledger-read'
 
 const UNICODE_ESCAPE_BYTES = Buffer.from('\\u')
 const TARGET_BYTES = Buffer.from('target')
@@ -46,6 +56,8 @@ export type PendingHealThread = {
   rolloutStamp: string
   /** Publication event identity; null only for audit records written before event ids. */
   auditRecordId: string | null
+  /** Target rollout path inside systemSessionsRoot for session_meta head checks. */
+  rolloutPath: string
 }
 
 export type HealMarkerSummary = {
@@ -57,12 +69,39 @@ export type HealMarkerSummary = {
 export async function collectPendingHealThreads(
   paths: CodexSessionIndexHealPaths
 ): Promise<PendingHealThread[]> {
-  const processed = await readProcessedHealThreads(
-    paths.healLedgerPath,
-    paths.systemSessionsRoot,
-    CODEX_SESSION_INDEX_HEAL_VERSION
+  const lease = await healCache.read(
+    [paths.healLedgerPath, paths.auditLogPath],
+    JSON.stringify([
+      normalizeRuntimePathForComparison(paths.systemSessionsRoot),
+      CODEX_SESSION_INDEX_HEAL_VERSION
+    ]),
+    async (previous, ranges) => {
+      const pending = previous?.pending ?? new Map<string, PendingHealThread>()
+      const processed = await readProcessedHealThreads(
+        paths.healLedgerPath,
+        paths.systemSessionsRoot,
+        CODEX_SESSION_INDEX_HEAL_VERSION,
+        pending,
+        previous?.processed,
+        ranges?.[0]
+      )
+      await foldAudit(paths, processed, pending, ranges?.[1])
+      return { processed, pending }
+    }
   )
-  const pendingByThreadId = new Map<string, PendingHealThread>()
+  const result = [...lease.value.pending.values()].sort((left, right) =>
+    left.rolloutStamp < right.rolloutStamp ? 1 : left.rolloutStamp > right.rolloutStamp ? -1 : 0
+  )
+  lease.release?.()
+  return result
+}
+
+async function foldAudit(
+  paths: CodexSessionIndexHealPaths,
+  processed: ProcessedHealThreads,
+  pendingByThreadId: Map<string, PendingHealThread>,
+  range?: LedgerRange
+): Promise<void> {
   const isInsideSessionsRoot = createNormalizedPathInsideOrEqualMatcher(paths.systemSessionsRoot)
   const handleAuditEntry = (target: string, auditRecordId: string | null): void => {
     // The audit spans custom homes; only index rollouts in this invocation's target.
@@ -74,18 +113,17 @@ export async function collectPendingHealThreads(
       return
     }
     const { threadId } = rollout
-    if (
-      auditRecordId
-        ? processed.healedAuditRecords.has(`${threadId}\0${auditRecordId}`) ||
-          processed.missingAuditRecords.has(`${threadId}\0${auditRecordId}`)
-        : processed.legacyHealedThreadIds.has(threadId) ||
-          processed.legacyMissingThreadIds.has(threadId)
-    ) {
+    if (isProcessed(processed, threadId, auditRecordId)) {
       // A newer processed publication displaces any older pending event for this thread.
       pendingByThreadId.delete(threadId)
       return
     }
-    pendingByThreadId.set(threadId, { threadId, rolloutStamp: rollout.rolloutStamp, auditRecordId })
+    pendingByThreadId.set(threadId, {
+      threadId,
+      rolloutStamp: rollout.rolloutStamp,
+      auditRecordId,
+      rolloutPath: target
+    })
   }
   const slots = [
     createFlatJsonFieldSlot('action'),
@@ -108,6 +146,7 @@ export async function collectPendingHealThreads(
       }
     },
     {
+      range,
       throwOnReadFailure: true,
       shouldParseBuffer: (buf, start, end) =>
         (bufferSliceContains(buf, start, end, TARGET_BYTES) &&
@@ -134,9 +173,6 @@ export async function collectPendingHealThreads(
         return true
       }
     }
-  )
-  return [...pendingByThreadId.values()].sort((left, right) =>
-    left.rolloutStamp < right.rolloutStamp ? 1 : left.rolloutStamp > right.rolloutStamp ? -1 : 0
   )
 }
 
@@ -258,5 +294,27 @@ export function writeHealMarker(
     )
   } catch (error) {
     console.warn('[codex-session-index-heal] Failed to write heal marker:', error)
+  }
+}
+
+export async function readCodexThreadForIndexHeal(
+  rpc: CodexAppServerRpc,
+  threadId: string,
+  timeoutMs: number
+): Promise<HealLedgerOutcome> {
+  try {
+    await rpc.request('thread/read', { threadId }, { timeoutMs })
+    return 'healed'
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    // Transport errors, unsupported RPC and SQLite contention leave this read unreported for retry.
+    if (
+      isCodexAppServerUnsupportedError(error) ||
+      !message.startsWith('codex app-server thread/read failed') ||
+      isTransientSqliteContention(message)
+    ) {
+      throw error
+    }
+    return /no rollout found/i.test(message) ? 'missing' : 'failed'
   }
 }

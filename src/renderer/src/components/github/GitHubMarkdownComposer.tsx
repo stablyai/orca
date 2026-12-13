@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import 'katex/dist/katex.min.css'
+import '@/assets/rich-markdown-editor.css'
 import { useEditor, type Editor } from '@tiptap/react'
 
 import Placeholder from '@tiptap/extension-placeholder'

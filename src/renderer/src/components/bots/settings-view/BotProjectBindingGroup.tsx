@@ -57,7 +57,7 @@ export function BotProjectBindingGroup({
           'Optional. Leave unset to keep this bot as a standalone folder bot.'
         )}
         wrapDetail
-        wrapEnd
+        wrapEnd="select"
         end={
           <Select
             value={boundProject ? boundProject.id : STANDALONE_VALUE}

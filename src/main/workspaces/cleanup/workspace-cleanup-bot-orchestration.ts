@@ -73,7 +73,7 @@ const SETTLED_DISPATCH_CONTEXT_STATUSES = new Set([
 type BotOrchestrationSnapshotArgs = {
   getOrchestrationDb: () => OrchestrationDb | null
   worktreeIds: readonly string[]
-  bots: readonly Pick<Bot, 'folderWorkspaceId'>[]
+  bots: readonly Pick<Bot, 'folderWorkspaceId'>[] | ReadonlySet<string>
   records?: AgentSessionRecordReader | null
 }
 
@@ -96,7 +96,7 @@ export function readBotOrchestrationSnapshot(
 /** The same snapshot with its queries on the reader thread, for reads spanning many workspaces. */
 export async function readBotOrchestrationSnapshotOffThread(
   args: Omit<BotOrchestrationSnapshotArgs, 'bots'> & {
-    /** Called once the rows arrive, so a bot created during the read is counted. */
+    /** Called once the rows arrive; callers may return precomputed bot home keys for pass-level reuse. */
     readBots: () => BotOrchestrationSnapshotArgs['bots']
     signal?: AbortSignal
   }
@@ -157,7 +157,7 @@ function botOrchestrationSnapshotOf(
 
 function aggregateBotOrchestrationRows(
   raw: BotOrchestrationRawRows,
-  bots: readonly Pick<Bot, 'folderWorkspaceId'>[],
+  bots: BotOrchestrationSnapshotArgs['bots'],
   records: AgentSessionRecordReader | null
 ): Map<string, BotOrchestrationWorktreeEvidence> {
   const terminalOrigins = new Set<string>()
@@ -192,7 +192,10 @@ function aggregateBotOrchestrationRows(
     }
   }
 
-  const botHomeKeys = new Set<string>(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
+  const botHomeKeys =
+    'has' in bots
+      ? bots
+      : new Set<string>(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
   const isBotSession = (sessionId: string | null | undefined): boolean => {
     if (!sessionId || botHomeKeys.size === 0 || !records) {
       return false

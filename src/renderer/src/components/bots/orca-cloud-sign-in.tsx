@@ -11,6 +11,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useOrcaCloudSignedOut } from './orca-cloud-signed-out'
+import { appStoreActions } from '@/store/actions'
 
 /** Runs `work` with `busy` set true until it settles, however it ends. */
 async function whileBusy(setBusy: (busy: boolean) => void, work: () => Promise<unknown>) {
@@ -27,7 +28,7 @@ function useSignInThen(
   onSignedIn?: () => unknown,
   onSignInStart?: (attempt: Promise<void>) => void
 ): { start: () => void; busy: boolean } {
-  const connect = useAppStore((state) => state.connectCurrentOrcaProfile)
+  const connect = appStoreActions.connectCurrentOrcaProfile
   const signingIn = useAppStore((state) => Boolean(state.orcaProfileSignInProgress))
   const [pending, setPending] = useState(false)
   const start = (): void => {

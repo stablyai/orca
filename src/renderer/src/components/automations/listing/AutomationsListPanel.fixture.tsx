@@ -8,7 +8,12 @@ import {
   RailPageRefreshButton
 } from '@/components/rail-page/RailPageHeader'
 import { RailPageNav } from '@/components/rail-page/RailPageToolbar'
-import { makeAutomation, makeAutomationListRow } from '../automations-page-fixtures'
+import {
+  makeAutomation,
+  makeAutomationListRow,
+  makeBot,
+  makeBotAutomation
+} from '../automations-page-fixtures'
 import type { AutomationHostCatalogView } from '../hosts/use-automation-host-catalog'
 import { ExternalAutomationUncheckedHostsLine } from '../external/ExternalAutomationUncheckedHostsLine'
 import { AUTOMATIONS_FLUSH_BAND_CLASS } from '../use-automations-list-chrome'
@@ -69,13 +74,14 @@ const hostCatalog: AutomationHostCatalogView = {
 function Page({
   count,
   height,
-  unchecked = false
+  unchecked = false,
+  rows = rowsOf(count)
 }: {
   count: number
   height: number
   unchecked?: boolean
+  rows?: ReturnType<typeof rowsOf>
 }): React.JSX.Element {
-  const rows = rowsOf(count)
   const items = buildAutomationListViewItems({ rows, externalEntries: [] })
   return (
     <div style={{ height }}>
@@ -224,4 +230,53 @@ export const manyNarrowShortScrolled = defineFixture({
   width: NARROW,
   render: () => <Page count={24} height={320} unchecked />,
   interact: scrollList
+})
+
+// A project automation beside bot automations that run in a new conversation, the bot's Chat and a named chat.
+const botRows = [
+  makeAutomationListRow({
+    automation: makeAutomation({
+      id: 'p-1',
+      name: 'Nightly dependency audit',
+      nextRunAt: NOW + HOUR
+    })
+  }),
+  makeAutomationListRow({
+    automation: makeBotAutomation(
+      { runsIn: 'new' },
+      { id: 'b-new', name: 'Triage new issues', nextRunAt: NOW + 2 * HOUR }
+    )
+  }),
+  makeAutomationListRow({
+    automation: makeBotAutomation(
+      { runsIn: 'chat' },
+      { id: 'b-chat', name: 'Morning digest', nextRunAt: NOW + 3 * HOUR }
+    )
+  }),
+  makeAutomationListRow({
+    automation: makeBotAutomation(
+      { runsIn: 'chat', chat: { sessionId: 'chat-fixture-release', title: 'Release triage' } },
+      { id: 'b-named', name: 'Release follow-up', nextRunAt: NOW + 4 * HOUR }
+    )
+  })
+]
+
+export const botsWide = defineFixture({
+  setup: () => stubBots([makeBot()]),
+  width: WIDE,
+  render: () => <Page count={botRows.length} height={440} rows={botRows} />
+})
+
+// The agent icon's tooltip on the bot's Chat row.
+export const botChatAgentTooltip = defineFixture({
+  setup: () => stubBots([makeBot()]),
+  width: WIDE,
+  render: () => <Page count={botRows.length} height={440} rows={botRows} />,
+  interact: async (frame) => {
+    const trigger = frame.querySelector(
+      '[data-automation-row-id$="b-chat"] [data-slot="tooltip-trigger"]'
+    )
+    trigger?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+    await new Promise((resolve) => setTimeout(resolve, 900))
+  }
 })

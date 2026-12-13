@@ -1,3 +1,4 @@
+import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type {
   AgentSessionMcpOperation,
@@ -19,10 +20,7 @@ import type {
 import type { AgentSessionRewindReason } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 // The host owns journal/lease authority; adapters report delivery uncertainty without guessing.
 
-import type {
-  AgentJournalAnsweredTurnIdentity,
-  AgentJournalTurnItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -40,7 +38,10 @@ import type { StructuredAgentSessionGoneRun } from '../host/structured-agent-ses
 /** `unknown` (no timely, correlated answer) skips this idle stop and asks again later. */
 export type AgentSessionIdleConfirmation = 'idle' | 'busy' | 'unknown'
 
-import type { AgentJournalDispatchRejection } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import type {
+  AgentSessionCommandAdmission,
+  AgentSessionDispatchOutcome
+} from './structured-agent-session-dispatch-outcome'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type {
@@ -68,6 +69,8 @@ export type AgentSessionAcquisition = {
   acquisitionGeneration: string
   /** The account home this child launched under, when its launch follows the selection. */
   accountHome?: AgentSessionAccountHome
+  /** A kept agent was reattached: it still runs under the account of its own launch. */
+  reattached?: true
   /** The home a chat with no conversation yet moved to at this launch, which it keeps. */
   movedAccountHome?: AgentSessionAccountHome
   /** Which saved account this child launched on, when the home alone can't say (see
@@ -90,30 +93,11 @@ export type StructuredAgentSessionCommandRun = {
   idle?: true
 }
 
-/** Commands may answer in place without echoing provider items. */
-export type AgentSessionCommandAdmission =
-  | AgentSessionDispatchOutcome
-  | { state: 'accepted'; providerIdentity: null }
-
-/** Execution evidence only, never picker defaults; steers report their running turn’s choices. */
-export type AgentSessionRanOptionsEvidence = { ranOptions?: Readonly<Record<string, string>> }
-
-export type AgentSessionDispatchOutcome =
-  | ({
-      state: 'accepted'
-      providerIdentity: AgentJournalItemIdentity
-      /** The running turn it joined, which another send opened. */
-      answeredInTurn?: AgentJournalAnsweredTurnIdentity
-    } & AgentSessionRanOptionsEvidence)
-  /** Transport admission stays pending until provider acknowledgement; elapsed time never proves unknown delivery. */
-  | ({ state: 'admitted' } & AgentSessionRanOptionsEvidence)
-  /** Generate rejection words with agentSessionFailureWords; answeredInTurn identifies an already-ended answering turn. */
-  | ({
-      state: 'rejected'
-      answeredInTurn?: AgentJournalAnsweredTurnIdentity
-    } & AgentJournalDispatchRejection)
-  /** Unsettled calls never authorize automatic resend. */
-  | { state: 'unknown'; reason: string }
+export type {
+  AgentSessionCommandAdmission,
+  AgentSessionDispatchOutcome,
+  AgentSessionRanOptionsEvidence
+} from './structured-agent-session-dispatch-outcome'
 
 export type StructuredAgentSessionEndedEvent = {
   type: 'ended'
@@ -126,6 +110,8 @@ export type StructuredAgentSessionEndedEvent = {
   /** An unexpected exit Orca caused by stopping the agent after its own failure; log only. */
   closedByOrca?: true
   deathEvidenceKind?: 'kill-delivered'
+  /** Relay connection dropped before exit was observed; exit was not proven from the agent itself. */
+  outcomeLost?: true
   /** Execution-host observations from a requested provider close, when available. */
   processExit?: {
     root: 'live' | 'unverifiable' | 'exited'
@@ -188,6 +174,15 @@ export type StructuredAgentSessionSetOptionInput = {
   signal?: AbortSignal
 }
 
+export type StructuredAgentSessionMcpApps = {
+  callTool(
+    sessionId: string,
+    /** `confirmed`: the person allowed a call the agent would otherwise run unasked. */
+    call: { server: string; tool: string; arguments: Record<string, unknown>; confirmed?: boolean }
+  ): Promise<McpAppToolResult>
+  readResource(sessionId: string, read: { server: string; uri: string }): Promise<unknown>
+}
+
 export type StructuredAgentSessionAdapter = AdapterControls & {
   readAccountUsage?(record: AgentSessionRecord, signal: AbortSignal): Promise<CodexAccountUsageRead>
   /** The `/mcp` panel's read or action on the chat's MCP servers; never enters the mutation queue. */
@@ -195,6 +190,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     record: AgentSessionRecord,
     operation: AgentSessionMcpOperation
   ): Promise<AgentSessionMcpResult>
+  /** An MCP App's requests, answered by the running agent that ran its tool; never starts one. */
+  mcpApps?: StructuredAgentSessionMcpApps
   /** Records the person's approval of one action the agent's automatic review denied; the retry is
    *  still reviewed. False: no running agent to record it. */
   approveAutoReviewDenial?(input: {
@@ -242,6 +239,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   compact?(input: {
     sessionId: string
     fence: number
+    executionOptions?: AgentSessionExecutionOptions
     command: StructuredAgentSessionCommandRun
   }): Promise<AgentSessionCommandAdmission>
   /** Rejection proves refusal (goalsDisabled: the agent's config turns goals off); thrown changes have unknown effects. */
@@ -262,6 +260,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   liveTurnId?(sessionId: string): string | null | undefined
   /** Narrow declared steering to the live acquisition's negotiated support. */
   steeringMode?(sessionId: string): 'inject' | 'queue' | undefined
+  /** The live agent takes another send now though earlier ones are still unread: it reads every
+   *  waiting send together. Otherwise later sends wait for the earlier one's turn. */
+  takesSendNow?(sessionId: string): boolean
   /** The live child opened in another approval mode than requested and this input picks another model. */
   requiresModelTransitionRestart?(input: {
     sessionId: string
@@ -300,6 +301,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     response: AgentSessionPromptResponse
     fence: number
     commit: () => Promise<void>
+    /** Called once Orca handed a reply to the agent's input, with the items whose answers it
+     *  carried; a write that fails after that is not seen here. */
+    handedOff?: (itemIds: readonly string[]) => void
   }): Promise<void>
   setOption(
     input: StructuredAgentSessionSetOptionInput
@@ -363,7 +367,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     options?: ProviderProcessCloseOptions
   ): Promise<boolean>
   /** Sink-failure shutdown leaves exit recovery unexpected. */
-  forceCloseSession?(sessionId: string): Promise<boolean>
+  forceCloseSession?(sessionId: string, observeClose?: AgentSessionCloseObserver): Promise<boolean>
   /** Teardown without requiring a future-resume cursor. */
   disposeSession?(
     sessionId: string,

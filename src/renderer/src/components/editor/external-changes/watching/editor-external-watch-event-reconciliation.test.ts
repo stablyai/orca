@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { joinPath } from '@/lib/path'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
 import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
 import {
@@ -25,6 +26,8 @@ vi.mock('./editor-external-watch-disk-verification', async (importOriginal) => (
 const initial = useAppStore.getState()
 const root = '/repo'
 
+const windowsRoot = 'C:\\repo'
+
 const del = (path: string): FsChangeEvent => ({ kind: 'delete', absolutePath: `${root}/${path}` })
 const create = (path: string, isDirectory?: boolean): FsChangeEvent => ({
   kind: 'create',
@@ -34,9 +37,9 @@ const create = (path: string, isDirectory?: boolean): FsChangeEvent => ({
 const createDir = (path: string): FsChangeEvent => create(path, true)
 const createFile = (path: string): FsChangeEvent => create(path, false)
 
-const openEditTab = (relativePath: string): string =>
+const openEditTab = (relativePath: string, base = root): string =>
   useAppStore.getState().openFile({
-    filePath: `${root}/${relativePath}`,
+    filePath: joinPath(base, relativePath),
     relativePath,
     worktreeId: 'wt',
     language: 'typescript',
@@ -49,7 +52,8 @@ type Disk = { disk: string[] | 'unverifiable' | 'probe fails' }
 async function marksAfter(
   open: string[] | (() => void),
   steps: (FsChangeEvent[] | Disk)[],
-  gapMs = 0
+  gapMs = 0,
+  worktreePath = root
 ): Promise<string[]> {
   let disk: Disk['disk'] = []
   vi.mocked(runtimePathsExist).mockImplementation(async (_context, paths) => {
@@ -60,17 +64,17 @@ async function marksAfter(
     return paths.map((path) =>
       existing === 'unverifiable'
         ? { error: 'unverifiable' }
-        : { exists: existing.includes(path.slice(root.length + 1)) }
+        : { exists: existing.includes(path.slice(worktreePath.length + 1)) }
     )
   })
   if (typeof open === 'function') {
     open()
   } else {
-    open.forEach(openEditTab)
+    open.forEach((relativePath) => openEditTab(relativePath, worktreePath))
   }
   const { handleFsChanged, dispose } = buildEditorExternalWatchEventHandler(() => ({
     worktreeId: 'wt',
-    worktreePath: root,
+    worktreePath,
     connectionId: undefined,
     runtimeEnvironmentId: null
   }))
@@ -79,7 +83,7 @@ async function marksAfter(
       disk = step.disk
       continue
     }
-    handleFsChanged({ worktreePath: root, events: step })
+    handleFsChanged({ worktreePath, events: step })
     await vi.advanceTimersByTimeAsync(gapMs)
   }
   await vi.advanceTimersByTimeAsync(EXTERNAL_MUTATION_DEBOUNCE_MS)
@@ -214,5 +218,46 @@ describe('editor external watch folder deletes', () => {
     expect(reloaded.map(([notification]) => notification.relativePath)).toEqual(['dir/clean.ts'])
     const checked = vi.mocked(scheduleEditorChangedOnDiskMark).mock.calls
     expect(checked.map(([, , fileIds]) => fileIds)).toEqual([[dirtyId]])
+  })
+})
+
+describe('editor external watch case-only renames', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+    vi.useRealTimers()
+    useAppStore.setState(initial, true)
+  })
+
+  // `git mv readme.md README.md`, Explorer, and a branch switch all report a delete and a create of one file.
+  const caseOnlyRename = (worktreePath: string): FsChangeEvent[] => [
+    { kind: 'delete', absolutePath: joinPath(worktreePath, 'readme.md') },
+    { kind: 'create', absolutePath: joinPath(worktreePath, 'README.md'), isDirectory: false }
+  ]
+  const reloadedPaths = (): string[] =>
+    vi
+      .mocked(scheduleDebouncedEditorExternalReload)
+      .mock.calls.map(([notification]) => notification.relativePath)
+
+  // A Windows drive or an APFS volume that folds case keeps the old spelling resolving.
+  it.each([windowsRoot, root])('keeps and reloads a clean tab under %s', async (worktreePath) => {
+    const steps = [{ disk: ['readme.md'] }, caseOnlyRename(worktreePath)]
+    expect(await marksAfter(['readme.md'], steps, 0, worktreePath)).toEqual([])
+    expect(reloadedPaths()).toEqual(['readme.md'])
+  })
+
+  it('checks a dirty tab against the disk', async () => {
+    let tabId = ''
+    const open = (): void => {
+      tabId = openEditTab('readme.md', windowsRoot)
+      useAppStore.getState().markFileDirty(tabId, true)
+    }
+    await marksAfter(open, [{ disk: ['readme.md'] }, caseOnlyRename(windowsRoot)], 0, windowsRoot)
+    expect(vi.mocked(scheduleEditorChangedOnDiskMark).mock.calls.map(([, , ids]) => ids)).toEqual([
+      [tabId]
+    ])
   })
 })

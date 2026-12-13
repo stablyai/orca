@@ -65,6 +65,8 @@ const imageReads = new PrioritySemaphore(2)
 
 const UNAVAILABLE: NativeChatVisualImageRead = { ok: false, reason: 'unavailable' }
 const TOO_LARGE: NativeChatVisualImageRead = { ok: false, reason: 'too_large' }
+// Brief backoff before retrying one transient transport drop per image.
+const UNREACHABLE_RETRY_DELAY_MS = 350
 
 type ImageOutcome = {
   read: NativeChatVisualImageRead
@@ -72,6 +74,8 @@ type ImageOutcome = {
   spent: number
   /** No more reads this round: the host lacks the method or stopped answering, or nobody waits. */
   stop?: 'unsupported' | 'lost' | 'abandoned'
+  /** True when asking again later could succeed (`unreachable` or `not_found`). */
+  retryable?: boolean
 }
 
 /**
@@ -89,14 +93,22 @@ async function readImage(
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const known = attempt === 0 ? cached?.revision : undefined
     const first = await call({ src, maxBytes, ...(known ? { knownRevision: known } : {}) })
-    if (first === 'unsupported' || first === 'unreachable') {
-      return { read: UNAVAILABLE, spent, stop: first === 'unsupported' ? 'unsupported' : 'lost' }
+    if (first === 'unsupported') {
+      return { read: UNAVAILABLE, spent, stop: 'unsupported' }
+    }
+    if (first === 'unreachable') {
+      return { read: UNAVAILABLE, spent, stop: 'lost', retryable: true }
     }
     if (typeof first !== 'object' || first === null) {
-      return { read: UNAVAILABLE, spent }
+      return { read: UNAVAILABLE, spent, retryable: true }
     }
     if (!first.ok) {
-      return { read: { ok: false, reason: HOST_FAILURES[first.error] ?? 'unavailable' }, spent }
+      const reason = HOST_FAILURES[first.error] ?? 'unavailable'
+      return {
+        read: { ok: false, reason },
+        spent,
+        ...(first.error === 'not_found' ? { retryable: true } : {})
+      }
     }
     if ('unchanged' in first) {
       if (cached?.revision === first.revision && cached.bytes <= maxBytes) {
@@ -119,7 +131,7 @@ async function readImage(
       }
       const next = await call({ src, offset, maxBytes })
       if (next === 'unreachable') {
-        return { read: UNAVAILABLE, spent, stop: 'lost' }
+        return { read: UNAVAILABLE, spent, stop: 'lost', retryable: true }
       }
       spent += isImagePage(next) ? decodedLength(next.base64) : 0
       // The file changed between pages: start over once.
@@ -146,10 +158,40 @@ async function readImage(
   return { read: UNAVAILABLE, spent }
 }
 
+/** Acquire a global image-read slot for one attempt; release it before any backoff wait. */
+async function readImageWithBlipRetry(
+  call: NativeChatVisualImageCall,
+  src: string,
+  cached: ImageLoaded | undefined,
+  maxBytes: number,
+  wanted: () => boolean
+): Promise<ImageOutcome> {
+  let spent = 0
+  for (let retry = 0; ; retry += 1) {
+    const release = await imageReads.acquire(0)
+    if (!wanted()) {
+      release()
+      return { read: UNAVAILABLE, spent, stop: 'abandoned' }
+    }
+    const outcome = await readImage(call, src, cached, maxBytes, wanted).finally(release)
+    spent += outcome.spent
+    if (outcome.stop !== 'lost' || retry >= 1 || !wanted()) {
+      return { ...outcome, spent }
+    }
+    // Wait outside the semaphore so a dropped host never holds read slots hostage.
+    await new Promise<void>((resolve) => setTimeout(resolve, UNREACHABLE_RETRY_DELAY_MS))
+    if (!wanted()) {
+      return { read: UNAVAILABLE, spent, stop: 'abandoned' }
+    }
+  }
+}
+
 /** A page's image reads by source; `revision` changes whenever any image does. */
 export type NativeChatVisualImages = {
   reads: ReadonlyMap<string, NativeChatVisualImageRead>
   revision: string
+  /** True when at least one image failed transiently (`unreachable` or `not_found`) on a capable host. */
+  hasRetryableFailure: boolean
 }
 
 /** The page with its images filled in from earlier reads; no host call. */
@@ -183,36 +225,34 @@ export async function readNativeChatVisualImages(args: {
   const revisions: string[] = []
   // Charged per use, since each embeds its own copy, and for bytes fetched then refused.
   let budget = Math.min(NATIVE_CHAT_VISUAL_IMAGES_MAX_BYTES, args.maxBytes ?? Infinity)
-  let stopped = false
+  let stopReason: 'unsupported' | 'lost' | undefined
+  let hasRetryableFailure = false
   for (const [src, count] of [...uses].slice(0, NATIVE_CHAT_VISUAL_IMAGES_MAX_COUNT)) {
     if (!args.wanted()) {
       return 'abandoned'
     }
     const maxBytes = Math.min(NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES, Math.floor(budget / count))
     let read: NativeChatVisualImageRead = maxBytes > 0 ? UNAVAILABLE : TOO_LARGE
-    if (!stopped && maxBytes > 0) {
-      const release = await imageReads.acquire(0)
-      // The wait for a slot may outlast the last viewer.
-      if (!args.wanted()) {
-        release()
-        return 'abandoned'
-      }
-      const outcome = await readImage(
+    if (stopReason === undefined && maxBytes > 0) {
+      const outcome = await readImageWithBlipRetry(
         args.call,
         src,
         args.previous(src),
         maxBytes,
         args.wanted
-      ).finally(release)
+      )
       if (outcome.stop === 'abandoned') {
         return 'abandoned'
       }
       read = outcome.read
-      stopped = outcome.stop !== undefined
+      stopReason = outcome.stop
+      hasRetryableFailure ||= outcome.retryable === true
       budget -= Math.max(outcome.spent, read.ok ? read.bytes * count : 0)
+    } else if (stopReason === 'lost') {
+      hasRetryableFailure = true
     }
     reads.set(src, read)
     revisions.push(read.ok ? read.revision.slice(0, 12) : read.reason)
   }
-  return { reads, revision: revisions.join('.') }
+  return { reads, revision: revisions.join('.'), hasRetryableFailure }
 }

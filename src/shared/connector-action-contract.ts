@@ -121,6 +121,8 @@ export const ConnectorActionArgs = lazyZodSchema(() =>
         .min(1)
         .max(CONNECTOR_REPLY_MAX_CHOICES)
         .optional(),
+      // edit: drop kept choice buttons on the edited post; sent only to a cloud listing `reply.choices.ref`.
+      clearChoices: z.literal(true).optional(),
       // reply and post: a structured Slack card, gated by `reply.card` or `post.card` respectively.
       card: SlackCardSchema.optional(),
       // read, with download: answer a link the CLI streams the bytes from. Sent only to a cloud listing

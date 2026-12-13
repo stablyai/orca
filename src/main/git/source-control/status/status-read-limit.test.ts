@@ -52,6 +52,10 @@ function git(...args: string[]): void {
   execFileSync('git', args, { cwd: repo, stdio: 'pipe' })
 }
 
+function indexOidOf(path: string): string {
+  return execFileSync('git', ['rev-parse', `:${path}`], { cwd: repo, encoding: 'utf8' }).trim()
+}
+
 function write(path: string, text: string): void {
   writeFileSync(join(repo, path), text)
 }
@@ -85,7 +89,12 @@ it('lists a staged file that sorts after more than `limit` unstaged tracked chan
   expect(status.didHitLimit).toBe(true)
   expect(status.entries).toHaveLength(3)
   expect(status.entries.filter((entry) => entry.area === 'staged')).toEqual([
-    { path: 'zz-release-notes.md', status: 'modified', area: 'staged' }
+    {
+      path: 'zz-release-notes.md',
+      status: 'modified',
+      area: 'staged',
+      indexOid: expect.any(String)
+    }
   ])
   expect(gitCommands().filter((command) => command.startsWith('diff --cached'))).toHaveLength(1)
 })
@@ -116,12 +125,13 @@ it('adds only unlisted staged rows and conflicts past the cap, with their kinds'
 
   expect(status.didHitLimit).toBe(true)
   expect(status.entries).toEqual([
-    { path: 'a1', status: 'modified', area: 'staged' },
-    { path: 'a2', status: 'modified', area: 'unstaged' },
-    { path: 'a3', status: 'modified', area: 'unstaged' },
-    { path: 'z-edit', status: 'modified', area: 'staged' },
-    { path: 'z-new', status: 'added', area: 'staged' },
-    { path: 'z-old', status: 'deleted', area: 'staged' },
+    { path: 'a1', status: 'modified', area: 'staged', indexOid: expect.any(String) },
+    { path: 'a2', status: 'modified', area: 'unstaged', indexOid: expect.any(String) },
+    { path: 'a3', status: 'modified', area: 'unstaged', indexOid: expect.any(String) },
+    // Past-cap rows carry the index oid from the raw diff, matching porcelain's hI.
+    { path: 'z-edit', status: 'modified', area: 'staged', indexOid: indexOidOf('z-edit') },
+    { path: 'z-new', status: 'added', area: 'staged', indexOid: indexOidOf('z-new') },
+    { path: 'z-old', status: 'deleted', area: 'staged', indexOid: expect.any(String) },
     {
       path: 'z-conflict',
       status: 'modified',
@@ -187,6 +197,7 @@ it('keeps a staged gitlink past the cap that diff.ignoreSubmodules would hide', 
       path: 'z-sub',
       status: 'modified',
       area: 'staged',
+      indexOid: expect.any(String),
       submodule: { commitChanged: true, trackedChanges: false, untrackedChanges: false }
     }
   ])
@@ -254,9 +265,9 @@ it('matches cwd-relative rows when the workspace is a repo subdirectory', async 
   expect(status.didHitLimit).toBe(true)
   // `../top` sorts after the cap in porcelain order and lies outside the cwd, so it stays hidden.
   expect(status.entries).toEqual([
-    { path: 'a1', status: 'modified', area: 'staged' },
-    { path: 'a2', status: 'modified', area: 'unstaged' },
-    { path: 'z-edit', status: 'modified', area: 'staged' },
+    { path: 'a1', status: 'modified', area: 'staged', indexOid: expect.any(String) },
+    { path: 'a2', status: 'modified', area: 'unstaged', indexOid: expect.any(String) },
+    { path: 'z-edit', status: 'modified', area: 'staged', indexOid: expect.any(String) },
     {
       path: 'z-conflict',
       status: 'modified',

@@ -6,7 +6,7 @@ import { legacyItemBody } from '../native-chat/agent-session-journal/history-imp
 import { MAX_LEGACY_IMPORT_RECORD_BYTES } from '../native-chat/agent-session-journal/history-import/journal-legacy-transcript-stream'
 import { LEGACY_IMPORT_BLOCK_LIMITS } from '../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
 import { HISTORY_CATCH_UP_MAX_IMPORT_BYTES } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
-import { decodeAntigravityTranscriptRecord } from '../native-chat/transcript-decoding/transcript-line-decoders-antigravity'
+import * as antigravityDecoder from '../native-chat/transcript-decoding/transcript-line-decoders-antigravity'
 import { splitTranscriptStreamLines } from '../native-chat/transcript-streaming/transcript-stream-lines'
 import {
   formatAntigravityFileStamp,
@@ -61,25 +61,6 @@ function isDamagedConversationRecord(record: Record<string, unknown>): boolean {
     return false
   }
   return typeof record.content !== 'string'
-}
-
-function extractFirstCloserAntigravityUserRequest(content: unknown): string | undefined {
-  if (typeof content !== 'string') {
-    return undefined
-  }
-  const opener = '<USER_REQUEST>'
-  const startIndex = content.indexOf(opener)
-  if (startIndex === -1) {
-    return undefined
-  }
-  const bodyStart = startIndex + opener.length
-  const firstEnd = content.indexOf('</USER_REQUEST>', bodyStart)
-  const lastEnd = content.lastIndexOf('</USER_REQUEST>')
-  if (firstEnd === -1 || firstEnd === lastEnd) {
-    return undefined
-  }
-  const trimmed = normalizeAntigravityText(content.slice(bodyStart, firstEnd))
-  return trimmed.length > 0 ? trimmed : undefined
 }
 
 async function streamHandle(
@@ -280,18 +261,30 @@ function applyTranscriptLine(
   if (!parsedRecord || isDamagedConversationRecord(parsedRecord)) {
     return { ok: false, reason: 'malformed' }
   }
-  const decoded = decodeAntigravityTranscriptRecord(parsedRecord)
+  const decoded = antigravityDecoder.decodeAntigravityTranscriptRecord(parsedRecord)
   if (!decoded || (decoded.message.role !== 'user' && decoded.message.role !== 'assistant')) {
     return null
   }
-  const textBlocks = decoded.message.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : []))
-  const fullText = normalizeAntigravityText(textBlocks.join('\n'))
+  const rawText = antigravityDecoder.rawAntigravityTranscriptText(parsedRecord, decoded.message)
+  const fullText = normalizeAntigravityText(rawText)
   const body = legacyItemBody(decoded.message, LEGACY_IMPORT_BLOCK_LIMITS)
+  const rawOversized = antigravityDecoder.oversizedRawAntigravityUserMessage(
+    rawText,
+    decoded.message,
+    LEGACY_IMPORT_BLOCK_LIMITS.inlineHeadBytes
+  )
+  const rawBoundedText = rawOversized
+    ? extractAntigravityMessageText(legacyItemBody(rawOversized, LEGACY_IMPORT_BLOCK_LIMITS)).text
+    : undefined
   const serializedBody = JSON.stringify(body)
   const altFullText =
     decoded.message.role === 'user'
-      ? extractFirstCloserAntigravityUserRequest(parsedRecord.content)
+      ? antigravityDecoder.extractFirstCloserAntigravityUserRequest(parsedRecord.content)
       : undefined
+  const contextStripped =
+    decoded.message.role === 'user' &&
+    decoded.message.blocks[0]?.type === 'text' &&
+    decoded.message.blocks[0].text !== rawText
   const step: DecodedAntigravityStep = {
     recordId: decoded.recordId,
     role: decoded.message.role,
@@ -299,6 +292,8 @@ function applyTranscriptLine(
     bodyDigest: digestAntigravityText(serializedBody),
     fullText,
     boundedText: extractAntigravityMessageText(body).text,
+    ...(rawBoundedText !== undefined ? { rawBoundedText } : {}),
+    ...(contextStripped ? { contextStripped: true as const } : {}),
     ...(altFullText !== undefined ? { altFullText } : {}),
     ...(decoded.message.timestamp != null ? { observedAt: decoded.message.timestamp } : {})
   }
@@ -308,10 +303,9 @@ function applyTranscriptLine(
     return { ok: false, reason: 'too-large' }
   }
   // Account for V8 sliced-string retention of `line`, plus copied text fields and long recordIds.
-  overlay.heapBytes +=
-    serializedBytes +
-    2 * (line.length + fullText.length + (altFullText?.length ?? 0) + step.recordId.length) +
-    256
+  const textLen =
+    line.length + fullText.length + (rawBoundedText?.length ?? 0) + (altFullText?.length ?? 0)
+  overlay.heapBytes += serializedBytes + 2 * (textLen + step.recordId.length) + 256
   turnOverlay.recordTranscriptStep(overlay, step)
   return null
 }

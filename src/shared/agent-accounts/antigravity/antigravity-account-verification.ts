@@ -16,7 +16,7 @@ export function isAntigravityVerificationNotice(text: string): boolean {
 }
 
 const CHALLENGE_PATHS = new Set(['/signin/continue', '/v3/signin/continue'])
-const CHALLENGE_PARAMS = new Set(['plt', 'continue', 'sarp', 'scc', 'flowName'])
+const CHALLENGE_PARAMS = new Set(['plt', 'continue', 'sarp', 'scc', 'flowName', 'authuser'])
 const GOOGLE_VERIFICATION_SUCCESS =
   'https://developers.google.com/gemini-code-assist/auth/auth_success_gemini'
 const QUOTED_VALIDATION_URL = /"validation_url"[ \t]*:[ \t]*"(https:\/\/[^"\s]+)"/

@@ -7,7 +7,7 @@ import { useAppStore } from '@/store/index'
 import { resolveAutomationRunTarget } from './runs/automation-run-open-target'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { AutomationsPageEditorDialog } from './AutomationsPageEditorDialog'
+import { LazyAutomationsPageEditorDialog } from './LazyAutomationsPageEditorDialog'
 import { AutomationsDetailPane } from './details/AutomationsDetailPane'
 import { AutomationsPageSkeleton } from './AutomationsPageSkeleton'
 import { isAutomationsFirstLoadPending } from './automations-first-load'
@@ -378,7 +378,7 @@ export function AutomationsPageSurface({
 
   return (
     <main ref={mainRef} className="relative flex h-full min-h-0 flex-col text-foreground">
-      <AutomationsPageEditorDialog controller={controller} />
+      <LazyAutomationsPageEditorDialog controller={controller} />
       <AutomationsPageDeleteDialogs
         deleteTarget={deleteTarget?.automation ?? null}
         dontAskDeleteAgain={dontAskDeleteAgain}

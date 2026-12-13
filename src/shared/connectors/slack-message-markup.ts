@@ -127,6 +127,37 @@ export function slackMentionsPlainText(text: string): string {
     : text
 }
 
+/** Run `transform` while shielding resolved Slack mention text from syntax stripping (e.g. Markdown). */
+export function transformWithPlainSlackMentions(
+  text: string,
+  transform: (masked: string) => string
+): string {
+  if (!hasSlackMentionMarkup(text)) {
+    return transform(text)
+  }
+  let tag = '\uE000'
+  if (text.includes(tag)) {
+    const used = new Set<number>()
+    for (let i = 0; i < text.length; i += 1) {
+      used.add(text.charCodeAt(i))
+    }
+    let cp = 0xe002
+    while (cp <= 0xf8ff && used.has(cp)) {
+      cp += 1
+    }
+    tag = cp <= 0xf8ff ? String.fromCharCode(cp) : '\uE000\uE002'
+  }
+  const mentions: string[] = []
+  const masked = text.replace(SLACK_ID_TOKEN, (raw, body: string) => {
+    mentions.push(slackTokenSegment(raw, body).text)
+    return `${tag}${mentions.length - 1}\uE001`
+  })
+  return transform(masked).replace(
+    new RegExp(`${tag}(\\d+)\uE001`, 'g'),
+    (_, id: string) => mentions[Number(id)] ?? ''
+  )
+}
+
 /** A mention in the drawn form: a link to this marker, which the chat draws as a mention. */
 export const SLACK_MENTION_HREF = 'orca-mention:'
 // The asker's own text never forms the marker: a zero-width joiner breaks it, in the drawn form only.
@@ -134,13 +165,13 @@ const TYPED_MARKER = /orca-mention:/gi
 
 /** A Slack message in two forms: `text` reads as Slack shows it (copy, titles, previews), with
  *  links as `text (url)`; `markdown` is what the chat draws, its mentions as `SLACK_MENTION_HREF`
- *  links and every label escaped. Null when the message holds no token. */
+ *  links and every label escaped. Null when the message holds no token or Slack escape. */
 export function slackMarkupShownText(text: string): { text: string; markdown: string } | null {
-  if (!text.includes('<')) {
+  if (!/[<&]/.test(text)) {
     return null
   }
   const segments = slackMarkupSegments(text)
-  if (segments.every((segment) => segment.kind === 'text')) {
+  if (segments.every((segment) => segment.kind === 'text') && decodeEntities(text) === text) {
     return null
   }
   const readable = segments.map((segment) =>

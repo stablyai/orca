@@ -46,6 +46,8 @@ When polling is enabled, Orca uses the token from your existing Claude Code logi
 
 The status bar always reflects the _active_ account. Other configured accounts are visible in the account switcher with their own usage.
 
+When **Switch accounts automatically** is on, a confirmed limit can move an eligible Codex terminal or worker to the next saved account on that host. Orca waits for the current turn to finish before restarting the session on the selected account; the chat shows **Switching accounts automatically** while it works. Manual account changes still follow the provider's normal restart rules.
+
 ## Usage roster
 
 Click the usage segment in the status bar to open the **Usage** popover. It lists every tracked provider (icon · name · plan · soonest reset · per-window bars), sorted so the tightest limit is first. Use the header refresh control to fetch usage again, or refresh an individual row.

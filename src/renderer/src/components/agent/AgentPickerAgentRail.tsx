@@ -1,12 +1,12 @@
-import { useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, SquareTerminal } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
+import { AgentPickerRailTab, type AgentPickerRailVariant } from './AgentPickerRailTab'
 import { bindAgentRailScroll, revealAgent } from './agent-picker-rail-scroll'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -79,7 +79,7 @@ export function agentPickerBodyHeight(footerPx: number) {
 
 /** Switcher geometry matching the approved mock: 38px search + 6x36px list + 38px footer = 292px. */
 export const SWITCHER_GEOMETRY = { body: 292, search: 38, footer: 38, row: 36, list: 216 } as const
-export type AgentPickerRailVariant = 'launch' | 'switcher'
+export type { AgentPickerRailVariant }
 
 const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: true })
 
@@ -330,79 +330,6 @@ function AgentPickerAgentList({
         )
       })}
     </div>
-  )
-}
-
-function AgentPickerRailTab({
-  label,
-  selected,
-  missing,
-  dimmed,
-  matched,
-  disabledReason,
-  variant = 'launch',
-  onClick,
-  children,
-  ...trigger
-}: ComponentProps<'button'> & {
-  label: string
-  selected: boolean
-  missing?: boolean
-  dimmed?: boolean
-  matched?: boolean
-  disabledReason?: string
-  variant?: AgentPickerRailVariant
-  onClick: () => void
-  children: ReactNode
-}) {
-  const isSwitcher = variant === 'switcher'
-  const tooltipLabel = disabledReason ?? label
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          // The context menu trigger above hands its handlers through here.
-          {...trigger}
-          type="button"
-          role="tab"
-          tabIndex={selected ? 0 : -1}
-          aria-selected={selected}
-          aria-disabled={disabledReason ? true : undefined}
-          aria-label={tooltipLabel}
-          data-dim={dimmed || undefined}
-          data-match={matched || undefined}
-          // Why: a click keeps focus, and typing, in the search field.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={disabledReason ? undefined : onClick}
-          className={cn(
-            'relative mx-auto grid size-[30px] shrink-0 place-items-center rounded-[8px] outline-none transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
-            disabledReason
-              ? 'cursor-default text-foreground opacity-40'
-              : cn(
-                  'cursor-pointer',
-                  selected
-                    ? 'bg-foreground/8 text-foreground'
-                    : isSwitcher
-                      ? 'text-foreground hover:bg-foreground/4'
-                      : 'text-muted-foreground hover:bg-foreground/4 hover:text-foreground',
-                  !isSwitcher &&
-                    missing &&
-                    (selected ? 'opacity-60' : 'opacity-40 hover:opacity-70'),
-                  dimmed && 'opacity-25 hover:opacity-[.78]'
-                )
-          )}
-        >
-          {matched ? (
-            <span className="absolute right-0.5 top-0.5 size-1 rounded-full bg-foreground/55" />
-          ) : null}
-          {children}
-        </button>
-      </TooltipTrigger>
-      {/* Beside the rail, so the label never covers the list. */}
-      <TooltipContent side="left" sideOffset={6}>
-        {tooltipLabel}
-      </TooltipContent>
-    </Tooltip>
   )
 }
 
