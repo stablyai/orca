@@ -16,6 +16,8 @@ import { readAgentAttentionUnreadReason } from '@/attention/agent-attention-cont
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { terminalTabActivityToAgentDotState } from '@/components/tab-bar/terminal-tabs/terminal-tab-activity-status'
 import { agentRowDisplayDotState } from '../../../../../shared/agent-row-dot-state'
+import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
+import { isProgramStatusRow } from '../../../../../shared/program-status/program-status-row'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
   resolvePaneHeaderTitle,
@@ -36,8 +38,10 @@ export type PaneHeaderTabSources = {
 
 export type PaneHeaderTitleView = PaneHeaderTitleResult & {
   agentType: AgentType | null
+  isProgramStatus: boolean
   /** Null while idle: the header shows a glyph only for live or settled agent states. */
   dotState: AgentDotState | null
+  progress: number | undefined
   unread: boolean
 }
 
@@ -92,9 +96,7 @@ export function usePaneHeaderTitle({
   const legacyRow = useWorktreeAgentRow(`${tabId}:${paneId}`)
   const row = stableRow ?? legacyRow
   const unread = useAppStateValue(
-    (s) =>
-      readAgentAttentionUnreadReason(s.unreadAgentCompletionPanes[paneKey]) !== null ||
-      readAgentAttentionUnreadReason(s.unreadTerminalPanes[paneKey]) !== null
+    (s) => readAgentAttentionUnreadReason(s.unreadAgentCompletionPanes[paneKey]) !== null
   )
 
   const agentType = row?.agentType ?? tabSources.leafAgentTypes[leafId] ?? null
@@ -147,10 +149,17 @@ export function usePaneHeaderTitle({
     }
   }, [resolved, conversationIdentity, status])
 
+  const programStatus = row ? resolveRowProgramStatus(row) : null
+  const displayDotState = row
+    ? (programStatus?.dotStateOverride ?? agentRowDisplayDotState(row))
+    : null
+
   return {
     ...resolved,
     agentType,
-    dotState: row ? terminalTabActivityToAgentDotState(agentRowDisplayDotState(row)) : null,
+    isProgramStatus: Boolean(row && isProgramStatusRow(row.entry)),
+    dotState: displayDotState ? terminalTabActivityToAgentDotState(displayDotState) : null,
+    progress: programStatus?.presentation.progress,
     unread
   }
 }

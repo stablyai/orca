@@ -82,4 +82,16 @@ describe('rankQuickOpenFilesWithTotalCount', () => {
     expect(ranked.paths).toContain('zz/file-new.ts')
     expect(ranked.paths).not.toContain('src/main/file-search.ts')
   })
+
+  it('ranks a ./-prefixed query like the same path without it', () => {
+    const paths = ['main.go', 'cmd/server/main.go', 'src/foo.ts', '.github/workflows/ci.yml']
+    const cases = [
+      ['./main.go', ['main.go', 'cmd/server/main.go']],
+      ['.\\src\\foo.ts', ['src/foo.ts']],
+      ['././.github/workflows', ['.github/workflows/ci.yml']]
+    ] as const
+    for (const [query, expected] of cases) {
+      expect(rankWithPreparedIndex(query, paths).paths, query).toEqual(expected)
+    }
+  })
 })

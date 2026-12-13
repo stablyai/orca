@@ -14,7 +14,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { CustomPet } from '../../../shared/pets/pet-types'
 import { importPetBundle } from './pet-bundle-import'
 import { classifyFile } from './pet-image-formats'
-import { MAX_BYTES } from './pet-import-size-limits'
+import { capPetLabel, MAX_BYTES } from './pet-import-size-limits'
 import { getPetsDir, isSafeId, resolvePetFile } from './pet-storage-paths'
 
 // Validate untrusted IPC shape before resolvePetFile applies path constraints.
@@ -96,8 +96,7 @@ export function registerPetHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
         throw new PetImportError('saveFailed')
       }
 
-      const rawLabel = basename(src, extname(src)).trim()
-      const label = rawLabel.length > 0 ? rawLabel.slice(0, 40) : CUSTOM_PET_DEFAULT_LABEL
+      const label = capPetLabel(basename(src, extname(src)), CUSTOM_PET_DEFAULT_LABEL)
       return {
         id,
         label,

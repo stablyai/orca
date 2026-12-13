@@ -32,15 +32,13 @@ import {
 import {
   agentLaunchPlatformForScope,
   agentLaunchProjectRuntime,
-  resolveAgentLaunchRuntime
+  resolveTerminalAgentLaunchRuntime
 } from './agent-launch-scope-runtime'
 import { resolveQoderTerminalCommand } from './qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
-import { WINDOWS_GIT_BASH_SHELL } from '../../../../shared/shell/launch/windows-terminal-shell'
-import { warmGitBashAvailabilityCache } from '../../../pty/shell-startup/git-bash'
 
 /** No launch command could be built for a requested `startupAgent`. */
 export class AgentLaunchUnbuildableError extends Error {}
@@ -117,19 +115,13 @@ export async function resolveAgentTerminalCreateOptions(
   if (!launchAgent || !store) {
     return opts
   }
-  const configuredShell = opts.shellOverride ?? store.getSettings().terminalWindowsShell
-  if (
-    process.platform === 'win32' &&
-    !workspace.connectionId &&
-    configuredShell?.trim() === WINDOWS_GIT_BASH_SHELL
-  ) {
-    await warmGitBashAvailabilityCache()
-  }
-  const runtime =
-    opts.launchRuntime ??
-    (plannedAgent
-      ? resolveAgentLaunchRuntime(store, workspace, opts.shellOverride, plannedAgent)
-      : undefined)
+  const runtime = await resolveTerminalAgentLaunchRuntime(
+    store,
+    workspace,
+    launchAgent,
+    opts,
+    Boolean(plannedAgent)
+  )
   const launch =
     plannedAgent && runtime
       ? await buildRuntimeAgentTerminalStartupOptions(
@@ -237,8 +229,15 @@ async function buildRuntimeAgentTerminalStartupOptions(
     }
     return opts
   }
+  const fallbackPrompt =
+    forceLine &&
+    promptCarried &&
+    'followupPrompt' in startupPlan &&
+    typeof startupPlan.followupPrompt === 'string'
+      ? startupPlan.followupPrompt
+      : null
   if (opts.startupPrompt) {
-    opts.onStartupPromptCarry?.(promptCarried)
+    opts.onStartupPromptCarry?.(promptCarried && !fallbackPrompt)
   }
 
   // Account routing rides over the plan's own env, as a local launch's auth patch does.
@@ -249,6 +248,9 @@ async function buildRuntimeAgentTerminalStartupOptions(
     ...(env ? { env } : {}),
     launchConfig: startupPlan.launchConfig,
     launchAgent: agent,
+    ...(fallbackPrompt && !opts.onStartupPromptCarry
+      ? { startupFollowup: { agent, prompt: fallbackPrompt } }
+      : {}),
     startupCommandDelivery: startupPlan.startupCommandDelivery,
     // A bare command the user typed stays out of launch accounting, as before.
     ...(opts.startupAgent ? { telemetry: agentStartedTelemetry(agent, opts.launchSource) } : {})

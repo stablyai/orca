@@ -1,6 +1,7 @@
 import { withTimeout } from '../../concurrency/promise-timeout-fallback'
 import {
   AGENT_CLI_UPDATE_AGENTS,
+  type AgentCliChannelLag,
   type AgentCliUpdate,
   type AgentCliUpdateAgent,
   type AgentCliUpdateRunResult
@@ -30,6 +31,8 @@ export type AgentCliUpdateRun =
 /** One host's answer about the user's own agent CLIs, and the updates run there from this client. */
 export type AgentCliUpdateHost = {
   updates: readonly AgentCliUpdate[]
+  /** Models lagging behind the user's install channel; omitted when empty. */
+  channelLags?: readonly AgentCliChannelLag[]
   runs: Partial<Record<AgentCliUpdateAgent, AgentCliUpdateRun>>
   /** Agents updated during this app session; cleared if a later check sees them behind again. */
   updated?: Partial<Record<AgentCliUpdateAgent, true>>
@@ -43,7 +46,9 @@ export type AgentCliUpdateHostRow = {
 
 export function sameAgentCliUpdates(
   a: readonly AgentCliUpdate[],
-  b: readonly AgentCliUpdate[]
+  b: readonly AgentCliUpdate[],
+  channelLagsA?: readonly AgentCliChannelLag[],
+  channelLagsB?: readonly AgentCliChannelLag[]
 ): boolean {
   return (
     a.length === b.length &&
@@ -57,7 +62,8 @@ export function sameAgentCliUpdates(
         other.runnable === update.runnable &&
         JSON.stringify(other.models ?? []) === JSON.stringify(update.models ?? [])
       )
-    })
+    }) &&
+    JSON.stringify(channelLagsA ?? []) === JSON.stringify(channelLagsB ?? [])
   )
 }
 

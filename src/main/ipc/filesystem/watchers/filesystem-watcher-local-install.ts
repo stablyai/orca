@@ -4,19 +4,26 @@ import {
   watchForPathAvailability
 } from '../../../filesystem/path-availability-watch'
 import { isWslPath } from '../../../wsl/filesystem/unc-path-access'
+import { wslBridgeOfflineDistroOfPath } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
+import { RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS } from '../../../../shared/file-watch/runtime-file-watch-limits'
 import type { WatchedRoot } from './filesystem-watcher-wsl'
 import { WatcherChildCapacityError } from '../watcher-process/child-lifecycle/parcel-watcher-child-registry'
 import {
   isWatcherCrashFuseFailure,
   isWatcherProcessFailure,
+  isWatcherSubscribeTimeoutFailure,
   WATCHER_ROOT_DELETED
 } from '../watcher-process/parcel-watcher-process-failure'
 import type {
   LocalWatcherInstallResult,
   LocalWatcherInstallToken
 } from './filesystem-watcher-lifecycle-state'
-import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
+import {
+  UNWATCHABLE_ROOT_CACHE_MAX,
+  watcherLifecycleState
+} from './filesystem-watcher-lifecycle-state'
+import { isFilesystemDriveRoot } from './filesystem-watcher-paths'
 import { createLocalWatcher, scheduleLocalBatchFlush } from './filesystem-watcher-local-events'
 import {
   registerWatcherSenderCleanup,
@@ -34,6 +41,25 @@ import {
   deferUntilWslDistroRunning
 } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+
+function consumeSubscribeTimeoutRetry(rootKey: string): boolean {
+  const { localSubscribeTimeoutAttempts } = watcherLifecycleState
+  const attempts = (localSubscribeTimeoutAttempts.get(rootKey) ?? 0) + 1
+  if (attempts >= RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS) {
+    localSubscribeTimeoutAttempts.delete(rootKey)
+    return false
+  }
+  localSubscribeTimeoutAttempts.delete(rootKey)
+  localSubscribeTimeoutAttempts.set(rootKey, attempts)
+  while (localSubscribeTimeoutAttempts.size > UNWATCHABLE_ROOT_CACHE_MAX) {
+    const oldest = localSubscribeTimeoutAttempts.keys().next().value
+    if (oldest === undefined) {
+      break
+    }
+    localSubscribeTimeoutAttempts.delete(oldest)
+  }
+  return true
+}
 
 export async function installLocalWatcher(
   rootKey: string,
@@ -57,7 +83,18 @@ export async function installLocalWatcher(
     )
   const wslPath = isWslPath(worktreePath)
   let root: WatchedRoot
+  // An offline bridge project is never watched: no probe, no 9P stat, no WSL watcher (slice 10).
+  // The gate is fixed for the run, so nothing waits to retry it.
+  if (wslBridgeOfflineDistroOfPath(worktreePath)) {
+    rememberUnwatchableRoot(rootKey)
+    return 'unavailable'
+  }
   try {
+    if (isFilesystemDriveRoot(rootPath)) {
+      console.warn(`[filesystem-watcher] refusing recursive watch on filesystem root: ${rootKey}`)
+      rememberUnwatchableRoot(rootKey)
+      return 'unavailable'
+    }
     // The stat and the watcher spawn would both boot a stopped distro; wait for it to run instead.
     const blocked = await blockedWslDistroForPath(worktreePath)
     if (blocked) {
@@ -126,6 +163,13 @@ export async function installLocalWatcher(
                   scheduleRetry(listeners, waitForWatcherCrashFuseCooldown)
                   return true
                 }
+                if (isWatcherSubscribeTimeoutFailure(error)) {
+                  if (consumeSubscribeTimeoutRetry(rootKey)) {
+                    scheduleRetry(listeners, waitForWatcherCrashFuseCooldown)
+                    return true
+                  }
+                  rememberUnwatchableRoot(rootKey)
+                }
               }
               return false
             }
@@ -167,6 +211,12 @@ export async function installLocalWatcher(
         scheduleRetry(cancelToken.listeners, waitForWatcherCrashFuseCooldown)
         return 'capacity'
       }
+      if (!wslPath && isWatcherSubscribeTimeoutFailure(error)) {
+        if (consumeSubscribeTimeoutRetry(rootKey)) {
+          scheduleRetry(cancelToken.listeners, waitForWatcherCrashFuseCooldown)
+          return 'capacity'
+        }
+      }
       rememberUnwatchableRoot(rootKey)
       return 'unavailable'
     }
@@ -186,6 +236,7 @@ export async function installLocalWatcher(
   }
 
   root.listeners = liveListeners
+  watcherLifecycleState.localSubscribeTimeoutAttempts.delete(rootKey)
   watcherLifecycleState.watchedRoots.set(rootKey, root)
   for (const listener of liveListeners.values()) {
     registerWatcherSenderCleanup(listener)

@@ -12,9 +12,16 @@ import {
   clearFileExplorerDirsLoading,
   markFileExplorerDirsLoading,
   withPendingFileExplorerDirCacheEntries,
+  withoutFileExplorerDirError,
   type FileExplorerLoadingDirsUpdater
 } from './file-explorer-dir-load-state'
 import { describeFileExplorerReadError } from '../panel/file-explorer-read-error'
+import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import {
+  fileExplorerWakeReadToAwait,
+  noteFileExplorerRootListed,
+  trackFileExplorerWakeRead
+} from './file-explorer-wake-reads'
 
 export type FileExplorerDirLoadOptions = {
   force?: boolean
@@ -56,13 +63,34 @@ export async function loadFileExplorerDir({
   if (!options?.force && (cache[dirPath]?.children.length > 0 || loadingDirPaths.has(dirPath))) {
     return true
   }
+  // A background read must not replace a user act's read that may be starting its WSL distro.
+  const wakeRead = options?.wakeWslDistro
+    ? null
+    : fileExplorerWakeReadToAwait(dirLoadTracker, dirPath, worktreePath)
+  const outcome = wakeRead ? await wakeRead : 'read'
+  if (outcome !== 'read') {
+    if (outcome === 'failed' && depth === -1) {
+      options?.onRootReadFailed?.()
+    }
+    return outcome === 'failed' && !options?.failOnError
+  }
   const loadToken = dirLoadTracker.begin(dirPath)
+  const settleWakeRead = options?.wakeWslDistro
+    ? trackFileExplorerWakeRead(dirLoadTracker, dirPath, loadToken)
+    : undefined
   const minEntries = cache[dirPath]?.children.length
   const paged = cache[dirPath]?.paged
   // Reads started after stale marking can verify that listing.
   staleDirs.delete(dirPath)
   // Retain cached children while loading so projection shrinkage cannot jump the virtualizer.
   setDirCache((prev) => withPendingFileExplorerDirCacheEntries(prev, [dirPath]))
+  if (settleWakeRead && parseWslUncPath(dirPath)) {
+    // A user act may be starting this distro now; its earlier "not running" no longer holds.
+    setDirCache((prev) => withoutFileExplorerDirError(prev, dirPath))
+    if (depth === -1) {
+      setRootError(null)
+    }
+  }
   updateLoadingDirPaths((prev) => markFileExplorerDirsLoading(prev, [dirPath]))
   try {
     const listing = await readFileExplorerDirectory(activeWorktreeId, worktreePath, dirPath, {
@@ -78,6 +106,7 @@ export async function loadFileExplorerDir({
       return false
     }
     if (depth === -1) {
+      noteFileExplorerRootListed(dirPath)
       setRootError(null)
       setSourceWorkspaceId(activeWorktreeId?.trim() || null)
     }
@@ -90,6 +119,7 @@ export async function loadFileExplorerDir({
       }
     }))
     updateLoadingDirPaths((prev) => clearFileExplorerDirsLoading(prev, [dirPath]))
+    settleWakeRead?.('listed')
     return true
   } catch (error) {
     if (!dirLoadTracker.isCurrent(loadToken)) {
@@ -115,8 +145,10 @@ export async function loadFileExplorerDir({
       )
     )
     updateLoadingDirPaths((prev) => clearFileExplorerDirsLoading(prev, [dirPath]))
+    settleWakeRead?.('failed')
     return !options?.failOnError
   } finally {
+    settleWakeRead?.('superseded')
     dirLoadTracker.finish(loadToken)
   }
 }

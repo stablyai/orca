@@ -1,0 +1,260 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { removeWorktree } from '../../git/worktrees/removal/worktree-removal'
+import { WorkspaceLifecycleQueue } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-queue'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RemoveManagedWorktreeOptions } from '../../runtime/workspaces/catalog/runtime-worktree-selection'
+import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
+import type { Repo } from '../../../shared/repository/repo-types'
+import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeTerminalSummary } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
+import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
+import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
+
+const tempDirs: string[] = []
+const openDbs: { close: () => void }[] = []
+
+export function disposeCleanupScenarios(): void {
+  while (openDbs.length > 0) {
+    openDbs.pop()?.close()
+  }
+  while (tempDirs.length > 0) {
+    rmSync(tempDirs.pop()!, { recursive: true, force: true })
+  }
+}
+
+export function git(cwd: string, args: string[]): string {
+  return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+}
+
+function createRepoWithSquashedFeature(branch: string): {
+  repo: Repo
+  worktreeId: string
+  worktreePath: string
+  prHead: string
+} {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cleanup-squash-')))
+  tempDirs.push(root)
+  const repoPath = join(root, 'repo')
+  const worktreePath = join(root, 'wt')
+  mkdirSync(repoPath, { recursive: true })
+  git(repoPath, ['init', '-b', 'main'])
+  git(repoPath, ['config', 'user.email', 'test@example.com'])
+  git(repoPath, ['config', 'user.name', 'Test'])
+  git(repoPath, ['config', 'maintenance.auto', 'false'])
+  git(repoPath, ['config', 'gc.auto', '0'])
+  writeFileSync(join(repoPath, 'file.txt'), 'base\n')
+  git(repoPath, ['add', 'file.txt'])
+  git(repoPath, ['commit', '-m', 'init'])
+  git(repoPath, ['worktree', 'add', '-b', branch, worktreePath, 'main'])
+  writeFileSync(join(worktreePath, 'file.txt'), 'branch change\n')
+  git(worktreePath, ['add', 'file.txt'])
+  git(worktreePath, ['commit', '-m', 'feature commit'])
+  const prHead = git(worktreePath, ['rev-parse', 'HEAD'])
+  // Rewritten squash commit on main so pure Git ancestry/patch-id proof cannot prove merge.
+  writeFileSync(join(repoPath, 'file.txt'), 'squashed and edited on main\n')
+  git(repoPath, ['add', 'file.txt'])
+  git(repoPath, ['commit', '-m', 'squash merge (#99)'])
+  const repo: Repo = {
+    id: `repo-${branch.replace(/\W+/g, '-')}`,
+    path: repoPath,
+    displayName: 'app',
+    badgeColor: '#000',
+    addedAt: 1,
+    kind: 'git'
+  }
+  return { repo, worktreeId: `${repo.id}::${worktreePath}`, worktreePath, prHead }
+}
+
+const NOW = 2_000_000_000_000
+const OLD_ACTIVITY = NOW - 2 * 60 * 60 * 1000
+
+function seedSettledBotWorker(db: OrchestrationDb, dispatchId: string, worktreeId: string): void {
+  db.db.prepare(`INSERT OR IGNORE INTO runs (id, objective) VALUES ('run-1', 'bot work')`).run()
+  db.db
+    .prepare(
+      `INSERT INTO dispatch_contexts (id, run_id, task_id, assignee_handle, status, origin_ref)
+       VALUES (?, 'run-1', ?, ?, 'completed', 'bot-item:item-1')`
+    )
+    .run(dispatchId, `task-${dispatchId}`, `worker:${dispatchId}`)
+  db.db
+    .prepare(
+      `INSERT INTO worker_dispatches (dispatch_id, state, worktree_id, agent_terminal_handle, effects)
+       VALUES (?, 'succeeded', ?, ?, ?)`
+    )
+    .run(
+      dispatchId,
+      worktreeId,
+      `worker:${dispatchId}`,
+      JSON.stringify([{ kind: 'worktree', id: worktreeId, action: 'created_child' }])
+    )
+  const createdAt = new Date(OLD_ACTIVITY - 30_000).toISOString().replace('T', ' ').slice(0, 19)
+  db.db
+    .prepare(
+      `INSERT INTO worker_terminal_resources (
+         id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle,
+         ownership_state, release_state, created_at
+       ) VALUES (?, ?, ?, ?, ?, 'released', 'released', ?)`
+    )
+    .run(`res-${dispatchId}`, dispatchId, dispatchId, worktreeId, `worker:${dispatchId}`, createdAt)
+}
+
+export function makePR(overrides: Partial<PRInfo>): PRInfo {
+  return {
+    number: 99,
+    title: 'Squash PR',
+    state: 'merged',
+    url: 'https://github.com/stablyai/orca/pull/99',
+    checksStatus: 'success',
+    updatedAt: '2026-04-01T00:00:00Z',
+    mergeable: 'MERGEABLE',
+    ...overrides
+  }
+}
+
+/** One terminal pane in the workspace; each field is read live, on every cleanup read. */
+export type CleanupScenarioTerminal = {
+  paneKey: string
+  inspect: () => TerminalProcessInspection
+  agents: () => RuntimeWorktreePsSummary['agents']
+}
+
+/** A real Git checkout through the real cleanup runner; the stubbed runtime removal runs
+ * `beforePtyStop`, then stops terminals, then lets Git delete, as the runtime does. */
+export async function runCleanupScenario(args: {
+  branch: string
+  pr: PRInfo
+  worktreeBaseRef?: string
+  beforeRemove?: (removal: {
+    worktreeId: string
+    worktreePath: string
+    runtime: OrcaRuntimeService
+  }) => void
+  terminals?: readonly CleanupScenarioTerminal[]
+  /** Read live, like the terminal: whether a window has the workspace open. */
+  isActive?: () => boolean
+}) {
+  const {
+    repo: baseRepo,
+    worktreeId,
+    worktreePath,
+    prHead
+  } = createRepoWithSquashedFeature(args.branch)
+  const repo: Repo = args.worktreeBaseRef
+    ? { ...baseRepo, worktreeBaseRef: args.worktreeBaseRef }
+    : baseRepo
+  const db = new OrchestrationDb(':memory:')
+  openDbs.push({ close: () => db.close() })
+  seedSettledBotWorker(db, `disp-${args.branch}`, worktreeId)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture provides the summary fields exercised by cleanup.
+  const summary = {
+    workspaceKind: 'git',
+    worktreeId,
+    repoId: repo.id,
+    displayName: args.branch,
+    branch: `refs/heads/${args.branch}`,
+    path: worktreePath,
+    isMainWorktree: false,
+    isPinned: false,
+    isArchived: false,
+    isActive: false,
+    createdAt: OLD_ACTIVITY - 60_000,
+    lastActivityAt: OLD_ACTIVITY,
+    unverifiableTerminalCount: 0,
+    agents: []
+  } as unknown as RuntimeWorktreePsSummary
+  const prData = { ...args.pr, headSha: args.pr.headSha ?? prHead }
+  const store = partialRuntimeStore({
+    getRepos: () => [repo],
+    getWorktreeMeta: () => undefined,
+    getGitHubCache: () => ({
+      pr: { [`${repo.id}::${args.branch}`]: { data: prData, fetchedAt: NOW - 1_000 } },
+      issue: {}
+    })
+  })
+  const scenarioTerminals = args.terminals ?? []
+  const terminalsByPtyId = new Map(
+    scenarioTerminals.map((terminal, index) => [`${worktreeId}@@scenario-${index}`, terminal])
+  )
+  const terminals: RuntimeTerminalSummary[] = [...terminalsByPtyId].map(([ptyId, terminal]) => {
+    const [tabId = '', leafId = ''] = terminal.paneKey.split(':')
+    return {
+      handle: ptyId,
+      ptyId,
+      worktreeId,
+      worktreePath,
+      branch: args.branch,
+      tabId,
+      leafId,
+      title: null,
+      connected: true,
+      writable: true,
+      lastOutputAt: null,
+      preview: '',
+      verdict: 'live'
+    }
+  })
+  let capturedOptions: RemoveManagedWorktreeOptions | undefined
+  let ptysStopped = false
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub exposes only cleanup host methods and delegates deletion to real removeWorktree.
+  const runtime = {
+    getWorktreePs: () =>
+      Promise.resolve({
+        truncated: false,
+        worktrees: [
+          {
+            ...summary,
+            isActive: args.isActive?.() ?? false,
+            agents: scenarioTerminals.flatMap((terminal) => terminal.agents())
+          }
+        ]
+      }),
+    getExistingOrchestrationDb: () => db,
+    listConnectedClientSessions: () => [],
+    registerSubscriptionCleanup: () => {},
+    listTerminals: () =>
+      Promise.resolve({ terminals, totalCount: terminals.length, truncated: false }),
+    getLocalProvider: () => ({
+      listProcesses: () => Promise.resolve([]),
+      inspectProcess: async (ptyId: string) => terminalsByPtyId.get(ptyId)?.inspect()
+    }),
+    workspaceLifecycle: new WorkspaceLifecycleQueue(),
+    removeManagedWorktree: async (
+      _selector: string,
+      options: RemoveManagedWorktreeOptions = {}
+    ) => {
+      capturedOptions = options
+      args.beforeRemove?.({ worktreeId, worktreePath, runtime })
+      await options.beforePtyStop?.()
+      ptysStopped = true
+      return removeWorktree(
+        repo.path,
+        worktreePath,
+        false,
+        options.verifiedMergedBranch ? { verifiedMergedBranch: options.verifiedMergedBranch } : {}
+      )
+    }
+  } as unknown as OrcaRuntimeService
+
+  const [workspace] = await collectWorkspaceCleanupWorkspaces({
+    store,
+    runtime,
+    globalRules: getDefaultWorkspaceCleanupRules(),
+    now: NOW,
+    readPairedFolderChildren: () => Promise.resolve({ complete: true, children: [] })
+  })
+  const [result] = await removeWorkspacesForCleanup({
+    runtime,
+    store,
+    globalRules: getDefaultWorkspaceCleanupRules,
+    now: () => NOW,
+    removals: [{ workspace: workspace!, ref: workspace!.ref, reason: 'bot-workspace' }]
+  })
+  return { repo, worktreePath, prHead, capturedOptions, ptysStopped, outcome: result!.outcome }
+}

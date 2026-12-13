@@ -146,17 +146,21 @@ export function projectWorkerAttentionInput(
   }
 }
 
+export function projectWorkerAttentionInputs(
+  inputs: ReadonlyMap<string, WorkerAttentionInput>,
+  authorityNow: number
+): Map<string, WorkerAttentionFacts> {
+  return new Map(
+    [...inputs].map(([id, input]) => [id, projectWorkerAttentionInput(input, authorityNow)])
+  )
+}
+
 export function getWorkerAttentionFactsForDispatches(
   this: OrchestrationDb,
   dispatchIds: readonly string[],
   authorityNow: number
 ): Map<string, WorkerAttentionFacts> {
-  return new Map(
-    [...readWorkerAttentionInputs(this, dispatchIds)].map(([id, input]) => [
-      id,
-      projectWorkerAttentionInput(input, authorityNow)
-    ])
-  )
+  return projectWorkerAttentionInputs(readWorkerAttentionInputs(this, dispatchIds), authorityNow)
 }
 
 export function getWorkerAttentionFacts(

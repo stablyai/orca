@@ -65,7 +65,7 @@ export function wslHostLaunchSkip(
   if (record.connectOnLaunch === false) {
     return 'opted-out'
   }
-  // Turned off in Settings → Experimental: the row disables Connect, so launch connects nothing.
+  // Turned off in Settings → Remote Orca servers: the row disables Connect, so launch connects nothing.
   if (!port.deps.isEnabled() || !port.mayWake(record)) {
     return 'gated'
   }
@@ -121,7 +121,7 @@ export async function connectWslHostsAtLaunch(port: WslHostLaunchPort): Promise<
 
 type DeferLaunchConnect = (record: WslHostDeploymentRecord) => void
 
-/** Waits for a confirmed-running read; cancelled once the host reaches Ready any other way. */
+/** Waits for a confirmed-running read; cancelled once the host reaches Ready any other way, or is removed. */
 function launchDeferrals(port: WslHostLaunchPort): DeferLaunchConnect {
   const cancels = new Map<string, () => void>()
   let unsubscribe: (() => void) | null = null
@@ -141,6 +141,19 @@ function launchDeferrals(port: WslHostLaunchPort): DeferLaunchConnect {
         if (port.status(id)?.state === 'ready') {
           settle(id)
         }
+      }
+      // Removed: its record is gone. No status alone isn't removal; an unreadable launch publishes none.
+      if ([...cancels.keys()].some((id) => !port.status(id))) {
+        void port
+          .records()
+          .then((records) => {
+            for (const id of cancels.keys()) {
+              if (!records.some((record) => record.environmentId === id)) {
+                settle(id)
+              }
+            }
+          })
+          .catch(() => {})
       }
     })
     const deferUntilRunning = port.deps.deferUntilRunning ?? deferUntilWslDistroRunning

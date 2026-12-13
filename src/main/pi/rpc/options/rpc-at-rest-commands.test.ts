@@ -121,6 +121,30 @@ describe('PiAtRestCommandCatalog', () => {
     expect(await settled).toBeUndefined()
   })
 
+  it('does not accrue failure backoff when passive reads outlive the scan timeout', async () => {
+    vi.useFakeTimers()
+    try {
+      const { catalog, launches } = rig()
+      const record = piRecord()
+      for (let i = 0; i < 4; i++) {
+        expect(catalog.read(record)).toBeUndefined()
+        await vi.advanceTimersByTimeAsync(25_000)
+      }
+      expect(launches).toHaveLength(0)
+      expect(catalog.snapshot(record)).toEqual({
+        commands: undefined,
+        commandsPending: false,
+        retryableFailure: false
+      })
+      const commands = await catalog.settled(record, 5_000, true)
+      expect(commands?.map((command) => command.name)).toEqual(['picker-probe'])
+      expect(launches).toHaveLength(1)
+      await catalog.closeAll()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('yields to the live catalog once the session is open', async () => {
     const { catalog } = rig()
     const record = piRecord()

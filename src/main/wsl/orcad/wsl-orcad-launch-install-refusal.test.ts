@@ -95,3 +95,19 @@ describe('launch connect install refusal', () => {
     )
   })
 })
+
+describe('Add progress stages', () => {
+  it('never says the distro is starting: an Add reports a real boot before the deploy runs', async () => {
+    const onStage = vi.fn()
+    await expect(
+      deployAndLaunchWslOrcad('Ubuntu', {
+        holder: holder().holder,
+        requireInstalled: true,
+        createTransport: () => transport,
+        readRegistryId: async () => null,
+        onStage
+      })
+    ).rejects.toBeInstanceOf(WslOrcadNotInstalledError)
+    expect(onStage).not.toHaveBeenCalledWith('starting-distro')
+  })
+})

@@ -159,7 +159,10 @@ describe('shell failure recovery invariants', () => {
       flow: cacheAfterReconnect.session.flow,
       manifest: manifest('build-a')
     })
-    expect(sameBuild.effects.map((effect) => effect.kind)).toEqual(['open-generation'])
+    expect(sameBuild.effects.map((effect) => effect.kind)).toEqual([
+      'open-generation',
+      'forget-update-failures'
+    ])
 
     const reopened = reduceMobileWebShellSession(sameBuild.session, {
       type: 'activated',
@@ -272,10 +275,13 @@ describe('shell failure recovery invariants', () => {
       flow: cache2.session.flow,
       manifest: manifest('build-a')
     })
-    expect(sameAgain.effects.map((effect) => effect.kind)).toEqual(['open-generation'])
+    expect(sameAgain.effects.map((effect) => effect.kind)).toEqual([
+      'open-generation',
+      'forget-update-failures'
+    ])
   })
 
-  it('prevents infinite generation-unreadable redownloads on a freshly downloaded build while keeping one auto-refetch for old cache', () => {
+  it('allows one post-activation cache repair on generation-unreadable even after download, then prevents infinite redownloads', () => {
     // Old cached build gets one auto-refetch on generation-unreadable.
     const fromCache = activateFromCache('build-a')
     const autoRefetch = reduceMobileWebShellSession(fromCache, {
@@ -284,9 +290,40 @@ describe('shell failure recovery invariants', () => {
     })
     expect(autoRefetch.effects).toEqual([{ kind: 'delete-cache' }, { kind: 'open-cache' }])
 
-    // Freshly downloaded build stops instead of auto-refetching, and Retry never redownloads the same buildId.
+    // Freshly downloaded build also gets one cache-repair refetch if local files become unreadable post-activation.
     const fromDownload = activateFromDownload('build-a')
-    const failed = reduceMobileWebShellSession(fromDownload, {
+    const repaired = reduceMobileWebShellSession(fromDownload, {
+      type: 'shell-failed',
+      reason: 'generation-unreadable'
+    })
+    expect(repaired.effects).toEqual([{ kind: 'delete-cache' }, { kind: 'open-cache' }])
+    expect(repaired.session.repairedGenerationBuildId).toBe('build-a')
+
+    // Complete the repair download; if build-a still fails with generation-unreadable, stop without looping.
+    const afterCacheClear = reduceMobileWebShellSession(repaired.session, {
+      type: 'cache-read',
+      flow: repaired.session.flow,
+      generation: null
+    })
+    const repairManifest = reduceMobileWebShellSession(afterCacheClear.session, {
+      type: 'manifest-read',
+      flow: afterCacheClear.session.flow,
+      manifest: manifest('build-a')
+    })
+    const repairStaged = reduceMobileWebShellSession(repairManifest.session, {
+      type: 'download-staged',
+      flow: repairManifest.session.flow
+    })
+    const repairActivated = reduceMobileWebShellSession(repairStaged.session, {
+      type: 'activated',
+      flow: repairStaged.session.flow,
+      generationDirectory: cached('build-a').directory,
+      sessionId: 'session-2',
+      buildId: 'build-a',
+      totalBytes: 5_400_000,
+      elapsedMs: 900
+    })
+    const failed = reduceMobileWebShellSession(repairActivated.session, {
       type: 'shell-failed',
       reason: 'generation-unreadable'
     })
@@ -294,10 +331,11 @@ describe('shell failure recovery invariants', () => {
     expect(failed.session.state).toEqual({
       kind: 'failed',
       reason: 'generation-unreadable',
-      retriedOnce: false,
+      retriedOnce: true,
       buildId: 'build-a'
     })
 
+    // Subsequent Retry on the already-repaired build does not redownload infinitely; it reopens and surfaces sameBuildFailed.
     const retry = reduceMobileWebShellSession(failed.session, { type: 'retry-pressed' })
     expect(retry.effects).toEqual([{ kind: 'open-cache' }])
     const cache = reduceMobileWebShellSession(retry.session, {
@@ -310,12 +348,15 @@ describe('shell failure recovery invariants', () => {
       flow: cache.session.flow,
       manifest: manifest('build-a')
     })
-    expect(same.effects.map((effect) => effect.kind)).toEqual(['open-generation'])
+    expect(same.effects.map((effect) => effect.kind)).toEqual([
+      'open-generation',
+      'forget-update-failures'
+    ])
     const reopened = reduceMobileWebShellSession(same.session, {
       type: 'activated',
       flow: same.session.flow,
       generationDirectory: cached('build-a').directory,
-      sessionId: 'session-2',
+      sessionId: 'session-3',
       buildId: 'build-a',
       totalBytes: 5_400_000,
       elapsedMs: 25
@@ -332,6 +373,42 @@ describe('shell failure recovery invariants', () => {
       buildId: 'build-a',
       sameBuildFailed: true
     })
+
+    // If generation-unreadable occurred while gates were absent (no auto-refetch), an offline Retry must not burn repair budget;
+    // the subsequent online Retry performs that one cache repair when delete-cache is actually emitted.
+    const offlineFailed = reduceMobileWebShellSession(
+      { ...fromDownload, gates: null },
+      { type: 'shell-failed', reason: 'generation-unreadable' }
+    )
+    expect(offlineFailed.effects).toEqual([])
+    const offlineRetry = reduceMobileWebShellSession(
+      { ...offlineFailed.session, gates: gates({ reachability: 'unreachable', retrying: false }) },
+      { type: 'retry-pressed' }
+    )
+    expect(offlineRetry.session.repairedGenerationBuildId).toBeNull()
+    const offlineCache = reduceMobileWebShellSession(offlineRetry.session, {
+      type: 'cache-read',
+      flow: offlineRetry.session.flow,
+      generation: cached('build-a')
+    })
+    expect(offlineCache.session.repairedGenerationBuildId).toBeNull()
+    const retryOnline = reduceMobileWebShellSession(
+      { ...offlineFailed.session, gates: gates() },
+      { type: 'retry-pressed' }
+    )
+    expect(retryOnline.session.repairedGenerationBuildId).toBeNull()
+    const retryCache = reduceMobileWebShellSession(retryOnline.session, {
+      type: 'cache-read',
+      flow: retryOnline.session.flow,
+      generation: cached('build-a')
+    })
+    const retryRepair = reduceMobileWebShellSession(retryCache.session, {
+      type: 'manifest-read',
+      flow: retryCache.session.flow,
+      manifest: manifest('build-a')
+    })
+    expect(retryRepair.effects).toEqual([{ kind: 'delete-cache' }, { kind: 'download' }])
+    expect(retryRepair.session.repairedGenerationBuildId).toBe('build-a')
   })
 
   it('preserves page-fault details and deadline causes, and clears sameBuildReopened once a retry paints', () => {

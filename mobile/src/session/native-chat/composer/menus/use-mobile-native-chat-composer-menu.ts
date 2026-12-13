@@ -197,7 +197,7 @@ export function useMobileNativeChatComposerMenu(input: {
   }, [onSlashMenuDemand, slashOpen])
 
   const pick = (row: ComposerMenuRow): void => {
-    if (autocomplete.mode === 'none') {
+    if (autocomplete.mode === 'none' || (row.kind === 'skill' && row.unavailableReason)) {
       return
     }
     if (row.kind === 'command' && input.refuseCommand?.(row.token)) {
@@ -291,6 +291,15 @@ export function useMobileNativeChatComposerMenu(input: {
     input.focusField()
   }
 
+  const acceptSuggestion = (suggestion: string): void => {
+    const clean = input.stripFieldEdit?.('', suggestion) ?? suggestion
+    if (clean !== '') {
+      onFieldChange(clean)
+      placeCaret(clean.length)
+    }
+    input.focusField()
+  }
+
   return {
     onFieldChange,
     /** This chat's own commands, which the + sheet reads for /compact and /goal. */
@@ -298,9 +307,17 @@ export function useMobileNativeChatComposerMenu(input: {
     skillToken,
     skillCount: skillTokens.size,
     rows,
+    submit: () => {
+      const row = rows.find((item) => !(item.kind === 'skill' && item.unavailableReason))
+      if (row) {
+        pick(row)
+      }
+      return rows.length > 0
+    },
     pick,
     openSlashMenu,
     openFileMenu,
+    acceptSuggestion,
     openBotChats: (row: Extract<ComposerMenuRow, { kind: 'bot' }>) => {
       botMenu.openChats(row, mention)
       input.focusField()

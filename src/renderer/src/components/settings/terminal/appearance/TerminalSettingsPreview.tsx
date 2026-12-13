@@ -102,6 +102,8 @@ export function TerminalSettingsPreview({
       settings.terminalThemeLight,
       settings.terminalCustomThemes,
       settings.terminalUseSeparateLightTheme,
+      settings.terminalDividerColorDark,
+      settings.terminalDividerColorLight,
       settings.terminalColorOverrides,
       settings.terminalColorOverridesLight,
       systemPrefersDark,
@@ -121,6 +123,7 @@ export function TerminalSettingsPreview({
     [appearance, visualSettings.terminalBackgroundOpacity, visualSettings.terminalCursorOpacity]
   )
 
+  const dividerThicknessPx = clampNumber(settings.terminalDividerThicknessPx, 1, 32)
   const inactivePaneOpacity = clampNumber(visualSettings.terminalInactivePaneOpacity, 0, 1)
   const paneBackground = composedTheme?.background ?? '#000'
 
@@ -135,6 +138,7 @@ export function TerminalSettingsPreview({
     )
     skipInitialOptionMutationRef.current = true
     skipInitialThemeRewriteRef.current = true
+    Terminal.strings.promptLabel = t('terminal.inputAriaLabel', 'Terminal input')
     // Use DOM rendering to spare scarce WebGL contexts; disableStdin reaches xterm’s internal textarea when wrapper attributes cannot.
     const terminal = new Terminal({
       ...buildDefaultTerminalOptions(),
@@ -173,6 +177,12 @@ export function TerminalSettingsPreview({
     // Mount once; later changes flow through option-mutation effects.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    const promptLabel = t('terminal.inputAriaLabel', 'Terminal input')
+    Terminal.strings.promptLabel = promptLabel
+    terminalRef.current?.textarea?.setAttribute('aria-label', promptLabel)
+  }, [t])
 
   // Mutate options for normal xterm repaint; pinned rows/cols need no refit.
   useEffect(() => {
@@ -307,17 +317,18 @@ export function TerminalSettingsPreview({
         </div>
       </CardHeader>
       <CardContent className="px-4 pb-4">
-        {/* The stub pane shows inactive-pane opacity across a muted card gap, visible on white themes too. */}
+        {/* The stub pane shows inactive-pane opacity across the split divider, at the divider settings. */}
         <div className="flex h-[300px] flex-col overflow-hidden rounded-md border border-border/50">
-          <div
-            className="flex min-h-0 flex-1 gap-pane-card-gap overflow-hidden bg-muted"
-            aria-hidden="true"
-          >
+          <div className="flex min-h-0 flex-1 overflow-hidden" aria-hidden="true">
             <div
               ref={containerRef}
               className="min-w-0 flex-1 overflow-hidden p-2"
               style={{ backgroundColor: paneBackground }}
               tabIndex={-1}
+            />
+            <div
+              className="shrink-0"
+              style={{ width: `${dividerThicknessPx}px`, backgroundColor: appearance.dividerColor }}
             />
             <div
               className="shrink-0"
