@@ -47,7 +47,7 @@ export function useWorktreeAgentRows(
     () => (active ? selectRows(store.getState()) : EMPTY_AGENT_ROWS),
     [active, selectRows, store]
   )
-  const rows = useAgentPresentation(`list\0${worktreeId}`, getRows, active)
+  const rows = useAgentPresentation(`list\0${worktreeId}`, getRows, active && !hostId)
   // Host attribution also reads layouts, PTYs and ownership the workspace channel does not carry.
   const hostRows = useSyncExternalStore(
     active && hostId ? store.subscribe : subscribeToNothing,

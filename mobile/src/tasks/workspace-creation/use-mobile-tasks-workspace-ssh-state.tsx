@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import type { WorkspaceSparseActionsModel } from './use-mobile-tasks-workspace-sparse-actions'
 import { taskRepoClient } from '../repositories/task-repo-host-routing'
 import { getDefaultSetupDecision } from '../../../../src/shared/workspace-setup/hooks/orca-hook-setup-config'
@@ -70,7 +71,13 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
       setWorkspaceSshState({
         targetId: workspaceCreateTargetConnectionId,
         status: 'error',
-        error: err instanceof Error ? err.message : 'Failed to connect to SSH repository.',
+        error:
+          err instanceof Error
+            ? err.message
+            : translate(
+                'newWorkspace.errors.sshConnectFailed',
+                'Failed to connect to SSH repository.'
+              ),
         reconnectAttempt: 0
       })
     } finally {
@@ -95,7 +102,13 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
         setWorkspaceSshState(state)
       }
       if (state?.status !== 'connected') {
-        throw new Error(`Connect ${repo.displayName} before creating a workspace.`)
+        throw new Error(
+          translate(
+            'newWorkspace.errors.connectBeforeCreate',
+            'Connect {{repo}} before creating a workspace.',
+            { repo: repo.displayName }
+          )
+        )
       }
     },
     [client, tasksSupported, workspaceSshState]

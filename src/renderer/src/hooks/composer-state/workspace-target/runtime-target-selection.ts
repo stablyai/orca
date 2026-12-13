@@ -32,6 +32,7 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
   const {
     actionableHostIds,
     activeRepoId,
+    defaultWorktreeHostId,
     eligibleRepos,
     hostOptions,
     initialEphemeralVmRecipeId,
@@ -118,10 +119,13 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
           pendingInitialWorkspaceTarget?.hostId ??
           (selectedProjectHostSetupOverrideId ? selectedProjectHostSetupOverrideHostId : null),
         focusedHostScope: workspaceHostScope,
+        // Retarget to default host only while unseeded; an already-chosen repo/override stays stable.
+        preferredHostId: requestedRepoId ? null : defaultWorktreeHostId,
         actionableHostIds
       }),
     [
       actionableHostIds,
+      defaultWorktreeHostId,
       eligibleRepos,
       pendingInitialWorkspaceTarget,
       projectHostSetups,

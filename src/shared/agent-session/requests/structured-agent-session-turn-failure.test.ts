@@ -31,4 +31,17 @@ it('names the provider detail once, whether or not the sentence already quotes i
       })
     )
   ).toBe("Codex couldn't start: boot failed: NOTION_TOKEN=[redacted]")
+  expect(
+    line(
+      agentSessionFailureFact('startFailed', {
+        failedMcpServer: 'feishu-docs',
+        detail: {
+          text: 'mcp-client(feishu-docs): initial connection or tool synchronization failed',
+          audience: 'log'
+        }
+      })
+    )
+  ).toBe(
+    "The feishu-docs MCP server failed to connect. Reconnect it or remove it. Codex couldn't start: mcp-client(feishu-docs): initial connection or tool synchronization failed"
+  )
 })

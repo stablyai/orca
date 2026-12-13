@@ -144,6 +144,7 @@ export function buildClaudeStatusSwitchGroups(
             id: account.id,
             usageAccountId: usable?.id ?? account.id,
             usableAccountId: usable?.id ?? null,
+            ...(account.runsOnSystemDefault ? { runsOnSystemDefault: true } : {}),
             label: getManagedAccountInlineLabel(account),
             active: selected !== undefined,
             runtimeTarget: target,

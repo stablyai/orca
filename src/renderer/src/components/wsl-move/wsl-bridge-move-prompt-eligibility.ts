@@ -11,6 +11,12 @@ import {
   type WslDriveLegacyGitSetting
 } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
 import { wslMoveCatalogCandidates, wslMoveDistroOfPath } from './wsl-move-scope-rows'
 import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
@@ -27,13 +33,9 @@ export type WslBridgeMovePromptInput = {
     'id' | 'folderPath' | 'connectionId' | 'executionHostId'
   >[]
   settings: WslDriveLegacyGitSetting | null | undefined
-  hostStatuses: readonly Pick<WslHostStatus, 'distro' | 'state'>[]
+  hostStatuses: readonly Pick<WslHostStatus, 'environmentId' | 'distro' | 'state'>[]
   /** Keys (see `wslMoveOrchestratorDistroKey`) of distros whose project the user opened this session. */
   openedDistros: ReadonlySet<string>
-  /** Keys of distros the registry reports as WSL 1: they can't be hosts, so Move… would only fail. */
-  wsl1Distros: ReadonlySet<string>
-  /** Keys of every registered distro after a good registry read; null (unknown) filters nothing. */
-  registeredDistros: ReadonlySet<string> | null
   now: number
 }
 
@@ -89,7 +91,7 @@ export function wslBridgeDistros(catalog: WslBridgeCatalog): Map<string, string>
   return distros
 }
 
-/** The distro's bridge projects a move would take. */
+/** The distro's bridge projects, each row counted, whether or not a move could take it. */
 export function wslBridgeProjectCount(catalog: WslBridgeCatalog, distro: string): number {
   const candidates = wslMoveCatalogCandidates(catalog, distro)
   return (
@@ -98,6 +100,41 @@ export function wslBridgeProjectCount(catalog: WslBridgeCatalog, distro: string)
   )
 }
 
+/**
+ * The distro's bridge projects a move would take. Like the planner, it leaves out a repo whose
+ * folder is already a different project on the distro's host (`hostIds`, as this window lists that
+ * host's rows) or that another project of the move names first: the move never takes those.
+ */
+export function wslBridgeMovableProjectCount(
+  catalog: WslBridgeCatalog,
+  distro: string,
+  hostIds: ReadonlySet<string>
+): number {
+  const candidates = wslMoveCatalogCandidates(catalog, distro)
+  const hostRepos = catalog.repos.filter(
+    (repo) => repo.executionHostId && hostIds.has(repo.executionHostId) && !repo.connectionId
+  )
+  // A repo the host holds under its own id is held, as in the planner: the move takes nothing.
+  const heldIds = new Set(hostRepos.map((repo) => repo.id))
+  const movable = new Set(
+    candidates.repoIds.filter(
+      (id) => !isWslDriveLegacyGitRepo(catalog.settings, id) && !heldIds.has(id)
+    )
+  )
+  const conflicts = wslMoveHostPathConflicts(
+    catalog.repos.filter(
+      (repo) => movable.has(repo.id) && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+    ),
+    hostRepos,
+    distro,
+    []
+  )
+  return (
+    [...movable].filter((id) => !conflicts.has(id)).length + candidates.folderWorkspaceIds.length
+  )
+}
+
+// Before the registry's say (wslBridgeMovePromptsInRegistry), so a registry read never re-walks.
 /** One prompt per distro that is awake, has bridge projects, and has no move state against it. */
 export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridgeMovePrompt[] {
   if (!input.enabled || !input.recordsLoaded) {
@@ -114,20 +151,32 @@ export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridge
     if (!running.has(key) && !input.openedDistros.has(key)) {
       continue
     }
-    // WSL 1 can't be a host, and an unregistered distro is gone: Move… would only fail.
-    if (
-      input.wsl1Distros.has(key) ||
-      (input.registeredDistros && !input.registeredDistros.has(key))
-    ) {
-      continue
-    }
     if (!recordAllowsPrompt(input.records[key], input.now)) {
       continue
     }
-    const projects = wslBridgeProjectCount(input, distro)
+    const hostIds = new Set(
+      input.hostStatuses
+        .filter((status) => wslMoveOrchestratorDistroKey(status.distro) === key)
+        .map((status) => toRuntimeExecutionHostId(status.environmentId))
+    )
+    const projects = wslBridgeMovableProjectCount(input, distro, hostIds)
     if (projects > 0) {
       prompts.push({ distro, projects })
     }
   }
   return prompts
+}
+
+/** The prompts the registry allows: WSL 1 can't be a host, and an unregistered distro is gone. */
+export function wslBridgeMovePromptsInRegistry(
+  prompts: readonly WslBridgeMovePrompt[],
+  registry: { registered: ReadonlySet<string>; wsl1: ReadonlySet<string> } | null
+): readonly WslBridgeMovePrompt[] {
+  if (!registry) {
+    return prompts
+  }
+  return prompts.filter(({ distro }) => {
+    const key = wslMoveOrchestratorDistroKey(distro)
+    return registry.registered.has(key) && !registry.wsl1.has(key)
+  })
 }

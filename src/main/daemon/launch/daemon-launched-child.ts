@@ -38,8 +38,8 @@ export type LaunchedDaemonChild = {
 export async function launchDaemonChild(
   options: DaemonChildSpawnOptions
 ): Promise<LaunchedDaemonChild> {
-  // Probe once: the synchronous systemd-run spawn need not repeat for AppImage fallbacks.
-  const scopeSupported = isDurableDaemonScopeSupported()
+  // Probe once: the systemd-run check need not repeat for AppImage fallbacks.
+  const scopeSupported = await isDurableDaemonScopeSupported()
   const appImageRungs = [
     ...(options.extractedGeneration
       ? [{ from: 'the extracted AppImage copy', options: { ...options, appImage: undefined } }]

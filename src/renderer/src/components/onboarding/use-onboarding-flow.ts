@@ -28,6 +28,7 @@ import {
 import { useOnboardingIntegrationsAutoAdvance } from './use-onboarding-integrations-auto-advance'
 import { useOnboardingFlowActions } from './use-onboarding-flow-actions'
 import { useOnboardingFlowTelemetry } from './use-onboarding-flow-telemetry'
+import { appStoreActions } from '@/store/actions'
 
 export function useOnboardingFlow(
   onboarding: OnboardingState,
@@ -35,17 +36,17 @@ export function useOnboardingFlow(
 ) {
   const settings = useAppStore((s) => s.settings)
   const { isTreatment, waitingForSettings, canNavigate } = useOnboardingSettingsGate(settings)
-  const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
   const isDetectingAgents = useAppStore((s) => s.isDetectingAgents || s.isRefreshingAgents)
   const pathSource = useAppStore((s) => s.pathSource)
   const pathFailureReason = useAppStore((s) => s.pathFailureReason)
-  const openModal = useAppStore((s) => s.openModal)
+  const openModal = appStoreActions.openModal
   const selectedWorkspaceId = useAppStore(selectOnboardingWorkspaceId)
   const preflightStatus = useAppStore((s) => s.preflightStatus)
   const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
   const preflightStatusLoading = useAppStore((s) => s.preflightStatusLoading)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const linearStatus = useAppStore((s) => s.linearStatus)
   const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
   // Why: renderToStaticMarkup uses Zustand's initial snapshot; the sync read keeps tests and the first client render aligned.
@@ -220,7 +221,8 @@ export function useOnboardingFlow(
     preflightStatus,
     preflightStatusLoading,
     linearStatus,
-    linearStatusChecked
+    linearStatusChecked,
+    waitingForSettings
   })
 
   // Why: auto-pick only on first mount; otherwise re-running would clobber/race the user's own agent selection.
@@ -293,7 +295,7 @@ export function useOnboardingFlow(
     isTreatment,
     waitingForSettings,
     canNavigate,
-    updateSettings: useAppStore((s) => s.updateSettings),
+    updateSettings: appStoreActions.updateSettings,
     stepIndex,
     progressSteps,
     progressStepIndex,

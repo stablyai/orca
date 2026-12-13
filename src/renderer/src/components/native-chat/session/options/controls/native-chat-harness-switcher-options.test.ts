@@ -131,4 +131,19 @@ describe('buildHarnessSwitcherChatEntries', () => {
     const active = result[0]
     expect(active?.catalog).toBe(launcherEntry.catalog)
   })
+
+  it('gives the running agent the chat surface when the host roster has no ready row for it', () => {
+    const unavailableCursor: AgentPickerEntry = {
+      agent: 'cursor',
+      label: 'Cursor',
+      rows: [{ kind: 'chat-unavailable', agent: 'cursor', reason: 'check-failed' }],
+      surfaces: [],
+      defaultSurface: 'chat',
+      terminal: {},
+      structured: {},
+      catalog: { origin: 'unknown' }
+    }
+    const [running] = buildHarnessSwitcherChatEntries([unavailableCursor], 'cursor', 'cursor')
+    expect(running?.surfaces).toContain('chat')
+  })
 })

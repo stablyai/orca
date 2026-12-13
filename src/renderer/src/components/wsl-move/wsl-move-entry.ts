@@ -3,6 +3,7 @@
  * offered only where WSL hosts are: the internal gate open (the preload omits the API otherwise)
  * and the WSL hosts switch on. Main refuses every call with the gate closed regardless.
  */
+import { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import {
   getRepoExecutionHostId,
@@ -11,15 +12,24 @@ import {
 import { wslHostMovableDistroOfPath } from '../../../../shared/file-access/wsl-paths'
 import { wslMappedDrivePathToShare } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import {
   useWslHostsAcceptNewWork,
   useWslHostServerFilesMissing
 } from '../../runtime/hosts/wsl/use-wsl-hosts-enabled'
-import { useWslMappedDriveShare } from './wsl-mapped-drive-share-store'
+import {
+  useWslMappedDriveShare,
+  useWslMappedDriveShares,
+  wslMappedDriveLetterOf
+} from './wsl-mapped-drive-share-store'
 import { openWslMoveDialog } from './wsl-move-dialog-store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { findWslHostForDistro, wslMoveCatalogCandidates } from './wsl-move-scope-rows'
+import {
+  findWslHostForDistro,
+  wslMoveCatalogCandidates,
+  wslMoveLocalProjectPaths
+} from './wsl-move-scope-rows'
 
 /** `only`: the projects that start checked; absent, every project of the distro does. */
 export function openWslMoveDialogFor(
@@ -56,7 +66,16 @@ export function useWslMoveTargetForPath(
   const serverFilesMissing = useWslHostServerFilesMissing()
   const environments = useAppStore((s) => s.runtimeEnvironments)
   const offered = enabled && !serverFilesMissing && isLocal && path ? path : null
-  const share = useWslMappedDriveShare(offered)
+  // Only a drive that could map into a registered host's distro is asked about: with no WSL host,
+  // or on C:, a right-click sends main nothing (main's answer may run a drive classifier).
+  const askDrive =
+    offered &&
+    wslMappedDriveLetterOf(offered) !== 'C' &&
+    typeof window.api?.wslDriveProject?.mappedDrives === 'function' &&
+    environments.some(isWslHostRuntimeEnvironment)
+      ? offered
+      : null
+  const share = useWslMappedDriveShare(askDrive)
   return offered ? wslMoveTargetOfPath(offered, share, environments) : null
 }
 
@@ -88,4 +107,32 @@ export function useWslMoveTargetForRepo(
     repo?.path,
     !!repo && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
   )
+}
+
+/**
+ * How many local projects open this distro's files from Windows, as main's whole-distro preview
+ * counts them: `\\wsl.localhost` paths, and drive-letter paths whose drive maps into the distro.
+ * Reads the catalog and the stored drive answers only; never touches the distro.
+ */
+export function useWslMoveCandidateCount(distro: string): number {
+  const repos = useAppStore((s) => s.repos)
+  const folders = useAppStore(selectFolderWorkspaces)
+  const paths = useMemo(() => wslMoveLocalProjectPaths({ repos, folders }), [repos, folders])
+  const letters = useMemo(
+    () =>
+      [...new Set(paths.map(wslMappedDriveLetterOf))].filter(
+        (letter): letter is string => letter !== null
+      ),
+    [paths]
+  )
+  const shares = useWslMappedDriveShares(letters)
+  return useMemo(() => {
+    const wanted = distro.toLowerCase()
+    return paths.filter((path) => {
+      const letter = wslMappedDriveLetterOf(path)
+      const share = letter ? shares.get(letter) : null
+      const sharePath = letter && share ? wslMappedDrivePathToShare(path, { letter, share }) : null
+      return wslHostMovableDistroOfPath(sharePath ?? path)?.toLowerCase() === wanted
+    }).length
+  }, [paths, shares, distro])
 }

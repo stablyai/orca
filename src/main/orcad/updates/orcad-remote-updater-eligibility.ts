@@ -9,7 +9,12 @@ import {
   parseOrcadServerTarballManifest,
   type OrcadPendingActivationIntent
 } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+import type {
+  RemoteServerUpdateInstallOptions,
+  RemoteServerUpdateInstallResult,
+  RemoteServerUpdaterSnapshot
+} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
 import type { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import {
   durableWriteTempPath,
@@ -108,6 +113,25 @@ export async function classifyStandaloneOrcadInstall(
   return 'none'
 }
 
+export type OrcadRemoteUpdaterController = {
+  getSnapshot: (runtimeId: string) => RemoteServerUpdaterSnapshot
+  check: (runtimeId: string, options?: UpdateCheckOptions) => RemoteServerUpdaterSnapshot
+  download: (runtimeId: string) => RemoteServerUpdaterSnapshot
+  install: (
+    runtimeId: string,
+    options?: RemoteServerUpdateInstallOptions
+  ) => Promise<RemoteServerUpdateInstallResult>
+  close: () => Promise<void>
+}
+
+export function requireOrcadUpdatePin(version: string | undefined): string {
+  const pin = version?.trim()
+  if (!pin) {
+    throw new Error('remote_update_manual_required')
+  }
+  return pin
+}
+
 export type OrcadRemoteUpdaterSetupOptions = {
   userDataPath: string
   installRoot: string
@@ -122,6 +146,7 @@ export type OrcadRemoteUpdaterSetupOptions = {
   collectTerminalCensus?: () => Promise<OrcadTerminalCensus>
   listDaemonGenerations?: typeof listLiveDaemonGenerations
   writeIntent?: typeof writePendingOrcadActivationIntent
+  fetch?: (input: string, init?: RequestInit) => Promise<Response>
   /** Lets the install reply leave before the stop begins. */
   shutdownDelayMs?: number
 }

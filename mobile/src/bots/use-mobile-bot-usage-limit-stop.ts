@@ -14,7 +14,7 @@ export function useMobileBotUsageLimitStop(
   pairedHostId: string | null,
   workspaceIds: readonly string[],
   now: number
-): NamedUsageLimitStop | null {
+): (NamedUsageLimitStop & { workspaceId: string }) | null {
   const clients = useRpcClientContext()
   const client = pairedHostId
     ? clients.getAllClients().find((entry) => entry.hostId === pairedHostId)?.client
@@ -38,7 +38,7 @@ export function useMobileBotUsageLimitStop(
     if (!key) {
       return null
     }
-    const stop: NamedUsageLimitStop = JSON.parse(key)
+    const stop: NamedUsageLimitStop & { workspaceId: string } = JSON.parse(key)
     return stop
   }, [key])
 }

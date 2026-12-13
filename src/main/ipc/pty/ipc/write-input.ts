@@ -241,7 +241,11 @@ export function createPtyWriteInput(deps: {
         args.inputKind === 'driving' &&
         ptyOwnership.get(args.id) === LOCAL_EXECUTION_HOST_ID
       ) {
-        runtime?.observeClaudeTerminalEvidence?.(args.id, { kind: 'input', data: args.data })
+        runtime?.observeClaudeTerminalEvidence?.(args.id, {
+          kind: 'input',
+          data: args.data,
+          fromUser: true
+        })
       }
       return accepted
     }

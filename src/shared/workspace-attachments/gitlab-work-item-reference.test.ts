@@ -73,4 +73,15 @@ describe('GitLab work item reference URLs', () => {
     )
     expect(() => parseWorkspaceReferenceUrl(`${project}/-/merge_requests/incident/1980`)).toThrow()
   })
+
+  it('rejects non-HTTP(S) schemes and non-positive or unsafe iids', () => {
+    for (const url of [
+      'ftp://gitlab.example.com/group/sub/project/-/issues/1980',
+      `${project}/-/issues/0`,
+      `${project}/-/merge_requests/0`,
+      `${project}/-/work_items/99999999999999999999`
+    ]) {
+      expect(parseGitLabIssueOrMRLink(url)).toBeNull()
+    }
+  })
 })
