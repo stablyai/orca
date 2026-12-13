@@ -51,6 +51,8 @@ const PRIVATE_DIRECTORIES = new Set([
 ])
 
 export const HISTORY_DIRECTORIES = new Set(['sessions', 'archived_sessions'])
+// A symlinked memories root makes Codex abort its memory pipeline (per-home state upstream).
+const MEMORY_DIRECTORIES = /^memories(?:_v\d+)?$/
 // Linked before any history, so a home never writes shared rollouts under private locks.
 // Present from the first unlinked folder until the databases moved aside, so a retry finishes.
 export const UNSHARE_PENDING = '.orca-unshare-pending'
@@ -58,12 +60,13 @@ export const UNSHARE_PENDING = '.orca-unshare-pending'
 export function isSharedDirectoryName(name: string): boolean {
   return (
     !PRIVATE_DIRECTORIES.has(name) &&
+    !MEMORY_DIRECTORIES.test(name) &&
     !name.startsWith('.orca') &&
     !name.endsWith(MERGE_PENDING_SUFFIX)
   )
 }
 
-/** Every folder of the store or the home is shared; files (login, config, prompt recall) stay. */
+/** Every folder of the store or the home is shared; files (login, config, prompt recall) and memories stay. */
 export async function sharedDirectoryNames(
   storeHome: string,
   accountHome: string
@@ -176,7 +179,11 @@ export async function isCodexAccountHistoryCleanlyLinked(
 
   const directoriesToCheck = new Set([WRITER_LOCKS, ...STORE_DIRECTORIES])
   for (const entry of [...storeEntries, ...accountEntries]) {
-    if (entry.isDirectory() && isSharedDirectoryName(entry.name)) {
+    if (
+      entry.isDirectory() &&
+      isSharedDirectoryName(entry.name) &&
+      !MEMORY_DIRECTORIES.test(entry.name)
+    ) {
       directoriesToCheck.add(entry.name)
     }
   }

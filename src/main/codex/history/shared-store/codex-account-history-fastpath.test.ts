@@ -105,12 +105,12 @@ describe('shareCodexAccountHistory fast-path', () => {
       `sqlite_home = ${JSON.stringify(f.store)}`
     )
 
-    // Case 3: new shared directory created in store -> linked into account on next pass.
-    mkdirSync(join(f.store, 'memories'), { recursive: true })
-    writeFileSync(join(f.store, 'memories', 'note.md'), 'shared\n')
+    // Case 3: a new non-memory directory created in store -> linked into account on next pass.
+    mkdirSync(join(f.store, 'history-extras'), { recursive: true })
+    writeFileSync(join(f.store, 'history-extras', 'note.md'), 'shared\n')
     expect(await f.share()).toBe('shared')
-    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(true)
-    expect(realpathSync(join(f.account, 'memories'))).toBe(join(f.store, 'memories'))
+    expect(lstatSync(join(f.account, 'history-extras')).isSymbolicLink()).toBe(true)
+    expect(realpathSync(join(f.account, 'history-extras'))).toBe(join(f.store, 'history-extras'))
   })
 
   it('does not bypass when archived_sessions or thread-writer-locks are not linked to storeHome', async () => {

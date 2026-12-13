@@ -226,6 +226,8 @@ export async function unshareCodexAccountHistory(args: {
       !isSharedDirectoryName(entry.name) ||
       // Lock folders stay shared: swapping them could split a live writer's namespace.
       entry.name.endsWith('-locks') ||
+      // An older build's memories link keeps working; Codex rejects a fresh symlinked root.
+      /^memories(?:_v\d+)?$/.test(entry.name) ||
       !(await isLinkedDirectory(link, join(args.storeHome, entry.name)))
     ) {
       continue

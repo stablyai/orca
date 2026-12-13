@@ -7,6 +7,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -90,7 +91,7 @@ afterEach(() => {
 })
 
 describe('shareCodexAccountHistory', () => {
-  it('links history into the store, keeps the store copy of a conflict and the login private', async () => {
+  it('links history into the store, keeps the store copy of a conflict and the login and memories private', async () => {
     const f = fixture()
     writeFileSync(join(f.store, 'sessions', DAY, ROLLOUT), 'store version\n')
     writeFileSync(join(f.account, 'sessions', DAY, ROLLOUT), 'account version\n')
@@ -104,8 +105,8 @@ describe('shareCodexAccountHistory', () => {
     expect(await f.share()).toBe('shared')
 
     expect(realpathSync(join(f.account, 'sessions'))).toBe(join(f.store, 'sessions'))
+    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(false)
     expect(readFileSync(join(f.account, 'memories', 'note.md'), 'utf8')).toBe('remember\n')
-    expect(realpathSync(join(f.account, 'memories'))).toBe(join(f.store, 'memories'))
     expect(readFileSync(join(f.store, 'sessions', DAY, ROLLOUT), 'utf8')).toBe('store version\n')
     expect(readFileSync(join(f.store, 'sessions', DAY, OTHER), 'utf8')).toBe('account only\n')
     expect(readFileSync(join(f.account, 'sessions.orca-profile-merge', DAY, ROLLOUT), 'utf8')).toBe(
@@ -118,6 +119,23 @@ describe('shareCodexAccountHistory', () => {
     expect(lstatSync(join(f.account, 'auth.json')).isFile()).toBe(true)
     expect(lstatSync(join(f.account, 'log')).isSymbolicLink()).toBe(false)
     expect(existsSync(join(f.account, 'app-server-control'))).toBe(false)
+  })
+
+  it('leaves an already linked memories folder in place and keeps fresh ones real on the next pass', async () => {
+    const f = fixture()
+    mkdirSync(join(f.account, 'memories'))
+    writeFileSync(join(f.account, 'memories', 'note.md'), 'first pass\n')
+    expect(await f.share()).toBe('shared')
+    // An older build linked memories into the store: sharing keeps it working, deleting nothing.
+    renameSync(join(f.account, 'memories'), join(f.store, 'memories'))
+    symlinkSync(join(f.store, 'memories'), join(f.account, 'memories'), 'junction')
+
+    expect(await f.share()).toBe('shared')
+
+    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(true)
+    expect(readFileSync(join(f.account, 'memories', 'note.md'), 'utf8')).toBe('first pass\n')
+    expect(realpathSync(join(f.account, 'memories'))).toBe(join(f.store, 'memories'))
+    expect(f.warnings).toEqual([])
   })
 
   it('drops a hard-linked duplicate name but still owes the store its index row', async () => {
