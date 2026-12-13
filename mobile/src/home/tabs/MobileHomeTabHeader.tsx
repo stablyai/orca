@@ -1,94 +1,63 @@
-import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native'
-import { NavBar, NavBarTitleButton } from '../../components/nav-bar/NavBar'
-import { PageTitle, useCollapsingTitle } from '../../components/nav-bar/PageTitle'
+import { useCallback, useMemo, useRef, type ReactNode } from 'react'
+import { Animated, Platform, StyleSheet, Text, View } from 'react-native'
+import { NAV_BAR_HEIGHT } from '../../components/nav-bar/NavBar'
+import {
+  NAV_BAR_BUTTON_SIZE,
+  NAV_BAR_ICON_SIZE,
+  NavBarButtonOnSheetContext
+} from '../../components/nav-bar/NavBarButton'
+import { layout, spacing, type } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileHomeTabComputerLine, type HomeTabComputer } from './MobileHomeTabComputer'
 
 export type MobileHomeTabTitleState = ReturnType<typeof useMobileHomeTabTitle>
 
-// ScrollView exposes scrollTo; FlatList exposes scrollToOffset.
-type ScrollableListRef = {
-  scrollTo?: (options: { y?: number; animated?: boolean }) => void
-  scrollToOffset?: (options: { offset: number; animated?: boolean }) => void
-}
+// Scroll distance over which the bottom hairline fades in once the list leaves the top.
+const HAIRLINE_FADE_PX = 12
+// Aligns a trailing NavBarButton's icon edge to the page margin, matching NavBar.
+const TRAILING_EDGE_OFFSET = -(NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
 
-// Whether the page title has slid under the bar; only the bar reads it, so a fold never redraws the list.
-function createFoldStore() {
-  let folded = false
-  const listeners = new Set<() => void>()
-  return {
-    get: () => folded,
-    set(next: boolean) {
-      if (next !== folded) {
-        folded = next
-        for (const listener of listeners) {
-          listener()
-        }
-      }
-    },
-    subscribe(listener: () => void) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    }
-  }
-}
-
-/** A Home tab's fold, as a computer's page: its list's title slides under the bar and the bar's title fades in. */
-export function useMobileHomeTabTitle(options: { refreshable?: boolean } = {}) {
-  const scrollRef = useRef<ScrollableListRef | null>(null)
-  const titleHeight = useRef(0)
-  const [fold] = useState(createFoldStore)
-  const scrollTo = useCallback((offset: number) => {
-    const node = scrollRef.current
-    if (!node) {
-      return
-    }
-    if (typeof node.scrollToOffset === 'function') {
-      node.scrollToOffset({ offset, animated: true })
-    } else if (typeof node.scrollTo === 'function') {
-      node.scrollTo({ y: offset, animated: true })
-    }
-  }, [])
-  const onOffset = useCallback(
-    (offset: number) => fold.set(titleHeight.current > 0 && offset > titleHeight.current / 2),
-    [fold]
+/** Scroll-only hairline state shared by a Home tab's header and its scrollable list. */
+export function useMobileHomeTabTitle() {
+  const scrollY = useRef(new Animated.Value(0)).current
+  const onScroll = useMemo(
+    () =>
+      Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+        useNativeDriver: Platform.OS !== 'web'
+      }),
+    [scrollY]
   )
-  const collapsing = useCollapsingTitle(scrollTo, { onOffset, refreshable: options.refreshable })
-  const { reset, onTitleLayout: measureTitle } = collapsing
+  const dividerOpacity = useMemo(
+    () =>
+      scrollY.interpolate({
+        inputRange: [0, HAIRLINE_FADE_PX],
+        outputRange: [0, 1],
+        extrapolate: 'clamp'
+      }),
+    [scrollY]
+  )
   const ref = useCallback(
-    (node: ScrollableListRef | null) => {
-      scrollRef.current = node
-      // An empty state replaced the list, so nothing sits under the bar any more.
+    (node: unknown) => {
       if (!node) {
-        reset()
-        fold.set(false)
+        scrollY.setValue(0)
       }
     },
-    [fold, reset]
+    [scrollY]
   )
-  const onTitleLayout = useCallback(
-    (event: LayoutChangeEvent) => {
-      measureTitle(event)
-      titleHeight.current = event.nativeEvent.layout.height
-    },
-    [measureTitle]
+  return useMemo(
+    () => ({
+      dividerOpacity,
+      scrollProps: {
+        ref,
+        onScroll,
+        scrollEventThrottle: 16
+      }
+    }),
+    [dividerOpacity, onScroll, ref]
   )
-  return {
-    collapsing,
-    fold,
-    onTitleLayout,
-    scrollProps: {
-      ref,
-      onScroll: collapsing.onScroll,
-      scrollEventThrottle: 16,
-      ...collapsing.touchHandlers
-    }
-  }
 }
 
-/** A Home tab's bar: no back, its buttons trailing, and its title once the page title has scrolled under. */
+/** Single-row Home tab header: left-aligned 22pt title vertically centered with trailing actions. */
 export function MobileHomeTabHeader(props: {
   title: string
   tabTitle: MobileHomeTabTitleState
@@ -96,53 +65,71 @@ export function MobileHomeTabHeader(props: {
   trailing?: ReactNode
   computer?: HomeTabComputer | null
 }) {
-  const { tabTitle, computer } = props
-  // Only a folded bar takes touches on its title: unfolded, the page title's own line is the picker.
-  const folded = useSyncExternalStore(tabTitle.fold.subscribe, tabTitle.fold.get)
+  const styles = useThemedStyles(stylesSheet)
   return (
-    <NavBar
-      grouped
-      title={props.title}
-      subtitle={computer ? computer.label : undefined}
-      center={
-        computer?.choose ? (
-          <View
-            style={styles.centerButton}
-            pointerEvents={folded ? 'auto' : 'none'}
-            accessibilityElementsHidden={!folded}
-            importantForAccessibility={folded ? 'auto' : 'no-hide-descendants'}
-          >
-            <NavBarTitleButton
-              title={props.title}
-              subtitle={computer.label}
-              onPress={computer.choose}
-              accessibilityLabel={computer.accessibilityLabel}
-            />
+    <NavBarButtonOnSheetContext value={true}>
+      <View style={styles.chrome}>
+        <View style={styles.row}>
+          <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+            {props.title}
+          </Text>
+          {props.trailing ? <View style={styles.trailing}>{props.trailing}</View> : null}
+        </View>
+        {props.computer ? (
+          <View style={styles.subtitleRow}>
+            <MobileHomeTabComputerLine computer={props.computer} />
           </View>
-        ) : undefined
-      }
-      trailing={props.trailing}
-      titleOpacity={tabTitle.collapsing.barTitleOpacity}
-      dividerOpacity={tabTitle.collapsing.barDividerOpacity}
-    />
+        ) : null}
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.divider, { opacity: props.tabTitle.dividerOpacity }]}
+        />
+      </View>
+    </NavBarButtonOnSheetContext>
   )
 }
 
-/** The tab's 24 pt title at the top of its list, or above an empty state; the computer it shows under it. */
-export function MobileHomeTabTitle(props: {
-  title: string
-  tabTitle: MobileHomeTabTitleState
-  computer?: HomeTabComputer | null
-}) {
-  return (
-    <PageTitle
-      title={props.title}
-      subtitle={
-        props.computer ? <MobileHomeTabComputerLine computer={props.computer} /> : undefined
-      }
-      onLayout={props.tabTitle.onTitleLayout}
-    />
-  )
-}
-
-const styles = StyleSheet.create({ centerButton: { maxWidth: '100%' } })
+const stylesSheet = themedStyleSheet((colors) => ({
+  chrome: {
+    backgroundColor: colors.groupedPage,
+    paddingTop: spacing.xs,
+    paddingHorizontal: layout.screenInset,
+    paddingBottom: spacing.xsm
+  },
+  row: {
+    height: NAV_BAR_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm
+  },
+  title: {
+    ...type.homeTabTitle,
+    color: colors.textPrimary,
+    flex: 1,
+    minWidth: 0
+  },
+  trailing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flexShrink: 0,
+    marginRight: TRAILING_EDGE_OFFSET
+  },
+  subtitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minWidth: 0,
+    marginTop: -spacing.xs,
+    paddingBottom: spacing.xxs
+  },
+  divider: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.borderSubtle
+  }
+}))
