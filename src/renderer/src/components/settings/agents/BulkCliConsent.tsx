@@ -86,12 +86,12 @@ export function BulkCliConsent({ fleet, labels }: Props) {
             <SelectTrigger size="sm" aria-label={label} title={reason} aria-description={reason}>
               <SelectValue placeholder={placeholder} />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent position="popper" align="end">
               {modes.map((m) => (
                 <SelectItem
                   key={m}
                   value={m}
-                  disabled={loading || (m === 'auto' && !!veto)}
+                  disabled={loading || !value || (m === 'auto' && !!veto)}
                   title={m === 'auto' ? reason : undefined}
                 >
                   {labels[m]}
