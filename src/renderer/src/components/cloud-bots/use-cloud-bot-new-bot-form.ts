@@ -150,7 +150,11 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
         setValuesState((previous) => {
           const picked = result.value.repos.find((entry) => entry.githubRepoId === previous.repoId)
           return picked?.environments.some((env) => env.environmentId === select)
-            ? { ...previous, environmentId: select }
+            ? {
+                ...previous,
+                environmentId: select,
+                extraRepoIds: select === previous.environmentId ? previous.extraRepoIds : []
+              }
             : previous
         })
       }

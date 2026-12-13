@@ -30,6 +30,7 @@ function form(extraRepoIds: number[], publish = DEFAULT_PUBLISH_DRAFT): CloudBot
     setValues: noop,
     pickRepo: noop,
     reload: noop,
+    refresh: noop,
     ready: true,
     reset: noop
   }
