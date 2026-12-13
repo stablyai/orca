@@ -57,6 +57,23 @@ describe('parseResumeInvocations for qwen-code', () => {
   })
 })
 
+describe('parseResumeInvocations for hermes', () => {
+  const uuid = '0b6f3c1e-2d4a-4f8b-9c7e-1a2b3c4d5e6f'
+
+  it.each([
+    [`hermes --resume ${uuid}`, [{ provider: 'hermes', target: uuid }]],
+    [
+      'hermes -r 20251213_101500_a1b2c3',
+      [{ provider: 'hermes', target: '20251213_101500_a1b2c3' }]
+    ],
+    ['hermes -c', [{ provider: 'hermes', target: null }]],
+    ['hermes --resume "release notes"', [{ provider: 'hermes', target: null }]],
+    ['hermes --resume=notes', [{ provider: 'hermes', target: null }]]
+  ])('reads `%s`', (command, expected) => {
+    expect(targets(command)).toEqual(expected)
+  })
+})
+
 describe('parseResumeInvocations for Claude and CodeBuddy --fork-session and --session-id', () => {
   it('treats --fork-session without --session-id as a new conversation', () => {
     expect(targets('claude --resume sess-1 --fork-session')).toEqual([])

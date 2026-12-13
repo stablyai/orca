@@ -23,15 +23,24 @@ import {
 import { deliverHermesInstructions } from '../acp/launch/acp-instructions'
 import { hermesSessionEnvGap, publishHermesSessionToolEnv } from './hermes-session-tool-env'
 
-// Chats and terminals share the profile's session store; `--resume` also takes a session title.
+// ACP chats get UUIDs; CLI, gateway and compression sessions get `YYYYMMDD_HHMMSS_<hex>`, cron `cron_…`.
+const HERMES_SESSION_ID =
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{8}_\d{6}_[0-9a-f]+|cron_\S+)$/i
+
+// Chats and terminals share the profile's session store; `--resume` also takes a session title,
+// which may name any session, so a non-ID value is checked like `--continue`.
 const HERMES_SESSION_HISTORY: StructuredAgentSessionHistory = {
   rowAgents: ['hermes'],
   rowSessionId: (link) => link.handle.nativeId,
-  parseResumeArgs: (args) =>
-    resumeInvocationFromOptions(args, {
+  parseResumeArgs: (args) => {
+    const invocation = resumeInvocationFromOptions(args, {
       targetless: ['-c', '--continue'],
       markers: ['-r', '--resume']
     })
+    return invocation?.target && !HERMES_SESSION_ID.test(invocation.target)
+      ? { target: null }
+      : invocation
+  }
 }
 
 const hermesHome = (homePath: string, env: NodeJS.ProcessEnv) =>
