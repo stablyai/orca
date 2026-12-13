@@ -190,6 +190,7 @@ export function getDefaultUIState(): PersistedUIState {
     statusBarUsageMode: DEFAULT_STATUS_BAR_USAGE_MODE,
     statusBarUsageFormat: { ...DEFAULT_STATUS_BAR_USAGE_FORMAT },
     dismissedUpdateVersion: null,
+    dismissedRemoteUpdateTarget: null,
     dismissedUnexpectedSignoutVersion: null,
     lastUpdateCheckAt: null,
     trustedOrcaHooks: {},

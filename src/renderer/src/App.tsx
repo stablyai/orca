@@ -54,6 +54,7 @@ import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activatio
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
 import { ManagedSignInGate } from './components/orca-profiles/ManagedSignInGate'
 import { useAppStore } from './store'
+import { useFleetInspectionTrigger } from './runtime/hosts/updates/use-fleet-inspection-trigger'
 
 // Local browser pages and the Space window have no event source on paired web clients.
 const desktop = !isWebClientLocation()
@@ -72,6 +73,12 @@ function AppGlobalKeybindings({
 
 function PersistedUIWriter(): null {
   usePersistedUIWriter()
+  return null
+}
+
+// A leaf, so host-status ticks that change the fleet's host set never re-render App.
+function FleetInspectionTrigger(): null {
+  useFleetInspectionTrigger()
   return null
 }
 
@@ -148,6 +155,7 @@ function App(): React.JSX.Element {
       style={layoutStyle}
     >
       <PersistedUIWriter />
+      <FleetInspectionTrigger />
       <TooltipProvider>
         {managedAuthBlocked ? (
           <ManagedSignInGate />

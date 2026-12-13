@@ -196,6 +196,8 @@ export type PersistedUIState = {
   /** User template for footer usage text; empty template keeps the built-in rendering. */
   statusBarUsageFormat?: StatusBarUsageFormat
   dismissedUpdateVersion: string | null
+  /** Fleet target whose behind-servers card was dismissed; older profiles omit it. */
+  dismissedRemoteUpdateTarget?: string | null
   /** Version when the sign-out notice was seen or dismissed; any value suppresses future appearances. */
   dismissedUnexpectedSignoutVersion?: string | null
   lastUpdateCheckAt: number | null

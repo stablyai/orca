@@ -248,17 +248,15 @@ it('checks a re-paired server on the explicit track, and only for its newest pai
 })
 
 it('checks a server once when the check itself publishes its re-pair', async () => {
-  const { store, state, publish, list, getStatus, getVersion } = setup()
+  const { store, state, publish, list, getStatus } = setup()
   store.setState({ setRuntimeEnvironments: publish })
   list.mockResolvedValue(paired(1))
   await state().refreshRemoteServerUpdates()
   getStatus.mockClear()
-  getVersion.mockClear()
 
   list.mockResolvedValue(paired(2))
   await state().refreshRemoteServerUpdates()
   await new Promise((resolve) => setTimeout(resolve))
-  expect(getVersion).toHaveBeenCalledTimes(1)
   expect(getStatus).toHaveBeenCalledTimes(1)
   expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('available')
 })
@@ -327,9 +325,11 @@ it('re-checks a re-paired server on its own store’s track, not on another stor
 })
 
 it('settles a re-paired server’s row when the client version read fails', async () => {
-  const { state, publish, getVersion } = setup()
+  const { store, state, publish, getVersion } = setup()
   publish(paired(1))
   await state().refreshRemoteServerUpdates()
+  // The version is read once and kept, so only a first read can fail.
+  store.setState({ runningAppVersion: null })
   getVersion.mockRejectedValueOnce(new Error('Fixture version unavailable'))
 
   publish(paired(2))

@@ -247,6 +247,9 @@ export type UISlicePersistence = {
   updateUserInitiatedCycle: boolean
   dismissedUpdateVersion: string | null
   dismissUpdate: (versionOverride?: string) => void
+  /** Fleet target whose behind-servers card was dismissed; a newer target shows it again. */
+  dismissedRemoteUpdateTarget: string | null
+  dismissRemoteUpdate: (target: string) => void
   clearDismissedUpdateVersion: () => void
   /** Version when the sign-out notice was seen or dismissed; null = unseen. */
   dismissedUnexpectedSignoutVersion: string | null

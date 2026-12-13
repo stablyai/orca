@@ -207,6 +207,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       _workspaceStatusesDefaultVisualsMigrated: z.boolean().optional(),
       ...ClientUiStatusBarFields,
       dismissedUpdateVersion: NullableString.optional(),
+      dismissedRemoteUpdateTarget: NullableString.optional(),
       dismissedUnexpectedSignoutVersion: NullableString.optional(),
       lastUpdateCheckAt: z.number().finite().nullable().optional(),
       pendingUpdateNudgeId: NullableString.optional(),

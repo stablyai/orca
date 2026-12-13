@@ -11,8 +11,10 @@ import {
 } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
 import { createTransport, ownsEntry, replaceOwnEntry } from './remote-server-update-store-transport'
+import { readFleetTarget, settleFleetInspection } from './fleet-inspection'
 
 const MAX_CONCURRENT_REMOTE_SERVER_UPDATES = 2
+const MAX_CONCURRENT_REMOTE_SERVER_INSPECTIONS = 4
 
 export type RemoteServerUpdateCheck = {
   revision: number
@@ -36,8 +38,10 @@ export type RemoteServerUpdatesSlice = {
   setRemoteServerUpdateDialogOpen: (open: boolean) => void
   /** For servers the catalog just dropped or re-paired: their entries described the old pairing. */
   forgetRemoteServerUpdates: (environmentIds: readonly string[]) => void
+  /** `onlyEnvironmentIds` re-reads just those servers (and any not yet read), keeping the other rows. */
   refreshRemoteServerUpdates: (
-    options?: UpdateCheckOptions
+    options?: UpdateCheckOptions,
+    onlyEnvironmentIds?: readonly string[]
   ) => Promise<RemoteServerUpdateCheck | undefined>
   startRemoteServerUpdates: (
     environmentIds?: readonly string[],
@@ -99,10 +103,12 @@ const createSlice = (
       ...(open ? {} : { remoteServerUpdateCheckOptions: null })
     })),
 
-  refreshRemoteServerUpdates: async (options) => {
+  refreshRemoteServerUpdates: async (options, onlyEnvironmentIds) => {
     if (get().remoteServerUpdatesChecking || get().remoteServerUpdatesRunning) {
       return
     }
+    const fleet = get().pendingFleetInspection
+    let target: string | null = null
     const checkOptions = options
       ? {
           includePrerelease: Boolean(options.includePrerelease),
@@ -138,16 +144,27 @@ const createSlice = (
         })
       )
       set({ remoteServerUpdates: initial })
-      const clientVersion = await window.api.updater.getVersion()
-      await Promise.allSettled(
-        environments.map(async (environment) => {
+      const clientVersion = await readFleetTarget(get, set)
+      target = clientVersion
+      const only = onlyEnvironmentIds && new Set(onlyEnvironmentIds)
+      const inspected = environments.filter(
+        (environment) => !only || only.has(environment.id) || !previous.has(environment.id)
+      )
+      await runRemoteServerUpdateBatch(
+        inspected,
+        MAX_CONCURRENT_REMOTE_SERVER_INSPECTIONS,
+        async (environment) => {
           const own = initial.get(environment.id)!
+          // One server's failed read leaves its row as it was; it never stops the other reads.
           const entry = await inspectRemoteServerUpdate(
             environment,
             clientVersion,
             createTransport(undefined, ownsEntry(get, own)),
             checkOptions
-          )
+          ).catch(() => null)
+          if (!entry) {
+            return
+          }
           const previousEntry = previous.get(environment.id)
           // Only an explicit check or a changed offer/runtime retires a failed update and its error.
           const keepFailure =
@@ -162,7 +179,7 @@ const createSlice = (
             own,
             keepFailure ? { ...entry, phase: 'failed', error: previousEntry.error } : entry
           )
-        })
+        }
       )
       set({
         remoteServerUpdatesLastCheckedAt: Date.now(),
@@ -178,7 +195,7 @@ const createSlice = (
       throw error
     } finally {
       inFlight.runningCheck = undefined
-      set({ remoteServerUpdatesChecking: false })
+      set({ remoteServerUpdatesChecking: false, ...settleFleetInspection(get(), fleet, target) })
       runOwedRecheck(get, set)
     }
   },
@@ -290,8 +307,7 @@ const createSlice = (
       .then(async () => {
         const owned = restarted.filter(([, own]) => ownsEntry(get, own)())
         // Async, so a synchronous throw also rejects into each row's catch.
-        const clientVersion =
-          owned.length > 0 ? (async () => window.api.updater.getVersion())() : undefined
+        const clientVersion = owned.length > 0 ? readFleetTarget(get, set) : undefined
         await Promise.all(
           owned.map(async ([environment, own]) => {
             let next: RemoteServerUpdateEntry
