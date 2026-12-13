@@ -24,12 +24,11 @@ import {
   isRuntimeConnectionChangedError
 } from './runtime-file-mutation-rpc'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { readRuntimeFileContent } from '../reads/runtime-file-read-client'
+import { readWorktreeFileContent } from '../reads/runtime-file-read-client'
 import {
   captureRuntimeEnvironmentRequestRevision,
   getRuntimeEnvironmentRevision
 } from '../../rpc/environment-revisions/runtime-environment-revision'
-import { getRelativePathInsideWorktree } from '../runtime-file-routing'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 
 /** `files.write` params; the guarded method adds `diskPrecondition`. */
@@ -46,20 +45,6 @@ type RemoteFileContext = RuntimeFileOperationArgs & {
   target: RuntimeClientTarget & { kind: 'environment' }
 }
 
-function readRemoteFile(
-  context: RemoteFileContext,
-  filePath: string
-): Promise<{ content: string; isBinary: boolean }> {
-  return readRuntimeFileContent({
-    target: context.target,
-    filePath,
-    relativePath: getRelativePathInsideWorktree(context.worktreePath, filePath) ?? undefined,
-    worktreeId: context.worktreeId ?? undefined,
-    connectionId: context.connectionId,
-    expectedExternalSshTargetId: context.expectedExternalSshTargetId
-  })
-}
-
 async function diskHoldsWrittenContent(
   context: RemoteFileContext,
   filePath: string,
@@ -73,7 +58,7 @@ async function diskHoldsWrittenContent(
     if (!samePairing()) {
       return false
     }
-    const current = await readRemoteFile(context, filePath)
+    const current = await readWorktreeFileContent(context, filePath)
     return (
       samePairing() &&
       !current.isBinary &&
@@ -167,7 +152,7 @@ async function checkDiskPreconditionFromClient(
 ): Promise<FileWriteDiskComparison> {
   let current: { content: string; isBinary: boolean }
   try {
-    current = await readRemoteFile(context, filePath)
+    current = await readWorktreeFileContent(context, filePath)
   } catch (error) {
     return diskConflictFromReadFailure(precondition, error)
   }

@@ -82,7 +82,7 @@ export function removeJsonProperties(
   // Last first, so every offset still to be used lies before the text already cut.
   let next = text
   for (const index of removing) {
-    next = removeProperty(next, siblings[index]!, siblings[index - 1])
+    next = removeJsonNode(next, siblings[index]!, siblings[index - 1])
   }
   return next
 }
@@ -101,21 +101,34 @@ export function removeEmptyJsonObjectProperty(text: string, path: readonly strin
   ) {
     return text
   }
-  return removeProperty(text, property, siblings[siblings.indexOf(property) - 1])
+  return removeJsonNode(text, property, siblings[siblings.indexOf(property) - 1])
 }
 
-function removeProperty(text: string, property: Node, previous: Node | undefined): string {
-  const start = property.offset
-  const end = property.offset + property.length
+/**
+ * Removes `node`, an object property or array element, with one separating comma, keeping the
+ * comments around it. `previous` is its preceding sibling, whose comma goes when `node` is last.
+ */
+export function removeJsonNode(text: string, node: Node, previous: Node | undefined): string {
+  const start = node.offset
+  const end = node.offset + node.length
   const afterValue = skipTrivia(text, end)
   if (text[afterValue] === ',' || !previous) {
-    const [from, lineEnd] = wholeLines(text, start, text[afterValue] === ',' ? afterValue + 1 : end)
+    const comma = text[afterValue] === ',' ? afterValue : -1
+    // A comment between the value and its comma stays; only the comma itself goes.
+    const commentBeforeComma = comma !== -1 && text.slice(end, comma).trim() !== ''
+    const [from, lineEnd] = wholeLines(
+      text,
+      start,
+      comma === -1 || commentBeforeComma ? end : comma + 1
+    )
     let to = lineEnd
     // Inline, the text around it keeps one space, not two.
     while (from === start && (text[to] === ' ' || text[to] === '\t')) {
       to += 1
     }
-    return text.slice(0, from) + text.slice(to)
+    return commentBeforeComma
+      ? text.slice(0, from) + text.slice(to, comma) + text.slice(comma + 1)
+      : text.slice(0, from) + text.slice(to)
   }
   // The last property: its comma is the one after the previous property.
   const comma = skipTrivia(text, previous.offset + previous.length)

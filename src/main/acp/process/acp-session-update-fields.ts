@@ -29,7 +29,13 @@ const CHILD_STATUS = 'orca:child_status'
 export const ACP_MESSAGE_ENDS = new Set([CHILD_STATUS, 'user_message_chunk'])
 /** Updates after which a session's next message starts whole in a replay; a message with an id may
  *  still resume past one. */
-export const ACP_MESSAGE_BOUNDARIES = new Set(['tool_call', 'tool_call_update', 'plan'])
+export const ACP_MESSAGE_BOUNDARIES = new Set([
+  'tool_call',
+  'tool_call_update',
+  'plan',
+  'plan_update',
+  'plan_removed'
+])
 
 export type AcpUpdateFields = {
   sessionId?: string

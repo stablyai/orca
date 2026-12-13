@@ -1,6 +1,8 @@
 import { RelayHttpError } from '../director/relay-http-client'
 import { RelayHostProofClockSkewError } from '../control-channel/relay-host-proof'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { chromiumNetError } from '../../../network/chromium-net-error'
+import type { RelayControlRecovery } from './relay-coordinated-broker'
 
 // Lowercase reason tokens must form valid relay_<reason> mint-failure codes.
 export type RelayUnavailableReason =
@@ -36,12 +38,6 @@ const TIMEOUT_ERROR_CODES = new Set(['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT'])
 const RELAY_CONTROL_MESSAGE = /^relay_(control_[a-z0-9_]{1,60})$/
 // The desktop's director calls go through Chromium, which reports `net::ERR_*` messages, not codes.
 const CHROMIUM_TIMEOUT_ERRORS = new Set(['net::ERR_CONNECTION_TIMED_OUT', 'net::ERR_TIMED_OUT'])
-
-function chromiumNetError(error: unknown): string | null {
-  return error instanceof Error && /^net::ERR_[A-Z0-9_]+$/.test(error.message)
-    ? error.message
-    : null
-}
 
 function errorCode(error: unknown): string | null {
   return typeof error === 'object' &&
@@ -139,19 +135,26 @@ export function relayRetryFloorMs(error: unknown, priorAttempts: number): number
   return Math.min(RATE_LIMIT_FLOOR_MAX_MS, RATE_LIMIT_FLOOR_BASE_MS * 2 ** doublings)
 }
 
+/** 'none' answers at once; 'expedite' also pulls a backed-off attempt forward. */
+export type RelayRecoveryWait = 'expedite' | 'wait' | 'none'
+
 // Deadline/fence releases only this waiter, never shared reconnect work.
 export class RelayReadinessWaiters {
   private readonly releases = new Set<() => void>()
 
   /** True when work settles first; false on deadline or release. */
-  async until(work: Promise<unknown>, deadline: number): Promise<boolean> {
+  async until(
+    work: Promise<unknown> | ((signal: AbortSignal) => Promise<unknown>),
+    deadline: number
+  ): Promise<boolean> {
     const controller = new AbortController()
     const released = new Error('Relay readiness wait released')
     const release = (): void => controller.abort(released)
     const timer = setTimeout(release, Math.max(0, deadline - Date.now()))
     this.releases.add(release)
     try {
-      await waitForPromiseWithSignal(work, controller.signal)
+      const pending = typeof work === 'function' ? work(controller.signal) : work
+      await waitForPromiseWithSignal(pending, controller.signal)
       return true
     } catch (error) {
       if (error === released) {
@@ -162,6 +165,25 @@ export class RelayReadinessWaiters {
       clearTimeout(timer)
       this.releases.delete(release)
     }
+  }
+
+  /** Waits out one control recovery attempt; false at once when the next one starts too late. */
+  async untilAttempt(
+    recovery: RelayControlRecovery,
+    deadline: number,
+    mode: RelayRecoveryWait
+  ): Promise<boolean> {
+    if (mode === 'none') {
+      return false
+    }
+    if (mode === 'expedite' && recovery.recoveryRetryAt !== null) {
+      recovery.expediteRecovery()
+    }
+    const nextAttemptAt = recovery.recoveryRetryAt
+    if (nextAttemptAt !== null && nextAttemptAt > deadline) {
+      return false
+    }
+    return await this.until((signal) => recovery.recoveryAttemptSettled(signal), deadline)
   }
 
   releaseAll(): void {

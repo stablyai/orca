@@ -226,9 +226,6 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     spawnOptions.sessionId = input.sessionId
   }
   if (!connectionId) {
-    if (input.getSettings?.()?.experimentalRustTerminalHost === true) {
-      spawnOptions.useRustPtyHost = true
-    }
     await injectTerminalProjectEnv({
       store: input.store,
       worktreeId: args.worktreeId,

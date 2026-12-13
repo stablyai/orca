@@ -2,12 +2,29 @@
 // New bot's footer: Template, share-back and Create.
 import React from 'react'
 import { LayoutTemplate } from 'lucide-react'
+import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../shared/bots/bot-avatar-color'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotCreateButton } from './BotCreateButton'
 import type { NewBotShareSource } from './sharing/new-bot-from-share'
 import { NewBotShareBack } from './sharing/NewBotFromShareParts'
+
+export function NewBotTopBand({ band }: { band: string | null }): React.JSX.Element | null {
+  if (band === null) {
+    return null
+  }
+  const style: React.CSSProperties & { '--new-bot-band': string } = {
+    '--new-bot-band': band ?? DEFAULT_BOT_AVATAR_COLOR
+  }
+  return (
+    <div
+      aria-hidden
+      style={style}
+      className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[84px] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--new-bot-band)_46%,transparent),transparent)] dark:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--new-bot-band)_26%,transparent),transparent)]"
+    />
+  )
+}
 
 export function NewBotDialogFooter({
   onTemplate,

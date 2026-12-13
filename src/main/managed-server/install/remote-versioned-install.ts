@@ -8,7 +8,7 @@ import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { RELAY_REMOTE_DIR } from './remote-install-root'
 import { remoteInstallDirName, type RemoteInstallModel } from './remote-install-model'
-import { probeRemoteInstallCompleteCommand } from './remote-install-completeness-command'
+import { probeRemoteInstallCompleteCommands } from './remote-install-completeness-command'
 import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 import {
@@ -76,16 +76,17 @@ export async function isRemoteInstallComplete(
   options?: RemoteInstallProbeOptions
 ): Promise<boolean> {
   try {
-    const probe = await execHostCommand(
-      conn,
-      host,
-      probeRemoteInstallCompleteCommand(host, remoteInstallDir, [
-        ...model.requiredArtifacts(host),
-        model.installCompleteFilename
-      ]),
-      { signal: options?.signal }
-    )
-    return probe.trim() === 'OK'
+    const commands = probeRemoteInstallCompleteCommands(host, remoteInstallDir, [
+      ...model.requiredArtifacts(host),
+      model.installCompleteFilename
+    ])
+    for (const command of commands) {
+      const probe = await execHostCommand(conn, host, command, { signal: options?.signal })
+      if (probe.trim() !== 'OK') {
+        return false
+      }
+    }
+    return true
   } catch (err) {
     if (isUnconfirmedSshCommandTermination(err)) {
       throw err

@@ -1,7 +1,7 @@
 import { getProviderChecksOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import React from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { getReviewChecksTone } from '../review/worktree-review-presentation'
+import { getReviewChecksTone } from '@/components/github/review-state-presentation'
 import { Badge } from '@/components/ui/badge'
 import { CircleCheck, CircleDot, CircleX, Clock, GitMerge } from 'lucide-react'
 import { cn } from '@/lib/class-names'

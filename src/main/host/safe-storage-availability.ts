@@ -23,16 +23,41 @@ export const guardedSafeStorage = {
   isEncryptionAvailable(): boolean {
     return withheldReason === null && safeStorage.isEncryptionAvailable()
   },
+  async isAsyncEncryptionAvailable(): Promise<boolean> {
+    if (withheldReason !== null) {
+      return false
+    }
+    return typeof safeStorage.isAsyncEncryptionAvailable === 'function'
+      ? await safeStorage.isAsyncEncryptionAvailable()
+      : safeStorage.isEncryptionAvailable()
+  },
   encryptString(plainText: string): Buffer {
     if (withheldReason !== null) {
       throw new SafeStorageWithheldError(withheldReason)
     }
     return safeStorage.encryptString(plainText)
   },
+  async encryptStringAsync(plainText: string): Promise<Buffer> {
+    if (withheldReason !== null) {
+      throw new SafeStorageWithheldError(withheldReason)
+    }
+    return typeof safeStorage.encryptStringAsync === 'function'
+      ? await safeStorage.encryptStringAsync(plainText)
+      : safeStorage.encryptString(plainText)
+  },
   decryptString(cipher: Buffer): string {
     if (withheldReason !== null) {
       throw new SafeStorageWithheldError(withheldReason)
     }
     return safeStorage.decryptString(cipher)
+  },
+  async decryptStringAsync(cipher: Buffer): Promise<{ result: string; shouldReEncrypt: boolean }> {
+    if (withheldReason !== null) {
+      throw new SafeStorageWithheldError(withheldReason)
+    }
+    if (typeof safeStorage.decryptStringAsync === 'function') {
+      return await safeStorage.decryptStringAsync(cipher)
+    }
+    return { result: safeStorage.decryptString(cipher), shouldReEncrypt: false }
   }
 }

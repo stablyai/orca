@@ -80,6 +80,8 @@ export function commitAgentSessionRewindCompletion(
     ...withoutAgentSessionInstructionsKey(
       cancel ? cancelAgentSessionUsageLimitContinue(record, cancel) : record
     ),
+    // The rewound transcript decides its dividers; a repair must not re-add one it cut.
+    providerSwitchDivider: undefined,
     ...(childBoundary && record.forkedFrom
       ? { forkedFrom: { ...record.forkedFrom, childBoundary } }
       : {}),

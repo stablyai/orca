@@ -3,6 +3,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { resolveLocalGitUsernameDetailed } from '../../git/repositories/git-username'
 import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { outsideWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
+import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 
 type RepoUsernameStore = {
   getRepos(): Repo[]
@@ -47,6 +48,11 @@ async function enrichRepoGitUsernamesInBackground(
   )
   let changed = false
   for (const repo of candidates) {
+    // A moving project, or one a committed move gave to its WSL host, keeps its Git off wsl.exe.
+    // It stays unattempted, so a move that resets is probed on a later pass.
+    if (isWslMoveRepoBlocked(repo)) {
+      continue
+    }
     // E9: git on a stopped distro's repo boots it; leave it unattempted so a later pass retries.
     if (wslDistroForPath(repo.path) && (await blockedWslDistroForPath(repo.path))) {
       continue

@@ -2,9 +2,11 @@
 // label-over-value row for a command, its arguments and its secrets.
 import { Image, Text, View } from 'react-native'
 import { Globe, Lock, SquareTerminal } from 'lucide-react-native'
+import type { BotToolDetails } from '../../../src/shared/bot-tools'
 import { composioLogoUrl } from '../../../src/shared/composio/composio-apps'
 import { MobileConnectorLogo } from '../bots/MobileConnectorSourceIcon'
 import { LIST_ROW_PADDING } from '../components/list/ListGroup'
+import type { Translate } from '../i18n/mobile-i18n'
 import { radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -77,6 +79,38 @@ export function McpDetailRow({
       </View>
     </View>
   )
+}
+
+/** How a server Orca doesn't sign in to runs: its command or address, with secrets as names only. */
+export function mcpDetailRows(details: BotToolDetails, t: Translate) {
+  const { server } = details
+  if ('url' in server) {
+    return [
+      <McpDetailRow key="url" label={t('mcpServers.url', 'URL')} value={server.url} />,
+      ...server.headers.map((header) => (
+        <McpDetailRow key={`h:${header.key}`} label={header.key} value="" secret />
+      ))
+    ]
+  }
+  return [
+    <McpDetailRow
+      key="command"
+      label={t('mcpServers.command', 'Command')}
+      value={server.command}
+    />,
+    ...(server.args.length > 0
+      ? [
+          <McpDetailRow
+            key="args"
+            label={t('mcpServers.arguments', 'Arguments')}
+            value={server.args.join(' ')}
+          />
+        ]
+      : []),
+    ...server.env.map((env) => (
+      <McpDetailRow key={`e:${env.key}`} label={env.key} value="" secret />
+    ))
+  ]
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({

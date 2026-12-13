@@ -31,7 +31,10 @@ export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'copilot',
   command: 'copilot',
   // Permission modes (`off` / `auto` / `on`) are set per session via the ACP `allow_all` config option.
-  args: () => ['--acp'],
+  args: ({ additionalDirs = [] }) => [
+    '--acp',
+    ...additionalDirs.flatMap((dir) => ['--add-dir', dir])
+  ],
   userLaunchArgs: (tokens, env) => resolveCopilotUserLaunchArgs(tokens, copilotUserHome(env)),
   env: {},
   // An inherited allow-all would widen Ask, and COPILOT_ASSISTED_APPROVAL aborts `copilot --acp` on startup.

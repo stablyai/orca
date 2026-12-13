@@ -13,7 +13,8 @@ import {
   ReviewChecksIndicator,
   reviewStateLabel
 } from '../metadata/WorktreeCardMetadataStatusBadges'
-import { getReviewLabel, ReviewIcon, STALE_REVIEW_SHIMMER } from './worktree-review-presentation'
+import { ReviewIcon } from '@/components/github/review-status-icon'
+import { getReviewLabel, STALE_REVIEW_SHIMMER } from './worktree-review-presentation'
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
 import type { WorktreeTaskState } from './worktree-task-state'

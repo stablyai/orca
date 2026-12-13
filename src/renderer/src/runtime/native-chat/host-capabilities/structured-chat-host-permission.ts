@@ -9,14 +9,23 @@ import {
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-host-support'
 import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/options/permissions/agent-session-permission-modes-capability'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  isRecoverableRemoteRuntimeConnectionError,
+  toRemoteRuntimeClientErrorLike
+} from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 import { useAppStore } from '@/store/index'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
+import { isRuntimeHostKnownUnreachable } from '../../hosts/connections/runtime-host-connection-state'
 import { subscribeRuntimeHostContactRegained } from '../../hosts/connections/runtime-host-contact-regained'
 import { answersAsTeammateDevice } from '../../hosts/teammate-views/teammate-view-environment'
 
-/** `unverified`: the host could not say what it runs, so nothing may start there yet. */
-export type StructuredChatHostPermissionVerdict = ChatPermissionHostVerdict | { kind: 'unverified' }
+/** `unverified` and `unreachable` both hold the chat until the host confirms permissions. */
+export type StructuredChatHostPermissionVerdict =
+  | ChatPermissionHostVerdict
+  | { kind: 'unverified' }
+  | { kind: 'unreachable'; knownDown?: true }
 
 const HOST_PERMISSION_READ_TIMEOUT_MS = 15_000
 /** How often a held chat asks again: the host's Agent Permissions can change with no reconnect. */
@@ -45,11 +54,21 @@ export async function readStructuredChatHostPermissionVerdict(
   ) {
     return { kind: 'allowed' }
   }
+  if (isRuntimeHostKnownUnreachable(readRuntimeHostStatusEntry(target.environmentId)?.snapshot)) {
+    return { kind: 'unreachable', knownDown: true }
+  }
   const advertised = await runtimeEnvironmentSupportsCapability(
     target.environmentId,
     AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY,
     HOST_PERMISSION_READ_TIMEOUT_MS
-  ).catch(() => false)
+  ).catch((error) =>
+    isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error))
+      ? ('unreachable' as const)
+      : false
+  )
+  if (advertised === 'unreachable') {
+    return { kind: 'unreachable' }
+  }
   if (advertised) {
     return { kind: 'allowed' }
   }
@@ -59,8 +78,12 @@ export async function readStructuredChatHostPermissionVerdict(
       timeoutMs: HOST_PERMISSION_READ_TIMEOUT_MS
     })
     settings = result.settings
-  } catch {
-    return { kind: 'unverified' }
+  } catch (error) {
+    return {
+      kind: isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error))
+        ? 'unreachable'
+        : 'unverified'
+    }
   }
   return chatPermissionHostVerdict({
     agent,
@@ -70,12 +93,16 @@ export async function readStructuredChatHostPermissionVerdict(
   })
 }
 
-/** `checking` until the host has answered; asked again on each regained contact, change of the
- *  requested mode and, while held, every 30s, so an updated host is let through without a reload. */
+/** Recheck on contact or mode changes, and every 30s while held unless the host is known down. */
 export function useStructuredChatHostPermissionVerdict(
   target: RuntimeClientTarget,
   agent: string
-): (StructuredChatHostPermissionVerdict | { kind: 'checking' }) & { checkAgain: () => void } {
+): (
+  | Exclude<StructuredChatHostPermissionVerdict, { kind: 'unreachable' }>
+  | { kind: 'checking' }
+) & {
+  checkAgain: () => void
+} {
   const gated = target.kind === 'environment' && agentChatPermissionModes(agent) !== null
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const requested = useAppStore((state) => newChatPermissionModeForSettings(agent, state.settings))
@@ -89,14 +116,18 @@ export function useStructuredChatHostPermissionVerdict(
   // Not in the key: a held chat stays held while it asks again.
   const [recheck, setRecheck] = useState(0)
   const checkAgain = useCallback(() => setRecheck((n) => n + 1), [])
-  const held = answer?.key === key && answer.verdict.kind !== 'allowed'
+  const verdict = answer?.key === key ? answer.verdict : null
+  const needsRecheck =
+    verdict !== null &&
+    verdict.kind !== 'allowed' &&
+    !(verdict.kind === 'unreachable' && verdict.knownDown)
   useEffect(() => {
-    if (!held) {
+    if (!needsRecheck) {
       return
     }
     const timer = setTimeout(() => setRecheck((n) => n + 1), HELD_RECHECK_MS)
     return () => clearTimeout(timer)
-  }, [answer, held])
+  }, [answer, needsRecheck])
   useEffect(() => {
     if (!gated || environmentId === null) {
       return
@@ -124,5 +155,8 @@ export function useStructuredChatHostPermissionVerdict(
   if (!gated) {
     return { kind: 'allowed', checkAgain }
   }
-  return { ...(answer?.key === key ? answer.verdict : { kind: 'checking' as const }), checkAgain }
+  if (!verdict || verdict.kind === 'unreachable') {
+    return { kind: 'checking', checkAgain }
+  }
+  return { ...verdict, checkAgain }
 }

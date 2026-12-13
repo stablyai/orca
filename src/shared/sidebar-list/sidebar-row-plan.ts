@@ -120,14 +120,13 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     folderWorkspaces,
     hostLabelById,
     defaultHostId,
-    pinnedDisplayPolicy,
-    filterRepoIds
+    pinnedDisplayPolicy
   } = inputs
-  const hideEmptyGroups =
-    groupBy === 'repo' &&
-    projectGroups.length > 0 &&
-    withoutHiddenFilterRepoIds(filterRepoIds, inputs.hiddenProjects ?? NO_HIDDEN_PROJECTS).length >
-      0
+  const filterRepoIds = withoutHiddenFilterRepoIds(
+    inputs.filterRepoIds,
+    inputs.hiddenProjects ?? NO_HIDDEN_PROJECTS
+  )
+  const hideEmptyGroups = groupBy === 'repo' && projectGroups.length > 0 && filterRepoIds.length > 0
   const projectIndex = buildProjectGroupingIndex(projectGrouping)
   const repoOf = repoOfWorktree ?? ((worktree: Worktree) => repoMap.get(worktree.repoId))
   // Resolve folder membership before groupBy; every mode renders the same set (#15362).

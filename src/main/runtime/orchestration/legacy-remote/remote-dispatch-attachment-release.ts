@@ -5,6 +5,7 @@ import {
   type WorkerTerminalResourceRow,
   type WorkerTerminalRetainedReason
 } from '../terminal-authority/release/worker-terminal-ownership'
+import { canReleaseRemoteAttachmentWithoutOwnedTerminal } from '../terminal-authority/release/terminal-less-worker-release'
 import { OrchestrationError } from '../orchestration-error'
 import type { OrchestrationDb } from '../db/orchestration-db'
 
@@ -15,7 +16,8 @@ export function requestRemoteAttachmentTerminalRelease(
   mode: 'interactive' | 'recovery' = 'interactive'
 ):
   | { disposition: 'requested'; resource: WorkerTerminalResourceRow }
-  | { disposition: 'already_released'; resource: WorkerTerminalResourceRow }
+  | { disposition: 'released'; resource: null }
+  | { disposition: 'already_released'; resource: WorkerTerminalResourceRow | null }
   | {
       disposition: 'retained'
       resource: WorkerTerminalResourceRow | null
@@ -39,10 +41,27 @@ export function requestRemoteAttachmentTerminalRelease(
     const resource = this.getWorkerTerminalResourceByOwner(dispatchId)
     if (!resource) {
       const transferred = this.getWorkerTerminalResourceFormerlyOwnedBy(dispatchId)
+      if (transferred) {
+        this.db.exec('COMMIT')
+        return { disposition: 'retained', resource: transferred, reason: 'ownership_transferred' }
+      }
+      if (attachment.stage === 'released') {
+        this.db.exec('COMMIT')
+        return { disposition: 'already_released', resource: null }
+      }
+      if (mode === 'recovery' || !canReleaseRemoteAttachmentWithoutOwnedTerminal(attachment)) {
+        this.db.exec('COMMIT')
+        return { disposition: 'retained', resource: null, reason: 'no_owned_resource' }
+      }
+      this.db
+        .prepare(
+          `UPDATE remote_dispatch_attachments
+           SET stage = 'released', terminal_handle = NULL, updated_at = datetime('now')
+           WHERE dispatch_id = ? AND stage <> 'released'`
+        )
+        .run(dispatchId)
       this.db.exec('COMMIT')
-      return transferred
-        ? { disposition: 'retained', resource: transferred, reason: 'ownership_transferred' }
-        : { disposition: 'retained', resource: null, reason: 'no_owned_resource' }
+      return { disposition: 'released', resource: null }
     }
     const decision = decideWorkerTerminalRelease(resource)
     if (decision.action === 'already_released') {

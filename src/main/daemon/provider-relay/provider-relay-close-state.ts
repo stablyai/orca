@@ -1,9 +1,21 @@
+import { providerGroupAbsent } from '../../provider-process/provider-group-orphan-guard'
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import type { ProviderRelay } from './provider-relay'
 import type {
   ProviderProcessCloseResult,
   ProviderProcessTree
 } from '../../provider-process/provider-process-close'
+
+/** Read-only group probe for an exited supervised POSIX child whose initial group reap timed out. */
+function supervisedPosixGroupAbsent(managed: ManagedProviderProcess): boolean {
+  if (process.platform === 'win32' || !managed.supervised) {
+    return false
+  }
+  const pgid = managed.child.writerPid
+  return (
+    typeof pgid === 'number' && Number.isSafeInteger(pgid) && pgid >= 2 && providerGroupAbsent(pgid)
+  )
+}
 
 export function countProviderRelayStates(relays: ReadonlyMap<string, ProviderRelay>) {
   let [runningRelays, outstandingRelays] = [0, 0]
@@ -21,10 +33,16 @@ export class ProviderRelayCloseState {
   private treeUnproven = false
   /**
    * The agent exited before its descendants could be captured, so no retry can prove its tree;
-   * its owner proved the process group it led gone, which is the most this daemon can ever show.
+   * its owner proved the process group it led gone (on Windows, ended the job that held its tree),
+   * which is the most this daemon can ever show.
    */
   private groupClosed = false
+  /** The last close found no descendant snapshot after root exit; only owned group/job absence remains. */
+  private treeUnobservable = false
   private closeWaiters: (() => void)[] | null = null
+
+  /** Windows: ends what the stopped agent left in its job; true once the job that held its tree is ended. */
+  endOwnedTree: () => boolean = () => false
 
   get closing(): boolean {
     return this.closingCount > 0
@@ -32,6 +50,15 @@ export class ProviderRelayCloseState {
 
   get treeCloseUnproven(): boolean {
     return this.treeUnproven || this.closingCount > 0
+  }
+
+  /** For a listing. Retryable: a retried close can still prove the tree, or one is running. */
+  get listed() {
+    const retryable = this.closingCount > 0 || (this.treeUnproven && !this.treeUnobservable)
+    return {
+      ...(this.treeCloseUnproven ? { treeCloseUnproven: true as const } : {}),
+      ...(retryable ? { treeCloseRetryable: true as const } : {})
+    }
   }
 
   get settled(): boolean {
@@ -75,11 +102,14 @@ export class ProviderRelayCloseState {
     }
     try {
       const result = await managed.close(tree, grace === 'brief' ? { grace } : undefined)
-      // Latched from the owner's own handle at exit: nothing here probes a pid that may be reused.
+      // Signal-0 on -pgid returns ESRCH only when no member of the owned group lives; PID reuse fails closed.
+      this.treeUnobservable = tree?.treeUnobservable === true
       this.groupClosed ||=
         result.root === 'exited' &&
-        tree?.treeUnobservable === true &&
-        managed.child.groupVerdict === 'exited'
+        this.treeUnobservable &&
+        (managed.child.groupVerdict === 'exited' ||
+          supervisedPosixGroupAbsent(managed) ||
+          this.endOwnedTree())
       if (this.treeProven(result)) {
         this.treeUnproven = false
       } else if (wasLive || this.treeUnproven || this.liveClosingCount > 0) {
