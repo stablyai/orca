@@ -140,7 +140,8 @@ export function createRuntimeImportSessionGuard(
   }
 }
 
-export function callRuntimeFileImportMutation<TResult>(
+// Async so a stale session rejects rather than throws: cleanup's `.catch(() => {})` must see it.
+export async function callRuntimeFileImportMutation<TResult>(
   session: RuntimeFileImportSession,
   method: string,
   params: unknown,
