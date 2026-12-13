@@ -1,4 +1,5 @@
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 import { homedir, platform } from 'node:os'
 import { join } from 'node:path'
 
@@ -15,7 +16,11 @@ function getUserDataDir(): string {
   if (platform() === 'win32') {
     return join(process.env.APPDATA?.trim() || home, 'Orca')
   }
-  return join(home, '.config', 'Orca')
+  // Mirror Electron's Linux userData, which follows an absolute XDG_CONFIG_HOME.
+  return join(
+    resolveAbsoluteDirOverride(process.env.XDG_CONFIG_HOME, join(home, '.config')),
+    'Orca'
+  )
 }
 
 export function getLogsDirectory(): string {
