@@ -22111,7 +22111,9 @@
             "hoursAgo": "há {{count}} h",
             "justNow": "agora mesmo",
             "minutesAgo": "há {{count}} min",
-            "monthsAgo": "há {{count}} m",
+            "monthsAgo_one": "há {{count}} mês",
+            "monthsAgo_other": "há {{count}} meses",
+            "monthsAgo_many": "há {{count}} meses",
             "yearsAgo": "há {{count}} a"
           }
         }
@@ -34667,7 +34669,7 @@
       "restart": "Reiniciar Orca",
       "unsure": "Abra o Mensagens e inicie sessão com um endereço de e-mail verificado do iMessage.",
       "pick": "Escolha um endereço do iMessage",
-      "owner": "Seu endereço do iMessage",
+      "owner": "Seu número de telefone ou e-mail do iMessage",
       "risk": "A automação pode colocar esta conta em risco. Mensagens permitidas podem chegar ao seu provedor de modelos.",
       "details": "Permissões e limites",
       "limits": "O Acesso Total ao Disco também cobre outros arquivos. A Automação do Mensagens pode enviar mensagens como você. O Orca mantém a transcrição do chat e rastreia IDs de mensagem por sete dias. Apenas texto em uma única conversa direta é suportado.",

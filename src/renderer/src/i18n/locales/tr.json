@@ -21746,8 +21746,9 @@
             "hoursAgo": "{{count}} sa önce",
             "justNow": "az önce",
             "minutesAgo": "{{count}} dk önce",
-            "monthsAgo": "{{count}} ay önce",
-            "yearsAgo": "{{count}} y önce"
+            "monthsAgo_one": "{{count}} ay önce",
+            "monthsAgo_other": "{{count}} ay önce",
+            "yearsAgo": "{{count}} yıl önce"
           }
         }
       },
@@ -33943,7 +33944,7 @@
       "restart": "Orca’yı Yeniden Başlat",
       "unsure": "Mesajlar’ı açın ve doğrulanmış bir iMessage e-posta adresiyle giriş yapın.",
       "pick": "Bir iMessage adresi seçin",
-      "owner": "iMessage adresiniz",
+      "owner": "iMessage telefon numaranız veya e-posta adresiniz",
       "risk": "Otomasyon bu hesabı riske atabilir. İzin verilen mesajlar model sağlayıcınıza ulaşabilir.",
       "details": "İzinler ve sınırlar",
       "limits": "Tam Disk Erişimi diğer dosyaları da kapsar. Mesajlar Otomasyonu sizin adınıza mesaj gönderebilir. Orca sohbet dökümünü saklar ve mesaj kimliklerini yedi gün boyunca izler. Yalnızca tek bir doğrudan sohbetteki metin desteklenir.",

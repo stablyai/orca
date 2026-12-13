@@ -21746,7 +21746,8 @@
             "minutesAgo": "{{count}} 分鐘前",
             "hoursAgo": "{{count}} 小時前",
             "daysAgo": "{{count}} 天前",
-            "monthsAgo": "{{count}} 個月前",
+            "monthsAgo_one": "{{count}} 個月前",
+            "monthsAgo_other": "{{count}} 個月前",
             "yearsAgo": "{{count}} 年前"
           }
         }
@@ -34031,7 +34032,7 @@
       "restart": "重新啟動 Orca",
       "unsure": "開啟「訊息」並使用已驗證的 iMessage 電子郵件地址登入。",
       "pick": "選擇 iMessage 地址",
-      "owner": "你的 iMessage 地址",
+      "owner": "你的 iMessage 電話號碼或電子郵件",
       "risk": "自動化可能會讓此帳號面臨風險。允許的訊息可能會傳送給你的模型供應商。",
       "details": "權限與限制",
       "limits": "完整磁碟取用權限也涵蓋其他檔案。訊息自動化能以你的名義傳送訊息。Orca 會保留聊天紀錄並追蹤訊息 ID 七天。僅支援單一私訊對話中的文字。",
