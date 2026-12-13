@@ -66,7 +66,14 @@ export function isUsageOptionsMenuTarget(target: EventTarget | null): boolean {
 }
 
 /** Header options button (sliders) for the usage popover and Usage details: which machine, Detailed/Compact, and Left/Used. */
-export function UsageOptionsMenu({ machine }: { machine?: UsageMachineView }): React.JSX.Element {
+export function UsageOptionsMenu({
+  machine,
+  showView = true
+}: {
+  machine?: UsageMachineView
+  /** Detailed/Compact only shapes the popover rows and status bar, so hosts without them hide it. */
+  showView?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
@@ -98,12 +105,18 @@ export function UsageOptionsMenu({ machine }: { machine?: UsageMachineView }): R
           {title}
         </TooltipContent>
       </Tooltip>
-      {hasOpened ? <UsageOptionsMenuContent machine={machine} /> : null}
+      {hasOpened ? <UsageOptionsMenuContent machine={machine} showView={showView} /> : null}
     </DropdownMenu>
   )
 }
 
-function UsageOptionsMenuContent({ machine }: { machine?: UsageMachineView }): React.JSX.Element {
+function UsageOptionsMenuContent({
+  machine,
+  showView
+}: {
+  machine?: UsageMachineView
+  showView: boolean
+}): React.JSX.Element {
   const options = useUsageMachineOptions(machine?.pickedHostId ?? null)
   // Why not the option count: an unreachable machine is left out, but a pick must stay changeable.
   const showMachine =
@@ -119,7 +132,7 @@ function UsageOptionsMenuContent({ machine }: { machine?: UsageMachineView }): R
       className={showMachine ? 'w-72' : 'w-60'}
     >
       {showMachine && machine ? <MachineSection machine={machine} options={options} /> : null}
-      <ViewToggle />
+      {showView ? <ViewToggle /> : null}
       <DisplayToggle />
     </DropdownMenuContent>
   )

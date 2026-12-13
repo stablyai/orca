@@ -199,7 +199,7 @@ export function UsageDetailsDialogHeader({
       </div>
       <div className="flex h-7 shrink-0 items-center gap-2">
         {hasCharts ? <UsageDetailsViewToggle view={view} onViewChange={onViewChange} /> : null}
-        <UsageOptionsMenu machine={machine} />
+        <UsageOptionsMenu machine={machine} showView={false} />
         <DialogClose asChild>
           <Button
             type="button"
