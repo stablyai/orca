@@ -496,13 +496,16 @@ it('a handoff already ended costs two key reads and nothing else', async () => {
   expect(first).toEqual(expect.any(String))
 
   input.mockClear()
-  const working = vi.spyOn(db, 'listDispatchIdsCreatedBySession')
+  const prepare = vi.spyOn(db.db, 'prepare')
   const child = vi.spyOn(db, 'hasOpenChildBotRequest')
   ranTurn('turn-r', [report('late')])
   await settleBotRequestTurn(runtime(), 'chat', 'turn-r', SUCCESS)
   expect(endedAt(h)).toBe(first)
   expect(input).not.toHaveBeenCalled()
-  expect(working).not.toHaveBeenCalled()
+  // The chat's active-work check never runs.
+  expect(prepare.mock.calls.filter(([sql]) => String(sql).includes('dispatch_contexts'))).toEqual(
+    []
+  )
   expect(child).not.toHaveBeenCalled()
 })
 

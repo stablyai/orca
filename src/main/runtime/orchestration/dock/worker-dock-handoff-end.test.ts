@@ -63,19 +63,35 @@ afterEach(() => {
 /** Whole seconds, as SQLite's datetime('now') stamps them. */
 const at = (ago: number) => Math.floor((Date.now() - ago) / 1000)
 
-function workerBy(creator: OrcaSessionId, createdAgo: number): string {
+function startWorker(creator: OrcaSessionId): string {
   const task = db.createTask({ runId: 'run_legacy_local', spec: 'Scan' })
-  const id = db.createStartingWorkerDispatch({
+  return db.createStartingWorkerDispatch({
     creator: { kind: 'session', orcaSessionId: creator },
     maxDepth: 10,
     taskId: task.id,
     startOptions: { agent: 'codex' }
   }).dispatch.id
+}
+function workerBy(creator: OrcaSessionId, createdAgo: number): string {
+  const id = startWorker(creator)
   db.db
     .prepare(
       "UPDATE worker_dispatches SET created_at = datetime(?, 'unixepoch') WHERE dispatch_id = ?"
     )
     .run(at(createdAgo), id)
+  return id
+}
+/** A worker created a second after the handoff's stored end: SQLite's real clock stamped that end,
+ *  not the frozen Date, so a slow setup can't move the worker before it. */
+function workerAfterEnd(creator: OrcaSessionId, messageId: string): string {
+  const id = startWorker(creator)
+  db.db
+    .prepare(
+      `UPDATE worker_dispatches SET created_at = (
+         SELECT datetime(ended_at, '+1 second') FROM bot_request_outcomes WHERE message_id = ?
+       ) WHERE dispatch_id = ?`
+    )
+    .run(messageId, id)
   return id
 }
 const succeed = (id: string) =>
@@ -162,7 +178,7 @@ it('an accepting reply alone ends nothing; the end leaves the counted worker and
   expect(signature()).toBe(before)
   expect(endedAt(h)).toEqual(expect.any(String))
   succeed(delegated)
-  workerBy(B, -5_000)
+  workerAfterEnd(B, h)
   expect(rows()).toEqual([])
 })
 
@@ -189,7 +205,7 @@ it('an answer after an unanswered outcome keeps its first time and moves no cuto
   db.recordBotHandoffEnded(h)
   expect(signature()).toBe(before)
   expect(rows()).toEqual([[B, 1]])
-  workerBy(B, -5_000)
+  workerAfterEnd(B, h)
   expect(rows()).toEqual([[B, 1]])
 })
 
