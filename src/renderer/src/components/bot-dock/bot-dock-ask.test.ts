@@ -5,22 +5,34 @@ import {
   admitBotDockOpenRequest,
   admitBotDockSnapshot
 } from '../../../../shared/bots/bot-dock-snapshot'
-import { botDockAsk } from './bot-dock-ask'
+import { botDockAsk, botDockAskResponse } from './bot-dock-ask'
 
-function approval(itemId: string): StructuredPromptItem {
-  return {
-    itemId,
-    sequence: 1,
-    revision: 1,
-    observedAt: 1000,
-    body: {
+const PENDING = {
+  state: 'pending',
+  selectedOptionId: null,
+  resolvedBy: null,
+  resolvedAt: null
+} as const
+
+function prompt(body: StructuredPromptItem['body'], itemId = 'item-1'): StructuredPromptItem {
+  return { itemId, sequence: 1, revision: 1, observedAt: 1000, body }
+}
+
+function approval(itemId: string, extra: object = {}): StructuredPromptItem {
+  return prompt(
+    {
       kind: 'approval',
       title: 'Run shell command',
-      detail: null,
-      options: [{ id: 'allow', label: 'Allow' }],
-      resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
-    }
-  }
+      detail: 'git status',
+      options: [
+        { id: 'accept', label: 'Allow' },
+        { id: 'decline', label: 'Deny' }
+      ],
+      resolution: PENDING,
+      ...extra
+    },
+    itemId
+  )
 }
 
 it('keeps an ask whose Codex item id carries a long encoded question id, and tells two apart', () => {
@@ -46,4 +58,50 @@ it('keeps an ask whose Codex item id carries a long encoded question id, and tel
   const other = botDockAsk('session-1', approval(`${itemId}y`.repeat(4)))
   expect(admitBotDockSnapshot({ bots: [{ ...bot, ask: longer }] })?.bots[0]?.ask).not.toBeNull()
   expect(longer.id).not.toBe(other.id)
+})
+
+it('answers in one click only what the dock shows as the chat card would', () => {
+  // Plain: the command and its options, all shown.
+  expect(botDockAsk('s', approval('a')).oneClick).toBe(true)
+  expect(botDockAskResponse(approval('a'), 'accept')).toEqual({
+    kind: 'option',
+    optionId: 'accept'
+  })
+
+  const cardOnly = [
+    // Codex file changes: the write-access root and the reason only the card shows.
+    approval('b', { description: 'Write access: /repo', decisionReason: 'Edits the config' }),
+    // A sign-in page the card opens before it answers.
+    approval('c', { subject: { kind: 'url', url: 'https://example.com/login' } }),
+    approval('d', { personOnly: true }),
+    approval('e', { detail: 'line\n'.repeat(6) }),
+    // Two labels that read the same once cut, but answer differently.
+    approval('f', {
+      options: [
+        { id: 'x', label: `${'a'.repeat(120)}X` },
+        { id: 'y', label: `${'a'.repeat(120)}Y` }
+      ]
+    })
+  ]
+  for (const item of cardOnly) {
+    const ask = botDockAsk('s', item)
+    expect([ask.oneClick, ask.options]).toEqual([false, []])
+    for (const option of item.body.options) {
+      expect(botDockAskResponse(item, option.id)).toBeNull()
+    }
+  }
+
+  const question = (label: string): StructuredPromptItem =>
+    prompt({
+      kind: 'question',
+      question: 'Which one?',
+      options: [
+        { id: 'q:1', label },
+        { id: 'q:2', label: `${label}!` }
+      ],
+      resolution: PENDING
+    })
+  expect(botDockAsk('s', question('Short')).oneClick).toBe(true)
+  expect(botDockAsk('s', question('a'.repeat(121))).oneClick).toBe(false)
+  expect(botDockAskResponse(question('a'.repeat(121)), 'q:1')).toBeNull()
 })

@@ -110,7 +110,7 @@ export function BotDockAskPanel({
         ) : null}
       </div>
       {ask.detail ? (
-        <p className="line-clamp-2 font-mono text-2xs text-muted-foreground [overflow-wrap:anywhere]">
+        <p className="font-mono text-2xs whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
           {ask.detail}
         </p>
       ) : null}
@@ -144,7 +144,7 @@ export function BotDockAskPanel({
                 {option.label}
               </span>
               {option.description ? (
-                <span className="line-clamp-2 text-2xs leading-4 text-muted-foreground [overflow-wrap:anywhere]">
+                <span className="text-2xs leading-4 text-muted-foreground [overflow-wrap:anywhere]">
                   {option.description}
                 </span>
               ) : null}
