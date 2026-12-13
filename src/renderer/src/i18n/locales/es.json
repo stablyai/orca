@@ -22434,6 +22434,7 @@
           "xhigh": "Muy alto",
           "max": "Máximo",
           "ultra": "Supremo",
+          "persistent": "Persistente",
           "standard": "Estándar"
         },
         "noCommandsOrSkills": "No hay comandos o habilidades coincidentes",

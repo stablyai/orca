@@ -23341,6 +23341,7 @@
           "xhigh": "極高",
           "max": "最大",
           "ultra": "極致",
+          "persistent": "持續",
           "standard": "標準"
         },
         "pendingAttachmentLimit": "等待附加的檔案過多。請先完成訊息，再附加更多檔案。",
