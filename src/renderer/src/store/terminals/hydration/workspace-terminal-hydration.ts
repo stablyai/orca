@@ -109,10 +109,10 @@ export function createWorkspaceTerminalHydrationActions(
           fallbackActiveWorktreeId,
           hostValidity: {
             repos: runtimeSessionPlaceholders.repos,
-            worktreesByRepo: runtimeSessionPlaceholders.worktreesByRepo,
-            detectedWorktreesByRepo,
+            hydratedWorktreesByRepo: runtimeSessionPlaceholders.worktreesByRepo,
+            hydratedDetectedWorktreesByRepo: detectedWorktreesByRepo,
             worktreeCatalogAuthorityByRepoHost: s.worktreeCatalogAuthorityByRepoHost,
-            folderWorkspaces: selectFolderWorkspaces(s),
+            hydratedFolderWorkspaces: selectFolderWorkspaces(s),
             validWorktreeIds,
             persistedWorktreeIds,
             runtimeHostIdByWorkspaceSessionKey: options?.runtimeHostIdByWorkspaceSessionKey

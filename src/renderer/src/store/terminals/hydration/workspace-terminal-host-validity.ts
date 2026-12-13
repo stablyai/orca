@@ -29,10 +29,12 @@ import {
 
 export type HydratedWorkspaceHostValidityContext = {
   readonly repos: readonly Repo[]
-  readonly worktreesByRepo: Readonly<Record<string, readonly Worktree[]>>
-  readonly detectedWorktreesByRepo: Readonly<Record<string, DetectedWorktreeListResult | undefined>>
+  readonly hydratedWorktreesByRepo: Readonly<Record<string, readonly Worktree[]>>
+  readonly hydratedDetectedWorktreesByRepo: Readonly<
+    Record<string, DetectedWorktreeListResult | undefined>
+  >
   readonly worktreeCatalogAuthorityByRepoHost: AppState['worktreeCatalogAuthorityByRepoHost']
-  readonly folderWorkspaces: readonly FolderWorkspace[]
+  readonly hydratedFolderWorkspaces: readonly FolderWorkspace[]
   readonly validWorktreeIds: ReadonlySet<string>
   readonly persistedWorktreeIds: ReadonlySet<string>
   readonly runtimeHostIdByWorkspaceSessionKey?: Readonly<Record<string, ExecutionHostId>>
@@ -57,7 +59,7 @@ export function isHydratedWorkspaceValidForHost(
   const scope = parseWorkspaceKey(worktreeId)
   if (scope?.type === 'folder') {
     if (
-      context.folderWorkspaces.some(
+      context.hydratedFolderWorkspaces.some(
         (workspace) =>
           workspace.id === scope.folderWorkspaceId && getRepoExecutionHostId(workspace) === hostId
       )
@@ -67,19 +69,21 @@ export function isHydratedWorkspaceValidForHost(
     if (hostId !== LOCAL_EXECUTION_HOST_ID) {
       return true
     }
-    return !context.folderWorkspaces.some((workspace) => workspace.id === scope.folderWorkspaceId)
+    return !context.hydratedFolderWorkspaces.some(
+      (workspace) => workspace.id === scope.folderWorkspaceId
+    )
   }
 
   const repoId = getRepoIdFromWorktreeId(worktreeId)
   const matchOptions = worktreeHostMatchOptions({ repos: context.repos }, repoId, hostId)
-  const rowsForHost = (context.worktreesByRepo[repoId] ?? []).filter((worktree) =>
+  const rowsForHost = (context.hydratedWorktreesByRepo[repoId] ?? []).filter((worktree) =>
     worktreeMatchesHost(worktree, hostId, matchOptions)
   )
   if (rowsForHost.some((worktree) => worktree.id === worktreeId)) {
     return true
   }
 
-  const detected = context.detectedWorktreesByRepo[repoId]
+  const detected = context.hydratedDetectedWorktreesByRepo[repoId]
   const detectedRowsForHost = (detected?.worktrees ?? []).filter((worktree) =>
     worktreeMatchesHost(worktree, hostId, matchOptions)
   )
@@ -130,7 +134,7 @@ export function resolveHydratedActiveWorkspace(params: {
     worktreeId
       ? (agentHomeHostId(worktreeId, {
           current: sessionExecutionHostId,
-          rows: hostValidity.folderWorkspaces
+          rows: hostValidity.hydratedFolderWorkspaces
         }) ??
         sessionExecutionHostId ??
         null)
