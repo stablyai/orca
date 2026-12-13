@@ -41,6 +41,13 @@ const CLAUDE_TOOL_HOOK_EVENTS = new Set([
   'PostToolUseFailure',
   'PostToolBatch'
 ])
+const BACKLOG_SUPERSEDING_EVENTS = new Set([
+  'UserPromptSubmit',
+  'Stop',
+  'StopFailure',
+  'SessionEnd',
+  'PostToolBatch'
+])
 
 /** Holds drained Claude envelopes until the app attaches, then flushes them with guest-clock age. */
 export class RelaySpoolBacklog {
@@ -94,8 +101,14 @@ export class RelaySpoolBacklog {
       return forward
     }
     return (envelope) => {
-      // Drop older spooled events for this pane once a live hook supersedes them before attach.
-      this.clearPane(paneKey)
+      // Only turn-ending or turn/batch-replacing live hooks supersede older queued entries; keep parallel tool starts.
+      if (
+        !('statusUnavailable' in envelope) &&
+        envelope.hookEventName !== undefined &&
+        BACKLOG_SUPERSEDING_EVENTS.has(envelope.hookEventName)
+      ) {
+        this.clearPane(paneKey)
+      }
       forward(envelope)
     }
   }

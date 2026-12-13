@@ -148,8 +148,8 @@ export function buildPosixHookSpoolLines(source: string, eventNameVar?: string):
       '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*|*\'"hook_event_name":"BeforeTool"\'*|*\'"hook_event_name":"AfterTool"\'*) return 0 ;; esac'
   // Keep 1 MiB of the 5 MiB per-pane spool reserved for non-tool events such as Stop.
   const claudeToolCapLine = eventNameVar
-    ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) [ "$spool_size" -lt 4194304 ] || return 0 ;; esac`
-    : '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*) [ "$spool_size" -lt 4194304 ] || return 0 ;; esac'
+    ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) [ $((spool_size + \${#payload})) -lt 4194304 ] || return 0 ;; esac`
+    : '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*) [ $((spool_size + ${#payload})) -lt 4194304 ] || return 0 ;; esac'
   return [
     'spool_hook_event() {',
     ...(isClaude ? [] : [skipToolEventLine]),

@@ -59,7 +59,7 @@ export function launchTokenHash(token: string | undefined): string | null {
 export function readSpoolFile(
   path: string,
   now = Date.now()
-): { records: SpoolRecord[]; consumed: number } {
+): { records: SpoolRecord[]; consumed: number; prefixHash?: string } {
   let bytes: Buffer
   try {
     bytes = readFileSync(path)
@@ -97,7 +97,11 @@ export function readSpoolFile(
       // Torn lines are discarded while later complete lines remain replayable.
     }
   }
-  return { records, consumed }
+  const prefixHash =
+    consumed > 0
+      ? createHash('sha256').update(bytes.subarray(0, consumed)).digest('hex')
+      : undefined
+  return { records, consumed, prefixHash }
 }
 
 export type SpoolDrainOptions = {
@@ -133,7 +137,7 @@ function spoolCandidates(endpointDir: string): { path: string; mtimeMs: number }
     .slice(0, AGENT_HOOK_SPOOL_MAX_FILES)
 }
 
-function consumeSpoolPrefix(path: string, consumed: number): void {
+function consumeSpoolPrefix(path: string, consumed: number, expectedPrefixHash?: string): void {
   try {
     const fd = openSync(path, 'r+')
     try {
@@ -143,12 +147,24 @@ function consumeSpoolPrefix(path: string, consumed: number): void {
         // File was truncated/rotated since the read; keep any records written after rotation.
         return
       }
-      if (size > consumed) {
-        // Preserve appends made since the read by shifting the unread tail before truncation.
-        const tail = Buffer.alloc(size - consumed)
-        readSync(fd, tail, 0, tail.length, consumed)
-        writeSync(fd, tail, 0, tail.length, 0)
-        ftruncateSync(fd, tail.length)
+      const needPrefixCheck = Boolean(expectedPrefixHash && consumed > 0)
+      const readOffset = needPrefixCheck ? 0 : consumed
+      const readLength = size - readOffset
+      const buf = readLength > 0 ? Buffer.alloc(readLength) : Buffer.alloc(0)
+      if (readLength > 0) {
+        readSync(fd, buf, 0, readLength, readOffset)
+      }
+      if (
+        needPrefixCheck &&
+        createHash('sha256').update(buf.subarray(0, consumed)).digest('hex') !== expectedPrefixHash
+      ) {
+        return
+      }
+      // Preserve appends made since the read by shifting the unread tail before truncation.
+      const tailLen = size - consumed
+      if (tailLen > 0) {
+        writeSync(fd, buf, needPrefixCheck ? consumed : 0, tailLen, 0)
+        ftruncateSync(fd, tailLen)
       } else {
         ftruncateSync(fd, 0)
       }
@@ -193,35 +209,36 @@ function pruneHookMetadataCache(endpointDir: string, now: number): void {
 export async function drainAgentHookSpoolAsync(options: SpoolDrainOptions): Promise<number> {
   const now = options.now ?? Date.now()
   pruneHookMetadataCache(options.endpointDir, now)
-  const deferred: { path: string; consumed: number }[] = []
+  const toConsume: { path: string; consumed: number; prefixHash?: string }[] = []
   let drained = 0
   for (const candidate of spoolCandidates(options.endpointDir)) {
-    const { records, consumed } = readSpoolFile(candidate.path, now)
+    const { records, consumed, prefixHash } = readSpoolFile(candidate.path, now)
     for (const record of records) {
       if (matchesLaunchToken(record, options)) {
         await options.ingest({ ...record, isReplay: true })
         drained += 1
       }
     }
-    if (options.deferConsume) {
-      if (consumed > 0) {
-        deferred.push({ path: candidate.path, consumed })
-      }
-    } else {
-      consumeSpoolPrefix(candidate.path, consumed)
+    if (consumed > 0) {
+      toConsume.push({ path: candidate.path, consumed, prefixHash })
     }
   }
-  if (options.deferConsume && deferred.length > 0) {
-    let done = false
-    options.deferConsume(() => {
-      if (done) {
-        return
-      }
-      done = true
-      for (const { path, consumed } of deferred) {
-        consumeSpoolPrefix(path, consumed)
-      }
-    })
+  let done = false
+  const consumeAll = () => {
+    if (done) {
+      return
+    }
+    done = true
+    for (const { path, consumed, prefixHash } of toConsume) {
+      consumeSpoolPrefix(path, consumed, options.deferConsume ? prefixHash : undefined)
+    }
+  }
+  if (options.deferConsume) {
+    if (toConsume.length > 0) {
+      options.deferConsume(consumeAll)
+    }
+  } else {
+    consumeAll()
   }
   return drained
 }
