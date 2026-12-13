@@ -154,7 +154,10 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       ptyId: session.id,
       worktreeId,
       title: session.title || null,
-      surface: 'background'
+      surface: 'background',
+      // The caller did not spawn this PTY. `isReattach` also skips worker binding, so adoption
+      // carries its own signal and the RPC reply strips it.
+      reconciledExisting: true
     }
   }
 

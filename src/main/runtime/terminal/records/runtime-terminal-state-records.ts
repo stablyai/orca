@@ -126,6 +126,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   readonly worktreeInferredFromCwd?: true
   readonly connectionId: string | null
   runtimeSessionOwned: boolean
+  /** True when created through `terminal.create` by a local CLI caller (`context.caller?.kind === 'local-cli'`). */
+  cliCreated?: true
   readonly isWsl: boolean | null
   readonly wslDistro: string | null
   /** Window-owned builds only (L80): read through paneOfPty; layout-owner records never carry it. */

@@ -163,4 +163,13 @@ export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSe
     // After runtime restart, surviving PTYs still carry their original exported handle.
     this.registerPreAllocatedHandleForPty(ptyId, trimmed)
   }
+
+  /** Record that a freshly created terminal handle originated from a local CLI `terminal.create` call. */
+  markTerminalCliCreated(handle: string): void {
+    const ptyId = this.handles.get(handle)?.ptyId
+    const pty = ptyId ? this.ptysById.get(ptyId) : undefined
+    if (pty) {
+      pty.cliCreated = true
+    }
+  }
 }

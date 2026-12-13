@@ -137,22 +137,24 @@ export const TERMINAL_LIFECYCLE_METHODS = [
           }),
         { wslUserAct: true }
       )
-      // Switch point. A CLI start is work in the workspace; a window or phone tab is a person opening one.
-      if (
-        ORCA_SIDEBAR_INPUTS_IS_MAIN &&
-        context.caller?.kind === 'local-cli' &&
-        !terminal.isReattach
-      ) {
-        runtime.sidebarFacts?.sortStamps.noteTerminalStarted(
-          terminal.worktreeId,
-          terminal.executionHostId
-        )
-      }
       if (!terminal.isReattach) {
+        // Adoption returns the retained PTY with no `isReattach` flag. Marking that handle would
+        // label a shell this call did not spawn. Binding still runs: the worker may own the survivor.
+        if (context.caller?.kind === 'local-cli' && terminal.reconciledExisting !== true) {
+          runtime.markTerminalCliCreated(terminal.handle)
+          // Switch point. A CLI start is work in the workspace; a window or phone tab is a person opening one.
+          if (ORCA_SIDEBAR_INPUTS_IS_MAIN) {
+            runtime.sidebarFacts?.sortStamps.noteTerminalStarted(
+              terminal.worktreeId,
+              terminal.executionHostId
+            )
+          }
+        }
         bindCreatedTerminal(runtime, context, terminal.handle, params.keepOpen === true)
       }
       const publicTerminal = { ...terminal }
       delete publicTerminal.savedStartupCwd
+      delete publicTerminal.reconciledExisting
       return { terminal: publicTerminal }
     }
   }),

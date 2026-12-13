@@ -72,6 +72,8 @@ export type RuntimeWorktreeAgentRow = {
   structuredHostOwned?: true
   /** A connected PTY backs the row, so a stale row reads "No update in …" rather than idle. Old hosts omit this. */
   hasLivePty?: true
+  /** The backing live terminal was created through `terminal.create` by a local CLI caller. Old hosts omit this. */
+  cliCreated?: true
   /** The program's own OSC 7501 report; never decides `state`. Optional: old hosts never send it. */
   programStatus?: ProgramStatusFacet
   /** How the desktop Agents list shows this agent. Omitted with no desktop window, by old hosts, and for a turn newer than the window's last verdicts. */
