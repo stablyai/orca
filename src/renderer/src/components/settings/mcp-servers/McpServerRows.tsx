@@ -1,7 +1,7 @@
 // The MCP servers page's rows: a server (opens its page), Add a server, and a server found in an agent.
 import React from 'react'
 import { ChevronRight, Copy, Ellipsis, FileText, Plus } from 'lucide-react'
-import { Input } from '@/components/ui/input'
+import { McpServerSearch, matchesMcpServer } from './McpServerSearch'
 import type { McpServerView } from '@/runtime/mcp-servers/mcp-servers-client'
 import { Button } from '@/components/ui/button'
 import {
@@ -308,14 +308,12 @@ export function McpConfiguredServers({
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = React.useState('')
-  const searchLabel = t('settings.mcpServers.catalog.search', 'Search servers')
   const term = query.trim().toLowerCase()
   const visible = term
     ? servers.filter(
         (server) =>
-          server.name.toLowerCase().includes(term) ||
-          mcpServerTitle(server.name).toLowerCase().includes(term) ||
-          (server.transport === 'http' && server.detail.toLowerCase().includes(term))
+          matchesMcpServer(term, server.name, server.transport === 'http' ? server.detail : null) ||
+          mcpServerTitle(server.name).toLowerCase().includes(term)
       )
     : servers
   const own = visible.filter((server) => !server.plugin)
@@ -323,15 +321,7 @@ export function McpConfiguredServers({
 
   return (
     <>
-      {servers.length > 0 ? (
-        <Input
-          type="search"
-          aria-label={searchLabel}
-          placeholder={searchLabel}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      ) : null}
+      {servers.length > 0 ? <McpServerSearch query={query} onChange={setQuery} /> : null}
       <SettingsGroup title={t('settings.mcpServers.yours', 'Yours')} action={refreshButton}>
         {servers.length > 0 && visible.length === 0 ? (
           <p role="status" className="py-3 text-sm text-muted-foreground">
