@@ -6,6 +6,7 @@ import type {
   AutomationRunSessionState,
   ObservedRunSession
 } from '../../../shared/automations/history/automation-run-session'
+import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationService } from '../automation-service'
 
@@ -56,9 +57,15 @@ export async function recordRunSession(
     runId: run.id,
     status: unfinished ? 'dispatch_failed' : run.status,
     ...(run.dispatchedAt && !unfinished ? { dispatchedAt: run.dispatchedAt } : {}),
-    error: unfinished
-      ? (run.error ?? 'Orca closed this run’s session before its agent reported a result.')
-      : run.error,
+    ...(unfinished && run.error === null
+      ? automationRunFailure(
+          session.closedReason === 'waiting'
+            ? 'sessionClosedWaiting'
+            : session.closedReason === 'idle'
+              ? 'sessionClosedIdle'
+              : 'sessionClosedBeforeResult'
+        )
+      : { error: run.error }),
     ...(closed ? { terminalSessionId: null, terminalPaneKey: null, terminalPtyId: null } : {}),
     session
   })

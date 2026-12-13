@@ -29878,7 +29878,10 @@
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
       "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s.",
-      "runCancelled": "Cancelled before Orca saw it finish."
+      "runCancelled": "Cancelled before Orca saw it finish.",
+      "sessionClosedWaiting": "Orca closed this run’s session after it waited for input longer than the waiting limit; the agent never reported a result.",
+      "sessionClosedIdle": "Orca closed this run’s session after it stayed idle longer than the idle limit; the agent never reported a result.",
+      "sessionClosedBeforeResult": "Orca closed this run’s session before its agent reported a result."
     },
     "extraAgentArgs": {
       "errors": {

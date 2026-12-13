@@ -107,6 +107,12 @@ const COPY: Record<
   botFolderMissing: () =>
     translate('automations.runFailures.botFolderMissing', EN.botFolderMissing),
   runCancelled: () => translate('automations.runFailures.runCancelled', EN.runCancelled),
+  sessionClosedWaiting: () =>
+    translate('automations.runFailures.sessionClosedWaiting', EN.sessionClosedWaiting),
+  sessionClosedIdle: () =>
+    translate('automations.runFailures.sessionClosedIdle', EN.sessionClosedIdle),
+  sessionClosedBeforeResult: () =>
+    translate('automations.runFailures.sessionClosedBeforeResult', EN.sessionClosedBeforeResult),
   botPaused: (params) => {
     const bot = params?.bot
     return typeof bot === 'string'
