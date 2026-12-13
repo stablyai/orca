@@ -151,6 +151,7 @@ export function startMobileEndpointLifecycle(
     },
     setHeld(next) {
       held = next
+      fallback?.setHeld(next)
       owner.setHeld?.(next)
     },
     nudge(reason) {

@@ -14,6 +14,7 @@ const MAX_LAN_DIALS_PER_ROUND = 3
 
 export class MobileDirectFallback {
   private foreground = true
+  private held = true
   private stopped = false
   private exhausted = false
   private resumeRelay: (() => void) | null = null
@@ -71,6 +72,22 @@ export class MobileDirectFallback {
     this.reset()
     this.nextLan = 0
     this.evaluate(true)
+  }
+
+  setHeld(held: boolean): void {
+    if (this.stopped || this.held === held) {
+      return
+    }
+    this.held = held
+    if (!this.exhausted) {
+      return
+    }
+    if (held) {
+      this.exhausted = false
+      this.schedule(0)
+    } else {
+      this.cancelProbe()
+    }
   }
 
   onNetworkMoved(): void {
@@ -237,7 +254,9 @@ export class MobileDirectFallback {
       return
     }
     this.exhausted = true
-    this.schedule(RETRY_WHILE_OFFLINE_MS)
+    if (this.held) {
+      this.schedule(RETRY_WHILE_OFFLINE_MS)
+    }
     const resume = this.resumeRelay
     this.resumeRelay = null
     resume?.()

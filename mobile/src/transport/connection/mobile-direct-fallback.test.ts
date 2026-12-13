@@ -57,6 +57,46 @@ describe('ordered direct routes on one paired host', () => {
     }
   })
 
+  it.each([true, false])(
+    'allows an unheld manual dial but pauses offline retries until reacquired (held on failure: %s)',
+    async (heldOnFailure) => {
+      vi.useFakeTimers()
+      const logical = createStableLogicalRpcClient(new FakeSession('reconnecting'), 'lan')
+      const gateway = new FakeSession('connected')
+      let home = false
+      const fallback = new MobileDirectFallback(logical, primary, remoteEndpoint, (endpoint) => {
+        if (endpoint === tunnel) {
+          return gateway
+        }
+        if (!home) {
+          throw new Error('LAN unreachable')
+        }
+        return new FakeSession('connected')
+      })
+      try {
+        fallback.setHeld(false)
+        await vi.advanceTimersByTimeAsync(0)
+        expect(logical.getActivePath()).toBe('fallback')
+
+        fallback.setHeld(heldOnFailure)
+        gateway.publishState('reconnecting')
+        await vi.advanceTimersByTimeAsync(0)
+        fallback.setHeld(false)
+        home = true
+        await vi.advanceTimersByTimeAsync(60_000)
+        expect(logical.getState()).toBe('reconnecting')
+
+        fallback.setHeld(true)
+        await vi.advanceTimersByTimeAsync(0)
+        expect(logical.getActivePath()).toBe('lan')
+        expect(logical.getState()).toBe('connected')
+      } finally {
+        fallback.stop()
+        logical.close()
+      }
+    }
+  )
+
   it('starts with a gateway alone and only switches to an authenticated advertised LAN', async () => {
     vi.useFakeTimers()
     const remote = new FakeSession('handshaking')
