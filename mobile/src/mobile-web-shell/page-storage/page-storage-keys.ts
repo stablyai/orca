@@ -123,6 +123,7 @@ export function pageStorageForReader(
 
 export const PAGE_STORAGE_KEY_PREFIXES = [
   'orca:pins:',
+  'orca:fileExplorerWorktrees:',
   'orca:nativeChatTabs:',
   'orca:terminalLiveInputDisabled:',
   'orca:terminalDrafts:',
@@ -216,7 +217,12 @@ export function pageStorageKeysForRoute(hostId: string, routePathname: string): 
       ? []
       : [closedBotGroupThreadsStorageKey(hostId, group.id)])
   ]
-  return [...PAGE_STORAGE_EXACT_KEYS, `orca:pins:${hostId}`, ...scoped].filter(isPageStorageKey)
+  return [
+    ...PAGE_STORAGE_EXACT_KEYS,
+    `orca:pins:${hostId}`,
+    `orca:fileExplorerWorktrees:${hostId}`,
+    ...scoped
+  ].filter(isPageStorageKey)
 }
 
 // Narrow key shapes to this host/workspace; host-area pages additionally reach this host’s other workspaces.
