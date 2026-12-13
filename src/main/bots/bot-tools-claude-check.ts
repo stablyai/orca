@@ -108,15 +108,20 @@ export async function claudeBotToolProblems(
     } while (Date.now() < deadline)
   } catch (error) {
     signal?.throwIfAborted()
-    if (!claudeManagedSettingsRefuse(error, CLAUDE_MCP_CONFIG_FLAG.option)) {
-      throw new Error('Claude Code could not check the tools. Check its setup and try again.')
+    const refused = claudeManagedSettingsRefuse(error, CLAUDE_MCP_CONFIG_FLAG.option)
+    const failed = 'Claude Code could not check the tools. Check its setup and try again.'
+    // With tools left out, the failure is only the sent tools' row, so the others keep theirs.
+    if (!refused && Object.keys(notChecked).length === 0) {
+      throw new Error(failed)
     }
-    noteClaudeMcpConfigRefused(true)
+    if (refused) {
+      noteClaudeMcpConfigRefused(true)
+    }
     // Chats start without these tools then, so each row says why instead of a failed check.
     problems = new Map(
       servers.map((server) => [
         server.name,
-        { kind: 'failed', detail: REFUSED_BY_MANAGED_SETTINGS }
+        { kind: 'failed', detail: refused ? REFUSED_BY_MANAGED_SETTINGS : failed }
       ])
     )
   } finally {

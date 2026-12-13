@@ -157,9 +157,11 @@ it("waits for a bot's CLI version, so a current CLI gets the relay key only in i
 it("starts no CLI with a bot's relay key when its CLI version stays unknown and only relayed tools remain", async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a binary lookup that finds nothing answers null.
   state.key = Promise.resolve(null) as unknown as Promise<string>
-  await claudeBotToolProblems(cli, await botTools())
+  const { notChecked } = await claudeBotToolProblems(cli, await botTools())
 
   expect(state.launches).toEqual([])
+  expect(state.statusCalls).toBe(0)
+  expect(notChecked.calendar?.detail).toMatch(/^Not checked/)
 })
 
 it("names a bot's relay key in env only for a CLI known to take servers on argv", async () => {
@@ -177,22 +179,30 @@ it("names a bot's relay key in env only for a CLI known to take servers on argv"
   expect(state.launches[1]?.env?.ORCA_BOT_TOOLS_TOKEN).toBe('relay-key-for-test')
 })
 
-it('reports the tools left out for an unknown CLI at once, without waiting for them', async () => {
+it("keeps a left-out tool's “Not checked” row when the check of the tools it sent fails", async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a binary lookup that finds nothing answers null.
   state.key = Promise.resolve(null) as unknown as Promise<string>
-  state.statusAnswers = true
-  const { notChecked } = await claudeBotToolProblems(cli, await botTools())
-  // Nothing Claude was given is left to wait for.
-  expect(state.statusCalls).toBe(0)
-  expect(notChecked.calendar).toMatchObject({ kind: 'failed' })
-})
-
-it('reports the tools left out for an unknown CLI without asking a CLI that was given none', async () => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a binary lookup that finds nothing answers null.
-  state.key = Promise.resolve(null) as unknown as Promise<string>
-  const { notChecked } = await claudeBotToolProblems(cli, await botTools())
-  expect(state.statusCalls).toBe(0)
+  const tools = await SessionMcpTools.for(
+    {
+      grant: async () => ({
+        origin: 'http://127.0.0.1:1',
+        token: 'relay-key-for-test',
+        identity: 'identity-key-for-test'
+      })
+    },
+    { bot: { botId: 'bot-1', folder: '/bot' }, agent: 'claude' },
+    {
+      own: [
+        { name: 'calendar', url: 'https://calendar.example/mcp', credential: 'calendar-cred' },
+        { name: 'notes', command: 'notes-mcp', args: [], env: {} }
+      ]
+    }
+  )
+  // Only `notes` goes to Claude, whose status request then fails.
+  const { checked, notChecked } = await claudeBotToolProblems(cli, tools)
+  expect(state.statusCalls).toBe(1)
   expect(notChecked.calendar?.detail).toMatch(/^Not checked/)
+  expect(checked.get('notes')).toMatchObject({ kind: 'failed' })
 })
 
 it("keeps a left-out tool's “Not checked” row over the relay's last refusal", async () => {
