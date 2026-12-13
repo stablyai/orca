@@ -1,9 +1,12 @@
 /** Publish xterm-equivalent theme reply attributes to main’s hidden-PTY responder; module-global dedup avoids repeated sends from per-pane/attribute-neutral appearance updates. */
 import type { ITheme } from '@xterm/xterm'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { TerminalColorSchemeMode } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 import {
-  terminalColorSchemeReport,
+  mode2031SequenceFor,
+  type TerminalColorSchemeMode
+} from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
+import {
+  terminalColorSchemeModeForColors,
   terminalViewColorQueryReplyColors,
   type TerminalViewAttributes,
   type TerminalViewRgb
@@ -159,12 +162,19 @@ function blendOverBackground(background: TerminalViewRgb, color: ParsedCssColor)
   ]
 }
 
-/** The ?996n reply xterm would derive from this theme's luminance. */
-export function terminalThemeColorSchemeReport(theme: ITheme | undefined): string {
-  return terminalColorSchemeReport(
+/** The dark/light polarity xterm derives from this theme's luminance. */
+export function terminalThemeColorSchemeMode(
+  theme: ITheme | null | undefined
+): TerminalColorSchemeMode {
+  return terminalColorSchemeModeForColors(
     parseThemeColor(theme?.foreground, DEFAULT_FOREGROUND).rgb,
     parseThemeColor(theme?.background, DEFAULT_BACKGROUND).rgb
   )
+}
+
+/** The ?996n reply xterm would derive from this theme's luminance. */
+export function terminalThemeColorSchemeReport(theme: ITheme | undefined): string {
+  return mode2031SequenceFor(terminalThemeColorSchemeMode(theme))
 }
 
 export function composeTerminalViewAttributes(

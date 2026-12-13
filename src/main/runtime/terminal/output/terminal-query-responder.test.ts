@@ -450,3 +450,36 @@ describe('restore color state (#58726)', () => {
     ).toBeUndefined()
   })
 })
+
+describe('DECRQM mode 2031 parity on hidden PTYs (#66860)', () => {
+  it('answers ?2031$p with RESET/SET matching live DECSET/DECRST and reset boundaries', async () => {
+    const { runtime, replies } = createResponderRuntime()
+    markHiddenRendererPty('pty-2031')
+
+    // Seeded replay stays silent while tracking subscription state.
+    runtime.seedHeadlessTerminal('pty-2031', 'banner\x1b[?2031$p')
+    await settle(runtime, 'pty-2031')
+    expect(replies).toEqual([])
+
+    // Startup probe before subscribing: recognized and reset (2).
+    runtime.onPtyData('pty-2031', '\x1b[?2031$p', 1_000)
+    // Combined DECSET subscribes mode 2031 without swallowing other modes (2004).
+    runtime.onPtyData('pty-2031', '\x1b[?2004;2031h\x1b[?2031$p\x1b[?2004$p', 1_001)
+    // Unsubscribing returns to reset (2).
+    runtime.onPtyData('pty-2031', '\x1b[?2031l\x1b[?2031$p', 1_002)
+    // Re-subscribing, then grounding input modes at process boundary resets to (2).
+    runtime.onPtyData('pty-2031', '\x1b[?2031h', 1_003)
+    await settle(runtime, 'pty-2031')
+    await runtime.resetHeadlessTerminalInputModes('pty-2031')
+    runtime.onPtyData('pty-2031', '\x1b[?2031$p', 1_004)
+    await settle(runtime, 'pty-2031')
+
+    expect(replies.map((reply) => reply.data)).toEqual([
+      '\x1b[?2031;2$y',
+      '\x1b[?2031;1$y',
+      '\x1b[?2004;1$y',
+      '\x1b[?2031;2$y',
+      '\x1b[?2031;2$y'
+    ])
+  })
+})

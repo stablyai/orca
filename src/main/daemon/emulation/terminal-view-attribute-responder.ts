@@ -13,6 +13,10 @@ import {
   SPECIAL_COLOR_IDENTS,
   type TerminalOscSpecialColorSlot
 } from '../../../shared/terminal/protocol/queries/terminal-osc-appearance-query'
+import {
+  MODE_2031_PRIVATE_MODE,
+  mode2031DecrpmReply
+} from '../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 import { installProgramStatusQueryResponder } from '../../../shared/program-status/query-responder'
 
 type ViewAttributeParser = Pick<Terminal['parser'], 'registerOscHandler' | 'registerCsiHandler'>
@@ -47,6 +51,7 @@ export function installTerminalViewAttributeResponder(
   const ansiOverrides = new Map<number, TerminalViewRgb | null>()
   const specialOverrides = new Map<TerminalOscSpecialColorSlot, TerminalViewRgb | null>()
   let ansiPaletteReset = false
+  let mode2031Subscribed = false
 
   const reportColor = (ident: string, rgb: TerminalViewRgb): void => {
     // Match renderer xterm replies byte-for-byte: ST termination and 16-bit channels.
@@ -151,6 +156,28 @@ export function installTerminalViewAttributeResponder(
         )
       )
     }
+    return true
+  })
+
+  // Track DECSET/DECRST 2031 passively (returning false so combined sequences still reach xterm)
+  // and answer DECRQM ?2031$p, which @xterm/headless requestMode() omits (returning NOT_RECOGNIZED).
+  deps.parser.registerCsiHandler({ prefix: '?', final: 'h' }, (params) => {
+    if (params.includes(MODE_2031_PRIVATE_MODE)) {
+      mode2031Subscribed = true
+    }
+    return false
+  })
+  deps.parser.registerCsiHandler({ prefix: '?', final: 'l' }, (params) => {
+    if (params.includes(MODE_2031_PRIVATE_MODE)) {
+      mode2031Subscribed = false
+    }
+    return false
+  })
+  deps.parser.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, (params) => {
+    if (params.length !== 1 || params[0] !== MODE_2031_PRIVATE_MODE) {
+      return false
+    }
+    deps.emitReply(mode2031DecrpmReply(mode2031Subscribed))
     return true
   })
 

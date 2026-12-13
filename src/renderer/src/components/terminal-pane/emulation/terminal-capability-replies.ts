@@ -11,6 +11,10 @@ import { readTerminalMouseEncoding } from '../../../../../shared/terminal/protoc
 import { guardParserHandler } from './terminal-parser-handler-guard'
 import { parseSgrMouseReport } from '../input/pointer/terminal-pointer-input-sequences'
 import { installProgramStatusQueryResponder } from '../../../../../shared/program-status/query-responder'
+import {
+  MODE_2031_PRIVATE_MODE,
+  mode2031DecrpmReply
+} from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 import { terminalThemeColorSchemeReport } from '../appearance/terminal-view-attributes-publisher'
 
 export const DEFAULT_DA1_RESPONSE = '\x1b[?1;2c'
@@ -38,6 +42,8 @@ type TerminalCapabilityRepliesDeps = {
   skipOscColorQueryReplies?: () => boolean
   /** False while the pane's execution host cannot read OSC 7501 (see PROGRAM_STATUS_RUNTIME_CAPABILITY). */
   answerProgramStatusQueries?: () => boolean
+  /** Current mode 2031 subscription state for DECRQM (`CSI ?2031$p`) replies. */
+  isMode2031Subscribed?: () => boolean
 }
 
 // Adds Sixel to a DA1 response so DA1-detecting image tools emit Sixel; idempotent.
@@ -262,6 +268,19 @@ export function installTerminalCapabilityReplyHandlers(
         }
         if (!deps.isReplaying()) {
           deps.sendInput(terminalThemeColorSchemeReport(deps.terminal.options.theme))
+        }
+        return true
+      })
+    ),
+    // xterm's requestMode() omits mode 2031 and returns NOT_RECOGNIZED; answer DECRQM ?2031$p from Orca's state.
+    deps.parser.registerCsiHandler(
+      { prefix: '?', intermediates: '$', final: 'p' },
+      guardParserHandler('csi-mode-2031-query', (params) => {
+        if (params.length !== 1 || params[0] !== MODE_2031_PRIVATE_MODE) {
+          return false
+        }
+        if (!deps.isReplaying()) {
+          deps.sendInput(mode2031DecrpmReply(deps.isMode2031Subscribed?.() === true))
         }
         return true
       })

@@ -5,19 +5,26 @@ import {
   installTerminalCapabilityReplyHandlers,
   rescalePixelMouseReport
 } from './terminal-capability-replies'
-import { PANE_TERMINAL_WINDOW_OPTIONS } from '@/lib/pane-manager/pane-terminal-options'
+import {
+  PANE_TERMINAL_VT_EXTENSIONS,
+  PANE_TERMINAL_WINDOW_OPTIONS
+} from '@/lib/pane-manager/pane-terminal-options'
 import { stub8x16PixelCell } from '../pty-connection/test-fixtures/pty-connection-test-pixel-cell'
 
 const writeToTerminal = (terminal: Terminal, data: string): Promise<void> =>
   new Promise((resolve) => terminal.write(data, resolve))
 
-const installReplyCollector = (terminal: Terminal): string[] => {
+const installReplyCollector = (
+  terminal: Terminal,
+  opts: { isReplaying?: () => boolean; isMode2031Subscribed?: () => boolean } = {}
+): string[] => {
   const replies: string[] = []
   installTerminalCapabilityReplyHandlers({
     terminal,
     parser: terminal.parser,
     sendInput: (reply) => void replies.push(reply),
-    isReplaying: () => false
+    isReplaying: opts.isReplaying ?? (() => false),
+    ...(opts.isMode2031Subscribed ? { isMode2031Subscribed: opts.isMode2031Subscribed } : {})
   })
   return replies
 }
@@ -27,6 +34,7 @@ const createPixelTerminal = (): Terminal => {
     cols: 80,
     rows: 24,
     allowProposedApi: true,
+    vtExtensions: PANE_TERMINAL_VT_EXTENSIONS,
     windowOptions: PANE_TERMINAL_WINDOW_OPTIONS
   })
   stub8x16PixelCell(terminal)
@@ -63,6 +71,32 @@ describe('installTerminalCapabilityReplyHandlers', () => {
 
     expect(parsedReplies).toEqual(['\x1b[4;384;640t'])
     expect(scannedReplies).toEqual(parsedReplies)
+  })
+
+  it('answers DECRQM for mode 2031 with RESET/SET instead of NOT_RECOGNIZED and keeps other modes on xterm', async () => {
+    const terminal = createPixelTerminal()
+    let subscribed = false
+    let replaying = false
+    const replies = installReplyCollector(terminal, {
+      isReplaying: () => replaying,
+      isMode2031Subscribed: () => subscribed
+    })
+    terminal.onData((reply) => void replies.push(reply))
+
+    // Unsubscribed probe (e.g. Codex CLI startup): recognized and currently reset (2).
+    await writeToTerminal(terminal, '\x1b[?2031$p')
+    // Subscribed probe: recognized and currently set (1).
+    subscribed = true
+    await writeToTerminal(terminal, '\x1b[?2031$p')
+    // Replay must stay silent and not fall through to xterm's NOT_RECOGNIZED.
+    replaying = true
+    await writeToTerminal(terminal, '\x1b[?2031$p')
+    replaying = false
+    // Unrelated private DECRQM and ANSI mode 2031 still fall through to xterm.
+    await writeToTerminal(terminal, '\x1b[?2026$p\x1b[2031$p')
+
+    expect(replies).toEqual(['\x1b[?2031;2$y', '\x1b[?2031;1$y', '\x1b[?2026;2$y', '\x1b[2031;0$y'])
+    terminal.dispose()
   })
 })
 

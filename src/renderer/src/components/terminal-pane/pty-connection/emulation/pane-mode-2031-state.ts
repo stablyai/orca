@@ -1,11 +1,13 @@
 import { useAppStore } from '@/store/index'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import {
-  resolveTerminalColorSchemeMode,
   scanMode2031ReplyDecision,
   INITIAL_MODE_2031_REPLY_SCAN_STATE
 } from '../../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
-import { maybePushMode2031Flip } from '../../emulation/terminal-mode-2031-replies'
+import {
+  maybePushMode2031Flip,
+  resolveEffectiveTerminalColorSchemeMode
+} from '../../emulation/terminal-mode-2031-replies'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 export function bindLivePaneMode2031Observation(session: ConnectPanePtySession): void {
@@ -29,11 +31,11 @@ export function bindLivePaneMode2031Observation(session: ConnectPanePtySession):
       return
     }
     const settings = useAppStore.getState().settings
-    // Seed the current mode so unrelated appearance reapply cannot masquerade as a theme flip.
+    // Seed the current effective terminal polarity so unrelated appearance reapply cannot masquerade as a theme flip.
     session.deps.paneMode2031Ref.current.set(session.pane.id, true)
     session.deps.paneLastThemeModeRef.current.set(
       session.pane.id,
-      resolveTerminalColorSchemeMode(settings, getSystemPrefersDark())
+      resolveEffectiveTerminalColorSchemeMode(settings, getSystemPrefersDark())
     )
   }
 }
@@ -57,7 +59,7 @@ export function bindHiddenPaneMode2031Facts(session: ConnectPanePtySession): voi
     ) {
       return
     }
-    const mode = resolveTerminalColorSchemeMode(
+    const mode = resolveEffectiveTerminalColorSchemeMode(
       useAppStore.getState().settings,
       getSystemPrefersDark()
     )
@@ -67,7 +69,10 @@ export function bindHiddenPaneMode2031Facts(session: ConnectPanePtySession): voi
   session.catchUpMode2031 = (): void => {
     maybePushMode2031Flip(
       session.pane.id,
-      resolveTerminalColorSchemeMode(useAppStore.getState().settings, getSystemPrefersDark()),
+      resolveEffectiveTerminalColorSchemeMode(
+        useAppStore.getState().settings,
+        getSystemPrefersDark()
+      ),
       session.transport,
       session.deps.paneMode2031Ref.current,
       session.deps.paneLastThemeModeRef.current

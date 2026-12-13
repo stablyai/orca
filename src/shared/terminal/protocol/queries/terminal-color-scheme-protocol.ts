@@ -4,9 +4,17 @@ export type TerminalColorSchemeMode = 'dark' | 'light'
 
 const MODE_2031_SCAN_TAIL_LIMIT = 128
 
+/** Private mode number for color-scheme change reporting (Contour/Kitty/xterm). */
+export const MODE_2031_PRIVATE_MODE = 2031
+
 // Contour/Kitty mode-2031 subscribers receive CSI ?997;1n for dark, ?997;2n for light.
 export function mode2031SequenceFor(mode: TerminalColorSchemeMode): string {
   return mode === 'dark' ? '\x1b[?997;1n' : '\x1b[?997;2n'
+}
+
+/** DECRPM reply to CSI ?2031$p: 1 = set (subscribed), 2 = reset (recognized, not subscribed). */
+export function mode2031DecrpmReply(subscribed: boolean): string {
+  return subscribed ? '\x1b[?2031;1$y' : '\x1b[?2031;2$y'
 }
 
 export function resolveTerminalColorSchemeMode(

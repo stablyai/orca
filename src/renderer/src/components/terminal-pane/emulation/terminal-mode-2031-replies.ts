@@ -1,12 +1,28 @@
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   mode2031SequenceFor,
+  resolveTerminalColorSchemeMode,
   type TerminalColorSchemeMode
 } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
+import { resolveEffectiveTerminalAppearance } from '@/lib/terminal/appearance/terminal-theme'
+import { terminalThemeColorSchemeMode } from '../appearance/terminal-view-attributes-publisher'
 
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 
 type Mode2031ReplyTransport = Pick<PtyTransport, 'isConnected' | 'sendInputImmediate' | 'getPtyId'>
+
+/** Effective dark/light polarity of the rendered terminal palette (respecting separate light theme, custom themes, and forced colors). */
+export function resolveEffectiveTerminalColorSchemeMode(
+  settings: GlobalSettings | null | undefined,
+  systemPrefersDark: boolean
+): TerminalColorSchemeMode {
+  if (!settings) {
+    return resolveTerminalColorSchemeMode(settings, systemPrefersDark)
+  }
+  const appearance = resolveEffectiveTerminalAppearance(settings, systemPrefersDark)
+  return terminalThemeColorSchemeMode(appearance.theme)
+}
 
 function sendMode2031Reply(
   transport: Mode2031ReplyTransport,

@@ -1,6 +1,7 @@
 /** Share pty:terminalViewAttributes and xterm XParseColor grammar so main’s hidden-PTY replies match renderer replies. */
 import type { TerminalOscColorQueryReplyColors } from './terminal-osc-color-reply'
 import type { TerminalOscSpecialColorSlot } from './terminal-osc-appearance-query'
+import { mode2031SequenceFor, type TerminalColorSchemeMode } from './terminal-color-scheme-protocol'
 
 export type TerminalViewRgb = [number, number, number]
 
@@ -24,7 +25,7 @@ export type TerminalViewAttributes = {
   cursor: TerminalViewRgb
   /** Match ThemeService’s full 256-color palette, including the extended/default tail. */
   ansi: TerminalViewRgb[]
-  /** App mode drives 2031 flips; ?996n instead uses terminal relative luminance, so a light app with a dark terminal can disagree. */
+  /** Effective app theme mode; ?996n and mode 2031 notifications derive polarity from terminal relative luminance. */
   colorSchemeMode: 'dark' | 'light'
   cursorStyle: TerminalViewCursorStyle
   cursorBlink: boolean
@@ -89,12 +90,20 @@ function relativeLuminance([r, g, b]: TerminalViewRgb): number {
   return linear(r) * 0.2126 + linear(g) * 0.7152 + linear(b) * 0.0722
 }
 
+/** Dark/light polarity derived from relative luminance, matching xterm's color-scheme reporting. */
+export function terminalColorSchemeModeForColors(
+  foreground: TerminalViewRgb,
+  background: TerminalViewRgb
+): TerminalColorSchemeMode {
+  return relativeLuminance(background) < relativeLuminance(foreground) ? 'dark' : 'light'
+}
+
 /** The ?996n reply: xterm derives it from current colour luminance, not the app’s colorSchemeMode. */
 export function terminalColorSchemeReport(
   foreground: TerminalViewRgb,
   background: TerminalViewRgb
 ): string {
-  return `\x1b[?997;${relativeLuminance(background) < relativeLuminance(foreground) ? 1 : 2}n`
+  return mode2031SequenceFor(terminalColorSchemeModeForColors(foreground, background))
 }
 
 export function terminalViewRgbToCssHex(rgb: readonly [number, number, number]): string {

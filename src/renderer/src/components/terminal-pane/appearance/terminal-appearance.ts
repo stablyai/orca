@@ -30,7 +30,10 @@ import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit
 import { setTerminalCursorBlinkOption } from '@/lib/pane-manager/pane-focus/pane-cursor-blink-suspension'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import type { EffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/detect-option-as-alt'
-import { publishTerminalViewAttributes } from './terminal-view-attributes-publisher'
+import {
+  publishTerminalViewAttributes,
+  terminalThemeColorSchemeMode
+} from './terminal-view-attributes-publisher'
 import { publishTerminalPaneSurface } from './terminal-pane-surface'
 import { normalizeTerminalLineHeight } from '../../../../../shared/terminal/appearance/terminal-line-height-settings'
 import { maybePushMode2031Flip } from '../emulation/terminal-mode-2031-replies'
@@ -89,6 +92,7 @@ export function applyTerminalAppearance(
   const settings = terminalSettingsUnderForcedColors(configuredSettings, appearance)
   const paneStyles = resolvePaneStyleOptions(settings)
   const theme = composeActiveTerminalTheme(appearance.theme, settings)
+  const colorSchemeMode = terminalThemeColorSchemeMode(theme)
   publishTerminalViewAttributes(theme, appearance.mode, settings)
   const paneBackground = theme?.background ?? '#000000'
   publishTerminalPaneSurface(paneBackground)
@@ -178,7 +182,7 @@ export function applyTerminalAppearance(
     )
     const transport = paneTransports.get(pane.id)
     if (transport) {
-      maybePushMode2031Flip(pane.id, appearance.mode, transport, paneMode2031, paneLastThemeMode)
+      maybePushMode2031Flip(pane.id, colorSchemeMode, transport, paneMode2031, paneLastThemeMode)
     }
     // Why: PTY is already at phone dimensions under a mobile-fit override — don't resize it back to desktop.
     const appearancePtyId = transport?.getPtyId()
