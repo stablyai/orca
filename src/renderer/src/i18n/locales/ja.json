@@ -34637,6 +34637,7 @@
     "offline": "オフライン",
     "unconfirmed": "未確認",
     "loading": "読み込み中…",
+    "choose": "選択…",
     "automaticHelp": "セッションの合間に対応する CLI を更新",
     "veto": "{{host}} では自動更新を利用できません",
     "saved": "保存済み",
