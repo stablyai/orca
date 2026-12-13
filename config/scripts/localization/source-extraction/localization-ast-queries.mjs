@@ -80,15 +80,18 @@ export function nearestAncestorObjectPropertyName(node, stopAt) {
   return undefined
 }
 
-export function isInsideConditionalConditionOrElementKey(node) {
+export function isInsideConditionalConditionOrElementKey(node, isVisibleCall = () => false) {
   let child = node
   let current = node.parent
   while (current) {
-    if (
-      (ts.isConditionalExpression(current) && current.condition === child) ||
-      (ts.isElementAccessExpression(current) && current.argumentExpression === child)
-    ) {
+    if (ts.isElementAccessExpression(current) && current.argumentExpression === child) {
       return true
+    }
+    if (ts.isConditionalExpression(current) && current.condition === child) {
+      return true
+    }
+    if (ts.isCallExpression(current) && current.expression !== child && isVisibleCall(current)) {
+      return false
     }
     child = current
     current = current.parent

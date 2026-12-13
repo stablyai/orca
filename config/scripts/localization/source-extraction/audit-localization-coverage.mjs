@@ -239,11 +239,7 @@ function isRenderedJsxExpression(node) {
   return false
 }
 
-function isUserVisibleCallArgument(node, includeNativeDialogFields = false) {
-  const call = findAncestor(node, ts.isCallExpression)
-  if (!call) {
-    return false
-  }
+function isVisibleCallExpression(call) {
   const expressionName = expressionNameText(call.expression)
   if (!expressionName) {
     return false
@@ -251,13 +247,18 @@ function isUserVisibleCallArgument(node, includeNativeDialogFields = false) {
   const parts = expressionName.split('.')
   const methodName = parts.at(-1)
   const objectName = parts.at(-2)
-  const isVisibleCall =
+  return (
     USER_VISIBLE_FUNCTION_NAMES.has(expressionName) ||
     USER_VISIBLE_FUNCTION_NAMES.has(methodName ?? '') ||
     (objectName !== undefined &&
       USER_VISIBLE_OBJECT_NAMES.has(objectName) &&
       USER_VISIBLE_OBJECT_METHODS.has(methodName ?? ''))
-  if (!isVisibleCall) {
+  )
+}
+
+function isUserVisibleCallArgument(node, includeNativeDialogFields = false) {
+  const call = findAncestor(node, ts.isCallExpression)
+  if (!call || !isVisibleCallExpression(call)) {
     return false
   }
   const callPropertyName = nearestAncestorObjectPropertyName(node, call)
@@ -273,7 +274,7 @@ function classifyStringNode(node, includeNativeDialogFields = false) {
   if (
     hasAncestorObjectPropertyName(node, CLASS_PROPERTY_NAMES) ||
     isInsideNonCopyJsxElement(node) ||
-    isInsideConditionalConditionOrElementKey(node)
+    isInsideConditionalConditionOrElementKey(node, isVisibleCallExpression)
   ) {
     return undefined
   }
@@ -390,6 +391,10 @@ export function collectLocalizationCandidates(
   }
 
   function visit(node) {
+    if (ts.isTypeNode(node)) {
+      return
+    }
+
     if (ts.isJsxText(node)) {
       pushReport(node, 'jsx-text', node.text)
       return

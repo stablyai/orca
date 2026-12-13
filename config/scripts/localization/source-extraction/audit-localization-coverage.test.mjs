@@ -133,8 +133,16 @@ describe('localization coverage audit', () => {
     ).toEqual(['user-visible-call: new raw keyword'])
 
     const conditionalSearchKeywordsSource = [
-      'export function keywords(flags: Record<string, boolean>) {',
-      "  return searchKeywords([flags['advanced'] ? 'power tools' : 'basic tools'])",
+      'export function keywords(flags: Record<string, boolean>, isValid: (k: string) => boolean, removeAccount: () => void) {',
+      "  const a = searchKeywords([flags['advanced'] ? 'power tools' : 'basic tools'])",
+      "  const b = searchKeywords([isValid('beta') ? 'beta tools' : 'stable tools'])",
+      "  const c = confirm('Delete this account?') ? removeAccount() : undefined",
+      "  const d = confirm(flags['advanced']) ? removeAccount() : undefined",
+      "  const e = searchKeywords([] satisfies ('type-only keyword')[])",
+      "  const f = searchKeywords([] as ('type-only as')[])",
+      "  const g = searchKeywords(['typed keyword'] satisfies readonly string[])",
+      "  const h = searchKeywords(['const keyword'] as const)",
+      '  return [a, b, c, d, e, f, g, h]',
       '}'
     ].join('\n')
     expect(
@@ -142,7 +150,15 @@ describe('localization coverage audit', () => {
         'src/renderer/src/components/settings/general/general-search.ts',
         conditionalSearchKeywordsSource
       )
-    ).toEqual(['user-visible-call: power tools', 'user-visible-call: basic tools'])
+    ).toEqual([
+      'user-visible-call: power tools',
+      'user-visible-call: basic tools',
+      'user-visible-call: beta tools',
+      'user-visible-call: stable tools',
+      'user-visible-call: Delete this account?',
+      'user-visible-call: typed keyword',
+      'user-visible-call: const keyword'
+    ])
   })
 
   it('enforces file+kind count-capped allowlist entries without covering other kinds', () => {
