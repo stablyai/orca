@@ -92,9 +92,15 @@ export class WindowOwnershipState {
   }
 
   /** Publish committed ownership changes once after all state maps and PTY holders have settled. */
-  publishStateChanged(ports: WindowOwnershipPorts): void {
+  publishStateChanged(
+    ports: WindowOwnershipPorts,
+    migratedLocalWorktreeIds?: readonly (readonly [string, string])[]
+  ): void {
     this.syncHasClaims()
-    ports.windows.broadcastChanged(this.claimsSnapshot())
+    const snapshot = this.claimsSnapshot()
+    ports.windows.broadcastChanged(
+      migratedLocalWorktreeIds?.length ? { ...snapshot, migratedLocalWorktreeIds } : snapshot
+    )
     this.notifyStateChanged()
   }
 

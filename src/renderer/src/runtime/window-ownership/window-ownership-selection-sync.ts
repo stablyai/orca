@@ -20,6 +20,7 @@ import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/
 import type { Worktree } from '../../../../shared/worktree/types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { rekeyActiveSelectionForMigratedLocalWorktrees } from './rekey-migrated-local-selection'
 
 type OwnedSuccessor = {
   readonly id: string
@@ -92,12 +93,13 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
     if (syncing) {
       return
     }
-    const state = useAppStore.getState()
-    if (!state.workspaceSessionReady) {
-      return
-    }
     syncing = true
     try {
+      rekeyActiveSelectionForMigratedLocalWorktrees()
+      const state = useAppStore.getState()
+      if (!state.workspaceSessionReady) {
+        return
+      }
       if (isTabWindow()) {
         if (state.activeView !== 'terminal') {
           state.setActiveView('terminal')

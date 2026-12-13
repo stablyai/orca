@@ -49,7 +49,52 @@ const CHAT_TAB_ID = 'structured-agent-session-session-agy-local'
 const EDITOR_TAB_ID = '453d8467-c38f-4a22-8f83-79e19d344e3c'
 const DIRTY_DRAFT = 'UNSAVED-90253 baseline\n'
 
-function createUpgradableStore(dir: string): {
+function makeFolderFixture(
+  groupId: string,
+  name: string,
+  parentPath: string,
+  folderId: string,
+  folderName: string,
+  order: number
+) {
+  return {
+    group: {
+      id: groupId,
+      name,
+      parentPath,
+      parentGroupId: null,
+      createdFrom: 'folder-scan',
+      tabOrder: order,
+      isCollapsed: false,
+      color: null,
+      createdAt: order,
+      updatedAt: order,
+      ...(order === 1 ? { hookSettings: { scripts: { setup: 'echo fixture' } } } : {}),
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    },
+    folder: {
+      id: folderId,
+      projectGroupId: groupId,
+      name: folderName,
+      folderPath: parentPath,
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: order,
+      createdAt: order,
+      updatedAt: order,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    }
+  }
+}
+
+function createUpgradableStore(
+  dir: string,
+  extra?: { siblingFolderId?: string }
+): {
   store: Store
   rootDir: string
   notesPath: string
@@ -57,6 +102,17 @@ function createUpgradableStore(dir: string): {
   const rootDir = join(dir, 'Root')
   const apiDir = join(rootDir, 'api')
   const notesPath = join(rootDir, 'notes.txt')
+  const primary = makeFolderFixture('grp-twin', 'Local Twin', rootDir, FOLDER_ID, 'Local chat', 1)
+  const sibling = extra?.siblingFolderId
+    ? makeFolderFixture(
+        'grp-other',
+        'Other Folder',
+        join(dir, 'Other'),
+        extra.siblingFolderId,
+        'Sibling',
+        2
+      )
+    : null
   const initialState = {
     repos: [
       {
@@ -70,40 +126,8 @@ function createUpgradableStore(dir: string): {
         executionHostId: LOCAL_EXECUTION_HOST_ID
       }
     ],
-    projectGroups: [
-      {
-        id: 'grp-twin',
-        name: 'Local Twin',
-        parentPath: rootDir,
-        parentGroupId: null,
-        createdFrom: 'folder-scan',
-        tabOrder: 1,
-        isCollapsed: false,
-        color: null,
-        createdAt: 1,
-        updatedAt: 1,
-        hookSettings: { scripts: { setup: 'echo fixture' } },
-        executionHostId: LOCAL_EXECUTION_HOST_ID
-      }
-    ],
-    folderWorkspaces: [
-      {
-        id: FOLDER_ID,
-        projectGroupId: 'grp-twin',
-        name: 'Local chat',
-        folderPath: rootDir,
-        linkedTask: null,
-        comment: '',
-        isArchived: false,
-        isUnread: false,
-        isPinned: false,
-        sortOrder: 0,
-        lastActivityAt: 1,
-        createdAt: 1,
-        updatedAt: 1,
-        executionHostId: LOCAL_EXECUTION_HOST_ID
-      }
-    ],
+    projectGroups: sibling ? [primary.group, sibling.group] : [primary.group],
+    folderWorkspaces: sibling ? [primary.folder, sibling.folder] : [primary.folder],
     workspaceSession: {
       ...getDefaultWorkspaceSession(),
       openFilesByWorktree: {
@@ -359,6 +383,60 @@ function makeSeedRecords(
   ]
 }
 
+function makeWorkspaceRecord(
+  windowKey: string,
+  hostId: typeof LOCAL_EXECUTION_HOST_ID | typeof REMOTE_HOST,
+  workspaceKeys: readonly string[],
+  activeWorkspace: {
+    hostId: typeof LOCAL_EXECUTION_HOST_ID | typeof REMOTE_HOST
+    workspaceKey: string
+  } | null = {
+    hostId,
+    workspaceKey: workspaceKeys[0]!
+  }
+): PersistedOwnershipWindowRecord {
+  return {
+    windowKey,
+    kind: 'workspace',
+    payload: {
+      v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+      claims: workspaceKeys.map((workspaceKey) => ({ kind: 'workspace', hostId, workspaceKey })),
+      view: { activeWorkspace, activeRepoId: null }
+    }
+  }
+}
+
+function createHarness(store: Store) {
+  const stream = new WorkspaceLayoutStream({
+    store: () => store,
+    homeHostId: () => LOCAL_EXECUTION_HOST_ID,
+    liveTitle: () => null
+  })
+  return { stream, ...wireOwnershipWithStore(store, stream) }
+}
+
+function registerUpgradeHandler(store: Store, ownership: WindowOwnershipService) {
+  const fakeRuntime: Parameters<typeof registerProjectGroupHandlers>[2] = {
+    checkProjectGroupHooks: vi.fn(),
+    assertNoLiveChildWorker: vi.fn(),
+    assertAgentSessionStoreWritable: vi.fn().mockResolvedValue(undefined),
+    migrateClientSessionTabSelections: vi.fn(),
+    rekeyMigratedWorkspaceSessions: vi.fn().mockResolvedValue({ incomplete: false }),
+    invalidateResolvedWorktreeCache: vi.fn(),
+    invalidateWorktreeScanCacheForRepo: vi.fn(),
+    windowOwnership: ownership
+  }
+  type MainWindowArg = Parameters<typeof registerProjectGroupHandlers>[0]
+  const mockMainWindow = {
+    isDestroyed: () => false,
+    webContents: { id: 1, isDestroyed: () => false, send: vi.fn() }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double providing only isDestroyed and webContents.send used by project-group-handlers.
+  const mainWindow = mockMainWindow as unknown as MainWindowArg
+  registerProjectGroupHandlers(mainWindow, store, fakeRuntime)
+  return ipcHandlers.get('projectGroups:upgradeToMultiRepoProject')!
+}
+
 describe('multi-repo project upgrade window ownership migration', () => {
   const dirs: string[] = []
   const stores: Store[] = []
@@ -376,12 +454,7 @@ describe('multi-repo project upgrade window ownership migration', () => {
     dirs.push(dir)
     const { store, notesPath } = createUpgradableStore(dir)
     stores.push(store)
-    const stream = new WorkspaceLayoutStream({
-      store: () => store,
-      homeHostId: () => LOCAL_EXECUTION_HOST_ID,
-      liveTitle: () => null
-    })
-    const { ownership, persisted, broadcasts, live } = wireOwnershipWithStore(store, stream)
+    const { stream, ownership, persisted, broadcasts, live } = createHarness(store)
 
     const wsWin = 'win-workspace'
     const tabWin = 'win-tab'
@@ -396,18 +469,7 @@ describe('multi-repo project upgrade window ownership migration', () => {
     await ownership.beginRestore(
       Promise.resolve(
         makeSeedRecords(wsWin, tabWin, [
-          {
-            windowKey: remoteWsWin,
-            kind: 'workspace',
-            payload: {
-              v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
-              claims: [{ kind: 'workspace', hostId: REMOTE_HOST, workspaceKey: OLD_FOLDER_KEY }],
-              view: {
-                activeWorkspace: { hostId: REMOTE_HOST, workspaceKey: OLD_FOLDER_KEY },
-                activeRepoId: null
-              }
-            }
-          },
+          makeWorkspaceRecord(remoteWsWin, REMOTE_HOST, [OLD_FOLDER_KEY]),
           {
             windowKey: remoteTabWin,
             kind: 'tab',
@@ -468,26 +530,7 @@ describe('multi-repo project upgrade window ownership migration', () => {
       snapshotAtReposChanged = ownership.claimsSnapshot()
     })
 
-    const fakeRuntime: Parameters<typeof registerProjectGroupHandlers>[2] = {
-      checkProjectGroupHooks: vi.fn(),
-      assertNoLiveChildWorker: vi.fn(),
-      assertAgentSessionStoreWritable: vi.fn().mockResolvedValue(undefined),
-      migrateClientSessionTabSelections: vi.fn(),
-      rekeyMigratedWorkspaceSessions: vi.fn().mockResolvedValue({ incomplete: false }),
-      invalidateResolvedWorktreeCache: vi.fn(),
-      invalidateWorktreeScanCacheForRepo: vi.fn(),
-      windowOwnership: ownership
-    }
-
-    type MainWindowArg = Parameters<typeof registerProjectGroupHandlers>[0]
-    const mockMainWindow = {
-      isDestroyed: () => false,
-      webContents: { id: 1, isDestroyed: () => false, send: vi.fn() }
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double providing only isDestroyed and webContents.send used by project-group-handlers.
-    const mainWindow = mockMainWindow as unknown as MainWindowArg
-    registerProjectGroupHandlers(mainWindow, store, fakeRuntime)
-    const upgradeHandler = ipcHandlers.get('projectGroups:upgradeToMultiRepoProject')!
+    const upgradeHandler = registerUpgradeHandler(store, ownership)
     broadcasts.length = 0
 
     const rawUpgradeResult = await upgradeHandler({}, { groupId: 'grp-twin' })
@@ -598,12 +641,7 @@ describe('multi-repo project upgrade window ownership migration', () => {
     tracker.dispose()
 
     // Restart after conversion reopens both local windows (and preserves remote twins) with the same tabs.
-    const restartStream = new WorkspaceLayoutStream({
-      store: () => store,
-      homeHostId: () => LOCAL_EXECUTION_HOST_ID,
-      liveTitle: () => null
-    })
-    const restarted = wireOwnershipWithStore(store, restartStream)
+    const restarted = createHarness(store)
     const persistedRecords: PersistedOwnershipWindowRecord[] = [
       {
         windowKey: wsWin,
@@ -624,7 +662,7 @@ describe('multi-repo project upgrade window ownership migration', () => {
     restarted.live.add(tabWin)
     await restarted.ownership.finishRestore(new Set([MAIN_WINDOW_KEY, wsWin, tabWin]))
 
-    const restartTracker = createWindowLayoutTracker(restartStream, restarted.ownership)
+    const restartTracker = createWindowLayoutTracker(restarted.stream, restarted.ownership)
     restartTracker.subscribeWindow(MAIN_WINDOW_KEY)
     restartTracker.subscribeWindow(wsWin)
     restartTracker.subscribeWindow(tabWin)
@@ -656,28 +694,13 @@ describe('multi-repo project upgrade window ownership migration', () => {
     expect(upgraded.upgraded).toBe(true)
     const newKey = upgraded.migratedWorktreeIds![0]![1]!
 
-    const stream = new WorkspaceLayoutStream({
-      store: () => store,
-      homeHostId: () => LOCAL_EXECUTION_HOST_ID,
-      liveTitle: () => null
-    })
-    const { ownership, live } = wireOwnershipWithStore(store, stream)
+    const { ownership, live } = createHarness(store)
 
     const wsWin = 'stale-ws'
     const tabWin = 'stale-tab'
     const remoteWsWin = 'remote-ws'
     const staleRecords: PersistedOwnershipWindowRecord[] = [
-      {
-        windowKey: wsWin,
-        kind: 'workspace',
-        payload: {
-          v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
-          claims: [
-            { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: OLD_FOLDER_KEY }
-          ],
-          view: { activeWorkspace: null, activeRepoId: null }
-        }
-      },
+      makeWorkspaceRecord(wsWin, LOCAL_EXECUTION_HOST_ID, [OLD_FOLDER_KEY], null),
       {
         windowKey: tabWin,
         kind: 'tab',
@@ -706,18 +729,7 @@ describe('multi-repo project upgrade window ownership migration', () => {
           }
         }
       },
-      {
-        windowKey: remoteWsWin,
-        kind: 'workspace',
-        payload: {
-          v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
-          claims: [{ kind: 'workspace', hostId: REMOTE_HOST, workspaceKey: OLD_FOLDER_KEY }],
-          view: {
-            activeWorkspace: { hostId: REMOTE_HOST, workspaceKey: OLD_FOLDER_KEY },
-            activeRepoId: null
-          }
-        }
-      }
+      makeWorkspaceRecord(remoteWsWin, REMOTE_HOST, [OLD_FOLDER_KEY])
     ]
 
     const pruned = await ownership.beginRestore(Promise.resolve(staleRecords))
@@ -772,5 +784,72 @@ describe('multi-repo project upgrade window ownership migration', () => {
       )
     ).toBe(tabWin)
     expect(ownership.ownerOf(workspaceIdentityOf(REMOTE_HOST, OLD_FOLDER_KEY))).toBe(remoteWsWin)
+  })
+
+  it('delivers migratedLocalWorktreeIds on the synchronous ownership broadcast while profile flush is held with a second claimed workspace', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-upgrade-held-flush-'))
+    dirs.push(dir)
+    const siblingFolderId = '22222222-3333-4444-8555-666666666666'
+    const siblingFolderKey = folderWorkspaceKey(siblingFolderId)
+    const { store, rootDir } = createUpgradableStore(dir, { siblingFolderId })
+    stores.push(store)
+
+    const { ownership, broadcasts, live } = createHarness(store)
+
+    const wsWin = 'win-two-claims'
+    live.add(wsWin)
+    await ownership.beginRestore(
+      Promise.resolve([
+        makeWorkspaceRecord(wsWin, LOCAL_EXECUTION_HOST_ID, [OLD_FOLDER_KEY, siblingFolderKey])
+      ])
+    )
+    await ownership.finishRestore(new Set(live))
+
+    let releaseFlush!: () => void
+    const flushHold = new Promise<void>((resolve) => {
+      releaseFlush = resolve
+    })
+    let flushEntered!: () => void
+    const flushStarted = new Promise<void>((resolve) => {
+      flushEntered = resolve
+    })
+    const flushSpy = vi.spyOn(store, 'flushPendingOrThrowAsync').mockImplementation(async () => {
+      flushEntered()
+      await flushHold
+    })
+
+    const upgradeHandler = registerUpgradeHandler(store, ownership)
+    broadcasts.length = 0
+
+    const upgradePromise = upgradeHandler({}, { groupId: 'grp-twin' })
+    await flushStarted
+
+    // While profile flush is still held, catalog refresh (repos:changed) has NOT fired yet,
+    // but the ownership broadcast has already delivered the remapped claims AND migratedLocalWorktreeIds.
+    expect(notifyReposChangedMock).not.toHaveBeenCalled()
+    expect(broadcasts).toHaveLength(1)
+    const transition = broadcasts[0]!
+    const migrated = transition.migratedLocalWorktreeIds
+    expect(migrated).toBeDefined()
+    expect(migrated).toHaveLength(1)
+    const [oldKey, newKey] = migrated![0]!
+    expect(oldKey).toBe(OLD_FOLDER_KEY)
+    expect(newKey).toContain(rootDir)
+
+    const newLocalWs = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, newKey)
+    const siblingLocalWs = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, siblingFolderKey)
+    expect(transition.ownerByWorkspace[newLocalWs]).toBe(wsWin)
+    expect(transition.ownerByWorkspace[siblingLocalWs]).toBe(wsWin)
+    expect(transition.claims.find((entry) => entry.windowKey === wsWin)?.claims).toEqual([
+      { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: newKey },
+      { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: siblingFolderKey }
+    ])
+    // Steady-state claimsSnapshot() must NOT carry transient migration pairs.
+    expect(ownership.claimsSnapshot().migratedLocalWorktreeIds).toBeUndefined()
+
+    releaseFlush()
+    await upgradePromise
+    expect(notifyReposChangedMock).toHaveBeenCalledTimes(1)
+    flushSpy.mockRestore()
   })
 })

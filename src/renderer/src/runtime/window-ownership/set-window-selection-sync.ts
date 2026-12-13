@@ -29,6 +29,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { rekeyActiveSelectionForMigratedLocalWorktrees } from './rekey-migrated-local-selection'
 
 function pickOwnedWorktree(
   state: AppState,
@@ -86,12 +87,13 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
     if (syncing) {
       return
     }
-    const state = useAppStore.getState()
-    if (!state.workspaceSessionReady) {
-      return
-    }
     syncing = true
     try {
+      rekeyActiveSelectionForMigratedLocalWorktrees()
+      const state = useAppStore.getState()
+      if (!state.workspaceSessionReady) {
+        return
+      }
       if (botWindow) {
         const botClaims = currentWindowBotClaims()
         // R5: remote/shared bots cannot be verified by main at restore; release only the missing claim once its host read lands.

@@ -196,8 +196,8 @@ export function runMigrateLocalWorktreeIds(
     ports.layout.publishOwnerChange([...changedWorkspaces])
   }
 
-  if (claimsChanged || appliedChanged || groupsChanged || parentChanged) {
-    state.publishStateChanged(ports)
+  if (claimsChanged || viewsChanged || appliedChanged || groupsChanged || parentChanged) {
+    state.publishStateChanged(ports, [...oldToNew.entries()])
   }
 
   return true
