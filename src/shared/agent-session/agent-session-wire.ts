@@ -30,6 +30,7 @@ import type { AgentSessionRecord } from './lifecycle/agent-session-record'
 import type { AgentProviderSessionMetadata } from './lifecycle/agent-session-resume'
 import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
+import type { StructuredAgentSessionTargetSelection } from './requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
 
 import type {
@@ -248,6 +249,8 @@ export type AgentSessionStatusSummary = {
   serviceTier?: string
   /** Saved next-turn intent; moves clients' option stamps without a turn or model change. */
   interactionMode?: 'default' | 'plan'
+  /** Passive next-turn agent pick staged on the record; inherited by non-composer wakes. Absent from older hosts. */
+  stagedTargetSelection?: StructuredAgentSessionTargetSelection
   /** The tool the running turn is inside, else the last one it used. Absent unless `status`
    *  is 'working'. */
   toolName?: string
@@ -412,6 +415,10 @@ export type AgentSessionOptionResult = {
   value: string
   /** Full effective next-turn values when the provider reconciled related options. */
   options?: Record<string, string>
+}
+
+export type AgentSessionTargetSelectionResult = {
+  stagedTargetSelection: StructuredAgentSessionTargetSelection | null
 }
 
 export type AgentSessionOptionChoice = {
