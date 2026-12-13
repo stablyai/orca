@@ -64,6 +64,7 @@ import { WindowOwnershipState } from './window-ownership-state'
 import type { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
 import { executeWindowClaim } from './window-ownership-transfer'
 import { executeWindowClaimBatch } from './window-ownership-transfer-batch'
+import { runMigrateLocalWorktreeIds } from './window-ownership-workspace-migration'
 import {
   createNoopWindowOwnershipPorts,
   mergeWindowOwnershipPorts
@@ -133,23 +134,15 @@ export class WindowOwnershipService {
   }
 
   hasSecondaryClaims = (): boolean => this.state.hasSecondaryClaims()
-
   hasNonMainOwners = (): boolean => this.state.hasNonMainOwners()
-
   /** One Map.get; absent means the main window. */
   ownerOf = (ws: WorkspaceIdentity): string => this.state.applied.get(ws) ?? MAIN_WINDOW_KEY
-
   /** What `windowKey` draws of a workspace: all, none, or some of its groups. */
   shareOf = (windowKey: string, ws: WorkspaceIdentity) => this.groups.shareOf(windowKey, ws)
-
   isWindowClosing = (windowKey: string): boolean => this.state.closingWindows.has(windowKey)
-
   waitForOwnershipSettled = (): Promise<void> => this.mutationQueue
-
   claimsSnapshot = (): WindowOwnershipSnapshot => this.state.claimsSnapshot()
-
   listWindows = (): WindowOwnershipListResult => buildWindowOwnershipList(this.state, this.ports)
-
   listMoveDestinations = (item: unknown): WindowMoveDestinationsResult =>
     computeWindowMoveDestinations(this.state, this.ports, item)
 
@@ -290,6 +283,9 @@ export class WindowOwnershipService {
       void this.enqueueMutation(() => runItemGoneMutation({ ...this.baseCtx(), item }))
     }
   }
+
+  migrateLocalWorktreeIds = (ids: readonly (readonly [string, string])[] | undefined): boolean =>
+    runMigrateLocalWorktreeIds(this.state, this.ports, ids)
 
   /** Drop every bot claim in one mutation (for example when Bots is turned off). */
   dropAllBotClaims = (): Promise<void> =>

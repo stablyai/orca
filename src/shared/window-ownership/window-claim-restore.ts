@@ -16,6 +16,7 @@ import {
   type WindowOwnershipPayload,
   type WorkspaceIdentity
 } from './window-claims'
+import { remapLocalWorkspacePayload } from './window-claim-workspace-migration'
 
 export type RestorableWindowKind = 'main' | 'project' | 'bot' | 'workspace' | 'tab'
 
@@ -36,6 +37,8 @@ export type RestoreCatalogSnapshot = {
   readonly existingBotIdsByHome?: ReadonlyMap<WorkspaceIdentity, string>
   /** Local bot-group home folder identities known from store when the group DB is not open yet at restore. */
   readonly existingBotGroupHomes?: ReadonlySet<WorkspaceIdentity>
+  /** Retired local workspace keys mapped via worktreeMeta.priorWorktreeIds to their migrated workspace key. */
+  readonly migratedLocalWorktreeIds?: ReadonlyMap<string, string>
   /** True when Bots is turned off; drops every bot claim on restore. */
   readonly botsDisabled?: boolean
 }
@@ -192,11 +195,16 @@ export function pruneRestoredWindowClaims(
   const claimedItems = new Set<ClaimItemIdentity>()
 
   for (const { record, kind: recordKind } of ordered) {
-    const payload = decodeWindowOwnershipPayload(record.payload)
-    if (!payload || payload.claims[0].kind !== CLAIM_KIND_OF_RECORD[recordKind]) {
+    const decoded = decodeWindowOwnershipPayload(record.payload)
+    if (!decoded || decoded.claims[0].kind !== CLAIM_KIND_OF_RECORD[recordKind]) {
       prunedWindowKeys.push(record.windowKey)
       continue
     }
+    const remapped =
+      catalog.migratedLocalWorktreeIds && catalog.migratedLocalWorktreeIds.size > 0
+        ? remapLocalWorkspacePayload(decoded, catalog.migratedLocalWorktreeIds)
+        : { payload: decoded, changed: false }
+    const payload = remapped.payload
 
     const expectedKind = CLAIM_KIND_OF_RECORD[recordKind]
     const survivingClaims: WindowClaim[] = []
@@ -225,7 +233,7 @@ export function pruneRestoredWindowClaims(
       continue
     }
 
-    // Repoint activeWorkspace only when it named a pruned claim (preserves surviving claims and their children).
+    // Repoint activeWorkspace when it named a pruned claim, or was cleared to null on a stale pre-fix claim.
     const active = payload.view.activeWorkspace
     const activeWasPruned =
       active !== null &&
@@ -239,9 +247,10 @@ export function pruneRestoredWindowClaims(
             claim.homeWorkspaceKey === active.workspaceKey)
       )
     const firstSurviving = survivingClaims[0]
-    const repairedView = !activeWasPruned
+    const needsActiveRepair = activeWasPruned || (remapped.changed && active === null)
+    const repairedView = !needsActiveRepair
       ? payload.view
-      : firstSurviving?.kind === 'workspace'
+      : firstSurviving?.kind === 'workspace' || firstSurviving?.kind === 'group'
         ? {
             ...payload.view,
             activeWorkspace: {
