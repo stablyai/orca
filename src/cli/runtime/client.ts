@@ -219,11 +219,15 @@ export class RuntimeClient {
     return response
   }
 
-  async getCliStatus(): Promise<RuntimeRpcSuccess<CliStatusResult>> {
+  /** `probe`: `orca status`/`orca open` only read a relayed WSL host's status, never waking it;
+   *  every other command's status read is a person's and wakes an idle host. */
+  async getCliStatus(options?: { probe?: true }): Promise<RuntimeRpcSuccess<CliStatusResult>> {
     if (this.remoteSelected) {
-      const response = await this.call<RuntimeStatus>('status.get', undefined, {
-        relayedStatusProbe: true
-      })
+      const response = await this.call<RuntimeStatus>(
+        'status.get',
+        undefined,
+        options?.probe ? { relayedStatusProbe: true } : undefined
+      )
       ;(await this.getRemoteCompat()).noteVerifiedStatus(response.result)
       const graphState = response.result.graphStatus
       return {
@@ -301,7 +305,7 @@ export class RuntimeClient {
 
   async openOrca(timeoutMs = 15_000): Promise<RuntimeRpcSuccess<CliStatusResult>> {
     if (this.remoteSelected) {
-      return this.getCliStatus()
+      return this.getCliStatus({ probe: true })
     }
     reenterPackagedElectron()
     return (await loadOpenLocalOrca())(

@@ -20,6 +20,7 @@ import { RuntimeClientError, RuntimeRpcFailureError } from './types'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { assertMachineRelays, relayedRefusalForCli } from './relayed-wsl-route'
 import type { RelayedWslRoute } from './relayed-wsl-route-id'
+import { RELAYED_WSL_WAKE_READ_METHOD } from '../../../shared/remote-runtime/relay/relayed-wsl-wake-read'
 
 import type {
   sendWebSocketRequest,
@@ -132,7 +133,7 @@ export class RemoteRuntimeCompatGate {
       // The relay judges a link by the request that opens it: a status read is a probe it lets
       // wake a host Orca stopped idle only rarely, while a person's call always may. This command
       // is a person's, so a cheap read wakes the host, and its status is read again.
-      await this.sendVetted(args, connection, route, name, { method: RELAYED_WAKE_METHOD })
+      await this.sendVetted(args, connection, route, name, { method: RELAYED_WSL_WAKE_READ_METHOD })
       status = await read()
     }
     if (statusOnly || status.ok === false) {
@@ -224,10 +225,6 @@ export class RemoteRuntimeCompatGate {
     this.checked = true
   }
 }
-
-// A person's read, sent only to wake a relayed host: the cheapest workspace read, one in-memory
-// value with no params, that the relay admits and opens a link as a call.
-const RELAYED_WAKE_METHOD = 'ui.getJiraQuickFilters'
 
 /** Its machine can't reach the WSL host now: stopped, or stopped idle by its Orca. */
 function isHostUnreachable(response: RuntimeRpcResponse<unknown>): boolean {

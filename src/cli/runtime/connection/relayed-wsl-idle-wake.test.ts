@@ -142,24 +142,31 @@ describe('a CLI command naming a relayed WSL host Orca stopped idle', () => {
     await statusOnlyWake()
     expect(wakeIdleStopped).toHaveBeenCalledTimes(1)
 
-    // `orca status` is a probe: it reports the host idle or stopped and leaves it asleep.
-    await expect(cli().getCliStatus()).rejects.toMatchObject({
-      code: 'remote_runtime_unavailable',
-      message: expect.stringMatching(/idle or stopped/)
-    })
+    // `orca status` and `orca open` are probes: they report the host idle or stopped and leave it asleep.
+    for (const probe of [() => cli().getCliStatus({ probe: true }), () => cli().openOrca()]) {
+      await expect(probe()).rejects.toMatchObject({
+        code: 'remote_runtime_unavailable',
+        message: expect.stringMatching(/idle or stopped/)
+      })
+    }
     expect(wakeIdleStopped).toHaveBeenCalledTimes(1)
+
+    // Any other command's status read (terminal send's preflight, say) is a person's: it wakes.
+    expect((await cli().getCliStatus()).result.runtime.reachable).toBe(true)
+    expect(wakeIdleStopped).toHaveBeenCalledTimes(2)
+    await statusOnlyWake()
 
     // A command that opens with status.get (its compat read) is a person's: it wakes the host.
     const sent = await cli().call('orchestration.send', { to: 'term_1', subject: 's', body: 'b' })
     expect(sent.result).toEqual({ ran: 'orchestration.send' })
-    expect(wakeIdleStopped).toHaveBeenCalledTimes(2)
+    expect(wakeIdleStopped).toHaveBeenCalledTimes(4)
 
     await statusOnlyWake()
     expect((await cli().call('repo.list')).result).toEqual({ ran: 'repo.list' })
-    expect(wakeIdleStopped).toHaveBeenCalledTimes(4)
+    expect(wakeIdleStopped).toHaveBeenCalledTimes(6)
     await statusOnlyWake()
     expect((await cli().call('status.get')).ok).toBe(true)
-    expect(wakeIdleStopped).toHaveBeenCalledTimes(6)
+    expect(wakeIdleStopped).toHaveBeenCalledTimes(8)
     expect(isWslHostIdleStopped(HOST)).toBe(false)
   })
 })
