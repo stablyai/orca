@@ -48,10 +48,11 @@ function formatInlineMarkdown(raw: string): string {
 
 function formatInlineEmphasis(raw: string): string {
   let out = escapeTelegramHtml(raw)
-  out = out.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
-  out = out.replace(/~~(.+?)~~/g, '<s>$1</s>')
-  out = out.replace(/(^|[\s(])\*([^*\n]+)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  out = out.replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
+  out = out.replace(/\*\*(?=[^\s*])((?:(?!\*\*).)+)(?<=\S)\*\*/g, '<b>$1</b>')
+  out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/g, '<s>$1</s>')
+  out = out.replace(/(^|[\s(])\*(?=\S)([^*\n]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  out = out.replace(/(^|[\s(])_(?=\S)([^_\n]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
   return out
 }
 
